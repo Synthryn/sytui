@@ -27,6 +27,7 @@ export {
   validateCapabilities,
   validateColorReference,
   validateIdentifier,
+  validateFlexBasis,
   validateLength,
   validateStyleConditionName,
   validateThemeTokenName,

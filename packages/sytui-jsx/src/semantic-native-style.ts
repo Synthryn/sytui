@@ -160,6 +160,11 @@ export function styleForNative(
       scrollbarWidth: style.layout.scrollbarWidth,
       ...(style.layout.minWidth === null ? {} : { minWidth: style.layout.minWidth }),
       ...(style.layout.minHeight === null ? {} : { minHeight: style.layout.minHeight }),
+      ...(style.layout.flexGrow === null ? {} : { flexGrow: style.layout.flexGrow }),
+      ...(style.layout.flexShrink === null ? {} : { flexShrink: style.layout.flexShrink }),
+      ...(style.layout.flexBasis === null
+        ? {}
+        : { flexBasis: lengthForNative(style.layout.flexBasis) }),
     }),
     paint: Object.freeze(paint),
     interaction: Object.freeze({

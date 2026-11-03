@@ -23,6 +23,7 @@ import {
   validateAttributes,
   validateBound,
   validateColorReference,
+  validateFlexBasis,
   validateLength,
   validateStyleConditionName,
 } from "./style-validation-primitives.ts";
@@ -228,6 +229,9 @@ function validateLayout(layout: NonNullable<AuthorStyle["layout"]>, label: strin
   }
   if (layout.minWidth !== undefined) validateBound(layout.minWidth, `${label} minWidth`);
   if (layout.minHeight !== undefined) validateBound(layout.minHeight, `${label} minHeight`);
+  if (layout.flexGrow !== undefined) validateBound(layout.flexGrow, `${label} flexGrow`);
+  if (layout.flexShrink !== undefined) validateBound(layout.flexShrink, `${label} flexShrink`);
+  if (layout.flexBasis !== undefined) validateFlexBasis(layout.flexBasis, `${label} flexBasis`);
   if (layout.width !== undefined) validateLength(layout.width, `${label} width`);
   if (layout.height !== undefined) validateLength(layout.height, `${label} height`);
   if (layout.scrollbarWidth !== undefined) {

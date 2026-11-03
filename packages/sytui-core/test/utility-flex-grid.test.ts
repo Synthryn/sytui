@@ -33,6 +33,12 @@ describe("flex/grid utility family", () => {
       "items-center",
       "items-end",
       "items-stretch",
+      "grow-0",
+      "grow-2",
+      "shrink",
+      "shrink-0",
+      "basis-4",
+      "basis-auto",
     ]) {
       expect(validateFlexGridUtility(utility)).toBe(false);
       expect(applyFlexGridUtility(target, utility)).toBe(false);
@@ -48,9 +54,6 @@ describe("flex/grid utility family", () => {
       "grid",
       "flex-wrap",
       "flex-1",
-      "basis-4",
-      "grow-0",
-      "shrink-0",
       "order-1",
       "content-around",
       "self-end",

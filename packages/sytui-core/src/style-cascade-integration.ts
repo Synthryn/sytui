@@ -107,6 +107,9 @@ const CSS_PROPERTIES = new Set([
   "height",
   "min-height",
   "min-width",
+  "flex-basis",
+  "flex-grow",
+  "flex-shrink",
   "opacity",
   "overflow",
   "overflow-x",
@@ -461,6 +464,9 @@ function authorStyleDeclarations(
     if (layout.scrollbarWidth !== undefined) push("scrollbar-width", layout.scrollbarWidth);
     if (layout.minWidth !== undefined) push("min-width", layout.minWidth);
     if (layout.minHeight !== undefined) push("min-height", layout.minHeight);
+    if (layout.flexGrow !== undefined) push("flex-grow", layout.flexGrow);
+    if (layout.flexShrink !== undefined) push("flex-shrink", layout.flexShrink);
+    if (layout.flexBasis !== undefined) push("flex-basis", cloneLength(layout.flexBasis));
   }
   if (style.paint !== undefined) appendAuthorPaintDeclarations(style.paint, push);
   const interaction = style.interaction;
@@ -509,6 +515,9 @@ function mutableStyleDeclarations(target: MutableStyle): readonly StyleCascadeDe
   push("scrollbar-width", target.layout.scrollbarWidth);
   if (target.layout.minWidth !== null) push("min-width", target.layout.minWidth);
   if (target.layout.minHeight !== null) push("min-height", target.layout.minHeight);
+  if (target.layout.flexGrow !== null) push("flex-grow", target.layout.flexGrow);
+  if (target.layout.flexShrink !== null) push("flex-shrink", target.layout.flexShrink);
+  if (target.layout.flexBasis !== null) push("flex-basis", cloneLength(target.layout.flexBasis));
   push("color", target.paint.foreground);
   push("background-color", target.paint.background);
   push("border-color", target.paint.border);

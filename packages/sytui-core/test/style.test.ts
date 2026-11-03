@@ -295,6 +295,9 @@ describe("SyTUI StyleIR and utility compiler", () => {
           scrollbarWidth: 0,
           minWidth: null,
           minHeight: null,
+          flexGrow: null,
+          flexShrink: null,
+          flexBasis: null,
         },
         paint: {
           foreground: "dark-accent",

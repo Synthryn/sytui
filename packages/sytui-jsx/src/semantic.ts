@@ -181,6 +181,7 @@ const DEFAULT_STYLE: CompiledDeclaredStyle = Object.freeze({
     overflow: "visible",
     ...Object.freeze({ overflowX: "visible", overflowY: "visible", scrollbarWidth: 0 }),
     ...Object.freeze({ minWidth: null, minHeight: null }),
+    ...Object.freeze({ flexGrow: null, flexShrink: null, flexBasis: null }),
   }),
   paint: Object.freeze({
     foreground: "default",

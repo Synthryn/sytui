@@ -26,6 +26,9 @@ export interface SytuiAuthorStyle {
     readonly scrollbarWidth?: number;
     readonly minWidth?: number;
     readonly minHeight?: number;
+    readonly flexGrow?: number;
+    readonly flexShrink?: number;
+    readonly flexBasis?: SytuiStyleLength;
   }>;
   readonly paint?: Readonly<{
     readonly foreground?: string;

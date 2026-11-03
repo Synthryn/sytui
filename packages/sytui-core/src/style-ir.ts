@@ -27,6 +27,10 @@ export interface StyleLayoutIR extends LayoutStyle {
   readonly paddingLeft: number;
   readonly minWidth: number | null;
   readonly minHeight: number | null;
+  /** Authored flex weights and basis; null keeps the engine defaults (0, 1, auto). */
+  readonly flexGrow: number | null;
+  readonly flexShrink: number | null;
+  readonly flexBasis: LengthValue | null;
 }
 
 /** Explicit evidence for a layout value approximated from a non-cell unit. */
@@ -134,6 +138,9 @@ export function toDeclaredStyle(style: StyleIR): CompiledDeclaredStyle {
       scrollbarWidth: style.layout.scrollbarWidth,
       minWidth: style.layout.minWidth,
       minHeight: style.layout.minHeight,
+      flexGrow: style.layout.flexGrow,
+      flexShrink: style.layout.flexShrink,
+      flexBasis: style.layout.flexBasis === null ? null : cloneLength(style.layout.flexBasis),
     }),
     paint: Object.freeze({
       foreground: style.paint.foreground,

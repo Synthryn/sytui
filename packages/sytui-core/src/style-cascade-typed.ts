@@ -1,6 +1,6 @@
 import { type LengthValue } from "@sytui/spec";
 
-import { cloneLength, invalid, validateBound } from "./style-validation.ts";
+import { cloneLength, invalid, validateBound, validateFlexBasis } from "./style-validation.ts";
 import type { MutableStyle } from "./style-utilities.ts";
 import { setStyleBackground } from "./native-background-trace-private.ts";
 
@@ -59,6 +59,9 @@ const TYPED_VALUE_HANDLERS: ReadonlyMap<string, TypedValueHandler> = new Map([
   ],
   ["min-width", (target, value) => applyTypedMinValue(target, "min-width", value)],
   ["min-height", (target, value) => applyTypedMinValue(target, "min-height", value)],
+  ["flex-grow", (target, value) => applyTypedFlexWeightValue(target, "flex-grow", value)],
+  ["flex-shrink", (target, value) => applyTypedFlexWeightValue(target, "flex-shrink", value)],
+  ["flex-basis", (target, value) => applyTypedFlexBasisValue(target, value)],
   ["overflow", (target, value) => applyTypedOverflowValue(target, "overflow", value)],
   ["overflow-x", (target, value) => applyTypedOverflowValue(target, "overflow-x", value)],
   ["overflow-y", (target, value) => applyTypedOverflowValue(target, "overflow-y", value)],
@@ -131,6 +134,22 @@ function applyTypedScrollbarWidthValue(target: MutableStyle, value: unknown): vo
   if (!isBoundedInteger(value)) invalid("a bounded scrollbar width", valueText(value));
   validateBound(value, "scrollbar width");
   target.layout.scrollbarWidth = value;
+}
+
+function applyTypedFlexWeightValue(
+  target: MutableStyle,
+  property: "flex-grow" | "flex-shrink",
+  value: unknown,
+): void {
+  if (!isBoundedInteger(value)) invalid("a bounded flex weight", valueText(value));
+  if (property === "flex-grow") target.layout.flexGrow = value;
+  else target.layout.flexShrink = value;
+}
+
+function applyTypedFlexBasisValue(target: MutableStyle, value: unknown): void {
+  if (!isLengthValue(value)) invalid("a style length", valueText(value));
+  validateFlexBasis(value, "flex basis");
+  target.layout.flexBasis = cloneLength(value);
 }
 
 function applyTypedLengthValue(

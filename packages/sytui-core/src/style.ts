@@ -124,6 +124,13 @@ export type StyleUtilityLeaf<TokenName extends string = string> =
   | "flex-row"
   | "flex-col"
   | "grow"
+  | "grow-0"
+  | `grow-${number}`
+  | "shrink"
+  | "shrink-0"
+  | `shrink-${number}`
+  | "basis-auto"
+  | `basis-${number}`
   | `gap-${number}`
   | `p-${number}`
   | `px-${number}`
@@ -323,6 +330,12 @@ export interface StyleLayoutPatch {
   readonly scrollbarWidth?: number;
   readonly minWidth?: number;
   readonly minHeight?: number;
+  /** Flex growth weight; absent keeps the engine default of 0. */
+  readonly flexGrow?: number;
+  /** Flex shrink weight; 0 keeps the item at its base size, absent keeps the default of 1. */
+  readonly flexShrink?: number;
+  /** Flex basis along the parent's main axis; `auto` uses the item's own size, fractions are rejected. */
+  readonly flexBasis?: LengthValue;
 }
 
 export interface StylePaintPatch {

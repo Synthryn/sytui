@@ -241,6 +241,9 @@ function stylePropertyMap(
   styles.set("scrollbarWidth", integerValue(layout.scrollbarWidth));
   if (layout.minWidth !== null) styles.set("minWidth", integerValue(layout.minWidth));
   if (layout.minHeight !== null) styles.set("minHeight", integerValue(layout.minHeight));
+  if (layout.flexGrow !== null) styles.set("flexGrow", integerValue(layout.flexGrow));
+  if (layout.flexShrink !== null) styles.set("flexShrink", integerValue(layout.flexShrink));
+  if (layout.flexBasis !== null) styles.set("flexBasis", lengthValue(layout.flexBasis));
   styles.set("foreground", textValue(paint.foreground));
   styles.set("background", textValue(paint.background));
   if (paint.border !== null) styles.set("border", textValue(paint.border));

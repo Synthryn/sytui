@@ -283,6 +283,9 @@ export interface MutableStyle {
     scrollbarWidth: number;
     minWidth: number | null;
     minHeight: number | null;
+    flexGrow: number | null;
+    flexShrink: number | null;
+    flexBasis: LengthValue | null;
     layoutApproximations: StyleLayoutApproximationEvidence[];
   };
   readonly paint: {
@@ -339,6 +342,9 @@ export function createMutableStyle(): MutableStyle {
       scrollbarWidth: 0,
       minWidth: null,
       minHeight: null,
+      flexGrow: null,
+      flexShrink: null,
+      flexBasis: null,
       layoutApproximations: [],
     },
     paint: {
@@ -709,6 +715,9 @@ export function finalizeStyle(
     scrollbarWidth: mutable.layout.scrollbarWidth,
     minWidth: mutable.layout.minWidth,
     minHeight: mutable.layout.minHeight,
+    flexGrow: mutable.layout.flexGrow,
+    flexShrink: mutable.layout.flexShrink,
+    flexBasis: mutable.layout.flexBasis === null ? null : cloneLength(mutable.layout.flexBasis),
   });
   const cellPaint = Object.freeze({
     foreground,
@@ -745,6 +754,9 @@ export function finalizeStyle(
       scrollbarWidth: layout.scrollbarWidth,
       minWidth: layout.minWidth,
       minHeight: layout.minHeight,
+      flexGrow: layout.flexGrow,
+      flexShrink: layout.flexShrink,
+      flexBasis: layout.flexBasis,
     }),
     paint: Object.freeze({
       foreground,

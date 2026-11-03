@@ -1,3 +1,5 @@
+import type { LengthValue } from "@sytui/spec";
+
 import type { ResolvedTheme } from "./style.ts";
 import type { MutableStyle } from "./style-utilities.ts";
 import { invalid } from "./style-validation.ts";
@@ -14,6 +16,7 @@ export function validateLayoutUtility(utility: string, _theme: ResolvedTheme): b
     return true;
   }
   if (parseAlignmentUtility(utility) !== undefined) return true;
+  if (parseFlexItemUtility(utility) !== undefined) return true;
   const gap = utilityValue(utility, "gap");
   if (gap !== undefined) {
     boundedUtilityNumber(gap, "gap");
@@ -66,6 +69,19 @@ export function applyLayoutUtility(target: MutableStyle, utility: string): boole
   }
   if (utility === "grow") {
     target.grow = true;
+    target.layout.flexGrow = null;
+    return true;
+  }
+  const flexItem = parseFlexItemUtility(utility);
+  if (flexItem !== undefined) {
+    if (flexItem.property === "grow") {
+      target.grow = false;
+      target.layout.flexGrow = flexItem.value;
+    } else if (flexItem.property === "shrink") {
+      target.layout.flexShrink = flexItem.value;
+    } else {
+      target.layout.flexBasis = flexItem.value;
+    }
     return true;
   }
   const alignment = parseAlignmentUtility(utility);
@@ -157,4 +173,29 @@ function parseAlignmentUtility(utility: string): AlignmentUtility | undefined {
     default:
       return undefined;
   }
+}
+
+type FlexItemUtility =
+  | { readonly property: "grow"; readonly value: number }
+  | { readonly property: "shrink"; readonly value: number }
+  | { readonly property: "basis"; readonly value: LengthValue };
+
+/** `grow-<n>`, `shrink`, `shrink-<n>`, `basis-auto` and `basis-<cells>`; plain `grow` is separate. */
+function parseFlexItemUtility(utility: string): FlexItemUtility | undefined {
+  if (utility === "shrink") return { property: "shrink", value: 1 };
+  const grow = utilityValue(utility, "grow");
+  if (grow !== undefined) {
+    return { property: "grow", value: boundedUtilityNumber(grow, "flex grow") };
+  }
+  const shrink = utilityValue(utility, "shrink");
+  if (shrink !== undefined) {
+    return { property: "shrink", value: boundedUtilityNumber(shrink, "flex shrink") };
+  }
+  const basis = utilityValue(utility, "basis");
+  if (basis === undefined) return undefined;
+  if (basis === "auto") return { property: "basis", value: Object.freeze({ kind: "auto" }) };
+  return {
+    property: "basis",
+    value: Object.freeze({ kind: "cells", value: boundedUtilityNumber(basis, "flex basis") }),
+  };
 }

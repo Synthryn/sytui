@@ -119,6 +119,12 @@ export interface UILayoutStyle {
   readonly scrollbarWidth?: number;
   readonly minWidth?: number;
   readonly minHeight?: number;
+  /** Flex growth weight along the parent's main axis; the default is 0. */
+  readonly flexGrow?: number;
+  /** Flex shrink weight; 0 keeps the item at its base size, the default is 1. */
+  readonly flexShrink?: number;
+  /** Flex basis along the parent's main axis; a fraction token is rejected when compiled. */
+  readonly flexBasis?: UILength;
 }
 
 export interface UIPaintStyle {
@@ -232,6 +238,9 @@ const STYLE_PATCH_KEYS = ["glyphProfile", "interaction", "layout", "paint"] as c
 const LAYOUT_KEYS = [
   "align",
   "direction",
+  "flexBasis",
+  "flexGrow",
+  "flexShrink",
   "gap",
   "height",
   "justify",
@@ -441,6 +450,15 @@ function authorLayout(
     ...(source.minHeight === undefined
       ? {}
       : { minHeight: requiredNumber(source.minHeight, `${label} minHeight`) }),
+    ...(source.flexGrow === undefined
+      ? {}
+      : { flexGrow: requiredNumber(source.flexGrow, `${label} flexGrow`) }),
+    ...(source.flexShrink === undefined
+      ? {}
+      : { flexShrink: requiredNumber(source.flexShrink, `${label} flexShrink`) }),
+    ...(source.flexBasis === undefined
+      ? {}
+      : { flexBasis: authorFlexBasis(source.flexBasis, `${label} flexBasis`) }),
   };
 }
 
@@ -517,6 +535,14 @@ function authorLength(value: UIPropValue, label: string): LengthValue {
     default:
       throw styleValueError(`${label}.kind`, kind, "auto, cells, percent, or fraction");
   }
+}
+
+function authorFlexBasis(value: UIPropValue, label: string): LengthValue {
+  const length = authorLength(value, label);
+  if (length.kind === "fraction") {
+    throw styleValueError(`${label}.kind`, "fraction", "auto, cells, or percent");
+  }
+  return length;
 }
 
 function utilityInput(value: UIPropValue | undefined): string | readonly string[] | undefined {

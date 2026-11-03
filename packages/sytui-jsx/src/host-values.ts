@@ -25,6 +25,9 @@ const RESERVED_PROP_NAMES = new Set([
 const STYLE_LAYOUT_KEYS = new Set([
   "align",
   "direction",
+  "flexBasis",
+  "flexGrow",
+  "flexShrink",
   "gap",
   "height",
   "justify",
@@ -213,7 +216,7 @@ function appendLayoutStyle(
   value: UIPropValue,
 ): void {
   if (value === null) return;
-  if (name === "width" || name === "height") {
+  if (name === "width" || name === "height" || name === "flexBasis") {
     const length = lengthStyleValue(value, `style.layout.${name}`);
     if (length !== null) styles.set(name, length);
     return;

@@ -9,6 +9,7 @@ const LAYOUT_OWNED = new Set([
   "flex-row",
   "flex-col",
   "grow",
+  "shrink",
   "justify-start",
   "justify-center",
   "justify-end",
@@ -45,7 +46,7 @@ export function applyFlexGridUtility(target: unknown, utility: string): boolean 
 
 function isLayoutOwned(utility: string): boolean {
   if (LAYOUT_OWNED.has(utility)) return true;
-  return /^gap-\d+$/u.test(utility);
+  return /^(?:gap-\d+|grow-\d+|shrink-\d+|basis-(?:\d+|auto))$/u.test(utility);
 }
 
 function isFlexGridUtility(utility: string): boolean {

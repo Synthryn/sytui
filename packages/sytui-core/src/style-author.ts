@@ -44,6 +44,9 @@ function applyLayoutPatch(target: MutableStyle, layout: AuthorStyle["layout"] | 
   if (layout.scrollbarWidth !== undefined) target.layout.scrollbarWidth = layout.scrollbarWidth;
   if (layout.minWidth !== undefined) target.layout.minWidth = layout.minWidth;
   if (layout.minHeight !== undefined) target.layout.minHeight = layout.minHeight;
+  if (layout.flexGrow !== undefined) target.layout.flexGrow = layout.flexGrow;
+  if (layout.flexShrink !== undefined) target.layout.flexShrink = layout.flexShrink;
+  if (layout.flexBasis !== undefined) target.layout.flexBasis = cloneLength(layout.flexBasis);
 }
 
 function applyLayoutPadding(

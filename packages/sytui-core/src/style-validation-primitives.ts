@@ -91,6 +91,12 @@ export function validateLength(value: LengthValue, label: string): void {
   invalid("a supported style length", label);
 }
 
+/** A flex basis is any style length except a fraction token. */
+export function validateFlexBasis(value: LengthValue, label: string): void {
+  if (value.kind === "fraction") invalid("a flex basis without a fraction token", label);
+  validateLength(value, label);
+}
+
 export function cloneLength(value: LengthValue): LengthValue {
   if (value.kind === "auto") return Object.freeze({ kind: "auto" });
   if (value.kind === "cells") return Object.freeze({ kind: "cells", value: value.value });
