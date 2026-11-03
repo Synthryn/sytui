@@ -1,0 +1,234 @@
+#![expect(
+    clippy::expect_used,
+    reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
+)]
+
+//! Text a cell cannot draw exactly is drawn into the promoted RGBA surface:
+//! under group opacity, inside a rounded clip, and with authored display
+//! typography. When the surface cannot draw it, the cells keep it and the
+//! context is not promoted. Copy text always comes from the source.
+
+use sytui_engine::{
+    CommittedFrame, Engine, FramePipelineOptions, GraphicsFrameResource, LayoutViewport,
+    PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
+    PixelGeometryWitness, RasterPromotionProfile,
+};
+use sytui_protocol::{
+    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
+    NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+};
+
+const CELL: (u32, u32) = (8, 16);
+const COLUMNS: u16 = 20;
+const ROWS: u16 = 5;
+const BACKGROUND: [u8; 3] = [0x20, 0x40, 0x80];
+
+fn handle(node: u64) -> HostHandle {
+    HostHandle::new(
+        SessionId::new(1).expect("session"),
+        NodeId::new(node).expect("node"),
+        NodeGeneration::new(1).expect("generation"),
+    )
+}
+
+fn text(value: &str) -> PropertyValue {
+    PropertyValue::Text(BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text"))
+}
+
+fn style(handle: HostHandle, name: &str, value: PropertyValue) -> Mutation {
+    Mutation::SetStyle {
+        handle,
+        name: BoundedText::try_from_str(name, MAX_TEXT_BYTES).expect("name"),
+        value,
+    }
+}
+
+/// A 12x3 blue card at the origin holding "Hello" in white, plus extra styles.
+fn card(extra: &[(&str, PropertyValue)]) -> Engine {
+    let (root, card) = (handle(1), handle(2));
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: root },
+        Mutation::CreateView { handle: card, parent: root },
+        Mutation::SetProperty {
+            handle: card,
+            name: BoundedText::try_from_str("text", MAX_TEXT_BYTES).expect("name"),
+            value: text("Hello"),
+        },
+        style(root, "width", PropertyValue::Integer(i64::from(COLUMNS))),
+        style(root, "height", PropertyValue::Integer(i64::from(ROWS))),
+        // Cells can only fade text against an opaque backdrop.
+        style(root, "background", text("truecolor:101010")),
+        style(card, "width", PropertyValue::Integer(12)),
+        style(card, "height", PropertyValue::Integer(3)),
+        style(card, "background", text("truecolor:204080")),
+        Mutation::Append { parent: root, child: card },
+    ];
+    mutations.extend(extra.iter().map(|(name, value)| style(card, name, value.clone())));
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    engine
+}
+
+fn white() -> (&'static str, PropertyValue) {
+    ("foreground", text("truecolor:ffffff"))
+}
+
+fn frame(engine: &mut Engine) -> CommittedFrame {
+    let layout = engine
+        .layout(LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) })
+        .expect("layout");
+    let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
+    let observed = |width, height| {
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(width, height).expect("dimensions"),
+            generation.clone(),
+        )
+    };
+    let witness = PixelGeometryWitness::try_new(
+        layout.viewport,
+        generation.clone(),
+        observed(CELL.0, CELL.1),
+        observed(u32::from(COLUMNS) * CELL.0, u32::from(ROWS) * CELL.1),
+    )
+    .expect("witness");
+    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+        .expect("geometry")
+        .expect("observed geometry");
+    engine
+        .commit_frame_with_pixel_geometry_profile(
+            FramePipelineOptions::new(COLUMNS),
+            geometry,
+            RasterPromotionProfile::conservative(),
+        )
+        .expect("graphics frame")
+}
+
+/// The straight-alpha RGBA of the surface pixel at card-relative (`x`, `y`).
+fn pixel(resource: &GraphicsFrameResource, x: u32, y: u32) -> [u8; 4] {
+    let offset = ((y * resource.width() + x) * 4) as usize;
+    resource.rgba()[offset..offset + 4].try_into().expect("pixel")
+}
+
+fn shown(frame: &CommittedFrame) -> String {
+    (0..usize::from(COLUMNS))
+        .map(|column| frame.screen().text_at(0, column).unwrap_or(" "))
+        .collect::<String>()
+        .trim_end()
+        .to_owned()
+}
+
+/// The surface drawing the card; the card sits at the origin.
+fn card_surface(frame: &CommittedFrame) -> &GraphicsFrameResource {
+    let placement = frame.graphics().placements().first().expect("one surface placement");
+    frame
+        .graphics()
+        .resources()
+        .iter()
+        .find(|resource| resource.resource() == placement.resource())
+        .expect("surface resource")
+}
+
+/// Whether some pixel of the card's first text row is this color.
+fn ink_in_first_row(resource: &GraphicsFrameResource, ink: [u8; 4]) -> bool {
+    (0..resource.width().min(12 * CELL.0))
+        .any(|x| (0..CELL.1).any(|y| pixel(resource, x, y) == ink))
+}
+
+#[test]
+fn text_under_group_opacity_is_drawn_into_the_surface_at_that_opacity() {
+    let mut engine = card(&[("opacity", PropertyValue::Integer(128)), white()]);
+    let frame = frame(&mut engine);
+    let surface = card_surface(&frame);
+
+    // Opaque white ink composites with the card at half opacity.
+    assert!(
+        ink_in_first_row(surface, [255, 255, 255, 128]),
+        "white glyph pixels in the first line at the group's opacity"
+    );
+    // Below the text line the card is only its background at half opacity.
+    let below = pixel(surface, 5 * CELL.0, 2 * CELL.1 + 8);
+    assert_eq!(below, [BACKGROUND[0], BACKGROUND[1], BACKGROUND[2], 128]);
+    assert_eq!(shown(&frame), "", "cells do not draw text the surface owns");
+}
+
+#[test]
+fn text_in_a_rounded_clip_is_drawn_into_the_clipped_surface() {
+    let mut engine = card(&[("radius", PropertyValue::Integer(16)), white()]);
+    let frame = frame(&mut engine);
+    let surface = card_surface(&frame);
+
+    assert!(ink_in_first_row(surface, [255, 255, 255, 255]), "opaque white glyph pixels");
+    assert_eq!(pixel(surface, 0, 0)[3], 0, "the rounded corner is clipped away");
+    assert_eq!(pixel(surface, 5 * CELL.0, 2 * CELL.1 + 8), [32, 64, 128, 255]);
+    assert_eq!(shown(&frame), "");
+}
+
+#[test]
+fn promoted_text_still_copies_from_its_source() {
+    let mut engine = card(&[("opacity", PropertyValue::Integer(128)), white()]);
+    let frame = frame(&mut engine);
+    let promotion = frame.graphics().promotion().expect("promotion analysis");
+    let texts: Vec<_> = promotion.promotions().iter().flat_map(|context| context.texts()).collect();
+    assert_eq!(texts.len(), 1);
+    assert_eq!(texts[0].copy_text(), "Hello");
+}
+
+#[test]
+fn text_with_a_terminal_default_color_has_no_pixels_to_draw_and_stays_on_cells() {
+    // A default foreground has no color to composite, so the surface keeps
+    // only the card and the cells draw the text.
+    let mut engine = card(&[("opacity", PropertyValue::Integer(128))]);
+    let frame = frame(&mut engine);
+    let surface = card_surface(&frame);
+
+    assert!(!ink_in_first_row(surface, [255, 255, 255, 128]));
+    assert_eq!(pixel(surface, 5 * CELL.0, 8), [BACKGROUND[0], BACKGROUND[1], BACKGROUND[2], 128]);
+    assert_eq!(shown(&frame), "Hello", "cells keep the text");
+}
+
+#[test]
+fn text_that_requires_native_cells_is_never_promoted() {
+    let mut engine = card(&[
+        ("opacity", PropertyValue::Integer(128)),
+        white(),
+        ("textPolicy", text("required")),
+    ]);
+    let frame = frame(&mut engine);
+
+    let promotion = frame.graphics().promotion().expect("promotion analysis");
+    assert!(promotion.promotions().is_empty(), "native-required text refuses promotion");
+    assert_eq!(shown(&frame), "Hello", "cells keep the text");
+    assert_eq!(promotion.fallbacks().len(), 1);
+    assert_eq!(promotion.fallbacks()[0].reason().code(), "native_required");
+}
+
+#[test]
+fn authored_display_typography_is_drawn_as_pixels_and_plain_text_is_not() {
+    let mut plain = card(&[white()]);
+    let plain = frame(&mut plain);
+    assert!(plain.graphics().placements().is_empty(), "regular text stays on cells");
+    assert_eq!(shown(&plain), "Hello");
+
+    let mut display =
+        card(&[white(), ("fontWeight", PropertyValue::Integer(900)), ("fontFamily", text("mono"))]);
+    let display = frame(&mut display);
+    assert_eq!(display.graphics().placements().len(), 1, "display typography is promoted");
+    assert!(ink_in_first_row(card_surface(&display), [255, 255, 255, 255]));
+    assert_eq!(shown(&display), "");
+}
+
+#[test]
+fn heavier_weights_put_more_ink_on_the_surface() {
+    let ink = |weight: i64| -> usize {
+        let mut engine = card(&[white(), ("fontWeight", PropertyValue::Integer(weight))]);
+        let frame = frame(&mut engine);
+        let surface = card_surface(&frame);
+        (0..surface.width())
+            .flat_map(|x| (0..surface.height()).map(move |y| (x, y)))
+            .map(|(x, y)| usize::from(pixel(surface, x, y)[0].saturating_sub(BACKGROUND[0])))
+            .sum()
+    };
+    assert!(ink(900) > ink(300), "weight 900 covers more pixels than weight 300");
+}

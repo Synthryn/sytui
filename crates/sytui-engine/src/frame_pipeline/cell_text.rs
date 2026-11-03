@@ -28,14 +28,14 @@ const NATIVE_SOURCE_TRACKED: &str = "nativeSourceTracked";
 
 /// Shaped text and overlay membership for every visible placement of one frame.
 #[derive(Debug, Default)]
-pub(super) struct CellSidecar {
+pub(crate) struct CellSidecar {
     text: BTreeMap<u64, TextFrame>,
     overlays: BTreeSet<u64>,
 }
 
 impl CellSidecar {
     /// The laid-out text of the placement with this paint source order.
-    pub(super) fn text(&self, order: u64) -> Option<&TextFrame> {
+    pub(crate) fn text(&self, order: u64) -> Option<&TextFrame> {
         self.text.get(&order)
     }
 
@@ -45,7 +45,7 @@ impl CellSidecar {
     }
 }
 
-pub(super) fn build_cell_sidecar(
+pub(crate) fn build_cell_sidecar(
     state: &EngineState,
     options: &FramePipelineOptions,
     layout: &LayoutResult,
@@ -99,7 +99,7 @@ pub(super) fn build_cell_sidecar(
     Ok(sidecar)
 }
 
-fn text_frame_for_node(
+pub(crate) fn text_frame_for_node(
     node: &crate::node::RetainedNode,
     placement: &crate::layout::LayoutPlacement,
     visible: bool,

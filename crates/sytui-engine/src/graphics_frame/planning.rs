@@ -31,6 +31,7 @@ impl GraphicsFramePlan {
             surface_count: 0,
             placements: Vec::new(),
             opacity_raster_coverage: BTreeMap::new(),
+            text_raster_coverage: BTreeMap::new(),
             damage: Vec::new(),
             damage_plan: None,
             raster_inputs: Vec::new(),
@@ -228,6 +229,7 @@ impl GraphicsFramePlan {
         let promotion_bytes = promotion_memory_bytes(&promotion, self.budget)?;
         self.check_aggregate_decoded_bytes(self.resource_bytes, promotion_bytes)?;
         self.opacity_raster_coverage.clear();
+        self.text_raster_coverage.clear();
         self.paint = Some(std::sync::Arc::new(paint));
         self.promotion = Some(promotion);
         self.promotion_profile = Some(crate::RasterPromotionProfile::conservative());
@@ -263,6 +265,7 @@ impl GraphicsFramePlan {
         let promotion_bytes = promotion_memory_bytes(&promotion, self.budget)?;
         self.check_aggregate_decoded_bytes(self.resource_bytes, promotion_bytes)?;
         self.opacity_raster_coverage.clear();
+        self.text_raster_coverage.clear();
         self.paint = Some(paint);
         self.promotion = Some(promotion);
         self.promotion_profile = Some(profile);

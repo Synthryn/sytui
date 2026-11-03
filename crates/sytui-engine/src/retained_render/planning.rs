@@ -13,6 +13,7 @@ use super::model::{
     DirectRasterGroup, LengthScale, PlacementPaint, RasterOutput, RasterizedContext,
     intersect_rect, paint_rect, resource_generation, union_rect,
 };
+use super::text::TextRaster;
 use super::validation::{computed_style, style_clip};
 use crate::{
     EngineError, EngineState, FramePipelineError, GraphicsBudget, GraphicsFramePlacement,
@@ -32,6 +33,7 @@ pub(crate) fn derive_graphics_plan_with_budget(
     profile: RasterPromotionProfile,
     revision: u64,
     budgets: (GraphicsBudget, &mut Option<&mut dyn crate::RichStyleBudget>),
+    text: &mut TextRaster<'_>,
 ) -> Result<GraphicsFramePlan, FramePipelineError> {
     let (budget, rich_budget) = budgets;
     budget.validate().map_err(|error| {
@@ -84,7 +86,7 @@ pub(crate) fn derive_graphics_plan_with_budget(
     };
     if profile.raster.is_supported() {
         let cell = geometry.identity().cell_dimensions();
-        preflight_raster_work(&promotion, &order, &direct_graphics, budget, cell)?;
+        preflight_raster_work(&promotion, &order, &direct_graphics, budget, cell, text)?;
     }
     let mut raster_items = Vec::new();
     let cell = geometry.identity().cell_dimensions();
@@ -101,7 +103,7 @@ pub(crate) fn derive_graphics_plan_with_budget(
             }) {
                 continue;
             }
-            if !context_has_raster_output(context, &order) {
+            if !context_has_raster_output(context, &order, text) {
                 continue;
             }
             let bounds = align_to_cells(context.bounds(), cell)?;
@@ -111,10 +113,10 @@ pub(crate) fn derive_graphics_plan_with_budget(
                     .iter()
                     .filter(|entry| context.source_orders().contains(&entry.source_order))
             };
-            let input = raster_input_key(entries(), context.context(), bounds, &order);
+            let input = raster_input_key(entries(), context.context(), bounds, &order, Some(text));
             let output = match previous.and_then(|plan| plan.resource_for_raster_input(input)) {
                 Some(resource) => RasterOutput::Reused { resource: resource.clone(), bounds },
-                None => match raster_promotion_context(context, bounds, &order, budget)? {
+                None => match raster_promotion_context(context, bounds, &order, budget, text)? {
                     Some(surface) => RasterOutput::Fresh(surface),
                     None => continue,
                 },
@@ -133,13 +135,14 @@ pub(crate) fn derive_graphics_plan_with_budget(
                 ),
                 visible,
                 opacity_orders: opacity_orders_covered_by_context(&order, context.context()),
+                text_orders: drawn_text_orders(context, &order, text),
                 input,
                 output,
             });
         }
         for group in direct_graphics {
             let bounds = align_to_cells(group.bounds, cell)?;
-            let input = raster_input_key(group.entries.iter(), group.context, bounds, &order);
+            let input = raster_input_key(group.entries.iter(), group.context, bounds, &order, None);
             let output = match previous.and_then(|plan| plan.resource_for_raster_input(input)) {
                 Some(resource) => RasterOutput::Reused { resource: resource.clone(), bounds },
                 None => {
@@ -169,6 +172,7 @@ pub(crate) fn derive_graphics_plan_with_budget(
                 ),
                 visible,
                 opacity_orders: direct_group_opacity_coverage(&group, &promotion, &order),
+                text_orders: Vec::new(),
                 input,
                 output,
             });
@@ -188,6 +192,7 @@ pub(crate) fn derive_graphics_plan_with_budget(
     for (rank, item) in raster_items.into_iter().enumerate() {
         let source_order = item.source_order;
         let opacity_orders = item.opacity_orders;
+        let text_orders = item.text_orders;
         let bounds = item.output.bounds();
         let placement_id = u64::try_from(source_order)
             .ok()
@@ -218,6 +223,9 @@ pub(crate) fn derive_graphics_plan_with_budget(
         plan.push_placement(placement).map_err(FramePipelineError::Graphics)?;
         for opacity_order in opacity_orders {
             plan.record_opacity_raster_coverage(opacity_order, source_order);
+        }
+        for text_order in text_orders {
+            plan.record_text_raster_coverage(text_order, source_order);
         }
     }
 
@@ -411,6 +419,32 @@ fn align_to_cells(
 /// Position of every paint node in global painter order: contexts nest
 /// atomically, and each context lists its nodes and child contexts by
 /// z-index, order hint and source order.
+/// Placement orders of the text anchors in `context` that its surface draws.
+fn drawn_text_orders(
+    context: &RasterPromotionContext,
+    order: &PaintOrder<'_>,
+    text: &TextRaster<'_>,
+) -> Vec<u64> {
+    context_anchors(context, order)
+        .filter(|anchor| text.can_draw(anchor))
+        .map(|anchor| anchor.stacking.order)
+        .collect()
+}
+
+fn context_anchors<'a>(
+    context: &'a RasterPromotionContext,
+    order: &'a PaintOrder<'_>,
+) -> impl Iterator<Item = &'a crate::NativeTextAnchor> + 'a {
+    order
+        .entries()
+        .iter()
+        .filter(|entry| context.source_orders().contains(&entry.source_order))
+        .filter_map(|entry| match entry.node {
+            PaintNode::NativeTextAnchor(anchor) => Some(anchor),
+            _ => None,
+        })
+}
+
 pub(super) fn painter_positions(order: &PaintOrder<'_>) -> BTreeMap<usize, usize> {
     let mut positions = BTreeMap::new();
     let mut stack = vec![(order.root(), 0_usize)];
@@ -537,11 +571,12 @@ fn preflight_raster_work(
     direct_groups: &[DirectRasterGroup<'_>],
     budget: GraphicsBudget,
     cell: crate::PixelDimensions,
+    text: &TextRaster<'_>,
 ) -> Result<(), FramePipelineError> {
     let promoted = promotion
         .promotions()
         .iter()
-        .filter(|context| promotion_context_admitted(context, promotion, order))
+        .filter(|context| promotion_context_admitted(context, promotion, order, text))
         .collect::<Vec<_>>();
     let count = promoted.len().checked_add(direct_groups.len()).ok_or_else(|| {
         FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
@@ -698,10 +733,11 @@ fn promotion_context_admitted(
     context: &RasterPromotionContext,
     promotion: &crate::RasterPromotionPlan,
     order: &PaintOrder<'_>,
+    text: &TextRaster<'_>,
 ) -> bool {
     !context.source_orders().iter().any(|source_order| {
         promotion.fallbacks().iter().any(|fallback| fallback.source_order() == *source_order)
-    }) && context_has_raster_output(context, order)
+    }) && context_has_raster_output(context, order, text)
 }
 
 pub(super) fn graphics_node_bounds(

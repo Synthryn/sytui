@@ -13,7 +13,9 @@ use crate::{
     EngineState, FrameDiff, FrameDiffError, GraphicsFramePlan, GraphicsFramePlanError, NodeKind,
     ScreenBuffer, ScreenSelection, TextRunError, UnicodeProfile, diff_frames,
 };
-pub(crate) use cell_text::text_run_for_node;
+pub(crate) use cell_text::{
+    CellSidecar, build_cell_sidecar, text_frame_for_node, text_run_for_node,
+};
 
 const STYLE_UNSUPPORTED_PROPERTY_CODE: &str = "SYTUI_STYLE_UNSUPPORTED_PROPERTY";
 
@@ -259,6 +261,7 @@ pub(crate) fn build_composite(
     options: &FramePipelineOptions,
     layer: CellLayer<'_>,
     cell_paint: &crate::PaintIR,
+    sidecar: Option<CellSidecar>,
 ) -> Result<CompositeFrame, FramePipelineError> {
     if options.columns == 0 {
         return Err(FramePipelineError::Engine(EngineError::invalid_input(
@@ -280,17 +283,23 @@ pub(crate) fn build_composite(
             "layout viewport rows must be greater than zero",
         )));
     }
-    let sidecar = cell_text::build_cell_sidecar(state, options, &layout)?;
-    let raster_orders = match layer {
-        CellLayer::Complete => BTreeSet::new(),
-        CellLayer::UnderGraphics { pixel_paint, graphics } => {
-            cell_backend::raster_owned_orders(pixel_paint, graphics)
-        }
+    // The graphics layer lays out the same text when it draws promoted text.
+    let sidecar = match sidecar {
+        Some(sidecar) => sidecar,
+        None => cell_text::build_cell_sidecar(state, options, &layout)?,
+    };
+    let (raster_orders, raster_text) = match layer {
+        CellLayer::Complete => (BTreeSet::new(), BTreeSet::new()),
+        CellLayer::UnderGraphics { pixel_paint, graphics } => (
+            cell_backend::raster_owned_orders(pixel_paint, graphics),
+            cell_backend::raster_drawn_text(pixel_paint, graphics),
+        ),
     };
     cell_backend::lower_to_composite(
         cell_paint,
         &sidecar,
         &raster_orders,
+        &raster_text,
         cell_backend::Target {
             columns: usize::from(options.columns),
             rows,

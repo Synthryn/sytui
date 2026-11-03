@@ -12,9 +12,11 @@ mod lowering;
 mod model;
 mod planning;
 mod rich_nodes;
+mod text;
 mod validation;
 
 #[cfg(test)]
 mod tests;
 
 pub(crate) use planning::{build_retained_paint, derive_graphics_plan_with_budget};
+pub(crate) use text::{TextFonts, TextRaster};

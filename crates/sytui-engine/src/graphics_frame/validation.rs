@@ -144,6 +144,11 @@ impl GraphicsFramePlan {
                 "graphics frame opacity coverage has no visible raster placement",
             ));
         }
+        if self.text_raster_coverage.keys().any(|order| !self.has_text_raster_coverage(*order)) {
+            return Err(GraphicsFramePlanError::stale(
+                "graphics frame text coverage has no visible raster placement",
+            ));
+        }
         for damage in &self.damage {
             validate_rect(*damage, "graphics frame damage")?;
         }

@@ -50,6 +50,22 @@ pub(super) fn raster_owned_orders(
         .collect()
 }
 
+/// Placement orders whose text the graphics layer draws into a surface, so
+/// the cell layer must not draw it again.
+pub(super) fn raster_drawn_text(
+    pixel_paint: &PaintIR,
+    graphics: &GraphicsFramePlan,
+) -> BTreeSet<u64> {
+    pixel_paint
+        .iter()
+        .filter_map(|node| match node {
+            PaintNode::NativeTextAnchor(anchor) => Some(anchor.stacking.order),
+            _ => None,
+        })
+        .filter(|order| graphics.has_text_raster_coverage(*order))
+        .collect()
+}
+
 /// The screen the paint list lowers to.
 #[derive(Clone, Copy)]
 pub(super) struct Target {
@@ -64,6 +80,7 @@ pub(super) fn lower_to_composite(
     paint: &PaintIR,
     sidecar: &CellSidecar,
     raster_orders: &BTreeSet<u64>,
+    raster_text: &BTreeSet<u64>,
     target: Target,
 ) -> Result<CompositeFrame, FramePipelineError> {
     let Target { columns, rows, profile, monochrome } = target;
@@ -76,6 +93,7 @@ pub(super) fn lower_to_composite(
     let mut lowering = Lowering {
         sidecar,
         raster_orders,
+        raster_text,
         profile,
         monochrome,
         surfaces: Vec::new(),
@@ -182,6 +200,8 @@ struct PlacementState {
 struct Lowering<'a> {
     sidecar: &'a CellSidecar,
     raster_orders: &'a BTreeSet<u64>,
+    /// Text anchors (by placement order) the graphics layer draws as pixels.
+    raster_text: &'a BTreeSet<u64>,
     profile: UnicodeProfile,
     monochrome: bool,
     surfaces: Vec<PaintSurface>,
@@ -425,6 +445,9 @@ impl Lowering<'_> {
 
     fn text(&mut self, anchor: &NativeTextAnchor, scope: &Scope) -> Result<(), FramePipelineError> {
         let order = anchor.stacking.order;
+        if self.raster_text.contains(&order) {
+            return Ok(());
+        }
         let Some(frame) = self.sidecar.text(order) else { return Ok(()) };
         let frame = frame.clone();
         self.push_text(order, anchor.stacking.z_index, scope, anchor.bounds, frame)
@@ -653,6 +676,7 @@ mod tests {
         lower_to_composite(
             &paint,
             &CellSidecar::default(),
+            &BTreeSet::new(),
             &BTreeSet::new(),
             Target { columns: 10, rows: 6, profile: default_unicode_profile(), monochrome: false },
         )

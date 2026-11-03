@@ -290,7 +290,11 @@ fn promotion_reasons_are_bounded_and_canonical() {
         RasterPromotionReason::try_from(4).expect("known reason"),
         RasterPromotionReason::InterleavedStacking
     );
-    assert!(RasterPromotionReason::try_from(5).is_err());
+    assert_eq!(
+        RasterPromotionReason::try_from(5).expect("known reason"),
+        RasterPromotionReason::DisplayTypography
+    );
+    assert!(RasterPromotionReason::try_from(6).is_err());
 }
 
 #[test]

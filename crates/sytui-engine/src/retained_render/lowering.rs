@@ -5,13 +5,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use sytui_protocol::PropertyValue;
 
 use super::model::{PlacementPaint, contains_rect, intersect_rect};
+use super::text::TextRaster;
 use super::validation::{end_point, gradient_line};
 use crate::raster::{ClipShape, RasterCanvas};
 use crate::style_ir::StyleIR;
 use crate::{
     EngineError, FramePipelineError, GradientStop, GraphicsBudget, NativeTextSource, PaintClip,
     PaintClipChain, PaintNode, PaintOrder, PaintPoint, PaintRect, PaintResourceRef,
-    RasterPromotionContext, RgbaSurface, StackingMetadata,
+    RasterPromotionContext, RasterPromotionReason, RgbaSurface, StackingMetadata,
 };
 
 #[expect(
@@ -151,16 +152,18 @@ pub(super) fn build_paint_nodes(
                 node.handle.generation().get(),
             )
             .map_err(|error| FramePipelineError::Graphics(error.into()))?;
-            body.push(
-                PaintNode::native_text_with_source(
-                    resource,
-                    content_bounds,
-                    source.as_ref().clone(),
-                )
-                .with_policy(style.text())
-                .with_stacking(stacking),
-                rich_budget,
-            )?;
+            let mut anchor = PaintNode::native_text_with_source(
+                resource,
+                content_bounds,
+                source.as_ref().clone(),
+            )
+            .with_policy(style.text())
+            .with_stacking(stacking);
+            if super::text::has_display_typography(node) {
+                // Cells cannot draw the authored weight, family or size.
+                anchor = anchor.with_promotion_reason(RasterPromotionReason::DisplayTypography);
+            }
+            body.push(anchor, rich_budget)?;
         }
     }
     if let Some(child_indices) = children.get(&record.placement.id) {
@@ -229,7 +232,7 @@ pub(super) fn raster_graphics_group(
     order: &PaintOrder<'_>,
     budget: GraphicsBudget,
 ) -> Result<Option<RgbaSurface>, FramePipelineError> {
-    raster_group(entries.iter(), context, bounds, order, budget)
+    raster_group(entries.iter(), context, bounds, order, budget, None)
 }
 
 /// Rasterize one atomic group: nested opacity contexts composite as layers,
@@ -241,6 +244,7 @@ fn raster_group<'a, 'b: 'a>(
     bounds: PaintRect,
     order: &PaintOrder<'_>,
     budget: GraphicsBudget,
+    mut text: Option<&mut TextRaster<'_>>,
 ) -> Result<Option<RgbaSurface>, FramePipelineError> {
     budget.check_surface(bounds.width, bounds.height).map_err(|error| {
         FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
@@ -272,7 +276,10 @@ fn raster_group<'a, 'b: 'a>(
         }
         .as_ref();
         let target = layers.last_mut().map_or(&mut base, |(_, canvas, _)| canvas);
-        target.draw(entry.node, mask)?;
+        match (entry.node, text.as_deref_mut()) {
+            (PaintNode::NativeTextAnchor(anchor), Some(text)) => text.draw(target, anchor, mask)?,
+            (node, _) => target.draw(node, mask)?,
+        }
     }
     while !layers.is_empty() {
         pop_layer(&mut layers, &mut base);
@@ -341,6 +348,7 @@ fn scope_mask(
 pub(super) fn context_has_raster_output(
     context: &RasterPromotionContext,
     order: &PaintOrder<'_>,
+    text: &TextRaster<'_>,
 ) -> bool {
     context.source_orders().iter().any(|source_order| {
         order.entries().iter().any(|entry| {
@@ -352,9 +360,9 @@ pub(super) fn context_has_raster_output(
                         gradient.stops.iter().any(|stop| stop.color.alpha != 0)
                     }
                     PaintNode::Shadow(shadow) => shadow.color.alpha != 0,
+                    PaintNode::NativeTextAnchor(anchor) => text.can_draw(anchor),
                     PaintNode::Image(_)
                     | PaintNode::CellSurface(_)
-                    | PaintNode::NativeTextAnchor(_)
                     | PaintNode::Clip(_)
                     | PaintNode::ClipChain(_)
                     | PaintNode::Transform(_)
@@ -463,6 +471,7 @@ pub(super) fn raster_input_key<'a, 'b: 'a>(
     root: crate::PaintContextId,
     bounds: PaintRect,
     order: &PaintOrder<'_>,
+    text: Option<&TextRaster<'_>>,
 ) -> u64 {
     use std::fmt::Write as _;
     use std::hash::Hasher as _;
@@ -481,6 +490,9 @@ pub(super) fn raster_input_key<'a, 'b: 'a>(
     let _ = write!(writer, "{bounds:?}{root:?}");
     for entry in entries {
         let _ = write!(writer, "{:?}{:?}", entry.context, entry.node);
+        if let (PaintNode::NativeTextAnchor(anchor), Some(text)) = (entry.node, text) {
+            let _ = write!(writer, "{}", text.fingerprint(anchor));
+        }
         contexts.insert(entry.context);
     }
     let mut visited = BTreeSet::new();
@@ -510,6 +522,7 @@ pub(super) fn raster_promotion_context(
     bounds: PaintRect,
     order: &PaintOrder<'_>,
     budget: GraphicsBudget,
+    text: &mut TextRaster<'_>,
 ) -> Result<Option<RgbaSurface>, FramePipelineError> {
     let source_orders = context.source_orders();
     raster_group(
@@ -518,6 +531,7 @@ pub(super) fn raster_promotion_context(
         bounds,
         order,
         budget,
+        Some(text),
     )
 }
 

@@ -50,6 +50,8 @@ pub(super) struct RasterizedContext {
     pub(super) painter_position: usize,
     pub(super) visible: Option<PaintRect>,
     pub(super) opacity_orders: Vec<u64>,
+    /// Placement orders of the text anchors drawn into this surface.
+    pub(super) text_orders: Vec<u64>,
     /// Fingerprint of everything the raster output depends on.
     pub(super) input: u64,
     pub(super) output: RasterOutput,

@@ -61,12 +61,20 @@ pub enum RasterPromotionReason {
     Clipping = 3,
     /// The text must be ordered between incompatible native/raster siblings.
     InterleavedStacking = 4,
+    /// The text carries authored display typography (weight, family or size)
+    /// that terminal cells cannot draw.
+    DisplayTypography = 5,
 }
 
 impl RasterPromotionReason {
     /// Every supported reason in deterministic inspector order.
-    pub const ALL: [Self; MAX_PAINT_PROMOTION_REASONS] =
-        [Self::Transform, Self::Opacity, Self::Clipping, Self::InterleavedStacking];
+    pub const ALL: [Self; MAX_PAINT_PROMOTION_REASONS] = [
+        Self::Transform,
+        Self::Opacity,
+        Self::Clipping,
+        Self::InterleavedStacking,
+        Self::DisplayTypography,
+    ];
 
     /// Return the stable numeric reason code.
     #[must_use]
@@ -82,6 +90,7 @@ impl RasterPromotionReason {
             Self::Opacity => "opacity",
             Self::Clipping => "clipping",
             Self::InterleavedStacking => "interleaved_stacking",
+            Self::DisplayTypography => "display_typography",
         }
     }
 
@@ -99,6 +108,7 @@ impl RasterPromotionReason {
             2 => Some(Self::Opacity),
             3 => Some(Self::Clipping),
             4 => Some(Self::InterleavedStacking),
+            5 => Some(Self::DisplayTypography),
             _ => None,
         }
     }

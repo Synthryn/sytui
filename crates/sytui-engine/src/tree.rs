@@ -35,6 +35,9 @@ use crate::{
 #[derive(Debug, Default)]
 pub struct Engine {
     state: EngineState,
+    /// Fonts and glyphs for text drawn into promoted raster surfaces; kept
+    /// beside the state so one frame can read the tree while drawing with them.
+    text_fonts: crate::retained_render::TextFonts,
 }
 
 #[cfg(test)]
@@ -47,7 +50,7 @@ impl Clone for Engine {
         #[cfg(test)]
         record_engine_state_clone_for_test();
 
-        Self { state: self.state.clone() }
+        Self { state: self.state.clone(), text_fonts: self.text_fonts.clone() }
     }
 }
 

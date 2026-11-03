@@ -343,6 +343,7 @@ impl Engine {
                 options,
                 crate::frame_pipeline::CellLayer::Complete,
                 paint.paint(),
+                None,
             )?;
             self.state.render_cache.insert(key, composite.clone());
             composite
@@ -513,6 +514,13 @@ impl Engine {
             Some(geometry),
             rich_budget,
         )?;
+        let mut text = crate::retained_render::TextRaster::new(
+            &self.state,
+            &layout,
+            options,
+            &mut self.text_fonts,
+            geometry.identity().cell_dimensions(),
+        );
         let graphics = match crate::retained_render::derive_graphics_plan_with_budget(
             &paint,
             geometry,
@@ -520,6 +528,7 @@ impl Engine {
             profile,
             self.state.revision,
             (budget, rich_budget),
+            &mut text,
         ) {
             Ok(graphics) => graphics,
             Err(FramePipelineError::Graphics(error)) if error.is_cell_safe_limit() => {
@@ -532,6 +541,7 @@ impl Engine {
             }
             Err(error) => return Err(error),
         };
+        let sidecar = text.into_sidecar();
         // A graphics plan that fell back to cells needs the complete cell layer.
         let under_graphics = !graphics.is_cell_only_fallback();
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile)
@@ -569,6 +579,7 @@ impl Engine {
                 options,
                 layer,
                 cell_paint.paint(),
+                sidecar,
             )?;
             self.state.render_cache.insert(key, composite.clone());
             composite

@@ -11,7 +11,7 @@
 
 use tiny_skia::{
     BlendMode, Color, FillRule, LinearGradient, Mask, Paint, PathBuilder, Pixmap, PixmapPaint,
-    Point, Rect, Shader, SpreadMode, Transform,
+    PixmapRef, Point, Rect, Shader, SpreadMode, Transform,
 };
 
 use crate::{
@@ -65,6 +65,33 @@ impl RasterCanvas {
             | PaintNode::Transform(_)
             | PaintNode::OpacityGroup(_) => Ok(()),
         }
+    }
+
+    /// Composite rasterized text with its top-left corner at absolute device
+    /// pixel (`x`, `y`), restricted by the optional scope `mask`.
+    pub(crate) fn draw_text(
+        &mut self,
+        text: &crate::RasterText,
+        x: i32,
+        y: i32,
+        mask: Option<&Mask>,
+    ) {
+        let Some(image) = PixmapRef::from_bytes(&text.rgba, text.width, text.height) else {
+            return;
+        };
+        let paint = PixmapPaint {
+            opacity: 1.0,
+            blend_mode: BlendMode::SourceOver,
+            quality: tiny_skia::FilterQuality::Nearest,
+        };
+        self.pixmap.draw_pixmap(
+            x.saturating_sub(self.bounds.x),
+            y.saturating_sub(self.bounds.y),
+            image,
+            &paint,
+            Transform::identity(),
+            mask,
+        );
     }
 
     /// Composite another canvas with the same bounds using one group opacity.

@@ -349,6 +349,8 @@ pub struct GraphicsFramePlan {
     pub(super) surface_count: usize,
     pub(super) placements: Vec<GraphicsFramePlacement>,
     pub(super) opacity_raster_coverage: BTreeMap<u64, (usize, u64)>,
+    /// Text anchors (by placement order) drawn into a visible raster placement.
+    pub(super) text_raster_coverage: BTreeMap<u64, (usize, u64)>,
     pub(super) damage: Vec<PaintRect>,
     pub(super) damage_plan: Option<crate::CrossPlaneDamagePlan>,
     /// Raster input fingerprint behind each rasterized resource.
@@ -449,6 +451,25 @@ impl GraphicsFramePlan {
         placement_source_order: usize,
     ) {
         self.opacity_raster_coverage.insert(opacity_order, (placement_source_order, self.revision));
+    }
+
+    pub(crate) fn record_text_raster_coverage(
+        &mut self,
+        text_order: u64,
+        placement_source_order: usize,
+    ) {
+        self.text_raster_coverage.insert(text_order, (placement_source_order, self.revision));
+    }
+
+    /// Whether the text anchor with this placement order is drawn into a
+    /// visible raster placement of this revision, so cells must not draw it.
+    pub(crate) fn has_text_raster_coverage(&self, text_order: u64) -> bool {
+        self.text_raster_coverage.get(&text_order).is_some_and(|(source_order, revision)| {
+            *revision == self.revision
+                && self.placements.iter().any(|placement| {
+                    placement.source_order() == *source_order && placement.is_visible()
+                })
+        })
     }
 
     pub(crate) fn has_opacity_raster_coverage(&self, opacity_order: u64) -> bool {

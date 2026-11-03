@@ -40,7 +40,7 @@ pub const MAX_PAINT_TEXT_LIST_BYTES: usize = MAX_PAINT_TEXT_METADATA_BYTES;
 /// Maximum cumulative native-text source ranges admitted by one paint list.
 pub const MAX_PAINT_TEXT_LIST_RANGES: usize = MAX_PAINT_TEXT_RANGES;
 /// Maximum distinct reasons attached to one promoted text anchor.
-pub const MAX_PAINT_PROMOTION_REASONS: usize = 4;
+pub const MAX_PAINT_PROMOTION_REASONS: usize = 5;
 
 /// Classification for paint admission failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

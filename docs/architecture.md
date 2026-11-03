@@ -161,6 +161,25 @@ framed records in order and the host's serialized writer is the sole physical
 writer on the public native route. A wake handler schedules a drain; it is not
 the frame payload.
 
+### Graphics surfaces and promoted text
+
+On the Kitty route the graphics plan stacks surfaces by one global painter
+order: each placement's `z_index` is the painter position of the first paint
+node it owns, walking stacking contexts hierarchically, so a layer above base
+content stacks above every surface it overlaps. A promoted context owns the
+requested contexts beneath it; they are not repeated as second surfaces.
+
+Text that cells cannot draw exactly (group opacity, transforms, rounded or
+partial clips, authored `fontWeight`, `fontFamily` or `fontSize`) is drawn into
+the promoted surface by the engine's long-lived font system and glyph atlas
+(`text_raster`), breaking lines where the cell layout breaks them. The cell
+layer then skips exactly the anchors the plan records as drawn. Text whose
+policy is `required`, and text without a color to composite (a terminal-default
+foreground, reverse video), stays on cells. Copy and search read the anchor's
+source text, never the pixels. An explicit `background: default` fills cell
+overlays with the terminal's own background; an absent or `transparent`
+background leaves the underlay.
+
 ### Gated direction
 
 New capability or graphics contracts must first gain an explicit versioned
