@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import { TextSelectionController } from "@sytui/controllers";
+import type { NativeFrameSnapshot } from "@sytui/host-node";
+import { publicSelectionOptions } from "../src/native-public-bridge.ts";
+
+function rowFrame(text: string): NativeFrameSnapshot {
+  const spans = Array.from(text, (character, column) => ({
+    id: String(column + 1),
+    row: 0,
+    column,
+    width: 1,
+    text: character,
+    selectable: true,
+    selected: false,
+    sourceEnd: null,
+    sourceNode: null,
+    sourceStart: null,
+    styleId: "0",
+  }));
+  return {
+    frameHash: text,
+    unicodeProfile: "sytui-unicode-17-narrow-v1",
+    columns: text.length,
+    rows: 1,
+    spans,
+    cells: spans.map((span) => ({
+      kind: "head" as const,
+      spanId: span.id,
+      headOffset: null,
+      selectable: true,
+      selected: false,
+      styleId: "0",
+    })),
+    cursor: null,
+  };
+}
+
+function frameCallback(
+  controller: TextSelectionController,
+  source: { current: unknown },
+): (frame: NativeFrameSnapshot | null) => void {
+  const options = publicSelectionOptions(controller, { getSnapshot: () => source.current });
+  const { selectionFrame } = options;
+  if (selectionFrame === undefined) throw new Error("selection frame callback is unavailable");
+  return (frame) => selectionFrame(frame, undefined);
+}
+
+const press = { action: "press", button: "primary", column: 1, row: 0 } as const;
+const move = { action: "move", button: "primary", column: 4, row: 0 } as const;
+
+describe("public selection frame delivery during a drag", () => {
+  it("keeps a drag alive across frames that do not follow a source update", () => {
+    const controller = new TextSelectionController();
+    const source = { current: "state-1" };
+    const deliver = frameCallback(controller, source);
+    deliver(rowFrame("alpha-one"));
+    controller.dispatchPointer(press);
+    // A focus or hover republication of the same scene state.
+    deliver(rowFrame("alpha-one"));
+
+    expect(controller.snapshot.dragging).toBe(true);
+    controller.dispatchPointer(move);
+    expect(controller.copy()).toBe("lpha");
+  });
+
+  it("ends the drag when the frame follows an actual source update", () => {
+    const controller = new TextSelectionController();
+    const source = { current: "state-1" };
+    const deliver = frameCallback(controller, source);
+    deliver(rowFrame("alpha-one"));
+    controller.dispatchPointer(press);
+    source.current = "state-2";
+    deliver(rowFrame("alpha-one"));
+
+    expect(controller.snapshot.dragging).toBe(false);
+  });
+
+  it("adopts the latest frame once no drag is in progress", () => {
+    const controller = new TextSelectionController();
+    const source = { current: "state-1" };
+    const deliver = frameCallback(controller, source);
+    deliver(rowFrame("alpha-one"));
+    deliver(rowFrame("beta"));
+
+    expect(controller.frame?.columns).toBe(4);
+  });
+});

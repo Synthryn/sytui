@@ -332,7 +332,7 @@ export function createPublicNativeBridge<State>(
     capabilitySnapshot: () =>
       currentNativeCapabilitySnapshot(assembled, nativeVectorGraphicsEvidence.syncRoute),
     modes: assembled.selection.modes satisfies NativeTerminalModes,
-    ...publicSelectionOptions(textSelection),
+    ...publicSelectionOptions(textSelection, source),
     consumeInterrupts,
     inputIngressHost: assembled.host,
     selectionPaintHost: {
@@ -670,16 +670,27 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
   });
 }
 
-function publicSelectionOptions(
+export function publicSelectionOptions(
   controller: TextSelectionController | undefined,
+  source: Readonly<{ getSnapshot: () => unknown }>,
 ): Pick<NativeFacadeBridgeOptions<unknown>, "selection" | "selectionFrame" | "selectionDragging"> {
   if (controller === undefined) return {};
+  let frameSource: unknown;
   return {
     selection: () => controller.snapshot.selection ?? undefined,
     selectionDragging: () => controller.snapshot.dragging,
     selectionFrame: (frame, paint) => {
-      if (paint === undefined) controller.setFrame(frame);
-      else paint.admitFrame(frame, controller);
+      if (paint !== undefined) {
+        paint.admitFrame(frame, controller);
+        return;
+      }
+      const current = source.getSnapshot();
+      const sameSource = current === frameSource;
+      frameSource = current;
+      // Pressing a focusable row republishes the frame for its own focus change. Only a source
+      // update ends a drag; the next frame set after release carries the settled geometry.
+      if (controller.snapshot.dragging && sameSource) return;
+      controller.setFrame(frame);
     },
   };
 }
