@@ -1049,7 +1049,7 @@ async function thirdPartyClosure(exportRoot, firstPartyManifests) {
     );
     pending.push(...Object.keys(manifest.dependencies ?? {}));
   }
-  return [...found].toSorted();
+  return [...found].toSorted((left, right) => left.localeCompare(right));
 }
 
 async function assertInstalledPackages(temporaryDirectory, archives, manifests, lockfile) {
