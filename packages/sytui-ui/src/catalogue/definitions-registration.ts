@@ -265,9 +265,16 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     layoutStates,
     { columns: 80, children: sampleText },
   ),
-  component(Text, "Text", "content", ["text", "tone", "weight", "italic", "style"], contentStates, {
-    text: "Example",
-  }),
+  component(
+    Text,
+    "Text",
+    "content",
+    ["text", "tone", "weight", "family", "size", "italic", "style"],
+    contentStates,
+    {
+      text: "Example",
+    },
+  ),
   component(
     RichText,
     "RichText",

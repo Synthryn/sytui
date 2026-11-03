@@ -247,7 +247,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         aliases: &[],
         group: "content",
         description: "Render short copy with a semantic tone or text treatment appropriate to its role.",
-        props: &["text", "tone", "weight", "italic", "style"],
+        props: &["text", "tone", "weight", "family", "size", "italic", "style"],
         states: &["default", "empty", "truncated"],
         parts: &["root"],
         data_attributes: &["data-part", "data-state", "data-empty", "data-truncated"],

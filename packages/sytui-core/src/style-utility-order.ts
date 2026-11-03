@@ -45,8 +45,28 @@ export function compareStyleUtilityCascadeKey(left: string, right: string): numb
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
+const ADDITIVE_EMPHASIS_UTILITIES = new Set([
+  "bold",
+  "dim",
+  "inverse",
+  "italic",
+  "not-italic",
+  "underline",
+  "font-sans",
+  "font-mono",
+  "font-thin",
+  "font-extralight",
+  "font-light",
+  "font-normal",
+  "font-medium",
+  "font-semibold",
+  "font-bold",
+  "font-extrabold",
+  "font-black",
+]);
+
 function isAdditiveEmphasis(parsed: ParsedStyleUtility): boolean {
-  return ["bold", "font-bold", "dim", "inverse", "italic", "underline"].includes(parsed.utility);
+  return ADDITIVE_EMPHASIS_UTILITIES.has(parsed.utility);
 }
 
 function variantCascadeRank(

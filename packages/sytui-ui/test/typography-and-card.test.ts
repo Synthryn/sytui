@@ -52,6 +52,37 @@ describe("Text weight and italic", () => {
   });
 });
 
+describe("Text authored typography", () => {
+  it("degrades semibold and heavier to bold cells and keeps lighter weights normal", () => {
+    for (const weight of [600, "semibold", 700, 900, "black"] as const) {
+      expect(
+        attributesOf(render(Text({ text: "Heavy", weight })), "Heavy"),
+        String(weight),
+      ).toContain("bold");
+    }
+    for (const weight of [100, "thin", 400, "medium", 500] as const) {
+      expect(
+        attributesOf(render(Text({ text: "Light", weight })), "Light"),
+        String(weight),
+      ).not.toContain("bold");
+    }
+  });
+
+  it("renders family and display size at 1x in cells without changing the text", () => {
+    const plain = render(Text({ text: "Display" }));
+    const display = render(Text({ text: "Display", family: "mono", size: "4xl", weight: 800 }));
+    expect(texts(display)).toBe(texts(plain));
+    expect(display.cellFrame.spans.map((span) => span.text)).toEqual(
+      plain.cellFrame.spans.map((span) => span.text),
+    );
+  });
+
+  it("rejects a weight outside the 100-900 scale", () => {
+    // @ts-expect-error 450 is not on the 100-900 weight scale.
+    expect(() => Text({ text: "Bad", weight: 450 })).toThrow(RangeError);
+  });
+});
+
 describe("Card", () => {
   it("frames its content in a bordered surface on cells", () => {
     const rendered = render(

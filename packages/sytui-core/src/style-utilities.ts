@@ -21,7 +21,7 @@ import type {
   StyleLayoutApproximationEvidence,
 } from "./style.ts";
 import { applyAuthorStyle } from "./style-author.ts";
-import type { StyleCornerRadii } from "./style-ir.ts";
+import { STYLE_DEFAULT_TYPOGRAPHY, type StyleCornerRadii } from "./style-ir.ts";
 import {
   composeStyleVariants,
   isMappedUnsupportedStyleVariant,
@@ -302,6 +302,9 @@ export interface MutableStyle {
     gradient: StyleGradient | null;
     shadow: StyleShadow | null;
     opacity: number;
+    fontFamily: string;
+    fontWeight: number;
+    fontSize: number;
   };
   readonly interaction: {
     disabled: boolean;
@@ -355,6 +358,9 @@ export function createMutableStyle(): MutableStyle {
       gradient: null,
       shadow: null,
       opacity: 1,
+      fontFamily: STYLE_DEFAULT_TYPOGRAPHY.family,
+      fontWeight: STYLE_DEFAULT_TYPOGRAPHY.weight,
+      fontSize: STYLE_DEFAULT_TYPOGRAPHY.size,
     },
     interaction: {
       disabled: false,

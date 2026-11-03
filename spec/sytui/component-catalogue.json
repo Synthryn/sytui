@@ -1,9 +1,9 @@
 {
   "contractId": "sytui.component-catalogue",
-  "revision": "0.43",
+  "revision": "0.44",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "d0c4a826938d7458e1438513ddde8f8404b8185a53b16f50cf56868bbf764c43",
+  "hash": "417afe9c0749fcebcf6c693f6b7e553cb113925a6b77fe72f567414ac3732bb5",
   "components": [
     {
       "name": "Accordion",
@@ -3399,7 +3399,7 @@
       "aliases": [],
       "group": "content",
       "description": "Render short copy with a semantic tone or text treatment appropriate to its role.",
-      "props": ["text", "tone", "weight", "italic", "style"],
+      "props": ["text", "tone", "weight", "family", "size", "italic", "style"],
       "states": ["default", "empty", "truncated"],
       "parts": ["root"],
       "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],

@@ -106,7 +106,15 @@ const BUTTON_VARIANT_CLASS_NAMES: Readonly<Record<NonNullable<ButtonProps["varia
 
 export const Text: CatalogueComponent<TextProps> = (props: TextProps): UIElement => {
   // Retain the content default separately from an explicit selection choice.
-  const { tone = "default", selectable = true, weight = "normal", italic = false, ...rest } = props;
+  const {
+    tone = "default",
+    selectable = true,
+    weight,
+    family,
+    size,
+    italic = false,
+    ...rest
+  } = props;
   const toned =
     tone === "muted"
       ? mergePaint(rest.style, {
@@ -125,12 +133,43 @@ export const Text: CatalogueComponent<TextProps> = (props: TextProps): UIElement
           return foreground === undefined ? rest.style : mergePaint(rest.style, { foreground });
         })();
   let emphasis = toned?.paint?.emphasis;
-  if (weight === "bold") emphasis = appendEmphasis(emphasis, "bold");
   if (italic) emphasis = appendEmphasis(emphasis, "italic");
-  const style = emphasis === toned?.paint?.emphasis ? toned : mergePaint(toned, { emphasis });
+  const emphasized = emphasis === toned?.paint?.emphasis ? toned : mergePaint(toned, { emphasis });
+  const style = appendPartUtilities(emphasized, textTypographyClassName(weight, family, size));
   const element = NativeText(cleanProps({ ...rest, selectable, style }));
   return props.selectable === undefined ? retainDefaultTextSelection(element) : element;
 };
+
+/** Typography utilities for the Text props; an unset prop contributes nothing. */
+function textTypographyClassName(
+  weight: TextProps["weight"],
+  family: TextProps["family"],
+  size: TextProps["size"],
+): string | undefined {
+  const utilities: string[] = [];
+  if (weight !== undefined) {
+    const name = typeof weight === "number" ? TEXT_WEIGHT_NAMES[weight] : weight;
+    if (name === undefined) {
+      throw new RangeError(`Text weight must be 100-900 in steps of 100 or a weight name`);
+    }
+    utilities.push(`font-${name}`);
+  }
+  if (family !== undefined) utilities.push(`font-${family}`);
+  if (size !== undefined) utilities.push(`text-${size}`);
+  return utilities.length === 0 ? undefined : utilities.join(" ");
+}
+
+const TEXT_WEIGHT_NAMES: Readonly<Record<number, string>> = Object.freeze({
+  100: "thin",
+  200: "extralight",
+  300: "light",
+  400: "normal",
+  500: "medium",
+  600: "semibold",
+  700: "bold",
+  800: "extrabold",
+  900: "black",
+});
 
 function appendPartUtilities(
   style: UICommonProps["style"] | undefined,

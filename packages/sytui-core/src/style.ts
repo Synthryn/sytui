@@ -91,6 +91,7 @@ export type {
   StyleCompilerOptions,
   StyleCompilation,
   StyleRichPaintIR,
+  StyleTypographyIR,
 } from "./style-ir.ts";
 
 /** Bounded values carried by ARIA/data and relationship variant evidence. */

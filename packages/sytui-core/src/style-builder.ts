@@ -82,6 +82,8 @@ const INTEGER_PROPERTIES = [
   "cell-max-height",
   "border-radius",
   "scrollbar-width",
+  "font-weight",
+  "font-size",
 ] as const;
 
 const BOOLEAN_PROPERTIES = [
@@ -100,6 +102,7 @@ const TEXT_PROPERTIES = [
   "grid-auto-columns",
   "grid-auto-rows",
   "container-name",
+  "font-family",
 ] as const;
 
 const COLOR_PROPERTIES = ["caret-color", "cursor-color", "outline-color"] as const;
@@ -140,7 +143,6 @@ const ENUM_VALUES = {
   overflow: ["clip", "hidden", "scroll", "visible"],
   "overflow-x": ["clip", "hidden", "scroll", "visible"],
   "overflow-y": ["clip", "hidden", "scroll", "visible"],
-  "font-weight": ["bold", "normal"],
   "font-style": ["italic", "normal"],
   "text-align": ["center", "end", "start"],
   "text-wrap": ["nowrap", "wrap"],
@@ -235,7 +237,7 @@ export const INLINE_STYLE_CATALOG: readonly InlineStylePropertyMetadata[] = Obje
     (name): InlineStylePropertyMetadata => ({
       name,
       valueKind: "text",
-      maxBytes: name === "container-name" ? 64 : 4_096,
+      maxBytes: textMaxBytes(name),
     }),
   ),
   ...COLOR_PROPERTIES.map((name): InlineStylePropertyMetadata => ({ name, valueKind: "color" })),
@@ -409,8 +411,13 @@ function validateBooleanValue(property: string, value: unknown): void {
   if (typeof value !== "boolean") invalid("a boolean inline style value", property);
 }
 
+function textMaxBytes(property: string): number {
+  if (property === "container-name") return 64;
+  return property === "font-family" ? 128 : 4_096;
+}
+
 function validateTextValue(property: string, value: unknown): void {
-  const maxBytes = property === "container-name" ? 64 : 4096;
+  const maxBytes = textMaxBytes(property);
   if (
     typeof value !== "string" ||
     value.length === 0 ||
@@ -459,6 +466,8 @@ function integerBounds(property: string): readonly [number, number] {
   if (property === "order" || property === "z-index") return [-1_000_000, 1_000_000];
   if (property === "letter-spacing") return [-32_768, 32_768];
   if (property === "tab-size") return [4, 4];
+  if (property === "font-weight") return [100, 900];
+  if (property === "font-size") return [1, 9];
   if (property === "border-radius") return [0, 32_768];
   return [0, 32_768];
 }

@@ -57,6 +57,24 @@ export type StyleCornerRadii = Readonly<{
 /** Corner keys in clockwise order from the top-left. */
 export const STYLE_CORNERS = ["topLeft", "topRight", "bottomRight", "bottomLeft"] as const;
 
+/**
+ * Authored typography. Weight is the CSS 100-900 scale; size is an integral
+ * multiple of the terminal cell. Cells degrade weight >= 600 to bold and render
+ * family and size at 1x in the reserved box.
+ */
+export interface StyleTypographyIR {
+  readonly family: string;
+  readonly weight: number;
+  readonly size: number;
+}
+
+/** Initial typography: sans family, normal weight, 1x cell size. */
+export const STYLE_DEFAULT_TYPOGRAPHY: StyleTypographyIR = Object.freeze({
+  family: "sans",
+  weight: 400,
+  size: 1,
+});
+
 /** Rich paint extension kept beside, not inside, the versioned scalar IR. */
 export interface StyleRichPaintIR extends StylePaintIR {
   /** Uniform terminal-cell border width. */
@@ -72,6 +90,7 @@ export interface StyleRichPaintIR extends StylePaintIR {
   readonly gradient: StyleGradient | null;
   readonly shadow: StyleShadow | null;
   readonly opacity: number;
+  readonly typography: StyleTypographyIR;
   readonly cellFallback: StylePaintCellFallback;
 }
 

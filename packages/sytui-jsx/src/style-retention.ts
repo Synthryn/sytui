@@ -266,6 +266,10 @@ function stylePropertyMap(
   if (paint.shadow?.inset === true) styles.set("shadowInset", booleanValue(true));
   styles.set("emphasis", textValue(paint.emphasis.join(" ")));
   styles.set("truncate", booleanValue(paint.truncate));
+  const { typography } = paint;
+  if (typography.weight !== 400) styles.set("fontWeight", integerValue(typography.weight));
+  if (typography.family !== "sans") styles.set("fontFamily", textValue(typography.family));
+  if (typography.size !== 1) styles.set("fontSize", integerValue(typography.size));
   styles.set("disabled", booleanValue(interaction.disabled));
   styles.set("focusable", booleanValue(interaction.focusable));
   styles.set("pointerEvents", textValue(interaction.pointerEvents));

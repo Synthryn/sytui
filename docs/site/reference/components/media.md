@@ -6,7 +6,7 @@
 
 Show a media resource within terminal-cell bounds while preserving a useful text fallback.
 
-- **Catalogue revision:** `0.43`
+- **Catalogue revision:** `0.44`
 - **Group:** `content`
 
 ## Aliases

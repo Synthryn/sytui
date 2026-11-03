@@ -6,7 +6,7 @@
 
 Render short copy with a semantic tone or text treatment appropriate to its role.
 
-- **Catalogue revision:** `0.43`
+- **Catalogue revision:** `0.44`
 - **Group:** `content`
 
 ## Aliases
@@ -24,7 +24,9 @@ Render short copy with a semantic tone or text treatment appropriate to its role
 | `responsive` | `Readonly<{ readonly narrowLabel?: string &#124; undefined; readonly wideLabel?: string &#124; undefined; readonly narrowText?: string &#124; undefined; readonly wideText?: string &#124; undefined; readonly narrowValue?: string &#124; undefined; readonly wideValue?: string &#124; undefined; }>` | No       | `Not documented` |
 | `label`      | `string`                                                                                                                                                                                                                                                                                                | No       | `Not documented` |
 | `tone`       | `"accent" &#124; "danger" &#124; "default" &#124; "muted" &#124; "success"`                                                                                                                                                                                                                             | No       | `"default"`      |
-| `weight`     | `"bold" &#124; "normal"`                                                                                                                                                                                                                                                                                | No       | `"normal"`       |
+| `weight`     | `"black" &#124; "bold" &#124; "extrabold" &#124; "extralight" &#124; "light" &#124; "medium" &#124; "normal" &#124; "semibold" &#124; "thin" &#124; 100 &#124; 200 &#124; 300 &#124; 400 &#124; 500 &#124; 600 &#124; 700 &#124; 800 &#124; 900`                                                        | No       | `Not documented` |
+| `family`     | `"mono" &#124; "sans"`                                                                                                                                                                                                                                                                                  | No       | `Not documented` |
+| `size`       | `"2xl" &#124; "3xl" &#124; "4xl" &#124; "5xl" &#124; "6xl" &#124; "7xl" &#124; "8xl" &#124; "9xl" &#124; "base" &#124; "lg" &#124; "sm" &#124; "xl" &#124; "xs"`                                                                                                                                        | No       | `Not documented` |
 | `italic`     | `boolean`                                                                                                                                                                                                                                                                                               | No       | `false`          |
 
 All components also accept the [shared UI props](index.md#shared-ui-props).

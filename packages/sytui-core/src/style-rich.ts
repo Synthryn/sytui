@@ -31,6 +31,9 @@ export function richPaintForStyle(
     readonly gradient: StyleGradient | null;
     readonly shadow: StyleShadow | null;
     readonly opacity: number;
+    readonly fontFamily: string;
+    readonly fontWeight: number;
+    readonly fontSize: number;
     readonly borderWidth: number;
     readonly borderTopWidth: number;
     readonly borderRightWidth: number;
@@ -80,6 +83,11 @@ export function richPaintForStyle(
             ...(paint.shadow.inset === true ? { inset: true } : {}),
           }),
     opacity: paint.opacity,
+    typography: Object.freeze({
+      family: paint.fontFamily,
+      weight: paint.fontWeight,
+      size: paint.fontSize,
+    }),
   });
   return Object.freeze({ ...richPaint, cellFallback: cellFallbackForPaint(richPaint) });
 }

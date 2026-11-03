@@ -5,11 +5,51 @@ import type { MutableStyle } from "./style-utilities.ts";
 import { boundedUtilityNumber } from "./style-utility-values.ts";
 
 const EMPHASIS_UTILITIES: Readonly<Record<string, StyleAttribute>> = Object.freeze({
-  bold: "bold",
-  "font-bold": "bold",
   italic: "italic",
   underline: "underline",
 });
+
+/** Tailwind font-weight utilities on the CSS 100-900 scale; `bold` is the terminal alias. */
+const FONT_WEIGHT_UTILITIES: Readonly<Record<string, number>> = Object.freeze({
+  bold: 700,
+  "font-thin": 100,
+  "font-extralight": 200,
+  "font-light": 300,
+  "font-normal": 400,
+  "font-medium": 500,
+  "font-semibold": 600,
+  "font-bold": 700,
+  "font-extrabold": 800,
+  "font-black": 900,
+});
+
+const FONT_FAMILY_UTILITIES: Readonly<Record<string, string>> = Object.freeze({
+  "font-sans": "sans",
+  "font-mono": "mono",
+});
+
+/**
+ * Display font-size scale in whole terminal cells. Cells render every size at
+ * 1x inside the reserved box, so layout is identical on cells and raster.
+ */
+const FONT_SIZE_UTILITIES: Readonly<Record<string, number>> = Object.freeze({
+  "text-xs": 1,
+  "text-sm": 1,
+  "text-base": 1,
+  "text-lg": 1,
+  "text-xl": 1,
+  "text-2xl": 2,
+  "text-3xl": 3,
+  "text-4xl": 4,
+  "text-5xl": 5,
+  "text-6xl": 6,
+  "text-7xl": 7,
+  "text-8xl": 8,
+  "text-9xl": 9,
+});
+
+/** Cells have no weights between normal and bold: semibold and heavier render bold. */
+const CELL_BOLD_WEIGHT = 600;
 
 const TEXT_ALIGNMENT_UTILITIES: Readonly<Record<string, "start" | "center" | "end">> =
   Object.freeze({
@@ -21,11 +61,10 @@ const TEXT_ALIGNMENT_UTILITIES: Readonly<Record<string, "start" | "center" | "en
   });
 
 const SUPPORTED_UTILITIES = new Set([
-  "bold",
-  "font-bold",
   "glyph-profile-ascii",
   "glyph-profile-unicode",
   "italic",
+  "not-italic",
   "truncate",
   "underline",
 ]);
@@ -59,7 +98,6 @@ const UNSUPPORTED_EXACT_UTILITIES = new Set([
   "lining-nums",
   "no-underline",
   "normal-nums",
-  "not-italic",
   "oldstyle-nums",
   "ordinal",
   "overline",
@@ -110,12 +148,15 @@ const UNSUPPORTED_PREFIXES = [
 export function isTypographyTextUtility(utility: string): boolean {
   return (
     utility.startsWith("text-") &&
-    (Object.hasOwn(TEXT_ALIGNMENT_UTILITIES, utility) || isUnsupportedTypographyUtility(utility))
+    (Object.hasOwn(TEXT_ALIGNMENT_UTILITIES, utility) ||
+      Object.hasOwn(FONT_SIZE_UTILITIES, utility) ||
+      isUnsupportedTypographyUtility(utility))
   );
 }
 
 export function validateTypographyUtility(utility: string, _theme: ResolvedTheme): boolean {
   if (SUPPORTED_UTILITIES.has(utility)) return true;
+  if (isAuthoredTypographyUtility(utility)) return true;
   if (Object.hasOwn(TEXT_ALIGNMENT_UTILITIES, utility)) return true;
   if (utility.startsWith("text-")) {
     if (isUnsupportedTypographyUtility(utility)) unsupportedTypography(utility);
@@ -131,6 +172,27 @@ export function validateTypographyUtility(utility: string, _theme: ResolvedTheme
 
 /** Apply the terminal-safe subset and reject browser-only typography explicitly. */
 export function applyTypographyUtility(target: MutableStyle, utility: string): boolean {
+  const weight = FONT_WEIGHT_UTILITIES[utility];
+  if (weight !== undefined) {
+    target.paint.fontWeight = weight;
+    removeAttribute(target.paint.emphasis, "bold");
+    if (weight >= CELL_BOLD_WEIGHT) addAttribute(target.paint.emphasis, "bold");
+    return true;
+  }
+  const family = FONT_FAMILY_UTILITIES[utility];
+  if (family !== undefined) {
+    target.paint.fontFamily = family;
+    return true;
+  }
+  const size = FONT_SIZE_UTILITIES[utility];
+  if (size !== undefined) {
+    target.paint.fontSize = size;
+    return true;
+  }
+  if (utility === "not-italic") {
+    removeAttribute(target.paint.emphasis, "italic");
+    return true;
+  }
   const attribute = EMPHASIS_UTILITIES[utility];
   if (attribute !== undefined) {
     addAttribute(target.paint.emphasis, attribute);
@@ -162,6 +224,14 @@ export function applyTypographyUtility(target: MutableStyle, utility: string): b
   return false;
 }
 
+function isAuthoredTypographyUtility(utility: string): boolean {
+  return (
+    Object.hasOwn(FONT_WEIGHT_UTILITIES, utility) ||
+    Object.hasOwn(FONT_FAMILY_UTILITIES, utility) ||
+    Object.hasOwn(FONT_SIZE_UTILITIES, utility)
+  );
+}
+
 function isUnsupportedTypographyUtility(utility: string): boolean {
   return (
     UNSUPPORTED_TEXT_UTILITIES.has(utility) ||
@@ -191,6 +261,11 @@ function unsupportedTypography(utility: string): never {
   });
   if (result.ok) throw new Error("typography utility rejection unexpectedly succeeded");
   throw Object.assign(new Error(`unsupported typography utility: ${utility}`), result.error);
+}
+
+function removeAttribute(attributes: StyleAttribute[], attribute: StyleAttribute): void {
+  const index = attributes.indexOf(attribute);
+  if (index >= 0) attributes.splice(index, 1);
 }
 
 function addAttribute(attributes: StyleAttribute[], attribute: StyleAttribute): void {

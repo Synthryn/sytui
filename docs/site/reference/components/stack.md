@@ -6,7 +6,7 @@
 
 Arrange child surfaces along a chosen direction with a shared gap.
 
-- **Catalogue revision:** `0.43`
+- **Catalogue revision:** `0.44`
 - **Group:** `layout`
 
 ## Aliases

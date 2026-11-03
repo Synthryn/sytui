@@ -467,6 +467,25 @@ describe("resolved JSX style retention", () => {
     expect(outer.has("shadowInset")).toBe(false);
   });
 
+  it("sends authored typography beside the cell bold and italic degradation", () => {
+    const retention = new StyleRetention();
+    const styled = retention.resolveForHost(
+      createElement("text", {
+        text: "display",
+        style: { utilities: "font-semibold font-mono italic text-3xl" },
+      }),
+    );
+    expect(styled.get("fontWeight")).toEqual({ kind: "integer", value: 600n });
+    expect(styled.get("fontFamily")).toEqual({ kind: "text", value: "mono" });
+    expect(styled.get("fontSize")).toEqual({ kind: "integer", value: 3n });
+    expect(styled.get("emphasis")).toEqual({ kind: "text", value: "bold italic" });
+
+    const plain = retention.resolveForHost(
+      createElement("text", { text: "body", style: { utilities: "font-normal text-base" } }),
+    );
+    expect([...plain.keys()].filter((key) => key.startsWith("font"))).toEqual([]);
+  });
+
   it("sends only the overridden corner radii beside the shared radius", () => {
     const retention = new StyleRetention();
     const handle = { session: 1n, node: 1n, generation: 1n };

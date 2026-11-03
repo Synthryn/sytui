@@ -143,13 +143,58 @@ export interface ButtonProps extends FocusableProps {
   readonly partStyles?: ButtonPartStyles;
 }
 
+export type TextWeight =
+  | 100
+  | 200
+  | 300
+  | 400
+  | 500
+  | 600
+  | 700
+  | 800
+  | 900
+  | "thin"
+  | "extralight"
+  | "light"
+  | "normal"
+  | "medium"
+  | "semibold"
+  | "bold"
+  | "extrabold"
+  | "black";
+
+export type TextSize =
+  | "xs"
+  | "sm"
+  | "base"
+  | "lg"
+  | "xl"
+  | "2xl"
+  | "3xl"
+  | "4xl"
+  | "5xl"
+  | "6xl"
+  | "7xl"
+  | "8xl"
+  | "9xl";
+
 export type TextProps = NativeTextProps &
   UIThemeGlyphProps & {
     /** Accessible name for a text surface when it participates in a composite. */
     readonly label?: string;
     readonly tone?: "default" | "muted" | "accent" | "danger" | "success";
-    /** Font weight; terminals render "bold" as bold cells. Defaults to "normal". */
-    readonly weight?: "normal" | "bold";
+    /**
+     * Font weight, 100-900 or a name. Graphical text renders the exact weight;
+     * cells render semibold and heavier as bold. Inherits when unset.
+     */
+    readonly weight?: TextWeight;
+    /** Font family: the bundled sans or mono face. Cells ignore it. */
+    readonly family?: "sans" | "mono";
+    /**
+     * Display size on a scale of whole cell multiples (2xl is 2 cells ... 9xl is 9).
+     * Cells render at 1x inside the reserved box.
+     */
+    readonly size?: TextSize;
     /** Render italic where the terminal supports it. Defaults to false. */
     readonly italic?: boolean;
   };

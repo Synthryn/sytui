@@ -126,16 +126,18 @@ describe("paint utility text colors", () => {
   it("does not claim typography namespaces", () => {
     const theme = resolvedDefaultTheme();
 
-    for (const utility of ["text-sm", "text-center", "text-[length:12px]"]) {
+    for (const utility of ["text-sm", "text-3xl", "text-center", "text-[length:12px]"]) {
       expect(validatePaintUtility(utility, theme)).toBe(false);
       expect(applyPaintUtility(createMutableStyle(), utility, theme)).toBe(false);
     }
-    for (const utility of ["text-sm", "text-[length:12px]"]) {
-      expect(compileStyle({ utilities: utility })).toMatchObject({
-        ok: false,
-        error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
-      });
-    }
+    expect(compileStyle({ utilities: "text-[length:12px]" })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+    });
+    expect(compileStyle({ utilities: "text-3xl" })).toMatchObject({
+      ok: true,
+      value: { richPaint: { typography: { size: 3 } } },
+    });
     expect(compileStyle({ utilities: "text-center" })).toMatchObject({
       ok: true,
       value: { ir: { layout: { textAlign: "center" } } },

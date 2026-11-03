@@ -8,8 +8,8 @@ and examples stay searchable and linkable without a second source of truth.
 
 ## Catalogue identity
 
-- **Revision:** `0.43`
-- **Hash:** `d0c4a826938d7458e1438513ddde8f8404b8185a53b16f50cf56868bbf764c43`
+- **Revision:** `0.44`
+- **Hash:** `417afe9c0749fcebcf6c693f6b7e553cb113925a6b77fe72f567414ac3732bb5`
 - **Source:** `spec/sytui/component-catalogue.json`
 
 ## Shared UI props

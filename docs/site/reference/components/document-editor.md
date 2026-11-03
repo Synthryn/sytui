@@ -6,7 +6,7 @@
 
 Edit a document through a controller-backed view with cursor, viewport, and selection state.
 
-- **Catalogue revision:** `0.43`
+- **Catalogue revision:** `0.44`
 - **Group:** `data`
 
 ## Aliases

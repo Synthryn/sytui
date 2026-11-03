@@ -512,6 +512,7 @@ export type {
   StylePaintPatch,
   StylePaintCellFallback,
   StyleRichPaintIR,
+  StyleTypographyIR,
   StyleShadow,
   StyleInteractionPatch,
   StylePredicate,
