@@ -6,7 +6,7 @@
 
 Navigate hierarchical items while preserving their parent-child relationships.
 
-- **Catalogue revision:** `0.42`
+- **Catalogue revision:** `0.43`
 - **Group:** `navigation`
 
 ## Aliases

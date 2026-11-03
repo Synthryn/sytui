@@ -105,9 +105,6 @@ export const Avatar: CatalogueComponent<AvatarProps> = (props: AvatarProps): UIE
   } = props;
   const size = boundedAvatarSize(sourceSize);
   const shape = avatarShape(sourceShape);
-  // Radius is intentionally left to the host's enhanced-cell renderer; the
-  // current public style surface degrades both shapes to the same cell box.
-  void shape;
   const status = normalizedAvatarStatus(sourceStatus);
   const alt = boundedAvatarText(sourceAlt ?? sourceLabel, "avatar");
   const fallbackText = avatarFallbackText(initials, fallback, alt, size);
@@ -121,7 +118,7 @@ export const Avatar: CatalogueComponent<AvatarProps> = (props: AvatarProps): UIE
     errorLabel,
     fit,
     forceCell,
-    fallback: fallbackText,
+    cellFallback: fallbackText,
     generation,
     lease,
     loading,
@@ -144,7 +141,10 @@ export const Avatar: CatalogueComponent<AvatarProps> = (props: AvatarProps): UIE
     width: cells(size),
   });
   const semantics = avatarSemantics(sourceSemantics, image, alt, status, statusLabel);
-  const defaultClassName = avatarClassName(noColor, authoredRootStyle);
+  const defaultClassName = mergeUIClassName(
+    avatarClassName(noColor, authoredRootStyle),
+    shape === "circle" ? "rounded-full" : "rounded-none",
+  );
   return NativeView(
     cleanProps({
       ...rest,

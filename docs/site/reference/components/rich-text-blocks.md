@@ -6,7 +6,7 @@
 
 Display a sequence of rich text blocks as one readable document or list.
 
-- **Catalogue revision:** `0.42`
+- **Catalogue revision:** `0.43`
 - **Group:** `content`
 
 ## Aliases

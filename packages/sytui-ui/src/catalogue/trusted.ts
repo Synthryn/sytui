@@ -41,4 +41,5 @@ export const CATALOGUE_TRUSTED_HASHES: Readonly<Record<string, string>> = Object
   "0.40": "6794fe35a188bc62cb99342e300cc57f5ba4dcf35064725693c2f57a245b21ce",
   "0.41": "17bc42c62059ba4a4caebd4c1d8f7bcc96175e64f4a827a5fa8a72aa8823461f",
   "0.42": "a8abf2ae00343a8a4e4d29130aee07a5e256088109b4a56a2d3334d84f1ef480",
+  "0.43": "d0c4a826938d7458e1438513ddde8f8404b8185a53b16f50cf56868bbf764c43",
 });

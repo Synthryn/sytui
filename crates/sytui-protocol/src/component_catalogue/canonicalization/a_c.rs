@@ -179,8 +179,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
             ComponentCatalogueExample {
                 id: "empty",
                 title: "Fallback initials",
-                source: "<Avatar alt=\"Alex Kim\" initials=\"AK\" size={2} />",
-                props: "{\"alt\":\"Alex Kim\",\"initials\":\"AK\",\"size\":2}",
+                source: "<Avatar alt=\"Alex Kim\" initials=\"AK\" size={2} shape=\"circle\" />",
+                props: "{\"alt\":\"Alex Kim\",\"initials\":\"AK\",\"size\":2,\"shape\":\"circle\"}",
             },
             ComponentCatalogueExample {
                 id: "loading",

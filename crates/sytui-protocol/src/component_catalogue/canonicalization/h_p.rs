@@ -13,7 +13,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
             "source",
             "alt",
             "bounds",
-            "fallback",
+            "cellFallback",
             "fit",
             "crop",
             "loading",
@@ -47,8 +47,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
             ComponentCatalogueExample {
                 id: "empty",
                 title: "Empty preview",
-                source: "<Image alt=\"Build preview\" bounds={{ columns: 8, rows: 3 }} fallback=\"No preview\" />",
-                props: "{\"alt\":\"Build preview\",\"bounds\":{\"columns\":8,\"rows\":3},\"fallback\":\"No preview\"}",
+                source: "<Image alt=\"Build preview\" bounds={{ columns: 8, rows: 3 }} cellFallback=\"No preview\" />",
+                props: "{\"alt\":\"Build preview\",\"bounds\":{\"columns\":8,\"rows\":3},\"cellFallback\":\"No preview\"}",
             },
             ComponentCatalogueExample {
                 id: "loading",

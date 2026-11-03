@@ -6,7 +6,7 @@
 
 Show an image within terminal-cell bounds, with readable fallbacks for loading or decoding failures.
 
-- **Catalogue revision:** `0.42`
+- **Catalogue revision:** `0.43`
 - **Group:** `content`
 
 ## Aliases
@@ -17,14 +17,9 @@ Show an image within terminal-cell bounds, with readable fallbacks for loading o
 
 | Prop           | Type                                                                                   | Required | Default          |
 | -------------- | -------------------------------------------------------------------------------------- | -------- | ---------------- |
-| `columns`      | `number`                                                                               | No       | `Not documented` |
-| `capabilities` | `MediaCapabilities`                                                                    | No       | `Not documented` |
-| `generation`   | `string`                                                                               | No       | `Not documented` |
-| `lease`        | `MediaLease`                                                                           | No       | `Not documented` |
-| `partStyles`   | `Readonly<Partial<Record<"content" &#124; "placeholder" &#124; "root", UIPartStyle>>>` | No       | `Not documented` |
+| `cellFallback` | `string`                                                                               | No       | `Not documented` |
 | `alt`          | `string`                                                                               | Yes      | `Not documented` |
 | `bounds`       | `MediaBounds`                                                                          | Yes      | `Not documented` |
-| `fallback`     | `string`                                                                               | No       | `Not documented` |
 | `fit`          | `"contain" &#124; "cover" &#124; "fill" &#124; "none" &#124; "scale-down"`             | No       | `Not documented` |
 | `crop`         | `ImageCrop`                                                                            | No       | `Not documented` |
 | `loading`      | `boolean`                                                                              | No       | `Not documented` |
@@ -34,6 +29,11 @@ Show an image within terminal-cell bounds, with readable fallbacks for loading o
 | `forceCell`    | `boolean`                                                                              | No       | `Not documented` |
 | `profile`      | `"cell" &#124; "media"`                                                                | No       | `Not documented` |
 | `source`       | `MediaSource`                                                                          | No       | `Not documented` |
+| `columns`      | `number`                                                                               | No       | `Not documented` |
+| `capabilities` | `MediaCapabilities`                                                                    | No       | `Not documented` |
+| `generation`   | `string`                                                                               | No       | `Not documented` |
+| `lease`        | `MediaLease`                                                                           | No       | `Not documented` |
+| `partStyles`   | `Readonly<Partial<Record<"content" &#124; "placeholder" &#124; "root", UIPartStyle>>>` | No       | `Not documented` |
 
 All components also accept the [shared UI props](index.md#shared-ui-props).
 
@@ -78,7 +78,7 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 ### Empty preview
 
 ```tsx
-<Image alt="Build preview" bounds={{ columns: 8, rows: 3 }} fallback="No preview" />
+<Image alt="Build preview" bounds={{ columns: 8, rows: 3 }} cellFallback="No preview" />
 ```
 
 ### Loading preview

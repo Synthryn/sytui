@@ -1,9 +1,9 @@
 {
   "contractId": "sytui.component-catalogue",
-  "revision": "0.42",
+  "revision": "0.43",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "a8abf2ae00343a8a4e4d29130aee07a5e256088109b4a56a2d3334d84f1ef480",
+  "hash": "d0c4a826938d7458e1438513ddde8f8404b8185a53b16f50cf56868bbf764c43",
   "components": [
     {
       "name": "Accordion",
@@ -205,9 +205,10 @@
           "props": {
             "alt": "Alex Kim",
             "initials": "AK",
-            "size": 2
+            "size": 2,
+            "shape": "circle"
           },
-          "source": "<Avatar alt=\"Alex Kim\" initials=\"AK\" size={2} />",
+          "source": "<Avatar alt=\"Alex Kim\" initials=\"AK\" size={2} shape=\"circle\" />",
           "title": "Fallback initials"
         },
         {
@@ -1440,7 +1441,7 @@
         "source",
         "alt",
         "bounds",
-        "fallback",
+        "cellFallback",
         "fit",
         "crop",
         "loading",
@@ -1479,9 +1480,9 @@
               "columns": 8,
               "rows": 3
             },
-            "fallback": "No preview"
+            "cellFallback": "No preview"
           },
-          "source": "<Image alt=\"Build preview\" bounds={{ columns: 8, rows: 3 }} fallback=\"No preview\" />",
+          "source": "<Image alt=\"Build preview\" bounds={{ columns: 8, rows: 3 }} cellFallback=\"No preview\" />",
           "title": "Empty preview"
         },
         {

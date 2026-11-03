@@ -86,7 +86,6 @@ describe("avatar surfaces", () => {
       size: 1,
     });
 
-    expect(avatar.props.className).not.toContain("rounded-");
     expect(avatar.props.style).toMatchObject({
       layout: {
         width: { kind: "cells", value: 1 },

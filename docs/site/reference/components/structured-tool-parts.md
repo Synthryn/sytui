@@ -6,7 +6,7 @@
 
 Follow the named parts of a structured tool call as they stream into view.
 
-- **Catalogue revision:** `0.42`
+- **Catalogue revision:** `0.43`
 - **Group:** `agent`
 
 ## Aliases

@@ -6,7 +6,7 @@
 
 Keep secondary navigation alongside the main view, with an expandable width.
 
-- **Catalogue revision:** `0.42`
+- **Catalogue revision:** `0.43`
 - **Group:** `layout`
 
 ## Aliases

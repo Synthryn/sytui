@@ -6,7 +6,7 @@
 
 Show and control a content viewport's position, including keyboard or pointer dragging.
 
-- **Catalogue revision:** `0.42`
+- **Catalogue revision:** `0.43`
 - **Group:** `layout`
 
 ## Aliases

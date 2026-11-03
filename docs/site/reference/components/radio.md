@@ -6,7 +6,7 @@
 
 Choose one value from a set of mutually exclusive options.
 
-- **Catalogue revision:** `0.42`
+- **Catalogue revision:** `0.43`
 - **Group:** `forms`
 
 ## Aliases

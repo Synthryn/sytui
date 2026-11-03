@@ -86,6 +86,8 @@ export const MEDIA_PROPS = [
   "lease",
   "partStyles",
 ] as const;
+export const IMAGE_PROPS = MEDIA_PROPS.map((prop) => (prop === "fallback" ? "cellFallback" : prop));
+
 export const PROGRESS_PROPS = [
   "value",
   "min",

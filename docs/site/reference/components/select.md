@@ -6,7 +6,7 @@
 
 Choose one or more values from a navigable list, with optional filtering and loading states.
 
-- **Catalogue revision:** `0.42`
+- **Catalogue revision:** `0.43`
 - **Group:** `forms`
 
 ## Aliases

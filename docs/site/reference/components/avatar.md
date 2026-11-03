@@ -6,7 +6,7 @@
 
 Identify a person with an image or a readable initials fallback, plus optional status markers.
 
-- **Catalogue revision:** `0.42`
+- **Catalogue revision:** `0.43`
 - **Group:** `content`
 
 ## Aliases
@@ -87,7 +87,7 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 ### Fallback initials
 
 ```tsx
-<Avatar alt="Alex Kim" initials="AK" size={2} />
+<Avatar alt="Alex Kim" initials="AK" size={2} shape="circle" />
 ```
 
 ### Loading profile

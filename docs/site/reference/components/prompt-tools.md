@@ -6,7 +6,7 @@
 
 Bring prompt completion and history controls together beside a prompt editor.
 
-- **Catalogue revision:** `0.42`
+- **Catalogue revision:** `0.43`
 - **Group:** `agent`
 
 ## Aliases

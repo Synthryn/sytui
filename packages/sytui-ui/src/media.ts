@@ -255,8 +255,10 @@ export function selectMedia(
     : "cell";
 }
 
-/** Alias kept for callers that name the visual surface by its image role. */
-export type ImageProps = MediaProps;
+/** Image content uses one explicit cell fallback without changing its bounds. */
+export interface ImageProps extends Omit<MediaProps, "fallback"> {
+  readonly cellFallback?: string;
+}
 
 export { createMediaCapabilityHandoff } from "./media-handoff.ts";
 
@@ -346,8 +348,14 @@ export const Media = (props: MediaProps): UIElement => {
   );
 };
 
-/** Image is an explicit alias so both catalogue naming conventions compose. */
-export const Image = Media;
+/** The native host retains ownership of image decoding, admission and leases. */
+export const Image = (props: ImageProps): UIElement => {
+  if ("fallback" in props) {
+    throw new TypeError("Image uses cellFallback, not fallback");
+  }
+  const { cellFallback, ...rest } = props;
+  return Media({ ...rest, fallback: cellFallback });
+};
 
 function mediaStyle(style: UIStyle | undefined, bounds: MediaBounds, columns: number): UIStyle {
   return mergeLayout(style, {

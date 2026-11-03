@@ -57,6 +57,28 @@ columns so values remain visible on narrow terminals.
 
 ### Chart recipe
 
+### Image and avatar surfaces
+
+`Image` reserves the same `bounds` on every backend. `alt` remains its accessible
+name; `cellFallback` supplies readable content when no matching host image lease
+is available. Loading and error labels take precedence over that content.
+The old `Image` prop `fallback` is rejected; use `cellFallback` instead.
+
+```tsx
+import { Image, Avatar } from "@sytui/ui";
+
+const preview = (
+  <Image alt="Build graph" bounds={{ columns: 20, rows: 4 }} cellFallback="API -> worker" />
+);
+const identity = <Avatar alt="Alex Kim" initials="AK" shape="circle" size={4} />;
+```
+
+The same props are available from `@sytui/react`. A host still owns image
+decoding, capability admission, generation matching, and lease cleanup; no
+terminal protocol bytes are emitted by these components. Avatar `shape` selects
+the native `rounded-full` or `rounded-none` style without changing its cell size;
+caller classes and part styles retain precedence.
+
 Pass one `series` entry per line, bar, or area series. Each entry has an `id`,
 `kind`, and `points`; each point has a stable `id`, display `label`, and numeric
 `value`. The chart below follows the live terminal width because `columns` is

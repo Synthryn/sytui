@@ -21,8 +21,8 @@ export function s16FollowupDefinitions(
         example(
           Avatar,
           "Avatar",
-          '<Avatar alt="Alex Kim" initials="AK" size={2} />',
-          { alt: "Alex Kim", initials: "AK", size: 2 },
+          '<Avatar alt="Alex Kim" initials="AK" size={2} shape="circle" />',
+          { alt: "Alex Kim", initials: "AK", size: 2, shape: "circle" },
           undefined,
           undefined,
           "empty",

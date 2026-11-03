@@ -6,7 +6,7 @@
 
 Preview a theme against the active terminal environment before choosing it.
 
-- **Catalogue revision:** `0.42`
+- **Catalogue revision:** `0.43`
 - **Group:** `content`
 
 ## Aliases

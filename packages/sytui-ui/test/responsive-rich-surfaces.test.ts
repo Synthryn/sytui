@@ -87,7 +87,7 @@ describe("responsive rich surfaces", () => {
       alt: "wide preview",
       bounds: { columns: 80, rows: 4 },
       columns: 20,
-      fallback: "wide preview",
+      cellFallback: "wide preview",
     });
 
     expect(image.props.style).toMatchObject({

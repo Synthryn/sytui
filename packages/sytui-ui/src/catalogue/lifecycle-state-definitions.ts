@@ -3,7 +3,7 @@ import { imageImplementation, mediaImplementation } from "./definitions-lookup.t
 import { contentStates } from "./definitions-model.ts";
 import { definition, example, withCatalogueStateMetadata } from "./registry-support.ts";
 import type { CatalogueDefinition } from "./registry-types.ts";
-import { MEDIA_PROPS } from "./rich-content-props.ts";
+import { IMAGE_PROPS, MEDIA_PROPS } from "./rich-content-props.ts";
 import { STATUS_STATE_PROPS } from "./public-props.ts";
 
 export const MEDIA_STATES = [...contentStates, "loading", "failure"] as const;
@@ -26,7 +26,7 @@ const MEDIA_CONTRACT = withCatalogueStateMetadata(
 const IMAGE_CONTRACT = withCatalogueStateMetadata(
   "Image",
   "content",
-  MEDIA_PROPS,
+  IMAGE_PROPS,
   MEDIA_STATES,
   MEDIA_DATA_ATTRIBUTES,
 );
@@ -87,14 +87,14 @@ export const MEDIA_STATE_DEFINITIONS: readonly CatalogueDefinition[] = [
     imageImplementation,
     "Image",
     "content",
-    MEDIA_PROPS,
+    IMAGE_PROPS,
     MEDIA_STATES,
     [
       example(
         imageImplementation,
         "Image",
-        '<Image alt="Build preview" bounds={{ columns: 8, rows: 3 }} fallback="No preview" />',
-        { alt: "Build preview", bounds: { columns: 8, rows: 3 }, fallback: "No preview" },
+        '<Image alt="Build preview" bounds={{ columns: 8, rows: 3 }} cellFallback="No preview" />',
+        { alt: "Build preview", bounds: { columns: 8, rows: 3 }, cellFallback: "No preview" },
         undefined,
         undefined,
         "empty",
