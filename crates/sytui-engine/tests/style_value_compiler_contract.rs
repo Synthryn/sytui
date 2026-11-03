@@ -31,6 +31,7 @@ fn inventory_sample(pattern: &str) -> String {
         ("<cells>", "1"),
         ("<percent>", "50"),
         ("<color>", "red"),
+        ("<angle>", "45"),
     ] {
         if pattern.contains(placeholder) {
             return pattern.replace(placeholder, value);
