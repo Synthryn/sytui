@@ -329,7 +329,6 @@ impl Engine {
                 "a frame requires a current layout for its columns; solve the viewport first",
             ))
         })?;
-        crate::frame_pipeline::validate_cell_opacity(&self.state, &layout, None)?;
         crate::unicode::validate_unicode_profile(options.profile)
             .map_err(|_| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile);
@@ -532,7 +531,6 @@ impl Engine {
             }
             Err(error) => return Err(error),
         };
-        crate::frame_pipeline::validate_cell_opacity(&self.state, &layout, Some(&graphics))?;
         // A graphics plan that fell back to cells needs the complete cell layer.
         let under_graphics = !graphics.is_cell_only_fallback();
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile)
@@ -549,7 +547,10 @@ impl Engine {
                 &mut None,
             )?;
             let layer = if under_graphics {
-                crate::frame_pipeline::CellLayer::UnderGraphics { pixel_paint: paint.paint() }
+                crate::frame_pipeline::CellLayer::UnderGraphics {
+                    pixel_paint: paint.paint(),
+                    graphics: &graphics,
+                }
             } else {
                 crate::frame_pipeline::CellLayer::Complete
             };

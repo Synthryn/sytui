@@ -1,27 +1,38 @@
 //! The cell backend: a paint list lowered to a composed cell screen.
 //!
 //! The walk follows the paint list's own structure. Clip nodes bound
-//! everything beneath them, fills become cell backgrounds, border nodes become
-//! box-drawing lines or solid edges, and native text anchors place the text
-//! the frame laid out for them. The compositor then orders the surfaces by
-//! layer, z-index and source order and writes the cells.
+//! everything beneath them, fills become cell backgrounds, gradients are
+//! sampled once per cell, border nodes become box-drawing lines or solid
+//! edges, and native text anchors place the text the frame laid out for them.
+//! Group opacity composites against the nearest opaque fill painted behind it.
+//! The compositor then orders the surfaces by layer, z-index and source order
+//! and writes the cells.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     FramePipelineError,
     cell_border::{BorderBox, exact_style},
-    cell_text::{CellColors, CellSidecar, empty_surface_frame},
+    cell_text::{CellSidecar, empty_surface_frame},
 };
 use crate::{
-    CompositeClip, CompositeFrame, CornerRadii, GradientStop, LayoutRect, NativeTextAnchor,
-    PaintColor, PaintIR, PaintNode, PaintRect, PaintSurface, PaintTransform, TextFrame,
-    UnicodeProfile, VisualLayer, compose,
+    CompositeClip, CompositeFrame, CornerRadii, CustomPaintCellFallback, CustomPaintFallback,
+    EngineError, GradientStop, GraphicsFramePlan, LayoutRect, NativeTextAnchor, PaintColor,
+    PaintIR, PaintNode, PaintRect, PaintSurface, PaintTransform, TextFrame, TextLayoutOptions,
+    TextRun, TextRunBuffer, TextStyle, UnicodeProfile, VisualLayer, compose,
 };
+
+type Rgb = (u8, u8, u8);
+
+const CELL_OPACITY_UNSUPPORTED_REMEDY: &str = "give an ancestor an opaque background, use \
+     opacity-100 for ANSI cells, or select a renderer that composites PaintIR opacity";
 
 /// Placement source orders whose rounded, gradient or translucent surface the
 /// graphics layer paints, so the cell layer must leave them to it.
-pub(super) fn raster_owned_orders(pixel_paint: &PaintIR) -> BTreeSet<u64> {
+pub(super) fn raster_owned_orders(
+    pixel_paint: &PaintIR,
+    graphics: &GraphicsFramePlan,
+) -> BTreeSet<u64> {
     pixel_paint
         .iter()
         .filter(|node| match node {
@@ -29,7 +40,10 @@ pub(super) fn raster_owned_orders(pixel_paint: &PaintIR) -> BTreeSet<u64> {
                 chain.chain.clips().iter().any(|clip| clip.shape().radii().is_some())
             }
             PaintNode::RoundedRect(_) | PaintNode::Gradient(_) => true,
-            PaintNode::OpacityGroup(group) => group.opacity != u8::MAX,
+            PaintNode::OpacityGroup(group) => {
+                group.opacity != u8::MAX
+                    && graphics.has_opacity_raster_coverage(group.stacking.order)
+            }
             _ => false,
         })
         .map(|node| node.stacking().order)
@@ -53,13 +67,14 @@ pub(super) fn lower_to_composite(
     let mut lowering = Lowering {
         sidecar,
         raster_orders,
+        profile,
         surfaces: Vec::new(),
         placements: BTreeMap::new(),
         raster_boxes: Vec::new(),
         borders: BTreeMap::new(),
         empty: empty_surface_frame(profile)?,
     };
-    lowering.visit_all(paint.nodes(), Scope { clip: viewport })?;
+    lowering.visit_all(paint.nodes(), Scope::new(viewport))?;
     let Lowering { mut surfaces, borders, .. } = lowering;
     for (order, border) in borders {
         border.append(
@@ -73,9 +88,84 @@ pub(super) fn lower_to_composite(
     Ok(compose(columns, rows, &surfaces)?)
 }
 
+/// What the walk has established about the nodes beneath a paint node.
 #[derive(Clone, Copy)]
 struct Scope {
     clip: PaintRect,
+    /// Product of the enclosing group opacities; `u8::MAX` outside any group.
+    alpha: u8,
+    /// The nearest opaque color painted behind the outermost enclosing group,
+    /// or behind the node when no group encloses it.
+    base: Option<Rgb>,
+    /// The unfaded color of the content painted so far inside the group.
+    layer: Option<Rgb>,
+}
+
+impl Scope {
+    const fn new(clip: PaintRect) -> Self {
+        Self { clip, alpha: u8::MAX, base: None, layer: None }
+    }
+
+    const fn in_group(&self) -> bool {
+        self.alpha != u8::MAX
+    }
+}
+
+/// A color as it shows on the screen, and as the group's content before fading.
+#[derive(Clone, Copy)]
+struct Shaded {
+    visible: Rgb,
+    content: Rgb,
+}
+
+/// Composite one color of alpha `alpha` into the scope.
+///
+/// Outside a group the color blends over the base. Inside a group it blends
+/// over the group's content so far, then the whole group fades into the base.
+/// Returns `None` for a fully transparent color.
+fn shade(scope: &Scope, color: Rgb, alpha: u8) -> Result<Option<Shaded>, FramePipelineError> {
+    if alpha == 0 {
+        return Ok(None);
+    }
+    let need_base = || scope.base.ok_or_else(cell_opacity_unsupported);
+    if !scope.in_group() {
+        let visible = if alpha == u8::MAX { color } else { mix(color, need_base()?, alpha) };
+        return Ok(Some(Shaded { visible, content: visible }));
+    }
+    let base = need_base()?;
+    let content = match scope.layer {
+        Some(layer) => mix(color, layer, alpha),
+        None if alpha == u8::MAX => color,
+        None => mix(color, base, alpha),
+    };
+    Ok(Some(Shaded { visible: mix(content, base, scope.alpha), content }))
+}
+
+/// Make a painted color the backdrop for what the same scope paints next.
+const fn adopt(scope: &mut Scope, shaded: Shaded) {
+    if scope.in_group() {
+        scope.layer = Some(shaded.content);
+    } else {
+        scope.base = Some(shaded.visible);
+    }
+}
+
+/// `over` at `alpha` on top of `under`, rounded to the nearest channel value.
+fn mix(over: Rgb, under: Rgb, alpha: u8) -> Rgb {
+    let channel = |over: u8, under: u8| {
+        let alpha = u16::from(alpha);
+        let value = (u16::from(over) * alpha + u16::from(under) * (255 - alpha) + 127) / 255;
+        u8::try_from(value).unwrap_or(u8::MAX)
+    };
+    (channel(over.0, under.0), channel(over.1, under.1), channel(over.2, under.2))
+}
+
+fn cell_opacity_unsupported() -> FramePipelineError {
+    FramePipelineError::Engine(EngineError::invalid_input(format!(
+        "{}: opacity below 100% cannot be represented by ANSI cells without an opaque \
+         backdrop to composite against; remedy: {CELL_OPACITY_UNSUPPORTED_REMEDY}",
+        super::STYLE_UNSUPPORTED_PROPERTY_CODE,
+    )))
 }
 
 /// What the walk has learned about one placement from its own paint nodes.
@@ -88,6 +178,7 @@ struct PlacementState {
 struct Lowering<'a> {
     sidecar: &'a CellSidecar,
     raster_orders: &'a BTreeSet<u64>,
+    profile: UnicodeProfile,
     surfaces: Vec<PaintSurface>,
     placements: BTreeMap<u64, PlacementState>,
     /// Boxes of placements the graphics layer owns, in paint order.
@@ -97,20 +188,25 @@ struct Lowering<'a> {
 }
 
 impl Lowering<'_> {
-    fn visit_all(&mut self, nodes: &[PaintNode], scope: Scope) -> Result<(), FramePipelineError> {
+    fn visit_all(
+        &mut self,
+        nodes: &[PaintNode],
+        mut scope: Scope,
+    ) -> Result<(), FramePipelineError> {
         for node in nodes {
-            self.visit(node, scope)?;
+            self.visit(node, &mut scope)?;
         }
         Ok(())
     }
 
-    fn visit(&mut self, node: &PaintNode, scope: Scope) -> Result<(), FramePipelineError> {
+    fn visit(&mut self, node: &PaintNode, scope: &mut Scope) -> Result<(), FramePipelineError> {
         let stacking = node.stacking();
         let order = stacking.order;
+        let z_index = stacking.z_index;
         match node {
             PaintNode::Clip(clip) => {
                 if let Some(clip) = intersect(scope.clip, clip.rect) {
-                    self.visit_all(node.children(), Scope { clip })?;
+                    self.visit_all(node.children(), Scope { clip, ..*scope })?;
                 }
             }
             PaintNode::ClipChain(chain) => {
@@ -121,53 +217,56 @@ impl Lowering<'_> {
                 for radii in chain.chain.clips().iter().filter_map(|clip| clip.shape().radii()) {
                     state.radii = radii;
                 }
-                let bounds = chain.chain.effective_bounds();
-                let clip = match bounds {
+                let clip = match chain.chain.effective_bounds() {
                     Some(bounds) => intersect(scope.clip, bounds),
                     None => Some(scope.clip),
                 };
                 if let Some(clip) = clip {
-                    self.visit_all(node.children(), Scope { clip })?;
+                    self.visit_all(node.children(), Scope { clip, ..*scope })?;
                 }
             }
             PaintNode::Transform(transform) => {
                 // Cells cannot be transformed; only an identity transform has a cell meaning.
                 if transform.transform == PaintTransform::identity() {
-                    self.visit_all(node.children(), scope)?;
+                    self.visit_all(node.children(), *scope)?;
                 }
             }
             PaintNode::OpacityGroup(group) => {
+                let mut inner = *scope;
                 if group.opacity != u8::MAX {
                     self.note_box(order, group.bounds);
+                    // The graphics layer composites the groups it owns.
+                    if !self.raster_orders.contains(&order) {
+                        inner.alpha = mul255(scope.alpha, group.opacity);
+                        inner.layer = None;
+                    }
                 }
-                self.visit_all(node.children(), scope)?;
+                self.visit_all(node.children(), inner)?;
             }
             PaintNode::Rect(rect) => match rect.border_edge {
-                Some(edge) => self
-                    .border(order, scope, stacking.z_index, rect.fill)
-                    .set_edge(edge, rect.bounds),
-                None => self.fill(order, stacking.z_index, scope, rect.bounds, rect.fill, false),
+                Some(edge) => {
+                    if let Some(border) = self.border(order, scope, z_index, rect.fill)? {
+                        border.set_edge(edge, rect.bounds);
+                    }
+                }
+                None => self.fill(order, z_index, scope, rect.bounds, rect.fill, true)?,
             },
             PaintNode::RoundedRect(rect) => {
                 self.placements.entry(order).or_default().radii = rect.radii;
                 if rect.stroke == 0 {
                     self.note_box(order, rect.bounds);
-                    self.fill(order, stacking.z_index, scope, rect.bounds, rect.fill, false);
-                } else {
-                    let ring = self.border(order, scope, stacking.z_index, rect.fill);
+                    self.fill(order, z_index, scope, rect.bounds, rect.fill, true)?;
+                } else if let Some(ring) = self.border(order, scope, z_index, rect.fill)? {
                     ring.set_ring(rect.bounds, rect.stroke, rect.radii);
                 }
             }
             PaintNode::Gradient(gradient) => {
                 self.note_box(order, gradient.bounds);
-                let color = middle_stop(&gradient.stops);
-                self.fill(order, stacking.z_index, scope, gradient.bounds, color, true);
+                self.gradient(order, z_index, scope, gradient)?;
             }
-            PaintNode::NativeTextAnchor(anchor) => self.text(anchor, scope),
-            PaintNode::Shadow(_)
-            | PaintNode::Image(_)
-            | PaintNode::CellSurface(_)
-            | PaintNode::Custom(_) => {}
+            PaintNode::NativeTextAnchor(anchor) => self.text(anchor, scope)?,
+            PaintNode::Custom(custom) => self.custom(order, z_index, scope, custom)?,
+            PaintNode::Shadow(_) | PaintNode::Image(_) | PaintNode::CellSurface(_) => {}
         }
         Ok(())
     }
@@ -184,83 +283,301 @@ impl Lowering<'_> {
         }
     }
 
+    /// The border being gathered for a placement, unless the graphics layer
+    /// paints it or its color is transparent.
     fn border(
         &mut self,
         order: u64,
-        scope: Scope,
+        scope: &Scope,
         z_index: i32,
         color: PaintColor,
-    ) -> &mut BorderBox {
+    ) -> Result<Option<&mut BorderBox>, FramePipelineError> {
+        if self.raster_orders.contains(&order) {
+            return Ok(None);
+        }
         let radii = self.placements.get(&order).map(|state| state.radii);
-        let border =
-            self.borders.entry(order).or_insert_with(|| BorderBox::new(color, scope.clip, z_index));
+        let border = match self.borders.entry(order) {
+            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                let rgb = (color.red, color.green, color.blue);
+                let Some(shaded) = shade(scope, rgb, color.alpha)? else { return Ok(None) };
+                let (red, green, blue) = shaded.visible;
+                entry.insert(BorderBox::new(
+                    PaintColor::rgb(red, green, blue),
+                    shaded.visible == rgb,
+                    scope.clip,
+                    z_index,
+                ))
+            }
+        };
         if let Some(radii) = radii {
             if !border.has_radii() {
                 border.set_radii(radii);
             }
         }
-        border
+        Ok(Some(border))
     }
 
     fn fill(
         &mut self,
         order: u64,
         z_index: i32,
-        scope: Scope,
+        scope: &mut Scope,
         bounds: PaintRect,
         color: PaintColor,
-        gradient: bool,
-    ) {
-        if self.raster_orders.contains(&order) || color.alpha != u8::MAX {
-            return;
+        use_authored: bool,
+    ) -> Result<(), FramePipelineError> {
+        let Some(rect) = intersect(scope.clip, bounds) else { return Ok(()) };
+        if self.raster_orders.contains(&order) {
+            return Ok(());
         }
-        let CellColors { background, .. } = self.sidecar.colors(order);
-        let style = if gradient {
-            // The authored solid fill, if any, stands in for the gradient.
-            background.unwrap_or_else(|| exact_style(None, color, true))
-        } else {
-            exact_style(background, color, true)
-        };
-        let clip = composite_clip(scope.clip);
+        let rgb = (color.red, color.green, color.blue);
+        let Some(shaded) = shade(scope, rgb, color.alpha)? else { return Ok(()) };
+        // A palette color authored on the node keeps its palette identity while
+        // nothing composited it.
+        let authored =
+            self.sidecar.colors(order).background.filter(|_| use_authored && shaded.visible == rgb);
+        let (red, green, blue) = shaded.visible;
+        let style = exact_style(authored, PaintColor::rgb(red, green, blue), true);
+        self.push_background(order, z_index, rect, style);
+        adopt(scope, shaded);
+        Ok(())
+    }
+
+    /// Paint a gradient as one background color per cell, sampled at the cell
+    /// center. Adjacent cells of one color share a surface.
+    fn gradient(
+        &mut self,
+        order: u64,
+        z_index: i32,
+        scope: &mut Scope,
+        gradient: &crate::Gradient,
+    ) -> Result<(), FramePipelineError> {
+        let Some(rect) = intersect(scope.clip, gradient.bounds) else { return Ok(()) };
+        if self.raster_orders.contains(&order) {
+            return Ok(());
+        }
+        let mut run: Option<(PaintRect, Rgb)> = None;
+        for row in 0..rect.height {
+            let y = rect.y + i32::try_from(row).unwrap_or(0);
+            for column in 0..rect.width {
+                let x = rect.x + i32::try_from(column).unwrap_or(0);
+                let [red, green, blue, alpha] = sample_gradient(gradient, x, y);
+                let shaded = shade(scope, (red, green, blue), alpha)?.map(|shaded| shaded.visible);
+                run = match (run, shaded) {
+                    (Some((cells, color)), Some(next)) if color == next && cells.y == y => {
+                        Some((PaintRect::new(cells.x, y, cells.width + 1, 1), color))
+                    }
+                    (previous, next) => {
+                        if let Some((cells, color)) = previous {
+                            self.push_background(order, z_index, cells, rgb_background(color));
+                        }
+                        next.map(|color| (PaintRect::new(x, y, 1, 1), color))
+                    }
+                };
+            }
+            if let Some((cells, color)) = run.take() {
+                self.push_background(order, z_index, cells, rgb_background(color));
+            }
+        }
+        // Content inside the gradient sees the color at its middle.
+        let middle = sample_gradient_at(gradient, 0.5, 0.5);
+        if let Some(shaded) = shade(scope, (middle[0], middle[1], middle[2]), middle[3])? {
+            adopt(scope, shaded);
+        }
+        Ok(())
+    }
+
+    fn push_background(&mut self, order: u64, z_index: i32, rect: PaintRect, style: TextStyle) {
+        let clip = composite_clip(rect);
         self.surfaces.push(
             PaintSurface::new(self.empty.clone(), layer_of(self.sidecar, order), order)
                 .with_z_index(z_index)
-                .with_origin(bounds.x, bounds.y)
+                .with_origin(rect.x, rect.y)
                 .with_clip(clip)
-                .with_background(layout_rect(bounds), style)
+                .with_background(layout_rect(rect), style)
                 .with_background_clip(clip),
         );
     }
 
-    fn text(&mut self, anchor: &NativeTextAnchor, scope: Scope) {
+    fn text(&mut self, anchor: &NativeTextAnchor, scope: &Scope) -> Result<(), FramePipelineError> {
         let order = anchor.stacking.order;
-        let Some(frame) = self.sidecar.text(order) else { return };
+        let Some(frame) = self.sidecar.text(order) else { return Ok(()) };
+        let frame = frame.clone();
+        self.push_text(order, anchor.stacking.z_index, scope, anchor.bounds, frame)
+    }
+
+    fn push_text(
+        &mut self,
+        order: u64,
+        z_index: i32,
+        scope: &Scope,
+        bounds: PaintRect,
+        frame: TextFrame,
+    ) -> Result<(), FramePipelineError> {
         // Text never paints outside the anchor's box, however the frame wrapped.
-        let Some(clip) = intersect(scope.clip, anchor.bounds) else { return };
-        let mut surface = PaintSurface::new(frame.clone(), layer_of(self.sidecar, order), order)
-            .with_z_index(anchor.stacking.z_index)
-            .with_origin(anchor.bounds.x, anchor.bounds.y)
+        let Some(clip) = intersect(scope.clip, bounds) else { return Ok(()) };
+        let mut surface = PaintSurface::new(frame, layer_of(self.sidecar, order), order)
+            .with_z_index(z_index)
+            .with_origin(bounds.x, bounds.y)
             .with_clip(composite_clip(clip));
         if self.raster_orders.contains(&order) {
-            self.note_box(order, anchor.bounds);
+            self.note_box(order, bounds);
         }
-        if self.raster_boxes.iter().any(|raster| within(anchor.bounds, *raster)) {
+        if self.raster_boxes.iter().any(|raster| within(bounds, *raster)) {
             surface = surface.with_inverse_hidden();
         }
+        if scope.in_group() {
+            let backdrop = scope.base.ok_or_else(cell_opacity_unsupported)?;
+            surface = surface.with_fade(crate::compositor::Fade { backdrop, alpha: scope.alpha });
+        }
         self.surfaces.push(surface);
+        Ok(())
     }
+
+    /// Lower a custom paint node to the cell fallback its author declared, or
+    /// to a one-line semantic summary when it declared none.
+    fn custom(
+        &mut self,
+        order: u64,
+        z_index: i32,
+        scope: &mut Scope,
+        custom: &crate::custom_paint::CustomPaintNode,
+    ) -> Result<(), FramePipelineError> {
+        let bounds = custom.bounds();
+        let scope_clip = custom.clip().map_or(Some(scope.clip), |clip| intersect(scope.clip, clip));
+        let Some(clip) = scope_clip else { return Ok(()) };
+        let scope_here = Scope { clip, ..*scope };
+        match custom.registration().fallback() {
+            Some(CustomPaintFallback::Cell(CustomPaintCellFallback::Solid { color })) => {
+                let mut inner = scope_here;
+                self.fill(order, z_index, &mut inner, bounds, *color, false)
+            }
+            Some(CustomPaintFallback::Cell(CustomPaintCellFallback::Text {
+                text,
+                foreground,
+                background,
+            })) => {
+                let mut style = rgb_foreground((foreground.red, foreground.green, foreground.blue));
+                if background.alpha == u8::MAX {
+                    let background =
+                        rgb_background((background.red, background.green, background.blue));
+                    style = TextStyle::new(style.id() | background.id());
+                }
+                self.summary(order, z_index, &scope_here, bounds, text, style)
+            }
+            Some(CustomPaintFallback::Unsupported { .. }) | None => {
+                let semantics = custom.semantics();
+                let summary = match semantics.value() {
+                    Some(value) => format!("{}: {value}", semantics.label()),
+                    None => semantics.label().to_owned(),
+                };
+                if summary.is_empty() {
+                    return Ok(());
+                }
+                self.summary(order, z_index, &scope_here, bounds, &summary, TextStyle::default())
+            }
+        }
+    }
+
+    fn summary(
+        &mut self,
+        order: u64,
+        z_index: i32,
+        scope: &Scope,
+        bounds: PaintRect,
+        text: &str,
+        style: TextStyle,
+    ) -> Result<(), FramePipelineError> {
+        if bounds.width == 0 || bounds.height == 0 || text.is_empty() {
+            return Ok(());
+        }
+        let run = TextRun::new(text, style)?;
+        let width = usize::try_from(bounds.width).unwrap_or(usize::MAX);
+        let frame = TextRunBuffer::new(&[run], self.profile)?
+            .layout(width, TextLayoutOptions::default())?;
+        self.push_text(order, z_index, scope, bounds, frame)
+    }
+}
+
+fn rgb_background(color: Rgb) -> TextStyle {
+    crate::render::compact_rgb_style(color.0, color.1, color.2, true)
+}
+
+fn rgb_foreground(color: Rgb) -> TextStyle {
+    crate::render::compact_rgb_style(color.0, color.1, color.2, false)
+}
+
+fn mul255(left: u8, right: u8) -> u8 {
+    u8::try_from((u16::from(left) * u16::from(right) + 127) / 255).unwrap_or(u8::MAX)
 }
 
 fn layer_of(sidecar: &CellSidecar, order: u64) -> VisualLayer {
     if sidecar.is_overlay(order) { VisualLayer::Popover } else { VisualLayer::Content }
 }
 
-/// The color a gradient's solid stand-in takes: the stop nearest its middle.
-fn middle_stop(stops: &[GradientStop]) -> PaintColor {
-    stops
-        .iter()
-        .min_by_key(|stop| stop.position.abs_diff(5_000))
-        .map_or_else(PaintColor::default, |stop| stop.color)
+/// The gradient color at the center of cell `(x, y)`.
+fn sample_gradient(gradient: &crate::Gradient, x: i32, y: i32) -> [u8; 4] {
+    let bounds = gradient.bounds;
+    let fraction = |cell: i32, origin: i32, length: u32| {
+        (f64::from(cell - origin) + 0.5) / f64::from(length.max(1))
+    };
+    sample_gradient_at(
+        gradient,
+        fraction(x, bounds.x, bounds.width),
+        fraction(y, bounds.y, bounds.height),
+    )
+}
+
+/// The gradient color at a point given as fractions of its bounds.
+fn sample_gradient_at(gradient: &crate::Gradient, across: f64, down: f64) -> [u8; 4] {
+    let bounds = gradient.bounds;
+    let px = f64::from(bounds.x) + across * f64::from(bounds.width);
+    let py = f64::from(bounds.y) + down * f64::from(bounds.height);
+    let t = if gradient.radial {
+        // A centered ellipse reaching the farthest corners, as CSS does.
+        let reach = std::f64::consts::SQRT_2 / 2.0;
+        let dx = (across - 0.5) / reach;
+        let dy = (down - 0.5) / reach;
+        dx.hypot(dy)
+    } else {
+        let (sx, sy) = (f64::from(gradient.start.x), f64::from(gradient.start.y));
+        let (ex, ey) = (f64::from(gradient.end.x), f64::from(gradient.end.y));
+        let (lx, ly) = (ex - sx, ey - sy);
+        let length = lx * lx + ly * ly;
+        if length == 0.0 { 0.0 } else { ((px - sx) * lx + (py - sy) * ly) / length }
+    };
+    stop_color(&gradient.stops, t.clamp(0.0, 1.0))
+}
+
+/// Interpolate the stops at `t` in `0.0..=1.0`, channel by channel.
+fn stop_color(stops: &[GradientStop], t: f64) -> [u8; 4] {
+    let position = |stop: &GradientStop| f64::from(stop.position) / 10_000.0;
+    let channels =
+        |color: PaintColor| [color.red, color.green, color.blue, color.alpha].map(f64::from);
+    let Some(first) = stops.first() else { return [0; 4] };
+    if t <= position(first) {
+        return channels(first.color).map(round_channel);
+    }
+    for pair in stops.windows(2) {
+        let (before, after) = (&pair[0], &pair[1]);
+        if t <= position(after) {
+            let span = position(after) - position(before);
+            let fraction = if span <= 0.0 { 1.0 } else { (t - position(before)) / span };
+            let (low, high) = (channels(before.color), channels(after.color));
+            return [0, 1, 2, 3].map(|i| round_channel(low[i] + (high[i] - low[i]) * fraction));
+        }
+    }
+    stops.last().map_or([0; 4], |last| channels(last.color).map(round_channel))
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the value is clamped to a channel's range first"
+)]
+fn round_channel(value: f64) -> u8 {
+    value.round().clamp(0.0, 255.0) as u8
 }
 
 fn composite_clip(clip: PaintRect) -> CompositeClip {

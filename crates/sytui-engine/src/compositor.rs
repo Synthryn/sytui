@@ -73,6 +73,16 @@ pub struct PaintSurface {
     origin_y: i32,
     positioned: bool,
     inverse_hidden: bool,
+    fade: Option<Fade>,
+}
+
+/// Group opacity applied to a surface's own text colors.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Fade {
+    /// The opaque color the group composites against.
+    pub(crate) backdrop: (u8, u8, u8),
+    /// The group's opacity, `0..=255`.
+    pub(crate) alpha: u8,
 }
 
 impl PaintSurface {
@@ -92,6 +102,7 @@ impl PaintSurface {
             origin_y: 0,
             positioned: false,
             inverse_hidden: false,
+            fade: None,
         }
     }
 
@@ -225,6 +236,14 @@ impl PaintSurface {
     #[must_use]
     pub(crate) const fn with_inverse_hidden(mut self) -> Self {
         self.inverse_hidden = true;
+        self
+    }
+
+    /// Blend this surface's own foreground and background colors toward a
+    /// backdrop, as a translucent group composites its text.
+    #[must_use]
+    pub(crate) const fn with_fade(mut self, fade: Fade) -> Self {
+        self.fade = Some(fade);
         self
     }
 
@@ -421,7 +440,7 @@ pub fn compose(
             if logical_reject || mask_reject || clip_reject {
                 continue;
             }
-            screen.composite_span_at(span, row, column, surface.inverse_hidden)?;
+            screen.composite_span_at(span, row, column, surface.inverse_hidden, surface.fade)?;
         }
         if let Some(surface_cursor) = surface.frame().cursor() {
             if let (Some(row), Some(column)) = (

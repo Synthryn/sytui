@@ -11,8 +11,29 @@ use crate::{
     TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnicodeProfile, VisualLayer,
 };
 
-const SQUARE: [char; 4] = ['┌', '┐', '└', '┘'];
-const ROUNDED: [char; 4] = ['╭', '╮', '╰', '╯'];
+/// Line glyphs for one border: corners in top-left, top-right, bottom-left,
+/// bottom-right order, then the horizontal and vertical runs.
+struct Glyphs {
+    square: [char; 4],
+    rounded: [char; 4],
+    horizontal: char,
+    vertical: char,
+}
+
+const UNICODE: Glyphs = Glyphs {
+    square: ['┌', '┐', '└', '┘'],
+    rounded: ['╭', '╮', '╰', '╯'],
+    horizontal: '─',
+    vertical: '│',
+};
+
+/// ASCII has no curved corners; the usual drawing is `.` above and `'` below.
+const ASCII: Glyphs = Glyphs {
+    square: ['+', '+', '+', '+'],
+    rounded: ['.', '.', '\'', '\''],
+    horizontal: '-',
+    vertical: '|',
+};
 
 /// The border of one placement, gathered from its paint nodes.
 #[derive(Clone, Copy, Debug)]
@@ -20,14 +41,16 @@ pub(super) struct BorderBox {
     /// Top, right, bottom and left edge rectangles, when painted.
     edges: [Option<PaintRect>; 4],
     color: PaintColor,
+    /// Whether `color` is the authored border color, so a palette color applies.
+    exact: bool,
     radii: CornerRadii,
     clip: PaintRect,
     z_index: i32,
 }
 
 impl BorderBox {
-    pub(super) const fn new(color: PaintColor, clip: PaintRect, z_index: i32) -> Self {
-        Self { edges: [None; 4], color, radii: CornerRadii::uniform(0), clip, z_index }
+    pub(super) const fn new(color: PaintColor, exact: bool, clip: PaintRect, z_index: i32) -> Self {
+        Self { edges: [None; 4], color, exact, radii: CornerRadii::uniform(0), clip, z_index }
     }
 
     pub(super) fn set_edge(&mut self, edge: BorderEdge, rect: PaintRect) {
@@ -102,7 +125,7 @@ impl BorderBox {
             height: self.clip.height,
         };
         let drawn = [top == 1, bottom == 1, left == 1, right == 1];
-        let line = exact_style(colors.border_line, self.color, false);
+        let line = exact_style(colors.border_line.filter(|_| self.exact), self.color, false);
         let corners = [
             self.radii.top_left,
             self.radii.top_right,
@@ -110,18 +133,20 @@ impl BorderBox {
             self.radii.bottom_right,
         ]
         .map(|radius| radius > 0);
-        let glyphs =
-            [0, 1, 2, 3].map(|index| if corners[index] { ROUNDED[index] } else { SQUARE[index] });
+        let set = if colors.ascii { &ASCII } else { &UNICODE };
+        let glyphs = [0, 1, 2, 3]
+            .map(|index| if corners[index] { set.rounded[index] } else { set.square[index] });
         let horizontal = |left_corner: char, right_corner: char| {
             (0..bounds.width)
                 .map(|column| match column {
                     0 if left == 1 => left_corner,
                     column if column + 1 == bounds.width && right == 1 => right_corner,
-                    _ => '─',
+                    _ => set.horizontal,
                 })
                 .collect::<String>()
         };
-        let vertical = vec!["│"; usize::try_from(middle).unwrap_or(0)].join("\n");
+        let vertical =
+            vec![set.vertical.to_string(); usize::try_from(middle).unwrap_or(0)].join("\n");
         let texts = [
             horizontal(glyphs[0], glyphs[1]),
             horizontal(glyphs[2], glyphs[3]),
@@ -133,7 +158,7 @@ impl BorderBox {
                 surfaces.push(self.line_surface(&text, line, edge, clip, order, layer, profile)?);
             }
         }
-        let fill = exact_style(colors.border_fill, self.color, true);
+        let fill = exact_style(colors.border_fill.filter(|_| self.exact), self.color, true);
         let frame = empty_surface_frame(profile)?;
         for (edge, drawn) in edges.into_iter().zip(drawn) {
             if edge.width == 0 || edge.height == 0 || drawn {

@@ -287,6 +287,48 @@ pub(crate) fn compact_style_rgb(style: TextStyle, background: bool) -> Option<(u
     }
 }
 
+/// Blend a compact style's colors toward an opaque backdrop, as a translucent
+/// group composites its content. Default colors are unknown and stay as they
+/// are; palette colors become the RGB they resolve to.
+pub(crate) fn fade_compact_style(style: TextStyle, backdrop: (u8, u8, u8), alpha: u8) -> TextStyle {
+    let Some(ansi) = compact_style(style.id()) else { return style };
+    let fade = |color: AnsiColor| match color {
+        AnsiColor::Default => CompactColor::Default,
+        AnsiColor::Ansi16(index) | AnsiColor::Ansi256(index) => {
+            let (red, green, blue) = crate::paint::style_color::ansi256_rgb(index);
+            faded_color((red, green, blue), backdrop, alpha)
+        }
+        AnsiColor::TrueColor { red, green, blue } => {
+            faded_color((red, green, blue), backdrop, alpha)
+        }
+    };
+    let foreground = fade(ansi.foreground);
+    let background = fade(ansi.background);
+    if foreground.is_default() && background.is_default() {
+        return style;
+    }
+    let attributes = style.id() & ((1 << COMPACT_FOREGROUND_SHIFT) - 1);
+    TextStyle::new(
+        COMPACT_STYLE_MARKER
+            | attributes
+            | (compact_color_field(foreground) << COMPACT_FOREGROUND_SHIFT)
+            | (compact_color_field(background) << COMPACT_BACKGROUND_SHIFT),
+    )
+}
+
+fn faded_color(color: (u8, u8, u8), backdrop: (u8, u8, u8), alpha: u8) -> CompactColor {
+    let mix = |over: u8, under: u8| {
+        let alpha = u16::from(alpha);
+        let blended = (u16::from(over) * alpha + u16::from(under) * (255 - alpha) + 127) / 255;
+        u8::try_from(blended).unwrap_or(u8::MAX)
+    };
+    CompactColor::TrueColor {
+        red: mix(color.0, backdrop.0),
+        green: mix(color.1, backdrop.1),
+        blue: mix(color.2, backdrop.2),
+    }
+}
+
 pub(crate) fn inherit_compact_background(style: TextStyle, underlay: TextStyle) -> TextStyle {
     let Some((background, underlay_new_layout)) = compact_background(underlay.id()) else {
         return style;

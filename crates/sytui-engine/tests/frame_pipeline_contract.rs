@@ -782,7 +782,7 @@ fn native_pipeline_fills_styled_container_padding_without_losing_text_color() {
 }
 
 #[test]
-fn native_pipeline_rejects_opacity_on_the_cell_path_even_with_a_known_backdrop() {
+fn cell_opacity_composites_against_the_authored_root_backdrop() {
     let root = handle(1);
     let child = handle(2);
     let batch = MutationBatch::new(
@@ -793,10 +793,10 @@ fn native_pipeline_rejects_opacity_on_the_cell_path_even_with_a_known_backdrop()
             style(root, "direction", PropertyValue::Text(text("row"))),
             style(root, "width", PropertyValue::Integer(4)),
             style(root, "height", PropertyValue::Integer(1)),
-            style(root, "background", PropertyValue::Text(text("blue"))),
-            style(child, "width", PropertyValue::Integer(4)),
+            style(root, "background", PropertyValue::Text(text("truecolor:2472c8"))),
+            style(child, "width", PropertyValue::Integer(2)),
             style(child, "height", PropertyValue::Integer(1)),
-            style(child, "background", PropertyValue::Text(text("red"))),
+            style(child, "background", PropertyValue::Text(text("truecolor:cd3131"))),
             style(child, "opacity", PropertyValue::Integer(128)),
             Mutation::Append { parent: root, child },
             Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
@@ -805,18 +805,14 @@ fn native_pipeline_rejects_opacity_on_the_cell_path_even_with_a_known_backdrop()
     .expect("batch");
     let mut engine = Engine::new();
     engine.apply_batch(&batch).expect("batch applies");
-    let layout = engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
-    assert!(
-        layout
-            .placements
-            .iter()
-            .any(|placement| { placement.id == child.node().get() && placement.visible })
-    );
-
-    let error = engine
-        .commit_frame(4)
-        .expect_err("cell output cannot preblend against the authored root backdrop");
-    assert!(error.to_string().contains("SYTUI_STYLE_UNSUPPORTED_PROPERTY"));
+    engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
+    let frame = engine.commit_frame(4).expect("opacity over a known backdrop is composited");
+    let ansi = String::from_utf8_lossy(frame.ansi().bytes()).into_owned();
+    // 0x2472c8 = (36, 114, 200) behind 0xcd3131 = (205, 49, 49) at 128/255:
+    // channel = (over * 128 + under * 127 + 127) / 255 = (121, 81, 124).
+    assert!(ansi.contains("48;2;121;81;124m"), "{ansi:?}");
+    assert!(ansi.contains("48;2;36;114;200m"), "uncovered root cells keep the backdrop: {ansi:?}");
+    assert!(!ansi.contains("48;2;205;49;49m"), "the translucent fill is never shown opaque");
 }
 
 #[test]
@@ -1948,7 +1944,7 @@ fn retained_nested_opacity_composites_children_before_outer_group_alpha() {
 }
 
 #[test]
-fn cell_frame_paints_a_gradient_surface_with_its_middle_stop() {
+fn cell_frame_samples_a_gradient_per_cell() {
     let root = handle(1);
     let banner = handle(2);
     let rgba =
@@ -1983,7 +1979,11 @@ fn cell_frame_paints_a_gradient_surface_with_its_middle_stop() {
     engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
     let frame = engine.commit_frame_with_options(FramePipelineOptions::new(4)).expect("cell frame");
     let ansi = String::from_utf8_lossy(frame.ansi().bytes()).into_owned();
-    assert!(ansi.contains("48;2;124;58;237"), "{ansi:?}");
+    // Each cell takes the gradient color at its center, with the line running
+    // from the first cell to the last: t = 1/6, 1/2, 5/6 and (past the end) 1.
+    for color in ["86;57;214", "124;58;237", "51;129;234", "14;165;233"] {
+        assert!(ansi.contains(&format!("48;2;{color}m")), "{color} in {ansi:?}");
+    }
 }
 
 #[test]

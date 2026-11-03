@@ -1,0 +1,596 @@
+#![expect(
+    clippy::expect_used,
+    reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
+)]
+
+//! How rich paint degrades on cells. Every expectation is derived from the
+//! authored scene (gradient stops, geometry, alpha arithmetic) and from the
+//! standard xterm/ANSI palettes, never from the engine's own conversions.
+
+use sytui_engine::{
+    AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeOptions, AnsiStyleTable, Engine,
+    FramePipelineOptions, LayoutViewport,
+};
+use sytui_protocol::{
+    BoundedText, CURRENT_CUSTOM_PAINT_REVISION, CURRENT_PROTOCOL_REVISION, ClipRect,
+    CustomPaintCapability, CustomPaintCellFallback, CustomPaintColor, CustomPaintFallback,
+    CustomPaintNodeValue, CustomPaintPathCommand, CustomPaintPayload, CustomPaintPoint,
+    CustomPaintSemanticRole, CustomPaintSemantics, HostHandle, MAX_TEXT_BYTES, Mutation,
+    MutationBatch, NodeGeneration, NodeId, PropertyValue, SessionId, StyleGradientStop,
+    StyleGradientValue, StylePaintColor, StyleShadowValue, TransactionId,
+};
+
+const DEPTHS: [AnsiColorDepth; 4] = [
+    AnsiColorDepth::TrueColor,
+    AnsiColorDepth::Ansi256,
+    AnsiColorDepth::Ansi16,
+    // NO_COLOR: the shape must survive without any color.
+    AnsiColorDepth::Monochrome,
+];
+
+fn handle(node: u64) -> HostHandle {
+    HostHandle::new(
+        SessionId::new(1).expect("session"),
+        NodeId::new(node).expect("node"),
+        NodeGeneration::new(1).expect("generation"),
+    )
+}
+
+fn bounded(value: &str) -> BoundedText {
+    BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text")
+}
+
+fn style(handle: HostHandle, name: &str, value: PropertyValue) -> Mutation {
+    Mutation::SetStyle { handle, name: bounded(name), value }
+}
+
+fn word(value: &str) -> PropertyValue {
+    PropertyValue::Text(bounded(value))
+}
+
+fn int(value: i64) -> PropertyValue {
+    PropertyValue::Integer(value)
+}
+
+fn size(node: HostHandle, columns: i64, rows: i64) -> [Mutation; 2] {
+    [style(node, "width", int(columns)), style(node, "height", int(rows))]
+}
+
+fn gradient(stops: &[(u16, StylePaintColor)]) -> PropertyValue {
+    let stops = stops
+        .iter()
+        .map(|(position, color)| StyleGradientStop::new(*position, *color).expect("stop"))
+        .collect();
+    PropertyValue::Gradient(Some(StyleGradientValue::new(stops).expect("gradient")))
+}
+
+fn rgba(red: u8, green: u8, blue: u8) -> StylePaintColor {
+    StylePaintColor::Rgba { red, green, blue, alpha: 255 }
+}
+
+fn engine_for(mut mutations: Vec<Mutation>, columns: u32, rows: u32) -> Engine {
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    engine.layout(LayoutViewport { columns, rows }).expect("layout");
+    engine
+}
+
+fn options(columns: u16, depth: AnsiColorDepth) -> FramePipelineOptions {
+    FramePipelineOptions::new(columns).with_ansi(AnsiEncodeOptions {
+        capabilities: AnsiCapabilities { color_depth: depth, ..AnsiCapabilities::supported() },
+        ..AnsiEncodeOptions::default()
+    })
+}
+
+/// The ANSI bytes of one frame, with the frame they encode.
+fn render(
+    mut engine: Engine,
+    columns: u16,
+    depth: AnsiColorDepth,
+) -> (String, sytui_engine::CommittedFrame) {
+    let frame = engine.commit_frame_with_options(options(columns, depth)).expect("cell frame");
+    (String::from_utf8_lossy(frame.ansi().bytes()).into_owned(), frame)
+}
+
+/// The visible text of an ANSI stream: control sequences removed.
+fn plain(ansi: &str) -> String {
+    let mut visible = String::new();
+    let mut characters = ansi.chars();
+    while let Some(character) = characters.next() {
+        if character == '\x1b' && characters.next() == Some('[') {
+            for next in characters.by_ref() {
+                if ('@'..='~').contains(&next) {
+                    break;
+                }
+            }
+        } else {
+            visible.push(character);
+        }
+    }
+    visible
+}
+
+/// The SGR parameter lists of every `ESC [ ... m` sequence, in output order.
+fn sgr_lists(ansi: &str) -> Vec<Vec<String>> {
+    let mut lists = Vec::new();
+    let mut rest = ansi;
+    while let Some(start) = rest.find("\x1b[") {
+        rest = &rest[start + 2..];
+        let end = rest.find(|c: char| ('@'..='~').contains(&c)).expect("terminated sequence");
+        if rest[end..].starts_with('m') {
+            lists.push(rest[..end].split(';').map(str::to_owned).collect());
+        }
+        rest = &rest[end + 1..];
+    }
+    lists
+}
+
+/// Background colors of every cell write, in output order, as SGR color specs.
+fn backgrounds(ansi: &str) -> Vec<String> {
+    sgr_lists(ansi)
+        .into_iter()
+        .filter_map(|list| {
+            let position = list.iter().position(|part| part == "48")?;
+            let kind = list.get(position + 1)?;
+            let count = if kind == "2" { 3 } else { 1 };
+            Some(list[position..=position + count + 1].join(";"))
+        })
+        .collect()
+}
+
+/// The 256-color palette entry for an xterm index.
+fn xterm_rgb(index: u8) -> (u8, u8, u8) {
+    const ANSI16: [(u8, u8, u8); 16] = [
+        (0, 0, 0),
+        (205, 0, 0),
+        (0, 205, 0),
+        (205, 205, 0),
+        (0, 0, 238),
+        (205, 0, 205),
+        (0, 205, 205),
+        (229, 229, 229),
+        (127, 127, 127),
+        (255, 0, 0),
+        (0, 255, 0),
+        (255, 255, 0),
+        (92, 92, 255),
+        (255, 0, 255),
+        (0, 255, 255),
+        (255, 255, 255),
+    ];
+    match index {
+        0..=15 => ANSI16[usize::from(index)],
+        16..=231 => {
+            let level = |step: u8| if step == 0 { 0 } else { 55 + 40 * step };
+            let cube = index - 16;
+            (level(cube / 36), level(cube / 6 % 6), level(cube % 6))
+        }
+        _ => {
+            let gray = 8 + 10 * (index - 232);
+            (gray, gray, gray)
+        }
+    }
+}
+
+/// A grayscale background spec's brightness, `0..=255`.
+fn gray_level(spec: &str, depth: AnsiColorDepth) -> u16 {
+    let parts: Vec<&str> = spec.split(';').collect();
+    match depth {
+        AnsiColorDepth::TrueColor => {
+            assert_eq!(parts[1], "2", "{spec}");
+            let channels: Vec<u16> =
+                parts[2..5].iter().map(|p| p.parse().expect("channel")).collect();
+            assert!(channels.iter().all(|c| *c == channels[0]), "gray in truecolor: {spec}");
+            channels[0]
+        }
+        AnsiColorDepth::Ansi256 => {
+            assert_eq!(parts[1], "5", "{spec}");
+            let (red, _, _) = xterm_rgb(parts[2].parse().expect("index"));
+            u16::from(red)
+        }
+        _ => unreachable!("only color depths carry background specs"),
+    }
+}
+
+#[test]
+fn a_gradient_is_sampled_per_cell_and_degrades_with_color_depth() {
+    // A black-to-white line over five cells runs from the first cell to the
+    // last, so cell i is sampled at t = (i + 0.5) / 4, clamped to 1:
+    // 255 * (0.125, 0.375, 0.625, 0.875, 1.125) = 31.9, 95.6, 159.4, 223.1, 255.
+    let expected = [32_u16, 96, 159, 223, 255];
+    for depth in DEPTHS {
+        let mut mutations = vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            Mutation::CreateView { handle: handle(2), parent: handle(1) },
+            style(handle(2), "background", word("default")),
+            style(
+                handle(2),
+                "gradient",
+                gradient(&[(0, rgba(0, 0, 0)), (10_000, rgba(255, 255, 255))]),
+            ),
+            Mutation::Append { parent: handle(1), child: handle(2) },
+        ];
+        mutations.extend(size(handle(1), 5, 1));
+        mutations.extend(size(handle(2), 5, 1));
+        let (ansi, _) = render(engine_for(mutations, 5, 1), 5, depth);
+        let specs = backgrounds(&ansi);
+        match depth {
+            AnsiColorDepth::TrueColor => {
+                let levels: Vec<u16> = specs.iter().map(|spec| gray_level(spec, depth)).collect();
+                assert_eq!(levels, expected, "{ansi:?}");
+            }
+            AnsiColorDepth::Ansi256 => {
+                assert_eq!(specs.len(), 5, "{ansi:?}");
+                for (spec, wanted) in specs.iter().zip(expected) {
+                    // Nearest xterm entry: the gray ramp steps by 10 and the
+                    // cube by 40-55, so no gray is further than 28 from one.
+                    let level = gray_level(spec, depth);
+                    assert!(level.abs_diff(wanted) <= 28, "{spec} for {wanted}");
+                }
+                let levels: Vec<u16> = specs.iter().map(|spec| gray_level(spec, depth)).collect();
+                assert!(levels.windows(2).all(|pair| pair[0] <= pair[1]), "{levels:?}");
+            }
+            AnsiColorDepth::Ansi16 => {
+                // 16 colors keep the ramp ordered from black to white.
+                let codes: Vec<u8> = sgr_lists(&ansi)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|part| part.parse::<u8>().ok())
+                    .filter(|code| (40..=47).contains(code) || (100..=107).contains(code))
+                    .collect();
+                assert_eq!(codes.len(), 5, "{ansi:?}");
+                let brightness = |code: u8| {
+                    let index = if code >= 100 { code - 100 + 8 } else { code - 40 };
+                    let (red, green, blue) = xterm_rgb(index);
+                    u32::from(red) + u32::from(green) + u32::from(blue)
+                };
+                let levels: Vec<u32> = codes.iter().map(|code| brightness(*code)).collect();
+                assert!(levels.windows(2).all(|pair| pair[0] <= pair[1]), "{levels:?}");
+                assert!(levels[0] < levels[4], "{levels:?}");
+            }
+            AnsiColorDepth::Monochrome => {
+                assert!(backgrounds(&ansi).is_empty(), "NO_COLOR emits no background: {ansi:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_radial_gradient_is_darkest_at_the_corners_it_reaches() {
+    // A centered ellipse reaching the farthest corners: the middle column of
+    // the middle row is stop 0 (t = 0 at the center only when the center is a
+    // cell center, which an odd size gives) and every corner cell approaches
+    // stop 1.
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        style(handle(2), "background", word("default")),
+        style(
+            handle(2),
+            "gradient",
+            gradient(&[(0, rgba(255, 255, 255)), (10_000, rgba(0, 0, 0))]),
+        ),
+        style(handle(2), "gradientShape", word("radial")),
+        Mutation::Append { parent: handle(1), child: handle(2) },
+    ];
+    mutations.extend(size(handle(1), 5, 5));
+    mutations.extend(size(handle(2), 5, 5));
+    let (_, frame) = render(engine_for(mutations, 5, 5), 5, AnsiColorDepth::TrueColor);
+    let table = AnsiStyleTable::new();
+    let at = |row: usize, column: usize| match table
+        .get(frame.screen().cell(row, column).expect("cell").style())
+        .background
+    {
+        AnsiColor::TrueColor { red, .. } => u32::from(red),
+        other => panic!("sampled cells are truecolor, got {other:?}"),
+    };
+    // Cell (row, column) is sampled at the center of the 5x5 box:
+    // t = hypot(dx, dy) / (sqrt(2) / 2) with dx, dy the offsets from the middle
+    // in box fractions, and red = 255 * (1 - t).
+    assert_eq!(at(2, 2), 255, "the center cell is the first stop");
+    assert_eq!(at(2, 3), 183, "t = 0.2 / 0.7071 = 0.283");
+    assert_eq!(at(2, 4), 111, "t = 0.4 / 0.7071 = 0.566");
+    for corner in [(0, 0), (0, 4), (4, 0), (4, 4)] {
+        assert_eq!(
+            at(corner.0, corner.1),
+            51,
+            "corner {corner:?}: t = 0.566 * sqrt(2) / 0.7071 = 0.8"
+        );
+    }
+    assert_eq!(at(0, 2), at(2, 0), "an equal distance on both axes gives equal color");
+}
+
+#[test]
+fn border_rounding_follows_radius_and_the_ascii_profile() {
+    for (profile, top, bottom, side) in
+        [(None, "╭────╮", "╰────╯", "│"), (Some("ascii"), ".----.", "'----'", "|")]
+    {
+        for radius in [0_i64, 2] {
+            let mut mutations = vec![
+                Mutation::CreateRoot { handle: handle(1) },
+                Mutation::CreateView { handle: handle(2), parent: handle(1) },
+                style(handle(2), "border", word("red")),
+                style(handle(2), "borderWidth", int(1)),
+                style(handle(2), "radius", int(radius)),
+                Mutation::Append { parent: handle(1), child: handle(2) },
+            ];
+            if let Some(profile) = profile {
+                mutations.push(style(handle(2), "glyphProfile", word(profile)));
+            }
+            mutations.extend(size(handle(1), 6, 4));
+            mutations.extend(size(handle(2), 6, 4));
+            for depth in DEPTHS {
+                let (_, frame) = render(engine_for(mutations.clone(), 6, 4), 6, depth);
+                let screen = frame.screen();
+                let row = |index: usize| -> String {
+                    (0..6).map(|column| screen.text_at(index, column).unwrap_or(" ")).collect()
+                };
+                let (want_top, want_bottom) = if radius == 0 {
+                    // Square corners are `┌┐└┘` in Unicode and `+` in ASCII.
+                    if profile.is_some() {
+                        ("+----+".to_owned(), "+----+".to_owned())
+                    } else {
+                        ("┌────┐".to_owned(), "└────┘".to_owned())
+                    }
+                } else {
+                    (top.to_owned(), bottom.to_owned())
+                };
+                assert_eq!(row(0), want_top, "{profile:?} radius {radius} at {depth:?}");
+                assert_eq!(row(3), want_bottom, "{profile:?} radius {radius} at {depth:?}");
+                assert_eq!(row(1), format!("{side}    {side}"));
+                assert_eq!(row(2), format!("{side}    {side}"));
+                // The line carries the palette red as a foreground, whatever the depth.
+                let foreground = AnsiStyleTable::new()
+                    .get(screen.cell(0, 0).expect("corner").style())
+                    .foreground;
+                assert_eq!(foreground, AnsiColor::Ansi16(1));
+            }
+        }
+    }
+}
+
+#[test]
+fn shadows_are_omitted_from_cells() {
+    let shadow = PropertyValue::Shadow(Some(
+        StyleShadowValue::new(1, 1, 0, 0, rgba(0, 0, 0)).expect("shadow"),
+    ));
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        style(handle(2), "background", word("blue")),
+        style(handle(2), "shadow", shadow),
+        Mutation::Append { parent: handle(1), child: handle(2) },
+    ];
+    mutations.extend(size(handle(1), 6, 4));
+    mutations.extend(size(handle(2), 4, 2));
+    let (_, frame) = render(engine_for(mutations, 6, 4), 6, AnsiColorDepth::TrueColor);
+    let table = AnsiStyleTable::new();
+    let background = |row: usize, column: usize| {
+        table.get(frame.screen().cell(row, column).expect("cell").style()).background
+    };
+    assert_eq!(background(1, 3), AnsiColor::Ansi16(4), "the box itself keeps its fill");
+    // A one-cell offset shadow would cover column 4 and row 2; cells have none.
+    assert_eq!(background(1, 4), AnsiColor::Default);
+    assert_eq!(background(2, 3), AnsiColor::Default);
+}
+
+#[test]
+fn group_opacity_composites_fills_and_text_against_the_backdrop_at_every_depth() {
+    // Backdrop (0, 0, 255); a group at alpha 128 holds a (255, 0, 0) fill and
+    // white text. Blending is (over * 128 + under * 127 + 127) / 255:
+    //   fill  -> (128, 0, 127)   text -> (255, 127, 255)... per channel below.
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        Mutation::CreateText { handle: handle(3), parent: handle(2), text: bounded("hi") },
+        style(handle(1), "background", word("truecolor:0000ff")),
+        style(handle(2), "background", word("truecolor:ff0000")),
+        style(handle(2), "opacity", int(128)),
+        style(handle(3), "foreground", word("truecolor:ffffff")),
+        Mutation::Append { parent: handle(2), child: handle(3) },
+        Mutation::Append { parent: handle(1), child: handle(2) },
+    ];
+    mutations.extend(size(handle(1), 4, 1));
+    mutations.extend(size(handle(2), 2, 1));
+    for depth in DEPTHS {
+        let (ansi, frame) = render(engine_for(mutations.clone(), 4, 1), 4, depth);
+        let table = AnsiStyleTable::new();
+        let style_at =
+            |column: usize| table.get(frame.screen().cell(0, column).expect("cell").style());
+        // The group's cells show red faded into blue: (255*128 + 0*127 + 127)/255 = 128,
+        // (0, 0) and (0*128 + 255*127 + 127)/255 = 127.
+        let faded_red = AnsiColor::TrueColor { red: 128, green: 0, blue: 127 };
+        assert_eq!(style_at(0).background, faded_red);
+        assert_eq!(style_at(1).background, faded_red);
+        assert_eq!(
+            style_at(2).background,
+            AnsiColor::TrueColor { red: 0, green: 0, blue: 255 },
+            "outside the group the backdrop is untouched"
+        );
+        // White text fades toward the backdrop: (255*128 + 0*127 + 127)/255 = 128 for
+        // red and green, (255*128 + 255*127 + 127)/255 = 255 for blue.
+        assert_eq!(frame.screen().text_at(0, 0), Some("h"));
+        assert_eq!(
+            style_at(0).foreground,
+            AnsiColor::TrueColor { red: 128, green: 128, blue: 255 }
+        );
+        if depth == AnsiColorDepth::Monochrome {
+            assert!(backgrounds(&ansi).is_empty() && !ansi.contains("38;"), "{ansi:?}");
+            assert!(ansi.contains('h') && ansi.contains('i'), "text survives NO_COLOR: {ansi:?}");
+        } else {
+            let colored = sgr_lists(&ansi).iter().flatten().any(|part| {
+                part == "48"
+                    || part
+                        .parse::<u8>()
+                        .is_ok_and(|c| (40..=47).contains(&c) || (100..=107).contains(&c))
+            });
+            assert!(colored, "{ansi:?}");
+        }
+    }
+}
+
+#[test]
+fn group_opacity_without_a_known_backdrop_is_an_explicit_diagnostic_at_every_depth() {
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        style(handle(2), "background", word("truecolor:ff0000")),
+        style(handle(2), "opacity", int(128)),
+        Mutation::Append { parent: handle(1), child: handle(2) },
+    ];
+    mutations.extend(size(handle(1), 4, 1));
+    mutations.extend(size(handle(2), 2, 1));
+    for depth in DEPTHS {
+        let mut engine = engine_for(mutations.clone(), 4, 1);
+        let error = engine
+            .commit_frame_with_options(options(4, depth))
+            .expect_err("the terminal default background is unknown");
+        let message = error.to_string();
+        assert!(message.contains("SYTUI_STYLE_UNSUPPORTED_PROPERTY"), "{message}");
+        assert!(message.contains("cannot be represented by ANSI cells"), "{message}");
+        assert!(message.contains("opaque"), "{message}");
+    }
+}
+
+#[test]
+fn bold_and_italic_survive_as_sgr_attributes_at_every_depth() {
+    let mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateText { handle: handle(2), parent: handle(1), text: bounded("x") },
+        style(handle(2), "emphasis", word("bold italic")),
+        Mutation::Append { parent: handle(1), child: handle(2) },
+        style(handle(1), "width", int(2)),
+        style(handle(1), "height", int(1)),
+    ];
+    for depth in DEPTHS {
+        let (ansi, _) = render(engine_for(mutations.clone(), 2, 1), 2, depth);
+        let lists = sgr_lists(&ansi);
+        assert!(
+            lists.iter().any(|list| list.iter().any(|p| p == "1") && list.iter().any(|p| p == "3")),
+            "bold (1) and italic (3) at {depth:?}: {ansi:?}"
+        );
+    }
+}
+
+/// A 4x2 chart-like custom paint on the root with the given cell fallback.
+fn custom_chart(
+    role: CustomPaintSemanticRole,
+    label: &str,
+    value: Option<&str>,
+    fallback: Option<CustomPaintFallback>,
+) -> Vec<Mutation> {
+    let value = CustomPaintNodeValue::new(
+        bounded("charts.sparkline"),
+        CURRENT_CUSTOM_PAINT_REVISION,
+        CustomPaintPayload::Path {
+            commands: vec![
+                CustomPaintPathCommand::MoveTo(CustomPaintPoint { x: 0, y: 1 }),
+                CustomPaintPathCommand::LineTo(CustomPaintPoint { x: 3, y: 0 }),
+            ],
+            fill: CustomPaintColor { red: 9, green: 9, blue: 9, alpha: 255 },
+        },
+        ClipRect::new(0, 0, 4, 2),
+        Some(ClipRect::new(0, 0, 4, 2)),
+        ClipRect::new(0, 0, 4, 2),
+        CustomPaintSemantics {
+            role,
+            label: bounded(label),
+            value: value.map(bounded),
+            description: None,
+        },
+        fallback,
+    )
+    .expect("custom paint value");
+    vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        style(handle(1), "width", int(4)),
+        style(handle(1), "height", int(2)),
+        Mutation::SetCustomPaint { handle: handle(1), value: Some(value) },
+    ]
+}
+
+fn color(red: u8, green: u8, blue: u8) -> CustomPaintColor {
+    CustomPaintColor { red, green, blue, alpha: 255 }
+}
+
+#[test]
+fn a_custom_paint_paints_its_authored_solid_fallback_over_its_box() {
+    let fallback =
+        CustomPaintFallback::Cell(CustomPaintCellFallback::Solid { color: color(1, 2, 3) });
+    let mutations =
+        custom_chart(CustomPaintSemanticRole::Graphic, "sparkline", Some("42"), Some(fallback));
+    for depth in DEPTHS {
+        let (ansi, frame) = render(engine_for(mutations.clone(), 4, 2), 4, depth);
+        let table = AnsiStyleTable::new();
+        for (row, column) in [(0, 0), (0, 3), (1, 0), (1, 3)] {
+            let background = table.get(frame.screen().cell(row, column).expect("cell").style());
+            assert_eq!(
+                background.background,
+                AnsiColor::TrueColor { red: 1, green: 2, blue: 3 },
+                "cell {row},{column}"
+            );
+        }
+        assert!(frame.screen().text_at(0, 0).is_none(), "a solid fallback has no glyphs");
+        if depth == AnsiColorDepth::Monochrome {
+            assert!(backgrounds(&ansi).is_empty(), "{ansi:?}");
+        }
+    }
+}
+
+#[test]
+fn a_custom_paint_shows_its_authored_text_fallback_in_its_colors() {
+    let fallback = CustomPaintFallback::Cell(CustomPaintCellFallback::Text {
+        text: bounded("42%"),
+        foreground: color(200, 0, 0),
+        background: color(0, 0, 100),
+    });
+    let mutations =
+        custom_chart(CustomPaintSemanticRole::Status, "progress", Some("42"), Some(fallback));
+    for depth in DEPTHS {
+        let (ansi, frame) = render(engine_for(mutations.clone(), 4, 2), 4, depth);
+        let row: String =
+            (0..4).map(|column| frame.screen().text_at(0, column).unwrap_or(" ")).collect();
+        assert_eq!(row, "42% ", "{depth:?}");
+        let style = AnsiStyleTable::new().get(frame.screen().cell(0, 1).expect("cell").style());
+        assert_eq!(style.foreground, AnsiColor::TrueColor { red: 200, green: 0, blue: 0 });
+        assert_eq!(style.background, AnsiColor::TrueColor { red: 0, green: 0, blue: 100 });
+        assert!(plain(&ansi).contains("42%"), "text survives {depth:?}: {ansi:?}");
+    }
+}
+
+#[test]
+fn a_custom_paint_without_a_cell_fallback_reads_as_its_semantic_summary() {
+    // An image-like or chart-like visual that declares no cell form still
+    // reserves its box and says what it is, as alt text does.
+    for (fallback, role, label, value, expected) in [
+        (
+            Some(CustomPaintFallback::Unsupported {
+                capability: CustomPaintCapability::KittyGraphics,
+            }),
+            CustomPaintSemanticRole::Image,
+            "logo",
+            None,
+            "logo",
+        ),
+        (
+            Some(CustomPaintFallback::Unsupported {
+                capability: CustomPaintCapability::KittyGraphics,
+            }),
+            CustomPaintSemanticRole::Graphic,
+            "cpu",
+            Some("42"),
+            "cpu:",
+        ),
+    ] {
+        let mutations = custom_chart(role, label, value, fallback);
+        for depth in DEPTHS {
+            let (_, frame) = render(engine_for(mutations.clone(), 4, 2), 4, depth);
+            let screen = frame.screen();
+            let first: String =
+                (0..4).map(|column| screen.text_at(0, column).unwrap_or(" ")).collect();
+            assert_eq!(first.trim_end(), expected, "{label} at {depth:?}");
+        }
+    }
+}

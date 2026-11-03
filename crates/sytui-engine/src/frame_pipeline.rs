@@ -4,24 +4,18 @@ mod cell_backend;
 mod cell_border;
 mod cell_text;
 
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fmt,
-};
+use std::{collections::BTreeSet, fmt};
 
-use sytui_protocol::{NodeId, PropertyValue};
+use sytui_protocol::PropertyValue;
 
 use crate::{
     AnsiEncodeError, AnsiEncodeOptions, AnsiFrame, CompositeFrame, CompositorError, EngineError,
-    EngineState, FrameDiff, FrameDiffError, GraphicsFramePlan, GraphicsFramePlanError,
-    LayoutResult, NodeKind, ScreenBuffer, ScreenSelection, TextRunError, UnicodeProfile,
-    diff_frames,
+    EngineState, FrameDiff, FrameDiffError, GraphicsFramePlan, GraphicsFramePlanError, NodeKind,
+    ScreenBuffer, ScreenSelection, TextRunError, UnicodeProfile, diff_frames,
 };
 pub(crate) use cell_text::text_run_for_node;
 
 const STYLE_UNSUPPORTED_PROPERTY_CODE: &str = "SYTUI_STYLE_UNSUPPORTED_PROPERTY";
-const CELL_OPACITY_UNSUPPORTED_REMEDY: &str =
-    "use opacity-100 for ANSI cells or select a renderer that composites PaintIR opacity";
 
 /// Inputs selected for one coherent retained frame build.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -256,7 +250,7 @@ pub(crate) enum CellLayer<'paint> {
     /// Kitty graphics paint rounded, gradient and translucent surfaces below
     /// the cells, so those surfaces must not also paint opaque cells. The
     /// device-pixel paint says which placements the graphics layer owns.
-    UnderGraphics { pixel_paint: &'paint crate::PaintIR },
+    UnderGraphics { pixel_paint: &'paint crate::PaintIR, graphics: &'paint GraphicsFramePlan },
 }
 
 /// Lower a cell-coordinate paint list to the composed cell screen.
@@ -289,7 +283,9 @@ pub(crate) fn build_composite(
     let sidecar = cell_text::build_cell_sidecar(state, options, &layout)?;
     let raster_orders = match layer {
         CellLayer::Complete => BTreeSet::new(),
-        CellLayer::UnderGraphics { pixel_paint } => cell_backend::raster_owned_orders(pixel_paint),
+        CellLayer::UnderGraphics { pixel_paint, graphics } => {
+            cell_backend::raster_owned_orders(pixel_paint, graphics)
+        }
     };
     cell_backend::lower_to_composite(
         cell_paint,
@@ -299,194 +295,6 @@ pub(crate) fn build_composite(
         rows,
         options.profile,
     )
-}
-
-pub(crate) fn validate_cell_opacity(
-    state: &EngineState,
-    layout: &LayoutResult,
-    graphics: Option<&GraphicsFramePlan>,
-) -> Result<(), FramePipelineError> {
-    let active_orders = layout_opacity_orders(state, layout)?;
-    let Some(graphics) = graphics else {
-        return if active_orders.is_empty() { Ok(()) } else { Err(cell_opacity_unsupported()) };
-    };
-    if active_orders.is_empty() {
-        return Ok(());
-    }
-    let Some(paint) = graphics.paint() else {
-        return Err(cell_opacity_unsupported());
-    };
-    let order = paint.analyze_stacking().map_err(|error| {
-        FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-    })?;
-    let paint_opacity_orders = order
-        .contexts()
-        .iter()
-        .filter(|context| {
-            context.kind() == crate::PaintStackingContextKind::Opacity
-                && context.opacity() != u8::MAX
-        })
-        .map(crate::PaintStackingContext::order)
-        .collect::<BTreeSet<_>>();
-    if active_orders.iter().any(|source_order| !paint_opacity_orders.contains(source_order)) {
-        return Err(cell_opacity_unsupported());
-    }
-    if paint_opacity_orders
-        .iter()
-        .any(|source_order| !graphics.has_opacity_raster_coverage(*source_order))
-    {
-        return Err(cell_opacity_unsupported());
-    }
-    Ok(())
-}
-
-fn cell_opacity_unsupported() -> FramePipelineError {
-    FramePipelineError::Engine(EngineError::invalid_input(format!(
-        "{STYLE_UNSUPPORTED_PROPERTY_CODE}: opacity below 100% cannot be represented by ANSI cells; remedy: {CELL_OPACITY_UNSUPPORTED_REMEDY}"
-    )))
-}
-
-fn layout_opacity_orders(
-    state: &EngineState,
-    layout: &LayoutResult,
-) -> Result<BTreeSet<u64>, FramePipelineError> {
-    let has_visible_opacity = layout.placements.iter().any(|placement| {
-        placement.visible
-            && placement.rect.width != 0
-            && placement.rect.height != 0
-            && placement
-                .paint_source_id()
-                .and_then(|source_id| NodeId::new(source_id).ok())
-                .and_then(|node_id| state.nodes.get(&node_id))
-                .is_some_and(|node| node.styles.contains_key("opacity"))
-    });
-    if !has_visible_opacity {
-        return Ok(BTreeSet::new());
-    }
-    let visible = layout
-        .placements
-        .iter()
-        .filter(|placement| {
-            placement.visible && placement.rect.width != 0 && placement.rect.height != 0
-        })
-        .filter(|placement| !placement.is_overlay)
-        .filter_map(|placement| {
-            let source_id = placement.paint_source_id()?;
-            NodeId::new(source_id).ok().map(|node_id| (node_id, *placement))
-        })
-        .collect::<BTreeMap<_, _>>();
-    let mut orders = BTreeSet::new();
-    for root in &state.roots {
-        let _ = collect_layout_opacity_orders(state, *root, &visible, &mut orders)?;
-    }
-    for placement in layout.placements.iter().filter(|placement| {
-        placement.is_overlay
-            && placement.visible
-            && placement.rect.width != 0
-            && placement.rect.height != 0
-    }) {
-        let Some(source_id) = placement.paint_source_id() else { continue };
-        let Ok(node_id) = NodeId::new(source_id) else { continue };
-        let Some(node) = state.nodes.get(&node_id) else { continue };
-        if cell_placement_contributes(node, placement) && node_has_cell_opacity(node)? {
-            orders.insert(u64::try_from(placement.source_order).unwrap_or(u64::MAX));
-        }
-    }
-    Ok(orders)
-}
-
-fn collect_layout_opacity_orders(
-    state: &EngineState,
-    node_id: NodeId,
-    visible: &BTreeMap<NodeId, crate::layout::LayoutPlacement>,
-    orders: &mut BTreeSet<u64>,
-) -> Result<bool, FramePipelineError> {
-    let node = state
-        .nodes
-        .get(&node_id)
-        .ok_or_else(|| EngineError::internal("retained layout node disappeared"))?;
-    let mut contributes =
-        visible.get(&node_id).is_some_and(|placement| cell_placement_contributes(node, placement));
-    for child in &node.children {
-        contributes |= collect_layout_opacity_orders(state, *child, visible, orders)?;
-    }
-    if contributes {
-        if let Some(placement) = visible.get(&node_id) {
-            if node_has_cell_opacity(node)? {
-                orders.insert(u64::try_from(placement.source_order).unwrap_or(u64::MAX));
-            }
-        }
-    }
-    Ok(contributes)
-}
-
-fn cell_placement_contributes(
-    node: &crate::node::RetainedNode,
-    placement: &crate::layout::LayoutPlacement,
-) -> bool {
-    if node_has_authored_background(node) {
-        return true;
-    }
-    let has_text = placement.content_rect.width != 0
-        && placement.content_rect.height != 0
-        && (text_for_node(node).is_some_and(|text| !text.is_empty())
-            || (node.kind == NodeKind::Text
-                && matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(true)))));
-    has_text || flat_graphics_contributes(node)
-}
-
-fn node_has_cell_opacity(node: &crate::node::RetainedNode) -> Result<bool, FramePipelineError> {
-    match node.styles.get("opacity") {
-        None | Some(PropertyValue::Integer(255)) => Ok(false),
-        Some(PropertyValue::Integer(value)) if (0..=254).contains(value) => Ok(true),
-        Some(_) => Err(FramePipelineError::Engine(EngineError::invalid_input(
-            "style opacity must be an integer from 0 through 255",
-        ))),
-    }
-}
-
-fn flat_graphics_contributes(node: &crate::node::RetainedNode) -> bool {
-    node.custom_paint.is_some()
-        || node_has_authored_background(node)
-        || matches!(node.styles.get("gradient"), Some(PropertyValue::Gradient(Some(_))))
-        || matches!(node.styles.get("shadow"), Some(PropertyValue::Shadow(Some(_))))
-        || (node.styles.contains_key("border")
-            && [
-                "borderWidth",
-                "borderTopWidth",
-                "borderRightWidth",
-                "borderBottomWidth",
-                "borderLeftWidth",
-                "border-width",
-                "border-top-width",
-                "border-right-width",
-                "border-bottom-width",
-                "border-left-width",
-            ]
-            .into_iter()
-            .any(
-                |key| matches!(node.styles.get(key), Some(PropertyValue::Integer(width)) if *width > 0),
-            ))
-}
-
-fn node_has_authored_background(node: &crate::node::RetainedNode) -> bool {
-    let Some(PropertyValue::Text(value)) = node.styles.get("background") else { return false };
-    let value = value.as_str();
-    let color = strip_ascii_prefix(value, "ansi16:")
-        .or_else(|| strip_ascii_prefix(value, "ansi16-"))
-        .or_else(|| strip_ascii_prefix(value, "ansi256:"))
-        .or_else(|| strip_ascii_prefix(value, "ansi256-"))
-        .unwrap_or(value);
-    !(color.eq_ignore_ascii_case("default")
-        || color.eq_ignore_ascii_case("inherit")
-        || color.eq_ignore_ascii_case("transparent"))
-}
-
-fn strip_ascii_prefix<'a>(value: &'a str, prefix: &str) -> Option<&'a str> {
-    value
-        .get(..prefix.len())
-        .filter(|candidate| candidate.eq_ignore_ascii_case(prefix))
-        .and_then(|_| value.get(prefix.len()..))
 }
 
 pub(crate) fn text_for_node(node: &crate::node::RetainedNode) -> Option<&str> {

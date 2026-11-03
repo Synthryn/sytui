@@ -36,6 +36,8 @@ pub(super) struct CellColors {
     pub(super) border_line: Option<TextStyle>,
     /// Border color as a background, for solid multi-cell borders.
     pub(super) border_fill: Option<TextStyle>,
+    /// Whether the placement draws line glyphs from ASCII only.
+    pub(super) ascii: bool,
 }
 
 /// Shaped text and palette colors for every visible placement of one frame.
@@ -89,8 +91,12 @@ pub(super) fn build_cell_sidecar(
             background: crate::render::compact_background_style_for_node(node),
             border_line: crate::render::compact_border_line_style_for_node(node),
             border_fill: crate::render::compact_border_style_for_node(node),
+            ascii: matches!(
+                node.styles.get("glyphProfile"),
+                Some(PropertyValue::Text(profile)) if profile.as_str() == "ascii"
+            ),
         };
-        if colors.background.is_some() || colors.border_line.is_some() {
+        if colors.background.is_some() || colors.border_line.is_some() || colors.ascii {
             sidecar.colors.insert(order, colors);
         }
         let frame = if placement.is_overlay {
