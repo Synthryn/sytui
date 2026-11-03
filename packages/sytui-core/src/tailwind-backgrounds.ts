@@ -264,7 +264,7 @@ export function composeTailwindBackgroundUtilities(
 }
 
 /** Lower one supported intent to rich paint plus an explicit cell fallback. */
-export function richPaintForTailwindBackground(
+export function paintForTailwindBackground(
   intent: TailwindBackgroundIntent,
 ): TailwindBackgroundPaint {
   if (intent.kind === "color") {

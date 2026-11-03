@@ -8,17 +8,16 @@ import {
 import { resolveThemeColor, withRichAlpha } from "./style-theme.ts";
 
 import { invalid } from "./style-validation.ts";
-import type { StyleCornerRadii } from "./style-ir.ts";
+import type { StyleCornerRadii, StylePaintIR } from "./style-ir.ts";
 import type {
   ResolvedTheme,
   StyleAttribute,
   StyleCapabilities,
   StyleEnvironment,
-  StyleRichPaintIR,
 } from "./style.ts";
 
-export function richPaintForStyle(
-  scalarPaint: Readonly<{
+export function paintIrForStyle(
+  cellPaint: Readonly<{
     readonly foreground: string;
     readonly background: string;
     readonly emphasis: readonly StyleAttribute[];
@@ -44,15 +43,15 @@ export function richPaintForStyle(
   theme: ResolvedTheme,
   capabilities: StyleCapabilities,
   environment: StyleEnvironment,
-): StyleRichPaintIR {
+): StylePaintIR {
   const noColor = environment.noColor === true || capabilities.colorDepth === "monochrome";
   // Cell colors are opaque; rich paint keeps a literal's translucency.
   const richColor = (value: string): string =>
     noColor
       ? "default"
       : withRichAlpha(value, resolveThemeColor(value, theme, capabilities.colorDepth));
-  const richPaint = Object.freeze({
-    ...scalarPaint,
+  const resolved = Object.freeze({
+    ...cellPaint,
     borderWidth: paint.borderWidth,
     borderTopWidth: paint.borderTopWidth,
     borderRightWidth: paint.borderRightWidth,
@@ -89,7 +88,7 @@ export function richPaintForStyle(
       size: paint.fontSize,
     }),
   });
-  return Object.freeze({ ...richPaint, cellFallback: cellFallbackForPaint(richPaint) });
+  return Object.freeze({ ...resolved, cellFallback: cellFallbackForPaint(resolved) });
 }
 
 export function cellFallbackForPaint(

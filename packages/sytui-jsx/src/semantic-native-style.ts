@@ -3,7 +3,7 @@ import {
   resolveThemePaint,
   type CompiledDeclaredStyle,
   type StyleCompilation,
-  type StyleRichPaintIR,
+  type StylePaintIR,
 } from "@sytui/core";
 import { nativeBackgroundTraceFor } from "@sytui/core/_private/native-background-trace";
 import type { DeclaredStyle } from "@sytui/spec";
@@ -114,7 +114,7 @@ export function sceneStyleFor(style: CompiledDeclaredStyle): DeclaredStyle {
 
 export function styleForNative(
   style: CompiledDeclaredStyle,
-  richPaint?: StyleRichPaintIR,
+  paintIr?: StylePaintIR,
   backgroundIntent?: NativeBackgroundIntent,
 ): UIPropValue {
   const background =
@@ -127,19 +127,17 @@ export function styleForNative(
       ? { background }
       : {}),
     emphasis: Object.freeze([...style.paint.emphasis]),
-    ...(richPaint === undefined
+    ...(paintIr === undefined
       ? {}
       : {
-          ...(richPaint.border === null ? {} : { border: richPaint.border }),
-          ...borderWidthsForNative(richPaint),
-          truncate: richPaint.truncate,
-          radius: richPaint.radius,
-          ...(richPaint.cornerRadii === null ? {} : { cornerRadii: richPaint.cornerRadii }),
-          opacity: richPaint.opacity,
-          ...(richPaint.gradient === null
-            ? {}
-            : { gradient: gradientForNative(richPaint.gradient) }),
-          ...(richPaint.shadow === null ? {} : { shadow: shadowForNative(richPaint.shadow) }),
+          ...(paintIr.border === null ? {} : { border: paintIr.border }),
+          ...borderWidthsForNative(paintIr),
+          truncate: paintIr.truncate,
+          radius: paintIr.radius,
+          ...(paintIr.cornerRadii === null ? {} : { cornerRadii: paintIr.cornerRadii }),
+          opacity: paintIr.opacity,
+          ...(paintIr.gradient === null ? {} : { gradient: gradientForNative(paintIr.gradient) }),
+          ...(paintIr.shadow === null ? {} : { shadow: shadowForNative(paintIr.shadow) }),
         }),
   };
   return Object.freeze({
@@ -190,7 +188,7 @@ function emphasisValues(value: UIPropValue | undefined): DeclaredStyle["paint"][
   return Object.freeze(emphasis);
 }
 
-function gradientForNative(value: StyleRichPaintIR["gradient"]): UIPropValue {
+function gradientForNative(value: StylePaintIR["gradient"]): UIPropValue {
   if (value === null) return null;
   return Object.freeze({
     stops: Object.freeze(
@@ -201,7 +199,7 @@ function gradientForNative(value: StyleRichPaintIR["gradient"]): UIPropValue {
   });
 }
 
-function shadowForNative(value: NonNullable<StyleRichPaintIR["shadow"]>): UIPropValue {
+function shadowForNative(value: NonNullable<StylePaintIR["shadow"]>): UIPropValue {
   return Object.freeze({
     blurRadius: value.blurRadius,
     color: value.color,

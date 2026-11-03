@@ -81,26 +81,26 @@ describe("typography utility family", () => {
 
   it("compiles authored weight, family, size and italic with the cell degradation", () => {
     const semibold = compiled("font-semibold font-mono text-4xl italic");
-    expect(semibold.richPaint.typography).toEqual({ family: "mono", weight: 600, size: 4 });
+    expect(semibold.ir.paint.typography).toEqual({ family: "mono", weight: 600, size: 4 });
     // Cells render semibold and heavier as bold and italic as SGR italic.
     expect(semibold.ir.paint.emphasis.toSorted()).toEqual(["bold", "italic"]);
 
     const light = compiled("font-light");
-    expect(light.richPaint.typography.weight).toBe(300);
+    expect(light.ir.paint.typography.weight).toBe(300);
     expect(light.ir.paint.emphasis).toEqual([]);
 
     // Later utilities win: a lighter weight clears the cell bold, not-italic clears italic.
     const reset = compiled("bold italic font-medium not-italic");
-    expect(reset.richPaint.typography.weight).toBe(500);
+    expect(reset.ir.paint.typography.weight).toBe(500);
     expect(reset.ir.paint.emphasis).toEqual([]);
 
-    expect(compiled("bold").richPaint.typography.weight).toBe(700);
-    expect(compiled("underline").richPaint.typography).toEqual({
+    expect(compiled("bold").ir.paint.typography.weight).toBe(700);
+    expect(compiled("underline").ir.paint.typography).toEqual({
       family: "sans",
       weight: 400,
       size: 1,
     });
-    expect(compiled("text-xs text-xl").richPaint.typography.size).toBe(1);
+    expect(compiled("text-xs text-xl").ir.paint.typography.size).toBe(1);
   });
 
   it("keeps negative emphasis matching exact and preserves positive aliases and typed-style precedence", () => {

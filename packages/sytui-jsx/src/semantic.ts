@@ -160,10 +160,10 @@ interface ProjectionState {
   readonly pointerFocusOptOuts: Set<string>;
 }
 
-type RichPaint = NonNullable<ReturnType<typeof compileUIStyleCompilation>>["richPaint"];
+type ResolvedPaint = NonNullable<ReturnType<typeof compileUIStyleCompilation>>["ir"]["paint"];
 type DeclaredStyleResolution = readonly [
   CompiledDeclaredStyle,
-  RichPaint | undefined,
+  ResolvedPaint | undefined,
   readonly StyleLayoutApproximationEvidence[],
   StyleState,
   NativeBackgroundIntent | undefined,
@@ -673,7 +673,7 @@ function declaredStyle(
     : resolved.style;
   return [
     style,
-    resolved.richPaint,
+    resolved.ir.paint,
     resolved.layoutApproximations,
     styleState,
     state.resolveNativeBackgroundIntent(element.props.style, resolved),

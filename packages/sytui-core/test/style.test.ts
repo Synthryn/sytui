@@ -49,7 +49,6 @@ describe("SyTUI StyleIR and utility compiler", () => {
           value: width,
         },
       ]);
-      expect(compilation.richPaint).toBeDefined();
     },
   );
 
@@ -70,7 +69,6 @@ describe("SyTUI StyleIR and utility compiler", () => {
           value: height,
         },
       ]);
-      expect(compilation.richPaint).toBeDefined();
     },
   );
 
@@ -256,7 +254,14 @@ describe("SyTUI StyleIR and utility compiler", () => {
       compileStyle({ utilities: "row w-20 gap-2 p-1 fg-text bg-surface bold" }),
     );
 
-    expect(utilityCompilation.ir).toEqual(typedCompilation.ir);
+    // The `bold` utility also selects font weight 700; typed `emphasis` only styles cells.
+    expect(utilityCompilation.ir).toEqual({
+      ...typedCompilation.ir,
+      paint: {
+        ...typedCompilation.ir.paint,
+        typography: { ...typedCompilation.ir.paint.typography, weight: 700 },
+      },
+    });
     expect(utilityCompilation.style).toEqual(typedCompilation.style);
   });
 
@@ -270,7 +275,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
 
     expect(JSON.stringify(compilation.ir)).toBe(
       JSON.stringify({
-        spec: { contractId: "DeclaredStyleIR", revision: "0.4" },
+        spec: { contractId: "DeclaredStyleIR", revision: "0.5" },
         layout: {
           direction: "row",
           width: { kind: "cells", value: 4 },
@@ -297,6 +302,32 @@ describe("SyTUI StyleIR and utility compiler", () => {
           emphasis: ["bold"],
           border: "border",
           truncate: true,
+          borderWidth: 0,
+          borderTopWidth: 0,
+          borderRightWidth: 0,
+          borderBottomWidth: 0,
+          borderLeftWidth: 0,
+          borderWidthsExplicit: false,
+          radius: 2,
+          cornerRadii: null,
+          gradient: null,
+          shadow: null,
+          opacity: 0.5,
+          typography: { family: "sans", weight: 700, size: 1 },
+          cellFallback: {
+            foreground: "dark-accent",
+            background: "surface",
+            border: "border",
+            borderWidth: 0,
+            borderTopWidth: 0,
+            borderRightWidth: 0,
+            borderBottomWidth: 0,
+            borderLeftWidth: 0,
+            radius: 2,
+            gradient: { kind: "none" },
+            shadow: { kind: "none" },
+            opacity: { kind: "preblend", value: 128 },
+          },
         },
         interaction: { disabled: true, focusable: false, pointerEvents: "none" },
         glyphProfile: "unicode",
@@ -1239,7 +1270,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
       }),
     );
 
-    expect(compilation.richPaint).toMatchObject({
+    expect(compilation.ir.paint).toMatchObject({
       radius: 3,
       opacity: 0.5,
       gradient: {
@@ -1258,7 +1289,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
     });
   });
 
-  it("keeps the DeclaredStyleIR 0.4 payload scalar-only", () => {
+  it("carries rich paint inside the DeclaredStyleIR 0.5 paint payload", () => {
     const compilation = requireCompilation(
       compileStyle({
         style: {
@@ -1277,15 +1308,13 @@ describe("SyTUI StyleIR and utility compiler", () => {
       }),
     );
 
-    expect(compilation.ir.spec).toEqual({ contractId: "DeclaredStyleIR", revision: "0.4" });
-    expect(compilation.ir.paint).toEqual({
-      foreground: "default",
-      background: "default",
-      emphasis: [],
-      border: null,
-      truncate: false,
+    expect(compilation.ir.spec).toEqual({ contractId: "DeclaredStyleIR", revision: "0.5" });
+    expect(compilation.ir.paint).toMatchObject({
+      radius: 2,
+      opacity: 0.5,
+      gradient: { stops: [{ position: 0, color: "black" }] },
+      shadow: { offset: { x: 1, y: 1 }, blurRadius: 0, spread: 0 },
     });
-    expect(compilation.richPaint.radius).toBe(2);
   });
 
   it("applies rich paint through utilities and recipes", () => {
@@ -1308,8 +1337,8 @@ describe("SyTUI StyleIR and utility compiler", () => {
       compileStyle({ theme, recipe: "card", utilities: "rounded-4 opacity-50" }),
     );
 
-    expect(compilation.richPaint).toMatchObject({ radius: 4, opacity: 0.5 });
-    expect(compilation.richPaint.gradient?.stops).toEqual([{ position: 0, color: "black" }]);
+    expect(compilation.ir.paint).toMatchObject({ radius: 4, opacity: 0.5 });
+    expect(compilation.ir.paint.gradient?.stops).toEqual([{ position: 0, color: "black" }]);
   });
 
   it("rejects malformed rich paint before inactive variants can hide it", () => {

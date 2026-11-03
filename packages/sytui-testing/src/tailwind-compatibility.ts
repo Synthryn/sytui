@@ -573,7 +573,7 @@ function observeProbe(
           ? "unresolved-materialization"
           : "invalid-materialization",
       code: result.ok ? null : result.error.code,
-      fallbackEvidence: result.ok && hasFallbackEvidence(result.value.richPaint.cellFallback),
+      fallbackEvidence: result.ok && hasFallbackEvidence(result.value.ir.paint.cellFallback),
       failureKind: materializationIssue.kind,
       materializationReason: materializationIssue.reason,
       oracle: {
@@ -622,7 +622,7 @@ function observeProbe(
     });
   }
   const oracle = oracleForSuccess(probe, profile, expected, result.value, styleInputFor);
-  const fallbackEvidence = hasFallbackEvidence(result.value.richPaint.cellFallback);
+  const fallbackEvidence = hasFallbackEvidence(result.value.ir.paint.cellFallback);
   const observed =
     expected === "diagnostic"
       ? "mismatch"

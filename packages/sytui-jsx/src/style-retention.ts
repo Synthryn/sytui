@@ -226,7 +226,7 @@ function stylePropertyMap(
 ): ReadonlyMap<string, SlicePropertyValue> {
   const styles = new Map<string, SlicePropertyValue>();
   const { layout, interaction, glyphProfile } = compilation.ir;
-  const paint = compilation.richPaint;
+  const paint = compilation.ir.paint;
   styles.set("direction", textValue(layout.direction));
   styles.set("width", lengthValue(layout.width));
   styles.set("height", lengthValue(layout.height));
@@ -333,7 +333,7 @@ function resolvedPaintColor(value: string): SlicePaintColor {
   throw new StyleRetentionError("resolved rich color is not a canonical terminal identity");
 }
 
-function gradientValue(value: StyleCompilation["richPaint"]["gradient"]): SlicePropertyValue {
+function gradientValue(value: StyleCompilation["ir"]["paint"]["gradient"]): SlicePropertyValue {
   if (value === null) throw new StyleRetentionError("gradient value was unexpectedly absent");
   return Object.freeze({
     kind: "gradient",
@@ -347,7 +347,7 @@ function gradientValue(value: StyleCompilation["richPaint"]["gradient"]): SliceP
   });
 }
 
-function shadowValue(value: StyleCompilation["richPaint"]["shadow"]): SlicePropertyValue {
+function shadowValue(value: StyleCompilation["ir"]["paint"]["shadow"]): SlicePropertyValue {
   if (value === null) throw new StyleRetentionError("shadow value was unexpectedly absent");
   return Object.freeze({
     kind: "shadow",

@@ -122,15 +122,17 @@ describe("effects utility family", () => {
     expect(compileStyle({ utilities: "opacity-50" })).toMatchObject({
       ok: true,
       value: {
-        richPaint: {
-          opacity: 0.5,
-          cellFallback: { opacity: { kind: "preblend", value: 128 } },
+        ir: {
+          paint: {
+            opacity: 0.5,
+            cellFallback: { opacity: { kind: "preblend", value: 128 } },
+          },
         },
       },
     });
     expect(compileStyle({ utilities: "opacity-100" })).toMatchObject({
       ok: true,
-      value: { richPaint: { opacity: 1, cellFallback: { opacity: { kind: "opaque" } } } },
+      value: { ir: { paint: { opacity: 1, cellFallback: { opacity: { kind: "opaque" } } } } },
     });
   });
 
@@ -148,9 +150,11 @@ describe("effects utility family", () => {
     expect(compileStyle({ utilities: "shadow-lg" })).toMatchObject({
       ok: true,
       value: {
-        richPaint: {
-          shadow: { offset: { x: 0, y: 8 }, blurRadius: 16, color: "truecolor:00000080" },
-          cellFallback: { shadow: { kind: "none" } },
+        ir: {
+          paint: {
+            shadow: { offset: { x: 0, y: 8 }, blurRadius: 16, color: "truecolor:00000080" },
+            cellFallback: { shadow: { kind: "none" } },
+          },
         },
       },
     });
@@ -177,9 +181,11 @@ describe("effects utility family", () => {
     expect(compileStyle({ utilities: "shadow-inner" })).toMatchObject({
       ok: true,
       value: {
-        richPaint: {
-          shadow: { offset: { x: 0, y: 2 }, blurRadius: 4, spread: 0, inset: true },
-          cellFallback: { shadow: { kind: "none" } },
+        ir: {
+          paint: {
+            shadow: { offset: { x: 0, y: 2 }, blurRadius: 4, spread: 0, inset: true },
+            cellFallback: { shadow: { kind: "none" } },
+          },
         },
       },
     });

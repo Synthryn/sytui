@@ -487,8 +487,9 @@ Search the generated reference rather than generalizing from the spelling.
 
 ### Cell and Kitty-rich routes
 
-The portable result is cell-first `StyleIR`. `StyleCompilation.richPaint` may
-retain a typed richer intent and an explicit cell fallback for a graphics-capable
+The portable result is cell-first `StyleIR`. Its `paint` (DeclaredStyleIR 0.5)
+carries the typed richer intent (per-edge borders, radii, gradient, shadow,
+opacity, typography) and an explicit `cellFallback` for a graphics-capable
 route. A Kitty-capable host must still provide capability evidence; Kitty is not
 inferred from `$TERM` and does not turn browser-only classes into terminal
 styles. Test the cell fallback separately from a proved rich route, and keep

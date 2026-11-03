@@ -3,13 +3,13 @@ import {
   type AuthorStyle,
   type StyleAttribute,
   type StyleGradient,
-  type StyleRichPaintIR,
+  type StylePaintIR,
   type StyleShadow,
 } from "@sytui/core";
 
 import { UIStyleInputError, type UIPropValue } from "./types.ts";
 
-export function borderWidthsForNative(paint: StyleRichPaintIR): Readonly<Record<string, number>> {
+export function borderWidthsForNative(paint: StylePaintIR): Readonly<Record<string, number>> {
   if (!paint.borderWidthsExplicit) return {};
   return {
     borderWidth: paint.borderWidth,

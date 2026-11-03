@@ -5,7 +5,7 @@ import {
   resolveTheme,
   type CompiledDeclaredStyle,
   type StyleEnvironment,
-  type StyleRichPaintIR,
+  type StylePaintIR,
   type StyleTheme,
 } from "@sytui/core";
 import type { ActionBinding, PrimitiveProps } from "@sytui/spec";
@@ -246,7 +246,7 @@ export function nativeElementForDraft(
   drafts: ReadonlyMap<string, SemanticNativeDraft>,
   hostIdentity: string,
   focused?: boolean,
-  richPaint?: StyleRichPaintIR,
+  paintIr?: StylePaintIR,
   motionClassName?: string,
   backgroundIntent?: "default" | "inherit" | "transparent",
   bindings?: readonly ActionBinding[],
@@ -311,7 +311,7 @@ export function nativeElementForDraft(
       ),
     );
   }
-  resolvedProps.style = styleForNative(style, richPaint, backgroundIntent);
+  resolvedProps.style = styleForNative(style, paintIr, backgroundIntent);
   if (motionClassName !== undefined) resolvedProps.className = motionClassName;
   const nativeElement = Object.freeze({
     ...element,

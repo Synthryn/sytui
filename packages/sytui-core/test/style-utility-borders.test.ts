@@ -58,19 +58,21 @@ describe("border utility family", () => {
     expect(compileStyle({ utilities: "border-2 border-x-4 border-t-8" })).toMatchObject({
       ok: true,
       value: {
-        richPaint: {
-          borderWidth: 2,
-          borderTopWidth: 8,
-          borderRightWidth: 4,
-          borderBottomWidth: 2,
-          borderLeftWidth: 4,
+        ir: {
+          paint: {
+            borderWidth: 2,
+            borderTopWidth: 8,
+            borderRightWidth: 4,
+            borderBottomWidth: 2,
+            borderLeftWidth: 4,
+          },
         },
       },
     });
     expect(compileStyle({ style: { paint: { borderWidth: 2, borderTopWidth: 4 } } })).toMatchObject(
       {
         ok: true,
-        value: { richPaint: { borderWidth: 2, borderTopWidth: 4, borderRightWidth: 2 } },
+        value: { ir: { paint: { borderWidth: 2, borderTopWidth: 4, borderRightWidth: 2 } } },
       },
     );
   });
@@ -178,7 +180,7 @@ describe("border utility family", () => {
     });
     expect(compileStyle({ theme, className: "border-hidden" })).toMatchObject({
       ok: true,
-      value: { richPaint: { borderWidth: 4 } },
+      value: { ir: { paint: { borderWidth: 4 } } },
     });
   });
 

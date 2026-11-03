@@ -8,7 +8,7 @@ import {
   composeTailwindBackgroundUtilities,
   isDrawableGradientStop,
   parseTailwindBackgroundUtility,
-  richPaintForTailwindBackground,
+  paintForTailwindBackground,
   type TailwindBackgroundGradient,
   type TailwindBackgroundIntent,
 } from "./tailwind-backgrounds.ts";
@@ -68,7 +68,7 @@ export function validateTailwindBackgroundUtility(utility: string): boolean {
     drawableGradient(utility, intent);
     return true;
   }
-  if (richPaintForTailwindBackground(intent).cellFallback.kind === "solid") return true;
+  if (paintForTailwindBackground(intent).cellFallback.kind === "solid") return true;
   unsupported("background-color", utility, BACKGROUND_REMEDY);
 }
 
@@ -90,7 +90,7 @@ export function applyTailwindBackgroundUtility(target: MutableStyle, utility: st
     target.paint.gradient = composedGradient(target.gradientUtilities);
     return true;
   }
-  const fallback = richPaintForTailwindBackground(intent).cellFallback;
+  const fallback = paintForTailwindBackground(intent).cellFallback;
   if (fallback.kind === "solid" && fallback.color !== undefined) {
     setStyleBackground(target, fallback.color);
     return true;
@@ -108,7 +108,7 @@ function composedGradient(utilities: readonly string[]): StyleGradient | null {
   if (shape === undefined || !shape.ok || shape.value.kind !== "gradient") return null;
   const composed = composeTailwindBackgroundUtilities(utilities);
   if (!composed.ok || composed.value.kind !== "gradient") return null;
-  const gradient = richPaintForTailwindBackground(composed.value).styleGradient;
+  const gradient = paintForTailwindBackground(composed.value).styleGradient;
   if (gradient === null) return null;
   if (shape.value.gradientKind === "radial") return Object.freeze({ ...gradient, shape: "radial" });
   if (!isStyleGradientDirection(shape.value.direction)) return null;

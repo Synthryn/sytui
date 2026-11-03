@@ -88,7 +88,6 @@ export type {
   StylePaintIR,
   StyleCompilerOptions,
   StyleCompilation,
-  StyleRichPaintIR,
   StyleTypographyIR,
 } from "./style-ir.ts";
 
@@ -342,7 +341,7 @@ export interface StylePaintPatch {
   /** Uniform rounded-corner radius in logical pixels (a sixteenth of the cell height). */
   readonly radius?: number;
   /** Per-corner radius overrides in logical pixels; absent corners keep `radius`. */
-  readonly cornerRadii?: NonNullable<StyleCompilation["richPaint"]["cornerRadii"]>;
+  readonly cornerRadii?: NonNullable<StyleCompilation["ir"]["paint"]["cornerRadii"]>;
   /** Placement-independent linear gradient intent. */
   readonly gradient?: StyleGradient;
   /** Bounded drop-shadow intent. */
@@ -827,13 +826,12 @@ function addMonochromeStateCue(
     cue,
   ]);
   const paint = Object.freeze({ ...compilation.ir.paint, emphasis });
-  const richPaint = Object.freeze({ ...compilation.richPaint, emphasis });
   const ir = Object.freeze({ ...compilation.ir, paint });
   const style = Object.freeze({
     ...compilation.style,
     paint: Object.freeze({ ...compilation.style.paint, emphasis }),
   });
-  return Object.freeze({ ...compilation, ir, richPaint, style });
+  return Object.freeze({ ...compilation, ir, style });
 }
 
 function lowerCompilationColors(
@@ -854,34 +852,24 @@ function lowerCompilationColors(
       ? lowerRichTerminalColor(value, capabilities.colorDepth)
       : value;
   };
-  const paint = Object.freeze({
+  const lowered = Object.freeze({
     ...compilation.ir.paint,
     foreground: lower(compilation.ir.paint.foreground),
     background: lower(compilation.ir.paint.background),
     border: compilation.ir.paint.border === null ? null : lower(compilation.ir.paint.border),
-  });
-  const richPaint = Object.freeze({
-    ...compilation.richPaint,
-    foreground: lower(compilation.richPaint.foreground),
-    background: lower(compilation.richPaint.background),
-    border: compilation.richPaint.border === null ? null : lower(compilation.richPaint.border),
-    gradient: mapGradientColors(compilation.richPaint.gradient, lowerRich),
+    gradient: mapGradientColors(compilation.ir.paint.gradient, lowerRich),
     shadow:
-      compilation.richPaint.shadow === null
+      compilation.ir.paint.shadow === null
         ? null
         : Object.freeze({
-            ...compilation.richPaint.shadow,
-            color: lowerRich(compilation.richPaint.shadow.color),
-            offset: Object.freeze({ ...compilation.richPaint.shadow.offset }),
+            ...compilation.ir.paint.shadow,
+            color: lowerRich(compilation.ir.paint.shadow.color),
+            offset: Object.freeze({ ...compilation.ir.paint.shadow.offset }),
           }),
   });
-  const richPaintWithFallback = Object.freeze({
-    ...richPaint,
-    cellFallback: cellFallbackForPaint(richPaint),
-  });
+  const paint = Object.freeze({ ...lowered, cellFallback: cellFallbackForPaint(lowered) });
   return Object.freeze({
     ...compilation,
     ir: Object.freeze({ ...compilation.ir, paint }),
-    richPaint: richPaintWithFallback,
   });
 }

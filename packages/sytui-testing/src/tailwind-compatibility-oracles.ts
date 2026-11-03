@@ -52,10 +52,10 @@ const MAPPED_CELL_PROPERTY_VALUES: Readonly<Record<string, Readonly<Record<strin
 const MAPPED_CELL_PROPERTY_VISIBILITY: Readonly<
   Record<string, (value: SuccessfulStyleCompilation["value"]) => boolean>
 > = {
-  "border-bottom-width": (value) => value.richPaint.borderWidthsExplicit,
-  "border-left-width": (value) => value.richPaint.borderWidthsExplicit,
-  "border-right-width": (value) => value.richPaint.borderWidthsExplicit,
-  "border-top-width": (value) => value.richPaint.borderWidthsExplicit,
+  "border-bottom-width": (value) => value.ir.paint.borderWidthsExplicit,
+  "border-left-width": (value) => value.ir.paint.borderWidthsExplicit,
+  "border-right-width": (value) => value.ir.paint.borderWidthsExplicit,
+  "border-top-width": (value) => value.ir.paint.borderWidthsExplicit,
   "flex-direction": (value) => (["row", "column"] as const).includes(value.ir.layout.direction),
   "font-weight": (value) => value.ir.paint.emphasis.includes("bold"),
   "align-items": (value) =>
@@ -483,11 +483,11 @@ function actualCellValue(
     case "text-decoration":
       return JSON.stringify(value.ir.paint.emphasis);
     case "opacity":
-      return String(value.richPaint.opacity);
+      return String(value.ir.paint.opacity);
     case "border-radius":
-      return String(value.richPaint.radius);
+      return String(value.ir.paint.radius);
     case "border-width":
-      return String(value.richPaint.borderWidth);
+      return String(value.ir.paint.borderWidth);
     case "text-align":
       return layout.textAlign;
     case "background-color":
@@ -509,13 +509,13 @@ function actualMappedCellValue(
     case null:
       return null;
     case "border-bottom-width":
-      return String(value.richPaint.borderBottomWidth);
+      return String(value.ir.paint.borderBottomWidth);
     case "border-left-width":
-      return String(value.richPaint.borderLeftWidth);
+      return String(value.ir.paint.borderLeftWidth);
     case "border-right-width":
-      return String(value.richPaint.borderRightWidth);
+      return String(value.ir.paint.borderRightWidth);
     case "border-top-width":
-      return String(value.richPaint.borderTopWidth);
+      return String(value.ir.paint.borderTopWidth);
     case "flex-direction":
       return value.ir.layout.direction;
     case "font-weight":
@@ -537,11 +537,11 @@ function actualRichPaintColor(
     case null:
       return null;
     case "background-color":
-      return value.richPaint.background;
+      return value.ir.paint.background;
     case "border-color":
-      return value.richPaint.border;
+      return value.ir.paint.border;
     case "color":
-      return value.richPaint.foreground;
+      return value.ir.paint.foreground;
     default:
       return null;
   }
@@ -573,14 +573,14 @@ function visibleCellProperty(
     case "overflow":
       return layout.overflow !== "visible";
     case "border-radius":
-      return typeof value.richPaint.radius === "number";
+      return typeof value.ir.paint.radius === "number";
     case "border-width":
       return (
-        value.richPaint.borderWidthsExplicit &&
-        value.richPaint.borderTopWidth === value.richPaint.borderWidth &&
-        value.richPaint.borderRightWidth === value.richPaint.borderWidth &&
-        value.richPaint.borderBottomWidth === value.richPaint.borderWidth &&
-        value.richPaint.borderLeftWidth === value.richPaint.borderWidth
+        value.ir.paint.borderWidthsExplicit &&
+        value.ir.paint.borderTopWidth === value.ir.paint.borderWidth &&
+        value.ir.paint.borderRightWidth === value.ir.paint.borderWidth &&
+        value.ir.paint.borderBottomWidth === value.ir.paint.borderWidth &&
+        value.ir.paint.borderLeftWidth === value.ir.paint.borderWidth
       );
     case "text-align":
       return (
@@ -614,10 +614,10 @@ function hasRichPaintIntent(
   value: SuccessfulStyleCompilation["value"],
 ): boolean {
   const field = richField(probe.property);
-  if (field === "opacity") return value.richPaint.opacity !== 1;
-  if (field === "gradient") return value.richPaint.gradient !== null;
-  if (field === "shadow") return value.richPaint.shadow !== null;
-  if (field === "radius") return value.richPaint.radius > 0;
+  if (field === "opacity") return value.ir.paint.opacity !== 1;
+  if (field === "gradient") return value.ir.paint.gradient !== null;
+  if (field === "shadow") return value.ir.paint.shadow !== null;
+  if (field === "radius") return value.ir.paint.radius > 0;
   return false;
 }
 
@@ -655,12 +655,12 @@ function actualRichValue(
   value: SuccessfulStyleCompilation["value"],
 ): string | null {
   const field = richField(probe.property);
-  if (field === "opacity") return String(value.richPaint.opacity);
-  if (field === "radius") return String(value.richPaint.radius);
+  if (field === "opacity") return String(value.ir.paint.opacity);
+  if (field === "radius") return String(value.ir.paint.radius);
   if (field === "gradient")
-    return value.richPaint.gradient === null ? null : JSON.stringify(value.richPaint.gradient);
+    return value.ir.paint.gradient === null ? null : JSON.stringify(value.ir.paint.gradient);
   if (field === "shadow")
-    return value.richPaint.shadow === null ? null : JSON.stringify(value.richPaint.shadow);
+    return value.ir.paint.shadow === null ? null : JSON.stringify(value.ir.paint.shadow);
   return null;
 }
 
@@ -688,12 +688,12 @@ function hasCellFallbackEvidence(
     return true;
   }
   if (probe.property === "opacity") {
-    return value.richPaint.cellFallback.opacity.kind === "preblend";
+    return value.ir.paint.cellFallback.opacity.kind === "preblend";
   }
   if (probe.property === "border-radius") {
-    return value.richPaint.cellFallback.radius > 0;
+    return value.ir.paint.cellFallback.radius > 0;
   }
-  return hasFallbackEvidence(value.richPaint.cellFallback);
+  return hasFallbackEvidence(value.ir.paint.cellFallback);
 }
 
 function sameObservableOutput(
@@ -703,13 +703,11 @@ function sameObservableOutput(
   return (
     JSON.stringify({
       ir: left.ir,
-      richPaint: left.richPaint,
       style: left.style,
       layoutApproximations: left.layoutApproximations,
     }) ===
     JSON.stringify({
       ir: right.ir,
-      richPaint: right.richPaint,
       style: right.style,
       layoutApproximations: right.layoutApproximations,
     })

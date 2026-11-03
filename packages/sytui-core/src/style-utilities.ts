@@ -39,7 +39,7 @@ import {
   limit,
   validateUtilityToken,
 } from "./style-validation.ts";
-import { richPaintForStyle } from "./style-rich.ts";
+import { paintIrForStyle } from "./style-rich.ts";
 import { resolveColorName } from "./style-theme.ts";
 import {
   applyInteractionUtility,
@@ -710,18 +710,18 @@ export function finalizeStyle(
     minWidth: mutable.layout.minWidth,
     minHeight: mutable.layout.minHeight,
   });
-  const scalarPaint = Object.freeze({
+  const cellPaint = Object.freeze({
     foreground,
     background,
     emphasis: Object.freeze([...mutable.paint.emphasis]),
     border,
     truncate: mutable.paint.truncate,
   });
-  const richPaint = richPaintForStyle(scalarPaint, mutable.paint, theme, capabilities, environment);
+  const paintIr = paintIrForStyle(cellPaint, mutable.paint, theme, capabilities, environment);
   const ir = Object.freeze({
-    spec: Object.freeze({ contractId: "DeclaredStyleIR" as const, revision: "0.4" as const }),
+    spec: Object.freeze({ contractId: "DeclaredStyleIR" as const, revision: "0.5" as const }),
     layout,
-    paint: scalarPaint,
+    paint: paintIr,
     interaction,
     glyphProfile: environment.ascii === true ? "ascii" : mutable.glyphProfile,
   });
@@ -749,7 +749,7 @@ export function finalizeStyle(
     paint: Object.freeze({
       foreground,
       background,
-      emphasis: scalarPaint.emphasis,
+      emphasis: cellPaint.emphasis,
     }),
     interaction,
   });
@@ -761,7 +761,6 @@ export function finalizeStyle(
   );
   return Object.freeze({
     ir,
-    richPaint,
     layoutApproximations: Object.freeze(
       mutable.layout.layoutApproximations.map((evidence) =>
         Object.freeze({ ...evidence, value: cloneLength(evidence.value) }),

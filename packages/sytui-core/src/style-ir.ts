@@ -37,9 +37,30 @@ export interface StyleLayoutApproximationEvidence {
   readonly value: LengthValue;
 }
 
+/**
+ * Resolved paint carried by DeclaredStyleIR 0.5: cell colors, per-edge border
+ * widths, corner radii, gradient, shadow, opacity, typography and the explicit
+ * cell fallback evidence. Lengths marked "cells" are terminal cells; radii and
+ * shadow offsets are logical pixels.
+ */
 export interface StylePaintIR extends PaintStyle {
   readonly border: string | null;
   readonly truncate: boolean;
+  /** Uniform terminal-cell border width. */
+  readonly borderWidth: number;
+  /** Physical terminal-cell border widths after utility cascade. */
+  readonly borderTopWidth: number;
+  readonly borderRightWidth: number;
+  readonly borderBottomWidth: number;
+  readonly borderLeftWidth: number;
+  readonly borderWidthsExplicit: boolean;
+  readonly radius: number;
+  readonly cornerRadii: StyleCornerRadii | null;
+  readonly gradient: StyleGradient | null;
+  readonly shadow: StyleShadow | null;
+  readonly opacity: number;
+  readonly typography: StyleTypographyIR;
+  readonly cellFallback: StylePaintCellFallback;
 }
 
 /**
@@ -74,29 +95,10 @@ export const STYLE_DEFAULT_TYPOGRAPHY: StyleTypographyIR = Object.freeze({
   size: 1,
 });
 
-/** Rich paint extension kept beside, not inside, the versioned scalar IR. */
-export interface StyleRichPaintIR extends StylePaintIR {
-  /** Uniform terminal-cell border width. */
-  readonly borderWidth: number;
-  /** Physical terminal-cell border widths after utility cascade. */
-  readonly borderTopWidth: number;
-  readonly borderRightWidth: number;
-  readonly borderBottomWidth: number;
-  readonly borderLeftWidth: number;
-  readonly borderWidthsExplicit: boolean;
-  readonly radius: number;
-  readonly cornerRadii: StyleCornerRadii | null;
-  readonly gradient: StyleGradient | null;
-  readonly shadow: StyleShadow | null;
-  readonly opacity: number;
-  readonly typography: StyleTypographyIR;
-  readonly cellFallback: StylePaintCellFallback;
-}
-
 export interface DeclaredStyleIR {
   readonly spec: Readonly<{
     readonly contractId: "DeclaredStyleIR";
-    readonly revision: "0.4";
+    readonly revision: "0.5";
   }>;
   readonly layout: StyleLayoutIR;
   readonly paint: StylePaintIR;
@@ -148,8 +150,6 @@ export function toDeclaredStyle(style: StyleIR): CompiledDeclaredStyle {
 
 export interface StyleCompilation {
   readonly ir: DeclaredStyleIR;
-  /** Renderer-only rich paint; `ir` remains exact DeclaredStyleIR 0.4. */
-  readonly richPaint: StyleRichPaintIR;
   /** Retained evidence for cell approximations applied during compilation. */
   readonly layoutApproximations: readonly StyleLayoutApproximationEvidence[];
   readonly style: CompiledDeclaredStyle;

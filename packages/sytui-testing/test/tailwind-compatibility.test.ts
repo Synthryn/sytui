@@ -1538,7 +1538,7 @@ describe("Tailwind compatibility corpus", () => {
         "cell",
         {
           ...borderValue,
-          richPaint: { ...borderValue.richPaint, borderWidth: 4 },
+          ir: { ...borderValue.ir, paint: { ...borderValue.ir.paint, borderWidth: 4 } },
         },
         inputFor,
       ).observed,
@@ -1550,7 +1550,7 @@ describe("Tailwind compatibility corpus", () => {
         "cell",
         {
           ...borderValue,
-          richPaint: { ...borderValue.richPaint, borderLeftWidth: 4 },
+          ir: { ...borderValue.ir, paint: { ...borderValue.ir.paint, borderLeftWidth: 4 } },
         },
         inputFor,
       ).observed,
@@ -1571,7 +1571,10 @@ describe("Tailwind compatibility corpus", () => {
         "cell",
         {
           ...borderZeroValue,
-          richPaint: { ...borderZeroValue.richPaint, borderWidthsExplicit: false },
+          ir: {
+            ...borderZeroValue.ir,
+            paint: { ...borderZeroValue.ir.paint, borderWidthsExplicit: false },
+          },
         },
         inputFor,
       ).observed,
@@ -1755,7 +1758,7 @@ describe("Tailwind compatibility corpus", () => {
         "cell",
         {
           ...borderValue,
-          richPaint: { ...borderValue.richPaint, borderBottomWidth: 0 },
+          ir: { ...borderValue.ir, paint: { ...borderValue.ir.paint, borderBottomWidth: 0 } },
         },
         inputFor,
       ).observed,
@@ -1777,7 +1780,10 @@ describe("Tailwind compatibility corpus", () => {
         "cell",
         {
           ...borderZeroValue,
-          richPaint: { ...borderZeroValue.richPaint, borderWidthsExplicit: false },
+          ir: {
+            ...borderZeroValue.ir,
+            paint: { ...borderZeroValue.ir.paint, borderWidthsExplicit: false },
+          },
         },
         inputFor,
       ).observed,
@@ -1880,12 +1886,6 @@ describe("Tailwind compatibility corpus", () => {
     };
     expect(oracleForSuccess(color, "rich", "cell", wrongTruecolor, inputFor).observed).toBe(false);
 
-    const wrongRichPaint = {
-      ...richValue,
-      richPaint: { ...richValue.richPaint, background: "truecolor:fa2c36" },
-    };
-    expect(oracleForSuccess(color, "rich", "cell", wrongRichPaint, inputFor).observed).toBe(false);
-
     const wrongAnsi256 = {
       ...cellValue,
       ir: {
@@ -1947,7 +1947,6 @@ describe("Tailwind compatibility corpus", () => {
         ...richValue.ir,
         paint: { ...richValue.ir.paint, background: "truecolor:ef4444" },
       },
-      richPaint: { ...richValue.richPaint, background: "truecolor:ef4444" },
     };
     expect(oracleForSuccess(transparent, "rich", "cell", opaqueBackground, inputFor).observed).toBe(
       false,

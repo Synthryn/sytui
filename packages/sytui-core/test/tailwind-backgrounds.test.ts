@@ -6,7 +6,7 @@ import {
   composeTailwindBackgroundUtilities,
   diagnoseTailwindBackground,
   parseTailwindBackgroundUtility,
-  richPaintForTailwindBackground,
+  paintForTailwindBackground,
   type TailwindBackgroundIntent,
   type TailwindBackgroundParseResult,
 } from "../src/tailwind-backgrounds.ts";
@@ -25,7 +25,7 @@ describe("Tailwind background family", () => {
       kind: "color",
       color: { kind: "keyword", value: "transparent", alpha: 0 },
     });
-    expect(richPaintForTailwindBackground(transparent).cellFallback.kind).toBe("none");
+    expect(paintForTailwindBackground(transparent).cellFallback.kind).toBe("none");
     expect(parseTailwindBackgroundUtility("bg-red-500")).toMatchObject({
       ok: true,
       value: { kind: "color", color: { kind: "palette", name: "red", shade: 500 } },
@@ -68,7 +68,7 @@ describe("Tailwind background family", () => {
         ],
       },
     });
-    const paint = richPaintForTailwindBackground(requireBackground(result));
+    const paint = paintForTailwindBackground(requireBackground(result));
     expect(paint.rich).toMatchObject({ kind: "linear-gradient", direction: "to bottom right" });
     // Palette stops become the truecolor literals themes resolve.
     expect(paint.styleGradient).toMatchObject({
@@ -145,7 +145,7 @@ describe("Tailwind background family", () => {
         ],
       },
     });
-    const paint = richPaintForTailwindBackground(requireBackground(result));
+    const paint = paintForTailwindBackground(requireBackground(result));
     expect(paint.styleGradient).toMatchObject({
       stops: [
         { position: 1_000, color: "color-mix(in srgb, black 50%, transparent)" },

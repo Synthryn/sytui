@@ -136,7 +136,7 @@ describe("paint utility text colors", () => {
     });
     expect(compileStyle({ utilities: "text-3xl" })).toMatchObject({
       ok: true,
-      value: { richPaint: { typography: { size: 3 } } },
+      value: { ir: { paint: { typography: { size: 3 } } } },
     });
     expect(compileStyle({ utilities: "text-center" })).toMatchObject({
       ok: true,

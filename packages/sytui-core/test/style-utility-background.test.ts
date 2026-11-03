@@ -5,7 +5,7 @@ import { compileStyle } from "../src/index.ts";
 function gradientOf(utilities: string) {
   const result = compileStyle({ utilities });
   if (!result.ok) throw new Error(`${utilities}: ${result.error.code}`);
-  return result.value.richPaint.gradient;
+  return result.value.ir.paint.gradient;
 }
 
 // Tailwind v4 palette values (oklch) as truecolor literals.
