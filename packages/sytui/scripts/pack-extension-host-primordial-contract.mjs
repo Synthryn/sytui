@@ -330,6 +330,18 @@ try {
     privateRuntimeProcessModule.privateRuntimeProcessStartToken(process.pid),
     process.platform === "darwin" ? /^[a-f0-9]{64}$/u : /^[0-9]+$/u,
   );
+  // Exercise the Darwin hashing branch with the hash methods still poisoned. Only
+  // this token operation sees the substituted platform; no native binding is selected.
+  const realPlatform = Object.getOwnPropertyDescriptor(process, "platform");
+  try {
+    Object.defineProperty(process, "platform", { ...realPlatform, value: "darwin" });
+    assert.match(
+      privateRuntimeProcessModule.privateRuntimeProcessStartToken(process.pid),
+      /^[a-f0-9]{64}$/u,
+    );
+  } finally {
+    Object.defineProperty(process, "platform", realPlatform);
+  }
   const ComponentRunnerHandle = extensionHost.ComponentRunnerHandle;
   const freezeCandidatesAfterImport = new Set(capturedFreezeCandidates);
   const capturedRunnerRecords = [...freezeCandidatesBeforeImport, ...freezeCandidatesAfterImport].filter(
