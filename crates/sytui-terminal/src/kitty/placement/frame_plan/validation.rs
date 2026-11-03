@@ -97,10 +97,13 @@ pub(super) fn validate_plan(plan: &KittyFramePlan) -> Result<(), KittyFramePlanE
             "Kitty frame plan exceeds its bounded resource or placement limit",
         ));
     }
-    let mut resource_ids = std::collections::BTreeSet::new();
+    let mut resource_ids = BTreeMap::new();
     let mut resource_bytes = 0_usize;
     for resource in &plan.resources {
-        if resource.id == 0 || resource.generation == 0 || !resource_ids.insert(resource.id) {
+        if resource.id == 0
+            || resource.generation == 0
+            || resource_ids.insert(resource.id, resource.generation).is_some()
+        {
             return Err(KittyFramePlanError::new(
                 KittyFramePlanErrorKind::InvalidInput,
                 "Kitty frame resource identities must be non-zero and unique",
@@ -154,6 +157,14 @@ pub(super) fn validate_plan(plan: &KittyFramePlan) -> Result<(), KittyFramePlanE
             )
         })?;
         validate_visible_destination(plan, placement)?;
+        if placement.visible_destination.is_some()
+            && resource_ids.get(&placement.resource_id) != Some(&placement.resource_generation)
+        {
+            return Err(KittyFramePlanError::new(
+                KittyFramePlanErrorKind::StaleGeneration,
+                "Kitty frame placement references an unknown resource generation",
+            ));
+        }
     }
     Ok(())
 }

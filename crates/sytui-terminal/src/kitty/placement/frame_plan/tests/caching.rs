@@ -1,0 +1,181 @@
+use super::*;
+
+fn commands(bytes: &[u8], action: &[u8]) -> usize {
+    bytes.windows(action.len()).filter(|window| *window == action).count()
+}
+
+fn resource_plan(count: u64, large: bool) -> KittyFramePlan {
+    let mut plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    if large {
+        plan.resources[0].width = 1024;
+        plan.resources[0].height = 1024;
+        plan.resources[0].rgba = vec![255; 4 * 1024 * 1024];
+    }
+    for id in 2..=count {
+        plan.resources.push(KittyFrameResource { id, ..plan.resources[0].clone() });
+        plan.placements.push(KittyFramePlacement {
+            id,
+            resource_id: id,
+            source_order: id - 1,
+            destination: ClipRect::new(8, 0, 8, 16),
+            visible_destination: Some(ClipRect::new(8, 0, 8, 16)),
+            ..plan.placements[0]
+        });
+    }
+    plan
+}
+
+#[test]
+fn upload_budget_defers_a_resource_until_the_next_frame() {
+    let (text, mut graphics) = proof();
+    graphics.encoding = crate::GraphicsCapabilityProfile::partial(7);
+    let plan = resource_plan(2, true);
+    let (bridge, first) = KittyFrameBridge::new()
+        .prepare(b"cell fallback", &plan, Some(&text), Some(&graphics))
+        .expect("bounded first frame");
+    assert_eq!(commands(first.as_bytes(), b"a=t,"), 1);
+    assert_eq!(commands(first.as_bytes(), b"a=p,"), 1);
+    assert!(first.as_bytes().ends_with(b"cell fallback"));
+    assert!(first.as_bytes().windows(3).any(|window| window == b"o=z"));
+    let (bridge, second) = bridge
+        .prepare(b"cell fallback", &plan, Some(&text), Some(&graphics))
+        .expect("deferred upload");
+    assert_eq!(commands(second.as_bytes(), b"a=t,"), 1);
+    let deferred = bridge
+        .images
+        .residencies()
+        .find(|image| image.resource_id().get() == 2)
+        .expect("deferred resident")
+        .image_id()
+        .get();
+    let placement = format!("a=p,i={deferred},p=");
+    assert!(
+        second.as_bytes().windows(placement.len()).any(|window| window == placement.as_bytes())
+    );
+    assert_eq!(bridge.resource_count(), 2);
+    assert_eq!(bridge.residency_count(), 2);
+    let (_, idle) =
+        bridge.prepare(b"cell fallback", &plan, Some(&text), Some(&graphics)).expect("idle frame");
+    assert!(idle.is_empty());
+}
+
+#[test]
+fn one_changed_resource_uploads_once_without_replacing_its_neighbor() {
+    let (text, graphics) = proof();
+    let mut plan = resource_plan(2, false);
+    let (bridge, first) = KittyFrameBridge::new()
+        .prepare(b"cells", &plan, Some(&text), Some(&graphics))
+        .expect("initial resources");
+    assert_eq!(commands(first.as_bytes(), b"a=t,"), 2);
+    plan.resources[0].generation = 2;
+    plan.resources[0].rgba = vec![12; 4];
+    plan.placements[0].resource_generation = 2;
+    let (mut bridge, changed) = bridge
+        .prepare(b"cells", &plan, Some(&text), Some(&graphics))
+        .expect("one changed resource");
+    assert_eq!(commands(changed.as_bytes(), b"a=t,"), 1);
+    assert_eq!(commands(changed.as_bytes(), b"a=p,"), 1);
+    assert_eq!(commands(changed.as_bytes(), b"a=d,"), 2);
+    assert_eq!(bridge.residency_count(), 2);
+    assert_eq!(bridge.placement_count(), 2);
+    let (_, idle) = bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("idle");
+    assert!(idle.is_empty());
+}
+
+#[test]
+fn quota_evicts_least_recent_overscan_before_freeing_the_image() {
+    let (text, graphics) = proof();
+    let mut plan = resource_plan(4, true);
+    let mut bridge = KittyFrameBridge::new();
+    // Warm four images across four frames. Only image one is visible.
+    for placement in &mut plan.placements[1..] {
+        placement.destination = ClipRect::new(80, 0, 8, 16);
+        placement.visible_destination = None;
+    }
+    for _ in 0..4 {
+        let (next, frame) =
+            bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("warm");
+        assert_eq!(commands(frame.as_bytes(), b"a=t,"), 1);
+        bridge = next;
+    }
+    assert_eq!(bridge.residency_count(), 4);
+    // Touch image two visibly, making image three the oldest overscan image.
+    plan.placements[1].destination = ClipRect::new(8, 0, 8, 16);
+    plan.placements[1].visible_destination = Some(ClipRect::new(8, 0, 8, 16));
+    bridge = bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("touch").0;
+    plan.resources.push(KittyFrameResource { id: 5, ..plan.resources[0].clone() });
+    let oldest = bridge
+        .images
+        .residencies()
+        .find(|image| image.resource_id().get() == 3)
+        .expect("oldest overscan image")
+        .image_id()
+        .get();
+    plan.placements.push(KittyFramePlacement {
+        id: 5,
+        resource_id: 5,
+        source_order: 4,
+        ..plan.placements[1]
+    });
+    let (mut next, frame) =
+        bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("evict");
+    assert_eq!(commands(frame.as_bytes(), b"a=t,"), 1);
+    let deletion = format!("\x1b_Ga=d,i={oldest},d=I\x1b\\");
+    assert!(frame.as_bytes().starts_with(deletion.as_bytes()));
+    assert_eq!(next.residency_count(), 4);
+    assert_eq!(next.resource_count(), 4);
+    assert_eq!(next.placement_count(), 3);
+
+    // Replacing the entire working set must delete placements before images.
+    let mut replacement = resource_plan(1, true);
+    replacement.resources[0].id = 6;
+    replacement.placements[0].resource_id = 6;
+    let placed_images = next
+        .placement_tokens
+        .values()
+        .map(|token| token.image().image_id().get())
+        .collect::<BTreeSet<_>>();
+    let (mut final_bridge, replaced) =
+        next.prepare(b"cells", &replacement, Some(&text), Some(&graphics)).expect("replace");
+    let bytes = String::from_utf8(replaced.into_bytes()).expect("protocol ASCII");
+    for id in placed_images {
+        let placement = bytes.find(&format!("a=d,i={id},p=")).expect("placement deleted");
+        let image = bytes.find(&format!("a=d,i={id},d=I")).expect("image freed");
+        assert!(placement < image);
+    }
+    assert_eq!(final_bridge.residency_count(), 1);
+    assert_eq!(final_bridge.placement_count(), 1);
+}
+
+#[test]
+fn churn_retires_each_previous_image_and_leaves_no_stale_state() {
+    let (text, graphics) = proof();
+    let mut plan = resource_plan(1, false);
+    let mut bridge = KittyFrameBridge::new();
+    for generation in 1..=32 {
+        plan.resources[0].generation = generation;
+        plan.resources[0].rgba[0] = u8::try_from(generation).expect("byte");
+        plan.placements[0].resource_generation = generation;
+        let old_image = bridge.images.residencies().next().map(|image| image.image_id().get());
+        let (mut next, frame) =
+            bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("churn");
+        assert_eq!(commands(frame.as_bytes(), b"a=t,"), 1);
+        assert_eq!(commands(frame.as_bytes(), b"a=p,"), 1);
+        if let Some(old) = old_image {
+            let bytes = String::from_utf8(frame.into_bytes()).expect("protocol ASCII");
+            let placement = bytes.find(&format!("a=d,i={old},p=")).expect("old placement");
+            let image = bytes.find(&format!("a=d,i={old},d=I")).expect("old image");
+            let upload = bytes.find("a=t,").expect("replacement upload");
+            assert!(placement < image && image < upload);
+        }
+        assert_eq!(next.residency_count(), 1);
+        assert_eq!(next.placement_count(), 1);
+        bridge = next;
+    }
+    plan.resources.clear();
+    plan.placements.clear();
+    let (bridge, cleanup) =
+        bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("final cleanup");
+    assert_eq!(commands(cleanup.as_bytes(), b"a=d,"), 2);
+    assert!(!bridge.has_state());
+}

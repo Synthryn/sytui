@@ -56,7 +56,7 @@ impl KittyFrameBridge {
         let mut envelope = KittyFrameEnvelope::new(Vec::new());
         let mut desired_resources = BTreeMap::<(u64, u64), &KittyFrameResource>::new();
         let mut desired_resource_ids = std::collections::BTreeSet::new();
-        let resident_resource_keys = plan.resident_resource_keys();
+        let resident_resource_keys = self.admit_frame_resources(plan);
         for resource in &plan.resources {
             if !desired_resource_ids.insert(resource.id) {
                 return Err(KittyFramePlanError::new(
@@ -83,6 +83,11 @@ impl KittyFrameBridge {
         let mut stack_entries = Vec::new();
         for placement in &plan.placements {
             let Some(visible) = placement.visible_destination else { continue };
+            if !resident_resource_keys
+                .contains(&(placement.resource_id, placement.resource_generation))
+            {
+                continue;
+            }
             let image = resource_images
                 .get(&(placement.resource_id, placement.resource_generation))
                 .copied()
@@ -186,6 +191,7 @@ impl KittyFrameBridge {
         }
 
         let mut upload_slots = KittyUploadSlots::default();
+        let mut encoded_upload_bytes = 0_usize;
         for ((id, generation), image) in transfer_images {
             let resource = desired_resources.get(&(id, generation)).copied().ok_or_else(|| {
                 KittyFramePlanError::new(
@@ -210,7 +216,11 @@ impl KittyFrameBridge {
                 )?
                 .with_image_id(image.image_id())
                 .map_err(KittyFramePlanError::from)?;
-                check_encoded_budget(transfer.as_bytes().len(), maximum_encoded_bytes)?;
+                encoded_upload_bytes += transfer.as_bytes().len();
+                check_encoded_budget(
+                    encoded_upload_bytes,
+                    maximum_encoded_bytes.min(super::budget::MAX_FRAME_ENCODED_UPLOAD_BYTES),
+                )?;
                 Ok(transfer)
             })();
             upload_slots.release();

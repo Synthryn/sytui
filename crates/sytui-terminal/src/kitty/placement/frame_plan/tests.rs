@@ -7,11 +7,10 @@ use crate::{
     TerminalTextGeometryCapabilities, TransferLimits, TransferRoute, TransferRouteEvidence,
 };
 use sytui_engine::{
-    CrossPlaneClipChain, Engine, GraphicsFramePlacement, GraphicsFramePlan,
-    GraphicsFrameResource, LayoutResult, LayoutViewport, NativeTextSource, PaintClip,
-    PaintClipChain, PaintNode, PaintRect, PaintResourceRef, PixelDimensions, PixelGeometry,
-    PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, RgbaSurface,
-    RgbaSurfaceLimits,
+    CrossPlaneClipChain, Engine, GraphicsFramePlacement, GraphicsFramePlan, GraphicsFrameResource,
+    LayoutResult, LayoutViewport, NativeTextSource, PaintClip, PaintClipChain, PaintNode,
+    PaintRect, PaintResourceRef, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
+    PixelGeometryGeneration, PixelGeometryWitness, RgbaSurface, RgbaSurfaceLimits,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, ClipRect, HostHandle, MAX_TEXT_BYTES, Mutation,
@@ -132,4 +131,5 @@ fn bridge_plan(destination: ClipRect, visible_destination: Option<ClipRect>) -> 
 }
 
 mod bridge;
+mod caching;
 mod pipeline;

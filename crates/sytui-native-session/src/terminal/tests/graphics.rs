@@ -139,6 +139,16 @@ fn retained_engine_graphics_are_consumed_by_the_native_bridge() {
     assert_eq!(terminal.graphics_uploads_in_flight, 0);
     let output = terminal.take_output(usize::MAX).expect("output");
     assert!(output.windows(4).any(|window| window == b"a=t,"));
+    terminal
+        .write_committed_graphics_frame(
+            frame.ansi().bytes(),
+            Some(frame.graphics()),
+            8,
+            &AtomicBool::new(false),
+        )
+        .expect("unchanged graphics frame");
+    assert!(terminal.take_output(usize::MAX).expect("idle output").is_empty());
+    assert_eq!(terminal.graphics_uploads_in_flight, 0);
 }
 
 #[test]

@@ -18,6 +18,7 @@ use crate::{
     TerminalImageResidencyLedger, TerminalPlacementLedger, TerminalTextGeometryCapabilities,
 };
 
+mod budget;
 mod supported;
 /// A session-local retained graphics bridge for frame-to-frame reuse.
 ///
@@ -25,6 +26,12 @@ mod supported;
 /// plan remains immutable application/engine data. A prepared candidate is
 /// committed by the caller only after its complete cell-plus-graphics envelope
 /// is accepted by the terminal session.
+///
+/// Each frame admits at most 4 MiB of decoded uploads (8 MiB framed), keeping
+/// packing/compression bounded even for highly compressible resources. Deferred
+/// placements leave the caller's cell fallback intact and retry on later frames.
+/// A 16 MiB decoded-image quota retains visible resources ahead of LRU overscan;
+/// eviction deletes placements before freeing their terminal image.
 #[derive(Clone, Debug)]
 pub struct KittyFrameBridge {
     pub(super) generation: Option<(u64, String)>,
@@ -37,6 +44,7 @@ pub struct KittyFrameBridge {
     pub(super) placement_tokens: BTreeMap<u64, crate::TerminalPlacement>,
     pub(super) placement_geometry: BTreeMap<u64, KittyCropResult>,
     pub(super) last_cell_bytes: Option<Vec<u8>>,
+    resource_budget: budget::KittyResourceBudget,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -90,6 +98,7 @@ impl KittyFrameBridge {
             placement_tokens: BTreeMap::new(),
             placement_geometry: BTreeMap::new(),
             last_cell_bytes: None,
+            resource_budget: budget::KittyResourceBudget::default(),
         }
     }
 
@@ -469,6 +478,7 @@ impl KittyFrameBridge {
         self.placement_tokens.clear();
         self.placement_geometry.clear();
         self.last_cell_bytes = None;
+        self.resource_budget = budget::KittyResourceBudget::default();
         self
     }
 
@@ -492,6 +502,7 @@ impl KittyFrameBridge {
             placement_tokens: BTreeMap::new(),
             placement_geometry: BTreeMap::new(),
             last_cell_bytes: None,
+            resource_budget: budget::KittyResourceBudget::default(),
         }
     }
 }
