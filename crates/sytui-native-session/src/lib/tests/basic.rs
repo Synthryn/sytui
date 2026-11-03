@@ -42,6 +42,7 @@ fn native_frame_preserves_source_owner_and_hashes_owner_identity() {
         .expect("batch");
         let mut engine = Engine::new();
         engine.apply_batch(&batch).expect("batch applies");
+        engine.layout(sytui_engine::LayoutViewport { columns: 1, rows: 1 }).expect("layout");
         let committed = engine.commit_frame(1).expect("frame");
         let screen = committed.screen();
         crate::NativeFrameSnapshot::from_screen(screen, None).expect("native frame")

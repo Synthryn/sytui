@@ -63,6 +63,11 @@ fn property(handle: HostHandle, name: &str, value: PropertyValue) -> Mutation {
     Mutation::SetProperty { handle, name: text(name), value }
 }
 
+/// Lay the retained tree out for a viewport; every committed frame needs a current layout.
+fn lay_out(engine: &mut Engine, columns: u16, rows: u32) {
+    engine.layout(LayoutViewport { columns: u32::from(columns), rows }).expect("layout");
+}
+
 fn first_frame(value: &str) -> MutationBatch {
     let root = handle(1);
     let view = handle(2);
@@ -84,6 +89,7 @@ fn first_frame(value: &str) -> MutationBatch {
 fn public_screen_accessors_remain_const_callable() {
     let mut engine = Engine::new();
     engine.apply_batch(&first_frame("ready")).expect("batch");
+    lay_out(&mut engine, 8, 1);
     let frame = engine.commit_frame(8).expect("frame");
 
     assert_eq!(composite_screen(frame.composite()).text_at(0, 0), Some("r"));
@@ -95,6 +101,7 @@ fn one_revision_publishes_cells_diff_and_ansi_together() {
     let mut engine = Engine::new();
     engine.apply_batch(&first_frame("ready")).expect("batch");
 
+    lay_out(&mut engine, 8, 1);
     let frame = engine.commit_frame(8).expect("frame");
     assert_eq!(frame.revision(), engine.revision());
     assert_eq!(frame.screen().columns(), 8);
@@ -141,6 +148,7 @@ fn ansi_frame_rejects_only_active_nonopaque_style_opacity() {
     .expect("inactive opacity batch");
     engine.apply_batch(&batch).expect("inactive opacity class applies");
 
+    lay_out(&mut engine, 20, 1);
     let frame = engine.commit_frame(20).expect("inactive opacity leaves cells valid");
     assert_eq!(frame.screen().text_at(0, 0), Some("o"));
 
@@ -157,6 +165,7 @@ fn ansi_frame_rejects_only_active_nonopaque_style_opacity() {
     .expect("hover transition");
     engine.apply_batch(&transition).expect("hover transition commits");
 
+    lay_out(&mut engine, 20, 1);
     let error = engine.commit_frame(20).expect_err("cell output cannot claim grouped alpha");
     let message = error.to_string();
     assert!(message.contains("SYTUI_STYLE_UNSUPPORTED_PROPERTY"));
@@ -182,6 +191,7 @@ fn opaque_style_opacity_remains_valid_for_ansi_frames() {
     .expect("opaque opacity batch");
     engine.apply_batch(&batch).expect("opaque opacity class applies");
 
+    lay_out(&mut engine, 20, 1);
     let frame = engine.commit_frame(20).expect("opaque opacity is represented exactly");
     assert_eq!(frame.screen().text_at(0, 0), Some("o"));
 }
@@ -306,7 +316,9 @@ fn terminal_typography_aligns_text_at_bounded_viewports_and_honors_inline_overri
 fn repeated_commit_without_new_revision_is_a_noop() {
     let mut engine = Engine::new();
     engine.apply_batch(&first_frame("ready")).expect("batch");
+    lay_out(&mut engine, 8, 1);
     let first = engine.commit_frame(8).expect("first frame");
+    lay_out(&mut engine, 8, 1);
     let second = engine.commit_frame(8).expect("second frame");
 
     assert_eq!(first.revision(), second.revision());
@@ -324,6 +336,7 @@ fn commit_frame_rejects_noncanonical_profile_on_cold_cache() {
     let canonical = default_unicode_profile();
     let altered = UnicodeProfile { tab_size: canonical.tab_size + 1, ..canonical };
 
+    lay_out(&mut engine, 8, 1);
     let result =
         engine.commit_frame_with_options(FramePipelineOptions::new(8).with_profile(altered));
 
@@ -337,10 +350,12 @@ fn commit_frame_rejects_noncanonical_profile_on_cold_cache() {
 fn commit_frame_rejects_noncanonical_profile_on_warm_cache() {
     let mut engine = Engine::new();
     engine.apply_batch(&first_frame("ready")).expect("batch");
+    lay_out(&mut engine, 8, 1);
     engine.commit_frame(8).expect("canonical default frame");
     let canonical = default_unicode_profile();
     let altered = UnicodeProfile { tab_size: canonical.tab_size + 1, ..canonical };
 
+    lay_out(&mut engine, 8, 1);
     let result =
         engine.commit_frame_with_options(FramePipelineOptions::new(8).with_profile(altered));
 
@@ -349,11 +364,14 @@ fn commit_frame_rejects_noncanonical_profile_on_warm_cache() {
     assert_eq!(stats.misses, 1);
     assert_eq!(stats.hits, 0);
 
+    lay_out(&mut engine, 8, 1);
     assert!(engine.commit_frame(8).expect("valid cache hit").is_noop());
     let cjk = sytui_engine::CJK_WIDE_UNICODE_PROFILE;
+    lay_out(&mut engine, 8, 1);
     let _frame = engine
         .commit_frame_with_options(FramePipelineOptions::new(8).with_profile(cjk))
         .expect("canonical CJK frame");
+    lay_out(&mut engine, 8, 1);
     let repeated = engine
         .commit_frame_with_options(FramePipelineOptions::new(8).with_profile(cjk))
         .expect("repeated canonical CJK frame");
@@ -378,14 +396,17 @@ fn renderer_selection_does_not_mutate_the_cached_composite() {
     engine.apply_batch(&selectable).expect("selectable applies");
     let selection = ScreenSelection::new(ScreenPoint::new(0, 1), ScreenPoint::new(0, 1));
 
+    lay_out(&mut engine, 8, 1);
     let selected = engine
         .commit_frame_with_options(FramePipelineOptions::new(8).with_selection(Some(selection)))
         .expect("selected frame");
     assert!(selected.screen().cell(0, 1).expect("selected cell").selected());
 
+    lay_out(&mut engine, 8, 1);
     let unselected = engine.commit_frame(8).expect("unselected frame");
     assert!(!unselected.screen().cell(0, 1).expect("unselected cell").selected());
     assert!(!unselected.is_noop());
+    lay_out(&mut engine, 8, 1);
     assert!(engine.commit_frame(8).expect("cached frame").is_noop());
 }
 
@@ -401,8 +422,10 @@ fn control_free_commits_keep_rebuilding_complete_diffs() {
         let mut engine = Engine::new();
         engine.apply_batch(&first_frame("ready")).expect("batch");
         let options = FramePipelineOptions { ansi, ..FramePipelineOptions::new(8) };
+        lay_out(&mut engine, 8, 1);
         let first =
             engine.commit_frame_with_options(options.clone()).expect("first control-free frame");
+        lay_out(&mut engine, 8, 1);
         let second =
             engine.commit_frame_with_options(options).expect("repeated control-free frame");
 
@@ -415,9 +438,11 @@ fn control_free_commits_keep_rebuilding_complete_diffs() {
 fn resetting_the_frame_baseline_forces_a_complete_repaint() {
     let mut engine = Engine::new();
     engine.apply_batch(&first_frame("ready")).expect("batch");
+    lay_out(&mut engine, 8, 1);
     engine.commit_frame(8).expect("first frame");
 
     engine.reset_frame_baseline();
+    lay_out(&mut engine, 8, 1);
     let repaint = engine.commit_frame(8).expect("complete repaint");
 
     assert!(!repaint.is_noop());
@@ -427,11 +452,13 @@ fn resetting_the_frame_baseline_forces_a_complete_repaint() {
 #[test]
 fn complete_repaint_clears_an_empty_screen() {
     let mut engine = Engine::new();
+    lay_out(&mut engine, 8, 1);
     engine.commit_frame(8).expect("initial empty frame");
     engine.reset_frame_baseline();
     let mut options = FramePipelineOptions::new(8);
     options.ansi.full_frame = true;
 
+    lay_out(&mut engine, 8, 1);
     let repaint = engine.commit_frame_with_options(options).expect("empty repaint");
 
     assert!(repaint.is_noop());
@@ -442,12 +469,14 @@ fn complete_repaint_clears_an_empty_screen() {
 fn full_frame_option_still_clears_an_unchanged_cached_screen() {
     let mut engine = Engine::new();
     engine.apply_batch(&first_frame("ready")).expect("batch");
+    lay_out(&mut engine, 8, 1);
     engine.commit_frame(8).expect("initial frame");
     let options = FramePipelineOptions {
         ansi: AnsiEncodeOptions { full_frame: true, ..AnsiEncodeOptions::default() },
         ..FramePipelineOptions::new(8)
     };
 
+    lay_out(&mut engine, 8, 1);
     let repaint = engine.commit_frame_with_options(options).expect("full frame");
 
     assert!(!repaint.is_noop());
@@ -460,6 +489,7 @@ fn full_frame_option_still_clears_an_unchanged_cached_screen() {
 fn accepted_update_is_ordered_after_the_previous_committed_screen() {
     let mut engine = Engine::new();
     engine.apply_batch(&first_frame("ready")).expect("batch");
+    lay_out(&mut engine, 8, 1);
     let first = engine.commit_frame(8).expect("first frame");
     let update = MutationBatch::new(
         CURRENT_PROTOCOL_REVISION,
@@ -470,6 +500,7 @@ fn accepted_update_is_ordered_after_the_previous_committed_screen() {
     )
     .expect("update");
     engine.apply_batch(&update).expect("update applies");
+    lay_out(&mut engine, 8, 1);
     let second = engine.commit_frame(8).expect("second frame");
 
     assert!(second.revision() > first.revision());
@@ -481,6 +512,7 @@ fn accepted_update_is_ordered_after_the_previous_committed_screen() {
 fn failed_output_build_does_not_replace_the_last_committed_screen() {
     let mut engine = Engine::new();
     engine.apply_batch(&first_frame("ready")).expect("batch");
+    lay_out(&mut engine, 8, 1);
     let first = engine.commit_frame(8).expect("first frame");
     let update = MutationBatch::new(
         CURRENT_PROTOCOL_REVISION,
@@ -497,8 +529,10 @@ fn failed_output_build_does_not_replace_the_last_committed_screen() {
         ansi: AnsiEncodeOptions { maximum_bytes: 1, ..AnsiEncodeOptions::default() },
         selection: None,
     };
+    lay_out(&mut engine, 8, 1);
     assert!(engine.commit_frame_with_options(options).is_err());
 
+    lay_out(&mut engine, 8, 1);
     let recovered = engine.commit_frame(8).expect("rebuild");
     assert!(!recovered.is_noop());
     assert_eq!(first.screen().text_at(0, 0), Some("r"));
@@ -535,6 +569,7 @@ fn root_text_and_named_emphasis_are_rendered_by_the_native_pipeline() {
         },
         selection: None,
     };
+    lay_out(&mut engine, 12, 1);
     let frame = engine.commit_frame_with_options(options).expect("frame");
     assert_eq!(frame.screen().text_at(0, 0), Some("s"));
     assert!(frame.ansi().as_str().contains("\x1b[0;1m"));
@@ -1792,6 +1827,7 @@ fn retained_rich_paint_without_text_reaches_bounded_raster_and_stable_cells() {
 
     let mut cell_engine = Engine::new();
     cell_engine.apply_batch(&batch).expect("cell batch applies");
+    lay_out(&mut cell_engine, 4, 1);
     let error =
         cell_engine.commit_frame(4).expect_err("cell output cannot claim the rich opacity group");
     assert!(error.to_string().contains("SYTUI_STYLE_UNSUPPORTED_PROPERTY"));
@@ -2491,6 +2527,7 @@ fn explicit_absent_rich_values_do_not_create_opacity_output() {
             .expect("batch"),
         )
         .expect("apply");
+    lay_out(&mut engine, 4, 1);
     let frame = engine.commit_frame(4).expect("empty opacity remains cell safe");
     assert!(frame.graphics().paint().is_none());
 }

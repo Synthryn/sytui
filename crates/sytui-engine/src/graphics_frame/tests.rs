@@ -3,13 +3,12 @@ use std::collections::BTreeMap;
 use super::*;
 use crate::style_ir::{OpacityIntent, StyleBorder, StyleIR, StyleLayout, StylePaint};
 use crate::{
-    CellSurface, Engine, FramePipelineOptions, GraphicsBudget, GraphicsBudgetLimit, LayoutResult,
-    LayoutViewport, NativeTextSource, PaintClip, PaintClipChain, PaintColor, PaintIR, PaintNode,
-    PaintNodeKind, PaintRect, PaintResourceRef, PaintTransform, PaintTraversalEvent,
-    PixelDimensions, PixelGeometry, PixelGeometryConfidence, PixelGeometryEvidence,
-    PixelGeometryEvidenceSource, PixelGeometryGeneration, PixelGeometryWitness,
-    RasterPromotionProfile, RgbaSurface, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle,
-    compose, default_unicode_profile,
+    CellSurface, GraphicsBudget, GraphicsBudgetLimit, LayoutResult, LayoutViewport,
+    NativeTextSource, PaintClip, PaintClipChain, PaintColor, PaintIR, PaintNode, PaintNodeKind,
+    PaintRect, PaintResourceRef, PaintTransform, PaintTraversalEvent, PixelDimensions,
+    PixelGeometry, PixelGeometryConfidence, PixelGeometryEvidence, PixelGeometryEvidenceSource,
+    PixelGeometryGeneration, PixelGeometryWitness, RasterPromotionProfile, RgbaSurface,
+    TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, compose, default_unicode_profile,
 };
 
 fn resource() -> GraphicsFrameResource {
@@ -545,11 +544,6 @@ fn reference_scene_builds_one_plan_and_forced_cell_artifacts() {
     .expect("second placement");
     plan.set_damage([PaintRect::new(1, 1, 10, 6)]).expect("graphics damage");
     plan.validate().expect("complete graphics plan");
-    let mut engine = Engine::new();
-    let committed = engine
-        .commit_frame_with_graphics_plan(FramePipelineOptions::new(10), plan.clone())
-        .expect("committed graphics frame");
-    assert_eq!(committed.graphics(), &plan);
     assert_eq!(plan.resources().len(), 1);
     assert_eq!(plan.placements().len(), 2);
     assert_eq!(

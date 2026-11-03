@@ -6,12 +6,12 @@
 use std::fmt::Write as _;
 
 use sytui_engine::{
-    CJK_WIDE_UNICODE_PROFILE, CellRole, CommittedFrame, Engine, FramePipelineOptions, NodeKind,
-    default_unicode_profile, hard_bound, truncate_text, wrap_text,
+    CJK_WIDE_UNICODE_PROFILE, CellRole, CommittedFrame, Engine, FramePipelineOptions,
+    LayoutViewport, NodeKind, default_unicode_profile, hard_bound, truncate_text, wrap_text,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
-    NodeGeneration, NodeId, SessionId, TransactionId,
+    NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
 };
 
 fn handle(node: u64) -> HostHandle {
@@ -58,9 +58,33 @@ fn screen_rows(frame: &CommittedFrame) -> Vec<String> {
         .collect()
 }
 
-fn committed_rows(value: &str, columns: u16) -> Vec<String> {
+/// Size the root to the viewport width and lay the tree out; every committed frame needs a
+/// current layout, and an unsized root takes its content's single-line width instead.
+fn lay_out(engine: &mut Engine, columns: u16, rows: u32) {
+    if engine.node(handle(1)).is_ok() {
+        let width = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::SetStyle {
+                    handle: handle(1),
+                    name: text("width"),
+                    value: PropertyValue::Integer(i64::from(columns)),
+                },
+                Mutation::Commit {
+                    transaction: TransactionId::new(engine.revision() + 100).expect("transaction"),
+                },
+            ],
+        )
+        .expect("width batch");
+        engine.apply_batch(&width).expect("root width");
+    }
+    engine.layout(LayoutViewport { columns: u32::from(columns), rows }).expect("layout");
+}
+
+fn committed_rows(value: &str, columns: u16, rows: u32) -> Vec<String> {
     let mut engine = Engine::new();
     engine.apply_batch(&first_frame(value)).expect("first frame");
+    lay_out(&mut engine, columns, rows);
     screen_rows(&engine.commit_frame(columns).expect("frame"))
 }
 
@@ -68,6 +92,7 @@ fn committed_rows(value: &str, columns: u16) -> Vec<String> {
 fn commits_text_from_the_origin_and_updates_it_in_place() {
     let mut engine = Engine::new();
     engine.apply_batch(&first_frame("ready")).expect("first frame");
+    lay_out(&mut engine, 20, 1);
     assert_eq!(screen_rows(&engine.commit_frame(20).expect("frame")), ["ready"]);
 
     let update = MutationBatch::new(
@@ -80,6 +105,7 @@ fn commits_text_from_the_origin_and_updates_it_in_place() {
     .expect("update");
     engine.apply_batch(&update).expect("updated frame");
 
+    lay_out(&mut engine, 80, 1);
     assert_eq!(screen_rows(&engine.commit_frame(80).expect("frame")), ["界a"]);
     assert_eq!(engine.node(handle(3)).expect("text node").kind(), NodeKind::Text);
 }
@@ -87,6 +113,7 @@ fn commits_text_from_the_origin_and_updates_it_in_place() {
 #[test]
 fn empty_and_invalid_width_frames_are_deterministic() {
     let mut engine = Engine::new();
+    lay_out(&mut engine, 20, 1);
     assert_eq!(screen_rows(&engine.commit_frame(20).expect("empty frame")), [""]);
     assert!(engine.commit_frame(0).is_err());
 }
@@ -96,6 +123,7 @@ fn committed_text_uses_the_selected_unicode_profile_and_escapes_controls() {
     let mut engine = Engine::new();
     engine.apply_batch(&first_frame("·界\t\u{1b}")).expect("first frame");
 
+    lay_out(&mut engine, 40, 1);
     let frame = engine
         .commit_frame_with_options(
             FramePipelineOptions::new(40).with_profile(CJK_WIDE_UNICODE_PROFILE),
@@ -126,15 +154,15 @@ fn committed_text_escapes_bidi_controls_and_preserves_rtl_text() {
     }
     escaped.push_str("عربي");
 
-    let rows = committed_rows(&text, 240);
+    let rows = committed_rows(&text, 240, 1);
 
     assert_eq!(rows.concat(), escaped);
 }
 
 #[test]
 fn committed_text_splits_explicit_hard_breaks_into_rows() {
-    assert_eq!(committed_rows("A\r\nB", 2), ["A", "B"]);
-    assert_eq!(committed_rows("A\r\n", 2)[0], "A");
+    assert_eq!(committed_rows("A\r\nB", 2, 2), ["A", "B"]);
+    assert_eq!(committed_rows("A\r\n", 2, 2)[0], "A");
 }
 
 #[test]
@@ -158,6 +186,23 @@ fn native_line_layout_keeps_words_and_graphemes_atomic_at_narrow_bounds() {
 }
 
 #[test]
-fn committed_text_wraps_at_the_frame_width() {
-    assert_eq!(committed_rows("ab cd", 3), ["ab ", "cd"]);
+fn committed_text_wraps_at_its_box_width() {
+    // Layout measures text on unwrapped lines; a box taller than that shows the wrapped rows.
+    let mut engine = Engine::new();
+    engine.apply_batch(&first_frame("ab cd")).expect("first frame");
+    let tall = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::SetStyle {
+                handle: handle(3),
+                name: text("height"),
+                value: PropertyValue::Integer(2),
+            },
+            Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+        ],
+    )
+    .expect("height batch");
+    engine.apply_batch(&tall).expect("text height");
+    lay_out(&mut engine, 3, 2);
+    assert_eq!(screen_rows(&engine.commit_frame(3).expect("frame")), ["ab ", "cd"]);
 }

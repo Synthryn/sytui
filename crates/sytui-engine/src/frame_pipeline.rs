@@ -228,10 +228,12 @@ pub(crate) fn build_composite(
             "frame columns must be greater than zero",
         )));
     }
-    if let Some(layout) = state.current_layout_for_columns(options.columns) {
-        return build_layout_composite(state, options, &layout, layer);
-    }
-    build_flattened_composite(state, options)
+    let layout = state.current_layout_for_columns(options.columns).ok_or_else(|| {
+        FramePipelineError::Engine(EngineError::invalid_state(
+            "a frame requires a current layout for its columns; solve the viewport first",
+        ))
+    })?;
+    build_layout_composite(state, options, &layout, layer)
 }
 
 /// Whether the graphics backend paints this node's surface instead of cells.
@@ -245,26 +247,13 @@ fn raster_owns_surface(node: &crate::node::RetainedNode) -> bool {
 
 pub(crate) fn validate_cell_opacity(
     state: &EngineState,
-    layout: Option<&LayoutResult>,
+    layout: &LayoutResult,
     graphics: Option<&GraphicsFramePlan>,
-    legacy_text: bool,
 ) -> Result<(), FramePipelineError> {
-    let active_orders = match layout {
-        Some(layout) => layout_opacity_orders(state, layout)?,
-        None => BTreeSet::new(),
-    };
-    let flat_opacity =
-        if layout.is_none() { flat_output_has_active_opacity(state, legacy_text)? } else { false };
+    let active_orders = layout_opacity_orders(state, layout)?;
     let Some(graphics) = graphics else {
-        return if active_orders.is_empty() && !flat_opacity {
-            Ok(())
-        } else {
-            Err(cell_opacity_unsupported())
-        };
+        return if active_orders.is_empty() { Ok(()) } else { Err(cell_opacity_unsupported()) };
     };
-    if flat_opacity {
-        return Err(cell_opacity_unsupported());
-    }
     if active_orders.is_empty() {
         return Ok(());
     }
@@ -400,53 +389,6 @@ fn node_has_cell_opacity(node: &crate::node::RetainedNode) -> Result<bool, Frame
     }
 }
 
-fn flat_output_has_active_opacity(
-    state: &EngineState,
-    legacy_text: bool,
-) -> Result<bool, FramePipelineError> {
-    for root in &state.roots {
-        let (_, active) = flat_output_subtree(state, *root, legacy_text)?;
-        if active {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-fn flat_output_subtree(
-    state: &EngineState,
-    node_id: NodeId,
-    legacy_text: bool,
-) -> Result<(bool, bool), FramePipelineError> {
-    let node = state
-        .nodes
-        .get(&node_id)
-        .ok_or_else(|| EngineError::internal("retained render node disappeared"))?;
-    let own_text = match node.kind {
-        NodeKind::Text | NodeKind::Root => node.text.as_deref(),
-        NodeKind::View if !legacy_text => {
-            node.properties.get("text").and_then(|value| match value {
-                PropertyValue::Text(text) => Some(text.as_str()),
-                _ => None,
-            })
-        }
-        NodeKind::View => None,
-    }
-    .is_some_and(|text| !text.is_empty());
-    let own_output = own_text || (!legacy_text && flat_graphics_contributes(node));
-    let mut has_text = own_output;
-    let mut has_opacity = false;
-    for child in &node.children {
-        let (child_text, child_opacity) = flat_output_subtree(state, *child, legacy_text)?;
-        has_text |= child_text;
-        has_opacity |= child_opacity;
-    }
-    if has_text {
-        has_opacity |= node_has_cell_opacity(node)?;
-    }
-    Ok((has_text, has_opacity))
-}
-
 fn flat_graphics_contributes(node: &crate::node::RetainedNode) -> bool {
     node.custom_paint.is_some()
         || node_has_authored_background(node)
@@ -469,28 +411,6 @@ fn flat_graphics_contributes(node: &crate::node::RetainedNode) -> bool {
             .any(
                 |key| matches!(node.styles.get(key), Some(PropertyValue::Integer(width)) if *width > 0),
             ))
-}
-
-fn build_flattened_composite(
-    state: &EngineState,
-    options: &FramePipelineOptions,
-) -> Result<CompositeFrame, FramePipelineError> {
-    let mut runs = Vec::new();
-    for root in &state.roots {
-        let node = state
-            .nodes
-            .get(root)
-            .ok_or_else(|| EngineError::internal("retained root disappeared during frame build"))?;
-        collect_text_runs(state, node, &mut runs)?;
-    }
-    if runs.is_empty() {
-        runs.push(TextRun::new(String::new(), TextStyle::default())?);
-    }
-    let buffer = TextRunBuffer::new(&runs, options.profile)?;
-    let text = buffer.layout(usize::from(options.columns), TextLayoutOptions::default())?;
-    let composite =
-        compose(text.columns(), text.rows(), &[PaintSurface::new(text, VisualLayer::Content, 0)])?;
-    Ok(composite)
 }
 
 fn build_layout_composite(
@@ -1266,27 +1186,6 @@ pub(crate) fn text_for_node(node: &crate::node::RetainedNode) -> Option<&str> {
             _ => None,
         }),
     }
-}
-
-fn collect_text_runs(
-    state: &EngineState,
-    node: &crate::node::RetainedNode,
-    runs: &mut Vec<TextRun>,
-) -> Result<(), FramePipelineError> {
-    let text = text_for_node(node);
-    if let Some(text) = text {
-        if !runs.is_empty() {
-            runs.push(TextRun::new("\n", TextStyle::default())?.with_selectable(false));
-        }
-        runs.push(text_run_for_node(node, text)?);
-    }
-    for child in &node.children {
-        let child = state.nodes.get(child).ok_or_else(|| {
-            EngineError::internal("retained child disappeared during frame build")
-        })?;
-        collect_text_runs(state, child, runs)?;
-    }
-    Ok(())
 }
 
 pub(crate) fn finish_frame(

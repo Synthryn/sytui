@@ -37,7 +37,7 @@ fn batch() -> MutationBatch {
 #[test]
 fn protocol_bytes_run_through_cells_and_ansi_without_terminal_or_napi() {
     let bytes = batch().encode().expect("encoded batch");
-    let mut engine = HeadlessEngine::new(12);
+    let mut engine = HeadlessEngine::new(12, 3);
     engine.apply_bytes(&bytes).expect("headless apply");
     let frame = engine.frame().expect("headless frame");
 
@@ -49,7 +49,7 @@ fn protocol_bytes_run_through_cells_and_ansi_without_terminal_or_napi() {
 
 #[test]
 fn headless_frame_preserves_wide_grapheme_cell_ownership() {
-    let mut engine = HeadlessEngine::new(12);
+    let mut engine = HeadlessEngine::new(12, 3);
     let batch = MutationBatch::new(
         CURRENT_PROTOCOL_REVISION,
         vec![
@@ -77,17 +77,30 @@ fn headless_frame_preserves_wide_grapheme_cell_ownership() {
 }
 
 #[test]
-fn headless_frame_rejects_zero_width_before_building_a_frame() {
-    let mut engine = HeadlessEngine::new(0);
+fn headless_frame_rejects_an_empty_viewport_before_building_a_frame() {
+    for (columns, rows) in [(0, 3), (12, 0)] {
+        let mut engine = HeadlessEngine::new(columns, rows);
+        let error = engine.frame().expect_err("an empty viewport must be rejected");
+        assert!(
+            matches!(error, HeadlessError::Layout(_) | HeadlessError::Frame(_)),
+            "{columns}x{rows}: {error:?}"
+        );
+        assert_eq!(engine.revision(), 0);
+    }
+}
 
-    let error = engine.frame().expect_err("zero-width frame must be rejected");
-    assert!(matches!(error, HeadlessError::Frame(_)));
-    assert_eq!(engine.revision(), 0);
+#[test]
+fn headless_frame_lays_out_for_its_viewport_height() {
+    let mut engine = HeadlessEngine::new(12, 3);
+    engine.apply_batch(&batch()).expect("batch");
+    assert_eq!(engine.frame().expect("frame").screen().rows(), 3);
+    engine.set_options(sytui_engine::FramePipelineOptions::new(12), 5);
+    assert_eq!(engine.frame().expect("taller frame").screen().rows(), 5);
 }
 
 #[test]
 fn malformed_protocol_bytes_fail_closed_before_engine_mutation() {
-    let mut engine = HeadlessEngine::new(12);
+    let mut engine = HeadlessEngine::new(12, 3);
     let error = engine.apply_bytes(b"bad").expect_err("invalid bytes");
     assert!(matches!(error, HeadlessError::Protocol(_)));
     assert_eq!(engine.revision(), 0);
@@ -96,7 +109,7 @@ fn malformed_protocol_bytes_fail_closed_before_engine_mutation() {
 
 #[test]
 fn repeated_headless_frame_is_a_deterministic_noop() {
-    let mut engine = HeadlessEngine::new(12);
+    let mut engine = HeadlessEngine::new(12, 3);
     engine.apply_batch(&batch()).expect("batch");
     let first = engine.frame().expect("first");
     let second = engine.frame().expect("second");

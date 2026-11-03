@@ -273,13 +273,12 @@ impl Engine {
         options: &FramePipelineOptions,
         graphics: Option<&GraphicsFramePlan>,
     ) -> Result<CommittedFrame, FramePipelineError> {
-        let layout = self.state.current_layout_for_columns(options.columns);
-        crate::frame_pipeline::validate_cell_opacity(
-            &self.state,
-            layout.as_ref(),
-            graphics,
-            false,
-        )?;
+        let layout = self.state.current_layout_for_columns(options.columns).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_state(
+                "a frame requires a current layout for its columns; solve the viewport first",
+            ))
+        })?;
+        crate::frame_pipeline::validate_cell_opacity(&self.state, &layout, graphics)?;
         crate::unicode::validate_unicode_profile(options.profile)
             .map_err(|_| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile);
@@ -513,12 +512,7 @@ impl Engine {
             }
             Err(error) => return Err(error),
         };
-        crate::frame_pipeline::validate_cell_opacity(
-            &self.state,
-            Some(&layout),
-            Some(&graphics),
-            false,
-        )?;
+        crate::frame_pipeline::validate_cell_opacity(&self.state, &layout, Some(&graphics))?;
         // A graphics plan that fell back to cells needs the complete cell layer.
         let layer = if graphics.is_cell_only_fallback() {
             crate::frame_pipeline::CellLayer::Complete

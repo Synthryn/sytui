@@ -346,6 +346,7 @@ fn border_width_classes_survive_layout_and_frame_lowering() {
         ))
         .expect("border paint classes apply");
 
+    engine.layout(sytui_engine::LayoutViewport { columns: 20, rows: 3 }).expect("layout");
     engine.commit_frame(20).expect("border paint reaches the frame pipeline");
 }
 

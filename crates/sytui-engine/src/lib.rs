@@ -831,6 +831,7 @@ mod tests {
         assert_eq!(engine.roots(), vec![root]);
         assert_eq!(engine.node(view).expect("view").parent(), None);
         assert_eq!(engine.node(child).expect("child").parent(), Some(view));
+        engine.layout(crate::LayoutViewport { columns: 20, rows: 2 }).expect("detached layout");
         let detached = engine.commit_frame(20).expect("detached frame");
         assert!((0..detached.screen().columns()).all(|column| {
             !matches!(detached.screen().text_at(0, column), Some("k" | "e" | "p" | "t"))

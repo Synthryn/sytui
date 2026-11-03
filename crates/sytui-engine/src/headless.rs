@@ -4,7 +4,10 @@ use std::fmt;
 
 use sytui_protocol::{MutationBatch, ProtocolError};
 
-use crate::{CommittedFrame, Engine, EngineError, FramePipelineError, FramePipelineOptions};
+use crate::{
+    CommittedFrame, Engine, EngineError, FramePipelineError, FramePipelineOptions, LayoutError,
+    LayoutViewport,
+};
 
 /// A frame produced by [`HeadlessEngine`].
 pub type HeadlessFrame = CommittedFrame;
@@ -16,6 +19,8 @@ pub enum HeadlessError {
     Protocol(ProtocolError),
     /// A decoded mutation batch was rejected by the retained engine.
     Engine(EngineError),
+    /// The retained tree could not be laid out for the selected viewport.
+    Layout(LayoutError),
     /// A frame could not be assembled atomically.
     Frame(FramePipelineError),
 }
@@ -25,6 +30,7 @@ impl fmt::Display for HeadlessError {
         match self {
             Self::Protocol(error) => error.fmt(formatter),
             Self::Engine(error) => error.fmt(formatter),
+            Self::Layout(error) => error.fmt(formatter),
             Self::Frame(error) => error.fmt(formatter),
         }
     }
@@ -55,19 +61,20 @@ impl From<FramePipelineError> for HeadlessError {
 pub struct HeadlessEngine {
     engine: Engine,
     options: FramePipelineOptions,
+    rows: u16,
 }
 
 impl HeadlessEngine {
-    /// Construct a headless engine for one terminal width.
+    /// Construct a headless engine for one terminal viewport.
     #[must_use]
-    pub fn new(columns: u16) -> Self {
-        Self { engine: Engine::new(), options: FramePipelineOptions::new(columns) }
+    pub fn new(columns: u16, rows: u16) -> Self {
+        Self { engine: Engine::new(), options: FramePipelineOptions::new(columns), rows }
     }
 
-    /// Construct a headless engine with explicit frame options.
+    /// Construct a headless engine with explicit frame options and viewport height.
     #[must_use]
-    pub fn with_options(options: FramePipelineOptions) -> Self {
-        Self { engine: Engine::new(), options }
+    pub fn with_options(options: FramePipelineOptions, rows: u16) -> Self {
+        Self { engine: Engine::new(), options, rows }
     }
 
     /// Return the underlying retained engine for read-only inspection.
@@ -82,9 +89,10 @@ impl HeadlessEngine {
         &self.options
     }
 
-    /// Replace frame options before the next frame build.
-    pub fn set_options(&mut self, options: FramePipelineOptions) {
+    /// Replace frame options and viewport height before the next frame build.
+    pub fn set_options(&mut self, options: FramePipelineOptions, rows: u16) {
         self.options = options;
+        self.rows = rows;
     }
 
     /// Apply one validated mutation batch without rendering it yet.
@@ -106,12 +114,15 @@ impl HeadlessEngine {
         self.apply_batch(&batch)
     }
 
-    /// Build the current cell/diff/ANSI outcome.
+    /// Lay out the retained tree for the viewport, then build its cell/diff/ANSI outcome.
     ///
     /// # Errors
     ///
-    /// Returns an error when the retained state cannot produce a frame.
+    /// Returns an error when the retained state cannot be laid out or produce a frame.
     pub fn frame(&mut self) -> Result<HeadlessFrame, HeadlessError> {
+        let viewport =
+            LayoutViewport { columns: u32::from(self.options.columns), rows: u32::from(self.rows) };
+        self.engine.layout(viewport).map_err(HeadlessError::Layout)?;
         self.engine.commit_frame_with_options(self.options.clone()).map_err(HeadlessError::Frame)
     }
 
