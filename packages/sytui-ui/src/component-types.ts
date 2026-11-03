@@ -20,12 +20,13 @@ import type {
 } from "@sytui/controllers";
 import type { UIThemeGlyphProps } from "./theme.ts";
 
+// The excess-key guard sits beside, not inside, NoInfer<Shape>: nesting it made a
+// union-typed conditional spread (`{ style } | { style?: never }`) infer the first
+// member only and reject the other as missing an optional prop.
 type ExactCatalogueProps<Shape extends object, Input extends object> = Input &
-  NoInfer<
-    Shape & {
-      readonly [Key in Exclude<keyof Input, keyof Shape>]: never;
-    }
-  >;
+  NoInfer<Shape> & {
+    readonly [Key in Exclude<keyof Input, keyof Shape>]: never;
+  };
 
 /**
  * Exact callable contract shared by public catalogue components.

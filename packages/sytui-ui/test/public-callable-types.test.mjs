@@ -9,6 +9,7 @@ const TYPESCRIPT_PACKAGE = createRequire(import.meta.url).resolve("typescript");
 const TYPESCRIPT_CLI = resolve(TYPESCRIPT_PACKAGE, "..", "..", "bin", "tsc");
 const FIXTURE = resolve(import.meta.dirname, "fixtures/public-callable-types.ts");
 const JSX_FIXTURE = resolve(import.meta.dirname, "fixtures/catalogue-jsx-keys.tsx");
+const SPREAD_FIXTURE = resolve(import.meta.dirname, "fixtures/conditional-style-spreads.tsx");
 const COMPILER_ARGS = [
   TYPESCRIPT_CLI,
   "--ignoreConfig",
@@ -49,6 +50,27 @@ test("catalogue JSX keys stay separate from exact component props", () => {
   for (const jsx of ["react-jsx", "react-jsxdev"]) {
     for (const jsxImportSource of ["sytui", "@sytui/jsx"]) {
       const result = compileFixture(JSX_FIXTURE, [
+        "--jsx",
+        jsx,
+        "--jsxImportSource",
+        jsxImportSource,
+      ]);
+
+      assert.equal(
+        result.status,
+        0,
+        `${jsx} with ${jsxImportSource}: ${[result.stdout, result.stderr]
+          .filter((output) => output.length > 0)
+          .join("\n")}`,
+      );
+    }
+  }
+});
+
+test("conditional optional style spreads compile while excess and invalid props stay rejected", () => {
+  for (const jsx of ["react-jsx", "react-jsxdev"]) {
+    for (const jsxImportSource of ["sytui", "@sytui/jsx"]) {
+      const result = compileFixture(SPREAD_FIXTURE, [
         "--jsx",
         jsx,
         "--jsxImportSource",
