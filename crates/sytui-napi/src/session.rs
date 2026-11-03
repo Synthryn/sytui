@@ -804,6 +804,16 @@ impl NativeSession {
             .map_err(Into::into)
     }
 
+    /// Returns the non-fatal warnings of the most recently assembled frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session state cannot be read.
+    #[napi]
+    pub fn last_frame_warnings(&self) -> napi::Result<Vec<core::NativeFrameWarning>> {
+        self.inner.last_frame_warnings_handle().map_err(Into::into)
+    }
+
     /// Returns the most recently applied commit witness, if any.
     ///
     /// # Errors

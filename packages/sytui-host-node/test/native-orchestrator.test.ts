@@ -803,6 +803,7 @@ describe("native orchestrator", () => {
         pendingOutputBytes: 0,
         wakeCount: 1,
         lastFrameRevision: null,
+        frameWarnings: [],
       }),
       setWakeHandler: (handler) => {
         wakeHandler = handler;

@@ -301,6 +301,7 @@ describe("native callback registry", () => {
         pendingOutputBytes: 0,
         wakeCount: 1,
         lastFrameRevision: null,
+        frameWarnings: [],
       }),
       setWakeHandler: (handler) => {
         wake.handler = handler;

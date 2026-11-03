@@ -31,6 +31,18 @@ impl NativeSession {
         Ok(state.last_frame_revision)
     }
 
+    /// Return the non-fatal warnings of the most recently assembled frame.
+    pub fn last_frame_warnings_handle(&self) -> BindingResult<Vec<NativeFrameWarning>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state.last_frame_warnings.clone())
+    }
+
     pub fn last_applied_commit_handle(&self) -> BindingResult<Option<NativeAppliedCommit>> {
         let state = self
             .state

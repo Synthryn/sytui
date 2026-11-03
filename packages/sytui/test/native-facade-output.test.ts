@@ -51,6 +51,7 @@ function nativeSession(drain: () => Uint8Array): NativeSessionHandle {
     diagnostics: () => ({
       disposed: false,
       lastFrameRevision: null,
+      frameWarnings: [],
       pendingEvents: 0,
       pendingInputEvents: 0,
       pendingOutputBytes: 0,

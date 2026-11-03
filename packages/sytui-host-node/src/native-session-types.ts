@@ -126,6 +126,8 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly writeClipboardText?: (...args: readonly unknown[]) => unknown;
   readonly mouse_mode_restore_status?: (...args: readonly unknown[]) => unknown;
   readonly mouseModeRestoreStatus?: (...args: readonly unknown[]) => unknown;
+  readonly last_frame_warnings?: (...args: readonly unknown[]) => unknown;
+  readonly lastFrameWarnings?: (...args: readonly unknown[]) => unknown;
   readonly snapshot?: (...args: readonly unknown[]) => unknown;
   readonly peek_output_with_provenance?: (...args: readonly unknown[]) => unknown;
   readonly peekOutputWithProvenance?: (...args: readonly unknown[]) => unknown;
@@ -176,6 +178,7 @@ export type NativeOptionalSessionMethods = Pick<
   | "setMouseModeLease"
   | "writeClipboardText"
   | "mouseModeRestoreStatus"
+  | "lastFrameWarnings"
   | "hitTest"
   | "inputCaretAt"
   | "snapshot"

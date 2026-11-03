@@ -207,6 +207,7 @@ export function loadedNativeSession(
     declare readonly setMouseModeLease?: NativeSessionHandle["setMouseModeLease"];
     declare readonly writeClipboardText?: NativeSessionHandle["writeClipboardText"];
     declare readonly mouseModeRestoreStatus?: NativeSessionHandle["mouseModeRestoreStatus"];
+    declare readonly lastFrameWarnings?: NativeSessionHandle["lastFrameWarnings"];
     declare readonly diagnostics: NativeSessionHandle["diagnostics"];
     declare readonly setWakeHandler: NativeSessionHandle["setWakeHandler"];
     declare readonly wakeCount: NativeSessionHandle["wakeCount"];

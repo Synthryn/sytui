@@ -27,6 +27,7 @@ export type {
   NativeInputCaretCandidate,
   NativeInputCaretQuery,
   NativeHitTestReceipt,
+  NativeFrameWarning,
   NativeMouseModeRestoreStatus,
   NativeLoaderOptions,
   NativeOutputChunk,

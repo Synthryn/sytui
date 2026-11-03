@@ -63,6 +63,7 @@ function fakeSession(
         pendingOutputBytes: 0,
         wakeCount: 1,
         lastFrameRevision: null,
+        frameWarnings: [],
       }),
       setWakeHandler: (handler) => {
         wakeHandler = handler;
@@ -156,6 +157,7 @@ function recoveryFailureSession(
       pendingOutputBytes: 0,
       wakeCount: 1,
       lastFrameRevision: null,
+      frameWarnings: [],
     }),
     setWakeHandler: () => undefined,
     wakeCount: () => 1,
@@ -441,6 +443,7 @@ describe("native slice scheduler", () => {
         pendingOutputBytes: 0,
         wakeCount: 1,
         lastFrameRevision: null,
+        frameWarnings: [],
       }),
       setWakeHandler: (handler) => {
         wakeHandler.current = wrapWakeHandler(handler, () => {
@@ -505,6 +508,7 @@ describe("native slice scheduler", () => {
         pendingOutputBytes: 0,
         wakeCount: 1,
         lastFrameRevision: null,
+        frameWarnings: [],
       }),
       setWakeHandler: (handler) => {
         wakeHandler.current = handler;
@@ -864,6 +868,7 @@ describe("native slice scheduler", () => {
         pendingOutputBytes: 0,
         wakeCount: 1,
         lastFrameRevision: null,
+        frameWarnings: [],
       }),
       setWakeHandler: (handler) => {
         wakeHandler = handler;
@@ -925,6 +930,7 @@ describe("native slice scheduler", () => {
         pendingOutputBytes: 0,
         wakeCount: 1,
         lastFrameRevision: null,
+        frameWarnings: [],
       }),
       setWakeHandler: () => undefined,
       wakeCount: () => 1,
@@ -983,6 +989,7 @@ describe("native slice scheduler", () => {
         pendingOutputBytes: 0,
         wakeCount: 1,
         lastFrameRevision: null,
+        frameWarnings: [],
       }),
       setWakeHandler: () => undefined,
       wakeCount: () => 1,
@@ -1495,6 +1502,7 @@ function fullFrameFailureFixture(
       pendingOutputBytes: 0,
       wakeCount: 1,
       lastFrameRevision: null,
+      frameWarnings: [],
     }),
     setWakeHandler: () => undefined,
     wakeCount: () => 1,
@@ -1605,6 +1613,7 @@ function concurrentAdmissionFailureFixture(failure: Error): {
       pendingOutputBytes: 0,
       wakeCount: 1,
       lastFrameRevision: null,
+      frameWarnings: [],
     }),
     setWakeHandler: () => undefined,
     wakeCount: () => 1,
@@ -1678,6 +1687,7 @@ function duplicateAdmissionFixture(): {
       pendingOutputBytes: 0,
       wakeCount: 1,
       lastFrameRevision: null,
+      frameWarnings: [],
     }),
     setWakeHandler: () => undefined,
     wakeCount: () => 1,
@@ -1745,6 +1755,7 @@ function recoveryAdmissionCollisionFixture(failure: Error): {
       pendingOutputBytes: 0,
       wakeCount: 1,
       lastFrameRevision: null,
+      frameWarnings: [],
     }),
     setWakeHandler: () => undefined,
     wakeCount: () => 1,

@@ -44,6 +44,7 @@ function sessionWithMotion(): NativeSessionHandle {
       pendingOutputBytes: 0,
       wakeCount: 0,
       lastFrameRevision: null,
+      frameWarnings: [],
     }),
     setWakeHandler: () => undefined,
     wakeCount: () => 0,

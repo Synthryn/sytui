@@ -376,6 +376,7 @@ pub(crate) fn execute_commit(
         trace.start(NativeWorkerCompletionPhase::QueuePublication);
     }
     let revision = frame.revision();
+    let warnings = frame_warnings(&frame);
     let recovery_context = recovery_for.map(|_| pending.context.clone());
     let applied_context = pending.context.clone();
     let pixel_mouse_geometry = runtime.terminal.trusted_graphics_geometry();
@@ -489,6 +490,7 @@ pub(crate) fn execute_commit(
             trace.start(NativeWorkerCompletionPhase::ReadySignaling);
         }
         guard.last_frame_revision = Some(revision);
+        guard.last_frame_warnings = warnings;
         if let Some(applied) = applied_witness {
             let next = AppliedCommit {
                 transaction,
@@ -609,6 +611,18 @@ pub(crate) fn execute_commit(
         return;
     }
 }
+fn frame_warnings(frame: &sytui_engine::CommittedFrame) -> Vec<crate::NativeFrameWarning> {
+    frame
+        .warnings()
+        .iter()
+        .map(|warning| crate::NativeFrameWarning {
+            code: warning.code().to_owned(),
+            source_order: warning.source_order().to_string(),
+            message: warning.message().to_owned(),
+        })
+        .collect()
+}
+
 struct PresentationDecision {
     discard: bool,
     completion: std::sync::mpsc::Sender<crate::BindingResult<()>>,

@@ -359,6 +359,18 @@ export interface NativeResizeAcknowledgement {
   readonly woke: boolean;
 }
 
+/**
+ * Non-fatal notice that the latest frame rendered a styling choice approximately
+ * (for example group opacity over the terminal's unknown default background).
+ */
+export interface NativeFrameWarning {
+  readonly code: string;
+  /** Paint source order the warning concerns, as a decimal string. */
+  readonly sourceOrder: string;
+  /** Human-readable explanation, including the remedy. */
+  readonly message: string;
+}
+
 export interface NativeSessionDiagnostics {
   readonly disposed: boolean;
   readonly pendingEvents: number;
@@ -366,6 +378,8 @@ export interface NativeSessionDiagnostics {
   readonly pendingOutputBytes: number;
   readonly wakeCount: number;
   readonly lastFrameRevision: string | null;
+  /** Warnings of the latest frame; empty when the frame rendered exactly as authored. */
+  readonly frameWarnings: readonly NativeFrameWarning[];
 }
 
 export interface NativeSessionHandle {
@@ -391,6 +405,8 @@ export interface NativeSessionHandle {
   readonly writeClipboardText?: (text: string) => Promise<void>;
   /** Reads native worker restoration evidence; disposal success is not restoration proof. */
   readonly mouseModeRestoreStatus?: () => NativeMouseModeRestoreStatus;
+  /** Warnings the latest native frame raised; absent on artifacts that predate them. */
+  readonly lastFrameWarnings?: () => readonly NativeFrameWarning[];
   /** Read current native vector graphics evidence for the bound host route; null means unknown. */
   readonly nativeVectorGraphicsEvidence?: () => Readonly<{
     readonly route: string;

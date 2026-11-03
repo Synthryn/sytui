@@ -56,6 +56,7 @@ pub use options::NativeTextSelectionPoint;
 pub use receipts::CommitAck;
 pub use receipts::NativeAppliedCommit;
 pub use receipts::NativeEvent;
+pub use receipts::NativeFrameWarning;
 pub use receipts::NativeHitTestReceipt;
 pub use receipts::NativeInputAdmission;
 pub use receipts::NativeInputDeadline;

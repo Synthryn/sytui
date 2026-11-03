@@ -126,6 +126,7 @@ function motionSession(contexts: NativeCommitContext[]): NativeSessionHandle {
       pendingOutputBytes: 0,
       wakeCount: 0,
       lastFrameRevision: null,
+      frameWarnings: [],
     }),
     setWakeHandler: (handler) => {
       wakeHandler = handler;

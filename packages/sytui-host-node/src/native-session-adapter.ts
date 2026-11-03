@@ -44,6 +44,7 @@ import {
   type NativeRequiredSessionMethods,
   type NativeSessionReceiverGuard,
 } from "./native-loaded-session.ts";
+import { nativeOptionalFrameWarnings } from "./native-frame-warnings.ts";
 import { nativeOptionalOutputMethods } from "./native-output-session.ts";
 import {
   nativeOptionalFailedCommitRecovery,
@@ -597,6 +598,7 @@ export function nativeOptionalSessionMethods(
           ),
         }
       : {}),
+    ...nativeOptionalFrameWarnings(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalWaitForCommit(value, artifactPath, invalidArtifact, receiverGuard),
     ...nativeOptionalPresentation(value, artifactPath, invalidArtifact, receiverGuard),
     ...nativeOptionalAppliedCommit(

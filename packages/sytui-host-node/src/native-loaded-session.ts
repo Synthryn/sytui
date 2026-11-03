@@ -171,6 +171,7 @@ export function installNativeLoadedSessionMethods(
   installNativeLoadedMouseModeLeaseMethod(target, handle, receiverGuard);
   installNativeLoadedClipboardMethod(target, handle, receiverGuard);
   installNativeLoadedMouseModeRestoreStatusMethod(target, handle, receiverGuard);
+  installNativeLoadedFrameWarningsMethod(target, handle, receiverGuard);
   if (handle.peekOutputWithProvenance !== undefined) {
     defineProperty(target, "peekOutputWithProvenance", {
       value: function (this: unknown) {
@@ -256,6 +257,21 @@ function installNativeLoadedMouseModeRestoreStatusMethod(
     value: function (this: unknown) {
       receiverGuard(this);
       return mouseModeRestoreStatus.call(handle);
+    },
+  });
+}
+
+function installNativeLoadedFrameWarningsMethod(
+  target: NativeSessionHandle,
+  handle: NativeSessionHandle,
+  receiverGuard: NativeSessionReceiverGuard,
+): void {
+  const lastFrameWarnings = handle.lastFrameWarnings;
+  if (lastFrameWarnings === undefined) return;
+  defineProperty(target, "lastFrameWarnings", {
+    value: function (this: unknown) {
+      receiverGuard(this);
+      return lastFrameWarnings.call(handle);
     },
   });
 }

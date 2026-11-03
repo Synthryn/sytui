@@ -135,6 +135,7 @@ export function nativeSessionHandle(
           pendingOutputBytes: 0,
           wakeCount: 0,
           lastFrameRevision: null,
+          frameWarnings: Object.freeze([]),
         });
       }
       return Object.freeze({
@@ -144,6 +145,7 @@ export function nativeSessionHandle(
         pendingOutputBytes: this.pendingOutput(),
         wakeCount: this.wakeCount(),
         lastFrameRevision: this.lastFrameRevision(),
+        frameWarnings: this.lastFrameWarnings?.() ?? Object.freeze([]),
       });
     },
     setWakeHandler(this: unknown, handler: (() => void) | null): void {

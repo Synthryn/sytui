@@ -33,6 +33,7 @@ pub(crate) struct SessionState {
     pub(crate) input_deadline_generation: u64,
     pub(crate) next_input_admission: u64,
     pub(crate) last_frame_revision: Option<u64>,
+    pub(crate) last_frame_warnings: Vec<NativeFrameWarning>,
     pub(crate) last_applied_commit: Option<AppliedCommit>,
     pub(crate) retained_observable_text_bytes: usize,
     pub(crate) last_input_observation: Option<NativeInputObservation>,
@@ -97,6 +98,7 @@ impl SessionState {
             input_deadline_generation: 0,
             next_input_admission: 1,
             last_frame_revision: None,
+            last_frame_warnings: Vec::new(),
             last_applied_commit: None,
             retained_observable_text_bytes: 0,
             last_input_observation: None,
@@ -152,6 +154,7 @@ impl SessionState {
         self.input_parser.clear();
         self.assembler = None;
         self.last_frame_revision = None;
+        self.last_frame_warnings.clear();
         self.last_input_observation = None;
         self.last_event_observations.clear();
         self.terminal_observation = None;

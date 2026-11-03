@@ -21,6 +21,18 @@ pub struct CommitAck {
     pub woke: bool,
 }
 
+/// A non-fatal notice that the latest frame rendered a styling choice approximately.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeFrameWarning {
+    /// Stable machine-readable diagnostic code.
+    pub code: String,
+    /// Paint source order the warning concerns.
+    pub source_order: String,
+    /// Human-readable explanation, including the remedy.
+    pub message: String,
+}
+
 /// Authoritative metadata returned after an embedded StyleBundle is admitted.
 #[derive(Debug)]
 #[cfg_attr(feature = "napi", napi(object))]

@@ -341,6 +341,7 @@ class FakeNativeSession implements NativeSessionHandle {
       pendingOutputBytes: this.output.length,
       wakeCount: this.#revision,
       lastFrameRevision: this.lastFrameRevision(),
+      frameWarnings: [],
     };
   }
 
