@@ -733,7 +733,9 @@ pub(super) fn graphics_node_bounds(
 fn direct_graphics_required(entry: crate::PaintOrderEntry<'_>, order: &PaintOrder<'_>) -> bool {
     match entry.node {
         PaintNode::Rect(rect) => {
-            rect.fill.alpha != u8::MAX || effective_context_opacity(order, entry.context) != u8::MAX
+            rect.fill.alpha != 0
+                && (rect.fill.alpha != u8::MAX
+                    || effective_context_opacity(order, entry.context) != u8::MAX)
         }
         PaintNode::RoundedRect(rect) => !rect.radii.is_zero(),
         PaintNode::Gradient(_) | PaintNode::Shadow(_) => true,

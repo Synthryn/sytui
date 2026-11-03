@@ -730,3 +730,62 @@ fn authored_palette_colors_keep_their_palette_entry_for_fills_and_borders() {
     assert_eq!(background(1, 1), AnsiColor::Ansi256(200), "border is two cells deep");
     assert_eq!(background(2, 2), AnsiColor::Ansi16(12), "the fill inside keeps its ANSI16 entry");
 }
+
+/// An 8-column underlay of `X` with a 3-cell overlay of `O` at column 2.
+fn overlay_over_text(overlay_background: Option<&str>) -> Engine {
+    let (root, under, over) = (handle(1), handle(2), handle(3));
+    let text = |node, value: &str| Mutation::SetProperty {
+        handle: node,
+        name: bounded("text"),
+        value: word(value),
+    };
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: root },
+        Mutation::CreateView { handle: under, parent: root },
+        Mutation::CreateView { handle: over, parent: root },
+        text(under, "XXXXXXXX"),
+        text(over, "O"),
+        Mutation::Append { parent: root, child: under },
+        Mutation::Append { parent: root, child: over },
+    ];
+    mutations.extend(size(root, 8, 1));
+    mutations.extend(size(under, 8, 1));
+    mutations.extend(size(over, 0, 0));
+    if let Some(color) = overlay_background {
+        mutations.push(style(over, "background", word(color)));
+    }
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    let overlay = sytui_engine::LayoutOverlay::rectangle(
+        90,
+        over.node().get(),
+        sytui_engine::LayoutRect { x: 2, y: 0, width: 3, height: 1 },
+        1,
+        false,
+    );
+    engine
+        .layout_with_overlays(LayoutViewport { columns: 8, rows: 1 }, vec![overlay])
+        .expect("layout");
+    engine
+}
+
+#[test]
+fn an_explicit_default_background_clears_the_underlay_but_absence_does_not() {
+    for depth in DEPTHS {
+        let row = |background| {
+            let (_, frame) = render(overlay_over_text(background), 8, depth);
+            (0..8)
+                .map(|column| frame.screen().text_at(0, column).unwrap_or(" "))
+                .collect::<String>()
+        };
+        assert_eq!(
+            row(Some("default")),
+            "XXO  XXX",
+            "{depth:?}: default clears the cells under it"
+        );
+        assert_eq!(row(None), "XXOXXXXX", "{depth:?}: no background leaves the underlay");
+        assert_eq!(row(Some("transparent")), "XXOXXXXX", "{depth:?}: transparent leaves it too");
+    }
+}

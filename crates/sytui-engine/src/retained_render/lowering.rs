@@ -103,7 +103,11 @@ pub(super) fn build_paint_nodes(
         )
         .with_stacking(stacking);
         body.push(gradient, rich_budget)?;
-    } else if style.paint().background().alpha != 0 {
+    } else if style.paint().background().alpha != 0
+        || style.paint().background().palette == Some(crate::PaletteColor::Default)
+    {
+        // An explicit `default` has no RGBA to paint, but cell renderers
+        // still clear what lies beneath it with the terminal's background.
         let background = if radii.is_zero() {
             PaintNode::rect(bounds, style.paint().background())
         } else {

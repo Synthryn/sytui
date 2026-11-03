@@ -348,6 +348,15 @@ impl Lowering<'_> {
         if self.raster_orders.contains(&order) {
             return Ok(());
         }
+        if color.alpha == 0 {
+            // Only an explicit `default` fills: it clears what lies beneath
+            // with the terminal's own background. Plain transparency does not.
+            if color.palette == Some(PaletteColor::Default) {
+                let style = TextStyle::new(crate::render::COMPACT_STYLE_MARKER);
+                self.push_background(order, z_index, rect, style);
+            }
+            return Ok(());
+        }
         let rgb = (color.red, color.green, color.blue);
         let Some(shaded) = shade(scope, rgb, color.alpha)? else { return Ok(()) };
         // A palette color keeps its palette identity while nothing composited it.

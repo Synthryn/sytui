@@ -100,8 +100,9 @@ pub struct PaintColor {
     pub alpha: u8,
     /// The terminal palette entry the author named, when there was one.
     ///
-    /// [`PaletteColor::Default`] colors are transparent: a fill leaves the
-    /// terminal's own background, and a border draws in the terminal's own
+    /// [`PaletteColor::Default`] colors carry no RGBA: pixel paint draws
+    /// nothing for them. Cell paint fills with the terminal's own background,
+    /// clearing what lies beneath, and draws a border in the terminal's own
     /// foreground.
     pub palette: Option<PaletteColor>,
 }
