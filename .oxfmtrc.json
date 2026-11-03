@@ -83,6 +83,8 @@
     "spec/tailwind-terminal-mapping-0.29.json",
     "spec/tailwind-compatibility-contract-0.30.json",
     "spec/tailwind-terminal-mapping-0.30.json",
+    "spec/tailwind-compatibility-contract-0.31.json",
+    "spec/tailwind-terminal-mapping-0.31.json",
     "spec/sytui/native-slice-manifest-0.12.json"
   ]
 }

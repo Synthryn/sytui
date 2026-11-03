@@ -2,7 +2,7 @@
   "contractId": "sytui.tailwind-terminal-mapping",
   "revision": "0.24",
   "hashAlgorithm": "sha256",
-  "styleCatalog": "sytui.style-catalog@0.17",
+  "styleCatalog": "sytui.style-catalog@0.18",
   "inventory": {
     "path": "spec/tailwind-compat.json",
     "schemaVersion": "1.1",
@@ -3797,23 +3797,23 @@
     {
       "property": "font-family",
       "family": "tailwind-typography",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "source": "styleir-layout-catalog@0.4",
       "requiredCapabilities": [
         "none"
       ],
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       },
       "namespace": "font-family",
-      "catalogFallback": "unsupported"
+      "catalogFallback": "enhanced-cell"
     },
     {
       "property": "font-feature-settings",
@@ -3839,23 +3839,23 @@
     {
       "property": "font-size",
       "family": "tailwind-typography",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "source": "styleir-layout-catalog@0.4",
       "requiredCapabilities": [
         "none"
       ],
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       },
       "namespace": "font-size",
-      "catalogFallback": "unsupported"
+      "catalogFallback": "enhanced-cell"
     },
     {
       "property": "font-smoothing",
@@ -3944,23 +3944,23 @@
     {
       "property": "font-weight",
       "family": "tailwind-typography",
-      "classification": "exact-cell",
+      "classification": "approximated-cell-fallback",
       "source": "styleir-layout-catalog@0.4",
       "requiredCapabilities": [
         "none"
       ],
       "route": {
-        "cell": "cell",
-        "rich": "cell",
-        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
+        "cell": "cell-fallback",
+        "rich": "diagnostic",
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
-        "reason": "The namespace has a deterministic cell representation.",
-        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       },
       "namespace": "font-weight",
-      "catalogFallback": "cell"
+      "catalogFallback": "enhanced-cell"
     },
     {
       "property": "fraction-value",
@@ -71681,5 +71681,5 @@
       }
     }
   ],
-  "mappingDigest": "c8659fc0839d59e8a684ed54c30fa8e59d7b90010a897549525de027449d1c42"
+  "mappingDigest": "c87c8b9603e50590b57e622f23d0a3f2fec6c98426d3938fe630eefc7e84af4b"
 }
