@@ -1,5 +1,8 @@
+import { copyElementMetadata } from "@sytui/jsx/_internal/semantic-projection";
 import type { CatalogueComponent, UIPartStyles } from "../component-types.ts";
 import {
+  CellFallback,
+  createElement,
   View as NativeView,
   customPaintValueFor,
   type UICommonProps,
@@ -434,7 +437,7 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
     applyPartStyle(row, input.partStyles?.summary ?? input.partStyles?.fallback),
   );
   const cellOnly = input.forceCell || input.profile === "cell";
-  const acceptedPaint = cellOnly ? [] : acceptedCustomPaint(input.customPaint);
+  const acceptedPaint = acceptedCustomPaint(input.customPaint);
   const hasPaintRequest = input.customPaint !== undefined && input.customPaint !== null;
   const cellHeight = input.height ?? 1;
   const cellFrame =
@@ -567,17 +570,32 @@ function chartBaseRows(
   state: ChartDataState,
   tooltipAnchor: ChartInteractionDatum | undefined,
 ): readonly UIElement[] {
+  const authored = authoredCellFallback(input.cellFallback);
+  const fallbackRows =
+    authored.length > 0
+      ? authored.map((row) => applyPartStyle(row, input.partStyles?.fallback))
+      : cellFrame !== undefined
+        ? cellRows
+        : legacyRows;
   if (acceptedPaint.length > 0) {
-    return acceptedPaint.map((paint, index) => {
-      const styled = applyPartStyle(paint, input.partStyles?.plot);
+    const rich = acceptedPaint.map((paint, index) => {
+      const part = applyPartStyle(paint, input.partStyles?.plot);
+      const styled =
+        input.forceCell || input.profile === "cell"
+          ? copyElementMetadata(
+              part,
+              createElement(part.kind, { ...part.props, forceCell: true }, part.children, part.key),
+            )
+          : part;
       return index === 0 && tooltipAnchor !== undefined
         ? anchoredChartPaint(styled, tooltipAnchor, input.ownerId, input.width, input.height ?? 1)
         : styled;
     });
+    return [...rich, CellFallback({ children: fallbackRows })];
   }
-  const authored = authoredCellFallback(input.cellFallback);
-  if (authored.length > 0)
-    return authored.map((row) => applyPartStyle(row, input.partStyles?.fallback));
+  if (authored.length > 0) {
+    return [...legacyRows, CellFallback({ children: fallbackRows })];
+  }
   if (cellFrame !== undefined) return cellRows;
   return [
     ...legacyRows,

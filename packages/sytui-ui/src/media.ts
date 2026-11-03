@@ -1,4 +1,5 @@
 import {
+  CellFallback,
   CustomSurface as NativeCustomSurface,
   createElement,
   View as NativeView,
@@ -308,10 +309,16 @@ export const Image = (props: ImageProps): UIElement => {
     errorLabel,
     error,
   );
-  const child =
+  const fallback = CellFallback({
+    children: applyPartStyle(
+      Text({ text: placeholderText, tone: "muted" }),
+      partStyles?.placeholder,
+    ),
+  });
+  const visualChildren =
     state === "media"
-      ? applyPartStyle(imageSurface(lease, safeAlt, fit, crop), partStyles?.content)
-      : applyPartStyle(Text({ text: placeholderText, tone: "muted" }), partStyles?.placeholder);
+      ? [applyPartStyle(imageSurface(lease, safeAlt, fit, crop), partStyles?.content), fallback]
+      : [fallback];
   const description = boundedSemantic(rest.semantics?.description, imageDescription(state, error));
   const semantics = withRole(
     {
@@ -329,7 +336,7 @@ export const Image = (props: ImageProps): UIElement => {
   return NativeView(
     cleanProps({
       ...rest,
-      children: children === undefined ? child : [child, children],
+      children: children === undefined ? visualChildren : [...visualChildren, children],
       className: mergeClassName(rest.className, partStyles?.root?.className),
       style: mediaStyle(rootStyle, safeBounds, columns),
       semantics,

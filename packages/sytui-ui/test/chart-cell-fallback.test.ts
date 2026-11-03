@@ -43,23 +43,26 @@ function hasPaint(root: UIElement): boolean {
 describe("Chart cellFallback", () => {
   const fallback = Text({ text: "author cell summary" });
 
-  it("replaces the generated rows on a plain cell route", () => {
-    const text = allText(Chart({ points: POINTS, cellFallback: fallback }));
-    expect(text).toContain("author cell summary");
-    expect(text).not.toContain("alpha");
+  it("retains rich rows and marks the authored display-only cell replacement", () => {
+    const chart = Chart({ points: POINTS, cellFallback: fallback });
+    expect(allText(chart)).toContain("alpha");
+    expect(chart.children.filter((node) => node.props.cellFallback === true)).toMatchObject([
+      { kind: "view", children: [{ kind: "text", props: { text: "author cell summary" } }] },
+    ]);
   });
 
-  it("is ignored while the rich paint route is admitted", () => {
+  it("emits both rich paint and the fallback for Rust to select", () => {
     const chart = Chart({
       points: POINTS,
       customPaint: CustomPaint({ node: paintNode() }),
       cellFallback: fallback,
     });
     expect(hasPaint(chart)).toBe(true);
-    expect(allText(chart)).not.toContain("author cell summary");
+    expect(allText(chart)).toContain("author cell summary");
+    expect(chart.children.filter((node) => node.props.cellFallback === true)).toHaveLength(1);
   });
 
-  it("is used instead of paint when the cell route is forced or profiled", () => {
+  it("keeps both subtrees while forwarding an explicit cell-only paint policy", () => {
     for (const cell of [{ forceCell: true }, { profile: "cell" as const }]) {
       const chart = Chart({
         points: POINTS,
@@ -67,7 +70,10 @@ describe("Chart cellFallback", () => {
         cellFallback: fallback,
         ...cell,
       });
-      expect(hasPaint(chart)).toBe(false);
+      expect(hasPaint(chart)).toBe(true);
+      expect(descendants(chart).find((node) => node.kind === "custom-paint")?.props.forceCell).toBe(
+        true,
+      );
       expect(allText(chart)).toContain("author cell summary");
     }
   });

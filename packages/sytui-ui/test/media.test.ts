@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { UIElement } from "@sytui/jsx";
 
 import {
   Image,
@@ -44,7 +45,7 @@ describe("media surfaces", () => {
         },
       },
     });
-    expect(childAt(media, 0)).toMatchObject({
+    expect(imageVisual(media)).toMatchObject({
       kind: "text",
       props: { selectable: true, text: "architecture[31m diagram" },
     });
@@ -85,7 +86,7 @@ describe("media surfaces", () => {
       generation: "11",
       lease,
     });
-    expect(childAt(forced, 0)).toMatchObject({ kind: "text", props: { text: "preview" } });
+    expect(imageVisual(forced)).toMatchObject({ kind: "text", props: { text: "preview" } });
     lease.release();
     handoff.dispose();
   });
@@ -103,7 +104,7 @@ describe("media surfaces", () => {
     expect(handoff.acquire(SOURCE, BOUNDS, "12")).toBeNull();
     expect(acquisitions).toBe(0);
     expect(
-      childAt(
+      imageVisual(
         Image({
           alt: "cell fallback",
           bounds: BOUNDS,
@@ -111,7 +112,6 @@ describe("media surfaces", () => {
           profile: "media",
           source: SOURCE,
         }),
-        0,
       ),
     ).toMatchObject({ kind: "text", props: { text: "cell fallback" } });
     handoff.dispose();
@@ -160,7 +160,7 @@ describe("media surfaces", () => {
     expect(media.props.style).toMatchObject({
       layout: { width: { kind: "cells", value: 1 }, height: { kind: "cells", value: 1 } },
     });
-    expect(childAt(media, 0)).toMatchObject({ kind: "text", props: { text: "image" } });
+    expect(imageVisual(media)).toMatchObject({ kind: "text", props: { text: "image" } });
     expect(media.props.semantics).toMatchObject({
       name: "image",
       value: "image",
@@ -176,7 +176,7 @@ describe("media surfaces", () => {
       capabilities: { images: true },
     });
 
-    expect(childAt(media, 0)).toMatchObject({
+    expect(imageVisual(media)).toMatchObject({
       kind: "text",
       props: { text: "architecture diagram" },
     });
@@ -211,13 +211,18 @@ describe("media surfaces", () => {
     });
 
     expect(image.props.className).toBe("bg-surface");
-    expect(childAt(image, 0)).toMatchObject({
+    expect(imageVisual(image)).toMatchObject({
       kind: "custom-surface",
       props: {
         className: "fg-accent",
         crop: { height: 20, width: 30, x: 10, y: 5 },
         fit: "cover",
       },
+    });
+    expect(childAt(image, 1)).toMatchObject({
+      kind: "view",
+      props: { cellFallback: true },
+      children: [{ kind: "text", props: { text: "cropped preview" } }],
     });
     lease.release();
     handoff.dispose();
@@ -231,7 +236,7 @@ describe("media surfaces", () => {
       loadingLabel: "fetching preview",
       partStyles: { placeholder: { className: "fg-muted" } },
     });
-    expect(childAt(loading, 0)).toMatchObject({
+    expect(imageVisual(loading)).toMatchObject({
       kind: "text",
       props: { className: "fg-muted", text: "fetching preview" },
     });
@@ -247,7 +252,7 @@ describe("media surfaces", () => {
       error: "network\u001b[31m unavailable",
       errorLabel: "preview unavailable",
     });
-    expect(childAt(failure, 0)).toMatchObject({
+    expect(imageVisual(failure)).toMatchObject({
       kind: "text",
       props: { text: "preview unavailable" },
     });
@@ -284,7 +289,7 @@ describe("media surfaces", () => {
       ),
     ).toBe("cell");
     expect(
-      childAt(
+      imageVisual(
         Image({
           ...intent,
           capabilities: handoff.capabilities,
@@ -292,7 +297,6 @@ describe("media surfaces", () => {
           generation: "15",
           lease,
         }),
-        0,
       ),
     ).toMatchObject({ kind: "text", props: { text: "preview" } });
     lease.release();
@@ -313,7 +317,7 @@ describe("media surfaces", () => {
 
     expect(requests).toEqual([`7:${MEDIA_SURFACE_PROTOCOL}`]);
     expect(
-      childAt(
+      imageVisual(
         Image({
           alt: "architecture diagram",
           source: SOURCE,
@@ -322,7 +326,6 @@ describe("media surfaces", () => {
           capabilities: handoff.capabilities,
           lease: activeLease,
         }),
-        0,
       ),
     ).toMatchObject({
       kind: "custom-surface",
@@ -360,7 +363,7 @@ describe("media surfaces", () => {
     const activeLease = requireLease(lease);
 
     const render = (overrides: Partial<Parameters<typeof Image>[0]> = {}) =>
-      childAt(
+      imageVisual(
         Image({
           alt: "architecture diagram",
           source: SOURCE,
@@ -370,7 +373,6 @@ describe("media surfaces", () => {
           lease: activeLease,
           ...overrides,
         }),
-        0,
       );
 
     expect(render()).toMatchObject({ kind: "custom-surface" });
@@ -411,14 +413,13 @@ describe("media surfaces", () => {
       }),
     ).toThrow(MediaInputError);
     expect(
-      childAt(
+      imageVisual(
         Image({
           alt: "unsafe payload",
           source: { mimeType: "image/png", data: "\u001b[31m" },
           bounds: BOUNDS,
           capabilities: { images: true },
         }),
-        0,
       ),
     ).toMatchObject({ kind: "text" });
   });
@@ -436,7 +437,7 @@ describe("media surfaces", () => {
       },
     });
 
-    expect(childAt(media, 0)).toMatchObject({
+    expect(imageVisual(media)).toMatchObject({
       kind: "text",
       props: { text: "fallback]8;;https://evil.exampletext" },
     });
@@ -467,7 +468,7 @@ describe("media surfaces", () => {
       },
       source: SOURCE,
     });
-    expect(childAt(media, 0)).toMatchObject({ kind: "text" });
+    expect(imageVisual(media)).toMatchObject({ kind: "text" });
   });
 
   it("cancels before acquisition and releases after caller cancellation", () => {
@@ -724,4 +725,11 @@ function hasUnsafeTerminalCharacter(value: string): boolean {
 function requireLease(lease: MediaLease | null): MediaLease {
   if (lease === null) throw new Error("expected a host media lease");
   return lease;
+}
+
+function imageVisual(image: UIElement): UIElement {
+  const visual = childAt(image, 0);
+  if (visual.kind === "custom-surface") return visual;
+  expect(visual).toMatchObject({ kind: "view", props: { cellFallback: true } });
+  return childAt(visual, 0);
 }

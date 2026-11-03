@@ -60,8 +60,8 @@ columns so values remain visible on narrow terminals.
 ### Image and avatar surfaces
 
 `Image` reserves the same `bounds` on every backend. `alt` remains its accessible
-name; `cellFallback` supplies readable content when no matching host image lease
-is available. Loading and error labels take precedence over that content.
+name; `cellFallback` supplies readable content on the cell backend, even when
+rich content is retained. Loading and error labels take precedence over that content.
 The old `Image` prop `fallback` is rejected; use `cellFallback` instead.
 
 ```tsx
@@ -129,10 +129,14 @@ also checks its derived 2-by-4 dot grid, bounded at 8,000,000 dot entries. These
 are cell and dot-entry counts, not heap-byte limits.
 `profile="ascii"` keeps the visual legible on monochrome terminals. The chart's
 accessible `chart` value always retains the full label/value summary. Pass
-`cellFallback` (an element or element array, like `Image`'s `cellFallback`) to
-replace the generated rows whenever the cell route is taken (no admitted
-`customPaint`, `forceCell`, or `profile="cell"`); an admitted rich paint always
-wins and layout is unchanged. The
+`cellFallback` (an element or element array) to supply the cell replacement
+without removing rich content from the retained tree. Rust selects the fallback
+unless graphics owns the parent's rich content; `forceCell` and `profile="cell"`
+retain their explicit cell-only policy. Fallback containers fill the parent's
+content box without affecting intrinsic sizes, siblings, or scroll extents.
+They and their descendants are display-only: no hits, focus, tab stops, or
+duplicate accessibility announcements. Only one container per parent is allowed;
+fallbacks cannot nest or contain overlays. The
 `bg-surface` class resolves against the active theme; see the
 [theme recipes](#theme-recipes).
 
