@@ -474,6 +474,48 @@ describe("@sytui/ui Button", () => {
     expect(focusedAttributes).toContain("underline");
   });
 
+  // Default theme: accent is cyan, danger red. `inverse` would swap the label's
+  // colours and leave the surface colour, not the fill, under the label cells.
+  it.each([
+    ["primary", "cyan"],
+    ["danger", "red"],
+  ] as const)("keeps the %s fill under a focused one-row label", (variant, fill) => {
+    const button = Button({
+      id: "run",
+      label: "Deny",
+      variant,
+      className: "p-0",
+      children: Text({ text: "Deny" }),
+    });
+    const options = {
+      baseRevision: null,
+      revision: 1n,
+      sessionGeneration: 1n,
+      viewport: { columns: 20, rows: 1 },
+    };
+    const baseline = requireRender(renderNative(button, options));
+    const focusedNode = nodeForCommand(baseline.scene, "button.activate");
+    const focused = requireRender(
+      renderNative(button, {
+        ...options,
+        revision: 2n,
+        focusedNodeId: BigInt(focusedNode.id),
+        styleState: createStyleStateSnapshot({
+          interaction: baseline.interaction,
+          focusedNodeId: BigInt(focusedNode.id),
+        }),
+      }),
+    );
+
+    const labelStyles = focused.cellFrame.styles.filter((style) => style.foreground !== "default");
+    expect(labelStyles.length).toBeGreaterThan(0);
+    for (const style of labelStyles) {
+      expect(style.background).toBe(fill);
+      expect(style.attributes).not.toContain("inverse");
+      expect(style.attributes).toContain("underline");
+    }
+  });
+
   it("projects a visible active press cue with selection and focus tokens", () => {
     const button = Button({ id: "run", label: "Run", children: Text({ text: "Run" }) });
     const baseline = renderButton(button, 20, 3);

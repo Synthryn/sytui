@@ -72,7 +72,7 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
     : BUTTON_VARIANT_CLASS_NAMES[variant];
   const visualClassName = mergeUIClassName(
     rootStyle?.recipe === undefined
-      ? mergeUIClassName(UI_THEME_CLASS_NAMES["ui-button"], variantClassName)
+      ? mergeUIClassName(buttonBaseClassName(variant, unavailable), variantClassName)
       : undefined,
     unavailable ? "dim fg-muted" : undefined,
   );
@@ -99,6 +99,29 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
     }),
   );
 };
+
+/**
+ * `inverse` swaps a label's colours, so on a filled variant it would punch the
+ * surface colour through the fill under the label (and, on a one-row button
+ * with no visible border, leave no fill at all). Filled buttons keep their
+ * fill and mark focus and hover with an underline plus the focus border.
+ */
+const FILLED_BUTTON_BASE_CLASS_NAME = [
+  ...UI_THEME_CLASS_NAMES["ui-button"]
+    .split(" ")
+    .filter((token) => token !== "focus:inverse" && token !== "hover:inverse"),
+  "focus:underline",
+  "hover:underline",
+].join(" ");
+
+function buttonBaseClassName(
+  variant: NonNullable<ButtonProps["variant"]>,
+  unavailable: boolean,
+): string {
+  return !unavailable && (variant === "primary" || variant === "danger")
+    ? FILLED_BUTTON_BASE_CLASS_NAME
+    : UI_THEME_CLASS_NAMES["ui-button"];
+}
 
 /**
  * Utilities each variant adds over the button recipe; secondary is the recipe itself.
