@@ -6,6 +6,7 @@ import {
   cpSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   writeFileSync,
@@ -251,6 +252,13 @@ export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
   mkdirSync(unicodeData, { recursive: true });
   for (const file of ["LineBreak-17.0.0.txt", "UNICODE-LICENSE.txt"]) {
     cpSync(join(ROOT, "spec/sytui/unicode", file), join(unicodeData, file));
+  }
+  const fontData = join(fixture, "crates/sytui-engine/assets/fonts");
+  mkdirSync(fontData, { recursive: true });
+  for (const file of readdirSync(join(ROOT, "crates/sytui-engine/assets/fonts"))) {
+    if (file.startsWith("LICENSE-") && file.endsWith(".txt")) {
+      cpSync(join(ROOT, "crates/sytui-engine/assets/fonts", file), join(fontData, file));
+    }
   }
   for (const file of TAILWIND_FIXTURE_ARTIFACTS) {
     const target = join(fixture, "spec", file);
