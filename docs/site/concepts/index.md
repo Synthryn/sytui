@@ -114,22 +114,23 @@ below its automatic minimum. A column of `[h-1 marker, h-full content]` in a
 10-row box therefore gives the marker 1 row and the content 9, whichever order
 they appear in.
 
-The automatic minimum (`min-height: auto` / `min-width: auto`) is the item's
-content size, capped by its specified size:
+The automatic minimum (`min-height: auto` / `min-width: auto`) decides how far
+an item may shrink:
 
-- Content-sized (`auto`) items never shrink below their content.
-- Fixed-size items (`h-3`, `w-20`) shrink at most to `min(content, specified)`.
-  An empty fixed-size box has no content, so it can shrink to nothing; add
-  `shrink-0` (`flex-shrink: 0`) to keep a spacer or marker at its size.
-- Percentage and `grow` (fraction) sizes are the flexible part of a line and
-  have no content minimum, so `h-full` yields to its fixed siblings.
-- Scroll containers (`overflow: hidden` or `scroll` on the main axis) have no
-  content minimum, and an explicit `min-height` / `min-width` replaces the
-  automatic minimum.
+- A fixed `width` / `height` (`h-1`, `w-20`) is its own minimum. Unlike a
+  browser, which lets it shrink to its content, a fixed item keeps its cells
+  next to flexible siblings. An explicit `min-height` / `min-width` below the
+  size makes it shrinkable.
+- Percentage (`h-full`) and `grow` (fraction) sizes are the flexible part of a
+  line and have no minimum, so `h-full` yields to its fixed siblings.
+- Content-sized (`auto`) items never shrink below their content, and a
+  scroll container (`overflow: hidden` or `scroll` on the main axis) without
+  a fixed size has no content minimum.
 
-Unlike browsers, a container that itself scrolls along its main axis does not
-shrink its children: list rows keep their specified size and the container
-scrolls. Set `flex-shrink: 0` on any item you never want squeezed.
+A container that itself scrolls along its main axis does not shrink its
+children: list rows keep their size and the container scrolls. The
+`flex-shrink` style property (`0` keeps an item at its base size) can be set
+inline; there is no `shrink-0` class utility yet.
 
 Route keyboard and pointer input to the same semantic command. Components can
 expose labels, selection, disabled state, focus, and actions without embedding

@@ -68,6 +68,12 @@ fn fixed_width(mut node: LayoutNode, columns: u32) -> LayoutNode {
     node
 }
 
+/// An `auto`-sized item whose flex base size is `columns`.
+fn basis_width(mut node: LayoutNode, columns: u32) -> LayoutNode {
+    node.flex_basis = LayoutLength::fixed(columns);
+    node
+}
+
 #[test]
 fn fixed_marker_keeps_its_row_and_the_full_height_child_gives_way() {
     // SyPi shape: [h-1 marker, h-full content] in a 10-row column. The marker
@@ -111,7 +117,7 @@ fn shrink_is_proportional_to_flex_shrink_times_base_size() {
         LayoutAxis::Row,
         6,
         1,
-        vec![fixed_width(leaf(2, 0, 1), 8), fixed_width(leaf(3, 0, 1), 4)],
+        vec![basis_width(leaf(2, 0, 1), 8), basis_width(leaf(3, 0, 1), 4)],
     ));
     assert_eq!(rect(&result, 2), LayoutRect { x: 0, y: 0, width: 4, height: 1 });
     assert_eq!(rect(&result, 3), LayoutRect { x: 4, y: 0, width: 2, height: 1 });
@@ -119,14 +125,14 @@ fn shrink_is_proportional_to_flex_shrink_times_base_size() {
 
 #[test]
 fn automatic_minimum_freezes_an_item_at_its_content_size() {
-    // A is 8 wide with 6 cells of content, B is 8 wide with none; container
-    // 10. Equal weights would give A 5, below its content minimum 6, so A is
+    // A has base 8 and 6 cells of content, B base 8 and none; container 10.
+    // Equal weights would give A 5, below its content minimum 6, so A is
     // frozen at 6 and B takes the rest: 4.
     let result = solve(container(
         LayoutAxis::Row,
         10,
         1,
-        vec![fixed_width(leaf(2, 6, 1), 8), fixed_width(leaf(3, 0, 1), 8)],
+        vec![basis_width(leaf(2, 6, 1), 8), basis_width(leaf(3, 0, 1), 8)],
     ));
     assert_eq!(rect(&result, 2).width, 6);
     assert_eq!(rect(&result, 3), LayoutRect { x: 6, y: 0, width: 4, height: 1 });
@@ -140,25 +146,31 @@ fn content_sized_items_never_shrink_below_their_content() {
 }
 
 #[test]
-fn fixed_item_is_capped_by_its_specified_size_not_raised_to_larger_content() {
-    // Content 20 > specified 8: automatic minimum is min(20, 8) = 8, so the
-    // item neither grows to 20 nor shrinks below 8.
-    let result = solve(container(
+fn fixed_sizes_keep_their_cells_unless_a_lower_minimum_is_authored() {
+    // Deviation from browsers: a fixed width is its own automatic minimum.
+    let rigid = solve(container(
         LayoutAxis::Row,
         10,
         1,
-        vec![fixed_width(leaf(2, 20, 1), 8), fixed_width(leaf(3, 0, 1), 8)],
+        vec![fixed_width(leaf(2, 0, 1), 8), fixed_width(leaf(3, 0, 1), 8)],
     ));
-    assert_eq!(rect(&result, 2).width, 8);
-    assert_eq!(rect(&result, 3), LayoutRect { x: 8, y: 0, width: 2, height: 1 });
+    assert_eq!(rect(&rigid, 2).width, 8);
+    assert_eq!(rect(&rigid, 3), LayoutRect { x: 8, y: 0, width: 8, height: 1 });
+
+    let mut shrinkable = fixed_width(leaf(2, 0, 1), 8);
+    shrinkable.min_width = Some(1);
+    let result =
+        solve(container(LayoutAxis::Row, 10, 1, vec![shrinkable, basis_width(leaf(3, 0, 1), 8)]));
+    assert_eq!(rect(&result, 2).width, 5);
+    assert_eq!(rect(&result, 3), LayoutRect { x: 5, y: 0, width: 5, height: 1 });
 }
 
 #[test]
 fn flex_shrink_zero_keeps_the_base_size() {
-    let mut rigid = fixed_width(leaf(2, 0, 1), 8);
+    let mut rigid = basis_width(leaf(2, 0, 1), 8);
     rigid.flex_shrink = 0;
     let result =
-        solve(container(LayoutAxis::Row, 10, 1, vec![rigid, fixed_width(leaf(3, 0, 1), 8)]));
+        solve(container(LayoutAxis::Row, 10, 1, vec![rigid, basis_width(leaf(3, 0, 1), 8)]));
     assert_eq!(rect(&result, 2).width, 8);
     assert_eq!(rect(&result, 3), LayoutRect { x: 8, y: 0, width: 2, height: 1 });
 }
@@ -167,10 +179,10 @@ fn flex_shrink_zero_keeps_the_base_size() {
 fn explicit_minimum_replaces_the_automatic_minimum() {
     // min-width 0 lets A shrink below its 6 cells of content: equal weights
     // split the 6 cells of overflow evenly, 5 and 5.
-    let mut shrinkable = fixed_width(leaf(2, 6, 1), 8);
+    let mut shrinkable = basis_width(leaf(2, 6, 1), 8);
     shrinkable.min_width = Some(0);
     let result =
-        solve(container(LayoutAxis::Row, 10, 1, vec![shrinkable, fixed_width(leaf(3, 0, 1), 8)]));
+        solve(container(LayoutAxis::Row, 10, 1, vec![shrinkable, basis_width(leaf(3, 0, 1), 8)]));
     assert_eq!(rect(&result, 2).width, 5);
     assert_eq!(rect(&result, 3), LayoutRect { x: 5, y: 0, width: 5, height: 1 });
 }
@@ -179,7 +191,6 @@ fn explicit_minimum_replaces_the_automatic_minimum() {
 fn scroll_container_item_has_no_content_minimum() {
     let mut scroller = LayoutNode::new(3);
     scroller.overflow = LayoutOverflow::Scroll;
-    scroller.height = LayoutLength::fixed(10);
     scroller.children = vec![fixed_height(leaf(4, 4, 30), 30)];
     let result =
         solve(container(LayoutAxis::Column, 8, 10, vec![fixed_height(leaf(2, 4, 3), 3), scroller]));

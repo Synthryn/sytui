@@ -80,16 +80,9 @@ impl SolveContext<'_, '_> {
             .contains();
             let main_minimum = match minimum {
                 Some(minimum) => minimum,
-                None => automatic_minimum(
-                    if matches!(main_length, LayoutLength::Flex { .. }) {
-                        main_length
-                    } else {
-                        basis_length
-                    },
-                    main_intrinsic,
-                    maximum,
-                    child_scrolls_main,
-                )?,
+                None => {
+                    automatic_minimum(main_length, main_intrinsic, maximum, child_scrolls_main)?
+                }
             };
             let shrink = if parent_scrolls_main {
                 Rat::zero()
@@ -359,27 +352,29 @@ fn legacy_flex_shrink_applies(main_length: LayoutLength, flex_shrink: u32) -> bo
     matches!(main_length, LayoutLength::Flex { .. }) && flex_shrink == DEFAULT_FLEX_SHRINK
 }
 
-/// CSS `min-size: auto` in whole cells.
+/// Automatic minimum main size (CSS `min-size: auto`) in whole cells.
 ///
-/// The minimum is the content size, capped by a fixed specified size and the
-/// maximum size. Scroll containers and flexible lengths (percentages and
-/// fractions) have no content minimum so they remain the shrinkable part of a
-/// line next to fixed or content-sized siblings.
+/// * A fixed width/height is its own minimum: unlike a browser, which lets it
+///   shrink to its content, a terminal UI expects `h-1` or `w-15` to keep its
+///   cells next to flexible siblings. An explicit `min-*` lower than the size
+///   makes it shrinkable.
+/// * Percentage and fraction sizes are the flexible part of a line and have no
+///   minimum, so `h-full` yields to its fixed siblings.
+/// * Scroll containers have no content minimum.
+/// * Every other item (`auto` size, whatever its flex basis) never shrinks
+///   below its content.
 fn automatic_minimum(
-    basis_length: LayoutLength,
+    main_length: LayoutLength,
     content: Rat,
     maximum: Option<u32>,
     scroll_container: bool,
 ) -> Result<u32, LayoutError> {
-    if scroll_container {
-        return Ok(0);
-    }
-    let content = u32::try_from(quantize(content.maximum(Rat::zero()))?)
-        .map_err(|_| LayoutError::overflow())?;
-    let minimum = match basis_length {
-        LayoutLength::Auto => content,
-        LayoutLength::Fixed(value) => value.min(content),
+    let minimum = match main_length {
+        LayoutLength::Fixed(value) => value,
         LayoutLength::Percent(_) | LayoutLength::Flex { .. } => 0,
+        LayoutLength::Auto if scroll_container => 0,
+        LayoutLength::Auto => u32::try_from(quantize(content.maximum(Rat::zero()))?)
+            .map_err(|_| LayoutError::overflow())?,
     };
     Ok(maximum.map_or(minimum, |maximum| minimum.min(maximum)))
 }
