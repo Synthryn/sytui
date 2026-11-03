@@ -12,19 +12,19 @@ the ownership boundary and contributor workflow.
 
 ## Package map
 
-| Package                 | Role                                                                                |
-| ----------------------- | ----------------------------------------------------------------------------------- |
-| `sytui`                 | Public convenience facade and `sytui/ui` entry points                               |
-| `@sytui/spec`           | Versioned framework-neutral semantic contracts                                      |
-| `@sytui/core`           | Headless semantic host, lifecycle, recovery, and themes                             |
-| `@sytui/host-node`      | Node process adapter, native loader, and physical output boundary                   |
-| `@sytui/jsx`            | Native JSX runtime and semantic authoring model                                     |
-| `@sytui/controllers`    | Keyboard, pointer, focus, and interaction controllers                               |
-| `@sytui/ui`             | Application-facing terminal components and widgets                                  |
-| `@sytui/react`          | Supported React 19 strict-TSX facade ([README](packages/sytui-react/README.md))     |
-| `@sytui/testing`        | Deterministic headless testing and conformance helpers                              |
-| `@sytui/extension-sdk`  | Versioned extension contract                                                        |
-| `@sytui/extension-host` | Supervised extension host for controlled integrations                               |
+| Package                 | Role                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------- |
+| `sytui`                 | Public convenience facade and `sytui/ui` entry points                           |
+| `@sytui/spec`           | Versioned framework-neutral semantic contracts                                  |
+| `@sytui/core`           | Headless semantic host, lifecycle, recovery, and themes                         |
+| `@sytui/host-node`      | Node process adapter, native loader, and physical output boundary               |
+| `@sytui/jsx`            | Native JSX runtime and semantic authoring model                                 |
+| `@sytui/controllers`    | Keyboard, pointer, focus, and interaction controllers                           |
+| `@sytui/ui`             | Application-facing terminal components and widgets                              |
+| `@sytui/react`          | Supported React 19 strict-TSX facade ([README](packages/sytui-react/README.md)) |
+| `@sytui/testing`        | Deterministic headless testing and conformance helpers                          |
+| `@sytui/extension-sdk`  | Versioned extension contract                                                    |
+| `@sytui/extension-host` | Supervised extension host for controlled integrations                           |
 
 `@sytui/react` is part of the exact-pinned private
 package closure and targets the existing native semantic host, not React DOM.

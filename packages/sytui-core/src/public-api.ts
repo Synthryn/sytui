@@ -161,10 +161,7 @@ export {
   MAX_HYPERLINK_URI_LENGTH,
 } from "./link-policy.ts";
 export type { HyperlinkUriRejection, HyperlinkUriSafety } from "./link-policy.ts";
-export {
-  createCustomSurface,
-  CUSTOM_SURFACE_DEFAULT_LIMITS,
-} from "./custom-surface.ts";
+export { createCustomSurface, CUSTOM_SURFACE_DEFAULT_LIMITS } from "./custom-surface.ts";
 export {
   createCustomPaintRegistry,
   CURRENT_CUSTOM_PAINT_REVISION,
