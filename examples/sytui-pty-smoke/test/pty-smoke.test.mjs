@@ -242,7 +242,11 @@ void test("declares the supported facade metadata and compiler paths", () => {
   const sytuiManifest = JSON.parse(readFileSync(SYTUI_MANIFEST, "utf8"));
   assert.deepEqual(sytuiManifest.publicImports, ["sytui", "sytui/ui"]);
   assert.equal(Object.hasOwn(sytuiManifest, "artifactDigest"), false);
-  assert.deepEqual(manifest.peerDependencies, { sytui: "0.0.0" });
+  assert.deepEqual(manifest.peerDependencies, {
+    "@sytui/react": "0.0.0",
+    react: ">=19.3.0 <20",
+    sytui: "0.0.0",
+  });
   assert.deepEqual(manifest.files, ["dist", "README.md", "sytui.manifest.json"]);
   assert.equal(manifest.scripts["pack:install"], "node test/packed-install-smoke.mjs");
   assert.equal(manifest.scripts["pack:install:node"], "node test/packed-install-smoke.mjs node");

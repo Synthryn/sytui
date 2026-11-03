@@ -60,6 +60,7 @@ const packageDirectories = [
   "packages/sytui-jsx",
   "packages/sytui-testing",
   "packages/sytui-ui",
+  "packages/sytui-react",
   "packages/sytui",
   "examples/sytui-agent-console",
 ];
@@ -73,6 +74,7 @@ const packagedClosureNames = Object.freeze([
   "@sytui/jsx",
   "@sytui/testing",
   "@sytui/ui",
+  "@sytui/react",
   "sytui",
   "@example/sytui-agent-console",
 ]);
