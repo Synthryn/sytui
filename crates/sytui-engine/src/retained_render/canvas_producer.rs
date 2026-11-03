@@ -1,6 +1,6 @@
 use super::{model::PlacementPaint, rich_nodes::RichPaintNodes};
 use crate::{
-    FramePipelineError, PaintNode, StackingMetadata,
+    FramePipelineError, StackingMetadata,
     paint::{Path, PathCommand},
 };
 use sytui_protocol::PropertyValue;
@@ -42,7 +42,7 @@ pub(super) fn append(
     }
     for mut path in paths {
         path.stacking = stacking;
-        body.push(PaintNode::Path(path), budget)?;
+        body.push_path(path, budget)?;
     }
     Ok(())
 }

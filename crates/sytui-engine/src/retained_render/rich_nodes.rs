@@ -1,4 +1,4 @@
-use crate::rich_style_budget::reserve_rich_vector;
+use crate::rich_style_budget::{RichStyleMeasure, reserve_rich_vector, vector_bytes};
 use crate::{EngineError, FramePipelineError, PaintNode, PaintRect, RichStyleBudget};
 
 pub(super) struct RichPaintNodes {
@@ -29,6 +29,24 @@ impl RichPaintNodes {
         self.rich |= rich;
         self.validation_scratch = self.validation_scratch.max(scratch);
         Ok(())
+    }
+
+    /// Charge a path's command and alt storage, which `rich_style_bytes` counts
+    /// as retained, before the node is owned.
+    pub(super) fn push_path(
+        &mut self,
+        path: crate::paint::Path,
+        budget: &mut Option<&mut dyn RichStyleBudget>,
+    ) -> Result<(), FramePipelineError> {
+        let overflow = || {
+            FramePipelineError::Engine(EngineError::invalid_input("rich path storage overflowed"))
+        };
+        let bytes = vector_bytes(&path.commands, RichStyleMeasure::Resident)
+            .and_then(|bytes| bytes.checked_add(path.alt.as_ref().map_or(0, String::len)))
+            .ok_or_else(overflow)?;
+        crate::rich_style_budget::reserve_rich(budget, bytes)
+            .map_err(FramePipelineError::Engine)?;
+        self.push(PaintNode::Path(path), budget)
     }
 
     pub(super) fn extend(

@@ -94,7 +94,7 @@ fn cells(engine: &mut Engine) -> String {
     engine.layout(LayoutViewport { columns: 20, rows: 8 }).expect("layout");
     plain(&engine.commit_frame_with_options(FramePipelineOptions::new(20)).expect("frame"))
 }
-fn pixels(engine: &mut Engine) -> sytui_engine::CommittedFrame {
+fn pixel_geometry(engine: &mut Engine) -> PixelGeometry {
     let layout = engine.layout(LayoutViewport { columns: 20, rows: 8 }).expect("layout");
     let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
     let observed = |w, h| {
@@ -110,9 +110,12 @@ fn pixels(engine: &mut Engine) -> sytui_engine::CommittedFrame {
         observed(320, 256),
     )
     .expect("witness");
-    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+    PixelGeometry::from_observed(&layout, Some(&witness), &generation)
         .expect("geometry")
-        .expect("proved");
+        .expect("proved")
+}
+fn pixels(engine: &mut Engine) -> sytui_engine::CommittedFrame {
+    let geometry = pixel_geometry(engine);
     engine
         .commit_frame_with_pixel_geometry_profile(
             FramePipelineOptions::new(20),
@@ -120,6 +123,43 @@ fn pixels(engine: &mut Engine) -> sytui_engine::CommittedFrame {
             RasterPromotionProfile::conservative(),
         )
         .expect("pixels")
+}
+struct Budget {
+    used: usize,
+}
+impl sytui_engine::RichStyleBudget for Budget {
+    fn reserve(&mut self, additional: usize) -> sytui_engine::EngineResult<()> {
+        self.used += additional;
+        Ok(())
+    }
+    fn release_after_drop(&mut self, bytes: usize) -> sytui_engine::EngineResult<()> {
+        self.used = self.used.checked_sub(bytes).expect("reserved storage");
+        Ok(())
+    }
+}
+/// The session commits every frame under the shared rich budget; path storage
+/// that a frame retains must be charged to it on both routes.
+#[test]
+fn canvas_and_icon_frames_commit_under_the_rich_budget_on_both_routes() {
+    let mut shape = Path::new(PaintRect::new(0, 0, 1, 1), vec![C::MoveTo(0, 0), C::LineTo(256, 0)]);
+    shape.fill = Some(PathFill { color: PaintColor::rgb(0, 255, 0), rule: PathFillRule::NonZero });
+    let bytes = sytui_engine::canvas_path::encode(&[shape]).expect("encode");
+    for properties in [canvas(&bytes), icon("check", false, "")] {
+        let mut engine = scene(properties, false);
+        let geometry = pixel_geometry(&mut engine);
+        for pixel in [false, true] {
+            let mut budget = Budget { used: 0 };
+            let frame = engine
+                .commit_frame_with_rich_budget(
+                    FramePipelineOptions::new(20),
+                    pixel.then_some(&geometry),
+                    &mut budget,
+                )
+                .expect("budgeted frame");
+            assert!(frame.paint_snapshot().paint().iter().any(|n| matches!(n, PaintNode::Path(_))));
+            drop(frame);
+        }
+    }
 }
 #[test]
 fn invalid_canvas_is_summary_only_with_diagnostic_and_author_fallback_wins() {

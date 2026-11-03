@@ -1,5 +1,5 @@
 use super::{canvas_producer::scale_path, model::PlacementPaint, rich_nodes::RichPaintNodes};
-use crate::{FramePipelineError, PaintNode, PaintRect, StackingMetadata, paint::Path};
+use crate::{FramePipelineError, PaintRect, StackingMetadata, paint::Path};
 use sytui_protocol::PropertyValue;
 
 pub(super) fn append(
@@ -36,7 +36,7 @@ pub(super) fn append(
         path.alt = Some(label(node, name.as_str()));
     }
     path.stacking = stacking;
-    body.push(PaintNode::Path(path), budget)?;
+    body.push_path(path, budget)?;
     Ok(())
 }
 
