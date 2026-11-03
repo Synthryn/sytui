@@ -60,6 +60,31 @@ impl EngineState {
         false
     }
 
+    /// Whether the raster layer draws the content a fallback container replaces:
+    /// its parent, or a rich-media node anywhere under that parent outside the
+    /// fallback subtree. `covered` holds the node ids the raster layer owns.
+    pub(crate) fn cell_fallback_owned(
+        &self,
+        fallback: NodeId,
+        covered: &std::collections::BTreeSet<u64>,
+    ) -> bool {
+        let Some(parent) = self.nodes.get(&fallback).and_then(|node| node.parent) else {
+            return false;
+        };
+        let mut pending = vec![parent];
+        while let Some(id) = pending.pop() {
+            let Some(node) = self.nodes.get(&id) else { continue };
+            let rich = [IMAGE_SOURCE, CANVAS_PATHS, ICON_NAME]
+                .iter()
+                .any(|name| node.properties.contains_key(*name));
+            if covered.contains(&id.get()) && (id == parent || rich) {
+                return true;
+            }
+            pending.extend(node.children.iter().filter(|child| **child != fallback));
+        }
+        false
+    }
+
     pub(crate) fn validate_cell_fallbacks(&self) -> Result<(), EngineError> {
         for node in self.nodes.values() {
             if let Some(marker) = node.properties.get(CELL_FALLBACK) {

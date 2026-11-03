@@ -36,7 +36,7 @@ pub(crate) fn collect(state: &EngineState) -> Vec<RichMediaDiagnostic> {
         if let Some(PropertyValue::Bytes(bytes)) =
             node.properties.get(crate::rich_media::IMAGE_SOURCE)
         {
-            if crate::decode_image(bytes.as_bytes(), crate::ImageDecodeLimits::default()).is_err() {
+            if state.decoded_images.get(bytes.as_bytes()).is_err() {
                 emit(
                     "SYTUI_IMAGE_DECODE_FAILED",
                     "Image decoding failed; supply a bounded PNG or JPEG",

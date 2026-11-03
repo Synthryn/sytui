@@ -311,8 +311,7 @@ pub(crate) fn build_composite(
             continue;
         };
         let Some(fallback) = state.cell_fallback_ancestor(id) else { continue };
-        let parent = state.nodes.get(&fallback).and_then(|node| node.parent);
-        let owned = parent.is_some_and(|parent| raster_node_ids.contains(&parent.get()));
+        let owned = state.cell_fallback_owned(fallback, &raster_node_ids);
         if owned {
             sidecar.hidden_fallback_orders.insert(placement.source_order as u64);
         }
