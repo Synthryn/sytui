@@ -32,7 +32,7 @@ function scenario(name, options = {}) {
   return runs.get(key);
 }
 
-test(
+void test(
   "startup with graphics proof uploads card surfaces after the first cell frame",
   { skip },
   () => {
@@ -60,7 +60,7 @@ test(
   },
 );
 
-test(
+void test(
   "startup without graphics proof stays on the cell route and matches the golden",
   { skip },
   () => {
@@ -76,7 +76,7 @@ test(
   },
 );
 
-test(
+void test(
   "a Kitty-named terminal that never answers probes ends with no content images",
   { skip },
   () => {
@@ -88,7 +88,7 @@ test(
   },
 );
 
-test("resize invalidates graphics laid out for the old geometry", { skip }, () => {
+void test("resize invalidates graphics laid out for the old geometry", { skip }, () => {
   const run = scenario("cards", { steps: [{ at: 1.8, resize: [70, 20] }] });
   const resizeAt = run.stepOffsets.find((step) => step.at === 1.8).offset;
   const quitAt = run.stepOffsets.find((step) => step.at === 4).offset;
@@ -118,7 +118,7 @@ test("resize invalidates graphics laid out for the old geometry", { skip }, () =
 // the app never rebuilds surfaces for the new geometry, so any resize leaves the
 // session on the cell route for good. On Ghostty the window grows after launch,
 // so a physical Ghostty run ends up with no graphics at all.
-test(
+void test(
   "graphics are rebuilt for the new geometry after a resize",
   { skip, todo: "no surfaces are re-uploaded after a resize at base 530e2c0d" },
   () => {
@@ -132,7 +132,7 @@ test(
   },
 );
 
-test("a scrolling list reuses resident card images instead of re-uploading", { skip }, () => {
+void test("a scrolling list reuses resident card images instead of re-uploading", { skip }, () => {
   const baseline = analyze(scenario("cards"));
   const replay = analyze(scenario("scroll"));
   assert.deepEqual(replay.violations, []);
@@ -148,7 +148,7 @@ test("a scrolling list reuses resident card images instead of re-uploading", { s
 const intersects = (a, b) =>
   a.col < b.col + b.c && b.col < a.col + a.c && a.row < b.row + b.r && b.row < a.row + a.r;
 
-test("modal overlap adds and retires its own surface without leaking", { skip }, () => {
+void test("modal overlap adds and retires its own surface without leaking", { skip }, () => {
   const baseline = analyze(scenario("cards"));
   const run = scenario("modal");
   const replay = analyze(run);
@@ -162,7 +162,7 @@ test("modal overlap adds and retires its own surface without leaking", { skip },
 // DEFECT (reported with SYTUI-3143): the dialog surface (anchored at 1,1) is
 // stacked at z=-3, below the z=-2/-1 card images it covers, so the covered
 // cards' images can draw over the dialog on a real terminal.
-test(
+void test(
   "a modal surface stacks above every content image it overlaps",
   { skip, todo: "dialog surface z is below the covered card images" },
   () => {
@@ -177,7 +177,7 @@ test(
   },
 );
 
-test("rapid streaming updates keep image traffic bounded", { skip }, () => {
+void test("rapid streaming updates keep image traffic bounded", { skip }, () => {
   const baseline = analyze(scenario("cards"));
   const replay = analyze(scenario("stream"));
   assert.deepEqual(replay.violations, []);
@@ -190,7 +190,7 @@ test("rapid streaming updates keep image traffic bounded", { skip }, () => {
   assert.ok(peak <= 4, `resident images stayed bounded (peak ${peak})`);
 });
 
-test(
+void test(
   "a paint change replaces the old surfaces and retires them in the same frame",
   { skip },
   () => {
@@ -209,7 +209,7 @@ test(
   },
 );
 
-test("normal exit removes every image and restores the terminal", { skip }, () => {
+void test("normal exit removes every image and restores the terminal", { skip }, () => {
   const run = scenario("cards");
   const replay = analyze(run);
   assert.equal(run.exit, 0);
@@ -219,7 +219,7 @@ test("normal exit removes every image and restores the terminal", { skip }, () =
 });
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
-  test(`${signal} leaves no images behind and restores the terminal modes`, { skip }, () => {
+  void test(`${signal} leaves no images behind and restores the terminal modes`, { skip }, () => {
     const run = runScenario("cards", { keepAlive: true, steps: [{ at: 2.2, signal }] });
     const replay = analyze(run);
     assert.equal(run.signal, signal, "the process re-raises the signal after cleanup");
@@ -229,7 +229,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
   });
 }
 
-test(
+void test(
   "an uncaught crash leaves no images behind and restores the terminal before the error",
   { skip },
   () => {
@@ -243,7 +243,7 @@ test(
   },
 );
 
-test("SIGKILL cannot clean up: images stay resident (documented limit)", { skip }, () => {
+void test("SIGKILL cannot clean up: images stay resident (documented limit)", { skip }, () => {
   const run = runScenario("cards", { keepAlive: true, steps: [{ at: 2.2, signal: "SIGKILL" }] });
   const replay = analyze(run);
   assert.ok(replay.contentUploads >= 1);

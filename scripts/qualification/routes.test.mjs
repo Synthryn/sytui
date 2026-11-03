@@ -22,7 +22,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 
 const tmuxAvailable = spawnSync("tmux", ["-V"], { encoding: "utf8" }).status === 0;
 
-test(
+void test(
   "tmux: the app stays on the cell route and paints the cards as text",
   { skip: ptySkip || (!tmuxAvailable && "tmux is not installed") },
   () => {
@@ -66,29 +66,28 @@ test(
   },
 );
 
-function sshLocalhost() {
-  const options = [
-    "-o",
-    "BatchMode=yes",
-    "-o",
-    "ConnectTimeout=3",
-    "-o",
-    "StrictHostKeyChecking=accept-new",
-  ];
-  const probe = spawnSync("ssh", [...options, "localhost", "true"], { encoding: "utf8" });
-  return probe.status === 0 ? options : probe.stderr.trim().split("\n").at(-1);
+const SSH_OPTIONS = [
+  "-o",
+  "BatchMode=yes",
+  "-o",
+  "ConnectTimeout=3",
+  "-o",
+  "StrictHostKeyChecking=accept-new",
+];
+function sshSkipReason() {
+  const probe = spawnSync("ssh", [...SSH_OPTIONS, "localhost", "true"], { encoding: "utf8" });
+  return probe.status === 0
+    ? false
+    : `ssh localhost is not usable non-interactively: ${probe.stderr.trim().split("\n").at(-1)}`;
 }
-const ssh = sshLocalhost();
-const sshSkip = Array.isArray(ssh)
-  ? false
-  : `ssh localhost is not usable non-interactively: ${ssh}`;
+const sshSkip = sshSkipReason();
 
-test(
+void test(
   "ssh forced PTY to localhost: graphics proof crosses the transport",
   { skip: ptySkip || sshSkip },
   () => {
     const remote = `cd ${REPOSITORY_ROOT} && SYTUI_QUAL_SCENARIO=cards ${appNode()} ${SCENARIO_APP}`;
-    const run = runInPty(["ssh", "-tt", ...ssh, "localhost", remote], {
+    const run = runInPty(["ssh", "-tt", ...SSH_OPTIONS, "localhost", remote], {
       steps: [{ at: 4, send: "\u0003" }],
     });
     const replay = replayGraphics(run.transcript, { columns: 100, rows: 30 }, run.frameBoundaries);

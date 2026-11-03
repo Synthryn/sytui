@@ -22,15 +22,19 @@ function render(name, draw) {
 const grid = { columns: 100, rows: 30 };
 const card = { col: 11, row: 6, c: 30, r: 8 };
 
-test("a painted card is distinguished from the canvas at its cell coordinates", { skip }, () => {
-  const path = render("card.png", ["-fill", "#303050", "-draw", "rectangle 100,100 399,259"]);
-  const result = assertCardPixels(path, grid, card);
-  assert.equal(result.cardDiffersFromCanvas, true);
-  assert.deepEqual(result.center, [48, 48, 80]);
-  assert.equal(result.cornerMatchesCanvas, false);
-});
+void test(
+  "a painted card is distinguished from the canvas at its cell coordinates",
+  { skip },
+  () => {
+    const path = render("card.png", ["-fill", "#303050", "-draw", "rectangle 100,100 399,259"]);
+    const result = assertCardPixels(path, grid, card);
+    assert.equal(result.cardDiffersFromCanvas, true);
+    assert.deepEqual(result.center, [48, 48, 80]);
+    assert.equal(result.cornerMatchesCanvas, false);
+  },
+);
 
-test(
+void test(
   "a missing card (card drawn elsewhere) fails the assertion; rounded corners are seen",
   { skip },
   () => {
