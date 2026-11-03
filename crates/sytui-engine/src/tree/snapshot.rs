@@ -541,7 +541,15 @@ impl Engine {
             composite
         } else {
             // The cell layer lowers cell-coordinate paint; the device-pixel paint
-            // only says which placements the graphics layer owns.
+            // only says which placements the graphics layer owns. The two cannot
+            // share one build: bounds and clips come from different geometries
+            // (layout cells vs the pixel witness), lengths scale differently
+            // (one unit per cell vs device pixels), and the implicit border
+            // width differs (a bare border color reserves a cell, not a pixel
+            // line). Deriving cells from pixels would need pixel-to-cell
+            // inference for sub-cell borders and radii, which the paint-list
+            // cell backend deliberately dropped. This runs only on a render
+            // cache miss; the text source cache is already shared.
             let cell_paint = crate::retained_render::build_retained_paint(
                 &self.state,
                 &layout,
