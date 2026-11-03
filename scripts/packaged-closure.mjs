@@ -518,8 +518,18 @@ export function parseNpmPackOutput(output, entry) {
       cause: error,
     });
   }
-  const filename = records?.[0]?.filename;
-  if (records?.length !== 1 || typeof filename !== "string" || filename.length === 0) {
+  // npm <=10 prints a one-record array; newer npm prints an object keyed by package name.
+  const record = Array.isArray(records)
+    ? records.length === 1
+      ? records[0]
+      : undefined
+    : isRecord(records) &&
+        Object.keys(records).length === 1 &&
+        Object.hasOwn(records, entry.manifest.name)
+      ? records[entry.manifest.name]
+      : undefined;
+  const filename = record?.filename;
+  if (typeof filename !== "string" || filename.length === 0) {
     throw new Error(`packaged closure npm pack returned no archive for ${entry.manifest.name}`);
   }
   return filename;

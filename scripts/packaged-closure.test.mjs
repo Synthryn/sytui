@@ -22,6 +22,7 @@ import {
   createPackagedClosure,
   packagedClosureArchives,
   packagedClosureInventory,
+  parseNpmPackOutput,
   resolveNpmInvocation,
   writePackagedClosureManifest,
 } from "./packaged-closure.mjs";
@@ -466,3 +467,27 @@ for (const format of ["ustar", "pax"]) {
     }
   });
 }
+
+void test("parses both npm pack JSON formats and still selects exactly one named archive", () => {
+  const entry = { manifest: { name: "@fixture/package" } };
+  const record = { filename: "fixture-package-1.0.0.tgz" };
+
+  assert.equal(parseNpmPackOutput(JSON.stringify([record]), entry), record.filename);
+  assert.equal(
+    parseNpmPackOutput(JSON.stringify({ [entry.manifest.name]: record }), entry),
+    record.filename,
+  );
+
+  for (const output of [
+    "[]",
+    JSON.stringify([record, record]),
+    JSON.stringify({}),
+    JSON.stringify({ "@fixture/other": record }),
+    JSON.stringify({ [entry.manifest.name]: record, "@fixture/other": record }),
+    JSON.stringify({ [entry.manifest.name]: { filename: "" } }),
+    JSON.stringify({ [entry.manifest.name]: {} }),
+  ]) {
+    assert.throws(() => parseNpmPackOutput(output, entry), /returned no archive/u, output);
+  }
+  assert.throws(() => parseNpmPackOutput("not json", entry), /npm pack output is invalid/u);
+});
