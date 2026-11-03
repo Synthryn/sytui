@@ -41,11 +41,7 @@ function trackCursor(text, previous) {
 /** Byte offsets just after every synchronized-output end marker. */
 function syncBoundaries(text) {
   const found = [];
-  for (
-    let at = text.indexOf(FRAME_END);
-    at >= 0;
-    at = text.indexOf(FRAME_END, at + 1)
-  ) {
+  for (let at = text.indexOf(FRAME_END); at >= 0; at = text.indexOf(FRAME_END, at + 1)) {
     found.push(at + FRAME_END.length);
   }
   return found;
@@ -60,21 +56,16 @@ function syncBoundaries(text) {
  * @returns {{ commands: KittyCommand[], frameCount: number, altScreenExits: number, boundaries: number[] }}
  */
 export function parseGraphicsStream(bytes, extraBoundaries = []) {
-  const text =
-    typeof bytes === "string" ? bytes : new TextDecoder("latin1").decode(bytes);
-  const boundaries = [
-    ...new Set([...syncBoundaries(text), ...extraBoundaries]),
-  ].toSorted((a, b) => a - b);
+  const text = typeof bytes === "string" ? bytes : new TextDecoder("latin1").decode(bytes);
+  const boundaries = [...new Set([...syncBoundaries(text), ...extraBoundaries])].toSorted(
+    (a, b) => a - b,
+  );
   const commands = [];
   let responses = 0;
   let frame = 0;
   let cursor;
   let position = 0;
-  for (
-    let apc = text.indexOf(APC_START);
-    apc >= 0;
-    apc = text.indexOf(APC_START, position)
-  ) {
+  for (let apc = text.indexOf(APC_START); apc >= 0; apc = text.indexOf(APC_START, position)) {
     const end = text.indexOf(ST, apc);
     if (end < 0) {
       throw new Error(`unterminated APC graphics command at byte ${apc}`);
@@ -168,9 +159,7 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
         negativeProbes.push(id);
         return;
       }
-      violations.push(
-        `frame ${command.frame}: placement of unknown image ${id}`,
-      );
+      violations.push(`frame ${command.frame}: placement of unknown image ${id}`);
       return;
     }
     placedImages.add(id);
@@ -188,16 +177,9 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
     };
     placements.set(key, spec);
     everPlaced.set(key, spec);
-    if (
-      viewport &&
-      spec.row !== undefined &&
-      spec.col !== undefined &&
-      spec.c > 0 &&
-      spec.r > 0
-    ) {
+    if (viewport && spec.row !== undefined && spec.col !== undefined && spec.c > 0 && spec.r > 0) {
       const inside =
-        spec.row + spec.r - 1 <= viewport.rows &&
-        spec.col + spec.c - 1 <= viewport.columns;
+        spec.row + spec.r - 1 <= viewport.rows && spec.col + spec.c - 1 <= viewport.columns;
       if (!inside) {
         violations.push(
           `frame ${command.frame}: placement ${key} exceeds ${viewport.columns}x${viewport.rows} (row ${spec.row}, col ${spec.col}, ${spec.c}x${spec.r})${inline ? " [inline]" : ""}`,
@@ -220,8 +202,7 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
         const [placementImage, placement] = key.split("/");
         if (
           placementImage === id &&
-          (command.placementId === undefined ||
-            placement === command.placementId)
+          (command.placementId === undefined || placement === command.placementId)
         ) {
           placements.delete(key);
         }
@@ -247,9 +228,7 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
     const command = { ...parsedCommand, index };
     snapshot(command.frame);
     const continuation =
-      chunking !== undefined &&
-      command.action === "" &&
-      command.keys.m !== undefined;
+      chunking !== undefined && command.action === "" && command.keys.m !== undefined;
     if (continuation) {
       if (command.keys.m !== "1") {
         const started = chunking;
@@ -270,9 +249,7 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
       deleteCommand(command);
       lastDeleted = { id: command.imageId, index };
     } else if (command.action !== "q") {
-      unmodelled.push(
-        `frame ${command.frame}: unmodelled action a=${command.action}`,
-      );
+      unmodelled.push(`frame ${command.frame}: unmodelled action a=${command.action}`);
     }
   }
   if (chunking) {
@@ -305,8 +282,7 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
  * @returns {Map<string, { width: number, height: number, rgba: Buffer }>}
  */
 export function decodeRgbaUploads(bytes) {
-  const text =
-    typeof bytes === "string" ? bytes : new TextDecoder("latin1").decode(bytes);
+  const text = typeof bytes === "string" ? bytes : new TextDecoder("latin1").decode(bytes);
   const uploads = new Map();
   let pending;
   const finish = () => {
@@ -322,9 +298,7 @@ export function decodeRgbaUploads(bytes) {
       rgba: keys.o === "z" ? inflateSync(raw) : raw,
     });
   };
-  for (const match of text.matchAll(
-    /\u001b_G([^;\u001b]*)(?:;([^\u001b]*))?\u001b\\/gu,
-  )) {
+  for (const match of text.matchAll(KITTY_APC_PATTERN)) {
     const keys = parseKeys(match[1]);
     const payload = match[2] ?? "";
     if (keys.a === "t" || keys.a === "T") {
@@ -340,3 +314,5 @@ export function decodeRgbaUploads(bytes) {
   }
   return uploads;
 }
+
+const KITTY_APC_PATTERN = new RegExp(`${ESC}_G([^;${ESC}]*)(?:;([^${ESC}]*))?${ESC}\\\\`, "gu");

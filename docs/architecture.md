@@ -267,13 +267,13 @@ Rust owns rich media; TypeScript only forwards host properties
 forwards `Uint8Array` as byte properties). Names live in
 `crates/sytui-engine/src/rich_media.rs`.
 
-| Property                                          | Meaning                                                                                                                  |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `image.source` (bytes), `image.alt`               | PNG or JPEG bytes and the cell summary (default `Image`).                                                                |
-| `image.fit`, `image.crop`                         | Fit mode; crop is four little-endian `u32` (x, y, width, height) in source pixels, applied before fit. Bad crop ignored. |
-| `canvas.paths` (bytes), `canvas.alt`              | `paint::canvas_path` v1 payload (fixed point, 1/256 logical px) and its cell summary. Invalid payloads paint nothing.    |
-| `icon.name`, `icon.label`, `icon.glyph`, `icon.nerdFont` | One of 27 original stroke icons on a 24x24 grid, fitted to the centered square of the content box.                |
-| `cellFallback` (bool, on a direct child View)     | Author-supplied cell subtree for the parent's rich content.                                                              |
+| Property                                                 | Meaning                                                                                                                  |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `image.source` (bytes), `image.alt`                      | PNG or JPEG bytes and the cell summary (default `Image`).                                                                |
+| `image.fit`, `image.crop`                                | Fit mode; crop is four little-endian `u32` (x, y, width, height) in source pixels, applied before fit. Bad crop ignored. |
+| `canvas.paths` (bytes), `canvas.alt`                     | `paint::canvas_path` v1 payload (fixed point, 1/256 logical px) and its cell summary. Invalid payloads paint nothing.    |
+| `icon.name`, `icon.label`, `icon.glyph`, `icon.nerdFont` | One of 27 original stroke icons on a 24x24 grid, fitted to the centered square of the content box.                       |
+| `cellFallback` (bool, on a direct child View)            | Author-supplied cell subtree for the parent's rich content.                                                              |
 
 A property that is absent, invalid, or undecodable never fails the commit. The
 node keeps its reserved box and degrades to cells; `Engine::rich_media_diagnostics()`

@@ -14,15 +14,9 @@ const TIMEOUT_MS = 15_000;
 // After the child's first output, give the first frame, the probes and the
 // repaint that follows proof time to land before judging the route.
 const SETTLE_MS = 3_000;
-const CHILD = fileURLToPath(
-  new URL("./kitty-graphics-pty-child.mjs", import.meta.url),
-);
-const MEDIA_CHILD = fileURLToPath(
-  new URL("./kitty-graphics-media-child.mjs", import.meta.url),
-);
-const PHASES_CHILD = fileURLToPath(
-  new URL("./kitty-graphics-phases-child.mjs", import.meta.url),
-);
+const CHILD = fileURLToPath(new URL("./kitty-graphics-pty-child.mjs", import.meta.url));
+const MEDIA_CHILD = fileURLToPath(new URL("./kitty-graphics-media-child.mjs", import.meta.url));
+const PHASES_CHILD = fileURLToPath(new URL("./kitty-graphics-phases-child.mjs", import.meta.url));
 const PHASE_PREFIX = "\u001b]9;sytui-phase:";
 
 const supported =
@@ -41,17 +35,10 @@ test(
   async () => {
     const run = await runAgainstKitty({});
     const frameImages = frameUploads(run);
-    assert.ok(
-      frameImages.length > 0,
-      `no frame image was uploaded: ${run.summary()}`,
-    );
+    assert.ok(frameImages.length > 0, `no frame image was uploaded: ${run.summary()}`);
     for (const image of frameImages) {
       assert.equal(image.compression, "z", "frame uploads are zlib compressed");
-      assert.equal(
-        image.rgba.length,
-        image.width * image.height * 4,
-        "upload decodes to RGBA",
-      );
+      assert.equal(image.rgba.length, image.width * image.height * 4, "upload decodes to RGBA");
     }
     const placed = run.placements.filter((placement) =>
       frameImages.some((image) => image.id === placement.id),
@@ -69,56 +56,26 @@ test(
   "unchanged and moved frames upload nothing; one changed surface uploads once",
   testOptions,
   async () => {
-    const run = await runAgainstKitty(
-      {},
-      { child: PHASES_CHILD, until: "end" },
-    );
+    const run = await runAgainstKitty({}, { child: PHASES_CHILD, until: "end" });
     const phase = (name) => phaseOf(run, name);
     assert.ok(frameUploads(phase("start")).length > 0, run.summary());
-    assert.deepEqual(
-      frameUploads(phase("unchanged")),
-      [],
-      "an unchanged repaint uploads nothing",
-    );
-    assert.equal(
-      phase("unchanged").placements.length,
-      0,
-      "an unchanged repaint re-places nothing",
-    );
-    assert.deepEqual(
-      frameUploads(phase("moved")),
-      [],
-      "a move re-places without uploading",
-    );
-    assert.ok(
-      phase("moved").placements.length > 0,
-      "moved surfaces are placed again",
-    );
-    assert.equal(
-      frameUploads(phase("changed")).length,
-      1,
-      "only the changed surface uploads",
-    );
+    assert.deepEqual(frameUploads(phase("unchanged")), [], "an unchanged repaint uploads nothing");
+    assert.equal(phase("unchanged").placements.length, 0, "an unchanged repaint re-places nothing");
+    assert.deepEqual(frameUploads(phase("moved")), [], "a move re-places without uploading");
+    assert.ok(phase("moved").placements.length > 0, "moved surfaces are placed again");
+    assert.equal(frameUploads(phase("changed")).length, 1, "only the changed surface uploads");
   },
 );
 
-test(
-  "SYTUI_RENDERER=cell renders cells without probing graphics",
-  testOptions,
-  async () => {
-    const run = await runAgainstKitty({ SYTUI_RENDERER: "cell" });
-    assert.equal(run.graphicsCommands, 0, run.summary());
-  },
-);
+test("SYTUI_RENDERER=cell renders cells without probing graphics", testOptions, async () => {
+  const run = await runAgainstKitty({ SYTUI_RENDERER: "cell" });
+  assert.equal(run.graphicsCommands, 0, run.summary());
+});
 
-test(
-  "a multiplexer route renders cells without probing graphics",
-  testOptions,
-  async () => {
-    const run = await runAgainstKitty({ TMUX: "/tmp/tmux-qualification,1,0" });
-    assert.equal(run.graphicsCommands, 0, run.summary());
-  },
-);
+test("a multiplexer route renders cells without probing graphics", testOptions, async () => {
+  const run = await runAgainstKitty({ TMUX: "/tmp/tmux-qualification,1,0" });
+  assert.equal(run.graphicsCommands, 0, run.summary());
+});
 
 test(
   "Image, Canvas and Icon upload as Kitty APC graphics with clean escapes",
@@ -126,46 +83,19 @@ test(
   async () => {
     const run = await runAgainstKitty({}, { child: MEDIA_CHILD });
     const surfaces = frameUploads(run);
+    assert.ok(surfaces.length > 0, `no media surface was uploaded: ${run.summary()}`);
+    assert.ok(run.output.includes("\u001b_G"), "the media scene emits Kitty APC sequences");
     assert.ok(
-      surfaces.length > 0,
-      `no media surface was uploaded: ${run.summary()}`,
-    );
-    assert.ok(
-      run.output.includes("\u001b_G"),
-      "the media scene emits Kitty APC sequences",
-    );
-    assert.ok(
-      run.placements.some((placement) =>
-        surfaces.some((image) => image.id === placement.id),
-      ),
+      run.placements.some((placement) => surfaces.some((image) => image.id === placement.id)),
       `no media surface was placed: ${run.summary()}`,
     );
-    const has = (test) =>
-      surfaces.some(({ rgba }) =>
-        rgba.some((_, at) => at % 4 === 0 && test(rgba.subarray(at, at + 4))),
-      );
-    assert.ok(
-      has(([r, g, b, a]) => a === 255 && r > 200 && g < 60 && b < 60),
-      "image red pixels",
-    );
-    assert.ok(
-      has(([r, g, b, a]) => a === 255 && b > 200 && r < 60 && g < 60),
-      "image blue pixels",
-    );
-    assert.ok(
-      has(([r, g, b, a]) => a === 255 && g > 200 && r < 60 && b < 60),
-      "canvas green pixels",
-    );
+    assert.ok(hasPixel(surfaces, isRed), "image red pixels");
+    assert.ok(hasPixel(surfaces, isBlue), "image blue pixels");
+    assert.ok(hasPixel(surfaces, isGreen), "canvas green pixels");
     // Everything left after removing complete APC/CSI/OSC/save-restore sequences
     // must be printable: a stray ESC or APC body would be garbage on screen.
-    assert.ok(
-      !visibleText(run.output).includes(ESCAPE),
-      "no stray ESC outside complete sequences",
-    );
-    assert.ok(
-      !/(^|[^\w])a=[pTtd],/u.test(visibleText(run.output)),
-      "no APC body leaked as text",
-    );
+    assert.ok(!visibleText(run.output).includes(ESCAPE), "no stray ESC outside complete sequences");
+    assert.ok(!/(^|[^\w])a=[pTtd],/u.test(visibleText(run.output)), "no APC body leaked as text");
   },
 );
 
@@ -173,23 +103,14 @@ test(
   "the media scene renders author fallbacks without graphics on the cell route",
   testOptions,
   async () => {
-    const run = await runAgainstKitty(
-      { SYTUI_RENDERER: "cell" },
-      { child: MEDIA_CHILD },
-    );
+    const run = await runAgainstKitty({ SYTUI_RENDERER: "cell" }, { child: MEDIA_CHILD });
     assert.equal(run.graphicsCommands, 0, run.summary());
     const text = visibleText(run.output);
     for (const fallback of ["FALLIMG", "FALLCANVAS", "OK"]) {
-      assert.ok(
-        text.includes(fallback),
-        `${fallback} is drawn: ${run.summary()}`,
-      );
+      assert.ok(text.includes(fallback), `${fallback} is drawn: ${run.summary()}`);
     }
     assert.ok(!text.includes("ALT"), "author fallback replaces alt text");
-    assert.ok(
-      !text.includes(ESCAPE),
-      "no stray ESC outside complete sequences",
-    );
+    assert.ok(!text.includes(ESCAPE), "no stray ESC outside complete sequences");
   },
 );
 
@@ -198,10 +119,7 @@ test(
  * cell pixel geometry, primary device attributes, mode reports, and graphics
  * transfers, placements and deletes.
  */
-async function runAgainstKitty(
-  environment,
-  { child = CHILD, until = null } = {},
-) {
+async function runAgainstKitty(environment, { child = CHILD, until = null } = {}) {
   assert.ok(nodePty, "node-pty is required");
   const terminal = nodePty.spawn(process.execPath, [child], {
     cols: COLUMNS,
@@ -281,14 +199,12 @@ async function runAgainstKitty(
         run.placements.push(placementOf(first));
         current.placements.push(placementOf(first));
       }
-      if (Number(first.q ?? "0") < 1)
-        reply(`\u001b_G${identity(first)};OK\u001b\\`);
+      if (Number(first.q ?? "0") < 1) reply(`\u001b_G${identity(first)};OK\u001b\\`);
       return;
     }
     if (action === "p") {
       if (!images.has(keys.i)) {
-        if (quiet < 2)
-          reply(`\u001b_G${identity(keys)};ENOENT:no such image\u001b\\`);
+        if (quiet < 2) reply(`\u001b_G${identity(keys)};ENOENT:no such image\u001b\\`);
         return;
       }
       run.placements.push(placementOf(keys));
@@ -296,8 +212,7 @@ async function runAgainstKitty(
       if (quiet < 1) reply(`\u001b_G${identity(keys)};OK\u001b\\`);
       return;
     }
-    if (action === "d" && (keys.d === "I" || keys.d === "A"))
-      images.delete(keys.i);
+    if (action === "d" && (keys.d === "I" || keys.d === "A")) images.delete(keys.i);
   };
   const queries = (text) => {
     for (const name of phaseMarkers(text)) {
@@ -310,11 +225,7 @@ async function runAgainstKitty(
         reply(`\u001b[4;${ROWS * CELL.height};${COLUMNS * CELL.width}t`);
       } else if (final === "t" && params === "16") {
         reply(`\u001b[6;${CELL.height};${CELL.width}t`);
-      } else if (
-        final === "c" &&
-        prefix === "" &&
-        (params === "" || params === "0")
-      ) {
+      } else if (final === "c" && prefix === "" && (params === "" || params === "0")) {
         reply("\u001b[?62;22c");
       } else if (final === "p" && dollar && prefix === "?") {
         reply(`\u001b[?${params};2$y`);
@@ -397,20 +308,34 @@ function* phaseMarkers(text) {
   }
 }
 
+function hasPixel(surfaces, matches) {
+  return surfaces.some(({ rgba }) =>
+    rgba.some((_, at) => at % 4 === 0 && matches(rgba.subarray(at, at + 4))),
+  );
+}
+
+const isRed = ([r, g, b, a]) => a === 255 && r > 200 && g < 60 && b < 60;
+const isBlue = ([r, g, b, a]) => a === 255 && b > 200 && r < 60 && g < 60;
+const isGreen = ([r, g, b, a]) => a === 255 && g > 200 && r < 60 && b < 60;
+
 function frameUploads(run) {
   // The capability probes upload 1x1 images; frame surfaces are larger.
   return run.uploads.filter((upload) => upload.width * upload.height > 1);
 }
 
 const ESCAPE = "\u001b";
+const APC_PATTERN = new RegExp(String.raw`${ESCAPE}_G[^${ESCAPE}]*${ESCAPE}\\`, "gu");
+const CSI_PATTERN = new RegExp(String.raw`${ESCAPE}\[[0-?]*[ -/]*[@-~]`, "gu");
+const SAVE_RESTORE_PATTERN = new RegExp(`${ESCAPE}[78=>]`, "gu");
+const OSC_PATTERN = new RegExp(`${ESCAPE}\\][^\\u0007${ESCAPE}]*(?:\\u0007|${ESCAPE}\\\\)`, "gu");
 
 /** Output with every complete escape sequence removed. */
 function visibleText(output) {
   return output
-    .replace(/\u001b_G[^\u001b]*\u001b\\/gu, "")
-    .replace(/\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/gu, "")
-    .replace(/\u001b\[[0-?]*[ -/]*[@-~]/gu, "")
-    .replace(/\u001b[78=>]/gu, "");
+    .replaceAll(APC_PATTERN, "")
+    .replaceAll(OSC_PATTERN, "")
+    .replaceAll(CSI_PATTERN, "")
+    .replaceAll(SAVE_RESTORE_PATTERN, "");
 }
 
 /** CSI sequences in `text`: ESC [ prefix? params $? final. */
@@ -420,8 +345,7 @@ function* csiSequences(text) {
     let cursor = index + 2;
     const prefix = "?>=".includes(text[cursor] ?? "x") ? text[cursor++] : "";
     const paramsStart = cursor;
-    while (cursor < text.length && "0123456789;".includes(text[cursor]))
-      cursor += 1;
+    while (cursor < text.length && "0123456789;".includes(text[cursor])) cursor += 1;
     const params = text.slice(paramsStart, cursor);
     const dollar = text[cursor] === "$";
     if (dollar) cursor += 1;
