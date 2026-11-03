@@ -116,7 +116,11 @@ pub(super) fn build_paint_nodes(
     if let Some(inset_shadow) = inset_shadow {
         body.push(inset_shadow, rich_budget)?;
     }
-    for border in border_nodes(style, bounds, stacking, scale) {
+    let ascii_lines = matches!(
+        node.styles.get("glyphProfile"),
+        Some(PropertyValue::Text(profile)) if profile.as_str() == "ascii"
+    );
+    for border in border_nodes(style, bounds, stacking, scale, ascii_lines) {
         body.push(border, rich_budget)?;
     }
     if let Some(custom) = &node.custom_paint {
@@ -415,6 +419,7 @@ fn border_nodes(
     bounds: PaintRect,
     stacking: StackingMetadata,
     scale: super::model::LengthScale,
+    ascii_lines: bool,
 ) -> Vec<PaintNode> {
     let color = style.paint().border().color();
     let widths = style.paint().border().widths();
@@ -426,20 +431,22 @@ fn border_nodes(
     // Straight edge rects clipped to a rounded mask leave gaps at the corners;
     // a uniform rounded border is one ring that follows the curve.
     if !radii.is_zero() && uniform && color.alpha != 0 {
-        return vec![
-            PaintNode::RoundedRect(
-                crate::RoundedRect::new(bounds, 0, color)
-                    .with_radii(radii)
-                    .with_stroke(scale.px(widths.top)),
-            )
-            .with_stacking(stacking),
-        ];
+        let mut ring = crate::RoundedRect::new(bounds, 0, color)
+            .with_radii(radii)
+            .with_stroke(scale.px(widths.top));
+        if ascii_lines {
+            ring = ring.with_ascii_lines();
+        }
+        return vec![PaintNode::RoundedRect(ring).with_stacking(stacking)];
     }
     border_rects(style, bounds, scale)
         .into_iter()
         .map(|(side, edge)| {
-            PaintNode::Rect(crate::Rect::new(edge, color).with_border_edge(side))
-                .with_stacking(stacking)
+            let mut rect = crate::Rect::new(edge, color).with_border_edge(side);
+            if ascii_lines {
+                rect = rect.with_ascii_lines();
+            }
+            PaintNode::Rect(rect).with_stacking(stacking)
         })
         .collect()
 }

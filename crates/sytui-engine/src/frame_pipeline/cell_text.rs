@@ -1,12 +1,11 @@
-//! Per-frame cell text layout and the exact terminal colors of each placement.
+//! Per-frame cell text layout for each placement.
 //!
 //! Paint nodes name where text, fills and borders go, but a cell frame also
 //! needs shaped text (wrapping, input scroll, caret, selection, wide
-//! graphemes) and the terminal-palette identity of authored colors, which the
-//! RGBA paint list cannot carry. This module lays text out from the retained
-//! tree once per frame and keys the result by the placement source order the
-//! paint nodes carry, so the cell backend consumes the paint list plus this
-//! table and never walks retained nodes itself.
+//! graphemes). This module lays text out from the retained tree once per frame
+//! and keys the result by the placement source order the paint nodes carry, so
+//! the cell backend consumes the paint list plus this table. Colors and glyph
+//! profiles travel on the paint nodes themselves.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -27,24 +26,10 @@ const NATIVE_SOURCE_TEXT: &str = "nativeSourceText";
 const NATIVE_SOURCE_MAP: &str = "nativeSourceMap";
 const NATIVE_SOURCE_TRACKED: &str = "nativeSourceTracked";
 
-/// Exact terminal styles authored on one placement.
-#[derive(Clone, Copy, Debug, Default)]
-pub(super) struct CellColors {
-    /// Cell background, including a gradient's solid stand-in.
-    pub(super) background: Option<TextStyle>,
-    /// Border color as a glyph foreground, for one-cell line borders.
-    pub(super) border_line: Option<TextStyle>,
-    /// Border color as a background, for solid multi-cell borders.
-    pub(super) border_fill: Option<TextStyle>,
-    /// Whether the placement draws line glyphs from ASCII only.
-    pub(super) ascii: bool,
-}
-
-/// Shaped text and palette colors for every visible placement of one frame.
+/// Shaped text and overlay membership for every visible placement of one frame.
 #[derive(Debug, Default)]
 pub(super) struct CellSidecar {
     text: BTreeMap<u64, TextFrame>,
-    colors: BTreeMap<u64, CellColors>,
     overlays: BTreeSet<u64>,
 }
 
@@ -52,11 +37,6 @@ impl CellSidecar {
     /// The laid-out text of the placement with this paint source order.
     pub(super) fn text(&self, order: u64) -> Option<&TextFrame> {
         self.text.get(&order)
-    }
-
-    /// The authored terminal styles of the placement with this source order.
-    pub(super) fn colors(&self, order: u64) -> CellColors {
-        self.colors.get(&order).copied().unwrap_or_default()
     }
 
     /// Whether the placement paints in the popover layer above content.
@@ -87,18 +67,6 @@ pub(super) fn build_cell_sidecar(
             continue;
         };
         let order = u64::try_from(placement.source_order).unwrap_or(u64::MAX);
-        let colors = CellColors {
-            background: crate::render::compact_background_style_for_node(node),
-            border_line: crate::render::compact_border_line_style_for_node(node),
-            border_fill: crate::render::compact_border_style_for_node(node),
-            ascii: matches!(
-                node.styles.get("glyphProfile"),
-                Some(PropertyValue::Text(profile)) if profile.as_str() == "ascii"
-            ),
-        };
-        if colors.background.is_some() || colors.border_line.is_some() || colors.ascii {
-            sidecar.colors.insert(order, colors);
-        }
         let frame = if placement.is_overlay {
             sidecar.overlays.insert(order);
             let text = visibility.and_then(|_| {

@@ -5,10 +5,11 @@
 //! rounded corners where the paint is rounded; wider sides keep the solid
 //! fill that reserves their full width.
 
-use super::{FramePipelineError, cell_text::CellColors, cell_text::empty_surface_frame};
+use super::{FramePipelineError, cell_text::empty_surface_frame};
 use crate::{
     BorderEdge, CornerRadii, EngineError, LayoutRect, PaintColor, PaintRect, PaintSurface,
-    TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnicodeProfile, VisualLayer,
+    PaletteColor, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnicodeProfile,
+    VisualLayer,
 };
 
 /// Line glyphs for one border: corners in top-left, top-right, bottom-left,
@@ -41,8 +42,11 @@ pub(super) struct BorderBox {
     /// Top, right, bottom and left edge rectangles, when painted.
     edges: [Option<PaintRect>; 4],
     color: PaintColor,
-    /// Whether `color` is the authored border color, so a palette color applies.
-    exact: bool,
+    /// The palette entry the border was authored with, which applies while
+    /// nothing composited `color`.
+    palette: Option<PaletteColor>,
+    /// Whether the lines draw from ASCII only.
+    ascii: bool,
     /// The border is authored in the terminal's own foreground: lines draw
     /// with the default foreground and wide edges as reverse video, so the
     /// structure survives where no color is available.
@@ -53,11 +57,17 @@ pub(super) struct BorderBox {
 }
 
 impl BorderBox {
-    pub(super) const fn new(color: PaintColor, exact: bool, clip: PaintRect, z_index: i32) -> Self {
+    pub(super) const fn new(
+        color: PaintColor,
+        palette: Option<PaletteColor>,
+        clip: PaintRect,
+        z_index: i32,
+    ) -> Self {
         Self {
             edges: [None; 4],
             color,
-            exact,
+            palette,
+            ascii: false,
             terminal_default: false,
             radii: CornerRadii::uniform(0),
             clip,
@@ -66,7 +76,7 @@ impl BorderBox {
     }
 
     pub(super) const fn terminal_default(clip: PaintRect, z_index: i32) -> Self {
-        let mut border = Self::new(PaintColor::rgba(0, 0, 0, 0), false, clip, z_index);
+        let mut border = Self::new(PaintColor::rgba(0, 0, 0, 0), None, clip, z_index);
         border.terminal_default = true;
         border
     }
@@ -90,6 +100,10 @@ impl BorderBox {
         self.radii = radii;
     }
 
+    pub(super) const fn set_ascii(&mut self, ascii: bool) {
+        self.ascii |= ascii;
+    }
+
     pub(super) const fn set_radii(&mut self, radii: CornerRadii) {
         self.radii = radii;
     }
@@ -104,7 +118,6 @@ impl BorderBox {
         surfaces: &mut Vec<PaintSurface>,
         order: u64,
         layer: VisualLayer,
-        colors: CellColors,
         profile: UnicodeProfile,
     ) -> Result<(), FramePipelineError> {
         let Some(bounds) = self.bounds() else { return Ok(()) };
@@ -146,7 +159,7 @@ impl BorderBox {
         let line = if self.terminal_default {
             TextStyle::default()
         } else {
-            exact_style(colors.border_line.filter(|_| self.exact), self.color, false)
+            palette_style(self.palette, self.color, false)
         };
         let corners = [
             self.radii.top_left,
@@ -155,7 +168,7 @@ impl BorderBox {
             self.radii.bottom_right,
         ]
         .map(|radius| radius > 0);
-        let set = if colors.ascii { &ASCII } else { &UNICODE };
+        let set = if self.ascii { &ASCII } else { &UNICODE };
         let glyphs = [0, 1, 2, 3]
             .map(|index| if corners[index] { set.rounded[index] } else { set.square[index] });
         let horizontal = |left_corner: char, right_corner: char| {
@@ -183,7 +196,7 @@ impl BorderBox {
         let fill = if self.terminal_default {
             crate::render::compact_reverse_style()
         } else {
-            exact_style(colors.border_fill.filter(|_| self.exact), self.color, true)
+            palette_style(self.palette, self.color, true)
         };
         let frame = empty_surface_frame(profile)?;
         for (edge, drawn) in edges.into_iter().zip(drawn) {
@@ -257,23 +270,25 @@ const fn edge_index(edge: BorderEdge) -> usize {
     }
 }
 
-/// The authored terminal style when it resolves to `color`, else `color` itself.
-///
-/// Palette colors resolve to RGB in paint; keeping the authored style keeps
-/// them palette colors on the terminal.
-pub(super) fn exact_style(
-    authored: Option<TextStyle>,
+/// The terminal style painting `color` as a foreground or background. A
+/// palette entry the author named keeps its identity while it still resolves
+/// to `color`; the terminal then renders its own palette, not our RGB.
+pub(super) fn palette_style(
+    palette: Option<PaletteColor>,
     color: PaintColor,
     background: bool,
 ) -> TextStyle {
-    let matches_paint = authored.is_some_and(|style| {
-        crate::render::compact_style_rgb(style, background)
-            == Some((color.red, color.green, color.blue))
+    let named = palette.filter(|palette| match palette {
+        PaletteColor::Default => false,
+        PaletteColor::Ansi16(index) | PaletteColor::Ansi256(index) => {
+            crate::paint::style_color::ansi256_rgb(*index) == (color.red, color.green, color.blue)
+        }
     });
-    match authored {
-        Some(style) if matches_paint => style,
-        _ => crate::render::compact_rgb_style(color.red, color.green, color.blue, background),
-    }
+    named
+        .and_then(|palette| crate::render::compact_palette_style(palette, background))
+        .unwrap_or_else(|| {
+            crate::render::compact_rgb_style(color.red, color.green, color.blue, background)
+        })
 }
 
 fn offset(origin: i32, distance: u32) -> Result<i32, FramePipelineError> {

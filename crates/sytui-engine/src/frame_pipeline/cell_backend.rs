@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     FramePipelineError,
-    cell_border::{BorderBox, exact_style},
+    cell_border::{BorderBox, palette_style},
     cell_text::{CellSidecar, empty_surface_frame},
 };
 use crate::{
@@ -87,13 +87,7 @@ pub(super) fn lower_to_composite(
     lowering.visit_all(paint.nodes(), Scope::new(viewport))?;
     let Lowering { mut surfaces, borders, .. } = lowering;
     for (order, border) in borders {
-        border.append(
-            &mut surfaces,
-            order,
-            layer_of(sidecar, order),
-            sidecar.colors(order),
-            profile,
-        )?;
+        border.append(&mut surfaces, order, layer_of(sidecar, order), profile)?;
     }
     Ok(compose(columns, rows, &surfaces)?)
 }
@@ -258,18 +252,22 @@ impl Lowering<'_> {
             }
             PaintNode::Rect(rect) => match rect.border_edge {
                 Some(edge) => {
-                    if let Some(border) = self.border(order, scope, z_index, rect.fill)? {
+                    if let Some(border) =
+                        self.border(order, scope, z_index, rect.fill, rect.ascii_lines)?
+                    {
                         border.set_edge(edge, rect.bounds);
                     }
                 }
-                None => self.fill(order, z_index, scope, rect.bounds, rect.fill, true)?,
+                None => self.fill(order, z_index, scope, rect.bounds, rect.fill)?,
             },
             PaintNode::RoundedRect(rect) => {
                 self.placements.entry(order).or_default().radii = rect.radii;
                 if rect.stroke == 0 {
                     self.note_box(order, rect.bounds);
-                    self.fill(order, z_index, scope, rect.bounds, rect.fill, true)?;
-                } else if let Some(ring) = self.border(order, scope, z_index, rect.fill)? {
+                    self.fill(order, z_index, scope, rect.bounds, rect.fill)?;
+                } else if let Some(ring) =
+                    self.border(order, scope, z_index, rect.fill, rect.ascii_lines)?
+                {
                     ring.set_ring(rect.bounds, rect.stroke, rect.radii);
                 }
             }
@@ -305,6 +303,7 @@ impl Lowering<'_> {
         scope: &Scope,
         z_index: i32,
         color: PaintColor,
+        ascii: bool,
     ) -> Result<Option<&mut BorderBox>, FramePipelineError> {
         if self.raster_orders.contains(&order) {
             return Ok(None);
@@ -321,13 +320,14 @@ impl Lowering<'_> {
                     let (red, green, blue) = shaded.visible;
                     entry.insert(BorderBox::new(
                         PaintColor::rgb(red, green, blue),
-                        shaded.visible == rgb,
+                        color.palette,
                         scope.clip,
                         z_index,
                     ))
                 }
             }
         };
+        border.set_ascii(ascii);
         if let Some(radii) = radii {
             if !border.has_radii() {
                 border.set_radii(radii);
@@ -343,7 +343,6 @@ impl Lowering<'_> {
         scope: &mut Scope,
         bounds: PaintRect,
         color: PaintColor,
-        use_authored: bool,
     ) -> Result<(), FramePipelineError> {
         let Some(rect) = intersect(scope.clip, bounds) else { return Ok(()) };
         if self.raster_orders.contains(&order) {
@@ -351,12 +350,9 @@ impl Lowering<'_> {
         }
         let rgb = (color.red, color.green, color.blue);
         let Some(shaded) = shade(scope, rgb, color.alpha)? else { return Ok(()) };
-        // A palette color authored on the node keeps its palette identity while
-        // nothing composited it.
-        let authored =
-            self.sidecar.colors(order).background.filter(|_| use_authored && shaded.visible == rgb);
+        // A palette color keeps its palette identity while nothing composited it.
         let (red, green, blue) = shaded.visible;
-        let style = exact_style(authored, PaintColor::rgb(red, green, blue), true);
+        let style = palette_style(color.palette, PaintColor::rgb(red, green, blue), true);
         self.push_background(order, z_index, rect, style);
         adopt(scope, shaded);
         Ok(())
@@ -469,7 +465,7 @@ impl Lowering<'_> {
         match custom.registration().fallback() {
             Some(CustomPaintFallback::Cell(CustomPaintCellFallback::Solid { color })) => {
                 let mut inner = scope_here;
-                self.fill(order, z_index, &mut inner, bounds, *color, false)
+                self.fill(order, z_index, &mut inner, bounds, *color)
             }
             Some(CustomPaintFallback::Cell(CustomPaintCellFallback::Text {
                 text,

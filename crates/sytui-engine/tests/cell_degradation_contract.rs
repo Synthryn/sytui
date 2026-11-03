@@ -712,3 +712,21 @@ fn a_rounded_terminal_default_border_keeps_its_rounded_corners() {
         assert_eq!(row(3), "╰────╯", "{depth:?}");
     }
 }
+
+#[test]
+fn authored_palette_colors_keep_their_palette_entry_for_fills_and_borders() {
+    // The terminal draws its own palette entry, not our RGB for it: indexed
+    // 200, ANSI16 bright blue, and a two-cell border (a solid fill, not a line).
+    let mut mutations = bordered_card(Some("ansi256:200"), 2);
+    mutations.push(style(handle(2), "background", word("bright-blue")));
+    mutations.extend(size(handle(1), 8, 6));
+    mutations.extend(size(handle(2), 8, 6));
+    let (_, frame) = render(engine_for(mutations, 8, 6), 8, AnsiColorDepth::TrueColor);
+    let table = AnsiStyleTable::new();
+    let background = |row: usize, column: usize| {
+        table.get(frame.screen().cell(row, column).expect("cell").style()).background
+    };
+    assert_eq!(background(0, 0), AnsiColor::Ansi256(200), "two-cell border");
+    assert_eq!(background(1, 1), AnsiColor::Ansi256(200), "border is two cells deep");
+    assert_eq!(background(2, 2), AnsiColor::Ansi16(12), "the fill inside keeps its ANSI16 entry");
+}

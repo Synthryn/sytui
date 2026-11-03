@@ -189,79 +189,19 @@ pub(crate) const fn without_inverse(style: TextStyle) -> TextStyle {
     }
 }
 
-pub(crate) fn compact_background_style_for_node(
-    node: &crate::node::RetainedNode,
+/// The compact style that paints `palette` as a background or foreground, when
+/// it names a palette entry (`default` is the absence of a color, not an entry).
+pub(crate) fn compact_palette_style(
+    palette: crate::PaletteColor,
+    background: bool,
 ) -> Option<TextStyle> {
-    let Some(authored) = node.styles.get("background").and_then(property_text) else {
-        return gradient_fallback_style(node);
+    let color = match palette {
+        crate::PaletteColor::Default => return None,
+        crate::PaletteColor::Ansi16(index) => CompactColor::Ansi16(index),
+        crate::PaletteColor::Ansi256(index) => CompactColor::Ansi256(index),
     };
-    let normalized = authored.to_ascii_lowercase();
-    let named = normalized
-        .strip_prefix("ansi16:")
-        .or_else(|| normalized.strip_prefix("ansi16-"))
-        .or_else(|| normalized.strip_prefix("ansi256:"))
-        .or_else(|| normalized.strip_prefix("ansi256-"))
-        .unwrap_or(&normalized);
-    if named == "inherit" {
-        return None;
-    }
-    if matches!(compact_color(authored), Some(CompactColor::Default)) {
-        if let Some(gradient) = gradient_fallback_style(node) {
-            return Some(gradient);
-        }
-    }
-    let background = compact_background_color_for_node(node)?;
-    Some(TextStyle::new(
-        COMPACT_STYLE_MARKER | (compact_color_field(background) << COMPACT_BACKGROUND_SHIFT),
-    ))
-}
-
-/// Cells cannot blend a gradient, so a gradient surface without its own
-/// background paints the stop nearest its middle as a solid fill.
-fn gradient_fallback_style(node: &crate::node::RetainedNode) -> Option<TextStyle> {
-    if matches!(node.styles.get("opacity"), Some(PropertyValue::Integer(value)) if *value != i64::from(u8::MAX))
-    {
-        return None;
-    }
-    let Some(PropertyValue::Gradient(Some(gradient))) = node.styles.get("gradient") else {
-        return None;
-    };
-    let middle = gradient.stops().iter().min_by_key(|stop| stop.position().abs_diff(5_000))?;
-    let color = match middle.color() {
-        sytui_protocol::StylePaintColor::TerminalDefault => return None,
-        sytui_protocol::StylePaintColor::Ansi16(index) => CompactColor::Ansi16(index),
-        sytui_protocol::StylePaintColor::Ansi256(index) => CompactColor::Ansi256(index),
-        sytui_protocol::StylePaintColor::Rgba { red, green, blue, .. } => {
-            CompactColor::TrueColor { red, green, blue }
-        }
-    };
-    Some(TextStyle::new(
-        COMPACT_STYLE_MARKER | (compact_color_field(color) << COMPACT_BACKGROUND_SHIFT),
-    ))
-}
-
-/// Use the authored border color as a solid cell background, without inheriting text emphasis.
-pub(crate) fn compact_border_style_for_node(node: &crate::node::RetainedNode) -> Option<TextStyle> {
-    let color = node.styles.get("border").and_then(property_text).and_then(compact_color)?;
-    if matches!(color, CompactColor::Default) {
-        return None;
-    }
-    Some(TextStyle::new(
-        COMPACT_STYLE_MARKER | (compact_color_field(color) << COMPACT_BACKGROUND_SHIFT),
-    ))
-}
-
-/// The border color as a glyph foreground, for one-cell line borders drawn over the underlay.
-pub(crate) fn compact_border_line_style_for_node(
-    node: &crate::node::RetainedNode,
-) -> Option<TextStyle> {
-    let color = node.styles.get("border").and_then(property_text).and_then(compact_color)?;
-    if matches!(color, CompactColor::Default) {
-        return None;
-    }
-    Some(TextStyle::new(
-        COMPACT_STYLE_MARKER | (compact_color_field(color) << COMPACT_FOREGROUND_SHIFT),
-    ))
+    let shift = if background { COMPACT_BACKGROUND_SHIFT } else { COMPACT_FOREGROUND_SHIFT };
+    Some(TextStyle::new(COMPACT_STYLE_MARKER | (compact_color_field(color) << shift)))
 }
 
 /// A compact style that swaps the default foreground and background.
@@ -274,22 +214,6 @@ pub(crate) fn compact_rgb_style(red: u8, green: u8, blue: u8, background: bool) 
     let field = compact_color_field(CompactColor::TrueColor { red, green, blue });
     let shift = if background { COMPACT_BACKGROUND_SHIFT } else { COMPACT_FOREGROUND_SHIFT };
     TextStyle::new(COMPACT_STYLE_MARKER | (field << shift))
-}
-
-/// The RGB a compact style's background or foreground resolves to, if it sets one.
-///
-/// Palette indexes resolve through the xterm table the paint list uses, so a
-/// palette color authored on a node still matches the color paint resolved
-/// for it.
-pub(crate) fn compact_style_rgb(style: TextStyle, background: bool) -> Option<(u8, u8, u8)> {
-    let style = compact_style(style.id())?;
-    match if background { style.background } else { style.foreground } {
-        AnsiColor::Default => None,
-        AnsiColor::Ansi16(index) | AnsiColor::Ansi256(index) => {
-            Some(crate::paint::style_color::ansi256_rgb(index))
-        }
-        AnsiColor::TrueColor { red, green, blue } => Some((red, green, blue)),
-    }
 }
 
 /// Blend a compact style's colors toward an opaque backdrop, as a translucent
@@ -1265,41 +1189,11 @@ fn color_distance(left: (u8, u8, u8), right: (u8, u8, u8)) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::compact_background_style_for_node;
-    use crate::node::{NodeKind, RetainedNode};
+    use super::COMPACT_STYLE_MARKER;
     use crate::{
         CompositeClip, LayoutRect, PaintSurface, TextLayoutOptions, TextRun, TextRunBuffer,
         TextStyle, VisualLayer, compose, default_unicode_profile,
     };
-    use sytui_protocol::{
-        BoundedText, HostHandle, NodeGeneration, NodeId, PropertyValue, SessionId,
-    };
-
-    fn retained_node(background: Option<&str>, opacity: Option<i64>) -> RetainedNode {
-        let mut node = RetainedNode::new(
-            HostHandle::new(
-                SessionId::new(1).expect("session"),
-                NodeId::new(1).expect("node"),
-                NodeGeneration::new(1).expect("generation"),
-            ),
-            NodeKind::View,
-            None,
-        );
-        if let Some(background) = background {
-            node.styles.insert(
-                String::from("background"),
-                PropertyValue::Text(
-                    BoundedText::try_from_str(background, sytui_protocol::MAX_TEXT_BYTES)
-                        .expect("background"),
-                ),
-            );
-        }
-        if let Some(opacity) = opacity {
-            node.styles.insert(String::from("opacity"), PropertyValue::Integer(opacity));
-        }
-        node
-    }
-
     fn frame(text: &str, columns: usize) -> crate::TextFrame {
         let run = TextRun::new(text, TextStyle::new(1)).expect("text run");
         TextRunBuffer::new(&[run], default_unicode_profile())
@@ -1325,11 +1219,14 @@ mod tests {
         compose(2, 1, &[underlay, overlay]).expect("composite")
     }
 
+    /// An explicit default background: a style without colors that still fills.
+    fn default_background() -> TextStyle {
+        TextStyle::new(COMPACT_STYLE_MARKER)
+    }
+
     #[test]
     fn default_background_clears_monochrome_underlay_and_keeps_overlay_text() {
-        let background = compact_background_style_for_node(&retained_node(Some("default"), None))
-            .expect("explicit default background");
-        let composite = underlay_and_overlay(Some(background), None, "O");
+        let composite = underlay_and_overlay(Some(default_background()), None, "O");
         let screen = composite.screen();
 
         assert_eq!(screen.text_at(0, 0), Some("O"));
@@ -1337,34 +1234,21 @@ mod tests {
     }
 
     #[test]
-    fn absent_transparent_and_inherit_backgrounds_preserve_underlay() {
-        for background_value in [None, Some("transparent"), Some("inherit")] {
-            let background =
-                compact_background_style_for_node(&retained_node(background_value, None));
-            let composite = underlay_and_overlay(background, None, "O");
-            let screen = composite.screen();
+    fn a_surface_without_a_background_preserves_the_underlay() {
+        let composite = underlay_and_overlay(None, None, "O");
+        let screen = composite.screen();
 
-            assert_eq!(screen.text_at(0, 0), Some("O"));
-            assert_eq!(screen.text_at(0, 1), Some("Y"));
-        }
+        assert_eq!(screen.text_at(0, 0), Some("O"));
+        assert_eq!(screen.text_at(0, 1), Some("Y"));
     }
 
     #[test]
     fn default_background_respects_clipped_bounds() {
-        let background = compact_background_style_for_node(&retained_node(Some("default"), None))
-            .expect("explicit default background");
         let clip = CompositeClip::new(1, 0, 1, 1);
-        let composite = underlay_and_overlay(Some(background), Some(clip), "");
+        let composite = underlay_and_overlay(Some(default_background()), Some(clip), "");
         let screen = composite.screen();
 
         assert_eq!(screen.text_at(0, 0), Some("X"));
         assert_eq!(screen.text_at(0, 1), None);
-    }
-
-    #[test]
-    fn partially_transparent_default_background_does_not_fill_cells() {
-        assert!(
-            compact_background_style_for_node(&retained_node(Some("default"), Some(127))).is_none()
-        );
     }
 }

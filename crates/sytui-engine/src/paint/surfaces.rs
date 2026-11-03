@@ -225,6 +225,8 @@ pub struct Rect {
     /// Renderers that cannot draw a pixel-wide edge, such as the cell backend,
     /// use the role to draw a line instead of filling the rectangle.
     pub border_edge: Option<BorderEdge>,
+    /// Whether a cell renderer draws this border's lines from ASCII only.
+    pub ascii_lines: bool,
     /// Metadata for a later stacking resolver.
     pub stacking: StackingMetadata,
 }
@@ -237,6 +239,7 @@ impl Rect {
             bounds,
             fill,
             border_edge: None,
+            ascii_lines: false,
             stacking: StackingMetadata { z_index: 0, order: 0, context: false },
         }
     }
@@ -245,6 +248,13 @@ impl Rect {
     #[must_use]
     pub const fn with_border_edge(mut self, edge: BorderEdge) -> Self {
         self.border_edge = Some(edge);
+        self
+    }
+
+    /// Draw this border's cell lines from ASCII only.
+    #[must_use]
+    pub const fn with_ascii_lines(mut self) -> Self {
+        self.ascii_lines = true;
         self
     }
 
@@ -267,6 +277,8 @@ pub struct RoundedRect {
     pub fill: PaintColor,
     /// Ring width painted inside the bounds; zero fills the whole shape.
     pub stroke: u32,
+    /// Whether a cell renderer draws a stroked ring's lines from ASCII only.
+    pub ascii_lines: bool,
     /// Metadata for a later stacking resolver.
     pub stacking: StackingMetadata,
 }
@@ -280,6 +292,7 @@ impl RoundedRect {
             radii: CornerRadii::uniform(radius),
             fill,
             stroke: 0,
+            ascii_lines: false,
             stacking: StackingMetadata { z_index: 0, order: 0, context: false },
         }
     }
@@ -295,6 +308,13 @@ impl RoundedRect {
     #[must_use]
     pub const fn with_stroke(mut self, stroke: u32) -> Self {
         self.stroke = stroke;
+        self
+    }
+
+    /// Draw a stroked ring's cell lines from ASCII only.
+    #[must_use]
+    pub const fn with_ascii_lines(mut self) -> Self {
+        self.ascii_lines = true;
         self
     }
 
