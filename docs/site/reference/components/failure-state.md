@@ -6,7 +6,7 @@
 
 Explain that content could not be loaded and show the available recovery guidance.
 
-- **Catalogue revision:** `0.45`
+- **Catalogue revision:** `0.46`
 - **Group:** `feedback`
 
 ## Aliases

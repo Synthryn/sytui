@@ -3,7 +3,7 @@
   "revision": "0.44",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "fca45c3caff28057f2eaf36d4e612049374bb4f56bcd37c251c3b53c61992758",
+  "hash": "417afe9c0749fcebcf6c693f6b7e553cb113925a6b77fe72f567414ac3732bb5",
   "components": [
     {
       "name": "Accordion",
@@ -1873,6 +1873,89 @@
       ]
     },
     {
+      "name": "Media",
+      "aliases": [],
+      "group": "content",
+      "description": "Show a media resource within terminal-cell bounds while preserving a useful text fallback.",
+      "props": [
+        "source",
+        "alt",
+        "bounds",
+        "fallback",
+        "fit",
+        "crop",
+        "loading",
+        "error",
+        "loadingLabel",
+        "errorLabel",
+        "forceCell",
+        "profile",
+        "capabilities",
+        "generation",
+        "lease",
+        "partStyles"
+      ],
+      "states": ["default", "empty", "truncated", "loading", "failure"],
+      "parts": ["root"],
+      "dataAttributes": [
+        "data-part",
+        "data-state",
+        "data-empty",
+        "data-truncated",
+        "data-loading",
+        "data-failure"
+      ],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "empty",
+          "props": {
+            "alt": "Build preview",
+            "bounds": {
+              "columns": 8,
+              "rows": 3
+            },
+            "fallback": "No preview"
+          },
+          "source": "<Media alt=\"Build preview\" bounds={{ columns: 8, rows: 3 }} fallback=\"No preview\" />",
+          "title": "Empty preview"
+        },
+        {
+          "id": "loading",
+          "props": {
+            "alt": "Build preview",
+            "bounds": {
+              "columns": 8,
+              "rows": 3
+            },
+            "loading": true,
+            "loadingLabel": "Loading preview..."
+          },
+          "source": "<Media alt=\"Build preview\" bounds={{ columns: 8, rows: 3 }} loading={true} loadingLabel=\"Loading preview...\" />",
+          "title": "Loading preview"
+        },
+        {
+          "id": "failure",
+          "props": {
+            "alt": "Build preview",
+            "bounds": {
+              "columns": 8,
+              "rows": 3
+            },
+            "error": "decoder unavailable",
+            "errorLabel": "Preview unavailable"
+          },
+          "source": "<Media alt=\"Build preview\" bounds={{ columns: 8, rows: 3 }} error=\"decoder unavailable\" errorLabel=\"Preview unavailable\" />",
+          "title": "Failed preview"
+        }
+      ]
+    },
+    {
       "name": "Menu",
       "aliases": [],
       "group": "navigation",
@@ -3316,7 +3399,7 @@
       "aliases": [],
       "group": "content",
       "description": "Render short copy with a semantic tone or text treatment appropriate to its role.",
-      "props": ["text", "tone", "weight", "italic", "style"],
+      "props": ["text", "tone", "weight", "family", "size", "italic", "style"],
       "states": ["default", "empty", "truncated"],
       "parts": ["root"],
       "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],

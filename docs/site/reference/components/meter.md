@@ -6,7 +6,7 @@
 
 Show progress toward a known measurement such as storage use or a quota.
 
-- **Catalogue revision:** `0.45`
+- **Catalogue revision:** `0.46`
 - **Group:** `feedback`
 
 ## Aliases

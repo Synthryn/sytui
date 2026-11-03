@@ -6,7 +6,7 @@
 
 Bring temporary content or a decision into focus above the current screen.
 
-- **Catalogue revision:** `0.45`
+- **Catalogue revision:** `0.46`
 - **Group:** `overlays`
 
 ## Aliases

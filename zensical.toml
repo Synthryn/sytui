@@ -56,6 +56,7 @@ nav = [
   { "Support" = [
     "support/index.md",
     "support/troubleshooting.md",
+    "support/terminal-routes.md",
   ] },
 ]
 

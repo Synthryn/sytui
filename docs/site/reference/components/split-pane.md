@@ -6,7 +6,7 @@
 
 Divide a workspace into panes that users can resize to suit the task.
 
-- **Catalogue revision:** `0.45`
+- **Catalogue revision:** `0.46`
 - **Group:** `layout`
 
 ## Aliases

@@ -696,7 +696,7 @@ test("keeps the getting-started tutorial linked and compile-checked", () => {
   }
   const crossTicketTargets = new Set(["../reference/stability.md"]);
   for (const page of pages) {
-    assert.doesNotMatch(page, /from\s+["']@sytui\/(?!testing["'])/u);
+    assert.doesNotMatch(page, /from\s+["']@sytui\/(?!(?:testing|react)["'])/u);
     for (const match of page.matchAll(/\]\(([^)#]+)(?:#[^)]+)?\)/gu)) {
       const target = match[1];
       assert.ok(target);

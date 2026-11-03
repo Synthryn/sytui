@@ -1,9 +1,9 @@
 {
   "contractId": "sytui.component-catalogue",
-  "revision": "0.45",
+  "revision": "0.46",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "72345e7a99da4d2c50d6ae726091c11355458e63f0d6f2da839b75974de7810a",
+  "hash": "7728eb0574364d4f0cf478e3cab2cad7da21e7f54b93a169359c55dd77024056",
   "components": [
     {
       "name": "Accordion",

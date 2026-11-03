@@ -35,6 +35,7 @@ const REQUIRED = [
   "concepts/lifecycle.md",
   "support/index.md",
   "support/troubleshooting.md",
+  "support/terminal-routes.md",
 ];
 
 function markdownFiles(directory) {

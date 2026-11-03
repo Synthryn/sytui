@@ -6,7 +6,7 @@
 
 Recall an earlier prompt without leaving the active composition flow.
 
-- **Catalogue revision:** `0.45`
+- **Catalogue revision:** `0.46`
 - **Group:** `agent`
 
 ## Aliases
