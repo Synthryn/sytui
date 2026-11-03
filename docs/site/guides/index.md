@@ -15,6 +15,7 @@ Use the guide that matches the task in front of you:
 - **Render output:** use [Markdown, code, and transcripts](markdown-code-transcript.md).
 - **Keep a visual system:** use [themes and utilities](themes-utilities.md).
 - **Choose text and graphics fallbacks:** use [typography, graphics, and cell fallbacks](typography-graphics.md).
+- **Budget a frame:** use [performance and frame budget](performance.md).
 - **Migrate from OpenTUI:** use the [Core and React migration matrix](opentui-migration.md).
 - **Migrate Tailwind or CSS:** use [the bounded migration guide](tailwind-css-migration.md).
 - **Walk through a rich showcase:** use [the Tailwind showcase migration](tailwind-showcase.md).
