@@ -106,7 +106,11 @@ describe("sytui starter", () => {
       );
 
       const manifest = readRecord(join(first, "package.json"));
-      expect(manifest.dependencies).toEqual({ sytui: "0.0.0" });
+      expect(manifest.dependencies).toEqual({
+        "@sytui/react": "0.0.0",
+        react: "19.3.0",
+        sytui: "0.0.0",
+      });
       expect(manifest.devDependencies).toMatchObject({ "@sytui/testing": "0.0.0" });
       expect(manifest.scripts).toEqual({
         build: "tsc -p tsconfig.json",
@@ -140,10 +144,8 @@ describe("sytui starter", () => {
       const appImports = importedPackages(emittedApp);
       const mainImports = importedPackages(emittedMain);
       expect(appImports).toEqual(["sytui/jsx-runtime", "sytui", "sytui/ui"]);
-      expect(mainImports).toEqual(["sytui", "./app.js"]);
-      expect(
-        [...appImports, ...mainImports].some((specifier) => specifier.startsWith("@sytui/")),
-      ).toBe(false);
+      expect(mainImports).toEqual(["react", "@sytui/react", "sytui", "./app.js"]);
+      expect(appImports.some((specifier) => specifier.startsWith("@sytui/"))).toBe(false);
     } finally {
       cleanup(root);
     }
