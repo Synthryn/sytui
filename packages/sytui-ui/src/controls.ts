@@ -133,12 +133,23 @@ export const Text: CatalogueComponent<TextProps> = (props: TextProps): UIElement
           return foreground === undefined ? rest.style : mergePaint(rest.style, { foreground });
         })();
   let emphasis = toned?.paint?.emphasis;
+  // Typed emphasis wins over utility emphasis, so cells get bold from here too.
+  if (textWeightValue(weight) >= CELL_BOLD_WEIGHT) emphasis = appendEmphasis(emphasis, "bold");
   if (italic) emphasis = appendEmphasis(emphasis, "italic");
   const emphasized = emphasis === toned?.paint?.emphasis ? toned : mergePaint(toned, { emphasis });
   const style = appendPartUtilities(emphasized, textTypographyClassName(weight, family, size));
   const element = NativeText(cleanProps({ ...rest, selectable, style }));
   return props.selectable === undefined ? retainDefaultTextSelection(element) : element;
 };
+
+/** Cells have no weights between normal and bold: semibold and heavier render bold. */
+const CELL_BOLD_WEIGHT = 600;
+
+function textWeightValue(weight: TextProps["weight"]): number {
+  if (weight === undefined) return 0;
+  if (typeof weight === "number") return weight;
+  return TEXT_WEIGHT_VALUES[weight] ?? 0;
+}
 
 /** Typography utilities for the Text props; an unset prop contributes nothing. */
 function textTypographyClassName(
@@ -158,6 +169,18 @@ function textTypographyClassName(
   if (size !== undefined) utilities.push(`text-${size}`);
   return utilities.length === 0 ? undefined : utilities.join(" ");
 }
+
+const TEXT_WEIGHT_VALUES: Readonly<Record<string, number>> = Object.freeze({
+  thin: 100,
+  extralight: 200,
+  light: 300,
+  normal: 400,
+  medium: 500,
+  semibold: 600,
+  bold: 700,
+  extrabold: 800,
+  black: 900,
+});
 
 const TEXT_WEIGHT_NAMES: Readonly<Record<number, string>> = Object.freeze({
   100: "thin",
