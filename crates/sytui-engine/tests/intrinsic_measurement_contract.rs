@@ -182,7 +182,7 @@ fn one_edit_in_a_large_tree_does_not_evict_the_rest_of_the_cache() {
     engine.layout(viewport).expect("initial layout");
 
     // The first partial solve warms the constraint variants a steady-state solve uses.
-    let mut edit = |engine: &mut Engine, value: &str, id: u64| {
+    let edit = |engine: &mut Engine, value: &str, id: u64| {
         engine
             .apply_batch(&batch(vec![
                 Mutation::SetText { handle: last_label, text: text(value) },
