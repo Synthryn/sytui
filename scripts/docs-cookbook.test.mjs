@@ -253,53 +253,12 @@ const MEDIA_HANDOFF_CHECK = String.raw`
 import assert from "node:assert/strict";
 
 const pngBase64 = "iVBORw0KGgo=";
-let unsupportedAcquires = 0;
-const unsupported = createBuildPreview(
-  {
-    generation: "7",
-    capabilities: { images: false, profile: "cell" },
-    acquire() {
-      unsupportedAcquires += 1;
-      return null;
-    },
-  },
-  pngBase64,
-);
-assert.equal(JSON.stringify(unsupported.view).includes("No preview"), true);
-unsupported.dispose();
-assert.equal(unsupportedAcquires, 0);
-
-const releases = [];
-let requestSignal;
-const supportedRoute = {
-  generation: "8",
-  capabilities: { images: true, profile: "media" },
-  acquire(request) {
-    requestSignal = request.signal;
-    return {
-      id: "media/cookbook",
-      protocol: request.protocol,
-      release() {
-        releases.push("media/cookbook");
-      },
-    };
-  },
-};
-const cancelled = createBuildPreview(supportedRoute, pngBase64);
-cancelled.cancel();
-assert.equal(requestSignal?.aborted, true);
-assert.deepEqual(releases, ["media/cookbook"]);
-cancelled.dispose();
-assert.deepEqual(releases, ["media/cookbook"]);
-
-const closed = createBuildPreview(supportedRoute, pngBase64);
-closed.release();
-closed.dispose();
-assert.deepEqual(releases, ["media/cookbook", "media/cookbook"]);
-
-const disposed = createBuildPreview(supportedRoute, pngBase64);
-disposed.dispose();
-assert.deepEqual(releases, ["media/cookbook", "media/cookbook", "media/cookbook"]);
+const preview = createBuildPreview(pngBase64);
+const [layer] = preview.children;
+assert.equal(preview.props.semantics.name, "Build preview");
+assert.deepEqual(Array.from(layer.props["image.source"]), [137, 80, 78, 71, 13, 10, 26, 10]);
+assert.equal(layer.props["image.alt"], "Build preview");
+assert.equal(JSON.stringify(layer.children).includes("No preview"), true);
 `;
 
 const KEYBOARD_POINTER_RESPONSIVE_CHECK = String.raw`
@@ -1119,12 +1078,16 @@ void describe("cookbook recipes", { concurrency: RECIPE_CONCURRENCY }, () => {
       label: "pull request review recipe",
     }));
 
-  void test("executes the public Media handoff with no-graphics and disposal paths", () =>
+  void test("executes the retained image routing recipe with bytes and cell fallback", () =>
     executeRecipe({
       name: "media-handoff",
-      recipe: findRecipe("opentui-migration.md", "Media handoff", declares("createBuildPreview")),
+      recipe: findRecipe(
+        "opentui-migration.md",
+        "retained image routing",
+        declares("createBuildPreview"),
+      ),
       check: MEDIA_HANDOFF_CHECK,
-      label: "Media handoff consumer contract",
+      label: "retained image routing consumer contract",
     }));
 
   void test("renders keyboard-pointer responsive recipe at 20 columns", () =>
