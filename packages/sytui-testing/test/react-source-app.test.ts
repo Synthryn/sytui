@@ -1,0 +1,60 @@
+import { EventEmitter } from "node:events";
+import { createElement } from "react";
+import { describe, expect, it } from "vitest";
+import { createAppSource, createReactApp } from "sytui";
+import { Button } from "sytui/ui";
+import { NativeSource } from "../../sytui-react/src/index.ts";
+
+describe("React native source migration", () => {
+  it("publishes same-snapshot controller notifications before the next input", async () => {
+    const input = Object.assign(new EventEmitter(), {
+      isTTY: false,
+      pause: (): void => undefined,
+      resume: (): void => undefined,
+    });
+    const output = Object.assign(new EventEmitter(), {
+      isTTY: false,
+      columns: 30,
+      rows: 4,
+      write: (_bytes: Uint8Array): boolean => true,
+    });
+    const labels = ["Open", "Close"];
+    const commands = ["open", "close"];
+    let open = false;
+    let closed = 0;
+    const source = createAppSource({
+      initialState: null,
+      render: () =>
+        Button({
+          id: "toggle",
+          label: open ? "Close" : "Open",
+          commandId: open ? "close" : "open",
+        }),
+    });
+    const app = createReactApp({
+      element: createElement(NativeSource<null>, { source }),
+      actions: { close: () => void (closed += 1), open: () => undefined },
+      advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
+    });
+    try {
+      await app.start();
+      open = true;
+      source.invalidate("controller");
+      await app.whenIdle();
+      expect(
+        app.interaction.artifacts?.accessibility.nodes.some((node) => node.name === "Close"),
+      ).toBe(true);
+      const receipt = await app.interaction.dispatchAsync({
+        type: "key",
+        key: "enter",
+        modifiers: [],
+        routeGeneration: "1",
+      });
+      expect(receipt.ok).toBe(true);
+      expect(closed).toBe(1);
+    } finally {
+      await app.close();
+      source.dispose();
+    }
+  });
+});

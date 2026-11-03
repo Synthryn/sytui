@@ -49,8 +49,19 @@ export interface NativeSourceProps<State> {
  * and never disposes the source.
  */
 export function NativeSource<State>({ source, viewport }: NativeSourceProps<State>): ReactElement {
-  const [version, invalidate] = React.useReducer((value: number) => value + 1, 0);
-  React.useEffect(() => source.subscribe(invalidate), [source]);
+  const store = React.useMemo(() => {
+    let revision = 0;
+    return {
+      getSnapshot: (): number => revision,
+      subscribe: (listener: () => void): (() => void) =>
+        source.subscribe(() => {
+          // Controller notifications can change rendering without replacing the snapshot.
+          revision += 1;
+          listener();
+        }),
+    };
+  }, [source]);
+  const version = React.useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   // The host context's fields (such as measured scroll) are read live; the
   // viewport is the one this subtree resolves with.
   const host = useRenderContext();
