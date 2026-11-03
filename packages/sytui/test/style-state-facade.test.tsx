@@ -256,7 +256,11 @@ describe("public style-state projection", () => {
     expect(nativeStyles(focused)).toContainEqual(expect.objectContaining({ foreground: "red" }));
     expect(nativeStyles(focused)).toContainEqual(expect.objectContaining({ foreground: "green" }));
     expect(nativeStyles(focused)).toContainEqual(expect.objectContaining({ background: "yellow" }));
-    expect(nativeStyles(focused)).toContainEqual(expect.objectContaining({ foreground: "cyan" }));
+    // The last element dropped its disabled authoring, so the committed disabled state it
+    // had must not keep it muted (or inert): a control re-enabled by its source is enabled.
+    expect(nativeStyles(focused)).not.toContainEqual(
+      expect.objectContaining({ foreground: "cyan" }),
+    );
   });
 
   it("projects active class variants from the current pointer receipt", () => {
