@@ -114,20 +114,21 @@ test("public cell frames composite group opacity against the nearest opaque back
   }
 });
 
-test("public cell frames reject translucent content over the unknown terminal default", async () => {
-  for (const element of [
-    opacityChip(50, { backdrop: false }),
-    Text({ text: "chip", className: cx("fg-accent", "opacity-50") }),
-  ]) {
-    await assert.rejects(projectSytuiCellFrame(element, { viewport: { columns: 20, rows: 3 } }), {
-      name: "SytuiAppError",
-      code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-    });
-  }
-  const opaque = await projectSytuiCellFrame(opacityChip(100, { backdrop: false }), {
-    viewport: { columns: 20, rows: 3 },
+test("public cell frames show translucent content unfaded over the unknown terminal default", async () => {
+  const viewport = { columns: 20, rows: 3 };
+  const unfaded = await projectSytuiCellFrame(opacityChip(100, { backdrop: false }), { viewport });
+  const faded = await projectSytuiCellFrame(opacityChip(50, { backdrop: false }), { viewport });
+  assert.equal(textStyle(faded, "chip").background, BLUE_500);
+  assert.deepEqual(textStyle(faded, "chip"), textStyle(unfaded, "chip"));
+
+  const plainText = await projectSytuiCellFrame(Text({ text: "chip", className: "fg-accent" }), {
+    viewport,
   });
-  assert.equal(textStyle(opaque, "chip").background, BLUE_500);
+  const fadedText = await projectSytuiCellFrame(
+    Text({ text: "chip", className: cx("fg-accent", "opacity-50") }),
+    { viewport },
+  );
+  assert.deepEqual(textStyle(fadedText, "chip"), textStyle(plainText, "chip"));
 });
 
 test("NO_COLOR opacity shows its content with default colors", async () => {

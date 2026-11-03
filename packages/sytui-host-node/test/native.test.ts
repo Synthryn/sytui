@@ -1712,6 +1712,7 @@ describe("host native loader", () => {
       pendingOutputBytes: 0,
       wakeCount: 0,
       lastFrameRevision: null,
+      frameWarnings: [],
     });
     expect(session.resize(40, 8)).toMatchObject({ columns: 40, rows: 8, woke: true });
     expect(session.feedInput(new Uint8Array([0x1b, 0x5b, 0x41]))).toBe(1);
