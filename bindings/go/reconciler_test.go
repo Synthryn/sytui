@@ -352,7 +352,7 @@ func TestMutationOperationsRejectInvalidValuesAndLimits(t *testing.T) {
 
 func TestMutationTextBudgetIncludesTypedValues(t *testing.T) {
 	_, err := EncodeMutations([]Mutation{
-		{Kind: MutationTagSetProperty, Handle: Handle{Session: 1, Node: 2, Generation: 3}, Name: "x", Value: PropertyValue{Kind: PropertyValueBytes, Bytes: make([]byte, MaxMutationText)}},
+		{Kind: MutationTagSetProperty, Handle: Handle{Session: 1, Node: 2, Generation: 3}, Name: "x", Value: PropertyValue{Kind: PropertyValueText, Text: strings.Repeat("x", MaxMutationText)}},
 		{Kind: MutationTagCommit, Transaction: 1},
 	})
 	if !errors.Is(err, ErrInvalidNode) {

@@ -32,6 +32,7 @@ import {
 
 import {
   encodePropertyValue,
+  propertyValueMediaBytes,
   propertyValueTextBytes,
   readPropertyValue,
   type SlicePropertyValue,
@@ -84,7 +85,7 @@ export const SLICE_PROTOCOL_REVISION = NATIVE_WIRE_PROTOCOL_REVISION;
 export const SLICE_MAX_BATCH_BYTES = NATIVE_WIRE_LIMITS.maxBatchBytes;
 export const SLICE_MAX_RECORDS = NATIVE_WIRE_LIMITS.maxRecords;
 export const SLICE_MAX_TEXT_BYTES = NATIVE_WIRE_LIMITS.maxTextBytes;
-export const SLICE_MAX_BYTES = SLICE_MAX_TEXT_BYTES;
+export const SLICE_MAX_MEDIA_BATCH_BYTES = NATIVE_WIRE_LIMITS.maxMediaBatchBytes;
 export const SLICE_MUTATION_TAGS = NATIVE_WIRE_MUTATION_TAG_VALUES;
 
 const U64_BYTES = 8;
@@ -269,6 +270,7 @@ function validateBatch(batch: SliceMutationBatch): void {
   }
   let commits = 0;
   let aggregateTextBytes = 0;
+  let aggregateMediaBytes = 0;
   for (const [index, operation] of batch.operations.entries()) {
     if (operation.kind === "set-style-parameter") {
       validateStyleParameterRevision(batch.revision);
@@ -285,6 +287,13 @@ function validateBatch(batch: SliceMutationBatch): void {
     if (aggregateTextBytes > SLICE_MAX_TEXT_BYTES) {
       throw new SliceMutationError("batch-limit", "mutation text exceeds its aggregate byte limit");
     }
+    aggregateMediaBytes += operationMediaBytes(operation);
+    if (aggregateMediaBytes > SLICE_MAX_MEDIA_BATCH_BYTES) {
+      throw new SliceMutationError(
+        "batch-limit",
+        "mutation media exceeds its aggregate byte limit",
+      );
+    }
     if (operation.kind === "commit") {
       commits += 1;
       if (index !== batch.operations.length - 1) {
@@ -298,6 +307,12 @@ function validateBatch(batch: SliceMutationBatch): void {
   if (commits !== 1) {
     throw new SliceMutationError("commit-invalid", "mutation batch must contain one final commit");
   }
+}
+
+function operationMediaBytes(operation: SliceMutation): number {
+  return operation.kind === "set-property" || operation.kind === "set-style"
+    ? propertyValueMediaBytes(operation.value)
+    : 0;
 }
 
 function operationTextBytes(operation: SliceMutation): number {

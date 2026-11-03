@@ -2,6 +2,7 @@ mod authoring;
 mod basic;
 mod input;
 mod input_caret;
+mod media_payload;
 mod queue;
 mod recovery_output;
 mod recovery_state;

@@ -3,14 +3,14 @@
   "revision": "0.5",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-manifestDigest-omitted",
-  "manifestDigest": "443158dd24cc9971e8be60621b20c9eb96c603ba6c37b46d7b90d416e5457a6c",
+  "manifestDigest": "8dda7049e05942d66ce0240dd591d173dbe5991a37b4517cea7c04051d7a06d1",
   "abi": {
     "major": 0,
     "minimumMinor": 3,
     "minor": 5
   },
   "limits": {
-    "maxBatchBytes": 1048576,
+    "maxBatchBytes": 3145728,
     "maxSnapshotBytes": 1048576
   },
   "statusCodes": {

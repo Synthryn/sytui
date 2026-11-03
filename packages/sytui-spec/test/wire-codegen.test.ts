@@ -30,7 +30,9 @@ describe("native wire code generation", () => {
     expect(NATIVE_WIRE_MUTATION_TAGS.commit).toBe(7);
     expect(NATIVE_WIRE_MUTATION_TAGS.setCustomPaint).toBe(19);
     expect(NATIVE_WIRE_EVENT_TAGS.resize).toBe(3);
-    expect(NATIVE_WIRE_LIMITS.maxBatchBytes).toBe(1_048_576);
+    expect(NATIVE_WIRE_LIMITS.maxBatchBytes).toBe(3_145_728);
+    expect(NATIVE_WIRE_LIMITS.maxMediaBytes).toBe(1_048_576);
+    expect(NATIVE_WIRE_LIMITS.maxMediaBatchBytes).toBe(2_097_152);
     expect(NATIVE_WIRE_LIMITS.maxEventBytes).toBe(262_144);
     expect(NATIVE_WIRE_COMPATIBILITY_VECTORS.every(({ hex }) => /^[0-9a-f]+$/u.test(hex))).toBe(
       true,

@@ -14,10 +14,10 @@ pub const SYTUI_C_ABI_VERSION: SytuiVersion =
 /// Maximum encoded mutation batch accepted by the C boundary.
 pub const SYTUI_MAX_BATCH_BYTES: u64 = sytui_protocol::MAX_BATCH_BYTES as u64;
 /// Maximum serialized authority snapshot returned by the C boundary.
-pub const SYTUI_MAX_SNAPSHOT_BYTES: u64 = sytui_protocol::MAX_BATCH_BYTES as u64;
+pub const SYTUI_MAX_SNAPSHOT_BYTES: u64 = 1_048_576;
 /// SHA-256 digest of the canonical C ABI contract manifest.
 pub const SYTUI_C_ABI_MANIFEST_DIGEST: &str =
-    "443158dd24cc9971e8be60621b20c9eb96c603ba6c37b46d7b90d416e5457a6c";
+    "8dda7049e05942d66ce0240dd591d173dbe5991a37b4517cea7c04051d7a06d1";
 
 /// Status returned by every fallible C ABI operation.
 pub type SytuiStatus = u32;

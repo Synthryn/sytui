@@ -20,6 +20,9 @@ pub const ICON_GLYPH: &str = "icon.glyph";
 pub const ICON_NERD_FONT: &str = "icon.nerdFont";
 pub const ICON_LABEL: &str = "icon.label";
 
+/// Maximum binary media property bytes one retained tree may hold across all nodes.
+pub const MAX_RETAINED_MEDIA_BYTES: usize = 32 * 1024 * 1024;
+
 /// Whether these retained host properties mark a cell-fallback container.
 pub fn is_cell_fallback(properties: &BTreeMap<String, PropertyValue>) -> bool {
     matches!(properties.get(CELL_FALLBACK), Some(PropertyValue::Bool(true)))
@@ -83,6 +86,22 @@ impl EngineState {
             pending.extend(node.children.iter().filter(|child| **child != fallback));
         }
         false
+    }
+
+    /// Refuse a candidate whose binary media properties exceed the retained residency bound.
+    pub(crate) fn validate_media_residency(&self) -> Result<(), EngineError> {
+        let mut total = 0_usize;
+        for node in self.nodes.values() {
+            for value in node.properties.values() {
+                if let PropertyValue::Bytes(bytes) = value {
+                    total = total.saturating_add(bytes.len());
+                }
+            }
+        }
+        if total > MAX_RETAINED_MEDIA_BYTES {
+            return Err(EngineError::invalid_input("retained media property residency exceeded"));
+        }
+        Ok(())
     }
 
     pub(crate) fn validate_cell_fallbacks(&self) -> Result<(), EngineError> {

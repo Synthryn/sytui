@@ -1,10 +1,11 @@
 import { types as nodeTypes } from "node:util";
 
+import { NATIVE_WIRE_LIMITS } from "@sytui/spec";
+
 import type { NativeCommitContext, NativeCommitSubmission } from "./native.ts";
 
-// Keep this aligned with sytui-protocol::MAX_BATCH_BYTES. The host package
-// cannot depend on the Rust protocol crate just to validate retained bytes.
-export const MAX_NATIVE_MUTATION_BATCH_BYTES = 1_048_576;
+// Mirrors sytui-protocol::MAX_BATCH_BYTES through the generated wire contract.
+export const MAX_NATIVE_MUTATION_BATCH_BYTES = NATIVE_WIRE_LIMITS.maxBatchBytes;
 export const MAX_NATIVE_RECOVERY_RETAINED_BYTES = MAX_NATIVE_MUTATION_BATCH_BYTES;
 /** Bounds detached metadata retained while a recovery barrier is open. */
 export const MAX_NATIVE_RECOVERY_GRAPH_BYTES = MAX_NATIVE_RECOVERY_RETAINED_BYTES;

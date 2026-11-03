@@ -108,6 +108,7 @@ pub(super) fn read_property_value(
     bytes: &[u8],
     cursor: &mut usize,
     maximum_text_bytes: u32,
+    maximum_media_bytes: u32,
 ) -> Result<PropertyValue, ProtocolError> {
     let kind = take(bytes, cursor, 1)?[0];
     match kind {
@@ -120,11 +121,11 @@ pub(super) fn read_property_value(
         2 => Ok(PropertyValue::Text(read_text(bytes, cursor, maximum_text_bytes)?)),
         3 => {
             let length = read_u32(bytes, cursor)?;
-            if length > maximum_text_bytes {
+            if length > maximum_media_bytes {
                 return Err(crate::LimitError::Exceeded {
                     kind: crate::LimitKind::Bytes,
                     actual: u64::from(length),
-                    maximum: u64::from(maximum_text_bytes),
+                    maximum: u64::from(maximum_media_bytes),
                 }
                 .into());
             }
@@ -133,7 +134,7 @@ pub(super) fn read_property_value(
                 cursor,
                 usize::try_from(length).map_err(|_| CodecError::LengthOverflow)?,
             )?;
-            Ok(PropertyValue::Bytes(BoundedBytes::try_from_slice(payload, maximum_text_bytes)?))
+            Ok(PropertyValue::Bytes(BoundedBytes::try_from_slice(payload, maximum_media_bytes)?))
         }
         4 => Ok(PropertyValue::Gradient(super::paint_value::read_gradient(bytes, cursor)?)),
         5 => Ok(PropertyValue::Shadow(super::paint_value::read_shadow(bytes, cursor)?)),

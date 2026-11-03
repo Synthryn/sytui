@@ -11,6 +11,8 @@ import { SliceMutationError } from "./mutation-slice-error.ts";
 import { NATIVE_WIRE_LIMITS } from "@sytui/spec";
 
 export const SLICE_MAX_PROPERTY_BYTES = NATIVE_WIRE_LIMITS.maxTextBytes;
+/** Maximum bytes in one binary media property value, budgeted apart from text. */
+export const SLICE_MAX_MEDIA_BYTES = NATIVE_WIRE_LIMITS.maxMediaBytes;
 
 export type SlicePropertyValue =
   | Readonly<{ readonly kind: "bool"; readonly value: boolean }>
@@ -56,10 +58,7 @@ export function validatePropertyValue(input: unknown): asserts input is SlicePro
       encodeText(value.value);
       return;
     case "bytes":
-      if (
-        !(value.value instanceof Uint8Array) ||
-        value.value.byteLength > SLICE_MAX_PROPERTY_BYTES
-      ) {
+      if (!(value.value instanceof Uint8Array) || value.value.byteLength > SLICE_MAX_MEDIA_BYTES) {
         throw new SliceMutationError("batch-limit", "byte property value exceeds its byte limit");
       }
       return;
@@ -77,11 +76,12 @@ export function validatePropertyValue(input: unknown): asserts input is SlicePro
 export function propertyValueTextBytes(value: SlicePropertyValue): number {
   if (value.kind === "gradient" || value.kind === "shadow") return 0;
   validatePropertyValue(value);
-  return value.kind === "text" || value.kind === "bytes"
-    ? value.kind === "text"
-      ? textEncoder.encode(value.value).byteLength
-      : value.value.byteLength
-    : 0;
+  return value.kind === "text" ? textEncoder.encode(value.value).byteLength : 0;
+}
+
+export function propertyValueMediaBytes(value: SlicePropertyValue): number {
+  validatePropertyValue(value);
+  return value.kind === "bytes" ? value.value.byteLength : 0;
 }
 
 export function encodePropertyValue(value: SlicePropertyValue): Uint8Array {
@@ -145,7 +145,7 @@ export function readPropertyValue(
     }
     case 3: {
       const length = readU32(view, offset + 1);
-      if (length > SLICE_MAX_PROPERTY_BYTES) {
+      if (length > SLICE_MAX_MEDIA_BYTES) {
         throw new SliceMutationError("batch-limit", "byte property value exceeds its byte limit");
       }
       const payloadOffset = offset + 1 + 4;

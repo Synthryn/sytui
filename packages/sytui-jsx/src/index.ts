@@ -1,5 +1,5 @@
 export { CellFallback } from "./cell-fallback.ts";
-export { validatePropertyValue } from "./mutation-value-slice.ts";
+export { SLICE_MAX_MEDIA_BYTES, validatePropertyValue } from "./mutation-value-slice.ts";
 export * from "./types.ts";
 export { MountedApp, NodeHandle, mount, tryMount } from "./mount.ts";
 export type {
@@ -115,7 +115,7 @@ export {
   encodeSliceMutationBatch,
   SliceMutationError,
   SLICE_MAX_BATCH_BYTES,
-  SLICE_MAX_BYTES,
+  SLICE_MAX_MEDIA_BATCH_BYTES,
   SLICE_MAX_CUSTOM_PAINT_DIMENSION,
   SLICE_MAX_CUSTOM_PAINT_ID_BYTES,
   SLICE_MAX_CUSTOM_PAINT_PATH_COMMANDS,

@@ -1,10 +1,10 @@
-import { SLICE_MAX_BYTES } from "@sytui/jsx";
+import { SLICE_MAX_MEDIA_BYTES } from "@sytui/jsx";
 
 /**
- * Maximum decoded payload: the engine decodes at most 1 MiB, but one byte
- * property (and one batch's text budget) carries at most `SLICE_MAX_BYTES`.
+ * Maximum decoded payload: the engine decodes at most 1 MiB and one binary
+ * media property carries at most `SLICE_MAX_MEDIA_BYTES`.
  */
-export const MAX_MEDIA_PAYLOAD_BYTES = Math.min(1024 * 1024, SLICE_MAX_BYTES);
+export const MAX_MEDIA_PAYLOAD_BYTES = Math.min(1024 * 1024, SLICE_MAX_MEDIA_BYTES);
 const MAX_MEDIA_ENCODED_LENGTH = Math.ceil((MAX_MEDIA_PAYLOAD_BYTES * 4) / 3) + 4;
 const MEDIA_MIME_TYPES = Object.freeze(["image/jpeg", "image/png"] as const);
 

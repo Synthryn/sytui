@@ -16,6 +16,7 @@ func EncodeMutationBatch(batch MutationBatch) ([]byte, error) {
 	}
 	commits := 0
 	textBytes := 0
+	mediaBytes := 0
 	for index, operation := range batch.Operations {
 		if operation.Kind == MutationTagCommit {
 			commits++
@@ -33,6 +34,7 @@ func EncodeMutationBatch(batch MutationBatch) ([]byte, error) {
 			value, ok := operation.Value.(PropertyValue)
 			if ok {
 				textBytes += len(operation.Name) + propertyValueTextBytes(value)
+				mediaBytes += propertyValueMediaBytes(value)
 			}
 		case MutationTagRemoveProperty, MutationTagRemoveStyle:
 			textBytes += len(operation.Name)
@@ -50,6 +52,9 @@ func EncodeMutationBatch(batch MutationBatch) ([]byte, error) {
 		}
 		if textBytes > NativeWireMaxTextBytes {
 			return nil, fmt.Errorf("%w: mutation text exceeds %d bytes", ErrInvalidNode, NativeWireMaxTextBytes)
+		}
+		if mediaBytes > NativeWireMaxMediaBatchBytes {
+			return nil, fmt.Errorf("%w: mutation media exceeds %d bytes", ErrInvalidNode, NativeWireMaxMediaBatchBytes)
 		}
 	}
 	if commits != 1 {
@@ -80,11 +85,16 @@ func propertyValueTextBytes(value PropertyValue) int {
 	switch value.Kind {
 	case PropertyValueText:
 		return len(value.Text)
-	case PropertyValueBytes:
-		return len(value.Bytes)
 	default:
 		return 0
 	}
+}
+
+func propertyValueMediaBytes(value PropertyValue) int {
+	if value.Kind == PropertyValueBytes {
+		return len(value.Bytes)
+	}
+	return 0
 }
 
 func styleParameterValueTextBytes(value StyleParameterValue) int {

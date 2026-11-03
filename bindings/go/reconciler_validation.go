@@ -141,8 +141,8 @@ func validatePropertyValue(value PropertyValue) error {
 	case PropertyValueText:
 		return validateText(value.Text)
 	case PropertyValueBytes:
-		if len(value.Bytes) > NativeWireMaxTextBytes {
-			return fmt.Errorf("%w: property bytes exceed %d bytes", ErrInvalidNode, NativeWireMaxTextBytes)
+		if len(value.Bytes) > NativeWireMaxMediaBytes {
+			return fmt.Errorf("%w: property bytes exceed %d bytes", ErrInvalidNode, NativeWireMaxMediaBytes)
 		}
 		return nil
 	case PropertyValueGradient:

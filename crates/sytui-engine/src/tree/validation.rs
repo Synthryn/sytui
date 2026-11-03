@@ -447,20 +447,24 @@ impl EngineState {
         name: &str,
         value: &PropertyValue,
     ) -> EngineResult<()> {
-        let value_bytes = match value {
+        let (value_text_bytes, value_media_bytes) = match value {
             PropertyValue::Bool(_)
             | PropertyValue::Integer(_)
             | PropertyValue::Gradient(_)
-            | PropertyValue::Shadow(_) => 0,
-            PropertyValue::Text(text) => text.len(),
-            PropertyValue::Bytes(bytes) => bytes.len(),
+            | PropertyValue::Shadow(_) => (0, 0),
+            PropertyValue::Text(text) => (text.len(), 0),
+            PropertyValue::Bytes(bytes) => (0, bytes.len()),
         };
         let total = name
             .len()
-            .checked_add(value_bytes)
+            .checked_add(value_text_bytes)
             .ok_or_else(|| EngineError::invalid_input("retained property size overflow"))?;
         if total > usize::try_from(self.limits.max_text_bytes()).unwrap_or(usize::MAX) {
             return Err(EngineError::invalid_input("retained property limit exceeded"));
+        }
+        if value_media_bytes > usize::try_from(self.limits.max_media_bytes()).unwrap_or(usize::MAX)
+        {
+            return Err(EngineError::invalid_input("retained media property limit exceeded"));
         }
         Ok(())
     }
@@ -474,6 +478,7 @@ impl EngineState {
 
     pub(super) fn validate_invariants(&self) -> EngineResult<()> {
         self.validate_cell_fallbacks()?;
+        self.validate_media_residency()?;
         let mut reachable = BTreeSet::new();
         for root in &self.roots {
             let root_node = self

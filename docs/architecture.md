@@ -303,9 +303,12 @@ node keeps its reserved box and degrades to cells; `Engine::rich_media_diagnosti
 reports `SYTUI_IMAGE_DECODE_FAILED`, `SYTUI_CANVAS_PATHS_INVALID`, and
 `SYTUI_ICON_UNKNOWN` on demand without touching layout or frame state.
 
-**Byte-property cap.** Byte properties share `MAX_TEXT_BYTES` and the batch
-slice budget, so `image.source` and `canvas.paths` are limited to 64 KiB. Larger
-sources are rejected at the boundary, not truncated.
+**Byte-property cap.** Binary properties have their own wire budgets, apart from
+the 64 KiB text budget: `MAX_MEDIA_BYTES` (1 MiB) per property and
+`MAX_MEDIA_BATCH_BYTES` (2 MiB) across one mutation batch, inside a 3 MiB
+`MAX_BATCH_BYTES`. A retained tree holds at most `MAX_RETAINED_MEDIA_BYTES`
+(32 MiB) of binary properties across all nodes. Larger sources are rejected at
+the boundary, not truncated. Native wire revision 0.14 records the limits.
 
 **Fallback containers.** A fallback is a single direct View child per parent; it
 cannot nest or contain an overlay. Layout treats it as an overlay-style fill of

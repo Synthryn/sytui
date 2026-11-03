@@ -53,7 +53,7 @@ impl EventBatch {
         let revision = Revision::new(read_u16(bytes, &mut cursor)?, read_u16(bytes, &mut cursor)?);
         CURRENT_PROTOCOL_REVISION.require_compatible(revision)?;
         let count = usize::from(read_u16(bytes, &mut cursor)?);
-        limits.validate_batch(0, count, 1, 0)?;
+        limits.validate_batch(0, count, 1, 0, 0)?;
         if count > usize_from_u32(MAX_RECORDS)? {
             return Err(crate::LimitError::Exceeded {
                 kind: LimitKind::Records,

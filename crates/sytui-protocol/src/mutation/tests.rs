@@ -183,7 +183,7 @@ fn custom_paint_scanner_rejects_old_revision_before_payload_fields() {
     bytes.extend_from_slice(&u64::MAX.to_le_bytes());
     let mut cursor = 0;
     assert!(matches!(
-        scan_operation(&bytes, &mut cursor, crate::MAX_TEXT_BYTES, Revision::new(0, 3)),
+        scan_operation(&bytes, &mut cursor, &Limits::DEFAULT, Revision::new(0, 3)),
         Err(ProtocolError::Revision(_))
     ));
     assert_eq!(cursor, 1);
@@ -437,7 +437,7 @@ fn style_parameter_scanner_rejects_old_revision_before_payload_fields() {
     bytes.extend_from_slice(&u64::MAX.to_le_bytes());
     let mut cursor = 0;
     assert!(matches!(
-        scan_operation(&bytes, &mut cursor, crate::MAX_TEXT_BYTES, Revision::new(0, 1)),
+        scan_operation(&bytes, &mut cursor, &Limits::DEFAULT, Revision::new(0, 1)),
         Err(ProtocolError::Revision(_))
     ));
     assert_eq!(cursor, 1);

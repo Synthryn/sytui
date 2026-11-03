@@ -41,7 +41,7 @@ export interface CanvasShape {
 
 export const MAX_CANVAS_SHAPES = 256;
 export const MAX_CANVAS_COMMANDS = 4096;
-/** Payload cap: one byte property carries at most the shared batch slice budget. */
+/** Payload cap: one binary media property carries at most the media property limit. */
 export const MAX_CANVAS_PAYLOAD_BYTES = MAX_MEDIA_PAYLOAD_BYTES;
 const MAX_TICKS = 16_777_216;
 const TICKS = 256;

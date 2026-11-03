@@ -174,6 +174,8 @@ func main() {
 				"maxBatchBytes":      sytui.NativeWireMaxBatchBytes,
 				"maxDiagnosticBytes": sytui.NativeWireMaxDiagnosticBytes,
 				"maxEventBytes":      sytui.NativeWireMaxEventBytes,
+				"maxMediaBatchBytes": sytui.NativeWireMaxMediaBatchBytes,
+				"maxMediaBytes":      sytui.NativeWireMaxMediaBytes,
 				"maxPendingCommits":  sytui.NativeWireMaxPendingCommits,
 				"maxRecords":         sytui.NativeWireMaxRecords,
 				"maxTextBytes":       sytui.NativeWireMaxTextBytes,

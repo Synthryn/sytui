@@ -270,6 +270,8 @@ ${mutationConstants}
 \tNativeWireMaxBatchBytes      = ${protocol.limits.maxBatchBytes}
 \tNativeWireMaxRecords         = ${protocol.limits.maxRecords}
 \tNativeWireMaxTextBytes       = ${protocol.limits.maxTextBytes}
+\tNativeWireMaxMediaBytes      = ${protocol.limits.maxMediaBytes}
+\tNativeWireMaxMediaBatchBytes = ${protocol.limits.maxMediaBatchBytes}
 \tNativeWireMaxEventBytes      = ${protocol.limits.maxEventBytes}
 \tNativeWireMaxDiagnosticBytes = ${protocol.limits.maxDiagnosticBytes}
 \tNativeWireMaxPendingCommits  = ${protocol.limits.maxPendingCommits}

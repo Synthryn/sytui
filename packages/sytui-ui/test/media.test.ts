@@ -67,7 +67,7 @@ describe("retained images", () => {
     expect(() => createMediaSource({ ...source, width: 4097, height: 1 })).toThrow(/dimensions/u);
   });
   it("refuses sources beyond the engine and wire payload limit", () => {
-    expect(MAX_MEDIA_PAYLOAD_BYTES).toBe(65_536);
+    expect(MAX_MEDIA_PAYLOAD_BYTES).toBe(1_048_576);
     const data = Buffer.alloc(MAX_MEDIA_PAYLOAD_BYTES + 1).toString("base64");
     expect(() => createMediaSource({ ...source, data })).toThrow(/media-payload-too-large/u);
     const edge = Buffer.alloc(MAX_MEDIA_PAYLOAD_BYTES).toString("base64");

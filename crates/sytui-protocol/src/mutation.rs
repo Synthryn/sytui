@@ -7,6 +7,8 @@ mod paint_value;
 mod validation;
 
 #[cfg(test)]
+mod media_limit_tests;
+#[cfg(test)]
 mod tests;
 
 pub use model::{

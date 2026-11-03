@@ -12,7 +12,7 @@ impl SemanticEvent {
             Self::Key { key, text, modifiers, .. } => {
                 non_empty(key, ValueKind::Text)?;
                 if let Some(text) = text {
-                    limits.validate_batch(0, 0, 0, text.len())?;
+                    limits.validate_batch(0, 0, 0, text.len(), 0)?;
                 }
                 Modifiers::new_for_revision(modifiers.bits(), revision)?;
             }
@@ -32,7 +32,7 @@ impl SemanticEvent {
             Self::Diagnostic { code, .. } => non_empty(code, ValueKind::Text)?,
             Self::Lifecycle { detail, .. } => {
                 if let Some(detail) = detail {
-                    limits.validate_batch(0, 0, 0, detail.len())?;
+                    limits.validate_batch(0, 0, 0, detail.len(), 0)?;
                 }
             }
             Self::Focus { .. } => {}
@@ -89,7 +89,7 @@ pub(super) fn validate_events(
             .ok_or(crate::CodecError::LengthOverflow)?;
     }
     limits.validate_event_bytes(encoded_size)?;
-    limits.validate_batch(0, events.len(), 0, text_bytes)?;
+    limits.validate_batch(0, events.len(), 0, text_bytes, 0)?;
     limits.validate_diagnostic_bytes(diagnostic_bytes)?;
     Ok(encoded_size)
 }

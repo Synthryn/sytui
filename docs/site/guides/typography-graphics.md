@@ -104,7 +104,7 @@ shape's `path` is a command array (`["M", x, y]`, `["L", x, y]`,
 data limited to absolute, uppercase `M L Q C Z`; relative commands, arcs and
 `H`/`V`/`S`/`T` are rejected. Colors are `#rgb`, `#rgba`, `#rrggbb`,
 `#rrggbbaa`, `rgb()`, `rgba()` (alpha 0-1) or `{ red, green, blue, alpha? }`;
-named, ANSI and theme colors are not accepted. Payloads are limited to 64 KiB.
+named, ANSI and theme colors are not accepted. Payloads are limited to 1 MiB.
 `alt` is the accessible name and the cell summary unless `cellFallback`
 supplies an element subtree.
 

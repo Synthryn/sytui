@@ -39,7 +39,8 @@ export type NativeSliceRevision =
   | "0.10"
   | "0.11"
   | "0.12"
-  | "0.13";
+  | "0.13"
+  | "0.14";
 export type NativeSliceSpecRevision = "0.8" | "0.9" | "0.10" | "0.11" | "0.12";
 export const SYTUI_NATIVE_SLICE_PROTOCOL_REVISION = NATIVE_WIRE_PROTOCOL_REVISION;
 
@@ -83,9 +84,11 @@ export interface NativeSliceEventTags extends Readonly<Record<string, JsonValue>
 }
 
 export interface NativeSliceLimits extends Readonly<Record<string, JsonValue>> {
-  readonly maxBatchBytes: 1_048_576;
+  readonly maxBatchBytes: 3_145_728;
   readonly maxRecords: 4_096;
   readonly maxTextBytes: 65_536;
+  readonly maxMediaBytes: 1_048_576;
+  readonly maxMediaBatchBytes: 2_097_152;
   readonly maxEventBytes: 262_144;
   readonly maxDiagnosticBytes: 16_384;
   readonly maxPendingCommits: 256;
@@ -243,10 +246,17 @@ export const TRUSTED_NATIVE_SLICE_REVISION_LEDGER: NativeSliceRevisionLedger = O
     }),
     Object.freeze({
       contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
+      revision: "0.13",
+      specRevision: "0.12",
+      protocolRevision: Object.freeze({ major: 0, minor: 7 }),
+      manifestDigest: "9c0cae42694d4e7a69db3060ec247e9027aea802851b722f963388c5ce492b55",
+    }),
+    Object.freeze({
+      contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
       revision: SYTUI_NATIVE_SLICE_REVISION,
       specRevision: SYTUI_NATIVE_SLICE_SPEC_REVISION,
       protocolRevision: SYTUI_NATIVE_SLICE_PROTOCOL_REVISION,
-      manifestDigest: "9c0cae42694d4e7a69db3060ec247e9027aea802851b722f963388c5ce492b55",
+      manifestDigest: "5116fb247859d5f2efcd84de9a6862957185619ac59df4ac2f244f785fcbb433",
     }),
   ]),
 });
@@ -307,6 +317,8 @@ const LIMIT_KEYS = Object.freeze([
   "maxBatchBytes",
   "maxRecords",
   "maxTextBytes",
+  "maxMediaBytes",
+  "maxMediaBatchBytes",
   "maxEventBytes",
   "maxDiagnosticBytes",
   "maxPendingCommits",

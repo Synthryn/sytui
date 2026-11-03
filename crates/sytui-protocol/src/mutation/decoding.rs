@@ -54,14 +54,17 @@ impl MutationBatch {
         let (revision, count) = scan_mutation_header(bytes, &limits)?;
         let mut scan_cursor = MUTATION_HEADER_BYTES;
         let mut text_bytes = 0_usize;
+        let mut media_bytes = 0_usize;
         let mut commit_index = None;
         let mut transaction = None;
         let mut rich_queue_bytes = 0_usize;
         let mut rich_wire_bytes = 0_usize;
         for index in 0..count {
-            let tag = scan_operation(bytes, &mut scan_cursor, limits.max_text_bytes(), revision)?;
+            let tag = scan_operation(bytes, &mut scan_cursor, &limits, revision)?;
             text_bytes =
                 text_bytes.checked_add(tag.text_bytes).ok_or(CodecError::LengthOverflow)?;
+            media_bytes =
+                media_bytes.checked_add(tag.media_bytes).ok_or(CodecError::LengthOverflow)?;
             rich_queue_bytes = rich_queue_bytes
                 .checked_add(tag.rich_queue_bytes)
                 .ok_or(CodecError::LengthOverflow)?;
@@ -80,6 +83,14 @@ impl MutationBatch {
                     kind: crate::LimitKind::TextBytes,
                     actual: u64::try_from(text_bytes).unwrap_or(u64::MAX),
                     maximum: u64::from(limits.max_text_bytes()),
+                }
+                .into());
+            }
+            if media_bytes > usize_from_u32(limits.max_media_batch_bytes())? {
+                return Err(crate::LimitError::Exceeded {
+                    kind: crate::LimitKind::MediaBytes,
+                    actual: u64::try_from(media_bytes).unwrap_or(u64::MAX),
+                    maximum: u64::from(limits.max_media_batch_bytes()),
                 }
                 .into());
             }
@@ -142,7 +153,7 @@ fn scan_mutation_header(
     let revision = Revision::new(read_u16(bytes, &mut cursor)?, read_u16(bytes, &mut cursor)?);
     CURRENT_PROTOCOL_REVISION.require_compatible(revision)?;
     let count = usize::from(read_u16(bytes, &mut cursor)?);
-    limits.validate_batch(bytes.len(), count, 1, 0)?;
+    limits.validate_batch(bytes.len(), count, 1, 0, 0)?;
     if count > usize_from_u32(MAX_RECORDS)? {
         return Err(crate::LimitError::Exceeded {
             kind: crate::LimitKind::Records,
@@ -206,6 +217,7 @@ impl ScannedMutationBatch<'_> {
                 self.bytes,
                 &mut cursor,
                 self.limits.max_text_bytes(),
+                self.limits.max_media_bytes(),
             )?);
         }
         validate_operations(self.revision, &operations)?;
@@ -217,6 +229,7 @@ fn decode_operation(
     bytes: &[u8],
     cursor: &mut usize,
     maximum_text_bytes: u32,
+    maximum_media_bytes: u32,
 ) -> Result<Mutation, ProtocolError> {
     let tag = take(bytes, cursor, 1)?[0];
     match tag {
@@ -257,7 +270,7 @@ fn decode_operation(
         MUTATION_TAG_SET_PROPERTY => Ok(Mutation::SetProperty {
             handle: read_handle(bytes, cursor)?,
             name: read_text(bytes, cursor, maximum_text_bytes)?,
-            value: read_property_value(bytes, cursor, maximum_text_bytes)?,
+            value: read_property_value(bytes, cursor, maximum_text_bytes, maximum_media_bytes)?,
         }),
         MUTATION_TAG_REMOVE_PROPERTY => Ok(Mutation::RemoveProperty {
             handle: read_handle(bytes, cursor)?,
@@ -266,7 +279,7 @@ fn decode_operation(
         MUTATION_TAG_SET_STYLE => Ok(Mutation::SetStyle {
             handle: read_handle(bytes, cursor)?,
             name: read_text(bytes, cursor, maximum_text_bytes)?,
-            value: read_property_value(bytes, cursor, maximum_text_bytes)?,
+            value: read_property_value(bytes, cursor, maximum_text_bytes, maximum_media_bytes)?,
         }),
         MUTATION_TAG_REMOVE_STYLE => Ok(Mutation::RemoveStyle {
             handle: read_handle(bytes, cursor)?,
@@ -315,6 +328,7 @@ fn decode_operation(
 
 pub(super) struct ScannedOperation {
     text_bytes: usize,
+    media_bytes: usize,
     rich_queue_bytes: usize,
     rich_wire_bytes: usize,
     transaction: Option<TransactionId>,
@@ -332,9 +346,10 @@ pub(super) struct ScannedOperation {
 pub(super) fn scan_operation(
     bytes: &[u8],
     cursor: &mut usize,
-    maximum_text_bytes: u32,
+    limits: &Limits,
     revision: ProtocolRevision,
 ) -> Result<ScannedOperation, ProtocolError> {
+    let maximum_text_bytes = limits.max_text_bytes();
     let tag = take(bytes, cursor, 1)?[0];
     if tag == MUTATION_TAG_SET_STYLE_PARAMETER {
         require_style_parameter_revision(revision)?;
@@ -351,6 +366,7 @@ pub(super) fn scan_operation(
     let mut transaction = None;
     let mut rich_queue_bytes = 0;
     let mut rich_wire_bytes = 0;
+    let mut media_bytes = 0;
     let text_bytes = match tag {
         MUTATION_TAG_CREATE_ROOT => {
             scan_handle(bytes, cursor)?;
@@ -402,8 +418,9 @@ pub(super) fn scan_operation(
             if name_bytes == 0 {
                 return Err(CodecError::InvalidOperation { tag }.into());
             }
-            let (value_bytes, rich_bytes, wire_bytes) =
-                scan_property_value(bytes, cursor, maximum_text_bytes, tag, revision)?;
+            let (value_bytes, value_media_bytes, rich_bytes, wire_bytes) =
+                scan_property_value(bytes, cursor, limits, tag, revision)?;
+            media_bytes = value_media_bytes;
             rich_queue_bytes = rich_bytes;
             rich_wire_bytes = wire_bytes;
             name_bytes.checked_add(value_bytes).ok_or(CodecError::LengthOverflow)?
@@ -475,7 +492,7 @@ pub(super) fn scan_operation(
         }
         _ => return Err(CodecError::UnknownOperation { tag }.into()),
     };
-    Ok(ScannedOperation { text_bytes, rich_queue_bytes, rich_wire_bytes, transaction })
+    Ok(ScannedOperation { text_bytes, media_bytes, rich_queue_bytes, rich_wire_bytes, transaction })
 }
 
 fn scan_handle(bytes: &[u8], cursor: &mut usize) -> Result<(), ProtocolError> {
@@ -514,35 +531,35 @@ fn scan_nonempty_text(
 fn scan_property_value(
     bytes: &[u8],
     cursor: &mut usize,
-    maximum: u32,
+    limits: &Limits,
     tag: u8,
     revision: ProtocolRevision,
-) -> Result<(usize, usize, usize), ProtocolError> {
+) -> Result<(usize, usize, usize, usize), ProtocolError> {
     let start = *cursor;
     let kind = take(bytes, cursor, 1)?[0];
     match kind {
         0 => match take(bytes, cursor, 1)?[0] {
-            0 | 1 => Ok((0, 0, 0)),
+            0 | 1 => Ok((0, 0, 0, 0)),
             _ => Err(CodecError::InvalidOperation { tag }.into()),
         },
         1 => {
             read_i64(bytes, cursor)?;
-            Ok((0, 0, 0))
+            Ok((0, 0, 0, 0))
         }
-        2 => Ok((scan_text(bytes, cursor, maximum)?, 0, 0)),
+        2 => Ok((scan_text(bytes, cursor, limits.max_text_bytes())?, 0, 0, 0)),
         3 => {
             let length = read_u32(bytes, cursor)?;
-            if length > maximum {
+            if length > limits.max_media_bytes() {
                 return Err(crate::LimitError::Exceeded {
                     kind: crate::LimitKind::Bytes,
                     actual: u64::from(length),
-                    maximum: u64::from(maximum),
+                    maximum: u64::from(limits.max_media_bytes()),
                 }
                 .into());
             }
             let length = usize::try_from(length).map_err(|_| CodecError::LengthOverflow)?;
             take(bytes, cursor, length)?;
-            Ok((length, 0, 0))
+            Ok((0, length, 0, 0))
         }
         4 | 5 => {
             if tag != MUTATION_TAG_SET_STYLE {
@@ -555,7 +572,7 @@ fn scan_property_value(
                 super::paint_value::read_shadow(bytes, cursor)?;
                 0
             };
-            Ok((0, rich_bytes, *cursor - start))
+            Ok((0, 0, rich_bytes, *cursor - start))
         }
         _ => Err(CodecError::InvalidOperation { tag }.into()),
     }

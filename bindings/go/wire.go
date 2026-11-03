@@ -35,9 +35,11 @@ const (
 	MutationTagSetStyleAuthoring      = 20
 	MutationTagSetStyleAuthoringTheme = 21
 
-	NativeWireMaxBatchBytes      = 1048576
+	NativeWireMaxBatchBytes      = 3145728
 	NativeWireMaxRecords         = 4096
 	NativeWireMaxTextBytes       = 65536
+	NativeWireMaxMediaBytes      = 1048576
+	NativeWireMaxMediaBatchBytes = 2097152
 	NativeWireMaxEventBytes      = 262144
 	NativeWireMaxDiagnosticBytes = 16384
 	NativeWireMaxPendingCommits  = 256
@@ -53,9 +55,9 @@ const (
 	EventTagCommand          byte = 5
 	EventTagDiagnostic       byte = 6
 	EventTagLifecycle        byte = 7
-	NativeWireRevision            = "0.13"
+	NativeWireRevision            = "0.14"
 	NativeSpecRevision            = "0.12"
-	NativeWireManifestDigest      = "9c0cae42694d4e7a69db3060ec247e9027aea802851b722f963388c5ce492b55"
+	NativeWireManifestDigest      = "5116fb247859d5f2efcd84de9a6862957185619ac59df4ac2f244f785fcbb433"
 )
 
 var NativeProtocolVersion = Version{Major: ProtocolMajor, Minor: ProtocolMinor}

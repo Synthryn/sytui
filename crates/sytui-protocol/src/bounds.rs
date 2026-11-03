@@ -126,13 +126,17 @@ impl ClipRect {
 }
 
 /// Maximum encoded mutation batch size.
-pub const MAX_BATCH_BYTES: u32 = 1_048_576;
+pub const MAX_BATCH_BYTES: u32 = 3_145_728;
 /// Maximum records in a mutation or event batch.
 pub const MAX_RECORDS: u32 = 4_096;
 /// Maximum nested container depth in a batch.
 pub const MAX_NESTING_DEPTH: u16 = 64;
 /// Maximum UTF-8 text payload in one value.
 pub const MAX_TEXT_BYTES: u32 = 65_536;
+/// Maximum bytes in one binary media property value (an encoded image, for example).
+pub const MAX_MEDIA_BYTES: u32 = 1_048_576;
+/// Maximum binary media property bytes shared by every property in one mutation batch.
+pub const MAX_MEDIA_BATCH_BYTES: u32 = 2_097_152;
 /// Maximum encoded event batch returned by one poll.
 pub const MAX_EVENT_BYTES: u32 = 262_144;
 /// Maximum diagnostic payload returned by one poll.
@@ -147,6 +151,8 @@ pub struct Limits {
     max_records: u32,
     max_nesting_depth: u16,
     max_text_bytes: u32,
+    max_media_bytes: u32,
+    max_media_batch_bytes: u32,
     max_event_bytes: u32,
     max_diagnostic_bytes: u32,
     max_pending_commits: u16,
@@ -159,12 +165,14 @@ impl Limits {
         max_records: MAX_RECORDS,
         max_nesting_depth: MAX_NESTING_DEPTH,
         max_text_bytes: MAX_TEXT_BYTES,
+        max_media_bytes: MAX_MEDIA_BYTES,
+        max_media_batch_bytes: MAX_MEDIA_BATCH_BYTES,
         max_event_bytes: MAX_EVENT_BYTES,
         max_diagnostic_bytes: MAX_DIAGNOSTIC_BYTES,
         max_pending_commits: MAX_PENDING_COMMITS,
     };
 
-    /// Construct a custom set of non-zero limits.
+    /// Construct a custom set of non-zero limits with the default media budgets.
     ///
     /// # Errors
     ///
@@ -183,10 +191,29 @@ impl Limits {
             max_records,
             max_nesting_depth,
             max_text_bytes,
+            max_media_bytes: MAX_MEDIA_BYTES,
+            max_media_batch_bytes: MAX_MEDIA_BATCH_BYTES,
             max_event_bytes,
             max_diagnostic_bytes,
             max_pending_commits,
         };
+        match limits.validate() {
+            Ok(()) => Ok(limits),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Replace the binary media property budgets.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a budget is zero or the per-property budget exceeds the batch budget.
+    pub const fn with_media_limits(
+        self,
+        max_media_bytes: u32,
+        max_media_batch_bytes: u32,
+    ) -> Result<Self, LimitError> {
+        let limits = Self { max_media_bytes, max_media_batch_bytes, ..self };
         match limits.validate() {
             Ok(()) => Ok(limits),
             Err(error) => Err(error),
@@ -210,6 +237,15 @@ impl Limits {
         }
         if self.max_text_bytes == 0 {
             return Err(LimitError::Invalid { kind: LimitKind::TextBytes, maximum: 0 });
+        }
+        if self.max_media_bytes == 0 {
+            return Err(LimitError::Invalid { kind: LimitKind::Bytes, maximum: 0 });
+        }
+        if self.max_media_batch_bytes < self.max_media_bytes {
+            return Err(LimitError::Invalid {
+                kind: LimitKind::MediaBytes,
+                maximum: self.max_media_batch_bytes as u64,
+            });
         }
         if self.max_event_bytes == 0 {
             return Err(LimitError::Invalid { kind: LimitKind::EventBytes, maximum: 0 });
@@ -239,6 +275,14 @@ impl Limits {
         self.max_text_bytes
     }
 
+    pub const fn max_media_bytes(self) -> u32 {
+        self.max_media_bytes
+    }
+
+    pub const fn max_media_batch_bytes(self) -> u32 {
+        self.max_media_batch_bytes
+    }
+
     pub const fn max_event_bytes(self) -> u32 {
         self.max_event_bytes
     }
@@ -262,11 +306,13 @@ impl Limits {
         records: usize,
         nesting_depth: usize,
         text_bytes: usize,
+        media_bytes: usize,
     ) -> Result<(), LimitError> {
         check(LimitKind::BatchBytes, bytes, u64::from(self.max_batch_bytes))?;
         check(LimitKind::Records, records, u64::from(self.max_records))?;
         check(LimitKind::NestingDepth, nesting_depth, u64::from(self.max_nesting_depth))?;
-        check(LimitKind::TextBytes, text_bytes, u64::from(self.max_text_bytes))
+        check(LimitKind::TextBytes, text_bytes, u64::from(self.max_text_bytes))?;
+        check(LimitKind::MediaBytes, media_bytes, u64::from(self.max_media_batch_bytes))
     }
 
     /// Validate a poll's event budget.

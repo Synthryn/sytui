@@ -1,6 +1,6 @@
 {
   "contractId": "sytui.native.slice",
-  "revision": "0.13",
+  "revision": "0.14",
   "hashAlgorithm": "sha256",
   "specRevision": "0.12",
   "protocolRevision": {
@@ -42,9 +42,11 @@
     "lifecycle": 7
   },
   "limits": {
-    "maxBatchBytes": 1048576,
+    "maxBatchBytes": 3145728,
     "maxRecords": 4096,
     "maxTextBytes": 65536,
+    "maxMediaBytes": 1048576,
+    "maxMediaBatchBytes": 2097152,
     "maxEventBytes": 262144,
     "maxDiagnosticBytes": 16384,
     "maxPendingCommits": 256
@@ -150,7 +152,7 @@
     "style-parameter-update",
     "custom-paint-update"
   ],
-  "manifestDigest": "9c0cae42694d4e7a69db3060ec247e9027aea802851b722f963388c5ce492b55",
+  "manifestDigest": "5116fb247859d5f2efcd84de9a6862957185619ac59df4ac2f244f785fcbb433",
   "richStyleContract": {
     "minimumProtocolRevision": {
       "major": 0,

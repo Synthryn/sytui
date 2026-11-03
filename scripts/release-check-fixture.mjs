@@ -299,6 +299,7 @@ export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
     "native-slice-manifest-0.10.json",
     "native-slice-manifest-0.11.json",
     "native-slice-manifest-0.12.json",
+    "native-slice-manifest-0.13.json",
     "native-revision-ledger.json",
     "child-vt-surface-manifest.json",
   ]) {

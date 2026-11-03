@@ -11,7 +11,7 @@ use super::model::{
     MUTATION_TAG_SET_STYLE_PARAMETER, MUTATION_TAG_SET_TEXT, Mutation, MutationBatch,
     PropertyValue, U64_BYTES,
 };
-use super::validation::validate_operations;
+use super::validation::{usize_from_u32, validate_operations};
 use crate::{
     BoundedText, CodecError, CustomPaintNodeValue, HostHandle, Limits, ProtocolError,
     StyleParameterId, StyleParameterLength, StyleParameterSemanticColor, StyleParameterValue,
@@ -35,9 +35,9 @@ impl MutationBatch {
     pub fn encode_with_limits(&self, limits: Limits) -> Result<Vec<u8>, ProtocolError> {
         limits.validate()?;
         validate_operations(self.revision, &self.operations)?;
-        let text_bytes = text_bytes(&self.operations)?;
+        let (text_bytes, media_bytes) = payload_bytes(&self.operations, limits)?;
         let encoded_size = encoded_size(&self.operations)?;
-        limits.validate_batch(encoded_size, self.operations.len(), 1, text_bytes)?;
+        limits.validate_batch(encoded_size, self.operations.len(), 1, text_bytes, media_bytes)?;
         let count = u16::try_from(self.operations.len()).map_err(|_| CodecError::LengthOverflow)?;
         let mut bytes = Vec::with_capacity(encoded_size);
         bytes.extend_from_slice(&MUTATION_MAGIC);
@@ -51,40 +51,48 @@ impl MutationBatch {
     }
 }
 
-fn text_bytes(operations: &[Mutation]) -> Result<usize, ProtocolError> {
-    operations.iter().try_fold(0_usize, |total, operation| {
-        let operation_bytes = match operation {
+/// Split the admitted payload into the text budget and the binary media budget.
+fn payload_bytes(operations: &[Mutation], limits: Limits) -> Result<(usize, usize), ProtocolError> {
+    let mut text_total = 0_usize;
+    let mut media_total = 0_usize;
+    for operation in operations {
+        let (text, media) = match operation {
             Mutation::CreateText { text, .. }
             | Mutation::SetText { text, .. }
-            | Mutation::InsertText { text, .. } => text.len(),
+            | Mutation::InsertText { text, .. } => (text.len(), 0),
             Mutation::SetProperty { name, value, .. } | Mutation::SetStyle { name, value, .. } => {
-                name.len()
-                    .checked_add(property_value_bytes(value))
-                    .ok_or(CodecError::LengthOverflow)?
+                match value {
+                    PropertyValue::Bytes(bytes) => {
+                        if bytes.len() > usize_from_u32(limits.max_media_bytes())? {
+                            return Err(crate::LimitError::Exceeded {
+                                kind: crate::LimitKind::Bytes,
+                                actual: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
+                                maximum: u64::from(limits.max_media_bytes()),
+                            }
+                            .into());
+                        }
+                        (name.len(), bytes.len())
+                    }
+                    PropertyValue::Text(text) => {
+                        (name.len().checked_add(text.len()).ok_or(CodecError::LengthOverflow)?, 0)
+                    }
+                    _ => (name.len(), 0),
+                }
             }
             Mutation::RemoveProperty { name, .. } | Mutation::RemoveStyle { name, .. } => {
-                name.len()
+                (name.len(), 0)
             }
-            Mutation::SetStyleParameter { value, .. } => value.encoded_bytes(),
-            Mutation::SetStyleClasses { source, .. } => source.len(),
+            Mutation::SetStyleParameter { value, .. } => (value.encoded_bytes(), 0),
+            Mutation::SetStyleClasses { source, .. } => (source.len(), 0),
             Mutation::SetCustomPaint { value, .. } => {
-                value.as_ref().map_or(0, CustomPaintNodeValue::text_bytes)
+                (value.as_ref().map_or(0, CustomPaintNodeValue::text_bytes), 0)
             }
-            _ => 0,
+            _ => (0, 0),
         };
-        total.checked_add(operation_bytes).ok_or(CodecError::LengthOverflow.into())
-    })
-}
-
-fn property_value_bytes(value: &PropertyValue) -> usize {
-    match value {
-        PropertyValue::Bool(_)
-        | PropertyValue::Integer(_)
-        | PropertyValue::Gradient(_)
-        | PropertyValue::Shadow(_) => 0,
-        PropertyValue::Text(text) => text.len(),
-        PropertyValue::Bytes(bytes) => bytes.len(),
+        text_total = text_total.checked_add(text).ok_or(CodecError::LengthOverflow)?;
+        media_total = media_total.checked_add(media).ok_or(CodecError::LengthOverflow)?;
     }
+    Ok((text_total, media_total))
 }
 
 fn encoded_size(operations: &[Mutation]) -> Result<usize, ProtocolError> {
