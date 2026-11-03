@@ -165,14 +165,14 @@ fallback-subtree protocol or reserve extra layout space automatically.
 The cell backend consumes the frame's paint tree plus text-layout data. Its
 approximations are not browser rendering:
 
-| Rich intent             | Cell route                                                                                                                                                                       |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rounded border          | Rounded corner glyphs (`╭╮╰╯`), or ASCII approximations; rounded masks do not clip cell content.                                                                                 |
-| Border edges            | One-cell line glyphs or solid wider edges. Declared `default` border color with width uses terminal foreground; width alone does not invent a color.                             |
-| Shadows                 | Omitted.                                                                                                                                                                         |
-| Linear/radial gradients | Sampled per-cell backgrounds, then reduced by the terminal color encoder.                                                                                                        |
-| Group opacity           | Composited against a known opaque backdrop. An unknown terminal-default backdrop produces an unsupported-style diagnostic on colored output; monochrome shows content unblended. |
-| Custom paint            | Authored solid/text cell fallback, or a bounded semantic `label[: value]` summary when marked unsupported.                                                                       |
+| Rich intent             | Cell route                                                                                                                                                                                                                                         |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rounded border          | Rounded corner glyphs (`╭╮╰╯`), or ASCII approximations; rounded masks do not clip cell content.                                                                                                                                                   |
+| Border edges            | One-cell line glyphs or solid wider edges. Declared `default` border color with width uses terminal foreground; width alone does not invent a color.                                                                                               |
+| Shadows                 | Omitted.                                                                                                                                                                                                                                           |
+| Linear/radial gradients | Sampled per-cell backgrounds, then reduced by the terminal color encoder.                                                                                                                                                                          |
+| Group opacity           | Composited against a known opaque backdrop. Over an unknown terminal-default backdrop the content shows unfaded and the frame carries a non-fatal `SYTUI_STYLE_UNSUPPORTED_PROPERTY` warning (never an error); monochrome shows content unblended. |
+| Custom paint            | Authored solid/text cell fallback, or a bounded semantic `label[: value]` summary when marked unsupported.                                                                                                                                         |
 
 Keep summaries useful at narrow widths and under `NO_COLOR`. A rich route
 must not be inferred from a terminal name or `$TERM`; see the

@@ -69,13 +69,9 @@ void test("renders the compatibility page from the current contract and mapping"
   assert.match(document, /\| Canonical entry records\s+\|/u);
   assert.match(document, /`hover:`/u);
   assert.match(document, /`SYTUI_STYLE_UNSUPPORTED_PROPERTY`/u);
-  assert.match(
-    document,
-    /ANSI cell output rejects active non-opaque opacity before publication with/u,
-  );
-  assert.match(document, /terminal owns its default background\s+and may not reveal it/u);
-  assert.match(document, /Use `opacity-100` for ANSI/u);
-  assert.match(document, /choose a PaintIR compositor/u);
+  assert.match(document, /shows the content\s+unfaded and the frame carries a non-fatal/u);
+  assert.match(document, /Give an ancestor an opaque background/u);
+  assert.match(document, /choose a\s+PaintIR compositor for the fade/u);
   assert.match(
     document,
     /Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative/u,
