@@ -13,7 +13,7 @@ use super::input::{
     STYLE_BORDER_TOP_WIDTH, STYLE_BORDER_WIDTH, STYLE_BOTTOM, STYLE_DIRECTION, STYLE_GAP,
     STYLE_HEIGHT, STYLE_INSET, STYLE_INSET_BLOCK, STYLE_INSET_INLINE, STYLE_LEFT, STYLE_OVERFLOW,
     STYLE_OVERFLOW_X, STYLE_PADDING, STYLE_PADDING_BOTTOM, STYLE_PADDING_LEFT, STYLE_PADDING_RIGHT,
-    STYLE_POSITION, STYLE_WIDTH,
+    STYLE_POSITION, STYLE_WIDTH, segmented_text_cells, text_cells,
 };
 use super::{LayoutMapper, LayoutMappingErrorKind, SYNTHETIC_LAYOUT_ROOT_ID};
 
@@ -214,4 +214,27 @@ fn maps_measurement_tokens_and_synthetic_root() {
     assert_eq!(mapped.direction, LayoutAxis::Row);
     assert_eq!(mapped.children.len(), 1);
     assert_eq!(mapped.children[0].id, 1);
+}
+
+#[test]
+fn printable_ascii_measures_like_its_grapheme_segmentation() {
+    let every_printable: String = (0x20_u8..0x7f).map(char::from).collect();
+    let samples = [
+        every_printable.clone(),
+        every_printable.repeat(7),
+        String::from(" "),
+        String::from("x"),
+        String::from("trailing space "),
+    ];
+    for sample in &samples {
+        assert_eq!(text_cells(sample).expect("fast"), segmented_text_cells(sample).expect("slow"));
+    }
+    for byte in 0x20_u8..0x7f {
+        let one = char::from(byte).to_string();
+        assert_eq!(text_cells(&one).expect("fast"), (1, 1), "{one:?}");
+    }
+    // Anything that is not plain printable ASCII keeps the grapheme-aware result.
+    assert_eq!(text_cells("a\nbc").expect("lines"), (2, 2));
+    assert_eq!(text_cells("a\tb").expect("tab"), segmented_text_cells("a\tb").expect("slow"));
+    assert_eq!(text_cells("界e\u{301}").expect("wide"), (3, 1));
 }

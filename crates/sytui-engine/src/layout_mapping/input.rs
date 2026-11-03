@@ -7,7 +7,9 @@ use crate::layout::{
 };
 use crate::node::{NodeKind, RetainedNode};
 use crate::tree::EngineState;
-use crate::unicode::{UnicodeClusterKind, default_unicode_profile, try_segment_utf8};
+use crate::unicode::{
+    MAX_UNICODE_INPUT_BYTES, UnicodeClusterKind, default_unicode_profile, try_segment_utf8,
+};
 use crate::{StyleResolutionContext, StyleUnitAxis};
 
 use super::geometry::{declared_content_size, node_containing_size, uniform_insets};
@@ -616,12 +618,6 @@ impl LayoutMapper {
             }),
         };
         let Some(text) = text else { return Ok(None) };
-        let segmented =
-            try_segment_utf8(text.as_bytes(), default_unicode_profile()).map_err(|error| {
-                LayoutMappingError::limit(format!(
-                    "text measurement exceeds native Unicode limits: {error}"
-                ))
-            })?;
         if text.is_empty() {
             // Input leaves still need one terminal row for their caret and padding.
             let is_input = node.kind == NodeKind::Text
@@ -631,19 +627,7 @@ impl LayoutMapper {
                 baseline: is_input.then_some(1),
             }));
         }
-        let mut width = 0_usize;
-        let mut line_width = 0_usize;
-        let mut height = 1_usize;
-        for cluster in segmented.clusters() {
-            if cluster.kind == UnicodeClusterKind::HardBreak {
-                width = width.max(line_width);
-                line_width = 0;
-                height = height.saturating_add(1);
-            } else {
-                line_width = line_width.saturating_add(cluster.width);
-            }
-        }
-        width = width.max(line_width);
+        let (width, height) = text_cells(text)?;
         let width = u32::try_from(width).map_err(|_| {
             LayoutMappingError::limit("text measurement width exceeds native bounds")
         })?;
@@ -658,6 +642,40 @@ impl LayoutMapper {
             baseline: Some(1),
         }))
     }
+}
+
+/// Printable ASCII is one single-width cluster per byte under every supported
+/// profile, so it needs no grapheme segmentation. Everything else, and any
+/// input the segmenter would refuse, takes the segmented path.
+pub(super) fn text_cells(text: &str) -> Result<(usize, usize), LayoutMappingError> {
+    if text.len() <= MAX_UNICODE_INPUT_BYTES
+        && text.bytes().all(|byte| (0x20..0x7f).contains(&byte))
+    {
+        return Ok((text.len(), 1));
+    }
+    segmented_text_cells(text)
+}
+
+pub(super) fn segmented_text_cells(text: &str) -> Result<(usize, usize), LayoutMappingError> {
+    let segmented =
+        try_segment_utf8(text.as_bytes(), default_unicode_profile()).map_err(|error| {
+            LayoutMappingError::limit(format!(
+                "text measurement exceeds native Unicode limits: {error}"
+            ))
+        })?;
+    let mut width = 0_usize;
+    let mut line_width = 0_usize;
+    let mut height = 1_usize;
+    for cluster in segmented.clusters() {
+        if cluster.kind == UnicodeClusterKind::HardBreak {
+            width = width.max(line_width);
+            line_width = 0;
+            height = height.saturating_add(1);
+        } else {
+            line_width = line_width.saturating_add(cluster.width);
+        }
+    }
+    Ok((width.max(line_width), height))
 }
 
 fn measurement_token<'a>(
