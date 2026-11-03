@@ -86,8 +86,8 @@ describe("canvas path codec", () => {
   });
 
   it("rejects payloads over the byte cap with a clear error", () => {
-    const path = Array.from({ length: 1_000 }, () => ["C", 1, 2, 3, 4, 5, 6] as const);
-    const shapes = Array.from({ length: 3 }, () => ({ path: [["M", 0, 0], ...path] as const }));
+    const path = Array.from({ length: 4_000 }, () => ["C", 1, 2, 3, 4, 5, 6] as const);
+    const shapes = Array.from({ length: 12 }, () => ({ path: [["M", 0, 0], ...path] as const }));
     expect(() => encodeCanvasShapes(shapes)).toThrow(
       `canvas payload exceeds ${String(MAX_CANVAS_PAYLOAD_BYTES)} bytes`,
     );

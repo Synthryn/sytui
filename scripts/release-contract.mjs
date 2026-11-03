@@ -192,8 +192,16 @@ const NATIVE_REVISION_HISTORY = Object.freeze([
     revision: "0.13",
     specRevision: "0.12",
     protocolRevision: Object.freeze({ major: 0, minor: 7 }),
-    manifest: NATIVE_SPEC_MANIFEST,
+    manifest: "spec/sytui/native-slice-manifest-0.13.json",
     manifestDigest: "9c0cae42694d4e7a69db3060ec247e9027aea802851b722f963388c5ce492b55",
+  }),
+  Object.freeze({
+    contractId: "sytui.native.slice",
+    revision: "0.14",
+    specRevision: "0.12",
+    protocolRevision: Object.freeze({ major: 0, minor: 7 }),
+    manifest: NATIVE_SPEC_MANIFEST,
+    manifestDigest: "5116fb247859d5f2efcd84de9a6862957185619ac59df4ac2f244f785fcbb433",
   }),
 ]);
 const CORE_MANIFEST_KEYS = Object.freeze([
