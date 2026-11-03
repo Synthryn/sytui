@@ -451,6 +451,11 @@ impl LayoutMapper {
                 | "radiusBottomRight"
                 | "radiusBottomLeft"
                 | "shadow"
+                // Authored typography: cells render at 1x in the reserved
+                // box, so it does not change cell geometry.
+                | "fontWeight"
+                | "fontFamily"
+                | "fontSize"
                 | "textPolicy" => {}
                 _ => {
                     return Err(LayoutMappingError::invalid(format!(

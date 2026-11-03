@@ -158,8 +158,12 @@ fn paint_value(
         }
         2 => {
             let flags = patch::emphasis(value)?;
+            layer.set(
+                "font-weight",
+                StyleValue::Integer(if flags & 1 != 0 { 700 } else { 400 }),
+                budget,
+            )?;
             for (name, bit, present, absent) in [
-                ("font-weight", 1, "bold", "normal"),
                 ("text-intensity", 2, "dim", "normal"),
                 ("text-inverse", 4, "inverse", "normal"),
                 ("font-style", 8, "italic", "normal"),

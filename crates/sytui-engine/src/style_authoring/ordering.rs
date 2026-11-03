@@ -1,7 +1,23 @@
 use super::property_order_data::{ALIASES, ENTRIES};
 
 pub(super) fn family_key(body: &str) -> u32 {
-    if matches!(body, "bold" | "font-bold" | "dim" | "inverse" | "italic" | "underline") {
+    if matches!(body, "bold" | "dim" | "inverse" | "italic" | "not-italic" | "underline")
+        || matches!(body, "font-sans" | "font-mono")
+        || body.strip_prefix("font-").is_some_and(|weight| {
+            matches!(
+                weight,
+                "thin"
+                    | "extralight"
+                    | "light"
+                    | "normal"
+                    | "medium"
+                    | "semibold"
+                    | "bold"
+                    | "extrabold"
+                    | "black"
+            )
+        })
+    {
         return u32::from_be_bytes(*b"200\0");
     }
     if body == "disabled" {

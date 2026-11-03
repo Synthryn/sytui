@@ -377,9 +377,10 @@ pub(super) fn supported_reason_code(
         ("opacity", StyleFallbackCategory::CompositedMedia) => {
             StylePaintReasonCode::OpacityCellUnsupported
         }
-        ("font-style" | "text-decoration", StyleFallbackCategory::EnhancedCell) => {
-            StylePaintReasonCode::TextCellApproximation
-        }
+        (
+            "font-weight" | "font-style" | "font-family" | "font-size" | "text-decoration",
+            StyleFallbackCategory::EnhancedCell,
+        ) => StylePaintReasonCode::TextCellApproximation,
         ("outline-width" | "outline-color", StyleFallbackCategory::EnhancedCell) => {
             StylePaintReasonCode::FocusRingCellApproximation
         }
@@ -463,6 +464,8 @@ pub(crate) fn retained_style_lowers_property(name: &str) -> bool {
                 | "glyph-profile"
                 | "font-weight"
                 | "font-style"
+                | "font-family"
+                | "font-size"
                 | "text-decoration"
                 | "text-overflow"
                 | "text-intensity"

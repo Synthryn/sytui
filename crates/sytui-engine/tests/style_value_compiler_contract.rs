@@ -187,7 +187,7 @@ fn direct_property_refusals_preserve_caller_source_coordinates() {
     let mut compiler = StyleValueCompiler::new(catalog());
     for (property, raw, kind) in [
         (property("hover"), "true", StyleValueCompileErrorKind::ContextOnlyProperty),
-        (property("font-size"), "12c", StyleValueCompileErrorKind::UnsupportedProperty),
+        (property("font-variant"), "12c", StyleValueCompileErrorKind::UnsupportedProperty),
         (
             StylePropertyId::new(u32::MAX).expect("valid absent identifier"),
             "1",
@@ -532,7 +532,7 @@ fn context_only_and_unsupported_properties_fail_closed() {
     assert_eq!(context_only.kind(), StyleValueCompileErrorKind::ContextOnlyProperty);
 
     let unsupported =
-        compile_style_utility(catalog(), &token("[font-size:12]")).expect_err("unsupported");
+        compile_style_utility(catalog(), &token("[font-variant:12]")).expect_err("unsupported");
     assert_eq!(unsupported.kind(), StyleValueCompileErrorKind::UnsupportedProperty);
 
     let _ = CompiledStyleValue::Static(StyleValue::Boolean(true));

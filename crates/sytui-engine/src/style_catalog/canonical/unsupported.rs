@@ -1,5 +1,7 @@
 use super::super::{
-    CatalogBuilder, StylePropertyFamily, unsupported_enum, unsupported_integer, unsupported_text,
+    CatalogBuilder, StyleFallbackCategory, StyleInheritance, StyleInvalidation,
+    StylePropertyFamily, StyleValue, push_integer, push_text, unsupported_enum,
+    unsupported_integer, unsupported_text,
 };
 
 #[expect(
@@ -71,7 +73,19 @@ pub(super) fn add(builder: &mut CatalogBuilder) {
             "CSS pagination and fragmentation are unsupported",
         );
     }
-    for name in ["font-family", "font-feature-settings", "font-variant"] {
+    // Catalog IDs 122 and 125 stay in place: authored typography is accepted
+    // here between the still-unsupported browser font rows.
+    push_text(
+        builder,
+        "font-family",
+        StylePropertyFamily::Typography,
+        StyleInvalidation::LayoutTextPaint,
+        128,
+        "sans",
+        StyleInheritance::Inherited,
+        StyleFallbackCategory::EnhancedCell,
+    );
+    for name in ["font-feature-settings", "font-variant"] {
         unsupported_text(
             builder,
             name,
@@ -80,12 +94,16 @@ pub(super) fn add(builder: &mut CatalogBuilder) {
             "arbitrary browser font selection is not portable terminal text",
         );
     }
-    unsupported_integer(
+    push_integer(
         builder,
         "font-size",
         StylePropertyFamily::Typography,
+        StyleInvalidation::LayoutTextPaint,
         1,
-        "arbitrary browser point sizes are not portable terminal text",
+        9,
+        StyleValue::Integer(1),
+        StyleInheritance::Inherited,
+        StyleFallbackCategory::EnhancedCell,
     );
     unsupported_enum(
         builder,

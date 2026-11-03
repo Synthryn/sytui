@@ -381,6 +381,8 @@
             StyleValue::Shadow(_) => StyleValue::Shadow(Some(crate::StyleShadow::try_new(crate::PaintPoint::new(1, 1), 0, 0, PaintColor::rgb(1, 2, 3).into()).expect("shadow"))),
             StyleValue::Boolean(value) => StyleValue::Boolean(!value),
             StyleValue::Integer(_) if entry.name() == "tab-size" => StyleValue::Integer(4),
+            StyleValue::Integer(_) if entry.name() == "font-weight" => StyleValue::Integer(700),
+            StyleValue::Integer(_) if entry.name() == "font-size" => StyleValue::Integer(2),
             StyleValue::Integer(_) => StyleValue::Integer(1),
             StyleValue::FixedPoint { scale, .. } => {
                 StyleValue::fixed_point(if *scale == 3 { 500 } else { 200 }, *scale)
@@ -495,6 +497,8 @@
         for name in [
             "font-weight",
             "font-style",
+            "font-family",
+            "font-size",
             "line-height",
             "letter-spacing",
             "text-align",
@@ -523,7 +527,7 @@
     #[test]
     fn unsupported_browser_semantics_are_not_silent_fallbacks() {
         let catalog = StyleCatalog::try_canonical().expect("canonical catalog");
-        for name in ["float", "font-family", "font-size", "content", "cursor"] {
+        for name in ["float", "font-feature-settings", "font-variant", "content", "cursor"] {
             let entry = catalog.get_by_name(STYLE_CORE_NAMESPACE, name).expect(name);
             assert!(entry.is_unsupported());
             assert_eq!(entry.fallback(), StyleFallbackCategory::Unsupported);

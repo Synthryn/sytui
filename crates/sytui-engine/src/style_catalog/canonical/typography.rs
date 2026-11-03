@@ -8,16 +8,19 @@ use super::super::{
     reason = "The canonical typography family keeps its closed property rows ordered."
 )]
 pub(super) fn add(builder: &mut CatalogBuilder) {
-    // Typography that has deterministic terminal-cell semantics.
-    push_enum(
+    // Authored typography: weight is the CSS 100-900 scale and size is an
+    // integral multiple of the terminal cell. Cells degrade weight >= 600 to
+    // bold, italic to SGR italic, and render family and size at 1x.
+    push_integer(
         builder,
         "font-weight",
         StylePropertyFamily::Typography,
         StyleInvalidation::LayoutTextPaint,
-        &["bold", "normal"],
-        "normal",
+        100,
+        900,
+        StyleValue::Integer(400),
         StyleInheritance::Inherited,
-        StyleFallbackCategory::Cell,
+        StyleFallbackCategory::EnhancedCell,
     );
     push_enum(
         builder,

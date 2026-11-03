@@ -4,7 +4,7 @@
 )]
 
 use sytui_engine::{
-    Engine, StyleCacheContext, StyleCacheNodeIdentity, StyleCapabilityEvidence,
+    Engine, LayoutViewport, StyleCacheContext, StyleCacheNodeIdentity, StyleCapabilityEvidence,
     StyleCapabilityTier, StyleColorDepth, StyleEnvironment, StyleLocalStateKey,
     StyleLocalVariantContext, StyleMotionEvidence, StyleMotionPreference, StyleRouteEvidence,
     StyleRouteKind,
@@ -746,4 +746,40 @@ fn native_parity_classes_keep_uniform_and_explicit_width_evidence() {
             "{key}"
         );
     }
+}
+
+#[test]
+fn authored_typography_classes_reach_retained_styles_with_cell_degradation() {
+    let root = handle(1);
+    let mut engine = Engine::new();
+    let apply = |engine: &mut Engine, transaction: u64, classes: &str| {
+        engine
+            .apply_batch(&batch(
+                transaction,
+                vec![
+                    Mutation::CreateRoot { handle: root },
+                    Mutation::SetStyleClasses { handle: root, source: text(classes) },
+                ],
+            ))
+            .expect("typography classes apply");
+    };
+    apply(&mut engine, 1, "font-semibold font-mono italic text-3xl");
+    let styles = engine.node(root).expect("root").styles().clone();
+    let integer = sytui_protocol::PropertyValue::Integer;
+    assert_eq!(styles.get("fontWeight"), Some(&integer(600)));
+    assert_eq!(styles.get("fontSize"), Some(&integer(3)));
+    assert_eq!(styles.get("fontFamily"), Some(&sytui_protocol::PropertyValue::Text(text("mono"))));
+    // Cells render display typography at 1x: layout accepts it unchanged.
+    engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("typography layout");
+    // Cells degrade semibold and heavier to bold and italic to SGR italic.
+    assert_eq!(
+        styles.get("emphasis"),
+        Some(&sytui_protocol::PropertyValue::Text(text("bold italic")))
+    );
+
+    let mut light = Engine::new();
+    apply(&mut light, 1, "font-light not-italic");
+    let styles = light.node(root).expect("root").styles().clone();
+    assert_eq!(styles.get("fontWeight"), Some(&integer(300)));
+    assert_eq!(styles.get("emphasis"), Some(&sytui_protocol::PropertyValue::Text(text(""))));
 }

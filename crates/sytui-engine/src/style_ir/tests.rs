@@ -282,7 +282,7 @@ fn explicit_normal_emphasis_clears_a_previous_nonempty_retained_value() {
     for (source, expected) in [
         ("bold dim inverse italic underline", "bold dim inverse italic underline"),
         (
-            "[font-weight:normal] [text-intensity:normal] [text-inverse:normal] [font-style:normal] [text-decoration:none]",
+            "[font-weight:400] [text-intensity:normal] [text-inverse:normal] [font-style:normal] [text-decoration:none]",
             "",
         ),
     ] {

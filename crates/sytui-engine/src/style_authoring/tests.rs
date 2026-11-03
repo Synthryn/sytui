@@ -260,7 +260,8 @@ fn native_family_order_retains_aliases_shorthands_and_additive_cues() {
     assert_eq!(family_key("min-width-4"), family_key("min-w-4"));
     assert!(family_key("p-4") < family_key("pt-1"));
     assert!(family_key("p-4") < family_key("bold"));
-    assert!(family_key("disabled") < family_key("font-normal"));
+    assert_eq!(family_key("font-semibold"), family_key("bold"));
+    assert!(family_key("font-mono") < family_key("disabled"));
     assert_eq!(family_key("bold"), family_key("underline"));
     assert!(family_key("bold") < family_key("disabled"));
     assert!(family_key("disabled") < family_key("unknown-family"));

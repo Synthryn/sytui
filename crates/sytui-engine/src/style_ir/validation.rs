@@ -236,6 +236,8 @@ pub(super) fn retained_extra_value(
         },
         "flex-grow"
         | "scrollbar-width"
+        | "font-weight"
+        | "font-size"
         | "border-top-left-radius"
         | "border-top-right-radius"
         | "border-bottom-right-radius"
@@ -251,6 +253,7 @@ pub(super) fn retained_extra_value(
         | "overflow-y"
         | "pointer-events"
         | "glyph-profile"
+        | "font-family"
         | "background-gradient-direction" => match value {
             StyleValue::Enum(value) | StyleValue::Text(value) => {
                 Ok(PropertyValue::Text(retained_text(value)?))

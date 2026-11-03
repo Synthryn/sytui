@@ -433,10 +433,11 @@ impl StyleIR {
             "text-overflow" => "truncate",
             "direction" | "width" | "height" | "gap" | "padding" | "padding-top"
             | "padding-right" | "padding-bottom" | "padding-left" | "padding-inline"
-            | "padding-block" | "overflow" | "opacity" | "font-weight" | "font-style"
-            | "text-decoration" | "text-intensity" | "text-inverse" | "disabled" | "focusable" => {
-                name
-            }
+            | "padding-block" | "overflow" | "opacity" | "font-style" | "text-decoration"
+            | "text-intensity" | "text-inverse" | "disabled" | "focusable" => name,
+            "font-weight" => "fontWeight",
+            "font-family" => "fontFamily",
+            "font-size" => "fontSize",
             _ => return None,
         })
     }
@@ -573,8 +574,9 @@ impl StyleIR {
                 "opacity" => PropertyValue::Integer(i64::from(self.paint.opacity.value())),
                 "flex-grow" | "overflow-x" | "overflow-y" | "scrollbar-width" | "min-width"
                 | "min-height" | "pointer-events" | "glyph-profile" | "font-weight"
-                | "font-style" | "text-decoration" | "text-overflow" | "text-intensity"
-                | "text-inverse" | "disabled" | "focusable" => {
+                | "font-family" | "font-size" | "font-style" | "text-decoration"
+                | "text-overflow" | "text-intensity" | "text-inverse" | "disabled"
+                | "focusable" => {
                     let value = computed(property).ok_or_else(|| {
                         StyleError::invalid(format!(
                             "style property {} has no computed value",
@@ -590,8 +592,16 @@ impl StyleIR {
                             | "text-inverse"
                     ) {
                         has_emphasis = true;
+                        if entry.name() == "font-weight" {
+                            styles.insert(
+                                retained_name.to_owned(),
+                                retained_extra_value(entry.name(), value)?,
+                            );
+                        }
                         let Some(value) = (match (entry.name(), value) {
-                            ("font-weight", StyleValue::Enum(value)) if value == "bold" => {
+                            // Cells have no weights between normal and bold:
+                            // semibold and heavier degrade to bold.
+                            ("font-weight", StyleValue::Integer(weight)) if *weight >= 600 => {
                                 Some("bold")
                             }
                             ("text-intensity", StyleValue::Enum(value)) if value == "dim" => {
