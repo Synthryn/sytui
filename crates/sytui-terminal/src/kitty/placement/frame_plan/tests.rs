@@ -7,7 +7,7 @@ use crate::{
     TerminalTextGeometryCapabilities, TransferLimits, TransferRoute, TransferRouteEvidence,
 };
 use sytui_engine::{
-    CrossPlaneClipChain, Engine, FramePipelineOptions, GraphicsFramePlacement, GraphicsFramePlan,
+    CrossPlaneClipChain, Engine, GraphicsFramePlacement, GraphicsFramePlan,
     GraphicsFrameResource, LayoutResult, LayoutViewport, NativeTextSource, PaintClip,
     PaintClipChain, PaintNode, PaintRect, PaintResourceRef, PixelDimensions, PixelGeometry,
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, RgbaSurface,

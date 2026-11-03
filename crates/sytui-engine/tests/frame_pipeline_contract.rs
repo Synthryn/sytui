@@ -888,27 +888,6 @@ fn unrelated_raster_resource_does_not_cover_an_opacity_text_group() {
     .expect("opacity update");
     engine.apply_batch(&opacity).expect("opacity update applies");
     let opacity_geometry = make_geometry(&mut engine);
-    let mut manual_plan = sytui_engine::GraphicsFramePlan::for_geometry(&opacity_geometry)
-        .with_paint_profile(
-            baseline.graphics().paint().expect("baseline paint").clone(),
-            RasterPromotionProfile::conservative(),
-        )
-        .expect("manual graphics paint")
-        .with_revision(baseline.revision().checked_add(1).expect("next revision"));
-    for resource in baseline.graphics().resources() {
-        manual_plan.push_resource(resource.clone()).expect("manual graphics resource");
-    }
-    for placement in baseline.graphics().placements() {
-        manual_plan.push_placement(*placement).expect("manual graphics placement");
-    }
-    let manual_error = engine
-        .commit_frame_with_graphics_plan(FramePipelineOptions::new(8), manual_plan)
-        .expect_err("a manual plan cannot borrow unrelated raster coverage");
-    assert!(
-        manual_error.to_string().contains("SYTUI_STYLE_UNSUPPORTED_PROPERTY"),
-        "{manual_error}"
-    );
-
     let error = engine
         .commit_frame_with_pixel_geometry_profile(
             FramePipelineOptions::new(8),

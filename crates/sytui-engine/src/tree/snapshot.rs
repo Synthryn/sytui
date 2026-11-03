@@ -1,11 +1,11 @@
 use super::{
     BTreeMap, CommittedFrame, DirtyFlags, DirtyState, Engine, EngineError, EngineResult,
     EngineState, FramePipelineError, FramePipelineOptions, GraphicsBudget, GraphicsFramePlan,
-    GraphicsFramePlanError, HitRegion, HitTestIndex, HitTestResult, HostHandle,
-    IntrinsicMeasurementStats, InvalidationState, LayoutAdapter, LayoutError, LayoutLimits,
-    LayoutMapper, LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport,
-    LayoutVisibleChildAnchor, LayoutWorkStats, NodeId, NodeSnapshot, NodeSnapshotRef,
-    PixelGeometry, RasterPromotionProfile, RenderCacheKey, RenderCacheStats,
+    HitRegion, HitTestIndex, HitTestResult, HostHandle, IntrinsicMeasurementStats,
+    InvalidationState, LayoutAdapter, LayoutError, LayoutLimits, LayoutMapper, LayoutOverlay,
+    LayoutRequest, LayoutResult, LayoutViewport, LayoutVisibleChildAnchor, LayoutWorkStats, NodeId,
+    NodeSnapshot, NodeSnapshotRef, PixelGeometry, RasterPromotionProfile, RenderCacheKey,
+    RenderCacheStats,
 };
 
 impl Engine {
@@ -265,20 +265,13 @@ impl Engine {
         &mut self,
         options: FramePipelineOptions,
     ) -> Result<CommittedFrame, FramePipelineError> {
-        self.commit_frame_with_options_mode(&options, None)
-    }
-
-    fn commit_frame_with_options_mode(
-        &mut self,
-        options: &FramePipelineOptions,
-        graphics: Option<&GraphicsFramePlan>,
-    ) -> Result<CommittedFrame, FramePipelineError> {
+        let options = &options;
         let layout = self.state.current_layout_for_columns(options.columns).ok_or_else(|| {
             FramePipelineError::Engine(EngineError::invalid_state(
                 "a frame requires a current layout for its columns; solve the viewport first",
             ))
         })?;
-        crate::frame_pipeline::validate_cell_opacity(&self.state, &layout, graphics)?;
+        crate::frame_pipeline::validate_cell_opacity(&self.state, &layout, None)?;
         crate::unicode::validate_unicode_profile(options.profile)
             .map_err(|_| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile);
@@ -549,92 +542,6 @@ impl Engine {
         }
         let cached = frame.graphics().clone();
         Ok((frame, cached))
-    }
-
-    /// Compatibility spelling for [`Self::commit_frame_with_pixel_geometry`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the geometry is stale or retained graphics work
-    /// cannot be bounded.
-    pub fn commit_frame_with_geometry(
-        &mut self,
-        options: FramePipelineOptions,
-        geometry: PixelGeometry,
-    ) -> Result<CommittedFrame, FramePipelineError> {
-        self.commit_frame_with_pixel_geometry(options, geometry)
-    }
-
-    /// Assemble a cell frame and retain one independently validated graphics
-    /// plan alongside it.
-    ///
-    /// The plan remains renderer-neutral; terminal protocol lowering belongs
-    /// to the caller's terminal adapter.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when cell or graphics frame admission fails.
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "A graphics-frame build consumes one immutable option snapshot at its boundary."
-    )]
-    pub fn commit_frame_with_graphics_plan(
-        &mut self,
-        options: FramePipelineOptions,
-        graphics: GraphicsFramePlan,
-    ) -> Result<CommittedFrame, FramePipelineError> {
-        if graphics.revision() != self.state.revision {
-            return Err(FramePipelineError::Graphics(GraphicsFramePlanError::stale(
-                "manual graphics frame revision does not match the retained revision",
-            )));
-        }
-        let graphics = match graphics.validate() {
-            Ok(()) => graphics,
-            Err(error) if error.is_cell_safe_limit() => {
-                GraphicsFramePlan::cell_fallback_with_budget(
-                    self.state.revision,
-                    graphics.pixel_geometry(),
-                    error,
-                    graphics.budget(),
-                )
-            }
-            Err(error) => return Err(FramePipelineError::Graphics(error)),
-        };
-        if !graphics.is_empty() && graphics.pixel_geometry().is_none() {
-            return Err(FramePipelineError::Graphics(GraphicsFramePlanError::stale(
-                "manual graphics frame requires current pixel geometry",
-            )));
-        }
-        if let Some(layout) = self.state.current_layout_for_columns(options.columns) {
-            if let Some(pixel_geometry) = graphics.pixel_geometry() {
-                pixel_geometry.require_layout(&layout).map_err(|error| {
-                    FramePipelineError::Graphics(GraphicsFramePlanError::stale(format!(
-                        "manual graphics frame geometry is stale: {error}"
-                    )))
-                })?;
-            }
-        } else if graphics.pixel_geometry().is_some() && !self.state.nodes.is_empty() {
-            return Err(FramePipelineError::Graphics(GraphicsFramePlanError::stale(
-                "manual graphics frame requires the current retained layout",
-            )));
-        }
-        let frame =
-            self.commit_frame_with_options_mode(&options, Some(&graphics))?.with_graphics(graphics);
-        self.state.last_graphics = Some(frame.graphics().clone());
-        Ok(frame)
-    }
-
-    /// Compatibility spelling for [`Self::commit_frame_with_graphics_plan`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when cell or graphics frame admission fails.
-    pub fn commit_frame_with_graphics(
-        &mut self,
-        options: FramePipelineOptions,
-        graphics: GraphicsFramePlan,
-    ) -> Result<CommittedFrame, FramePipelineError> {
-        self.commit_frame_with_graphics_plan(options, graphics)
     }
 
     /// Return render-cache counters and current bounded residency.

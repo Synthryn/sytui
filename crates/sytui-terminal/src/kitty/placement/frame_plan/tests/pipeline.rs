@@ -336,12 +336,7 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
     let mut native = Engine::new();
     native.apply_batch(&local_scene()).expect("native scene");
     let native_layout = native.layout(viewport).expect("native layout");
-    let native_baseline = native
-        .commit_frame_with_graphics_plan(
-            FramePipelineOptions::new(LOCAL_COLUMNS),
-            GraphicsFramePlan::empty().with_revision(native.revision()),
-        )
-        .expect("native baseline");
+    let native_baseline = native.commit_frame(LOCAL_COLUMNS).expect("native baseline");
     assert!(native_baseline.graphics().is_empty());
     native.apply_batch(&local_native_update()).expect("native hover");
     let native_revision = native.revision();
@@ -354,12 +349,7 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
         1
     );
     native.layout(viewport).expect("native hover layout");
-    let native_frame = native
-        .commit_frame_with_graphics_plan(
-            FramePipelineOptions::new(LOCAL_COLUMNS),
-            GraphicsFramePlan::empty().with_revision(native.revision()),
-        )
-        .expect("native hover frame");
+    let native_frame = native.commit_frame(LOCAL_COLUMNS).expect("native hover frame");
     assert_eq!(native_frame.revision(), native_revision);
     assert!(native_frame.graphics().is_empty());
     assert_eq!(
@@ -487,11 +477,10 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
     assert_eq!(old_plan.promotion().expect("old promotion").promotions()[0].bounds(), old_bounds);
     assert_eq!(new_plan.promotion().expect("new promotion").promotions()[0].bounds(), new_bounds);
 
-    let mut raster_output = raster
-        .commit_frame_with_graphics_plan(FramePipelineOptions::new(LOCAL_COLUMNS), old_plan)
-        .expect("raster baseline frame");
-    assert!(raster_output.graphics().placements()[0].is_visible());
-    let old_kitty = local_kitty_plan(raster_output.graphics());
+    // Cells come from the retained frame; the hand-authored plan exercises the Kitty adapter.
+    let mut raster_output = raster.commit_frame(LOCAL_COLUMNS).expect("raster baseline frame");
+    assert!(old_plan.placements()[0].is_visible());
+    let old_kitty = local_kitty_plan(&old_plan);
     let (text_proof, graphics_proof) = local_proof(&old_kitty.geometry);
     let (bridge, initial_envelope) = KittyFrameBridge::new()
         .prepare(raster_output.ansi().bytes(), &old_kitty, Some(&text_proof), Some(&graphics_proof))
@@ -523,9 +512,7 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
         1
     );
     raster.layout(viewport).expect("raster hover layout");
-    raster_output = raster
-        .commit_frame_with_graphics_plan(FramePipelineOptions::new(LOCAL_COLUMNS), new_plan.clone())
-        .expect("raster hover frame");
+    raster_output = raster.commit_frame(LOCAL_COLUMNS).expect("raster hover frame");
     assert!(
         raster_output
             .diff()
@@ -534,7 +521,7 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
             .any(|operation| { matches!(operation, sytui_engine::DiffOperation::ReplaceStyle(_)) })
     );
     assert!(!raster_output.ansi().bytes().is_empty());
-    let new_kitty = local_kitty_plan(raster_output.graphics());
+    let new_kitty = local_kitty_plan(&new_plan);
     let (next_bridge, hover_envelope) = bridge
         .prepare(raster_output.ansi().bytes(), &new_kitty, Some(&text_proof), Some(&graphics_proof))
         .expect("hover raster envelope");
@@ -584,10 +571,9 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
         &old_surface,
         &[old_bounds],
     );
-    let repeat_baseline = repeat_raster
-        .commit_frame_with_graphics_plan(FramePipelineOptions::new(LOCAL_COLUMNS), repeat_old)
-        .expect("repeat baseline frame");
-    let repeat_kitty_baseline = local_kitty_plan(repeat_baseline.graphics());
+    let repeat_baseline =
+        repeat_raster.commit_frame(LOCAL_COLUMNS).expect("repeat baseline frame");
+    let repeat_kitty_baseline = local_kitty_plan(&repeat_old);
     let (repeat_bridge, _) = KittyFrameBridge::new()
         .prepare(
             repeat_baseline.ansi().bytes(),
@@ -598,10 +584,8 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
         .expect("repeat baseline envelope");
     repeat_raster.apply_batch(&local_update(2, LOCAL_RASTER, "blue")).expect("repeat hover");
     repeat_raster.layout(viewport).expect("repeat hover layout");
-    let repeat_output = repeat_raster
-        .commit_frame_with_graphics_plan(FramePipelineOptions::new(LOCAL_COLUMNS), new_plan)
-        .expect("repeat hover frame");
-    let repeat_kitty = local_kitty_plan(repeat_output.graphics());
+    let repeat_output = repeat_raster.commit_frame(LOCAL_COLUMNS).expect("repeat hover frame");
+    let repeat_kitty = local_kitty_plan(&new_plan);
     let (_, repeat_envelope) = repeat_bridge
         .prepare(
             repeat_output.ansi().bytes(),
