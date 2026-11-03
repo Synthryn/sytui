@@ -118,15 +118,9 @@ use coordinator::{
 };
 
 #[cfg(feature = "napi")]
-use crate::custom_paint::NativeCustomPaintMutation;
-#[cfg(feature = "napi")]
 use crate::motion::{
     motion_owner_error, motion_start_request, parse_motion_generation, parse_motion_identity,
     parse_motion_transaction, project_motion_commit, project_motion_frame, project_motion_start,
-};
-use crate::pixel_surface::{
-    NativePixelSurfaceAdmission, NativePixelSurfaceCapability, NativePixelSurfaceReceipt,
-    NativePixelSurfaceRequest, NativePixelSurfaceSwapAcknowledgement, PixelSurfaceLedger,
 };
 #[cfg(test)]
 use crate::terminal::OutputDelayHook;
@@ -331,7 +325,6 @@ mod input_target_tests {
             admission_id: sequence,
             transaction: 1,
             context: CommitContext::default(),
-            pixel_authority_epoch: 1,
             resident_bytes: 0,
         }
     }
@@ -598,7 +591,6 @@ mod input_target_tests {
 pub struct NativeSession {
     pub(super) state: Arc<Mutex<SessionState>>,
     dispose_gate: DisposalGate,
-    pub(super) pixel_surfaces: PixelSurfaceLedger,
     #[cfg(feature = "napi")]
     motion_owner: Mutex<Option<MotionOwner<NativeMotionClock>>>,
     worker: WorkerHandle,
@@ -1942,20 +1934,6 @@ mod viewport_tests {
             recognition: String::from("confirmed"),
             conflict: false,
         }
-    }
-
-    #[test]
-    fn pixel_surface_capability_comes_from_the_live_terminal_route() {
-        let headless = NativeSession::new_headless_handle();
-        assert!(headless.pixel_surface_capability_handle().is_err());
-
-        let supported = NativeSession::with_event_limit_and_trusted_graphics(2);
-        let capability = supported.pixel_surface_capability_handle().expect("capability");
-        assert_eq!(capability.session_generation, "7");
-        assert_eq!(capability.route_generation, "kitty");
-        assert_eq!((capability.columns, capability.rows), (80, 24));
-        assert_eq!((capability.cell_width, capability.cell_height), (8, 16));
-        assert_eq!((capability.window_width, capability.window_height), (640, 384));
     }
 
     #[test]
@@ -3933,78 +3911,6 @@ mod viewport_tests {
     }
 
     #[test]
-    fn queued_commit_resize_and_input_epochs_only_allow_the_latest_publication() {
-        let hook = RenderDelayHook::new();
-        let session = NativeSession::with_event_limit_and_trusted_graphics_and_render_hook(
-            8,
-            Arc::clone(&hook),
-        );
-        assert!(session.pixel_surface_capability_handle().is_ok());
-        session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
-        hook.entered.wait();
-
-        assert_eq!(session.pixel_surfaces.authority_epoch_for_test().expect("commit epoch"), 2);
-        assert!(session.pixel_surface_capability_handle().is_err());
-        session.resize_handle(40, 10).expect("first resize");
-        assert_eq!(session.feed_input_handle(b"x").expect("first input"), 1);
-        session.resize_handle(50, 12).expect("second resize");
-        assert_eq!(session.feed_input_handle(b"y").expect("second input"), 1);
-
-        let epochs = session
-            .state
-            .lock()
-            .expect("session state")
-            .work
-            .iter()
-            .map(|work| match work {
-                PendingWork::Commit(pending) => pending.pixel_authority_epoch,
-                PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
-                    pending.pixel_authority_epoch
-                }
-                PendingWork::HostRouteBinding { pixel_authority_epoch, .. } => {
-                    *pixel_authority_epoch
-                }
-                PendingWork::TerminalControl { .. } => 0,
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(epochs, vec![3, 4, 5, 6]);
-        assert_eq!(session.pixel_surfaces.authority_epoch_for_test().expect("latest epoch"), 6);
-
-        hook.release.wait();
-        for _ in 0..100_000 {
-            // Input readiness precedes the worker's pixel-authority publication.
-            if session.pending_ready_input_events_handle().expect("ready input query") >= 4
-                && session
-                    .pixel_surfaces
-                    .outstanding_authority_operations_for_test()
-                    .expect("outstanding operations")
-                    == 0
-            {
-                break;
-            }
-            std::thread::yield_now();
-        }
-        assert_eq!(
-            session
-                .drain_input_events_with_provenance_handle(4)
-                .expect("input completions")
-                .admissions
-                .len(),
-            4
-        );
-        let capability = session.pixel_surface_capability_handle().expect("latest capability");
-        assert_eq!((capability.columns, capability.rows), (50, 12));
-        assert_eq!(session.pixel_surfaces.authority_epoch_for_test().expect("final epoch"), 6);
-        assert_eq!(
-            session
-                .pixel_surfaces
-                .outstanding_authority_operations_for_test()
-                .expect("outstanding operations"),
-            0
-        );
-    }
-
-    #[test]
     fn out_of_order_recovery_waits_for_older_resize_and_input_execution() {
         let hook = RenderDelayHook::new();
         let failure = Arc::new(OutputFailureHook { armed: AtomicBool::new(true) });
@@ -4018,13 +3924,6 @@ mod viewport_tests {
         hook.entered.wait();
         session.resize_handle(40, 10).expect("queued resize");
         assert_eq!(session.feed_input_handle(b"x").expect("queued input"), 1);
-        assert_eq!(
-            session
-                .pixel_surfaces
-                .outstanding_authority_operations_for_test()
-                .expect("initial operations"),
-            3
-        );
         hook.release.wait();
 
         for _ in 0..100_000 {
@@ -4049,50 +3948,20 @@ mod viewport_tests {
         session.commit_with_context_handle(&root_batch(2), recovery).expect("recovery accepted");
         hook.entered.wait();
 
-        let queued_epochs = session
-            .state
-            .lock()
-            .expect("session state")
-            .work
-            .iter()
-            .map(|work| match work {
-                PendingWork::Commit(pending) => pending.pixel_authority_epoch,
-                PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
-                    pending.pixel_authority_epoch
-                }
-                PendingWork::HostRouteBinding { pixel_authority_epoch, .. } => {
-                    *pixel_authority_epoch
-                }
-                PendingWork::TerminalControl { .. } => 0,
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(queued_epochs, vec![3, 4]);
-        assert_eq!(
-            session
-                .pixel_surfaces
-                .outstanding_authority_operations_for_test()
-                .expect("recovery operations"),
-            3
-        );
-        assert!(session.pixel_surface_capability_handle().is_err());
+        assert_eq!(session.state.lock().expect("session state").work.len(), 2);
         hook.release.wait();
 
         let mut recovery_settled = false;
         for _ in 0..100_000 {
             if session.pending_ready_input_events_handle().expect("input query") >= 2
                 && session.pending_ready_events_handle().expect("recovery query") > 0
-                && session
-                    .pixel_surfaces
-                    .outstanding_authority_operations_for_test()
-                    .expect("authority settlement query")
-                    == 0
             {
                 recovery_settled = true;
                 break;
             }
             std::thread::yield_now();
         }
-        assert!(recovery_settled, "recovery completions and pixel authority did not settle");
+        assert!(recovery_settled, "recovery completions did not settle");
         assert_eq!(session.drain_events_handle(1).expect("recovery completion").len(), 1);
         assert_eq!(
             session
@@ -4101,15 +3970,6 @@ mod viewport_tests {
                 .admissions
                 .len(),
             2
-        );
-        let capability = session.pixel_surface_capability_handle().expect("final capability");
-        assert_eq!((capability.columns, capability.rows), (40, 10));
-        assert_eq!(
-            session
-                .pixel_surfaces
-                .outstanding_authority_operations_for_test()
-                .expect("completed operations"),
-            0
         );
     }
 

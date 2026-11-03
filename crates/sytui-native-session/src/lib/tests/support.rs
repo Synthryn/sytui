@@ -341,31 +341,6 @@ pub(super) fn full_frame_context(
     }
 }
 
-pub(super) fn custom_paint_context() -> crate::session::CommitContext {
-    crate::session::CommitContext::from_napi(crate::NativeCommitContext {
-        session_generation: String::from("1"),
-        scene_revision: String::from("0"),
-        root_epoch: String::from("0"),
-        columns: 80,
-        rows: 24,
-        frame: None,
-        style_states: None,
-        target_bindings: None,
-        overlays: None,
-        color_depth: None,
-        no_color: None,
-        profile: None,
-        unicode_profile: None,
-        capability_snapshot: None,
-        reduced_motion: None,
-        modes: None,
-        full_frame: None,
-        recovery_of_transaction: None,
-        selection: None,
-    })
-    .assert_value("custom paint context")
-}
-
 pub(super) fn assert_recovery_rejects_input_and_controls(session: &NativeSession) {
     let expected = crate::BindingError::invalid_state(
         "native terminal output is desynchronized; submit a full-frame recovery commit",

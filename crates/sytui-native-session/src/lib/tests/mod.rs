@@ -19,7 +19,6 @@ mod prelude {
         },
     };
 
-    pub(super) use crate::custom_paint::NativeCustomPaintMutation;
     pub(super) use crate::{BindingError, BindingErrorKind, NativeSession};
     pub(super) use napi::{Error as NapiError, Status};
     pub(super) use sytui_engine::{
@@ -28,10 +27,8 @@ mod prelude {
         LayoutResult, LayoutScroll, LayoutSize, LayoutViewport,
     };
     pub(super) use sytui_protocol::{
-        BoundedText, CURRENT_CUSTOM_PAINT_REVISION, CURRENT_PROTOCOL_REVISION, ClipRect,
-        CustomPaintCellFallback, CustomPaintColor, CustomPaintFallback, CustomPaintNodeValue,
-        CustomPaintPayload, CustomPaintSemanticRole, CustomPaintSemantics, EventBatch, HostHandle,
-        MAX_PENDING_COMMITS, MAX_TEXT_BYTES, Mutation, MutationBatch, NodeGeneration, NodeId,
-        PropertyValue, SemanticEvent, SessionId, TransactionId,
+        BoundedText, CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, MAX_PENDING_COMMITS,
+        MAX_TEXT_BYTES, Mutation, MutationBatch, NodeGeneration, NodeId, PropertyValue,
+        SemanticEvent, SessionId, TransactionId,
     };
 }

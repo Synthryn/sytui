@@ -17,7 +17,6 @@ use super::dispatch::WakeNotifier;
 use super::outcome::{WorkerOutcome, publish_worker_outcome, publish_worker_panic};
 use super::runtime::WorkerRuntime;
 use super::scheduling::worker_loop;
-use crate::pixel_surface::PixelSurfaceLedger;
 use crate::terminal::{NativeTerminal, NativeTerminalMode};
 use crate::{BindingError, BindingResult};
 use sytui_terminal::InputParser;
@@ -47,7 +46,6 @@ impl WorkerHandle {
         state: Arc<Mutex<SessionState>>,
         notifier: &WakeNotifier,
         terminal_mode: NativeTerminalMode,
-        pixel_surfaces: PixelSurfaceLedger,
         #[cfg(feature = "standalone")] ready_publication_clock: Arc<
             Mutex<Option<NativeReadyPublicationClock>>,
         >,
@@ -71,7 +69,6 @@ impl WorkerHandle {
         let worker = move || {
             let runtime = WorkerRuntime::new(
                 terminal_mode,
-                pixel_surfaces,
                 #[cfg(feature = "standalone")]
                 ready_publication_clock,
                 #[cfg(test)]
@@ -413,7 +410,6 @@ mod tests {
             Arc::clone(&state),
             &notifier,
             NativeTerminalMode::Headless,
-            PixelSurfaceLedger::new(PixelSurfaceLedger::next_session_id()),
             #[cfg(feature = "standalone")]
             Arc::new(Mutex::new(None)),
             None,

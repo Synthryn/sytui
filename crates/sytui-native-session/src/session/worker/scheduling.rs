@@ -4,10 +4,11 @@ use std::sync::{
 };
 
 #[cfg(test)]
+use super::super::types::WorkerOperationKind;
+#[cfg(test)]
 use super::super::types::WorkerPanicPoint;
 use super::super::types::{
     InFlightInputIdentity, InFlightWork, NativeTerminalControl, PendingWork, SessionState,
-    WorkerOperationKind,
 };
 use super::commit::execute_commit;
 use super::dispatch::WakeNotifier;
@@ -16,7 +17,7 @@ use super::input::{
 };
 use super::outcome::{
     WorkerOutcome, fail_terminal_control_held, finish_host_route_binding, finish_terminal_control,
-    publish_input_worker_failure, publish_worker_outcome,
+    publish_worker_outcome,
 };
 use super::runtime::WorkerRuntime;
 use crate::{BindingError, BindingResult};
@@ -101,18 +102,6 @@ pub(crate) fn worker_loop(
                     guard = next_guard;
                     if wait_result.timed_out() {
                         drop(guard);
-                        let timeout_epoch = match runtime.pixel_surfaces.invalidate_authority(1) {
-                            Ok(epoch) => epoch,
-                            Err(error) => {
-                                publish_worker_outcome(
-                                    state,
-                                    signal,
-                                    notifier,
-                                    WorkerOutcome::Startup { error },
-                                );
-                                return;
-                            }
-                        };
                         if let Err(error) = runtime.terminal.poll_runtime_kitty_replies_now() {
                             publish_worker_outcome(
                                 state,
@@ -123,15 +112,6 @@ pub(crate) fn worker_loop(
                             return;
                         }
                         refresh_native_graphics_evidence(state, &runtime);
-                        if let Err(error) = runtime.refresh_pixel_surface_authority(timeout_epoch) {
-                            publish_worker_outcome(
-                                state,
-                                signal,
-                                notifier,
-                                WorkerOutcome::Startup { error },
-                            );
-                            return;
-                        }
                         guard = match state.lock() {
                             Ok(guard) => guard,
                             Err(_) => return,
@@ -146,6 +126,7 @@ pub(crate) fn worker_loop(
             }
         };
 
+        #[cfg(test)]
         let operation_kind = match &work {
             PendingWork::Commit(_) => WorkerOperationKind::Commit,
             PendingWork::Input(_) => WorkerOperationKind::Input,
@@ -166,72 +147,12 @@ pub(crate) fn worker_loop(
             );
             continue;
         }
-        let pixel_authority_epoch = match &work {
-            PendingWork::Commit(pending) => pending.pixel_authority_epoch,
-            PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
-                pending.pixel_authority_epoch
-            }
-            PendingWork::HostRouteBinding { pixel_authority_epoch, .. } => *pixel_authority_epoch,
-            PendingWork::TerminalControl { .. } => continue,
-        };
         let route_binding_bytes = match &work {
             PendingWork::HostRouteBinding { resident_bytes, .. } => Some(*resident_bytes),
             _ => None,
         };
         #[cfg(test)]
         notifier.pause_worker_before_execution(operation_kind);
-        if let Err(error) = runtime.pixel_surfaces.clear_authority() {
-            match work {
-                PendingWork::Commit(pending) => publish_worker_outcome(
-                    state,
-                    signal,
-                    notifier,
-                    WorkerOutcome::StartupCommit {
-                        error,
-                        transaction: pending.transaction,
-                        full_frame: pending.context.full_frame,
-                        resident_bytes: pending.resident_bytes,
-                    },
-                ),
-                PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
-                    publish_input_worker_failure(
-                        state,
-                        signal,
-                        notifier,
-                        error,
-                        pending.resident_bytes,
-                        operation_kind,
-                    );
-                }
-                PendingWork::HostRouteBinding { .. } => {
-                    if let Ok(mut guard) = state.lock() {
-                        if let Some(resident_bytes) = route_binding_bytes {
-                            finish_host_route_binding(&mut guard, resident_bytes);
-                        }
-                        guard.in_flight_work = None;
-                    }
-                    publish_worker_outcome(
-                        state,
-                        signal,
-                        notifier,
-                        WorkerOutcome::Startup { error },
-                    );
-                }
-                PendingWork::TerminalControl { completion, resident_bytes, .. } => {
-                    let error = BindingError::internal(
-                        "native mouse mode command entered the pixel authority path",
-                    );
-                    if let Ok(mut guard) = state.lock() {
-                        finish_terminal_control(&mut guard, resident_bytes);
-                        guard.in_flight_work = None;
-                        guard.worker_failure = Some(error.clone());
-                    }
-                    let _ = completion.send(Err(error));
-                }
-            }
-            return;
-        }
-
         match work {
             PendingWork::Commit(pending) => {
                 execute_commit(state, signal, notifier, &mut runtime, pending, cancel);
@@ -287,13 +208,10 @@ pub(crate) fn worker_loop(
             }
             signal.notify_all();
         }
-        if let Err(error) = runtime.refresh_pixel_surface_authority(pixel_authority_epoch) {
-            publish_worker_outcome(state, signal, notifier, WorkerOutcome::Startup { error });
-            return;
-        }
     }
 }
 
+#[cfg(test)]
 const fn control_kind(command: &NativeTerminalControl) -> WorkerOperationKind {
     match command {
         NativeTerminalControl::MouseModeLease(_) => WorkerOperationKind::MouseModeLease,

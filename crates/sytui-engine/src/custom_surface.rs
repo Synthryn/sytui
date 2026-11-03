@@ -17,7 +17,6 @@ mod tests;
 use sytui_protocol::CellSurfaceErrorKind;
 pub use sytui_protocol::CellSurfaceErrorKind as CustomSurfaceErrorKind;
 
-pub(crate) use lifecycle::{fingerprint_render_output, validate_render_output};
 pub use model::{
     CustomSurfaceCellInput, CustomSurfaceCellOutput, CustomSurfaceError, CustomSurfaceLimits,
     CustomSurfacePoint, CustomSurfaceRect, CustomSurfaceRenderInput, CustomSurfaceRenderOutput,
@@ -27,4 +26,3 @@ pub use model::{
     MAX_CUSTOM_SURFACE_TEXT_BYTES, MAX_CUSTOM_SURFACE_TEXT_UNITS,
 };
 pub use rendering::render_custom_surface;
-pub(crate) use validation::validate_metadata;

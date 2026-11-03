@@ -1,46 +1,5 @@
-use super::model::{
-    CustomSurfaceError, CustomSurfaceRect, CustomSurfaceRenderOutput, CustomSurfaceStyle,
-    MAX_CUSTOM_SURFACE_METADATA_BYTES, MAX_CUSTOM_SURFACE_TEXT_BYTES,
-    MAX_CUSTOM_SURFACE_TEXT_UNITS, NATIVE_CUSTOM_SURFACE_PROVENANCE,
-};
-use sytui_protocol::CellSurfaceErrorKind;
+use super::model::{CustomSurfaceRect, CustomSurfaceRenderOutput, CustomSurfaceStyle};
 
-/// Validate native provenance and private aggregate evidence before a cell
-/// surface is retained by another engine subsystem.
-pub(crate) fn validate_render_output(
-    output: &CustomSurfaceRenderOutput,
-) -> Result<(), CustomSurfaceError> {
-    if output.provenance != NATIVE_CUSTOM_SURFACE_PROVENANCE {
-        return Err(CustomSurfaceError::structured(
-            CellSurfaceErrorKind::InvalidShape,
-            "custom cell output lacks native provenance",
-        ));
-    }
-    if output.native_malformed_text_clusters != output.malformed_text_clusters
-        || output.native_clipped != output.clipped
-    {
-        return Err(CustomSurfaceError::structured(
-            CellSurfaceErrorKind::InvalidContinuation,
-            "custom cell output aggregate evidence is stale",
-        ));
-    }
-    if output.semantic_text_bytes > MAX_CUSTOM_SURFACE_TEXT_BYTES
-        || output.semantic_text_units > MAX_CUSTOM_SURFACE_TEXT_UNITS
-        || output.metadata_bytes > MAX_CUSTOM_SURFACE_METADATA_BYTES
-    {
-        return Err(CustomSurfaceError::structured(
-            CellSurfaceErrorKind::LimitExceeded,
-            "custom cell output private aggregate exceeds the native limit",
-        ));
-    }
-    if output.native_malformed_text_clusters > output.semantic_text_units {
-        return Err(CustomSurfaceError::structured(
-            CellSurfaceErrorKind::InvalidContinuation,
-            "custom cell malformed text count exceeds its UTF-16 aggregate",
-        ));
-    }
-    Ok(())
-}
 pub(crate) fn fingerprint_render_output(output: &CustomSurfaceRenderOutput) -> u64 {
     let mut hash = 14_695_981_039_346_656_037_u64;
     fingerprint_u64(&mut hash, u64::from(output.columns));

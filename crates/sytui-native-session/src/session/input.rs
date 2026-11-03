@@ -110,11 +110,6 @@ impl NativeSession {
                 applied_transaction,
                 applied_context,
             )?;
-            let first_pixel_authority_epoch = if event_count == 0 {
-                None
-            } else {
-                Some(self.pixel_surfaces.invalidate_authority(event_count)?)
-            };
             let was_empty = !state.has_pending_work();
             state.input_parser = parser;
             state.assembler = Some(assembler);
@@ -125,12 +120,8 @@ impl NativeSession {
                 state.native_graphics_evidence = None;
             }
             if let Some(admission_id) = admission_id {
-                let first_epoch = first_pixel_authority_epoch.ok_or_else(|| {
-                    BindingError::internal("native input authority epoch was missing")
-                })?;
-                for (pending, epoch) in pending_inputs.iter_mut().zip(first_epoch..) {
+                for pending in &mut pending_inputs {
                     pending.admission_id = admission_id;
-                    pending.pixel_authority_epoch = epoch;
                 }
                 state.work.extend(pending_inputs.into_iter().map(PendingWork::Input));
                 state.pending_work_bytes = next_pending_work_bytes;
@@ -259,7 +250,7 @@ impl NativeSession {
                 context_allocated_bytes,
             )?;
             let next_pending_work_bytes = state.checked_pending_work_total(resident_bytes)?;
-            let mut pending = PendingInput {
+            let pending = PendingInput {
                 protocol_event: event.protocol_event,
                 record: event.record,
                 input_offset: event.input_offset,
@@ -269,11 +260,9 @@ impl NativeSession {
                 admission_id,
                 transaction: applied_transaction,
                 context: applied_context.clone(),
-                pixel_authority_epoch: 0,
                 resident_bytes,
             };
             let was_empty = !state.has_pending_work();
-            let pixel_authority_epoch = self.pixel_surfaces.invalidate_authority(1)?;
             state.frame_columns = columns;
             state.frame_rows = rows;
             state.native_graphics_evidence = None;
@@ -282,7 +271,6 @@ impl NativeSession {
             state.next_input_timestamp = next_timestamp;
             state.input_deadline_generation = next_deadline_generation;
             state.next_input_admission = next_admission;
-            pending.pixel_authority_epoch = pixel_authority_epoch;
             state.work.push_back(PendingWork::Resize { columns, rows, pending });
             state.pending_work_bytes = next_pending_work_bytes;
             (was_empty, sequence)
@@ -426,11 +414,6 @@ impl NativeSession {
                 applied_transaction,
                 applied_context,
             )?;
-            let first_pixel_authority_epoch = if event_count == 0 {
-                None
-            } else {
-                Some(self.pixel_surfaces.invalidate_authority(event_count)?)
-            };
             let was_empty = !state.has_pending_work();
             state.input_parser = parser;
             state.assembler = Some(assembler);
@@ -438,12 +421,8 @@ impl NativeSession {
             state.input_deadline_generation = next_deadline_generation;
             if let Some(admission_id) = admission_id {
                 state.native_graphics_evidence = None;
-                let first_epoch = first_pixel_authority_epoch.ok_or_else(|| {
-                    BindingError::internal("native input authority epoch was missing")
-                })?;
-                for (pending, epoch) in pending_inputs.iter_mut().zip(first_epoch..) {
+                for pending in &mut pending_inputs {
                     pending.admission_id = admission_id;
-                    pending.pixel_authority_epoch = epoch;
                 }
                 state.work.extend(pending_inputs.into_iter().map(PendingWork::Input));
                 state.pending_work_bytes = next_pending_work_bytes;

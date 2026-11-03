@@ -165,7 +165,6 @@ impl NativeSession {
             }
         }
         self.wake_count.store(0, Ordering::Release);
-        self.pixel_surfaces.clear()?;
         self.wake_cleanup_complete.store(true, Ordering::Release);
         self.worker.restoration_owner.confirm_mouse_restore_after_platform_restore();
         if self.worker.restoration_owner.mouse_restore_unresolved() {

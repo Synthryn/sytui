@@ -813,7 +813,6 @@ mod graphics_evidence_tests {
                 admission_id: 1,
                 transaction: 0,
                 context: CommitContext::default(),
-                pixel_authority_epoch: 1,
                 resident_bytes: 0,
             }));
         }

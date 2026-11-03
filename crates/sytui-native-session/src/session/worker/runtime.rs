@@ -16,7 +16,6 @@ use super::clocks::NativeReadyPublicationClock;
 use super::dispatch::NativeInputDispatcher;
 #[cfg(test)]
 use super::lifecycle::{OutputFailureHook, RenderDelayHook};
-use crate::pixel_surface::PixelSurfaceLedger;
 #[cfg(test)]
 use crate::terminal::OutputDelayHook;
 use crate::terminal::{
@@ -31,7 +30,6 @@ pub(crate) struct WorkerRuntime {
     pub(crate) pending_engine: Option<Engine>,
     pub(crate) input_dispatcher: NativeInputDispatcher,
     pub(crate) terminal: NativeTerminal,
-    pub(crate) pixel_surfaces: PixelSurfaceLedger,
     pub(crate) frame_columns: u16,
     pub(crate) frame_rows: u16,
     /// The last focus target admitted by the native interaction authority.
@@ -55,7 +53,6 @@ impl WorkerRuntime {
     )]
     pub(crate) fn new(
         terminal_mode: NativeTerminalMode,
-        pixel_surfaces: PixelSurfaceLedger,
         #[cfg(feature = "standalone")] ready_publication_clock: Arc<
             Mutex<Option<NativeReadyPublicationClock>>,
         >,
@@ -106,12 +103,11 @@ impl WorkerRuntime {
         .map_err(|error| {
             BindingError::internal(format!("native engine limits are invalid: {error}"))
         })?;
-        let mut runtime = Self {
+        let runtime = Self {
             engine: Engine::with_limits(engine_limits),
             pending_engine: None,
             input_dispatcher: NativeInputDispatcher::new(),
             terminal,
-            pixel_surfaces,
             frame_columns: DEFAULT_COLUMNS,
             frame_rows: DEFAULT_ROWS,
             focused_node: None,
@@ -122,16 +118,7 @@ impl WorkerRuntime {
             #[cfg(test)]
             output_failure_hook,
         };
-        let initial_epoch = runtime.pixel_surfaces.invalidate_authority(1)?;
-        runtime.refresh_pixel_surface_authority(initial_epoch)?;
         Ok(runtime)
-    }
-
-    pub(crate) fn refresh_pixel_surface_authority(&mut self, epoch: u64) -> BindingResult<()> {
-        let _ = self
-            .pixel_surfaces
-            .complete_authority_operation(epoch, self.terminal.trusted_pixel_surface_authority())?;
-        Ok(())
     }
 
     #[cfg(test)]

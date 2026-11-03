@@ -3,10 +3,8 @@ use super::super::types::{
 };
 use super::super::{
     AssembledInput, AssembledInputRecord, BindingError, BindingResult, NativeHostRouteWitness,
-    NativeMouseModeLeaseCommand, NativePixelSurfaceAdmission, NativePixelSurfaceCapability,
-    NativePixelSurfaceReceipt, NativePixelSurfaceRequest, NativePixelSurfaceSwapAcknowledgement,
-    NativeSession, NativeTerminalControl, NativeTerminalControlCompletion, Ordering,
-    TerminalEventAssembler, TerminalInputEvent,
+    NativeMouseModeLeaseCommand, NativeSession, NativeTerminalControl,
+    NativeTerminalControlCompletion, Ordering, TerminalEventAssembler, TerminalInputEvent,
 };
 #[cfg(feature = "napi")]
 use super::super::{
@@ -258,7 +256,6 @@ impl NativeSession {
                 })?;
             let resident_bytes = host_route_binding_resident_bytes(witness.as_ref(), &generation)?;
             let pending_work_bytes = state.checked_pending_work_total(resident_bytes)?;
-            let pixel_authority_epoch = self.pixel_surfaces.invalidate_authority(1)?;
             let was_empty = !state.has_pending_work();
             state.host_route_witness = witness.clone();
             state.native_graphics_evidence = None;
@@ -267,7 +264,6 @@ impl NativeSession {
             state.work.push_back(PendingWork::HostRouteBinding {
                 witness,
                 generation,
-                pixel_authority_epoch,
                 resident_bytes,
             });
             state.pending_work_bytes = pending_work_bytes;
@@ -311,69 +307,6 @@ impl NativeSession {
         }
         state.ensure_worker_available()?;
         state.ensure_output_synchronized()
-    }
-
-    pub fn pixel_surface_capability_handle(&self) -> BindingResult<NativePixelSurfaceCapability> {
-        self.ensure_custom_paint_available_handle()?;
-        self.pixel_surfaces.capability()
-    }
-
-    pub fn pixel_surface_max_resident_bytes_handle(&self) -> BindingResult<u32> {
-        self.ensure_pixel_surface_available_handle()?;
-        Ok(self.pixel_surfaces.max_resident_bytes())
-    }
-
-    pub fn admit_pixel_surface_handle(
-        &self,
-        request: NativePixelSurfaceRequest,
-    ) -> BindingResult<NativePixelSurfaceAdmission> {
-        self.ensure_custom_paint_available_handle()?;
-        self.pixel_surfaces.admit(request)
-    }
-
-    pub fn prepare_replace_pixel_surface_handle(
-        &self,
-        current: &NativePixelSurfaceReceipt,
-        request: NativePixelSurfaceRequest,
-    ) -> BindingResult<NativePixelSurfaceAdmission> {
-        self.ensure_custom_paint_available_handle()?;
-        self.pixel_surfaces.prepare_replace(current, request)
-    }
-
-    pub fn commit_pixel_surface_replacement_handle(
-        &self,
-        current: &NativePixelSurfaceReceipt,
-        replacement: &NativePixelSurfaceReceipt,
-    ) -> BindingResult<NativePixelSurfaceSwapAcknowledgement> {
-        self.ensure_custom_paint_available_handle()?;
-        self.pixel_surfaces.commit_replace(current, replacement)
-    }
-
-    pub fn cleanup_pixel_surface_handle(
-        &self,
-        receipt: &NativePixelSurfaceReceipt,
-    ) -> BindingResult<NativePixelSurfaceReceipt> {
-        self.ensure_pixel_surface_available_handle()?;
-        self.pixel_surfaces.cleanup(receipt)
-    }
-
-    pub fn abort_pixel_surface_handle(
-        &self,
-        receipt: &NativePixelSurfaceReceipt,
-    ) -> BindingResult<()> {
-        self.ensure_pixel_surface_available_handle()?;
-        self.pixel_surfaces.abort(receipt)
-    }
-
-    fn ensure_pixel_surface_available_handle(&self) -> BindingResult<()> {
-        let state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-        if state.disposed {
-            return Err(BindingError::invalid_state("native session is already disposed"));
-        }
-        state.ensure_worker_available()
     }
 
     #[cfg(feature = "napi")]

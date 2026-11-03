@@ -2,7 +2,7 @@
 use super::super::BindingError;
 use super::super::{
     Arc, AtomicBool, AtomicU64, DEFAULT_EVENT_LIMIT, DisposalGate, Mutex, NativeSession,
-    NativeTerminalMode, PixelSurfaceLedger, SessionState, WakeNotifier, WorkerHandle,
+    NativeTerminalMode, SessionState, WakeNotifier, WorkerHandle,
 };
 #[cfg(test)]
 use super::super::{
@@ -156,7 +156,6 @@ impl NativeSession {
             #[cfg(test)]
             hook: wake_dispatch_hook.clone(),
         };
-        let pixel_surfaces = PixelSurfaceLedger::new(PixelSurfaceLedger::next_session_id());
         #[cfg(feature = "standalone")]
         let ready_publication_clock = Arc::new(Mutex::new(None));
         Self {
@@ -164,7 +163,6 @@ impl NativeSession {
                 Arc::clone(&state),
                 &notifier,
                 terminal_mode,
-                pixel_surfaces.clone(),
                 #[cfg(feature = "standalone")]
                 Arc::clone(&ready_publication_clock),
                 #[cfg(test)]
@@ -184,7 +182,6 @@ impl NativeSession {
             ),
             state,
             dispose_gate: DisposalGate::default(),
-            pixel_surfaces,
             #[cfg(feature = "napi")]
             motion_owner: Mutex::new(None),
             wake_count: Arc::new(AtomicU64::new(0)),

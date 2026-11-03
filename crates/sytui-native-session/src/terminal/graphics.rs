@@ -1,9 +1,8 @@
 #[cfg(test)]
 use sytui_terminal::TerminalSize;
 use sytui_terminal::{
-    CompositionFeature, GraphicsEncoding, KittyFrameBridge, KittyFrameGeometry,
-    KittyGraphicsCapabilities, KittyStaticFeature, MAX_KITTY_IN_FLIGHT_UPLOADS,
-    TerminalTextGeometryCapabilities, TransferMedia,
+    GraphicsEncoding, KittyFrameBridge, KittyFrameGeometry, KittyGraphicsCapabilities,
+    KittyStaticFeature, MAX_KITTY_IN_FLIGHT_UPLOADS, TerminalTextGeometryCapabilities,
 };
 
 #[cfg(test)]
@@ -145,39 +144,6 @@ impl NativeTerminal {
             native_route_generation: generation.route().to_owned(),
             resize_generation: evidence.resize_generation.to_string(),
         })
-    }
-
-    /// Return the stricter evidence required by a retained RGBA placement.
-    pub(crate) fn trusted_pixel_surface_geometry(&self) -> Option<KittyFrameGeometry> {
-        let evidence = self.trusted_graphics_evidence()?;
-        if !evidence.graphics.encoding.supports_encoding(GraphicsEncoding::RawRgba)
-            || !evidence.graphics.transfer.supports(TransferMedia::Direct)
-            || !evidence.graphics.composition.supports(CompositionFeature::StaticComposition)
-            || !KittyStaticFeature::ALL
-                .into_iter()
-                .all(|feature| evidence.graphics.supports_static_feature(feature))
-        {
-            return None;
-        }
-        #[cfg(test)]
-        if self.is_headless() && !self.test_graphics {
-            return None;
-        }
-        #[cfg(not(test))]
-        if self.is_headless() {
-            return None;
-        }
-        self.trusted_graphics_geometry()
-    }
-
-    /// Return the current geometry together with the independently observed
-    /// static Kitty evidence required by the pixel-surface authority.
-    pub(crate) fn trusted_pixel_surface_authority(
-        &self,
-    ) -> Option<(KittyFrameGeometry, KittyGraphicsCapabilities)> {
-        let evidence = self.trusted_graphics_evidence()?;
-        let geometry = self.trusted_pixel_surface_geometry()?;
-        Some((geometry, evidence.graphics.clone()))
     }
 
     #[cfg(test)]

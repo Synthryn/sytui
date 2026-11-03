@@ -151,7 +151,6 @@ pub(crate) enum PendingWork {
     HostRouteBinding {
         witness: Option<NativeHostRouteWitness>,
         generation: ProbeGeneration,
-        pixel_authority_epoch: u64,
         resident_bytes: usize,
     },
     /// A generation-fenced control write on the frame worker.

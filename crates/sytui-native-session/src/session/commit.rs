@@ -116,43 +116,6 @@ impl NativeSession {
         )
     }
 
-    #[cfg(feature = "napi")]
-    pub fn commit_custom_paint_handle(
-        &self,
-        mutation: NativeCustomPaintMutation,
-        context: CommitContext,
-    ) -> BindingResult<CommitAck> {
-        let NativeCustomPaintMutation { handle, transaction, value } = mutation;
-        let batch = MutationBatch::new(
-            CURRENT_PROTOCOL_REVISION,
-            vec![Mutation::SetCustomPaint { handle, value }, Mutation::Commit { transaction }],
-        )
-        .map_err(|error| {
-            BindingError::invalid_input(format!("invalid custom paint mutation: {error}"))
-        })?;
-        self.commit_batch_with_context_handle(batch, context)
-    }
-
-    #[cfg(feature = "napi")]
-    fn commit_batch_with_context_handle(
-        &self,
-        batch: MutationBatch,
-        context: CommitContext,
-    ) -> BindingResult<CommitAck> {
-        let transaction = batch
-            .operations()
-            .iter()
-            .find_map(|operation| match operation {
-                Mutation::Commit { transaction } => Some(transaction.get()),
-                _ => None,
-            })
-            .ok_or_else(|| BindingError::invalid_input("mutation batch has no commit"))?;
-        let resident_bytes = pending_commit_resident_bytes(&batch, &context)?;
-        self.commit_admitted_with_context_handle(transaction, resident_bytes, 0, context, || {
-            Ok(batch)
-        })
-    }
-
     fn commit_admitted_with_context_handle(
         &self,
         transaction: u64,
@@ -213,7 +176,6 @@ impl NativeSession {
             let batch = decode()?;
             let was_empty = !state.has_pending_work();
             let viewport = context.viewport();
-            let pixel_authority_epoch = self.pixel_surfaces.invalidate_authority(1)?;
             if recovery {
                 state.full_frame_pending = true;
             }
@@ -223,7 +185,6 @@ impl NativeSession {
                 viewport,
                 transaction,
                 recovery_for: recovery_transaction.filter(|_| recovery),
-                pixel_authority_epoch,
                 resident_bytes,
                 rich_resident_bytes,
             }));

@@ -101,22 +101,6 @@ pub(crate) fn commit_context_allocated_bytes(context: &CommitContext) -> Binding
     Ok(total)
 }
 
-#[cfg(feature = "napi")]
-pub(crate) fn mutation_batch_allocated_bytes(batch: &MutationBatch) -> BindingResult<usize> {
-    let mut total = 0;
-    add_capacity::<Mutation>(&mut total, batch.operations().len())?;
-    // Encoding includes every bounded text/byte payload, including nested
-    // custom-paint and style-parameter values whose storage is private to the
-    // protocol crate. It is a conservative payload accounting proxy.
-    let encoded = batch.encode().map_err(|error| {
-        BindingError::internal(format!(
-            "native pending mutation batch resident-byte accounting failed: {error}"
-        ))
-    })?;
-    add_resident_bytes(&mut total, encoded.len())?;
-    Ok(total)
-}
-
 pub(crate) fn add_protocol_event_allocated_bytes(
     total: &mut usize,
     event: &ProtocolSemanticEvent,
@@ -226,14 +210,6 @@ pub(crate) fn pending_input_resident_bytes(pending: &PendingInput) -> BindingRes
         &pending.record,
         &pending.context,
     )
-}
-
-#[cfg(feature = "napi")]
-pub(crate) fn pending_commit_resident_bytes(
-    batch: &MutationBatch,
-    context: &CommitContext,
-) -> BindingResult<usize> {
-    pending_commit_resident_bytes_for(mutation_batch_allocated_bytes(batch)?, context)
 }
 
 pub(crate) fn pending_commit_resident_bytes_for(

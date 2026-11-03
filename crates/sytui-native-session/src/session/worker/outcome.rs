@@ -158,7 +158,6 @@ pub(crate) fn take_terminal_failure_outcomes(
 
 pub(crate) enum WorkerOutcome {
     Startup { error: BindingError },
-    StartupCommit { error: BindingError, transaction: u64, full_frame: bool, resident_bytes: usize },
     Commit { error: BindingError, transaction: u64, full_frame: bool, resident_bytes: usize },
     Output { error: BindingError, transaction: u64, full_frame: bool, resident_bytes: usize },
     StaleCommit { transaction: u64, recovery: bool, resident_bytes: usize },
@@ -243,17 +242,6 @@ pub(crate) fn publish_worker_outcome(
         WorkerOutcome::Startup { error } => {
             (error, false, None, true, false, None, false, true, None)
         }
-        WorkerOutcome::StartupCommit { error, transaction, full_frame, resident_bytes } => (
-            error,
-            false,
-            Some(true),
-            true,
-            false,
-            Some(transaction),
-            full_frame,
-            true,
-            Some(resident_bytes),
-        ),
         WorkerOutcome::Commit { error, transaction, full_frame, resident_bytes } => {
             // A preparation/lowering failure never reached the terminal. Keep
             // earlier accepted output records available to the headless host.
@@ -550,52 +538,6 @@ pub(crate) fn publish_input_error(
     };
     #[cfg(test)]
     notifier.panic_worker_at(operation, WorkerPanicPoint::AfterPublication);
-    signal.notify_all();
-    if ready_edge {
-        let _ = notifier.dispatch_worker_held(operation);
-    }
-}
-
-pub(crate) fn publish_input_worker_failure(
-    state: &Arc<Mutex<SessionState>>,
-    signal: &Arc<Condvar>,
-    notifier: &WakeNotifier,
-    error: BindingError,
-    resident_bytes: usize,
-    operation: WorkerOperationKind,
-) {
-    let Ok(_dispatch) = notifier.dispatch.lock() else { return };
-    let ready_edge = {
-        let Ok(mut guard) = state.lock() else { return };
-        if guard.disposed {
-            finish_in_flight(&mut guard, false, resident_bytes, false);
-            signal.notify_all();
-            return;
-        }
-        if guard.worker_failure.is_some() {
-            finish_in_flight(&mut guard, false, resident_bytes, false);
-            guard.in_flight_work = None;
-            signal.notify_all();
-            return;
-        }
-        guard.worker_failure = Some(error.clone());
-        let ready_edge = !guard.has_ready_work();
-        let (canceled_commits, canceled_input) =
-            match take_terminal_failure_outcomes(&mut guard, &error) {
-                Ok(outcomes) => outcomes,
-                Err(accounting_error) => {
-                    guard.worker_failure = Some(accounting_error);
-                    (Vec::new(), Vec::new())
-                }
-            };
-        guard.completed_input.push_back(CompletedInput::Error(error));
-        mark_in_flight_published(&mut guard, false);
-        finish_in_flight(&mut guard, false, resident_bytes, false);
-        guard.completed.extend(canceled_commits);
-        guard.completed_input.extend(canceled_input);
-        guard.in_flight_work = None;
-        ready_edge
-    };
     signal.notify_all();
     if ready_edge {
         let _ = notifier.dispatch_worker_held(operation);

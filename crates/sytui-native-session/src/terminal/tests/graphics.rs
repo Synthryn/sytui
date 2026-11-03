@@ -19,7 +19,6 @@ use super::super::{
 };
 use super::support::*;
 use crate::NativeHostRouteWitness;
-use crate::pixel_surface::PixelSurfaceLedger;
 
 fn host_route_witness(route: &str, route_generation: &str, epoch: &str) -> NativeHostRouteWitness {
     NativeHostRouteWitness {
@@ -630,52 +629,6 @@ fn kitty_required_reply_timeout_downgrades_before_cells() {
     terminal.poll_runtime_kitty_replies_now().expect("required reply timeout poll");
     assert!(terminal.trusted_graphics.is_none());
     assert!(terminal.graphics_cleanup.is_some());
-}
-
-#[test]
-fn commit_time_kitty_timeout_revokes_pixel_surface_authority() {
-    let mut terminal =
-        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
-    terminal.test_graphics = true;
-    terminal
-        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
-        .expect("trusted test evidence");
-    let evidence = terminal.trusted_graphics.as_mut().expect("trusted graphics");
-    evidence.graphics.encoding = sytui_terminal::GraphicsCapabilityProfile::partial(7);
-    evidence.graphics.composition = sytui_terminal::CompositionCapabilities::supported(7);
-
-    let ledger = PixelSurfaceLedger::new(1);
-    ledger.update_authority(terminal.trusted_pixel_surface_geometry()).expect("initial authority");
-    assert!(ledger.capability().is_ok());
-    let commit_epoch = ledger.invalidate_authority(1).expect("commit invalidation");
-    terminal
-        .write_committed_graphics_frame(
-            b"",
-            Some(&committed_graphics_fixture(0)),
-            8,
-            &AtomicBool::new(false),
-        )
-        .expect("graphics frame");
-    let _ = terminal.take_output(usize::MAX).expect("initial output");
-    assert!(
-        ledger
-            .complete_authority_operation(commit_epoch, terminal.trusted_pixel_surface_authority(),)
-            .expect("commit publication")
-    );
-    assert!(ledger.capability().is_ok());
-
-    let timeout_epoch = ledger.invalidate_authority(1).expect("timeout invalidation");
-    terminal.set_runtime_kitty_time_for_test(RUNTIME_KITTY_REPLY_DEADLINE_MS + 1);
-    terminal.poll_runtime_kitty_replies_now().expect("required reply timeout poll");
-    assert!(
-        ledger
-            .complete_authority_operation(
-                timeout_epoch,
-                terminal.trusted_pixel_surface_authority(),
-            )
-            .expect("timeout publication")
-    );
-    assert!(ledger.capability().is_err());
 }
 
 #[test]

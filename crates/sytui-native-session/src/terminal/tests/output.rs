@@ -40,21 +40,6 @@ fn injected_resize_updates_the_session_platform() {
 }
 
 #[test]
-fn pixel_surface_authority_requires_more_than_media_only_evidence() {
-    let mut terminal = NativeTerminal::new_injected(80, 24, 1024).expect("injected terminal");
-    terminal.test_graphics = true;
-    terminal
-        .install_trusted_graphics_for_test(7, "kitty", 80, 24, 8, 16, 640, 384)
-        .expect("trusted test evidence");
-    assert!(terminal.trusted_pixel_surface_geometry().is_none());
-
-    let evidence = terminal.trusted_graphics.as_mut().expect("trusted graphics");
-    evidence.graphics.encoding = sytui_terminal::GraphicsCapabilityProfile::partial(7);
-    evidence.graphics.composition = sytui_terminal::CompositionCapabilities::supported(7);
-    assert!(terminal.trusted_pixel_surface_geometry().is_some());
-}
-
-#[test]
 fn committed_graphics_resize_abandons_stale_placements_before_cells() {
     let mut terminal =
         NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");

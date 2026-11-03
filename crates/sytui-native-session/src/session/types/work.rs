@@ -8,7 +8,6 @@ pub(crate) struct PendingCommit {
     pub(crate) viewport: ViewportSnapshot,
     pub(crate) transaction: u64,
     pub(crate) recovery_for: Option<u64>,
-    pub(crate) pixel_authority_epoch: u64,
     pub(crate) resident_bytes: usize,
     pub(crate) rich_resident_bytes: usize,
 }
@@ -24,7 +23,6 @@ pub(crate) struct PendingInput {
     pub(crate) admission_id: u64,
     pub(crate) transaction: u64,
     pub(crate) context: CommitContext,
-    pub(crate) pixel_authority_epoch: u64,
     pub(crate) resident_bytes: usize,
 }
 
@@ -96,7 +94,6 @@ impl InFlightInputIdentity {
                 root_epoch: self.root_epoch,
                 ..CommitContext::default()
             },
-            pixel_authority_epoch: 0,
             resident_bytes: self.resident_bytes,
         }
     }
@@ -128,7 +125,6 @@ pub(crate) fn pending_inputs_from_records(
             admission_id,
             transaction,
             context: context.clone(),
-            pixel_authority_epoch: 0,
             resident_bytes: 0,
         };
         let resident_bytes = pending_input_resident_bytes(&item)?;

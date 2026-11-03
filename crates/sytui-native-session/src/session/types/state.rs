@@ -498,7 +498,6 @@ mod pending_work_accounting_tests {
             admission_id: 1,
             transaction: 0,
             context,
-            pixel_authority_epoch: 1,
             resident_bytes: 0,
         };
         pending.resident_bytes = pending_input_resident_bytes(&pending).expect("resident bytes");

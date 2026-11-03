@@ -4,13 +4,10 @@
 //! this crate owns the retained engine, terminal lifecycle, and session state.
 
 #[cfg(feature = "napi")]
-pub mod custom_paint;
-#[cfg(feature = "napi")]
 pub mod custom_surface;
 pub mod error;
 #[cfg(feature = "napi")]
 pub mod motion;
-pub mod pixel_surface;
 #[cfg(all(feature = "napi", target_os = "linux"))]
 pub mod sealed_executable;
 pub mod session;
@@ -23,15 +20,6 @@ mod events;
 #[path = "lib/style_bundle.rs"]
 mod style_bundle;
 
-#[cfg(feature = "napi")]
-pub use custom_paint::{
-    NativeCustomPaintCellFallback, NativeCustomPaintColor, NativeCustomPaintFallback,
-    NativeCustomPaintMutation, NativeCustomPaintNode, NativeCustomPaintNodeRequest,
-    NativeCustomPaintNodeValue, NativeCustomPaintPathCommand, NativeCustomPaintPayload,
-    NativeCustomPaintPoint, NativeCustomPaintRect, NativeCustomPaintRegistration,
-    NativeCustomPaintRegistrationInput, NativeCustomPaintRegistry, NativeCustomPaintSemantics,
-    NativeCustomPaintUsage,
-};
 #[cfg(feature = "napi")]
 pub use custom_surface::{
     NativeCustomSurfaceCell, NativeCustomSurfaceCellOutput, NativeCustomSurfaceLimits,
@@ -48,12 +36,6 @@ pub use motion::{
     NativeMotionProperty, NativeMotionSemanticColor, NativeMotionStart, NativeMotionStartRequest,
     NativeMotionSteps, NativeMotionTimeline, NativeMotionTiming, NativeMotionTransition,
     NativeMotionTransitionTrack, NativeMotionValue,
-};
-pub use pixel_surface::{
-    NativePixelSurfaceAdmission, NativePixelSurfaceAdmissionOutput, NativePixelSurfaceCapability,
-    NativePixelSurfaceRaster, NativePixelSurfaceReceipt, NativePixelSurfaceRect,
-    NativePixelSurfaceRequest, NativePixelSurfaceResource, NativePixelSurfaceSemantic,
-    NativePixelSurfaceSwapAcknowledgement,
 };
 #[cfg(all(feature = "napi", target_os = "linux"))]
 pub use sealed_executable::{NativeSealedExecutable, create_sealed_executable};

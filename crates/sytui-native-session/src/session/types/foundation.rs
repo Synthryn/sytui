@@ -112,8 +112,10 @@ pub(crate) enum WorkerOperationKind {
     Commit,
     Input,
     Resize,
+    #[cfg(test)]
     HostRouteBinding,
     MouseModeLease,
+    #[cfg(test)]
     ClipboardWrite,
 }
 

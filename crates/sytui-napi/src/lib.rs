@@ -4,7 +4,7 @@ mod cleanup_journal;
 mod retirement;
 
 use napi::Env;
-use napi::bindgen_prelude::{Buffer, ExternalRef, Function, Object};
+use napi::bindgen_prelude::{Buffer, Function, Object};
 use napi_derive::napi;
 
 use sytui_native_session as core;
@@ -15,39 +15,31 @@ pub use core::NativeSealedExecutable;
 pub use core::{
     BindingError, BindingErrorKind, BindingResult, CommitAck, NativeAnsiSpan, NativeAppliedCommit,
     NativeAuthoritySnapshot, NativeCapabilityEvidence, NativeCapabilitySnapshot,
-    NativeCommitContext, NativeCustomPaintCellFallback, NativeCustomPaintColor,
-    NativeCustomPaintFallback, NativeCustomPaintNode, NativeCustomPaintNodeRequest,
-    NativeCustomPaintNodeValue, NativeCustomPaintPathCommand, NativeCustomPaintPayload,
-    NativeCustomPaintPoint, NativeCustomPaintRect, NativeCustomPaintRegistration,
-    NativeCustomPaintRegistrationInput, NativeCustomPaintSemantics, NativeCustomPaintUsage,
-    NativeCustomSurfaceCell, NativeCustomSurfaceCellOutput, NativeCustomSurfaceLimits,
-    NativeCustomSurfacePoint, NativeCustomSurfaceRect, NativeCustomSurfaceRenderOutput,
-    NativeCustomSurfaceRenderRequest, NativeCustomSurfaceRun, NativeCustomSurfaceRunOutput,
-    NativeCustomSurfaceSpan, NativeCustomSurfaceStyle, NativeEvent, NativeEventObservation,
-    NativeFrameCell, NativeFrameCursor, NativeFrameSnapshot, NativeFrameSpan,
-    NativeGeometryHitRegion, NativeGeometryMask, NativeGeometryPlacement, NativeGeometryRect,
-    NativeGeometryScroll, NativeGeometrySize, NativeGeometryTarget, NativeGeometryWitness,
-    NativeHitTestReceipt, NativeInputAdmission, NativeInputDeadline, NativeInputDrain,
-    NativeInputEvent, NativeInputFeedAck, NativeInputObservation, NativeInputTarget,
-    NativeInteractionGeometry, NativeMotionAnimation, NativeMotionColor,
+    NativeCommitContext, NativeCustomSurfaceCell, NativeCustomSurfaceCellOutput,
+    NativeCustomSurfaceLimits, NativeCustomSurfacePoint, NativeCustomSurfaceRect,
+    NativeCustomSurfaceRenderOutput, NativeCustomSurfaceRenderRequest, NativeCustomSurfaceRun,
+    NativeCustomSurfaceRunOutput, NativeCustomSurfaceSpan, NativeCustomSurfaceStyle, NativeEvent,
+    NativeEventObservation, NativeFrameCell, NativeFrameCursor, NativeFrameSnapshot,
+    NativeFrameSpan, NativeGeometryHitRegion, NativeGeometryMask, NativeGeometryPlacement,
+    NativeGeometryRect, NativeGeometryScroll, NativeGeometrySize, NativeGeometryTarget,
+    NativeGeometryWitness, NativeHitTestReceipt, NativeInputAdmission, NativeInputDeadline,
+    NativeInputDrain, NativeInputEvent, NativeInputFeedAck, NativeInputObservation,
+    NativeInputTarget, NativeInteractionGeometry, NativeMotionAnimation, NativeMotionColor,
     NativeMotionCommitAcknowledgement, NativeMotionCubicBezier, NativeMotionDiagnostic,
     NativeMotionFrame, NativeMotionKeyframe, NativeMotionKeyframes, NativeMotionLength,
     NativeMotionProperty, NativeMotionSemanticColor, NativeMotionStart, NativeMotionStartRequest,
     NativeMotionSteps, NativeMotionTimeline, NativeMotionTiming, NativeMotionTransition,
     NativeMotionTransitionTrack, NativeMotionValue, NativeOutputChunk, NativeOutputProfile,
-    NativeOverlay, NativePixelSurfaceAdmissionOutput, NativePixelSurfaceCapability,
-    NativePixelSurfaceRaster, NativePixelSurfaceReceipt, NativePixelSurfaceRect,
-    NativePixelSurfaceRequest, NativePixelSurfaceResource, NativePixelSurfaceSemantic,
-    NativePixelSurfaceSwapAcknowledgement, NativeResizeAck, NativeSceneNodeSnapshot,
-    NativeSceneSnapshot, NativeSemanticLiveUpdate, NativeSemanticNodeSnapshot,
-    NativeSemanticSnapshot, NativeSemanticStateSnapshot, NativeSemanticTextProjection,
-    NativeSemanticTextRange, NativeSessionOptions, NativeStyleBundleMetadata, NativeStyleColor,
-    NativeStyleDataState, NativeStyleExtensionRange, NativeStyleInitialValue,
-    NativeStyleLengthValue, NativeStyleProperty, NativeStylePropertyReference,
-    NativeStyleRegistryProvenance, NativeStyleRegistrySnapshot, NativeStyleSemanticColor,
-    NativeStyleStateEvidence, NativeStyleUtility, NativeStyleValueType, NativeStyleVariant,
-    NativeStyleVariantSource, NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation,
-    NativeTextSelection, NativeTextSelectionPoint,
+    NativeOverlay, NativeResizeAck, NativeSceneNodeSnapshot, NativeSceneSnapshot,
+    NativeSemanticLiveUpdate, NativeSemanticNodeSnapshot, NativeSemanticSnapshot,
+    NativeSemanticStateSnapshot, NativeSemanticTextProjection, NativeSemanticTextRange,
+    NativeSessionOptions, NativeStyleBundleMetadata, NativeStyleColor, NativeStyleDataState,
+    NativeStyleExtensionRange, NativeStyleInitialValue, NativeStyleLengthValue,
+    NativeStyleProperty, NativeStylePropertyReference, NativeStyleRegistryProvenance,
+    NativeStyleRegistrySnapshot, NativeStyleSemanticColor, NativeStyleStateEvidence,
+    NativeStyleUtility, NativeStyleValueType, NativeStyleVariant, NativeStyleVariantSource,
+    NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation, NativeTextSelection,
+    NativeTextSelectionPoint,
 };
 pub use core::{NativeInputCaretCandidate, NativeInputCaretQuery};
 
@@ -58,42 +50,7 @@ pub use retirement::{
     retire_entry,
 };
 
-use core::{CommitContext, NativePixelSurfaceAdmission, NativeSession as CoreNativeSession};
-
-#[napi]
-pub struct NativeCustomPaintRegistry {
-    inner: core::NativeCustomPaintRegistry,
-}
-
-#[napi]
-#[expect(
-    clippy::missing_errors_doc,
-    reason = "Node-API adapter methods expose generated napi::Result errors."
-)]
-impl NativeCustomPaintRegistry {
-    #[napi(constructor)]
-    pub fn new() -> Self {
-        Self { inner: core::NativeCustomPaintRegistry::new() }
-    }
-
-    #[napi]
-    pub fn register(
-        &self,
-        registration: Object<'_>,
-    ) -> napi::Result<NativeCustomPaintRegistration> {
-        self.inner.register(registration)
-    }
-
-    #[napi]
-    pub fn instantiate(&self, request: Object<'_>) -> napi::Result<NativeCustomPaintNode> {
-        self.inner.instantiate(request)
-    }
-
-    #[napi]
-    pub fn node(&self, request: Object<'_>) -> napi::Result<NativeCustomPaintNode> {
-        self.inner.node(request)
-    }
-}
+use core::NativeSession as CoreNativeSession;
 
 #[napi]
 pub struct NativeMotionAuthoring {
@@ -139,12 +96,6 @@ impl NativeStyleRegistry {
     }
 }
 
-impl Default for NativeCustomPaintRegistry {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl Default for NativeMotionAuthoring {
     fn default() -> Self {
         Self::new()
@@ -187,16 +138,6 @@ fn native_input_deadline(metadata: core::InputDeadlineMetadata) -> NativeInputDe
         origin: metadata.origin.to_string(),
         timeout_ms: metadata.timeout_ms,
     }
-}
-
-fn native_pixel_surface_admission(
-    env: Env,
-    value: NativePixelSurfaceAdmission,
-) -> napi::Result<NativePixelSurfaceAdmissionOutput> {
-    Ok(NativePixelSurfaceAdmissionOutput {
-        receipt: ExternalRef::new(&env, value.receipt)?,
-        output: value.output,
-    })
 }
 
 /// Creates an opaque native session handle without exposing native state.

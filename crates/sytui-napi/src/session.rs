@@ -4,17 +4,15 @@ use napi::bindgen_prelude::{AsyncTask, Task};
 use napi_derive::napi;
 
 use super::{
-    BindingError, Buffer, CommitAck, CommitContext, CoreNativeSession, Env, ExternalRef, Function,
-    NativeAppliedCommit, NativeAuthoritySnapshot, NativeCapabilitySnapshot, NativeCommitContext,
+    BindingError, Buffer, CommitAck, CoreNativeSession, Env, Function, NativeAppliedCommit,
+    NativeAuthoritySnapshot, NativeCapabilitySnapshot, NativeCommitContext,
     NativeCustomSurfaceRenderOutput, NativeCustomSurfaceRenderRequest, NativeEvent,
     NativeHitTestReceipt, NativeInputAdmission, NativeInputDeadline, NativeInputDrain,
     NativeInputEvent, NativeInputFeedAck, NativeInputTarget, NativeMotionCommitAcknowledgement,
     NativeMotionFrame, NativeMotionStart, NativeMotionStartRequest, NativeOutputChunk,
-    NativeOutputProfile, NativeOverlay, NativePixelSurfaceAdmissionOutput,
-    NativePixelSurfaceCapability, NativePixelSurfaceReceipt, NativePixelSurfaceRequest,
-    NativePixelSurfaceSwapAcknowledgement, NativeResizeAck, NativeStyleStateEvidence,
-    NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation, NativeTextSelection,
-    Object, core, native_input_deadline, native_output_chunk, native_pixel_surface_admission,
+    NativeOutputProfile, NativeOverlay, NativeResizeAck, NativeStyleStateEvidence,
+    NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation, NativeTextSelection, core,
+    native_input_deadline, native_output_chunk,
 };
 
 /// Host-selected route identity bound to one native graphics probe.
@@ -242,81 +240,6 @@ impl NativeSession {
         self.inner.commit_handle(bytes.as_ref()).map_err(Into::into)
     }
 
-    /// Accepts one retained custom-paint attach, replacement, or removal.
-    ///
-    /// The raw request is preflighted before N-API materializes nested payload
-    /// arrays or strings. The session then builds the canonical protocol tag
-    /// 19 batch and submits it through the same worker and ordering boundary
-    /// as ordinary mutation commits.
-    ///
-    /// # Errors
-    ///
-    /// Returns a binding error when the request is malformed, over budget,
-    /// belongs to another session, or the session is closed.
-    #[expect(
-        clippy::allow_attributes,
-        reason = "The generated Node-API method needs this compatibility exception."
-    )]
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "The Node-API positional signature carries the immutable scene commit context."
-    )]
-    #[napi]
-    pub fn commit_custom_paint(
-        &self,
-        request: Object<'_>,
-        session_generation: String,
-        scene_revision: String,
-        root_epoch: String,
-        columns: u32,
-        rows: u32,
-        target_bindings: Option<Vec<NativeTargetBinding>>,
-        frame: Option<String>,
-        overlays: Option<Vec<NativeOverlay>>,
-        color_depth: Option<String>,
-        no_color: Option<bool>,
-        profile: Option<NativeOutputProfile>,
-        unicode_profile: Option<String>,
-        capability_snapshot: Option<NativeCapabilitySnapshot>,
-        style_states: Option<Vec<NativeStyleStateEvidence>>,
-        selection: Option<NativeTextSelection>,
-        reduced_motion: Option<bool>,
-        modes: Option<NativeTerminalModes>,
-        full_frame: Option<bool>,
-        recovery_of_transaction: Option<String>,
-    ) -> napi::Result<CommitAck> {
-        self.inner.ensure_custom_paint_available_handle().map_err(napi::Error::from)?;
-        let raw = core::custom_paint::preflight_mutation(&request).map_err(napi::Error::from)?;
-        let mutation = core::custom_paint::materialize_mutation(raw).map_err(napi::Error::from)?;
-        self.inner
-            .commit_custom_paint_handle(
-                mutation,
-                CommitContext::from_napi(NativeCommitContext {
-                    session_generation,
-                    scene_revision,
-                    root_epoch,
-                    columns,
-                    rows,
-                    frame,
-                    target_bindings,
-                    overlays,
-                    color_depth,
-                    no_color,
-                    profile,
-                    unicode_profile,
-                    capability_snapshot,
-                    style_states,
-                    selection,
-                    reduced_motion,
-                    modes,
-                    full_frame,
-                    recovery_of_transaction,
-                })
-                .map_err(napi::Error::from)?,
-            )
-            .map_err(Into::into)
-    }
-
     /// Accepts a mutation batch together with its public scene witness.
     /// Execution and output admission happen on the native worker; completed
     /// evidence is returned by `drain_events`.
@@ -503,12 +426,6 @@ impl NativeSession {
         )
     }
 
-    /// Returns the native Kitty pixel-surface capability witness.
-    #[napi]
-    pub fn pixel_surface_capability(&self) -> napi::Result<NativePixelSurfaceCapability> {
-        self.inner.pixel_surface_capability_handle().map_err(Into::into)
-    }
-
     /// Binds or clears the host-selected route identity for native graphics probes.
     ///
     /// Passing `None` clears the binding. Route fields are validated by the
@@ -530,7 +447,6 @@ impl NativeSession {
     ///
     /// Unbound, stale, headless, resized, closed, or otherwise unproven state
     /// returns `None`; native code does not publish a correlated negative proof.
-    /// Pixel-surface raster authority is reported separately.
     ///
     /// # Errors
     ///
@@ -543,74 +459,6 @@ impl NativeSession {
             .native_vector_graphics_evidence_handle()
             .map(|evidence| evidence.map(Into::into))
             .map_err(Into::into)
-    }
-
-    /// Returns the aggregate native pixel-surface resident-byte limit.
-    #[napi]
-    pub fn pixel_surface_max_resident_bytes(&self) -> napi::Result<u32> {
-        self.inner.pixel_surface_max_resident_bytes_handle().map_err(Into::into)
-    }
-
-    /// Admits one native-owned RGBA pixel surface.
-    #[napi]
-    pub fn admit_pixel_surface(
-        &self,
-        env: Env,
-        request: NativePixelSurfaceRequest,
-    ) -> napi::Result<NativePixelSurfaceAdmissionOutput> {
-        native_pixel_surface_admission(
-            env,
-            self.inner.admit_pixel_surface_handle(request).map_err(napi::Error::from)?,
-        )
-    }
-
-    /// Prepares a replacement while retaining the current native owner.
-    #[napi]
-    pub fn prepare_replace_pixel_surface(
-        &self,
-        env: Env,
-        current: ExternalRef<NativePixelSurfaceReceipt>,
-        request: NativePixelSurfaceRequest,
-    ) -> napi::Result<NativePixelSurfaceAdmissionOutput> {
-        native_pixel_surface_admission(
-            env,
-            self.inner
-                .prepare_replace_pixel_surface_handle(&current, request)
-                .map_err(napi::Error::from)?,
-        )
-    }
-
-    /// Commits a previously prepared replacement and returns its native swap witness.
-    #[napi]
-    pub fn commit_pixel_surface_replacement(
-        &self,
-        current: ExternalRef<NativePixelSurfaceReceipt>,
-        replacement: ExternalRef<NativePixelSurfaceReceipt>,
-    ) -> napi::Result<NativePixelSurfaceSwapAcknowledgement> {
-        self.inner
-            .commit_pixel_surface_replacement_handle(&current, &replacement)
-            .map_err(Into::into)
-    }
-
-    /// Releases one native-owned pixel surface and returns a cleanup receipt.
-    #[napi]
-    pub fn cleanup_pixel_surface(
-        &self,
-        env: Env,
-        receipt: ExternalRef<NativePixelSurfaceReceipt>,
-    ) -> napi::Result<ExternalRef<NativePixelSurfaceReceipt>> {
-        let cleanup =
-            self.inner.cleanup_pixel_surface_handle(&receipt).map_err(napi::Error::from)?;
-        ExternalRef::new(&env, cleanup)
-    }
-
-    /// Aborts one prepared native pixel-surface replacement.
-    #[napi]
-    pub fn abort_pixel_surface(
-        &self,
-        receipt: ExternalRef<NativePixelSurfaceReceipt>,
-    ) -> napi::Result<()> {
-        self.inner.abort_pixel_surface_handle(&receipt).map_err(Into::into)
     }
 
     /// Drains at most the requested number of completed semantic events.
