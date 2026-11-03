@@ -507,6 +507,8 @@ function renderShowcase(
         ? renderCompactMain(state, controllers, columns, rows)
         : renderMain(state, controllers, displayNameRef, columns),
     className: cx("col fg-text", !drawerMountedOpen && "bg-canvas", narrow && "overflow-clip"),
+    // The React root wraps the shell in a fragment, so the shell fills it explicitly.
+    style: { layout: { height: { kind: "fraction", weight: 1 } } },
   });
 }
 

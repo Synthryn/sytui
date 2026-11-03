@@ -71,9 +71,12 @@ describe("SyTUI showcase native facade", () => {
         colorDepth: "ansi256",
         noColor: false,
       });
+      // Publication gives the showcase a default focus target after its first
+      // frame is painted, so the host repaints once to show that focus (frame 2).
+      expect(showcase.app.interaction.snapshot.focusedNodeId).not.toBeNull();
       expect(showcase.app.snapshot).toMatchObject({
-        frameId: "1",
-        framesWritten: 1,
+        frameId: "2",
+        framesWritten: 2,
         state: "active",
       });
       const initialOutput = output.bytes;
