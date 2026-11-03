@@ -6,7 +6,7 @@
 
 Use one consistent region to present empty, loading, and failure outcomes for content.
 
-- **Catalogue revision:** `0.47`
+- **Catalogue revision:** `0.48`
 - **Group:** `feedback`
 
 ## Aliases

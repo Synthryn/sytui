@@ -6,7 +6,7 @@
 
 Search and inspect the commands and key bindings available to the application.
 
-- **Catalogue revision:** `0.47`
+- **Catalogue revision:** `0.48`
 - **Group:** `navigation`
 
 ## Aliases

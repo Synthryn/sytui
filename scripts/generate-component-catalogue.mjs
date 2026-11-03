@@ -25,12 +25,12 @@ const GENERATED_HEADER = `//! ${GENERATED_MARKER}\n`;
 // these boundaries is deliberate: it changes generated file ownership without
 // changing the public catalogue order.
 export const RUST_PARTITIONS = Object.freeze([
-  Object.freeze({ file: "a_c.rs", start: 0, end: 23, first: "Accordion", last: "ContextMenu" }),
-  Object.freeze({ file: "d_g.rs", start: 23, end: 38, first: "DataGrid", last: "Grid" }),
-  Object.freeze({ file: "h_p.rs", start: 38, end: 53, first: "Image", last: "Pagination" }),
-  Object.freeze({ file: "p_r.rs", start: 53, end: 69, first: "Panel", last: "Row" }),
-  Object.freeze({ file: "s_s.rs", start: 69, end: 83, first: "ScrollArea", last: "Stack" }),
-  Object.freeze({ file: "t_w.rs", start: 83, end: 100, first: "StatusBar", last: "WhichKey" }),
+  Object.freeze({ file: "a_c.rs", start: 0, end: 24, first: "Accordion", last: "ContextMenu" }),
+  Object.freeze({ file: "d_g.rs", start: 24, end: 39, first: "DataGrid", last: "Grid" }),
+  Object.freeze({ file: "h_p.rs", start: 39, end: 55, first: "Icon", last: "Pagination" }),
+  Object.freeze({ file: "p_r.rs", start: 55, end: 71, first: "Panel", last: "Row" }),
+  Object.freeze({ file: "s_s.rs", start: 71, end: 85, first: "ScrollArea", last: "Stack" }),
+  Object.freeze({ file: "t_w.rs", start: 85, end: 102, first: "StatusBar", last: "WhichKey" }),
 ]);
 const TOP_LEVEL_KEYS = [
   "components",

@@ -9,6 +9,8 @@ export type AvatarProps = Omit<Native.AvatarProps, "icon" | "badge"> & {
 
 export const Avatar = bind<AvatarProps>("Avatar", ["icon", "badge"]);
 export const Image = bind<Native.ImageProps>("Image");
+export const Canvas = bind<Native.CanvasProps>("Canvas", ["cellFallback"]);
+export const Icon = bind<Native.IconProps>("Icon", ["cellFallback"]);
 export const Chart = bind<Native.ChartProps>(
   "Chart",
   ["cellFallback"],

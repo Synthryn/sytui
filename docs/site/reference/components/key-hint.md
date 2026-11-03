@@ -6,7 +6,7 @@
 
 Show a command's shortcut and whether that shortcut is available in the current environment.
 
-- **Catalogue revision:** `0.47`
+- **Catalogue revision:** `0.48`
 - **Group:** `navigation`
 
 ## Aliases

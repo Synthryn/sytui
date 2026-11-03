@@ -297,6 +297,28 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         }],
     },
     ComponentCatalogueMetadata {
+        name: "Canvas",
+        aliases: &[],
+        group: "content",
+        description: "Draw bounded vector shapes in a reserved box, with an accessible summary for terminals without graphics.",
+        props: &["width", "height", "alt", "shapes", "cellFallback"],
+        states: &["default", "empty", "truncated"],
+        parts: &["root"],
+        data_attributes: &["data-part", "data-state", "data-empty", "data-truncated"],
+        events: &[],
+        semantics: &["region"],
+        recipes: ComponentCatalogueRecipes {
+            default: None,
+            precedence: &["defaultRecipe", "className", "style", "partStyles"],
+        },
+        examples: &[ComponentCatalogueExample {
+            id: "default",
+            title: "Canvas",
+            source: "<Canvas width={4} height={2} alt=\"Blue square\" shapes={[{ path: \"M 0 0 L 24 0 L 24 24 L 0 24 Z\", fill: \"#3b82f6\" }]} />",
+            props: "{\"width\":4,\"height\":2,\"alt\":\"Blue square\",\"shapes\":[{\"path\":\"M 0 0 L 24 0 L 24 24 L 0 24 Z\",\"fill\":\"#3b82f6\"}]}",
+        }],
+    },
+    ComponentCatalogueMetadata {
         name: "Card",
         aliases: &[],
         group: "layout",

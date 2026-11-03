@@ -6,7 +6,7 @@
 
 Signal that an operation is active when its completion cannot be measured yet.
 
-- **Catalogue revision:** `0.47`
+- **Catalogue revision:** `0.48`
 - **Group:** `feedback`
 
 ## Aliases

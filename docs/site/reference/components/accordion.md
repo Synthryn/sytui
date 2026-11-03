@@ -6,7 +6,7 @@
 
 Let readers expand only the sections they need from a compact set of content.
 
-- **Catalogue revision:** `0.47`
+- **Catalogue revision:** `0.48`
 - **Group:** `feedback`
 
 ## Aliases

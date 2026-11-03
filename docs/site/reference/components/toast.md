@@ -6,7 +6,7 @@
 
 Announce a brief status update without interrupting the current task.
 
-- **Catalogue revision:** `0.47`
+- **Catalogue revision:** `0.48`
 - **Group:** `feedback`
 
 ## Aliases

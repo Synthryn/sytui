@@ -6,7 +6,7 @@
 
 Offer a clearly labeled action that users can focus, activate, or disable.
 
-- **Catalogue revision:** `0.47`
+- **Catalogue revision:** `0.48`
 - **Group:** `forms`
 
 ## Aliases

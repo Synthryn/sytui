@@ -6,7 +6,7 @@
 
 Render short copy with a semantic tone or text treatment appropriate to its role.
 
-- **Catalogue revision:** `0.47`
+- **Catalogue revision:** `0.48`
 - **Group:** `content`
 
 ## Aliases

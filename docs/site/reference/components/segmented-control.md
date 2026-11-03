@@ -6,7 +6,7 @@
 
 Switch between a small set of related modes without opening a separate menu.
 
-- **Catalogue revision:** `0.47`
+- **Catalogue revision:** `0.48`
 - **Group:** `forms`
 
 ## Aliases

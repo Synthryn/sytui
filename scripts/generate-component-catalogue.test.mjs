@@ -63,12 +63,12 @@ void test("write reproduces partitioned layout and removes stale generated files
         last,
       })),
       [
-        { file: "a_c.rs", start: 0, end: 23, first: "Accordion", last: "ContextMenu" },
-        { file: "d_g.rs", start: 23, end: 38, first: "DataGrid", last: "Grid" },
-        { file: "h_p.rs", start: 38, end: 53, first: "Image", last: "Pagination" },
-        { file: "p_r.rs", start: 53, end: 69, first: "Panel", last: "Row" },
-        { file: "s_s.rs", start: 69, end: 83, first: "ScrollArea", last: "Stack" },
-        { file: "t_w.rs", start: 83, end: 100, first: "StatusBar", last: "WhichKey" },
+        { file: "a_c.rs", start: 0, end: 24, first: "Accordion", last: "ContextMenu" },
+        { file: "d_g.rs", start: 24, end: 39, first: "DataGrid", last: "Grid" },
+        { file: "h_p.rs", start: 39, end: 55, first: "Icon", last: "Pagination" },
+        { file: "p_r.rs", start: 55, end: 71, first: "Panel", last: "Row" },
+        { file: "s_s.rs", start: 71, end: 85, first: "ScrollArea", last: "Stack" },
+        { file: "t_w.rs", start: 85, end: 102, first: "StatusBar", last: "WhichKey" },
       ],
     );
 

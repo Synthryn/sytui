@@ -57,6 +57,13 @@ columns so values remain visible on narrow terminals.
 
 ### Chart recipe
 
+### Canvas and Icon
+
+`Canvas` draws `shapes` (command arrays or absolute `M L Q C Z` path data in
+logical pixels, 16 per cell height) and `Icon` paints a bundled engine icon with
+the text color. Both reserve a fixed box, take a `cellFallback` subtree for cell
+routes, and fall back to `alt` / `label`. See the typography and graphics guide.
+
 ### Image and avatar surfaces
 
 `Image` reserves the same `bounds` on every backend. `alt` remains its accessible

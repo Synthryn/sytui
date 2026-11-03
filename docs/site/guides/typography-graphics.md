@@ -95,6 +95,41 @@ they are not a browser image decoder.
 or color. Avatar's `fallback` prop remains its own API; Image uses
 `cellFallback`.
 
+## Canvas and Icon
+
+[`Canvas`](../reference/components/canvas.md) draws declarative vector `shapes`
+in logical pixels (16 per cell height, relative to the canvas' top-left). A
+shape's `path` is a command array (`["M", x, y]`, `["L", x, y]`,
+`["Q", cx, cy, x, y]`, `["C", c1x, c1y, c2x, c2y, x, y]`, `["Z"]`) or SVG path
+data limited to absolute, uppercase `M L Q C Z`; relative commands, arcs and
+`H`/`V`/`S`/`T` are rejected. Colors are `#rgb`, `#rgba`, `#rrggbb`,
+`#rrggbbaa`, `rgb()`, `rgba()` (alpha 0-1) or `{ red, green, blue, alpha? }`;
+named, ANSI and theme colors are not accepted. Payloads are limited to 64 KiB.
+`alt` is the accessible name and the cell summary unless `cellFallback`
+supplies an element subtree.
+
+[`Icon`](../reference/components/icon.md) paints a bundled stroke icon with the
+node's text color, so `className="text-green-500"` colors it. The engine owns
+the name set (`crates/sytui-engine/src/icons.rs`): `check`, `close`, `plus`,
+`minus`, `chevron-up|down|left|right`, `arrow-up|down|left|right`, `search`,
+`menu`, `info`, `warning`, `error`, `star`, `heart`, `folder`, `file`, `copy`,
+`trash`, `settings`, `play`, `pause`, `user`. Unknown names reserve the same box
+and show the label. `size` is the height in rows (the box is two cells wide per
+row). On cell routes the precedence is `cellFallback`, then `glyph` when
+`nerdFont` is true, then the ASCII `label` (default `[name]`).
+
+```tsx
+import { Canvas, Icon } from "sytui/ui";
+
+<Canvas
+  width={4}
+  height={2}
+  alt="Blue square"
+  shapes={[{ path: "M 0 0 L 24 0 L 24 24 L 0 24 Z", fill: "#3b82f6" }]}
+/>;
+<Icon name="check" label="ok" className="text-green-500" />;
+```
+
 ## Chart cell subtrees
 
 [`Chart`](../reference/components/chart.md) accepts a `UIElement` or readonly

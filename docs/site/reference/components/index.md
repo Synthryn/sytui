@@ -8,8 +8,8 @@ and examples stay searchable and linkable without a second source of truth.
 
 ## Catalogue identity
 
-- **Revision:** `0.47`
-- **Hash:** `eb4a00cf5e25c40dba62d78933b83ed392f77e7a0b2f007430d9b7981edb4788`
+- **Revision:** `0.48`
+- **Hash:** `7e3f522d69e885b9b817591245a9171a5c45529c45f92c8da006aa16ca45bf1d`
 - **Source:** `spec/sytui/component-catalogue.json`
 
 ## Shared UI props
@@ -86,9 +86,11 @@ Every component also accepts these common props from `UICommonProps`.
 
 - [`AsciiHeading`](ascii-heading.md) - Give a section a prominent text heading using terminal-safe block lettering.
 - [`Avatar`](avatar.md) - Identify a person with an image or a readable initials fallback, plus optional status markers.
+- [`Canvas`](canvas.md) - Draw bounded vector shapes in a reserved box, with an accessible summary for terminals without graphics.
 - [`Chart`](chart.md) - Compare numeric series with a text-first bar chart that remains readable in narrow terminals.
 - [`CodeBlock`](code-block.md) - Present source code with optional line numbers, wrapping, and keyboard text selection.
 - [`Diff`](diff.md) - Review changes between two versions of text in a compact, line-oriented view.
+- [`Icon`](icon.md) - Show a small bundled symbol that follows the text color and degrades to a glyph or label.
 - [`Image`](image.md) - Show an image within terminal-cell bounds, with readable fallbacks for loading or decoding failures.
 - [`Inspector`](inspector.md) - Present structured values as labeled details, grouped into scannable sections.
 - [`KeyboardLegend`](keyboard-legend.md) - List the shortcuts relevant to the current screen, with room for command inspection.

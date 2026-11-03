@@ -5,6 +5,28 @@ use super::super::model::{
 
 pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
     ComponentCatalogueMetadata {
+        name: "Icon",
+        aliases: &[],
+        group: "content",
+        description: "Show a small bundled symbol that follows the text color and degrades to a glyph or label.",
+        props: &["name", "size", "label", "nerdFont", "glyph", "cellFallback"],
+        states: &["default", "empty", "truncated"],
+        parts: &["root"],
+        data_attributes: &["data-part", "data-state", "data-empty", "data-truncated"],
+        events: &[],
+        semantics: &["region"],
+        recipes: ComponentCatalogueRecipes {
+            default: None,
+            precedence: &["defaultRecipe", "className", "style", "partStyles"],
+        },
+        examples: &[ComponentCatalogueExample {
+            id: "default",
+            title: "Icon",
+            source: "<Icon name=\"check\" label=\"ok\"/>",
+            props: "{\"name\":\"check\",\"label\":\"ok\"}",
+        }],
+    },
+    ComponentCatalogueMetadata {
         name: "Image",
         aliases: &[],
         group: "content",
