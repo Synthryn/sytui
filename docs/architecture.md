@@ -270,6 +270,14 @@ the identity, and neither is any RGBA byte. The hash is also the group's
 other content keeps its resource and the terminal re-places it instead of
 receiving it again.
 
+Direct paint (shadows, gradients, rounded fills) is grouped per owning stacking
+context, but a group never spans another surface in painter order: when a
+promoted context or a group of another owner lies between two entries of the
+same owner, the walk in painter order starts a new group. Each surface then
+stacks where its first node paints, so a later shadow is not drawn below an
+earlier surface that precedes it. A translucent owner stays one group because
+its opacity composites as a whole.
+
 An engine-owned LRU cache (32 MiB, 512 groups) maps identities to rasterized
 pixels. Only groups missing from the cache are rasterized: promoted text
 contexts one after another (they share the engine's font state), rich groups on

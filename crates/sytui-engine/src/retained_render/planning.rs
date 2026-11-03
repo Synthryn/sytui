@@ -60,29 +60,7 @@ pub(crate) fn derive_graphics_plan_with_budget(
         .flat_map(|context| context.source_orders().iter().copied())
         .collect::<BTreeSet<_>>();
     let direct_graphics = if profile.raster.is_supported() {
-        let mut groups = BTreeMap::new();
-        for entry in order.entries().iter().copied().filter(|entry| {
-            direct_graphics_required(*entry, &order)
-                && !promoted_source_orders.contains(&entry.source_order)
-        }) {
-            let owner = opacity_owner_context(&order, entry.context);
-            let (z_index, order_hint) =
-                order.context(owner).map_or((entry.z_index, entry.order), |context| {
-                    (context.z_index(), context.order())
-                });
-            groups.entry((owner, z_index, order_hint)).or_insert_with(Vec::new).push(entry);
-        }
-        let mut direct_groups = Vec::new();
-        for ((context, _, _), entries) in groups {
-            let Some(bounds) = direct_group_bounds(&entries)? else { continue };
-            direct_groups.push(DirectRasterGroup {
-                context,
-                source_order: entries.iter().map(|entry| entry.source_order).min().unwrap_or(0),
-                bounds,
-                entries,
-            });
-        }
-        direct_groups
+        direct_raster_groups(&order, &promotion, &promoted_source_orders, resources.text)?
     } else {
         Vec::new()
     };
@@ -452,6 +430,76 @@ fn first_painter_position(
         .filter_map(|source_order| painter.get(&source_order).copied())
         .min()
         .unwrap_or(usize::MAX)
+}
+
+/// Direct paint grouped into surfaces per owner context.
+///
+/// A surface is stacked as a whole, so a group must not span an entry of
+/// another surface: the walk in painter order starts a new group whenever a
+/// promoted context or a group of another owner lies between two entries.
+/// An opacity owner is the exception; its group opacity composites as one
+/// surface, so all of its entries stay together.
+fn direct_raster_groups<'a>(
+    order: &PaintOrder<'a>,
+    promotion: &crate::RasterPromotionPlan,
+    promoted_source_orders: &BTreeSet<usize>,
+    text: &TextRaster<'_>,
+) -> Result<Vec<DirectRasterGroup<'a>>, FramePipelineError> {
+    let surfaces = promotion
+        .promotions()
+        .iter()
+        .filter(|context| promotion_context_admitted(context, promotion, order, text))
+        .flat_map(|context| context.source_orders().iter().copied())
+        .collect::<BTreeSet<_>>();
+    let mut groups: Vec<((crate::PaintContextId, i32, u64), Vec<crate::PaintOrderEntry<'a>>)> =
+        Vec::new();
+    // The group of the last surface met in painter order; `None` after a
+    // promoted context.
+    let mut last: Option<usize> = None;
+    for entry in order.entries().iter().copied() {
+        if surfaces.contains(&entry.source_order) {
+            last = None;
+            continue;
+        }
+        if promoted_source_orders.contains(&entry.source_order)
+            || !direct_graphics_required(entry, order)
+        {
+            continue;
+        }
+        let owner = opacity_owner_context(order, entry.context);
+        let (z_index, order_hint) = order
+            .context(owner)
+            .map_or((entry.z_index, entry.order), |context| (context.z_index(), context.order()));
+        let key = (owner, z_index, order_hint);
+        // A translucent owner composites as one surface.
+        let whole = order.context(owner).is_some_and(|context| {
+            context.kind() == crate::PaintStackingContextKind::Opacity
+                && context.opacity() != u8::MAX
+        });
+        let index = match last {
+            Some(index) if groups[index].0 == key => index,
+            _ => match groups.iter().position(|(existing, _)| *existing == key && whole) {
+                Some(index) => index,
+                None => {
+                    groups.push((key, Vec::new()));
+                    groups.len() - 1
+                }
+            },
+        };
+        groups[index].1.push(entry);
+        last = Some(index);
+    }
+    let mut direct_groups = Vec::new();
+    for ((context, _, _), entries) in groups {
+        let Some(bounds) = direct_group_bounds(&entries)? else { continue };
+        direct_groups.push(DirectRasterGroup {
+            context,
+            source_order: entries.iter().map(|entry| entry.source_order).min().unwrap_or(0),
+            bounds,
+            entries,
+        });
+    }
+    Ok(direct_groups)
 }
 
 fn direct_group_bounds(

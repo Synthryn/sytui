@@ -13,7 +13,8 @@ use sytui_engine::{
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
-    NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+    NodeGeneration, NodeId, PropertyValue, SessionId, StylePaintColor, StyleShadowValue,
+    TransactionId,
 };
 
 const CELL: (u32, u32) = (8, 16);
@@ -171,4 +172,53 @@ fn a_surface_that_owns_an_overlay_is_not_repeated_by_a_nested_one() {
         .filter(|other| other.id() != overlay_area.id() && overlaps(overlay_area, other))
         .collect();
     assert!(repeats.is_empty(), "paint the enclosing surface owns is drawn once: {repeats:?}");
+}
+
+/// Three equal shadowed cards in a row; the middle one is translucent, so it
+/// composites as its own surface. The root owns the shadows of the outer
+/// cards, which sit before and after that surface in painter order.
+fn translucent_middle_scene() -> Engine {
+    let (root, left, middle, right) = (handle(1), handle(2), handle(3), handle(4));
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: root },
+        Mutation::CreateView { handle: left, parent: root },
+        Mutation::CreateView { handle: middle, parent: root },
+        Mutation::CreateView { handle: right, parent: root },
+        style(root, "direction", text("row")),
+        style(root, "width", PropertyValue::Integer(i64::from(COLUMNS))),
+        style(root, "height", PropertyValue::Integer(i64::from(ROWS))),
+    ];
+    mutations.extend(card(left, "blue", None, 8));
+    mutations.extend(card(middle, "green", None, 8));
+    mutations.push(style(middle, "opacity", PropertyValue::Integer(128)));
+    mutations.extend(card(right, "red", None, 8));
+    let black = StylePaintColor::Rgba { red: 0, green: 0, blue: 0, alpha: 255 };
+    let shadow =
+        PropertyValue::Shadow(Some(StyleShadowValue::new(1, 1, 0, 0, black).expect("shadow")));
+    for card in [left, middle, right] {
+        mutations.push(style(card, "shadow", shadow.clone()));
+    }
+    for child in [left, middle, right] {
+        mutations.push(Mutation::Append { parent: root, child });
+    }
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    engine
+}
+
+#[test]
+fn direct_paint_is_not_merged_across_another_surface() {
+    let mut engine = translucent_middle_scene();
+    let frame = frame(&mut engine, Vec::new());
+    let mut placements: Vec<_> = frame.graphics().placements().iter().collect();
+    // The flat scene paints in source order. The root's two shadows (left and
+    // right card) are separated by the left card, the translucent surface and
+    // the right card's own paint: five surfaces, not four.
+    placements.sort_by_key(|placement| placement.source_order());
+    assert_eq!(placements.len(), 5, "{placements:?}");
+    for pair in placements.windows(2) {
+        assert!(key(pair[0]) < key(pair[1]), "painter order is stacking order: {pair:?}");
+    }
 }
