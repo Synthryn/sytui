@@ -13,10 +13,20 @@ const supported =
   process.arch === "arm64";
 const nodePty = supported ? await loadNodePty() : null;
 const testOptions = Object.freeze({
-  timeout: 20_000,
+  timeout: 40_000,
   skip: supported ? false : "requires supported Node 22 darwin-arm64 PTY",
 });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const WAIT_MS = 15_000;
+
+/** Resolve once `predicate()` holds; reject with `describe()` after WAIT_MS. */
+async function waitFor(predicate, describe) {
+  const deadline = Date.now() + WAIT_MS;
+  while (!predicate()) {
+    if (Date.now() > deadline) throw new Error(describe());
+    await sleep(10);
+  }
+}
 
 /** Every SGR parameter written in `text`. */
 function sgrParameters(text) {
@@ -49,8 +59,11 @@ test("a mouse text selection repaints through native-owned output", testOptions,
     exited = event;
   });
   try {
-    await sleep(1_500);
-    assert.ok(output.includes("w"), "the first frame was written");
+    await waitFor(
+      () => output.includes("words") || exited !== null,
+      () => `the first frame was not written: ${JSON.stringify(output.slice(-300))}`,
+    );
+    assert.equal(exited, null, `the app exited before its first frame: ${output.slice(-300)}`);
     const before = output.length;
     // Press on "selectable", drag across "words", release.
     terminal.write("\u001b[<0;1;1M");
@@ -58,11 +71,14 @@ test("a mouse text selection repaints through native-owned output", testOptions,
     terminal.write("\u001b[<32;16;1M");
     await sleep(100);
     terminal.write("\u001b[<0;16;1m");
-    await sleep(1_000);
-    assert.equal(exited, null, `the app kept running: ${output.slice(-300)}`);
-    const repaint = output.slice(before);
     // The selected cells are repainted with the selection style (reverse video).
-    assert.ok(sgrParameters(repaint).includes("7"), JSON.stringify(repaint.slice(0, 400)));
+    const repainted = () => sgrParameters(output.slice(before)).includes("7");
+    await waitFor(
+      () => repainted() || exited !== null,
+      () => `no selection repaint: ${JSON.stringify(output.slice(before, before + 400))}`,
+    );
+    assert.equal(exited, null, `the app kept running: ${output.slice(-300)}`);
+    assert.ok(repainted());
   } finally {
     terminal.kill();
   }

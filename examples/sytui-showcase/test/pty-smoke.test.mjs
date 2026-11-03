@@ -8,7 +8,9 @@ import { captureOverlayCase, loadNodePty, OVERLAY_CASES } from "./overlay-pty.mj
 
 const PACKAGE_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const VIEWPORT = Object.freeze({ columns: 80, rows: 32 });
-const TIMEOUT_MS = 8_000;
+// A hang ceiling, not a pacing assumption: every step below waits on observed
+// screen state, so a loaded machine only needs the ceiling to be generous.
+const TIMEOUT_MS = 30_000;
 const nodePty = await loadNodePty();
 const ptyAvailable = canSpawnPty();
 

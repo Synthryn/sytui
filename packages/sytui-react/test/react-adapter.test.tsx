@@ -289,11 +289,16 @@ describe("@sytui/react", () => {
     process.on("uncaughtException", onUncaught);
     try {
       startTransition(() => setCount?.((current) => current + 1));
-      await Promise.resolve();
-      await Promise.resolve();
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
-      root.flush();
-      expect(textContent(root.source.element)).toBe("1");
+      // React renders a transition in a time-sliced scheduler task that may
+      // yield to the host and resume later on a loaded machine, so wait for
+      // the commit rather than for one turn of the event loop.
+      await vi.waitFor(
+        () => {
+          root.flush();
+          expect(textContent(root.source.element)).toBe("1");
+        },
+        { timeout: 10_000, interval: 5 },
+      );
       expect(uncaught).toEqual([]);
     } finally {
       process.off("uncaughtException", onUncaught);
