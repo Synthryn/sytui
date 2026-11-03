@@ -304,9 +304,13 @@ pub(crate) fn build_retained_paint(
         ) else {
             continue;
         };
-        let style = computed_style(node, placement, rich_budget)?;
+        // Without a pixel witness one authored length unit is one cell, and a
+        // border color alone reserves no layout cell, so it paints no edge.
+        let style = computed_style(node, placement, u32::from(geometry.is_some()), rich_budget)?;
         let scale = LengthScale::new(
-            geometry.map_or(1, |geometry| geometry.identity().cell_dimensions().height()),
+            geometry.map_or(LengthScale::LOGICAL_PIXELS_PER_CELL_HEIGHT, |geometry| {
+                geometry.identity().cell_dimensions().height()
+            }),
         );
         let clip = style_clip(&style, bounds, clip, scale)?;
         records_rich |= style.paint().gradient().is_some() || style.paint().shadow().is_some();

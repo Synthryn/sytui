@@ -9,7 +9,7 @@ use super::validation::{
     STYLE_PADDING_LEFT_CLASS, STYLE_PADDING_RIGHT_CLASS, STYLE_PADDING_TOP,
     STYLE_PADDING_TOP_CLASS, computed_style,
 };
-use crate::{LayoutInsets, PaintRect};
+use crate::{BorderEdge, LayoutInsets, PaintRect};
 
 #[test]
 fn rich_style_uses_kebab_class_padding_and_inline_native_precedence() {
@@ -29,8 +29,8 @@ fn rich_style_uses_kebab_class_padding_and_inline_native_precedence() {
     node.styles.extend(node.class_styles.clone());
     node.styles.extend(node.inline_styles.clone());
 
-    let style =
-        computed_style(&node, &crate::LayoutPlacement::default(), &mut None).expect("rich style");
+    let style = computed_style(&node, &crate::LayoutPlacement::default(), 1, &mut None)
+        .expect("rich style");
     assert_eq!(style.layout().padding(), LayoutInsets { top: 7, right: 3, bottom: 4, left: 5 });
 }
 
@@ -59,8 +59,8 @@ fn rich_style_retains_physical_border_widths_and_inline_precedence() {
     node.styles.extend(node.class_styles.clone());
     node.styles.extend(node.inline_styles.clone());
 
-    let style =
-        computed_style(&node, &crate::LayoutPlacement::default(), &mut None).expect("rich style");
+    let style = computed_style(&node, &crate::LayoutPlacement::default(), 1, &mut None)
+        .expect("rich style");
     assert_eq!(
         style.paint().border().widths(),
         LayoutInsets { top: 5, right: 2, bottom: 3, left: 4 }
@@ -69,20 +69,20 @@ fn rich_style_retains_physical_border_widths_and_inline_precedence() {
     assert_eq!(
         border_rects(&style, PaintRect::new(0, 0, 10, 6), LengthScale::new(16)),
         vec![
-            PaintRect::new(0, 0, 10, 5),
-            PaintRect::new(0, 3, 10, 3),
-            PaintRect::new(0, 0, 4, 6),
-            PaintRect::new(8, 0, 2, 6),
+            (BorderEdge::Top, PaintRect::new(0, 0, 10, 5)),
+            (BorderEdge::Bottom, PaintRect::new(0, 3, 10, 3)),
+            (BorderEdge::Left, PaintRect::new(0, 0, 4, 6)),
+            (BorderEdge::Right, PaintRect::new(8, 0, 2, 6)),
         ]
     );
     // A 32-pixel cell height doubles every edge, clamped to the bounds.
     assert_eq!(
         border_rects(&style, PaintRect::new(0, 0, 20, 12), LengthScale::new(32)),
         vec![
-            PaintRect::new(0, 0, 20, 10),
-            PaintRect::new(0, 6, 20, 6),
-            PaintRect::new(0, 0, 8, 12),
-            PaintRect::new(16, 0, 4, 12),
+            (BorderEdge::Top, PaintRect::new(0, 0, 20, 10)),
+            (BorderEdge::Bottom, PaintRect::new(0, 6, 20, 6)),
+            (BorderEdge::Left, PaintRect::new(0, 0, 8, 12)),
+            (BorderEdge::Right, PaintRect::new(16, 0, 4, 12)),
         ]
     );
 }

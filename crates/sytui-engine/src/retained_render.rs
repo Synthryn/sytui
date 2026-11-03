@@ -18,4 +18,3 @@ mod validation;
 mod tests;
 
 pub(crate) use planning::{build_retained_paint, derive_graphics_plan_with_budget};
-pub(crate) use validation::style_border_widths;

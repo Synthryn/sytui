@@ -128,7 +128,13 @@ pub(super) fn build_paint_nodes(
         body.push(PaintNode::custom(custom.clone().with_stacking(stacking)), rich_budget)?;
     }
     if let Some(text) = text_for_node(node) {
-        if !text.is_empty() && content_bounds.width != 0 && content_bounds.height != 0 {
+        // A focused empty input still anchors its caret.
+        let focused_input = node.kind == crate::NodeKind::Text
+            && matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(true)));
+        if (!text.is_empty() || focused_input)
+            && content_bounds.width != 0
+            && content_bounds.height != 0
+        {
             let source =
                 if let Some(source) = state.native_text_sources.borrow().get(&record.node_id) {
                     source.clone()
@@ -391,18 +397,19 @@ fn native_text_source(
 }
 
 /// Device-pixel corner radii; like CSS, radii that would overlap on a side
-/// shrink proportionally.
+/// shrink proportionally, and no corner exceeds half the box's short side.
 fn device_radii(
     style: &StyleIR,
     bounds: PaintRect,
     scale: super::model::LengthScale,
 ) -> crate::CornerRadii {
     let radii = style.paint().radii();
+    let limit = bounds.width.min(bounds.height) / 2;
     crate::CornerRadii {
-        top_left: scale.px(radii.top_left),
-        top_right: scale.px(radii.top_right),
-        bottom_right: scale.px(radii.bottom_right),
-        bottom_left: scale.px(radii.bottom_left),
+        top_left: scale.px(radii.top_left).min(limit),
+        top_right: scale.px(radii.top_right).min(limit),
+        bottom_right: scale.px(radii.bottom_right).min(limit),
+        bottom_left: scale.px(radii.bottom_left).min(limit),
     }
     .fitted(bounds.width, bounds.height)
 }
@@ -434,7 +441,10 @@ fn border_nodes(
     }
     border_rects(style, bounds, scale)
         .into_iter()
-        .map(|edge| PaintNode::rect(edge, color).with_stacking(stacking))
+        .map(|(side, edge)| {
+            PaintNode::Rect(crate::Rect::new(edge, color).with_border_edge(side))
+                .with_stacking(stacking)
+        })
         .collect()
 }
 
@@ -602,7 +612,7 @@ pub(super) fn border_rects(
     style: &StyleIR,
     bounds: PaintRect,
     scale: super::model::LengthScale,
-) -> Vec<PaintRect> {
+) -> Vec<(crate::BorderEdge, PaintRect)> {
     let border = style.paint().border();
     let cells = border.widths();
     let widths = crate::LayoutInsets {
@@ -621,22 +631,34 @@ pub(super) fn border_rects(
     let Some(right) = right else { return Vec::new() };
     let Some(bottom) = bottom else { return Vec::new() };
     [
-        PaintRect::new(bounds.x, bounds.y, bounds.width, widths.top.min(bounds.height)),
-        PaintRect::new(
-            bounds.x,
-            bottom.saturating_sub(i32::try_from(widths.bottom).unwrap_or(i32::MAX)),
-            bounds.width,
-            widths.bottom.min(bounds.height),
+        (
+            crate::BorderEdge::Top,
+            PaintRect::new(bounds.x, bounds.y, bounds.width, widths.top.min(bounds.height)),
         ),
-        PaintRect::new(bounds.x, bounds.y, widths.left.min(bounds.width), bounds.height),
-        PaintRect::new(
-            right.saturating_sub(i32::try_from(widths.right).unwrap_or(i32::MAX)),
-            bounds.y,
-            widths.right.min(bounds.width),
-            bounds.height,
+        (
+            crate::BorderEdge::Bottom,
+            PaintRect::new(
+                bounds.x,
+                bottom.saturating_sub(i32::try_from(widths.bottom).unwrap_or(i32::MAX)),
+                bounds.width,
+                widths.bottom.min(bounds.height),
+            ),
+        ),
+        (
+            crate::BorderEdge::Left,
+            PaintRect::new(bounds.x, bounds.y, widths.left.min(bounds.width), bounds.height),
+        ),
+        (
+            crate::BorderEdge::Right,
+            PaintRect::new(
+                right.saturating_sub(i32::try_from(widths.right).unwrap_or(i32::MAX)),
+                bounds.y,
+                widths.right.min(bounds.width),
+                bounds.height,
+            ),
         ),
     ]
     .into_iter()
-    .filter(|edge| edge.width != 0 && edge.height != 0)
+    .filter(|(_, edge)| edge.width != 0 && edge.height != 0)
     .collect()
 }

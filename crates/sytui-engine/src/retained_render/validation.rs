@@ -61,6 +61,7 @@ fn style_corner_radii(
 pub(super) fn computed_style(
     node: &crate::node::RetainedNode,
     placement: &crate::LayoutPlacement,
+    implicit_border_width: u32,
     rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
 ) -> Result<StyleIR, FramePipelineError> {
     let layout = StyleLayout::try_new(
@@ -78,7 +79,7 @@ pub(super) fn computed_style(
     .map_err(style_error)?;
     let background = style_color(node, "background")?;
     let foreground = style_color(node, "foreground")?;
-    let border_widths = style_border_widths(node, 1)?;
+    let border_widths = style_border_widths(node, implicit_border_width)?;
     let border =
         StyleBorder::try_new(border_widths, style_color(node, "border")?).map_err(style_error)?;
     let gradient = style_gradient(node, rich_budget)?;

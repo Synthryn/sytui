@@ -264,6 +264,29 @@ pub(crate) fn compact_border_line_style_for_node(
     ))
 }
 
+/// A compact style painting an opaque RGB color as the background or foreground.
+pub(crate) fn compact_rgb_style(red: u8, green: u8, blue: u8, background: bool) -> TextStyle {
+    let field = compact_color_field(CompactColor::TrueColor { red, green, blue });
+    let shift = if background { COMPACT_BACKGROUND_SHIFT } else { COMPACT_FOREGROUND_SHIFT };
+    TextStyle::new(COMPACT_STYLE_MARKER | (field << shift))
+}
+
+/// The RGB a compact style's background or foreground resolves to, if it sets one.
+///
+/// Palette indexes resolve through the xterm table the paint list uses, so a
+/// palette color authored on a node still matches the color paint resolved
+/// for it.
+pub(crate) fn compact_style_rgb(style: TextStyle, background: bool) -> Option<(u8, u8, u8)> {
+    let style = compact_style(style.id())?;
+    match if background { style.background } else { style.foreground } {
+        AnsiColor::Default => None,
+        AnsiColor::Ansi16(index) | AnsiColor::Ansi256(index) => {
+            Some(crate::paint::style_color::ansi256_rgb(index))
+        }
+        AnsiColor::TrueColor { red, green, blue } => Some((red, green, blue)),
+    }
+}
+
 pub(crate) fn inherit_compact_background(style: TextStyle, underlay: TextStyle) -> TextStyle {
     let Some((background, underlay_new_layout)) = compact_background(underlay.id()) else {
         return style;

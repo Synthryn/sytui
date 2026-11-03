@@ -1,0 +1,717 @@
+//! Per-frame cell text layout and the exact terminal colors of each placement.
+//!
+//! Paint nodes name where text, fills and borders go, but a cell frame also
+//! needs shaped text (wrapping, input scroll, caret, selection, wide
+//! graphemes) and the terminal-palette identity of authored colors, which the
+//! RGBA paint list cannot carry. This module lays text out from the retained
+//! tree once per frame and keys the result by the placement source order the
+//! paint nodes carry, so the cell backend consumes the paint list plus this
+//! table and never walks retained nodes itself.
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    mem::size_of,
+};
+
+use sytui_protocol::{NodeId, PropertyValue};
+
+use super::{FramePipelineError, FramePipelineOptions, text_for_node};
+use crate::text_runs::SourceMapRange;
+use crate::{
+    EngineError, EngineState, LayoutRect, LayoutResult, NodeKind, PaintSurface, TextCell,
+    TextCursor, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextSelection,
+    TextStyle, UnicodeProfile, style_ir::TextAlign,
+};
+
+const NATIVE_SOURCE_TEXT: &str = "nativeSourceText";
+const NATIVE_SOURCE_MAP: &str = "nativeSourceMap";
+const NATIVE_SOURCE_TRACKED: &str = "nativeSourceTracked";
+
+/// Exact terminal styles authored on one placement.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct CellColors {
+    /// Cell background, including a gradient's solid stand-in.
+    pub(super) background: Option<TextStyle>,
+    /// Border color as a glyph foreground, for one-cell line borders.
+    pub(super) border_line: Option<TextStyle>,
+    /// Border color as a background, for solid multi-cell borders.
+    pub(super) border_fill: Option<TextStyle>,
+}
+
+/// Shaped text and palette colors for every visible placement of one frame.
+#[derive(Debug, Default)]
+pub(super) struct CellSidecar {
+    text: BTreeMap<u64, TextFrame>,
+    colors: BTreeMap<u64, CellColors>,
+    overlays: BTreeSet<u64>,
+}
+
+impl CellSidecar {
+    /// The laid-out text of the placement with this paint source order.
+    pub(super) fn text(&self, order: u64) -> Option<&TextFrame> {
+        self.text.get(&order)
+    }
+
+    /// The authored terminal styles of the placement with this source order.
+    pub(super) fn colors(&self, order: u64) -> CellColors {
+        self.colors.get(&order).copied().unwrap_or_default()
+    }
+
+    /// Whether the placement paints in the popover layer above content.
+    pub(super) fn is_overlay(&self, order: u64) -> bool {
+        self.overlays.contains(&order)
+    }
+}
+
+pub(super) fn build_cell_sidecar(
+    state: &EngineState,
+    options: &FramePipelineOptions,
+    layout: &LayoutResult,
+) -> Result<CellSidecar, FramePipelineError> {
+    let clip_chain = crate::CrossPlaneClipChain::new();
+    let visibilities = clip_chain
+        .resolve_placements(layout)
+        .map_err(|error| FramePipelineError::Engine(EngineError::invalid_input(error.message())))?;
+    let overlay_plans = plan_overlay_paint(state, layout, options.profile, &visibilities)?;
+    let mut overlay_frames: BTreeMap<OverlayPaintKey, TextFrame> = BTreeMap::new();
+    let mut materialized_frame_bytes = 0_usize;
+    let metadata_bytes = overlay_metadata_bytes(layout, overlay_plans.len())?;
+    let mut sidecar = CellSidecar::default();
+    for (placement, visibility) in layout.placements.iter().zip(&visibilities) {
+        if !placement.visible || placement.rect.width == 0 || placement.rect.height == 0 {
+            continue;
+        }
+        let Some(node) = retained_paint_source(state, placement)? else {
+            continue;
+        };
+        let order = u64::try_from(placement.source_order).unwrap_or(u64::MAX);
+        let colors = CellColors {
+            background: crate::render::compact_background_style_for_node(node),
+            border_line: crate::render::compact_border_line_style_for_node(node),
+            border_fill: crate::render::compact_border_style_for_node(node),
+        };
+        if colors.background.is_some() || colors.border_line.is_some() {
+            sidecar.colors.insert(order, colors);
+        }
+        let frame = if placement.is_overlay {
+            sidecar.overlays.insert(order);
+            let text = visibility.and_then(|_| {
+                text_for_node(node).filter(|text| {
+                    !text.is_empty()
+                        && placement.content_rect.width != 0
+                        && placement.content_rect.height != 0
+                })
+            });
+            text.map(|text| {
+                overlay_text_frame(
+                    node,
+                    placement,
+                    text,
+                    options.profile,
+                    &overlay_plans,
+                    &mut overlay_frames,
+                    &mut materialized_frame_bytes,
+                    metadata_bytes,
+                )
+            })
+            .transpose()?
+        } else {
+            text_frame_for_node(node, placement, visibility.is_some(), options.profile)?
+        };
+        if let Some(frame) = frame {
+            sidecar.text.insert(order, frame);
+        }
+    }
+    Ok(sidecar)
+}
+
+fn text_frame_for_node(
+    node: &crate::node::RetainedNode,
+    placement: &crate::layout::LayoutPlacement,
+    visible: bool,
+    profile: UnicodeProfile,
+) -> Result<Option<TextFrame>, FramePipelineError> {
+    let Some(text) = visible
+        .then(|| {
+            text_for_node(node).filter(|text| {
+                // A focused empty input needs a frame so its caret can be materialized.
+                !text.is_empty()
+                    || (node.kind == NodeKind::Text
+                        && matches!(
+                            node.properties.get("inputFocused"),
+                            Some(PropertyValue::Bool(true))
+                        ))
+            })
+        })
+        .flatten()
+    else {
+        return Ok(None);
+    };
+    if placement.content_rect.width == 0 || placement.content_rect.height == 0 {
+        return Ok(None);
+    }
+    let width = usize::try_from(placement.content_rect.width).map_err(|_| {
+        FramePipelineError::Engine(EngineError::invalid_input(
+            "layout placement width cannot be represented by the frame pipeline",
+        ))
+    })?;
+    let run = text_run_for_node(node, text)?;
+    let buffer = TextRunBuffer::new(&[run], profile)?;
+    let alignment = text_alignment(node)?;
+    let layout_options = input_layout_options(node, text, buffer.source_length())?;
+    let frame = if let Some((top_line, left_column, wrap)) = input_viewport(node)? {
+        let height = usize::try_from(placement.content_rect.height).map_err(|_| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "input placement height cannot be represented by the frame pipeline",
+            ))
+        })?;
+        buffer.layout_with_input_viewport(
+            width,
+            height,
+            top_line,
+            left_column,
+            wrap,
+            layout_options,
+        )?
+    } else {
+        buffer.layout_with_alignment(width, layout_options, alignment)?
+    };
+    Ok(Some(frame))
+}
+
+/// Lay out one overlay's text, reusing an identical overlay's frame and
+/// charging new frames against the overlay paint memory limit.
+#[expect(clippy::too_many_arguments, reason = "one overlay frame needs its whole paint plan")]
+fn overlay_text_frame(
+    node: &crate::node::RetainedNode,
+    placement: &crate::LayoutPlacement,
+    text: &str,
+    profile: UnicodeProfile,
+    overlay_plans: &BTreeMap<OverlayPaintKey, OverlayPaintPlan>,
+    overlay_frames: &mut BTreeMap<OverlayPaintKey, TextFrame>,
+    materialized_frame_bytes: &mut usize,
+    metadata_bytes: usize,
+) -> Result<TextFrame, FramePipelineError> {
+    let key = overlay_paint_key(node, placement, profile)?;
+    let plan = overlay_plans.get(&key).ok_or_else(|| {
+        FramePipelineError::Engine(EngineError::internal(
+            "overlay paint plan disappeared during frame build",
+        ))
+    })?;
+    if let Some(frame) = overlay_frames.get(&key) {
+        Ok(frame.clone())
+    } else {
+        let run = text_run_for_node(node, text)?;
+        let buffer = TextRunBuffer::new(&[run], profile)?;
+        let frame = buffer.layout_with_row_limit_and_alignment(
+            plan.width,
+            TextLayoutOptions::default(),
+            plan.max_rows,
+            key.alignment,
+        )?;
+        *materialized_frame_bytes =
+            materialized_frame_bytes.checked_add(frame.memory_bytes()).ok_or_else(|| {
+                FramePipelineError::Engine(EngineError::invalid_input(
+                    "overlay paint resident-byte accounting overflowed",
+                ))
+            })?;
+        if metadata_bytes
+            .checked_add(*materialized_frame_bytes)
+            .is_none_or(|bytes| bytes > MAX_OVERLAY_PAINT_MEMORY_BYTES)
+        {
+            return Err(overlay_memory_limit_error(
+                metadata_bytes.saturating_add(*materialized_frame_bytes),
+            ));
+        }
+        overlay_frames.insert(key, frame.clone());
+        Ok(frame)
+    }
+}
+
+const MAX_OVERLAY_PAINT_CELLS: usize = crate::MAX_TEXT_CELLS;
+const MAX_OVERLAY_PAINT_MEMORY_BYTES: usize = crate::MAX_SCREEN_MEMORY_BYTES.saturating_mul(2);
+// Account for allocator metadata on the immutable frame backing allocations.
+const OVERLAY_ALLOCATION_OVERHEAD_BYTES: usize = size_of::<usize>().saturating_mul(2);
+// Reserve cache-node space not represented by the key/value sizes.
+const OVERLAY_MAP_ENTRY_OVERHEAD_BYTES: usize = 128;
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct OverlayPaintKey {
+    source_id: u64,
+    generation: u64,
+    width: usize,
+    profile_id: &'static str,
+    alignment: TextAlign,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct OverlayPaintPlan {
+    width: usize,
+    max_rows: usize,
+    uses: usize,
+    source_bytes: usize,
+    estimated_frame_bytes: usize,
+}
+
+fn plan_overlay_paint(
+    state: &EngineState,
+    layout: &LayoutResult,
+    profile: UnicodeProfile,
+    visibilities: &[Option<crate::CrossPlaneLogicalVisibility>],
+) -> Result<BTreeMap<OverlayPaintKey, OverlayPaintPlan>, FramePipelineError> {
+    let mut plans = BTreeMap::new();
+    for (index, placement) in layout.placements.iter().enumerate() {
+        if !placement.is_overlay {
+            continue;
+        }
+        let Some(visibility) = visibilities.get(index).copied().flatten() else {
+            continue;
+        };
+        let Some(content_clip) = visibility.visible_bounds() else { continue };
+        if content_clip.width == 0
+            || content_clip.height == 0
+            || placement.content_rect.width == 0
+            || placement.content_rect.height == 0
+        {
+            continue;
+        }
+        let Some(node) = retained_paint_source(state, placement)? else {
+            continue;
+        };
+        let Some(text) = text_for_node(node) else {
+            continue;
+        };
+        if text.is_empty() {
+            continue;
+        }
+        let width = usize::try_from(placement.content_rect.width).map_err(|_| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint width cannot be represented by the frame pipeline",
+            ))
+        })?;
+        let max_rows = materialization_rows(placement, content_clip)?;
+        let key = OverlayPaintKey {
+            source_id: node.handle.node().get(),
+            generation: node.handle.generation().get(),
+            width,
+            profile_id: profile.id,
+            alignment: text_alignment(node)?,
+        };
+        let entry = plans.entry(key).or_insert(OverlayPaintPlan {
+            width,
+            max_rows,
+            uses: 0,
+            source_bytes: text.len(),
+            estimated_frame_bytes: 0,
+        });
+        entry.max_rows = entry.max_rows.max(max_rows);
+        entry.uses = entry.uses.checked_add(1).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint use count overflowed",
+            ))
+        })?;
+    }
+
+    let mut resident_cells = 0_usize;
+    let mut resident_bytes = overlay_metadata_bytes(layout, plans.len())?;
+    for plan in plans.values_mut() {
+        let cells_per_surface = plan.width.checked_mul(plan.max_rows).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint surface cell count overflowed",
+            ))
+        })?;
+        let cells = cells_per_surface.checked_mul(plan.uses).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint cell budget overflowed",
+            ))
+        })?;
+        resident_cells = resident_cells.checked_add(cells).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint cell budget overflowed",
+            ))
+        })?;
+        if resident_cells > MAX_OVERLAY_PAINT_CELLS {
+            return Err(FramePipelineError::Engine(EngineError::invalid_input(format!(
+                "overlay paint cells {resident_cells} exceed maximum {MAX_OVERLAY_PAINT_CELLS}"
+            ))));
+        }
+        plan.estimated_frame_bytes =
+            estimate_overlay_frame_bytes(plan.source_bytes, plan.width, plan.max_rows, profile)?;
+        resident_bytes =
+            resident_bytes.checked_add(plan.estimated_frame_bytes).ok_or_else(|| {
+                FramePipelineError::Engine(EngineError::invalid_input(
+                    "overlay paint resident-byte accounting overflowed",
+                ))
+            })?;
+        if resident_bytes > MAX_OVERLAY_PAINT_MEMORY_BYTES {
+            return Err(overlay_memory_limit_error(resident_bytes));
+        }
+    }
+    Ok(plans)
+}
+
+fn overlay_metadata_bytes(
+    layout: &LayoutResult,
+    unique_frames: usize,
+) -> Result<usize, FramePipelineError> {
+    let map_entry_bytes = size_of::<OverlayPaintKey>()
+        .saturating_mul(2)
+        .saturating_add(size_of::<OverlayPaintPlan>())
+        .saturating_add(size_of::<TextFrame>())
+        .saturating_add(OVERLAY_MAP_ENTRY_OVERHEAD_BYTES.saturating_mul(2));
+    let map_bytes = unique_frames.checked_mul(map_entry_bytes).ok_or_else(|| {
+        FramePipelineError::Engine(EngineError::invalid_input(
+            "overlay paint resident-byte accounting overflowed",
+        ))
+    })?;
+    let arc_bytes =
+        unique_frames.checked_mul(OVERLAY_ALLOCATION_OVERHEAD_BYTES).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint resident-byte accounting overflowed",
+            ))
+        })?;
+    let surface_bytes =
+        layout.placements.len().checked_mul(size_of::<PaintSurface>()).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint resident-byte accounting overflowed",
+            ))
+        })?;
+    map_bytes.checked_add(arc_bytes).and_then(|bytes| bytes.checked_add(surface_bytes)).ok_or_else(
+        || {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint resident-byte accounting overflowed",
+            ))
+        },
+    )
+}
+fn estimate_overlay_frame_bytes(
+    source_bytes: usize,
+    width: usize,
+    rows: usize,
+    profile: UnicodeProfile,
+) -> Result<usize, FramePipelineError> {
+    let cells = width.checked_mul(rows).ok_or_else(|| {
+        FramePipelineError::Engine(EngineError::invalid_input(
+            "overlay paint resident-byte accounting overflowed",
+        ))
+    })?;
+    let span_count = cells.min(source_bytes);
+    let span_capacity =
+        if span_count == 0 { 0 } else { span_count.checked_mul(2).unwrap_or(usize::MAX).max(4) };
+    let span_text_bytes = source_bytes.checked_mul(profile.tab_size.max(1)).ok_or_else(|| {
+        FramePipelineError::Engine(EngineError::invalid_input(
+            "overlay paint resident-byte accounting overflowed",
+        ))
+    })?;
+    let string_allocations = span_count
+        .checked_mul(OVERLAY_ALLOCATION_OVERHEAD_BYTES.saturating_mul(2))
+        .ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint resident-byte accounting overflowed",
+            ))
+        })?;
+    let grid_bytes = size_of::<crate::CellGrid>()
+        .checked_add(cells.checked_mul(size_of::<TextCell>()).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint resident-byte accounting overflowed",
+            ))
+        })?)
+        .and_then(|bytes| bytes.checked_add(span_text_bytes))
+        .ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint resident-byte accounting overflowed",
+            ))
+        })?;
+    size_of::<TextFrame>()
+        .checked_add(size_of::<crate::CellSpan>())
+        .and_then(|bytes| {
+            bytes.checked_add(span_capacity.checked_mul(size_of::<crate::CellSpan>())?)
+        })
+        .and_then(|bytes| bytes.checked_add(span_text_bytes))
+        .and_then(|bytes| bytes.checked_add(grid_bytes))
+        .and_then(|bytes| bytes.checked_add(string_allocations))
+        .and_then(|bytes| bytes.checked_add(OVERLAY_ALLOCATION_OVERHEAD_BYTES.saturating_mul(2)))
+        .ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint resident-byte accounting overflowed",
+            ))
+        })
+}
+
+fn overlay_memory_limit_error(actual: usize) -> FramePipelineError {
+    FramePipelineError::Engine(EngineError::invalid_input(format!(
+        "overlay paint resident bytes {actual} exceed maximum {MAX_OVERLAY_PAINT_MEMORY_BYTES}"
+    )))
+}
+
+fn retained_paint_source<'state>(
+    state: &'state EngineState,
+    placement: &crate::layout::LayoutPlacement,
+) -> Result<Option<&'state crate::node::RetainedNode>, FramePipelineError> {
+    let source_id = placement.paint_source_id().ok_or_else(|| {
+        FramePipelineError::Engine(EngineError::internal(
+            "layout overlay is missing its retained paint source",
+        ))
+    })?;
+    let node_id = NodeId::new(source_id).map_err(|_| {
+        FramePipelineError::Engine(EngineError::internal(
+            "layout placement contains an invalid retained paint source identity",
+        ))
+    })?;
+    let Some(node) = state.nodes.get(&node_id) else {
+        if placement.owner_id.is_none() {
+            return Ok(None);
+        }
+        return Err(FramePipelineError::Engine(EngineError::internal(
+            "layout placement retained paint source disappeared during frame build",
+        )));
+    };
+    Ok(Some(node))
+}
+
+fn overlay_paint_key(
+    node: &crate::node::RetainedNode,
+    placement: &crate::layout::LayoutPlacement,
+    profile: UnicodeProfile,
+) -> Result<OverlayPaintKey, FramePipelineError> {
+    let width = usize::try_from(placement.content_rect.width).map_err(|_| {
+        FramePipelineError::Engine(EngineError::invalid_input(
+            "overlay paint width cannot be represented by the frame pipeline",
+        ))
+    })?;
+    Ok(OverlayPaintKey {
+        source_id: node.handle.node().get(),
+        generation: node.handle.generation().get(),
+        width,
+        profile_id: profile.id,
+        alignment: text_alignment(node)?,
+    })
+}
+
+fn materialization_rows(
+    placement: &crate::layout::LayoutPlacement,
+    content_clip: LayoutRect,
+) -> Result<usize, FramePipelineError> {
+    let clip_end =
+        i64::from(content_clip.y).checked_add(i64::from(content_clip.height)).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "overlay paint clip bounds overflowed",
+            ))
+        })?;
+    let rows = clip_end.checked_sub(i64::from(placement.content_rect.y)).ok_or_else(|| {
+        FramePipelineError::Engine(EngineError::invalid_input(
+            "overlay paint row bounds overflowed",
+        ))
+    })?;
+    let rows = usize::try_from(rows).map_err(|_| {
+        FramePipelineError::Engine(EngineError::invalid_input(
+            "overlay paint row bounds are invalid",
+        ))
+    })?;
+    if rows == 0 || rows > crate::MAX_TEXT_ROWS {
+        return Err(FramePipelineError::Engine(EngineError::invalid_input(
+            "overlay paint row bounds are outside the admitted range",
+        )));
+    }
+    Ok(rows)
+}
+pub(super) fn empty_surface_frame(
+    profile: UnicodeProfile,
+) -> Result<TextFrame, FramePipelineError> {
+    let run = TextRun::new(String::new(), TextStyle::default())?;
+    let buffer = TextRunBuffer::new(&[run], profile)?;
+    Ok(buffer.layout(1, TextLayoutOptions::default())?)
+}
+
+fn text_alignment(node: &crate::node::RetainedNode) -> Result<TextAlign, FramePipelineError> {
+    match node.styles.get("text-align").or_else(|| node.styles.get("textAlign")) {
+        None => Ok(TextAlign::Start),
+        Some(PropertyValue::Text(value)) => match value.as_str() {
+            "start" => Ok(TextAlign::Start),
+            "center" => Ok(TextAlign::Center),
+            "end" => Ok(TextAlign::End),
+            _ => Err(FramePipelineError::Engine(EngineError::invalid_input(
+                "textAlign must be start, center, or end",
+            ))),
+        },
+        Some(_) => {
+            Err(FramePipelineError::Engine(EngineError::invalid_input("textAlign must be text")))
+        }
+    }
+}
+
+pub(crate) fn text_run_for_node(
+    node: &crate::node::RetainedNode,
+    text: &str,
+) -> Result<TextRun, FramePipelineError> {
+    let style = crate::render::compact_style_for_node(node);
+    let tracked = match node.properties.get(NATIVE_SOURCE_TRACKED) {
+        None => true,
+        Some(PropertyValue::Bool(value)) => *value,
+        Some(_) => {
+            return Err(FramePipelineError::Engine(EngineError::invalid_input(
+                "native source tracking metadata must be boolean",
+            )));
+        }
+    };
+    let source_text = match node.properties.get(NATIVE_SOURCE_TEXT) {
+        None => None,
+        Some(PropertyValue::Text(value)) => Some(value.as_str()),
+        Some(_) => {
+            return Err(FramePipelineError::Engine(EngineError::invalid_input(
+                "native source text metadata must be text",
+            )));
+        }
+    };
+    let source_map = match node.properties.get(NATIVE_SOURCE_MAP) {
+        None => None,
+        Some(PropertyValue::Text(value)) => Some(parse_source_map(value.as_str())?),
+        Some(_) => {
+            return Err(FramePipelineError::Engine(EngineError::invalid_input(
+                "native source mapping metadata must be text",
+            )));
+        }
+    };
+    let selectable = match node.properties.get("selectable") {
+        None => false,
+        Some(PropertyValue::Bool(value)) => *value,
+        Some(_) => {
+            return Err(FramePipelineError::Engine(EngineError::invalid_input(
+                "text selectable metadata must be boolean",
+            )));
+        }
+    };
+    if let Some(source_map) = source_map {
+        let source_text = source_text.ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "native source mapping metadata requires source text",
+            ))
+        })?;
+        if !tracked {
+            return Err(FramePipelineError::Engine(EngineError::invalid_input(
+                "native source mappings must remain tracked",
+            )));
+        }
+        return Ok(TextRun::new_with_source_map(text, source_text, source_map, style)?
+            .with_selectable(selectable)
+            .with_source_owner(node.handle.node().get()));
+    }
+    if let Some(source_text) = source_text {
+        if source_text != text {
+            return Err(FramePipelineError::Engine(EngineError::invalid_input(
+                "native source text metadata differs without a source mapping",
+            )));
+        }
+    }
+    let run =
+        if tracked { TextRun::new(text, style)? } else { TextRun::new_untracked(text, style)? };
+    Ok(run.with_selectable(selectable).with_source_owner(node.handle.node().get()))
+}
+
+fn parse_source_map(value: &str) -> Result<Vec<SourceMapRange>, FramePipelineError> {
+    if value.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut ranges = Vec::new();
+    for record in value.split(';') {
+        let mut fields = record.split(',');
+        let display_start = parse_source_offset(fields.next())?;
+        let display_end = parse_source_offset(fields.next())?;
+        let source_start = parse_source_offset(fields.next())?;
+        let source_end = parse_source_offset(fields.next())?;
+        if fields.next().is_some() {
+            return Err(invalid_source_map_error());
+        }
+        ranges.push(SourceMapRange { display_start, display_end, source_start, source_end });
+    }
+    Ok(ranges)
+}
+
+fn parse_source_offset(value: Option<&str>) -> Result<usize, FramePipelineError> {
+    let value = value.ok_or_else(invalid_source_map_error)?;
+    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(invalid_source_map_error());
+    }
+    value.parse::<usize>().map_err(|_| invalid_source_map_error())
+}
+
+fn invalid_source_map_error() -> FramePipelineError {
+    FramePipelineError::Text(TextRunError::InvalidSourceMap)
+}
+
+fn input_layout_options(
+    node: &crate::node::RetainedNode,
+    text: &str,
+    source_length: usize,
+) -> Result<TextLayoutOptions, FramePipelineError> {
+    let selection_start = input_offset(node, "inputSelectionStart", source_length)?;
+    let selection_end = input_offset(node, "inputSelectionEnd", source_length)?;
+    let selection = match (selection_start, selection_end) {
+        (Some(start), Some(end)) => Some(TextSelection::new(start, end)?),
+        _ => None,
+    };
+    let focused = matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(true)));
+    let cursor = if focused {
+        let offset = input_offset(node, "inputCursor", source_length)?.unwrap_or(source_length);
+        Some(TextCursor::new(offset, crate::CursorShape::Bar, true))
+    } else {
+        None
+    };
+    if node.properties.contains_key("value") && text.len() != source_length {
+        return Err(FramePipelineError::Engine(EngineError::internal(
+            "input text source length changed during native materialization",
+        )));
+    }
+    Ok(TextLayoutOptions { selection, cursor })
+}
+
+fn input_viewport(
+    node: &crate::node::RetainedNode,
+) -> Result<Option<(usize, usize, bool)>, FramePipelineError> {
+    let top_line = input_offset(node, "inputViewportTopLine", usize::MAX)?;
+    let left_column = input_offset(node, "inputViewportLeftColumn", usize::MAX)?;
+    match (top_line, left_column) {
+        (None, None) => Ok(None),
+        (Some(top_line), Some(left_column)) => {
+            let wrap = match node.properties.get("inputWrap") {
+                None => false,
+                Some(PropertyValue::Bool(value)) => *value,
+                Some(_) => {
+                    return Err(FramePipelineError::Engine(EngineError::invalid_input(
+                        "inputWrap must be a boolean",
+                    )));
+                }
+            };
+            Ok(Some((top_line, left_column, wrap)))
+        }
+        _ => Err(FramePipelineError::Engine(EngineError::invalid_input(
+            "input viewport requires both top-line and left-column offsets",
+        ))),
+    }
+}
+
+fn input_offset(
+    node: &crate::node::RetainedNode,
+    name: &str,
+    source_length: usize,
+) -> Result<Option<usize>, FramePipelineError> {
+    let Some(value) = node.properties.get(name) else {
+        return Ok(None);
+    };
+    let PropertyValue::Integer(value) = value else {
+        return Err(FramePipelineError::Engine(EngineError::invalid_input(format!(
+            "{name} must be a non-negative integer"
+        ))));
+    };
+    let value = usize::try_from(*value).map_err(|_| {
+        FramePipelineError::Engine(EngineError::invalid_input(format!(
+            "{name} must be a non-negative integer"
+        )))
+    })?;
+    if value > source_length {
+        return Err(FramePipelineError::Engine(EngineError::invalid_input(format!(
+            "{name} exceeds the input source length"
+        ))));
+    }
+    Ok(Some(value))
+}

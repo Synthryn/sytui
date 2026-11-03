@@ -200,6 +200,19 @@ impl CellSurface {
     }
 }
 
+/// The side of a node's box a border rectangle covers.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum BorderEdge {
+    /// The edge along the top of the box.
+    Top,
+    /// The edge along the right of the box.
+    Right,
+    /// The edge along the bottom of the box.
+    Bottom,
+    /// The edge along the left of the box.
+    Left,
+}
+
 /// A solid rectangle paint node.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Rect {
@@ -207,6 +220,11 @@ pub struct Rect {
     pub bounds: PaintRect,
     /// Fill color.
     pub fill: PaintColor,
+    /// Which border edge this rectangle paints, when it is not a plain fill.
+    ///
+    /// Renderers that cannot draw a pixel-wide edge, such as the cell backend,
+    /// use the role to draw a line instead of filling the rectangle.
+    pub border_edge: Option<BorderEdge>,
     /// Metadata for a later stacking resolver.
     pub stacking: StackingMetadata,
 }
@@ -215,7 +233,19 @@ impl Rect {
     /// Construct a rectangle with default stacking metadata.
     #[must_use]
     pub const fn new(bounds: PaintRect, fill: PaintColor) -> Self {
-        Self { bounds, fill, stacking: StackingMetadata { z_index: 0, order: 0, context: false } }
+        Self {
+            bounds,
+            fill,
+            border_edge: None,
+            stacking: StackingMetadata { z_index: 0, order: 0, context: false },
+        }
+    }
+
+    /// Mark this rectangle as one edge of a node's border.
+    #[must_use]
+    pub const fn with_border_edge(mut self, edge: BorderEdge) -> Self {
+        self.border_edge = Some(edge);
+        self
     }
 
     /// Replace stacking metadata.

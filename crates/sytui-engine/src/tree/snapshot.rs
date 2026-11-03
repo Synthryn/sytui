@@ -333,6 +333,8 @@ impl Engine {
         crate::unicode::validate_unicode_profile(options.profile)
             .map_err(|_| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile);
+        let paint =
+            crate::retained_render::build_retained_paint(&self.state, &layout, None, rich_budget)?;
         let composite = if let Some(composite) = self.state.render_cache.get(key) {
             composite
         } else {
@@ -340,12 +342,11 @@ impl Engine {
                 &self.state,
                 options,
                 crate::frame_pipeline::CellLayer::Complete,
+                paint.paint(),
             )?;
             self.state.render_cache.insert(key, composite.clone());
             composite
         };
-        let paint =
-            crate::retained_render::build_retained_paint(&self.state, &layout, None, rich_budget)?;
         let frame = crate::frame_pipeline::finish_frame(
             self.state.last_composite.as_ref(),
             self.state.revision,
@@ -533,17 +534,31 @@ impl Engine {
         };
         crate::frame_pipeline::validate_cell_opacity(&self.state, &layout, Some(&graphics))?;
         // A graphics plan that fell back to cells needs the complete cell layer.
-        let layer = if graphics.is_cell_only_fallback() {
-            crate::frame_pipeline::CellLayer::Complete
-        } else {
-            crate::frame_pipeline::CellLayer::UnderGraphics
-        };
+        let under_graphics = !graphics.is_cell_only_fallback();
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile)
-            .with_graphics_layer(layer == crate::frame_pipeline::CellLayer::UnderGraphics);
+            .with_graphics_layer(under_graphics);
         let composite = if let Some(composite) = self.state.render_cache.get(key) {
             composite
         } else {
-            let composite = crate::frame_pipeline::build_composite(&self.state, options, layer)?;
+            // The cell layer lowers cell-coordinate paint; the device-pixel paint
+            // only says which placements the graphics layer owns.
+            let cell_paint = crate::retained_render::build_retained_paint(
+                &self.state,
+                &layout,
+                None,
+                &mut None,
+            )?;
+            let layer = if under_graphics {
+                crate::frame_pipeline::CellLayer::UnderGraphics { pixel_paint: paint.paint() }
+            } else {
+                crate::frame_pipeline::CellLayer::Complete
+            };
+            let composite = crate::frame_pipeline::build_composite(
+                &self.state,
+                options,
+                layer,
+                cell_paint.paint(),
+            )?;
             self.state.render_cache.insert(key, composite.clone());
             composite
         };
