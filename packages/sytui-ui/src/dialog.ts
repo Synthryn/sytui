@@ -272,7 +272,10 @@ function dialogPart(
     cleanProps({
       children,
       className: partStyle?.className,
-      style: mergeUIStyle({ layout: { direction: "column", overflow: "clip" } }, partStyle?.style),
+      style: mergeUIStyle(
+        { layout: { direction: "column", overflow: "clip", flexShrink: 0 } },
+        partStyle?.style,
+      ),
       semantics: { role, name },
     }),
   );

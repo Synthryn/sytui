@@ -235,6 +235,7 @@ function renderTabList(options: TabListRenderOptions): UIElement {
             width: fraction(1),
             gap: 1,
             overflow: "scroll",
+            flexShrink: 0,
           }),
           options.partStyle?.style,
         ),

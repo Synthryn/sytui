@@ -78,6 +78,7 @@ export const Navbar: CatalogueComponent<NavbarProps> = (props: NavbarProps): UIE
       label,
       style: mergeLayoutDefaults(rest.style, {
         direction: narrow ? "column" : "row",
+        flexShrink: 0,
         ...(narrow
           ? {
               width: { kind: "percent", basisPoints: 10_000 },

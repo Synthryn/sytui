@@ -157,7 +157,7 @@ function renderAppShell(props: AppShellProps & { readonly columns: number }): UI
           columns: safeColumns,
           label: navbarLabel,
           children: navbar,
-          style: { layout: { overflow: "scroll" } },
+          style: { layout: { overflow: "scroll", flexShrink: 0 } },
         });
   const footer =
     statusBar === undefined ? undefined : createStatusFooter(statusBar, id, statusBarLabel);
@@ -292,6 +292,7 @@ function createCommandBar(
           width: { kind: "percent", basisPoints: 10_000 },
           height: { kind: "cells", value: 1 },
           overflow: "scroll",
+          flexShrink: 0,
         },
         interaction: { focusable: false, disabled: false },
       },
@@ -317,6 +318,7 @@ function createLegend(
           width: { kind: "percent", basisPoints: 10_000 },
           height: { kind: "cells", value: 1 },
           overflow: "scroll",
+          flexShrink: 0,
         },
         interaction: { focusable: false, disabled: false },
       },

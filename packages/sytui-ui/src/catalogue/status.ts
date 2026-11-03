@@ -132,6 +132,7 @@ function renderStatusBar(props: StatusBarProps): UIElement {
         height: sourceStyle?.layout?.height ?? cells(1),
         gap: sourceStyle?.layout?.gap ?? 0,
         overflow: sourceStyle?.layout?.overflow ?? "clip",
+        flexShrink: sourceStyle?.layout?.flexShrink ?? 0,
       }),
       semantics: statusSemantics(rest.semantics, label, normalized.length, selection.omitted),
     }),

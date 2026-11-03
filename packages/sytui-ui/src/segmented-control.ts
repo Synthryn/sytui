@@ -95,6 +95,7 @@ export const SegmentedControl: CatalogueComponent<SegmentedControlProps> = (
         mergeLayout(rest.style, {
           direction: orientation === "vertical" ? "column" : "row",
           overflow: "scroll",
+          flexShrink: rest.style?.layout?.flexShrink ?? 0,
         }),
         { disabled: surfaceDisabled, focusable: false },
       ),

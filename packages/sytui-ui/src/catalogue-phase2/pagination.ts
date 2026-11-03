@@ -73,6 +73,7 @@ export const Pagination: CatalogueComponent<PaginationProps> = (
         direction: "row",
         width: rest.style?.layout?.width ?? fraction(1),
         overflow: rest.style?.layout?.overflow ?? "scroll",
+        flexShrink: rest.style?.layout?.flexShrink ?? 0,
       }),
       semantics: withRole(
         {

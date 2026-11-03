@@ -130,7 +130,20 @@ an item may shrink:
 A container that itself scrolls along its main axis does not shrink its
 children: list rows keep their size and the container scrolls. The
 `flex-shrink` style property (`0` keeps an item at its base size) can be set
-inline; there is no `shrink-0` class utility yet.
+inline (`flexShrink: 0`) or with the `shrink-0` class; `shrink` and `shrink-<n>`
+restore or weight it.
+
+Flex item utilities follow Tailwind: `shrink`, `shrink-0`, `shrink-<n>`,
+`grow-0`, `grow-<n>`, `basis-auto` and `basis-<cells>`, and the matching
+`flexShrink`, `flexGrow` and `flexBasis` layout style fields (a basis is
+`auto`, `cells` or `percent`, never a fraction). Plain `grow` keeps its
+fraction-size meaning. The last utility wins, as for every other utility.
+
+The `sytui/ui` chrome (`Navbar`, `StatusBar`, `AppShell` command bar, legend and
+navbar, `Tabs` and `SegmentedControl` strips, `Pagination` and `Dialog`
+title/description) sets `flexShrink: 0`, so an overcommitted viewport clips the
+body instead of squeezing a bar below its own height. Pass `shrink` or a
+`flexShrink` style to opt a bar back in.
 
 Route keyboard and pointer input to the same semantic command. Components can
 expose labels, selection, disabled state, focus, and actions without embedding
