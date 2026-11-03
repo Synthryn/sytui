@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { loadNodePty } from "../../../examples/sytui-pty-smoke/test/node-pty-test-helper.mjs";
+import { createTerminalModel } from "../../../examples/sytui-showcase/test/terminal-model.mjs";
+import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
+
+const COLUMNS = 40;
+const ROWS = 8;
+const INPUTS = 12;
+const INPUT_GAP_MS = 40;
+const DELIVERY_BUDGET_MS = 3000;
+const RECEIPT_PREFIX = "\u001b]9;sytui-stream:";
+const RECEIPT_SUFFIX = "\u0007";
+const CHILD = fileURLToPath(new URL("./streaming-input-pty-child.mjs", import.meta.url));
+
+const supported =
+  supportsCanonicalNodeVersion(process.versions.node) &&
+  process.platform === "darwin" &&
+  process.arch === "arm64";
+const nodePty = supported ? await loadNodePty() : null;
+const testOptions = {
+  timeout: 20000,
+  skip: supported ? false : "requires supported Node 22 darwin-arm64 PTY",
+};
+
+function latestReceipt(output) {
+  // The trailing piece is a receipt still arriving; only terminated ones are complete.
+  const complete = output.split(RECEIPT_SUFFIX).slice(0, -1);
+  const receipts = complete
+    .filter((part) => part.includes(RECEIPT_PREFIX))
+    .map((part) =>
+      JSON.parse(part.slice(part.lastIndexOf(RECEIPT_PREFIX) + RECEIPT_PREFIX.length)),
+    );
+  return receipts.at(-1) ?? null;
+}
+
+function locate(screen, label) {
+  for (const [row, line] of screen.entries()) {
+    const column = line.indexOf(label);
+    if (column >= 0) return { column, row };
+  }
+  return null;
+}
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+for (const [mode, description] of [
+  ["interval", "a new frame every 16ms"],
+  ["spin", "a new frame as fast as it can render (never idle)"],
+]) {
+  test(`clicks and keys all land while the app streams ${description}`, testOptions, () =>
+    assertInputLands(mode),
+  );
+}
+
+async function assertInputLands(mode) {
+  assert.ok(nodePty, "node-pty is required");
+  const terminal = nodePty.spawn(process.execPath, [CHILD], {
+    cols: COLUMNS,
+    rows: ROWS,
+    env: { ...process.env, TERM: "xterm-256color", COLORTERM: "truecolor", STREAM_MODE: mode },
+    name: "xterm-256color",
+  });
+  const screen = createTerminalModel(COLUMNS, ROWS);
+  let output = "";
+  let exit = null;
+  terminal.onData((chunk) => {
+    output += chunk;
+    screen.replay(chunk);
+  });
+  terminal.onExit((event) => {
+    exit = event;
+  });
+  const until = async (condition, what) => {
+    const deadline = Date.now() + DELIVERY_BUDGET_MS * 2;
+    while (!condition()) {
+      assert.ok(Date.now() < deadline, `${what}: ${JSON.stringify(latestReceipt(output))}`);
+      await pause(10);
+    }
+  };
+  try {
+    await until(() => latestReceipt(output) !== null, "child never became ready");
+    await until(() => locate(screen.snapshot(), "press me") !== null, "button never painted");
+    const button = locate(screen.snapshot(), "press me");
+    const started = latestReceipt(output).ticks;
+    const click =
+      `\u001b[<0;${button.column + 2};${button.row + 1}M` +
+      `\u001b[<0;${button.column + 2};${button.row + 1}m`;
+    for (let sent = 0; sent < INPUTS; sent += 1) {
+      terminal.write(click);
+      await pause(INPUT_GAP_MS);
+      terminal.write("k");
+      await pause(INPUT_GAP_MS);
+    }
+    await until(() => {
+      const receipt = latestReceipt(output);
+      return receipt.clicks === INPUTS && receipt.keys === INPUTS;
+    }, `not every input landed (wanted ${INPUTS} clicks and ${INPUTS} keys)`);
+    const finished = latestReceipt(output);
+    // The app kept committing a new frame throughout, so the inputs were not delivered in a lull.
+    assert.ok(
+      finished.ticks - started >= INPUTS,
+      `stream stalled: ${started} -> ${finished.ticks}`,
+    );
+    terminal.write("q");
+    await until(() => exit !== null, "child did not exit after q");
+    assert.deepEqual({ code: exit.exitCode, signal: exit.signal }, { code: 0, signal: 0 }, output);
+  } finally {
+    if (exit === null) terminal.kill();
+  }
+}
