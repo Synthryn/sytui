@@ -225,6 +225,7 @@ export function WebsiteChat({
                   id={TIMELINE_ID}
                   className={cx("col grow overflow-scroll")}
                   controller={timeline}
+                  followEnd
                   style={{
                     layout: { height: { kind: "cells", value: timeline.snapshot.viewportSize } },
                   }}
@@ -264,6 +265,11 @@ export function WebsiteChat({
   );
 }
 ```
+
+`followEnd` opts this ScrollArea into stick-to-bottom: while it is scrolled to
+the end, growing content keeps the newest message in view. ScrollArea defaults
+to `followEnd={false}`, like a browser, so documents and forms keep their
+`offsetRow` (default 0) as content fills; only chat and log views opt in.
 
 The timeline keeps at most 64 stable message children in an explicitly sized
 viewport. The controller tracks the page size and offset; it does not set the

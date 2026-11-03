@@ -380,6 +380,7 @@ export const ScrollArea: CatalogueComponent<ScrollAreaProps> = (
     label = "scroll area",
     offsetColumn = 0,
     offsetRow = 0,
+    followEnd = false,
     controller,
     measuredScroll,
     scrollbar,
@@ -410,6 +411,7 @@ export const ScrollArea: CatalogueComponent<ScrollAreaProps> = (
       children,
       offsetColumn: nonNegativeOffset(offsetColumn),
       offsetRow: nonNegativeOffset(row),
+      followEnd,
       label,
       style: mergeInteraction(
         mergeLayout(rest.style, {
