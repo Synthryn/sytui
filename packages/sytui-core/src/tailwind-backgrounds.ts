@@ -484,7 +484,7 @@ function richColorText(color: TailwindColorIntent): string | null {
     case "hex":
       return color.value;
     case "named":
-      raw = color.name;
+      raw = tailwindColorToTerminalLiteral({ ...color, alpha: 1 });
       break;
     case "keyword":
       raw = color.value === "current" || color.value === "inherit" ? null : color.value;

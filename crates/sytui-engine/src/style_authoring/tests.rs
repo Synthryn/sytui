@@ -1050,7 +1050,9 @@ fn utility_color_names_preserve_namespace_and_alias_precedence() {
     let blue = StyleValue::SemanticColor(StyleSemanticColor::Ansi16(4));
     let red500 = StyleValue::Color(PaintColor::rgb(251, 44, 54));
     for (name, kind, expected) in [
-        ("red", UtilityColor::Background, StyleValue::Color(PaintColor::rgb(255, 0, 0))),
+        // Terminal slot names bind to their ANSI16 slot in every namespace, as in TypeScript;
+        // the declared `red` token only wins where it always did (not for `bg-`).
+        ("red", UtilityColor::Background, StyleValue::SemanticColor(StyleSemanticColor::Ansi16(1))),
         ("red", UtilityColor::Foreground, blue.clone()),
         ("red", UtilityColor::Text, blue.clone()),
         ("red", UtilityColor::Border, blue.clone()),
@@ -1060,6 +1062,12 @@ fn utility_color_names_preserve_namespace_and_alias_precedence() {
         ("RED-500/1e2", UtilityColor::Text, red500.clone()),
         ("red-500/100", UtilityColor::Border, red500),
         ("accentAlias", UtilityColor::Border, StyleValue::Color(PaintColor::rgb(246, 51, 154))),
+        // Gradient stops resolve terminal slots, then the Tailwind palette, to literals.
+        ("red", UtilityColor::Gradient, StyleValue::SemanticColor(StyleSemanticColor::Ansi16(1))),
+        ("sky-500", UtilityColor::Gradient, StyleValue::Color(PaintColor::rgb(0, 166, 244))),
+        ("sky-500/100", UtilityColor::Gradient, StyleValue::Color(PaintColor::rgb(0, 166, 244))),
+        ("white", UtilityColor::Gradient, StyleValue::SemanticColor(StyleSemanticColor::Ansi16(7))),
+        ("gray", UtilityColor::Gradient, StyleValue::SemanticColor(StyleSemanticColor::Ansi16(8))),
     ] {
         assert_eq!(colors.utility(name, kind, &mut scope).expect("utility color"), expected);
     }

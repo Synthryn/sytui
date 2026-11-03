@@ -72,8 +72,10 @@ describe("effective native background compiler trace", () => {
 
     expect(trace(absent)).toBeNull();
     expect(noColor.style.paint.background).toBe("default");
-    expect(trace(noColor)).toBe("truecolor:ff0000");
-    expect(trace(truecolor)).toBe("truecolor:ff0000");
+    // `red` names the ANSI16 slot, as it does in the Rust compilers.
+    expect(trace(noColor)).toBe("red");
+    expect(trace(truecolor)).toBe("red");
+    expect(truecolor.style.paint.background).toBe("red");
   });
 
   it("records arbitrary background utilities before monochrome paint lowering", () => {

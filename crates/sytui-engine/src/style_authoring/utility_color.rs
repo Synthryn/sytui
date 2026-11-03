@@ -21,6 +21,9 @@ pub(super) fn plan<'a>(
         "color" => UtilityColor::Foreground,
         "background-color" => UtilityColor::Background,
         "border-color" => UtilityColor::Border,
+        "gradient-from-color" | "gradient-via-color" | "gradient-to-color" => {
+            return Ok(gradient_stop(body));
+        }
         _ => return Ok(None),
     };
     if let Some(inner) = body.strip_prefix('[').and_then(|value| value.strip_suffix(']')) {
@@ -35,7 +38,9 @@ pub(super) fn plan<'a>(
             UtilityColor::Foreground => "fg-",
             UtilityColor::Background => "bg-",
             UtilityColor::Border => "border-",
-            UtilityColor::Text => return Err(AuthoringError::invalid("color utility namespace")),
+            UtilityColor::Text | UtilityColor::Gradient => {
+                return Err(AuthoringError::invalid("color utility namespace"));
+            }
         };
         (kind, body.strip_prefix(prefix).ok_or(AuthoringError::invalid("color utility namespace"))?)
     };
@@ -87,6 +92,13 @@ pub(super) fn plan<'a>(
         }
     }
     scalar(name, kind).map(Some)
+}
+
+/// A bare gradient stop name (`from-red-500`, `to-black`). Arbitrary values
+/// (`from-[#fb2c36]`) are already literals and keep their compiled color.
+fn gradient_stop(body: &str) -> Option<Plan<'_>> {
+    let raw = ["from-", "via-", "to-"].iter().find_map(|prefix| body.strip_prefix(prefix))?;
+    (!raw.starts_with('[')).then_some(Plan::Named(raw, UtilityColor::Gradient))
 }
 
 fn scalar(name: &str, kind: UtilityColor) -> AuthoringResult<Plan<'_>> {

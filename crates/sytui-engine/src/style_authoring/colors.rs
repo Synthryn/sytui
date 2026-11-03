@@ -21,12 +21,16 @@ pub(super) enum UtilityColor {
     Text,
     Background,
     Border,
+    /// `from-`/`via-`/`to-` gradient stops, which need a drawable rich color.
+    Gradient,
 }
 
 enum UtilitySelection<'a> {
     Literal(&'a str),
     Theme(&'a str),
     Intent(&'a str),
+    /// A theme token that must resolve to a rich color literal.
+    Rich(&'a str),
 }
 
 #[derive(Clone, Copy)]
@@ -107,6 +111,7 @@ impl<'a> Colors<'a> {
             UtilitySelection::Intent(name) => semantic_name(name, budget),
             UtilitySelection::Literal(name) => self.scalar_value(name, budget),
             UtilitySelection::Theme(name) => self.resolve(name, Mode::Scalar, budget),
+            UtilitySelection::Rich(name) => self.resolve(name, Mode::Rich, budget),
         }
     }
 
@@ -118,6 +123,19 @@ impl<'a> Colors<'a> {
     where
         'a: 'n,
     {
+        if kind == UtilityColor::Gradient {
+            // Gradient stops are drawn from literals: a theme token resolves to its
+            // rich color, then terminal slot names and the Tailwind palette, as TS.
+            if self.has_source(name)? {
+                return Ok(UtilitySelection::Rich(name));
+            }
+            if color::terminal(name).is_some() {
+                return Ok(UtilitySelection::Literal(name));
+            }
+            return palette_literal(name)?
+                .map(UtilitySelection::Literal)
+                .ok_or(AuthoringError::invalid("unresolved utility color"));
+        }
         if kind == UtilityColor::Background && matches!(name, "transparent" | "inherit") {
             return Ok(UtilitySelection::Intent(name));
         }

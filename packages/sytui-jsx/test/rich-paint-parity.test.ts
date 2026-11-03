@@ -31,7 +31,8 @@ const VECTORS = rows
   });
 
 function hex(color: SlicePaintColor): string {
-  if (color.kind !== "rgba") throw new Error(`unexpected stop color ${color.kind}`);
+  if (color.kind === "default") return "default";
+  if (color.kind !== "rgba") return `${color.kind}:${color.index}`;
   return `#${[color.red, color.green, color.blue, color.alpha]
     .map((channel) => channel.toString(16).padStart(2, "0"))
     .join("")}`;

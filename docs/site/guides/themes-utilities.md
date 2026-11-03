@@ -28,12 +28,22 @@ application can add or override it. Keep these names in `className` values:
 `fg-TOKEN`, `bg-TOKEN`, and `border-TOKEN` resolve semantic paint without
 coupling a component to one terminal palette.
 
-The Rust class runtime also seeds its default theme with the 286 shaded
-Tailwind palette tokens, such as `red-500` and `sky-50`, as opaque truecolor
-values. Application tokens can override these by name. Unshaded names such as
-`red`, `blue`, and `white` retain their Rust terminal-name meaning; they are not
-seeded palette tokens. Palette gradient stops do not support slash-alpha forms
-such as `red-500/50`.
+The Rust class runtime also seeds its default theme with the Tailwind palette
+colors, such as `red-500` and `sky-50`, as opaque truecolor values; the
+TypeScript compiler lowers the same names to the same literals. Application
+tokens can override these by name. Gradient stops (`from-`, `via-`, `to-`)
+resolve palette names the same way in both compilers. Slash-alpha forms such as
+`red-500/50` are not supported as gradient stops.
+
+Unshaded color names follow one rule in every namespace (`bg-`, `text-`,
+`fg-`, `border-`, and gradient stops), in both compilers. Tailwind defines
+only `black`, `white`, `transparent`, `current`, and `inherit` without a shade;
+`black` and `white` are terminal slots. SyTUI additionally binds `red`, `green`,
+`yellow`, `blue`, `magenta`, `cyan`, and `gray` (ANSI16 bright black) to their
+terminal slot, so `bg-blue` follows the terminal's palette and is lowered by
+the negotiated color depth. Use a shaded name (`bg-blue-500`) or an arbitrary
+value (`bg-[#0000ff]`) for a fixed truecolor. Other CSS names such as `fuchsia`
+are truecolor.
 
 ## Name terminal styling semantically
 

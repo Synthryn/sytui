@@ -689,6 +689,22 @@ export function parseTailwindColorUtilityValue(input: string): TailwindColorInte
   return parseTailwindColor(value.trim());
 }
 
+/**
+ * Unshaded names Tailwind does not define. SyTUI binds the ones that name a
+ * terminal color to its ANSI16 slot in every utility namespace (`bg-`, `text-`,
+ * `border-`, `from-`), exactly like `black` and `white`; the Rust compilers
+ * agree. Other CSS names (`fuchsia`) stay CSS truecolor.
+ */
+const TERMINAL_SLOT_NAMES: ReadonlyMap<string, string> = new Map([
+  ["red", "red"],
+  ["green", "green"],
+  ["yellow", "yellow"],
+  ["blue", "blue"],
+  ["magenta", "magenta"],
+  ["cyan", "cyan"],
+  ["gray", "bright-black"],
+]);
+
 /** Lower the exact, opaque Tailwind colors already admitted by the parser. */
 export function tailwindColorToTerminalLiteral(color: TailwindColorIntent): string | null {
   if (color.alpha !== 1) return null;
@@ -698,7 +714,7 @@ export function tailwindColorToTerminalLiteral(color: TailwindColorIntent): stri
     case "hex":
       return truecolor(color.red, color.green, color.blue);
     case "named":
-      return cssHexToTruecolor(color.hex);
+      return TERMINAL_SLOT_NAMES.get(color.name) ?? cssHexToTruecolor(color.hex);
     case "palette":
       return oklchToTruecolor(color.value);
     case "color-mix":

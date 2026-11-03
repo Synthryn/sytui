@@ -38,7 +38,7 @@ fn width(progress: u16) -> MotionSampledValue {
 
 #[test]
 fn transition_samples_compose_and_withdraw_without_rewriting_source() {
-    let node_bytes = root_packet(1, record(vec![("classUtilities", text("w-9 bg-green"))]));
+    let node_bytes = root_packet(1, record(vec![("classUtilities", text("w-9 bg-red-500"))]));
     let theme_bytes = theme_packet(vec![]);
     let node = decode_style_authoring(&node_bytes).expect("node");
     let theme = decode_style_authoring(&theme_bytes).expect("theme");
@@ -55,7 +55,7 @@ fn transition_samples_compose_and_withdraw_without_rewriting_source() {
         )
         .expect("composed source");
         assert_eq!(retained_text(&output, "width"), Some(expected));
-        assert_eq!(retained_text(&output, "background"), Some("truecolor:008000"));
+        assert_eq!(retained_text(&output, "background"), Some("truecolor:fb2c36"));
         assert_eq!(quota.held, output.reservation_bytes());
         let (styles, bytes) = output.into_parts();
         drop(styles);

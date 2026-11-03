@@ -276,3 +276,30 @@ fn tailwind_palette_utilities_match_the_typescript_truecolor_literals() {
         Some(&gradient(&[(0, rgb(0xfb, 0x2c, 0x36)), (10_000, rgb(0x2b, 0x7f, 0xff))])),
     );
 }
+
+fn text(value: &str) -> PropertyValue {
+    PropertyValue::Text(BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text"))
+}
+
+/// Unshaded `red`/`green`/`yellow`/`blue`/`magenta`/`cyan`/`gray` are terminal
+/// slots in every namespace (Tailwind defines no such utilities); other CSS names
+/// such as `fuchsia` are truecolor. The TypeScript compiler agrees (`tailwindColorToTerminalLiteral`).
+#[test]
+fn unshaded_color_names_bind_to_terminal_slots_in_every_namespace() {
+    for (source, key, value) in [
+        ("bg-blue", "background", "blue"),
+        ("text-red", "foreground", "red"),
+        ("border-green", "border", "green"),
+        ("bg-white", "background", "white"),
+        ("text-black", "foreground", "black"),
+        ("bg-gray", "background", "bright-black"),
+        ("text-fuchsia", "foreground", "truecolor:ff00ff"),
+    ] {
+        assert_eq!(styles(source).get(key), Some(&text(value)), "{source}");
+    }
+    let ansi = |index| StylePaintColor::Ansi16(index);
+    assert_eq!(
+        styles("bg-linear-to-r from-red via-gray to-white").get("gradient"),
+        Some(&gradient(&[(0, ansi(1)), (5_000, ansi(8)), (10_000, ansi(7))])),
+    );
+}

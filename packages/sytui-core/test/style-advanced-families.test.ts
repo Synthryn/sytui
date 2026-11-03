@@ -85,9 +85,19 @@ describe("advanced utility family compiler dispatch", () => {
       ok: true,
       value: { ir: { paint: { background: "truecolor:6a7282" } } },
     });
+    // Unshaded names that name a terminal color bind to its ANSI16 slot in every
+    // namespace (Tailwind defines none); other CSS names stay truecolor.
     expect(compileStyle({ utilities: "bg-red" })).toMatchObject({
       ok: true,
-      value: { ir: { paint: { background: "truecolor:ff0000" } } },
+      value: { ir: { paint: { background: "red" } } },
+    });
+    expect(compileStyle({ utilities: "bg-gray" })).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { background: "bright-black" } } },
+    });
+    expect(compileStyle({ utilities: "bg-fuchsia" })).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { background: "truecolor:ff00ff" } } },
     });
     const ansi256 = requireCompilation(
       compileStyle({

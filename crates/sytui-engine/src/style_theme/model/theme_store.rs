@@ -70,18 +70,14 @@ impl StyleTheme {
         Self::default()
     }
 
-    /// Construct the engine default theme: every shaded Tailwind palette color
-    /// (`red-500`, `sky-50`, ...) as an opaque truecolor literal token.
+    /// Construct the engine default theme: every Tailwind palette color
+    /// (`red-500`, `sky-50`, `gray`, ...) as an opaque truecolor literal token.
     ///
     /// Application tokens inserted later override these by name, exactly like
-    /// any other token. Unshaded names (`red`, `black`) keep their terminal
-    /// meaning and are not tokens.
+    /// any other token. Names that bind to a terminal slot (`red`, `black`,
+    /// `white`, ...) keep their terminal meaning and are not tokens.
     pub fn tailwind_palette() -> Self {
         let tokens = crate::style_authoring_data::PALETTE.iter().filter_map(|(name, literal)| {
-            let (_, shade) = name.rsplit_once('-')?;
-            if shade.is_empty() || !shade.bytes().all(|byte| byte.is_ascii_digit()) {
-                return None;
-            }
             let rgb = u32::from_str_radix(literal.strip_prefix("truecolor:")?, 16).ok()?;
             let [_, red, green, blue] = rgb.to_be_bytes();
             StyleToken::named(
