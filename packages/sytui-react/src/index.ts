@@ -17,6 +17,7 @@ export type {
   ReactRoot,
   ReactRootListener,
   ReactRootOptions,
+  ReactRootResolvedObserver,
   ReactRootSnapshot,
   ReactRootStatus,
 } from "./root.ts";

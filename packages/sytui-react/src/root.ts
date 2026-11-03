@@ -13,6 +13,7 @@ import {
   type UIActionResult,
   type UIElement,
   type RenderContext,
+  resolveViewportTree,
 } from "@sytui/jsx";
 import { createReactHostRoot, type ReactHostRootController } from "./renderer.ts";
 import { RenderContextProvider, RenderContextStore } from "./root-context.ts";
@@ -38,7 +39,21 @@ export interface ReactRootOptions {
   /** Reuse an application-owned action registry when one already exists. */
   readonly actionRegistry?: UIActionRegistry;
   readonly maxListeners?: number;
+  /**
+   * Observe each frame's resolved tree: the exact tree the host receives, with
+   * every viewport factory (including `NativeSource`) already resolved. Runs
+   * synchronously after React has committed and before the host lowers the
+   * frame, so `collectSceneNodeIds(tree)` yields the ids the host will use,
+   * including path-derived ids of nodes without an explicit `id`. Must not
+   * render, mutate React state or throw; a throw fails the frame.
+   */
+  readonly onResolved?: ReactRootResolvedObserver;
 }
+
+export type ReactRootResolvedObserver = (
+  tree: UIElement,
+  context: Readonly<{ viewport: RenderContext["viewport"] }>,
+) => void;
 
 /** @deprecated Migration bridge to the native host; do not implement custom React app sources. */
 export interface ReactAppSource extends AppSource<null> {
@@ -117,6 +132,7 @@ class SytuiReactRoot implements ReactRoot {
       (error) => this.#captureFailure(error),
     );
     const currentElement = (): UIElement => this.currentElement();
+    const onResolved = options.onResolved;
     this.#source = Object.freeze({
       getSnapshot: (): null => null,
       subscribe: (listener: () => void): (() => void) => this.subscribe(() => listener()),
@@ -126,7 +142,12 @@ class SytuiReactRoot implements ReactRoot {
         if (context !== undefined && this.#context.update(context) && this.#status === "active") {
           this.flush();
         }
-        return currentElement();
+        const element = currentElement();
+        if (onResolved === undefined) return element;
+        const viewport = this.#context.get().viewport;
+        const tree = resolveViewportTree(element, { viewport });
+        onResolved(tree, { viewport });
+        return tree;
       },
       dispose: (): void => this.unmount(),
       get element(): UIElement {
