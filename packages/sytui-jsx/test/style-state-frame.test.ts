@@ -101,6 +101,24 @@ function requireCompiledStyle(result: ReturnType<typeof compileStyle>) {
   return result.value.style;
 }
 
+function sendControl(disabled: boolean) {
+  return View({
+    children: View({
+      id: "send",
+      style: { interaction: { disabled, focusable: true } },
+      semantics: { role: "button", name: "send", state: { disabled } },
+      bindings: [
+        {
+          commandId: "send",
+          disabled,
+          keyboardRoutes: [{ keys: ["Enter"] }],
+          pointerRoutes: [{ gesture: "activate", button: "primary" }],
+        },
+      ],
+    }),
+  });
+}
+
 describe("stateful semantic style projection", () => {
   it.each([true, false])(
     "matches core checked utility compilation for semantic state %s",
@@ -183,6 +201,43 @@ describe("stateful semantic style projection", () => {
       background: "default",
       foreground: "default",
     });
+  });
+
+  it("re-enables a control whose disabled state was committed in the previous frame", () => {
+    const disabledFrame = requireProjection(
+      lowerSemanticTreeWithMetadata(sendControl(true), options),
+    );
+    const disabledArtifacts = requireSemanticArtifacts(
+      semanticArtifactsForScene(disabledFrame.scene, null, disabledFrame.syntheticNodeIds),
+    );
+    expect(disabledArtifacts.interaction.bindings).toContainEqual(
+      expect.objectContaining({ disabled: true, contextDomain: "send" }),
+    );
+    // The host feeds each frame's committed artifacts back into the next lowering.
+    const enabledFrame = requireProjection(
+      lowerSemanticTreeWithMetadata(sendControl(false), {
+        ...options,
+        styleState: createStyleStateSnapshot({
+          disabledNodeIds: disabledArtifacts.accessibility.nodes
+            .filter((node) => node.state.disabled)
+            .map((node) => BigInt(node.id)),
+          interaction: disabledArtifacts.interaction,
+        }),
+      }),
+    );
+    const enabledArtifacts = requireSemanticArtifacts(
+      semanticArtifactsForScene(enabledFrame.scene, null, enabledFrame.syntheticNodeIds),
+    );
+
+    expect(enabledArtifacts.interaction.targets).toContainEqual(
+      expect.objectContaining({ disabled: false, focusable: true }),
+    );
+    expect(enabledArtifacts.interaction.bindings).toContainEqual(
+      expect.objectContaining({ disabled: false, contextDomain: "send" }),
+    );
+    expect(enabledArtifacts.accessibility.nodes.map((node) => node.state.disabled)).toEqual([
+      false,
+    ]);
   });
 
   it("does not retain closed-overlay disabled state when the overlay reopens", () => {
