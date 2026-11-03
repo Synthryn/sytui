@@ -1,0 +1,46 @@
+use super::*;
+
+impl RasterCanvas {
+    pub(super) fn draw_image(
+        &mut self,
+        image: &crate::Image,
+        mask: Option<&Mask>,
+    ) -> Result<(), FramePipelineError> {
+        let Some(decoded) = &image.decoded else {
+            return Ok(());
+        };
+        let crop = image.source.unwrap_or(PaintRect::new(0, 0, decoded.width, decoded.height));
+        if crop.width == 0 || crop.height == 0 {
+            return Ok(());
+        }
+        let mut pixels = Pixmap::new(decoded.width, decoded.height)
+            .ok_or_else(|| raster_error("image pixmap allocation failed"))?;
+        for (target, rgba) in pixels.pixels_mut().iter_mut().zip(decoded.rgba.chunks_exact(4)) {
+            *target =
+                tiny_skia::ColorU8::from_rgba(rgba[0], rgba[1], rgba[2], rgba[3]).premultiply();
+        }
+        let (x, y, width, height) = self.local(image.bounds)?;
+        let sx = width / coord(crop.width);
+        let sy = height / coord(crop.height);
+        let transform = Transform::from_row(
+            sx,
+            0.0,
+            0.0,
+            sy,
+            x - coord(crop.x as u32) * sx,
+            y - coord(crop.y as u32) * sy,
+        );
+        let shader = tiny_skia::Pattern::new(
+            pixels.as_ref(),
+            SpreadMode::Pad,
+            tiny_skia::FilterQuality::Bilinear,
+            f32::from(image.opacity) / 255.0,
+            transform,
+        );
+        let paint = Paint { shader, anti_alias: true, ..Paint::default() };
+        if let Some(rect) = Rect::from_xywh(x, y, width, height) {
+            self.pixmap.fill_rect(rect, &paint, Transform::identity(), mask);
+        }
+        Ok(())
+    }
+}

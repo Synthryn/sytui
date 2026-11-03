@@ -12,6 +12,7 @@ pub(super) struct PlacementPaint {
     pub(super) content_bounds: PaintRect,
     pub(super) clip: Option<PaintRect>,
     pub(super) scale: LengthScale,
+    pub(super) pixel: bool,
 }
 
 /// Converts authored paint lengths (radius, border, shadow) to device pixels.

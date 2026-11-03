@@ -128,6 +128,9 @@ pub(super) fn build_paint_nodes(
     for border in border_nodes(style, bounds, stacking, scale, ascii_lines) {
         body.push(border, rich_budget)?;
     }
+    if let Some(image) = super::image_producer::produce(state, record, node, stacking) {
+        body.push(image, rich_budget)?;
+    }
     if let Some(custom) = &node.custom_paint {
         if !contains_rect(content_bounds, custom.bounds()) {
             return Err(FramePipelineError::Engine(EngineError::invalid_input(
@@ -373,8 +376,8 @@ pub(super) fn context_has_raster_output(
                     }
                     PaintNode::Shadow(shadow) => shadow.color.alpha != 0,
                     PaintNode::NativeTextAnchor(_) => text.will_draw(order, entry),
-                    PaintNode::Image(_)
-                    | PaintNode::CellSurface(_)
+                    PaintNode::Image(image) => image.decoded.is_some(),
+                    PaintNode::CellSurface(_)
                     | PaintNode::Clip(_)
                     | PaintNode::ClipChain(_)
                     | PaintNode::Transform(_)

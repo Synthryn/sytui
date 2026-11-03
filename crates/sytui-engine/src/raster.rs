@@ -19,6 +19,7 @@ use crate::{
     PaintClipSpace, PaintColor, PaintNode, PaintPoint, PaintRect, PaintTransform, RgbaSurface,
 };
 
+mod image;
 mod path;
 mod shadow;
 use shadow::{finish_shadow_mask, padded_shadow_mask};
@@ -59,11 +60,11 @@ impl RasterCanvas {
             }
             PaintNode::Gradient(gradient) => self.fill_gradient(gradient, mask),
             PaintNode::Path(path) => self.draw_path(path, mask),
+            PaintNode::Image(image) => self.draw_image(image, mask),
             PaintNode::Shadow(shadow) => self.draw_shadow(shadow, mask),
             PaintNode::Custom(_)
             | PaintNode::NativeTextAnchor(_)
             | PaintNode::CellSurface(_)
-            | PaintNode::Image(_)
             | PaintNode::Clip(_)
             | PaintNode::ClipChain(_)
             | PaintNode::Transform(_)

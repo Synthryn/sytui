@@ -356,6 +356,7 @@ pub(crate) fn build_retained_paint(
             }
         }
         records.push(PlacementPaint {
+            pixel: geometry.is_some(),
             placement: *placement,
             node_id,
             style,
@@ -749,8 +750,8 @@ pub(super) fn graphics_node_bounds(
         PaintNode::RoundedRect(rect) => Ok(Some(rect.bounds)),
         PaintNode::Gradient(gradient) => Ok(Some(gradient.bounds)),
         PaintNode::Path(path) => Ok(Some(path.bounds)),
-        PaintNode::Image(_)
-        | PaintNode::CellSurface(_)
+        PaintNode::Image(image) => Ok(image.decoded.as_ref().map(|_| image.bounds)),
+        PaintNode::CellSurface(_)
         | PaintNode::NativeTextAnchor(_)
         | PaintNode::Clip(_)
         | PaintNode::ClipChain(_)
@@ -768,6 +769,7 @@ fn direct_graphics_required(entry: crate::PaintOrderEntry<'_>, order: &PaintOrde
                     || effective_context_opacity(order, entry.context) != u8::MAX)
         }
         PaintNode::RoundedRect(rect) => !rect.radii.is_zero(),
+        PaintNode::Image(image) => image.decoded.is_some(),
         PaintNode::Path(_) | PaintNode::Gradient(_) | PaintNode::Shadow(_) => true,
         _ => false,
     }

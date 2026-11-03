@@ -10,6 +10,7 @@
 mod canvas_producer;
 mod damage;
 mod icon_producer;
+pub(crate) mod image_producer;
 mod lowering;
 mod model;
 mod planning;

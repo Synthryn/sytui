@@ -373,6 +373,9 @@ pub(super) fn admit_node(
         PaintNode::Image(value) => {
             admit_resource(value.resource, PaintResourceKind::Image, resources)?;
             validate_rect(value.bounds, dimension, "image bounds")?;
+            if value.alt.as_ref().is_some_and(|alt| alt.len() > 16_384) {
+                return Err(PaintError::limit("image summary exceeds 16384 bytes"));
+            }
             if let Some(source) = value.source {
                 validate_rect(source, dimension, "image source bounds")?;
                 if source.x < 0 || source.y < 0 {

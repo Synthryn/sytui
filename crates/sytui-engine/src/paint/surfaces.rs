@@ -455,6 +455,9 @@ pub struct Image {
     pub bounds: PaintRect,
     /// Optional source crop in resource coordinates.
     pub source: Option<PaintRect>,
+    /// Bounded semantic summary used when pixels cannot be rendered.
+    pub alt: Option<String>,
+    pub(crate) decoded: Option<std::sync::Arc<crate::DecodedImage>>,
     /// Opacity (0 is transparent and 255 is opaque).
     pub opacity: u8,
     /// Metadata for a later stacking resolver.
@@ -469,6 +472,8 @@ impl Image {
             resource,
             bounds,
             source: None,
+            alt: None,
+            decoded: None,
             opacity: u8::MAX,
             stacking: StackingMetadata { z_index: 0, order: 0, context: false },
         }

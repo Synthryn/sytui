@@ -1,0 +1,180 @@
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use crate::{
+    DecodedImage, GraphicsResourceContentHash, ImageDecodeError, ImageDecodeLimits, PaintNode,
+    PaintRect, PaintResourceRef, StackingMetadata,
+};
+use sytui_protocol::PropertyValue;
+
+const CACHE_BYTES: usize = 32 * 1024 * 1024;
+const CACHE_ENTRIES: usize = 128;
+type Entry = Result<Arc<DecodedImage>, ImageDecodeError>;
+
+/// Shared immutable pixels are retained across transactional state clones.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ImageCache(Arc<Mutex<BTreeMap<GraphicsResourceContentHash, Entry>>>);
+
+impl ImageCache {
+    pub(crate) fn get(&self, bytes: &[u8]) -> Entry {
+        let key = GraphicsResourceContentHash::from_bytes(bytes);
+        let mut entries = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(entry) = entries.get(&key) {
+            return entry.clone();
+        }
+        let image = crate::decode_image(bytes, ImageDecodeLimits::default()).map(Arc::new);
+        let size = image.as_ref().map_or(0, |image| image.rgba.len());
+        let used: usize = entries
+            .values()
+            .filter_map(|entry| entry.as_ref().ok())
+            .map(|image| image.rgba.len())
+            .sum();
+        if entries.len() >= CACHE_ENTRIES || used + size > CACHE_BYTES {
+            entries.clear();
+        }
+        entries.insert(key, image.clone());
+        image
+    }
+}
+
+pub(super) fn produce(
+    state: &crate::EngineState,
+    record: &super::model::PlacementPaint,
+    node: &crate::node::RetainedNode,
+    stacking: StackingMetadata,
+) -> Option<PaintNode> {
+    let PropertyValue::Bytes(bytes) = node.properties.get(crate::rich_media::IMAGE_SOURCE)? else {
+        return None;
+    };
+    let bounds = record.content_bounds;
+    if bounds.width == 0 || bounds.height == 0 {
+        return None;
+    }
+    // An author fallback subtree owns the cell route; alt is its replacement.
+    let alt = match node.properties.get(crate::rich_media::IMAGE_ALT) {
+        _ if state.has_cell_fallback(record.node_id) => None,
+        Some(PropertyValue::Text(text)) => {
+            Some(text.as_str().chars().take(4096).collect::<String>())
+        }
+        _ => Some("Image".to_owned()),
+    };
+    let placeholder = |bounds| {
+        let resource = PaintResourceRef::image(1, 1).ok()?;
+        let mut image = crate::Image::new(resource, bounds).with_stacking(stacking);
+        image.alt = alt.clone();
+        Some(PaintNode::Image(image))
+    };
+    // Cell paint only reserves the box; pixels are decoded for graphics paint.
+    if !record.pixel {
+        return placeholder(bounds);
+    }
+    let Ok(decoded) = state.decoded_images.get(bytes.as_slice()) else {
+        return placeholder(bounds);
+    };
+    let fit = match node.properties.get(crate::rich_media::IMAGE_FIT) {
+        Some(PropertyValue::Text(fit)) => fit.as_str(),
+        _ => "contain",
+    };
+    // Crop is four little-endian u32s (x, y, width, height) in source pixels; an
+    // out-of-range crop is ignored rather than guessed at.
+    let crop = match node.properties.get(crate::rich_media::IMAGE_CROP) {
+        Some(PropertyValue::Bytes(raw)) if raw.as_slice().len() == 16 => {
+            let value = |index: usize| {
+                let mut word = [0; 4];
+                word.copy_from_slice(&raw.as_slice()[index * 4..index * 4 + 4]);
+                u32::from_le_bytes(word)
+            };
+            let (x, y, width, height) = (value(0), value(1), value(2), value(3));
+            (width != 0
+                && height != 0
+                && x.checked_add(width).is_some_and(|edge| edge <= decoded.width)
+                && y.checked_add(height).is_some_and(|edge| edge <= decoded.height))
+            .then_some((x, y, width, height))
+        }
+        _ => None,
+    };
+    let (crop_x, crop_y, crop_width, crop_height) =
+        crop.unwrap_or((0, 0, decoded.width, decoded.height));
+    let (destination, mut source) = fit_rect(bounds, crop_width, crop_height, fit);
+    source.x += i32::try_from(crop_x).unwrap_or(0);
+    source.y += i32::try_from(crop_y).unwrap_or(0);
+    let mut id = 14_695_981_039_346_656_037_u64;
+    for byte in decoded.content_hash.as_bytes() {
+        id = (id ^ u64::from(byte)).wrapping_mul(1_099_511_628_211);
+    }
+    let resource = PaintResourceRef::image(id.max(1), id.max(1)).ok()?;
+    let mut image =
+        crate::Image::new(resource, destination).with_source(source).with_stacking(stacking);
+    image.alt = alt;
+    image.decoded = Some(decoded);
+    Some(PaintNode::Image(image))
+}
+
+fn fit_rect(bounds: PaintRect, width: u32, height: u32, fit: &str) -> (PaintRect, PaintRect) {
+    let mut source = PaintRect::new(0, 0, width, height);
+    if fit == "fill" {
+        return (bounds, source);
+    }
+    if fit == "cover" {
+        if u64::from(width) * u64::from(bounds.height) > u64::from(height) * u64::from(bounds.width)
+        {
+            source.width =
+                ((u64::from(height) * u64::from(bounds.width) / u64::from(bounds.height)) as u32)
+                    .max(1);
+            source.x = ((width - source.width) / 2) as i32;
+        } else {
+            source.height =
+                ((u64::from(width) * u64::from(bounds.height) / u64::from(bounds.width)) as u32)
+                    .max(1);
+            source.y = ((height - source.height) / 2) as i32;
+        }
+        return (bounds, source);
+    }
+    let native =
+        fit == "none" || (fit == "scale-down" && width <= bounds.width && height <= bounds.height);
+    let (w, h) = if native {
+        (width.min(bounds.width), height.min(bounds.height))
+    } else if u64::from(width) * u64::from(bounds.height)
+        > u64::from(height) * u64::from(bounds.width)
+    {
+        (
+            bounds.width,
+            ((u64::from(height) * u64::from(bounds.width) / u64::from(width)) as u32).max(1),
+        )
+    } else {
+        (
+            ((u64::from(width) * u64::from(bounds.height) / u64::from(height)) as u32).max(1),
+            bounds.height,
+        )
+    };
+    if native {
+        source = PaintRect::new(((width - w) / 2) as i32, ((height - h) / 2) as i32, w, h);
+    }
+    (
+        PaintRect::new(
+            bounds.x + ((bounds.width - w) / 2) as i32,
+            bounds.y + ((bounds.height - h) / 2) as i32,
+            w,
+            h,
+        ),
+        source,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn centered_fit_geometry() {
+        let bounds = PaintRect::new(10, 20, 100, 100);
+        let full = PaintRect::new(0, 0, 200, 100);
+        assert_eq!(fit_rect(bounds, 200, 100, "contain"), (PaintRect::new(10, 45, 100, 50), full));
+        assert_eq!(fit_rect(bounds, 200, 100, "fill"), (bounds, full));
+        assert_eq!(fit_rect(bounds, 200, 100, "cover"), (bounds, PaintRect::new(50, 0, 100, 100)));
+        assert_eq!(fit_rect(bounds, 200, 100, "none"), (bounds, PaintRect::new(50, 0, 100, 100)));
+        assert_eq!(
+            fit_rect(bounds, 20, 10, "scale-down"),
+            (PaintRect::new(50, 65, 20, 10), PaintRect::new(0, 0, 20, 10))
+        );
+    }
+}

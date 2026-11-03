@@ -89,6 +89,7 @@ pub(crate) struct EngineState {
     last_graphics: Option<GraphicsFramePlan>,
     last_paint: Option<crate::frame_pipeline::FramePaintSnapshot>,
     pub(crate) native_text_sources: native_text_cache::NativeTextSourceCache,
+    pub(crate) decoded_images: crate::retained_render::image_producer::ImageCache,
     last_transaction: Option<sytui_protocol::TransactionId>,
     revision: InvalidationRevision,
     style_programs: BTreeMap<StyleProgramId, StyleProgram>,

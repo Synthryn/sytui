@@ -41,6 +41,9 @@ pub(super) fn raster_owned_orders(
                 chain.chain.clips().iter().any(|clip| clip.shape().radii().is_some())
             }
             PaintNode::Path(_) | PaintNode::RoundedRect(_) | PaintNode::Gradient(_) => true,
+            PaintNode::Image(image) => {
+                image.decoded.is_some() && graphics.has_raster_coverage(image.stacking.order)
+            }
             PaintNode::OpacityGroup(group) => {
                 group.opacity != u8::MAX
                     && graphics.has_opacity_raster_coverage(group.stacking.order)
@@ -319,7 +322,19 @@ impl Lowering<'_> {
                 }
             }
             PaintNode::Custom(custom) => self.custom(order, z_index, scope, custom)?,
-            PaintNode::Shadow(_) | PaintNode::Image(_) | PaintNode::CellSurface(_) => {}
+            PaintNode::Image(image) => {
+                if !self.raster_orders.contains(&order) {
+                    self.summary(
+                        order,
+                        z_index,
+                        scope,
+                        image.bounds,
+                        image.alt.as_deref().unwrap_or("Image"),
+                        TextStyle::default(),
+                    )?;
+                }
+            }
+            PaintNode::Shadow(_) | PaintNode::CellSurface(_) => {}
         }
         Ok(())
     }
