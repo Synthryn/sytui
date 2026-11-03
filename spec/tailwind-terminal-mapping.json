@@ -2,7 +2,7 @@
   "contractId": "sytui.tailwind-terminal-mapping",
   "revision": "0.24",
   "hashAlgorithm": "sha256",
-  "styleCatalog": "sytui.style-catalog@0.19",
+  "styleCatalog": "sytui.style-catalog@0.20",
   "inventory": {
     "path": "spec/tailwind-compat.json",
     "schemaVersion": "1.1",
@@ -3566,20 +3566,20 @@
     {
       "property": "flex-basis",
       "family": "tailwind-flex-grid",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "source": "styleir-layout-catalog@0.4",
       "requiredCapabilities": [
         "none"
       ],
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       },
       "namespace": "flex-basis",
       "catalogFallback": "cell"
@@ -3650,20 +3650,20 @@
     {
       "property": "flex-shrink",
       "family": "tailwind-flex-grid",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "source": "styleir-layout-catalog@0.4",
       "requiredCapabilities": [
         "none"
       ],
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       },
       "namespace": "flex-shrink",
       "catalogFallback": "cell"
@@ -71702,5 +71702,5 @@
       }
     }
   ],
-  "mappingDigest": "afef6038f412b9181f9000b8b2d29057d5256c32a20fe6fd9d0816a345831a8b"
+  "mappingDigest": "125c916ba7afa51216299e61df4c5d4cfa7e9e7facffd590fce3fa287920c9bc"
 }

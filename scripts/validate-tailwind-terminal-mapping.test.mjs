@@ -164,7 +164,7 @@ void test("migrates the frozen mapping template to the current catalogue", () =>
 
 void test("reports executable retained attributes without analogue inference", () => {
   assert.equal(manifest.revision, "0.24");
-  assert.equal(manifest.styleCatalog, "sytui.style-catalog@0.19");
+  assert.equal(manifest.styleCatalog, "sytui.style-catalog@0.20");
   for (const property of ["scrollbar-width", "text-intensity", "text-inverse"]) {
     const mappingEntry = manifest.styleProperties.find((entry) => entry.property === property);
     const catalogEntry = catalog.entries.find((entry) => entry.name === property);

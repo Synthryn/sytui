@@ -11,6 +11,8 @@ export const PROPERTY_ONLY_UTILITY_TARGETS = Object.freeze([
   "min-width",
   "min-height",
   "flex-grow",
+  "flex-shrink",
+  "flex-basis",
 ]);
 
 export const ENTRY_TOKEN_PROJECTIONS = Object.freeze({
