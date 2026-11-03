@@ -628,6 +628,7 @@ impl ContextFacts {
         Ok(())
     }
 }
+
 fn coalesce_requests(
     order: &PaintOrder<'_>,
     requests: Vec<PromotionRequest>,
@@ -643,20 +644,25 @@ fn coalesce_requests(
         }
     }
     let requested = by_context.keys().copied().collect::<BTreeSet<_>>();
-    let mut nearest = vec![None; order.contexts().len()];
+    let mut outermost = vec![None; order.contexts().len()];
     for context in order.contexts() {
         budget.work(1)?;
-        nearest[context.id().get()] = if requested.contains(&context.id()) {
-            Some(context.id())
-        } else {
-            context.parent().and_then(|parent| nearest.get(parent.get()).copied().flatten())
+        // The outermost requested context owns everything beneath it: a
+        // nested promotion would draw the same paint a second time, above
+        // siblings the ancestor's surface already orders correctly.
+        outermost[context.id().get()] = match context
+            .parent()
+            .and_then(|parent| outermost.get(parent.get()).copied().flatten())
+        {
+            Some(outer) => Some(outer),
+            None => requested.contains(&context.id()).then_some(context.id()),
         };
     }
     let mut coalesced = BTreeMap::<PaintContextId, PromotionRequest>::new();
     for request in by_context.into_values() {
         budget.work(1)?;
         let target =
-            nearest.get(request.context.get()).copied().flatten().unwrap_or(request.context);
+            outermost.get(request.context.get()).copied().flatten().unwrap_or(request.context);
         if let Some(existing) = coalesced.get_mut(&target) {
             let mut request = request;
             request.context = target;

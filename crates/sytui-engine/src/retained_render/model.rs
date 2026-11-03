@@ -45,7 +45,9 @@ impl LengthScale {
 
 pub(super) struct RasterizedContext {
     pub(super) source_order: usize,
-    pub(super) z_index: i32,
+    /// Position of the first paint node this surface owns in the global
+    /// painter order; surfaces are stacked by it.
+    pub(super) painter_position: usize,
     pub(super) visible: Option<PaintRect>,
     pub(super) opacity_orders: Vec<u64>,
     /// Fingerprint of everything the raster output depends on.
@@ -71,7 +73,6 @@ impl RasterOutput {
 
 pub(super) struct DirectRasterGroup<'a> {
     pub(super) context: crate::PaintContextId,
-    pub(super) z_index: i32,
     pub(super) source_order: usize,
     pub(super) bounds: PaintRect,
     pub(super) entries: Vec<crate::PaintOrderEntry<'a>>,

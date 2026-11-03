@@ -3,13 +3,16 @@ use sytui_protocol::{BoundedText, HostHandle, NodeGeneration, NodeId, PropertyVa
 
 use super::lowering::border_rects;
 use super::model::LengthScale;
+use super::planning::painter_positions;
 use super::validation::{
     STYLE_BORDER_BOTTOM_WIDTH_CLASS, STYLE_BORDER_LEFT_WIDTH_CLASS, STYLE_BORDER_RIGHT_WIDTH_CLASS,
     STYLE_BORDER_TOP_WIDTH, STYLE_BORDER_WIDTH_CLASS, STYLE_PADDING_BOTTOM_CLASS,
     STYLE_PADDING_LEFT_CLASS, STYLE_PADDING_RIGHT_CLASS, STYLE_PADDING_TOP,
     STYLE_PADDING_TOP_CLASS, computed_style,
 };
-use crate::{BorderEdge, LayoutInsets, PaintRect};
+use crate::{
+    BorderEdge, LayoutInsets, PaintColor, PaintIR, PaintNode, PaintRect, StackingMetadata,
+};
 
 #[test]
 fn rich_style_uses_kebab_class_padding_and_inline_native_precedence() {
@@ -85,4 +88,23 @@ fn rich_style_retains_physical_border_widths_and_inline_precedence() {
             (BorderEdge::Right, PaintRect::new(16, 0, 4, 12)),
         ]
     );
+}
+
+#[test]
+fn painter_order_puts_a_layers_children_above_base_content_it_follows_in_source() {
+    let bounds = PaintRect::new(0, 0, 4, 4);
+    let color = PaintColor::rgb(1, 2, 3);
+    let stacking = |z_index, order| StackingMetadata::new(z_index, order, false);
+    // Source order: layer (0), the layer's own z-index-0 child (1), base (2).
+    let paint = PaintIR::from_nodes(vec![
+        PaintNode::clip(bounds, vec![PaintNode::rect(bounds, color).with_stacking(stacking(0, 1))])
+            .with_stacking(stacking(2, 0)),
+        PaintNode::rect(bounds, color).with_stacking(stacking(0, 2)),
+    ])
+    .expect("paint");
+    let order = paint.analyze_stacking().expect("order");
+
+    let positions = painter_positions(&order);
+    assert_eq!(positions.get(&2), Some(&0), "base content paints first");
+    assert_eq!(positions.get(&1), Some(&1), "the layer's child paints with its layer, after base");
 }

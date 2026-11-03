@@ -162,23 +162,18 @@ void test("modal overlap adds and retires its own surface without leaking", { sk
   assert.deepEqual(replay.leftoverPlacements, []);
 });
 
-// DEFECT (reported with SYTUI-3143): the dialog surface (anchored at 1,1) is
-// stacked at z=-3, below the z=-2/-1 card images it covers, so the covered
-// cards' images can draw over the dialog on a real terminal.
-void test(
-  "a modal surface stacks above every content image it overlaps",
-  { skip, todo: "dialog surface z is below the covered card images" },
-  () => {
-    const replay = analyze(scenario("modal"));
-    const specs = replay.placementHistory.filter((spec) => spec.content && spec.c > 0);
-    const dialog = specs.find((spec) => spec.row === 1 && spec.col === 1);
-    assert.ok(dialog, "dialog surface placed at the viewport origin");
-    const covered = specs.filter(
-      (spec) => spec !== dialog && spec.z > dialog.z && intersects(dialog, spec),
-    );
-    assert.deepEqual(covered, []);
-  },
-);
+// The modal's surface (anchored at the viewport origin) is the topmost image
+// over the cards it covers: no image stacks above it where they overlap.
+void test("a modal surface stacks above every content image it overlaps", { skip }, () => {
+  const replay = analyze(scenario("modal"));
+  const specs = replay.placementHistory.filter((spec) => spec.content && spec.c > 0);
+  const dialog = specs.find((spec) => spec.row === 1 && spec.col === 1);
+  assert.ok(dialog, "dialog surface placed at the viewport origin");
+  const covered = specs.filter(
+    (spec) => spec !== dialog && spec.z > dialog.z && intersects(dialog, spec),
+  );
+  assert.deepEqual(covered, []);
+});
 
 void test("rapid streaming updates keep image traffic bounded", { skip }, () => {
   const baseline = analyze(scenario("cards"));

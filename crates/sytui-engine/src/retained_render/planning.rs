@@ -17,8 +17,7 @@ use super::validation::{computed_style, style_clip};
 use crate::{
     EngineError, EngineState, FramePipelineError, GraphicsBudget, GraphicsFramePlacement,
     GraphicsFramePlan, GraphicsFrameResource, LayoutResult, PaintNode, PaintOrder, PaintRect,
-    PaintResourceRef, PaintStackingContext, PixelGeometry, RasterPromotionContext,
-    RasterPromotionProfile,
+    PaintResourceRef, PixelGeometry, RasterPromotionContext, RasterPromotionProfile,
 };
 
 /// Build a graphics artifact under an explicit renderer-neutral budget.
@@ -50,6 +49,7 @@ pub(crate) fn derive_graphics_plan_with_budget(
             FramePipelineError::Graphics(crate::GraphicsFramePlanError::invalid(error.to_string()))
         })
     })?;
+    let painter = painter_positions(&order);
     let promoted_source_orders = promotion
         .promotions()
         .iter()
@@ -69,11 +69,10 @@ pub(crate) fn derive_graphics_plan_with_budget(
             groups.entry((owner, z_index, order_hint)).or_insert_with(Vec::new).push(entry);
         }
         let mut direct_groups = Vec::new();
-        for ((context, z_index, _), entries) in groups {
+        for ((context, _, _), entries) in groups {
             let Some(bounds) = direct_group_bounds(&entries)? else { continue };
             direct_groups.push(DirectRasterGroup {
                 context,
-                z_index,
                 source_order: entries.iter().map(|entry| entry.source_order).min().unwrap_or(0),
                 bounds,
                 entries,
@@ -120,7 +119,6 @@ pub(crate) fn derive_graphics_plan_with_budget(
                     None => continue,
                 },
             };
-            let z_index = order.context(context.context()).map_or(0, PaintStackingContext::z_index);
             let visible = context_visible_bounds(
                 &order,
                 context.context(),
@@ -129,7 +127,10 @@ pub(crate) fn derive_graphics_plan_with_budget(
             )?;
             raster_items.push(RasterizedContext {
                 source_order: context.source_order(),
-                z_index,
+                painter_position: first_painter_position(
+                    &painter,
+                    context.source_orders().iter().copied(),
+                ),
                 visible,
                 opacity_orders: opacity_orders_covered_by_context(&order, context.context()),
                 input,
@@ -162,7 +163,10 @@ pub(crate) fn derive_graphics_plan_with_budget(
             )?;
             raster_items.push(RasterizedContext {
                 source_order: group.source_order,
-                z_index: group.z_index,
+                painter_position: first_painter_position(
+                    &painter,
+                    group.entries.iter().map(|entry| entry.source_order),
+                ),
                 visible,
                 opacity_orders: direct_group_opacity_coverage(&group, &promotion, &order),
                 input,
@@ -170,7 +174,9 @@ pub(crate) fn derive_graphics_plan_with_budget(
             });
         }
     }
-    raster_items.sort_by_key(|item| item.source_order);
+    // Surfaces stack in the painter order of the nodes they own, so a nested
+    // context never sorts below base content an ancestor layer sits above.
+    raster_items.sort_by_key(|item| (item.painter_position, item.source_order));
 
     let mut plan = with_rich_scratch(rich_budget, scratch, || {
         GraphicsFramePlan::for_geometry_with_budget(geometry, budget)
@@ -179,7 +185,7 @@ pub(crate) fn derive_graphics_plan_with_budget(
     })?
     .with_revision(revision);
 
-    for item in raster_items {
+    for (rank, item) in raster_items.into_iter().enumerate() {
         let source_order = item.source_order;
         let opacity_orders = item.opacity_orders;
         let bounds = item.output.bounds();
@@ -207,7 +213,7 @@ pub(crate) fn derive_graphics_plan_with_budget(
         // derives the source crop for the visible part itself.
         let placement = GraphicsFramePlacement::new(placement_id, reference, bounds)
             .with_visible_destination(item.visible)
-            .with_z_index(item.z_index)
+            .with_z_index(i32::try_from(rank).unwrap_or(i32::MAX))
             .with_source_order(source_order);
         plan.push_placement(placement).map_err(FramePipelineError::Graphics)?;
         for opacity_order in opacity_orders {
@@ -400,6 +406,40 @@ fn align_to_cells(
         u32::try_from(right - left).map_err(|_| overflow())?,
         u32::try_from(bottom - top).map_err(|_| overflow())?,
     ))
+}
+
+/// Position of every paint node in global painter order: contexts nest
+/// atomically, and each context lists its nodes and child contexts by
+/// z-index, order hint and source order.
+pub(super) fn painter_positions(order: &PaintOrder<'_>) -> BTreeMap<usize, usize> {
+    let mut positions = BTreeMap::new();
+    let mut stack = vec![(order.root(), 0_usize)];
+    while let Some((context, next)) = stack.pop() {
+        let Some(item) = context.items().get(next) else { continue };
+        stack.push((context, next + 1));
+        match item {
+            crate::PaintContextItem::Node(entry) => {
+                let position = positions.len();
+                positions.insert(entry.source_order, position);
+            }
+            crate::PaintContextItem::Context(child) => {
+                if let Some(child) = order.context(child.context) {
+                    stack.push((child, 0));
+                }
+            }
+        }
+    }
+    positions
+}
+
+fn first_painter_position(
+    painter: &BTreeMap<usize, usize>,
+    source_orders: impl Iterator<Item = usize>,
+) -> usize {
+    source_orders
+        .filter_map(|source_order| painter.get(&source_order).copied())
+        .min()
+        .unwrap_or(usize::MAX)
 }
 
 fn direct_group_bounds(
