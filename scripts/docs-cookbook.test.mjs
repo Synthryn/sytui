@@ -35,7 +35,7 @@ function discoverDocuments(directory = SITE_ROOT) {
       }
       return entry.name.endsWith(".md") ? [path] : [];
     })
-    .toSorted();
+    .toSorted((left, right) => left.localeCompare(right));
 }
 
 /** A recipe is a React entry recipe when it imports from `@sytui/react`; it then compiles with the React JSX runtime. */
