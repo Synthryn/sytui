@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import test from "node:test";
+import { CANONICAL_RELEASE_PACKAGE_NAMES } from "./release-package-contract.mjs";
 import {
   assertExistingPackage,
   assertRepositoryIdentity,
@@ -469,7 +470,7 @@ void test("builds one exact scoped dry-run command per package in supplied order
     scope: "@synthryn",
     repository: REPOSITORY,
   });
-  assert.equal(plan.packageCount, 12);
+  assert.equal(plan.packageCount, CANONICAL_RELEASE_PACKAGE_NAMES.length);
   assert.ok(PUBLISHED_NAMES.includes("@synthryn/react"));
   assert.equal(plan.registry, GITHUB_PACKAGES_REGISTRY);
   assert.equal(plan.repository, REPOSITORY);

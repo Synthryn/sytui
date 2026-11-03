@@ -104,10 +104,10 @@ const EXPECTED_SCANNER_TEXT_COUNTS: Readonly<Record<string, number>> = Object.fr
 // O/V/P/U/I = ok/invalid value/unsupported property/unknown utility/invalid variant.
 const EXPECTED_STYLE_OUTCOMES_BY_FIXTURE: Readonly<Record<string, string>> = Object.freeze({
   "arbitrary-values-and-inline-styles": "VPPPPPPUIUUPIVPP",
-  "dashboard-grid": "PPPPPPPPPPPPPVPPPPPVPPPPPPPPPPPPPPPPPPPP",
+  "dashboard-grid": "PPPPPPPPPPPPPVPPPPPVPPPPPPPPPPPOPPPPOPPP",
   form: "PPPPPPPUPPUPPOPPPUPPPP",
   modal: "PUPPPPPPPPPP",
-  "prose-table": "UPPPPPPPPPPPPPPPPPPPPPP",
+  "prose-table": "UPPPPOPPPPPPPPPPPPPPPPP",
   "responsive-card-profile": "PPPPPPOPPPPPPPPPPPP",
 });
 const EXPECTED_FIXTURE_IDS = Object.freeze(
