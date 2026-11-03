@@ -78,8 +78,7 @@ pub(crate) struct EngineState {
     last_composite: Option<crate::CompositeFrame>,
     last_graphics: Option<GraphicsFramePlan>,
     last_paint: Option<crate::frame_pipeline::FramePaintSnapshot>,
-    pub(crate) native_text_sources:
-        std::cell::RefCell<BTreeMap<NodeId, std::sync::Arc<crate::NativeTextSource>>>,
+    pub(crate) native_text_sources: native_text_cache::NativeTextSourceCache,
     last_transaction: Option<sytui_protocol::TransactionId>,
     revision: InvalidationRevision,
     style_programs: BTreeMap<StyleProgramId, StyleProgram>,
@@ -98,6 +97,7 @@ mod authoring;
 mod authoring_tests;
 mod model;
 mod mutation;
+mod native_text_cache;
 mod rich_residency;
 mod snapshot;
 mod style_rich;

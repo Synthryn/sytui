@@ -135,13 +135,9 @@ pub(super) fn build_paint_nodes(
             && content_bounds.width != 0
             && content_bounds.height != 0
         {
-            let source =
-                if let Some(source) = state.native_text_sources.borrow().get(&record.node_id) {
-                    source.clone()
-                } else {
-                    std::sync::Arc::new(native_text_source(node, text)?)
-                };
-            state.native_text_sources.borrow_mut().insert(record.node_id, source.clone());
+            let source = state
+                .native_text_sources
+                .get_or_build(record.node_id, || native_text_source(node, text))?;
             let resource = PaintResourceRef::native_text(
                 node.handle.node().get(),
                 node.handle.generation().get(),

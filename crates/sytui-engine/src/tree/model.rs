@@ -110,7 +110,7 @@ impl EngineState {
             last_composite: None,
             last_graphics: None,
             last_paint: None,
-            native_text_sources: std::cell::RefCell::new(BTreeMap::new()),
+            native_text_sources: super::native_text_cache::NativeTextSourceCache::default(),
             last_transaction: None,
             revision: 0,
             style_programs: BTreeMap::new(),

@@ -194,7 +194,7 @@ impl EngineState {
                     Mutation::SetText { handle, .. }
                     | Mutation::InsertText { handle, .. }
                     | Mutation::DeleteText { handle, .. } => {
-                        self.native_text_sources.get_mut().remove(&handle.node());
+                        self.native_text_sources.forget(handle.node());
                     }
                     Mutation::SetProperty { handle, name, .. }
                     | Mutation::RemoveProperty { handle, name }
@@ -207,7 +207,7 @@ impl EngineState {
                                 | "selectable"
                         ) =>
                     {
-                        self.native_text_sources.get_mut().remove(&handle.node());
+                        self.native_text_sources.forget(handle.node());
                     }
                     _ => {}
                 }
@@ -283,7 +283,7 @@ impl EngineState {
             if self.collect_subtree(handle.node(), &mut subtree).is_ok() {
                 for id in subtree.drain(..) {
                     self.intrinsic_measurements.invalidate_identity(id.get());
-                    self.native_text_sources.get_mut().remove(&id);
+                    self.native_text_sources.forget(id);
                 }
             } else {
                 self.intrinsic_measurements.invalidate_identity(handle.node().get());
