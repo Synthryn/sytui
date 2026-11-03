@@ -134,7 +134,7 @@ pub use frame_diff::{
     DiffOperation, FrameDiff, FrameDiffError, MAX_FRAME_DIFF_OPERATIONS, SpanPatch,
     SpanReplacement, StyleSpanReplacement, diff_frames,
 };
-pub use frame_pipeline::{CommittedFrame, FramePipelineError, FramePipelineOptions};
+pub use frame_pipeline::{CommittedFrame, FramePipelineError, FramePipelineOptions, FrameWarning};
 pub use graphics_budget::{
     GraphicsBudget, GraphicsBudgetArithmetic, GraphicsBudgetError, GraphicsBudgetErrorKind,
     GraphicsBudgetLimit, GraphicsFrameLimits, MAX_GRAPHICS_DAMAGE_REGIONS,

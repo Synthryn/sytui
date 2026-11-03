@@ -124,7 +124,7 @@ fn one_revision_publishes_cells_diff_and_ansi_together() {
 }
 
 #[test]
-fn ansi_frame_rejects_only_active_nonopaque_style_opacity() {
+fn ansi_frame_warns_only_for_active_nonopaque_style_opacity() {
     let root = handle(1);
     let text_node = handle(2);
     let mut engine =
@@ -151,6 +151,7 @@ fn ansi_frame_rejects_only_active_nonopaque_style_opacity() {
     lay_out(&mut engine, 20, 1);
     let frame = engine.commit_frame(20).expect("inactive opacity leaves cells valid");
     assert_eq!(frame.screen().text_at(0, 0), Some("o"));
+    assert!(frame.warnings().is_empty());
 
     engine
         .set_style_state_evidence(&[(
@@ -166,11 +167,12 @@ fn ansi_frame_rejects_only_active_nonopaque_style_opacity() {
     engine.apply_batch(&transition).expect("hover transition commits");
 
     lay_out(&mut engine, 20, 1);
-    let error = engine.commit_frame(20).expect_err("cell output cannot claim grouped alpha");
-    let message = error.to_string();
-    assert!(message.contains("SYTUI_STYLE_UNSUPPORTED_PROPERTY"));
-    assert!(message.contains("ANSI cells"));
-    assert!(message.contains("opacity-100"));
+    let frame = engine.commit_frame(20).expect("grouped alpha over an unknown backdrop commits");
+    assert_eq!(frame.screen().text_at(0, 0), Some("o"));
+    let [warning] = frame.warnings() else { panic!("{:?}", frame.warnings()) };
+    assert_eq!(warning.code(), "SYTUI_STYLE_UNSUPPORTED_PROPERTY");
+    assert!(warning.message().contains("ANSI cells"));
+    assert!(warning.message().contains("without fading"));
 }
 
 #[test]
@@ -884,14 +886,18 @@ fn unrelated_raster_resource_does_not_cover_an_opacity_text_group() {
     .expect("opacity update");
     engine.apply_batch(&opacity).expect("opacity update applies");
     let opacity_geometry = make_geometry(&mut engine);
-    let error = engine
+    let frame = engine
         .commit_frame_with_pixel_geometry_profile(
             FramePipelineOptions::new(8),
             opacity_geometry,
             RasterPromotionProfile::conservative(),
         )
-        .expect_err("a cell text opacity group needs its own raster coverage");
-    assert!(error.to_string().contains("SYTUI_STYLE_UNSUPPORTED_PROPERTY"));
+        .expect("an uncovered cell text opacity group commits unfaded");
+    // The unrelated raster surface does not cover the text group, so the
+    // cells draw it as authored and report that they could not fade it.
+    assert_eq!(frame.screen().text_at(0, 0), Some("c"));
+    let [warning] = frame.warnings() else { panic!("{:?}", frame.warnings()) };
+    assert_eq!(warning.code(), "SYTUI_STYLE_UNSUPPORTED_PROPERTY");
 }
 
 #[test]
@@ -1803,9 +1809,9 @@ fn retained_rich_paint_without_text_reaches_bounded_raster_and_stable_cells() {
     let mut cell_engine = Engine::new();
     cell_engine.apply_batch(&batch).expect("cell batch applies");
     lay_out(&mut cell_engine, 4, 1);
-    let error =
-        cell_engine.commit_frame(4).expect_err("cell output cannot claim the rich opacity group");
-    assert!(error.to_string().contains("SYTUI_STYLE_UNSUPPORTED_PROPERTY"));
+    let cell_frame = cell_engine.commit_frame(4).expect("cell output shows the group unfaded");
+    assert_eq!(cell_frame.warnings().len(), 1, "{:?}", cell_frame.warnings());
+    assert!(frame.warnings().is_empty(), "the raster layer composites its own group");
 }
 
 #[test]
@@ -2310,7 +2316,7 @@ fn nested_opacity_group_composites_overlapping_children_once() {
 }
 
 #[test]
-fn graphics_budget_rejection_does_not_publish_cell_fallback_for_opacity() {
+fn graphics_budget_rejection_falls_back_to_unfaded_cells_for_opacity() {
     let root = handle(1);
     let text_node = handle(2);
     let batch = MutationBatch::new(
@@ -2356,15 +2362,18 @@ fn graphics_budget_rejection_does_not_publish_cell_fallback_for_opacity() {
     )
     .expect("budget");
 
-    let error = engine
+    let frame = engine
         .commit_frame_with_pixel_geometry_profile_and_budget(
             FramePipelineOptions::new(4),
             geometry,
             RasterPromotionProfile::conservative(),
             budget,
         )
-        .expect_err("opacity cannot publish a cell fallback after raster budget rejection");
-    assert!(error.to_string().contains("SYTUI_STYLE_UNSUPPORTED_PROPERTY"));
+        .expect("a raster budget rejection falls back to unfaded cells");
+    assert!(frame.graphics().resources().is_empty());
+    assert_eq!(frame.screen().text_at(0, 0), Some("p"));
+    let [warning] = frame.warnings() else { panic!("{:?}", frame.warnings()) };
+    assert_eq!(warning.code(), "SYTUI_STYLE_UNSUPPORTED_PROPERTY");
 }
 
 fn typed_rich_frame(engine: &mut Engine) -> Result<CommittedFrame, FramePipelineError> {

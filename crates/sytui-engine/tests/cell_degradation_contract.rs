@@ -493,6 +493,7 @@ fn group_opacity_composites_fills_and_text_against_the_backdrop_at_every_depth()
         let style_at =
             |column: usize| table.get(frame.screen().cell(0, column).expect("cell").style());
         assert_eq!(frame.screen().text_at(0, 0), Some("h"));
+        assert!(frame.warnings().is_empty(), "a known backdrop composites: {:?}", frame.warnings());
         // With no colors there is nothing to composite; the content shows as authored.
         if depth != AnsiColorDepth::Monochrome {
             // The group's cells show red faded into blue: (255*128 + 0*127 + 127)/255 = 128,
@@ -570,26 +571,60 @@ fn sibling_opacity_swatches_composite_against_their_parent_not_each_other() {
 }
 
 #[test]
-fn group_opacity_without_a_known_backdrop_is_an_explicit_diagnostic_on_colored_output() {
+fn group_opacity_without_a_known_backdrop_shows_unfaded_with_a_warning() {
+    // The terminal's default background is unknown, so there is nothing to fade
+    // into: the group's red fill and white text show as authored, and the frame
+    // commits with one non-fatal warning instead of failing.
     let mut mutations = vec![
         Mutation::CreateRoot { handle: handle(1) },
         Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        Mutation::CreateText { handle: handle(3), parent: handle(2), text: bounded("hi") },
         style(handle(2), "background", word("truecolor:ff0000")),
         style(handle(2), "opacity", int(128)),
+        style(handle(3), "foreground", word("truecolor:ffffff")),
+        Mutation::Append { parent: handle(2), child: handle(3) },
         Mutation::Append { parent: handle(1), child: handle(2) },
     ];
     mutations.extend(size(handle(1), 4, 1));
     mutations.extend(size(handle(2), 2, 1));
     for depth in [AnsiColorDepth::TrueColor, AnsiColorDepth::Ansi256, AnsiColorDepth::Ansi16] {
-        let mut engine = engine_for(mutations.clone(), 4, 1);
-        let error = engine
-            .commit_frame_with_options(options(4, depth))
-            .expect_err("the terminal default background is unknown");
-        let message = error.to_string();
-        assert!(message.contains("SYTUI_STYLE_UNSUPPORTED_PROPERTY"), "{message}");
-        assert!(message.contains("cannot be represented by ANSI cells"), "{message}");
-        assert!(message.contains("opaque"), "{message}");
+        let (_, frame) = render(engine_for(mutations.clone(), 4, 1), 4, depth);
+        let table = AnsiStyleTable::new();
+        let style_at =
+            |column: usize| table.get(frame.screen().cell(0, column).expect("cell").style());
+        assert_eq!(frame.screen().text_at(0, 0), Some("h"));
+        assert_eq!(style_at(0).background, at_depth((255, 0, 0), depth), "{depth:?}");
+        assert_eq!(style_at(1).background, at_depth((255, 0, 0), depth), "{depth:?}");
+        // The text keeps its authored color; the encoder quantizes it on output.
+        assert_eq!(
+            style_at(0).foreground,
+            AnsiColor::TrueColor { red: 255, green: 255, blue: 255 },
+            "{depth:?}"
+        );
+        let [warning] = frame.warnings() else { panic!("{depth:?}: {:?}", frame.warnings()) };
+        assert_eq!(warning.code(), "SYTUI_STYLE_UNSUPPORTED_PROPERTY");
+        assert!(warning.message().contains("without fading"), "{}", warning.message());
+        assert!(warning.message().contains("opaque background"), "{}", warning.message());
     }
+}
+
+#[test]
+fn a_translucent_gradient_without_a_known_backdrop_shows_unfaded_with_a_warning() {
+    // Not a group: a (255, 0, 0) paint at alpha 128 straight over the terminal default.
+    let translucent = StylePaintColor::Rgba { red: 255, green: 0, blue: 0, alpha: 128 };
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        style(handle(2), "gradient", gradient(&[(0, translucent), (10_000, translucent)])),
+        Mutation::Append { parent: handle(1), child: handle(2) },
+    ];
+    mutations.extend(size(handle(1), 4, 1));
+    mutations.extend(size(handle(2), 2, 1));
+    let (_, frame) = render(engine_for(mutations, 4, 1), 4, AnsiColorDepth::TrueColor);
+    let table = AnsiStyleTable::new();
+    let background = table.get(frame.screen().cell(0, 0).expect("cell").style()).background;
+    assert_eq!(background, AnsiColor::TrueColor { red: 255, green: 0, blue: 0 });
+    assert_eq!(frame.warnings().len(), 1, "{:?}", frame.warnings());
 }
 
 #[test]

@@ -11,22 +11,25 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    FramePipelineError,
+    FramePipelineError, FrameWarning,
     cell_border::{BorderBox, palette_style},
     cell_text::{CellSidecar, empty_surface_frame},
 };
 use crate::{
     AnsiColorDepth, CompositeClip, CompositeFrame, CornerRadii, CustomPaintCellFallback,
-    CustomPaintFallback, EngineError, GradientStop, GraphicsFramePlan, LayoutRect,
-    NativeTextAnchor, PaintColor, PaintIR, PaintNode, PaintRect, PaintSurface, PaintTransform,
-    PaletteColor, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnicodeProfile,
-    VisualLayer, compose,
+    CustomPaintFallback, GradientStop, GraphicsFramePlan, LayoutRect, NativeTextAnchor, PaintColor,
+    PaintIR, PaintNode, PaintRect, PaintSurface, PaintTransform, PaletteColor, TextFrame,
+    TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnicodeProfile, VisualLayer, compose,
 };
 
 type Rgb = (u8, u8, u8);
 
-const CELL_OPACITY_UNSUPPORTED_REMEDY: &str = "give an ancestor an opaque background, use \
-     opacity-100 for ANSI cells, or select a renderer that composites PaintIR opacity";
+/// Most distinct paint orders one frame reports; later ones add no information.
+const MAX_FRAME_WARNINGS: usize = 16;
+
+const CELL_OPACITY_UNFADED_MESSAGE: &str = "opacity below 100% cannot be composited by ANSI cells \
+     without an opaque backdrop; the content is shown without fading; remedy: give an ancestor \
+     an opaque background or select a renderer that composites PaintIR opacity";
 
 /// Placement source orders whose rounded, gradient or translucent surface the
 /// graphics layer paints, so the cell layer must leave them to it.
@@ -109,13 +112,14 @@ pub(super) fn lower_to_composite(
         borders: BTreeMap::new(),
         backdrop: Backdrop::new(columns, rows),
         empty: empty_surface_frame(profile)?,
+        warnings: Vec::new(),
     };
     lowering.visit_all(paint.nodes(), Scope::new(viewport))?;
-    let Lowering { mut surfaces, borders, depth, .. } = lowering;
+    let Lowering { mut surfaces, borders, depth, warnings, .. } = lowering;
     for (order, border) in borders {
         border.append(&mut surfaces, order, layer_of(sidecar, order), profile, depth)?;
     }
-    Ok(compose(columns, rows, &surfaces)?)
+    Ok(compose(columns, rows, &surfaces)?.with_warnings(warnings))
 }
 
 /// What the walk has established about the nodes beneath a paint node.
@@ -147,6 +151,8 @@ impl Scope {
 struct Shaded {
     visible: Rgb,
     content: Rgb,
+    /// The color is translucent but nothing opaque lies behind it, so it shows as authored.
+    unfaded: bool,
 }
 
 /// The visible color of every cell the walk has painted so far: the backdrop
@@ -192,30 +198,32 @@ impl Backdrop {
 ///
 /// Outside a group the color blends over `backdrop`, what lies behind it on
 /// screen. Inside a group it blends over the group's content so far, then the
-/// whole group fades into the color behind the group.
+/// whole group fades into the color behind the group. Without an opaque color
+/// behind it the color shows as authored and is marked `unfaded`.
 /// Returns `None` for a fully transparent color.
-fn shade(
-    scope: &Scope,
-    backdrop: Option<Rgb>,
-    color: Rgb,
-    alpha: u8,
-) -> Result<Option<Shaded>, FramePipelineError> {
+fn shade(scope: &Scope, backdrop: Option<Rgb>, color: Rgb, alpha: u8) -> Option<Shaded> {
     if alpha == 0 {
-        return Ok(None);
+        return None;
     }
-    let base = if scope.in_group() { scope.base } else { backdrop };
-    let need_base = || base.ok_or_else(cell_opacity_unsupported);
+    let unfaded = Shaded { visible: color, content: color, unfaded: true };
     if !scope.in_group() {
-        let visible = if alpha == u8::MAX { color } else { mix(color, need_base()?, alpha) };
-        return Ok(Some(Shaded { visible, content: visible }));
+        return Some(match backdrop {
+            _ if alpha == u8::MAX => Shaded { unfaded: false, ..unfaded },
+            Some(under) => {
+                let visible = mix(color, under, alpha);
+                Shaded { visible, content: visible, unfaded: false }
+            }
+            None => unfaded,
+        });
     }
-    let base = need_base()?;
+    // A group only opens over a known backdrop.
+    let Some(base) = scope.base else { return Some(unfaded) };
     let content = match scope.layer {
         Some(layer) => mix(color, layer, alpha),
         None if alpha == u8::MAX => color,
         None => mix(color, base, alpha),
     };
-    Ok(Some(Shaded { visible: mix(content, base, scope.alpha), content }))
+    Some(Shaded { visible: mix(content, base, scope.alpha), content, unfaded: false })
 }
 
 /// Make a painted color the content later paint in the same group blends over.
@@ -235,12 +243,15 @@ fn mix(over: Rgb, under: Rgb, alpha: u8) -> Rgb {
     (channel(over.0, under.0), channel(over.1, under.1), channel(over.2, under.2))
 }
 
-fn cell_opacity_unsupported() -> FramePipelineError {
-    FramePipelineError::Engine(EngineError::invalid_input(format!(
-        "{}: opacity below 100% cannot be represented by ANSI cells without an opaque \
-         backdrop to composite against; remedy: {CELL_OPACITY_UNSUPPORTED_REMEDY}",
-        super::STYLE_UNSUPPORTED_PROPERTY_CODE,
-    )))
+/// Record that the paint of `order` shows unfaded for want of a backdrop.
+fn note_unfaded(warnings: &mut Vec<FrameWarning>, order: u64) {
+    if warnings.len() < MAX_FRAME_WARNINGS && warnings.iter().all(|w| w.source_order() != order) {
+        warnings.push(FrameWarning::new(
+            super::STYLE_UNSUPPORTED_PROPERTY_CODE,
+            order,
+            CELL_OPACITY_UNFADED_MESSAGE,
+        ));
+    }
 }
 
 /// What the walk has learned about one placement from its own paint nodes.
@@ -264,6 +275,7 @@ struct Lowering<'a> {
     borders: BTreeMap<u64, BorderBox>,
     backdrop: Backdrop,
     empty: TextFrame,
+    warnings: Vec<FrameWarning>,
 }
 
 impl Lowering<'_> {
@@ -327,8 +339,14 @@ impl Lowering<'_> {
                             inner.base = intersect(scope.clip, group.bounds)
                                 .and_then(|visible| self.backdrop.at(visible));
                         }
-                        inner.alpha = mul255(scope.alpha, group.opacity);
-                        inner.layer = None;
+                        // Over an unknown backdrop there is nothing to fade
+                        // into: the content shows as authored.
+                        if scope.in_group() || inner.base.is_some() {
+                            inner.alpha = mul255(scope.alpha, group.opacity);
+                            inner.layer = None;
+                        } else {
+                            note_unfaded(&mut self.warnings, order);
+                        }
                     }
                 }
                 self.visit_all(node.children(), inner)?;
@@ -433,9 +451,12 @@ impl Lowering<'_> {
                     let rgb = (color.red, color.green, color.blue);
                     let behind =
                         intersect(scope.clip, bounds).and_then(|visible| self.backdrop.at(visible));
-                    let Some(shaded) = shade(scope, behind, rgb, color.alpha)? else {
+                    let Some(shaded) = shade(scope, behind, rgb, color.alpha) else {
                         return Ok(None);
                     };
+                    if shaded.unfaded {
+                        note_unfaded(&mut self.warnings, order);
+                    }
                     let (red, green, blue) = shaded.visible;
                     entry.insert(BorderBox::new(
                         PaintColor::rgb(red, green, blue),
@@ -478,7 +499,10 @@ impl Lowering<'_> {
         }
         let rgb = (color.red, color.green, color.blue);
         let behind = self.backdrop.at(rect);
-        let Some(shaded) = shade(scope, behind, rgb, color.alpha)? else { return Ok(()) };
+        let Some(shaded) = shade(scope, behind, rgb, color.alpha) else { return Ok(()) };
+        if shaded.unfaded {
+            note_unfaded(&mut self.warnings, order);
+        }
         // A palette color keeps its palette identity while nothing composited it.
         let (red, green, blue) = shaded.visible;
         let style =
@@ -509,8 +533,11 @@ impl Lowering<'_> {
                 let x = rect.x + i32::try_from(column).unwrap_or(0);
                 let [red, green, blue, alpha] = sample_gradient(gradient, x, y);
                 let behind = self.backdrop.at(PaintRect::new(x, y, 1, 1));
-                let shaded =
-                    shade(scope, behind, (red, green, blue), alpha)?.map(|shaded| shaded.visible);
+                let shaded = shade(scope, behind, (red, green, blue), alpha);
+                if shaded.is_some_and(|shaded| shaded.unfaded) {
+                    note_unfaded(&mut self.warnings, order);
+                }
+                let shaded = shaded.map(|shaded| shaded.visible);
                 if let Some(color) = shaded {
                     self.backdrop.paint(PaintRect::new(x, y, 1, 1), color);
                 }
@@ -538,8 +565,7 @@ impl Lowering<'_> {
         // Content inside a group over the gradient blends over its middle color.
         if scope.in_group() {
             let middle = sample_gradient_at(gradient, 0.5, 0.5);
-            if let Some(shaded) = shade(scope, None, (middle[0], middle[1], middle[2]), middle[3])?
-            {
+            if let Some(shaded) = shade(scope, None, (middle[0], middle[1], middle[2]), middle[3]) {
                 adopt(scope, shaded);
             }
         }
@@ -590,8 +616,7 @@ impl Lowering<'_> {
             // The surface draws the glyphs; the cells keep the text so
             // selection, copy and the native frame still read it.
             surface = surface.with_concealed();
-        } else if scope.in_group() {
-            let backdrop = scope.base.ok_or_else(cell_opacity_unsupported)?;
+        } else if let (true, Some(backdrop)) = (scope.in_group(), scope.base) {
             surface = surface.with_fade(crate::compositor::Fade {
                 backdrop,
                 alpha: scope.alpha,

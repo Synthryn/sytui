@@ -19,6 +19,40 @@ pub(crate) use cell_text::{
 
 const STYLE_UNSUPPORTED_PROPERTY_CODE: &str = "SYTUI_STYLE_UNSUPPORTED_PROPERTY";
 
+/// A non-fatal notice that a frame rendered a styling choice approximately.
+///
+/// The frame still commits; the notice says what was approximated and why.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FrameWarning {
+    code: &'static str,
+    source_order: u64,
+    message: &'static str,
+}
+
+impl FrameWarning {
+    pub(crate) const fn new(code: &'static str, source_order: u64, message: &'static str) -> Self {
+        Self { code, source_order, message }
+    }
+
+    /// Return the stable machine-readable diagnostic code.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        self.code
+    }
+
+    /// Return the paint source order the warning concerns.
+    #[must_use]
+    pub const fn source_order(&self) -> u64 {
+        self.source_order
+    }
+
+    /// Return the human-readable explanation, including the remedy.
+    #[must_use]
+    pub const fn message(&self) -> &'static str {
+        self.message
+    }
+}
+
 /// Inputs selected for one coherent retained frame build.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FramePipelineOptions {
@@ -124,6 +158,12 @@ impl CommittedFrame {
     #[must_use]
     pub const fn revision(&self) -> u64 {
         self.revision
+    }
+
+    /// Return the non-fatal warnings raised while composing this frame.
+    #[must_use]
+    pub fn warnings(&self) -> &[FrameWarning] {
+        self.composite.warnings()
     }
 
     /// Return the composed cell frame.

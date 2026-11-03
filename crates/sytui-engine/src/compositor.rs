@@ -307,9 +307,20 @@ impl PaintSurface {
 pub struct CompositeFrame {
     screen: ScreenBuffer,
     cursor: Option<CursorLocation>,
+    warnings: Vec<crate::FrameWarning>,
 }
 
 impl CompositeFrame {
+    pub(crate) fn with_warnings(mut self, warnings: Vec<crate::FrameWarning>) -> Self {
+        self.warnings = warnings;
+        self
+    }
+
+    /// Return the non-fatal warnings raised while lowering this frame.
+    pub fn warnings(&self) -> &[crate::FrameWarning] {
+        &self.warnings
+    }
+
     /// Return the composed screen.
     pub const fn screen(&self) -> &ScreenBuffer {
         &self.screen
@@ -495,7 +506,7 @@ pub fn compose(
             }
         }
     }
-    Ok(CompositeFrame { screen, cursor })
+    Ok(CompositeFrame { screen, cursor, warnings: Vec::new() })
 }
 
 fn paint_background(
