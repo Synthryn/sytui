@@ -55,6 +55,8 @@ fn corpus() -> Vec<Case> {
         case("ligature_mono", "-> => != <= ===", FontRequest::mono(), 16.0),
         case("ligature_sans", "a->b", FontRequest::sans(), 20.0),
         case("arabic", "مرحبا بالعالم", FontRequest::sans(), 20.0),
+        case("bidi_ltr_paragraph", "Hello مرحبا بالعالم World 123", FontRequest::sans(), 20.0),
+        case("bidi_rtl_paragraph", "مرحبا Hello World بالعالم", FontRequest::sans(), 20.0),
     ]
 }
 
@@ -318,4 +320,138 @@ fn user_font_file_is_loaded_and_preferred_by_family_name() {
     let shaped = shape(&mut system, "iW", &named, SANS_16);
     let advance = shaped.glyphs()[1].x - shaped.glyphs()[0].x;
     assert!((advance - 0.6 * SANS_16).abs() < 0.2, "monospace advance, got {advance}");
+}
+
+/// Pixel span of the first occurrence of `needle`; it must be one block.
+fn span(shaped: &ShapedText, needle: &str) -> (f32, f32) {
+    let start = shaped.source().find(needle).expect("needle in source");
+    let spans = shaped.spans_for(start..start + needle.len()).expect("grapheme boundaries");
+    assert_eq!(spans.len(), 1, "{needle:?} is one visual block: {spans:?}");
+    spans[0]
+}
+
+const WORD: &str = "مرحبا";
+
+#[test]
+fn ltr_paragraph_keeps_latin_in_place_and_reverses_the_arabic_run() {
+    let mut system = FontSystem::new();
+    let text = format!("abc {WORD} def");
+    let shaped = shape(&mut system, &text, &FontRequest::sans(), 20.0);
+    // Visual order, left to right: "abc ", the Arabic word, " def".
+    let (abc, word, def) = (span(&shaped, "abc"), span(&shaped, WORD), span(&shaped, "def"));
+    assert!(abc.0.abs() < 0.01, "the paragraph starts at the left edge");
+    assert!(abc.1 <= word.0, "{abc:?} {word:?}");
+    assert!(word.1 <= def.0, "{word:?} {def:?}");
+    assert!((def.1 - shaped.advance()).abs() < 0.01);
+    // Inside the Arabic word the logical start is on the right.
+    let mut letters = WORD.char_indices().map(|(i, c)| span(&shaped, &WORD[i..i + c.len_utf8()]));
+    let (first, last) = (letters.next().expect("first"), letters.last().expect("last"));
+    assert!(first.0 > last.0, "first letter {first:?} right of last {last:?}");
+    assert!((first.1 - word.1).abs() < 0.01);
+    // Caret edges of the whole line follow the LTR paragraph.
+    assert!(shaped.caret_x(0).expect("start").abs() < 0.01);
+    assert!((shaped.caret_x(text.len()).expect("end") - shaped.advance()).abs() < 0.01);
+}
+
+#[test]
+fn rtl_paragraph_starts_at_the_right_edge_with_latin_to_its_left() {
+    let mut system = FontSystem::new();
+    let text = format!("{WORD} abc");
+    let shaped = shape(&mut system, &text, &FontRequest::sans(), 20.0);
+    let width = shaped.advance();
+    // The paragraph is RTL (first strong character is Arabic): the logical
+    // start sits at the right edge and the Latin run follows to its left,
+    // still reading left to right.
+    let (word, abc) = (span(&shaped, WORD), span(&shaped, "abc"));
+    assert!((word.1 - width).abs() < 0.01);
+    assert!(abc.1 < word.0);
+    assert!(abc.0.abs() < 0.01);
+    let mut letters = "abc".char_indices().map(|(i, _)| span(&shaped, &"abc"[i..=i]));
+    let (a, c) = (letters.next().expect("a"), letters.last().expect("c"));
+    assert!(a.0 < c.0);
+    // Caret edges of the whole line follow the RTL paragraph.
+    assert!((shaped.caret_x(0).expect("start") - width).abs() < 0.01);
+    assert!(shaped.caret_x(text.len()).expect("end").abs() < 0.01);
+}
+
+#[test]
+fn mixed_line_width_is_the_sum_of_its_directional_pieces() {
+    let mut system = FontSystem::new();
+    let request = FontRequest::sans();
+    let mixed = shape(&mut system, &format!("abc {WORD} def"), &request, 20.0);
+    let parts = [
+        shape(&mut system, "abc ", &request, 20.0),
+        shape(&mut system, WORD, &request, 20.0),
+        shape(&mut system, " def", &request, 20.0),
+    ];
+    let sum: f32 = parts.iter().map(ShapedText::advance).sum();
+    assert!((mixed.advance() - sum).abs() < 0.01, "{} vs {sum}", mixed.advance());
+}
+
+#[test]
+fn logical_selection_across_a_direction_boundary_is_visually_split() {
+    let mut system = FontSystem::new();
+    let text = format!("abc {WORD} def");
+    let shaped = shape(&mut system, &text, &FontRequest::sans(), 20.0);
+    // The whole Arabic word is one contiguous block.
+    assert_eq!(shaped.find(WORD)[0].spans.len(), 1);
+    // "c " plus the first two Arabic letters: the letters sit at the right
+    // end of the Arabic block, the Latin part at its left, so two spans.
+    let first_two: String = WORD.chars().take(2).collect();
+    let selected = format!("c {first_two}");
+    let start = text.find(&selected).expect("selection in source");
+    let spans = shaped.spans_for(start..start + selected.len()).expect("boundaries");
+    assert_eq!(spans.len(), 2, "{spans:?}");
+    assert!(spans[0].1 < spans[1].0, "gap between the Latin and Arabic pieces: {spans:?}");
+    assert!((spans[1].1 - span(&shaped, WORD).1).abs() < 0.01);
+    assert!((spans[0].0 - span(&shaped, "c ").0).abs() < 0.01);
+}
+
+#[test]
+fn caret_roundtrips_for_every_boundary_of_a_bidirectional_line() {
+    let mut system = FontSystem::new();
+    let text = format!("ab {WORD} cd 12");
+    let shaped = shape(&mut system, &text, &FontRequest::mono(), 16.0);
+    let mut seen = 0;
+    for (byte, _) in text.char_indices().chain([(text.len(), ' ')]) {
+        if let Some(x) = shaped.caret_x(byte) {
+            let back = shaped.byte_at_x(x);
+            // A boundary between directions has two visual positions; the
+            // round trip may land on the other side but never on a different
+            // grapheme.
+            assert_eq!(
+                shaped.caret_x(back).map(|v| (v - x).abs() < 0.01),
+                Some(true),
+                "byte {byte}"
+            );
+            seen += 1;
+        }
+    }
+    assert!(seen >= text.chars().count(), "every scalar boundary has a caret ({seen})");
+}
+
+#[test]
+fn bracket_in_a_right_to_left_run_is_mirrored() {
+    let mut system = FontSystem::new();
+    let request = FontRequest::sans();
+    let wrapped = shape(&mut system, &format!("{WORD}(x)"), &request, 20.0);
+    let open = wrapped.source().find('(').expect("open");
+    let close = wrapped.source().find(')').expect("close");
+    // After the Arabic word the paragraph is RTL: "(" at the logical
+    // earlier position is drawn to the right of ")".
+    assert!(wrapped.caret_x(open).expect("open") > wrapped.caret_x(close).expect("close"));
+    let glyph_of = |byte: usize| {
+        wrapped
+            .glyphs()
+            .iter()
+            .find(|g| wrapped.cluster_bytes(g).start == byte)
+            .map(|g| g.glyph)
+            .expect("glyph")
+    };
+    let mut plain = FontSystem::new();
+    let ltr = shape(&mut plain, "(x)", &request, 20.0);
+    let ltr_open = ltr.glyphs()[0].glyph;
+    let ltr_close = ltr.glyphs()[2].glyph;
+    assert_eq!(glyph_of(open), ltr_close, "'(' uses the mirrored glyph");
+    assert_eq!(glyph_of(close), ltr_open, "')' uses the mirrored glyph");
 }

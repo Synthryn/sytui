@@ -4,6 +4,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use harfrust::{Buffer, Direction, Feature, ShapeOptions, ShaperFont, Tag};
+use unicode_bidi::BidiInfo;
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::fonts::{FaceKey, FontError, FontRequest, FontSystem, LoadedFace};
@@ -120,6 +121,8 @@ pub struct ShapedText {
     advance: f32,
     ascent: f32,
     descent: f32,
+    /// Base direction of the first paragraph: where the line starts.
+    rtl: bool,
 }
 
 impl FontSystem {
@@ -162,20 +165,49 @@ impl FontSystem {
             advance: 0.0,
             ascent: chain.first().map_or(0.0, |f| f.ascent_em() * size),
             descent: chain.first().map_or(0.0, |f| f.descent_em() * size),
+            rtl: false,
         };
-        let mut runs: Vec<(Arc<LoadedFace>, Range<usize>)> = Vec::new();
-        for (start, grapheme) in text.grapheme_indices(true) {
-            let face = self.face_for(grapheme, &chain, request);
-            match runs.last_mut() {
-                Some((last, range)) if last.key == face.key => range.end = start + grapheme.len(),
-                _ => runs.push((face, start..start + grapheme.len())),
+        // UAX #9: resolve embedding levels, then lay the level runs out in
+        // visual order. Each run is shaped in its own direction; faces split a
+        // run in logical order, which an odd level then mirrors.
+        let bidi = BidiInfo::new(text, None);
+        out.rtl = bidi.paragraphs.first().is_some_and(|paragraph| paragraph.level.is_rtl());
+        for paragraph in &bidi.paragraphs {
+            let (levels, level_runs) = bidi.visual_runs(paragraph, paragraph.range.clone());
+            for run in level_runs {
+                let rtl = levels[run.start].is_rtl();
+                let mut pieces = self.face_runs(text, run, &chain, request);
+                if rtl {
+                    pieces.reverse();
+                }
+                for (face, range) in pieces {
+                    out.push_run(text, &face, range, size, &features, rtl)?;
+                }
             }
-        }
-        for (face, range) in runs {
-            out.push_run(text, &face, range, size, &features)?;
         }
         out.finish_slots();
         Ok(out)
+    }
+
+    /// Splits `range` into maximal runs that share one fallback face, in
+    /// logical order.
+    fn face_runs(
+        &mut self,
+        text: &str,
+        range: Range<usize>,
+        chain: &[Arc<LoadedFace>],
+        request: &FontRequest,
+    ) -> Vec<(Arc<LoadedFace>, Range<usize>)> {
+        let mut runs: Vec<(Arc<LoadedFace>, Range<usize>)> = Vec::new();
+        for (offset, grapheme) in text[range.clone()].grapheme_indices(true) {
+            let start = range.start + offset;
+            let face = self.face_for(grapheme, chain, request);
+            match runs.last_mut() {
+                Some((last, run)) if last.key == face.key => run.end = start + grapheme.len(),
+                _ => runs.push((face, start..start + grapheme.len())),
+            }
+        }
+        runs
     }
 
     fn face_for(
@@ -198,7 +230,7 @@ impl FontSystem {
 }
 
 fn is_default_ignorable(c: char) -> bool {
-    matches!(c, '\u{200B}'..='\u{200F}' | '\u{2060}'..='\u{2064}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}')
+    matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}')
 }
 
 impl ShapedText {
@@ -209,6 +241,7 @@ impl ShapedText {
         range: Range<usize>,
         size: f32,
         features: &[Feature],
+        rtl: bool,
     ) -> Result<(), ShapeError> {
         let mut buffer = Buffer::new();
         for (offset, ch) in text[range.clone()].char_indices() {
@@ -218,10 +251,7 @@ impl ShapedText {
             );
         }
         buffer.guess_segment_properties();
-        if buffer.direction() == Direction::Invalid {
-            buffer.set_direction(Direction::LeftToRight);
-        }
-        let rtl = buffer.direction() == Direction::RightToLeft;
+        buffer.set_direction(if rtl { Direction::RightToLeft } else { Direction::LeftToRight });
         let shaper_font = ShaperFont::new(&face.font);
         harfrust::shape(&shaper_font, &mut buffer, ShapeOptions::new().features(features))
             .map_err(|_| ShapeError::Shaper)?;
@@ -347,21 +377,37 @@ impl ShapedText {
     }
 
     /// X of the caret at source byte `byte`, if it is a grapheme boundary.
+    ///
+    /// The start and end of the line sit on the edges of the paragraph
+    /// direction (right then left for RTL); every other boundary is the
+    /// leading edge of the grapheme that starts there.
     pub fn caret_x(&self, byte: usize) -> Option<f32> {
+        if self.slots.is_empty() {
+            return (byte == 0 && self.source.is_empty()).then_some(0.0);
+        }
+        if byte == 0 {
+            return Some(self.line_edge(true));
+        }
         if byte == self.source.len() {
-            return Some(self.slots.last().map_or(0.0, Slot::trailing));
+            return Some(self.line_edge(false));
         }
         let index = self.slots.binary_search_by_key(&byte, |s| s.bytes.start).ok()?;
         Some(self.slots[index].leading())
     }
 
+    /// X of the logical start (`start`) or end of the line.
+    fn line_edge(&self, start: bool) -> f32 {
+        if start == self.rtl { self.advance } else { 0.0 }
+    }
+
     /// Nearest grapheme boundary (source byte) to pixel `x`.
     pub fn byte_at_x(&self, x: f32) -> usize {
-        let end = self.slots.last().map(|s| (self.source.len(), s.trailing()));
+        let len = self.source.len();
         self.slots
             .iter()
-            .map(|s| (s.bytes.start, s.leading()))
-            .chain(end)
+            .map(|s| s.bytes.start)
+            .chain(std::iter::once(len))
+            .filter_map(|byte| self.caret_x(byte).map(|at| (byte, at)))
             .min_by(|a, b| (a.1 - x).abs().total_cmp(&(b.1 - x).abs()))
             .map_or(0, |c| c.0)
     }

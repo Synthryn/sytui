@@ -16,8 +16,9 @@
 //!
 //! The module is deliberately leaf-level: promotion wiring lives in the frame
 //! pipeline and retained renderer.  Callers shape single-line text; line
-//! breaking stays with layout.  Mixed-direction paragraphs are not reordered
-//! (runs are laid out in logical order).
+//! breaking stays with layout.  Mixed-direction lines are reordered with the
+//! Unicode Bidirectional Algorithm (UAX #9): glyphs are in visual order while
+//! caret, selection and search map back to logical source offsets.
 
 mod atlas;
 mod fonts;

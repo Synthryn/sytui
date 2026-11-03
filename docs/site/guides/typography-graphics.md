@@ -59,8 +59,10 @@ module exists. Native-text promotion remains subject to the renderer's
 admission/refusal rules.
 
 The raster API shapes single lines; layout owns wrapping. Mixed-direction
-paragraphs are not reordered, color emoji are not supported, and regular-only
-fallback faces do not synthesize bold or italic. The bundled CJK font is a
+lines are reordered with the Unicode Bidirectional Algorithm, and caret,
+selection and search still map to logical source offsets (a selection that
+crosses a direction change covers separate visual spans). Color emoji are not
+supported, and regular-only fallback faces do not synthesize bold or italic. The bundled CJK font is a
 subset; unrepresented glyphs need an explicitly loaded fallback or become
 missing glyphs.
 
