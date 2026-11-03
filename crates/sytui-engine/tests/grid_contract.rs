@@ -22,7 +22,7 @@ fn fixed_percent_fraction_and_gap_share_one_edge_plan() -> Result<(), Box<dyn Er
 }
 
 #[test]
-fn half_even_edges_conserve_the_available_extent() -> Result<(), Box<dyn Error>> {
+fn half_up_edges_conserve_the_available_extent() -> Result<(), Box<dyn Error>> {
     let tracks = [GridTrack::fr(1), GridTrack::fr(1), GridTrack::fr(1)];
     let plan = GridPlanner::new().solve(10, &tracks, 0)?;
 
@@ -33,7 +33,10 @@ fn half_even_edges_conserve_the_available_extent() -> Result<(), Box<dyn Error>>
     }
 
     let two = GridPlanner::new().solve(1, &[GridTrack::fr(1), GridTrack::fr(1)], 0)?;
-    assert_eq!(edges(&two), vec![(0, 0, 0), (0, 1, 1)]);
+    assert_eq!(edges(&two), vec![(0, 1, 1), (1, 1, 0)]);
+
+    let odd = GridPlanner::new().solve(5, &[GridTrack::fr(1), GridTrack::fr(1)], 0)?;
+    assert_eq!(edges(&odd), vec![(0, 3, 3), (3, 5, 2)]);
     Ok(())
 }
 

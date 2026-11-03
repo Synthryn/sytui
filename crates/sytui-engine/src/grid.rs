@@ -794,7 +794,7 @@ fn quantize(value: Rational) -> Result<u128, GridError> {
     let doubled = remainder
         .checked_mul(2)
         .ok_or_else(|| GridError::overflow("grid edge rounding overflowed"))?;
-    if doubled < value.denominator || (doubled == value.denominator && quotient % 2 == 0) {
+    if doubled < value.denominator {
         Ok(quotient)
     } else {
         quotient.checked_add(1).ok_or_else(|| GridError::overflow("grid edge rounding overflowed"))

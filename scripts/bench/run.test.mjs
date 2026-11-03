@@ -2,19 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { compare, parseArgs, parseWireLines } from "./run.mjs";
 
-test("parseArgs rejects unknown flags and too-short runs", () => {
+void test("parseArgs rejects unknown flags and too-short runs", () => {
   assert.throws(() => parseArgs(["--bogus"]), /unknown argument/);
   assert.throws(() => parseArgs(["--frames", "5"]), /at least 20/);
   assert.throws(() => parseArgs(["--out"]), /needs a value/);
   assert.deepEqual(parseArgs(["--frames", "50", "--skip-wire"]).wire, false);
 });
 
-test("parseWireLines keeps only the benchmark JSON records from cargo output", () => {
+void test("parseWireLines keeps only the benchmark JSON records from cargo output", () => {
   const stderr = 'noise\n{"name":"stream","route":"kitty-wire"}\nrunning 1 test\n';
   assert.deepEqual(parseWireLines(stderr), [{ name: "stream", route: "kitty-wire" }]);
 });
 
-test("compare pairs scenarios by name and tolerates new ones", () => {
+void test("compare pairs scenarios by name and tolerates new ones", () => {
   const base = {
     scenarios: [{ name: "a/cell", totalUs: { median: 10, p95: 20 }, bytes: { p95: 5 } }],
   };
