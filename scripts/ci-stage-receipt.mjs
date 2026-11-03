@@ -82,11 +82,12 @@ export function recordStage(
     spawn = spawnSync,
     counters = stageMemoryCounters,
     clock = () => performance.now(),
+    append = false,
   } = {},
 ) {
   if (!STAGES.has(stage)) throw new Error("Unknown CI receipt stage");
   mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const descriptor = openSync(join(directory, `${stage}.jsonl`), "wx", 0o600);
+  const descriptor = openSync(join(directory, `${stage}.jsonl`), append ? "a" : "wx", 0o600);
   const started = clock();
   const record = (event, fields = {}) => {
     writeFileSync(
@@ -121,11 +122,18 @@ export function recordStage(
 }
 
 export function runRecordedRust({ root = ROOT, environment = process.env, ...dependencies } = {}) {
+  // The bounded test gate runs cargo once per test binary: the first run of a
+  // stage must create its file (stale receipts are refused), later runs append.
+  const started = new Set();
   return runRustChecks({
     root,
     environment,
-    spawn: (command, args, options) =>
-      recordStage(`rust-${args[0]}`, command, args, options, dependencies),
+    spawn: (command, args, options) => {
+      const stage = `rust-${args[0]}`;
+      const append = started.has(stage);
+      started.add(stage);
+      return recordStage(stage, command, args, options, { ...dependencies, append });
+    },
   });
 }
 

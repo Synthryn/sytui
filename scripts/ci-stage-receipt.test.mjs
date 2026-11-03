@@ -182,6 +182,8 @@ void test("completed Rust qualification records every original gate", () => {
         "passed",
       );
     }
+    // --no-run build, then lib and doc-tests runs: all three share the one stage file.
+    assert.equal(records(dependencies.directory, "rust-test").length, 6);
   });
 });
 
