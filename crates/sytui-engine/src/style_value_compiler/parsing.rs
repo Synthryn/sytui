@@ -92,7 +92,16 @@ impl StyleValueCompiler<'_> {
         let parsed = match entry.value_type() {
             StyleValueType::Gradient if value == "none" => StyleValue::Gradient(None),
             StyleValueType::Shadow if value == "none" => StyleValue::Shadow(None),
-            StyleValueType::Gradient | StyleValueType::Shadow => {
+            StyleValueType::Shadow => super::rich::parse_shadow(value).map_err(|detail| {
+                compile_error(
+                    StyleValueCompileErrorKind::InvalidValue,
+                    source,
+                    Some(entry.id()),
+                    value,
+                    detail,
+                )
+            })?,
+            StyleValueType::Gradient => {
                 return Err(compile_error(
                     StyleValueCompileErrorKind::UnsupportedProperty,
                     source,
@@ -207,7 +216,20 @@ impl StyleValueCompiler<'_> {
                     ));
                 }
             }
-            StyleValueType::Text { .. } => StyleValue::text(value),
+            StyleValueType::Text { .. } => {
+                if entry.name() == "background-gradient-direction" {
+                    super::rich::validate_gradient_direction(value).map_err(|detail| {
+                        compile_error(
+                            StyleValueCompileErrorKind::InvalidValue,
+                            source,
+                            Some(entry.id()),
+                            value,
+                            detail,
+                        )
+                    })?;
+                }
+                StyleValue::text(value)
+            }
             StyleValueType::Bytes { .. } => {
                 return Err(compile_error(
                     StyleValueCompileErrorKind::UnsupportedProperty,
@@ -219,6 +241,20 @@ impl StyleValueCompiler<'_> {
             }
             StyleValueType::Enum { .. } => StyleValue::enum_member(value),
         };
+        if matches!(
+            entry.name(),
+            "gradient-from-color" | "gradient-via-color" | "gradient-to-color"
+        ) {
+            super::rich::validate_gradient_stop(value, &parsed).map_err(|detail| {
+                compile_error(
+                    StyleValueCompileErrorKind::UnsupportedProperty,
+                    source,
+                    Some(entry.id()),
+                    value,
+                    detail,
+                )
+            })?;
+        }
         entry.validate_value(&parsed).map_err(|error| {
             compile_error(
                 StyleValueCompileErrorKind::InvalidValue,

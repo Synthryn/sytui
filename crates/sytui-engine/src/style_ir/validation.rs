@@ -230,11 +230,16 @@ pub(super) fn retained_extra_value(
     value: &StyleValue,
 ) -> Result<PropertyValue, StyleError> {
     match name {
-        "disabled" | "focusable" => match value {
+        "disabled" | "focusable" | "box-shadow-inset" => match value {
             StyleValue::Boolean(value) => Ok(PropertyValue::Bool(*value)),
             _ => Err(StyleError::invalid(format!("style property {name} expects a boolean"))),
         },
-        "flex-grow" | "scrollbar-width" => match value {
+        "flex-grow"
+        | "scrollbar-width"
+        | "border-top-left-radius"
+        | "border-top-right-radius"
+        | "border-bottom-right-radius"
+        | "border-bottom-left-radius" => match value {
             StyleValue::Integer(value) => Ok(PropertyValue::Integer(*value)),
             _ => Err(StyleError::invalid(format!("style property {name} expects an integer"))),
         },
@@ -242,7 +247,11 @@ pub(super) fn retained_extra_value(
             StyleValue::Length(value) => Ok(PropertyValue::Text(retained_length(*value)?)),
             _ => Err(StyleError::invalid(format!("style property {name} expects a length"))),
         },
-        "overflow-x" | "overflow-y" | "pointer-events" | "glyph-profile" => match value {
+        "overflow-x"
+        | "overflow-y"
+        | "pointer-events"
+        | "glyph-profile"
+        | "background-gradient-direction" => match value {
             StyleValue::Enum(value) | StyleValue::Text(value) => {
                 Ok(PropertyValue::Text(retained_text(value)?))
             }

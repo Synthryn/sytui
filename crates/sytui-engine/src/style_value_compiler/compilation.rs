@@ -360,6 +360,17 @@ impl<'a> StyleValueCompiler<'a> {
                 "utility has no retained terminal-cell semantics",
             ));
         }
+        if !self.catalog.utility_contracts().iter().any(|contract| contract.utility() == body) {
+            if let Some(property) = super::rich::unsupported_rich_utility(&body) {
+                return Err(compile_error(
+                    StyleValueCompileErrorKind::UnsupportedProperty,
+                    token.body_span(),
+                    None,
+                    property,
+                    "utility has no drawable rich paint semantics",
+                ));
+            }
+        }
         if body.starts_with('[') && body.ends_with(']') {
             if let Some((property, value)) = split_property_pair(&body[1..body.len() - 1]) {
                 if property == "visibility" {
@@ -401,13 +412,28 @@ impl<'a> StyleValueCompiler<'a> {
             }
         }
         if let Some(contract) = compound_contract {
-            let raw = if contract.utility() == body {
-                contract.values().first().copied()
+            let exact = contract.utility() == body;
+            let raws: Vec<&str> = if exact && contract.values().len() == contract.properties().len()
+            {
+                contract.values().to_vec()
+            } else if exact {
+                contract
+                    .values()
+                    .first()
+                    .map_or_else(Vec::new, |raw| vec![*raw; contract.properties().len()])
             } else {
-                utility_pattern_value(contract.utility(), &body).map(|(_, raw)| raw)
+                utility_pattern_value(contract.utility(), &body)
+                    .map_or_else(Vec::new, |(_, raw)| vec![raw; contract.properties().len()])
             };
-            let value = raw
-                .and_then(|raw| utility_value(contract.properties()[0], raw))
+            let values = contract
+                .properties()
+                .iter()
+                .zip(&raws)
+                .map(|(property, raw)| {
+                    utility_value(property, raw).map(std::borrow::Cow::into_owned)
+                })
+                .collect::<Option<Vec<_>>>()
+                .filter(|values| values.len() == contract.properties().len())
                 .ok_or_else(|| {
                     compile_error(
                         StyleValueCompileErrorKind::InvalidValue,
@@ -436,9 +462,9 @@ impl<'a> StyleValueCompiler<'a> {
                     )
                 })?;
             let mut compound = DeclarationBuffer::new(contract.properties().len());
-            for property in expected_properties.iter().copied() {
+            for (property, value) in expected_properties.iter().copied().zip(&values) {
                 let entry = self.entry(token, property)?;
-                let value = self.parse_value(entry, &value, token.body_span())?;
+                let value = self.parse_value(entry, value, token.body_span())?;
                 compound
                     .push(entry.id(), value, token, budget)
                     .map_err(|error| budget_error(error, token.span(), Some(entry.id())))?;
@@ -678,7 +704,14 @@ fn utility_spec(catalog: &StyleCatalog, body: &str) -> Option<UtilitySpec> {
         let Some((kind, raw)) = utility_pattern_value(contract.utility(), body) else {
             continue;
         };
-        let value = utility_value(contract.property(), raw)?.into_owned();
+        let mut value = utility_value(contract.property(), raw)?.into_owned();
+        // `-bg-linear-45` reverses a bare numeric angle, as in Tailwind.
+        if contract.utility().starts_with('-')
+            && contract.property() == "background-gradient-direction"
+            && raw.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            value.insert(0, '-');
+        }
         let (_, value_without_hint) = split_type_hint(&value);
         if value.is_empty() || (kind == "color" && !looks_like_color(value_without_hint)) {
             continue;
@@ -693,10 +726,15 @@ fn utility_spec(catalog: &StyleCatalog, body: &str) -> Option<UtilitySpec> {
         else {
             continue;
         };
-        candidates.push((kind, property, value));
+        candidates.push((kind, property, value, contract.utility().find('<').unwrap_or(0)));
+    }
+    // A more specific literal prefix (`rounded-tl-<cells>`) owns the body over a
+    // broader pattern (`rounded-<cells>`) that also captures it.
+    if let Some(longest) = candidates.iter().map(|candidate| candidate.3).max() {
+        candidates.retain(|candidate| candidate.3 == longest);
     }
     if candidates.len() == 1 {
-        let (_, property, value) = candidates.pop()?;
+        let (_, property, value, _) = candidates.pop()?;
         return Some(UtilitySpec { property, value });
     }
     let value = candidates.first()?.2.clone();
@@ -707,8 +745,8 @@ fn utility_spec(catalog: &StyleCatalog, body: &str) -> Option<UtilitySpec> {
         return None;
     }
     let kind = if color { "color" } else { "cells" };
-    let (_, property, value) =
-        candidates.into_iter().find(|(candidate, _, _)| *candidate == kind)?;
+    let (_, property, value, _) =
+        candidates.into_iter().find(|(candidate, ..)| *candidate == kind)?;
     Some(UtilitySpec { property, value })
 }
 
@@ -723,6 +761,9 @@ fn utility_pattern_value<'a>(pattern: &'a str, body: &'a str) -> Option<(&'a str
 
 fn utility_value<'a>(property: &str, raw: &'a str) -> Option<std::borrow::Cow<'a, str>> {
     let value = unwrap_arbitrary(raw)?;
+    if property == "background-gradient-direction" {
+        return gradient_angle(value).map(std::borrow::Cow::Owned);
+    }
     if matches!(property, "width" | "height") {
         if let Some(percent) = fraction_percent(value) {
             return Some(std::borrow::Cow::Owned(percent));
@@ -731,7 +772,7 @@ fn utility_value<'a>(property: &str, raw: &'a str) -> Option<std::borrow::Cow<'a
     Some(std::borrow::Cow::Borrowed(value))
 }
 
-fn unwrap_arbitrary(value: &str) -> Option<&str> {
+pub(super) fn unwrap_arbitrary(value: &str) -> Option<&str> {
     if value.starts_with('[') || value.starts_with('(') {
         let close = if value.starts_with('[') { ']' } else { ')' };
         if !value.ends_with(close) || value.len() < 3 {
@@ -793,4 +834,17 @@ fn fraction_percent(value: &str) -> Option<String> {
         return None;
     }
     Some(format!("{}.{:02}%", basis / 100, basis % 100))
+}
+
+/// A whole-degree gradient angle: `45`, `-45` or `45deg`; keyword directions pass through.
+pub(super) fn gradient_angle(value: &str) -> Option<String> {
+    if value.starts_with("to ") {
+        return Some(value.to_owned());
+    }
+    let digits = value.strip_suffix("deg").unwrap_or(value);
+    let magnitude = digits.strip_prefix('-').unwrap_or(digits);
+    let valid = !magnitude.is_empty()
+        && magnitude.len() <= 6
+        && magnitude.bytes().all(|byte| byte.is_ascii_digit());
+    valid.then(|| format!("{digits}deg"))
 }

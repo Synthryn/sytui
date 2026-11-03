@@ -11,6 +11,7 @@ mod compilation;
 mod model;
 mod parsing;
 mod residency;
+mod rich;
 mod validation;
 
 pub(crate) use color::xterm_color;

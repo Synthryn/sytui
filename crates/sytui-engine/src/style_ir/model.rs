@@ -410,6 +410,15 @@ impl StyleIR {
             "border-bottom-width" => "borderBottomWidth",
             "border-left-width" => "borderLeftWidth",
             "border-radius" => "radius",
+            "border-top-left-radius" => "radiusTopLeft",
+            "border-top-right-radius" => "radiusTopRight",
+            "border-bottom-right-radius" => "radiusBottomRight",
+            "border-bottom-left-radius" => "radiusBottomLeft",
+            "background-gradient-direction" => "gradientDirection",
+            "gradient-from-color" => "gradientFromColor",
+            "gradient-via-color" => "gradientViaColor",
+            "gradient-to-color" => "gradientToColor",
+            "box-shadow-inset" => "shadowInset",
             "overflow-x" => "overflowX",
             "overflow-y" => "overflowY",
             "scrollbar-width" => "scrollbarWidth",
@@ -528,6 +537,39 @@ impl StyleIR {
                     PropertyValue::Integer(i64::from(self.paint.border.widths.left))
                 }
                 "border-radius" => PropertyValue::Integer(i64::from(self.paint.radius)),
+                "border-top-left-radius"
+                | "border-top-right-radius"
+                | "border-bottom-right-radius"
+                | "border-bottom-left-radius" => {
+                    let value = computed(property).ok_or_else(|| {
+                        StyleError::invalid(format!(
+                            "style property {} has no computed value",
+                            entry.name()
+                        ))
+                    })?;
+                    let corner = retained_extra_value(entry.name(), value)?;
+                    // A corner equal to the shared radius is not an override.
+                    if corner == PropertyValue::Integer(i64::from(self.paint.radius)) {
+                        continue;
+                    }
+                    corner
+                }
+                // Stops are composed into one gradient once every property is seen.
+                "gradient-from-color" | "gradient-via-color" | "gradient-to-color" => continue,
+                "background-gradient-direction" | "box-shadow-inset" => {
+                    let value = computed(property).ok_or_else(|| {
+                        StyleError::invalid(format!(
+                            "style property {} has no computed value",
+                            entry.name()
+                        ))
+                    })?;
+                    let value = retained_extra_value(entry.name(), value)?;
+                    // Only an inset shadow carries the flag.
+                    if value == PropertyValue::Bool(false) {
+                        continue;
+                    }
+                    value
+                }
                 "opacity" => PropertyValue::Integer(i64::from(self.paint.opacity.value())),
                 "flex-grow" | "overflow-x" | "overflow-y" | "scrollbar-width" | "min-width"
                 | "min-height" | "pointer-events" | "glyph-profile" | "font-weight"
@@ -593,6 +635,7 @@ impl StyleIR {
                 );
             }
         }
+        Self::compose_stop_gradient(catalog, &computed, &properties, color_depth, &mut styles)?;
         let has_border_width = properties.any(|property| {
             catalog.get(property).is_some_and(|entry| {
                 matches!(

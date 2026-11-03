@@ -269,7 +269,7 @@
                 assert_eq!(coverage.cell(), StylePaintCellOutcome::Unsupported, "{}", entry.name());
             } else {
                 assert_ne!(coverage.rich(), StylePaintRichOutcome::Unsupported, "{}", entry.name());
-                if !matches!(entry.name(), "opacity" | "box-shadow") {
+                if !matches!(entry.name(), "opacity" | "box-shadow" | "box-shadow-inset") {
                     assert_ne!(coverage.cell(), StylePaintCellOutcome::Unsupported, "{}", entry.name());
                 }
             }
@@ -279,7 +279,7 @@
             catalog
                 .entries()
                 .iter()
-                .all(|entry| matches!(entry.name(), "opacity" | "background-gradient" | "box-shadow") || !entry.paint_degradation().rich().is_graphics())
+                .all(|entry| matches!(entry.name(), "opacity" | "background-gradient" | "background-gradient-direction" | "gradient-from-color" | "gradient-via-color" | "gradient-to-color" | "box-shadow" | "box-shadow-inset") || !entry.paint_degradation().rich().is_graphics())
         );
 
         let radius = catalog.get_by_name(STYLE_CORE_NAMESPACE, "border-radius").expect("radius");
@@ -350,6 +350,16 @@
                     entry.name()
                 );
                 crate::cell_lowering::lower_style(&style).expect("cell lowering");
+            } else if matches!(
+                entry.name(),
+                "background-gradient-direction"
+                    | "gradient-from-color"
+                    | "gradient-via-color"
+                    | "gradient-to-color"
+            ) {
+                // Composed into one retained gradient; no single property is
+                // observable alone. The class runtime contract covers the composition.
+                style.expect("retained property lowering");
             } else if retained_style_lowers_property(entry.name()) {
                 let style = style.expect("retained property lowering");
                 let properties = std::collections::BTreeSet::from([entry.id()]);

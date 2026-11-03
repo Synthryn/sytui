@@ -77,7 +77,8 @@ impl StyleCatalog {
 fn push_retained_parity(builder: &mut CatalogBuilder) {
     use super::{
         StyleFallbackCategory, StyleInheritance, StyleInvalidation, StylePropertyFamily,
-        StyleValue, push_enum, push_integer,
+        StyleSemanticColor, StyleValue, push_bool, push_enum, push_integer, push_semantic_color,
+        push_text,
     };
     push_integer(
         builder,
@@ -104,6 +105,57 @@ fn push_retained_parity(builder: &mut CatalogBuilder) {
             StyleFallbackCategory::Cell,
         );
     }
+    // Per-corner radii override the shared `border-radius` shorthand.
+    for name in [
+        "border-top-left-radius",
+        "border-top-right-radius",
+        "border-bottom-right-radius",
+        "border-bottom-left-radius",
+    ] {
+        push_integer(
+            builder,
+            name,
+            StylePropertyFamily::Border,
+            StyleInvalidation::Paint,
+            0,
+            i64::from(crate::style_ir::MAX_STYLE_RADIUS),
+            StyleValue::Integer(0),
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::EnhancedCell,
+        );
+    }
+    // Directed gradients: the direction and the from/via/to stops are separate
+    // properties so utilities compose in source order, as Tailwind's variables do.
+    push_text(
+        builder,
+        "background-gradient-direction",
+        StylePropertyFamily::Paint,
+        StyleInvalidation::Paint,
+        32,
+        "to bottom",
+        StyleInheritance::NotInherited,
+        StyleFallbackCategory::CompositedMedia,
+    );
+    for name in ["gradient-from-color", "gradient-via-color", "gradient-to-color"] {
+        push_semantic_color(
+            builder,
+            name,
+            StylePropertyFamily::Paint,
+            StyleInvalidation::Paint,
+            StyleSemanticColor::TerminalDefault,
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::CompositedMedia,
+        );
+    }
+    push_bool(
+        builder,
+        "box-shadow-inset",
+        StylePropertyFamily::Paint,
+        StyleInvalidation::Paint,
+        false,
+        StyleInheritance::NotInherited,
+        StyleFallbackCategory::CompositedMedia,
+    );
 }
 
 /// Return the checked-in canonical `StyleIR` catalog.

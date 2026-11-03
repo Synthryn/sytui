@@ -278,7 +278,7 @@ fn valid_but_unrepresentable_class_declarations_are_rejected_atomically() {
 
 #[test]
 fn discarded_border_geometry_classes_are_rejected_atomically() {
-    for source in ["divide-x-2", "ring-2", "rounded-t-xl"] {
+    for source in ["divide-x-2", "ring-2"] {
         let root = handle(1);
         let mut engine = Engine::new();
         let result = engine.apply_batch(&batch(

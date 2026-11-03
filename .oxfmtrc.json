@@ -73,6 +73,7 @@
     "spec/tailwind-terminal-mapping-0.26.json",
     "spec/sytui/styleir-layout-catalog-0.14.json",
     "spec/sytui/styleir-layout-catalog-0.15.json",
+    "spec/sytui/styleir-layout-catalog-0.16.json",
     "spec/tailwind-compatibility-contract-0.27.json",
     "spec/tailwind-terminal-mapping-0.27.json",
     "spec/tailwind-compatibility-contract-0.28.json",

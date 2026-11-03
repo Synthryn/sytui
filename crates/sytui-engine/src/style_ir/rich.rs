@@ -157,3 +157,67 @@ fn quantization_color(index: u8) -> PaintColor {
         crate::style_value_compiler::xterm_color(index)
     }
 }
+
+impl super::StyleIR {
+    /// Compose `gradient-{from,via,to}-color` and the direction into the retained
+    /// gradient, as Tailwind's `--tw-gradient-*` variables compose. A direction
+    /// without stops draws nothing; stops without a direction are inert.
+    pub(super) fn compose_stop_gradient<'value>(
+        catalog: &crate::StyleCatalog,
+        computed: &impl Fn(crate::StylePropertyId) -> Option<&'value crate::StyleValue>,
+        properties: &(impl Clone + Iterator<Item = crate::StylePropertyId>),
+        depth: StyleColorDepth,
+        styles: &mut std::collections::BTreeMap<String, sytui_protocol::PropertyValue>,
+    ) -> Result<(), StyleError> {
+        use crate::{StyleGradient, StyleGradientStop, StyleValue};
+        let mut stops = Vec::with_capacity(3);
+        for (name, position) in [
+            ("gradient-from-color", 0),
+            ("gradient-via-color", 5_000),
+            ("gradient-to-color", 10_000),
+        ] {
+            let Some(id) = catalog
+                .get_by_name(crate::STYLE_CORE_NAMESPACE, name)
+                .map(crate::StyleCatalogEntry::id)
+            else {
+                continue;
+            };
+            if !properties.clone().any(|property| property == id) {
+                continue;
+            }
+            let color = match computed(id) {
+                Some(StyleValue::Color(color)) => (*color).into(),
+                Some(StyleValue::SemanticColor(crate::StyleSemanticColor::Token(_))) => {
+                    return Err(StyleError::invalid(
+                        "rich paint contains an unresolved theme color",
+                    ));
+                }
+                Some(StyleValue::SemanticColor(color)) => color.clone().into(),
+                _ => {
+                    return Err(StyleError::invalid(format!(
+                        "style property {name} expects a color"
+                    )));
+                }
+            };
+            stops.push(
+                StyleGradientStop::try_new(position, color)
+                    .map_err(|error| StyleError::invalid(error.to_string()))?,
+            );
+        }
+        if stops.is_empty() {
+            styles.remove("gradientDirection");
+            return Ok(());
+        }
+        if !styles.contains_key("gradientDirection") {
+            return Ok(());
+        }
+        let gradient = StyleGradient::try_new(stops)
+            .map_err(|error| StyleError::invalid(error.to_string()))?;
+        let gradient = canonical_gradient(Some(&gradient))?;
+        styles.insert(
+            "gradient".to_owned(),
+            sytui_protocol::PropertyValue::Gradient(retained_gradient(gradient.as_ref(), depth)?),
+        );
+        Ok(())
+    }
+}

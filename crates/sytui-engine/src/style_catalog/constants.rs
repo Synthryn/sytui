@@ -2,14 +2,14 @@ use super::Revision;
 
 /// The catalog contract revision. This is independent from the registry wire
 /// revision so catalog metadata can evolve without changing value encoding.
-pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 16);
+pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 17);
 
 /// Number of rows in the checked-in `StyleIR` catalog.
-pub const STYLE_CATALOG_ENTRY_COUNT: usize = 197;
+pub const STYLE_CATALOG_ENTRY_COUNT: usize = 206;
 
 /// SHA-256 digest of the checked-in `StyleIR` catalog manifest.
 pub const STYLE_CATALOG_MANIFEST_DIGEST: &str =
-    "963def538e424610a372764a93f2f9269252edfef7692057e391f9155ca31564";
+    "c045c516585897a65bc3442b9a39a5435dd596834d7b6ad6c71caa88ffe9a4af";
 
 /// Immutable compatibility lock for canonical catalog IDs and names.
 pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[
@@ -210,4 +210,13 @@ pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[
     (195, "scrollbar-width"),
     (196, "text-intensity"),
     (197, "text-inverse"),
+    (198, "border-top-left-radius"),
+    (199, "border-top-right-radius"),
+    (200, "border-bottom-right-radius"),
+    (201, "border-bottom-left-radius"),
+    (202, "background-gradient-direction"),
+    (203, "gradient-from-color"),
+    (204, "gradient-via-color"),
+    (205, "gradient-to-color"),
+    (206, "box-shadow-inset"),
 ];

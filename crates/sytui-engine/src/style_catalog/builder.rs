@@ -293,9 +293,14 @@ pub(super) fn capability_for(name: &str) -> StyleCapabilityRequirement {
         "color" | "background-color" | "border-color" | "outline-color" | "caret-color"
         | "cursor-color" => StyleCapabilityRequirement::TrueColor,
         "hover" => StyleCapabilityRequirement::Mouse,
-        "opacity" | "background-gradient" | "box-shadow" => {
-            StyleCapabilityRequirement::CompositedMedia
-        }
+        "opacity"
+        | "background-gradient"
+        | "background-gradient-direction"
+        | "gradient-from-color"
+        | "gradient-via-color"
+        | "gradient-to-color"
+        | "box-shadow"
+        | "box-shadow-inset" => StyleCapabilityRequirement::CompositedMedia,
         _ => StyleCapabilityRequirement::None,
     }
 }
@@ -323,8 +328,15 @@ pub(super) fn paint_degradation_for(
         StyleFallbackCategory::Unsupported => StylePaintRichOutcome::Unsupported,
     };
     let cell = match (name, fallback) {
-        ("background-gradient", _) => StylePaintCellOutcome::Approximation,
-        ("box-shadow", _)
+        (
+            "background-gradient"
+            | "background-gradient-direction"
+            | "gradient-from-color"
+            | "gradient-via-color"
+            | "gradient-to-color",
+            _,
+        ) => StylePaintCellOutcome::Approximation,
+        ("box-shadow" | "box-shadow-inset", _)
         | (
             _,
             StyleFallbackCategory::Media
@@ -342,11 +354,23 @@ pub(super) fn supported_reason_code(
     fallback: StyleFallbackCategory,
 ) -> StylePaintReasonCode {
     match (name, fallback) {
-        ("background-gradient", _) => StylePaintReasonCode::GradientCellBackground,
-        ("box-shadow", _) => StylePaintReasonCode::ShadowCellOmitted,
-        ("border-radius", StyleFallbackCategory::EnhancedCell) => {
-            StylePaintReasonCode::RoundedCellApproximation
-        }
+        (
+            "background-gradient"
+            | "background-gradient-direction"
+            | "gradient-from-color"
+            | "gradient-via-color"
+            | "gradient-to-color",
+            _,
+        ) => StylePaintReasonCode::GradientCellBackground,
+        ("box-shadow" | "box-shadow-inset", _) => StylePaintReasonCode::ShadowCellOmitted,
+        (
+            "border-radius"
+            | "border-top-left-radius"
+            | "border-top-right-radius"
+            | "border-bottom-right-radius"
+            | "border-bottom-left-radius",
+            StyleFallbackCategory::EnhancedCell,
+        ) => StylePaintReasonCode::RoundedCellApproximation,
         ("opacity", StyleFallbackCategory::EnhancedCell) => {
             StylePaintReasonCode::OpacityCellApproximation
         }
@@ -377,14 +401,26 @@ pub(super) fn unsupported_reason_code(name: &str) -> StylePaintReasonCode {
 
 pub(super) fn degradation_reason_for(name: &str, fallback: StyleFallbackCategory) -> &'static str {
     let specific = match name {
-        "background-gradient" if fallback != StyleFallbackCategory::Unsupported => {
+        "background-gradient"
+        | "background-gradient-direction"
+        | "gradient-from-color"
+        | "gradient-via-color"
+        | "gradient-to-color"
+            if fallback != StyleFallbackCategory::Unsupported =>
+        {
             Some("uses the owning solid background in cell output")
         }
-        "background-gradient" => Some("samples or quantizes the gradient to cell colors"),
-        "box-shadow" if fallback != StyleFallbackCategory::Unsupported => {
+        "background-gradient"
+        | "background-gradient-direction"
+        | "gradient-from-color"
+        | "gradient-via-color"
+        | "gradient-to-color" => Some("samples or quantizes the gradient to cell colors"),
+        "box-shadow" | "box-shadow-inset" if fallback != StyleFallbackCategory::Unsupported => {
             Some("omits shadows in cell output; rich paint retains the bounded geometry and color")
         }
-        "box-shadow" => Some("uses a hard or stepped shadow and omits unsupported blur"),
+        "box-shadow" | "box-shadow-inset" => {
+            Some("uses a hard or stepped shadow and omits unsupported blur")
+        }
         "opacity" => Some(
             "requires a PaintIR compositor; ANSI cells reject opacity below 100% because the terminal-owned default backdrop may be unknown",
         ),
@@ -433,5 +469,14 @@ pub(crate) fn retained_style_lowers_property(name: &str) -> bool {
                 | "text-inverse"
                 | "disabled"
                 | "focusable"
+                | "border-top-left-radius"
+                | "border-top-right-radius"
+                | "border-bottom-right-radius"
+                | "border-bottom-left-radius"
+                | "background-gradient-direction"
+                | "gradient-from-color"
+                | "gradient-via-color"
+                | "gradient-to-color"
+                | "box-shadow-inset"
         )
 }
