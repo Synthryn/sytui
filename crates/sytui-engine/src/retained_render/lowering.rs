@@ -2,7 +2,7 @@ use super::rich_nodes::RichPaintNodes;
 use crate::paint::style_color::resolved_paint_color;
 use std::collections::{BTreeMap, BTreeSet};
 
-use sytui_protocol::{NodeId, PropertyValue};
+use sytui_protocol::PropertyValue;
 
 use super::model::{PlacementPaint, contains_rect, intersect_rect};
 use super::validation::{end_point, gradient_line};
@@ -19,7 +19,7 @@ use crate::{
     reason = "One retained placement keeps its paint order and child contexts atomic."
 )]
 pub(super) fn build_paint_nodes(
-    nodes: &BTreeMap<NodeId, crate::node::RetainedNode>,
+    state: &crate::EngineState,
     records: &[PlacementPaint],
     children: &BTreeMap<u64, Vec<usize>>,
     index: usize,
@@ -30,7 +30,7 @@ pub(super) fn build_paint_nodes(
             "retained graphics placement index disappeared",
         )));
     };
-    let node = nodes.get(&record.node_id).ok_or_else(|| {
+    let node = state.nodes.get(&record.node_id).ok_or_else(|| {
         FramePipelineError::Engine(EngineError::internal(
             "retained graphics paint source disappeared",
         ))
@@ -129,16 +129,26 @@ pub(super) fn build_paint_nodes(
     }
     if let Some(text) = text_for_node(node) {
         if !text.is_empty() && content_bounds.width != 0 && content_bounds.height != 0 {
-            let source = native_text_source(node, text)?;
+            let source =
+                if let Some(source) = state.native_text_sources.borrow().get(&record.node_id) {
+                    source.clone()
+                } else {
+                    std::sync::Arc::new(native_text_source(node, text)?)
+                };
+            state.native_text_sources.borrow_mut().insert(record.node_id, source.clone());
             let resource = PaintResourceRef::native_text(
                 node.handle.node().get(),
                 node.handle.generation().get(),
             )
             .map_err(|error| FramePipelineError::Graphics(error.into()))?;
             body.push(
-                PaintNode::native_text_with_source(resource, content_bounds, source)
-                    .with_policy(style.text())
-                    .with_stacking(stacking),
+                PaintNode::native_text_with_source(
+                    resource,
+                    content_bounds,
+                    source.as_ref().clone(),
+                )
+                .with_policy(style.text())
+                .with_stacking(stacking),
                 rich_budget,
             )?;
         }
@@ -146,7 +156,7 @@ pub(super) fn build_paint_nodes(
     if let Some(child_indices) = children.get(&record.placement.id) {
         for child_index in child_indices {
             body.extend(
-                build_paint_nodes(nodes, records, children, *child_index, rich_budget)?,
+                build_paint_nodes(state, records, children, *child_index, rich_budget)?,
                 rich_budget,
             )?;
         }

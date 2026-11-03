@@ -7,7 +7,7 @@ use crate::custom_paint::{
 use super::super::super::{
     geometry::PaintRect,
     types::{MAX_PAINT_DEBUG_BYTES, PaintError, PaintLimits, PaintResourceTable, ResourceIdentity},
-    validation::CappedDebugWriter,
+    validation::{CappedDebugWriter, PaintTextBudget},
 };
 use super::{PaintNode, PaintNodeIter};
 
@@ -19,8 +19,7 @@ pub struct PaintList {
     pub(in crate::paint::commands) node_count: usize,
     pub(in crate::paint::commands) clip_count: usize,
     pub(in crate::paint::commands) resources: BTreeMap<ResourceIdentity, NonZeroU64>,
-    pub(in crate::paint::commands) text_bytes: usize,
-    pub(in crate::paint::commands) text_ranges: usize,
+    pub(in crate::paint::commands) text_budget: PaintTextBudget,
     pub(in crate::paint::commands) custom_usage: CustomPaintUsage,
     pub(in crate::paint::commands) custom_registrations:
         BTreeMap<CustomPaintId, CustomPaintRegistration>,
@@ -51,8 +50,7 @@ impl PaintList {
             node_count: 0,
             clip_count: 0,
             resources: BTreeMap::new(),
-            text_bytes: 0,
-            text_ranges: 0,
+            text_budget: PaintTextBudget::default(),
             custom_usage: CustomPaintUsage::default(),
             custom_registrations: BTreeMap::new(),
             custom_authorities: BTreeMap::new(),
@@ -73,8 +71,7 @@ impl PaintList {
             node_count: 0,
             clip_count: 0,
             resources: BTreeMap::new(),
-            text_bytes: 0,
-            text_ranges: 0,
+            text_budget: PaintTextBudget::default(),
             custom_usage: CustomPaintUsage::default(),
             custom_registrations: BTreeMap::new(),
             custom_authorities: BTreeMap::new(),
@@ -187,16 +184,16 @@ impl PaintList {
         self.resources.len()
     }
 
-    /// Return cumulative UTF-8 bytes retained by native-text metadata.
+    /// Return UTF-8 metadata bytes, counted once per native-text resource.
     #[must_use]
     pub const fn text_bytes(&self) -> usize {
-        self.text_bytes
+        self.text_budget.bytes
     }
 
-    /// Return cumulative source ranges retained by native-text metadata.
+    /// Return source ranges, counted once per native-text resource.
     #[must_use]
     pub const fn text_range_count(&self) -> usize {
-        self.text_ranges
+        self.text_budget.ranges
     }
 
     /// Return aggregate custom payload/path/text/semantic usage.

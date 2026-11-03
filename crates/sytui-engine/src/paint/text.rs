@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use super::{
     types::{MAX_PAINT_PROMOTION_REASONS, MAX_PAINT_TEXT_BYTES, PaintError},
     validation::{
@@ -309,18 +311,21 @@ pub type NativeTextSourceRange = PaintTextRange;
 pub type SourceRange = PaintTextRange;
 
 /// Semantic text retained independently from native glyphs or raster pixels.
+///
+/// Immutable channels and mappings are shared by paint snapshots, promotion
+/// plans and cell lowering. Replacing a channel never mutates older frames.
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
 pub struct NativeTextSource {
     /// Display text represented by native glyphs or raster pixels.
-    pub display_text: String,
+    pub display_text: Arc<str>,
     /// Text exposed to semantic consumers.
-    pub semantic_text: String,
+    pub semantic_text: Arc<str>,
     /// Text returned by an explicit framework copy command.
-    pub copy_text: String,
+    pub copy_text: Arc<str>,
     /// Text indexed by an explicit framework search command.
-    pub search_text: String,
+    pub search_text: Arc<str>,
     /// Ordered display-to-source UTF-8 byte mappings.
-    pub source_ranges: Vec<PaintTextRange>,
+    pub source_ranges: Arc<[PaintTextRange]>,
 }
 
 impl NativeTextSource {
@@ -388,12 +393,34 @@ impl NativeTextSource {
         validate_text_channels(display_text, semantic_text, copy_text, search_text)?;
         let source_ranges = collect_bounded_ranges(source_ranges)?;
         validate_source_ranges(display_text, semantic_text, &source_ranges)?;
+        let display_text: Arc<str> = Arc::from(display_text);
+        let semantic_text = if semantic_text == display_text.as_ref() {
+            display_text.clone()
+        } else {
+            Arc::from(semantic_text)
+        };
+        let copy_text = if copy_text == semantic_text.as_ref() {
+            semantic_text.clone()
+        } else if copy_text == display_text.as_ref() {
+            display_text.clone()
+        } else {
+            Arc::from(copy_text)
+        };
+        let search_text = if search_text == semantic_text.as_ref() {
+            semantic_text.clone()
+        } else if search_text == display_text.as_ref() {
+            display_text.clone()
+        } else if search_text == copy_text.as_ref() {
+            copy_text.clone()
+        } else {
+            Arc::from(search_text)
+        };
         Ok(Self {
-            display_text: display_text.to_owned(),
-            semantic_text: semantic_text.to_owned(),
-            copy_text: copy_text.to_owned(),
-            search_text: search_text.to_owned(),
-            source_ranges,
+            display_text,
+            semantic_text,
+            copy_text,
+            search_text,
+            source_ranges: source_ranges.into(),
         })
     }
 
@@ -414,7 +441,7 @@ impl NativeTextSource {
             &self.copy_text,
             &self.search_text,
         )?;
-        semantic_text.clone_into(&mut self.semantic_text);
+        self.semantic_text = Arc::from(semantic_text);
         self.validate()?;
         Ok(self)
     }
@@ -432,7 +459,7 @@ impl NativeTextSource {
             copy_text,
             &self.search_text,
         )?;
-        copy_text.clone_into(&mut self.copy_text);
+        self.copy_text = Arc::from(copy_text);
         self.validate()?;
         Ok(self)
     }
@@ -450,7 +477,7 @@ impl NativeTextSource {
             &self.copy_text,
             search_text,
         )?;
-        search_text.clone_into(&mut self.search_text);
+        self.search_text = Arc::from(search_text);
         self.validate()?;
         Ok(self)
     }
@@ -467,7 +494,7 @@ impl NativeTextSource {
     {
         let source_ranges = collect_bounded_ranges(source_ranges)?;
         validate_source_ranges(&self.display_text, &self.semantic_text, &source_ranges)?;
-        self.source_ranges = source_ranges;
+        self.source_ranges = source_ranges.into();
         Ok(self)
     }
 
@@ -498,7 +525,7 @@ impl NativeTextSource {
             &self.copy_text,
             &self.search_text,
         )?;
-        display_text.clone_into(&mut self.display_text);
+        self.display_text = Arc::from(display_text);
         self.validate()?;
         Ok(self)
     }

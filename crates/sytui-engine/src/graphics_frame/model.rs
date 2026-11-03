@@ -340,7 +340,7 @@ pub struct GraphicsFramePlan {
     pub(super) fallback: Option<GraphicsFramePlanError>,
     pub(super) geometry: Option<PixelGeometryIdentity>,
     pub(super) pixel_geometry: Option<PixelGeometry>,
-    pub(super) paint: Option<PaintIR>,
+    pub(super) paint: Option<std::sync::Arc<PaintIR>>,
     pub(super) promotion: Option<crate::RasterPromotionPlan>,
     pub(super) promotion_profile: Option<crate::RasterPromotionProfile>,
     pub(super) promotion_bytes: usize,
@@ -356,13 +356,6 @@ pub struct GraphicsFramePlan {
 }
 
 impl GraphicsFramePlan {
-    pub(crate) fn rich_style_bytes(
-        &self,
-        measure: crate::rich_style_budget::RichStyleMeasure,
-    ) -> Option<usize> {
-        self.paint.as_ref().map_or(Some(0), |paint| paint.rich_style_bytes(measure))
-    }
-
     /// Return the configured graphics budget.
     #[must_use]
     pub const fn budget(&self) -> GraphicsBudget {
@@ -404,8 +397,8 @@ impl GraphicsFramePlan {
     ///
     /// This is absent for cell-only frames.
     #[must_use]
-    pub const fn paint(&self) -> Option<&PaintIR> {
-        self.paint.as_ref()
+    pub fn paint(&self) -> Option<&PaintIR> {
+        self.paint.as_deref()
     }
 
     /// Return the deterministic promotion analysis retained with this plan.

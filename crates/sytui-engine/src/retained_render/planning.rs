@@ -21,60 +21,13 @@ use crate::{
     RasterPromotionProfile,
 };
 
-/// Retire conversion temporaries before the caller clones the returned paint.
-pub(crate) fn derive_graphics_plan_with_budget(
-    state: &EngineState,
-    layout: &LayoutResult,
-    geometry: &PixelGeometry,
-    previous: Option<&GraphicsFramePlan>,
-    profile: RasterPromotionProfile,
-    revision: u64,
-    budgets: (GraphicsBudget, &mut Option<&mut dyn crate::RichStyleBudget>),
-) -> Result<GraphicsFramePlan, FramePipelineError> {
-    let (budget, rich) = budgets;
-    if rich.is_none() {
-        return derive_graphics_plan(
-            state,
-            layout,
-            geometry,
-            previous,
-            profile,
-            revision,
-            (budget, rich),
-        );
-    }
-    let mut scope = crate::rich_style_budget::RichStyleScope::new(rich);
-    let result = derive_graphics_plan(
-        state,
-        layout,
-        geometry,
-        previous,
-        profile,
-        revision,
-        (budget, &mut Some(&mut scope)),
-    );
-    let retained = match &result {
-        Ok(plan) => plan
-            .rich_style_bytes(crate::rich_style_budget::RichStyleMeasure::Resident)
-            .ok_or_else(|| {
-                FramePipelineError::Engine(EngineError::invalid_input(
-                    "rich plan storage overflowed",
-                ))
-            })?,
-        Err(_) => 0,
-    };
-    scope.finish(retained).map_err(FramePipelineError::Engine)?;
-    result
-}
-
 /// Build a graphics artifact under an explicit renderer-neutral budget.
 #[expect(
     clippy::too_many_lines,
     reason = "Retained graphics admission keeps style, paint, raster, and placement order atomic."
 )]
-fn derive_graphics_plan(
-    state: &EngineState,
-    layout: &LayoutResult,
+pub(crate) fn derive_graphics_plan_with_budget(
+    snapshot: &crate::frame_pipeline::FramePaintSnapshot,
     geometry: &PixelGeometry,
     previous: Option<&GraphicsFramePlan>,
     profile: RasterPromotionProfile,
@@ -85,13 +38,8 @@ fn derive_graphics_plan(
     budget.validate().map_err(|error| {
         FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
     })?;
-    geometry.require_layout(layout).map_err(|error| {
-        FramePipelineError::Engine(EngineError::invalid_input(format!(
-            "graphics geometry does not match the retained layout: {error}"
-        )))
-    })?;
-
-    let (paint, scratch) = build_retained_paint(state, layout, geometry, rich_budget)?;
+    let paint = snapshot.paint();
+    let scratch = snapshot.validation_scratch;
     let promotion = with_rich_scratch(rich_budget, scratch, || {
         paint.plan_raster_promotions_with_profile(profile).map_err(|error| {
             FramePipelineError::Graphics(crate::GraphicsFramePlanError::promotion(&error))
@@ -225,10 +173,9 @@ fn derive_graphics_plan(
     raster_items.sort_by_key(|item| item.source_order);
 
     let mut plan = with_rich_scratch(rich_budget, scratch, || {
-        GraphicsFramePlan::for_geometry_with_paint_profile_and_budget(
-            geometry, paint, profile, budget,
-        )
-        .map_err(FramePipelineError::Graphics)
+        GraphicsFramePlan::for_geometry_with_budget(geometry, budget)
+            .and_then(|plan| plan.with_shared_paint_profile(snapshot.paint.clone(), profile))
+            .map_err(FramePipelineError::Graphics)
     })?
     .with_revision(revision);
 
@@ -307,22 +254,26 @@ fn derive_graphics_plan(
     Ok(plan)
 }
 
-/// Build the retained paint list for every visible placement of `layout`, in the device
-/// pixels of `geometry`, with the validation scratch its admission charged.
-fn build_retained_paint(
+/// Build paint from solved placements, using cells when no pixel witness exists.
+pub(crate) fn build_retained_paint(
     state: &EngineState,
     layout: &LayoutResult,
-    geometry: &PixelGeometry,
+    geometry: Option<&PixelGeometry>,
     rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
-) -> Result<(crate::PaintIR, usize), FramePipelineError> {
+) -> Result<crate::frame_pipeline::FramePaintSnapshot, FramePipelineError> {
     let mut records = Vec::new();
     let mut records_rich = false;
     let mut records_charge = 0;
     for placement in &layout.placements {
-        let Some(pixel_placement) = geometry.placements().get(placement.source_order) else {
-            return Err(FramePipelineError::Engine(EngineError::internal(
-                "graphics geometry placement disappeared during retained frame build",
-            )));
+        let pixel_placement = match geometry {
+            Some(geometry) => {
+                Some(geometry.placements().get(placement.source_order).ok_or_else(|| {
+                    FramePipelineError::Engine(EngineError::internal(
+                        "graphics geometry placement disappeared during retained frame build",
+                    ))
+                })?)
+            }
+            None => None,
         };
         let Some(source_id) = placement.paint_source_id() else { continue };
         let Ok(node_id) = NodeId::new(source_id) else {
@@ -331,22 +282,32 @@ fn build_retained_paint(
         let Some(node) = state.nodes.get(&node_id) else {
             continue;
         };
-        let content_bounds = paint_rect(pixel_placement.content_rect().device());
-        let bounds = paint_rect(pixel_placement.rect().device());
+        let cell_rect =
+            |rect: crate::LayoutRect| PaintRect::new(rect.x, rect.y, rect.width, rect.height);
+        let content_bounds = pixel_placement.map_or_else(
+            || cell_rect(placement.content_rect),
+            |pixel| paint_rect(pixel.content_rect().device()),
+        );
+        let bounds = pixel_placement
+            .map_or_else(|| cell_rect(placement.rect), |pixel| paint_rect(pixel.rect().device()));
         if bounds.width == 0 || bounds.height == 0 {
             continue;
         }
-        if pixel_placement.clipped_rect().is_none() {
+        if placement.clipped_rect.is_none() {
             continue;
         }
         // Shadows extend past the node and are clipped only by the viewport
         // and ancestor overflow, as in CSS.
-        let Some(clip) = pixel_placement.inherited_clip().map(|value| paint_rect(value.device()))
-        else {
+        let Some(clip) = pixel_placement.map_or_else(
+            || placement.inherited_clip.map(cell_rect),
+            |pixel| pixel.inherited_clip().map(|value| paint_rect(value.device())),
+        ) else {
             continue;
         };
         let style = computed_style(node, placement, rich_budget)?;
-        let scale = LengthScale::new(geometry.identity().cell_dimensions().height());
+        let scale = LengthScale::new(
+            geometry.map_or(1, |geometry| geometry.identity().cell_dimensions().height()),
+        );
         let clip = style_clip(&style, bounds, clip, scale)?;
         records_rich |= style.paint().gradient().is_some() || style.paint().shadow().is_some();
         if records_rich {
@@ -392,7 +353,7 @@ fn build_retained_paint(
             record.placement.owner_id.is_some_and(|owner_id| normal_ids.contains(&owner_id));
         if !is_child || record.placement.is_overlay {
             paint_nodes.extend(
-                build_paint_nodes(&state.nodes, &records, &children, index, rich_budget)?,
+                build_paint_nodes(state, &records, &children, index, rich_budget)?,
                 rich_budget,
             )?;
         }
@@ -403,7 +364,11 @@ fn build_retained_paint(
         crate::PaintIR::from_nodes(paint_nodes.nodes)
             .map_err(|error| FramePipelineError::Graphics(error.into()))
     })?;
-    Ok((paint, scratch))
+    Ok(crate::frame_pipeline::FramePaintSnapshot::new(
+        paint,
+        scratch,
+        geometry.map(PixelGeometry::identity),
+    ))
 }
 
 /// Expand raster bounds to whole cells. Kitty scales an image to the cells it

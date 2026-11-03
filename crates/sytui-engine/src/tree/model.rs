@@ -109,6 +109,8 @@ impl EngineState {
             render_cache: RenderCache::default(),
             last_composite: None,
             last_graphics: None,
+            last_paint: None,
+            native_text_sources: std::cell::RefCell::new(BTreeMap::new()),
             last_transaction: None,
             revision: 0,
             style_programs: BTreeMap::new(),

@@ -72,7 +72,7 @@ impl PaintList {
         let mut node_count = self.node_count;
         let mut clip_count = self.clip_count;
         let mut resources = BTreeMap::new();
-        let mut text_budget = PaintTextBudget { bytes: self.text_bytes, ranges: self.text_ranges };
+        let mut text_budget = self.text_budget.clone();
         let mut custom_usage = self.custom_usage;
         let mut custom_registrations = self.custom_registrations.clone();
         let mut custom_authorities = self.custom_authorities.clone();
@@ -100,8 +100,7 @@ impl PaintList {
         self.node_count = node_count;
         self.clip_count = clip_count;
         self.effective_bounds = effective_bounds;
-        self.text_bytes = text_budget.bytes;
-        self.text_ranges = text_budget.ranges;
+        self.text_budget = text_budget;
         self.custom_usage = custom_usage;
         self.custom_registrations = custom_registrations;
         self.custom_authorities = custom_authorities;
@@ -143,8 +142,7 @@ impl PaintList {
         if node_count != self.node_count
             || clip_count != self.clip_count
             || resources != self.resources
-            || text_budget.bytes != self.text_bytes
-            || text_budget.ranges != self.text_ranges
+            || text_budget != self.text_budget
             || custom_usage != self.custom_usage
             || custom_registrations != self.custom_registrations
             || custom_authorities != self.custom_authorities

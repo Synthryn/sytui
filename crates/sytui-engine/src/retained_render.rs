@@ -1,8 +1,11 @@
-//! Retained-scene lowering for the renderer-neutral graphics artifact.
+//! Retained-scene paint construction and renderer-neutral graphics lowering.
 //!
-//! The cell compositor and this module consume the same solved placements.
-//! Rich retained paint is kept in `PaintIR`; only the bounded pixel surfaces
-//! required by the selected styles are copied into the frame plan.
+//! Every commit retains a `FramePaintSnapshot`, including cell-only frames and
+//! graphics-budget fallbacks. Graphics planning shares that immutable list;
+//! native text channels and source maps are shared by stable retained source.
+//! Paint uses device coordinates with observed geometry, cell coordinates
+//! without it. The existing layout-based cell compositor remains the output
+//! path until the cell-backend cutover.
 
 mod damage;
 mod lowering;
@@ -14,5 +17,5 @@ mod validation;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use planning::derive_graphics_plan_with_budget;
+pub(crate) use planning::{build_retained_paint, derive_graphics_plan_with_budget};
 pub(crate) use validation::style_border_widths;

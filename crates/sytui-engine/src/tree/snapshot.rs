@@ -8,6 +8,30 @@ use super::{
     RenderCacheStats,
 };
 
+fn paint_storage_overflow() -> FramePipelineError {
+    FramePipelineError::Engine(EngineError::invalid_input("rich frame storage overflowed"))
+}
+
+fn retained_paint_bytes(frame: &CommittedFrame) -> Result<usize, FramePipelineError> {
+    frame
+        .paint_snapshot()
+        .rich_style_bytes()
+        .and_then(|bytes| bytes.checked_mul(2))
+        .ok_or_else(paint_storage_overflow)
+}
+
+fn reserve_paint_cache(
+    frame: &CommittedFrame,
+    budget: &mut Option<&mut dyn crate::RichStyleBudget>,
+) -> Result<(), FramePipelineError> {
+    if budget.is_some() {
+        let bytes = frame.paint_snapshot().rich_style_bytes().ok_or_else(paint_storage_overflow)?;
+        crate::rich_style_budget::reserve_rich(budget, bytes)
+            .map_err(FramePipelineError::Engine)?;
+    }
+    Ok(())
+}
+
 impl Engine {
     /// Returns invalidation state for a current-generation retained handle.
     ///
@@ -265,7 +289,41 @@ impl Engine {
         &mut self,
         options: FramePipelineOptions,
     ) -> Result<CommittedFrame, FramePipelineError> {
-        let options = &options;
+        self.commit_cells_with_rich_budget(&options, None)
+    }
+
+    fn commit_cells_with_rich_budget(
+        &mut self,
+        options: &FramePipelineOptions,
+        mut rich_budget: Option<&mut dyn crate::RichStyleBudget>,
+    ) -> Result<CommittedFrame, FramePipelineError> {
+        let previous = self.previous_paint_bytes(rich_budget.is_some())?;
+        let result = if rich_budget.is_some() {
+            let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut rich_budget);
+            let result = self.build_cell_frame(options, &mut Some(&mut scope));
+            let retained = match &result {
+                Ok(frame) => retained_paint_bytes(frame)?,
+                Err(_) => 0,
+            };
+            scope.finish(retained).map_err(FramePipelineError::Engine)?;
+            result
+        } else {
+            self.build_cell_frame(options, &mut None)
+        };
+        let frame = result?;
+        self.state.last_composite = Some(frame.composite().clone());
+        self.state.last_graphics = None;
+        self.state.last_paint = Some(frame.paint_snapshot().clone());
+        crate::rich_style_budget::release_rich(&mut rich_budget, previous)
+            .map_err(FramePipelineError::Engine)?;
+        Ok(frame)
+    }
+
+    fn build_cell_frame(
+        &mut self,
+        options: &FramePipelineOptions,
+        rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
+    ) -> Result<CommittedFrame, FramePipelineError> {
         let layout = self.state.current_layout_for_columns(options.columns).ok_or_else(|| {
             FramePipelineError::Engine(EngineError::invalid_state(
                 "a frame requires a current layout for its columns; solve the viewport first",
@@ -286,14 +344,16 @@ impl Engine {
             self.state.render_cache.insert(key, composite.clone());
             composite
         };
+        let paint =
+            crate::retained_render::build_retained_paint(&self.state, &layout, None, rich_budget)?;
         let frame = crate::frame_pipeline::finish_frame(
             self.state.last_composite.as_ref(),
             self.state.revision,
             composite,
             options,
+            paint,
         )?;
-        self.state.last_composite = Some(frame.composite().clone());
-        self.state.last_graphics = None;
+        reserve_paint_cache(&frame, rich_budget)?;
         Ok(frame)
     }
 
@@ -387,21 +447,7 @@ impl Engine {
                 Some(budget),
             );
         }
-        let previous = self
-            .state
-            .last_graphics
-            .as_ref()
-            .map_or(Some(0), |graphics| {
-                graphics.rich_style_bytes(crate::rich_style_budget::RichStyleMeasure::Resident)
-            })
-            .ok_or_else(|| {
-                FramePipelineError::Engine(EngineError::invalid_input(
-                    "rich frame storage overflowed",
-                ))
-            })?;
-        let frame = self.commit_frame_with_options(options)?;
-        budget.release_after_drop(previous).map_err(FramePipelineError::Engine)?;
-        Ok(frame)
+        self.commit_cells_with_rich_budget(&options, Some(budget))
     }
 
     fn commit_graphics_with_rich_budget(
@@ -412,21 +458,7 @@ impl Engine {
         budget: GraphicsBudget,
         mut rich_budget: Option<&mut dyn crate::RichStyleBudget>,
     ) -> Result<CommittedFrame, FramePipelineError> {
-        let previous = if rich_budget.is_some() {
-            self.state
-                .last_graphics
-                .as_ref()
-                .map_or(Some(0), |graphics| {
-                    graphics.rich_style_bytes(crate::rich_style_budget::RichStyleMeasure::Resident)
-                })
-                .ok_or_else(|| {
-                    FramePipelineError::Engine(EngineError::invalid_input(
-                        "rich frame storage overflowed",
-                    ))
-                })?
-        } else {
-            0
-        };
+        let previous = self.previous_paint_bytes(rich_budget.is_some())?;
         let result = if rich_budget.is_some() {
             let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut rich_budget);
             let result = self.build_graphics_frame(
@@ -437,19 +469,7 @@ impl Engine {
                 &mut Some(&mut scope),
             );
             let retained = match &result {
-                Ok((frame, cached)) => frame
-                    .graphics()
-                    .rich_style_bytes(crate::rich_style_budget::RichStyleMeasure::Resident)
-                    .and_then(|bytes| {
-                        bytes.checked_add(cached.rich_style_bytes(
-                            crate::rich_style_budget::RichStyleMeasure::Resident,
-                        )?)
-                    })
-                    .ok_or_else(|| {
-                        FramePipelineError::Engine(EngineError::invalid_input(
-                            "rich frame storage overflowed",
-                        ))
-                    })?,
+                Ok((frame, _)) => retained_paint_bytes(frame)?,
                 Err(_) => 0,
             };
             scope.finish(retained).map_err(FramePipelineError::Engine)?;
@@ -460,6 +480,7 @@ impl Engine {
         let (frame, cached) = result?;
         self.state.last_composite = Some(frame.composite().clone());
         self.state.last_graphics = Some(cached);
+        self.state.last_paint = Some(frame.paint_snapshot().clone());
         crate::rich_style_budget::release_rich(&mut rich_budget, previous)
             .map_err(FramePipelineError::Engine)?;
         Ok(frame)
@@ -485,9 +506,14 @@ impl Engine {
         })?;
         crate::unicode::validate_unicode_profile(options.profile)
             .map_err(|_| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
-        let graphics = match crate::retained_render::derive_graphics_plan_with_budget(
+        let paint = crate::retained_render::build_retained_paint(
             &self.state,
             &layout,
+            Some(geometry),
+            rich_budget,
+        )?;
+        let graphics = match crate::retained_render::derive_graphics_plan_with_budget(
+            &paint,
             geometry,
             self.state.last_graphics.as_ref(),
             profile,
@@ -526,22 +552,23 @@ impl Engine {
             self.state.revision,
             composite,
             options,
+            paint,
         )?
         .with_graphics(graphics);
-        if rich_budget.is_some() {
-            let bytes = frame
-                .graphics()
-                .rich_style_bytes(crate::rich_style_budget::RichStyleMeasure::Clone)
-                .ok_or_else(|| {
-                    FramePipelineError::Engine(EngineError::invalid_input(
-                        "rich frame clone storage overflowed",
-                    ))
-                })?;
-            crate::rich_style_budget::reserve_rich(rich_budget, bytes)
-                .map_err(FramePipelineError::Engine)?;
-        }
+        reserve_paint_cache(&frame, rich_budget)?;
         let cached = frame.graphics().clone();
         Ok((frame, cached))
+    }
+
+    fn previous_paint_bytes(&self, budgeted: bool) -> Result<usize, FramePipelineError> {
+        if !budgeted {
+            return Ok(0);
+        }
+        self.state
+            .last_paint
+            .as_ref()
+            .map_or(Some(0), |paint| paint.rich_style_bytes())
+            .ok_or_else(paint_storage_overflow)
     }
 
     /// Return render-cache counters and current bounded residency.

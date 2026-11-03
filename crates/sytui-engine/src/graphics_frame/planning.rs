@@ -228,7 +228,7 @@ impl GraphicsFramePlan {
         let promotion_bytes = promotion_memory_bytes(&promotion, self.budget)?;
         self.check_aggregate_decoded_bytes(self.resource_bytes, promotion_bytes)?;
         self.opacity_raster_coverage.clear();
-        self.paint = Some(paint);
+        self.paint = Some(std::sync::Arc::new(paint));
         self.promotion = Some(promotion);
         self.promotion_profile = Some(crate::RasterPromotionProfile::conservative());
         self.promotion_bytes = promotion_bytes;
@@ -245,8 +245,16 @@ impl GraphicsFramePlan {
     ///
     /// Returns an error when paint admission or promotion analysis fails.
     pub fn with_paint_profile(
-        mut self,
+        self,
         paint: PaintIR,
+        profile: crate::RasterPromotionProfile,
+    ) -> Result<Self, GraphicsFramePlanError> {
+        self.with_shared_paint_profile(std::sync::Arc::new(paint), profile)
+    }
+
+    pub(crate) fn with_shared_paint_profile(
+        mut self,
+        paint: std::sync::Arc<PaintIR>,
         profile: crate::RasterPromotionProfile,
     ) -> Result<Self, GraphicsFramePlanError> {
         let promotion = paint

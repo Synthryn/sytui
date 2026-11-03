@@ -114,9 +114,9 @@ impl EngineState {
                     .ok_or_else(overflow)?;
             }
         }
-        if let Some(graphics) = &self.last_graphics {
+        if let Some(paint) = &self.last_paint {
             total = total
-                .checked_add(graphics.rich_style_bytes(measure).ok_or_else(overflow)?)
+                .checked_add(paint.rich_style_bytes().ok_or_else(overflow)?)
                 .ok_or_else(overflow)?;
         }
         Ok(total)

@@ -189,6 +189,29 @@ impl EngineState {
                 _ => None,
             };
             let changed = self.apply_operation(operation, budget)?;
+            if changed {
+                match operation {
+                    Mutation::SetText { handle, .. }
+                    | Mutation::InsertText { handle, .. }
+                    | Mutation::DeleteText { handle, .. } => {
+                        self.native_text_sources.get_mut().remove(&handle.node());
+                    }
+                    Mutation::SetProperty { handle, name, .. }
+                    | Mutation::RemoveProperty { handle, name }
+                        if matches!(
+                            name.as_str(),
+                            "text"
+                                | "nativeSourceText"
+                                | "nativeSourceMap"
+                                | "nativeSourceTracked"
+                                | "selectable"
+                        ) =>
+                    {
+                        self.native_text_sources.get_mut().remove(&handle.node());
+                    }
+                    _ => {}
+                }
+            }
             if let Some(intent) = scroll_intent {
                 self.pending_scroll_intents.insert(intent);
             }
@@ -260,6 +283,7 @@ impl EngineState {
             if self.collect_subtree(handle.node(), &mut subtree).is_ok() {
                 for id in subtree.drain(..) {
                     self.intrinsic_measurements.invalidate_identity(id.get());
+                    self.native_text_sources.get_mut().remove(&id);
                 }
             } else {
                 self.intrinsic_measurements.invalidate_identity(handle.node().get());

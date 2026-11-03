@@ -1243,7 +1243,7 @@ fn repeated_overlay_sources_are_cached_and_row_bounded() {
     .expect("batch");
     let mut engine = Engine::new();
     engine.apply_batch(&batch).expect("batch applies");
-    let overlays = (0..sytui_engine::MAX_LAYOUT_NODES)
+    let overlays = (0..sytui_engine::MAX_LAYOUT_NODES - 1)
         .map(|index| {
             LayoutOverlay::rectangle(
                 100 + u64::try_from(index).expect("overlay ID"),
@@ -1287,7 +1287,7 @@ fn repeated_overlay_max_text_grapheme_does_not_amplify_payload() {
     .expect("batch");
     let mut engine = Engine::new();
     engine.apply_batch(&batch).expect("batch applies");
-    let overlays = (0..sytui_engine::MAX_LAYOUT_NODES)
+    let overlays = (0..sytui_engine::MAX_LAYOUT_NODES - 1)
         .map(|index| {
             LayoutOverlay::rectangle(
                 20_000 + u64::try_from(index).expect("overlay ID"),

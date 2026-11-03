@@ -55,14 +55,26 @@ pub(super) fn admit_resource(
     Ok(())
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(super) struct PaintTextBudget {
     pub(super) bytes: usize,
     pub(super) ranges: usize,
+    sources: BTreeMap<PaintResourceRef, NativeTextSource>,
 }
 
 impl PaintTextBudget {
-    pub(super) fn add_source(&mut self, source: &NativeTextSource) -> Result<(), PaintError> {
+    pub(super) fn add_source(
+        &mut self,
+        resource: PaintResourceRef,
+        source: &NativeTextSource,
+    ) -> Result<(), PaintError> {
+        if let Some(existing) = self.sources.get(&resource) {
+            return if existing == source {
+                Ok(())
+            } else {
+                Err(PaintError::resource("native text resource has conflicting source metadata"))
+            };
+        }
         let bytes = source.metadata_bytes()?;
         let total_bytes = self
             .bytes
@@ -84,6 +96,7 @@ impl PaintTextBudget {
         }
         self.bytes = total_bytes;
         self.ranges = total_ranges;
+        self.sources.insert(resource, source.clone());
         Ok(())
     }
 }
@@ -286,7 +299,7 @@ pub(super) fn admit_node(
             }
             if let Some(source) = &value.source {
                 validate_native_text_source(source)?;
-                text_budget.add_source(source)?;
+                text_budget.add_source(value.resource, source)?;
             }
             if let Some(promotion) = &value.promotion {
                 promotion.validate()?;

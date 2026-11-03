@@ -49,6 +49,12 @@ fn map_charge(stops: usize) -> usize {
         + stops * core::mem::size_of::<StyleGradientStop>())
 }
 
+/// The retained paint list owns a root vector grown to four nodes plus the gradient stops.
+fn paint_charge(stops: usize) -> usize {
+    4 * core::mem::size_of::<sytui_engine::PaintNode>()
+        + stops * core::mem::size_of::<sytui_engine::GradientStop>()
+}
+
 pub(super) fn settled(session: &NativeSession) {
     let mut completed = false;
     for _ in 0..MAX_WORKER_YIELDS {
@@ -69,12 +75,9 @@ fn rendered_rich_owners_retire_on_none_removal_and_disposal() {
     session.commit_handle(&root_gradient()).assert_value("admit");
     assert_eq!(drain_ready_events(&session, 1)[0].transaction, "1");
     settled(&session);
-    // The viewport contains this gradient, so no clip wrapper is created.
-    let cached = core::mem::size_of::<sytui_engine::PaintNode>()
-        + 2 * core::mem::size_of::<sytui_engine::GradientStop>();
     assert_eq!(
         session.state.lock().assert_value("state").rich_presented_bytes,
-        map_charge(2) + cached
+        map_charge(2) + paint_charge(2)
     );
     session
         .commit_handle(&wire(2, vec![style(handle(1), "gradient", PropertyValue::Gradient(None))]))
@@ -165,10 +168,14 @@ fn discarded_rich_candidates_coexist_with_presented_ownership_until_replaced() {
         .wait_handle()
         .assert_value("presented");
     settled(&session);
-    assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, map_charge(2));
-    for (transaction, value, expected) in
-        [(2, gradient(1), map_charge(1)), (3, PropertyValue::Gradient(None), map_charge(0))]
-    {
+    assert_eq!(
+        session.state.lock().assert_value("state").rich_presented_bytes,
+        map_charge(2) + paint_charge(2)
+    );
+    for (transaction, value, expected) in [
+        (2, gradient(1), map_charge(1) + paint_charge(1)),
+        (3, PropertyValue::Gradient(None), map_charge(0)),
+    ] {
         session
             .commit_handle(&wire(transaction, vec![style(handle(1), "gradient", value)]))
             .assert_value("update");
@@ -180,7 +187,7 @@ fn discarded_rich_candidates_coexist_with_presented_ownership_until_replaced() {
             .assert_value("discarded");
         settled(&session);
         let state = session.state.lock().assert_value("state");
-        assert_eq!(state.rich_presented_bytes, map_charge(2));
+        assert_eq!(state.rich_presented_bytes, map_charge(2) + paint_charge(2));
         assert_eq!(state.rich_discarded_bytes, expected);
     }
     session
@@ -230,8 +237,9 @@ fn rounded_shadow_and_gradient_residency_includes_owned_clip_arrays() {
     assert_eq!(drain_ready_events(&session, 1)[0].transaction, "1");
     settled(&session);
     let shadow_maps = 2 * (1024 + core::mem::size_of::<(String, PropertyValue)>() + 6);
-    // Viewport clip, rounded clip chain, shadow and gradient; cached vectors are exact clones.
-    let cached = 4 * core::mem::size_of::<sytui_engine::PaintNode>()
+    // Viewport clip, rounded clip chain, shadow and gradient; the retained paint list owns
+    // its grown node vectors (root plus nested clip children).
+    let cached = 12 * core::mem::size_of::<sytui_engine::PaintNode>()
         + 2 * core::mem::size_of::<sytui_engine::GradientStop>()
         + core::mem::size_of::<sytui_engine::PaintClip>()
         + core::mem::size_of::<Option<sytui_engine::PaintRect>>();
@@ -286,7 +294,10 @@ fn disposal_keeps_live_worker_owners_charged_until_the_worker_drops() {
     }
     hook.release.wait();
     let result = disposer.join().assert_value("disposer");
-    assert_eq!(during, Some((map_charge(2), core::mem::size_of::<StyleGradientStop>(), 0)));
+    assert_eq!(
+        during,
+        Some((map_charge(2) + paint_charge(2), core::mem::size_of::<StyleGradientStop>(), 0))
+    );
     result.assert_value("disposed after worker quiescence");
     let state = session.state.lock().assert_value("state");
     assert_eq!(
@@ -368,7 +379,10 @@ fn failed_output_preserves_presented_rich_ownership_until_recovery() {
     session.drain_events_handle(1).expect_err("output failure");
     settled(&session);
     assert!(session.failed_commit_requires_recovery_handle().assert_value("recovery fence"));
-    assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, map_charge(2));
+    assert_eq!(
+        session.state.lock().assert_value("state").rich_presented_bytes,
+        map_charge(2) + paint_charge(2)
+    );
     let context = full_frame_context("3", "0", 80, 24);
     session
         .commit_with_context_handle(
@@ -387,7 +401,10 @@ fn failed_output_preserves_presented_rich_ownership_until_recovery() {
         .assert_value("recovery admission");
     assert_eq!(drain_ready_events(&session, 1)[0].transaction, "3");
     settled(&session);
-    assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, map_charge(1));
+    assert_eq!(
+        session.state.lock().assert_value("state").rich_presented_bytes,
+        map_charge(1) + paint_charge(1)
+    );
     session.dispose_handle().assert_value("dispose");
     assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, 0);
 }

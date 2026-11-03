@@ -74,6 +74,42 @@ impl FramePipelineOptions {
 }
 
 /// All products of one accepted retained revision.
+///
+/// Paint is retained even when graphics are unavailable or exceed their budget.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FramePaintSnapshot {
+    pub(crate) paint: std::sync::Arc<crate::PaintIR>,
+    pub(crate) validation_scratch: usize,
+    geometry: Option<crate::PixelGeometryIdentity>,
+}
+
+impl FramePaintSnapshot {
+    pub(crate) fn new(
+        paint: crate::PaintIR,
+        validation_scratch: usize,
+        geometry: Option<crate::PixelGeometryIdentity>,
+    ) -> Self {
+        Self { paint: std::sync::Arc::new(paint), validation_scratch, geometry }
+    }
+
+    /// Return the immutable post-layout paint list.
+    #[must_use]
+    pub fn paint(&self) -> &crate::PaintIR {
+        &self.paint
+    }
+
+    /// Pixel witness for device-coordinate paint; absent for cell-coordinate paint.
+    #[must_use]
+    pub const fn geometry(&self) -> Option<&crate::PixelGeometryIdentity> {
+        self.geometry.as_ref()
+    }
+
+    pub(crate) fn rich_style_bytes(&self) -> Option<usize> {
+        self.paint.rich_style_bytes(crate::rich_style_budget::RichStyleMeasure::Resident)
+    }
+}
+
+/// All products of one accepted retained revision.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CommittedFrame {
     revision: u64,
@@ -81,9 +117,16 @@ pub struct CommittedFrame {
     diff: FrameDiff,
     ansi: AnsiFrame,
     graphics: GraphicsFramePlan,
+    paint_snapshot: FramePaintSnapshot,
 }
 
 impl CommittedFrame {
+    /// Return this frame's paint, including on cell-only and graphics-fallback routes.
+    #[must_use]
+    pub const fn paint_snapshot(&self) -> &FramePaintSnapshot {
+        &self.paint_snapshot
+    }
+
     /// Return the retained revision represented by this frame.
     #[must_use]
     pub const fn revision(&self) -> u64 {
@@ -1193,6 +1236,7 @@ pub(crate) fn finish_frame(
     revision: u64,
     mut composite: CompositeFrame,
     options: &FramePipelineOptions,
+    paint_snapshot: FramePaintSnapshot,
 ) -> Result<CommittedFrame, FramePipelineError> {
     if options.selection.is_some() {
         composite.apply_selection(options.selection);
@@ -1230,5 +1274,6 @@ pub(crate) fn finish_frame(
         diff,
         ansi,
         graphics: GraphicsFramePlan::empty().with_revision(revision),
+        paint_snapshot,
     })
 }

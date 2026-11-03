@@ -77,6 +77,9 @@ pub(crate) struct EngineState {
     render_cache: RenderCache,
     last_composite: Option<crate::CompositeFrame>,
     last_graphics: Option<GraphicsFramePlan>,
+    last_paint: Option<crate::frame_pipeline::FramePaintSnapshot>,
+    pub(crate) native_text_sources:
+        std::cell::RefCell<BTreeMap<NodeId, std::sync::Arc<crate::NativeTextSource>>>,
     last_transaction: Option<sytui_protocol::TransactionId>,
     revision: InvalidationRevision,
     style_programs: BTreeMap<StyleProgramId, StyleProgram>,
