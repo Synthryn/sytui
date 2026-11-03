@@ -4395,9 +4395,8 @@ mod retained_hybrid_scene_tests {
 
     fn wait_for_ready_commit(session: &NativeSession) -> Vec<crate::NativeEvent> {
         // A commit that draws promoted text loads fonts on first use, which a
-        // fixed spin count cannot bound in a debug build.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-        while std::time::Instant::now() < deadline {
+        // fixed spin count of the ordinary size cannot cover in a debug build.
+        for _ in 0..20_000_000 {
             if session.pending_ready_events_handle().expect("ready event query") > 0 {
                 return session.drain_events_handle(1).expect("ready event drain");
             }
