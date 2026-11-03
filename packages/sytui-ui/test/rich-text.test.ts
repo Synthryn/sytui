@@ -14,6 +14,7 @@ import {
   findRichTextMatches,
   MAX_RICH_TEXT_SEMANTIC_VALUE,
 } from "../src/rich-text.ts";
+import { wrapRichTextModel } from "../src/rich-text-block-model.ts";
 
 function renderAt(element: UIElement) {
   const result = renderNative(element, {
@@ -149,5 +150,34 @@ describe("RichText", () => {
     );
     expect(narrow.children.map((child) => child.props.sourceStart)).toEqual([0, 3]);
     expect(wide.children.map((child) => child.props.sourceEnd)).toEqual([3, 7]);
+  });
+});
+
+describe("RichText wrapping", () => {
+  const rows = (text: string, width: number, runs?: readonly RichTextRun[]) =>
+    wrapRichTextModel(createRichTextModel(runs ?? [{ text }]), width).map((row) =>
+      row.spans.map((span) => span.text).join(""),
+    );
+
+  it("breaks after whitespace so words stay whole", () => {
+    expect(rows("Allows: read allowed/notes.txt", 14)).toEqual([
+      "Allows: read ",
+      "allowed/notes.",
+      "txt",
+    ]);
+    expect(rows("hello world foo", 8)).toEqual(["hello ", "world ", "foo"]);
+  });
+
+  it("splits only a word longer than a row, and keeps every character", () => {
+    expect(rows("go abcdefghij", 4)).toEqual(["go ", "abcd", "efgh", "ij"]);
+    expect(rows("a  b", 1).join("")).toBe("a  b");
+  });
+
+  it("carries a word across styled runs without losing their boundaries", () => {
+    const wrapped = wrapRichTextModel(
+      createRichTextModel([{ text: "see " }, { text: "docs", emphasis: ["bold"] }]),
+      5,
+    );
+    expect(wrapped.map((row) => row.spans.map((span) => span.text))).toEqual([["see "], ["docs"]]);
   });
 });

@@ -207,12 +207,28 @@ export function itemSearchableText(item: RichTextBlockModelItem): string {
     .join("\n");
 }
 
-/** Split inline spans at canonical grapheme-width boundaries without losing metadata. */
+interface WrapCluster {
+  readonly spanIndex: number;
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
+  readonly width: number;
+  readonly space: boolean;
+}
+
+/**
+ * Split inline spans into rows of at most `width` columns without losing metadata. Rows break
+ * after whitespace, so words stay whole; a word longer than a row splits at grapheme
+ * boundaries. Whitespace at a break stays at the end of its row and takes no columns.
+ */
 export function wrapRichTextModel(model: RichTextModel, width: number): readonly RichTextModel[] {
   const columns = Math.max(1, Number.isFinite(width) ? Math.floor(width) : 1);
-  const rows: RichTextRun[][] = [[]];
+  const rows: WrapCluster[][] = [[]];
   let rowWidth = 0;
-  let rowSpanIndex = -1;
+  const startRow = (clusters: WrapCluster[] = []): void => {
+    rows.push(clusters);
+    rowWidth = clusters.reduce((total, cluster) => total + cluster.width, 0);
+  };
   for (let spanIndex = 0; spanIndex < model.spans.length; spanIndex += 1) {
     const span = model.spans[spanIndex];
     if (span === undefined) continue;
@@ -221,34 +237,52 @@ export function wrapRichTextModel(model: RichTextModel, width: number): readonly
       const start = metrics.boundaries[index] ?? span.text.length;
       const end = metrics.boundaries[index + 1] ?? span.text.length;
       const text = span.text.slice(start, end);
+      const row = rows.at(-1) ?? [];
       if (isHardBreak(text)) {
-        const row = rows.at(-1);
-        if (row !== undefined) row.push(splitSpan(span, start, end, text));
-        rows.push([]);
-        rowWidth = 0;
-        rowSpanIndex = -1;
+        row.push({ spanIndex, start, end, text, width: 0, space: false });
+        startRow();
         continue;
       }
-      const clusterWidth = metrics.widths[index] ?? 1;
-      if (rows.at(-1)?.length !== 0 && rowWidth + clusterWidth > columns) {
-        rows.push([]);
-        rowWidth = 0;
-        rowSpanIndex = -1;
+      const space = /^\s+$/u.test(text);
+      const cluster = { spanIndex, start, end, text, width: metrics.widths[index] ?? 1, space };
+      if (row.length !== 0 && rowWidth + cluster.width > columns) {
+        if (space) {
+          row.push({ ...cluster, width: 0 });
+          startRow();
+          continue;
+        }
+        const lastSpace = row.findLastIndex((candidate) => candidate.space);
+        // Carry the unfinished word to the next row, unless it already fills a row alone.
+        if (lastSpace >= 0 && lastSpace < row.length - 1) {
+          startRow(row.splice(lastSpace + 1));
+          if (rowWidth + cluster.width > columns) startRow();
+        } else {
+          startRow();
+        }
       }
-      const row = rows.at(-1);
-      if (row === undefined) continue;
-      const part = splitSpan(span, start, end, text);
-      const previous = row.at(-1);
-      if (previous !== undefined && rowSpanIndex === spanIndex) {
-        row[row.length - 1] = mergeWrappedSpan(previous, part);
-      } else {
-        row.push(part);
-      }
-      rowSpanIndex = spanIndex;
-      rowWidth += clusterWidth;
+      rows.at(-1)?.push(cluster);
+      rowWidth += cluster.width;
     }
   }
-  return Object.freeze(rows.map((row) => createRichTextModel(row)));
+  return Object.freeze(
+    rows.map((row) => {
+      const runs: RichTextRun[] = [];
+      let previousSpan = -1;
+      for (const cluster of row) {
+        const span = model.spans[cluster.spanIndex];
+        if (span === undefined) continue;
+        const part = splitSpan(span, cluster.start, cluster.end, cluster.text);
+        const previous = runs.at(-1);
+        if (previous !== undefined && previousSpan === cluster.spanIndex) {
+          runs[runs.length - 1] = mergeWrappedSpan(previous, part);
+        } else {
+          runs.push(part);
+        }
+        previousSpan = cluster.spanIndex;
+      }
+      return createRichTextModel(runs);
+    }),
+  );
 }
 
 /** Familiar alias for callers that describe wrapped output as lines. */
