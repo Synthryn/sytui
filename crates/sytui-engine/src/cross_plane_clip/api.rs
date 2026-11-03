@@ -2,11 +2,11 @@ use super::chain::CrossPlaneClipChain;
 use super::damage::CrossPlaneDamage;
 use super::geometry::{
     damage_from_visible, edges_interaction, edges_layout, edges_paint, intersect_edges,
-    intersect_paint, layout_from_edges, source_to_paint,
+    intersect_paint, layout_from_edges,
 };
 use super::{
-    CrossPlaneClipError, CrossPlaneClipResult, CrossPlaneClipVisibility,
-    CrossPlaneLogicalVisibility, InteractionRect, LayoutRect, PaintClipChain, PaintRect,
+    CrossPlaneClipError, CrossPlaneClipResult, CrossPlaneClipVisibility, InteractionRect,
+    LayoutRect, PaintClipChain, PaintRect,
 };
 
 /// Resolve one `PaintIR` chain and source bounds.
@@ -155,27 +155,6 @@ pub(crate) fn resolve_rect_visibility_with_metadata(
         shape_generation: 0,
         requires_mask,
     })
-}
-
-pub(crate) fn resolve_logical_visibility(
-    source: LayoutRect,
-    clip: Option<LayoutRect>,
-    empty_clip: bool,
-) -> Result<CrossPlaneLogicalVisibility, CrossPlaneClipError> {
-    resolve_logical_visibility_with_metadata(source, clip, empty_clip, 0, false)
-}
-
-pub(crate) fn resolve_logical_visibility_with_metadata(
-    source: LayoutRect,
-    clip: Option<LayoutRect>,
-    empty_clip: bool,
-    shape_hash: u64,
-    requires_mask: bool,
-) -> Result<CrossPlaneLogicalVisibility, CrossPlaneClipError> {
-    let source = source_to_paint(source)?;
-    let clip = clip.map(source_to_paint).transpose()?;
-    resolve_rect_visibility_with_metadata(source, clip, empty_clip, shape_hash, requires_mask)
-        .map(CrossPlaneClipResult::logical_visibility)
 }
 
 pub(crate) fn intersect_layout_rects(left: LayoutRect, right: LayoutRect) -> Option<LayoutRect> {

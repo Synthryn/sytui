@@ -1,34 +1,30 @@
-//! Cell-only lowering for the isolated style and paint proof of concept.
+//! Paint geometry shared with raster promotion, and the explicit cell
+//! fallback of a validated style.
 //!
-//! This adapter records the exact cell-safe approximation for every admitted
-//! paint node. It does not rasterize, rebuild layout, or encode terminal
-//! output. Native surfaces can be handed to the existing compositor after a
-//! caller binds their resource references to materialized [`crate::TextFrame`]s.
-#![expect(dead_code, reason = "the isolated POC is consumed by later engine tickets")]
+//! The cell screen itself is lowered from the paint list by the frame
+//! pipeline's cell backend; this module no longer records per-node cell
+//! operations.
 
 mod geometry;
 mod model;
-mod paint;
 #[cfg(test)]
-mod tests;
-mod text;
 mod validation;
 
 pub(crate) use geometry::{Footprint, axis_aligned, world_footprints};
-#[expect(unused_imports, reason = "preserve the cell-lowering module exports")]
-pub(crate) use model::{
-    CellLoweredNode, CellLoweredOperation, CellLoweringError, CellLoweringErrorKind,
-    CellLoweringResult, CellOmission, CellOmissionReason, CellTextFallback,
-    MAX_CELL_LOWERING_NODES,
-};
-pub(crate) use paint::is_graphical;
-#[cfg_attr(
-    not(test),
-    expect(unused_imports, reason = "preserve the cell-lowering module export")
-)]
-pub(crate) use paint::{lower, lower_paint};
-#[cfg_attr(
-    not(test),
-    expect(unused_imports, reason = "preserve the cell-lowering module export")
-)]
+pub(crate) use model::CellLoweringError;
+#[cfg(test)]
 pub(crate) use validation::lower_style;
+
+use crate::PaintNodeKind;
+
+/// Whether a paint node kind draws pixels rather than structure or text.
+pub(crate) const fn is_graphical(kind: PaintNodeKind) -> bool {
+    matches!(
+        kind,
+        PaintNodeKind::Rect
+            | PaintNodeKind::RoundedRect
+            | PaintNodeKind::Gradient
+            | PaintNodeKind::Shadow
+            | PaintNodeKind::Image
+    )
+}

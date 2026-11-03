@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use super::*;
 use crate::style_ir::{OpacityIntent, StyleBorder, StyleIR, StyleLayout, StylePaint};
 use crate::{
@@ -8,7 +6,6 @@ use crate::{
     PaintRect, PaintResourceRef, PaintTransform, PaintTraversalEvent, PixelDimensions,
     PixelGeometry, PixelGeometryConfidence, PixelGeometryEvidence, PixelGeometryEvidenceSource,
     PixelGeometryGeneration, PixelGeometryWitness, RasterPromotionProfile, RgbaSurface,
-    TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, compose, default_unicode_profile,
 };
 
 fn resource() -> GraphicsFrameResource {
@@ -120,14 +117,6 @@ fn reference_paint() -> PaintIR {
         ),
     ])
     .expect("reference paint")
-}
-
-fn text_frame(value: &str, columns: usize, style: u64) -> crate::TextFrame {
-    let run = TextRun::new(value, TextStyle::new(style)).expect("text run");
-    TextRunBuffer::new(&[run], default_unicode_profile())
-        .expect("text buffer")
-        .layout(columns, TextLayoutOptions::default())
-        .expect("text frame")
 }
 
 fn reference_raster(paint: &PaintIR) -> RgbaSurface {
@@ -484,11 +473,8 @@ fn reference_scene_builds_one_plan_and_forced_cell_artifacts() {
     let paint = reference_paint();
     let geometry = reference_geometry();
     let image = PaintResourceRef::image(7, 1).expect("image resource");
-    let cells = PaintResourceRef::cell_surface(9, 1).expect("cell resource");
-    let text = PaintResourceRef::native_text(8, 1).expect("text resource");
     let style = reference_style();
-    let fallback = crate::cell_lowering::lower(Some(&style), &paint).expect("style fallback");
-    let fallback = fallback.style().expect("style fallback artifact");
+    let fallback = crate::cell_lowering::lower_style(&style).expect("style fallback");
     assert_eq!(fallback.layout(), style.layout());
     assert_eq!(fallback.overflow(), crate::LayoutOverflow::Scroll);
     assert_eq!(fallback.paint().background(), PaintColor::rgb(20, 48, 90));
@@ -521,7 +507,7 @@ fn reference_scene_builds_one_plan_and_forced_cell_artifacts() {
 
     let mut plan = GraphicsFramePlan::for_geometry_with_paint_profile(
         &geometry,
-        paint.clone(),
+        paint,
         RasterPromotionProfile::supported(),
     )
     .expect("graphics plan paint");
@@ -553,30 +539,4 @@ fn reference_scene_builds_one_plan_and_forced_cell_artifacts() {
     assert_eq!(plan.resource_bytes(), raster.data().len());
     assert_eq!(plan.promotion().expect("promotion plan").promotions().len(), 0);
     assert_eq!(plan.promotion().expect("promotion plan").fallbacks().len(), 0);
-
-    let lowered = crate::cell_lowering::lower(None, &paint).expect("forced-cell lowering");
-    assert_eq!(lowered.nodes().len(), paint.node_count());
-    assert_eq!(
-        lowered.omissions().iter().map(|omission| omission.reason()).collect::<Vec<_>>(),
-        vec![
-            crate::cell_lowering::CellOmissionReason::BlurredShadow,
-            crate::cell_lowering::CellOmissionReason::Image,
-            crate::cell_lowering::CellOmissionReason::Image,
-        ]
-    );
-    assert!(lowered.nodes().iter().any(|node| matches!(
-        node.operation(),
-        crate::cell_lowering::CellLoweredOperation::NativeText { .. }
-    )));
-    assert!(lowered.nodes().iter().any(|node| matches!(
-        node.operation(),
-        crate::cell_lowering::CellLoweredOperation::NativeCell { .. }
-    )));
-    let mut frames = BTreeMap::new();
-    frames.insert(text, text_frame("Kitty", 8, 3));
-    frames.insert(cells, text_frame("CELL", 12, 2));
-    let surfaces = lowered.native_surfaces(&frames).expect("native cell surfaces");
-    let composed = compose(12, 8, &surfaces).expect("forced-cell composition");
-    assert_eq!(composed.screen().text_at(0, 0), Some("C"));
-    assert_eq!(composed.screen().text_at(3, 2), Some("K"));
 }

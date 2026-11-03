@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
-    NativeTextPolicy, NativeTextSource, PaintContextId, PaintIR, PaintNode, PaintNodeKind,
-    PaintRect, PaintResourceRef, PaintStackingContextKind, PaintTransform, RasterPromotionReason,
+    NativeTextPolicy, NativeTextSource, PaintContextId, PaintIR, PaintNode, PaintRect,
+    PaintResourceRef, PaintStackingContextKind, PaintTransform, RasterPromotionReason,
     TextSelection,
 };
 
@@ -245,16 +245,6 @@ fn required_native_fallback_remains_copyable_without_duplicate_cell_text() {
     let selection = TextSelection::new(0, "required".len()).expect("selection");
     assert_eq!(plan.copy_selection(&[(source_order, selection)]).expect("copy"), "required");
     assert_eq!(plan.search("required").expect("search").len(), 1);
-
-    let lowered = crate::cell_lowering::lower_paint(&paint).expect("cell lowering");
-    assert_eq!(
-        lowered
-            .nodes()
-            .iter()
-            .filter(|node| node.kind() == PaintNodeKind::NativeTextAnchor)
-            .count(),
-        1
-    );
 }
 
 #[test]

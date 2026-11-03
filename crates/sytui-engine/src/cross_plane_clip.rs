@@ -57,7 +57,7 @@ pub use visibility::{CrossPlaneClipVisibility, RoundedClipMask, RoundedClipVisib
 // their paths stable while their implementations live in focused modules.
 pub(crate) use api::{
     cell_span_fits, intersect_interaction_rects, intersect_layout_rects, intersect_paint_rects,
-    resolve_logical_visibility, resolve_rect_visibility_with_metadata,
+    resolve_rect_visibility_with_metadata,
 };
 
 // Tests exercise this snapshot directly; it remains private to the engine.

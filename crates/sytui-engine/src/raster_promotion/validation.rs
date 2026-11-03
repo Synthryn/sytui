@@ -138,17 +138,10 @@ pub(super) fn paint_error(error: PaintError) -> RasterPromotionError {
 
 #[expect(clippy::needless_pass_by_value, reason = "maps the owned lowerer error from Result")]
 pub(super) fn cell_error(error: crate::cell_lowering::CellLoweringError) -> RasterPromotionError {
-    let kind = match error.kind() {
-        crate::cell_lowering::CellLoweringErrorKind::LimitExceeded => {
-            RasterPromotionErrorKind::LimitExceeded
-        }
-        crate::cell_lowering::CellLoweringErrorKind::InvalidInput
-        | crate::cell_lowering::CellLoweringErrorKind::PaintOrder
-        | crate::cell_lowering::CellLoweringErrorKind::MissingResource => {
-            RasterPromotionErrorKind::InvalidInput
-        }
-    };
-    RasterPromotionError { kind, message: error.message().to_owned() }
+    RasterPromotionError {
+        kind: RasterPromotionErrorKind::InvalidInput,
+        message: error.message().to_owned(),
+    }
 }
 
 #[expect(clippy::needless_pass_by_value, reason = "map_err supplies owned bounded error values")]

@@ -225,10 +225,6 @@ pub(super) fn paint_rect_from_layout(rect: LayoutRect) -> Result<PaintRect, Cros
     Ok(result)
 }
 
-pub(super) fn source_to_paint(rect: LayoutRect) -> Result<PaintRect, CrossPlaneClipError> {
-    paint_rect_from_layout(rect)
-}
-
 pub(super) fn paint_rect_from_interaction(
     rect: InteractionRect,
 ) -> Result<PaintRect, CrossPlaneClipError> {
