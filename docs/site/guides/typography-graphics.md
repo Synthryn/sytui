@@ -140,14 +140,14 @@ import { Chart, Text } from "sytui/ui";
 
 <Chart
   points={[{ id: "build", label: "Build", value: 12 }]}
-  forceCell
+  profile="paint"
   cellFallback={<Text>Build: 12 seconds</Text>}
 />;
 ```
 
-A non-empty authored subtree replaces generated chart rows when there is no
-admitted `customPaint`, when `forceCell` is true, or when `profile="cell"`.
-Admitted paint wins otherwise. Omitting `cellFallback` (or supplying an empty
+A non-empty authored subtree replaces generated chart rows whenever the cell
+route is taken: always with `profile="cell"` or no vector profile, and under
+`profile="paint"|"auto"` whenever graphics does not own the chart. Omitting `cellFallback` (or supplying an empty
 array) keeps generated rows; non-element values are rejected. The slot uses
 the chart's existing layout contract: it does not add a general native
 fallback-subtree protocol or reserve extra layout space automatically.

@@ -86,7 +86,7 @@ Pass theme, keymap, stable actions and interaction options directly to
   `render` and `flush` publish committed trees. `unmount` is idempotent and
   releases effects, subscriptions, listeners and owned action leases.
 - Intrinsics: `view`, `text`, `input`, `scroll-area`, `overlay`, `portal`,
-  `custom-paint` and `custom-surface`, with the canonical semantic prop types
+  and `custom-surface`, with the canonical semantic prop types
   and React children/keys. Unknown props and incorrect callbacks are type errors.
   React keys preserve retained host identity during reorder. Use explicit native
   `id` values when binding external controllers or addressing focus directly.

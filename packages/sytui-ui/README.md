@@ -138,8 +138,15 @@ are cell and dot-entry counts, not heap-byte limits.
 accessible `chart` value always retains the full label/value summary. Pass
 `cellFallback` (an element or element array) to supply the cell replacement
 without removing rich content from the retained tree. Rust selects the fallback
-unless graphics owns the parent's rich content; `forceCell` and `profile="cell"`
-retain their explicit cell-only policy. Fallback containers fill the parent's
+unless graphics owns the parent's rich content; `profile="cell"` keeps a Chart
+or Sparkline on cells without emitting a vector canvas.
+
+`Chart` and `Sparkline` draw through the same retained `canvas.paths` payload
+as `Canvas` when `profile` is `"paint"` or `"auto"`: the plot, axes, ticks and
+series become anti-aliased vector shapes (8 by 16 logical pixels per cell)
+whose `cellFallback` is the generated cell plot. Tick labels and legend text
+are cell text; the vector route does not rasterize them, and the accessible
+`chart` value keeps the full summary. Fallback containers fill the parent's
 content box without affecting intrinsic sizes, siblings, or scroll extents.
 They and their descendants are display-only: no hits, focus, tab stops, or
 duplicate accessibility announcements. Only one container per parent is allowed;

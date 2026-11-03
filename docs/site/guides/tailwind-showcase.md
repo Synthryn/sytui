@@ -24,7 +24,6 @@ These TSX examples require project-level `jsxImportSource: "sytui"`. See
 
 ```tsx
 import { compileKeymap, cx } from "sytui";
-import type { UIElement } from "sytui";
 import { Button, Chart, Panel, Stack, Text } from "sytui/ui";
 
 const keymapResult = compileKeymap([
@@ -38,7 +37,7 @@ const keymapResult = compileKeymap([
 ]);
 if (!keymapResult.ok) throw new Error(keymapResult.error.code);
 
-export function ActivityShowcase({ customPaint }: { customPaint?: UIElement }) {
+export function ActivityShowcase() {
   return (
     <Panel
       label="activity showcase"
@@ -55,8 +54,7 @@ export function ActivityShowcase({ customPaint }: { customPaint?: UIElement }) {
           { id: "complete", label: "Complete", value: 31 },
         ]}
         className="w-full bg-raised"
-        {...(customPaint === undefined ? {} : { customPaint })}
-        forceCell={customPaint === undefined}
+        profile="auto"
       />
       <Stack className="row gap-1">
         <Button
@@ -103,34 +101,34 @@ pass the matched rule, selector arm, source order, and condition evidence to
 the compiler; SyTUI never guesses which selector matches a node. Unsupported
 properties produce a diagnostic with a remedy instead of silently disappearing.
 
-## 3. Opt into granular paint only at the visual boundary
+## 3. Opt into the vector route only at the visual boundary
 
-Utility classes should remain the default. A component may accept an already
-validated `PaintIR`/custom-paint element when a graphics-capable host owns the
-geometry. Keep semantic text, labels, and a cell alternative beside it:
+Utility classes should remain the default. A chart draws as anti-aliased
+vector paths when you ask for the `paint` or `auto` profile; the authored
+cell rows travel with it as the same component's `cellFallback`, and Rust
+selects the route from live terminal proof. There is no host-issued paint node
+to create and no backend branch in your code:
 
 ```tsx
-import type { UIElement } from "sytui";
-import { Chart } from "sytui/ui";
+import { Chart, Text } from "sytui/ui";
 
-export function ActivityPlot({ paint }: { paint: UIElement }) {
+export function ActivityPlot() {
   return (
     <Chart
       label="activity plot"
       points={[{ id: "builds", label: "Builds", value: 42 }]}
-      customPaint={paint}
-      forceCell={false}
+      profile="paint"
+      cellFallback={<Text>Builds: 42</Text>}
     />
   );
 }
 ```
 
-`customPaint` is not an escape hatch for arbitrary browser CSS: pass a
-host-issued, validated node with bounds, semantics, and a declared fallback.
-The component keeps its semantic chart data even when rich paint is selected.
-If the host is remote, monochrome, too narrow, or otherwise not graphics
-capable, set `forceCell` to `true` (or omit `customPaint`) to select the
-deterministic cell renderer:
+The component keeps its semantic chart data on every route. Tick labels and
+legend entries are text, so they appear on the cell route and in the semantic
+summary; the vector route draws the plot, axes, ticks and series. To pin the
+deterministic cell renderer for ANSI, monochrome, pipes, or remote sessions,
+use `profile="cell"`:
 
 ```tsx
 import { Chart } from "sytui/ui";
@@ -140,16 +138,15 @@ export function CellActivityPlot() {
     <Chart
       label="activity plot"
       points={[{ id: "builds", label: "Builds", value: 42 }]}
-      forceCell
+      profile="cell"
     />
   );
 }
 ```
 
-This is a fallback choice, not a claim that a pixel surface became cells. A
-rich route may add detail; the cell route is the portable truth for ANSI,
-monochrome, pipes, and remote sessions. See the [chart
-reference](../reference/components/chart.md) for `customPaint`, `forceCell`,
+This is a routing choice, not a claim that a raster became cells. The cell
+route is the portable truth for ANSI, monochrome, pipes, and remote sessions.
+See the [chart reference](../reference/components/chart.md) for `profile`,
 interaction, and semantic props.
 
 ## 4. Verify the migration at terminal sizes
@@ -157,7 +154,7 @@ interaction, and semantic props.
 Run the same showcase at 20, 40, and 80 columns. At narrow widths, shorten
 labels or let the chart's documented fallback take over; do not rely on CSS
 pixels. Check keyboard and primary-pointer activation through the shared
-command ID, then repeat the cell route with `forceCell` and a no-color host.
+command ID, then repeat the cell route with `profile="cell"` and a no-color host.
 
 The useful migration checklist is:
 
