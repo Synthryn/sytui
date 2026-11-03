@@ -1,6 +1,7 @@
 // Minimal cell screen for cell-route goldens: absolute cursor addressing,
-// printable text, erase-display, and nothing else. Colors, modes, OSC and APC
-// are parsed and discarded. Enough for hosts that address every cell with CUP.
+// printable text, erase-display, and the 24-bit background of each cell. Other
+// colors, modes, OSC and APC are parsed and discarded. Enough for hosts that
+// address every cell with CUP.
 const ESC = 0x1b;
 
 /**
@@ -9,10 +10,46 @@ const ESC = 0x1b;
  * @returns {string[]} one string per row, right-trimmed
  */
 export function renderCells(bytes, size) {
+  return renderStyledCells(bytes, size).rows;
+}
+
+/** The background a run of SGR parameters leaves: `#rrggbb`, `null` for the default. */
+function nextBackground(current, params) {
+  const values = params === "" ? [0] : params.split(";").map(Number);
+  let background = current;
+  for (let at = 0; at < values.length; at += 1) {
+    const value = values[at];
+    if (value === 0 || value === 49) {
+      background = null;
+    } else if (value === 48 && values[at + 1] === 2) {
+      const [red, green, blue] = values.slice(at + 2, at + 5);
+      background = `#${[red, green, blue].map((part) => part.toString(16).padStart(2, "0")).join("")}`;
+      at += 4;
+    } else if ((value === 48 || value === 38) && values[at + 1] === 5) {
+      background = value === 48 ? `indexed:${String(values[at + 2])}` : background;
+      at += 2;
+    } else if (value === 38 && values[at + 1] === 2) {
+      at += 4;
+    }
+  }
+  return background;
+}
+
+/**
+ * @param {Uint8Array | string} bytes
+ * @param {{ columns: number, rows: number }} size
+ * @returns {{ rows: string[], backgrounds: (string | null)[][] }} the right-trimmed
+ *   rows and the background of every cell
+ */
+export function renderStyledCells(bytes, size) {
   const text = typeof bytes === "string" ? bytes : new TextDecoder("utf-8").decode(bytes);
   const grid = Array.from({ length: size.rows }, () =>
     Array.from({ length: size.columns }, () => " "),
   );
+  const backgrounds = Array.from({ length: size.rows }, () =>
+    Array.from({ length: size.columns }, () => null),
+  );
+  let background = null;
   let row = 0;
   let col = 0;
   const chars = Array.from(text);
@@ -25,6 +62,7 @@ export function renderCells(bytes, size) {
         row = Math.min(size.rows - 1, row + 1);
       } else if (char >= " " && row < size.rows && col < size.columns) {
         grid[row][col] = char;
+        backgrounds[row][col] = background;
         col += 1;
       }
       continue;
@@ -45,6 +83,11 @@ export function renderCells(bytes, size) {
         for (const cells of grid) {
           cells.fill(" ");
         }
+        for (const cells of backgrounds) {
+          cells.fill(null);
+        }
+      } else if (final === "m" && /^[\d;]*$/u.test(params)) {
+        background = nextBackground(background, params);
       }
       index = end;
     } else if (kind === "]" || kind === "_" || kind === "P") {
@@ -61,5 +104,5 @@ export function renderCells(bytes, size) {
       index += 1;
     }
   }
-  return grid.map((cells) => cells.join("").trimEnd());
+  return { rows: grid.map((cells) => cells.join("").trimEnd()), backgrounds };
 }

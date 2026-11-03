@@ -12,7 +12,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { appNode, ptyUnavailableReason, REPOSITORY_ROOT, runInPty } from "./harness.mjs";
 import { decodeRgbaUploads, replayGraphics } from "./kitty-model.mjs";
-import { renderCells } from "./screen-model.mjs";
+import { renderCells, renderStyledCells } from "./screen-model.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const SHOWCASE_MAIN = join(REPOSITORY_ROOT, "examples", "sytui-showcase", "dist", "main.js");
@@ -161,3 +161,57 @@ for (const columns of [120, 80]) {
     }
   });
 }
+
+/** `over` at `opacity` on `under`, per channel, as `#rrggbb` channel triples. */
+function composite(over, under, opacity) {
+  return over.map((channel, index) => Math.round(channel * opacity + under[index] * (1 - opacity)));
+}
+
+const hexRgb = (hex) => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+
+void test(
+  "showcase forced cell route composites the opacity swatches and keeps outlined buttons",
+  { skip },
+  () => {
+    const run = showcase(120, { cell: true });
+    const { rows, backgrounds } = renderStyledCells(run.transcript, viewport(120));
+
+    // The four swatches (sky-400 at opacity-100/75/50/25) sit after the "opacity"
+    // label on the slate-800 card row; each fades into the card, not its sibling.
+    const { row: swatchRow, col: labelColumn } = locate(rows, "opacity  ");
+    const card = backgrounds[swatchRow][labelColumn];
+    assert.equal(card, "#1d293d", "the swatch row sits on the slate-800 card");
+    const swatches = [];
+    for (let column = labelColumn + "opacity".length; column < 120; column += 1) {
+      const color = backgrounds[swatchRow][column];
+      if (color === null || color === card) continue;
+      if (swatches.at(-1)?.color === color && swatches.at(-1).end === column)
+        swatches.at(-1).end = column + 1;
+      else swatches.push({ color, start: column, end: column + 1 });
+    }
+    swatches.length = Math.min(swatches.length, 4);
+    assert.equal(swatches.length, 4, `four distinct swatches: ${JSON.stringify(swatches)}`);
+    assert.equal(new Set(swatches.map((swatch) => swatch.color)).size, 4, "the swatches differ");
+    const sky = hexRgb("#00bcff");
+    const slate = hexRgb(card);
+    for (const [index, opacity] of [1, 0.75, 0.5, 0.25].entries()) {
+      const actual = hexRgb(swatches[index].color);
+      composite(sky, slate, opacity).forEach((expected, channel) => {
+        assert.ok(
+          Math.abs(actual[channel] - expected) <= 2,
+          `swatch ${index} at ${opacity}: ${swatches[index].color} vs ${composite(sky, slate, opacity)}`,
+        );
+      });
+    }
+
+    // Outlined buttons keep their border on cells: rounded corners and lines
+    // on the rows around the label, over the one-cell padding.
+    for (const label of ["Snooze", "open rail"]) {
+      const { row, col } = locate(rows, label);
+      const edge = (rowIndex) => rows[rowIndex].slice(col - 1);
+      assert.match(edge(row - 1), /^╭─+╮/u, `${label} top border: ${edge(row - 1)}`);
+      assert.match(edge(row + 1), /^╰─+╯/u, `${label} bottom border: ${edge(row + 1)}`);
+      assert.equal(rows[row][col - 1], "│", `${label} left border`);
+    }
+  },
+);
