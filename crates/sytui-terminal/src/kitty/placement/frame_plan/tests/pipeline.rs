@@ -571,8 +571,7 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
         &old_surface,
         &[old_bounds],
     );
-    let repeat_baseline =
-        repeat_raster.commit_frame(LOCAL_COLUMNS).expect("repeat baseline frame");
+    let repeat_baseline = repeat_raster.commit_frame(LOCAL_COLUMNS).expect("repeat baseline frame");
     let repeat_kitty_baseline = local_kitty_plan(&repeat_old);
     let (repeat_bridge, _) = KittyFrameBridge::new()
         .prepare(
