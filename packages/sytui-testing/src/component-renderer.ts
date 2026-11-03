@@ -53,7 +53,11 @@ import {
   createComponentTestInputBindingManager,
   type ComponentTestInputBindingManager,
 } from "./component-renderer-input-attachments.ts";
-import { canonicalInputNodeIdsFor, prepareComponentRender } from "./component-renderer-commit.ts";
+import {
+  canonicalInputNodeIdsFor,
+  prepareComponentRender,
+  resolveElementTree,
+} from "./component-renderer-commit.ts";
 import { NativeComponentRenderer } from "./component-renderer-native.ts";
 import { ComponentSelectionPresentation, selectionOutput } from "./component-renderer-selection.ts";
 import {
@@ -422,7 +426,13 @@ export class ComponentTestRenderer<State = unknown> {
         return success(this.#output);
       }
       const previousFrame = this.#selectionPaint.clear();
-      const sourceElement = this.#scroll.render(this.#source, root, this.#viewport);
+      // Inputs inside viewport elements (such as an embedded native source) exist only once
+      // the tree is resolved, so resolve before discovering them, as the application does.
+      const sourceElement = resolveElementTree(
+        this.#scroll.render(this.#source, root, this.#viewport),
+        this.#viewport,
+        this.#native?.customSurfaceAdmission,
+      );
       const requestedFocusedNodeId =
         this.#revision === 0n
           ? this.#options.focusedNodeId

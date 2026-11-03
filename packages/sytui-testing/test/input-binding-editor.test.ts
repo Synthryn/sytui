@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { TextInputController } from "@sytui/controllers";
 import type { InputInteractionReceipt } from "@sytui/host-node";
-import { Input as NativeInput, retainInputController, type UIElement } from "@sytui/jsx";
+import {
+  createViewportElement,
+  Input as NativeInput,
+  retainInputController,
+  type UIElement,
+} from "@sytui/jsx";
 
 import { renderComponent, type ComponentTestResult } from "../src/index.ts";
 
@@ -46,6 +51,18 @@ describe("component test editor keyboard bridge", () => {
     expect((await renderer.user.clickTarget(input)).ok).toBe(true);
     expect((await renderer.user.fill("discovered")).ok).toBe(true);
     expect(controller.snapshot.value).toBe("discovered");
+    expect(renderer.dispose().ok).toBe(true);
+  });
+
+  it("discovers a controller inside a viewport element", async () => {
+    // Embedded native sources render through viewport elements; their inputs must stay typable.
+    const controller = new TextInputController();
+    const renderer = renderComponent(() => createViewportElement(() => Input({ controller })));
+
+    const input = renderer.screen.getByRole("textbox", { name: "input" });
+    expect((await renderer.user.clickTarget(input)).ok).toBe(true);
+    expect((await renderer.user.type("embedded")).ok).toBe(true);
+    expect(controller.snapshot.value).toBe("embedded");
     expect(renderer.dispose().ok).toBe(true);
   });
 

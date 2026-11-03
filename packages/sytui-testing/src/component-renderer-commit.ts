@@ -168,7 +168,8 @@ export function prepareComponentRender(
   };
 }
 
-function resolveElementTree(
+/** Resolve every viewport element in `element` for `viewport`, as a frame would. */
+export function resolveElementTree(
   element: UIElement,
   viewport: ComponentTestViewport,
   nativeAdmission: NativeSurfaceAdmission | undefined,
