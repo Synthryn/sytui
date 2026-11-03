@@ -6,7 +6,7 @@
 
 Encode short text or a link as a terminal-renderable QR pattern with an error-correction level.
 
-- **Catalogue revision:** `0.48`
+- **Catalogue revision:** `0.49`
 - **Group:** `content`
 
 ## Aliases

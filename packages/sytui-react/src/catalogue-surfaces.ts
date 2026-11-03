@@ -14,13 +14,9 @@ export const Icon = bind<Native.IconProps>("Icon", ["cellFallback"]);
 export const Chart = bind<Native.ChartProps>(
   "Chart",
   ["cellFallback"],
-  ["customPaint", "interaction", "selection", "points", "series", "model"],
+  ["interaction", "selection", "points", "series", "model"],
 );
-export const Sparkline = bind<Native.SparklineProps>(
-  "Sparkline",
-  [],
-  ["customPaint", "series", "values"],
-);
+export const Sparkline = bind<Native.SparklineProps>("Sparkline", [], ["series", "values"]);
 export const TerminalSurface = bind<Native.TerminalSurfaceProps>(
   "TerminalSurface",
   [],

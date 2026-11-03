@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CustomPaint, Text, type UIElement } from "@sytui/jsx";
-import type { CustomPaintNode } from "@sytui/core";
+import { Text, type UIElement } from "@sytui/jsx";
 
 import { Chart } from "../src/catalogue/chart.ts";
 import { descendants, textOf } from "./helpers.ts";
@@ -10,34 +9,12 @@ const POINTS = [
   { id: "b", label: "beta", value: 5 },
 ] as const;
 
-function paintNode(): CustomPaintNode {
-  const color = { red: 1, green: 2, blue: 3 };
-  const rect = { height: 8, width: 20, x: 0, y: 0 };
-  return {
-    bounds: rect,
-    clip: rect,
-    contractId: "sytui.custom-paint",
-    damage: rect,
-    fallback: { cell: { color, kind: "solid" }, kind: "cell" },
-    id: "charts.cell-fallback.test",
-    kind: "custom-paint",
-    payload: { color, kind: "solid" },
-    payloadKind: "solid",
-    requiredCapability: null,
-    registered: true,
-    revision: "0.1",
-    semantics: { label: "chart", role: "graphic" },
-    usage: { payloadBytes: 4, pathCommands: 0, semanticBytes: 5, textBytes: 0 },
-    visibleBounds: rect,
-  };
-}
-
 function allText(root: UIElement): string {
   return descendants(root).map(textOf).join("\n");
 }
 
-function hasPaint(root: UIElement): boolean {
-  return descendants(root).some((node) => node.kind === "custom-paint");
+function canvases(root: UIElement): readonly UIElement[] {
+  return descendants(root).filter((node) => node.props["canvas.paths"] !== undefined);
 }
 
 describe("Chart cellFallback", () => {
@@ -51,31 +28,32 @@ describe("Chart cellFallback", () => {
     ]);
   });
 
-  it("emits both rich paint and the fallback for Rust to select", () => {
-    const chart = Chart({
-      points: POINTS,
-      customPaint: CustomPaint({ node: paintNode() }),
-      cellFallback: fallback,
-    });
-    expect(hasPaint(chart)).toBe(true);
-    expect(allText(chart)).toContain("author cell summary");
-    expect(chart.children.filter((node) => node.props.cellFallback === true)).toHaveLength(1);
+  it("nests the fallback inside the vector canvas for Rust to select", () => {
+    const chart = Chart({ points: POINTS, cellFallback: fallback, profile: "paint" });
+    const [canvas] = canvases(chart);
+
+    expect(canvases(chart)).toHaveLength(1);
+    expect(canvas?.props["canvas.paths"]).toBeInstanceOf(Uint8Array);
+    expect(canvas?.children.filter((node) => node.props.cellFallback === true)).toMatchObject([
+      { children: [{ props: { text: "author cell summary" } }] },
+    ]);
+    expect(chart.children.filter((node) => node.props.cellFallback === true)).toHaveLength(0);
   });
 
-  it("keeps both subtrees while forwarding an explicit cell-only paint policy", () => {
-    for (const cell of [{ forceCell: true }, { profile: "cell" as const }]) {
-      const chart = Chart({
-        points: POINTS,
-        customPaint: CustomPaint({ node: paintNode() }),
-        cellFallback: fallback,
-        ...cell,
-      });
-      expect(hasPaint(chart)).toBe(true);
-      expect(descendants(chart).find((node) => node.kind === "custom-paint")?.props.forceCell).toBe(
-        true,
-      );
-      expect(allText(chart)).toContain("author cell summary");
-    }
+  it("falls back to the generated cell rows inside the canvas without an authored subtree", () => {
+    const chart = Chart({ points: POINTS, profile: "auto" });
+    const [canvas] = canvases(chart);
+
+    expect(allText(chart)).toContain("alpha");
+    expect(canvas?.children.some((node) => node.props.cellFallback === true)).toBe(true);
+  });
+
+  it("keeps the cell route when the profile asks for cells or there is nothing to draw", () => {
+    expect(canvases(Chart({ points: POINTS, cellFallback: fallback, profile: "cell" }))).toEqual(
+      [],
+    );
+    expect(canvases(Chart({ points: [], profile: "paint" }))).toEqual([]);
+    expect(canvases(Chart({ points: POINTS }))).toEqual([]);
   });
 
   it("rejects a non-element fallback", () => {

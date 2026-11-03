@@ -1,19 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  CUSTOM_PAINT_CONTRACT_ID,
-  createCustomPaintRegistry,
-  type CustomPaintNodeInput,
-  type CustomPaintRegistrationInput,
-} from "@sytui/core";
 import { graphemeMetrics } from "@sytui/controllers";
+import { encodeCanvasShapes, type CanvasCommand, type CanvasShape } from "../src/canvas-codec.ts";
 import { Chart } from "../src/catalogue/chart.ts";
+import { chartCanvas } from "../src/catalogue/chart-canvas.ts";
 import {
   boundChartModel,
-  createChartRenderer,
   padChartText,
   renderChartCells,
-  renderChartPaint,
   truncateChartText,
 } from "../src/catalogue/chart-renderer.ts";
 import {
@@ -105,101 +99,87 @@ describe("chart renderer", () => {
     },
   );
 
-  it("emits bounded retained nodes for every chart visual part", () => {
-    const model = chartModel();
-    const result = renderChartPaint(model, {
-      damage: { height: 1, width: 1, x: 2, y: 0 },
-      height: 6,
-      id: "charts.renderer",
-      registry: registry(),
-      showLegend: true,
-      width: 16,
-    });
+  it("emits one vector layer per chart part inside the canvas box", () => {
+    const { geometry, shapes } = chartCanvas(chartModel(), 16, 6);
 
-    expect(result.mode).toBe("paint");
-    expect(result.parts.map(({ part }) => part)).toEqual([
-      "plot",
-      "axes",
-      "ticks",
-      "tick-labels",
-      "tick-labels",
-      "line",
-      "bar",
-      "area",
-      "legend",
+    expect(shapes.map((shape) => [shape.fill !== undefined, shape.stroke !== undefined])).toEqual([
+      [true, false], // plot background
+      [false, true], // axes
+      [false, true], // ticks
+      [false, true], // line
+      [true, false], // bars
+      [true, false], // area
     ]);
-    expect(result.parts.filter(({ node }) => node !== null).length).toBeGreaterThan(0);
-    expect(result.parts.filter(({ damage }) => damage !== null).length).toBeGreaterThan(0);
-    expect(result.nodes.map(({ bounds, damage }) => damage.width <= bounds.width)).toEqual(
-      result.nodes.map(() => true),
+    const pairs = shapes
+      .flatMap(commandsOf)
+      .flatMap((command) => command.filter((value) => typeof value === "number"));
+    const xs = pairs.filter((_, index) => index % 2 === 0);
+    const ys = pairs.filter((_, index) => index % 2 === 1);
+    expect(Math.min(...xs, ...ys)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(16 * 8);
+    expect(Math.max(...ys)).toBeLessThanOrEqual(6 * 16);
+    expect(geometry.plot.width).toBeGreaterThan(0);
+    expect(encodeCanvasShapes(shapes).byteLength).toBeGreaterThan(3);
+  });
+
+  it("places line samples at cell centres from the first to the last plot cell", () => {
+    const { geometry, shapes } = chartCanvas(
+      normalizeChart([
+        {
+          id: "line",
+          kind: "line",
+          points: [
+            { x: 0, value: 0 },
+            { x: 1, value: 4 },
+          ],
+        },
+      ]),
+      12,
+      5,
+      { showAxes: false, showTicks: false },
     );
-    expect(result.nodes.every((node) => node.bounds.width <= 32_768)).toBe(true);
-    expect(result.nodes.some((node) => node.payload.kind === "path")).toBe(true);
-    const textNode = result.nodes.find((node) => node.payload.kind === "text");
-    expect(textNode).toMatchObject({
-      semantics: {
-        description: "chart text is rasterized; use the semantic chart summary for copy and search",
-        role: "text",
-      },
-    });
-    expect(textNode?.semantics.value).toBeTypeOf("string");
+    const line = shapes.find((shape) => shape.stroke !== undefined);
+    const { plot } = geometry;
+
+    expect(line?.path).toEqual([
+      ["M", (plot.left + 0.5) * 8, (plot.top + plot.height - 1 + 0.5) * 16],
+      ["L", (plot.left + plot.width - 1 + 0.5) * 8, (plot.top + 0.5) * 16],
+    ]);
   });
 
-  it("closes rich output on the forced-cell and unavailable-registry routes", () => {
-    const model = chartModel();
-    const forced = renderChartPaint(model, { forceCell: true, height: 4, width: 12 });
-    const unavailable = renderChartPaint(model, { height: 4, width: 12 });
+  it("breaks the line at a missing sample instead of inventing a value", () => {
+    const { shapes } = chartCanvas(
+      normalizeChart([
+        {
+          id: "gap",
+          kind: "line",
+          points: [
+            { x: 0, value: 1 },
+            { x: 1, value: null },
+            { x: 2, value: 3 },
+            { x: 3, value: 4 },
+          ],
+        },
+      ]),
+      20,
+      6,
+      { showAxes: false, showTicks: false },
+    );
+    const stroked = shapes.find((shape) => shape.stroke !== undefined);
 
-    expect(forced).toMatchObject({ mode: "cell", nodes: [] });
-    expect(unavailable).toMatchObject({ mode: "cell", nodes: [] });
-    expect(forced.fallback).toContain(":");
-    expect(forced.cells.rows).toHaveLength(4);
+    expect(commandsOf(stroked).map((command) => command[0])).toEqual(["M", "L", "M", "L"]);
   });
 
-  it("rejects the complete PaintIR aggregate instead of leaking partial nodes", () => {
-    const rejecting = createCustomPaintRegistry({
-      instantiate: () => {
-        throw new Error("chart node rejected");
-      },
-      node: () => {
-        throw new Error("chart node rejected");
-      },
-      register: (request) => ({
-        contractId: CUSTOM_PAINT_CONTRACT_ID,
-        fallback: request.fallback,
-        id: request.id,
-        payload: request.payload,
-        revision: request.revision,
-      }),
-    });
-    const result = renderChartPaint(chartModel(), {
-      height: 6,
-      id: "charts.rejected",
-      registry: rejecting,
-      width: 16,
-    });
+  it("keeps a dense multi-series chart inside the canvas command and payload budget", () => {
+    const points = Array.from({ length: 5_000 }, (_, index) => ({ x: index, value: index % 17 }));
+    const model = normalizeChart(
+      (["bar", "area", "line"] as const).map((kind) => ({ id: kind, kind, points })),
+    );
+    const { shapes } = chartCanvas(model, 64, 12);
+    const commands = shapes.flatMap(commandsOf).length;
 
-    expect(result.mode).toBe("cell");
-    expect(result.nodes).toEqual([]);
-    expect(result.parts).toEqual([]);
-    expect(result.cells.mode).toBe("table");
-    expect(result.errors.length).toBeGreaterThan(0);
-  });
-
-  it("keeps the no-override base cache separate from effective-option overrides", () => {
-    const model = chartModel();
-    const renderer = createChartRenderer({
-      height: 6,
-      id: "charts.cache",
-      registry: registry(),
-      width: 16,
-    });
-    const base = renderer.render(model);
-    const override = renderer.render(model, { showLegend: true });
-    const restored = renderer.render(model);
-
-    expect(override).not.toBe(base);
-    expect(restored).toBe(base);
+    expect(commands).toBeLessThanOrEqual(3_100);
+    expect(() => encodeCanvasShapes(shapes)).not.toThrow();
   });
 
   it("preserves profiles and truncates/pads fallback text at grapheme cell boundaries", () => {
@@ -263,6 +243,11 @@ describe("chart renderer", () => {
   });
 });
 
+function commandsOf(shape: CanvasShape | undefined): readonly CanvasCommand[] {
+  if (shape === undefined || typeof shape.path === "string") throw new Error("expected commands");
+  return shape.path;
+}
+
 function requiredSeries(model: ChartModel): ChartSeries {
   const series = model.series[0];
   if (series === undefined) throw new Error("chart fixture has no series");
@@ -297,53 +282,4 @@ function chartModel(): ChartModel {
       ],
     },
   ]);
-}
-
-function registry() {
-  const fallbacks = new Map<string, NonNullable<CustomPaintRegistrationInput["fallback"]>>();
-  return createCustomPaintRegistry({
-    instantiate: (request) => nativeNode(request, fallbacks),
-    node: (request) => nativeNode(request, fallbacks),
-    register: (request) => {
-      if (request.fallback !== undefined) fallbacks.set(request.id, request.fallback);
-      return {
-        contractId: CUSTOM_PAINT_CONTRACT_ID,
-        fallback: request.fallback,
-        id: request.id,
-        payload: request.payload,
-        revision: request.revision,
-      };
-    },
-  });
-}
-
-function nativeNode(
-  request: CustomPaintNodeInput,
-  fallbacks: ReadonlyMap<string, NonNullable<CustomPaintRegistrationInput["fallback"]>>,
-): Record<string, unknown> {
-  const payload = request.payload;
-  return {
-    bounds: request.bounds,
-    clip: request.clip,
-    contractId: CUSTOM_PAINT_CONTRACT_ID,
-    damage: request.damage,
-    fallback: fallbacks.get(request.id) ?? {
-      cell: { color: { alpha: 255, blue: 0, green: 0, red: 0 }, kind: "solid" },
-      kind: "cell",
-    },
-    id: request.id,
-    payload,
-    payloadKind: payload.kind,
-    registered: true,
-    requiredCapability: null,
-    revision: request.revision,
-    semantics: request.semantics,
-    usage: {
-      payloadBytes: payload.kind === "path" ? payload.commands.length * 33 + 4 : 4,
-      pathCommands: payload.kind === "path" ? payload.commands.length : 0,
-      semanticBytes: request.semantics.label.length,
-      textBytes: payload.kind === "text" ? payload.text.length : 0,
-    },
-    visibleBounds: request.clip ?? request.bounds,
-  };
 }

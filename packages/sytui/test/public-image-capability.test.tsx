@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type CustomPaintNode } from "@sytui/core";
 import { InputParser, type NativeSessionHandle } from "@sytui/host-node";
-import { CustomPaint, clearCustomPaintReferences } from "@sytui/jsx";
 import { Sparkline } from "../../sytui-ui/src/index.ts";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import {
@@ -40,7 +38,6 @@ describe("public image capability", () => {
 
   afterEach(async () => {
     await Promise.all(cleanups.splice(0).map((cleanup) => cleanup()));
-    clearCustomPaintReferences();
     vi.unstubAllEnvs();
   });
 
@@ -153,14 +150,12 @@ describe("public image capability", () => {
       expect.objectContaining({ feature: "images", state: "observed", recognition: "confirmed" }),
     );
 
-    const paint = CustomPaint({ node: publicPaintNode() });
     const sparkline = Sparkline({
       columns: 20,
-      customPaint: paint,
-      forceCell: !app.capabilities.supports("images"),
+      profile: "paint",
       series: [1, 2, 3],
     });
-    expect(sparkline.children[0]).toBe(paint);
+    expect(sparkline.children[0]?.props["canvas.paths"]).toBeInstanceOf(Uint8Array);
 
     const proof = nativeGraphicsProof(witness);
     native.invalidateOnResize();
@@ -533,25 +528,4 @@ function nativeAppOptions(
 function requireWitness(witness: NativeVectorGraphicsWitness | null): NativeVectorGraphicsWitness {
   if (witness === null) throw new Error("native route witness was not bound");
   return witness;
-}
-
-function publicPaintNode(): CustomPaintNode {
-  const color = { red: 1, green: 2, blue: 3 };
-  return {
-    bounds: { height: 1, width: 2, x: 0, y: 0 },
-    clip: { height: 1, width: 2, x: 0, y: 0 },
-    contractId: "sytui.custom-paint",
-    damage: { height: 1, width: 2, x: 0, y: 0 },
-    fallback: { cell: { color, kind: "solid" }, kind: "cell" },
-    id: "charts.public-image-capability",
-    kind: "custom-paint",
-    payload: { color, kind: "solid" },
-    payloadKind: "solid",
-    requiredCapability: null,
-    registered: true,
-    revision: "0.1",
-    semantics: { label: "capability chart", role: "graphic" },
-    usage: { payloadBytes: 4, pathCommands: 0, semanticBytes: 15, textBytes: 0 },
-    visibleBounds: { height: 1, width: 2, x: 0, y: 0 },
-  };
 }

@@ -6,7 +6,7 @@
 
 Show a small bundled symbol that follows the text color and degrades to a glyph or label.
 
-- **Catalogue revision:** `0.48`
+- **Catalogue revision:** `0.49`
 - **Group:** `content`
 
 ## Aliases

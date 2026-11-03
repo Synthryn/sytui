@@ -6,7 +6,7 @@
 
 Group related controls as one form with a shared accessible label.
 
-- **Catalogue revision:** `0.48`
+- **Catalogue revision:** `0.49`
 - **Group:** `forms`
 
 ## Aliases

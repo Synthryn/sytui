@@ -1,10 +1,7 @@
-import { copyElementMetadata } from "@sytui/jsx/_internal/semantic-projection";
 import type { CatalogueComponent, UIPartStyles } from "../component-types.ts";
 import {
   CellFallback,
-  createElement,
   View as NativeView,
-  customPaintValueFor,
   type UICommonProps,
   type UIElement,
   type UIKey,
@@ -26,6 +23,7 @@ import {
 } from "../component-utils.ts";
 import { createActionBinding } from "../actions.ts";
 import { chartDatumActionKey } from "../chart-action-support.ts";
+import { Canvas, MAX_CANVAS_CELLS, type CanvasShape } from "../canvas.ts";
 import { Text } from "../controls.ts";
 import { boundedColumns, NARROW_COLUMNS } from "./shell-policy.ts";
 import { withResponsiveColumns } from "../responsive.ts";
@@ -67,6 +65,7 @@ import {
   type ChartProfile,
   type ChartUnicodeProfile,
 } from "./chart-renderer.ts";
+import { chartCanvas } from "./chart-canvas.ts";
 import { mergeUIClassName } from "../theme.ts";
 import {
   boundedChartSemanticSummary,
@@ -81,24 +80,16 @@ export { chartTabularFallback, chartTabularRows } from "./chart-model.ts";
 export type { ChartTabularOptions } from "./chart-model.ts";
 export {
   boundChartModel,
-  createChartRenderer,
   padChartText,
   renderChartCells,
-  renderChartPaint,
-  renderChartPaintNodes,
   truncateChartText,
 } from "./chart-renderer.ts";
+export { chartCanvas, DEFAULT_CHART_PAINT_PALETTE } from "./chart-canvas.ts";
+export type { ChartCanvas, ChartCanvasOptions, ChartPaintPalette } from "./chart-canvas.ts";
 export type {
   ChartCellFrame,
   ChartCellRenderOptions,
-  ChartPaintPalette,
-  ChartPaintPart,
-  ChartPaintPartNode,
-  ChartPaintRenderResult,
-  ChartPaintRendererOptions,
   ChartProfile,
-  ChartRenderMode,
-  ChartRenderer,
   ChartUnicodeProfile,
 } from "./chart-renderer.ts";
 export type ChartInteractionPartStyles = UIPartStyles<"target" | "focus" | "selection" | "tooltip">;
@@ -128,16 +119,13 @@ export interface ChartProps extends UICommonProps {
   readonly maxInputPoints?: number;
   readonly maxOutputPoints?: number;
   readonly showValues?: boolean;
-  /** Render a supplied retained PaintIR node instead of the text rows. */
-  readonly customPaint?: UIElement | readonly UIElement[] | null;
-  /** Keep the deterministic cell route even when a PaintIR node is supplied. */
-  readonly forceCell?: boolean;
   /**
-   * Author subtree rendered on the cell route (no admitted PaintIR, `forceCell`
-   * or the `cell` profile) in place of the generated rows; layout is unchanged.
+   * Author subtree rendered on the cell route in place of the generated rows;
+   * layout is unchanged. Rust selects the route: the vector canvas requested by
+   * `profile="paint"|"auto"` on graphics hosts, these cells everywhere else.
    */
   readonly cellFallback?: UIElement | readonly UIElement[];
-  /** Explicit cell renderer profile; omitted preserves the compact legacy rows. */
+  /** Explicit renderer profile; omitted preserves the compact legacy rows. */
   readonly mode?: ChartCellMode;
   readonly profile?: ChartProfile;
   readonly unicodeProfile?: ChartUnicodeProfile;
@@ -185,8 +173,6 @@ function renderChart(props: ChartProps, ownerId: UIKey | undefined): UIElement {
     maxInputPoints,
     maxOutputPoints,
     showValues = true,
-    customPaint,
-    forceCell = false,
     cellFallback,
     mode,
     profile,
@@ -249,12 +235,11 @@ function renderChart(props: ChartProps, ownerId: UIKey | undefined): UIElement {
     barWidth,
     compact,
     cellFallback,
-    customPaint,
     emptyLabel: safeEmptyLabel,
     filteredLabel: safeFilteredLabel,
-    forceCell,
     height: renderHeight,
     invalidLabel: safeInvalidLabel,
+    label: safeLabel,
     maxRows,
     mode,
     normalized,
@@ -398,11 +383,10 @@ interface ChartVisualInput {
   readonly barWidth: number;
   readonly cellFallback: ChartProps["cellFallback"];
   readonly compact: boolean;
-  readonly customPaint: ChartProps["customPaint"];
   readonly emptyLabel: string;
   readonly filteredLabel: string;
-  readonly forceCell: boolean;
   readonly height: number | undefined;
+  readonly label: string;
   readonly invalidLabel: string;
   readonly interaction: ChartInteractionModel | undefined;
   readonly interactionEnabled: boolean;
@@ -436,12 +420,12 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
   const statusRows = chartStatusRows(state, input.emptyLabel, input.invalidLabel)?.map((row) =>
     applyPartStyle(row, input.partStyles?.summary ?? input.partStyles?.fallback),
   );
-  const cellOnly = input.forceCell || input.profile === "cell";
-  const acceptedPaint = acceptedCustomPaint(input.customPaint);
-  const hasPaintRequest = input.customPaint !== undefined && input.customPaint !== null;
+  const cellOnly = input.profile === "cell";
+  const paintRequested = input.profile === "paint" || input.profile === "auto";
+  const canvasShapes = paintRequested ? chartCanvasShapes(input, statusRows) : undefined;
   const cellHeight = input.height ?? 1;
   const cellFrame =
-    input.mode === undefined && acceptedPaint.length === 0 && !cellOnly && !hasPaintRequest
+    input.mode === undefined && !cellOnly && !paintRequested
       ? undefined
       : renderChartCells(input.boundedModel, {
           emptyLabel: input.emptyLabel,
@@ -464,7 +448,7 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
         });
   const tooltipState = input.tooltip ?? input.interaction?.tooltip;
   const tooltipDatum = chartTooltipDatum(input.interaction, tooltipState);
-  const legacy = cellFrame === undefined && acceptedPaint.length === 0;
+  const legacy = cellFrame === undefined && canvasShapes === undefined;
   const renderedTooltip = chartTooltipRenderState(
     tooltipState,
     tooltipDatum,
@@ -474,15 +458,15 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
     input.ownerId,
   );
   const legacyRows = chartLegacyRows(input, statusRows);
-  // The rich paint already carries the tooltip anchor; repeating it in the fallback duplicates node ids.
+  // The canvas already carries the tooltip anchor; repeating it in the fallback duplicates node ids.
   const cellRows = chartCellRows(
     input,
     cellFrame,
-    acceptedPaint.length > 0 ? undefined : tooltipDatum,
+    canvasShapes === undefined ? tooltipDatum : undefined,
   );
   const baseRows = chartBaseRows(
     input,
-    acceptedPaint,
+    canvasShapes,
     cellFrame,
     legacyRows,
     cellRows,
@@ -499,16 +483,16 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
   );
   const rows = tooltip === undefined ? baseRows : [...baseRows, tooltip];
   const summary = boundedChartSemanticSummary(chartSummaryParts(input, statusRows, state));
-  const disclosure = chartVisualDisclosure(acceptedPaint, summary.truncated);
+  const disclosure = chartVisualDisclosure(summary.truncated);
   return {
     disclosure,
-    pointRelationships: acceptedPaint.length === 0 && cellFrame === undefined,
+    pointRelationships: canvasShapes === undefined && cellFrame === undefined,
     rootFocusable:
       input.interactionEnabled &&
       !input.surfaceDisabled &&
       input.interaction !== undefined &&
       input.interaction.hitTargets.length > 0 &&
-      (acceptedPaint.length > 0 || cellFrame !== undefined),
+      (canvasShapes !== undefined || cellFrame !== undefined),
     rows,
     summary: summary.value,
   };
@@ -568,7 +552,7 @@ function chartCellRows(
 
 function chartBaseRows(
   input: ChartVisualInput,
-  acceptedPaint: readonly UIElement[],
+  canvasShapes: readonly CanvasShape[] | undefined,
   cellFrame: ChartCellFrame | undefined,
   legacyRows: readonly UIElement[],
   cellRows: readonly UIElement[],
@@ -582,21 +566,22 @@ function chartBaseRows(
       : cellFrame !== undefined
         ? cellRows
         : legacyRows;
-  if (acceptedPaint.length > 0) {
-    const rich = acceptedPaint.map((paint, index) => {
-      const part = applyPartStyle(paint, input.partStyles?.plot);
-      const styled =
-        input.forceCell || input.profile === "cell"
-          ? copyElementMetadata(
-              part,
-              createElement(part.kind, { ...part.props, forceCell: true }, part.children, part.key),
-            )
-          : part;
-      return index === 0 && tooltipAnchor !== undefined
-        ? anchoredChartPaint(styled, tooltipAnchor, input.ownerId, input.width, input.height ?? 1)
-        : styled;
-    });
-    return [...rich, CellFallback({ children: fallbackRows })];
+  if (canvasShapes !== undefined) {
+    const canvas = applyPartStyle(
+      Canvas({
+        alt: input.label,
+        cellFallback: fallbackRows,
+        height: input.height ?? 1,
+        shapes: canvasShapes,
+        width: input.width,
+      }),
+      input.partStyles?.plot,
+    );
+    return [
+      tooltipAnchor === undefined
+        ? canvas
+        : anchoredChartPaint(canvas, tooltipAnchor, input.ownerId, input.width, input.height ?? 1),
+    ];
   }
   if (authored.length > 0) {
     return [...legacyRows, CellFallback({ children: fallbackRows })];
@@ -637,26 +622,29 @@ function authoredCellFallback(value: ChartProps["cellFallback"]): readonly UIEle
   return candidates;
 }
 
-function acceptedCustomPaint(
-  value: UIElement | readonly UIElement[] | null | undefined,
-): readonly UIElement[] {
-  const candidates = customPaintCandidates(value);
-  return candidates.filter((candidate): candidate is UIElement => {
-    if (!isUIElement(candidate) || candidate.kind !== "custom-paint") return false;
-    try {
-      return customPaintValueFor(candidate) !== null;
-    } catch {
-      return false;
-    }
+/** The vector layers, only when the route is requested and there is data to draw. */
+function chartCanvasShapes(
+  input: ChartVisualInput,
+  statusRows: readonly UIElement[] | undefined,
+): readonly CanvasShape[] | undefined {
+  const height = input.height ?? 1;
+  if (
+    statusRows !== undefined ||
+    !input.boundedModel.series.some((series) => series.validPointCount > 0) ||
+    !canvasCells(input.width) ||
+    !canvasCells(height)
+  ) {
+    return undefined;
+  }
+  const { shapes } = chartCanvas(input.boundedModel, input.width, height, {
+    margin: input.interaction?.geometry.margins,
+    showAxes: input.showAxes,
   });
+  return shapes;
 }
 
-function customPaintCandidates(
-  value: UIElement | readonly UIElement[] | null | undefined,
-): readonly unknown[] {
-  if (value === undefined || value === null) return [];
-  if (isUIElement(value)) return [value];
-  return value;
+function canvasCells(value: number): boolean {
+  return Number.isInteger(value) && value >= 1 && value <= MAX_CANVAS_CELLS;
 }
 
 function isUIElement(value: unknown): value is UIElement {

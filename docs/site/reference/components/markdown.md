@@ -6,7 +6,7 @@
 
 Render Markdown as terminal content, including incrementally arriving source when needed.
 
-- **Catalogue revision:** `0.48`
+- **Catalogue revision:** `0.49`
 - **Group:** `content`
 
 ## Aliases

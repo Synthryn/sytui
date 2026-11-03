@@ -1,7 +1,6 @@
 import { boundedGraphemePrefix } from "@sytui/controllers";
-import { customPaintValueFor, type UIElement, type UIKey, type UISemantics } from "@sytui/jsx";
+import type { UIKey, UISemantics } from "@sytui/jsx";
 
-import { CHART_PAINT_TEXT_DISCLOSURE } from "./chart-renderer.ts";
 import { sanitizeChartText } from "./chart-model.ts";
 
 /** Maximum semantic chart summary admitted by the accessibility contract. */
@@ -28,14 +27,8 @@ export function boundedChartSemanticSummary(
   return Object.freeze({ truncated: false, value });
 }
 
-export function chartVisualDisclosure(
-  acceptedPaint: readonly UIElement[],
-  summaryTruncated: boolean,
-): string | undefined {
-  return chartDisclosures(
-    customPaintTextDisclosure(acceptedPaint),
-    summaryTruncated ? CHART_SEMANTIC_TRUNCATION_DISCLOSURE : undefined,
-  );
+export function chartVisualDisclosure(summaryTruncated: boolean): string | undefined {
+  return summaryTruncated ? CHART_SEMANTIC_TRUNCATION_DISCLOSURE : undefined;
 }
 
 export function chartSemantics(
@@ -60,19 +53,6 @@ export function chartSemantics(
   };
 }
 
-function customPaintTextDisclosure(value: readonly UIElement[]): string | undefined {
-  for (const candidate of value) {
-    try {
-      if (customPaintValueFor(candidate)?.payload.kind === "text") {
-        return CHART_PAINT_TEXT_DISCLOSURE;
-      }
-    } catch {
-      continue;
-    }
-  }
-  return undefined;
-}
-
 function boundedChartSemanticText(value: unknown, maximum: number, fallback: string): string {
   if (typeof value !== "string") return fallback;
   const sanitized = sanitizeChartText(value, Math.max(maximum, value.length), fallback);
@@ -85,14 +65,10 @@ function boundedChartDescription(
 ): string | undefined {
   const authoredValue = boundedChartSemanticText(value, MAX_CHART_SEMANTIC_DESCRIPTION_LENGTH, "");
   const generated = chartDescriptionParts(disclosure);
-  const occurrences = [
-    ...(disclosure?.includes(CHART_PAINT_TEXT_DISCLOSURE) === true
-      ? [CHART_PAINT_TEXT_DISCLOSURE]
-      : []),
-    ...(disclosure?.includes(CHART_SEMANTIC_TRUNCATION_DISCLOSURE) === true
+  const occurrences =
+    disclosure?.includes(CHART_SEMANTIC_TRUNCATION_DISCLOSURE) === true
       ? [CHART_SEMANTIC_TRUNCATION_DISCLOSURE]
-      : []),
-  ];
+      : [];
   const authored = chartDescriptionParts(removeDisclosureOccurrences(authoredValue, occurrences));
   const generatedSet = new Set(generated);
   const authoredText = authored.filter((part) => !generatedSet.has(part)).join("; ");
@@ -128,16 +104,6 @@ function removeDisclosureOccurrences(value: string, disclosures: readonly string
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-}
-
-function chartDisclosures(...values: readonly (string | undefined)[]): string | undefined {
-  const parts: string[] = [];
-  for (const value of values) {
-    for (const part of chartDescriptionParts(value)) {
-      if (!parts.includes(part)) parts.push(part);
-    }
-  }
-  return parts.length === 0 ? undefined : parts.join("; ");
 }
 
 function appendRelationships(

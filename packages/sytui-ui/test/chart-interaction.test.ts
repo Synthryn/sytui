@@ -20,13 +20,11 @@ import { chartTooltipForMode } from "../src/catalogue/chart-interaction-render.t
 import { TooltipTimingController, type TooltipTimingListener } from "../src/tooltip.ts";
 import {
   lowerSemanticTree,
-  CustomPaint,
   View,
   type UIActionContext,
   type UIElement,
   type UIPropValue,
 } from "@sytui/jsx";
-import type { CustomPaintNode } from "@sytui/core";
 
 type ChartTestMode = "legacy" | "forced" | "paint";
 const CHART_EDGE_CASES: readonly (readonly [ChartTestMode, string])[] = [
@@ -106,7 +104,7 @@ describe("chart interaction", () => {
   it("keeps forced-cell and disabled charts bounded and non-stealing", () => {
     const forced = Chart({
       columns: 8,
-      forceCell: true,
+      profile: "cell",
       id: "forced",
       points: [{ id: "one", label: "one", value: 1 }],
     });
@@ -118,7 +116,7 @@ describe("chart interaction", () => {
     });
     const passive = Chart({
       columns: 8,
-      forceCell: true,
+      profile: "cell",
       id: "passive",
       interactive: false,
       points: [{ id: "one", label: "one", value: 1 }],
@@ -601,7 +599,7 @@ describe("chart interaction", () => {
     expect(chartTooltipRect(legacy)).toMatchObject({ left: 0, top: 5 });
     const cell = Chart({
       id: "cell",
-      forceCell: true,
+      profile: "cell",
       interaction: controller,
       pointerOrigin: { x: 30, y: 10 },
     });
@@ -612,7 +610,7 @@ describe("chart interaction", () => {
     expect(chartTooltipRect(cell)).toMatchObject(tooltipBounds);
     const paint = Chart({
       id: "paint",
-      customPaint: CustomPaint({ node: customPaintNode() }),
+      profile: "paint",
       interaction: controller,
       pointerOrigin: { x: 30, y: 10 },
     });
@@ -936,17 +934,10 @@ function chartForMode(
   pointerOrigin: Readonly<{ readonly x: number; readonly y: number }>,
 ): UIElement {
   if (mode === "paint") {
-    // The painted node declares the cells the host lays the chart out in.
-    return Chart({
-      customPaint: CustomPaint({
-        node: customPaintNode({ ...pointerOrigin, height: 4, width: 8 }),
-      }),
-      interaction: controller,
-      pointerOrigin,
-    });
+    return Chart({ interaction: controller, pointerOrigin, profile: "paint" });
   }
   return Chart({
-    ...(mode === "forced" ? { forceCell: true } : {}),
+    ...(mode === "forced" ? { profile: "cell" as const } : {}),
     interaction: controller,
     pointerOrigin,
   });
@@ -993,7 +984,7 @@ function idlessTooltipScene(
   return requireScene(
     lowerSemanticTree(
       Stack({
-        children: [Chart({ interaction: left }), Chart({ forceCell: true, interaction: right })],
+        children: [Chart({ interaction: left }), Chart({ profile: "cell", interaction: right })],
       }),
       {
         baseRevision: revision === 1n ? null : revision - 1n,
@@ -1027,27 +1018,4 @@ function tooltipAnchorIds(scene: LoweredScene): readonly string[] {
   return scene.nodes
     .filter((node) => node.semantics?.name === "two tooltip")
     .flatMap((node) => (node.anchorId === undefined ? [] : [node.anchorId]));
-}
-
-function customPaintNode(
-  rect: CustomPaintNode["bounds"] = { height: 8, width: 20, x: 0, y: 0 },
-): CustomPaintNode {
-  const color = { red: 1, green: 2, blue: 3 };
-  return {
-    bounds: rect,
-    clip: rect,
-    contractId: "sytui.custom-paint",
-    damage: rect,
-    fallback: { cell: { color, kind: "solid" }, kind: "cell" },
-    id: "charts.interaction.test",
-    kind: "custom-paint",
-    payload: { color, kind: "solid" },
-    payloadKind: "solid",
-    requiredCapability: null,
-    registered: true,
-    revision: "0.1",
-    semantics: { label: "chart", role: "graphic" },
-    usage: { payloadBytes: 4, pathCommands: 0, semanticBytes: 5, textBytes: 0 },
-    visibleBounds: rect,
-  };
 }

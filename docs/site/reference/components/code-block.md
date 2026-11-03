@@ -6,7 +6,7 @@
 
 Present source code with optional line numbers, wrapping, and keyboard text selection.
 
-- **Catalogue revision:** `0.48`
+- **Catalogue revision:** `0.49`
 - **Group:** `content`
 
 ## Aliases

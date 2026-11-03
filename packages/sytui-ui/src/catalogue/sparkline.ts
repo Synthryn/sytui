@@ -1,6 +1,5 @@
 import {
   View as NativeView,
-  customPaintValueFor,
   type UICommonProps,
   type UIElement,
   type UISemantics,
@@ -9,6 +8,8 @@ import {
 import { fraction, mergeLayout, mergeUIStyle } from "../component-helpers.ts";
 import { applyPartStyle, cleanProps } from "../component-utils.ts";
 import type { CatalogueComponent, UIPartStyles } from "../component-types.ts";
+import { Canvas, type CanvasCommand } from "../canvas.ts";
+import { polylineCommands } from "./chart-canvas.ts";
 import { Text } from "../controls.ts";
 import { boundedText, formatNumber } from "../catalogue-phase2-shared.ts";
 import { boundedColumns } from "./shell-policy.ts";
@@ -26,6 +27,10 @@ const BRAILLE_BASE = 0x2800;
 const BRAILLE_LEFT_DOTS = [1, 2, 4, 64] as const;
 const BRAILLE_RIGHT_DOTS = [8, 16, 32, 128] as const;
 const MAX_SPARKLINE_SAMPLES = MAX_SPARKLINE_WIDTH * 2;
+const CELL_WIDTH_PX = 8;
+const CELL_HEIGHT_PX = 16;
+const LINE_INSET_PX = 2;
+const SPARKLINE_STROKE = { alpha: 255, blue: 220, green: 220, red: 80 } as const;
 
 /** A numeric sample, or a missing sample that is rendered as a gap. */
 export type SparklineValue = number | null | undefined;
@@ -40,6 +45,7 @@ export interface SparklinePoint {
 export type SparklineDatum = SparklineValue | SparklinePoint;
 
 export type SparklineMode = "blocks" | "braille";
+export type SparklineProfile = "cell" | "paint" | "auto";
 
 /** Named style hooks for the root, plot, and optional textual summary. */
 export type SparklinePartStyles = UIPartStyles<"root" | "plot" | "summary">;
@@ -61,10 +67,11 @@ export interface SparklineProps extends UICommonProps {
   readonly emptyLabel?: string;
   /** Include the range summary as a second visible text line. */
   readonly showSummary?: boolean;
-  /** A previously accepted CustomPaint element supplied by a host. */
-  readonly customPaint?: UIElement | null;
-  /** Explicitly keep the universal cell representation. */
-  readonly forceCell?: boolean;
+  /**
+   * `paint` and `auto` emit a retained vector line whose cell fallback is the
+   * text plot; Rust selects the route. `cell` (default) keeps cells only.
+   */
+  readonly profile?: SparklineProfile;
   readonly partStyles?: SparklinePartStyles;
 }
 
@@ -162,8 +169,7 @@ export const Sparkline: CatalogueComponent<SparklineProps> = (props: SparklinePr
     mode: sourceMode = "blocks",
     emptyLabel: sourceEmptyLabel = "no data",
     showSummary = false,
-    customPaint,
-    forceCell = false,
+    profile = "cell",
     partStyles,
     ...rest
   } = props;
@@ -183,8 +189,28 @@ export const Sparkline: CatalogueComponent<SparklineProps> = (props: SparklinePr
     MAX_SPARKLINE_DESCRIPTION_LENGTH,
     summary,
   );
-  const paint = forceCell ? undefined : acceptedCustomPaint(customPaint);
-  const plotElement = applyPartStyle(paint ?? Text({ text: plot }), partStyles?.plot);
+  const cellPlot = Text({ text: plot });
+  const lineShape = profile === "cell" ? undefined : lineCommands(normalized, plotWidth, min, max);
+  const plotElement = applyPartStyle(
+    lineShape === undefined
+      ? cellPlot
+      : Canvas({
+          alt: summary,
+          cellFallback: cellPlot,
+          height: 1,
+          shapes: [
+            {
+              cap: "round",
+              join: "round",
+              path: lineShape,
+              stroke: SPARKLINE_STROKE,
+              strokeWidth: 2,
+            },
+          ],
+          width: plotWidth,
+        }),
+    partStyles?.plot,
+  );
   const summaryElement = applyPartStyle(Text({ text: summary }), partStyles?.summary);
   const plotChildren = showSummary ? [plotElement, summaryElement] : [plotElement];
   const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
@@ -273,16 +299,28 @@ function brailleMask(value: number, dots: readonly number[]): number {
   return dots.slice(0, count).reduce((mask, dot) => mask | dot, 0);
 }
 
-function acceptedCustomPaint(value: UIElement | null | undefined): UIElement | undefined {
-  if (value === null || value === undefined) return undefined;
-  if ((value.kind as string) !== "custom-paint") return undefined;
-  try {
-    return customPaintValueFor(value) === null ? undefined : value;
-  } catch (_cause: unknown) {
-    // Malformed or released references are not renderable; use the cell fallback.
-    void _cause;
-    return undefined;
-  }
+/** Sample positions are cell centres so the line aligns with the block plot. */
+function lineCommands(
+  values: readonly (number | null)[],
+  width: number,
+  min: number | undefined,
+  max: number | undefined,
+): readonly CanvasCommand[] | undefined {
+  if (!values.some((value) => value !== null)) return undefined;
+  const range = sparklineRange(values, min, max);
+  const sampled = resampleSparkline(values, Math.min(width * 2, MAX_SPARKLINE_SAMPLES));
+  const step = (width * CELL_WIDTH_PX) / sampled.length;
+  return polylineCommands(
+    sampled.map((value, index) => {
+      const ratio = normalizeValue(value, range.min, range.max);
+      return ratio === null
+        ? null
+        : {
+            x: (index + 0.5) * step,
+            y: LINE_INSET_PX + (1 - ratio) * (CELL_HEIGHT_PX - 2 * LINE_INSET_PX),
+          };
+    }),
+  );
 }
 
 function sparklineSemantics(

@@ -6,7 +6,7 @@
 
 Accept sensitive text while controlling when it is revealed and whether it can be copied.
 
-- **Catalogue revision:** `0.48`
+- **Catalogue revision:** `0.49`
 - **Group:** `forms`
 
 ## Aliases

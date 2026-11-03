@@ -152,8 +152,7 @@ export const SPARKLINE_PROPS = [
   "mode",
   "emptyLabel",
   "showSummary",
-  "customPaint",
-  "forceCell",
+  "profile",
   "partStyles",
 ] as const;
 export const SPARKLINE_EXAMPLE = Object.freeze({ values: [0, 1], columns: 80 });
@@ -173,8 +172,6 @@ export const CHART_PROPS = [
   "maxInputPoints",
   "maxOutputPoints",
   "showValues",
-  "customPaint",
-  "forceCell",
   "cellFallback",
   "mode",
   "profile",

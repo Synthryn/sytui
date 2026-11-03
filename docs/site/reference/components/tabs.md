@@ -6,7 +6,7 @@
 
 Switch among related panels while keeping their shared context on screen.
 
-- **Catalogue revision:** `0.48`
+- **Catalogue revision:** `0.49`
 - **Group:** `navigation`
 
 ## Aliases

@@ -6,7 +6,7 @@
 
 Give a related set of content a labeled surface within the page.
 
-- **Catalogue revision:** `0.48`
+- **Catalogue revision:** `0.49`
 - **Group:** `layout`
 
 ## Aliases

@@ -6,7 +6,7 @@
 
 Summarize a numeric series as a compact trend that fits beside related data.
 
-- **Catalogue revision:** `0.48`
+- **Catalogue revision:** `0.49`
 - **Group:** `content`
 
 ## Aliases
@@ -29,8 +29,7 @@ Summarize a numeric series as a compact trend that fits beside related data.
 | `mode`        | `"blocks" &#124; "braille"`                                                     | No       | `"blocks"`       |
 | `emptyLabel`  | `string`                                                                        | No       | `"no data"`      |
 | `showSummary` | `boolean`                                                                       | No       | `false`          |
-| `customPaint` | `null &#124; UIElement`                                                         | No       | `Not documented` |
-| `forceCell`   | `boolean`                                                                       | No       | `false`          |
+| `profile`     | `"auto" &#124; "cell" &#124; "paint"`                                           | No       | `"cell"`         |
 | `partStyles`  | `Readonly<Partial<Record<"plot" &#124; "root" &#124; "summary", UIPartStyle>>>` | No       | `Not documented` |
 
 All components also accept the [shared UI props](index.md#shared-ui-props).

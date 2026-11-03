@@ -566,8 +566,7 @@ describe("versioned component catalogue", () => {
       "mode",
       "emptyLabel",
       "showSummary",
-      "customPaint",
-      "forceCell",
+      "profile",
       "partStyles",
     ]);
   });

@@ -383,8 +383,6 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
             "maxInputPoints",
             "maxOutputPoints",
             "showValues",
-            "customPaint",
-            "forceCell",
             "cellFallback",
             "mode",
             "profile",

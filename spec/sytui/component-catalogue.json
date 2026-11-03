@@ -1,9 +1,9 @@
 {
   "contractId": "sytui.component-catalogue",
-  "revision": "0.48",
+  "revision": "0.49",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "7e3f522d69e885b9b817591245a9171a5c45529c45f92c8da006aa16ca45bf1d",
+  "hash": "b095a4ec11de3165a217c01dfcb7f1c5a2181ab82d67b3c89dd1ffcc84c2eada",
   "components": [
     {
       "name": "Accordion",
@@ -464,8 +464,6 @@
         "maxInputPoints",
         "maxOutputPoints",
         "showValues",
-        "customPaint",
-        "forceCell",
         "cellFallback",
         "mode",
         "profile",
@@ -2997,8 +2995,7 @@
         "mode",
         "emptyLabel",
         "showSummary",
-        "customPaint",
-        "forceCell",
+        "profile",
         "partStyles"
       ],
       "states": ["default", "empty", "truncated"],

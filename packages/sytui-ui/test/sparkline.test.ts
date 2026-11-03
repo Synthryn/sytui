@@ -1,14 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { textOf } from "./helpers.ts";
 
-import {
-  CustomPaint,
-  clearCustomPaintReferences,
-  createCustomPaintReference,
-  createElement,
-  releaseCustomPaintReference,
-} from "@sytui/jsx";
-import type { CustomPaintNode } from "@sytui/core";
 import {
   Sparkline,
   downsampleSparkline,
@@ -18,8 +10,6 @@ import {
 } from "../src/catalogue/sparkline.ts";
 
 describe("Sparkline", () => {
-  afterEach(() => clearCustomPaintReferences());
-
   it("keeps missing samples as gaps and sanitizes non-finite values", () => {
     expect(
       normalizeSparklineSeries([1, Number.NaN, Number.POSITIVE_INFINITY, null, { value: -2 }, {}]),
@@ -63,12 +53,7 @@ describe("Sparkline", () => {
       },
     });
 
-    const forced = Sparkline({
-      columns: 20,
-      forceCell: true,
-      series: [1, 2, 3],
-    });
-    expect(forced.children[0]?.kind).toBe("text");
+    expect(Sparkline({ columns: 20, series: [1, 2, 3] }).children[0]?.kind).toBe("text");
   });
 
   it("uses the bounded empty label when every sample is missing", () => {
@@ -83,50 +68,25 @@ describe("Sparkline", () => {
     });
   });
 
-  it("accepts only retained CustomPaint references and falls back on stale or malformed input", () => {
-    const node = customPaintNode();
-    const valid = CustomPaint({ node });
-    const staleReference = createCustomPaintReference({
-      ...node,
-      id: "charts.sparkline.stale",
-    });
-    expect(releaseCustomPaintReference(staleReference)).toBe(true);
-    const stale = createElement("custom-paint", { reference: staleReference });
-    const malformed = createElement("custom-paint", {
-      reference: { id: "sparkline", revision: 1 },
-    });
+  it("emits a retained vector line whose cell fallback is the text plot", () => {
+    const series = [1, 3, 2, 5];
+    const cell = Sparkline({ columns: 20, series, width: 8 });
+    for (const profile of ["paint", "auto"] as const) {
+      const canvas = Sparkline({ columns: 20, profile, series, width: 8 }).children[0];
 
-    expect(Sparkline({ columns: 20, customPaint: valid, series: [1, 2] }).children[0]).toBe(valid);
-    expect(Sparkline({ columns: 20, customPaint: stale, series: [1, 2] }).children[0]?.kind).toBe(
-      "text",
-    );
-    expect(
-      Sparkline({ columns: 20, customPaint: malformed, series: [1, 2] }).children[0]?.kind,
-    ).toBe("text");
-    expect(
-      Sparkline({ columns: 20, customPaint: valid, forceCell: true, series: [1, 2] }).children[0]
-        ?.kind,
-    ).toBe("text");
+      expect(canvas?.props["canvas.paths"]).toBeInstanceOf(Uint8Array);
+      expect(canvas?.props["canvas.alt"]).toBe("min 1, max 5, latest 5");
+      expect(canvas?.children).toMatchObject([
+        { props: { cellFallback: true }, children: [{ props: { text: textOf(cell) } }] },
+      ]);
+    }
+    expect(Sparkline({ columns: 20, profile: "cell", series }).children[0]?.kind).toBe("text");
+  });
+
+  it("keeps the text plot when no sample can be drawn", () => {
+    const empty = Sparkline({ columns: 20, profile: "paint", series: [null, undefined] });
+
+    expect(empty.children[0]?.props["canvas.paths"]).toBeUndefined();
+    expect(textOf(empty)).toBe("no data");
   });
 });
-
-function customPaintNode(): CustomPaintNode {
-  const color = { red: 1, green: 2, blue: 3 };
-  return {
-    bounds: { height: 1, width: 2, x: 0, y: 0 },
-    clip: { height: 1, width: 2, x: 0, y: 0 },
-    contractId: "sytui.custom-paint",
-    damage: { height: 1, width: 2, x: 0, y: 0 },
-    fallback: { cell: { color, kind: "solid" }, kind: "cell" },
-    id: "charts.sparkline.test",
-    kind: "custom-paint",
-    payload: { color, kind: "solid" },
-    payloadKind: "solid",
-    requiredCapability: null,
-    registered: true,
-    revision: "0.1",
-    semantics: { label: "sparkline", role: "graphic" },
-    usage: { payloadBytes: 4, pathCommands: 0, semanticBytes: 9, textBytes: 0 },
-    visibleBounds: { height: 1, width: 2, x: 0, y: 0 },
-  };
-}
