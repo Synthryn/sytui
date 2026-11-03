@@ -50,14 +50,23 @@ pub(super) fn raster_owned_orders(
         .collect()
 }
 
+/// The screen the paint list lowers to.
+#[derive(Clone, Copy)]
+pub(super) struct Target {
+    pub(super) columns: usize,
+    pub(super) rows: usize,
+    pub(super) profile: UnicodeProfile,
+    /// The output carries no colors, so group opacity has nothing to blend.
+    pub(super) monochrome: bool,
+}
+
 pub(super) fn lower_to_composite(
     paint: &PaintIR,
     sidecar: &CellSidecar,
     raster_orders: &BTreeSet<u64>,
-    columns: usize,
-    rows: usize,
-    profile: UnicodeProfile,
+    target: Target,
 ) -> Result<CompositeFrame, FramePipelineError> {
+    let Target { columns, rows, profile, monochrome } = target;
     let viewport = PaintRect::new(
         0,
         0,
@@ -68,6 +77,7 @@ pub(super) fn lower_to_composite(
         sidecar,
         raster_orders,
         profile,
+        monochrome,
         surfaces: Vec::new(),
         placements: BTreeMap::new(),
         raster_boxes: Vec::new(),
@@ -179,6 +189,7 @@ struct Lowering<'a> {
     sidecar: &'a CellSidecar,
     raster_orders: &'a BTreeSet<u64>,
     profile: UnicodeProfile,
+    monochrome: bool,
     surfaces: Vec<PaintSurface>,
     placements: BTreeMap<u64, PlacementState>,
     /// Boxes of placements the graphics layer owns, in paint order.
@@ -236,7 +247,9 @@ impl Lowering<'_> {
                 if group.opacity != u8::MAX {
                     self.note_box(order, group.bounds);
                     // The graphics layer composites the groups it owns.
-                    if !self.raster_orders.contains(&order) {
+                    // Without colors there is nothing to blend, so the group's
+                    // content shows as authored.
+                    if !self.raster_orders.contains(&order) && !self.monochrome {
                         inner.alpha = mul255(scope.alpha, group.opacity);
                         inner.layer = None;
                     }
@@ -631,9 +644,7 @@ mod tests {
             &paint,
             &CellSidecar::default(),
             &BTreeSet::new(),
-            10,
-            6,
-            default_unicode_profile(),
+            Target { columns: 10, rows: 6, profile: default_unicode_profile(), monochrome: false },
         )
         .expect("lowered")
     }

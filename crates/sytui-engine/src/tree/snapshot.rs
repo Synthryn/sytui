@@ -331,7 +331,8 @@ impl Engine {
         })?;
         crate::unicode::validate_unicode_profile(options.profile)
             .map_err(|_| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
-        let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile);
+        let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile)
+            .with_monochrome(is_monochrome(options));
         let paint =
             crate::retained_render::build_retained_paint(&self.state, &layout, None, rich_budget)?;
         let composite = if let Some(composite) = self.state.render_cache.get(key) {
@@ -534,7 +535,8 @@ impl Engine {
         // A graphics plan that fell back to cells needs the complete cell layer.
         let under_graphics = !graphics.is_cell_only_fallback();
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile)
-            .with_graphics_layer(under_graphics);
+            .with_graphics_layer(under_graphics)
+            .with_monochrome(is_monochrome(options));
         let composite = if let Some(composite) = self.state.render_cache.get(key) {
             composite
         } else {
@@ -810,4 +812,9 @@ impl EngineState {
             dirty: node.dirty,
         })
     }
+}
+
+/// Whether the frame's ANSI output carries no colors at all.
+fn is_monochrome(options: &FramePipelineOptions) -> bool {
+    options.ansi.capabilities.color_depth == crate::AnsiColorDepth::Monochrome
 }

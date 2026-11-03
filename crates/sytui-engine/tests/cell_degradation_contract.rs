@@ -399,23 +399,26 @@ fn group_opacity_composites_fills_and_text_against_the_backdrop_at_every_depth()
         let table = AnsiStyleTable::new();
         let style_at =
             |column: usize| table.get(frame.screen().cell(0, column).expect("cell").style());
-        // The group's cells show red faded into blue: (255*128 + 0*127 + 127)/255 = 128,
-        // (0, 0) and (0*128 + 255*127 + 127)/255 = 127.
-        let faded_red = AnsiColor::TrueColor { red: 128, green: 0, blue: 127 };
-        assert_eq!(style_at(0).background, faded_red);
-        assert_eq!(style_at(1).background, faded_red);
-        assert_eq!(
-            style_at(2).background,
-            AnsiColor::TrueColor { red: 0, green: 0, blue: 255 },
-            "outside the group the backdrop is untouched"
-        );
-        // White text fades toward the backdrop: (255*128 + 0*127 + 127)/255 = 128 for
-        // red and green, (255*128 + 255*127 + 127)/255 = 255 for blue.
         assert_eq!(frame.screen().text_at(0, 0), Some("h"));
-        assert_eq!(
-            style_at(0).foreground,
-            AnsiColor::TrueColor { red: 128, green: 128, blue: 255 }
-        );
+        // With no colors there is nothing to composite; the content shows as authored.
+        if depth != AnsiColorDepth::Monochrome {
+            // The group's cells show red faded into blue: (255*128 + 0*127 + 127)/255 = 128,
+            // (0, 0) and (0*128 + 255*127 + 127)/255 = 127.
+            let faded_red = AnsiColor::TrueColor { red: 128, green: 0, blue: 127 };
+            assert_eq!(style_at(0).background, faded_red);
+            assert_eq!(style_at(1).background, faded_red);
+            assert_eq!(
+                style_at(2).background,
+                AnsiColor::TrueColor { red: 0, green: 0, blue: 255 },
+                "outside the group the backdrop is untouched"
+            );
+            // White text fades toward the backdrop: (255*128 + 0*127 + 127)/255 = 128 for
+            // red and green, (255*128 + 255*127 + 127)/255 = 255 for blue.
+            assert_eq!(
+                style_at(0).foreground,
+                AnsiColor::TrueColor { red: 128, green: 128, blue: 255 }
+            );
+        }
         if depth == AnsiColorDepth::Monochrome {
             assert!(backgrounds(&ansi).is_empty() && !ansi.contains("38;"), "{ansi:?}");
             assert!(ansi.contains('h') && ansi.contains('i'), "text survives NO_COLOR: {ansi:?}");
@@ -432,7 +435,7 @@ fn group_opacity_composites_fills_and_text_against_the_backdrop_at_every_depth()
 }
 
 #[test]
-fn group_opacity_without_a_known_backdrop_is_an_explicit_diagnostic_at_every_depth() {
+fn group_opacity_without_a_known_backdrop_is_an_explicit_diagnostic_on_colored_output() {
     let mut mutations = vec![
         Mutation::CreateRoot { handle: handle(1) },
         Mutation::CreateView { handle: handle(2), parent: handle(1) },
@@ -442,7 +445,7 @@ fn group_opacity_without_a_known_backdrop_is_an_explicit_diagnostic_at_every_dep
     ];
     mutations.extend(size(handle(1), 4, 1));
     mutations.extend(size(handle(2), 2, 1));
-    for depth in DEPTHS {
+    for depth in [AnsiColorDepth::TrueColor, AnsiColorDepth::Ansi256, AnsiColorDepth::Ansi16] {
         let mut engine = engine_for(mutations.clone(), 4, 1);
         let error = engine
             .commit_frame_with_options(options(4, depth))
@@ -452,6 +455,24 @@ fn group_opacity_without_a_known_backdrop_is_an_explicit_diagnostic_at_every_dep
         assert!(message.contains("cannot be represented by ANSI cells"), "{message}");
         assert!(message.contains("opaque"), "{message}");
     }
+}
+
+#[test]
+fn group_opacity_under_no_color_shows_its_content_without_a_diagnostic() {
+    // With no colors there is nothing to composite: the group's text stays
+    // readable and the frame is not an error.
+    let mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateText { handle: handle(2), parent: handle(1), text: bounded("dim") },
+        style(handle(2), "opacity", int(128)),
+        Mutation::Append { parent: handle(1), child: handle(2) },
+        style(handle(1), "width", int(4)),
+        style(handle(1), "height", int(1)),
+    ];
+    let (ansi, frame) = render(engine_for(mutations, 4, 1), 4, AnsiColorDepth::Monochrome);
+    assert_eq!(frame.screen().text_at(0, 0), Some("d"));
+    assert!(plain(&ansi).contains("dim"), "{ansi:?}");
+    assert!(backgrounds(&ansi).is_empty() && !ansi.contains("38;"), "{ansi:?}");
 }
 
 #[test]

@@ -291,9 +291,12 @@ pub(crate) fn build_composite(
         cell_paint,
         &sidecar,
         &raster_orders,
-        usize::from(options.columns),
-        rows,
-        options.profile,
+        cell_backend::Target {
+            columns: usize::from(options.columns),
+            rows,
+            profile: options.profile,
+            monochrome: options.ansi.capabilities.color_depth == crate::AnsiColorDepth::Monochrome,
+        },
     )
 }
 

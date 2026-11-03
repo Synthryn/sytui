@@ -17,13 +17,20 @@ pub struct RenderCacheKey {
     columns: u16,
     profile_hash: &'static str,
     graphics_layer: bool,
+    monochrome: bool,
 }
 
 impl RenderCacheKey {
     /// Construct a key from the accepted revision and frame options.
     #[must_use]
     pub const fn new(revision: u64, columns: u16, profile: UnicodeProfile) -> Self {
-        Self { revision, columns, profile_hash: profile.hash, graphics_layer: false }
+        Self {
+            revision,
+            columns,
+            profile_hash: profile.hash,
+            graphics_layer: false,
+            monochrome: false,
+        }
     }
 
     /// Distinguish a cell layer composed under Kitty graphics, which omits
@@ -31,6 +38,14 @@ impl RenderCacheKey {
     #[must_use]
     pub const fn with_graphics_layer(mut self, graphics_layer: bool) -> Self {
         self.graphics_layer = graphics_layer;
+        self
+    }
+
+    /// Distinguish a composite lowered without colors, which cannot composite
+    /// group opacity against a backdrop.
+    #[must_use]
+    pub const fn with_monochrome(mut self, monochrome: bool) -> Self {
+        self.monochrome = monochrome;
         self
     }
 
