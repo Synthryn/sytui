@@ -378,7 +378,11 @@ describe("native facade input overlay clearing", () => {
     expect(patch.text).not.toContain(`${escape}[3J`);
     expect(patch.text).not.toContain(`${escape}[?1049h`);
     expect(patch.text).not.toContain(`${escape}[?1049l`);
-    expect(patch.bytes.byteLength).toBeLessThan(2048);
+    // Dialog and Input draw rounded borders now. This headless profile cannot position
+    // the cursor, so the changed rows are re-emitted whole at ~25 bytes per bordered
+    // truecolor cell (SGR + glyph + reset): a 20x4 viewport costs about 2.8 KiB, where
+    // the borderless layout this once bounded at 2 KiB cost less.
+    expect(patch.bytes.byteLength).toBeLessThan(4096);
   });
 
   it("repositions a nested trailing overlay after its intrinsic owner grows", async () => {
