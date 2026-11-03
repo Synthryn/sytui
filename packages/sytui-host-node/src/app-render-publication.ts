@@ -688,6 +688,11 @@ async function publishTerminalRender(
     );
   }
   if (preparation !== null) {
+    // A press can land while the write is in flight, after the pre-write cancellation.
+    // Finalization already refuses new input, so retire it against the scene it targeted.
+    const cancelled = await control.cancelPointer(preparation);
+    if (!cancelled.ok) throw artifactFailure(options, cancelled.error);
+    options.assertLifecycle();
     const committed = control.commit(preparation);
     if (!committed.ok) throw artifactFailure(options, committed.error);
     options.onCommitArtifacts(preparation);
