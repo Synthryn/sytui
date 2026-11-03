@@ -1031,6 +1031,27 @@ async function assertNode22(nodeExecutable, environment) {
   }
 }
 
+async function thirdPartyClosure(exportRoot, firstPartyManifests) {
+  const found = new Set();
+  const pending = [...firstPartyManifests.values()].flatMap((manifest) => [
+    ...Object.keys(manifest.dependencies ?? {}),
+    ...Object.keys(manifest.peerDependencies ?? {}),
+  ]);
+  while (pending.length > 0) {
+    const name = pending.pop();
+    if (name === undefined || found.has(name) || firstPartyManifests.has(name)) continue;
+    found.add(name);
+    const manifest = JSON.parse(
+      await readFile(
+        path.join(exportRoot, "node_modules", ...name.split("/"), "package.json"),
+        "utf8",
+      ),
+    );
+    pending.push(...Object.keys(manifest.dependencies ?? {}));
+  }
+  return [...found].toSorted();
+}
+
 async function assertInstalledPackages(temporaryDirectory, archives, manifests, lockfile) {
   const nodeModules = await realpath(path.join(temporaryDirectory, "node_modules"));
   const consumerRoot = await realpath(temporaryDirectory);
@@ -1374,18 +1395,20 @@ async function main() {
     facadeArchiveHash =
       recordedProducer.archives.find((record) => record.name === "sytui")?.sha256 ?? "unknown";
 
-    // `sytui` and `@sytui/react` peer-depend on third-party React. The offline
-    // consumer install has no registry, so the producer's exact React is packed
-    // and locked like the first-party closure.
-    const reactArchive = await pack(
-      exported.exportRoot,
-      "node_modules/react",
-      path.join(freshDirectory, "node_modules-react"),
-      environment,
-      npm,
-    );
-    archives.set("react", reactArchive);
-    candidateManifests.set("react", await readArchiveManifest(reactArchive, "react", environment));
+    // The first-party closure depends on third-party React packages. The offline
+    // consumer install has no registry, so the producer's exact copies are
+    // packed and locked like the first-party closure.
+    for (const name of await thirdPartyClosure(exported.exportRoot, candidateManifests)) {
+      const archive = await pack(
+        exported.exportRoot,
+        path.join("node_modules", name),
+        path.join(freshDirectory, `node_modules-${name.replaceAll("/", "-")}`),
+        environment,
+        npm,
+      );
+      archives.set(name, archive);
+      candidateManifests.set(name, await readArchiveManifest(archive, name, environment));
+    }
 
     const dependencies = Object.fromEntries(
       [...archives].map(([name, archive]) => [name, `file:${archive}`]),
