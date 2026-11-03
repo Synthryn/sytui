@@ -2,7 +2,7 @@
   "contractId": "sytui.tailwind-terminal-mapping",
   "revision": "0.24",
   "hashAlgorithm": "sha256",
-  "styleCatalog": "sytui.style-catalog@0.18",
+  "styleCatalog": "sytui.style-catalog@0.19",
   "inventory": {
     "path": "spec/tailwind-compat.json",
     "schemaVersion": "1.1",
@@ -9860,6 +9860,27 @@
         "code": "SYTUI_STYLE_MAPPING_EXACT_RICH",
         "reason": "The namespace is retained as a typed PaintIR rich intent.",
         "remedy": "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative."
+      },
+      "catalogFallback": "composited-media"
+    },
+    {
+      "property": "background-gradient-shape",
+      "namespace": "background-gradient-shape",
+      "family": "tailwind-paint",
+      "source": "styleir-layout-catalog@0.19",
+      "requiredCapabilities": [
+        "composited-media"
+      ],
+      "classification": "approximated-cell-fallback",
+      "route": {
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
+      },
+      "diagnostic": {
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       },
       "catalogFallback": "composited-media"
     }
@@ -71681,5 +71702,5 @@
       }
     }
   ],
-  "mappingDigest": "c87c8b9603e50590b57e622f23d0a3f2fec6c98426d3938fe630eefc7e84af4b"
+  "mappingDigest": "afef6038f412b9181f9000b8b2d29057d5256c32a20fe6fd9d0816a345831a8b"
 }
