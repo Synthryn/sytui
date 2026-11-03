@@ -21,6 +21,11 @@ function source(): AppSource<null> {
 
 function noop(): void {}
 
+/** A label painted with the focus variant's inverse emphasis on the surface background. */
+function inverse(label: string): string {
+  return `\u001b[0;7;38;5;7;48;5;0m${label}`;
+}
+
 describe("initial focus styling", () => {
   it("paints the initially focused target with its focus style without input", async () => {
     const output = new TestOutput();
@@ -31,10 +36,12 @@ describe("initial focus styling", () => {
       await app.start();
       expect(app.interaction.snapshot.focusedNodeId).toBe(21n);
       const screen = Buffer.from(output.bytes).toString("utf8");
-      // The Button focus variant paints the theme's focus color (ANSI yellow)
-      // behind the focused label; the other button keeps the surface color.
-      expect(screen).toContain("48;5;3ma");
-      expect(screen).not.toContain("48;5;3mb");
+      // The Button focus variant draws the border in the theme's focus color (ANSI
+      // yellow) and inverts the focused label; the other button keeps its border
+      // color (ANSI blue) and a plain label.
+      expect(screen).toContain(inverse("alpha"));
+      expect(screen).not.toContain(inverse("beta"));
+      expect(screen).toContain("\u001b[0;38;5;3;48;5;0m╭");
     } finally {
       await app.close();
     }
@@ -53,9 +60,9 @@ describe("initial focus styling", () => {
       await app.start();
       expect(app.interaction.snapshot.focusedNodeId).toBe(22n);
       const screen = Buffer.from(output.bytes).toString("utf8");
-      // "beta" carries the focus color; no letter of "alpha" ever does.
-      expect(screen).toContain("48;5;3mb");
-      expect(screen).not.toContain("48;5;3ml");
+      // "beta" is inverted; "alpha" never is.
+      expect(screen).toContain(inverse("beta"));
+      expect(screen).not.toContain(inverse("alpha"));
     } finally {
       await app.close();
     }
@@ -85,8 +92,8 @@ describe("initial focus styling", () => {
       await app.invalidate();
       expect(app.interaction.snapshot.focusedNodeId).toBe(22n);
       // The frame painted before publication moved focus is followed by one that
-      // paints the new focus: "beta" gains the focus color.
-      expect(Buffer.from(output.bytes.slice(before)).toString("utf8")).toContain("48;5;3mb");
+      // paints the new focus: "beta" gains the inverted focus label.
+      expect(Buffer.from(output.bytes.slice(before)).toString("utf8")).toContain(inverse("beta"));
       expect(app.snapshot.framesWritten).toBe(frames + 2);
 
       // Focus is now stable: requesting the focused target again repaints once.
