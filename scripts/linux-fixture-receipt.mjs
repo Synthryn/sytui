@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// Decide whether a Vitest JSON report proves the Linux-only cleanup fixtures ran.
+// Decide whether Vitest JSON reports prove the Linux-only cleanup fixtures ran.
 //
-//   node scripts/linux-fixture-receipt.mjs <vitest-report.json> <receipt.json>
+//   node scripts/linux-fixture-receipt.mjs <receipt.json> <vitest-report.json>...
 //
-// Platform-gated fixtures report "skipped" on the wrong host, which Vitest counts
-// as success. On the Linux runner every fixture listed here must report "passed";
-// a skip, a rename, or a failure is a failed receipt.
+// Platform- and privilege-gated fixtures report "skipped" where they cannot run,
+// which Vitest counts as success. On the Linux runner every fixture listed here
+// must pass in at least one report and fail in none; a skip, a rename, a suite
+// that never ran, or a failure is a failed receipt.
 import { readFileSync, writeFileSync } from "node:fs";
 import { release } from "node:os";
 import process from "node:process";
@@ -33,50 +34,59 @@ export const REQUIRED_LINUX_FIXTURES = [
   [PROCESS, "accounts descendants and kills the entire cgroup before releasing it"],
 ].map(([file, title]) => ({ file, title }));
 
+const baseName = (path) => path.slice(path.lastIndexOf("/") + 1);
+
 /**
- * @param {{ testResults?: { name: string, assertionResults?: { title: string, status: string }[] }[] }} report
+ * @param {{ testResults?: { name: string, status?: string, message?: string, assertionResults?: { title: string, status: string, failureMessages?: string[] }[] }[] }[]} reports
  * @param {{ file: string, title: string }[]} [required]
  */
-export function assessLinuxFixtures(report, required = REQUIRED_LINUX_FIXTURES) {
-  const results = (report.testResults ?? []).flatMap((file) =>
+export function assessLinuxFixtures(reports, required = REQUIRED_LINUX_FIXTURES) {
+  const files = reports.flatMap((report) => report.testResults ?? []);
+  const results = files.flatMap((file) =>
     (file.assertionResults ?? []).map((test) => ({
-      file: file.name.slice(file.name.lastIndexOf("/") + 1),
+      file: baseName(file.name),
       title: test.title,
       status: test.status,
       message: (test.failureMessages?.[0] ?? "").slice(0, 300),
     })),
   );
   const count = (status) => results.filter((test) => test.status === status).length;
+  const suiteErrors = files
+    .filter((file) => file.status === "failed" && (file.assertionResults ?? []).length === 0)
+    .map((file) => ({ file: baseName(file.name), message: (file.message ?? "").slice(0, 300) }));
   const fixtures = required.map((fixture) => {
     const statuses = results
       .filter((test) => test.file === fixture.file && test.title === fixture.title)
       .map((test) => test.status);
-    return {
-      ...fixture,
-      status: statuses.length === 1 ? statuses[0] : statuses.length === 0 ? "missing" : "ambiguous",
-    };
+    let status = "missing";
+    if (statuses.includes("failed")) status = "failed";
+    else if (statuses.includes("passed")) status = "passed";
+    else if (statuses.length > 0) status = statuses[0];
+    return { ...fixture, status };
   });
   const unproven = fixtures.filter((fixture) => fixture.status !== "passed");
   const failures = results
     .filter((test) => test.status === "failed")
     .map(({ file, title, message }) => ({ file, title, message }));
   return {
-    ok: count("failed") === 0 && unproven.length === 0,
+    ok: failures.length === 0 && suiteErrors.length === 0 && unproven.length === 0,
     passed: count("passed"),
     failed: count("failed"),
     skipped: count("skipped"),
     fixtures,
     unproven,
     failures,
+    suiteErrors,
   };
 }
 
 function main() {
-  const [reportPath, receiptPath] = process.argv.slice(2);
-  if (!reportPath || !receiptPath) {
-    throw new Error("usage: linux-fixture-receipt.mjs <vitest-report.json> <receipt.json>");
+  const [receiptPath, ...reportPaths] = process.argv.slice(2);
+  if (!receiptPath || reportPaths.length === 0) {
+    throw new Error("usage: linux-fixture-receipt.mjs <receipt.json> <vitest-report.json>...");
   }
-  const assessment = assessLinuxFixtures(JSON.parse(readFileSync(reportPath, "utf8")));
+  const reports = reportPaths.map((path) => JSON.parse(readFileSync(path, "utf8")));
+  const assessment = assessLinuxFixtures(reports);
   const receipt = {
     ...assessment,
     commit: process.env.GITHUB_SHA ?? null,
