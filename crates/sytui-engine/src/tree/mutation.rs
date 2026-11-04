@@ -616,7 +616,9 @@ impl EngineState {
         let context = self.style_context_for_node(id)?;
         let compiled_source =
             if source.is_empty() { String::new() } else { self.style_source_for_node(id, source)? };
-        let selected = self.style_capture_selects(handle);
+        let selected = self.style_capture_selects(handle) && !compiled_source.is_empty();
+        let variants =
+            if selected { Some(self.style_token_variants(id, source, context)?) } else { None };
         let mut captured = None;
         let styles = if compiled_source.is_empty() {
             BTreeMap::new()
@@ -632,7 +634,11 @@ impl EngineState {
                     context,
                     budget,
                 )?;
-                captured = Some((values.program, values.assignments));
+                captured = variants.map(|variants| super::style_capture::CapturedClass {
+                    program: values.program,
+                    assignments: values.assignments,
+                    variants,
+                });
                 values.styles
             } else {
                 super::style_rich::compile_values(
@@ -645,7 +651,7 @@ impl EngineState {
             }
         };
         // Replace the capture before the equal-value early return below.
-        if selected {
+        if self.style_capture_selects(handle) {
             self.replace_style_capture(handle, captured);
         }
         let node = self

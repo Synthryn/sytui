@@ -23,7 +23,9 @@ pub(in crate::inspection) use crate::{
 };
 
 mod assignment;
+mod merge;
 mod model;
+mod projection;
 mod queries;
 mod snapshots;
 mod validation;
@@ -32,6 +34,9 @@ pub(crate) use assignment::{LoweredField, StyleAssignmentRecorder};
 pub use assignment::{
     MAX_STYLE_ASSIGNMENT_CONTRIBUTORS, MAX_STYLE_ASSIGNMENT_ENTRIES, StyleAssignmentCause,
     StyleAssignmentEntry, StyleAssignmentInspection,
+};
+pub use merge::{
+    MAX_STYLE_MERGE_NAME_BYTES, StyleMergeEntry, StyleMergeInspection, StyleMergeSource,
 };
 pub use model::{
     CURRENT_STYLE_INSPECTION_REVISION, MAX_STYLE_INSPECTION_CONTEXTS,
@@ -43,6 +48,9 @@ pub use model::{
     StyleValueInspection, StyleVariantInspection, StyleVariantInspectionSnapshot,
     StyleVariantInspectionSource, StyleWinnerInspection, VariantInspectionSnapshot,
 };
+pub use projection::StyleInspectionProjectionPlan;
+pub(crate) use projection::{build_canonical_projection, plan_canonical_projection};
+pub(crate) use queries::inspect_token_variants;
 pub use queries::{
     inspect_environment_variants, inspect_graphics_frame, inspect_local_variants, inspect_paint,
     inspect_paint_ir, inspect_paint_ir_with_graphics, inspect_relationship_variants,

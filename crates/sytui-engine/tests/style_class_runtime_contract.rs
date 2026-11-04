@@ -814,7 +814,12 @@ fn selected_node_class_capture_is_opt_in_current_and_does_not_change_lowered_sty
         ))
         .expect("equal-value lowering");
     let capture = engine.style_class_capture().expect("captured on the next lowering");
-    assert_eq!((capture.handle(), capture.transaction()), (child, TransactionId::new(2).ok()));
+    let class = capture.class().expect("class record");
+    assert_eq!((capture.handle(), class.transaction()), (child, TransactionId::new(2).ok()));
+    let plan = class.projection_plan().expect("plan");
+    let projection = class.build_projection(plan).expect("projection");
+    assert_eq!(projection.checked_heap_bytes(), Some(plan.heap_bytes()));
+    assert!(class.assignments().entry("gap").is_some_and(|entry| entry.is_known()));
     assert_eq!(
         engine.node(child).expect("child").styles(),
         plain.node(child).expect("child").styles(),

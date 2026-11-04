@@ -71,14 +71,19 @@ impl EngineState {
         let mut updates = Vec::with_capacity(sources.len());
         let mut updates_charge = 0;
         let mut updates_rich = false;
-        for (handle, source) in sources {
+        for (handle, authored) in sources {
             let context = self.style_context_for_node(handle.node())?;
-            let source = self.style_source_for_node(handle.node(), &source)?;
+            let source = self.style_source_for_node(handle.node(), &authored)?;
             let selected = self.style_capture_selects(handle);
             if selected && source.is_empty() {
                 self.replace_style_capture(handle, None);
             }
             let selected = selected && !source.is_empty();
+            let variants = if selected {
+                Some(self.style_token_variants(handle.node(), &authored, context)?)
+            } else {
+                None
+            };
             let compiler = self.style_compiler.as_mut().ok_or_else(|| {
                 EngineError::invalid_state("canonical style catalog is unavailable")
             })?;
@@ -91,7 +96,14 @@ impl EngineState {
                     budget,
                 )?;
                 // Replace before the equal-value `continue` in the update loop.
-                self.replace_style_capture(handle, Some((values.program, values.assignments)));
+                self.replace_style_capture(
+                    handle,
+                    variants.map(|variants| super::style_capture::CapturedClass {
+                        program: values.program,
+                        assignments: values.assignments,
+                        variants,
+                    }),
+                );
                 values.styles
             } else {
                 super::style_rich::compile_values(

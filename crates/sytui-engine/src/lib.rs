@@ -182,12 +182,14 @@ pub use inspection::{
     CURRENT_STYLE_INSPECTION_REVISION, DamageInspection, GraphicsInspectionSnapshot,
     MAX_STYLE_ASSIGNMENT_CONTRIBUTORS, MAX_STYLE_ASSIGNMENT_ENTRIES, MAX_STYLE_INSPECTION_CONTEXTS,
     MAX_STYLE_INSPECTION_DIAGNOSTICS, MAX_STYLE_INSPECTION_NODES, MAX_STYLE_INSPECTION_PROPERTIES,
-    MAX_STYLE_INSPECTION_REGIONS, MAX_STYLE_INSPECTION_VARIANTS, PaintContextInspection,
-    PaintIRInspectionSnapshot, PaintInspectionSnapshot, PaintNodeInspection,
-    PaintPromotionFallbackInspection, PaintPromotionInspection, PaintResourceInspection,
-    PaintTextSourceCategory, ResolvedStyleInspection, StyleAssignmentCause, StyleAssignmentEntry,
-    StyleAssignmentInspection, StyleDegradationInspection, StyleInspectionDiagnostic,
-    StyleInspectionError, StyleInspectionErrorKind, StyleInspectionSnapshot, StyleLengthInspection,
+    MAX_STYLE_INSPECTION_REGIONS, MAX_STYLE_INSPECTION_VARIANTS, MAX_STYLE_MERGE_NAME_BYTES,
+    PaintContextInspection, PaintIRInspectionSnapshot, PaintInspectionSnapshot,
+    PaintNodeInspection, PaintPromotionFallbackInspection, PaintPromotionInspection,
+    PaintResourceInspection, PaintTextSourceCategory, ResolvedStyleInspection,
+    StyleAssignmentCause, StyleAssignmentEntry, StyleAssignmentInspection,
+    StyleDegradationInspection, StyleInspectionDiagnostic, StyleInspectionError,
+    StyleInspectionErrorKind, StyleInspectionProjectionPlan, StyleInspectionSnapshot,
+    StyleLengthInspection, StyleMergeEntry, StyleMergeInspection, StyleMergeSource,
     StyleProgramSourceInspection, StyleProgramSourceKind, StylePropertyInspection,
     StyleValueInspection, StyleVariantInspection, StyleVariantInspectionSnapshot,
     StyleVariantInspectionSource, StyleWinnerInspection, VariantInspectionSnapshot,
@@ -489,7 +491,7 @@ pub use text_runs::{
     materialize_text_runs,
 };
 pub(crate) use tree::EngineState;
-pub use tree::{Engine, StyleClassCapture};
+pub use tree::{Engine, StyleClassCapture, StyleClassProducer, StyleMergeProducer};
 pub use unicode::{
     CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, MAX_UNICODE_CLUSTERS,
     MAX_UNICODE_INPUT_BYTES, REJECTED_LINE_BREAK_CRATE, REJECTED_LINE_BREAK_UNICODE_VERSION,

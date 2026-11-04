@@ -22,6 +22,22 @@ pub(in crate::inspection) fn property_inspection(
     }
 }
 
+pub(in crate::inspection) fn property_inspection_named(
+    entry: &StyleCatalogEntry,
+    value: &StyleValue,
+    winner: StyleWinnerInspection,
+    name: String,
+) -> StylePropertyInspection {
+    StylePropertyInspection {
+        property: entry.id(),
+        name,
+        family: entry.family(),
+        value: inspect_static_value(value),
+        winner,
+        degradation: StyleDegradationInspection::from_entry(entry),
+    }
+}
+
 pub(in crate::inspection) fn property_inspection_typed(
     entry: &StyleCatalogEntry,
     value: &CompiledStyleValue,

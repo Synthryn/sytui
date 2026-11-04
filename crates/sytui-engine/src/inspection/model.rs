@@ -730,6 +730,13 @@ impl VariantInspectionSnapshot {
     pub const fn truncated(&self) -> bool {
         self.truncated
     }
+
+    /// Return the dynamic heap this projection owns, with the checked rules
+    /// of `ResolvedStyleInspection::checked_heap_bytes`.
+    #[must_use]
+    pub fn checked_heap_bytes(&self) -> Option<usize> {
+        storage::vec_bytes::<StyleVariantInspection>(self.variants.capacity())
+    }
 }
 
 #[cfg(test)]

@@ -135,4 +135,4 @@ mod style_rich;
 mod traversal;
 mod validation;
 
-pub use style_capture::StyleClassCapture;
+pub use style_capture::{StyleClassCapture, StyleClassProducer, StyleMergeProducer};

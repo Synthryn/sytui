@@ -1,4 +1,4 @@
-use super::Engine;
+use super::{Engine, StyleClassProducer};
 use crate::{EngineError, EngineResult, RichStyleBudget, StyleCacheContext};
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration,
@@ -46,8 +46,12 @@ pub(super) fn scene() -> Engine {
     engine
 }
 
+pub(super) fn class_of(engine: &Engine) -> Option<StyleClassProducer<'_>> {
+    engine.style_class_capture().and_then(|capture| capture.class())
+}
+
 fn transaction(engine: &Engine) -> u64 {
-    engine.style_class_capture().expect("capture").transaction().expect("stamped").get()
+    class_of(engine).expect("capture").transaction().expect("stamped").get()
 }
 
 #[test]
@@ -56,7 +60,7 @@ fn disabled_capture_never_compiles_or_retains_anything() {
     let before = crate::style_cache::captured_compile_count_for_test();
     engine.apply_batch(&batch(2, vec![classes(2, "p-2 bg-red-500")])).expect("classes");
     assert_eq!(crate::style_cache::captured_compile_count_for_test(), before);
-    assert!(engine.style_class_capture().is_none());
+    assert!(class_of(&engine).is_none());
     assert!(engine.style_class_capture_target().is_none());
 }
 
@@ -66,17 +70,17 @@ fn selecting_is_not_retroactive_and_the_next_lowering_captures_equal_values() {
     engine.apply_batch(&batch(2, vec![classes(2, "p-2 bg-red-500")])).expect("classes");
     engine.select_style_class_capture(Some(handle(2))).expect("select");
     assert_eq!(engine.style_class_capture_target(), Some(handle(2)));
-    assert!(engine.style_class_capture().is_none(), "no retroactive capture");
+    assert!(class_of(&engine).is_none(), "no retroactive capture");
 
     engine.apply_batch(&batch(3, vec![classes(2, "p-2 bg-red-500")])).expect("same source");
-    let first = engine.style_class_capture().expect("captured despite equal value");
-    assert_eq!(first.handle(), handle(2));
+    let first = class_of(&engine).expect("captured despite equal value");
+    assert_eq!(engine.style_class_capture().expect("capture").handle(), handle(2));
     assert_eq!(first.transaction().map(TransactionId::get), Some(3));
     let (first_program, first_revision) = (first.program(), first.revision());
     assert!(first.captured_program().winner_capture().is_some());
 
     engine.apply_batch(&batch(4, vec![classes(2, "p-2 bg-red-500")])).expect("again");
-    let second = engine.style_class_capture().expect("replaced");
+    let second = class_of(&engine).expect("replaced");
     assert_eq!(second.transaction().map(TransactionId::get), Some(4));
     assert_ne!(second.program(), first_program, "equal-value update replaces provenance");
     assert!(second.revision() >= first_revision);
@@ -90,7 +94,7 @@ fn capture_is_genuine_even_when_the_ordinary_program_cache_is_warm_and_never_pol
     let before = crate::style_cache::captured_compile_count_for_test();
     engine.apply_batch(&batch(3, vec![classes(2, "p-2 bg-red-500")])).expect("captured");
     assert_eq!(crate::style_cache::captured_compile_count_for_test(), before + 1);
-    let view = engine.style_class_capture().expect("capture");
+    let view = class_of(&engine).expect("capture");
     assert!(view.captured_program().winner_capture().is_some());
 
     let compiler = engine.state.style_compiler.as_mut().expect("compiler");
@@ -107,7 +111,7 @@ fn unselected_nodes_are_not_captured_while_another_node_is_selected() {
     let before = crate::style_cache::captured_compile_count_for_test();
     engine.apply_batch(&batch(2, vec![classes(3, "p-4")])).expect("other node");
     assert_eq!(crate::style_cache::captured_compile_count_for_test(), before);
-    assert!(engine.style_class_capture().is_none());
+    assert!(class_of(&engine).is_none());
 }
 
 #[test]
@@ -115,13 +119,13 @@ fn failed_batches_preserve_the_committed_capture() {
     let mut engine = scene();
     engine.select_style_class_capture(Some(handle(2))).expect("select");
     engine.apply_batch(&batch(2, vec![classes(2, "p-2")])).expect("capture");
-    let program = engine.style_class_capture().expect("capture").program();
+    let program = class_of(&engine).expect("capture").program();
     let result = engine.apply_batch(&batch(
         3,
         vec![classes(2, "p-4 bg-red-500"), classes(2, "definitely-not-a-utility")],
     ));
     assert!(result.is_err());
-    let kept = engine.style_class_capture().expect("committed capture survives");
+    let kept = class_of(&engine).expect("committed capture survives");
     assert_eq!(kept.program(), program);
     assert_eq!(transaction(&engine), 2);
 }
@@ -131,14 +135,14 @@ fn selection_changes_disable_removal_and_stale_handles_clear_or_refuse() {
     let mut engine = scene();
     engine.select_style_class_capture(Some(handle(2))).expect("select");
     engine.apply_batch(&batch(2, vec![classes(2, "p-2")])).expect("capture");
-    assert!(engine.style_class_capture().is_some());
+    assert!(class_of(&engine).is_some());
 
     engine.select_style_class_capture(Some(handle(3))).expect("switch");
-    assert!(engine.style_class_capture().is_none(), "switching clears the record");
+    assert!(class_of(&engine).is_none(), "switching clears the record");
     engine.apply_batch(&batch(3, vec![classes(3, "p-3")])).expect("capture other");
-    assert!(engine.style_class_capture().is_some());
+    assert!(class_of(&engine).is_some());
     engine.select_style_class_capture(None).expect("disable");
-    assert!(engine.style_class_capture().is_none());
+    assert!(class_of(&engine).is_none());
     assert!(engine.style_class_capture_target().is_none());
 
     for refused in [
@@ -165,7 +169,7 @@ fn selection_changes_disable_removal_and_stale_handles_clear_or_refuse() {
             ],
         ))
         .expect("delete selected node");
-    assert!(engine.style_class_capture().is_none());
+    assert!(class_of(&engine).is_none());
     assert!(engine.style_class_capture_target().is_none(), "deleted target is dropped");
 
     engine
@@ -180,7 +184,7 @@ fn selection_changes_disable_removal_and_stale_handles_clear_or_refuse() {
             ],
         ))
         .expect("recreate under a new generation");
-    assert!(engine.style_class_capture().is_none(), "a recreated node is never captured");
+    assert!(class_of(&engine).is_none(), "a recreated node is never captured");
     assert!(engine.select_style_class_capture(Some(handle(3))).is_err(), "old generation is stale");
 }
 
@@ -189,7 +193,7 @@ fn reparenting_the_selected_node_refreshes_its_capture() {
     let mut engine = scene();
     engine.select_style_class_capture(Some(handle(3))).expect("select");
     engine.apply_batch(&batch(2, vec![classes(3, "p-3")])).expect("capture");
-    let before = engine.style_class_capture().expect("capture").program();
+    let before = class_of(&engine).expect("capture").program();
     engine
         .apply_batch(&batch(
             3,
@@ -199,7 +203,7 @@ fn reparenting_the_selected_node_refreshes_its_capture() {
             ],
         ))
         .expect("reparent");
-    let after = engine.style_class_capture().expect("refreshed");
+    let after = class_of(&engine).expect("refreshed");
     assert_ne!(after.program(), before);
     assert_eq!(after.transaction().map(TransactionId::get), Some(3));
 }
@@ -210,7 +214,7 @@ fn emptying_the_class_list_clears_the_record() {
     engine.select_style_class_capture(Some(handle(2))).expect("select");
     engine.apply_batch(&batch(2, vec![classes(2, "p-2")])).expect("capture");
     engine.apply_batch(&batch(3, vec![classes(2, "")])).expect("clear classes");
-    assert!(engine.style_class_capture().is_none());
+    assert!(class_of(&engine).is_none());
     assert_eq!(engine.style_class_capture_target(), Some(handle(2)));
 }
 
@@ -250,8 +254,7 @@ fn retained_rich_capture_reconciles_with_the_rich_budget() {
     engine
         .apply_batch_with_rich_budget(&batch(2, vec![classes(2, "shadow-md")]), &mut budget)
         .expect("captured rich class");
-    let record_bytes = engine
-        .style_class_capture()
+    let record_bytes = class_of(&engine)
         .expect("capture")
         .captured_program()
         .rich_style_bytes(crate::rich_style_budget::RichStyleMeasure::Resident)
@@ -267,5 +270,103 @@ fn retained_rich_capture_reconciles_with_the_rich_budget() {
         "dropping the record releases exactly its rich storage"
     );
 
-    assert!(engine.style_class_capture().is_none());
+    assert!(class_of(&engine).is_none());
+}
+
+#[test]
+fn merge_follows_class_inline_precedence_and_exists_without_any_class_record() {
+    use crate::StyleMergeSource;
+    let mut engine = scene();
+    engine.select_style_class_capture(Some(handle(2))).expect("select");
+    // First publication after selecting is inline-only: no class record at all.
+    engine
+        .apply_batch(&batch(
+            2,
+            vec![Mutation::SetStyle {
+                handle: handle(2),
+                name: text("background"),
+                value: sytui_protocol::PropertyValue::Text(text("truecolor:010203")),
+            }],
+        ))
+        .expect("inline style");
+    assert!(class_of(&engine).is_none());
+    let capture = engine.style_class_capture().expect("merge-only capture");
+    let merge = capture.merge().expect("merge");
+    assert_eq!(merge.transaction().get(), 2);
+    let sources = |engine: &Engine| {
+        engine
+            .style_class_capture()
+            .and_then(|capture| capture.merge())
+            .map(|merge| {
+                merge
+                    .inspection()
+                    .entries()
+                    .iter()
+                    .map(|entry| (entry.name().to_owned(), entry.source()))
+                    .collect::<Vec<_>>()
+            })
+            .expect("merge")
+    };
+    assert_eq!(sources(&engine), vec![("background".to_owned(), StyleMergeSource::Inline)]);
+
+    engine.apply_batch(&batch(3, vec![classes(2, "bg-red gap-2")])).expect("classes");
+    assert_eq!(
+        sources(&engine),
+        vec![
+            ("background".to_owned(), StyleMergeSource::InlineOverClass),
+            ("gap".to_owned(), StyleMergeSource::Class),
+        ]
+    );
+    let capture = engine.style_class_capture().expect("capture");
+    assert_eq!(capture.merge().expect("merge").transaction().get(), 3);
+    assert_eq!(capture.class().expect("class").transaction().map(TransactionId::get), Some(3));
+
+    // An unrelated batch neither changes the merge nor restamps it.
+    engine.apply_batch(&batch(4, vec![classes(3, "p-1")])).expect("other node");
+    let capture = engine.style_class_capture().expect("capture");
+    assert_eq!(capture.merge().expect("merge").transaction().get(), 3);
+    assert_eq!(capture.class().expect("class").transaction().map(TransactionId::get), Some(3));
+}
+
+#[test]
+fn token_variants_report_which_authored_tokens_survived() {
+    let mut engine = scene();
+    engine.select_style_class_capture(Some(handle(2))).expect("select");
+    engine
+        .apply_batch(&batch(2, vec![classes(2, "p-1 hover:bg-red focus:bg-blue")]))
+        .expect("classes");
+    let class = class_of(&engine).expect("class");
+    let tokens = class.variants().variants();
+    assert_eq!(tokens.len(), 3);
+    assert_eq!(tokens.iter().map(|token| token.ordinal()).collect::<Vec<_>>(), vec![0, 1, 2]);
+    assert!(tokens[0].is_active(), "an unprefixed token is always present");
+    assert!(!tokens[1].is_active() && !tokens[2].is_active(), "no state evidence supplied");
+    assert_eq!(tokens[1].reason_code(), Some("predicate-inactive"));
+    assert!(format!("{tokens:?}").contains("hover") || tokens[1].code() == "hover");
+}
+
+#[test]
+fn projection_plan_is_exact_for_the_built_projection_and_refuses_an_under_promising_plan() {
+    let mut engine = scene();
+    engine.select_style_class_capture(Some(handle(2))).expect("select");
+    engine.apply_batch(&batch(2, vec![classes(2, "p-2 bg-red-500 w-4")])).expect("classes");
+    let class = class_of(&engine).expect("class");
+    let plan = class.projection_plan().expect("plan");
+    let built = class.build_projection(plan).expect("projection");
+    assert_eq!(built.properties().len(), plan.properties());
+    assert_eq!(built.checked_heap_bytes(), Some(plan.heap_bytes()), "plan equals built heap");
+    let catalog = crate::canonical_style_catalog().expect("catalog");
+    assert_eq!(
+        built,
+        crate::inspect_style_program(catalog, class.captured_program()).expect("inspection"),
+        "the public inspector shares the same walk"
+    );
+    for reduced in [
+        plan.reduced_for_test(plan.properties() - 1, plan.heap_bytes()),
+        plan.reduced_for_test(plan.properties(), plan.heap_bytes() - 1),
+    ] {
+        let error =
+            class.build_projection(reduced).expect_err("an under-promising plan is refused");
+        assert_eq!(error.kind(), crate::StyleInspectionErrorKind::LimitExceeded);
+    }
 }

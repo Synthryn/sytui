@@ -1,4 +1,4 @@
-use super::style_capture_tests::{batch, classes, handle, scene};
+use super::style_capture_tests::{batch, class_of, classes, handle, scene};
 use crate::{
     StyleAssignmentCause, StyleAssignmentEntry, StyleAssignmentInspection, StylePropertyId,
 };
@@ -15,7 +15,7 @@ fn assignments(source: &str) -> StyleAssignmentInspection {
     let mut engine = scene();
     engine.select_style_class_capture(Some(handle(2))).expect("select");
     engine.apply_batch(&batch(2, vec![classes(2, source)])).expect("classes");
-    engine.style_class_capture().expect("capture").assignments().clone()
+    class_of(&engine).expect("capture").assignments().clone()
 }
 
 fn entry<'a>(set: &'a StyleAssignmentInspection, target: &str) -> &'a StyleAssignmentEntry {
@@ -120,11 +120,9 @@ fn a_replacing_lowering_replaces_the_evidence() {
     let mut engine = scene();
     engine.select_style_class_capture(Some(handle(2))).expect("select");
     engine.apply_batch(&batch(2, vec![classes(2, "grow")])).expect("first");
-    assert!(
-        engine.style_class_capture().expect("first").assignments().entry("flex-grow").is_some()
-    );
+    assert!(class_of(&engine).expect("first").assignments().entry("flex-grow").is_some());
     engine.apply_batch(&batch(3, vec![classes(2, "gap-2")])).expect("second");
-    let current = engine.style_class_capture().expect("second");
+    let current = class_of(&engine).expect("second");
     assert!(current.assignments().entry("flex-grow").is_none(), "no stale evidence survives");
     assert!(current.assignments().entry("gap").is_some());
 }
@@ -144,7 +142,7 @@ fn assert_edges_name_their_assigner(source: &str) {
     let mut engine = scene();
     engine.select_style_class_capture(Some(handle(2))).expect("select");
     engine.apply_batch(&batch(2, vec![classes(2, source)])).expect("classes");
-    let capture = engine.style_class_capture().expect("capture");
+    let capture = class_of(&engine).expect("capture");
     let catalog = crate::canonical_style_catalog().expect("catalog");
     let node = engine.node(handle(2)).expect("node");
     for key in ["borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"] {
@@ -254,7 +252,7 @@ fn observation_never_changes_the_lowered_styles() {
         let mut observed = scene();
         observed.select_style_class_capture(Some(handle(2))).expect("select");
         observed.apply_batch(&batch(2, vec![classes(2, source)])).expect("observed");
-        assert!(observed.style_class_capture().is_some(), "{source}");
+        assert!(class_of(&observed).is_some(), "{source}");
         assert_eq!(
             observed.node(handle(2)).expect("node").styles(),
             plain.node(handle(2)).expect("node").styles(),
