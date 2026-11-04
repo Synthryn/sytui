@@ -12,6 +12,7 @@ import {
   partitionForName,
 } from "../src/private-runtime-scavenge-cursor.ts";
 import { createCanonicalTemporaryDirectory } from "./support/process-boundary-fixtures.ts";
+import { COLD_START_TEST_TIMEOUT_MS } from "./support/process-probe.ts";
 import { FREEZE_CLEANUP_CLOCK_SOURCE } from "./support/private-runtime-scavenge.ts";
 
 interface ChildResult {
@@ -70,7 +71,8 @@ function testEnvironment(runtimeRoot: string): NodeJS.ProcessEnv {
   };
 }
 
-describe("private runtime scavenger progress", () => {
+// Each probe child keeps its own 30s deadline; the test must outlive it plus reaping.
+describe("private runtime scavenger progress", { timeout: COLD_START_TEST_TIMEOUT_MS }, () => {
   it("keeps the 64-way partition mapping deterministic", () => {
     expect(PRIVATE_RUNTIME_CURSOR_PARTITIONS).toBe(64);
     expect(partitionForName("sytui-node-worker-2000000000-v20")).toBe(
