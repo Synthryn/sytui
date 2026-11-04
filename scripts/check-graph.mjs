@@ -100,6 +100,8 @@ class Graph {
     ];
     const taskEnv = {
       ...env,
+      // `npm run` points this at the invoking package; pack checks resolve their target from it.
+      npm_package_json: join(location.dir, "package.json"),
       PATH: [...binPath, this.options.env.PATH ?? ""].join(delimiter),
     };
     const resources = classify(command, this.options);

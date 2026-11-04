@@ -101,6 +101,11 @@ void test("static checks have no deps, post-build gates wait for TypeScript, tes
     }
     assert.deepEqual(named("check-removal.mjs").deps, [record.id]);
     assert.deepEqual(named("pack-check.mjs").deps, [record.id]);
+    assert.equal(
+      named("pack-check.mjs").env.npm_package_json,
+      join(root, "packages/host/package.json"),
+      "pack checks resolve their target package from npm_package_json",
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
