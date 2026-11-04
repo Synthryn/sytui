@@ -681,6 +681,7 @@ function normalizeNativeOverlayHitRegions(
       binding.semanticOwner === null
         ? targetPlacement
         : normalizedByNode.get(binding.semanticOwner);
+    if (targetPlacement === undefined || ownerPlacement === undefined) return [];
     const target = Object.freeze({
       node: binding.semanticNode,
       generation: binding.generation,
@@ -688,23 +689,16 @@ function normalizeNativeOverlayHitRegions(
     });
     const owner = Object.freeze({
       node: binding.semanticOwner ?? binding.semanticNode,
-      generation:
-        ownerPlacement?.generation ??
-        (binding.semanticOwner === null ? binding.generation : binding.ownerGeneration),
-      nativeNode:
-        binding.semanticOwner === null
-          ? binding.nativeNode
-          : (binding.nativeOwner ?? binding.nativeNode),
+      generation: ownerPlacement.generation,
+      nativeNode: ownerPlacement.nativeNode,
     });
     return [
       Object.freeze({
         ...region,
         target,
         owner,
-        paintOrder: targetPlacement?.sourceOrder ?? region.paintOrder,
-        ...(ownerPlacement === undefined || ownerPlacement.clippedRect === null
-          ? {}
-          : { ownerSpan: ownerPlacement.clippedRect }),
+        paintOrder: targetPlacement.sourceOrder,
+        ownerSpan: ownerPlacement.clippedRect,
       }),
     ];
   });

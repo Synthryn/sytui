@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   lowerSemanticTree,
+  normalizeNativeOverlayGeometry,
   Overlay,
   Text,
   type SliceHandle,
@@ -401,3 +402,61 @@ function placement(
     sourceOrder,
   });
 }
+
+function staleOwnerGeometry(includeOwner: boolean) {
+  const plan: NativeOverlayPlan = {
+    overlays: [],
+    retainedNativeNodes: new Set(["100"]),
+    bindings: new Map([
+      [
+        "900",
+        {
+          semanticNode: "10",
+          semanticOwner: "20",
+          nativeNode: "100",
+          generation: "2",
+          nativeOwner: "199",
+          ownerGeneration: "128",
+        },
+      ],
+    ]),
+  };
+  const currentOwner = { ...placement("20", "200", 0), isOverlay: false };
+  const projectedTarget = placement("900", "900", 1);
+  const rect = projectedTarget.rect;
+  return normalizeNativeOverlayGeometry(
+    {
+      geometryHash: "current-overlay",
+      placements: includeOwner ? [currentOwner, projectedTarget] : [projectedTarget],
+      hitRegions: [
+        {
+          target: { node: "900", nativeNode: "900", generation: "1" },
+          owner: { node: "199", nativeNode: "199", generation: "128" },
+          rect,
+          clipRect: rect,
+          ownerSpan: rect,
+          scrollOffset: { columns: 0, rows: 0 },
+          visible: true,
+          paintOrder: includeOwner ? 1 : 0,
+        },
+      ],
+    },
+    plan,
+  );
+}
+
+describe("current applied overlay ownership", () => {
+  it("uses the current owner's handle and generation rather than a stale plan", () => {
+    const geometry = staleOwnerGeometry(true);
+    expect(geometry.hitRegions).toMatchObject([
+      {
+        target: { node: "10", nativeNode: "100", generation: "2" },
+        owner: { node: "20", nativeNode: "200", generation: "1" },
+      },
+    ]);
+  });
+
+  it("drops hit geometry whose semantic owner has no current placement", () => {
+    expect(staleOwnerGeometry(false).hitRegions).toEqual([]);
+  });
+});
