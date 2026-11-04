@@ -164,6 +164,34 @@ describe("public Markdown rendered-row windows", () => {
     expect(marker).toBe(1);
   }, 60_000);
 
+  it("materializes only the visible rows of a very long paragraph", () => {
+    const source = "lorem ipsum dolor sit amet ".repeat(2_200).trimEnd();
+    const requested: { firstRow: number; rowLimit: number }[] = [];
+    const recording = {
+      rowCount: nativeTextWrap.rowCount.bind(nativeTextWrap),
+      window: (request: Parameters<typeof nativeTextWrap.window>[0]) => {
+        requested.push({ firstRow: request.firstRow, rowLimit: request.rowLimit });
+        return nativeTextWrap.window(request);
+      },
+    };
+    const columns = 40;
+    const window = renderMarkdownRowWindow(
+      { source },
+      { columns, rows: 24, offsetRow: 500, textWrap: recording },
+    );
+
+    expect(window.totalRows).toBeGreaterThan(1_400);
+    expect(window.start).toBe(500);
+    const rendered = frameText(window, columns);
+    // Painting asks Rust for the visible rows plus 32 rows of overscan, never the whole paragraph.
+    expect(requested).toEqual([{ firstRow: 468, rowLimit: 88 }]);
+    const expected = nativeTextWrap
+      .window({ text: source, columns, firstRow: 500, rowLimit: 24 })
+      .rows.map((row) => row.text)
+      .join("");
+    expect(rendered.replaceAll(" ", "")).toBe(expected.replaceAll(" ", ""));
+  });
+
   it("exposes the same row evidence from an append-only controller", () => {
     const controller = new MarkdownController();
     controller.append("one two three four five");
