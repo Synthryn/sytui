@@ -387,11 +387,27 @@ export function editorBindings(
     actionBindings(focusCommandId, "focus editor", disabled, [focusKey]),
     [{ gesture: "drag", button: "primary" }],
   );
+  // Save and cancel are keyboard commands; a primary click only focuses or places the caret.
   return Object.freeze([
     ...(focusBinding ?? []),
-    ...actionBindings(saveCommandId, "save editor", disabled, ["Control+S"]),
-    ...actionBindings(cancelCommandId, "cancel editor", disabled, ["Escape"]),
+    keyboardOnlyBinding(saveCommandId, "save editor", disabled, "Control+S"),
+    keyboardOnlyBinding(cancelCommandId, "cancel editor", disabled, "Escape"),
   ]);
+}
+
+function keyboardOnlyBinding(
+  commandId: string,
+  title: string,
+  disabled: boolean,
+  key: string,
+): UIActionBinding {
+  return createActionBinding({
+    commandId,
+    title,
+    disabled,
+    keyboardRoutes: Object.freeze([Object.freeze({ keys: Object.freeze([key]) })]),
+    pointerRoutes: Object.freeze([]),
+  });
 }
 
 function pointerRouteKey(route: UIPointerRoute): string {
