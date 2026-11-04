@@ -1,11 +1,11 @@
 import { Button, Stack, Text, useRenderContext, useSyncExternalStore } from "@sytui/react";
 import {
-  createReactApp,
   defineTheme,
+  run,
   type SytuiInputEvent,
   type SytuiInputReadReceipt,
   type SytuiActionHandlers,
-  type SytuiApp,
+  type SytuiHandle,
   type SytuiAppOptions,
   type SytuiJobControlHooks,
   type SytuiProcessSignal,
@@ -157,7 +157,7 @@ function SmokeView({ store }: { readonly store: SmokeStore }) {
 
 export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise<void> {
   const store = createSmokeStore();
-  let app: SytuiApp<null> | undefined;
+  let handle: SytuiHandle | undefined;
   const keepAlive = mode === "job-control" ? setInterval(() => undefined, 1_000) : undefined;
   const processLike = globalThis as typeof globalThis & {
     readonly process?: Readonly<{
@@ -214,8 +214,7 @@ export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise
         );
         if (event === undefined) return;
         setTimeout(() => {
-          const closeOperation = app?.close();
-          if (closeOperation !== undefined) void closeOperation.catch(() => undefined);
+          handle?.exit();
         }, 0);
       },
       ...(mode === "job-control"
@@ -240,19 +239,15 @@ export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise
       },
     },
   } satisfies SytuiAppOptions;
-  app = createReactApp({ ...appOptions, element: <SmokeView store={store} /> });
+  handle = run(<SmokeView store={store} />, appOptions);
   try {
-    const receipt = await app.run();
+    const receipt = await handle.waitUntilExit();
     const expectedOutcome = mode === "eof" ? "eof" : "closed";
     if (receipt.outcome !== expectedOutcome) {
       throw new Error(`PTY smoke expected ${expectedOutcome}, ended with ${receipt.outcome}`);
     }
-    const runningApp = app;
-    if (runningApp === undefined) throw new Error("PTY smoke app was not created");
-    const [firstClose, secondClose] = await Promise.all([runningApp.close(), runningApp.close()]);
-    if (firstClose.outcome !== "closed" || secondClose.outcome !== "closed") {
-      throw new Error("PTY smoke close was not idempotent");
-    }
+    handle.exit();
+    handle.exit();
   } finally {
     store.dispose();
     if (keepAlive !== undefined) clearInterval(keepAlive);

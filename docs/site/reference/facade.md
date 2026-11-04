@@ -1,46 +1,52 @@
 # `sytui` facade
 
 The `sytui` package is the preferred application boundary. Use
-`createReactApp({ element })` with React catalogue bindings from `@sytui/react`.
+`run(<App />)` with React catalogue bindings from `@sytui/react`.
 React owns state, components, and effects; the native host owns terminal
 rendering and lifecycle details. Source-backed APIs remain for existing
 integrations, not as the entry point for new applications.
 
 ## Quick scan
 
-| Surface                                                                    | What it covers                                                             | Status                      |
-| -------------------------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------- |
-| `sytui`                                                                    | `createReactApp`, actions, themes, input, render options, and public types | Supported (incubation)      |
-| `@sytui/react`                                                             | React 19 catalogue bindings and hooks                                      | Supported (incubation)      |
-| `sytui/ui`                                                                 | Standard component catalogue; see the [catalogue index](ui.md)             | Supported (incubation)      |
-| `sytui/starter`                                                            | Deterministic starter generator for a new empty directory                  | Private incubation aid      |
-| `@sytui/host-node`, `@sytui/jsx`, `@sytui/ui`, and implementation subpaths | Lower-level host or implementation packages                                | Not an application contract |
+| Surface                                                                    | What it covers                                                  | Status                      |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------- |
+| `sytui`                                                                    | `run`, actions, themes, input, render options, and public types | Supported (incubation)      |
+| `@sytui/react`                                                             | React 19 catalogue bindings and hooks                           | Supported (incubation)      |
+| `sytui/ui`                                                                 | Standard component catalogue; see the [catalogue index](ui.md)  | Supported (incubation)      |
+| `sytui/starter`                                                            | Deterministic starter generator for a new empty directory       | Private incubation aid      |
+| `@sytui/host-node`, `@sytui/jsx`, `@sytui/ui`, and implementation subpaths | Lower-level host or implementation packages                     | Not an application contract |
 
-## Lifecycle choice
+## Starting an app
 
-| Choose                                    | Ownership                                                                                | Typical use                       |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------- |
-| `createReactApp({ element, ...options })` | The app owns one React root; the caller runs and closes the app and owns process signals | Applications that own the process |
-| `runReactApp({ element, ...options })`    | Runs the app to exit with the default interrupt policy, signals and failure cleanup      | Applications SyTUI should run     |
+| Call                                    | Ownership                                                                                |
+| --------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `run(element, options)`                 | Owns one React root and the process boundary: default interrupt policy, signals, cleanup |
+| `useApp().exit()` (from `@sytui/react`) | The only in-app exit; `handle.exit()` does the same from outside the tree                |
 
-`createReactApp` accepts theme, keymap, actions, interaction, `onCommitted` (see
+`run` accepts theme, keymap, actions, interaction, `onCommitted` (see
 [Observing committed frames](../concepts/index.md#observing-committed-frames))
-and advanced host options without manual root/source/action-registry wiring. Its returned app
-supports `start`, `step`, `run`, `invalidate`, `whenIdle`, `close`, and `dispose`.
-Closing unmounts React and releases effects, subscriptions, and owned action
-registrations. `close()` and `dispose()` are idempotent; use one terminal
-lifecycle owner and close it in `finally`. An external store or controller read with
-`useSyncExternalStore` remains caller-owned and must be disposed separately.
+and advanced host options without manual root/source/action-registry wiring. It
+returns `{ exit(), waitUntilExit(), rerender(element) }`. Exiting unmounts React
+and releases effects, subscriptions, and owned action registrations; `exit()` is
+idempotent. An embedding that keeps process signals sets
+`advanced.interrupts.signalPolicy: "caller"`. An external store or controller
+read with `useSyncExternalStore` remains caller-owned and must be disposed
+separately once `waitUntilExit()` settles.
+
+Components reach the terminal through hooks from `@sytui/react`:
+`useClipboard()` and `useCapabilities()` (below). The `app.interaction` and
+`app.invalidate()` surfaces named below belong to the hosted `SytuiApp` of the
+in-repo harness (`sytui/_internal/host`); the `run` handle does not expose them.
 
 ## Public groups
 
 | Group                       | Start with                                                  | Canonical detail                                                                                                  |
 | --------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| App lifecycle               | `createReactApp`, `runReactApp`                             | [Lifecycle and ownership](../concepts/lifecycle.md) and [getting started](../getting-started/index.md)            |
+| App lifecycle               | `run`, `useApp`                                             | [Lifecycle and ownership](../concepts/lifecycle.md) and [getting started](../getting-started/index.md)            |
 | Keymaps and interaction     | `compileKeymap`, `defineKeymap`, `app.interaction`          | [Common workflows](../guides/common-workflows.md) and [navigation and overlays](../guides/navigation-overlays.md) |
 | Themes and terminal styling | `defineTheme`, `createThemeProvider`, `cx`                  | [Themes and utilities](../guides/themes-utilities.md) and [terminal model](../concepts/terminal-model.md)         |
 | Caller-owned integrations   | Auth, settings, extension, editor, and transaction adapters | [Adapter contracts](adapters.md)                                                                                  |
-| Terminal clipboard          | `app.clipboard.write`                                       | [Clipboard writes](#clipboard-writes)                                                                             |
+| Terminal clipboard          | `useClipboard`, `useCapabilities`                           | [Clipboard writes](#clipboard-writes)                                                                             |
 
 ## Application focus
 
@@ -65,7 +71,7 @@ frame that applies the request; keyboard and pointer focus changes do not scroll
 
 A render that invalidates its own source (a subscriber notified while the frame
 renders) schedules the next frame from inside the previous one, so an idle app
-commits forever. Pass `onRenderFeedbackLoop` to `createReactApp` or `runReactApp`
+commits forever. Pass `onRenderFeedbackLoop` to `run`
 in development to find the cause; it is called once per streak with
 `{ consecutiveFrames }` after 64 consecutive self-requested frames, and never in
 production unless you pass it. Source changes that arrive between renders
@@ -73,22 +79,21 @@ production unless you pass it. Source changes that arrive between renders
 
 ```ts
 import type { ReactNode } from "react";
-import { createReactApp } from "sytui";
+import { run } from "sytui";
 
 declare const element: ReactNode;
 
-const app = createReactApp({
-  element,
+await run(element, {
   ...(process.env.NODE_ENV !== "production" && {
     onRenderFeedbackLoop: ({ consecutiveFrames }) =>
       console.error(`render feedback loop: ${consecutiveFrames} frames`),
   }),
-});
+}).waitUntilExit();
 ```
 
 ## Clipboard writes
 
-`await app.clipboard.write(text)` sends OSC 52 through the native terminal
+`await useClipboard().write(text)` (from `@sytui/react`, inside a component of a `run` app) sends OSC 52 through the native terminal
 worker, after the frames queued before it and never inside one, and fenced to
 the terminal route it was issued on. It resolves to
 `{ ok: true, transport: "osc52", acceptance: "unconfirmed" }`: terminals do not
@@ -99,6 +104,10 @@ a physical native terminal it resolves to
 `{ ok: false, code: "SYTUI_CLIPBOARD_UNAVAILABLE" }`; a failed write resolves to
 `SYTUI_CLIPBOARD_WRITE_FAILED`. Do not write OSC 52 to `process.stdout` yourself;
 it can interleave with a frame.
+
+`useCapabilities()` returns the live, route-scoped capability evidence of the
+running application: `supports(feature)`, `get(feature)`, `snapshot` and
+`pointer`. Unknown never implies support.
 
 ## Canonical documents
 

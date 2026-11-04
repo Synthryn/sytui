@@ -3,7 +3,7 @@
 ## TypeScript/TSX authoring for terminal interfaces
 
 SyTUI is a terminal UI framework for TypeScript and React 19. Start an
-application with `createReactApp` from `sytui` and catalogue components from
+application with `run` from `sytui` and catalogue components from
 `@sytui/react`. React owns state, component evaluation, reconciliation, and
 effects; the native Rust runtime retains semantic scenes and owns layout,
 input, terminal output, and lifecycle.

@@ -19,7 +19,7 @@ may use `@sytui/testing`:
 
 | Import               | Use                                                            |
 | -------------------- | -------------------------------------------------------------- |
-| `sytui`              | `createReactApp`, `runReactApp`, actions, themes, public types |
+| `sytui`              | `run`, actions, themes, public types                           |
 | `sytui/ui`           | TSX components and catalogue controllers                       |
 | `@sytui/react`       | React 19 components, hooks, and renderer roots                 |
 | `@sytui/controllers` | Headless controllers for advanced integrations                 |
@@ -141,7 +141,7 @@ Set `jsx` to `"react-jsx"` and `jsxImportSource` to `"@sytui/react"` in
 `tsconfig.json`. Install `react@19.3.0`; the SDK pins
 `react-reconciler@0.34.0` and rejects incompatible React/reconciler pairs.
 Use `createRoot` from `@sytui/react` and the native `sytui` host as shown in the
-[React SDK guide](../../sytui-react/README.md). A root has no source bridge: `createReactApp` hosts it directly. React owns authoring and
+[React SDK guide](../../sytui-react/README.md). A root has no source bridge: `run` hosts it directly. React owns authoring and
 component state; Rust still owns layout, input, focus, scrolling, and rendering.
 
 The experimental Vue and Solid packages have been removed from the package
@@ -153,7 +153,7 @@ below apply when replacing those adapters or choosing the non-React SDK.
 
 | Former pattern                       | First-party TSX mapping                                                                     |
 | ------------------------------------ | ------------------------------------------------------------------------------------------- |
-| Adapter renderer root or provider    | `runReactApp({ element, actions })` or caller-owned `createReactApp({ element, actions })`  |
+| Adapter renderer root or provider    | `run(<App />, { actions })`                                                                 |
 | Framework component import           | Component from `@sytui/react`, such as `Panel`, `Text`, `List`, or `DataGrid`               |
 | Hook, ref, signal, or reactive store | React `useState`/`useSyncExternalStore` over the existing store                             |
 | Component callback or DOM event      | A stable `commandId` plus one `actions` entry; keyboard and pointer routes share it         |
@@ -236,10 +236,9 @@ export { actions };
 ```
 
 An existing store becomes a React component with `useSyncExternalStore`. Host it
-with `createReactApp({ element: <Repository />, actions })`, and use `runReactApp`
-when SyTUI should own the high-level lifecycle and process signals. Use
-`createReactApp` when the caller must own the surrounding lifecycle; do not nest
-two terminal owners. New screens should keep their state in React.
+with `run(<Repository />, { actions })`, which owns the high-level lifecycle and
+process signals; an embedding that must keep process signals sets
+`advanced.interrupts.signalPolicy: "caller"`. Do not nest two terminal owners. New screens should keep their state in React.
 
 ## Before and after: commands and focus
 

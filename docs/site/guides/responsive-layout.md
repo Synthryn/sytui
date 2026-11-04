@@ -87,7 +87,7 @@ export const actions = {
 The generated `open nav` button owns Enter/Space and primary-click routes for
 `navigation.drawer.toggle`. The modal drawer keeps focus inside while open;
 Escape, an outside click, and Cancel all dispatch
-`navigation.drawer.close`. Host `<Navigation />` with `createReactApp({ element, actions })`
+`navigation.drawer.close`. Host `<Navigation />` with `run(<Navigation />, { actions })`
 at the terminal entry point. At 20 columns the sidebar is a closed-by-default drawer;
 at 80 and 120 it remains a persistent sidebar and the narrow toggle is absent.
 

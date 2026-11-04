@@ -1,30 +1,19 @@
-import {
-  createReactApp,
-  runReactApp,
-  type ReactAppOptions,
-  type SytuiApp,
-  type SytuiAppSnapshot,
-  type SytuiCloseReport,
-  type SytuiRunReceipt,
-  type SytuiStepReceipt,
-  type SytuiWriteReceipt,
-} from "../../dist/index.js";
+import { run, type RunOptions, type SytuiHandle, type SytuiRunReceipt } from "../../dist/index.js";
+import type { ReactNode } from "react";
 import { Button, Panel, Text } from "../../dist/ui.js";
 
-const options: ReactAppOptions = { element: null };
-const app: SytuiApp<null> = createReactApp(options);
-const start: () => Promise<SytuiAppSnapshot> = () => app.start();
-const step: () => Promise<SytuiStepReceipt> = () => app.step();
-const run: () => Promise<SytuiRunReceipt> = () => app.run();
-const close: () => Promise<SytuiCloseReport> = () => app.close();
-const invalidate: () => Promise<SytuiWriteReceipt | null> = () => app.invalidate();
-const runPublicApp: (appOptions: ReactAppOptions) => Promise<SytuiRunReceipt> = runReactApp;
-void start;
-void step;
-void run;
-void close;
-void invalidate;
-void runPublicApp;
+const options: RunOptions = {};
+const element: ReactNode = null;
+const handle: SytuiHandle = run(element, options);
+const exit: () => void = () => handle.exit();
+const waitUntilExit: () => Promise<SytuiRunReceipt> = () => handle.waitUntilExit();
+const rerender: (next: ReactNode) => void = (next) => handle.rerender(next);
+void exit;
+void waitUntilExit;
+void rerender;
+
+// @ts-expect-error The handle exposes no lifecycle beyond exit, waitUntilExit and rerender.
+void handle.close;
 
 Button({ label: "Open", commandId: "open" });
 Panel({ label: "status", children: Text({ text: "ready" }) });

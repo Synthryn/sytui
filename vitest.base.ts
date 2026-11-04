@@ -26,6 +26,7 @@ export function sytuiVitestTestDefaults(include = ["test/**/*.test.ts", "test/**
 
 const packagePaths = {
   facade: fileURLToPath(new URL("./packages/sytui/src/index.ts", import.meta.url)),
+  facadeHost: fileURLToPath(new URL("./packages/sytui/src/host-internal.ts", import.meta.url)),
   facadeUi: fileURLToPath(new URL("./packages/sytui/src/ui.ts", import.meta.url)),
   facadeJsxRuntime: fileURLToPath(new URL("./packages/sytui/src/jsx-runtime.ts", import.meta.url)),
   facadeJsxDevRuntime: fileURLToPath(
@@ -59,6 +60,7 @@ const packagePaths = {
 export function workspaceSourceAliases(): Array<{ find: RegExp; replacement: string }> {
   return [
     { find: /^sytui$/u, replacement: packagePaths.facade },
+    { find: /^sytui\/_internal\/host$/u, replacement: packagePaths.facadeHost },
     { find: /^sytui\/ui$/u, replacement: packagePaths.facadeUi },
     { find: /^sytui\/jsx-runtime$/u, replacement: packagePaths.facadeJsxRuntime },
     { find: /^sytui\/jsx-dev-runtime$/u, replacement: packagePaths.facadeJsxDevRuntime },

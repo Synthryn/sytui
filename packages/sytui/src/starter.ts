@@ -456,7 +456,7 @@ tabs, responsive split cards, and a compact Composer with one typed add-task
 action. Application state lives in React (\`useState\`), the controllers are owned by the
 component, and each action handler is installed with \`useAction\`, which keeps
 it live only while the component is committed. Keep terminal ownership at the
-\`runReactApp\` boundary in \`src/main.tsx\`. The Composer discovers its
+\`run\` boundary in \`src/main.tsx\`. The Composer discovers its
 controller automatically, so no numeric scene ID or manual subscription is
 needed. Run \`npm test\` under Node to exercise the component through the
 deterministic \`@sytui/testing\` renderer at

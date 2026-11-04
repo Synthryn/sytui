@@ -1,8 +1,8 @@
 /** @jsxImportSource @sytui/react */
 import type { ReactElement } from "react";
 import { Button, Input, Panel, Text } from "@sytui/react";
+import { createHostedApp } from "sytui/_internal/host";
 import {
-  createReactApp,
   createThemeProvider,
   cx,
   defineTheme,
@@ -84,7 +84,7 @@ export interface PublicConsumerApp {
 
 export function createPublicConsumerApp(): PublicConsumerApp {
   let receivedKey: SytuiInputKeyEvent | null = null;
-  const app = createReactApp({
+  const app = createHostedApp({
     element: <ArrowInput value="ready" />,
     interactionOptions: {
       onKey: (event) => {

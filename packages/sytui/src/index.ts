@@ -212,4 +212,4 @@ function isViewportEvidence(
   const rows = value.rows;
   return isBoundedWindowNumber(columns) && isBoundedWindowNumber(rows) && columns > 0 && rows > 0;
 }
-export { createReactApp, runReactApp, type ReactAppOptions } from "./react-app.ts";
+export { run, type RunOptions, type SytuiHandle } from "./react-app.ts";

@@ -1,8 +1,13 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
 
+<<<<<<< ours
 import { CapabilityLedger, createNativeSession } from "@sytui/host-node";
 import { createReactApp } from "sytui";
+=======
+import { createNativeSession } from "@sytui/host-node";
+import { createHostedApp } from "sytui/_internal/host";
+>>>>>>> theirs
 import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
 import { Stack, Text } from "sytui/ui";
 
@@ -37,6 +42,7 @@ const source = createNativeStateSource({
   },
 });
 const session = createNativeSession({ headless: false });
+<<<<<<< ours
 // The facade keeps its ledger private; capture the live instance to drive the handoff.
 let ledger = null;
 const ledgerSnapshot = Object.getOwnPropertyDescriptor(CapabilityLedger.prototype, "snapshot");
@@ -48,6 +54,9 @@ Object.defineProperty(CapabilityLedger.prototype, "snapshot", {
   },
 });
 const app = createReactApp({
+=======
+const app = createHostedApp({
+>>>>>>> theirs
   advanced: {
     nativeSession: session,
     environment: {

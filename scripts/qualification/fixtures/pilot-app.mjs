@@ -8,7 +8,7 @@
 // `--page controls|dialog` keeps the modal Dialog on its own page.
 //   COLS=110 ROWS=30 python kittysim.py out.png -- node pilot-app.mjs --presentation default
 import process from "node:process";
-import { runReactApp } from "sytui";
+import { run } from "sytui";
 import {
   Button,
   Checkbox,
@@ -162,4 +162,4 @@ const screen = createNativeScreen({
     ),
 });
 
-await runReactApp({ theme, element: screen.element, actions: {} });
+await run(screen.element, { theme, actions: {} }).waitUntilExit();

@@ -46,13 +46,13 @@ node "$SYTUI_ROOT/packages/sytui/dist/cli.js" starter "$APP_ROOT"
 ```
 
 The generated app contains `src/app.tsx`, `src/main.tsx`, a strict
-`tsconfig.json`, and a `runReactApp` entrypoint. Its inline semantic
+`tsconfig.json`, and a `run` entrypoint. Its inline semantic
 theme is extended with `withUIThemeGlyphs`, and its filled `AppShell` includes
 overview/activity tabs, responsive split cards, and the compact public
 `Composer`. The add-task action uses one command for keyboard and pointer
 routes; the Composer input uses the public `createInputRef` API, so application
 sources do not import `@sytui/*` packages or author numeric scene IDs or manual
-controller subscriptions. The generated `runReactApp` call discovers the attached
+controller subscriptions. The generated `run` call discovers the attached
 input automatically. The generated test queries roles and names, exercises
 keyboard tab/submit/Escape and pointer tab/submit routes at 120x24, 80x24,
 40x18, and 20x18, and covers the empty-task error without duplicating facade
@@ -101,7 +101,7 @@ surface without numeric scene IDs or manual subscriptions:
 
 ```tsx
 import { useState } from "react";
-import { createReactApp } from "sytui";
+import { run } from "sytui";
 import {
   AppShell,
   Button,
@@ -153,15 +153,10 @@ function Dashboard() {
   );
 }
 
-const app = createReactApp({ element: <Dashboard /> });
-try {
-  await app.run();
-} finally {
-  await app.close();
-}
+await run(<Dashboard />).waitUntilExit();
 ```
 
-Use `runReactApp({ element })` when SyTUI should own the process boundary. The
+`run` owns the process boundary. The
 generated starter is the next step up: it adds a semantic theme, compact
 Composer, tabs, responsive split cards, resize coverage, keyboard/pointer
 parity, Escape cancellation, an actionable empty-state error, and a
@@ -173,38 +168,37 @@ same public entry points.
 The public facade and the React catalogue are enough for a minimal application:
 
 ```tsx
-import { runReactApp } from "sytui";
+import { run } from "sytui";
 import { Text } from "@sytui/react";
 
-await runReactApp({ element: <Text text="hello from SyTUI" /> });
+await run(<Text text="hello from SyTUI" />).waitUntilExit();
 ```
 
-`runReactApp` owns the high-level run and installs the default interrupt
+`run` owns the high-level run and installs the default interrupt
 handling: `SIGINT` and `SIGTERM` handlers, terminal restoration and cleanup on a
 signal or fatal failure, and re-raising a terminating signal after cleanup.
 Interrupt options, when needed, are nested under `advanced.interrupts` so the
 ordinary application contract remains semantic.
-Use `createReactApp` when the caller owns the surrounding lifecycle and process
-signals:
+A component leaves the application with `useApp().exit()`; the handle returned by
+`run` offers the same `exit()` from outside the tree:
 
 ```tsx
-import { createReactApp } from "sytui";
-import { Text } from "@sytui/react";
+import { run } from "sytui";
+import { Button, useApp } from "@sytui/react";
 
-const app = createReactApp({ element: <Text text="caller-owned lifecycle" /> });
-
-try {
-  await app.run();
-} finally {
-  await app.close();
+function Quit() {
+  const app = useApp();
+  return <Button commandId="quit" label="quit" onAction={() => app.exit()} />;
 }
+
+await run(<Quit />).waitUntilExit();
 ```
 
 For a stateful view, use React state:
 
 ```tsx
 import { useState } from "react";
-import { createReactApp } from "sytui";
+import { run } from "sytui";
 import { Button, Stack, Text } from "@sytui/react";
 
 function Counter() {
@@ -219,12 +213,7 @@ function Counter() {
   );
 }
 
-const app = createReactApp({ element: <Counter /> });
-try {
-  await app.run();
-} finally {
-  await app.close();
-}
+await run(<Counter />).waitUntilExit();
 ```
 
 The example renders a button; handle its command with `onAction` or the app's

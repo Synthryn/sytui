@@ -1,5 +1,5 @@
 import { crc32, deflateSync } from "node:zlib";
-import { createReactApp } from "sytui";
+import { createHostedApp } from "sytui/_internal/host";
 import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
 import { Canvas, Icon, Image, Stack, Text } from "sytui/ui";
 
@@ -31,7 +31,7 @@ function png() {
   ]);
 }
 
-const app = createReactApp({
+const app = createHostedApp({
   element: nativeScreen(
     createNativeStateSource({
       initialState: null,

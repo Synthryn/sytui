@@ -3,7 +3,7 @@ import { NativeSource } from "@sytui/react/_internal/host";
 
 /**
  * A native screen owning one state value, embedded as the whole React tree of
- * a `runReactApp` run. `view(state, context)` returns a `sytui/ui` element.
+ * a `run` run. `view(state, context)` returns a `sytui/ui` element.
  */
 export function createNativeScreen({ initialState, view }) {
   let state = initialState;

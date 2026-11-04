@@ -1,7 +1,7 @@
 # sytui
 
 The private SyTUI convenience entry point for TypeScript and React 19
-applications. `createReactApp` owns one React root and connects its semantic
+applications. `run` owns one React root and connects its semantic
 tree to the canonical `@sytui/host-node` lifecycle and renderer; React does not
 implement a second terminal renderer.
 
@@ -23,15 +23,10 @@ Install the matching React 19 SDK dependencies from the private bundle and
 follow the [React SDK guide](../sytui-react/README.md).
 
 ```tsx
-import { createReactApp } from "sytui";
+import { run } from "sytui";
 import { Text } from "@sytui/react";
 
-const app = createReactApp({ element: <Text text="hello" /> });
-try {
-  await app.run();
-} finally {
-  await app.close();
-}
+await run(<Text text="hello" />).waitUntilExit();
 ```
 
 ## Tailwind-like terminal styling
@@ -110,7 +105,7 @@ const theme = defineTheme({
 });
 ```
 
-Pass it to `createReactApp({ element, theme })`. `fg-brand`, `bg-surface`, and
+Pass it to `run(<App />, { theme })`. `fg-brand`, `bg-surface`, and
 similar utilities refer to declared semantic tokens; `card` expands to its
 bounded utility list. Aliases are acyclic terminal-style macros, not arbitrary
 CSS or selector rules. See the [public API guide](./docs/api.md) for the full
@@ -124,12 +119,13 @@ another. The queue never starts hidden wall-clock timers; applications decide
 when a notification expires or is dismissed.
 
 The package remains private while the public contracts develop.
-`createReactApp` accepts theme, keymap, actions, interaction, and advanced host
-options; callers own process signals and close the app in `finally`. Closing
-unmounts React and cleans effects, subscriptions, and owned action leases.
-`runReactApp` takes the same options and instead installs process interrupt
-handlers, restores the terminal on a signal or fatal failure, and consumes raw
-Ctrl-C before application handlers.
+`run(element, options)` accepts theme, keymap, actions, interaction, and advanced
+host options and returns a handle `{ exit(), waitUntilExit(), rerender(element) }`.
+It installs process interrupt handlers, restores the terminal on a signal or
+fatal failure, and consumes raw Ctrl-C before application handlers. A component
+leaves through `useApp().exit()` from `@sytui/react`; there is no other close
+path. Exiting unmounts React and cleans effects, subscriptions, and owned action
+leases.
 
 For a five-minute stateful dashboard using the same public contract, see
 [`docs/quickstart.md`](./docs/quickstart.md). The example uses a semantic
@@ -150,32 +146,27 @@ The [product guide](./docs/product-guide.md) lists the complete catalogue and
 tested recipes for DataGrid, document editing, Markdown, media, diagnostics,
 accessibility, and extensions.
 
-A caller-owned React lifecycle:
+A component that exits the application:
 
 ```tsx
-import { createReactApp } from "sytui";
-import { Text } from "@sytui/react";
+import { run } from "sytui";
+import { Button, useApp } from "@sytui/react";
 
-const app = createReactApp({ element: <Text text="hello" /> });
-try {
-  await app.run();
-} finally {
-  await app.close();
+function Quit() {
+  const app = useApp();
+  return <Button commandId="quit" label="quit" onAction={() => app.exit()} />;
 }
-```
 
-`SytuiApp.interaction` is the typed programmatic keyboard, mouse, text, paste,
-focus, and resize surface. `SytuiApp.styleEnvironment` reports the same
-terminal-derived style constraints used by the renderer; terminal host
-assembly remains private to the facade.
+await run(<Quit />).waitUntilExit();
+```
 
 The `sytui/ui` catalogue includes layout, input, navigation, feedback, and
 rich-content surfaces such as `Markdown`, `CodeBlock`, `Transcript`, and
 `VirtualizedList`. The root facade also exports the theme helpers
 `defineTheme`, `createThemeProvider`, `token`, and `glyph`.
 
-The package root exports `createReactApp`, `runReactApp` and `ReactAppOptions`
-for applications; they are the only application entry points. Low-level terminal assembly stays private to the facade. After
+The package root exports `run`, `RunOptions` and `SytuiHandle` for applications;
+`run` is the only application entry point. Low-level terminal assembly stays private to the facade. After
 building, run
 `node --test test/public-import.test.mjs` to verify the compiled root import.
 
@@ -211,7 +202,7 @@ test command runs the compiled import check after the source suite.
 
 While the package set is private, the facade includes an extraction-ready
 starter generator. It writes a small TSX application: one React component with a
-`runReactApp` entry point; it never
+`run` entry point; it never
 installs dependencies or overwrites a non-empty directory:
 
 ```sh
@@ -220,7 +211,7 @@ sytui starter ./my-terminal-app
 
 The generated project contains a strict `tsconfig.json`, a responsive
 `AppShell` with filled navbar/content/status regions, an inline semantic theme
-extended with `withUIThemeGlyphs`, and a `runReactApp` entry point.
+extended with `withUIThemeGlyphs`, and a `run` entry point.
 The generated component is built from `@sytui/react` and installs its handlers with
 `useAction`. Its starter add-task action dispatches through one shared
 keyboard/pointer command on the compact `Composer`, whose controlled input is

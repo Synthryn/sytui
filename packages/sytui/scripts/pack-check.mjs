@@ -441,10 +441,10 @@ function packedTypeExample(name) {
     const mediaRecipe = mediaGuideTypeExample();
     return `
 import {
-  createReactApp,
   createThemeProvider,
   defineTheme,
   glyph,
+  run,
   token,
   type SytuiActionHandlers,
   type UIActionContext,
@@ -470,9 +470,10 @@ const actions: SytuiActionHandlers = {
     void context;
   },
 };
-const app = createReactApp({ element: null, actions, theme });
+const start: typeof run = run;
+const startOptions = { actions, theme };
 const starter = generateSytuiStarter;
-void [app, binding, list, accent, marker, semanticAccent, starter];
+void [start, startOptions, binding, list, accent, marker, semanticAccent, starter];
 ${mediaRecipe}
 `;
   }

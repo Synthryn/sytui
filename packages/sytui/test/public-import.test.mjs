@@ -66,7 +66,6 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "createElement",
     "createInputAttachment",
     "createInputRef",
-    "createReactApp",
     "createSourceScheduler",
     "createSourceTransactionScheduler",
     "createSytuiExtensionAdapter",
@@ -89,18 +88,17 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "parseKeySequence",
     "projectSytuiCellFrame",
     "projectSytuiCellFrameWindow",
-    "runReactApp",
+    "run",
     "runSytuiTransaction",
     "styleContrastRatio",
     "token",
   ]);
   for (const name of [
     "createElement",
-    "createReactApp",
     "createSytuiRenderRoot",
     "projectSytuiCellFrame",
     "projectSytuiCellFrameWindow",
-    "runReactApp",
+    "run",
   ]) {
     assert.equal(typeof facade[name], "function", `missing compiled sytui export: ${name}`);
   }
@@ -133,8 +131,10 @@ test("compiled facade does not expose the removed source application entry point
     assert.doesNotMatch(declaration, new RegExp(`\\b${name}\\b`, "u"));
     assert.doesNotMatch(facadeTypesDeclaration, new RegExp(`\\b${name}\\b`, "u"));
   }
-  assert.equal(typeof facade.createReactApp, "function");
-  assert.equal(typeof facade.runReactApp, "function");
+  assert.equal(typeof facade.run, "function");
+  for (const name of ["createReactApp", "runReactApp"]) {
+    assert.equal(name in facade, false, `removed sytui export is still public: ${name}`);
+  }
 });
 
 test("compiled facade exposes bounded local failure diagnostics", () => {

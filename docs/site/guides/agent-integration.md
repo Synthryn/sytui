@@ -110,9 +110,9 @@ export interface AgentWorkspace {
   readonly questions: QuestionQueueController;
   readonly composer: TextInputController;
   readonly controllerSet: ControllerSet;
-  /** Render this inside `createReactApp({ element })` or a test root. */
+  /** Render this inside `run(element)` or a test root. */
   readonly element: ReactElement;
-  /** Use this map with `createReactApp({ actions })`. */
+  /** Use this map with `run(element, { actions })`. */
   readonly actions: SytuiActionHandlers;
   /** Use the same handlers with a headless renderer or another registry host. */
   readonly actionRegistry: ReturnType<typeof createActionRegistry>;
@@ -344,7 +344,7 @@ export function createAgentWorkspace(
 }
 ```
 
-`createReactApp({ element: workspace.element, actions: workspace.actions })` is the
+`run(workspace.element, { actions: workspace.actions })` is the
 facade path. A headless harness renders `workspace.element` in a `createRoot({ actions })`
 and passes `root.actionRegistry` to `createComponentTestRenderer`; both paths invoke the same
 controller adapter.

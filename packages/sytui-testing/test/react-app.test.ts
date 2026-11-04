@@ -2,13 +2,19 @@ import { EventEmitter } from "node:events";
 import { createElement, useEffect, useState, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
-  createReactApp,
-  runReactApp,
+  run,
   type SytuiOwnedProcessHooks,
   type SytuiProcessFailureEvent,
   type SytuiProcessSignal,
 } from "sytui";
-import { Button, Text } from "../../sytui-react/src/index.ts";
+import { createHostedApp } from "sytui/_internal/host";
+import {
+  Button,
+  Text,
+  useApp,
+  useCapabilities,
+  useClipboard,
+} from "../../sytui-react/src/index.ts";
 
 describe("React application ownership", () => {
   it("renders React state, receives terminal input and releases effects on close", async () => {
@@ -38,7 +44,7 @@ describe("React application ownership", () => {
         onAction: () => setCount((value) => value + 1),
       });
     }
-    const app = createReactApp({
+    const app = createHostedApp({
       element: createElement(Counter),
       advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
     });
@@ -72,7 +78,7 @@ describe("React application ownership", () => {
       return Text({ text: "ready" });
     }
     expect(() =>
-      createReactApp({
+      createHostedApp({
         element: createElement(Screen),
         advanced: { footerHeight: 0, screenMode: "split-footer" },
       }),
@@ -80,7 +86,7 @@ describe("React application ownership", () => {
     expect(cleanups).toBe(1);
   });
 
-  describe("runReactApp process ownership", () => {
+  describe("run process ownership", () => {
     class ProcessBoundary implements SytuiOwnedProcessHooks {
       readonly supportedSignals = ["SIGINT", "SIGTERM"] as const;
       readonly raised: SytuiProcessSignal[] = [];
@@ -149,8 +155,7 @@ describe("React application ownership", () => {
         useEffect(() => () => void (counters.cleanups += 1), []);
         return Text({ text: "ready" });
       }
-      const run = runReactApp({
-        element: createElement(Screen),
+      const exited = run(createElement(Screen), {
         advanced: {
           input,
           output,
@@ -163,17 +168,17 @@ describe("React application ownership", () => {
           },
           interrupts: { process },
         },
-      });
-      return { input, process, rawCalls, counters, run };
+      }).waitUntilExit();
+      return { input, process, rawCalls, counters, exited };
     }
 
     it("restores the terminal, unmounts React and re-raises a fatal signal", async () => {
-      const { input, process, rawCalls, counters, run } = harness();
+      const { input, process, rawCalls, counters, exited } = harness();
       await vi.waitFor(() => expect(input.listenerCount("data")).toBe(1), { timeout: 1000 });
       expect(process.count("SIGTERM")).toBe(1);
       process.emit("SIGTERM");
 
-      await expect(run).resolves.toMatchObject({
+      await expect(exited).resolves.toMatchObject({
         outcome: "terminated",
         signal: "SIGTERM",
         close: { outcome: "closed" },
@@ -186,32 +191,88 @@ describe("React application ownership", () => {
     });
 
     it("restores the terminal before re-raising an uncaught failure", async () => {
-      const { input, process, rawCalls, counters, run } = harness();
+      const { input, process, rawCalls, counters, exited } = harness();
       const failure = new Error("fatal react app failure");
       await vi.waitFor(() => expect(input.listenerCount("data")).toBe(1), { timeout: 1000 });
       expect(process.failureCount("uncaughtException")).toBe(1);
       process.emitFailure("uncaughtException", failure);
 
-      await expect(run).resolves.toMatchObject({ outcome: "closed" });
+      await expect(exited).resolves.toMatchObject({ outcome: "closed" });
       expect(rawCalls).toEqual([true, false]);
       expect(process.rethrown).toEqual([failure]);
       expect(counters.cleanups).toBe(1);
       expect(process.failureCount("uncaughtException")).toBe(0);
     });
 
-    it("rejects and unmounts when the host cannot be constructed", async () => {
+    it("rejects without mounting React when the host cannot be constructed", async () => {
       let cleanups = 0;
       function Screen(): ReactElement {
         useEffect(() => () => void (cleanups += 1), []);
         return Text({ text: "ready" });
       }
       await expect(
-        runReactApp({
-          element: createElement(Screen),
+        run(createElement(Screen), {
           advanced: { footerHeight: 0, screenMode: "split-footer" },
-        }),
+        }).waitUntilExit(),
       ).rejects.toThrow(Error);
-      expect(cleanups).toBe(1);
+      // The tree first renders once the host exists, so nothing mounted and nothing leaks.
+      expect(cleanups).toBe(0);
+    });
+
+    it("closes through useApp().exit() and serves the clipboard and capability hooks", async () => {
+      const rawCalls: boolean[] = [];
+      const input = Object.assign(new EventEmitter(), {
+        isTTY: true,
+        columns: 30,
+        rows: 4,
+        isRaw: false,
+        pause: (): void => undefined,
+        resume: (): void => undefined,
+        setRawMode(enabled: boolean) {
+          rawCalls.push(enabled);
+          return input;
+        },
+      });
+      const output = Object.assign(new EventEmitter(), {
+        isTTY: true,
+        columns: 30,
+        rows: 4,
+        write: (): boolean => true,
+      });
+      const seen: { clipboard?: unknown; pointer?: unknown } = {};
+      function Screen(): ReactElement {
+        const app = useApp();
+        const clipboard = useClipboard();
+        const capabilities = useCapabilities();
+        useEffect(() => {
+          void clipboard.write("copied").then((receipt) => {
+            seen.clipboard = receipt;
+            seen.pointer = capabilities.pointer.feature;
+            app.exit();
+            return undefined;
+          });
+        }, [app, clipboard, capabilities]);
+        return Text({ text: "ready" });
+      }
+      const handle = run(createElement(Screen), {
+        advanced: {
+          input,
+          output,
+          environment: {
+            inputIsTTY: true,
+            outputIsTTY: true,
+            platform: "linux",
+            rawModeAvailable: true,
+            term: "xterm-256color",
+          },
+          interrupts: { enabled: false },
+        },
+      });
+      await expect(handle.waitUntilExit()).resolves.toMatchObject({ outcome: "closed" });
+      expect(seen.pointer).toBe("mouse");
+      expect(seen.clipboard).toMatchObject({ ok: expect.any(Boolean) });
+      expect(rawCalls).toEqual([true, false]);
+      expect(input.listenerCount("data")).toBe(0);
     });
   });
 });

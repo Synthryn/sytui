@@ -19,30 +19,24 @@ If your build tool does not read `tsconfig.json`, configure its automatic JSX
 runtime with the same import source. No file-level pragmas are needed.
 
 ```tsx
-import { createReactApp } from "sytui";
+import { run } from "sytui";
 import { Text } from "@sytui/react";
 
-const app = createReactApp({ element: <Text text="hello from SyTUI" /> });
-try {
-  await app.run();
-} finally {
-  await app.close();
-}
+await run(<Text text="hello from SyTUI" />).waitUntilExit();
 ```
 
 Save this as `src/main.tsx` in the app created by the
 [checkout bootstrap](index.md#install-from-this-checkout), then run `npm start`.
-`createReactApp` owns exactly one React root and transfers it to the terminal
-app. Closing the app unmounts the tree, cleans effects and subscriptions, and
+`run` owns exactly one React root and transfers it to the terminal
+app. Exiting the app unmounts the tree, cleans effects and subscriptions, and
 releases the root's action registrations. Do not create a separate root or
 manually pass a source and action registry.
 
-The returned app supports `start`, `step`, `run`, `invalidate`, `whenIdle`,
-`close`, and `dispose`. It takes theme, keymap, actions, interaction and
-advanced host options alongside `element`. It leaves process-signal ownership
-to the caller. `runReactApp` takes the same options, installs the default
-interrupt handlers, restores the terminal on a signal or fatal failure, and
-resolves when the app exits.
+`run(element, options)` takes theme, keymap, actions, interaction and advanced
+host options, installs the default interrupt handlers, restores the terminal on
+a signal or fatal failure, and returns a handle with `exit()`,
+`waitUntilExit()` and `rerender(element)`. A component leaves with
+`useApp().exit()` from `@sytui/react`.
 
 ## State and semantic input
 
@@ -65,7 +59,7 @@ function Counter() {
 }
 ```
 
-Pass `<Counter />` as the application's `element`. Keyboard and pointer routes
+Pass `<Counter />` to `run`. Keyboard and pointer routes
 reach the same committed callback. Stable commands outside the component tree
 can instead be registered in the application's `actions` option.
 
@@ -86,6 +80,6 @@ capability and a bounded fallback. See the
 State that lives outside React, such as a controller or a store, is read with
 `useSyncExternalStore` and stays caller-owned: dispose it separately after the
 app closes. The generated starter is one React component hosted with
-`runReactApp`.
+`run`.
 
 Next: [Add state and actions](stateful-dashboard.md).

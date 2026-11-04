@@ -1,10 +1,10 @@
 // Qualification fixture: one app, behavior selected by SYTUI_QUAL_SCENARIO.
 // State changes are SIGUSR2-driven by the harness so a headless PTY run needs no keyboard.
-// The app runs under runReactApp (default interrupt handling); the harness ends it
+// The app runs under run (default interrupt handling); the harness ends it
 // with Ctrl-C, a signal, or the crash scenario.
 import process from "node:process";
 import { crc32, deflateSync } from "node:zlib";
-import { runReactApp } from "sytui";
+import { run } from "sytui";
 import {
   Button,
   Canvas,
@@ -326,4 +326,4 @@ process.on("SIGUSR2", () => {
   pending.next().value?.();
 });
 
-await runReactApp({ element: source.element, actions: { noop() {} } });
+await run(source.element, { actions: { noop() {} } }).waitUntilExit();

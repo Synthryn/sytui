@@ -6,7 +6,7 @@
 //   --composition settings|search|chat
 //   --presentation default|custom|replaced   (same meaning as pilot-app.mjs)
 import process from "node:process";
-import { runReactApp } from "sytui";
+import { run } from "sytui";
 import {
   AppShell,
   Button,
@@ -183,4 +183,4 @@ function chat() {
 const COMPOSITIONS = { settings, search, chat };
 const screen = createNativeScreen({ initialState: null, view: () => COMPOSITIONS[composition]() });
 
-await runReactApp({ theme, element: screen.element, actions: {} });
+await run(screen.element, { theme, actions: {} }).waitUntilExit();

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { createElement } from "react";
 import { Button, Panel, Text, useRenderContext } from "@sytui/react";
-import { createReactApp } from "sytui";
+import { createHostedApp } from "sytui/_internal/host";
 import { createActionBinding } from "sytui/ui";
 
 const tracePath = process.env.SYTUI_PTY_RESIZE_TRACE;
@@ -46,7 +46,7 @@ function ResizeTest() {
 
 const initialTerminalState = terminalState();
 let app;
-app = createReactApp({
+app = createHostedApp({
   actions: {
     "resize.drag": async (context) => {
       await Promise.resolve();

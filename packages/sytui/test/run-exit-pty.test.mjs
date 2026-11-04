@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import process from "node:process";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { loadGuardedNodePty as loadNodePty } from "../../../examples/sytui-pty-smoke/test/node-pty-test-helper.mjs";
+import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
+
+const TIMEOUT_MS = 20_000;
+const CHILD = fileURLToPath(new URL("./run-exit-pty-child.mjs", import.meta.url));
+// Alternate screen and mouse reporting that a native run enables and must restore.
+const ENTER_ALT = "\u001b[?1049h";
+const LEAVE_ALT = "\u001b[?1049l";
+
+const supported =
+  supportsCanonicalNodeVersion(process.versions.node) &&
+  process.platform === "darwin" &&
+  process.arch === "arm64";
+const nodePty = supported ? await loadNodePty() : null;
+
+const testOptions = Object.freeze({
+  timeout: TIMEOUT_MS + 5_000,
+  skip: supported ? false : "requires supported Node 22 darwin-arm64 PTY",
+});
+
+async function until(condition, message) {
+  const deadline = Date.now() + TIMEOUT_MS;
+  while (!condition() && Date.now() <= deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.ok(condition(), message());
+}
+
+test(
+  "run() renders a tiny app and useApp().exit() ends it with the terminal restored",
+  testOptions,
+  async (t) => {
+    assert.ok(nodePty, "node-pty is required");
+    const command = [
+      "stty sane",
+      "snapshot() { stty -a | sed -e 's/-pendin//' -e 's/pendin//'; }",
+      "before=$(snapshot)",
+      '"$SYTUI_RUN_NODE" "$SYTUI_RUN_CHILD"',
+      "status=$?",
+      "after=$(snapshot)",
+      "if [ \"$before\" = \"$after\" ]; then printf 'SYTUI_PTY_TERMIOS_RESTORED:yes\\n'; else printf 'SYTUI_PTY_TERMIOS_RESTORED:no\\n'; fi",
+      'exit "$status"',
+    ].join("; ");
+    const { NO_COLOR: _noColor, TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
+    const terminal = nodePty.spawn("sh", ["-c", command], {
+      cols: 60,
+      rows: 10,
+      cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+      env: {
+        ...inherited,
+        TERM: "xterm-256color",
+        SYTUI_RUN_NODE: process.execPath,
+        SYTUI_RUN_CHILD: CHILD,
+      },
+      name: "xterm-256color",
+    });
+    let output = "";
+    terminal.onData((chunk) => {
+      output += chunk;
+    });
+    t.after(() => terminal.kill("SIGKILL"));
+    await until(
+      () => output.includes("SYTUI_PTY_TERMIOS_RESTORED:"),
+      () => `the app never exited: ${JSON.stringify(output.slice(-400))}`,
+    );
+    const summary = JSON.stringify(output.slice(-400));
+    assert.ok(output.includes("run-exit-ready"), `the app never rendered: ${summary}`);
+    assert.ok(output.includes("SYTUI_RUN_EXIT:closed"), `run did not settle closed: ${summary}`);
+    assert.ok(
+      output.includes("SYTUI_PTY_TERMIOS_RESTORED:yes"),
+      `termios not restored: ${summary}`,
+    );
+    assert.equal(
+      output.split(ENTER_ALT).length,
+      output.split(LEAVE_ALT).length,
+      "alternate screen pairs",
+    );
+    assert.ok(output.indexOf("run-exit-ready") < output.lastIndexOf(LEAVE_ALT), summary);
+  },
+);

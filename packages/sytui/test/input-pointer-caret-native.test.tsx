@@ -2,20 +2,19 @@ import { EventEmitter } from "node:events";
 
 import { describe, expect, it } from "vitest";
 import { DialogController, TextInputController } from "@sytui/controllers";
-import { collectSceneNodeIds, View } from "@sytui/jsx";
+import { View, type UIElement } from "@sytui/jsx";
+import { collectSceneNodeIds } from "@sytui/jsx/_internal/semantic-projection";
 import { Button, CommandPalette, Input } from "@sytui/ui";
 
 import {
-  createControllerSource,
   createInputRef,
-  type AppSource,
   type SytuiApp,
   type SytuiInputMouseEvent,
   type SytuiInputStream,
   type SytuiOutputStream,
 } from "../src/index.ts";
 import { createSourceApp } from "../src/host-app.ts";
-import { createAppSource } from "./support/app-source.ts";
+import { createTestFrameSource } from "./support/host-source.ts";
 
 class TestInput extends EventEmitter implements SytuiInputStream {
   readonly isTTY = true;
@@ -47,9 +46,9 @@ class TestOutput extends EventEmitter implements SytuiOutputStream {
   }
 }
 
-function startApp(source: AppSource<null>): SytuiApp<null> {
+function startApp(render: () => UIElement): SytuiApp<null> {
   return createSourceApp({
-    source,
+    source: createTestFrameSource({ initialState: null, render }),
     advanced: {
       environment: {
         inputIsTTY: true,
@@ -100,12 +99,7 @@ describe("native pointer caret placement on public text inputs", () => {
   it("places the caret of an attached Input where the pointer lands", async () => {
     const controller = new TextInputController({ value: "Profiles" });
     const ref = createInputRef(controller);
-    const app = startApp({
-      getSnapshot: () => null,
-      render: () => ref.attach(<Input controller={controller} label="query" />),
-      subscribe: () => () => undefined,
-      dispose: () => undefined,
-    });
+    const app = startApp(() => ref.attach(<Input controller={controller} label="query" />));
     try {
       await app.start();
       const textbox = required(
@@ -123,28 +117,19 @@ describe("native pointer caret placement on public text inputs", () => {
   it("places the caret of a CommandPalette query bound by queryController", async () => {
     const queryController = new TextInputController({ value: "Profiles" });
     const dialogController = new DialogController({ invokerId: "palette-invoker", open: true });
-    const app = startApp(
-      createControllerSource({
-        controllers: { dialog: dialogController, query: queryController },
-        source: createAppSource({
-          initialState: null,
-          render: () =>
-            View({
-              children: [
-                Button({ id: "palette-invoker", label: "open command palette" }),
-                CommandPalette({
-                  id: "command-palette",
-                  items: [{ id: "profiles", label: "Profiles" }],
-                  open: true,
-                  queryController,
-                  dialogController,
-                  invokerId: "palette-invoker",
-                }),
-              ],
-            }),
-        }),
-      }),
-    );
+    const app = startApp(() => (
+      <View>
+        <Button id="palette-invoker" label="open command palette" />
+        <CommandPalette
+          id="command-palette"
+          items={[{ id: "profiles", label: "Profiles" }]}
+          open
+          queryController={queryController}
+          dialogController={dialogController}
+          invokerId="palette-invoker"
+        />
+      </View>
+    ));
     try {
       await app.start();
       const queryId = required(

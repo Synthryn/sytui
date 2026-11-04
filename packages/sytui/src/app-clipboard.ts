@@ -1,4 +1,4 @@
-import type { SytuiClipboard, SytuiClipboardWriteReceipt } from "./facade-types.ts";
+import type { SytuiClipboard, SytuiClipboardWriteReceipt } from "./capabilities.ts";
 import type { NativeFacadeBridge } from "./native-facade.ts";
 
 /** Clipboard for an app without a physical native terminal. */

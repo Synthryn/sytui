@@ -44,7 +44,7 @@ branch for asynchronous work:
 
 ```tsx
 import { useState } from "react";
-import { createReactApp } from "sytui";
+import { run } from "sytui";
 import {
   AppShell,
   Button,
@@ -79,19 +79,13 @@ function Builds() {
   );
 }
 
-const app = createReactApp({ element: <Builds /> });
-try {
-  await app.run();
-} finally {
-  await app.close();
-}
+await run(<Builds />).waitUntilExit();
 ```
 
 At narrow widths, `ResponsiveShell` stacks content or opens a controlled
 drawer, `DataGrid` switches to labeled records, and content surfaces preserve
 labels rather than relying on color or horizontal clipping. Test the same
-recipe at 120, 80, 40, and 20 columns. `createReactApp` is caller-managed;
-`runReactApp` owns the high-level run and its default process interrupt policy.
+recipe at 120, 80, 40, and 20 columns. `run` owns the high-level run and its default process interrupt policy.
 
 ## Component motion and responsive customization
 
@@ -152,22 +146,20 @@ public `Input` component. The facade discovers the controller without a scene ID
 or a manual subscription. Keep the controller alive until the app closes:
 
 ```tsx
-import { runReactApp } from "sytui";
+import { run } from "sytui";
 import { Form, FormField, Input } from "@sytui/react";
 import { TextInputController } from "sytui/ui";
 
 const controller = new TextInputController({ maxLength: 80 });
 try {
-  await runReactApp({
-    element: (
-      <Form label="search" submitCommandId="search.submit" submitLabel="search">
-        <FormField label="query">
-          <Input controller={controller} label="query" />
-        </FormField>
-      </Form>
-    ),
-    actions: { "search.submit": (): void => undefined },
-  });
+  await run(
+    <Form label="search" submitCommandId="search.submit" submitLabel="search">
+      <FormField label="query">
+        <Input controller={controller} label="query" />
+      </FormField>
+    </Form>,
+    { actions: { "search.submit": (): void => undefined } },
+  ).waitUntilExit();
 } finally {
   controller.dispose();
 }

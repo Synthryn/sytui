@@ -1,4 +1,4 @@
-import { createReactApp } from "sytui";
+import { createHostedApp } from "sytui/_internal/host";
 import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
 import { Button, Stack, Text, createActionBinding } from "sytui/ui";
 
@@ -53,7 +53,7 @@ function receipt() {
 let app;
 let timer;
 
-app = createReactApp({
+app = createHostedApp({
   element: nativeScreen(source),
   actions: {
     click: () => {

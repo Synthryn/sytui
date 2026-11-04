@@ -16,8 +16,9 @@ import {
   useRenderContext,
   type TableRow,
 } from "@sytui/react";
+import { createHostedApp } from "sytui/_internal/host";
 import {
-  createReactApp,
+  run,
   type SytuiRunReceipt,
   type SytuiActionHandlers,
   type SytuiApp,
@@ -168,7 +169,7 @@ type ShowcaseControllerMap = ShowcaseControllers &
 export interface ShowcaseModel {
   /** The showcase state; controller notifications also move its revision. */
   readonly store: ShowcaseStore<ShowcaseState>;
-  /** The showcase as one React element, for `createReactApp` or a test root. */
+  /** The showcase as one React element, for `run` or a test root. */
   readonly element: ReactElement;
   readonly controllers: ShowcaseControllers;
   readonly actions: SytuiActionHandlers;
@@ -448,7 +449,7 @@ function dispatchOrThrow<T>(
 
 export function createShowcaseApp(options: ShowcaseOptions = {}): ShowcaseApp {
   const model = createShowcaseModel();
-  const app = createReactApp({
+  const app = createHostedApp({
     ...options,
     actions: model.actions,
     element: model.element,
@@ -468,11 +469,15 @@ export function createShowcaseApp(options: ShowcaseOptions = {}): ShowcaseApp {
 }
 
 export async function runShowcase(options: ShowcaseOptions = {}): Promise<SytuiRunReceipt> {
-  const showcase = createShowcaseApp(options);
+  const model = createShowcaseModel();
   try {
-    return await showcase.app.run();
+    return await run(model.element, {
+      ...options,
+      actions: model.actions,
+      theme: options.theme ?? SHOWCASE_THEME,
+    }).waitUntilExit();
   } finally {
-    await showcase.close();
+    model.dispose();
   }
 }
 

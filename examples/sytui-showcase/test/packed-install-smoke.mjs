@@ -90,7 +90,7 @@ async function main() {
       import { createShowcaseModel } from "@example/sytui-showcase";
       import { testRender } from "@sytui/testing";
       import { Button, ResponsiveShell, createRoot } from "@sytui/react";
-      import { createReactApp } from "sytui";
+      import { run } from "sytui";
 
       for (const value of [
         createShowcaseModel,
@@ -98,7 +98,7 @@ async function main() {
         createRoot,
         Button,
         ResponsiveShell,
-        createReactApp,
+        run,
       ]) {
         if (typeof value !== "function") throw new Error("packed public export is not callable");
       }

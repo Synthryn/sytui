@@ -10,7 +10,7 @@ import {
 import { spawnSync } from "node:child_process";
 import process from "node:process";
 
-import { createReactApp } from "sytui";
+import { createHostedApp } from "sytui/_internal/host";
 import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
 import { Stack, Text } from "sytui/ui";
 
@@ -38,7 +38,7 @@ const source = createNativeStateSource({
       ),
     }),
 });
-const app = createReactApp({ element: nativeScreen(source) });
+const app = createHostedApp({ element: nativeScreen(source) });
 process.once("exit", () => record("exit"));
 const running = app.run();
 let working = true;

@@ -1,5 +1,6 @@
 import * as React from "react";
 import type { ReactElement, ReactNode } from "react";
+import type { SytuiCapabilityInspection, SytuiClipboard } from "./app-controls.ts";
 import type { RenderContext, UIActionHandler, UIActionResult } from "@sytui/jsx";
 
 const DEFAULT_CONTEXT: RenderContext = Object.freeze({
@@ -102,20 +103,63 @@ export interface ReactActionScope {
 
 const ActionScopeContext = React.createContext<ReactActionScope | null>(null);
 
+/** What a component may ask of the application that runs it. */
+export interface AppControls {
+  /** Close the application; the run settles once the terminal is restored. Idempotent. */
+  exit(): void;
+}
+
+/** The running application as `run` hands it to the root; `useApp`, `useClipboard` and `useCapabilities` read it. */
+export interface AppServices extends AppControls {
+  /** Terminal clipboard; writes report unavailable until the application is running. */
+  readonly clipboard: SytuiClipboard;
+  /** Live, route-scoped capability evidence of the running application. */
+  readonly capabilities: SytuiCapabilityInspection;
+}
+
+const AppContext = React.createContext<AppServices | null>(null);
+
 export function RenderContextProvider({
   store,
   actions,
+  app,
   children,
 }: {
   readonly store: RenderContextStore;
   readonly actions: ReactActionScope;
+  readonly app: AppServices | null;
   readonly children?: ReactNode;
 }): ReactElement {
   return React.createElement(
     StoreContext.Provider,
     { value: store },
-    React.createElement(ActionScopeContext.Provider, { value: actions }, children),
+    React.createElement(
+      ActionScopeContext.Provider,
+      { value: actions },
+      React.createElement(AppContext.Provider, { value: app }, children),
+    ),
   );
+}
+
+function useAppServices(hook: string): AppServices {
+  const app = React.useContext(AppContext);
+  if (app === null) throw new TypeError(`${hook} requires an application started with run()`);
+  return app;
+}
+
+/** The running application's controls. Requires a root created for `run()`. */
+export function useApp(): AppControls {
+  return useAppServices("useApp");
+}
+
+/** Clipboard writes through the terminal of the running application. */
+export function useClipboard(): SytuiClipboard {
+  return useAppServices("useClipboard").clipboard;
+}
+
+/** Terminal capability evidence of the running application. */
+export function useCapabilities(): SytuiCapabilityInspection {
+  return useAppServices("useCapabilities").capabilities;
 }
 
 /**

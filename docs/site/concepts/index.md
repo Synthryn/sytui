@@ -24,7 +24,7 @@ TypeScript and TSX
 
 The public boundary is intentionally small:
 
-- import `createReactApp` from `sytui` and catalogue bindings from `@sytui/react`;
+- import `run` from `sytui` and catalogue bindings from `@sytui/react`;
 - keep state, subscriptions, and domain effects in React or caller-owned stores;
 - let the native runtime own retained scene semantics, layout, Unicode-safe
   text and cells, frame rendering, terminal modes, and input parsing.
@@ -49,8 +49,8 @@ the supported entrypoints.
 
 ## State and actions stay semantic
 
-Use React state and effects for new screens. `createReactApp({ element })` owns
-one persistent React root; closing the app unmounts it and releases effects and
+Use React state and effects for new screens. `run(<App />)` owns
+one persistent React root; exiting the app unmounts it and releases effects and
 subscriptions. Use `useRenderContext` from `@sytui/react` for the live viewport.
 
 The application is only React: components, hooks, and `@sytui/react` catalogue
@@ -77,7 +77,7 @@ viewport and scene of the render that obtained the lookup; after a resize it
 returns `null` until a commit for the new size is accepted. A component that
 reads one while rendering (for example to apply a queued scroll) therefore sees
 current geometry in a frame render and in an action's render alike. Once the
-host renders a root created by `createReactApp`:
+host renders a root created by `run`:
 
 - State changes that do not come from an action (timers, subscriptions,
   `useSyncExternalStore` stores, effects) wait for the next host frame. React
@@ -104,7 +104,7 @@ host renders a root created by `createReactApp`:
 
 ### Observing committed frames
 
-Pass `onCommitted({ viewport, nodeIds })` to `createReactApp` or `createRoot` to
+Pass `onCommitted({ viewport, nodeIds })` to `run` or `createRoot` to
 observe each frame after React commits and before the host lowers it. `nodeIds`
 holds the canonical decimal ids of the committed tree, including the ids the
 host derives for nodes without an explicit `id`. Use it to check an action's `nodeId`

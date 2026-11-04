@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createReactApp } from "sytui";
+import { createHostedApp } from "sytui/_internal/host";
 import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
 import { Button, ConfirmDialog, Stack, Text, createActionBinding } from "sytui/ui";
 
@@ -40,7 +40,7 @@ function fail(cause) {
   process.stderr.write(`${cause.stack ?? String(cause)}\n`);
   process.exitCode = 1;
 }
-app = createReactApp({
+app = createHostedApp({
   element: nativeScreen(source),
   actions: {
     open: () => source.setState({ open: true, cancelled: false }),

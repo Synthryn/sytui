@@ -95,17 +95,12 @@ adapter. The public `sytui` facade installs that adapter when the application
 starts. Use the [React JSX configuration](../getting-started/first-app.md#project-jsx-configuration):
 
 ```tsx
-import { createReactApp } from "sytui";
+import { run } from "sytui";
 import { Text } from "@sytui/react";
 
-const app = createReactApp({
-  element: <Text className="transition-opacity duration-200 ease-out" text="syncing" />,
-});
-try {
-  await app.run();
-} finally {
-  await app.close();
-}
+await run(
+  <Text className="transition-opacity duration-200 ease-out" text="syncing" />,
+).waitUntilExit();
 ```
 
 Do not import `@sytui/host-node`, `@sytui/jsx`, or `@sytui/ui` for ordinary

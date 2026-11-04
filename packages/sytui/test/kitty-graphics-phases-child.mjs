@@ -1,4 +1,4 @@
-import { createReactApp } from "sytui";
+import { createHostedApp } from "sytui/_internal/host";
 import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
 import { Panel, Stack, Text } from "sytui/ui";
 
@@ -39,7 +39,7 @@ const source = createNativeStateSource({
       ],
     }),
 });
-const app = createReactApp({ element: nativeScreen(source) });
+const app = createHostedApp({ element: nativeScreen(source) });
 const running = app.run();
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const marker = (name) => process.stdout.write(`\u001b]9;sytui-phase:${name}\u0007`);

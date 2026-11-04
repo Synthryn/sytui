@@ -7,22 +7,15 @@ Use the React JSX configuration from
 [Build your first app](first-app.md#project-jsx-configuration).
 
 ```tsx
-import { createReactApp } from "sytui";
+import { run } from "sytui";
 import { Panel, Text } from "@sytui/react";
 
-const app = createReactApp({
-  element: (
-    <Panel className="col gap-1 p-1 bg-surface border-border" label="status">
-      <Text className="fg-accent bold" text="ready" />
-      <Text className="fg-muted" text="connected" />
-    </Panel>
-  ),
-});
-try {
-  await app.run();
-} finally {
-  await app.close();
-}
+await run(
+  <Panel className="col gap-1 p-1 bg-surface border-border" label="status">
+    <Text className="fg-accent bold" text="ready" />
+    <Text className="fg-muted" text="connected" />
+  </Panel>,
+).waitUntilExit();
 ```
 
 `className` accepts SyTUI's bounded terminal utility vocabulary; it does not

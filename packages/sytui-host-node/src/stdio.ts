@@ -123,7 +123,7 @@ export interface StdioTerminalOptions {
   readonly resizeSource?: StdioResizeSource;
   /**
    * Opt into a low-level process signal boundary. The high-level facade does
-   * not pass this option: `runReactApp` owns process signals and
+   * not pass this option: `run` owns process signals and
    * `createTerminalAppFacade` is explicitly caller-managed.
    */
   readonly signalSource?: StdioSignalSource;

@@ -5,7 +5,7 @@ Use the React JSX configuration from
 
 ```tsx
 import { useState } from "react";
-import { createReactApp } from "sytui";
+import { run } from "sytui";
 import {
   AppShell,
   Button,
@@ -56,12 +56,7 @@ function Dashboard() {
   );
 }
 
-const app = createReactApp({ element: <Dashboard /> });
-try {
-  await app.run();
-} finally {
-  await app.close();
-}
+await run(<Dashboard />).waitUntilExit();
 ```
 
 React state changes schedule the next native publication. Give an interactive

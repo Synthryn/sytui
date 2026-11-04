@@ -1,6 +1,6 @@
 import { createElement, type ReactElement } from "react";
+import { createHostedApp } from "sytui/_internal/host";
 import {
-  createReactApp,
   type SytuiInputClipboard,
   type SytuiInputKeyEvent,
   type SytuiInteractionOptions,
@@ -44,7 +44,7 @@ export interface AgentConsoleControllers {
 export interface AgentConsoleModel {
   /** The console's state; controller notifications also move its revision. */
   readonly store: ConsoleStore<AgentConsoleState>;
-  /** The console as one React element, for `createReactApp` or a test root. */
+  /** The console as one React element, for `run` or a test root. */
   readonly element: ReactElement;
   readonly actions: SytuiActionHandlers;
   readonly controllers: AgentConsoleControllers;
@@ -559,7 +559,7 @@ function disposeModel(
 export function createAgentConsoleApp(options: AgentConsoleOptions = {}): AgentConsoleApp {
   const model = createAgentConsoleModel();
   const { clipboard, ...appOptions } = options;
-  const app = createReactApp({
+  const app = createHostedApp({
     ...appOptions,
     actions: model.actions,
     interactionOptions: createClipboardInteractionOptions(

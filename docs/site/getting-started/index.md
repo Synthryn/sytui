@@ -4,7 +4,7 @@ This onboarding path is for a source checkout, not an npm registry install.
 SyTUI packages are private and are not published to npm; a separate app needs
 local packages built from a checkout.
 
-Build a React 19 terminal app with `createReactApp`, then grow it into a stateful
+Build a React 19 terminal app with `run`, then grow it into a stateful
 dashboard. Follow the pages in order:
 
 1. [Build your first app](first-app.md)

@@ -135,8 +135,8 @@ disabled button. The `Button` publishes its focusable target and default
 Enter/Space plus primary-activate bindings, while the keymap adds the
 application shortcut. Do not add a component-local callback or a second
 pointer handler. Start the app at the process boundary with
-`createReactApp({ element: <Screen />, ...appOptions })`
-from `sytui`, run it, and close it in `finally`.
+`run(<Screen />, appOptions)`
+from `sytui` and await `waitUntilExit()`.
 
 A control that should be reachable with `Tab` but must not take focus from an
 editor when clicked sets `style.interaction.pointerFocus: false` alongside
@@ -413,6 +413,9 @@ drag and dispose it in `finally`. `interactionOptions.onMouse` is only a
 fallback when no semantic pointer route matched, so it is not the drag handler
 here.
 
-The cookbook compiles this recipe under strict TypeScript. Create the app at the
-process boundary with `createReactApp({ element: <Screen />, actions: board.actions })`,
-call `board.bind(app)`, run it, then close the app and call `board.dispose()` in `finally`.
+The cookbook compiles this recipe under strict TypeScript. Start the app at the
+process boundary with `run(<Screen />, { actions: board.actions })`, await
+`waitUntilExit()`, then call `board.dispose()` in `finally`. `run`'s handle has no
+interaction surface, so `board.bind` takes the hosted `SytuiApp` of the in-repo
+test harness (`sytui/_internal/host`); a public hit-region accessor for `run`
+apps is not part of this contract.

@@ -1,7 +1,7 @@
 import process from "node:process";
 
 import { createNativeSession } from "@sytui/host-node";
-import { createReactApp } from "sytui";
+import { createHostedApp } from "sytui/_internal/host";
 import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
 import { Stack, Text } from "sytui/ui";
 
@@ -22,7 +22,7 @@ const source = createNativeStateSource({
     }),
 });
 const session = createNativeSession({ headless: false });
-const app = createReactApp({
+const app = createHostedApp({
   advanced: {
     environment: {
       dimensions: { columns: process.stdout.columns, rows: process.stdout.rows },

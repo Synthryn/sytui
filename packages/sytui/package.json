@@ -35,6 +35,10 @@
       "types": "./dist/ui.d.ts",
       "import": "./dist/ui.js"
     },
+    "./_internal/host": {
+      "types": "./dist/host-internal.d.ts",
+      "import": "./dist/host-internal.js"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {

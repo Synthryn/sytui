@@ -4,7 +4,16 @@ import * as React from "react";
 assertReactCompatibility();
 
 export { createRoot, ReactAdapterError } from "./root.ts";
-export { useAction, useFocusRequest, useRenderContext } from "./root-context.ts";
+export {
+  useAction,
+  useApp,
+  useCapabilities,
+  useClipboard,
+  useFocusRequest,
+  useRenderContext,
+} from "./root-context.ts";
+export type { AppControls, AppServices } from "./root-context.ts";
+export type * from "./app-controls.ts";
 export type {
   ReactAdapterErrorCode,
   ReactCommittedFrame,

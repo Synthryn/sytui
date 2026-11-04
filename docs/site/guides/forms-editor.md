@@ -11,7 +11,7 @@ These TSX examples are React apps and require project-level
 [Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
 ```tsx
-import { runReactApp } from "sytui";
+import { run } from "sytui";
 import { Form, FormField, Input } from "@sytui/react";
 import { TextInputController } from "sytui/ui";
 
@@ -25,10 +25,9 @@ const view = (
 );
 
 try {
-  await runReactApp({
-    element: view,
+  await run(view, {
     actions: { "search.submit": (): void => undefined },
-  });
+  }).waitUntilExit();
 } finally {
   controller.dispose();
 }
@@ -45,7 +44,7 @@ document line windows, selection, undo, and save/cancel routes, attach a
 `DocumentEditorInputController` to `DocumentEditor`:
 
 ```tsx
-import { runReactApp, type UIActionContext } from "sytui";
+import { run, type UIActionContext } from "sytui";
 import { DocumentEditor, useRenderContext } from "@sytui/react";
 import { DocumentEditorController, DocumentEditorInputController } from "sytui/ui";
 
@@ -106,7 +105,7 @@ const actions = {
 };
 
 try {
-  await runReactApp({ element: <EditorScreen />, actions });
+  await run(<EditorScreen />, { actions }).waitUntilExit();
 } finally {
   input.dispose();
   document.dispose();

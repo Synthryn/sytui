@@ -24,7 +24,7 @@ import {
 import { SYTUI_CORE_REVISION, type ResourceProfile, type SemanticState } from "@sytui/spec";
 import { jsx, Text as NativeText, View, type UIElement } from "@sytui/jsx";
 import { Chart as ReactChart } from "@sytui/react";
-import { createSytuiExternalEditorAdapter, runReactApp } from "sytui";
+import { createSytuiExternalEditorAdapter, run } from "sytui";
 import {
   NATIVE_TEST_CAPTURE_SCHEMA,
   createNativeTestHarness,
@@ -158,7 +158,7 @@ const weeklyBuildsProps = {
 } as const satisfies Parameters<typeof Chart>[0];
 const weeklyBuilds = Chart(weeklyBuildsProps);
 const launchWeeklyBuilds = () =>
-  runReactApp({ element: ReactChart(weeklyBuildsProps), theme: chartTheme });
+  run(ReactChart(weeklyBuildsProps), { theme: chartTheme }).waitUntilExit();
 
 const editableGridColumns = [
   { id: "name", label: "Name", width: 18 },

@@ -40,7 +40,7 @@ export function createNativeStateSource<State>(options: {
   };
 }
 
-/** Embed a native source as the whole React tree of `createReactApp`. */
+/** Embed a native source as the whole React tree of `createHostedApp`. */
 export function nativeScreen<State>(source: FrameSource<State>): ReactElement {
   return createElement(NativeSource<State>, { source });
 }

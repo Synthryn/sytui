@@ -18,10 +18,10 @@ component inventory and package support can change.
 
 | Concern                   | OpenTUI Core                                                                                                                            | OpenTUI React                                                                                                             | SyTUI public destination                                                                                                                                                                                                                            |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Lifecycle**             | The app creates `createCliRenderer()`, adds nodes to `renderer.root`, and owns `renderer.destroy()` on every exit path.                 | The app adopts the renderer with `createRoot(renderer)`; unmount runs React cleanup, while destroy releases the renderer. | Use `createReactApp({ element })`; it owns one React root. The caller runs and closes the app and owns process signals. Do not wrap it in another raw-mode renderer.                                                                                |
+| **Lifecycle**             | The app creates `createCliRenderer()`, adds nodes to `renderer.root`, and owns `renderer.destroy()` on every exit path.                 | The app adopts the renderer with `createRoot(renderer)`; unmount runs React cleanup, while destroy releases the renderer. | Use `run(<App />)`; it owns one React root and the process signals. Components leave with `useApp().exit()`. Do not wrap it in another raw-mode renderer.                                                                                |
 | **State and tree**        | Retain `Renderable` instances and mutate their properties; parent nodes own the tree.                                                   | React state/hooks reconcile intrinsic elements such as `<box>` and `<text>` into Core renderables.                        | Use React state and effects with `@sytui/react` catalogue bindings. External stores and controllers are read with `useSyncExternalStore` and stay caller-owned.                                                                                     |
 | **Layout and components** | Core renderables use OpenTUI's cell-grid, Yoga-based layout.                                                                            | Intrinsic JSX maps to registered renderables; availability is framework-specific.                                         | Select semantic components from the versioned [`sytui/ui` catalogue], with React bindings in `@sytui/react`: `Text`, `Panel`/`Box`, and `Stack`/`Row`/`Column`. Similar purpose does not promise equal sizing, focus, or defaults.                  |
-| **Input and actions**     | Attach parsed keyboard listeners or local bindings; route mouse events on renderables.                                                  | Hooks such as `useKeyboard` and component callbacks clean up on unmount.                                                  | Give controls a `commandId` and one semantic `onAction`, or register a stable command in `createReactApp({ element, actions })`. Describe shortcuts with `compileKeymap`; keyboard and pointer routes reach the same action.                        |
+| **Input and actions**     | Attach parsed keyboard listeners or local bindings; route mouse events on renderables.                                                  | Hooks such as `useKeyboard` and component callbacks clean up on unmount.                                                  | Give controls a `commandId` and one semantic `onAction`, or register a stable command in `run(<App />, { actions })`. Describe shortcuts with `compileKeymap`; keyboard and pointer routes reach the same action.                        |
 | **Styling**               | Set renderable options such as `backgroundColor`, `fg`, border, and flex properties; colors accept the documented terminal color forms. | Use renderable props or the JSX `style` prop; this is OpenTUI styling, not browser CSS.                                   | Re-express only needed values with bounded `className`, typed terminal `style`, `partStyles`, and semantic theme tokens. CSS units, DOM selectors, font stacks, and browser paint do not become valid because the property spelling looks familiar. |
 | **Verification**          | OpenTUI supplies Core test-renderer facilities; React has its own test wrapper over Core's test renderer.                               | Render and exercise the component through the React test root, then destroy the renderer.                                 | Compile the public recipe, then verify the user-visible command, focus/keyboard and pointer routes, narrow cell widths, and close receipt with the SyTUI test renderer.                                                                             |
 
@@ -161,7 +161,7 @@ These TSX examples require project-level `jsxImportSource: "@sytui/react"`. See
 
 ```tsx
 import { useState } from "react";
-import { compileKeymap, createReactApp } from "sytui";
+import { compileKeymap, run } from "sytui";
 import { Button, Panel, Text } from "@sytui/react";
 
 function Counter() {
@@ -191,19 +191,12 @@ const keymap = compileKeymap([
 ]);
 if (!keymap.ok) throw new Error(keymap.error.code);
 
-const app = createReactApp({ element: <Counter />, keymap: keymap.value });
-
-try {
-  await app.run();
-} finally {
-  await app.close();
-}
+await run(<Counter />, { keymap: keymap.value }).waitUntilExit();
 ```
 
-One action now handles both input routes, and the app owner closes the same
-lifecycle on normal exit or failure. For embedded callers that must own every
-host step, replace `run()`/`close()` with the `start()`/`step()`/`dispose()`
-flow documented in [lifecycle].
+One action now handles both input routes, and the app owner exits the same
+lifecycle through `useApp().exit()` on normal exit and through
+`waitUntilExit()` rejection on failure, as documented in [lifecycle].
 
 ## Checks before calling a slice migrated
 

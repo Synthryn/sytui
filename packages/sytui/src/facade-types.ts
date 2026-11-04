@@ -3,7 +3,7 @@ import type { SceneSnapshot } from "@sytui/spec";
 import type { NativeSessionHandle } from "@sytui/host-node";
 import type { UIActionRegistry } from "@sytui/jsx";
 import type { SytuiActionHandlers, SytuiActionPolicy, SytuiInputBinding } from "./input-binding.ts";
-import type { SytuiCapabilityInspection } from "./capabilities.ts";
+import type { SytuiCapabilityInspection, SytuiClipboard } from "./capabilities.ts";
 import type { TextSelectionController } from "@sytui/controllers";
 
 declare const SYTUI_APP_STATE: unique symbol;
@@ -556,30 +556,6 @@ export interface SytuiAppOptions {
    * loop is not reported.
    */
   readonly onRenderFeedbackLoop?: (loop: SytuiRenderFeedbackLoop) => void;
-}
-
-/**
- * Outcome of one clipboard write. OSC 52 has no reply, so acceptance by the
- * terminal is never confirmed. `osc52-tmux` means the route is tmux and the
- * sequence was wrapped in a DCS passthrough, which tmux forwards only with
- * `allow-passthrough` enabled.
- */
-export type SytuiClipboardWriteReceipt =
-  | Readonly<{
-      readonly ok: true;
-      readonly transport: "osc52" | "osc52-tmux";
-      readonly acceptance: "unconfirmed";
-    }>
-  | Readonly<{
-      readonly ok: false;
-      readonly code: "SYTUI_CLIPBOARD_UNAVAILABLE" | "SYTUI_CLIPBOARD_WRITE_FAILED";
-      readonly message: string;
-    }>;
-
-/** Clipboard writes through the terminal, serialized with rendered frames. */
-export interface SytuiClipboard {
-  /** Write text to the system clipboard with OSC 52 after the frames queued before it. */
-  write(text: string): Promise<SytuiClipboardWriteReceipt>;
 }
 
 /** The lifecycle surface returned by the high-level facade. */

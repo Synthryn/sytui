@@ -3,7 +3,7 @@
 // with the adaptive ANSI theme instead of the truecolor gallery palette.
 //   COLS=120 ROWS=40 SECONDS=5 python kittysim.py out.png [--cell] -- node gallery-app.mjs --page 1
 import process from "node:process";
-import { runReactApp } from "sytui";
+import { run } from "sytui";
 import { Stack, Text } from "sytui/ui";
 import { createNativeScreen } from "./native-screen.mjs";
 import { PAGES } from "./gallery/pages.mjs";
@@ -35,8 +35,7 @@ const screen = createNativeScreen({
     }),
 });
 
-await runReactApp({
+await run(screen.element, {
   ...(option("theme") === "default" ? {} : { theme: GALLERY_THEME }),
-  element: screen.element,
   actions: {},
-});
+}).waitUntilExit();

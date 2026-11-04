@@ -8,7 +8,7 @@ a bounded scrollable message page, and a compact composer. Use theme tokens
 and `className` utilities instead of terminal escape sequences or hand-written
 cell geometry.
 
-Pass `CHAT_THEME` and `CHAT_ACTIONS` to `runReactApp` or `createReactApp` so the host
+Pass `CHAT_THEME` and `CHAT_ACTIONS` to `run` so the host
 resolves these tokens and commands; the view itself remains independent of
 terminal escape sequences.
 

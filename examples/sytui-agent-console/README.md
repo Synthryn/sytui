@@ -37,7 +37,7 @@ npm run pack:install:node
 npm run pack:install:bun
 ```
 
-`createReactApp` owns the application lifecycle and the React root. Controllers
+`run` owns the application lifecycle and the React root. Controllers
 (transcript, table, editor, palette, dialog, activity) stay caller-owned; a small
 store merges their notifications into `useSyncExternalStore`, so a burst of
 stream chunks renders once. Stream delivery is batched into bounded transcript

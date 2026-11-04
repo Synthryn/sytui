@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { NativeInteractionRouteBridge } from "@sytui/host-node";
 import { createElement, useSyncExternalStore } from "react";
 import { Button, Panel, Text, useRenderContext } from "@sytui/react";
-import { createReactApp } from "sytui";
+import { createHostedApp } from "sytui/_internal/host";
 import { createActionBinding, OutlineController } from "sytui/ui";
 
 const coordinatePath = process.env.SYTUI_PTY_DRAG_COORDINATES;
@@ -741,7 +741,7 @@ function verifyCoordinatePublication() {
   assert.equal(restored.beta.region.sceneRevision, "12");
 }
 
-app = createReactApp({
+app = createHostedApp({
   element: createElement(TaskList),
   actions: { "task.move": handleMove },
   advanced: {

@@ -92,7 +92,7 @@ Pass one `series` entry per line, bar, or area series. Each entry has an `id`,
 omitted:
 
 ```tsx
-import { createReactApp } from "sytui";
+import { run } from "sytui";
 import { Chart } from "@sytui/react";
 import { UI_THEME_PRESETS, withUIThemeGlyphs } from "sytui/ui";
 
@@ -119,12 +119,7 @@ const chart = (
   />
 );
 
-const app = createReactApp({ element: chart, theme });
-try {
-  await app.run();
-} finally {
-  await app.close();
-}
+await run(chart, { theme }).waitUntilExit();
 ```
 
 `columns` is terminal-cell width, not pixels; omit it for resize-aware sizing or

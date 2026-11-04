@@ -64,8 +64,8 @@ Decision path:
 
 ## Incomplete custom themes
 
-If `createReactApp(...).start()` or `runReactApp(...)` reports
-`SYTUI_APP_RENDER_FAILURE` with missing semantic token names, start from a
+If `run(...)`'s `waitUntilExit()` rejects with
+`SYTUI_APP_RENDER_FAILURE` for missing semantic token names, start from a
 built-in UI theme preset and override its token values. Keep every required
 role. This diagnostic lists only the fixed role names, never custom values or
 paths; unrelated render failures retain the generic redacted message.
@@ -105,24 +105,18 @@ place.
 
 ## The terminal is not restored
 
-Use one lifecycle owner and close it from `finally`:
+Use one lifecycle owner and await `waitUntilExit()`:
 
 ```tsx
-import { createReactApp } from "sytui";
+import { run } from "sytui";
 import { Text } from "@sytui/react";
 
-const app = createReactApp({ element: <Text text="ready" /> });
-try {
-  await app.run();
-} finally {
-  await app.close();
-}
+await run(<Text text="ready" />).waitUntilExit();
 ```
 
-`createReactApp` leaves process-signal ownership to the caller. `runReactApp`
-instead installs the default interrupt policy unless you set
+`run` installs the default interrupt policy unless you set
 `advanced.interrupts: { signalPolicy: "caller" }`.
-`close()` and `dispose()` are idempotent; teardown restores owned modes in
+`exit()` is idempotent; teardown restores owned modes in
 reverse order. If both the main run and cleanup fail, inspect the
 `AggregateError` rather than discarding either failure.
 

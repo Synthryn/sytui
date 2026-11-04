@@ -203,7 +203,7 @@ export function createSytuiRenderRootWithProvider(
   };
 }
 
-/** Create a source-backed app on the canonical Node host. Internal: applications enter through `createReactApp`. */
+/** Create a source-backed app on the canonical Node host. Internal: applications enter through `run`. */
 export function createSourceApp<State>(options: SourceAppOptions<State>): SytuiApp<State> {
   return createSourceAppInternal(options, false);
 }
@@ -343,9 +343,10 @@ function createSourceAppInternal<State>(
   }
 }
 
-/** Run a source-backed app with process-owned signals, failures and cleanup until exit. Internal: see `runReactApp`. */
+/** Run a source-backed app with process-owned signals, failures and cleanup until exit. Internal: see `run`. */
 export async function runSourceApp<State>(
   options: SourceAppOptions<State>,
+  onCreated?: (app: SytuiApp<State>) => void,
 ): Promise<SytuiRunReceipt> {
   const interrupts = options.advanced?.interrupts;
   let processBoundary: ReturnType<typeof resolveRunProcessBoundary>;
@@ -381,7 +382,9 @@ export async function runSourceApp<State>(
       },
       ownedProcessHooks ?? undefined,
     );
-    outcome = Object.freeze({ kind: "fulfilled", value: await app.run() });
+    onCreated?.(app);
+    const running = app.run();
+    outcome = Object.freeze({ kind: "fulfilled", value: await running });
   } catch (cause: unknown) {
     let failure: unknown = cause;
     try {

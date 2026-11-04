@@ -7,8 +7,8 @@ connected production interaction tests.
 
 These tests render a `@sytui/react` root with the `renderComponent` API and the
 same `jsxImportSource: "@sytui/react"` as the new-app tutorial. For app
-ownership, test `createReactApp` with injected input/output and assert state
-updates and effect cleanup when the app closes.
+ownership, test `run` with injected `advanced.input`/`output`, assert state
+updates, and assert effect cleanup after `exit()` settles `waitUntilExit()`.
 
 ```tsx
 import { Button, createRoot } from "@sytui/react";

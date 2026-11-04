@@ -1,10 +1,10 @@
-import { createReactApp } from "sytui";
+import { createHostedApp } from "sytui/_internal/host";
 import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
 import { Chart, Sparkline, Stack, Text } from "sytui/ui";
 
 // Chart and Sparkline with profile="paint": graphics terminals draw their vector
 // layers, the cell route shows the author fallback and the block plot.
-const app = createReactApp({
+const app = createHostedApp({
   element: nativeScreen(
     createNativeStateSource({
       initialState: null,

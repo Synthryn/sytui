@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { collectSceneNodeIds, type UIElement } from "@sytui/jsx";
+import type { UIElement } from "@sytui/jsx";
+import { collectSceneNodeIds } from "@sytui/jsx/_internal/semantic-projection";
 import {
   MAX_TRANSCRIPT_ENTRIES,
   VirtualizationController,

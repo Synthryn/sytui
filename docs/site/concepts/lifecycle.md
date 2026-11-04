@@ -7,24 +7,20 @@ restoration and stdin parsing out of nested components.
 
 ## Choose an owner
 
-Use `createReactApp({ element, ...options })` from `sytui`. Call `run`, `start`,
-`step` and `close` or `dispose` on the returned app. The caller owns process
-signals; this entrypoint installs no signal handlers. Use
-`runReactApp({ element, ...options })` when SyTUI should own the process
-boundary: it installs the default `SIGINT`/`SIGTERM` handlers, restores the
-terminal and releases Kitty images on a signal or fatal failure, re-raises a
-terminating signal after cleanup, and resolves with the run receipt.
+Use `run(element, options)` from `sytui`. It owns the process boundary: it
+installs the default `SIGINT`/`SIGTERM` handlers, restores the terminal and
+releases Kitty images on a signal or fatal failure, re-raises a terminating
+signal after cleanup, and returns a handle `{ exit(), waitUntilExit(),
+rerender(element) }`. `waitUntilExit()` resolves with the run receipt. An
+embedding that must keep process signals sets
+`advanced.interrupts.signalPolicy: "caller"`. A component exits the app with
+`useApp().exit()` from `@sytui/react`; there is no other close path.
 
 ```tsx
-import { createReactApp } from "sytui";
+import { run } from "sytui";
 import { Text } from "@sytui/react";
 
-const app = createReactApp({ element: <Text text="ready" /> });
-try {
-  await app.run();
-} finally {
-  await app.close();
-}
+await run(<Text text="ready" />).waitUntilExit();
 ```
 
 Configure `jsxImportSource: "@sytui/react"`; see
@@ -34,31 +30,28 @@ Do not create a second root or terminal renderer around this app.
 ## A run from start to close
 
 ```text
-createReactApp -> mount React tree
+run -> mount React tree
     |
 start host -> initial frame
     |
-step / run: React state -> scene -> layout -> frame -> route-scoped output
+run loop: React state -> scene -> layout -> frame -> route-scoped output
     |                        ^                      |
 input events ----------------+----------------------+
     |
-close / dispose -> unmount React -> restore owned modes -> receipt
+useApp().exit() / handle.exit() -> unmount React -> restore owned modes -> receipt
 ```
 
-The returned app exposes:
+The returned handle exposes:
 
-- `start()` to initialize the host and return a snapshot;
-- `step()` to advance one deterministic host step;
-- `run()` to continue until the host closes;
-- `close()` and `dispose()` as idempotent close operations;
-- `invalidate()` to request a repaint after an external change;
-- `whenIdle()` to join queued rendering and native input completion, from
-  outside the input callback;
-- `interaction` for typed keyboard, text, paste, pointer, focus and resize;
-- `styleEnvironment` for resolved terminal style capabilities.
+- `exit()` as an idempotent close operation;
+- `waitUntilExit()` to await the run receipt, or the run failure;
+- `rerender(element)` to replace the rendered tree.
 
-Closing releases React effects, subscriptions and root-owned action leases.
-Construction failure also unmounts the React tree. A caller-supplied action
+Typed keyboard, pointer, focus and resize dispatch and frame stepping belong to
+`@sytui/testing` and the in-repo harness, not the application contract.
+
+Exiting releases React effects, subscriptions and root-owned action leases.
+A construction failure also unmounts the React tree and rejects `waitUntilExit()`. A caller-supplied action
 registry remains caller-owned; the root releases only its own registrations.
 
 `app.styleEnvironment` is the host-resolved read-only style snapshot, including
@@ -75,10 +68,9 @@ Non-action state changes render in the next host frame, so a component that
 reads host fields such as `measuredScrollFor` sees the current frame's context
 ([details](index.md#frame-consistent-host-context)).
 
-Input callbacks may update state or call `app.invalidate()`. A `null`
-invalidate result inside a callback is not a publication acknowledgement. Do
-not await `app.whenIdle()` or cleanup from the callback being processed; await
-idle after it returns, then close the app.
+Input callbacks update React state; the host repaints in its next frame. Do
+not await cleanup from the callback being processed; call `useApp().exit()` and
+await `waitUntilExit()` outside it.
 
 Define semantic commands once in the keymap and use the same registry for
 keyboard, visible legends and command-palette rows. A pending multi-stroke
@@ -87,7 +79,7 @@ safe cancellation path. Do not parse escape sequences in a component.
 
 ## External stores
 
-`createReactApp` and `runReactApp` are the only application entry points. An
+`run` is the only application entry point. An
 external store or controller is read with `useSyncExternalStore`: the component
 subscribes while mounted and never disposes the store; its owner does so after
 the app closes.

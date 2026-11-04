@@ -26,15 +26,10 @@ Start a React application with the facade and catalogue bindings. Use the
 [React JSX configuration](../getting-started/first-app.md#project-jsx-configuration).
 
 ```tsx
-import { createReactApp } from "sytui";
+import { run } from "sytui";
 import { Text } from "@sytui/react";
 
-const app = createReactApp({ element: <Text text="hello" /> });
-try {
-  await app.run();
-} finally {
-  await app.close();
-}
+await run(<Text text="hello" />).waitUntilExit();
 ```
 
 The package-owned detailed guides remain in the checkout. This index keeps the

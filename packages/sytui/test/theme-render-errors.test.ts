@@ -5,11 +5,11 @@ import type { UIElement } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
 import {
-  createReactApp,
-  runReactApp,
+  run,
   createSytuiRenderRoot,
   type SytuiRenderContext,
 } from "../src/index.ts";
+import { createHostedApp } from "../src/react-app.ts";
 import { createSourceApp } from "../src/host-app.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 
@@ -53,13 +53,13 @@ async function startFailure(theme: StyleTheme, render: () => UIElement): Promise
 async function reactFailure(operation: "start" | "run", theme: StyleTheme): Promise<unknown> {
   const options = {
     advanced: appOptions(new TestInput(), new TestOutput()).advanced,
-    element: createElement("text", { text: "ready" }),
     theme,
   };
+  const element = createElement("text", { text: "ready" });
   let failure: unknown = null;
-  const app = operation === "start" ? createReactApp(options) : null;
+  const app = operation === "start" ? createHostedApp({ ...options, element }) : null;
   try {
-    if (app === null) await runReactApp(options);
+    if (app === null) await run(element, options).waitUntilExit();
     else await app.start();
   } catch (cause: unknown) {
     failure = cause;

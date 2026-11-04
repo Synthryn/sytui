@@ -1,8 +1,8 @@
-import { createReactApp } from "sytui";
+import { createHostedApp } from "sytui/_internal/host";
 import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
 import { Text } from "sytui/ui";
 
-const app = createReactApp({
+const app = createHostedApp({
   element: nativeScreen(
     createNativeStateSource({
       initialState: null,

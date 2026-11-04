@@ -388,10 +388,10 @@ export function starterAppSource(): string {
 }
 
 export function starterMainSource(): string {
-  return String.raw`import { runReactApp } from "sytui";
+  return String.raw`import { run } from "sytui";
 import { STARTER_THEME, StarterApp } from "./app.js";
 
-await runReactApp({ element: <StarterApp />, theme: STARTER_THEME });
+await run(<StarterApp />, { theme: STARTER_THEME }).waitUntilExit();
 `;
 }
 
@@ -493,14 +493,13 @@ export function starterBunSmokeSource(): string {
 import { PassThrough } from "node:stream";
 import test from "node:test";
 import { createElement } from "react";
-import { createReactApp } from "sytui";
+import { run } from "sytui";
 import { STARTER_THEME, StarterApp } from "../dist/app.js";
 
-test("starter starts and runs through the public facade under Bun", async () => {
+test("starter renders and exits through run() under Bun", async () => {
   const input = new PassThrough();
   const output = new PassThrough();
-  const app = createReactApp({
-    element: createElement(StarterApp),
+  const handle = run(createElement(StarterApp), {
     theme: STARTER_THEME,
     advanced: {
       input,
@@ -515,17 +514,10 @@ test("starter starts and runs through the public facade under Bun", async () => 
       },
     },
   });
-  try {
-    const started = await app.start();
-    assert.equal(started.state, "active");
-    assert.ok(started.framesWritten > 0);
-    input.end();
-    const receipt = await app.run();
-    assert.equal(receipt.outcome, "eof");
-    assert.ok(receipt.framesWritten > 0);
-  } finally {
-    await app.close();
-  }
+  output.once("data", () => handle.exit());
+  const receipt = await handle.waitUntilExit();
+  assert.equal(receipt.outcome, "closed");
+  assert.ok(receipt.framesWritten > 0);
 });
 `;
 }

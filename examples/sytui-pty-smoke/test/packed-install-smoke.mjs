@@ -157,15 +157,15 @@ async function main() {
     }
 
     const probe = `
-      import { createReactApp, runReactApp } from "sytui";
+      import { run } from "sytui";
       import { Text } from "sytui/ui";
 
       const element = Text({ text: "sytui pty smoke ready" });
       if (element.kind !== "text" || element.props.text !== "sytui pty smoke ready") {
         throw new Error("packed public element did not build through sytui/ui");
       }
-      if (typeof createReactApp !== "function" || typeof runReactApp !== "function") {
-        throw new Error("packed React app entry points are not callable");
+      if (typeof run !== "function") {
+        throw new Error("packed run entry point is not callable");
       }
     `;
     const probePath = join(temporaryDirectory, "probe.mjs");
@@ -752,7 +752,7 @@ async function expectPackedNativeFacadeFailure(
   assert.equal(Array.isArray(records), true, `${runtimeName} failure probe returned no records`);
   assert.equal(records.length, 2, `${runtimeName} failure probe did not exercise both facades`);
   for (const [index, record] of records.entries()) {
-    assert.equal(record.facade, index === 0 ? "createReactApp" : "runReactApp");
+    assert.equal(record.facade, index === 0 ? "createHostedApp" : "run");
     const failures = flattenPublicFailures(record.failure);
     assert.ok(failures.length > 0, `${runtimeName} ${record.facade} returned no public failures`);
     for (const failure of failures) {
@@ -812,7 +812,8 @@ Object.defineProperty(process.versions, runtimeKey, {
   return `${mutation}
 import { createElement } from "react";
 import { Text } from "@sytui/react";
-import { createReactApp, runReactApp } from "sytui";
+import { run } from "sytui";
+import { createHostedApp } from "sytui/_internal/host";
 
 function options() {
   return { element: createElement(Text, { text: "sytui public failure" }) };
@@ -833,24 +834,24 @@ function publicFailure(error) {
 }
 
 const failures = [];
-const app = createReactApp(options());
+const app = createHostedApp(options());
 let appStarted = false;
 try {
   await app.start();
   appStarted = true;
 } catch (error) {
-  failures.push({ facade: "createReactApp", failure: publicFailure(error) });
+  failures.push({ facade: "createHostedApp", failure: publicFailure(error) });
 }
 if (appStarted) {
   await app.close();
-  throw new Error("createReactApp unexpectedly accepted the native artifact");
+  throw new Error("createHostedApp unexpectedly accepted the native artifact");
 }
 
 try {
-  await runReactApp(options());
-  throw new Error("runReactApp unexpectedly accepted the native artifact");
+  await run(options().element).waitUntilExit();
+  throw new Error("run unexpectedly accepted the native artifact");
 } catch (error) {
-  failures.push({ facade: "runReactApp", failure: publicFailure(error) });
+  failures.push({ facade: "run", failure: publicFailure(error) });
 }
 process.stdout.write(JSON.stringify(failures));
 `;

@@ -1,6 +1,6 @@
 /**
  * Runs in the packed `sytui` consumer after the takeover contract, in the same
- * module scope (`assert`, `takeoverFacade`, `PackedInput`, `PackedOutput`,
+ * module scope (`assert`, `takeoverFacade`, `takeoverHost`, `PackedInput`, `PackedOutput`,
  * `createReactElement` are defined there). One React root hosts the whole
  * application; nothing here uses a native source.
  */
@@ -56,7 +56,7 @@ function PackedRootApplication() {
 const rootInput = new PackedInput();
 const rootOutput = new PackedOutput();
 const rootRegistry = createActionRegistry();
-const rootApp = takeoverFacade.createReactApp({
+const rootApp = takeoverHost.createHostedApp({
   actions: rootRegistry,
   advanced: {
     environment: {

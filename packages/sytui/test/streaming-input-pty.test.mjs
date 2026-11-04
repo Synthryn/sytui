@@ -50,9 +50,9 @@ function locate(screen, label) {
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 for (const { description, args } of [
-  { description: "a new frame every 16ms through createReactApp", args: [CHILD] },
+  { description: "a new frame every 16ms through createHostedApp", args: [CHILD] },
   {
-    description: "a new frame as fast as it can render (never idle) through createReactApp",
+    description: "a new frame as fast as it can render (never idle) through createHostedApp",
     args: [CHILD, "--spin"],
   },
   {

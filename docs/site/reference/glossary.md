@@ -7,7 +7,7 @@ limits.
 | Term                  | Meaning                                                                                                           | Read next                                                   |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | **Facade**            | The public `sytui` application boundary for lifecycle, sources, actions, themes, and public types                 | [`sytui` facade](facade.md)                                 |
-| **React app**         | `createReactApp({ element })` owns one React root and its terminal app lifecycle; the caller owns process signals | [Build your first app](../getting-started/first-app.md)     |
+| **React app**         | `run(<App />)` owns one React root, its terminal app lifecycle and the process signals                            | [Build your first app](../getting-started/first-app.md)     |
 | **Catalogue**         | Terminal component contracts with React bindings in `@sytui/react` and native factories in `sytui/ui`             | [Catalogue](ui.md)                                          |
 | **Controller**        | A headless, caller-owned state machine with immutable snapshots and semantic actions                              | [Controllers](controllers.md)                               |
 | **Semantic command**  | A stable command ID shared by keyboard, pointer, programmatic actions, legends, and palettes                      | [Navigation and overlays](../guides/navigation-overlays.md) |

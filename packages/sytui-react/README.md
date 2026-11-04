@@ -38,7 +38,7 @@ types, including React fragments, StrictMode and Suspense.
 ```tsx
 import { useState, type ReactElement } from "react";
 import { Button } from "@sytui/react";
-import { createReactApp } from "sytui";
+import { run } from "sytui";
 
 function Counter(): ReactElement {
   const [count, setCount] = useState(0);
@@ -66,23 +66,24 @@ function Counter(): ReactElement {
   );
 }
 
-const app = createReactApp({ element: <Counter /> });
-try {
-  await app.run();
-} finally {
-  await app.close();
-}
+await run(<Counter />).waitUntilExit();
 ```
 
 The app owns one persistent React root and the host's terminal lifecycle.
-Closing the app unmounts React and releases effects and owned action leases.
-Pass theme, keymap, stable actions and interaction options directly to
-`createReactApp`. The caller owns process-signal handling.
+Exiting the app unmounts React and releases effects and owned action leases.
+Pass theme, keymap, stable actions and interaction options directly to `run`.
+
+`useApp()` returns `{ exit() }` for the application the component runs in:
+`useApp().exit()` closes it, `run`'s `waitUntilExit()` settles once the terminal
+is restored, and no other in-app close path exists. It throws outside an
+application started with `run`. `useClipboard()` and `useCapabilities()` return the
+terminal clipboard (`write(text)`) and the live capability evidence
+(`supports(feature)`, `get(feature)`) of that application.
 
 ## Supported surface
 
 - Lower-level integrations can use `createRoot`, `ReactRoot`, root
-  snapshots/listeners and `ReactAdapterError`; new apps use `createReactApp`.
+  snapshots/listeners and `ReactAdapterError`; new apps use `run` from `sytui`.
   `render` and `flush` publish committed trees. `unmount` is idempotent and
   releases effects, subscriptions, listeners and owned action leases.
 - Intrinsics: `view`, `text`, `input`, `scroll-area`, `overlay`, `portal`,
@@ -306,7 +307,7 @@ node replaces its closure without remounting its controller.
 
 ## Committed frames and focus requests
 
-`createRoot({ onCommitted })` and `createReactApp({ onCommitted })` report each
+`createRoot({ onCommitted })` and `run(element, { onCommitted })` report each
 frame the host lowers as `{ viewport, nodeIds }`; `nodeIds` holds the canonical
 decimal ids of the committed tree. `onAction` handlers are dispatchable only
 while their element is committed, so a late action from a removed control is
@@ -324,7 +325,7 @@ requests.
 
 ## Transitional boundary
 
-Applications pass React trees to `createReactApp`; the facade attaches the root
+Applications pass React trees to `run`; the facade attaches the root
 to the terminal host and the action registry internally, and a root exposes no
 source object. `@sytui/ui` factories return native semantic elements, not React
 components. Import catalogue bindings from `@sytui/react`; use supported
@@ -333,4 +334,4 @@ intrinsics for other React-authored surfaces.
 State that lives outside React, such as a controller or a store, is read with
 `useSyncExternalStore` and stays caller-owned: dispose it after closing the app.
 Commands route by ID; install handlers with `useAction` or pass them in
-`createReactApp({ element, actions })`.
+`run(element, { actions })`.

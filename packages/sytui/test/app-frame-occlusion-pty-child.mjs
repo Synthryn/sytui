@@ -3,7 +3,7 @@ import process from "node:process";
 import { HitTester } from "@sytui/core";
 import { lowerSemanticTreeWithMetadata } from "@sytui/jsx";
 import { createNativeSession } from "@sytui/host-node";
-import { createReactApp } from "sytui";
+import { createHostedApp } from "sytui/_internal/host";
 import { nativeScreen } from "./pty-native-source.ts";
 import {
   APP_FRAME_OCCLUSION_THEME,
@@ -76,7 +76,7 @@ if (cursorAuthority === "configured") {
   // only infers cursor controls when the host declares no route at all.
   environment.capabilities = { mouse: true, route: "direct" };
 }
-const app = createReactApp({
+const app = createHostedApp({
   advanced: {
     environment: {
       ...environment,

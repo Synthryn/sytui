@@ -84,15 +84,15 @@ Set these compiler options in the application's `tsconfig.json`:
 A minimal TSX surface looks like this:
 
 ```tsx
-import { runReactApp } from "sytui";
+import { run } from "sytui";
 import { Text } from "@sytui/react";
 
-await runReactApp({ element: <Text text="hello" /> });
+await run(<Text text="hello" />).waitUntilExit();
 ```
 
-For a caller-owned lifecycle, use `createReactApp` and close it in a `finally`
-block. See `packages/sytui/docs/quickstart.md` and the package README for the
-stateful form.
+`run` returns a handle with `exit()`, `waitUntilExit()` and `rerender(element)`;
+components leave through `useApp().exit()` from `@sytui/react`. See
+`packages/sytui/docs/quickstart.md` and the package README for the stateful form.
 
 ## Local React SDK bundle
 

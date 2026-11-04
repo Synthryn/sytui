@@ -17,6 +17,7 @@ import { collectSceneNodeIds, resolveViewportTree } from "@sytui/jsx/_internal/s
 import { createReactHostRoot, type ReactHostRootController } from "./renderer.ts";
 import {
   RenderContextProvider,
+  type AppServices,
   RenderContextStore,
   type ReactActionScope,
 } from "./root-context.ts";
@@ -45,6 +46,8 @@ export interface ReactRootOptions {
   /** Reuse an application-owned action registry when one already exists. */
   readonly actionRegistry?: UIActionRegistry;
   readonly maxListeners?: number;
+  /** The owning application; enables `useApp`, `useClipboard` and `useCapabilities` for the tree. */
+  readonly app?: AppServices;
   /**
    * Observe each frame the host lowers: the viewport it resolved with and the
    * node ids the committed tree carries, including path-derived ids of nodes
@@ -121,6 +124,7 @@ class SytuiReactRoot implements ReactRoot {
   readonly #ownedActions = new Map<string, OwnedAction>();
   readonly #callbackCommands = new Map<object, string>();
   readonly #context = new RenderContextStore();
+  readonly #app: AppServices | null;
   readonly #actionScope: ReactActionScope = Object.freeze({
     register: (commandId: string, handler: UIActionHandler) =>
       this.registerAction(commandId, handler),
@@ -139,6 +143,7 @@ class SytuiReactRoot implements ReactRoot {
 
   constructor(options: ReactRootOptions) {
     this.#maxListeners = checkedListenerLimit(options.maxListeners);
+    this.#app = options.app ?? null;
     const actionEntries = checkedActionEntries(options.actions);
     this.#actionRegistry = options.actionRegistry ?? createActionRegistry();
     this.#host = createReactHostRoot(
@@ -204,7 +209,7 @@ class SytuiReactRoot implements ReactRoot {
     this.assertActive("render");
     try {
       this.#context.runRender("eager", () =>
-        this.#host.render(withRenderContext(this.#context, this.#actionScope, element)),
+        this.#host.render(withRenderContext(this.#context, this.#actionScope, this.#app, element)),
       );
     } catch (cause: unknown) {
       const error = this.fail("render", cause);
@@ -665,6 +670,7 @@ function failure<Value>(error: UIActionError): UIActionResult<Value> {
 function withRenderContext(
   store: RenderContextStore,
   actions: ReactActionScope,
+  app: AppServices | null,
   element: ReactNode,
 ): ReactNode {
   if (
@@ -674,8 +680,8 @@ function withRenderContext(
     return React.createElement(
       React.StrictMode,
       null,
-      React.createElement(RenderContextProvider, { store, actions }, element.props.children),
+      React.createElement(RenderContextProvider, { store, actions, app }, element.props.children),
     );
   }
-  return React.createElement(RenderContextProvider, { store, actions }, element);
+  return React.createElement(RenderContextProvider, { store, actions, app }, element);
 }

@@ -1,10 +1,10 @@
-import { createReactApp } from "sytui";
+import { createHostedApp } from "sytui/_internal/host";
 import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
 import { Panel, Stack, Text } from "sytui/ui";
 
 // A rounded, shadowed card and a gradient banner: rich paint that only the
 // Kitty backend can show, and that cells render as solid surfaces.
-const app = createReactApp({
+const app = createHostedApp({
   element: nativeScreen(
     createNativeStateSource({
       initialState: null,

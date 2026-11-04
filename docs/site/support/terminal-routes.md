@@ -172,7 +172,7 @@ CI native job authenticates) and removed from the host afterwards.
 ## Scenarios
 
 All scenarios drive `scripts/qualification/fixtures/scenario-app.mjs` under
-`runReactApp` and are in `scripts/qualification/scenarios.test.mjs`.
+`run` and are in `scripts/qualification/scenarios.test.mjs`.
 
 | Scenario                   | Assertion                                                                                                                                                                               |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -251,6 +251,5 @@ The headless runner needs Python 3 (PTY), Node 22.x for the native host
 ImageMagick, and a key-authenticated SSH host (`SYTUI_QUAL_SSH_*`, see above). Set `SYTUI_QUAL_UPDATE=1` to
 rewrite the cell golden after an intended layout change.
 
-The fixture uses `runReactApp` for signal/failure cleanup. `createReactApp`
-alone does not install those handlers. Backend-switch and reattach scenarios
+The fixture uses `run` for signal/failure cleanup. Backend-switch and reattach scenarios
 are not covered by this harness.

@@ -50,7 +50,7 @@ export function ProjectCard(): ReactElement {
 }
 ```
 
-Pass `WEB_THEME` to `createReactApp` or the component test renderer. Register
+Pass `WEB_THEME` to `run` or the component test renderer. Register
 `project.open` and `project.build` once in the application action map. Do not
 put a second callback on a child just to support pointer input; the same
 semantic command can receive keyboard and pointer routes.

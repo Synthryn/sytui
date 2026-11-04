@@ -226,9 +226,9 @@ if (!keymapResult.ok) throw new Error(keymapResult.error.code);
 export { actions, editor, keymapResult, Screen, source };
 ```
 
-Host `<Screen />` with `createReactApp({ element: <Screen />,
-actions, keymap: keymapResult.value })` and call `editor.dispose()` after the
-app closes.
+Host `<Screen />` with `run(<Screen />, { actions,
+keymap: keymapResult.value })` and call `editor.dispose()` after the
+app exits.
 
 The cell buttons give pointer activation an unambiguous cell target; the arrow
 keymap uses the same `selectCell` transition. The separate input edits the
@@ -337,8 +337,8 @@ function Screen(): ReactElement {
 export { controller, Screen, source };
 ```
 
-Host `<Screen />` with `createReactApp`, and call
-`controller.dispose()` after the app closes.
+Host `<Screen />` with `run`, and call
+`controller.dispose()` after the app exits.
 
 The `{ commit, target }` pair is one generation-bound witness from a prior
 accepted apply, not geometry for the render in progress. Treat missing context

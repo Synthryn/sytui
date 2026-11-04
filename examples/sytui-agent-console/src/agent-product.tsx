@@ -12,7 +12,7 @@ import {
 import { createConsoleStore, type ConsoleStore } from "./console-store.ts";
 
 export interface AgentProductModel {
-  /** The product surface as one React element for `createReactApp` or a test root. */
+  /** The product surface as one React element for `run` or a test root. */
   readonly element: ReactElement;
   /** Moves whenever a controller changes. */
   readonly store: ConsoleStore<null>;

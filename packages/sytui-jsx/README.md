@@ -10,7 +10,7 @@ a terminal handle.
 `lowerSemanticTree` turns a tree into a validated `SceneSnapshot` for the native
 component reconciler; the native bridge owns layout, frame construction, and
 terminal output. Applications are hosted by one `@sytui/react` root through
-`createReactApp`; this package has no application entry point of its own. No
+`run`; this package has no application entry point of its own. No
 DOM, framework object, or terminal handle crosses this package.
 
 Interactive props use explicit semantic `bindings`: every action carries both

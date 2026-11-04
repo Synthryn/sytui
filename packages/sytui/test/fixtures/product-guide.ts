@@ -12,7 +12,7 @@ import {
 } from "@sytui/testing";
 import type { ReactElement } from "react";
 import { Form as ReactForm, FormField as ReactFormField, Input as ReactInput } from "@sytui/react";
-import { runReactApp, type SytuiRunReceipt, type UIElement } from "sytui";
+import { run, type SytuiRunReceipt, type UIElement } from "sytui";
 import {
   createDataGridSource,
   DataGrid,
@@ -57,12 +57,13 @@ export function controlledFormRecipe(): {
 
 export function runControlledFormRecipe(): Promise<SytuiRunReceipt> {
   const form = controlledFormRecipe();
-  return runReactApp({
-    element: form.view,
+  return run(form.view, {
     actions: { "search.submit": (): void => undefined },
-  }).finally(() => {
-    form.dispose();
-  });
+  })
+    .waitUntilExit()
+    .finally(() => {
+      form.dispose();
+    });
 }
 
 export function responsiveRecipe(status: "loading" | "ready"): UIElement {

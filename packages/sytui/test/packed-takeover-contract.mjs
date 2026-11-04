@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { SYTUI_CORE_REVISION, serializeCanonicalJson, sha256Text } from "@sytui/spec";
 
 const takeoverFacade = await import(packageNames[0]);
+const takeoverHost = await import([packageNames[0], "_internal/host"].join("/"));
 const takeoverUi = await import([packageNames[0], "ui"].join("/"));
 const { createElement: createReactElement } = await import("react");
 const { NativeSource: PackedNativeSource } = await import("@sytui/react/_internal/host");
@@ -46,7 +47,8 @@ function packedRunnerHandle(artifact, label) {
 }
 
 for (const [surface, module, names] of [
-  ["startup", takeoverFacade, ["createReactApp", "runReactApp"]],
+  ["startup", takeoverFacade, ["run"]],
+  ["startup-harness", takeoverHost, ["createHostedApp"]],
   ["model", takeoverFacade, ["createSytuiRenderRoot"]],
   ["transcript", takeoverUi, ["Transcript", "Markdown", "AgentStream"]],
   ["tools", takeoverUi, ["StructuredToolParts"]],
@@ -402,7 +404,7 @@ const takeoverSource = nativeState({
     });
   },
 });
-const takeoverApp = takeoverFacade.createReactApp({
+const takeoverApp = takeoverHost.createHostedApp({
   advanced: {
     environment: {
       inputIsTTY: true,
@@ -479,7 +481,7 @@ const formSource = nativeState({
     });
   },
 });
-const formApp = takeoverFacade.createReactApp({
+const formApp = takeoverHost.createHostedApp({
   advanced: {
     environment: {
       inputIsTTY: true,
@@ -541,7 +543,7 @@ for (const viewport of [
       return takeoverUi.Text({ text: String(firstViewport?.columns) });
     },
   });
-  const app = takeoverFacade.createReactApp({
+  const app = takeoverHost.createHostedApp({
     advanced: {
       environment: {
         inputIsTTY: true,
@@ -576,7 +578,7 @@ const recoverySource = nativeState({
   initialState: "recovered",
   render: (state) => takeoverUi.Text({ text: state }),
 });
-const recoveryApp = takeoverFacade.createReactApp({
+const recoveryApp = takeoverHost.createHostedApp({
   advanced: {
     environment: {
       inputIsTTY: true,

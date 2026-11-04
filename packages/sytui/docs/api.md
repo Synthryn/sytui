@@ -41,54 +41,49 @@ There are no `sytui/controllers`, `sytui/actions`, `sytui/themes`, or
 
 ## Application lifecycle
 
-New applications use `createReactApp({ element, ...options })` from `sytui`.
-Import components from `@sytui/react` and select that package as the JSX import
-source. The returned `SytuiApp<null>` owns one persistent React root; closing
-or disposing the app unmounts it and releases effects and action registrations.
-Construction failure also unmounts the root. React hooks own application state.
+New applications start with `run(element, options)` from `sytui`, which returns
+a handle `{ exit(), waitUntilExit(), rerender(element) }`. Import components
+from `@sytui/react` and select that package as the JSX import source. The run
+owns one persistent React root; exiting unmounts it and releases effects and
+action registrations. A construction failure also unmounts the root and rejects
+`waitUntilExit()`. React hooks own application state.
 
-`ReactAppOptions` accepts all `SytuiAppOptions` options:
-`element: ReactNode` replaces it. Theme, keymap, actions, input bindings,
-interaction options and advanced host options retain the existing semantics.
-`createReactApp` leaves process signal ownership to the caller: use
-`try { await app.run(); } finally { await app.close(); }`.
+`RunOptions` accepts all `SytuiAppOptions` options (theme, keymap, actions, input
+bindings, interaction options and advanced host options) plus `onCommitted`.
+`run` owns the process boundary. It installs the default interrupt handling for
+the run, closes the app and restores terminal modes (including Kitty images) on
+a signal or fatal process failure, re-raises a terminating signal after cleanup,
+and `waitUntilExit()` resolves with the run receipt.
 
-`runReactApp({ element, ...options })` takes the same options and owns the
-process boundary. It installs the default interrupt handling for the run, closes
-the app and restores terminal modes (including Kitty images) on a signal or
-fatal process failure, re-raises a terminating signal after cleanup, and
-resolves with the run receipt.
+The only in-app exit is `useApp().exit()` from `@sytui/react`, which closes the
+application the component runs in; the handle's `exit()` does the same from
+outside the tree. Both are idempotent and settle `waitUntilExit()` once the
+terminal is restored. `useApp()` throws outside an application started with
+`run`. `rerender(element)` replaces the tree; components that stay mounted keep
+their state.
 
 ```tsx
-import { createReactApp } from "sytui";
+import { run } from "sytui";
 import { Panel, Text } from "@sytui/react";
 
-const app = createReactApp({
-  element: (
-    <Panel label="status">
-      <Text text="ready" tone="success" />
-    </Panel>
-  ),
-});
+const handle = run(
+  <Panel label="status">
+    <Text text="ready" tone="success" />
+  </Panel>,
+);
 
-try {
-  await app.run();
-} finally {
-  await app.dispose();
-}
+const receipt = await handle.waitUntilExit();
 ```
 
-The returned `SytuiApp` exposes these lifecycle and observation methods:
+The returned handle exposes exactly three members:
 
-- `start()` initializes the host and returns a snapshot.
-- `step()` advances one deterministic host step.
-- `run()` runs until the source or host closes.
-- `close()` and `dispose()` close idempotently and restore owned terminal state.
-- `invalidate()` requests a repaint when the source changed externally.
-- `whenIdle()` waits for queued host work to settle.
-- `interaction` exposes typed keyboard, text, paste, pointer, focus, and
-  resize dispatch for an embedding or test harness.
-- `styleEnvironment` reports the resolved terminal style capabilities.
+- `exit()` closes the application idempotently and restores owned terminal state.
+- `waitUntilExit()` resolves with the run receipt, or rejects with the run failure.
+- `rerender(element)` replaces the rendered tree.
+
+Programmatic keyboard, pointer, focus and resize dispatch, and stepping a run
+frame by frame, belong to the in-repo test harness (`sytui/_internal/host`) and
+`@sytui/testing`, not to the application contract.
 
 A caller should use one lifecycle owner. Do not run a SyTUI app inside another
 component that also owns raw mode, process signals, terminal restoration, or
@@ -96,8 +91,7 @@ stdin parsing.
 
 ## Application keymaps
 
-Define application commands once and pass the authored keymap to `createReactApp` or
-`runReactApp`. SyTUI compiles these routes through the same command registry used by
+Define application commands once and pass the authored keymap to `run`. SyTUI compiles these routes through the same command registry used by
 scene bindings, so keyboard dispatch, the visible legend, and command-palette
 rows cannot drift. Use `compileKeymap` (or `defineKeymap`) to validate and
 inspect a map before constructing the lifecycle; `app.keymap` exposes the
@@ -111,13 +105,13 @@ both values visible for diagnostics. Equal-precedence conflicts fail
 compilation; prefix conflicts are reported in `inspection.diagnostics` or
 rejected with `prefixConflicts: "reject"`.
 
-While a prefix is pending, `app.interaction.snapshot.keySequence` exposes the
+While a prefix is pending, `interaction.snapshot.keySequence` of the hosted app exposes the
 bounded progress, available route contracts, and overlap diagnostics. Render
 `pendingDisplay` as a concise help hint and offer Escape as the safe
 cancellation path; the pending sequence is also discarded at its deadline:
 
 ```tsx
-import { compileKeymap, createReactApp } from "sytui";
+import { compileKeymap, run } from "sytui";
 import { Text } from "@sytui/react";
 
 const keymap = compileKeymap(
@@ -126,11 +120,7 @@ const keymap = compileKeymap(
 );
 if (!keymap.ok) throw new Error(keymap.error.code);
 
-const app = createReactApp({ element: <Text text="ready" />, keymap: keymap.value });
-const progress = app.interaction.snapshot.keySequence;
-if (progress?.pendingDisplay !== null && progress?.pendingDisplay !== undefined) {
-  // Show `progress.pendingDisplay`; dispatch Escape to cancel safely.
-}
+await run(<Text text="ready" />, { keymap: keymap.value }).waitUntilExit();
 ```
 
 ### Interaction observers
@@ -144,7 +134,7 @@ observers remain available when an embedding needs to observe or handle those
 routes directly.
 
 ```tsx
-import { createReactApp, type SytuiCommandInvocation } from "sytui";
+import { run, type SytuiCommandInvocation } from "sytui";
 import { Text } from "@sytui/react";
 
 const onCommand = (invocation: SytuiCommandInvocation): void => {
@@ -153,7 +143,7 @@ const onCommand = (invocation: SytuiCommandInvocation): void => {
   }
 };
 
-const app = createReactApp({ element: <Text text="ready" />, interactionOptions: { onCommand } });
+await run(<Text text="ready" />, { interactionOptions: { onCommand } }).waitUntilExit();
 ```
 
 Use `actions` for the preferred semantic command-handler map when application
@@ -187,10 +177,9 @@ two contacts into one drag. The typed `SytuiInputPointerEvent` describes the
 fully normalized shape for consumers that need the identity fields.
 
 Host streams and lifecycle controls are private-incubation options under the
-`advanced` property. For example, `runReactApp({ element, advanced: { interrupts: {
+`advanced` property. For example, `run(element, { advanced: { interrupts: {
 signalPolicy: "caller" } } })` leaves process-signal ownership with the
-embedding application. Use `createReactApp` when the caller owns the complete
-terminal lifecycle; set `advanced.interrupts.enabled` to `false` only when the
+embedding application, which then owns the complete terminal lifecycle; set `advanced.interrupts.enabled` to `false` only when the
 caller also handles Ctrl-C input.
 
 `advanced.screenMode` selects the owned terminal region. It defaults to
@@ -249,7 +238,7 @@ application state. A store or controller outside React is read with
 ```tsx
 import { useSyncExternalStore } from "react";
 import { Text, useRenderContext } from "@sytui/react";
-import { createReactApp } from "sytui";
+import { run } from "sytui";
 
 const store = {
   getSnapshot: () => "ready",
@@ -262,12 +251,7 @@ function Status() {
   return <Text text={`${message} (${viewport.columns} columns)`} />;
 }
 
-const app = createReactApp({ element: <Status /> });
-try {
-  await app.run();
-} finally {
-  await app.close();
-}
+await run(<Status />).waitUntilExit();
 ```
 
 ## Application takeover adapters
@@ -426,7 +410,7 @@ export function renderComposer() {
   );
 }
 
-// Pass CHAT_ACTIONS to createReactApp/runReactApp and call controller.dispose() on close.
+// Pass CHAT_ACTIONS to run and call controller.dispose() on close.
 ```
 
 Keep the controller alive for the workflow and dispose it when the workflow
@@ -708,7 +692,7 @@ unsupported capability variants fail at the public boundary; they are not
 silently ignored.
 
 Motion utilities use the same public `className` and `style.utilities` routes.
-When an app starts through `createReactApp` or `runReactApp`, the facade supplies the
+When an app starts through `run`, the facade supplies the
 Rust-backed motion authoring adapter behind that boundary. It retains bounded
 transition and animation intent without creating a browser loop or moving
 clock, scheduling, or interpolation into application code. Direct imports from
@@ -739,8 +723,8 @@ const provider = createThemeProvider(theme);
 const brand = provider.token("brand");
 ```
 
-Pass the resulting `theme` in the options to `createReactApp` or `runReactApp`, for
-example `createReactApp({ element, theme })`. `defineTheme` freezes the declarative
+Pass the resulting `theme` in the options to `run`, for
+example `run(<App />, { theme })`. `defineTheme` freezes the declarative
 contract; `createThemeProvider` supplies typed token, alias, glyph, and recipe
 references plus environment-aware compilation and resolution. For a literal
 theme, the provider's `recipe` compile option is narrowed to that theme's
@@ -773,7 +757,7 @@ with the `sytui` and `sytui/ui` entrypoints for theme and controllers. It define
 `Tabs`, responsive `SplitPane` cards, and the compact `Composer`. One typed
 add-task action is shared by keyboard and pointer routes; each handler is
 installed with `useAction`, and the generated `src/main.tsx` passes the
-element and theme to `runReactApp`. The generated app does not author
+element and theme to `run`. The generated app does not author
 numeric scene IDs; the Composer input is discovered automatically. The generated test uses the local
 deterministic `@sytui/testing` package and exercises accessible role/name
 queries, keyboard tab/submit/Escape, pointer tab/submit, and 120x24/80x24/40x18/20x18

@@ -102,13 +102,13 @@ const actions = {
   },
 };
 
-// Host `source` with `createReactApp` (see the note below) and call
-// `controller.dispose()` after the app closes.
+// Host `Screen` with `run` (see the note below) and call
+// `controller.dispose()` after the app exits.
 export { actions, controller, Screen, source };
 ```
 
-Host the screen with `createReactApp({ element: <Screen />, actions })`. The store
-stays caller-owned: dispose any controller it uses after `app.close()`.
+Host the screen with `run(<Screen />, { actions })`. The store
+stays caller-owned: dispose any controller it uses after `waitUntilExit()` settles.
 
 The replacement `submit` control still emits `search.submit`; the action owns
 validation, loading, persistence, and error state. For retained caret, undo,
@@ -150,11 +150,11 @@ const ActionList = (): ReactElement => (
 Give a command one stable ID. Register its keyboard route in the application
 keymap, use that ID on a UI control, handle it once in `actions`, and observe
 the same invocation with `onCommand` when telemetry or logging is needed.
-`dispatchAsync` is the programmatic input path; it preserves the same routing
-and action behavior as terminal input.
+The test harness's programmatic input path preserves the same routing and
+action behavior as terminal input.
 
 ```tsx
-import { compileKeymap, createReactApp } from "sytui";
+import { compileKeymap, run } from "sytui";
 import { Button } from "@sytui/react";
 
 const keymapResult = compileKeymap([
@@ -168,35 +168,22 @@ const keymapResult = compileKeymap([
 if (!keymapResult.ok) throw new Error(keymapResult.error.code);
 
 const observedCommands: string[] = [];
-const app = createReactApp({
-  element: (
-    <Button commandId="build.run" label="Run build">
-      Run
-    </Button>
-  ),
-  keymap: keymapResult.value,
-  actions: {
-    "build.run": (): void => undefined,
-  },
-  interactionOptions: {
-    onCommand: (invocation): void => {
-      observedCommands.push(invocation.commandId);
+await run(
+  <Button commandId="build.run" label="Run build">
+    Run
+  </Button>,
+  {
+    keymap: keymapResult.value,
+    actions: {
+      "build.run": (): void => undefined,
+    },
+    interactionOptions: {
+      onCommand: (invocation): void => {
+        observedCommands.push(invocation.commandId);
+      },
     },
   },
-});
-
-try {
-  await app.start();
-  const result = await app.interaction.dispatchAsync({
-    type: "key",
-    key: "b",
-    modifiers: [],
-    routeGeneration: "1",
-  });
-  if (!result.ok) throw new Error(result.error.code);
-} finally {
-  await app.dispose();
-}
+).waitUntilExit();
 ```
 
 Do not add a component-local callback or a second keyboard route. The
@@ -402,8 +389,8 @@ export { actions, draft, Screen, source };
 
 `List` uses flat `ListItem` records with `id`, `label`, and `commandId`; no
 tree-only data shape is required. `defaultAction="cancel"` selects the safe
-action. Host `<Screen />` with `createReactApp({ element, actions })` at the application
-boundary, and dispose `draft` after the app closes.
+action. Host `<Screen />` with `run(<Screen />, { actions })` at the application
+boundary, and dispose `draft` after the app exits.
 
 ## Node 22 startup and runtime checks
 
