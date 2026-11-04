@@ -66,6 +66,8 @@ const SUPPORTED_TYPES = new Set<string>([
   "text",
   "view",
 ]);
+/** Bound on settle passes, so a component that always re-renders cannot hang a frame. */
+const MAX_SETTLE_PASSES = 32;
 let currentUpdatePriority = DefaultEventPriority;
 const INACTIVE_GATE: ReactHostFrameGate = Object.freeze({
   active: (): boolean => false,
@@ -391,24 +393,37 @@ export function createReactHostRoot(
   if (!isOpaqueRoot(rootCandidate)) throw new ReactHostError("react host root is unavailable");
   const root = rootCandidate;
 
+  /**
+   * Run React's deferred tasks and trailing passes until neither queues more.
+   * The passes (passive effects, sync work) schedule a task of their own, and a
+   * task left queued stops React from scheduling work, and so from asking the
+   * host for a frame, until something else runs it.
+   */
+  function settle(): void {
+    for (let pass = 0; pass < MAX_SETTLE_PASSES; pass += 1) {
+      runDeferred(deferred);
+      flushReconciler(reconciler);
+      if (deferred.length === 0) return;
+    }
+    // Work that outlasts the passes runs in a frame of its own.
+    gate.requestFrame();
+  }
+
   return Object.freeze({
     render(element: ReactNode): void {
       reconciler.updateContainerSync(element, root, null);
-      runDeferred(deferred);
-      flushReconciler(reconciler);
+      settle();
     },
     flush(): void {
-      runDeferred(deferred);
-      flushReconciler(reconciler);
+      settle();
     },
     flushSync(action: () => void): void {
       reconciler.flushSyncFromReconciler(action);
-      flushReconciler(reconciler);
+      settle();
     },
     unmount(): void {
       reconciler.updateContainerSync(null, root, null);
-      runDeferred(deferred);
-      flushReconciler(reconciler);
+      settle();
     },
     toElement(resolveAction: ReactActionResolver): UIElement {
       return rootToElement(container, resolveAction);
