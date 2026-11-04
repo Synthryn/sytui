@@ -43,6 +43,7 @@ export function assessLinuxFixtures(report, required = REQUIRED_LINUX_FIXTURES) 
       file: file.name.slice(file.name.lastIndexOf("/") + 1),
       title: test.title,
       status: test.status,
+      message: (test.failureMessages?.[0] ?? "").slice(0, 300),
     })),
   );
   const count = (status) => results.filter((test) => test.status === status).length;
@@ -50,9 +51,15 @@ export function assessLinuxFixtures(report, required = REQUIRED_LINUX_FIXTURES) 
     const statuses = results
       .filter((test) => test.file === fixture.file && test.title === fixture.title)
       .map((test) => test.status);
-    return { ...fixture, status: statuses.length === 1 ? statuses[0] : (statuses.length === 0 ? "missing" : "ambiguous") };
+    return {
+      ...fixture,
+      status: statuses.length === 1 ? statuses[0] : statuses.length === 0 ? "missing" : "ambiguous",
+    };
   });
   const unproven = fixtures.filter((fixture) => fixture.status !== "passed");
+  const failures = results
+    .filter((test) => test.status === "failed")
+    .map(({ file, title, message }) => ({ file, title, message }));
   return {
     ok: count("failed") === 0 && unproven.length === 0,
     passed: count("passed"),
@@ -60,6 +67,7 @@ export function assessLinuxFixtures(report, required = REQUIRED_LINUX_FIXTURES) 
     skipped: count("skipped"),
     fixtures,
     unproven,
+    failures,
   };
 }
 
@@ -78,9 +86,8 @@ function main() {
     recordedAt: new Date().toISOString(),
   };
   writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
-  process.stdout.write(
-    `${JSON.stringify({ ok: assessment.ok, passed: assessment.passed, failed: assessment.failed, skipped: assessment.skipped, unproven: assessment.unproven })}\n`,
-  );
+  const { fixtures: _fixtures, ...summary } = assessment;
+  process.stdout.write(`${JSON.stringify(summary)}\n`);
   process.exitCode = assessment.ok ? 0 : 1;
 }
 

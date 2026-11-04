@@ -30,7 +30,10 @@ void test("every required fixture passing is a proven receipt", () => {
 
 void test("a skipped required fixture is not proof even though Vitest calls it success", () => {
   const result = assessLinuxFixtures(
-    report(["a.test.ts", ["removes the stage", "skipped"]], ["b.test.ts", ["rolls back", "passed"]]),
+    report(
+      ["a.test.ts", ["removes the stage", "skipped"]],
+      ["b.test.ts", ["rolls back", "passed"]],
+    ),
     required,
   );
   assert.equal(result.ok, false);
@@ -42,7 +45,10 @@ void test("a skipped required fixture is not proof even though Vitest calls it s
 
 void test("a renamed or deleted required fixture is reported missing", () => {
   const result = assessLinuxFixtures(
-    report(["a.test.ts", ["removes the staged entry", "passed"]], ["b.test.ts", ["rolls back", "passed"]]),
+    report(
+      ["a.test.ts", ["removes the staged entry", "passed"]],
+      ["b.test.ts", ["rolls back", "passed"]],
+    ),
     required,
   );
   assert.equal(result.ok, false);
@@ -68,4 +74,8 @@ void test("any failure fails the receipt even when every required fixture passed
   assert.equal(result.ok, false);
   assert.equal(result.failed, 1);
   assert.equal(result.unproven.length, 0);
+  assert.deepEqual(
+    result.failures.map((failure) => failure.title),
+    ["unrelated"],
+  );
 });
