@@ -5,13 +5,16 @@ import { createReactApp } from "sytui";
 import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
 import { Stack, Text } from "sytui/ui";
 
-// A direct route whose host declares no cursor authority: only the native
-// CSI 6n / CUP challenge can admit positioned output. Markers tell the parent
-// which phase each following byte belongs to.
+// A direct route whose host declares (or withholds) cursor authority. Only the
+// native CSI 6n / CUP challenge can prove absolute addressing to the terminal
+// owner, which then repaints once and updates incrementally. Markers tell the
+// parent which phase each following byte belongs to.
 const marker = (name, detail = {}) =>
   process.stdout.write(`\u001b]9;sytui-cursor-probe:${JSON.stringify({ name, ...detail })}\u0007`);
+const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+const authority = process.env.SYTUI_TEST_CURSOR_AUTHORITY ?? "configured";
 const source = createNativeStateSource({
-  initialState: { line: "first-line" },
+  initialState: { line: "line-0" },
   render: (state) =>
     Stack({
       direction: "column",
@@ -30,29 +33,41 @@ const app = createReactApp({
       rawModeAvailable: true,
       route: "direct",
       term: process.env.TERM ?? "xterm-256color",
-      // No mouse capture: stdin ingress attaches before the first frame, so the
-      // peer's cursor report reaches the native session while that frame waits.
-      capabilities: { route: "direct" },
+      capabilities:
+        authority === "configured" ? { cursor: true, route: "direct" } : { route: "direct" },
     },
+    // Passthrough takes no mouse lease, keeping the run free of DEC mouse modes.
+    mouseCapture: "passthrough",
     nativeSession: session,
   },
   element: nativeScreen(source),
 });
+const running = app.run().then(
+  () => null,
+  (cause) => cause,
+);
+// Terminal input is read only once the first frame is out; the cursor report
+// is processed in this window.
+await sleep(2_000);
 try {
-  await app.start();
-  marker("started");
-  source.updateState((state) => ({ ...state, line: "second-line" }));
-  await app.whenIdle();
-  marker("updated");
+  if (app.lastError !== undefined && app.lastError !== null) throw app.lastError;
+  marker("settled");
+  for (const line of ["line-a", "line-b"]) {
+    source.updateState((state) => ({ ...state, line }));
+    await app.whenIdle();
+    marker(`updated-${line.at(-1)}`);
+  }
 } catch (cause) {
   marker("rejected", { codes: failureCodes(cause), lastCode: app.lastError?.code });
 } finally {
   try {
     await app.close();
-  } finally {
-    source.dispose();
-    session.dispose();
+  } catch {
+    // A failed run already reported its cause; closing must still finish.
   }
+  await running;
+  source.dispose();
+  session.dispose();
 }
 marker("closed");
 

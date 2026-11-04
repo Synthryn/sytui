@@ -19,7 +19,8 @@ pub(in crate::session) fn frame_options(
     // A headless session has no terminal probe. Keep its implicit fallback
     // control-free; an explicit profile or color request is the host's proof
     // that ANSI bytes are wanted on the owned output route.
-    let plain_output = plain_output(headless, context);
+    let plain_output = profile.is_some_and(|value| value.kind == OutputProfileKind::Plain)
+        || (headless && profile.is_none() && context.color_depth.is_none() && !context.no_color);
     let snapshot_sync = capability_value(
         context.capability_snapshot.as_ref(),
         &["synchronized-output", "sync-output", "synchronized_output"],
@@ -49,37 +50,6 @@ pub(in crate::session) fn frame_options(
     options.ansi.plain_output = plain_output;
     options.ansi.maximum_bytes = terminal.maximum_output()?;
     Ok(options)
-}
-
-fn plain_output(headless: bool, context: &CommitContext) -> bool {
-    let profile = context.profile.as_ref();
-    profile.is_some_and(|value| value.kind == OutputProfileKind::Plain)
-        || (headless && profile.is_none() && context.color_depth.is_none() && !context.no_color)
-}
-
-/// Whether this commit's cursor admission is refused only because the physical
-/// route has no proof of absolute addressing yet.
-pub(in crate::session) fn cursor_admission_waits_for_proof(
-    terminal: &NativeTerminal,
-    context: &CommitContext,
-) -> bool {
-    let headless = terminal.is_headless();
-    let plain_output = plain_output(headless, context);
-    let terminal_cursor = terminal.capabilities().cursor;
-    let mode_cursor = context.modes.as_ref().map(|modes| modes.cursor);
-    let snapshot_cursor = snapshot_cursor_for_current_route(terminal, context);
-    let admitted = |proof| {
-        cursor_capability(
-            headless,
-            plain_output,
-            terminal_cursor,
-            proof,
-            mode_cursor,
-            snapshot_cursor,
-        )
-        .is_ok()
-    };
-    !headless && admitted(true) && !admitted(false)
 }
 
 pub(in crate::session) fn snapshot_cursor_for_current_route(
