@@ -450,19 +450,32 @@ impl StyleIR {
     /// This is the one bridge used by retained consumers. Callers must first
     /// reject declarations outside the executable retained-style subset; this method
     /// never silently drops a selected property.
+    pub(crate) fn retained_styles<'value>(
+        &self,
+        catalog: &StyleCatalog,
+        computed: impl Fn(StylePropertyId) -> Option<&'value StyleValue>,
+        properties: impl Clone + Iterator<Item = StylePropertyId>,
+        color_depth: crate::StyleColorDepth,
+    ) -> Result<BTreeMap<String, PropertyValue>, StyleError> {
+        self.retained_styles_observed(catalog, computed, properties, color_depth, None)
+    }
+
+    /// Lower like [`Self::retained_styles`] while an optional recorder observes
+    /// every actual insertion into the retained map.
     #[expect(
         clippy::too_many_lines,
         reason = "The canonical retained-style mapping keeps all accepted property spellings together."
     )]
-    pub(crate) fn retained_styles<'value>(
+    pub(crate) fn retained_styles_observed<'value>(
         &self,
         catalog: &StyleCatalog,
         computed: impl Fn(StylePropertyId) -> Option<&'value StyleValue>,
         mut properties: impl Clone + Iterator<Item = StylePropertyId>,
         color_depth: crate::StyleColorDepth,
+        recorder: Option<&mut crate::inspection::StyleAssignmentRecorder>,
     ) -> Result<BTreeMap<String, PropertyValue>, StyleError> {
-        let mut styles = BTreeMap::new();
-        let mut emphasis = Vec::new();
+        let mut out = super::lowering::Lowering::new(recorder);
+        let mut emphasis: Vec<(&'static str, StylePropertyId)> = Vec::new();
         let mut has_emphasis = false;
         for property in properties.clone() {
             let entry = catalog.get(property).ok_or_else(|| {
@@ -602,9 +615,10 @@ impl StyleIR {
                     ) {
                         has_emphasis = true;
                         if entry.name() == "font-weight" {
-                            styles.insert(
-                                retained_name.to_owned(),
+                            out.insert(
+                                retained_name,
                                 retained_extra_value(entry.name(), value)?,
+                                super::lowering::computed(property),
                             );
                         }
                         let Some(value) = (match (entry.name(), value) {
@@ -631,7 +645,7 @@ impl StyleIR {
                         }) else {
                             continue;
                         };
-                        emphasis.push(value);
+                        emphasis.push((value, property));
                         continue;
                     }
                     retained_extra_value(entry.name(), value)?
@@ -642,19 +656,21 @@ impl StyleIR {
                     )));
                 }
             };
-            styles.insert(retained_name.to_owned(), value);
+            let attribution = super::lowering::attribute_main(entry.name(), property);
+            out.insert(retained_name, value, attribution);
         }
         if let Some(disabled) = catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, "disabled") {
             if properties.clone().any(|property| property == disabled.id())
                 && matches!(computed(disabled.id()), Some(StyleValue::Boolean(true)))
             {
-                styles.insert(
-                    "pointerEvents".to_owned(),
+                out.insert(
+                    "pointerEvents",
                     PropertyValue::Text(retained_text("none")?),
+                    super::lowering::computed(disabled.id()),
                 );
             }
         }
-        Self::compose_stop_gradient(catalog, &computed, &properties, color_depth, &mut styles)?;
+        Self::compose_stop_gradient(catalog, &computed, &properties, color_depth, &mut out)?;
         let has_border_width = properties.any(|property| {
             catalog.get(property).is_some_and(|entry| {
                 matches!(
@@ -668,7 +684,11 @@ impl StyleIR {
             })
         });
         if has_border_width {
-            styles.insert("borderWidthsExplicit".to_owned(), PropertyValue::Bool(true));
+            out.insert(
+                "borderWidthsExplicit",
+                PropertyValue::Bool(true),
+                super::lowering::Attribution::unknown(),
+            );
             let widths = self.paint().border().widths();
             for (name, value) in [
                 ("borderTopWidth", widths.top),
@@ -676,24 +696,31 @@ impl StyleIR {
                 ("borderBottomWidth", widths.bottom),
                 ("borderLeftWidth", widths.left),
             ] {
-                styles.insert(name.to_owned(), PropertyValue::Integer(i64::from(value)));
+                out.insert(
+                    name,
+                    PropertyValue::Integer(i64::from(value)),
+                    super::lowering::Attribution::unknown(),
+                );
             }
         }
 
         if has_emphasis {
-            emphasis.sort_by_key(|value| match *value {
+            emphasis.sort_by_key(|(value, _)| match *value {
                 "bold" => 0,
                 "dim" => 1,
                 "inverse" => 2,
                 "italic" => 3,
                 _ => 4,
             });
-            styles.insert(
-                "emphasis".to_owned(),
-                PropertyValue::Text(retained_text(&emphasis.join(" "))?),
+            let text = emphasis.iter().map(|(value, _)| *value).collect::<Vec<_>>().join(" ");
+            let contributors = emphasis.iter().map(|(_, property)| *property).collect::<Vec<_>>();
+            out.insert(
+                "emphasis",
+                PropertyValue::Text(retained_text(&text)?),
+                super::lowering::emphasis(contributors),
             );
         }
-        Ok(styles)
+        Ok(out.into_styles())
     }
 
     /// Return layout references.

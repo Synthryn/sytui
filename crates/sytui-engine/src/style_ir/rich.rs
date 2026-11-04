@@ -167,10 +167,11 @@ impl super::StyleIR {
         computed: &impl Fn(crate::StylePropertyId) -> Option<&'value crate::StyleValue>,
         properties: &(impl Clone + Iterator<Item = crate::StylePropertyId>),
         depth: StyleColorDepth,
-        styles: &mut std::collections::BTreeMap<String, sytui_protocol::PropertyValue>,
+        styles: &mut super::lowering::Lowering<'_>,
     ) -> Result<(), StyleError> {
         use crate::{StyleGradient, StyleGradientStop, StyleValue};
         let mut stops = Vec::with_capacity(3);
+        let mut contributors = Vec::with_capacity(3);
         for (name, position) in [
             ("gradient-from-color", 0),
             ("gradient-via-color", 5_000),
@@ -203,6 +204,7 @@ impl super::StyleIR {
                 StyleGradientStop::try_new(position, color)
                     .map_err(|error| StyleError::invalid(error.to_string()))?,
             );
+            contributors.push(id);
         }
         if stops.is_empty() {
             styles.remove("gradientDirection");
@@ -219,8 +221,9 @@ impl super::StyleIR {
             .map_err(|error| StyleError::invalid(error.to_string()))?;
         let gradient = canonical_gradient(Some(&gradient))?;
         styles.insert(
-            "gradient".to_owned(),
+            "gradient",
             sytui_protocol::PropertyValue::Gradient(retained_gradient(gradient.as_ref(), depth)?),
+            super::lowering::composed(contributors),
         );
         Ok(())
     }

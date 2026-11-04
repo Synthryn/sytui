@@ -5,7 +5,7 @@ use sytui_protocol::{
     NodeId, SessionId, TransactionId,
 };
 
-fn handle(id: u64) -> HostHandle {
+pub(super) fn handle(id: u64) -> HostHandle {
     handle_with_generation(id, 1)
 }
 
@@ -17,21 +17,21 @@ fn handle_with_generation(id: u64, generation: u64) -> HostHandle {
     )
 }
 
-fn text(value: &str) -> BoundedText {
+pub(super) fn text(value: &str) -> BoundedText {
     BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES).expect("text")
 }
 
-fn batch(transaction: u64, mut operations: Vec<Mutation>) -> MutationBatch {
+pub(super) fn batch(transaction: u64, mut operations: Vec<Mutation>) -> MutationBatch {
     operations.push(Mutation::Commit { transaction: TransactionId::new(transaction).expect("tx") });
     MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).expect("batch")
 }
 
-fn classes(node: u64, source: &str) -> Mutation {
+pub(super) fn classes(node: u64, source: &str) -> Mutation {
     Mutation::SetStyleClasses { handle: handle(node), source: text(source) }
 }
 
 /// Root 1 with two sibling views 2 and 3.
-fn scene() -> Engine {
+pub(super) fn scene() -> Engine {
     let mut engine = Engine::new();
     engine
         .apply_batch(&batch(

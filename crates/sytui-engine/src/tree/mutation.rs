@@ -625,15 +625,15 @@ impl EngineState {
                 EngineError::invalid_state("canonical style catalog is unavailable")
             })?;
             if selected {
-                let (styles, program) = super::style_rich::compile_values_captured(
+                let values = super::style_rich::compile_values_captured(
                     compiler,
                     &self.style_theme,
                     &compiled_source,
                     context,
                     budget,
                 )?;
-                captured = Some(program);
-                styles
+                captured = Some((values.program, values.assignments));
+                values.styles
             } else {
                 super::style_rich::compile_values(
                     compiler,

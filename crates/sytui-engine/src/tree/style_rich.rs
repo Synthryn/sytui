@@ -38,6 +38,13 @@ pub(super) fn compile_values(
     result
 }
 
+/// Retained values plus the captured program and its assignment evidence.
+pub(super) struct CapturedValues {
+    pub(super) styles: BTreeMap<String, PropertyValue>,
+    pub(super) program: StyleProgram,
+    pub(super) assignments: crate::StyleAssignmentInspection,
+}
+
 /// Compile one class source through the inspection-enabled path and return its
 /// retained values together with the captured program, which the caller keeps
 /// (and therefore must not release from the rich budget).
@@ -47,7 +54,7 @@ pub(super) fn compile_values_captured(
     source: &str,
     context: StyleCacheContext,
     budget: &mut Option<&mut dyn RichStyleBudget>,
-) -> EngineResult<(BTreeMap<String, PropertyValue>, StyleProgram)> {
+) -> EngineResult<CapturedValues> {
     let program = match budget.as_mut() {
         Some(owner) => compiler.compile_captured_with_rich_budget(source, theme, context, *owner),
         None => compiler.compile_captured(source, theme, context),
@@ -60,13 +67,15 @@ pub(super) fn compile_values_captured(
     } else {
         0
     };
-    match super::validation::style_program_values(
+    let mut recorder = crate::inspection::StyleAssignmentRecorder::default();
+    match project_values(
         compiler.catalog(),
         &program,
         context.rich_color_depth(),
         budget,
+        Some(&mut recorder),
     ) {
-        Ok(values) => Ok((values, program)),
+        Ok(styles) => Ok(CapturedValues { styles, program, assignments: recorder.finish() }),
         Err(error) => {
             drop(program);
             release_rich(budget, bytes)?;
@@ -80,9 +89,12 @@ pub(super) fn project_values(
     program: &StyleProgram,
     depth: StyleColorDepth,
     budget: &mut Option<&mut dyn RichStyleBudget>,
+    recorder: Option<&mut crate::inspection::StyleAssignmentRecorder>,
 ) -> EngineResult<BTreeMap<String, PropertyValue>> {
     if budget.is_none() {
-        return super::validation::style_program_values_inner(catalog, program, depth, budget);
+        return super::validation::style_program_values_inner(
+            catalog, program, depth, budget, recorder,
+        );
     }
     let mut scope = RichStyleScope::new(budget);
     let result = super::validation::style_program_values_inner(
@@ -90,6 +102,7 @@ pub(super) fn project_values(
         program,
         depth,
         &mut Some(&mut scope),
+        recorder,
     );
     let retained = match &result {
         Ok(values) => rich_map_bytes(values, RichStyleMeasure::Resident)?,

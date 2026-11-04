@@ -22,11 +22,17 @@ pub(in crate::inspection) use crate::{
     TypedComputedStyle,
 };
 
+mod assignment;
 mod model;
 mod queries;
 mod snapshots;
 mod validation;
 
+pub(crate) use assignment::StyleAssignmentRecorder;
+pub use assignment::{
+    MAX_STYLE_ASSIGNMENT_CONTRIBUTORS, MAX_STYLE_ASSIGNMENT_ENTRIES, StyleAssignmentCause,
+    StyleAssignmentEntry, StyleAssignmentInspection,
+};
 pub use model::{
     CURRENT_STYLE_INSPECTION_REVISION, MAX_STYLE_INSPECTION_CONTEXTS,
     MAX_STYLE_INSPECTION_DIAGNOSTICS, MAX_STYLE_INSPECTION_NODES, MAX_STYLE_INSPECTION_PROPERTIES,

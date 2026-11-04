@@ -83,7 +83,7 @@ impl EngineState {
                 EngineError::invalid_state("canonical style catalog is unavailable")
             })?;
             let styles = if selected {
-                let (styles, program) = super::style_rich::compile_values_captured(
+                let values = super::style_rich::compile_values_captured(
                     compiler,
                     &self.style_theme,
                     &source,
@@ -91,8 +91,8 @@ impl EngineState {
                     budget,
                 )?;
                 // Replace before the equal-value `continue` in the update loop.
-                self.replace_style_capture(handle, Some(program));
-                styles
+                self.replace_style_capture(handle, Some((values.program, values.assignments)));
+                values.styles
             } else {
                 super::style_rich::compile_values(
                     compiler,
@@ -686,7 +686,7 @@ pub(super) fn style_program_values(
     color_depth: crate::StyleColorDepth,
     budget: &mut Option<&mut dyn crate::RichStyleBudget>,
 ) -> EngineResult<BTreeMap<String, PropertyValue>> {
-    super::style_rich::project_values(catalog, program, color_depth, budget)
+    super::style_rich::project_values(catalog, program, color_depth, budget, None)
 }
 
 pub(super) fn style_program_values_inner(
@@ -694,6 +694,7 @@ pub(super) fn style_program_values_inner(
     program: &StyleProgram,
     color_depth: crate::StyleColorDepth,
     budget: &mut Option<&mut dyn crate::RichStyleBudget>,
+    mut recorder: Option<&mut crate::inspection::StyleAssignmentRecorder>,
 ) -> EngineResult<BTreeMap<String, PropertyValue>> {
     let mut properties = BTreeSet::new();
     for declaration in program.declarations() {
@@ -720,7 +721,7 @@ pub(super) fn style_program_values_inner(
     })?;
     super::style_rich::reserve_projection(catalog, &properties, &style, budget)?;
     let mut styles = style
-        .retained_styles(
+        .retained_styles_observed(
             catalog,
             |property| {
                 let computed = program.computed();
@@ -740,12 +741,17 @@ pub(super) fn style_program_values_inner(
             },
             properties.iter().copied(),
             color_depth,
+            recorder.as_deref_mut(),
         )
         .map_err(|error| {
             EngineError::invalid_input(format!("style class lowering failed: {error}"))
         })?;
-    for (name, _, length) in program.retained_contextual_lengths(catalog) {
-        styles.insert(name.to_owned(), PropertyValue::Text(retained_style_length(length)?));
+    for (name, property, length) in program.retained_contextual_lengths(catalog) {
+        let value = PropertyValue::Text(retained_style_length(length)?);
+        if let Some(recorder) = recorder.as_deref_mut() {
+            recorder.record(name, crate::StyleAssignmentCause::Context, &value, &[property], true);
+        }
+        styles.insert(name.to_owned(), value);
     }
     Ok(styles)
 }

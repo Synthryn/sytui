@@ -26,6 +26,7 @@ pub(crate) struct StyleCaptureState {
 #[derive(Clone, Debug)]
 pub(crate) struct StyleCaptureRecord {
     program: StyleProgram,
+    assignments: crate::StyleAssignmentInspection,
     transaction: Option<TransactionId>,
     revision: InvalidationRevision,
 }
@@ -65,6 +66,12 @@ impl StyleClassCapture<'_> {
     /// Return the identity of the captured style program.
     pub const fn program(&self) -> StyleProgramId {
         self.record.program.id()
+    }
+
+    /// Return the actual lowering's assignment evidence: which retained keys
+    /// were written, why, and by which canonical properties.
+    pub const fn assignments(&self) -> &crate::StyleAssignmentInspection {
+        &self.record.assignments
     }
 
     pub(crate) const fn captured_program(&self) -> &StyleProgram {
@@ -126,13 +133,14 @@ impl EngineState {
     pub(super) fn replace_style_capture(
         &mut self,
         handle: HostHandle,
-        program: Option<StyleProgram>,
+        captured: Option<(StyleProgram, crate::StyleAssignmentInspection)>,
     ) {
         if let Some(capture) =
             self.style_capture.as_mut().filter(|capture| capture.target == handle)
         {
-            capture.record = program.map(|program| StyleCaptureRecord {
+            capture.record = captured.map(|(program, assignments)| StyleCaptureRecord {
                 program,
+                assignments,
                 transaction: None,
                 revision: 0,
             });

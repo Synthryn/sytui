@@ -126,6 +126,8 @@ mod mutation;
 mod native_text_cache;
 mod rich_residency;
 mod snapshot;
+#[cfg(test)]
+mod style_assignment_tests;
 mod style_capture;
 #[cfg(test)]
 mod style_capture_tests;

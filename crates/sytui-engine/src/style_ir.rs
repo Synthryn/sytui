@@ -7,6 +7,7 @@
 
 mod admission;
 mod canonicalization;
+mod lowering;
 mod model;
 pub(crate) mod rich;
 pub(crate) use admission::project_authoring_cascade;
