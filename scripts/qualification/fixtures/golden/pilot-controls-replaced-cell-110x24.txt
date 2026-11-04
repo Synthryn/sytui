@@ -1,0 +1,24 @@
+Baseline: replaced
+
+Button
+
+Primary  Secondary  Ghost  Danger  Disabled
+
+Input, Checkbox
+
+Ada Lovelace        bad       [x] Notify me
+                              [ ] Unchecked
+                              [ ] Disabled
+
+List, Tabs
+
+alpha       ▸Overview  Activity   Settings
+▸beta       Overview panel
+gamma
+
+
+
+
+
+
+

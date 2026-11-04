@@ -33,6 +33,7 @@ const REQUIRED = [
   "concepts/index.md",
   "concepts/terminal-model.md",
   "concepts/lifecycle.md",
+  "concepts/component-customization.md",
   "support/index.md",
   "support/troubleshooting.md",
   "support/terminal-routes.md",

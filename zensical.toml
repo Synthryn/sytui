@@ -18,6 +18,7 @@ nav = [
     "concepts/index.md",
     "concepts/terminal-model.md",
     "concepts/lifecycle.md",
+    "concepts/component-customization.md",
   ] },
   { "Guides" = [
     "guides/index.md",

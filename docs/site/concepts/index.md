@@ -41,6 +41,9 @@ the supported entrypoints.
   native artifacts, and optional rich capabilities.
 - [Lifecycle](lifecycle.md) explains state updates, actions, input, output,
   ownership, and cleanup.
+- [Component customization](component-customization.md) explains override
+  layers, recipe replacement and the unstyled presentation of the first-party
+  components.
 - [Support and stability](../support/index.md) explains what the current
   incubation boundary does and does not promise.
 
