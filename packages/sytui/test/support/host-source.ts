@@ -7,7 +7,7 @@ import type {
   SytuiSourceScheduler,
   SytuiSourceTransaction,
 } from "../../src/index.ts";
-import type { FrameSource } from "../../src/frame-producer.ts";
+import type { FrameSource } from "../../src/host-source.ts";
 import { createSourceScheduler } from "../../src/source-scheduler.ts";
 
 /**

@@ -8,7 +8,7 @@ import {
   collectSceneNodeIds,
   copyOverlayInvokerMetadata,
 } from "@sytui/jsx/_internal/semantic-projection";
-import type { FrameSource } from "./frame-producer.ts";
+import type { FrameSource } from "./host-source.ts";
 import type { SytuiSourceChange, SytuiSourceChangeKind, UIElement } from "./public-types.ts";
 import type { SytuiMeasuredScrollLookup } from "./public-types-source.ts";
 import {

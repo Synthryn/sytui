@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Text } from "@sytui/ui";
 import { type SytuiInputStream, type SytuiOutputStream } from "../src/index.ts";
 import { createSourceApp } from "../src/host-app.ts";
-import { createTestFrameSource } from "./support/frame-producer.ts";
+import { createTestFrameSource } from "./support/host-source.ts";
 
 class TestInput extends EventEmitter implements SytuiInputStream {
   readonly isTTY = true;

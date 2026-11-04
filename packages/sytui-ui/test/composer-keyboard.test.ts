@@ -3,7 +3,7 @@ import { createControllerSource } from "sytui";
 import { testRender } from "@sytui/testing";
 import { TextInputController } from "@sytui/controllers";
 import { Composer } from "../src/index.ts";
-import { createTestFrameSource } from "../../sytui/test/support/frame-producer.ts";
+import { createTestFrameSource } from "../../sytui/test/support/host-source.ts";
 
 describe("Composer native keyboard access", () => {
   it("tabs to enabled Send, preserves the draft, and refuses loading activation", async () => {

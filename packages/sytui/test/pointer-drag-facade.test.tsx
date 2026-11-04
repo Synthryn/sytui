@@ -13,7 +13,7 @@ import { InputParser, type StdioInputStream, type StdioOutputStream } from "@syt
 import * as nativeErrors from "../src/native-facade-error.ts";
 import { stripAnsiCsi } from "./public-facade-fixtures.tsx";
 import { createSourceApp } from "../src/host-app.ts";
-import type { SourceAppOptions } from "../src/frame-producer.ts";
+import type { SourceAppOptions } from "../src/host-source.ts";
 
 const resourceProfile = {
   profileId: "pointer-facade-test",

@@ -1,4 +1,4 @@
-import { createTestFrameSource } from "../../sytui/test/support/frame-producer.ts";
+import { createTestFrameSource } from "../../sytui/test/support/host-source.ts";
 import { NativeFacadeRuntime } from "../../sytui/src/native-facade-construction.ts";
 import { NativeFacadeCapabilities } from "../../sytui/src/native-facade-capabilities.ts";
 import { SelectionPaintCoordinator } from "../../sytui/src/selection-paint.ts";

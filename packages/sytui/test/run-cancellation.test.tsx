@@ -8,7 +8,7 @@ import {
   type SytuiProcessSignal,
 } from "../src/index.ts";
 import { createSourceApp, runSourceApp } from "../src/host-app.ts";
-import { staticSource } from "./support/frame-producer.ts";
+import { staticSource } from "./support/host-source.ts";
 
 class TestInput extends EventEmitter {
   readonly columns = 20;

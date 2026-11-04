@@ -22,7 +22,7 @@ import {
   type trackNativeRoot,
 } from "./native-facade.ts";
 import type * as PublicTypes from "./public-types.ts";
-import type { FrameSource } from "./frame-producer.ts";
+import type { FrameSource } from "./host-source.ts";
 import type { SytuiAdvancedAppOptions, SytuiApp } from "./facade-types.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { TextSelectionController } from "@sytui/controllers";

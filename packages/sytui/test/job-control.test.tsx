@@ -12,8 +12,8 @@ import {
 } from "../src/index.ts";
 import type { StdioInputStream, StdioOutputStream } from "@sytui/host-node";
 import { createSourceApp, runSourceApp } from "../src/host-app.ts";
-import { createTestFrameSource } from "./support/frame-producer.ts";
-import type { SourceAppOptions } from "../src/frame-producer.ts";
+import { createTestFrameSource } from "./support/host-source.ts";
+import type { SourceAppOptions } from "../src/host-source.ts";
 
 type TestProcessSignal = SytuiProcessSignal | "SIGCONT" | "SIGTSTP";
 

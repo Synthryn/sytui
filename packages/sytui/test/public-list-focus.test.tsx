@@ -5,7 +5,7 @@ import { Button, List, dispatchControllerAction } from "@sytui/ui";
 import type { UIActionContext } from "@sytui/jsx";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 import { createSourceApp } from "../src/host-app.ts";
-import type { FrameSource } from "../src/frame-producer.ts";
+import type { FrameSource } from "../src/host-source.ts";
 
 const ITEMS = Array.from({ length: 30 }, (_, index) => ({
   id: `row-${index}`,

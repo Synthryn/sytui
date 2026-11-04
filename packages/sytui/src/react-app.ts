@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { createRoot, type ReactRootCommittedObserver } from "@sytui/react";
 import { UIActionRegistry } from "@sytui/jsx";
 import { createSourceApp, runSourceApp } from "./host-app.ts";
-import type { SourceAppOptions } from "./frame-producer.ts";
+import type { SourceAppOptions } from "./host-source.ts";
 import { reactRootFrameSource } from "./react-root-source.ts";
 import type { SytuiApp, SytuiAppOptions, SytuiRunReceipt } from "./facade-types.ts";
 

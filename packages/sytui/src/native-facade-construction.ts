@@ -16,7 +16,7 @@ import {
 import { DEFAULT_THEME, type StyleEnvironment, type StyleTheme } from "@sytui/core";
 import type { createComponentReconciler } from "@sytui/jsx";
 import type { UIElement } from "./public-types.ts";
-import type { FrameSource } from "./frame-producer.ts";
+import type { FrameSource } from "./host-source.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 import type {
   NativeFacadePendingCommit,

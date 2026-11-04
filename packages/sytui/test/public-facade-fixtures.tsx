@@ -29,7 +29,7 @@ import { createViewportElement, type RenderContext, type UIElement } from "@sytu
 import { completeOwnedProcessHooks } from "./process-hook-fixtures.ts";
 import { Button, Input, Text } from "@sytui/ui";
 import type { HitRegion } from "@sytui/core";
-import type { FrameSource, SourceAppOptions } from "../src/frame-producer.ts";
+import type { FrameSource, SourceAppOptions } from "../src/host-source.ts";
 
 const resourceProfile = {
   profileId: "facade-test",

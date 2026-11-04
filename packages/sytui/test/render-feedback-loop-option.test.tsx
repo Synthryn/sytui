@@ -5,7 +5,7 @@ import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import { createSourceApp } from "../src/host-app.ts";
-import { createTestFrameSource } from "./support/frame-producer.ts";
+import { createTestFrameSource } from "./support/host-source.ts";
 
 /** A source whose render invalidates itself until `stopAfter` frames have rendered. */
 function loopingSource(stopAfter: number) {

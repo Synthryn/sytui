@@ -30,7 +30,7 @@ import {
 
 import { createNativeFacadeBridge, trackNativeRoot } from "./native-facade.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
-import type { FrameSource } from "./frame-producer.ts";
+import type { FrameSource } from "./host-source.ts";
 import type {
   RenderContext,
   SytuiCellFrame,

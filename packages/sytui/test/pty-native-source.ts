@@ -1,7 +1,7 @@
 import { createElement, type ReactElement } from "react";
 import { NativeSource } from "@sytui/react";
 import { createSourceScheduler, type RenderContext, type UIElement } from "sytui";
-import type { FrameSource } from "../src/frame-producer.ts";
+import type { FrameSource } from "../src/host-source.ts";
 
 /** A native PTY-child screen source with a synchronous state surface. */
 export interface NativeStateSource<State> extends FrameSource<State> {

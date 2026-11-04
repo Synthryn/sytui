@@ -11,7 +11,7 @@ import {
   TestOutput,
 } from "./public-facade-fixtures.tsx";
 import { createSourceApp } from "../src/host-app.ts";
-import type { FrameSource } from "../src/frame-producer.ts";
+import type { FrameSource } from "../src/host-source.ts";
 
 function source(): FrameSource<null> {
   return {

@@ -3,7 +3,7 @@ import { Button, Input, Text, TextInputController, VirtualizedList } from "@sytu
 import { createInputRef, type SytuiApp } from "../src/index.ts";
 import { TestInput, TestOutput, appOptions } from "./public-facade-fixtures.tsx";
 import { createSourceApp } from "../src/host-app.ts";
-import { createTestFrameSource } from "./support/frame-producer.ts";
+import { createTestFrameSource } from "./support/host-source.ts";
 
 function glyphPoint<State>(app: SytuiApp<State>, text: string) {
   const frame = app.textSelection?.frame;

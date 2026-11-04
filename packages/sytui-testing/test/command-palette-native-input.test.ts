@@ -7,7 +7,7 @@ import { collectSceneNodeIds } from "@sytui/jsx/_internal/semantic-projection";
 import { Button, CommandPalette } from "@sytui/ui";
 
 import { testRender } from "../src/index.ts";
-import { createTestFrameSource } from "../../sytui/test/support/frame-producer.ts";
+import { createTestFrameSource } from "../../sytui/test/support/host-source.ts";
 
 const INVOKER_ID = "palette-invoker";
 const PALETTE_ID = "command-palette";
