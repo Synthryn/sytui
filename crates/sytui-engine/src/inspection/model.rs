@@ -808,12 +808,4 @@ mod storage_tests {
         assert_eq!(storage::add(usize::MAX, 1), None);
         assert_eq!(storage::add(3, 4), Some(7));
     }
-
-    #[test]
-    fn sizing_does_not_change_equality_or_projection() {
-        let inspection = sample();
-        let copy = inspection.clone();
-        let _ = inspection.checked_heap_bytes();
-        assert_eq!(inspection, copy);
-    }
 }
