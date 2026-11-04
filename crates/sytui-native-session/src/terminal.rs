@@ -9,6 +9,7 @@
 mod backend;
 mod commit;
 mod construction;
+mod cursor;
 mod graphics;
 mod io;
 mod output;
@@ -188,6 +189,8 @@ pub(super) struct NativeTerminal {
     runtime_kitty_clock: RuntimeKittyClock,
     graphics_uploads_in_flight: usize,
     geometry_probe: Option<GeometryProbe>,
+    cursor_probe: Option<sytui_terminal::CursorPositionProbe>,
+    cursor_proof: Option<sytui_terminal::ProbeGeneration>,
     kitty_probe: Option<KittyGraphicsProbe>,
     kitty_static_probe: Option<sytui_terminal::KittyStaticProbe>,
     resize_generation: u64,

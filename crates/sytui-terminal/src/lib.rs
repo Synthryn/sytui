@@ -20,6 +20,7 @@ mod child_vt_model;
 mod child_vt_surface;
 mod clipboard;
 mod clock;
+mod cursor_position_probe;
 mod enhanced_keyboard_probe;
 mod events;
 mod geometry_probe;
@@ -142,6 +143,11 @@ pub use clipboard::{
     wrap_tmux_passthrough,
 };
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
+pub use cursor_position_probe::{
+    CURSOR_POSITION_MINIMUM_SIZE, CURSOR_POSITION_PROBE_DEADLINE_MS, CURSOR_POSITION_PROBE_NAME,
+    CURSOR_POSITION_REPLY_COMMAND, CursorChallenge, CursorPositionProbe, CursorPositionStatus,
+    CursorProbeError, parse_cursor_position_report,
+};
 pub use enhanced_keyboard_probe::{
     DEFAULT_ENHANCED_KEYBOARD_PROBE_DEADLINE_MS, DEFAULT_KEYBOARD_PROBE_DEADLINE_MS,
     ENHANCED_KEYBOARD_PROBE_NAME, ENHANCED_KEYBOARD_QUERY, EnhancedKeyboardCapabilities,

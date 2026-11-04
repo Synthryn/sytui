@@ -111,12 +111,12 @@ impl NativeTerminal {
         graphics: Option<&sytui_engine::GraphicsFramePlan>,
         maximum_writes: usize,
         cancel: &AtomicBool,
-        cursor_requires_graphics_proof: bool,
+        cursor_requires_physical_proof: bool,
     ) -> Result<WriteReceipt, CommittedFrameError> {
         self.poll_runtime_kitty_replies().map_err(CommittedFrameError::Output)?;
         self.recover_graphics_cleanup(maximum_writes, cancel)
             .map_err(CommittedFrameError::Output)?;
-        if cursor_requires_graphics_proof && !self.has_current_physical_graphics_evidence() {
+        if cursor_requires_physical_proof && !self.has_current_physical_cursor_proof() {
             return Err(CommittedFrameError::Preparation(BindingError::invalid_state(
                 "physical cursor proof changed before the frame write",
             )));

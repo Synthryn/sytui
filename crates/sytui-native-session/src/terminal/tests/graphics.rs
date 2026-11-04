@@ -34,7 +34,7 @@ fn headless_graphics_fixture_cannot_admit_physical_cursor_output() {
     terminal
         .install_trusted_graphics_for_test(7, "kitty", 4, 1, 8, 16, 32, 16)
         .expect("graphics fixture");
-    assert!(!terminal.has_current_physical_graphics_evidence());
+    assert!(!terminal.has_current_physical_cursor_proof());
     terminal.positioned_output_committed = Some((terminal.probe_generation(), 1));
     terminal.disable_graphics_probes();
     assert!(terminal.positioned_output_committed.is_none());

@@ -112,7 +112,7 @@ pub(crate) fn execute_commit(
         input_dispatcher,
         hit_test,
         focused_node,
-        cursor_requires_graphics_proof,
+        cursor_requires_physical_proof,
     ) = match applied {
         Ok(applied) => applied,
         Err(error) => {
@@ -355,7 +355,7 @@ pub(crate) fn execute_commit(
             full_frame,
             transaction,
             resident_bytes: pending_resident_bytes,
-            cursor_requires_graphics_proof,
+            cursor_requires_physical_proof,
         },
     );
     let output = if let Ok(output) = output_result {
@@ -712,7 +712,7 @@ pub(crate) struct CommitOutputContext {
     pub(crate) full_frame: bool,
     pub(crate) transaction: u64,
     pub(crate) resident_bytes: usize,
-    pub(crate) cursor_requires_graphics_proof: bool,
+    pub(crate) cursor_requires_physical_proof: bool,
 }
 
 pub(crate) fn write_commit_output(
@@ -752,7 +752,7 @@ pub(crate) fn write_commit_output(
                 Some(frame.graphics()),
                 DEFAULT_OUTPUT_BYTES,
                 cancel,
-                context.cursor_requires_graphics_proof,
+                context.cursor_requires_physical_proof,
             ),
             None,
         )

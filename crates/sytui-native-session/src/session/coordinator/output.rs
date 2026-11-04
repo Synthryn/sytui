@@ -36,7 +36,7 @@ pub(in crate::session) fn frame_options(
         headless,
         plain_output,
         terminal_capabilities.cursor,
-        terminal.has_current_physical_graphics_evidence(),
+        terminal.has_current_physical_cursor_proof(),
         mode_cursor,
         snapshot_cursor,
     )?;
@@ -69,7 +69,7 @@ fn cursor_capability(
     headless: bool,
     plain_output: bool,
     terminal_cursor: bool,
-    physical_graphics: bool,
+    physical_cursor_proof: bool,
     mode_cursor: Option<bool>,
     snapshot_cursor: Option<bool>,
 ) -> BindingResult<bool> {
@@ -79,7 +79,7 @@ fn cursor_capability(
     if headless {
         return Ok(mode_cursor.unwrap_or(false) && snapshot_cursor.unwrap_or(true));
     }
-    let supported = (terminal_cursor || physical_graphics || snapshot_cursor == Some(true))
+    let supported = (terminal_cursor || physical_cursor_proof || snapshot_cursor == Some(true))
         && mode_cursor.unwrap_or(true)
         && snapshot_cursor.unwrap_or(true);
     if supported {

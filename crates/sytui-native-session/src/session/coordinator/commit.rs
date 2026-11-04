@@ -219,10 +219,10 @@ pub(in crate::session) fn apply_pending_commit(
     })?;
     let options = frame_options(terminal, pending.viewport.columns, &pending.context)?;
     let snapshot_cursor = snapshot_cursor_for_current_route(terminal, &pending.context);
-    let cursor_requires_graphics_proof = requires_graphics_cursor_proof(
+    let cursor_requires_physical_proof = requires_physical_cursor_proof(
         options.ansi.capabilities.cursor,
         terminal.capabilities().cursor,
-        terminal.has_current_physical_graphics_evidence(),
+        terminal.has_current_physical_cursor_proof(),
         snapshot_cursor,
     );
     let pixel_geometry = terminal
@@ -258,7 +258,7 @@ pub(in crate::session) fn apply_pending_commit(
         input_dispatcher,
         candidate.hit_test_snapshot(),
         focused_node,
-        cursor_requires_graphics_proof,
+        cursor_requires_physical_proof,
     ))
 }
 
@@ -315,24 +315,24 @@ pub(in crate::session) fn scene_handle(
     })
 }
 
-fn requires_graphics_cursor_proof(
+fn requires_physical_cursor_proof(
     cursor_enabled: bool,
     terminal_cursor: bool,
-    physical_graphics: bool,
+    physical_cursor_proof: bool,
     snapshot_cursor: Option<bool>,
 ) -> bool {
-    cursor_enabled && !terminal_cursor && physical_graphics && snapshot_cursor != Some(true)
+    cursor_enabled && !terminal_cursor && physical_cursor_proof && snapshot_cursor != Some(true)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::requires_graphics_cursor_proof;
+    use super::requires_physical_cursor_proof;
 
     #[test]
     fn explicit_cursor_snapshot_is_independent_of_graphics_proof() {
-        assert!(requires_graphics_cursor_proof(true, false, true, None));
-        assert!(!requires_graphics_cursor_proof(true, false, true, Some(true)));
-        assert!(!requires_graphics_cursor_proof(true, true, true, None));
-        assert!(!requires_graphics_cursor_proof(false, false, true, Some(true)));
+        assert!(requires_physical_cursor_proof(true, false, true, None));
+        assert!(!requires_physical_cursor_proof(true, false, true, Some(true)));
+        assert!(!requires_physical_cursor_proof(true, true, true, None));
+        assert!(!requires_physical_cursor_proof(false, false, true, Some(true)));
     }
 }

@@ -26,14 +26,8 @@ pub(super) struct KittyGraphicsCleanup {
 }
 
 impl NativeTerminal {
-    pub(crate) fn has_current_physical_graphics_evidence(&self) -> bool {
-        matches!(self.backend, NativeTerminalBackend::Physical { .. })
-            && self.vt_controls_allowed
-            && self.trusted_graphics_evidence().is_some()
-    }
-
     pub(crate) fn needs_positioned_repaint(&self) -> bool {
-        self.has_current_physical_graphics_evidence()
+        self.has_current_physical_cursor_proof()
             && !self.capabilities().cursor
             && self.positioned_output_committed.as_ref().is_none_or(|(generation, resize)| {
                 *generation != self.probe_generation() || *resize != self.resize_generation
@@ -41,7 +35,7 @@ impl NativeTerminal {
     }
 
     pub(crate) fn mark_positioned_output_committed(&mut self) {
-        if self.has_current_physical_graphics_evidence() {
+        if self.has_current_physical_cursor_proof() {
             self.positioned_output_committed =
                 Some((self.probe_generation(), self.resize_generation));
         }

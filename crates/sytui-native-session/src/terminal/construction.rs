@@ -128,6 +128,8 @@ impl NativeTerminal {
             runtime_kitty_clock,
             graphics_uploads_in_flight: 0,
             geometry_probe: None,
+            cursor_probe: None,
+            cursor_proof: None,
             kitty_probe: None,
             kitty_static_probe: None,
             resize_generation: 0,
@@ -172,6 +174,8 @@ impl NativeTerminal {
             runtime_kitty_clock: RuntimeKittyClock::new(),
             graphics_uploads_in_flight: 0,
             geometry_probe: None,
+            cursor_probe: None,
+            cursor_proof: None,
             kitty_probe: None,
             kitty_static_probe: None,
             resize_generation: 0,
@@ -200,6 +204,7 @@ impl NativeTerminal {
         let route = self.graphics_route.evidence(generation.session());
         self.geometry_probe = Some(geometry);
         self.kitty_probe = Some(Self::new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
+        self.arm_cursor_probe(&generation);
         self.release_static_probe();
         self.start_next_graphics_probe()
     }
@@ -222,6 +227,7 @@ impl NativeTerminal {
         self.positioned_output_committed = None;
         self.geometry_probe = None;
         self.kitty_probe = None;
+        self.clear_cursor_probe();
         self.release_static_probe();
         self.runtime_kitty_frames.clear();
         if self.graphics_evidence_closed {
@@ -267,6 +273,7 @@ impl NativeTerminal {
         };
         self.geometry_probe = Some(geometry);
         self.kitty_probe = Some(kitty);
+        self.arm_cursor_probe(generation);
         self.release_static_probe();
         if self.start_next_graphics_probe().is_err() {
             self.disable_graphics_probes();
@@ -285,6 +292,11 @@ impl NativeTerminal {
 
     pub(crate) fn start_next_graphics_probe(&mut self) -> BindingResult<()> {
         let at_ms = self.runtime_kitty_clock.now_ms();
+        // Cursor addressing is proved first and alone: the coordinator admits
+        // one probe at a time, and the proof needs no graphics support.
+        if self.start_cursor_probe(at_ms)? {
+            return Ok(());
+        }
         if let Some(submission) = self
             .geometry_probe
             .as_ref()
@@ -464,6 +476,7 @@ impl NativeTerminal {
         let reply_error = self.observe_runtime_kitty_reply(record)?;
         let runtime_error = reply_error.or(timeout_error);
         if self.geometry_probe.is_none()
+            && self.cursor_probe.is_none()
             && self.kitty_probe.is_none()
             && self.kitty_static_probe.is_none()
         {
@@ -479,6 +492,7 @@ impl NativeTerminal {
             BindingError::invalid_state(format!("native graphics probe polling failed: {error}"))
         })?;
         for event in &events {
+            self.apply_cursor_probe_event(event);
             if let Some(probe) = self.geometry_probe.as_mut() {
                 probe.probe_event(event);
             }
@@ -501,6 +515,7 @@ impl NativeTerminal {
     pub(crate) fn disable_graphics_probes(&mut self) {
         self.geometry_probe = None;
         self.kitty_probe = None;
+        self.clear_cursor_probe();
         self.release_static_probe();
         self.trusted_graphics = None;
         self.positioned_output_committed = None;
@@ -512,6 +527,7 @@ impl NativeTerminal {
         if !self.vt_controls_allowed || !self.graphics_route.allows_graphics_probe() {
             self.geometry_probe = None;
             self.kitty_probe = None;
+            self.clear_cursor_probe();
             self.release_static_probe();
             return Ok(());
         }
@@ -523,6 +539,7 @@ impl NativeTerminal {
         let route = self.graphics_route.evidence(generation.session());
         self.geometry_probe = Some(geometry);
         self.kitty_probe = Some(Self::new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
+        self.arm_cursor_probe(&generation);
         self.release_static_probe();
         self.start_next_graphics_probe()
     }
