@@ -209,12 +209,17 @@ export function buildCheckGraph({ root, env = process.env, cpus }) {
   const rootLocation = graph.rootLocation;
   const plain = { env: {}, locks: [] };
 
-  for (const segment of chain.slice(0, buildAt)) {
-    graph.expandCommand(rootLocation, segment, { ...plain, deps: [] });
-  }
+  // Gates ahead of the build in the serial chain observe the previous outputs, so
+  // the TypeScript build (which cleans every dist) starts only after they finish.
+  const preBuild = chain
+    .slice(0, buildAt)
+    .flatMap((segment) => graph.expandCommand(rootLocation, segment, { ...plain, deps: [] }));
 
   const capture = graph.leaf(rootLocation, stateCommand("capture"), { ...plain, deps: [] });
-  const typescript = graph.leaf(rootLocation, "npm run build:typescript", { ...plain, deps: [] });
+  const typescript = graph.leaf(rootLocation, "npm run build:typescript", {
+    ...plain,
+    deps: preBuild,
+  });
   const native = nativeCommand(graph, nativeJobs);
   const nativeId = graph.leaf(native.host, native.command, { ...plain, deps: [] });
   const record = graph.leaf(rootLocation, stateCommand("record"), {

@@ -75,6 +75,11 @@ void test("static checks have no deps, post-build gates wait for TypeScript, tes
     assert.deepEqual(named("scripts/static.mjs --check").deps, []);
     assert.deepEqual(named("static.test.mjs").deps, []);
     const typescript = named("npm run build:typescript");
+    assert.deepEqual(
+      new Set(typescript.deps),
+      new Set([named("scripts/static.mjs --check").id, named("static.test.mjs").id]),
+      "the dist-cleaning build waits for every gate that precedes it in the serial chain",
+    );
     assert.deepEqual(named("tsc -p tsconfig.json").deps, [typescript.id]);
 
     const record = named("check-prepared.mjs record");
@@ -222,7 +227,11 @@ void test("selecting a task pulls in its transitive dependencies only", () => {
     const selected = selectTasks(tasks, /scripts\/a\.test\.mjs/u).map((entry) => entry.command);
     assert.ok(selected.some((command) => command.endsWith("check-prepared.mjs record")));
     assert.ok(selected.some((command) => command.includes("build-native.mjs")));
-    assert.ok(selected.every((command) => !command.includes("static.mjs")));
+    assert.ok(
+      selected.every(
+        (command) => !command.includes("scripts/b.test.mjs") && !command.includes("pack-check"),
+      ),
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
