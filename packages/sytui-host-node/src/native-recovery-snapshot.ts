@@ -642,17 +642,14 @@ function isValidContextOptionalFields(value: object): boolean {
   const targetBindings = optionalDataProperty(value, "targetBindings");
   const overlays = optionalDataProperty(value, "overlays");
   const colorDepth = optionalDataProperty(value, "colorDepth");
-  const noColor = optionalDataProperty(value, "noColor");
   const profile = optionalDataProperty(value, "profile");
   const unicodeProfile = optionalDataProperty(value, "unicodeProfile");
   const capabilitySnapshot = optionalDataProperty(value, "capabilitySnapshot");
   const styleStates = optionalDataProperty(value, "styleStates");
   const selection = optionalDataProperty(value, "selection");
-  const reducedMotion = optionalDataProperty(value, "reducedMotion");
   const modes = optionalDataProperty(value, "modes");
   const fullFrame = optionalDataProperty(value, "fullFrame");
   const recoveryOfTransaction = optionalDataProperty(value, "recoveryOfTransaction");
-  const revealFocus = optionalDataProperty(value, "revealFocus");
   return (
     (frame === undefined || isNonEmptyString(frame)) &&
     (targetBindings === undefined || isBoundedArray(targetBindings)) &&
@@ -662,20 +659,25 @@ function isValidContextOptionalFields(value: object): boolean {
       colorDepth === "ansi16" ||
       colorDepth === "ansi256" ||
       colorDepth === "truecolor") &&
-    (noColor === undefined || typeof noColor === "boolean") &&
+    areOptionalBooleans(value, ["noColor", "reducedMotion", "revealFocus"]) &&
     (profile === undefined || isPlainRecord(profile)) &&
     (unicodeProfile === undefined ||
       unicodeProfile === "sytui-unicode-17-narrow-v1" ||
       unicodeProfile === "sytui-unicode-17-cjk-wide-v1") &&
     (capabilitySnapshot === undefined || isPlainRecord(capabilitySnapshot)) &&
     isValidContextStateFields(styleStates, selection) &&
-    (reducedMotion === undefined || typeof reducedMotion === "boolean") &&
     (modes === undefined || isPlainRecord(modes)) &&
     (fullFrame === undefined || typeof fullFrame === "boolean") &&
     (recoveryOfTransaction === undefined ||
-      (isNonEmptyString(recoveryOfTransaction) && fullFrame === true)) &&
-    (revealFocus === undefined || typeof revealFocus === "boolean")
+      (isNonEmptyString(recoveryOfTransaction) && fullFrame === true))
   );
+}
+
+function areOptionalBooleans(value: object, names: readonly string[]): boolean {
+  return names.every((name) => {
+    const flag = optionalDataProperty(value, name);
+    return flag === undefined || typeof flag === "boolean";
+  });
 }
 
 function isValidContextStateFields(styleStates: unknown, selection: unknown): boolean {

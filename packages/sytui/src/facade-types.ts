@@ -288,7 +288,8 @@ export interface SytuiInteraction {
   /**
    * Moves keyboard focus to one target from the latest committed artifacts, such as the
    * field a search result names. A target that is not visible, enabled and focusable is
-   * refused with `interaction-focus-invalid` and focus stays where it was.
+   * refused with `interaction-focus-invalid` and focus stays where it was. A target a scroll
+   * owner only clipped is focusable: the next commit scrolls its owners to reveal it.
    */
   focus(nodeId: bigint): PublicTypes.SytuiInteractionResult<bigint | null>;
   /**

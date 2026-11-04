@@ -37,7 +37,7 @@ export class InputInteractionPublicationState {
   readonly #preparations = new WeakSet<InputInteractionArtifactPreparation>();
   #focusRequest: FocusRequest | null = null;
   #fallbackFocus: bigint | null = null;
-  #revealFocus: bigint | null = null;
+  #revealedFocus: bigint | null = null;
 
   constructor(registries: InputInteractionRegistries, limits: InputInteractionArtifactLimits) {
     this.#registries = registries;
@@ -59,14 +59,14 @@ export class InputInteractionPublicationState {
   }
 
   /**
-   * Whether the native commit that focuses `focusedNodeId` should scroll it into
-   * view: true once, when the latest publication focused that node because of a
-   * focus request. Keyboard and pointer focus moves never set it, and the next
-   * publication discards an unclaimed reveal.
+   * Whether the native commit that carries `focusedNodeId` should scroll it into
+   * view: true once per focus move, whichever input (request, keyboard, pointer)
+   * moved focus. Scrolling the viewport afterwards is never undone, because the
+   * same focused node is not revealed again.
    */
   takeFocusReveal(focusedNodeId: bigint | null): boolean {
-    if (focusedNodeId === null || this.#revealFocus !== focusedNodeId) return false;
-    this.#revealFocus = null;
+    if (focusedNodeId === null || this.#revealedFocus === focusedNodeId) return false;
+    this.#revealedFocus = focusedNodeId;
     return true;
   }
 
@@ -187,7 +187,6 @@ export class InputInteractionPublicationState {
     }
     this.#focusRequest = null;
     const focused = this.#registries.focus.state.focusedNodeId;
-    this.#revealFocus = requested !== null && focused === requested ? requested : null;
     this.#fallbackFocus =
       outcome.genericFallback ?? (focused === this.#fallbackFocus ? this.#fallbackFocus : null);
     this.#snapshot = committedArtifactSnapshot(

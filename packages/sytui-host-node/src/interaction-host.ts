@@ -826,10 +826,7 @@ export class InputInteractionHost {
     this.#publication.requestFocusOnPublication(nodeId);
   }
 
-  /** Claim the reveal owed to `focusedNodeId` after a focus request focused it. */
-  takeFocusReveal(focusedNodeId: bigint | null): boolean {
-    return this.#publication.takeFocusReveal(focusedNodeId);
-  }
+  takeFocusReveal = (id: bigint | null): boolean => this.#publication.takeFocusReveal(id);
 
   cancelPointer(): InteractionResult<PointerOutcome> {
     return this.admissionFailure() ?? this.#operations.cancelPointer();

@@ -9,6 +9,7 @@ import type {
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
 import type { SemanticEventTarget } from "./event-decoder.ts";
 import type { NativeFrameSnapshot, NativeInteractionGeometry } from "./native.ts";
+import { scrollRevealableNodeIds } from "./native-interaction-reveal.ts";
 import {
   projectNativeModalFocusScopes,
   validateNativeModalGeometry,
@@ -787,6 +788,7 @@ function projectNativeTargets(
   const placements = new Map(
     evidence.commit.geometry?.placements.map((placement) => [placement.node, placement]) ?? [],
   );
+  const revealable = scrollRevealableNodeIds(placements);
   const targets = Object.freeze(
     artifacts.targets.map((target) => {
       const placement = placements.get(target.nodeId.toString(10));
@@ -794,6 +796,10 @@ function projectNativeTargets(
         return placements.size > 0
           ? Object.freeze({ ...target, focusable: false, visible: false })
           : target;
+      }
+      // A node a scroll owner merely clipped stays focusable: focusing it reveals it.
+      if (revealable.has(target.nodeId.toString(10))) {
+        return Object.freeze({ ...target, visible: true });
       }
       return Object.freeze({
         ...target,
