@@ -33,6 +33,7 @@ pub(crate) struct SessionState {
     pub(crate) last_frame_revision: Option<u64>,
     pub(crate) last_frame_warnings: Vec<NativeFrameWarning>,
     pub(crate) last_applied_commit: Option<AppliedCommit>,
+    pub(crate) inspection: crate::session::inspection::InspectionState,
     pub(crate) retained_observable_text_bytes: usize,
     pub(crate) last_input_observation: Option<NativeInputObservation>,
     pub(crate) last_event_observations: Vec<NativeEventObservation>,
@@ -96,6 +97,7 @@ impl SessionState {
             last_frame_revision: None,
             last_frame_warnings: Vec::new(),
             last_applied_commit: None,
+            inspection: crate::session::inspection::InspectionState::default(),
             retained_observable_text_bytes: 0,
             last_input_observation: None,
             last_event_observations: Vec::new(),
@@ -139,6 +141,7 @@ impl SessionState {
         self.clear_queued_work()?;
         self.prepared_presentation = None;
         self.last_applied_commit = None;
+        self.inspection.dispose();
         self.retained_observable_text_bytes = 0;
         self.clear_completed();
         self.completed_input.clear();
@@ -235,6 +238,13 @@ impl SessionState {
                 "native completed frame payload exceeds resident byte limit ({} > {})",
                 next, self.maximum_output
             )));
+        }
+        // The optional inspection record yields to mandatory publication.
+        if next
+            .checked_add(self.inspection.resident_bytes())
+            .is_none_or(|total| total > self.maximum_output)
+        {
+            self.inspection.yield_to_mandatory();
         }
         self.completed_event_bytes = next;
         Ok(())

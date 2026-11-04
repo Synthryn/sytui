@@ -1,10 +1,19 @@
 //! Shared native boundary records and frame projections.
 
+mod inspection;
 mod model;
 mod options;
 mod receipts;
 mod validation;
 
+pub use inspection::{
+    NativeStyleAssignmentEntry, NativeStyleAssignmentInspection, NativeStyleClassInspection,
+    NativeStyleDegradation, NativeStyleInspectionDiagnostic, NativeStyleInspectionQuery,
+    NativeStyleInspectionRead, NativeStyleInspectionWitness, NativeStyleMergeEntry,
+    NativeStyleMergeInspection, NativeStyleProducerIdentity, NativeStyleProgramSource,
+    NativeStylePropertyInspection, NativeStyleScalarSummary, NativeStyleVariantInspection,
+    NativeStyleVariantToken, NativeStyleWinner,
+};
 pub use model::NativeAnsiSpan;
 pub use model::NativeAuthoritySnapshot;
 pub use model::NativeCapabilityEvidence;

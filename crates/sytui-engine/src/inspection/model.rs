@@ -213,6 +213,19 @@ pub enum StyleProgramSourceKind {
     Unresolved,
 }
 
+impl StyleProgramSourceKind {
+    /// Return the stable source-kind spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::Parameter => "parameter",
+            Self::ContextualLength => "contextual-length",
+            Self::UnsupportedContextualLength => "unsupported-contextual-length",
+            Self::Unresolved => "unresolved",
+        }
+    }
+}
+
 /// Redacted source identity for one compiled style-program property.
 ///
 /// `StylePropertyInspection::value` and its winner origin/fallback describe

@@ -1,7 +1,9 @@
 use super::rich_budget::RichExecutionBudget;
 use std::sync::{Arc, Condvar, Mutex, atomic::AtomicBool};
+use sytui_engine::Engine;
 
 use super::super::apply_pending_commit;
+use super::super::inspection::InspectionWitness;
 use super::super::types::WorkerCompletionReceiptState;
 #[cfg(test)]
 use super::super::types::WorkerPanicPoint;
@@ -101,6 +103,7 @@ pub(crate) fn execute_commit(
     if full_frame {
         candidate.reset_frame_baseline();
     }
+    apply_inspection_selection(state, &mut candidate);
     let applied = apply_pending_commit(
         &mut candidate,
         &pending,
@@ -500,6 +503,15 @@ pub(crate) fn execute_commit(
                 signal.notify_all();
                 return;
             }
+            guard.install_style_inspection(
+                &candidate,
+                InspectionWitness {
+                    transaction,
+                    session_generation: applied_context.session_generation,
+                    scene_revision: applied_context.scene_revision,
+                    root_epoch: applied_context.root_epoch,
+                },
+            );
             guard.last_input_observation = None;
             guard.last_event_observations.clear();
             #[cfg(test)]
@@ -605,6 +617,20 @@ pub(crate) fn execute_commit(
         return;
     }
 }
+/// Mirror the session's selection onto the candidate before its batch applies.
+/// A selection the engine refuses (for example a node that is not committed
+/// yet) leaves capture disabled for this commit; it never fails the commit.
+fn apply_inspection_selection(state: &Arc<Mutex<SessionState>>, candidate: &mut Engine) {
+    let desired = state.lock().ok().and_then(|guard| guard.inspection.native_target());
+    if candidate.style_class_capture_target() == desired {
+        return;
+    }
+    let _ = candidate.select_style_class_capture(None);
+    if desired.is_some() {
+        let _ = candidate.select_style_class_capture(desired);
+    }
+}
+
 fn frame_warnings(frame: &sytui_engine::CommittedFrame) -> Vec<crate::NativeFrameWarning> {
     frame
         .warnings()

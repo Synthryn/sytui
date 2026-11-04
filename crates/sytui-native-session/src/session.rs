@@ -6,6 +6,7 @@ mod evidence;
 mod frame_conversion;
 mod input;
 mod input_caret;
+mod inspection;
 mod output;
 mod semantic_observables;
 mod types;
