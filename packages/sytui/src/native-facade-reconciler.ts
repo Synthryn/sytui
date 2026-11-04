@@ -230,7 +230,7 @@ function reconcileNativeFacade<State>(
     options.modes,
     options.selection?.(),
     options.unicodeProfile,
-    options.interaction?.takeFocusReveal(focusedNodeId(artifacts)) ?? false,
+    takeFocusReveal(options.interaction, artifacts),
   );
   // A removed retained node can leave a larger previous paint footprint than
   // the next scene. Start that commit from an empty terminal baseline so the
@@ -272,11 +272,13 @@ function reconcileNativeFacade<State>(
   });
 }
 
-function focusedNodeId(
+function takeFocusReveal(
+  interaction: NativeFacadeReconcilerOptions<unknown>["interaction"],
   artifacts: InputInteractionArtifactSnapshot | null | undefined,
-): bigint | null {
+): boolean {
   const focused = artifacts?.accessibility.focusedNodeId;
-  return typeof focused === "string" && /^\d+$/u.test(focused) ? BigInt(focused) : null;
+  const nodeId = typeof focused === "string" && /^\d+$/u.test(focused) ? BigInt(focused) : null;
+  return interaction?.takeFocusReveal(nodeId) ?? false;
 }
 
 function nativeFacadePendingCommit(
