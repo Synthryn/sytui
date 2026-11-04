@@ -75,23 +75,28 @@ await runPackedPhase(setupDiagnostics, "package build setup", () =>
   buildLocalRuntimePackagesOnce(setupDiagnostics),
 );
 
-function assertStarterRenderAtColumns(facade, app, columns) {
-  const viewport = { columns, rows: 24 };
-  const rootElement = app.source.render(app.source.getSnapshot(), { viewport });
-  assert.equal(rootElement.kind, "view");
-  const output = facade.createSytuiRenderRoot({ theme: app.STARTER_THEME })(rootElement, {
-    events: [],
-    interaction: { focusedNodeId: null, terminalFocused: true, viewport },
-    previousFrame: null,
-    reason: "initial",
+async function assertStarterRenderAtColumns(app, columns) {
+  const { createElement } = await import("react");
+  const { createRoot } = await import("@sytui/react");
+  const { testRender } = await import("@sytui/testing");
+  const root = createRoot();
+  root.render(createElement(app.StarterApp));
+  const renderer = testRender(root, {
+    actionRegistry: root.actionRegistry,
+    theme: app.STARTER_THEME,
+    viewport: { columns, rows: 24 },
   });
-  assert.equal(output.nativeOnly, true);
-  assert.ok(output.scene);
-  const foregrounds = output.scene.nodes.map((node) => node.style.paint.foreground);
-  assert.ok(
-    foregrounds.includes("truecolor:56d6c9"),
-    `generated theme did not apply its brand color: ${foregrounds.join(", ")}`,
-  );
+  try {
+    assert.equal(renderer.frame.columns, columns);
+    const foregrounds = renderer.output.scene.nodes.map((node) => node.style.paint.foreground);
+    assert.ok(
+      foregrounds.includes("truecolor:56d6c9"),
+      `generated theme did not apply its brand color: ${foregrounds.join(", ")}`,
+    );
+  } finally {
+    renderer.dispose();
+    root.unmount();
+  }
 }
 
 async function runWithEof(command, arguments_, options) {
@@ -330,10 +335,9 @@ test("generated app builds and imports in a clean temporary directory", async ()
       },
     );
     const app = await import(pathToFileURL(join(destination, "dist", "app.js")).href);
-    const facade = await import("sytui");
-    assert.equal(typeof app.source.render, "function");
-    assertStarterRenderAtColumns(facade, app, 20);
-    assertStarterRenderAtColumns(facade, app, 120);
+    assert.equal(typeof app.StarterApp, "function");
+    await assertStarterRenderAtColumns(app, 20);
+    await assertStarterRenderAtColumns(app, 120);
   } finally {
     await rm(root, { force: true, recursive: true });
   }

@@ -382,7 +382,7 @@ function projectTypeScriptConfig(): string {
         module: "NodeNext",
         moduleResolution: "NodeNext",
         jsx: "react-jsx",
-        jsxImportSource: "sytui",
+        jsxImportSource: "@sytui/react",
         strict: true,
         noUncheckedIndexedAccess: true,
         exactOptionalPropertyTypes: true,
@@ -406,9 +406,9 @@ function projectTypeScriptConfig(): string {
 function projectReadme(packageName: string): string {
   return `# ${packageName}
 
-This is a SyTUI starter application. It uses the documented
-\`sytui\` facade and replaceable \`sytui/ui\` components; it does not own a
-terminal renderer or a second lifecycle.
+This is a SyTUI starter application. It is one React root hosted by the
+documented \`sytui\` facade, built from \`@sytui/react\` components; it does not
+own a terminal renderer or a second lifecycle.
 This is private incubation software; check the support matrix before relying
 on a terminal route or publishing the generated application.
 
@@ -444,23 +444,23 @@ registry, runs package install hooks, or publishes an archive. Run the app with
 \`npm --prefix "$APP_ROOT" run start:bun\` under Bun, then remove \`$PACK_DIR\`
 when finished.
 
-The generated \`src/app.tsx\` is deliberately small but interactive. It has a
-semantic theme, filled application chrome, overview/activity tabs, responsive
-split cards, and a compact Composer with one typed add-task action. Keep
-application state and actions there, replace the catalogue components with your
-own library when needed, and keep terminal ownership at the \`createReactApp\` boundary
-in \`src/main.tsx\`. The Composer is attached with the public \`createInputRef\`
-API, so the app discovers its controller without a numeric scene ID, manual
-subscription, or an \`inputBinding\` option. Run \`npm test\` under Node to
-exercise the source through the deterministic \`@sytui/testing\` renderer at
+The generated \`src/app.tsx\` is deliberately small but interactive: one React
+component. It has a semantic theme, filled application chrome, overview/activity
+tabs, responsive split cards, and a compact Composer with one typed add-task
+action. Application state lives in React (\`useState\`), the controllers are owned by the
+component, and each action handler is installed with \`useAction\`, which keeps
+it live only while the component is committed. Keep terminal ownership at the
+\`runReactApp\` boundary in \`src/main.tsx\`. The Composer discovers its
+controller automatically, so no numeric scene ID or manual subscription is
+needed. Run \`npm test\` under Node to exercise the component through the
+deterministic \`@sytui/testing\` renderer at
 120x24, 80x24, 40x18, and 20x18, including keyboard and pointer actions, Escape
 cancellation, accessible role/name queries, and the empty-task error path. At
 20 columns, its compact hint stays bounded while retaining left/right tab
 discoverability. Run
 \`npm run test:bun\` under Bun for a clean packed consumer compile and
 native-backed start/run smoke. The generated test uses the public user-event API;
-it does not reproduce the facade's attachment registry or require scene
-coordinates.
+it does not require scene coordinates.
 
 The sample also demonstrates Tailwind-like \`className\` utilities. It uses
 the public \`cx\` helper through a small typed \`classes\` wrapper so composed
@@ -487,39 +487,32 @@ npm --prefix "$APP_ROOT" exec -- sytui starter "$APP_ROOT/another-app"
 }
 
 function starterAppSource(): string {
-  const facadePackage = "sytui";
-  const uiPackage = `${facadePackage}/ui`;
-  return `${starterAppPrelude(facadePackage, uiPackage)}
-${starterAppLogic()}
-${starterRenderSource()}
-`;
-}
-
-function starterAppPrelude(facadePackage: string, uiPackage: string): string {
-  return `import {
-  createInputRef,
-  cx,
-  defineTheme,
-  type SytuiActionHandlers,
-  type SytuiClassNameValue,
-  type SytuiComposedClassName,
-  type UIActionContext,
-} from "${facadePackage}";
+  return String.raw`import { useEffect, useState, useSyncExternalStore, type ReactElement } from "react";
 import {
   AppShell,
   Composer,
-  dispatchControllerAction,
   Panel,
   SplitPane,
   Stack,
   StatusBar,
   Tabs,
-  TabsController,
   Text,
+  useAction,
+  useRenderContext,
+} from "@sytui/react";
+import {
+  cx,
+  defineTheme,
+  type SytuiClassNameValue,
+  type SytuiComposedClassName,
+  type UIActionContext,
+} from "sytui";
+import {
+  dispatchControllerAction,
+  TabsController,
   TextInputController,
   withUIThemeGlyphs,
-} from "${uiPackage}";
-import type { NativeScreenSource, RenderContext, UIElement } from "${facadePackage}";
+} from "sytui/ui";
 
 function classes(...values: readonly SytuiClassNameValue[]): SytuiComposedClassName {
   const composed = cx(...values);
@@ -553,11 +546,8 @@ export const STARTER_THEME = withUIThemeGlyphs(
     glyphs: {},
   }),
 );
-`;
-}
 
-function starterAppLogic(): string {
-  return `export const OVERVIEW_TAB_ID = "overview" as const;
+export const OVERVIEW_TAB_ID = "overview" as const;
 export const ACTIVITY_TAB_ID = "activity" as const;
 const NAVIGATE_COMMAND = "starter.navigate" as const;
 const SUBMIT_COMMAND = "starter.submit" as const;
@@ -572,16 +562,6 @@ export interface StarterState {
   readonly tasks: readonly string[];
 }
 
-export const inputController = new TextInputController({ maxLength: 120 });
-export const inputRef = createInputRef(inputController);
-export const tabsController = new TabsController({
-  items: [
-    { id: OVERVIEW_TAB_ID, label: "overview" },
-    { id: ACTIVITY_TAB_ID, label: "activity" },
-  ],
-  loop: true,
-});
-
 const initialState: StarterState = Object.freeze({
   activeTab: OVERVIEW_TAB_ID,
   statusKind: "idle",
@@ -589,160 +569,417 @@ const initialState: StarterState = Object.freeze({
   status: "ready",
 });
 
-${starterSourceLogic()}
-export const actions: SytuiActionHandlers = {
-  [NAVIGATE_COMMAND]: (context: UIActionContext): void => {
-    if (context.commandId !== NAVIGATE_COMMAND) return;
-    const result = dispatchControllerAction(tabsController, context);
-    if (!result.ok) throw new Error(\`starter navigation failed: \${result.error.code}\`);
-    const active = tabsController.snapshot.items[tabsController.snapshot.activeIndex];
+/**
+ * The whole starter is one React component: state lives in React, controllers
+ * are owned by the component, and action handlers are owned by the component
+ * subtree through useAction, so a late keypress for a removed screen is refused.
+ */
+export function StarterApp(): ReactElement {
+  const { viewport } = useRenderContext();
+  const [state, setState] = useState<StarterState>(initialState);
+  const [input] = useState(() => new TextInputController({ maxLength: 120 }));
+  const [tabs] = useState(
+    () =>
+      new TabsController({
+        items: [
+          { id: OVERVIEW_TAB_ID, label: "overview" },
+          { id: ACTIVITY_TAB_ID, label: "activity" },
+        ],
+        loop: true,
+      }),
+  );
+  const draft = useSyncExternalStore(input.subscribe, () => input.snapshot);
+  useSyncExternalStore(tabs.subscribe, () => tabs.snapshot);
+  useEffect(() => {
+    let live = true;
+    liveness.set(input, () => live);
+    return () => {
+      live = false;
+      input.dispose();
+      tabs.dispose();
+    };
+  }, [input, tabs]);
+
+  useAction(NAVIGATE_COMMAND, (context: UIActionContext): void => {
+    const result = dispatchControllerAction(tabs, context);
+    if (!result.ok) throw new Error("starter navigation failed: " + result.error.code);
+    const active = tabs.snapshot.items[tabs.snapshot.activeIndex];
     if (active === undefined) throw new Error("starter navigation selected no tab");
-    source.updateState((current) => ({
+    setState((current) => ({
       ...current,
       activeTab: active.id as StarterTabId,
       statusKind: "success",
-      status: \`viewing \${active.label}\`,
+      status: "viewing " + active.label,
     }));
-  },
-  [SUBMIT_COMMAND]: (context: UIActionContext): void => {
-    if (context.commandId !== SUBMIT_COMMAND) return;
-    const task = inputController.snapshot.value.trim();
+  });
+  useAction(SUBMIT_COMMAND, (): void => {
+    const task = input.snapshot.value.trim();
     if (task === "") {
-      source.updateState((current) => ({
+      setState((current) => ({
         ...current,
         status: "starter task name is required",
         statusKind: "error",
       }));
       throw new Error("starter task name is required");
     }
-    source.updateState((current) => ({
-      ...current,
-      status: "adding task...",
-      statusKind: "loading",
-    }));
+    setState((current) => ({ ...current, status: "adding task...", statusKind: "loading" }));
     queueMicrotask(() => {
-      if (disposed || source.getSnapshot().statusKind !== "loading") return;
-      const cleared = inputController.setValue("");
+      if (liveness.get(input)?.() !== true) return;
+      const cleared = input.setValue("");
       if (!cleared.ok) {
-        source.updateState((current) => ({
+        setState((current) => ({
           ...current,
-          status: \`starter input reset failed: \${cleared.error.code}\`,
+          status: "starter input reset failed: " + cleared.error.code,
           statusKind: "error",
         }));
         return;
       }
-      source.updateState((current) => ({
+      setState((current) => ({
         ...current,
-        status: \`added \${task}\`,
+        status: "added " + task,
         statusKind: "success",
         tasks: Object.freeze([...current.tasks, task].slice(-20)),
       }));
     });
-  },
-  [CANCEL_COMMAND]: (context: UIActionContext): void => {
-    if (context.commandId !== CANCEL_COMMAND) return;
-    source.updateState((current) => ({
-      ...current,
-      status: "cancelled",
-      statusKind: "idle",
-    }));
-  },
-};
+  });
+  useAction(CANCEL_COMMAND, (): void => {
+    setState((current) => ({ ...current, status: "cancelled", statusKind: "idle" }));
+  });
 
-let disposed = false;
+  return <StarterScreen state={state} draft={draft.value} tabs={tabs} input={input} viewport={viewport} />;
+}
 
-export function disposeStarter(): void {
-  if (disposed) return;
-  disposed = true;
-  inputController.dispose();
-  tabsController.dispose();
+const liveness = new WeakMap<object, () => boolean>();
+
+interface StarterScreenProps {
+  readonly state: StarterState;
+  readonly draft: string;
+  readonly tabs: TabsController;
+  readonly input: TextInputController;
+  readonly viewport: Readonly<{ columns: number; rows: number }>;
+}
+
+function StarterScreen({ state, draft, tabs, input, viewport }: StarterScreenProps): ReactElement {
+  const { columns, rows } = viewport;
+  const compact = columns < 40;
+  const activePanel =
+    state.activeTab === ACTIVITY_TAB_ID
+      ? "Activity shows the latest task updates."
+      : "Overview keeps the workspace ready for your next task.";
+  return (
+    <AppShell
+      id="starter.shell"
+      className={classes("col", "gap-1", "bg-canvas")}
+      columns={columns}
+      rows={rows}
+      label="starter workspace"
+      contentLabel="starter content"
+      navbarLabel="starter navigation"
+      statusBarLabel="starter status"
+      navbar={
+        <Stack
+          id="starter.nav-content"
+          className={classes("row", "gap-1", "bg-raised")}
+          direction="row"
+          gap={1}
+        >
+          <Text
+            id="starter.nav-brand"
+            className="fg-accent bold"
+            text={compact ? "sytui" : "sytui / starter"}
+            tone="accent"
+          />
+          <Text
+            id="starter.nav-route"
+            className="fg-muted"
+            text={compact ? "workspace" : "workspace > inbox"}
+            tone="muted"
+          />
+        </Stack>
+      }
+      statusBar={
+        <StatusBar
+          id="starter.status"
+          columns={columns}
+          compact={compact}
+          label="starter status"
+          items={[
+            {
+              id: "starter.status.state",
+              label: "status",
+              value: state.status,
+              tone:
+                state.statusKind === "error"
+                  ? "danger"
+                  : state.statusKind === "loading"
+                    ? "accent"
+                    : "success",
+              required: true,
+            },
+            {
+              id: "starter.status.tasks",
+              label: "tasks",
+              value: state.tasks.length,
+              tone: "muted",
+              priority: 1,
+            },
+            {
+              id: "starter.status.viewport",
+              label: "viewport",
+              value: String(columns) + "x" + String(rows),
+              tone: "muted",
+              priority: 0,
+            },
+          ]}
+        />
+      }
+    >
+      <Stack
+        id="starter.content-stack"
+        className={classes("col", "gap-1", "overflow-clip")}
+        direction="column"
+        gap={1}
+      >
+        <Tabs
+          id="starter.tabs"
+          columns={columns}
+          className={classes("col", "gap-1", "bg-surface")}
+          label="workspace views"
+          activeId={state.activeTab}
+          items={[
+            {
+              id: OVERVIEW_TAB_ID,
+              label: "overview",
+              commandId: NAVIGATE_COMMAND,
+              panel: <Text text={activePanel} />,
+            },
+            {
+              id: ACTIVITY_TAB_ID,
+              label: "activity",
+              commandId: NAVIGATE_COMMAND,
+              panel: <Text text={activePanel} />,
+            },
+          ]}
+          controller={tabs}
+        />
+        <Text
+          id="starter.hint"
+          text={
+            compact
+              ? "left/right tabs"
+              : columns < 64
+                ? "left/right tabs · ctrl+enter add · esc"
+                : "left/right tabs · ctrl+enter add · esc cancel"
+          }
+          tone="muted"
+        />
+        <Panel
+          id="starter.composer-card"
+          className={classes("col", "gap-1", "p-1", "bg-surface", "border-border")}
+          label="task composer"
+        >
+          <Text
+            id="starter.composer-title"
+            className="fg-accent bold"
+            text="new task"
+            tone="accent"
+          />
+          <Composer
+            id="starter.composer"
+            className={classes("col", "gap-1")}
+            columns={columns}
+            controller={input}
+            label="task name"
+            loading={state.statusKind === "loading"}
+            placeholder={compact ? "task" : "add a task"}
+            semantics={{ role: "region", name: "task name" }}
+            status={state.statusKind}
+            statusMessage={state.status}
+            submitCommandId={SUBMIT_COMMAND}
+            submitLabel="add task"
+            cancelCommandId={CANCEL_COMMAND}
+            cancelLabel="cancel"
+          />
+          <Text
+            id="starter.task-summary"
+            text={
+              state.tasks.length === 0
+                ? draft === ""
+                  ? "no tasks yet"
+                  : "draft: " + draft
+                : "tasks: " + state.tasks.join(", ")
+            }
+            tone="muted"
+          />
+        </Panel>
+        <SplitPane
+          id="starter.cards"
+          columns={columns}
+          rows={rows}
+          label="dashboard cards"
+          compact={compact}
+          splitRatio={0.5}
+          minPaneSize={12}
+          gap={1}
+          primaryLabel="overview card"
+          secondaryLabel="activity card"
+          panes={[
+            <Panel
+              id="starter.overview-card"
+              className={classes("col", "gap-1", "p-1", "bg-surface", "border-border")}
+              label="overview card"
+            >
+              <Text id="starter.overview-title" className="fg-heading bold" text="overview" />
+              <Text id="starter.overview-copy" text={activePanel} tone="muted" />
+              <Text
+                id="starter.overview-count"
+                text={
+                  String(state.tasks.length) +
+                  " task" +
+                  (state.tasks.length === 1 ? "" : "s") +
+                  " tracked"
+                }
+                tone="success"
+              />
+            </Panel>,
+            <Panel
+              id="starter.activity-card"
+              className={classes("col", "gap-1", "p-1", "bg-surface", "border-border")}
+              label="activity card"
+            >
+              <Text id="starter.activity-title" className="fg-heading bold" text="activity" />
+              <Text
+                id="starter.activity-copy"
+                text={
+                  state.tasks.length === 0 ? "No activity yet." : "added " + state.tasks.at(-1)
+                }
+                tone="muted"
+              />
+              <Text id="starter.activity-view" text={"view: " + state.activeTab} tone="muted" />
+            </Panel>,
+          ]}
+        />
+      </Stack>
+    </AppShell>
+  );
 }
 `;
-}
-
-function starterSourceLogic(): string {
-  return `export interface StarterSource extends NativeScreenSource<StarterState> {
-  updateState(updater: (current: StarterState) => StarterState): void;
-}
-
-function createStarterSource(): StarterSource {
-  let state = initialState;
-  let closed = false;
-  const listeners = new Set<() => void>();
-  return {
-    getSnapshot: () => state,
-    render: (snapshot: StarterState, context?: RenderContext): UIElement =>
-      renderStarter(snapshot, context),
-    subscribe: (listener) => {
-      if (closed) return () => undefined;
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
-    },
-    updateState: (updater) => {
-      if (closed) return;
-      const next = updater(state);
-      if (Object.is(next, state)) return;
-      state = next;
-      for (const listener of listeners) listener();
-    },
-    dispose: () => {
-      closed = true;
-      listeners.clear();
-    },
-  };
-}
-
-export const source: StarterSource = createStarterSource();
-`;
-}
-
-function starterRenderSource(): string {
-  return `function renderStarter(snapshot: StarterState, context?: RenderContext): UIElement {\n  const columns = context?.viewport.columns ?? 80;\n  const rows = context?.viewport.rows ?? 24;\n  const compact = columns < 40;\n  const inputValue = inputController.snapshot.value;\n  const activePanel =\n    snapshot.activeTab === ACTIVITY_TAB_ID\n      ? "Activity shows the latest task updates."\n      : "Overview keeps the workspace ready for your next task.";\n  return (\n    <AppShell\n      id="starter.shell"\n      className={classes("col", "gap-1", "bg-canvas")}\n      columns={columns}\n      rows={rows}\n      label="starter workspace"\n      contentLabel="starter content"\n      navbarLabel="starter navigation"\n      statusBarLabel="starter status"\n      navbar={\n        <Stack\n          id="starter.nav-content"\n          className={classes("row", "gap-1", "bg-raised")}\n          direction="row"\n          gap={1}\n        >\n          <Text\n            id="starter.nav-brand"\n            className="fg-accent bold"\n            text={compact ? "sytui" : "sytui / starter"}\n            tone="accent"\n          />\n          <Text\n            id="starter.nav-route"\n            className="fg-muted"\n            text={compact ? "workspace" : "workspace > inbox"}\n            tone="muted"\n          />\n        </Stack>\n      }\n      statusBar={\n        <StatusBar\n          id="starter.status"\n          columns={columns}\n          compact={compact}\n          label="starter status"\n          items={[\n            {\n              id: "starter.status.state",\n              label: "status",\n              value: snapshot.status,\n              tone:\n                snapshot.statusKind === "error"\n                  ? "danger"\n                  : snapshot.statusKind === "loading"\n                    ? "accent"\n                    : "success",\n              required: true,\n            },\n            {\n              id: "starter.status.tasks",\n              label: "tasks",\n              value: snapshot.tasks.length,\n              tone: "muted",\n              priority: 1,\n            },\n            {\n              id: "starter.status.viewport",\n              label: "viewport",\n              value: \`\${columns}x\${rows}\`,\n              tone: "muted",\n              priority: 0,\n            },\n          ]}\n        />\n      }\n    >\n      <Stack\n        id="starter.content-stack"\n        className={classes("col", "gap-1", "overflow-clip")}\n        direction="column"\n        gap={1}\n      >\n        <Tabs\n          id="starter.tabs"\n          columns={columns}\n          className={classes("col", "gap-1", "bg-surface")}\n          label="workspace views"\n          activeId={snapshot.activeTab}\n          items={[\n            {\n              id: OVERVIEW_TAB_ID,\n              label: "overview",\n              commandId: NAVIGATE_COMMAND,\n              panel: <Text text={activePanel} />,\n            },\n            {\n              id: ACTIVITY_TAB_ID,\n              label: "activity",\n              commandId: NAVIGATE_COMMAND,\n              panel: <Text text={activePanel} />,\n            },\n          ]}\n          controller={tabsController}\n        />\n        <Text\n          id="starter.hint"\n          text={\n            compact\n              ? "left/right tabs"\n              : columns < 64\n                ? "left/right tabs · ctrl+enter add · esc"\n                : "left/right tabs · ctrl+enter add · esc cancel"\n          }\n          tone="muted"\n        />\n${starterTaskPanelSource()}\n${starterCardsSource()}\n      </Stack>\n    </AppShell>\n  );\n}\n`;
-}
-
-function starterCardsSource(): string {
-  return `        <SplitPane\n          id="starter.cards"\n          columns={columns}\n          rows={rows}\n          label="dashboard cards"\n          compact={compact}\n          splitRatio={0.5}\n          minPaneSize={12}\n          gap={1}\n          primaryLabel="overview card"\n          secondaryLabel="activity card"\n          panes={[\n            <Panel\n              id="starter.overview-card"\n              className={classes("col", "gap-1", "p-1", "bg-surface", "border-border")}\n              label="overview card"\n            >\n              <Text id="starter.overview-title" className="fg-heading bold" text="overview" />\n              <Text\n                id="starter.overview-copy"\n                text={activePanel}\n                tone="muted"\n              />\n              <Text\n                id="starter.overview-count"\n                text={\`\${snapshot.tasks.length} task\${snapshot.tasks.length === 1 ? "" : "s"} tracked\`}\n                tone="success"\n              />\n            </Panel>,\n            <Panel\n              id="starter.activity-card"\n              className={classes("col", "gap-1", "p-1", "bg-surface", "border-border")}\n              label="activity card"\n            >\n              <Text id="starter.activity-title" className="fg-heading bold" text="activity" />\n              <Text\n                id="starter.activity-copy"\n                text={\n                  snapshot.tasks.length === 0\n                    ? "No activity yet."\n                    : \`added \${snapshot.tasks.at(-1)}\`\n                }\n                tone="muted"\n              />\n              <Text\n                id="starter.activity-view"\n                text={\`view: \${snapshot.activeTab}\`}\n                tone="muted"\n              />\n            </Panel>,\n          ]}\n        />\n`;
-}
-function starterTaskPanelSource(): string {
-  return `        <Panel\n          id="starter.composer-card"\n          className={classes("col", "gap-1", "p-1", "bg-surface", "border-border")}\n          label="task composer"\n        >\n          <Text\n            id="starter.composer-title"\n            className="fg-accent bold"\n            text="new task"\n            tone="accent"\n          />\n          {inputRef.attach(\n            <Composer\n              id="starter.composer"\n              className={classes("col", "gap-1")}\n              columns={columns}\n              controller={inputController}\n              label="task name"\n              loading={snapshot.statusKind === "loading"}\n              placeholder={compact ? "task" : "add a task"}\n              semantics={{ role: "region", name: "task name" }}\n              status={snapshot.statusKind}\n              statusMessage={snapshot.status}\n              submitCommandId="starter.submit"\n              submitLabel="add task"\n              cancelCommandId="starter.cancel"\n              cancelLabel="cancel"\n            />,\n          )}\n          <Text\n            id="starter.task-summary"\n            text={\n              snapshot.tasks.length === 0\n                ? inputValue === ""\n                  ? "no tasks yet"\n                  : \`draft: \${inputValue}\`\n                : \`tasks: \${snapshot.tasks.join(", ")}\`\n            }\n            tone="muted"\n          />\n        </Panel>\n`;
 }
 
 function starterMainSource(): string {
-  return `import { createElement } from "react";
-import { NativeSource } from "@sytui/react";
-import { runReactApp } from "sytui";
-import { STARTER_THEME, actions, disposeStarter, source } from "./app.js";
+  return String.raw`import { runReactApp } from "sytui";
+import { STARTER_THEME, StarterApp } from "./app.js";
 
-try {
-  await runReactApp({
-    element: createElement(NativeSource, { source }),
-    actions,
-    theme: STARTER_THEME,
-  });
-} finally {
-  source.dispose?.();
-  disposeStarter();
-}
+await runReactApp({ element: <StarterApp />, theme: STARTER_THEME });
 `;
 }
 
 function starterTestSource(): string {
-  return `import assert from "node:assert/strict";\nimport test from "node:test";\nconst { renderComponent } = await import("@sytui/testing");\nimport {\n  STARTER_THEME,\n  actions,\n  disposeStarter,\n  source,\n} from "../dist/app.js";\n\ntest("starter stays polished and interactive at wide and narrow viewports", async () => {\n  const renderer = renderComponent(source, {\n    actions,\n    theme: STARTER_THEME,\n    viewport: { columns: 80, rows: 24 },\n  });\n  try {\n    assert.ok(renderer.screen.getByRole("application", { name: "starter workspace" }));\n    assert.ok(renderer.screen.getByRole("application", { name: "starter navigation" }));\n    assert.ok(renderer.screen.getByRole("status", { name: "starter status" }));\n    assert.ok(renderer.screen.getByRole("region", { name: "workspace views" }));\n    assert.ok(renderer.screen.getByRole("region", { name: "dashboard cards" }));\n    assert.ok(renderer.screen.getByRole("region", { name: "task name" }));\n    assert.ok(renderer.screen.getByRole("textbox", { name: "task name input" }));\n    assert.match(renderer.screen.text, /sytui \\/ starter/u);\n\n    const activityTab = renderer.screen.getByRole("tab", { name: "activity" });\n    assert.equal((await renderer.user.clickTarget(activityTab)).ok, true);\n    await renderer.user.idle();\n    assert.match(renderer.screen.text, /viewing activity/u);\n\n    const overviewTab = renderer.screen.getByRole("tab", { name: "overview" });\n    assert.equal((await renderer.user.clickTarget(overviewTab)).ok, true);\n    assert.equal((await renderer.user.keyboard("ArrowRight")).ok, true);\n    await renderer.user.idle();\n    assert.match(renderer.screen.text, /viewing activity/u);\n\n    for (const nextViewport of [\n      { columns: 120, rows: 24 },\n      { columns: 40, rows: 18 },\n      { columns: 20, rows: 18 },\n    ]) {\n      assert.equal((await renderer.user.resize(nextViewport)).ok, true);\n      assert.equal(renderer.frame.columns, nextViewport.columns);\n      assert.equal(renderer.frame.rows, nextViewport.rows);\n      assert.ok(renderer.screen.getByRole("textbox", { name: "task name input" }));\n      const nextOverviewTab = renderer.screen.getByRole("tab", { name: "overview" });\n      assert.equal((await renderer.user.clickTarget(nextOverviewTab)).ok, true);\n      assert.equal((await renderer.user.keyboard("ArrowRight")).ok, true);\n      await renderer.user.idle();\n      assert.match(renderer.screen.text, /viewing activity/u);\n      assert.ok(renderer.screen.getByRole("tab", { name: "activity" }));\n      if (nextViewport.columns === 20) assert.match(renderer.screen.text, /left\\/right tabs/u);\n    }\n\n    const input = renderer.screen.getByRole("textbox", { name: "task name input" });\n    assert.equal((await renderer.user.clickTarget(input)).ok, true);\n    assert.equal((await renderer.user.fill("Ada")).ok, true);\n    assert.equal((await renderer.user.keyboard("Control+Enter")).ok, true);\n    await renderer.user.idle();\n    assert.match(renderer.screen.text, /added Ada/u);\n    assert.match(renderer.screen.text, /tasks: Ada/u);\n\n    assert.equal((await renderer.user.keyboard("Escape")).ok, true);\n    await renderer.user.idle();\n    assert.match(renderer.screen.text, /cancelled/u);\n\n    const narrowInput = renderer.screen.getByRole("textbox", { name: "task name input" });\n    assert.equal((await renderer.user.clickTarget(narrowInput)).ok, true);\n    assert.equal((await renderer.user.fill("Grace")).ok, true);\n    const addTaskButton = renderer.screen.getByRole("button", { name: "add task" });\n    assert.equal((await renderer.user.clickTarget(addTaskButton)).ok, true);\n    await renderer.user.idle();\n    assert.match(renderer.screen.text, /added Grace/u);\n\n    assert.equal((await renderer.user.fill("")).ok, true);\n    const failed = await renderer.user.clickTarget(\n      renderer.screen.getByRole("button", { name: "add task" }),\n    );\n    assert.equal(failed.ok, false);\n    if (failed.ok) throw new Error("expected empty task submission to fail");\n    assert.equal(failed.error.code, "component-test-interaction-failed");\n    await renderer.user.idle();\n    assert.ok(renderer.screen.getByRole("status", { name: "task name error" }));\n    assert.match(renderer.screen.text, /starter task name is required/u);\n  } finally {\n    renderer.dispose();\n    disposeStarter();\n    disposeStarter();\n  }\n});\n`;
+  return String.raw`import assert from "node:assert/strict";
+import test from "node:test";
+import { createElement } from "react";
+import { createRoot } from "@sytui/react";
+const { testRender } = await import("@sytui/testing");
+import { STARTER_THEME, StarterApp } from "../dist/app.js";
+
+test("starter stays polished and interactive at wide and narrow viewports", async () => {
+  const root = createRoot();
+  root.render(createElement(StarterApp));
+  const renderer = testRender(root, {
+    actionRegistry: root.actionRegistry,
+    theme: STARTER_THEME,
+    viewport: { columns: 80, rows: 24 },
+  });
+  try {
+    assert.ok(renderer.screen.getByRole("application", { name: "starter workspace" }));
+    assert.ok(renderer.screen.getByRole("application", { name: "starter navigation" }));
+    assert.ok(renderer.screen.getByRole("status", { name: "starter status" }));
+    assert.ok(renderer.screen.getByRole("region", { name: "workspace views" }));
+    assert.ok(renderer.screen.getByRole("region", { name: "dashboard cards" }));
+    assert.ok(renderer.screen.getByRole("region", { name: "task name" }));
+    assert.ok(renderer.screen.getByRole("textbox", { name: "task name input" }));
+    assert.match(renderer.screen.text, /sytui \/ starter/u);
+
+    const activityTab = renderer.screen.getByRole("tab", { name: "activity" });
+    assert.equal((await renderer.user.clickTarget(activityTab)).ok, true);
+    await renderer.user.idle();
+    assert.match(renderer.screen.text, /viewing activity/u);
+
+    const overviewTab = renderer.screen.getByRole("tab", { name: "overview" });
+    assert.equal((await renderer.user.clickTarget(overviewTab)).ok, true);
+    assert.equal((await renderer.user.keyboard("ArrowRight")).ok, true);
+    await renderer.user.idle();
+    assert.match(renderer.screen.text, /viewing activity/u);
+
+    for (const nextViewport of [
+      { columns: 120, rows: 24 },
+      { columns: 40, rows: 18 },
+      { columns: 20, rows: 18 },
+    ]) {
+      assert.equal((await renderer.user.resize(nextViewport)).ok, true);
+      assert.equal(renderer.frame.columns, nextViewport.columns);
+      assert.equal(renderer.frame.rows, nextViewport.rows);
+      assert.ok(renderer.screen.getByRole("textbox", { name: "task name input" }));
+      const nextOverviewTab = renderer.screen.getByRole("tab", { name: "overview" });
+      assert.equal((await renderer.user.clickTarget(nextOverviewTab)).ok, true);
+      assert.equal((await renderer.user.keyboard("ArrowRight")).ok, true);
+      await renderer.user.idle();
+      assert.match(renderer.screen.text, /viewing activity/u);
+      assert.ok(renderer.screen.getByRole("tab", { name: "activity" }));
+      if (nextViewport.columns === 20) assert.match(renderer.screen.text, /left\/right tabs/u);
+    }
+
+    const input = renderer.screen.getByRole("textbox", { name: "task name input" });
+    assert.equal((await renderer.user.clickTarget(input)).ok, true);
+    assert.equal((await renderer.user.fill("Ada")).ok, true);
+    assert.equal((await renderer.user.keyboard("Control+Enter")).ok, true);
+    await renderer.user.idle();
+    assert.match(renderer.screen.text, /added Ada/u);
+    assert.match(renderer.screen.text, /tasks: Ada/u);
+
+    assert.equal((await renderer.user.keyboard("Escape")).ok, true);
+    await renderer.user.idle();
+    assert.match(renderer.screen.text, /cancelled/u);
+
+    const narrowInput = renderer.screen.getByRole("textbox", { name: "task name input" });
+    assert.equal((await renderer.user.clickTarget(narrowInput)).ok, true);
+    assert.equal((await renderer.user.fill("Grace")).ok, true);
+    const addTaskButton = renderer.screen.getByRole("button", { name: "add task" });
+    assert.equal((await renderer.user.clickTarget(addTaskButton)).ok, true);
+    await renderer.user.idle();
+    assert.match(renderer.screen.text, /added Grace/u);
+
+    assert.equal((await renderer.user.fill("")).ok, true);
+    const failed = await renderer.user.clickTarget(
+      renderer.screen.getByRole("button", { name: "add task" }),
+    );
+    assert.equal(failed.ok, false);
+    if (failed.ok) throw new Error("expected empty task submission to fail");
+    assert.equal(failed.error.code, "component-test-interaction-failed");
+    await renderer.user.idle();
+    assert.ok(renderer.screen.getByRole("status", { name: "task name error" }));
+    assert.match(renderer.screen.text, /starter task name is required/u);
+  } finally {
+    renderer.dispose();
+    root.unmount();
+  }
+});
+`;
 }
+
 function starterBunSmokeSource(): string {
-  return `import assert from "node:assert/strict";
+  return String.raw`import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
 import test from "node:test";
 import { createElement } from "react";
-import { NativeSource } from "@sytui/react";
 import { createReactApp } from "sytui";
-import { STARTER_THEME, disposeStarter, source } from "../dist/app.js";
+import { STARTER_THEME, StarterApp } from "../dist/app.js";
 
 test("starter starts and runs through the public facade under Bun", async () => {
   const input = new PassThrough();
   const output = new PassThrough();
   const app = createReactApp({
-    element: createElement(NativeSource, { source }),
+    element: createElement(StarterApp),
     theme: STARTER_THEME,
     advanced: {
       input,
@@ -767,7 +1004,6 @@ test("starter starts and runs through the public facade under Bun", async () => 
     assert.ok(receipt.framesWritten > 0);
   } finally {
     await app.close();
-    disposeStarter();
   }
 });
 `;

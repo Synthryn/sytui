@@ -125,7 +125,7 @@ describe("sytui starter", () => {
       expect(tsconfig.compilerOptions).toMatchObject({
         strict: true,
         jsx: "react-jsx",
-        jsxImportSource: "sytui",
+        jsxImportSource: "@sytui/react",
       });
       const require = createRequire(import.meta.url);
       const typescriptDirectory = dirname(require.resolve("typescript/package.json"));
@@ -143,9 +143,16 @@ describe("sytui starter", () => {
       const emittedMain = fs.readFileSync(join(first, "dist/main.js"), "utf8");
       const appImports = importedPackages(emittedApp);
       const mainImports = importedPackages(emittedMain);
-      expect(appImports).toEqual(["sytui/jsx-runtime", "sytui", "sytui/ui"]);
-      expect(mainImports).toEqual(["react", "@sytui/react", "sytui", "./app.js"]);
-      expect(appImports.some((specifier) => specifier.startsWith("@sytui/"))).toBe(false);
+      expect(appImports).toEqual([
+        "@sytui/react/jsx-runtime",
+        "react",
+        "@sytui/react",
+        "sytui",
+        "sytui/ui",
+      ]);
+      expect(mainImports).toEqual(["@sytui/react/jsx-runtime", "sytui", "./app.js"]);
+      // One authoring model: no native JSX runtime and no native screen factories.
+      expect(appImports).not.toContain("sytui/jsx-runtime");
     } finally {
       cleanup(root);
     }
