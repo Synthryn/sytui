@@ -4,7 +4,7 @@ import { Button, Dialog, Editor, Input } from "@sytui/ui";
 import { createInputRef, type UIElement } from "../src/index.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 import { createSourceApp } from "../src/host-app.ts";
-import type { FrameSource } from "../src/render-source.ts";
+import type { FrameSource } from "../src/frame-producer.ts";
 
 function modalScene(visible: boolean, control: UIElement): UIElement {
   return (

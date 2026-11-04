@@ -61,8 +61,8 @@ import {
   type PublicRenderAssemblyLeak,
 } from "./public-facade-fixtures.tsx";
 import { createSourceApp, runSourceApp } from "../src/host-app.ts";
-import { createTestFrameSource, staticSource } from "./support/render-source.ts";
-import type { FrameSource, SourceAppOptions } from "../src/render-source.ts";
+import { createTestFrameSource, staticSource } from "./support/frame-producer.ts";
+import type { FrameSource, SourceAppOptions } from "../src/frame-producer.ts";
 
 function requireCustomSurface(result: ReturnType<typeof createCustomSurface>) {
   if (!result.ok) throw new Error(result.error.code);

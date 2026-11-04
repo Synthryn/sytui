@@ -1,6 +1,6 @@
 import type { NativeOrchestratorSource, NativeOrchestratorSourceCommit } from "@sytui/host-node";
 import type { NativeRootCommitSource } from "./native-root.ts";
-import type { FrameSource } from "./render-source.ts";
+import type { FrameSource } from "./frame-producer.ts";
 
 interface SourceWithIdle<State> extends FrameSource<State> {
   readonly whenIdle?: () => Promise<void>;

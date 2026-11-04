@@ -29,7 +29,7 @@ import type { NativeFacadePendingCommit } from "./native-facade-commit.ts";
 import { nativeTargetBindings } from "./native-output-boundary.ts";
 import { projectNativeRoot } from "./native-facade-theme.ts";
 import type { UIElement } from "./public-types.ts";
-import type { FrameSource } from "./render-source.ts";
+import type { FrameSource } from "./frame-producer.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 
 export interface NativeFacadeReconcilerOptions<State> {

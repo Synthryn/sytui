@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ControllerSet, TabsController, TextInputController } from "@sytui/controllers";
 import type { UIElement } from "../src/public-types.ts";
 import { createControllerSource } from "../src/index.ts";
-import { createTestFrameSource } from "./support/render-source.ts";
+import { createTestFrameSource } from "./support/frame-producer.ts";
 
 function element(text: string): UIElement {
   return Object.freeze({

@@ -19,7 +19,7 @@ import {
 import { type StyleEnvironment, type StyleTheme } from "@sytui/core";
 import { createComponentReconciler } from "@sytui/jsx";
 import type { UIElement } from "./public-types.ts";
-import type { FrameSource } from "./render-source.ts";
+import type { FrameSource } from "./frame-producer.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 import type { NativeInputIngressHost } from "./native-facade-options.ts";
 import type { NativeFacadeInputCallbacks } from "./native-facade-input-callbacks.ts";

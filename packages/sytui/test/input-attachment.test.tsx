@@ -23,8 +23,8 @@ import {
 } from "../src/input-attachment.ts";
 import type { UIElement } from "../src/public-types.ts";
 import { createSourceApp } from "../src/host-app.ts";
-import { createTestFrameSource } from "./support/render-source.ts";
-import type { FrameSource } from "../src/render-source.ts";
+import { createTestFrameSource } from "./support/frame-producer.ts";
+import type { FrameSource } from "../src/frame-producer.ts";
 
 class TestInput extends EventEmitter implements SytuiInputStream {
   readonly isTTY = true;

@@ -13,7 +13,7 @@ import type {
 import type { MotionAuthoringNativeAdapter, StyleEnvironment, StyleTheme } from "@sytui/core";
 import type { NativeRootCommitSource } from "./native-root.ts";
 import type { UIElement, UIViewport } from "./public-types.ts";
-import type { FrameSource } from "./render-source.ts";
+import type { FrameSource } from "./frame-producer.ts";
 import type { NativeOutputHandler } from "./native-output-boundary.ts";
 import type { NativeFacadeOutputContext } from "./native-facade-context.ts";
 

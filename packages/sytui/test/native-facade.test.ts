@@ -68,7 +68,7 @@ import {
   throwForCommitPhase,
   withTimeout,
 } from "./native-facade-fixtures.ts";
-import type { FrameSource } from "../src/render-source.ts";
+import type { FrameSource } from "../src/frame-producer.ts";
 
 function requireArtifactPreparation(
   result: ReturnType<InputInteractionHost["prepareArtifacts"]>,

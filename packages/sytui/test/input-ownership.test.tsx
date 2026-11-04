@@ -8,7 +8,7 @@ import {
   type SytuiOutputStream,
 } from "../src/index.ts";
 import { createSourceApp } from "../src/host-app.ts";
-import { createTestFrameSource } from "./support/render-source.ts";
+import { createTestFrameSource } from "./support/frame-producer.ts";
 
 class BorrowedInput extends EventEmitter implements SytuiInputStream {
   readonly columns = 80;

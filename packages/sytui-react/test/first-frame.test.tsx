@@ -3,7 +3,7 @@ import { createElement, useEffect, useState, type ReactElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Text as NativeText } from "@sytui/ui";
 import { NativeSource, Text, createRoot, useRenderContext } from "@sytui/react";
-import { createTestFrameSource } from "../../sytui/test/support/render-source.ts";
+import { createTestFrameSource } from "../../sytui/test/support/frame-producer.ts";
 import { createSourceApp } from "../../sytui/src/host-app.ts";
 import { reactRootFrameSource } from "../../sytui/src/react-root-source.ts";
 

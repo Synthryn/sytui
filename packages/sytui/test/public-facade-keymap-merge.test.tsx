@@ -14,7 +14,7 @@ import {
 } from "./public-facade-fixtures.tsx";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import { createSourceApp } from "../src/host-app.ts";
-import { staticSource } from "./support/render-source.ts";
+import { staticSource } from "./support/frame-producer.ts";
 
 const restrictedKeymapCases: readonly (readonly [string, Partial<SytuiKeymapCommandSpec>])[] = [
   ["focus scope", { focusScopeId: "editor" }],

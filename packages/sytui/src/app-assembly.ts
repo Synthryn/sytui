@@ -52,7 +52,7 @@ import {
   resolveCanonicalRenderOptions,
 } from "./mouse-capture.ts";
 import type * as PublicTypes from "./public-types.ts";
-import type { FrameSource, SourceAppOptions } from "./render-source.ts";
+import type { FrameSource, SourceAppOptions } from "./frame-producer.ts";
 import { resolveJobControlOptions, type JobControlOptions } from "./job-control-boundary.ts";
 
 type FacadeInteraction = ReturnType<typeof createFacadeInteractionHost>;

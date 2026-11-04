@@ -1,6 +1,6 @@
 import type { ReactRoot } from "@sytui/react";
 import { reactRootHost } from "@sytui/react/_internal/host";
-import type { FrameSource } from "./render-source.ts";
+import type { FrameSource } from "./frame-producer.ts";
 import type { RenderContext } from "./public-types.ts";
 
 /** The frame producer that lets the internal source host drive one React root. */
