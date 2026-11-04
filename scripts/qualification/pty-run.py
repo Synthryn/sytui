@@ -83,6 +83,7 @@ set_size(fd)
 
 QUERY = re.compile(rb"\x1b\[([?>=]?)([0-9;]*)(\$?)([a-zA-Z])")
 KITTY_QUERY = re.compile(rb"\x1b_G([^\x1b]*)\x1b\\")
+CURSOR_SAVE = re.compile(rb"\x1b([78])")
 OSC_QUERY = re.compile(rb"\x1b\](\d+);([^\x07\x1b]*)(\x07|\x1b\\)")
 
 
@@ -142,13 +143,25 @@ def kitty_reply(control):
 def answer(data):
     """Reply to every complete query in data, in stream order; return the unconsumed tail."""
     matches = []
-    for pattern, kind in ((QUERY, "csi"), (KITTY_QUERY, "kitty"), (OSC_QUERY, "osc")):
+    for pattern, kind in (
+        (QUERY, "csi"),
+        (KITTY_QUERY, "kitty"),
+        (OSC_QUERY, "osc"),
+        (CURSOR_SAVE, "cursor"),
+    ):
         matches.extend((match.start(), kind, match) for match in pattern.finditer(data))
     matches.sort(key=lambda item: item[0])
     consumed = 0
     for _, kind, match in matches:
         consumed = max(consumed, match.end())
-        if kind == "kitty":
+        if kind == "cursor":
+            # DECSC / DECRC: the native cursor challenge saves and restores around CUP.
+            global saved_cursor
+            if match.group(1) == b"7":
+                saved_cursor = list(cursor)
+            else:
+                cursor[:] = saved_cursor
+        elif kind == "kitty":
             kitty_reply(match.group(1).split(b";", 1)[0])
         elif kind == "osc":
             if match.group(2).endswith(b"?"):
@@ -162,8 +175,17 @@ def answer(data):
     return rest[-64:]
 
 
+# Like Kitty, track the cursor through DECSC, DECRC and CUP so the native
+# `CUP` + `CSI 6n` challenge is answered with the position it moved to.
+cursor = [1, 1]
+saved_cursor = [1, 1]
+
+
 def csi_reply(prefix, params, dollar, final):
-    if final == b"t" and params == b"14":
+    if final == b"H" and prefix == b"":
+        fields = params.split(b";")
+        cursor[:] = [int(fields[0] or 1), int((fields[1] if len(fields) > 1 else b"") or 1)]
+    elif final == b"t" and params == b"14":
         reply(b"\x1b[4;%d;%dt" % (rows * options.cell_h, cols * options.cell_w))
     elif final == b"t" and params == b"16":
         reply(b"\x1b[6;%d;%dt" % (options.cell_h, options.cell_w))
@@ -174,7 +196,7 @@ def csi_reply(prefix, params, dollar, final):
     elif final == b"u" and prefix == b"?":
         reply(b"\x1b[?0u")
     elif final == b"n" and params == b"6":
-        reply(b"\x1b[1;1R")
+        reply(b"\x1b[%d;%dR" % tuple(cursor))
 
 
 def step_ready(step, now):
