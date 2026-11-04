@@ -17,6 +17,7 @@ use super::super::{
     compact_native_applied_resident_bytes, compact_native_event_resident_bytes,
 };
 use super::clocks::{NativeReadyPublicationClock, NativeWorkerCompletionReceipt};
+use super::cursor_wait::settle_pending_cursor_probe;
 use super::dispatch::WakeNotifier;
 use super::input::refresh_native_graphics_evidence;
 use super::outcome::{
@@ -41,6 +42,7 @@ pub(crate) fn execute_commit(
 ) {
     let mut rich_budget = RichExecutionBudget::new(state, pending.rich_resident_bytes);
     let mut pending = pending;
+    settle_pending_cursor_probe(state, signal, &mut runtime.terminal, &pending.context, cancel);
     if runtime.terminal.needs_positioned_repaint() {
         pending.context.full_frame = true;
     }

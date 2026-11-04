@@ -492,16 +492,7 @@ impl NativeTerminal {
             BindingError::invalid_state(format!("native graphics probe polling failed: {error}"))
         })?;
         for event in &events {
-            self.apply_cursor_probe_event(event);
-            if let Some(probe) = self.geometry_probe.as_mut() {
-                probe.probe_event(event);
-            }
-            if let Some(probe) = self.kitty_probe.as_mut() {
-                probe.apply_event(event);
-            }
-            if let Some(probe) = self.kitty_static_probe.as_mut() {
-                probe.apply_event(event);
-            }
+            self.apply_probe_event(event);
         }
         if matches!(record.event, sytui_terminal::InputEvent::Resize(_)) {
             self.reset_graphics_probes_after_resize()?;
@@ -510,6 +501,19 @@ impl NativeTerminal {
             self.start_next_graphics_probe()?;
         }
         runtime_error.map_or(Ok(()), Err)
+    }
+
+    pub(super) fn apply_probe_event(&mut self, event: &sytui_terminal::ProbeEvent) {
+        self.apply_cursor_probe_event(event);
+        if let Some(probe) = self.geometry_probe.as_mut() {
+            probe.probe_event(event);
+        }
+        if let Some(probe) = self.kitty_probe.as_mut() {
+            probe.apply_event(event);
+        }
+        if let Some(probe) = self.kitty_static_probe.as_mut() {
+            probe.apply_event(event);
+        }
     }
 
     pub(crate) fn disable_graphics_probes(&mut self) {

@@ -9,7 +9,7 @@
 use sytui_terminal::{CursorPositionProbe, ProbeEvent, ProbeGeneration};
 
 use super::{NativeTerminal, NativeTerminalBackend};
-use crate::BindingResult;
+use crate::{BindingError, BindingResult};
 
 impl NativeTerminal {
     fn cursor_probe_route_allowed(&self) -> bool {
@@ -75,6 +75,28 @@ impl NativeTerminal {
         } else if matches!(event, ProbeEvent::TimedOut { .. } | ProbeEvent::Completed { .. }) {
             self.cursor_proof = None;
         }
+    }
+
+    /// Whether a cursor challenge is written and still awaiting its reply.
+    pub(crate) fn cursor_probe_in_flight(&self) -> bool {
+        self.cursor_probe.as_ref().is_some_and(CursorPositionProbe::is_active)
+    }
+
+    /// Expire probe deadlines without an input record, so an unanswered
+    /// challenge settles as unproven.
+    pub(crate) fn poll_probe_deadlines(&mut self) -> BindingResult<()> {
+        let at_ms = self.runtime_kitty_clock.now_ms();
+        let NativeTerminalBackend::Physical { session, .. } = &mut self.backend else {
+            return Ok(());
+        };
+        let events = session.poll_async_probes(Vec::new(), at_ms).map_err(|error| {
+            BindingError::invalid_state(format!("native graphics probe polling failed: {error}"))
+        })?;
+        for event in &events {
+            self.apply_probe_event(event);
+        }
+        self.update_trusted_graphics();
+        self.start_next_graphics_probe()
     }
 
     fn has_current_cursor_proof(&self) -> bool {
