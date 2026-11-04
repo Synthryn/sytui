@@ -77,6 +77,7 @@ function mergeApplicationKeymap(
   }));
   const bindings = [...artifacts.bindings];
   const keymapOnly: PublicTypes.SytuiCommandDefinition[] = [];
+  const renamed = new Map<string, string>();
 
   for (const command of keymap.commands) {
     const matches = semanticBindings.filter(
@@ -97,6 +98,19 @@ function mergeApplicationKeymap(
         incompatible = true;
         continue;
       }
+      if (command.targetId === undefined && scene.targetId !== undefined) {
+        // A targetless application command is global: folding its routes into a
+        // node-targeted scene binding would make it fire only while that node
+        // is focused. The scene binding keeps its own routes under a scoped
+        // registry id (its semantic command still resolves through
+        // commandTargets) and the application command keeps its own id.
+        if (scene.id === command.id) {
+          const scoped = scopedSceneCommandId(scene, bindings);
+          renamed.set(`${String(scene.targetId)}:${scene.id}`, scoped);
+          bindings[match.index] = Object.freeze({ ...scene, id: scoped });
+        }
+        continue;
+      }
       bindings[match.index] = mergeCommandDefinitions(scene, command);
       merged = true;
     }
@@ -106,7 +120,30 @@ function mergeApplicationKeymap(
   return Object.freeze({
     ...artifacts,
     bindings: Object.freeze([...bindings, ...keymapOnly]),
+    ...(artifacts.commandTargets === undefined || renamed.size === 0
+      ? {}
+      : {
+          commandTargets: Object.freeze(
+            artifacts.commandTargets.map((target) => {
+              const scoped = renamed.get(`${String(target.nodeId)}:${target.commandId}`);
+              return scoped === undefined
+                ? target
+                : Object.freeze({ ...target, commandId: scoped });
+            }),
+          ),
+        }),
   });
+}
+
+function scopedSceneCommandId(
+  scene: PublicTypes.SytuiCommandDefinition,
+  bindings: readonly PublicTypes.SytuiCommandDefinition[],
+): string {
+  const used = new Set<string>(bindings.map((binding) => binding.id));
+  const base = `${scene.id}@${String(scene.targetId)}.${String(scene.actionId)}`.slice(0, 120);
+  let candidate = base;
+  for (let ordinal = 2; used.has(candidate); ordinal += 1) candidate = `${base}.${ordinal}`;
+  return candidate;
 }
 
 function compatibleCommandIdentity(
