@@ -172,6 +172,7 @@ export function installNativeLoadedSessionMethods(
   installNativeLoadedClipboardMethod(target, handle, receiverGuard);
   installNativeLoadedMouseModeRestoreStatusMethod(target, handle, receiverGuard);
   installNativeLoadedFrameWarningsMethod(target, handle, receiverGuard);
+  installNativeLoadedCompletionReceiptMethods(target, handle, receiverGuard);
   if (handle.peekOutputWithProvenance !== undefined) {
     defineProperty(target, "peekOutputWithProvenance", {
       value: function (this: unknown) {
@@ -259,6 +260,31 @@ function installNativeLoadedMouseModeRestoreStatusMethod(
       return mouseModeRestoreStatus.call(handle);
     },
   });
+}
+
+function installNativeLoadedCompletionReceiptMethods(
+  target: NativeSessionHandle,
+  handle: NativeSessionHandle,
+  receiverGuard: NativeSessionReceiverGuard,
+): void {
+  const enableCompletionReceipts = handle.enableCompletionReceipts;
+  const completionReceipt = handle.completionReceipt;
+  if (enableCompletionReceipts !== undefined) {
+    defineProperty(target, "enableCompletionReceipts", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        enableCompletionReceipts.call(handle);
+      },
+    });
+  }
+  if (completionReceipt !== undefined) {
+    defineProperty(target, "completionReceipt", {
+      value: function (this: unknown, transaction: string) {
+        receiverGuard(this);
+        return completionReceipt.call(handle, transaction);
+      },
+    });
+  }
 }
 
 function installNativeLoadedFrameWarningsMethod(

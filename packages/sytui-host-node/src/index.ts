@@ -387,6 +387,7 @@ export type {
   NativeInputTarget,
   NativeHitTestReceipt,
   NativeFrameWarning,
+  NativeCompletionReceipt,
   NativeMouseModeRestoreStatus,
   NativeLoaderErrorCode,
   NativeLoaderOptions,

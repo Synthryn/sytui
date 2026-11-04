@@ -208,6 +208,8 @@ export function loadedNativeSession(
     declare readonly writeClipboardText?: NativeSessionHandle["writeClipboardText"];
     declare readonly mouseModeRestoreStatus?: NativeSessionHandle["mouseModeRestoreStatus"];
     declare readonly lastFrameWarnings?: NativeSessionHandle["lastFrameWarnings"];
+    declare readonly enableCompletionReceipts?: NativeSessionHandle["enableCompletionReceipts"];
+    declare readonly completionReceipt?: NativeSessionHandle["completionReceipt"];
     declare readonly diagnostics: NativeSessionHandle["diagnostics"];
     declare readonly setWakeHandler: NativeSessionHandle["setWakeHandler"];
     declare readonly wakeCount: NativeSessionHandle["wakeCount"];

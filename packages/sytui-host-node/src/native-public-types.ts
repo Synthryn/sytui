@@ -360,6 +360,20 @@ export interface NativeResizeAcknowledgement {
 }
 
 /**
+ * Rust worker phase durations for one accepted commit, in microseconds on one
+ * Rust monotonic clock. The phases are sequential and do not overlap, so they
+ * sum to `totalMicros`. They are unrelated to any JavaScript clock.
+ */
+export interface NativeCompletionReceipt {
+  readonly acceptedMutationMicros: number;
+  readonly styleLayoutMicros: number;
+  readonly compositionDamageOutputMicros: number;
+  readonly queuePublicationMicros: number;
+  readonly readySignalingMicros: number;
+  readonly totalMicros: number;
+}
+
+/**
  * Non-fatal notice that the latest frame rendered a styling choice approximately
  * (for example group opacity over the terminal's unknown default background).
  */
@@ -405,6 +419,17 @@ export interface NativeSessionHandle {
   readonly writeClipboardText?: (text: string) => Promise<void>;
   /** Reads native worker restoration evidence; disposal success is not restoration proof. */
   readonly mouseModeRestoreStatus?: () => NativeMouseModeRestoreStatus;
+  /**
+   * Arms opt-in Rust phase receipts for commits admitted afterwards. Arming never
+   * changes commit events, output, or their order.
+   */
+  readonly enableCompletionReceipts?: () => void;
+  /**
+   * Reads the retained phase receipt for one completed commit transaction. `null`
+   * means none is retained: the commit predates arming, failed, or was evicted by
+   * the per-session bound. Throws when receipts were never armed.
+   */
+  readonly completionReceipt?: (transaction: string) => NativeCompletionReceipt | null;
   /** Warnings the latest native frame raised; absent on artifacts that predate them. */
   readonly lastFrameWarnings?: () => readonly NativeFrameWarning[];
   /** Read current native vector graphics evidence for the bound host route; null means unknown. */

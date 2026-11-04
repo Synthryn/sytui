@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+
+import { Button, Stack } from "../../sytui-ui/src/index.ts";
+import {
+  HostIdentityReconciler,
+  lowerSemanticTreeWithMetadata,
+} from "../../sytui-jsx/src/index.ts";
+import { loadedNativeSession } from "../src/native-binding.ts";
+import { createNativeSession, type NativeCommitContext } from "../src/index.ts";
+import type { NativeSessionHandle } from "../src/native-public-types.ts";
+
+const viewport = Object.freeze({ columns: 40, rows: 8 });
+
+function fakeSession(completionReceipt?: (transaction: string) => unknown): NativeSessionHandle {
+  class NativeSession {
+    readonly enableCompletionReceipts =
+      completionReceipt === undefined ? undefined : () => undefined;
+    readonly completionReceipt = completionReceipt;
+    readonly commit = () => ({ accepted: true, queued: 0, transaction: "1", woke: false });
+    readonly dispose = () => undefined;
+    readonly drainEvents = () => [];
+    readonly drainInputEvents = () => new Uint8Array();
+    readonly drainOutput = () => new Uint8Array();
+    readonly feedInput = () => 0;
+    readonly isDisposed = () => false;
+    readonly lastFrameRevision = () => "3";
+    readonly pendingEvents = () => 0;
+    readonly pendingInputEvents = () => 0;
+    readonly pendingOutput = () => 0;
+    readonly resize = () => ({ columns: 1, rows: 1, sequence: "1", woke: false });
+    readonly setWakeHandler = () => undefined;
+    readonly wakeCount = () => 0;
+  }
+  return new (loadedNativeSession(NativeSession, "native-completion-receipt-test", undefined))();
+}
+
+const wireReceipt = {
+  acceptedMutationMicros: "10",
+  styleLayoutMicros: "20",
+  compositionDamageOutputMicros: "30",
+  queuePublicationMicros: "4",
+  readySignalingMicros: "5",
+  totalMicros: "69",
+};
+
+describe("native completion receipt adapter", () => {
+  it("converts decimal-string phases into frozen numbers", () => {
+    const receipt = fakeSession(() => wireReceipt).completionReceipt?.("1");
+    expect(receipt).toEqual({
+      acceptedMutationMicros: 10,
+      styleLayoutMicros: 20,
+      compositionDamageOutputMicros: 30,
+      queuePublicationMicros: 4,
+      readySignalingMicros: 5,
+      totalMicros: 69,
+    });
+    expect(Object.isFrozen(receipt)).toBe(true);
+  });
+
+  it("reports a missing receipt as null and an artifact without the method as absent", () => {
+    expect(fakeSession(() => null).completionReceipt?.("1")).toBeNull();
+    expect(fakeSession().completionReceipt).toBeUndefined();
+    expect(fakeSession().enableCompletionReceipts).toBeUndefined();
+  });
+
+  it.each([
+    ["a total that is not the phase sum", { ...wireReceipt, totalMicros: "70" }],
+    ["a number instead of a decimal string", { ...wireReceipt, styleLayoutMicros: 20 }],
+    ["a negative duration", { ...wireReceipt, readySignalingMicros: "-5" }],
+    ["a missing phase", { ...wireReceipt, queuePublicationMicros: undefined }],
+    ["a non-object", "69"],
+  ])("rejects %s instead of publishing it", (_name, value) => {
+    expect(() => fakeSession(() => value).completionReceipt?.("1")).toThrow(/completion receipt/u);
+  });
+});
+
+function commitRoot(): Readonly<{ encoded: Uint8Array; context: NativeCommitContext }> {
+  const lowered = lowerSemanticTreeWithMetadata(
+    Stack({
+      id: "root",
+      children: [Button({ id: 1n, label: "Go", commandId: "go" })],
+    }),
+    { baseRevision: null, revision: 1n, sessionGeneration: 1n, viewport },
+  );
+  if (!lowered.ok) throw new Error(lowered.error.code);
+  const reconciled = new HostIdentityReconciler().reconcile(lowered.value.nativeRoot);
+  return {
+    encoded: reconciled.encoded,
+    context: { sessionGeneration: "1", sceneRevision: "1", rootEpoch: "1", ...viewport },
+  };
+}
+
+function required<Value>(value: Value | undefined, name: string): Value {
+  if (value === undefined) throw new Error(`${name} is unavailable on the native artifact`);
+  return value;
+}
+
+describe("native completion receipt on the loaded artifact", () => {
+  it("is opt-in, keeps the commit event, and reports Rust phases for an armed commit", () => {
+    const session = createNativeSession({ headless: true });
+    try {
+      const enable = required(session.enableCompletionReceipts, "enableCompletionReceipts");
+      const read = required(session.completionReceipt, "completionReceipt");
+      const commitWithContext = required(session.commitWithContext, "commitWithContext");
+      const waitForCommit = required(session.waitForCommit, "waitForCommit");
+      expect(() => read.call(session, "1")).toThrow(/not enabled/u);
+
+      enable.call(session);
+      const root = commitRoot();
+      const commit = commitWithContext.call(session, root.encoded, root.context);
+      expect(commit.accepted).toBe(true);
+      expect(waitForCommit.call(session, commit.transaction)).toBe(true);
+      expect(session.drainEvents(1).map((event) => event.transaction)).toEqual([
+        commit.transaction,
+      ]);
+
+      const receipt = read.call(session, commit.transaction);
+      expect(receipt).not.toBeNull();
+      expect(receipt).toEqual({
+        acceptedMutationMicros: receipt?.acceptedMutationMicros,
+        styleLayoutMicros: receipt?.styleLayoutMicros,
+        compositionDamageOutputMicros: receipt?.compositionDamageOutputMicros,
+        queuePublicationMicros: receipt?.queuePublicationMicros,
+        readySignalingMicros: receipt?.readySignalingMicros,
+        totalMicros: receipt?.totalMicros,
+      });
+      expect(read.call(session, commit.transaction)).toEqual(receipt);
+      expect(read.call(session, "999")).toBeNull();
+    } finally {
+      session.close();
+    }
+  });
+});
