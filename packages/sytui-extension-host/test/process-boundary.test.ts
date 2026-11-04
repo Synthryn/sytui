@@ -164,6 +164,15 @@ function requireChildPid(pid: number | undefined): number {
   return pid;
 }
 
+async function waitForForkedChild(pid: number): Promise<void> {
+  const deadline = Date.now() + 5_000;
+  const childrenPath = `/proc/${String(pid)}/task/${String(pid)}/children`;
+  while (readFileSync(childrenPath, "utf8").trim() === "") {
+    if (Date.now() > deadline) throw new Error("test process never forked its descendant");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
 function killIfRunning(child: ReturnType<typeof spawn>): void {
   if (child.exitCode === null) child.kill("SIGKILL");
 }
@@ -2332,13 +2341,19 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
     async () => {
       const boundary = requireLinuxBoundary(linuxAvailability);
       const cgroup = createLinuxProcessCgroup(boundary, 64 * 1_048_576);
+      // The shell forks its descendant only after admission, so the descendant inherits the
+      // cgroup deterministically instead of racing the migration of its already-running parent.
       const child = registerTestOwnedProbe(
-        spawn("/bin/sh", ["-c", "sleep 30"], { stdio: "ignore" }),
+        spawn("/bin/sh", ["-c", "read -r _; sleep 30 & wait"], {
+          stdio: ["pipe", "ignore", "ignore"],
+        }),
       );
       try {
         const pid = requireChildPid(child.pid);
         assignLinuxProcessCgroup(cgroup.path, pid);
-        verifyLinuxProcessCgroupMembership(cgroup.path, pid);
+        child.stdin?.end("go\n");
+        await waitForForkedChild(pid);
+        verifyLinuxProcessCgroupMembership(cgroup.path, pid, true);
         const closed = new Promise<number | null>((resolve, reject) => {
           child.once("error", reject);
           child.once("close", (code) => resolve(code));
