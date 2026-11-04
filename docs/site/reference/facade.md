@@ -11,10 +11,9 @@ integrations, not as the entry point for new applications.
 | Surface                                                                    | What it covers                                                             | Status                      |
 | -------------------------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------- |
 | `sytui`                                                                    | `createReactApp`, actions, themes, input, render options, and public types | Supported (incubation)      |
-| `@sytui/react`                                                             | React 19 catalogue bindings, hooks, and native-source embedding            | Supported (incubation)      |
+| `@sytui/react`                                                             | React 19 catalogue bindings and hooks                                      | Supported (incubation)      |
 | `sytui/ui`                                                                 | Standard component catalogue; see the [catalogue index](ui.md)             | Supported (incubation)      |
 | `sytui/starter`                                                            | Deterministic starter generator for a new empty directory                  | Private incubation aid      |
-| `sytui/jsx-runtime` and `sytui/jsx-dev-runtime`                            | JSX compiler targets selected by TypeScript                                | Public compiler entries     |
 | `@sytui/host-node`, `@sytui/jsx`, `@sytui/ui`, and implementation subpaths | Lower-level host or implementation packages                                | Not an application contract |
 
 ## Lifecycle choice
