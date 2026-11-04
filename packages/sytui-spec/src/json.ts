@@ -6,6 +6,7 @@ import {
   type ContractErrorCode,
   type ContractResult,
 } from "./errors.ts";
+import { markStableJson, stableJsonStats } from "./json-stable.ts";
 
 export type JsonValue = null | boolean | number | string | readonly JsonValue[] | JsonObject;
 
@@ -30,6 +31,30 @@ interface TraversalBudget {
   readonly maxObjectEntries: number;
   readonly maxSerializedBytes: number | null;
   remainingSerializedBytes: number | null;
+  /** Shape of the container most recently normalized, read by its parent. */
+  lastEntries: number;
+  lastHeight: number;
+}
+
+/**
+ * Error paths are rendered only when a fault is raised, so descent records a
+ * parent link instead of building a string for every visited value.
+ */
+interface JsonPathLink {
+  readonly parent: JsonPath;
+  readonly segment: string | number;
+  /** The segment is a literal suffix such as `.<key>`, not an object key. */
+  readonly literal?: true;
+}
+type JsonPath = string | JsonPathLink;
+
+function renderPath(path: JsonPath): string {
+  if (typeof path === "string") return path;
+  const parent = renderPath(path.parent);
+  if (typeof path.segment === "number") return `${parent}[${path.segment}]`;
+  return path.literal === true
+    ? `${parent}${path.segment}`
+    : appendObjectPath(parent, path.segment);
 }
 
 const JSON_BOUNDARY_FAULTS: WeakSet<object> = new WeakSet();
@@ -336,6 +361,8 @@ export function normalizeJsonValue(
         maxObjectEntries,
         maxSerializedBytes,
         remainingSerializedBytes: maxSerializedBytes,
+        lastEntries: 0,
+        lastHeight: 0,
       }),
     );
   } catch (cause: unknown) {
@@ -387,16 +414,17 @@ export { sha256CanonicalJson } from "./canonical-hash.ts";
 function normalizeValue(
   value: unknown,
   active: WeakSet<object>,
-  path: string,
+  path: JsonPath,
   depth: number,
   budget: TraversalBudget,
 ): JsonValue {
+  const nodesBefore = budget.remainingNodes;
   consumeTraversalBudget(budget, path);
   if (depth > MAX_JSON_DEPTH) {
     throw new JsonBoundaryFault(
       "SYTUI_BOUNDARY_LIMIT_EXCEEDED",
       `JSON value nesting no deeper than ${MAX_JSON_DEPTH}`,
-      `<value-depth-at:${path}>`,
+      `<value-depth-at:${renderPath(path)}>`,
       "split or flatten the candidate before retrying",
     );
   }
@@ -418,7 +446,7 @@ function normalizeValue(
       throw new JsonBoundaryFault(
         "SYTUI_BOUNDARY_UNSAFE_NUMBER",
         "a finite JCS number with safe integer projection",
-        `<number-at:${path}>`,
+        `<number-at:${renderPath(path)}>`,
         "encode abstract 64-bit values as bounded canonical decimal strings",
       );
     }
@@ -430,11 +458,12 @@ function normalizeValue(
     return value;
   }
   if (typeof value !== "object") return malformedValue(path);
+  if (isJsonContainer(value) && reuseStableGraph(value, depth, budget)) return value;
   if (active.has(value)) {
     throw new JsonBoundaryFault(
       "SYTUI_BOUNDARY_CYCLE",
       "an acyclic JSON value",
-      `<cycle-at:${path}>`,
+      `<cycle-at:${renderPath(path)}>`,
       "replace object cycles with explicit decimal-string references",
     );
   }
@@ -445,50 +474,124 @@ function normalizeValue(
   }
   active.add(value);
   try {
-    if (arrayValue) {
-      return normalizeArray(value, active, path, depth, budget);
-    }
-    const keys = Reflect.ownKeys(value);
-    if (keys.length > budget.maxObjectEntries) {
-      return containerLimit(path, "object", budget.maxObjectEntries);
-    }
-    consumeSerializedBytes(keys.length === 0 ? 2 : keys.length * 2 + 1, budget, path);
-    const output: { [key: string]: JsonValue } = {};
-    for (const key of keys) {
-      if (typeof key !== "string") return malformedValue(path);
-      consumeJsonStringBytes(key, budget, path);
-      assertValidUnicode(key, `${path}.<key>`);
-      const childPath = appendObjectPath(path, key);
-      const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      if (
-        descriptor === undefined ||
-        !descriptor.enumerable ||
-        !("value" in descriptor) ||
-        descriptor.get !== undefined ||
-        descriptor.set !== undefined
-      ) {
-        return malformedValue(childPath);
-      }
-      const child: unknown = descriptor.value;
-      Object.defineProperty(output, key, {
-        configurable: false,
-        enumerable: true,
-        value: normalizeValue(child, active, childPath, depth + 1, budget),
-        writable: false,
+    const shape = { entries: 0, height: 0, identical: Object.isFrozen(value) };
+    const result: JsonObject | readonly JsonValue[] = arrayValue
+      ? normalizeArray(value, active, path, depth, budget, shape)
+      : normalizeObject(value, active, path, depth, budget, shape);
+    // A frozen input whose children all normalized to themselves already is the
+    // normal form; returning it keeps its identity so later passes can skip it.
+    const returnsInput = shape.identical && isJsonContainer(value);
+    const output: JsonObject | readonly JsonValue[] = returnsInput ? value : result;
+    // A fresh clone is reachable only through its root, and the root is
+    // registered, so nested clones need no entry of their own.
+    if (returnsInput || depth === 0) {
+      markStableJson(output, {
+        nodes: nodesBefore - budget.remainingNodes,
+        entries: shape.entries,
+        height: shape.height + 1,
       });
     }
-    return Object.freeze(output);
+    budget.lastEntries = shape.entries;
+    budget.lastHeight = shape.height + 1;
+    return output;
   } finally {
     active.delete(value);
   }
 }
 
+/** An array or plain object: the only containers a normal form may hold. */
+function isJsonContainer(value: object): value is JsonObject | readonly JsonValue[] {
+  return Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype;
+}
+
+interface ContainerShape {
+  entries: number;
+  height: number;
+  identical: boolean;
+}
+
+/** Reuse the verdict for a registered immutable graph when it fits this call's limits. */
+function reuseStableGraph(value: object, depth: number, budget: TraversalBudget): boolean {
+  const known = stableJsonStats(value);
+  if (
+    known === undefined ||
+    budget.remainingSerializedBytes !== null ||
+    known.nodes - 1 > budget.remainingNodes ||
+    depth + known.height > MAX_JSON_DEPTH ||
+    known.entries > budget.maxArrayLength ||
+    known.entries > budget.maxObjectEntries
+  ) {
+    return false;
+  }
+  budget.remainingNodes -= known.nodes - 1;
+  budget.lastEntries = known.entries;
+  budget.lastHeight = known.height;
+  return true;
+}
+
+function noteChild(
+  shape: ContainerShape,
+  input: unknown,
+  output: JsonValue,
+  budget: TraversalBudget,
+): void {
+  if (output !== input) shape.identical = false;
+  if (typeof output === "object" && output !== null) {
+    shape.height = Math.max(shape.height, budget.lastHeight);
+    shape.entries = Math.max(shape.entries, budget.lastEntries);
+  }
+}
+
+function normalizeObject(
+  value: object,
+  active: WeakSet<object>,
+  path: JsonPath,
+  depth: number,
+  budget: TraversalBudget,
+  shape: ContainerShape,
+): JsonObject {
+  const keys = Reflect.ownKeys(value);
+  if (keys.length > budget.maxObjectEntries) {
+    return containerLimit(path, "object", budget.maxObjectEntries);
+  }
+  shape.entries = keys.length;
+  consumeSerializedBytes(keys.length === 0 ? 2 : keys.length * 2 + 1, budget, path);
+  const output: { [key: string]: JsonValue } = {};
+  for (const key of keys) {
+    if (typeof key !== "string") return malformedValue(path);
+    consumeJsonStringBytes(key, budget, path);
+    assertValidUnicode(key, { parent: path, segment: ".<key>", literal: true });
+    const childPath: JsonPath = { parent: path, segment: key };
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (
+      descriptor === undefined ||
+      !descriptor.enumerable ||
+      !("value" in descriptor) ||
+      descriptor.get !== undefined ||
+      descriptor.set !== undefined
+    ) {
+      return malformedValue(childPath);
+    }
+    const child: unknown = descriptor.value;
+    const normalized = normalizeValue(child, active, childPath, depth + 1, budget);
+    noteChild(shape, child, normalized, budget);
+    Object.defineProperty(output, key, {
+      configurable: false,
+      enumerable: true,
+      value: normalized,
+      writable: false,
+    });
+  }
+  return Object.freeze(output);
+}
+
 function normalizeArray(
   value: object,
   active: WeakSet<object>,
-  path: string,
+  path: JsonPath,
   depth: number,
   budget: TraversalBudget,
+  shape: ContainerShape,
 ): readonly JsonValue[] {
   const lengthDescriptor = Object.getOwnPropertyDescriptor(value, "length");
   if (
@@ -502,6 +605,7 @@ function normalizeArray(
     return containerLimit(path, "array", budget.maxArrayLength);
   }
   const length = lengthDescriptor.value;
+  shape.entries = length;
   consumeSerializedBytes(length === 0 ? 2 : length + 1, budget, path);
   const keys = Reflect.ownKeys(value);
   if (keys.length !== length + 1) return malformedValue(path);
@@ -515,6 +619,7 @@ function normalizeArray(
   output.length = length;
   for (let index = 0; index < length; index += 1) {
     const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+    const childPath: JsonPath = { parent: path, segment: index };
     if (
       descriptor === undefined ||
       !descriptor.enumerable ||
@@ -522,51 +627,53 @@ function normalizeArray(
       descriptor.get !== undefined ||
       descriptor.set !== undefined
     ) {
-      return malformedValue(`${path}[${index}]`);
+      return malformedValue(childPath);
     }
     const child: unknown = descriptor.value;
+    const normalized = normalizeValue(child, active, childPath, depth + 1, budget);
+    noteChild(shape, child, normalized, budget);
     Object.defineProperty(output, String(index), {
       configurable: false,
       enumerable: true,
-      value: normalizeValue(child, active, `${path}[${index}]`, depth + 1, budget),
+      value: normalized,
       writable: false,
     });
   }
   return Object.freeze(output);
 }
 
-function consumeTraversalBudget(budget: TraversalBudget, path: string): void {
+function consumeTraversalBudget(budget: TraversalBudget, path: JsonPath): void {
   if (budget.remainingNodes <= 0) traversalLimit(path);
   budget.remainingNodes -= 1;
 }
 
-function traversalLimit(path: string): never {
+function traversalLimit(path: JsonPath): never {
   throw new JsonBoundaryFault(
     "SYTUI_BOUNDARY_LIMIT_EXCEEDED",
     `JSON traversal no larger than ${MAX_JSON_TRAVERSAL_NODES} nodes and ${MAX_JSON_CONTAINER_ENTRIES} entries per container`,
-    `<value-limit-at:${path}>`,
+    `<value-limit-at:${renderPath(path)}>`,
     "split the candidate into bounded closed JSON values before retrying",
   );
 }
 
-function containerLimit(path: string, kind: "array" | "object", maximum: number): never {
+function containerLimit(path: JsonPath, kind: "array" | "object", maximum: number): never {
   if (maximum === MAX_JSON_CONTAINER_ENTRIES) return traversalLimit(path);
   throw new JsonBoundaryFault(
     "SYTUI_BOUNDARY_LIMIT_EXCEEDED",
     `JSON ${kind} no larger than ${maximum} entries`,
-    `<value-limit-at:${path}>`,
+    `<value-limit-at:${renderPath(path)}>`,
     "reduce the candidate to the declared container bound before retrying",
   );
 }
 
-function consumeSerializedBytes(count: number, budget: TraversalBudget, path: string): void {
+function consumeSerializedBytes(count: number, budget: TraversalBudget, path: JsonPath): void {
   const remaining = budget.remainingSerializedBytes;
   if (remaining === null) return;
   if (count > remaining) return serializedSizeLimit(path, budget.maxSerializedBytes);
   budget.remainingSerializedBytes = remaining - count;
 }
 
-function consumeJsonStringBytes(value: string, budget: TraversalBudget, path: string): void {
+function consumeJsonStringBytes(value: string, budget: TraversalBudget, path: JsonPath): void {
   const remaining = budget.remainingSerializedBytes;
   if (remaining === null) return;
   let bytes = 2;
@@ -593,12 +700,12 @@ function consumeJsonStringBytes(value: string, budget: TraversalBudget, path: st
   budget.remainingSerializedBytes = remaining - bytes;
 }
 
-function serializedSizeLimit(path: string, maximum: number | null): never {
+function serializedSizeLimit(path: JsonPath, maximum: number | null): never {
   if (maximum === null) return traversalLimit(path);
   throw new JsonBoundaryFault(
     "SYTUI_BOUNDARY_LIMIT_EXCEEDED",
     `serialized JSON no larger than ${maximum} UTF-8 bytes`,
-    `<value-limit-at:${path}>`,
+    `<value-limit-at:${renderPath(path)}>`,
     "reduce the complete candidate to the declared byte bound before retrying",
   );
 }
@@ -614,16 +721,16 @@ function appendObjectPath(path: string, key: string): string {
   return `${path}[<key:length=${key.length}>]`;
 }
 
-function malformedValue(path: string): never {
+function malformedValue(path: JsonPath): never {
   throw new JsonBoundaryFault(
     "SYTUI_BOUNDARY_MALFORMED_VALUE",
     "JSON null, boolean, number, string, array, or plain object values",
-    `<non-json-at:${path}>`,
+    `<non-json-at:${renderPath(path)}>`,
     "project the boundary value to closed JSON data before validation",
   );
 }
 
-function assertValidUnicode(value: string, path: string): void {
+function assertValidUnicode(value: string, path: JsonPath): void {
   if (!/[\ud800-\udfff]/u.test(value)) return;
   for (let index = 0; index < value.length; index += 1) {
     const codeUnit = value.charCodeAt(index);
@@ -638,11 +745,11 @@ function assertValidUnicode(value: string, path: string): void {
   }
 }
 
-function invalidUnicodeValue(path: string): JsonBoundaryFault {
+function invalidUnicodeValue(path: JsonPath): JsonBoundaryFault {
   return new JsonBoundaryFault(
     "SYTUI_BOUNDARY_INVALID_UNICODE",
     "Unicode scalar values without unpaired surrogates",
-    `<invalid-unicode-at:${path}>`,
+    `<invalid-unicode-at:${renderPath(path)}>`,
     "replace the unpaired surrogate with a valid scalar value or U+FFFD",
   );
 }

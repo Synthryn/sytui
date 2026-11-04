@@ -139,7 +139,15 @@ export function uint64Field(value: JsonObject | null, key: string): bigint | nul
 }
 
 export function codePointLength(value: string): number {
-  return Array.from(value).length;
+  let length = 0;
+  for (let index = 0; index < value.length; index += 1, length += 1) {
+    const codeUnit = value.charCodeAt(index);
+    if (codeUnit >= 0xd800 && codeUnit <= 0xdbff) {
+      const next = value.charCodeAt(index + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) index += 1;
+    }
+  }
+  return length;
 }
 
 export function issue(
