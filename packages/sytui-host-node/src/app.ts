@@ -1,3 +1,5 @@
+import { DeferredInputRenderSlot } from "./app-deferred-input-render.ts";
+import { runRenderSeries } from "./app-render-series.ts";
 import {
   registerTerminalPresentationRender,
   shouldRenderTerminalInput,
@@ -7,7 +9,6 @@ import {
 } from "./render-publication-private.ts";
 import { describeCause } from "./app-support.ts";
 import {
-  createDeferredInputRender,
   type TerminalAppRenderReason,
   type TerminalAppRenderContext,
   type TerminalAppRenderResult,
@@ -15,7 +16,6 @@ import {
   combineRenderFailures,
   executeTerminalRender,
   renderOperation,
-  type DeferredInputRender,
   type TerminalRenderExecutionOptions,
 } from "./app-render-publication.ts";
 import { isOwnedNativeLoaderError } from "./native-loader-error.ts";
@@ -167,7 +167,7 @@ export class TerminalApp {
   #runOperation: Promise<TerminalAppRunReceipt> | null = null;
   #startOperation: Promise<TerminalAppSnapshot> | null = null;
   #failure: TerminalAppError | null = null;
-  #deferredInputRender: DeferredInputRender | null = null;
+  readonly #deferredInputRender = new DeferredInputRenderSlot();
   readonly #cleanupFailures: unknown[] = [];
   #inputDispatching = false;
   #lifecycleAbort = new AbortController();
@@ -239,9 +239,9 @@ export class TerminalApp {
   }
 
   private async waitForScheduledRender(): Promise<void> {
-    const deferred = this.#deferredInputRender;
+    const deferred = this.#deferredInputRender.pending;
     await waitForTerminalPresentations(this);
-    await Promise.all([this.#requestRenderOperation, this.#renderTail, deferred?.promise]);
+    await Promise.all([this.#requestRenderOperation, this.#renderTail, deferred]);
     if (this.#renderFailure !== null) throw this.#renderFailure.cause;
   }
 
@@ -332,7 +332,7 @@ export class TerminalApp {
       return Promise.resolve(null);
     }
     if (this.#inputDispatching) {
-      const deferred = this.deferInputRender();
+      const deferred = this.#deferredInputRender.defer();
       if (options?.settleDuringInput === "acknowledge") {
         void deferred.catch(() => undefined);
         return Promise.resolve(null);
@@ -404,7 +404,7 @@ export class TerminalApp {
     this.#closeReason = reason;
     if (!preserveFailureState) this.#state = "closing";
     this.#lifecycleAbort.abort();
-    this.rejectDeferredInputRender(this.lifecycleCancellation("requestRender"));
+    this.#deferredInputRender.reject(this.lifecycleCancellation("requestRender"));
     const interactionClose =
       reason === "requested"
         ? this.#interaction.close()
@@ -564,7 +564,7 @@ export class TerminalApp {
           : await this.routeInput(input.events, lifecycleGeneration);
     } catch (cause: unknown) {
       this.#inputDispatching = false;
-      this.rejectDeferredInputRender(cause);
+      this.#deferredInputRender.reject(cause);
       throw cause;
     }
     this.#inputDispatching = false;
@@ -573,17 +573,20 @@ export class TerminalApp {
       this.#frame = null;
       this.#nativeFrameId = null;
     }
-    const deferredInputRender = this.#deferredInputRender;
-    const shouldRender = shouldRenderTerminalInput(this, routed, deferredInputRender !== null);
+    const shouldRender = shouldRenderTerminalInput(
+      this,
+      routed,
+      this.#deferredInputRender.pending !== undefined,
+    );
     let output: NodeHostWriteReceipt | null = null;
     if (shouldRender) {
       try {
         output = await this.enqueueRender(() => this.renderFrame("input", routed));
       } catch (cause: unknown) {
-        this.rejectDeferredInputRender(cause);
+        this.#deferredInputRender.reject(cause);
         throw cause;
       }
-      this.resolveDeferredInputRender(output);
+      this.#deferredInputRender.resolve(output);
     }
     return Object.freeze({
       events: Object.freeze(routed),
@@ -617,15 +620,27 @@ export class TerminalApp {
     return Object.freeze({ ...input, events: Object.freeze([...events]) });
   }
 
-  private async requestRenderSeries(): Promise<NodeHostWriteReceipt | null> {
-    let output = await this.enqueueRender(() => this.requestRenderOnce());
-    while (this.#requestRenderRerun) {
-      this.#requestRenderRerun = false;
-      output = await this.enqueueRender(() => this.requestRenderOnce());
-    }
-    // Retire before settlement reactions can admit a request into a finished series.
-    this.#requestRenderOperation = null;
-    return output;
+  private requestRenderSeries(): Promise<NodeHostWriteReceipt | null> {
+    return runRenderSeries({
+      render: () => this.enqueueRender(() => this.requestRenderOnce()),
+      takeRerun: () => {
+        const rerun = this.#requestRenderRerun;
+        this.#requestRenderRerun = false;
+        return rerun;
+      },
+      // Retire before settlement reactions can admit a request into a finished series.
+      retire: () => {
+        this.#requestRenderOperation = null;
+        return this.#requestRenderRerun;
+      },
+      resume: () => this.resumeRenderSeries(),
+    });
+  }
+
+  private resumeRenderSeries(): void {
+    if (this.#state !== "active") return;
+    this.#requestRenderRerun = false;
+    this.requestRender({ settleDuringInput: "acknowledge" }).catch(() => undefined);
   }
 
   /** Serialize frame composition, interaction publication, and terminal writes without holding reads. */
@@ -772,27 +787,6 @@ export class TerminalApp {
         "repair the terminal host transaction boundary before writing again",
       );
     }
-  }
-
-  private deferInputRender(): Promise<NodeHostWriteReceipt | null> {
-    if (this.#deferredInputRender !== null) return this.#deferredInputRender.promise;
-    const deferred = createDeferredInputRender();
-    this.#deferredInputRender = deferred;
-    return deferred.promise;
-  }
-
-  private resolveDeferredInputRender(receipt: NodeHostWriteReceipt | null): void {
-    const deferred = this.#deferredInputRender;
-    if (deferred === null) return;
-    this.#deferredInputRender = null;
-    deferred.resolve(receipt);
-  }
-
-  private rejectDeferredInputRender(cause: unknown): void {
-    const deferred = this.#deferredInputRender;
-    if (deferred === null) return;
-    this.#deferredInputRender = null;
-    deferred.reject(cause);
   }
 
   private queueWaitFailure(operation: string): Error | null {
