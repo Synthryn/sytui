@@ -12,8 +12,8 @@ mod tests;
 mod validation;
 
 pub use model::{
-    GraphicsFrameCrop, GraphicsFramePlacement, GraphicsFramePlan, GraphicsFramePlanError,
-    GraphicsFramePlanErrorKind, GraphicsFrameResource, MAX_GRAPHICS_FRAME_BYTES,
-    MAX_GRAPHICS_FRAME_DAMAGE_REGIONS, MAX_GRAPHICS_FRAME_PLACEMENTS, MAX_GRAPHICS_FRAME_RESOURCES,
-    MAX_GRAPHICS_FRAME_SURFACES,
+    GraphicsDeferral, GraphicsFrameCrop, GraphicsFramePlacement, GraphicsFramePlan,
+    GraphicsFramePlanError, GraphicsFramePlanErrorKind, GraphicsFrameResource,
+    MAX_GRAPHICS_FRAME_BYTES, MAX_GRAPHICS_FRAME_DAMAGE_REGIONS, MAX_GRAPHICS_FRAME_PLACEMENTS,
+    MAX_GRAPHICS_FRAME_RESOURCES, MAX_GRAPHICS_FRAME_SURFACES, NoGraphicsDeferral,
 };

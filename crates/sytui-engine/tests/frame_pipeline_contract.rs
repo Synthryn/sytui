@@ -2631,6 +2631,7 @@ fn removing_rounded_rich_paint_reserves_previous_clip_validation_scratch() {
                 FramePipelineOptions::new(4),
                 Some(&geometry),
                 &mut budget,
+                &sytui_engine::NoGraphicsDeferral,
             )
             .expect_err("previous rounded paint requires scratch before damage validation");
         assert!(matches!(error, FramePipelineError::Engine(_)));
@@ -2642,6 +2643,7 @@ fn removing_rounded_rich_paint_reserves_previous_clip_validation_scratch() {
                 FramePipelineOptions::new(4),
                 Some(&geometry),
                 &mut budget,
+                &sytui_engine::NoGraphicsDeferral,
             )
             .expect("exact scratch headroom");
         assert_eq!(frame.revision(), 2);

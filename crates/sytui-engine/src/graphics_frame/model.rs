@@ -1,4 +1,8 @@
-use std::{collections::BTreeMap, fmt, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+    sync::Arc,
+};
 
 use crate::{
     GraphicsBudget, GraphicsBudgetError, GraphicsBudgetLimit, MAX_CROSS_PLANE_DAMAGE_REGIONS,
@@ -357,6 +361,26 @@ pub struct GraphicsFramePlan {
     pub(super) damage_plan: Option<crate::CrossPlaneDamagePlan>,
 }
 
+/// A terminal's verdict on which planned placements it cannot show this frame.
+///
+/// A placement whose image is not resident (its upload is deferred by the
+/// terminal's byte budget) draws nothing, so the cell layer must paint the
+/// surface itself until the image lands.
+pub trait GraphicsDeferral {
+    /// Source orders of `plan` placements the terminal will not display.
+    fn deferred_source_orders(&self, plan: &GraphicsFramePlan) -> BTreeSet<usize>;
+}
+
+/// The terminal shows every placement, so the cell layer sits wholly under it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoGraphicsDeferral;
+
+impl GraphicsDeferral for NoGraphicsDeferral {
+    fn deferred_source_orders(&self, _plan: &GraphicsFramePlan) -> BTreeSet<usize> {
+        BTreeSet::new()
+    }
+}
+
 impl GraphicsFramePlan {
     /// Return the configured graphics budget.
     #[must_use]
@@ -443,6 +467,36 @@ impl GraphicsFramePlan {
     #[must_use]
     pub fn placements(&self) -> &[GraphicsFramePlacement] {
         &self.placements
+    }
+
+    /// Whether the coverage entry for `order` belongs to a placement in
+    /// `deferred`, whose image the terminal will not show this frame.
+    fn covered_by(
+        map: &BTreeMap<u64, (usize, u64)>,
+        order: u64,
+        deferred: &BTreeSet<usize>,
+    ) -> bool {
+        map.get(&order).is_some_and(|(source_order, _)| deferred.contains(source_order))
+    }
+
+    pub(crate) fn raster_coverage_deferred(&self, order: u64, deferred: &BTreeSet<usize>) -> bool {
+        Self::covered_by(&self.raster_coverage, order, deferred)
+    }
+
+    pub(crate) fn text_raster_coverage_deferred(
+        &self,
+        order: u64,
+        deferred: &BTreeSet<usize>,
+    ) -> bool {
+        Self::covered_by(&self.text_raster_coverage, order, deferred)
+    }
+
+    pub(crate) fn opacity_raster_coverage_deferred(
+        &self,
+        order: u64,
+        deferred: &BTreeSet<usize>,
+    ) -> bool {
+        Self::covered_by(&self.opacity_raster_coverage, order, deferred)
     }
 
     pub(crate) fn record_opacity_raster_coverage(

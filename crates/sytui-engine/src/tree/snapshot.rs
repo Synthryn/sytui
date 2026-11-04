@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use super::{
     BTreeMap, CommittedFrame, DirtyFlags, DirtyState, Engine, EngineError, EngineResult,
     EngineState, FramePipelineError, FramePipelineOptions, GraphicsBudget, GraphicsFramePlan,
@@ -485,7 +487,13 @@ impl Engine {
         profile: RasterPromotionProfile,
         budget: GraphicsBudget,
     ) -> Result<CommittedFrame, FramePipelineError> {
-        self.commit_graphics_with_rich_budget(&options, &geometry, profile, budget, None)
+        self.commit_graphics_with_rich_budget(
+            &options,
+            &geometry,
+            (profile, budget),
+            None,
+            &crate::NoGraphicsDeferral,
+        )
     }
 
     /// Assemble a native frame while admitting rich conversion and cache ownership.
@@ -497,14 +505,15 @@ impl Engine {
         options: FramePipelineOptions,
         geometry: Option<&PixelGeometry>,
         budget: &mut dyn crate::RichStyleBudget,
+        deferral: &dyn crate::GraphicsDeferral,
     ) -> Result<CommittedFrame, FramePipelineError> {
         if let Some(geometry) = geometry {
             return self.commit_graphics_with_rich_budget(
                 &options,
                 geometry,
-                RasterPromotionProfile::conservative(),
-                GraphicsBudget::default(),
+                (RasterPromotionProfile::conservative(), GraphicsBudget::default()),
                 Some(budget),
+                deferral,
             );
         }
         self.commit_cells_with_rich_budget(&options, Some(budget))
@@ -514,9 +523,9 @@ impl Engine {
         &mut self,
         options: &FramePipelineOptions,
         geometry: &PixelGeometry,
-        profile: RasterPromotionProfile,
-        budget: GraphicsBudget,
+        (profile, budget): (RasterPromotionProfile, GraphicsBudget),
         mut rich_budget: Option<&mut dyn crate::RichStyleBudget>,
+        deferral: &dyn crate::GraphicsDeferral,
     ) -> Result<CommittedFrame, FramePipelineError> {
         let previous = self.previous_paint_bytes(rich_budget.is_some())?;
         let result = if rich_budget.is_some() {
@@ -524,9 +533,9 @@ impl Engine {
             let result = self.build_graphics_frame(
                 options,
                 geometry,
-                profile,
-                budget,
+                (profile, budget),
                 &mut Some(&mut scope),
+                deferral,
             );
             let retained = match &result {
                 Ok((frame, _)) => retained_paint_bytes(frame)?,
@@ -535,7 +544,7 @@ impl Engine {
             scope.finish(retained).map_err(FramePipelineError::Engine)?;
             result
         } else {
-            self.build_graphics_frame(options, geometry, profile, budget, &mut None)
+            self.build_graphics_frame(options, geometry, (profile, budget), &mut None, deferral)
         };
         let (frame, cached) = result?;
         self.observe_frame(&frame, options.columns);
@@ -551,9 +560,9 @@ impl Engine {
         &mut self,
         options: &FramePipelineOptions,
         geometry: &PixelGeometry,
-        profile: RasterPromotionProfile,
-        budget: GraphicsBudget,
+        (profile, budget): (RasterPromotionProfile, GraphicsBudget),
         rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
+        deferral: &dyn crate::GraphicsDeferral,
     ) -> Result<(CommittedFrame, GraphicsFramePlan), FramePipelineError> {
         let layout = self.state.current_layout_for_columns(options.columns).ok_or_else(|| {
             FramePipelineError::Engine(EngineError::invalid_state(
@@ -611,7 +620,16 @@ impl Engine {
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile)
             .with_graphics_layer(under_graphics)
             .with_color_depth(options.ansi.capabilities.color_depth);
-        let composite = if let Some(composite) = self.state.render_cache.get(key) {
+        // Placements the terminal will not display this frame are drawn by cells.
+        // Such a composite is specific to that verdict, so it bypasses the cache.
+        let deferred = if under_graphics {
+            deferral.deferred_source_orders(&graphics)
+        } else {
+            BTreeSet::new()
+        };
+        let cached = deferred.is_empty();
+        let composite = if let Some(composite) = self.state.render_cache.get(key).filter(|_| cached)
+        {
             composite
         } else {
             // The cell layer lowers cell-coordinate paint; the device-pixel paint
@@ -636,6 +654,7 @@ impl Engine {
                 crate::frame_pipeline::CellLayer::UnderGraphics {
                     pixel_paint: paint.paint(),
                     graphics: &graphics,
+                    deferred: &deferred,
                 }
             } else {
                 crate::frame_pipeline::CellLayer::Complete
@@ -647,7 +666,9 @@ impl Engine {
                 cell_paint.paint(),
                 sidecar,
             )?;
-            self.state.render_cache.insert(key, composite.clone());
+            if cached {
+                self.state.render_cache.insert(key, composite.clone());
+            }
             composite
         };
         let frame = crate::frame_pipeline::finish_frame(

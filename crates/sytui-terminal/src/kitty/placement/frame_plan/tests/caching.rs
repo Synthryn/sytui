@@ -30,9 +30,19 @@ fn upload_budget_defers_a_resource_until_the_next_frame() {
     let (text, mut graphics) = proof();
     graphics.encoding = crate::GraphicsCapabilityProfile::partial(7);
     let plan = resource_plan(2, true);
-    let (bridge, first) = KittyFrameBridge::new()
+    // The cell layer must cover whichever surface the budget will not show, and
+    // asking records nothing: the frame then uploads exactly the others.
+    let fresh = KittyFrameBridge::new();
+    let deferred_first = fresh.deferred_source_orders(&plan);
+    assert_eq!(deferred_first.len(), 1);
+    assert_eq!(fresh.deferred_source_orders(&plan), deferred_first, "asking is idempotent");
+    let (bridge, first) = fresh
         .prepare(b"cell fallback", &plan, Some(&text), Some(&graphics))
         .expect("bounded first frame");
+    assert!(
+        bridge.deferred_source_orders(&plan).is_empty(),
+        "the resident surface costs no upload, so the next frame fits the deferred one"
+    );
     assert_eq!(commands(first.as_bytes(), b"a=t,"), 1);
     assert_eq!(commands(first.as_bytes(), b"a=p,"), 1);
     assert!(first.as_bytes().ends_with(b"cell fallback"));
@@ -54,6 +64,7 @@ fn upload_budget_defers_a_resource_until_the_next_frame() {
     );
     assert_eq!(bridge.resource_count(), 2);
     assert_eq!(bridge.residency_count(), 2);
+    assert!(bridge.deferred_source_orders(&plan).is_empty(), "both surfaces are now shown");
     let (_, idle) =
         bridge.prepare(b"cell fallback", &plan, Some(&text), Some(&graphics)).expect("idle frame");
     assert!(idle.is_empty());

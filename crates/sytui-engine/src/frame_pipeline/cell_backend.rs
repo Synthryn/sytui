@@ -36,6 +36,7 @@ const CELL_OPACITY_UNFADED_MESSAGE: &str = "opacity below 100% cannot be composi
 pub(super) fn raster_owned_orders(
     pixel_paint: &PaintIR,
     graphics: &GraphicsFramePlan,
+    deferred: &BTreeSet<usize>,
 ) -> BTreeSet<u64> {
     pixel_paint
         .iter()
@@ -55,6 +56,11 @@ pub(super) fn raster_owned_orders(
             _ => false,
         })
         .map(|node| node.stacking().order)
+        // A surface whose image the terminal defers is drawn by cells until it lands.
+        .filter(|order| {
+            !graphics.raster_coverage_deferred(*order, deferred)
+                && !graphics.opacity_raster_coverage_deferred(*order, deferred)
+        })
         .collect()
 }
 
@@ -63,6 +69,7 @@ pub(super) fn raster_owned_orders(
 pub(super) fn raster_drawn_text(
     pixel_paint: &PaintIR,
     graphics: &GraphicsFramePlan,
+    deferred: &BTreeSet<usize>,
 ) -> BTreeSet<u64> {
     pixel_paint
         .iter()
@@ -70,7 +77,10 @@ pub(super) fn raster_drawn_text(
             PaintNode::NativeTextAnchor(anchor) => Some(anchor.stacking.order),
             _ => None,
         })
-        .filter(|order| graphics.has_text_raster_coverage(*order))
+        .filter(|order| {
+            graphics.has_text_raster_coverage(*order)
+                && !graphics.text_raster_coverage_deferred(*order, deferred)
+        })
         .collect()
 }
 

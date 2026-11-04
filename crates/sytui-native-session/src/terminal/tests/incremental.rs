@@ -140,3 +140,101 @@ fn moves_and_scrolls_upload_nothing_and_one_changed_card_uploads_once() {
         "one recolored card uploads exactly one image"
     );
 }
+
+struct Unlimited;
+
+impl sytui_engine::RichStyleBudget for Unlimited {
+    fn reserve(&mut self, _additional: usize) -> sytui_engine::EngineResult<()> {
+        Ok(())
+    }
+
+    fn release_after_drop(&mut self, _bytes: usize) -> sytui_engine::EngineResult<()> {
+        Ok(())
+    }
+}
+
+/// Two panels of 4 MiB decoded each: one frame's upload budget admits only one.
+const WIDE_COLUMNS: u16 = 128;
+const WIDE_ROWS: u16 = 128;
+
+fn wide_scene() -> Engine {
+    let mut operations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        style(1, "direction", PropertyValue::Text(text("column"))),
+        style(1, "width", integer(i64::from(WIDE_COLUMNS))),
+        style(1, "height", integer(i64::from(WIDE_ROWS))),
+    ];
+    // Different colors: identical surfaces would share one content-addressed upload.
+    for (node, color) in [(10_u64, "blue"), (11, "green")] {
+        operations.extend([
+            Mutation::CreateView { handle: handle(node), parent: handle(1) },
+            style(node, "width", integer(i64::from(WIDE_COLUMNS))),
+            style(node, "height", integer(i64::from(WIDE_ROWS / 2))),
+            style(node, "radius", integer(8)),
+            style(node, "background", PropertyValue::Text(text(color))),
+            Mutation::Append { parent: handle(1), child: handle(node) },
+        ]);
+    }
+    let mut engine = Engine::new();
+    apply(&mut engine, 1, operations);
+    engine
+}
+
+/// Commit under the terminal's own verdict on which uploads it defers.
+fn frame_for(engine: &mut Engine, terminal: &NativeTerminal) -> CommittedFrame {
+    let layout = engine
+        .layout(LayoutViewport { columns: u32::from(WIDE_COLUMNS), rows: u32::from(WIDE_ROWS) })
+        .expect("layout");
+    let generation = PixelGeometryGeneration::new(7, "kitty", 1).expect("generation");
+    let witness = PixelGeometryWitness::try_new(
+        layout.viewport,
+        generation.clone(),
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(8, 16).expect("cell"),
+            generation.clone(),
+        ),
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(u32::from(WIDE_COLUMNS) * 8, u32::from(WIDE_ROWS) * 16)
+                .expect("window"),
+            generation.clone(),
+        ),
+    )
+    .expect("witness");
+    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+        .expect("projection")
+        .expect("geometry");
+    let mut options = FramePipelineOptions::new(WIDE_COLUMNS);
+    options.ansi.capabilities.color_depth = sytui_engine::AnsiColorDepth::TrueColor;
+    engine
+        .commit_frame_with_rich_budget(options, Some(&geometry), &mut Unlimited, terminal)
+        .expect("frame")
+}
+
+#[test]
+fn a_surface_over_the_upload_budget_is_painted_by_cells_until_it_lands() {
+    let mut engine = wide_scene();
+    let mut terminal =
+        NativeTerminal::new_injected(WIDE_COLUMNS, WIDE_ROWS, 64 * 1024 * 1024).expect("terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", WIDE_COLUMNS, WIDE_ROWS, 8, 16, 1024, 2048)
+        .expect("graphics evidence");
+
+    let first = frame_for(&mut engine, &terminal);
+    assert_eq!(first.graphics().placements().len(), 2, "both panels are promoted to graphics");
+    let painted_rows = |frame: &CommittedFrame| {
+        String::from_utf8_lossy(frame.ansi().bytes()).matches("48;2;").count()
+    };
+    assert!(painted_rows(&first) > 0, "the deferred panel is drawn by cells, not left blank");
+    assert_eq!(uploads(&mut terminal, &first), 1, "the budget admits one 4 MiB upload");
+
+    // Any later revision: the first panel is resident, the second now fits.
+    apply(&mut engine, 2, vec![style(1, "padding", integer(0))]);
+    let second = frame_for(&mut engine, &terminal);
+    assert_eq!(uploads(&mut terminal, &second), 1, "the deferred panel uploads next");
+    let third = frame_for(&mut engine, &terminal);
+    assert_eq!(
+        painted_rows(&third),
+        0,
+        "once every image is resident the cells leave both surfaces to graphics"
+    );
+}

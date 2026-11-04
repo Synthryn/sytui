@@ -229,7 +229,7 @@ pub(in crate::session) fn apply_pending_commit(
         .trusted_graphics_geometry()
         .and_then(|trusted| pixel_geometry_from_trusted(&layout, &trusted).ok().flatten());
     let frame = candidate
-        .commit_frame_with_rich_budget(options, pixel_geometry.as_ref(), rich_budget)
+        .commit_frame_with_rich_budget(options, pixel_geometry.as_ref(), rich_budget, terminal)
         .map_err(|error| {
             BindingError::invalid_input(format!("native frame assembly failed: {error}"))
         })?;

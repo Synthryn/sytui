@@ -292,7 +292,14 @@ pub(crate) enum CellLayer<'paint> {
     /// Kitty graphics paint rounded, gradient and translucent surfaces below
     /// the cells, so those surfaces must not also paint opaque cells. The
     /// device-pixel paint says which placements the graphics layer owns.
-    UnderGraphics { pixel_paint: &'paint crate::PaintIR, graphics: &'paint GraphicsFramePlan },
+    ///
+    /// `deferred` names placements the terminal will not display this frame;
+    /// their surfaces are painted as cells instead of being left to graphics.
+    UnderGraphics {
+        pixel_paint: &'paint crate::PaintIR,
+        graphics: &'paint GraphicsFramePlan,
+        deferred: &'paint BTreeSet<usize>,
+    },
 }
 
 /// Lower a cell-coordinate paint list to the composed cell screen.
@@ -331,15 +338,18 @@ pub(crate) fn build_composite(
     };
     let (raster_orders, raster_text, raster_node_ids) = match layer {
         CellLayer::Complete => (BTreeSet::new(), BTreeSet::new(), BTreeSet::new()),
-        CellLayer::UnderGraphics { pixel_paint, graphics } => (
-            cell_backend::raster_owned_orders(pixel_paint, graphics),
-            cell_backend::raster_drawn_text(pixel_paint, graphics),
+        CellLayer::UnderGraphics { pixel_paint, graphics, deferred } => (
+            cell_backend::raster_owned_orders(pixel_paint, graphics, deferred),
+            cell_backend::raster_drawn_text(pixel_paint, graphics, deferred),
             layout
                 .placements
                 .iter()
                 .filter(|placement| {
-                    graphics.has_raster_coverage(placement.source_order as u64)
-                        || graphics.has_opacity_raster_coverage(placement.source_order as u64)
+                    let order = placement.source_order as u64;
+                    (graphics.has_raster_coverage(order)
+                        && !graphics.raster_coverage_deferred(order, deferred))
+                        || (graphics.has_opacity_raster_coverage(order)
+                            && !graphics.opacity_raster_coverage_deferred(order, deferred))
                 })
                 .map(|placement| placement.id)
                 .collect(),

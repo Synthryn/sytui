@@ -257,6 +257,7 @@ fn cell_and_graphics_transitions_release_previous_rich_snapshots() {
                 FramePipelineOptions::new(8),
                 (route == 1).then_some(&pixels),
                 &mut budget,
+                &sytui_engine::NoGraphicsDeferral,
             )
             .expect("budgeted frame");
         assert!(

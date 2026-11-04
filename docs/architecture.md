@@ -370,12 +370,18 @@ Already resident images consume no upload allowance. Visible resources precede
 overscan; within each class newcomers and most-recently-used resources take
 priority over older residency. Retirement deletes placements before images.
 
-Deferred resources omit graphics placements while preserving supplied cell
-bytes and capability evidence. They retry only when another frame supplies
-the plan; the bridge does not schedule a retry. Graphics-mode cells may be
-underlays, so transfer deferral is not a promise of complete visual cell
-fallback. A working set larger than the quota can churn. Missing visible
-resource generations remain validation errors, not budget deferrals.
+Deferred resources omit graphics placements while preserving capability
+evidence. Before the cell layer is composed, the engine asks the terminal which
+planned placements it will not show (`GraphicsDeferral`, answered by
+`KittyFrameBridge::deferred_source_orders` without recording anything) and
+paints those surfaces as complete cells instead of leaving the underlay blank.
+The placement stays planned: the next frame that finds the image resident
+drops the cell paint and places the image in the same envelope. A deferred
+composite depends on the terminal's verdict, so it bypasses the render cache.
+Deferred resources retry only when another frame supplies the plan; the bridge
+does not schedule a retry. A working set larger than the quota can churn.
+Missing visible resource generations remain validation errors, not budget
+deferrals.
 
 ### Physical cursor proof
 

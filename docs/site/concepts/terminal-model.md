@@ -125,10 +125,11 @@ residency quota. Resident images do not consume upload allowance. Visible
 resources take priority over overscan, with least-recently-used residency
 evicted within those classes; placements are deleted before their images.
 
-Deferred uploads preserve supplied cells and retry on a later submitted plan,
+A surface whose upload the budget defers is painted as cells until its image
+is resident, so no region stays blank; the next submitted plan places the image
+and drops the cell paint. Deferred uploads retry on a later submitted plan,
 without waiting for an upload slot. They do not schedule their own frame.
-Graphics-mode cells can be underlays, so budget deferral does not guarantee a
-complete visual fallback; over-quota working sets can churn.
+Over-quota working sets can churn.
 
 Resize invalidates the old geometry and reopens a bounded probe startup window
 for the new generation. Graphics can rebuild once new proof arrives rather

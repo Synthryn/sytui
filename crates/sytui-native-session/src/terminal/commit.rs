@@ -7,6 +7,25 @@ use sytui_terminal::{
 use super::{CommittedFrameError, KittyGraphicsCleanup, NativeTerminal};
 use crate::BindingError;
 
+/// The Kitty bridge defers uploads past its per-frame budget; the engine then
+/// paints those surfaces as cells so no region stays blank until they land.
+impl sytui_engine::GraphicsDeferral for NativeTerminal {
+    fn deferred_source_orders(
+        &self,
+        graphics: &sytui_engine::GraphicsFramePlan,
+    ) -> std::collections::BTreeSet<usize> {
+        if graphics.is_cell_only_fallback() {
+            return std::collections::BTreeSet::new();
+        }
+        self.lower_committed_graphics(graphics)
+            .map(|plan| self.graphics.deferred_source_orders(&plan))
+            .into_iter()
+            .flatten()
+            .filter_map(|order| usize::try_from(order).ok())
+            .collect()
+    }
+}
+
 impl NativeTerminal {
     pub(crate) fn lower_committed_graphics(
         &self,
