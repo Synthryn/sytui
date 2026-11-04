@@ -36,6 +36,29 @@ describe("native frame validation", () => {
     expect(nativeFrameSnapshot(wide, ARTIFACT_PATH)?.spans[0].width).toBe(2);
   });
 
+  it("keeps checking width and budgets for span text it has already measured", () => {
+    for (let round = 0; round < 2; round += 1) {
+      expect(nativeFrameSnapshot(validFrame(), ARTIFACT_PATH)?.spans[0].width).toBe(2);
+
+      const wrongWidth = validFrame();
+      spans(wrongWidth)[0].width = 1;
+      cells(wrongWidth)[1] = { kind: "empty", span_id: null, head_offset: null, style_id: "0" };
+      expect(() => nativeFrameSnapshot(wrongWidth, ARTIFACT_PATH)).toThrow(/grapheme-width/);
+    }
+
+    const narrow = validFrame();
+    spans(narrow)[0] = { ...spans(narrow)[0], width: 1, text: "界" };
+    expect(() => nativeFrameSnapshot(narrow, ARTIFACT_PATH)).toThrow(/grapheme-width/);
+  });
+
+  it("rejects malformed UTF-16 span text on every presentation", () => {
+    for (let round = 0; round < 2; round += 1) {
+      const lone = validFrame();
+      spans(lone)[0].text = "a\ud800";
+      expect(() => nativeFrameSnapshot(lone, ARTIFACT_PATH)).toThrow(/malformed UTF-16/);
+    }
+  });
+
   it("rejects missing, unknown, and conflicting frame profiles", () => {
     const missing = validFrame();
     delete missing.unicode_profile;

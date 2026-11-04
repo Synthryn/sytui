@@ -406,14 +406,15 @@ function validateNativeFrameSpanText(
       artifactPath,
     );
   }
-  if (!isWellFormedUtf16(text)) {
+  const facts = nativeSpanTextFacts(text, unicodeProfile);
+  if (facts === null) {
     throw new NativeLoaderError(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
       `native frame span ${index} text contains malformed UTF-16`,
       artifactPath,
     );
   }
-  const textBytes = utf8ByteLength(text);
+  const textBytes = facts.bytes;
   if (budget.textUnits > MAX_NATIVE_FRAME_TEXT_UNITS - textUnits) {
     throw new NativeLoaderError(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
@@ -435,11 +436,7 @@ function validateNativeFrameSpanText(
       artifactPath,
     );
   }
-  const measuredWidth = unicodeProfileGraphemeWidths(text, unicodeProfile).reduce(
-    (total: number, measured: number) => total + measured,
-    0,
-  );
-  if (measuredWidth !== width) {
+  if (facts.width !== width) {
     throw new NativeLoaderError(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
       `native frame span ${index} does not have a profile-aware grapheme-width bijection`,
@@ -627,13 +624,52 @@ function nativeFramePositiveOffset(value: unknown, label: string, artifactPath: 
   return value;
 }
 
+interface NativeSpanTextFacts {
+  readonly bytes: number;
+  readonly width: number;
+}
+
+// Well-formedness, UTF-8 size and profile-aware width are pure functions of
+// (profile, text), so identical span text from consecutive frames is measured
+// once. Only well-formed text is recorded; the budget checks stay per span.
+const MAX_SPAN_TEXT_FACT_CODE_UNITS = 262_144;
+const spanTextFacts = new Map<UnicodeProfileId, Map<string, NativeSpanTextFacts>>();
+let spanTextFactCodeUnits = 0;
+
+function nativeSpanTextFacts(text: string, profile: UnicodeProfileId): NativeSpanTextFacts | null {
+  let byText = spanTextFacts.get(profile);
+  const known = byText?.get(text);
+  if (known !== undefined) return known;
+  if (!isWellFormedUtf16(text)) return null;
+  const facts = Object.freeze({
+    bytes: utf8ByteLength(text),
+    width: unicodeProfileGraphemeWidths(text, profile).reduce(
+      (total: number, measured: number) => total + measured,
+      0,
+    ),
+  });
+  if (spanTextFactCodeUnits + text.length > MAX_SPAN_TEXT_FACT_CODE_UNITS) {
+    spanTextFacts.clear();
+    spanTextFactCodeUnits = 0;
+    byText = undefined;
+  }
+  if (byText === undefined) {
+    byText = new Map<string, NativeSpanTextFacts>();
+    spanTextFacts.set(profile, byText);
+  }
+  byText.set(text, facts);
+  spanTextFactCodeUnits += text.length;
+  return facts;
+}
+
 function isWellFormedUtf16(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
     const codeUnit = value.charCodeAt(index);
     if (codeUnit < 0xd800 || codeUnit > 0xdfff) continue;
     if (codeUnit > 0xdbff) return false;
     const next = value.charCodeAt(index + 1);
-    if (next < 0xdc00 || next > 0xdfff) return false;
+    // charCodeAt past the end is NaN, which a negated range test also rejects.
+    if (!(next >= 0xdc00 && next <= 0xdfff)) return false;
     index += 1;
   }
   return true;
