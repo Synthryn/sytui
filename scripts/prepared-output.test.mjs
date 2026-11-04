@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import {
   cpSync,
   lstatSync,
+  readdirSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
@@ -45,8 +46,8 @@ function copyFixtureDependency(source, destination) {
   cpSync(realpathSync(source), destination, { recursive: true });
 }
 
-function fixture() {
-  const root = mkdtempSync(join(tmpdir(), "sytui-prepared-output-"));
+function fixture(parent = tmpdir()) {
+  const root = mkdtempSync(join(parent, "sytui-prepared-output-"));
   const initialized = spawnSync("git", ["init", "--quiet"], { cwd: root });
   if (initialized.error !== undefined || initialized.status !== 0) {
     throw new Error("prepared output fixture could not initialize Git", {
@@ -338,6 +339,150 @@ void test("prepared outputs bind real showcase style sources outside package bui
     assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u);
   } finally {
     rmSync(root, { force: true, recursive: true });
+  }
+});
+
+const PROVIDER_MANIFEST = {
+  name: "@sytui/provider",
+  exports: {
+    ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
+    "./package.json": "./package.json",
+  },
+  scripts: { build: "tsc -p tsconfig.build.json" },
+};
+const WORKSPACE_BUILD_CONFIG = JSON.stringify({
+  compilerOptions: { module: "Node16", moduleResolution: "Node16", outDir: "dist", rootDir: "src" },
+  include: ["src/**/*.ts"],
+});
+
+/** Two workspace packages where the consumer imports the provider's published declarations. */
+function workspaceFixture(parent) {
+  const root = fixture(parent);
+  write(root, "packages/provider/package.json", `${JSON.stringify(PROVIDER_MANIFEST)}\n`);
+  write(root, "packages/provider/tsconfig.build.json", WORKSPACE_BUILD_CONFIG);
+  write(root, "packages/provider/src/index.ts", "export const provided: number = 1;\n");
+  write(
+    root,
+    "packages/consumer/package.json",
+    '{"name":"@sytui/consumer","scripts":{"build":"tsc -p tsconfig.build.json"}}\n',
+  );
+  write(root, "packages/consumer/tsconfig.build.json", WORKSPACE_BUILD_CONFIG);
+  write(
+    root,
+    "packages/consumer/src/index.ts",
+    'import { provided } from "@sytui/provider";\nexport const total: number = provided + 1;\n',
+  );
+  mkdirSync(join(root, "node_modules/@sytui"), { recursive: true });
+  symlinkSync("../../packages/provider", join(root, "node_modules/@sytui/provider"));
+  return root;
+}
+
+function emitProviderDeclarations(root) {
+  write(root, "packages/provider/dist/index.d.ts", "export declare const provided: number;\n");
+  write(root, "packages/provider/dist/index.js", "export const provided = 1;\n");
+  write(root, "packages/consumer/dist/index.js", "export const total = 2;\n");
+}
+
+void test("workspace imports resolve to source so ancestor declarations cannot change input identity", () => {
+  const outer = mkdtempSync(join(tmpdir(), "sytui-prepared-ancestor-"));
+  try {
+    write(
+      outer,
+      "node_modules/@sytui/provider/package.json",
+      `${JSON.stringify(PROVIDER_MANIFEST)}\n`,
+    );
+    write(
+      outer,
+      "node_modules/@sytui/provider/dist/index.d.ts",
+      "export declare const provided: string;\n",
+    );
+    const root = workspaceFixture(outer);
+    const beforeBuild = capturePreparedInputs(root);
+    emitProviderDeclarations(root);
+    recordPreparedOutputs(root, beforeBuild);
+    assert.equal(capturePreparedInputs(root).inputsSha256, beforeBuild.inputsSha256);
+
+    write(
+      outer,
+      "node_modules/@sytui/provider/dist/index.d.ts",
+      "export declare const provided: bigint;\n",
+    );
+    assert.equal(capturePreparedInputs(root).inputsSha256, beforeBuild.inputsSha256);
+    assert.doesNotThrow(() => assertPreparedOutputs(root));
+
+    const source = join(root, "packages/provider/src/index.ts");
+    writeFileSync(source, "export const provided: number = 2;\n");
+    assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u);
+    assert.deepEqual(
+      readdirSync(join(root, "packages/consumer")).filter((name) =>
+        name.includes("prepared-inputs"),
+      ),
+      [],
+      "the temporary enumeration configuration is removed",
+    );
+  } finally {
+    rmSync(outer, { force: true, recursive: true });
+  }
+});
+
+void test("unsupported or ambiguous workspace exports fail input enumeration explicitly", () => {
+  for (const [label, edit, message] of [
+    [
+      "declaration outside dist",
+      (root) =>
+        write(
+          root,
+          "packages/provider/package.json",
+          JSON.stringify({
+            ...PROVIDER_MANIFEST,
+            exports: { ".": { types: "./types/index.d.ts" } },
+          }),
+        ),
+      /no unambiguous source: @sytui\/provider \./u,
+    ],
+    [
+      "wildcard subpath",
+      (root) =>
+        write(
+          root,
+          "packages/provider/package.json",
+          JSON.stringify({ ...PROVIDER_MANIFEST, exports: { "./*": { types: "./dist/*.d.ts" } } }),
+        ),
+      /no unambiguous source: @sytui\/provider \.\/\*/u,
+    ],
+    [
+      "declaration without authored source",
+      (root) => rmSync(join(root, "packages/provider/src/index.ts")),
+      /no unambiguous source: @sytui\/provider \./u,
+    ],
+    [
+      "duplicate package name",
+      (root) =>
+        write(
+          root,
+          "packages/consumer/package.json",
+          JSON.stringify({
+            ...PROVIDER_MANIFEST,
+            scripts: { build: "tsc -p tsconfig.build.json" },
+          }),
+        ),
+      /ambiguous: @sytui\/provider/u,
+    ],
+  ]) {
+    const root = workspaceFixture();
+    try {
+      edit(root);
+      assert.throws(() => capturePreparedInputs(root), message, label);
+      assert.deepEqual(
+        readdirSync(join(root, "packages/consumer")).filter((name) =>
+          name.includes("prepared-inputs"),
+        ),
+        [],
+        label,
+      );
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
   }
 });
 

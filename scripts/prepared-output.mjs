@@ -8,9 +8,10 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { scanStyleBundleInputs } from "./build-style-bundle.mjs";
 
@@ -100,6 +101,106 @@ function packageDirectories(root) {
     .toSorted();
 }
 
+function workspaceSource(directory, declaration) {
+  if (
+    typeof declaration !== "string" ||
+    !declaration.startsWith("./dist/") ||
+    !declaration.endsWith(".d.ts")
+  ) {
+    return null;
+  }
+  const stem = declaration.slice("./dist/".length, -".d.ts".length);
+  for (const extension of [".ts", ".tsx"]) {
+    const candidate = join(directory, "src", `${stem}${extension}`);
+    if (existsSync(candidate) && lstatSync(candidate).isFile()) return candidate;
+  }
+  return null;
+}
+
+/**
+ * Workspace package specifiers mapped to the authored source behind the
+ * declaration each export publishes. Input enumeration resolves workspace
+ * imports through these, never through emitted declarations, so the certified
+ * input graph cannot depend on whether (or where) declarations exist.
+ */
+function workspaceSourceMappings(directories) {
+  const mappings = new Map();
+  for (const directory of directories) {
+    const manifest = JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
+    if (typeof manifest.name !== "string" || manifest.exports === undefined) continue;
+    for (const [key, value] of Object.entries(manifest.exports)) {
+      if (key === "./package.json") continue;
+      const source = workspaceSource(directory, typeof value === "string" ? value : value?.types);
+      if (!key.startsWith(".") || key.includes("*") || source === null) {
+        throw new Error(
+          `prepared output workspace export has no unambiguous source: ${manifest.name} ${key}`,
+        );
+      }
+      const specifier = key === "." ? manifest.name : `${manifest.name}${key.slice(1)}`;
+      if (mappings.has(specifier)) {
+        throw new Error(`prepared output workspace export is ambiguous: ${specifier}`);
+      }
+      mappings.set(specifier, source);
+    }
+  }
+  return mappings;
+}
+
+/** An existing path target below another workspace package's dist, as its source. */
+function existingPathSource(directories, target) {
+  const owner = directories.find((directory) =>
+    target.startsWith(`${join(directory, "dist")}${sep}`),
+  );
+  const source =
+    owner === undefined
+      ? null
+      : workspaceSource(
+          owner,
+          `./dist/${relative(join(owner, "dist"), target).split(sep).join("/")}`,
+        );
+  if (source === null) {
+    throw new Error(`prepared output TypeScript path mapping is unsupported: ${target}`);
+  }
+  return source;
+}
+
+/**
+ * A temporary configuration next to the package build configuration that only
+ * redirects workspace imports to source for input enumeration. The package
+ * build recipe and its emitted semantics are untouched.
+ */
+function withWorkspaceSourceConfig(directories, project, configuration, enumerate) {
+  const authored = JSON.parse(readFileSync(project, "utf8"));
+  const paths = configuration.compilerOptions?.paths ?? {};
+  if (authored.compilerOptions?.paths === undefined && Object.keys(paths).length > 0) {
+    throw new Error(
+      "prepared output TypeScript path mappings must be authored in the build config",
+    );
+  }
+  const mapped = {};
+  for (const [specifier, source] of workspaceSourceMappings(directories))
+    mapped[specifier] = [source];
+  for (const [specifier, targets] of Object.entries(paths)) {
+    mapped[specifier] = targets.map((target) =>
+      existingPathSource(directories, resolve(dirname(project), target)),
+    );
+  }
+  const temporary = join(dirname(project), `.prepared-inputs-${process.pid}-${basename(project)}`);
+  writeFileSync(
+    temporary,
+    JSON.stringify({
+      extends: `./${basename(project)}`,
+      compilerOptions: { paths: mapped, rootDir: resolve(dirname(project), "../..") },
+    }),
+    { flag: "wx" },
+  );
+  try {
+    return enumerate(temporary);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
+
 function compilerInputs(root, compilerPath) {
   const directories = packageDirectories(root);
   const outputs = directories.map((directory) => join(directory, "dist"));
@@ -114,8 +215,8 @@ function compilerInputs(root, compilerPath) {
     const match = typeof script === "string" ? /^tsc -p ([\w./-]+)$/u.exec(script) : null;
     if (match === null) throw new Error("prepared output TypeScript build recipe is unsupported");
     const project = resolve(directory, match[1]);
-    const query = (option) => {
-      const result = spawnSync(compilerPath, ["-p", project, option, "--pretty", "false"], {
+    const query = (option, config = project) => {
+      const result = spawnSync(compilerPath, ["-p", config, option, "--pretty", "false"], {
         cwd: directory,
         encoding: "utf8",
         maxBuffer: 32 * 1024 * 1024,
@@ -128,8 +229,12 @@ function compilerInputs(root, compilerPath) {
       }
       return result.stdout;
     };
-    configurations.push(JSON.parse(query("--showConfig")));
-    for (const path of query("--listFilesOnly").split(/\r?\n/u).filter(Boolean)) {
+    const configuration = JSON.parse(query("--showConfig"));
+    configurations.push(configuration);
+    const listed = withWorkspaceSourceConfig(directories, project, configuration, (config) =>
+      query("--listFilesOnly", config),
+    );
+    for (const path of listed.split(/\r?\n/u).filter(Boolean)) {
       if (!isAbsolute(path)) throw new Error("prepared output TypeScript input path is invalid");
       const file = resolve(path);
       // Dependency declarations emitted by this build are already bound as outputs.
