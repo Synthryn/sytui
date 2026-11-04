@@ -36,6 +36,7 @@ const UINT8_ARRAY_PROTOTYPE = UINT8_ARRAY_CONSTRUCTOR.prototype;
 const OBJECT_PROTOTYPE_IS_PROTOTYPE_OF = (value: object, prototype: object): boolean =>
   Object.prototype.isPrototypeOf.call(prototype, value);
 const NODE_TYPES_IS_PROXY = nodeTypes.isProxy;
+const NODE_TYPES_IS_UINT8_ARRAY = nodeTypes.isUint8Array;
 const WEAK_MAP_CONSTRUCTOR = WeakMap;
 const WEAK_SET_CONSTRUCTOR = WeakSet;
 const SNAPSHOT_NODE_BYTES = 16;
@@ -348,6 +349,8 @@ function isNativeCommitSubmissionValue(
 function isIntrinsicUint8Array(value: unknown): value is Uint8Array {
   if (value === null || typeof value !== "object" || NODE_TYPES_IS_PROXY(value)) return false;
   if (TYPED_ARRAY_BYTE_LENGTH_GETTER === undefined) return false;
+  // Internal-slot brand check first: ordinary records and arrays never reach the throwing getter.
+  if (!NODE_TYPES_IS_UINT8_ARRAY(value)) return false;
   try {
     const byteLength = REFLECT_APPLY(TYPED_ARRAY_BYTE_LENGTH_GETTER, value, []);
     return (
