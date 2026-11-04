@@ -255,7 +255,9 @@ hooks.
 For optional runnable local consumers, see `~/Projects/sytui-examples`; that
 checkout is separate and is not a package dependency.
 
-SyTUI is not published to a registry yet. From this checkout, build and verify
+SyTUI alpha builds are on the private Forgejo registry (see
+`docs/site/getting-started/index.md`: `.npmrc` scope line and `npm i sytui`);
+source stays private at `0.0.0`. From this checkout, build and verify
 the public facade with:
 
 ```sh

@@ -23,6 +23,34 @@ runtime, and support details.
 - npm
 - A POSIX shell for the PTY smoke step in [Test behavior](testing.md)
 
+## Install from the alpha registry
+
+Alpha builds are published to the private Forgejo npm registry of the
+`Synthryn` organisation. Every package is published at one lockstep version
+with exact internal pins. The native addon ships for Linux x64 glibc; the
+macOS arm64 addon is not yet part of the registry tarballs, so use a source
+checkout on macOS (below). Create a Forgejo access token with `read:package`
+and add the registry to the consumer project's `.npmrc`:
+
+```ini
+@sytui:registry=https://git.jarodschupp.com/api/packages/Synthryn/npm/
+//git.jarodschupp.com/api/packages/Synthryn/npm/:_authToken=${FORGEJO_NPM_TOKEN}
+```
+
+Forgejo serves the unscoped `sytui` facade from the same registry, so name it
+explicitly the first time (the `@sytui/*` scope line above resolves the rest of
+the closure):
+
+```sh
+export FORGEJO_NPM_TOKEN=...   # never commit it
+npm i sytui --registry=https://git.jarodschupp.com/api/packages/Synthryn/npm/
+```
+
+Alpha versions use the `alpha` dist-tag. The `Alpha registry packages` Forgejo
+workflow packs, verifies and publishes them: `v*` tags and staging dispatches
+with `SYTUI_PUBLISH_APPROVED=true` publish, every other run is
+`npm publish --dry-run`.
+
 ## Install from this checkout
 
 SyTUI is consumed from local package archives in this checkout. Install the
