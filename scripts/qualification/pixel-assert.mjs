@@ -1,13 +1,32 @@
 // Pixel assertions over a terminal window screenshot (PNG), via ImageMagick.
 import { spawnSync } from "node:child_process";
 
+const probe = (command) => spawnSync(command, ["-version"], { encoding: "utf8" }).status === 0;
+
+let detected;
+
+/** ImageMagick 7 ships `magick`; 6 (Debian) ships `convert` and `identify`. */
+export function imageMagick() {
+  if (detected === undefined) {
+    if (probe("magick")) {
+      detected = { convert: ["magick"], identify: ["magick", "identify"] };
+    } else if (probe("convert") && probe("identify")) {
+      detected = { convert: ["convert"], identify: ["identify"] };
+    } else {
+      detected = null;
+    }
+  }
+  return detected ?? undefined;
+}
+
 /** True when ImageMagick can sample pixels. */
 export function magickAvailable() {
-  return spawnSync("magick", ["-version"], { encoding: "utf8" }).status === 0;
+  return imageMagick() !== undefined;
 }
 
 export function imageSize(path) {
-  const run = spawnSync("magick", ["identify", "-format", "%w %h", path], { encoding: "utf8" });
+  const [command, ...prefix] = imageMagick().identify;
+  const run = spawnSync(command, [...prefix, "-format", "%w %h", path], { encoding: "utf8" });
   if (run.status !== 0) {
     throw new Error(`magick identify failed: ${run.stderr}`);
   }
@@ -17,9 +36,11 @@ export function imageSize(path) {
 
 /** RGB triple at pixel (x, y). */
 export function samplePixel(path, x, y) {
+  const [command, ...prefix] = imageMagick().convert;
   const run = spawnSync(
-    "magick",
+    command,
     [
+      ...prefix,
       path,
       "-crop",
       "1x1+" + String(x) + "+" + String(y),

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { assertCardPixels, magickAvailable } from "./pixel-assert.mjs";
+import { assertCardPixels, imageMagick, magickAvailable } from "./pixel-assert.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "sytui-pixel-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -12,7 +12,8 @@ const skip = magickAvailable() ? false : "ImageMagick is not installed";
 
 function render(name, draw) {
   const path = join(dir, name);
-  const run = spawnSync("magick", ["-size", "1000x600", "xc:#101018", ...draw, path]);
+  const [command, ...prefix] = imageMagick().convert;
+  const run = spawnSync(command, [...prefix, "-size", "1000x600", "xc:#101018", ...draw, path]);
   assert.equal(run.status, 0);
   return path;
 }

@@ -2,14 +2,20 @@
 // Record a named physical-terminal receipt on this Mac.
 //
 //   node scripts/qualification/physical-receipt.mjs --terminal kitty|ghostty
-//        [--out DIR] [--seconds N]
+//        [--out DIR] [--seconds N] [--require-pass]
 //
 // Launches the real terminal app running the scenario fixture under `script`
 // (raw byte transcript of what the app wrote and the terminal answered),
 // screenshots the window, asserts pixels at the card placement found in the
-// transcript, and writes <out>/<terminal>-<version>-<commit>.json. Capture
+// transcript, and writes <out>/<terminal>-<version>-<host>-<commit>.json. Capture
 // failure (no Screen Recording permission, no display) is recorded as
 // status "capture-unavailable" with the OS error; the byte-level checks still run.
+//
+// macOS drives Kitty or Ghostty and captures with screencapture. Linux drives
+// Kitty on an X display (DISPLAY, e.g. Xvfb), records with util-linux `script`
+// and captures with ImageMagick `import`; SYTUI_QUAL_KITTY overrides the binary.
+// --require-pass exits non-zero unless the receipt status is "pass" with pixel
+// assertions that ran and held, so a CI run cannot succeed on a skipped capture.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -22,12 +28,13 @@ import { replayGraphics } from "./kitty-model.mjs";
 import { assertCardPixels, magickAvailable } from "./pixel-assert.mjs";
 
 const GRID = { columns: 100, rows: 30 };
+const KITTY = process.env.SYTUI_QUAL_KITTY ?? "kitty";
 const TERMINALS = {
   kitty: {
-    version: () => spawnSync("kitty", ["--version"], { encoding: "utf8" }).stdout.trim(),
+    version: () => spawnSync(KITTY, ["--version"], { encoding: "utf8" }).stdout.trim(),
     owner: "kitty",
     launch: (title, command) => [
-      "kitty",
+      KITTY,
       [
         "--title",
         title,
@@ -81,7 +88,22 @@ function argument(name, fallback) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** X11 window id whose name is the title (the largest when several match). */
+function x11WindowId(title) {
+  const tree = spawnSync("xwininfo", ["-root", "-tree"], { encoding: "utf8", timeout: 15_000 });
+  const windows = tree.stdout
+    .split("\n")
+    .filter((line) => line.includes(`"${title}"`))
+    .map((line) => line.trim().match(/^(0x[0-9a-f]+) .* (\d+)x(\d+)\+/u))
+    .filter((match) => match !== null)
+    .map((match) => ({ id: match[1], area: Number(match[2]) * Number(match[3]) }));
+  return windows.toSorted((a, b) => b.area - a.area)[0]?.id;
+}
+
 function windowId(owner, title) {
+  if (process.platform === "linux") {
+    return x11WindowId(title);
+  }
   // Window titles are redacted without Screen Recording permission, so fall
   // back to the front-most large on-screen window of the terminal's process.
   const script = `ObjC.import("CoreGraphics");
@@ -98,7 +120,10 @@ function windowId(owner, title) {
 }
 
 function capture(id, path) {
-  const run = spawnSync("screencapture", ["-x", "-o", "-l", id, path], { encoding: "utf8" });
+  const run =
+    process.platform === "linux"
+      ? spawnSync("import", ["-window", id, path], { encoding: "utf8" })
+      : spawnSync("screencapture", ["-x", "-o", "-l", id, path], { encoding: "utf8" });
   return run.status === 0 && existsSync(path)
     ? undefined
     : (run.stderr || "screencapture failed").trim();
@@ -109,6 +134,9 @@ async function main() {
   const spec = TERMINALS[terminal];
   if (!spec) {
     throw new Error(`unknown terminal ${terminal}; expected ${Object.keys(TERMINALS).join("|")}`);
+  }
+  if (process.platform === "linux" && (terminal !== "kitty" || !process.env.DISPLAY)) {
+    throw new Error("Linux receipts need --terminal kitty and an X display (DISPLAY)");
   }
   const seconds = Number(argument("seconds", "6"));
   const outDir = argument("out", join(REPOSITORY_ROOT, "scripts", "qualification", "receipts"));
@@ -129,7 +157,12 @@ async function main() {
   const title = `sytui-receipt-${process.pid}`;
   const pidPath = join(work, "pid");
   const inner = `echo $$ > ${pidPath}; exec env SYTUI_QUAL_SCENARIO=cards ${appNode()} ${SCENARIO_APP}`;
-  const command = `sleep 2; cd ${REPOSITORY_ROOT}; stty size > ${sizePath}; script -q -k ${transcriptPath} sh -c '${inner}'; touch ${donePath}; sleep 1`;
+  // BSD script logs the keys the terminal sends back with -k; util-linux logs both directions with -B.
+  const record =
+    process.platform === "linux"
+      ? `script -q -f -B ${transcriptPath} -c '${inner}'`
+      : `script -q -k ${transcriptPath} sh -c '${inner}'`;
+  const command = `sleep 2; cd ${REPOSITORY_ROOT}; stty size > ${sizePath}; ${record}; touch ${donePath}; sleep 1`;
   const [bin, args] = spec.launch(title, command);
   const child = spawn(bin, args, { stdio: "ignore", detached: true });
   child.unref();
@@ -165,6 +198,7 @@ async function main() {
   }
   const assertions = {
     transcriptRecorded: transcript.length > 0,
+    graphicsRoute: route === "kitty-graphics",
     noProtocolViolations: replay.violations.length === 0,
     noLeftoverImagesAfterExit:
       replay.leftoverImages.length === 0 && replay.leftoverPlacements.length === 0,
@@ -176,7 +210,8 @@ async function main() {
       ? "pass"
       : "fail";
   const version = spec.version();
-  const name = `${terminal}-${version.replace(/[^\w.]+/gu, "_")}-${commit}${dirty ? "-dirty" : ""}`;
+  const host = `${process.platform}-${process.arch}`;
+  const name = `${terminal}-${version.replace(/[^\w.]+/gu, "_")}-${host}-${commit}${dirty ? "-dirty" : ""}`;
   writeFileSync(join(outDir, `${name}.transcript.gz`), gzipSync(transcript));
   const receipt = {
     name,
@@ -185,7 +220,7 @@ async function main() {
     route,
     commit,
     dirtyTree: dirty,
-    host: `${process.platform}-${process.arch}`,
+    host,
     grid,
     status,
     captureError: captureError ?? null,
@@ -206,7 +241,9 @@ async function main() {
   process.stdout.write(
     `${JSON.stringify({ name, status, route, captureError: receipt.captureError })}\n`,
   );
-  process.exitCode = status === "fail" ? 1 : 0;
+  const required = process.argv.includes("--require-pass");
+  const unproven = required && (status !== "pass" || assertions.cardPixels !== true);
+  process.exitCode = status === "fail" || unproven ? 1 : 0;
 }
 
 await main();
