@@ -131,6 +131,8 @@ void test("node --test files become separate tasks and --test-concurrency=1 file
     assert.deepEqual(one.locks, two.locks);
     const example = named("examples/demo :: node --test test/pty.test.mjs");
     assert.deepEqual(example.locks, ["pty"], "terminal suites never overlap each other");
+    assert.equal(example.cpu, 6, "terminal suites wait until at most two CPU slots are busy");
+    assert.equal(graphOf(root, 3).named("test/pty.test.mjs").cpu, 2);
     assert.deepEqual(named("scripts/a.test.mjs").locks, []);
     assert.equal(
       tasks.filter((entry) => entry.id.includes("run-prepared-package-tests")).length,

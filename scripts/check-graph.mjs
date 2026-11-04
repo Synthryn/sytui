@@ -51,7 +51,7 @@ function discoverWorkspaces(root) {
 }
 
 /** Resource estimates (CPU slots, memory MB) keyed by command shape. */
-function classify(command, { vitestWorkers, nativeJobs }) {
+function classify(command, { vitestWorkers, nativeJobs, cpus }) {
   if (/build-native\.mjs/u.test(command)) return { cpu: nativeJobs, memoryMb: 3000 };
   if (/(?:^|\s)vitest run\b/u.test(command)) return { cpu: vitestWorkers, memoryMb: 1500 };
   if (/(?:^|\s)tsc\b|build:typescript/u.test(command)) {
@@ -59,9 +59,9 @@ function classify(command, { vitestWorkers, nativeJobs }) {
   }
   if (/pack-check|packed-install|packaged-closure/u.test(command))
     return { cpu: 2, memoryMb: 1000 };
-  if (PTY_TEST.test(command) || /--test-concurrency=1/u.test(command)) {
-    return { cpu: 2, memoryMb: 600 };
-  }
+  // Terminal suites assert on wall-clock readiness windows, so they wait for a mostly idle machine.
+  if (PTY_TEST.test(command)) return { cpu: Math.max(2, cpus - 2), memoryMb: 600 };
+  if (/--test-concurrency=1/u.test(command)) return { cpu: 2, memoryMb: 600 };
   return { cpu: 1, memoryMb: 400 };
 }
 
@@ -198,7 +198,7 @@ export function buildCheckGraph({ root, env = process.env, cpus }) {
     Number.isInteger(configuredWorkers) && configuredWorkers > 0
       ? Math.min(configuredWorkers, 8)
       : Math.max(1, Math.min(4, cpus));
-  const graph = new Graph(root, { env, vitestWorkers, nativeJobs });
+  const graph = new Graph(root, { env, vitestWorkers, nativeJobs, cpus });
   const chain = splitChain(graph.rootLocation.manifest.scripts["check:serial"] ?? "");
   const buildAt = chain.indexOf("npm run build");
   const testAt = chain.indexOf("npm run test:prepared");
