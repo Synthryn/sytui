@@ -5,35 +5,59 @@ use super::{
     break_rules::is_zero_width_structural,
 };
 
+/// One wrapped line described by cluster indices, before any text is built.
+///
+/// Scanning produces spans without allocating row text, so a caller can count
+/// every physical row while materializing only the rows it needs.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct LineSpan {
+    /// Index of the first cluster on the line.
+    pub(super) start: usize,
+    /// Exclusive index of the last cluster on the line, excluding its hard break.
+    pub(super) end: usize,
+    pub(super) width: usize,
+    pub(super) hard_break: bool,
+    pub(super) overflow: bool,
+    pub(super) initial_column: usize,
+}
+
 pub(super) fn wrap_clusters(
     clusters: &[UnicodeCluster],
     columns: usize,
     initial_column: usize,
     profile: UnicodeProfile,
 ) -> Vec<WrappedLine> {
-    if clusters.is_empty() {
-        return Vec::new();
-    }
     let mut lines = Vec::new();
+    scan_lines(clusters, columns, initial_column, profile, &mut |span| {
+        lines.push(materialize_line(clusters, span, profile));
+    });
+    lines
+}
+
+pub(super) fn scan_lines(
+    clusters: &[UnicodeCluster],
+    columns: usize,
+    initial_column: usize,
+    profile: UnicodeProfile,
+    lines: &mut dyn FnMut(LineSpan),
+) {
+    if clusters.is_empty() {
+        return;
+    }
     let mut state = WrapState::new(initial_column);
     let boundary_kinds = classify_boundaries(clusters);
 
     while state.cursor < clusters.len() {
         let cluster = &clusters[state.cursor];
         if cluster.kind == UnicodeClusterKind::HardBreak {
-            push_line(
-                &mut lines,
-                clusters,
-                state.line_start,
-                state.cursor,
-                state.width,
-                LineMaterialization {
-                    hard_break: true,
-                    overflow: state.line_initial_column.saturating_add(state.width) > columns,
-                    initial_column: state.line_initial_column,
-                    profile,
-                },
-            );
+            lines(LineSpan {
+                start: state.line_start,
+                end: state.cursor,
+                width: state.width,
+                hard_break: true,
+                overflow: state.line_initial_column.saturating_add(state.width) > columns,
+                initial_column: state.line_initial_column,
+            });
             state.cursor += 1;
             state.reset_line();
             continue;
@@ -47,7 +71,7 @@ pub(super) fn wrap_clusters(
         if state.line_initial_column.saturating_add(next_width) > columns
             && (state.line_start < state.cursor || state.line_initial_column > 0)
         {
-            finish_overflow_line(&mut lines, clusters, &mut state, columns, profile);
+            finish_overflow_line(lines, &mut state, columns);
             continue;
         }
 
@@ -59,30 +83,24 @@ pub(super) fn wrap_clusters(
     }
 
     if state.line_start < clusters.len() {
-        push_line(
-            &mut lines,
-            clusters,
-            state.line_start,
-            clusters.len(),
-            state.width,
-            LineMaterialization {
-                hard_break: false,
-                overflow: state.line_initial_column.saturating_add(state.width) > columns,
-                initial_column: state.line_initial_column,
-                profile,
-            },
-        );
+        lines(LineSpan {
+            start: state.line_start,
+            end: clusters.len(),
+            width: state.width,
+            hard_break: false,
+            overflow: state.line_initial_column.saturating_add(state.width) > columns,
+            initial_column: state.line_initial_column,
+        });
     } else if clusters.last().is_some_and(|cluster| cluster.kind == UnicodeClusterKind::HardBreak) {
-        push_line(
-            &mut lines,
-            clusters,
-            clusters.len(),
-            clusters.len(),
-            0,
-            LineMaterialization { hard_break: false, overflow: false, initial_column: 0, profile },
-        );
+        lines(LineSpan {
+            start: clusters.len(),
+            end: clusters.len(),
+            width: 0,
+            hard_break: false,
+            overflow: false,
+            initial_column: 0,
+        });
     }
-    lines
 }
 
 #[derive(Debug)]
@@ -113,108 +131,82 @@ impl WrapState {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-struct LineMaterialization {
-    hard_break: bool,
-    overflow: bool,
-    initial_column: usize,
-    profile: UnicodeProfile,
-}
-
-fn finish_overflow_line(
-    lines: &mut Vec<WrappedLine>,
-    clusters: &[UnicodeCluster],
-    state: &mut WrapState,
-    columns: usize,
-    profile: UnicodeProfile,
-) {
+fn finish_overflow_line(lines: &mut dyn FnMut(LineSpan), state: &mut WrapState, columns: usize) {
     if let Some((break_after, break_width)) =
         state.last_allowed.filter(|(index, _)| *index >= state.line_start)
     {
-        push_line(
-            lines,
-            clusters,
-            state.line_start,
-            break_after + 1,
-            break_width,
-            LineMaterialization {
-                hard_break: false,
-                overflow: state.line_initial_column.saturating_add(break_width) > columns,
-                initial_column: state.line_initial_column,
-                profile,
-            },
-        );
+        lines(LineSpan {
+            start: state.line_start,
+            end: break_after + 1,
+            width: break_width,
+            hard_break: false,
+            overflow: state.line_initial_column.saturating_add(break_width) > columns,
+            initial_column: state.line_initial_column,
+        });
         state.cursor = break_after + 1;
     } else if state.line_start < state.cursor {
-        push_line(
-            lines,
-            clusters,
-            state.line_start,
-            state.cursor,
-            state.width,
-            LineMaterialization {
-                hard_break: false,
-                overflow: state.line_initial_column.saturating_add(state.width) > columns,
-                initial_column: state.line_initial_column,
-                profile,
-            },
-        );
+        lines(LineSpan {
+            start: state.line_start,
+            end: state.cursor,
+            width: state.width,
+            hard_break: false,
+            overflow: state.line_initial_column.saturating_add(state.width) > columns,
+            initial_column: state.line_initial_column,
+        });
     } else {
-        push_line(
-            lines,
-            clusters,
-            state.line_start,
-            state.cursor,
-            0,
-            LineMaterialization {
-                hard_break: false,
-                overflow: false,
-                initial_column: state.line_initial_column,
-                profile,
-            },
-        );
+        lines(LineSpan {
+            start: state.line_start,
+            end: state.cursor,
+            width: 0,
+            hard_break: false,
+            overflow: false,
+            initial_column: state.line_initial_column,
+        });
     }
     state.reset_line();
 }
 
-fn push_line(
-    lines: &mut Vec<WrappedLine>,
-    clusters: &[UnicodeCluster],
-    start: usize,
-    end: usize,
-    width: usize,
-    materialization: LineMaterialization,
-) {
+/// Source byte range of one span: first cluster start to last visible cluster end.
+pub(super) fn span_source_range(clusters: &[UnicodeCluster], span: LineSpan) -> (usize, usize) {
     let source_start = clusters
-        .get(start)
+        .get(span.start)
         .map(|cluster| cluster.source_start)
-        .or_else(|| clusters.get(start.saturating_sub(1)).map(|cluster| cluster.source_end))
+        .or_else(|| clusters.get(span.start.saturating_sub(1)).map(|cluster| cluster.source_end))
         .unwrap_or(0);
     let source_end = clusters
-        .get(end.saturating_sub(1))
+        .get(span.end.saturating_sub(1))
         .filter(|cluster| cluster.kind != UnicodeClusterKind::HardBreak)
         .map_or(source_start, |cluster| cluster.source_end);
+    (source_start, source_end)
+}
+
+pub(super) fn materialize_line(
+    clusters: &[UnicodeCluster],
+    span: LineSpan,
+    profile: UnicodeProfile,
+) -> WrappedLine {
+    let (source_start, source_end) = span_source_range(clusters, span);
     let mut text = String::new();
-    let mut column = materialization.initial_column;
-    for cluster in &clusters[start..end] {
+    let mut column = span.initial_column;
+    for cluster in &clusters[span.start..span.end] {
         if cluster.kind == UnicodeClusterKind::HardBreak {
             continue;
         }
         if cluster.kind == UnicodeClusterKind::Tab {
-            text.push_str(&" ".repeat(cluster_width(cluster, column, materialization.profile)));
+            text.push_str(&" ".repeat(cluster_width(cluster, column, profile)));
         } else {
             text.push_str(&cluster.text);
         }
-        column = column.saturating_add(cluster_width(cluster, column, materialization.profile));
+        column = column.saturating_add(cluster_width(cluster, column, profile));
     }
-    lines.push(WrappedLine {
+    WrappedLine {
         text,
         source_start,
         source_end,
-        width,
-        hard_break: materialization.hard_break,
-        overflow: materialization.overflow,
-    });
+        width: span.width,
+        hard_break: span.hard_break,
+        overflow: span.overflow,
+    }
 }
 
 pub(super) fn prefix_to_cells(

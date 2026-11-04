@@ -220,8 +220,9 @@ pub use layout::{
     PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 pub use line_layout::{
-    LineBreakOpportunity, LineLayoutError, MAX_LINE_COLUMNS, WrappedLine, hard_bound,
-    truncate_text, truncate_to_cells, wrap_line_breaks, wrap_text, wrap_text_at,
+    LineBreakOpportunity, LineLayoutError, MAX_LINE_COLUMNS, MAX_WRAP_WINDOW_ROWS, WrapWindow,
+    WrapWindowRequest, WrapWindowRow, WrappedLine, hard_bound, truncate_text, truncate_to_cells,
+    wrap_line_breaks, wrap_row_count, wrap_text, wrap_text_at, wrap_window,
 };
 pub use motion::{
     AnimationDeclaration, CompiledAnimation, CompiledKeyframes, CompiledMotionKeyframe,

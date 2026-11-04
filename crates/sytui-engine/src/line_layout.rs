@@ -15,7 +15,12 @@ mod break_data_ranges_1;
 mod break_data_ranges_2;
 mod break_rules;
 mod break_types;
+mod window;
 mod wrapping;
+
+pub use window::{
+    MAX_WRAP_WINDOW_ROWS, WrapWindow, WrapWindowRequest, WrapWindowRow, wrap_row_count, wrap_window,
+};
 
 /// Maximum terminal columns accepted by the native line-layout seam.
 pub const MAX_LINE_COLUMNS: usize = 32_768;
@@ -66,6 +71,8 @@ pub enum LineLayoutError {
     InvalidColumns { actual: usize, maximum: usize },
     /// An initial occupied column was outside the viewport.
     InvalidInitialColumn { actual: usize, columns: usize },
+    /// A window row limit was zero or exceeded the bounded window size.
+    InvalidWindow { actual: usize, maximum: usize },
 }
 
 impl fmt::Display for LineLayoutError {
@@ -77,6 +84,9 @@ impl fmt::Display for LineLayoutError {
             }
             Self::InvalidInitialColumn { actual, columns } => {
                 write!(formatter, "line-layout initial column {actual} exceeds {columns}")
+            }
+            Self::InvalidWindow { actual, maximum } => {
+                write!(formatter, "line-layout window rows must be in 1..={maximum}, got {actual}")
             }
         }
     }

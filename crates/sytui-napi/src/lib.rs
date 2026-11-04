@@ -44,6 +44,9 @@ pub use core::{
 pub use core::{NativeFrameInspectionQuery, NativeFrameInspectionRead};
 pub use core::{NativeInputCaretCandidate, NativeInputCaretQuery};
 pub use core::{NativeStyleInspectionQuery, NativeStyleInspectionRead};
+pub use core::{
+    NativeWrapRowCountRequest, NativeWrapWindowOutput, NativeWrapWindowRequest, NativeWrapWindowRow,
+};
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use cleanup_journal::{NativeCleanupJournalResult, NativeCleanupJournalTransaction};
@@ -53,6 +56,30 @@ pub use retirement::{
 };
 
 use core::NativeSession as CoreNativeSession;
+
+/// Wraps one text with the Rust-canonical line layout and returns only the
+/// requested physical-row window plus the complete row count.
+///
+/// The query is pure data: it reads no session, frame, input or selection
+/// authority, and retains nothing after it returns.
+///
+/// # Errors
+///
+/// Returns a binding error when the request is malformed or over budget.
+#[napi]
+pub fn wrap_window(request: NativeWrapWindowRequest) -> napi::Result<NativeWrapWindowOutput> {
+    core::native_wrap_window(request).map_err(Into::into)
+}
+
+/// Counts the physical rows of one wrapped text without materializing rows.
+///
+/// # Errors
+///
+/// Returns a binding error when the request is malformed or over budget.
+#[napi]
+pub fn wrap_row_count(request: NativeWrapRowCountRequest) -> napi::Result<u32> {
+    core::native_wrap_row_count(request).map_err(Into::into)
+}
 
 #[napi]
 pub struct NativeMotionAuthoring {

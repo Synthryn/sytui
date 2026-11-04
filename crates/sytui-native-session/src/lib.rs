@@ -14,6 +14,8 @@ pub mod session;
 #[cfg(feature = "napi")]
 pub mod style_registry;
 pub mod terminal;
+#[cfg(feature = "napi")]
+pub mod wrap_window;
 
 #[path = "lib/events.rs"]
 mod events;
@@ -61,6 +63,11 @@ pub use style_registry::{
 pub use terminal::NativeMouseModeRestoreStatus;
 #[cfg(all(test, feature = "napi"))]
 pub(crate) use terminal::{OutputDelayHook, RestorationHook};
+#[cfg(feature = "napi")]
+pub use wrap_window::{
+    NativeWrapRowCountRequest, NativeWrapWindowOutput, NativeWrapWindowRequest,
+    NativeWrapWindowRow, native_wrap_row_count, native_wrap_window,
+};
 
 #[cfg(test)]
 pub(crate) mod test_wait;

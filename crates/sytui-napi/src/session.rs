@@ -11,7 +11,8 @@ use super::{
     NativeInputEvent, NativeInputFeedAck, NativeInputTarget, NativeMotionCommitAcknowledgement,
     NativeMotionFrame, NativeMotionStart, NativeMotionStartRequest, NativeOutputChunk,
     NativeOutputProfile, NativeOverlay, NativeResizeAck, NativeStyleStateEvidence,
-    NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation, NativeTextSelection, core,
+    NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation, NativeTextSelection,
+    NativeWrapRowCountRequest, NativeWrapWindowOutput, NativeWrapWindowRequest, core,
     native_input_deadline, native_output_chunk,
 };
 
