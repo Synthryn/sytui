@@ -25,6 +25,11 @@ function positiveInteger(value, label) {
   return Number(value);
 }
 
+/** CPU slots: three quarters of the cores, leaving headroom for wall-clock-bounded tests. */
+export function defaultCpuBudget(cores = availableParallelism()) {
+  return Math.max(1, Math.floor(cores * 0.75));
+}
+
 /** Memory ceiling in MB: physical memory (or cgroup limit) minus headroom. */
 export function memoryBudgetMb(
   readCgroup = () => readFileSync("/sys/fs/cgroup/memory.max", "utf8"),
@@ -43,7 +48,7 @@ export function parseArguments(argv, env = process.env) {
   const options = {
     jobs:
       env.SYTUI_CHECK_JOBS === undefined
-        ? availableParallelism()
+        ? defaultCpuBudget()
         : positiveInteger(env.SYTUI_CHECK_JOBS, "SYTUI_CHECK_JOBS"),
     memoryMb:
       env.SYTUI_CHECK_MEMORY_MB === undefined
