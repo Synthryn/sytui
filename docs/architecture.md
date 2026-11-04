@@ -286,7 +286,9 @@ for `[firstRow, firstRow + rowLimit)` plus the scalar total row count.
   plus 32 rows of overscan; spacers keep its full height so scroll offsets stay
   exact.
 
-A text over 65,536 UTF-8 bytes is refused, never truncated. Parity for the C,
+A space that would overflow a row hangs at that row's end (taking no extra
+column) instead of opening a blank row. A text over 65,536 UTF-8 bytes is
+refused, never truncated. Parity for the C,
 Go and Python bindings is not implied by the Node-API surface.
 
 ### Why Kitty builds pixel paint and cell paint
