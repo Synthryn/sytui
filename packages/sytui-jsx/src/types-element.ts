@@ -84,6 +84,12 @@ export interface RenderContext {
    * resolved when called; absent when the host measures nothing.
    */
   readonly measuredScrollFor?: UIMeasuredScrollLookup;
+  /**
+   * Ask the host to focus a node when the next frame commits, if the node is
+   * eligible then and the user has not moved focus since. Safe during render
+   * and in effects; the host renders a frame to apply it.
+   */
+  readonly requestFocus?: (nodeId: bigint) => void;
 }
 
 /** Familiar alias for callers that prefer an app-specific name. */

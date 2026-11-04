@@ -121,3 +121,25 @@ export function useRenderContext<Context extends RenderContext = RenderContext>(
   // names the host's context type, which must extend the jsx context.
   return React.useSyncExternalStore(store.subscribe, store.get, store.get) as Context;
 }
+
+/**
+ * Request keyboard focus for a node, such as the field a search result names.
+ * The host applies the request when the next frame commits, if the node is
+ * eligible then (an open modal excludes nodes outside it) and the user has not
+ * moved focus since the call. It is safe during render and in effects, and the
+ * host renders a frame for it. `nodeId` is the explicit `id` of the element or
+ * the canonical decimal id from an action context.
+ */
+export function useFocusRequest(): (nodeId: bigint | string) => void {
+  const context = useRenderContext();
+  return React.useCallback(
+    (nodeId) => {
+      const request = context.requestFocus;
+      if (request === undefined) {
+        throw new TypeError("this host does not accept focus requests");
+      }
+      request(typeof nodeId === "bigint" ? nodeId : BigInt(nodeId));
+    },
+    [context],
+  );
+}

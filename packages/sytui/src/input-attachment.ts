@@ -674,6 +674,7 @@ export function createInputAwareSource<State>(
     readonly columns: number;
     readonly rows: number;
   }) => SytuiMeasuredScrollLookup,
+  requestFocus?: (nodeId: bigint) => void,
 ): FrameSource<State> {
   let disposed = false;
   const listeners = new Set<() => void>();
@@ -698,14 +699,15 @@ export function createInputAwareSource<State>(
   return Object.freeze({
     getSnapshot: (): State => source.getSnapshot(),
     render: (state: State, context?: Parameters<FrameSource<State>["render"]>[1]): UIElement => {
-      if (context === undefined || measuredScrollFor === undefined) {
-        return source.render(state, context);
-      }
+      if (context === undefined) return source.render(state, context);
       return source.render(
         state,
         Object.freeze({
           ...context,
-          measuredScrollFor: measuredScrollFor(context.viewport),
+          ...(measuredScrollFor === undefined
+            ? {}
+            : { measuredScrollFor: measuredScrollFor(context.viewport) }),
+          ...(requestFocus === undefined ? {} : { requestFocus }),
         }),
       );
     },

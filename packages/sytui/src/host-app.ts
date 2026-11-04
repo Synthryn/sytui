@@ -239,7 +239,16 @@ function createSourceAppInternal<State>(
     const explicitInputBindings = normalizeInputBindings(inputBinding, configuredInputBindings);
     const measured = createNativeMeasuredScrollContext();
     const inputAttachments = createInputAttachmentManager(explicitInputBindings);
-    const source = createInputAwareSource(configuredSource, inputAttachments, measured.forViewport);
+    const requestFocus = (nodeId: bigint): void => {
+      interactionState.app?.interaction.focusOnPublish(nodeId);
+      source.invalidate?.("controller");
+    };
+    const source = createInputAwareSource(
+      configuredSource,
+      inputAttachments,
+      measured.forViewport,
+      requestFocus,
+    );
     const interactionLifecycle = createSytuiInteractionLifecycle();
     const { canonicalRenderOptions, styledMouseEnvironment } = preparePublicRenderOptions(
       render,
