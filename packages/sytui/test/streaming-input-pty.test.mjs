@@ -13,6 +13,7 @@ const DELIVERY_BUDGET_MS = 3000;
 const RECEIPT_PREFIX = "\u001b]9;sytui-stream:";
 const RECEIPT_SUFFIX = "\u0007";
 const CHILD = fileURLToPath(new URL("./streaming-input-pty-child.mjs", import.meta.url));
+const SPIN_CHILD = fileURLToPath(new URL("./streaming-input-spin-child.ts", import.meta.url));
 
 const supported =
   supportsCanonicalNodeVersion(process.versions.node) &&
@@ -45,21 +46,24 @@ function locate(screen, label) {
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-for (const [mode, description] of [
-  ["interval", "a new frame every 16ms"],
-  ["spin", "a new frame as fast as it can render (never idle)"],
+for (const { description, args } of [
+  { description: "a new frame every 16ms", args: [CHILD] },
+  {
+    description: "a new frame as fast as it can render (never idle)",
+    args: ["--import", "tsx", SPIN_CHILD],
+  },
 ]) {
   test(`clicks and keys all land while the app streams ${description}`, testOptions, () =>
-    assertInputLands(mode),
+    assertInputLands(args),
   );
 }
 
-async function assertInputLands(mode) {
+async function assertInputLands(args) {
   assert.ok(nodePty, "node-pty is required");
-  const terminal = nodePty.spawn(process.execPath, [CHILD], {
+  const terminal = nodePty.spawn(process.execPath, args, {
     cols: COLUMNS,
     rows: ROWS,
-    env: { ...process.env, TERM: "xterm-256color", COLORTERM: "truecolor", STREAM_MODE: mode },
+    env: { ...process.env, TERM: "xterm-256color", COLORTERM: "truecolor" },
     name: "xterm-256color",
   });
   const screen = createTerminalModel(COLUMNS, ROWS);

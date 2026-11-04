@@ -3,16 +3,12 @@ import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
 import { Button, Stack, Text, createActionBinding } from "sytui/ui";
 
 const FRAME_MS = 16;
-// "spin" asks for the next frame from inside the render, the way a render feedback loop does:
-// the app commits back to back and never goes idle.
-const SPIN = process.env.STREAM_MODE === "spin";
 const RECEIPT = "\u001b]9;sytui-stream:";
 
 const append = () => source.updateState((state) => ({ ...state, ticks: state.ticks + 1 }));
 const source = createNativeStateSource({
   initialState: { ticks: 0, clicks: 0, keys: 0 },
   render: (state) => {
-    if (SPIN) queueMicrotask(append);
     return Stack({
       children: [
         // The stream changes on every tick, so every frame is a new commit.
@@ -52,6 +48,7 @@ function receipt() {
 
 let app;
 let timer;
+
 app = createReactApp({
   element: nativeScreen(source),
   actions: {
@@ -79,8 +76,7 @@ app = createReactApp({
 });
 try {
   await app.start();
-  if (!SPIN) timer = setInterval(append, FRAME_MS);
-  else append();
+  timer = setInterval(append, FRAME_MS);
   receipt();
   const outcome = await app.run();
   if (outcome.outcome !== "closed") process.exitCode = 1;

@@ -1,6 +1,6 @@
 import { createElement, type ReactElement } from "react";
 import { NativeSource } from "@sytui/react";
-import type { AppSource, RenderContext, UIElement } from "sytui";
+import { createSourceScheduler, type AppSource, type RenderContext, type UIElement } from "sytui";
 
 /** A native PTY-child screen source with a synchronous state surface. */
 export interface NativeStateSource<State> extends AppSource<State> {
@@ -15,25 +15,26 @@ export function createNativeStateSource<State>(options: {
 }): NativeStateSource<State> {
   let state = options.initialState;
   let disposed = false;
-  const listeners = new Set<() => void>();
+  // The source scheduler coalesces notifications, so a render that invalidates
+  // its own source cannot starve the event loop.
+  const scheduler = createSourceScheduler();
   const publish = (next: State): void => {
     if (disposed || Object.is(next, state)) return;
     state = next;
-    for (const listener of listeners) listener();
+    scheduler.invalidate("source");
   };
   return {
     getSnapshot: () => state,
     render: options.render,
     subscribe(listener) {
       if (disposed) return () => undefined;
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
+      return scheduler.subscribe(() => listener());
     },
     setState: publish,
     updateState: (updater) => publish(updater(state)),
     dispose() {
       disposed = true;
-      listeners.clear();
+      scheduler.dispose();
     },
   };
 }
