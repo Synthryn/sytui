@@ -1,6 +1,7 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
 
+import { createNativeSession } from "@sytui/host-node";
 import { createReactApp } from "sytui";
 import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
 import { Stack, Text } from "sytui/ui";
@@ -35,8 +36,10 @@ const source = createNativeStateSource({
     });
   },
 });
+const session = createNativeSession({ headless: false });
 const app = createReactApp({
   advanced: {
+    nativeSession: session,
     environment: {
       dimensions: { columns: process.stdout.columns, rows: process.stdout.rows },
       inputIsTTY: true,
@@ -76,12 +79,16 @@ try {
     outcome = app.lastError === undefined || app.lastError === null ? "started" : "rejected";
     await app.close().catch(() => undefined);
   } else {
-    for (let tick = 1; ; tick += 1) {
-      await sleep(20);
-      source.updateState(() => ({ tick }));
-      await app.whenIdle();
-      record("progress", { tick });
-    }
+    // The view repaints until the terminal stops draining; the run then ends
+    // on its own and `running` carries the failure.
+    void (async () => {
+      for (let tick = 1; ; tick += 1) {
+        await sleep(20);
+        source.updateState(() => ({ tick }));
+        await app.whenIdle();
+        record("progress", { tick });
+      }
+    })().catch(() => undefined);
   }
 } catch (cause) {
   record("run-error", { code: typeof cause?.code === "string" ? cause.code : null });
@@ -92,8 +99,17 @@ record(failure === null ? "closed" : "run-error", {
   outcome,
   code: typeof failure?.code === "string" ? failure.code : null,
 });
-marker("closed");
+// A stalled terminal would block this process on its own marker write.
+if (mode === "stalled") record("closed");
+else marker("closed");
 source.dispose();
+try {
+  session.dispose();
+} catch (cause) {
+  // Restoration is bounded: a terminal that never drains fails disposal
+  // instead of wedging it. A fatal-exception dump would block on that terminal.
+  record("dispose-error", { message: String(cause?.message).slice(0, 120) });
+}
 
 function readEvents() {
   try {

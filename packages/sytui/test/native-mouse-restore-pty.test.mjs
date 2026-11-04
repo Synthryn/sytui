@@ -79,21 +79,15 @@ test(
       () => run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:"),
       "no termios receipt",
     );
-    assert.equal(
-      run.event("run-error")?.outcome ?? run.event("closed")?.outcome,
-      "rejected",
-      run.summary(),
-    );
-    for (const [enable, restore] of [ENABLE, RESTORE].map((_, index) => [
-      ENABLE[index],
-      RESTORE[index],
-    ])) {
+    assert.equal(run.event("run-error")?.code, "SYTUI_APP_RENDER_FAILURE", run.summary());
+    for (const index of [0, 1]) {
       assert.equal(
-        run.count(enable),
-        run.count(restore),
-        `${JSON.stringify(enable)} enable/restore must pair`,
+        run.count(ENABLE[index]),
+        run.count(RESTORE[index]),
+        `${JSON.stringify(ENABLE[index])} enable/restore must pair: ${run.summary()}`,
       );
     }
+    assert.ok(run.output().includes("\u001b[?1049l"), "the alternate screen was not left");
     assert.ok(run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"), "termios was not restored");
   },
 );
@@ -115,7 +109,14 @@ test(
       "no termios receipt",
     );
     assert.ok(run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"), "termios was not restored");
-    t.diagnostic(`mouse restores delivered after drain: ${RESTORE.map((s) => run.count(s))}`);
+    // The restore bytes cannot reach a terminal that stopped reading; what must
+    // hold is that nothing is enabled or restored twice.
+    for (const sequence of [...ENABLE, ...RESTORE]) {
+      assert.ok(run.count(sequence) <= 1, `${JSON.stringify(sequence)} repeated: ${run.summary()}`);
+    }
+    t.diagnostic(
+      `mouse restores delivered after drain: ${RESTORE.map((sequence) => run.count(sequence)).join(",")}`,
+    );
   },
 );
 
@@ -127,10 +128,13 @@ async function startChild(t, mode, columns) {
   const { NO_COLOR: _noColor, TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
   const command = [
     "stty sane",
-    "before=$(stty -g)",
+    // PENDIN is set by the kernel whenever ICANON turns back on and clears on the
+    // next read; it says nothing about the restored mode.
+    "snapshot() { stty -a | sed -e 's/-pendin//' -e 's/pendin//'; }",
+    "before=$(snapshot)",
     '"$SYTUI_MOUSE_NODE" "$SYTUI_MOUSE_CHILD"',
     "status=$?",
-    "after=$(stty -g)",
+    "after=$(snapshot)",
     "if [ \"$before\" = \"$after\" ]; then printf 'SYTUI_PTY_TERMIOS_RESTORED:yes\\n'; else printf 'SYTUI_PTY_TERMIOS_RESTORED:no\\n'; fi",
     'exit "$status"',
   ].join("; ");

@@ -75,6 +75,19 @@ test(
   },
 );
 
+test("Ctrl+C during a stalled write ends the run and restores termios", testOptions, async (t) => {
+  const run = await startChild(t, "live");
+  await run.until(() => run.progress() >= 5, "the live view never made progress");
+  run.pause();
+  const sentAt = Date.now();
+  run.write(CTRL_C);
+  await run.until(() => !run.alive(), "Ctrl+C did not end the run", INTERRUPT_DEADLINE_MS);
+  t.diagnostic(`ctrl-c-during-write-elapsed-ms=${Date.now() - sentAt}`);
+  run.resume();
+  await run.until(() => run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:"), "no termios receipt");
+  assert.ok(run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"), "termios was not restored");
+});
+
 test(
   "a slow reader recovers and the run keeps repainting without Ctrl+C",
   testOptions,

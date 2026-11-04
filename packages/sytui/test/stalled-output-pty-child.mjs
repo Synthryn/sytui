@@ -42,6 +42,7 @@ const app = createReactApp({ element: nativeScreen(source) });
 process.once("exit", () => record("exit"));
 const running = app.run();
 let working = true;
+const stopped = () => !working;
 
 const loop = (async () => {
   if (mode === "idle") {
@@ -52,7 +53,7 @@ const loop = (async () => {
     fillTerminal();
     return;
   }
-  while (working) {
+  while (!stopped()) {
     await sleep(20);
     source.updateState((state) => ({ tick: state.tick + 1 }));
     await app.whenIdle();

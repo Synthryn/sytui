@@ -396,6 +396,23 @@ headless routes are never probed. Terminal input is read only after the first
 frame, so a host that declares no cursor authority still fails that first
 commit closed; the probe cannot rescue it.
 
+### Stalled terminals
+
+Native-owned output never blocks the JavaScript thread on a terminal that stopped
+draining. The worker writes frames through its own nonblocking descriptor with a
+250 ms no-progress bound; a stalled write fails the run closed (`SYTUI_APP_FAILURE`)
+within about two seconds, and a raw-mode Ctrl+C read while a write is pending
+cancels it immediately. Mode-control writes (`?1049l`) are bounded the same way
+(500 ms) and termios is restored with `TCSANOW` after flushing input, because
+`TCSAFLUSH` waits for output to drain. Restoration bytes cannot reach a terminal
+that is not reading, so a stalled terminal can be left in the alternate screen
+or with mouse reporting enabled; termios is still restored and the process still
+ends. `session.dispose()` reports the bounded restoration timeout as an error.
+Host-owned stdio output (custom environment, input or output streams) writes
+through Node's blocking TTY stream, so a stalled terminal blocks that process;
+that route is outside this contract. PTY coverage:
+`stalled-output-pty.test.mjs` and `native-mouse-restore-pty.test.mjs`.
+
 ### Native rendering module map
 
 | Module                                               | Responsibility                                                                                    |
