@@ -500,7 +500,7 @@ const takeoverApp = takeoverFacade.createReactApp({
 });
 const startedTakeover = await takeoverApp.start();
 assert.equal(startedTakeover.state, "active");
-assert.ok(startedTakeover.framesWritten >= 1, "packed takeover published no frame");
+assert.equal(startedTakeover.framesWritten, 1);
 assert.ok(packedOutput.writes > 0, "packed takeover emitted no frame");
 const initialArtifacts = takeoverApp.interaction.artifacts;
 assert.ok(initialArtifacts?.accessibility.nodes.some((node) => node.name === "sytui packed consumer"));
@@ -609,13 +609,13 @@ for (const viewport of [
   const input = new PackedInput();
   const output = new PackedOutput();
   let renders = 0;
-  const renderedViewports = [];
+  let firstViewport;
   const source = nativeState({
     initialState: "viewport",
     render: (_state, context) => {
       renders += 1;
-      renderedViewports.push(context?.viewport);
-      return takeoverUi.Text({ text: String(context?.viewport.columns) });
+      firstViewport = context?.viewport;
+      return takeoverUi.Text({ text: String(firstViewport?.columns) });
     },
   });
   const app = takeoverFacade.createReactApp({
@@ -638,8 +638,8 @@ for (const viewport of [
   output.columns = viewport.columns;
   output.rows = viewport.rows;
   assert.equal((await app.start()).state, "active");
-  assert.ok(renders >= 1, "viewport source never rendered");
-  assert.deepEqual(renderedViewports, Array(renders).fill(viewport));
+  assert.deepEqual(firstViewport, viewport);
+  assert.equal(renders, 1);
   assert.equal((await app.close()).outcome, "closed");
 }
 

@@ -47,9 +47,13 @@ function locate(screen, label) {
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 for (const { description, args } of [
-  { description: "a new frame every 16ms", args: [CHILD] },
+  { description: "a new frame every 16ms through createReactApp", args: [CHILD] },
   {
-    description: "a new frame as fast as it can render (never idle)",
+    description: "a new frame as fast as it can render (never idle) through createReactApp",
+    args: [CHILD, "--spin"],
+  },
+  {
+    description: "a new frame as fast as it can render (never idle) on the internal source host",
     args: ["--import", "tsx", SPIN_CHILD],
   },
 ]) {

@@ -285,6 +285,7 @@ function assertTruecolorConditionalBackgroundRejected(capture) {
   ]);
   assert.equal(rejection.error.code, "SYTUI_APP_RENDER_FAILURE");
   assert.equal(rejection.sourceState.open, true);
+  assert.equal(rejection.beforeUpdateAppliedCommit.transaction, "1");
   assert.equal(
     rejection.appliedCommit.transaction,
     rejection.beforeUpdateAppliedCommit.transaction,
@@ -295,7 +296,7 @@ function assertTruecolorConditionalBackgroundRejected(capture) {
   );
   assert.equal(rejection.beforeUpdateAppliedCommit.nativeFrame.rowText.startsWith(SENTINEL), true);
   assert.equal(rejection.nativeDiagnostics.lastFrameRevision, "1");
-  assert.equal(rejection.appSnapshot.framesWritten, Number(rejection.appliedCommit.transaction));
+  assert.equal(rejection.appSnapshot.framesWritten, 1);
   assert.equal(capture.openScreen, null);
   assert.ok(
     capture.rawTranscript.includes("\u001b["),
