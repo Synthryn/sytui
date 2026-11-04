@@ -131,21 +131,21 @@ describe("Rust wrap window through the loaded native artifact", () => {
   const wrap: TextWrapProvider = native;
 
   it("returns Rust word-first rows with UTF-8 and UTF-16 source ranges", () => {
-    // "a😀 bb": a (1) + 😀 (2 cells, 2 UTF-16 units, 4 bytes) + space; "bb" wraps at 3 columns.
-    const window = wrap.window({ text: "a😀 bb\r\ncc", columns: 3, firstRow: 1, rowLimit: 8 });
+    // "ab" fills 2 of 3 columns, so 😀 (2 cells, 2 UTF-16 units, 4 bytes) opens the next row.
+    const window = wrap.window({ text: "ab😀 bb\r\ncc", columns: 3, firstRow: 1, rowLimit: 8 });
     expect(window.totalRows).toBe(4);
     expect(window.firstRow).toBe(1);
     expect(
       window.rows.map((row) => [row.text, row.sourceStart, row.sourceEnd, row.hardBreak]),
     ).toEqual([
-      ["😀 ", 1, 4, false],
-      ["bb", 4, 6, true],
-      ["cc", 8, 10, false],
+      ["😀 ", 2, 5, false],
+      ["bb", 5, 7, true],
+      ["cc", 9, 11, false],
     ]);
     expect(window.rows.map((row) => [row.sourceByteStart, row.sourceByteEnd])).toEqual([
-      [1, 6],
-      [6, 8],
-      [10, 12],
+      [2, 7],
+      [7, 9],
+      [11, 13],
     ]);
   });
 

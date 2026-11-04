@@ -158,7 +158,7 @@ mod tests {
 
     #[test]
     fn window_carries_scalar_totals_and_utf16_source_ranges() {
-        let output = native_wrap_window(window("a😀 bb\r\ncc", 3, 1, 5)).expect("window");
+        let output = native_wrap_window(window("ab😀 bb\r\ncc", 3, 1, 5)).expect("window");
         assert_eq!(output.total_rows, 4);
         assert_eq!(output.first_row, 1);
         let rows = output
@@ -166,10 +166,10 @@ mod tests {
             .iter()
             .map(|row| (row.text.as_str(), row.source_start_utf16, row.source_end_utf16))
             .collect::<Vec<_>>();
-        // Rows: "a", "😀 " (a surrogate pair plus a space), "bb" ending at CRLF, "cc".
-        assert_eq!(rows, [("😀 ", 1, 4), ("bb", 4, 6), ("cc", 8, 10)]);
+        // Rows: "ab", "😀 " (a surrogate pair plus a space), "bb" ending at CRLF, "cc".
+        assert_eq!(rows, [("😀 ", 2, 5), ("bb", 5, 7), ("cc", 9, 11)]);
         assert!(output.rows[1].hard_break);
-        assert_eq!((output.rows[1].source_start, output.rows[1].source_end), (6, 8));
+        assert_eq!((output.rows[1].source_start, output.rows[1].source_end), (7, 9));
     }
 
     #[test]

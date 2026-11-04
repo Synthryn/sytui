@@ -5,6 +5,13 @@ const { cx, projectSytuiCellFrame, projectSytuiCellFrameWindow } = await import(
 const { sha256CanonicalJson, validateContractValue } = await import("@sytui/spec");
 const { Box, Panel, Text } = await import("sytui/ui");
 const { renderMarkdownRowWindow } = await import("@sytui/ui");
+const { loadNativeTextWrap } = await import("@sytui/host-node");
+
+const textWrap = loadNativeTextWrap();
+
+function markdownWindow(input, options) {
+  return renderMarkdownRowWindow(input, { ...options, textWrap });
+}
 
 function frameSpanOrder(left, right) {
   const rowOrder = left.row - right.row;
@@ -244,7 +251,7 @@ test("packed facade rejects an overflow-sized viewport before native work", asyn
 });
 
 test("packed facade projects public Markdown row-window evidence", async () => {
-  const window = renderMarkdownRowWindow(
+  const window = markdownWindow(
     { source: "A **bold** [link](https://example.test/docs) and more words" },
     { columns: 20, rows: 1 },
   );
@@ -261,7 +268,7 @@ test("packed facade projects public Markdown row-window evidence", async () => {
 });
 
 test("packed facade rejects a CellFrame viewport that disagrees with window evidence", async () => {
-  const window = renderMarkdownRowWindow(
+  const window = markdownWindow(
     { source: "one two three four" },
     { columns: 20, rows: 1 },
   );
@@ -279,10 +286,10 @@ test("packed facade keeps ordered Markdown row windows bounded and numbered", as
   const source = Array.from({ length: 100 }, (_, index) => `${index + 1}. item ${index}`).join(
     "\n",
   );
-  const first = renderMarkdownRowWindow({ source }, { columns: 20, rows: 24 });
+  const first = markdownWindow({ source }, { columns: 20, rows: 24 });
   let rendered = "";
   for (let offset = 0; offset < first.totalRows;) {
-    const window = renderMarkdownRowWindow(
+    const window = markdownWindow(
       { source },
       { columns: 20, rows: 24, offsetRow: offset },
     );
@@ -307,11 +314,11 @@ test("packed facade emits every Markdown table row once", async () => {
   );
   const source = `| Name | Value |\n| --- | --- |\n${rows}`;
   for (const { columns, dataRow, firstEnd, totalRows } of tableWindowCases) {
-    const first = renderMarkdownRowWindow({ source }, { columns, rows: 64 });
+    const first = markdownWindow({ source }, { columns, rows: 64 });
     let rendered = "";
     let windows = 0;
     for (let offset = 0; offset < first.totalRows;) {
-      const window = renderMarkdownRowWindow({ source }, { columns, rows: 64, offsetRow: offset });
+      const window = markdownWindow({ source }, { columns, rows: 64, offsetRow: offset });
       const projected = await projectSytuiCellFrameWindow(window, {
         viewport: window.viewport,
       });

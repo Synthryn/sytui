@@ -1,5 +1,6 @@
 import { StrictMode, useEffect, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { loadNativeTextWrap } from "@sytui/host-node";
 import { createElement, lowerSemanticTreeWithMetadata, type UIElement } from "@sytui/jsx";
 import * as Native from "@sytui/ui";
 import * as UI from "@sytui/react";
@@ -11,6 +12,7 @@ function lower(element: UIElement, columns: number, focusedNodeId: bigint | null
     revision: 1n,
     sessionGeneration: 1n,
     viewport: { columns, rows: 24 },
+    textWrap: loadNativeTextWrap(),
   });
   if (!result.ok) throw new Error(JSON.stringify(result.error));
   return result.value.scene;
