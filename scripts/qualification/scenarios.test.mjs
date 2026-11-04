@@ -239,7 +239,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
   void test(`${signal} leaves no images behind and restores the terminal modes`, { skip }, () => {
     const run = runScenario("cards", {
       keepAlive: true,
-      steps: [{ at: 2.2, signal }],
+      steps: [{ signal }],
     });
     const replay = analyze(run);
     assert.equal(run.signal, signal, "the process re-raises the signal after cleanup");
@@ -266,7 +266,7 @@ void test(
 void test("SIGKILL cannot clean up: images stay resident (documented limit)", { skip }, () => {
   const run = runScenario("cards", {
     keepAlive: true,
-    steps: [{ at: 2.2, signal: "SIGKILL" }],
+    steps: [{ signal: "SIGKILL" }],
   });
   const replay = analyze(run);
   assert.ok(replay.contentUploads >= 1);

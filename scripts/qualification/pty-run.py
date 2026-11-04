@@ -11,7 +11,13 @@ usage: pty-run.py --transcript OUT [--cols N --rows N --cell-w PX --cell-h PX]
 
 --steps is a JSON list of {"at": seconds, "send": "text"} or
 {"at": seconds, "signal": "SIGINT"} or {"at": seconds, "resize": [cols, rows]}.
-`at` counts from spawn. Prints one JSON line:
+`at` counts from spawn and is the earliest time a step may run. A step may also
+wait on observable state, so it does not race a loaded machine: "when" is a
+regex (matched against the output bytes, latin-1) that must have appeared,
+"output" requires new output since the previous step ran, and "quiet" seconds
+without output must have passed. "wait" bounds those conditions: that many
+seconds after `at` the step runs anyway. Steps run in `at` order, one at a time.
+Prints one JSON line:
 {"exit": code|null, "signal": name|null, "timedOut": bool, "bytes": n}.
 """
 
@@ -166,7 +172,25 @@ def csi_reply(prefix, params, dollar, final):
         reply(b"\x1b[1;1R")
 
 
+def step_ready(step, now):
+    if step["at"] > now:
+        return False
+    if now >= step["at"] + step.get("wait", float("inf")):
+        return True
+    if "when" in step and step["when"] not in seen:
+        return False
+    if step.get("output") and output_since_step == 0:
+        return False
+    return now - last_output >= step.get("quiet", 0)
+
+
 start = time.monotonic()
+last_output = 0.0
+output_since_step = 0
+seen = {}
+tail = b""
+watched = {step["when"] for step in steps if "when" in step}
+patterns = {pattern: re.compile(pattern.encode("latin-1")) for pattern in watched}
 marks = []
 step_offsets = []
 total = 0
@@ -176,8 +200,9 @@ with open(options.transcript, "wb") as transcript:
     pending = b""
     while True:
         now = time.monotonic() - start
-        while steps and steps[0]["at"] <= now:
+        while steps and step_ready(steps[0], now):
             step = steps.pop(0)
+            output_since_step = 0
             step_offsets.append({"at": step["at"], "offset": total})
             if "send" in step:
                 os.write(fd, step["send"].encode())
@@ -204,7 +229,14 @@ with open(options.transcript, "wb") as transcript:
             break
         if not data:
             break
-        marks.append([total, round((time.monotonic() - start) * 1000, 1)])
+        last_output = time.monotonic() - start
+        output_since_step += 1
+        window = tail + data
+        for pattern, compiled in patterns.items():
+            if pattern not in seen and compiled.search(window):
+                seen[pattern] = True
+        tail = window[-512:]
+        marks.append([total, round(last_output * 1000, 1)])
         total += len(data)
         transcript.write(data)
         transcript.flush()

@@ -1,5 +1,5 @@
 // Qualification fixture: one app, behavior selected by SYTUI_QUAL_SCENARIO.
-// State changes are timer-driven so a headless PTY run needs no keyboard.
+// State changes are SIGUSR2-driven by the harness so a headless PTY run needs no keyboard.
 // The app runs under runReactApp (default interrupt handling); the harness ends it
 // with Ctrl-C, a signal, or the crash scenario.
 import process from "node:process";
@@ -19,11 +19,10 @@ import {
 } from "sytui/ui";
 import { createNativeScreen } from "./native-screen.mjs";
 import { noisePng } from "./noise-png.mjs";
+import { SCENARIO_ADVANCES } from "./scenario-advances.mjs";
 
 const scenario = process.env.SYTUI_QUAL_SCENARIO ?? "cards";
 const CARD_ID_BASE = 100n;
-// First graphics frame lands ~300ms after startup proof; change state after it.
-const SETTLE_MS = 1500;
 
 function pngChunk(type, data) {
   const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
@@ -252,7 +251,8 @@ function view(state) {
       children.push(card(row, `Session ${index}`, `row ${index} of 40`, radius));
     }
   } else if (scenario === "stream") {
-    children.push(card(0, "Transcript", state.text, radius));
+    // The counter keeps every token visible: the clipped body hides some appends.
+    children.push(card(0, `Transcript ${state.tokens}`, state.text, radius));
   } else {
     children.push(
       Stack({
@@ -283,33 +283,47 @@ function view(state) {
 }
 
 const source = createNativeScreen({
-  initialState: { offset: 0, text: "", modal: false, variant: 0 },
+  initialState: { offset: 0, text: "", tokens: 0, modal: false, variant: 0 },
   view,
 });
-/** @param {number} ms @param {() => void} fn */
-const after = (ms, fn) => setTimeout(fn, ms);
-if (scenario === "scroll") {
-  for (let step = 1; step <= 6; step += 1) {
-    after(SETTLE_MS + step * 150, () => source.updateState((s) => ({ ...s, offset: step })));
-  }
-} else if (scenario === "stream") {
-  for (let step = 1; step <= 40; step += 1) {
-    after(SETTLE_MS + step * 25, () =>
+/**
+ * Scenario state changes run on SIGUSR2, one per signal, sent by the harness
+ * only after the previous change has been drawn. No timer decides when a frame
+ * happens, so a loaded machine cannot merge or reorder them.
+ * @type {Record<string, Array<() => void>>}
+ */
+const ACTIONS = {
+  scroll: Array.from(
+    { length: SCENARIO_ADVANCES.scroll },
+    (_, index) => () => source.updateState((s) => ({ ...s, offset: index + 1 })),
+  ),
+  stream: Array.from(
+    { length: SCENARIO_ADVANCES.stream },
+    (_, index) => () =>
       source.updateState((s) => ({
         ...s,
-        text: `${s.text}token${step} `.slice(-90),
+        tokens: index + 1,
+        text: `${s.text}token${index + 1} `.slice(-90),
       })),
-    );
-  }
-} else if (scenario === "modal") {
-  after(SETTLE_MS, () => source.updateState((s) => ({ ...s, modal: true })));
-  after(SETTLE_MS + 800, () => source.updateState((s) => ({ ...s, modal: false })));
-} else if (scenario === "replace") {
-  after(SETTLE_MS, () => source.updateState((s) => ({ ...s, variant: 1 })));
-} else if (scenario === "crash") {
-  after(SETTLE_MS, () => {
-    throw new Error("qualification crash");
-  });
+  ),
+  modal: [
+    () => source.updateState((s) => ({ ...s, modal: true })),
+    () => source.updateState((s) => ({ ...s, modal: false })),
+  ],
+  replace: [() => source.updateState((s) => ({ ...s, variant: 1 }))],
+  crash: [
+    () => {
+      throw new Error("qualification crash");
+    },
+  ],
+};
+const actions = ACTIONS[scenario] ?? [];
+if (actions.length !== (SCENARIO_ADVANCES[scenario] ?? 0)) {
+  throw new Error(`scenario ${scenario} advance count disagrees with the harness`);
 }
+const pending = actions.values();
+process.on("SIGUSR2", () => {
+  pending.next().value?.();
+});
 
 await runReactApp({ element: source.element, actions: { noop() {} } });

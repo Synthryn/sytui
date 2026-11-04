@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { SCENARIO_ADVANCES } from "./fixtures/scenario-advances.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPOSITORY_ROOT = join(HERE, "..", "..");
@@ -90,15 +91,54 @@ export function runInPty(command, options = {}) {
   }
 }
 
+// Observable readiness of the app under test, read from its output so that no
+// step races a loaded machine. A content upload is a Kitty transmit whose image
+// is larger than the 1x1 capability proof; cells are ready once the screen is cleared.
+const CONTENT_UPLOAD =
+  "\u001b_G(?=(?:[^;\u001b]*,)?a=[tT][,;\u001b])(?!(?:[^;\u001b]*,)?s=1[,;\u001b])";
+const CELLS_PAINTED = "\u001b\\[2J";
+// A step still runs after this long without its condition, so a scenario that
+// never reaches the expected state fails its own assertions instead of hanging.
+const READINESS_LIMIT_SECONDS = 40;
+// Silence that separates one drawn frame from the next (it must exceed
+// FRAME_GAP_MS), and the settle time before the run is ended.
+const FRAME_QUIET_SECONDS = 0.2;
+const SETTLED_QUIET_SECONDS = 0.6;
+const SCENARIO_TIMEOUT_SECONDS = 90;
+// Output stalls shorter than this stay inside one frame even when the machine is loaded.
+const FRAME_GAP_MS = 50;
+
+/** Run once the app has drawn its first frame, then after each frame it drew. */
+const afterDrawn = (step, ready, quiet) => ({
+  at: 0,
+  ...step,
+  when: ready,
+  output: true,
+  quiet,
+  wait: READINESS_LIMIT_SECONDS,
+});
+
 /**
- * Run the scenario fixture app. Unless `keepAlive` is set, Ctrl-C is typed at
- * `quitAt` seconds (default 4) as the normal way out; `steps` are added to it.
+ * Run the scenario fixture app. State changes of the scenario are driven by one
+ * SIGUSR2 each, sent after the previous frame was drawn. Unless `keepAlive` is
+ * set, Ctrl-C is typed once the app is drawn and idle (not earlier than
+ * `quitAt` seconds, default 4) as the normal way out. `steps` run after the
+ * app is drawn and idle, in `at` order, with the state changes before them.
  */
 export function runScenario(scenario, options = {}) {
-  const quit = options.keepAlive ? [] : [{ at: options.quitAt ?? 4, send: "\u0003" }];
+  const ready = options.silent ? CELLS_PAINTED : CONTENT_UPLOAD;
+  const advances = Array.from({ length: SCENARIO_ADVANCES[scenario] ?? 0 }, () =>
+    afterDrawn({ signal: "SIGUSR2" }, ready, FRAME_QUIET_SECONDS),
+  );
+  const user = (options.steps ?? []).map((step) => afterDrawn(step, ready, SETTLED_QUIET_SECONDS));
+  const quit = options.keepAlive
+    ? []
+    : [afterDrawn({ at: options.quitAt ?? 4, send: "\u0003" }, ready, SETTLED_QUIET_SECONDS)];
   return runInPty([appNode() ?? "node", SCENARIO_APP], {
+    timeoutSeconds: SCENARIO_TIMEOUT_SECONDS,
+    gapMs: FRAME_GAP_MS,
     ...options,
-    steps: [...(options.steps ?? []), ...quit],
+    steps: [...advances, ...user, ...quit],
     env: { SYTUI_QUAL_SCENARIO: scenario, ...options.env },
   });
 }
