@@ -436,6 +436,51 @@ def print_failure_evidence(master, trace_path, output):
         print(f"PTY failure evidence unavailable: {error!r}", file=sys.stderr)
 
 
+OWNER_CANCEL_SIGNALS = (signal.SIGTERM, signal.SIGINT)
+
+
+class OwnerCancelled(BaseException):
+    """Raised in the owner by SIGTERM or SIGINT so protected cleanup runs first."""
+
+    def __init__(self, signum):
+        super().__init__(signum)
+        self.signum = signum
+
+
+def install_owner_cancellation():
+    def cancel(signum, _frame):
+        raise OwnerCancelled(signum)
+
+    for cancel_signal in OWNER_CANCEL_SIGNALS:
+        signal.signal(cancel_signal, cancel)
+
+
+def fork_owned_pty(child_main):
+    """Fork a PTY child while owner cancellation signals are deferred.
+
+    The parent returns with those signals still blocked. Its caller must enter the
+    protected try/finally that owns the child and master first, then restore the
+    returned mask, so a cancellation can never arrive between acquisition and
+    protected cleanup. child_main runs in the child with default signal handling
+    and must replace the process image; the child never returns to the caller.
+    """
+    previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, OWNER_CANCEL_SIGNALS)
+    try:
+        child, master = pty.fork()
+    except BaseException:
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
+        raise
+    if child == 0:
+        try:
+            for cancel_signal in OWNER_CANCEL_SIGNALS:
+                signal.signal(cancel_signal, signal.SIG_DFL)
+            signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
+            child_main()
+        finally:
+            os._exit(127)
+    return child, master, previous_mask
+
+
 def cleanup_owned_child(child, master):
     try:
         try:
@@ -580,16 +625,19 @@ def test_width(node, program, columns, consumer=None):
                 "SYTUI_PTY_DRAG_TRACE": trace_path,
             }
         )
-        child, master = pty.fork()
-        if child == 0:
+
+        def exec_app():
             fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 24, columns, 0, 0))
             os.execve(node, [node, app_path], environment)
-        fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 24, columns, 0, 0))
-        os.set_blocking(master, False)
-        screen = TerminalScreen(columns, 24)
+
+        child, master, signal_mask = fork_owned_pty(exec_app)
         output = bytearray()
         finished = False
         try:
+            signal.pthread_sigmask(signal.SIG_SETMASK, signal_mask)
+            fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 24, columns, 0, 0))
+            os.set_blocking(master, False)
+            screen = TerminalScreen(columns, 24)
             wait_screen(master, child, screen, output, "Ready")
             send(master, b"\x1b[<0;1;1M\x1b[<0;1;1m", "startup-mouse-probe")
             wait_coordinates(
@@ -852,17 +900,20 @@ def test_physical_resize(node, program, consumer=None):
                 "SYTUI_PTY_RESIZE_TRACE": trace_path,
             }
         )
-        child, master = pty.fork()
-        if child == 0:
+
+        def exec_app():
             fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 20, 0, 0))
             os.execve(node, [node, app_path], environment)
-        fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 20, 0, 0))
-        os.set_blocking(master, False)
-        initial_termios = termios.tcgetattr(master)
-        screen = TerminalScreen(20, 24)
+
+        child, master, signal_mask = fork_owned_pty(exec_app)
         output = bytearray()
         finished = False
         try:
+            signal.pthread_sigmask(signal.SIG_SETMASK, signal_mask)
+            fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 20, 0, 0))
+            os.set_blocking(master, False)
+            initial_termios = termios.tcgetattr(master)
+            screen = TerminalScreen(20, 24)
             ready = wait_action(
                 master,
                 child,
@@ -955,7 +1006,20 @@ def test_physical_resize(node, program, consumer=None):
 
 
 def main():
-    arguments = sys.argv[1:]
+    install_owner_cancellation()
+    try:
+        run(sys.argv[1:])
+    except OwnerCancelled as cancelled:
+        print(f"drag PTY owner cancelled by signal {cancelled.signum}", file=sys.stderr)
+        # Protected cleanup has completed; report the cancellation truthfully by
+        # terminating through the same signal, not as a pass or ordinary failure.
+        signal.signal(cancelled.signum, signal.SIG_DFL)
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, {cancelled.signum})
+        os.kill(os.getpid(), cancelled.signum)
+        raise SystemExit(128 + cancelled.signum)
+
+
+def run(arguments):
     if arguments == ["--test-capability-guard"]:
         test_cleanup_capability_guard()
         print("cleanup capability guard: PASS")
@@ -968,18 +1032,111 @@ def main():
         test_child_cleanup()
         print("owned PTY child cleanup: PASS")
         return
-    if len(sys.argv) not in (4, 5, 6):
+    if arguments == ["--test-owner-cancellation"]:
+        test_owner_cancellation()
+        print("owner cancellation cleanup: PASS")
+        return
+    if len(arguments) == 2 and arguments[0] == "--owner-cancellation-fixture":
+        owner_cancellation_fixture(arguments[1])
+        return
+    if len(arguments) not in (3, 4, 5):
         raise SystemExit("usage: drag-pty-smoke.py NODE APP COLUMNS [PUBLIC_CONSUMER] [physical]")
-    if len(sys.argv) == 6:
-        if sys.argv[5] != "physical":
+    if len(arguments) == 5:
+        if arguments[4] != "physical":
             raise SystemExit("the only supported optional mode is physical")
-        consumer = sys.argv[4] or None
-        test_physical_resize(sys.argv[1], sys.argv[2], consumer)
+        consumer = arguments[3] or None
+        test_physical_resize(arguments[0], arguments[1], consumer)
         print("physical 20x24 to 19x24: PASS")
         return
-    node, program, columns = sys.argv[1], sys.argv[2], int(sys.argv[3])
-    consumer = sys.argv[4] if len(sys.argv) == 5 and sys.argv[4] else None
+    node, program, columns = arguments[0], arguments[1], int(arguments[2])
+    consumer = arguments[3] if len(arguments) == 4 and arguments[3] else None
     test_width(node, program, columns, consumer)
+
+
+def owner_cancellation_fixture(ready_path):
+    """Own a SIGTERM-ignoring PTY child exactly as the production tests do."""
+
+    def hold():
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        os.write(1, b"ready")
+        while True:
+            time.sleep(1)
+
+    child, master, signal_mask = fork_owned_pty(hold)
+    try:
+        signal.pthread_sigmask(signal.SIG_SETMASK, signal_mask)
+        deadline = time.monotonic() + 5
+        ready = b""
+        while not ready.startswith(b"ready"):
+            if time.monotonic() >= deadline:
+                raise TimeoutError("owner cancellation fixture child did not start")
+            if select.select([master], [], [], 0.05)[0]:
+                ready += os.read(master, 64)
+        Path(ready_path).write_text(str(child), encoding="utf-8")
+        while True:
+            time.sleep(1)
+    finally:
+        cleanup_owned_child(child, master)
+        try:
+            os.fstat(master)
+            master_closed = False
+        except OSError:
+            master_closed = True
+        print(f"cleanup-complete master-closed={master_closed}", flush=True)
+
+
+def test_owner_cancellation():
+    require_cleanup_capabilities()
+    with tempfile.TemporaryDirectory(prefix="sytui-owner-cancel-") as directory:
+        ready_path = os.path.join(directory, "child.pid")
+        owner = subprocess.Popen(
+            [sys.executable, os.path.abspath(__file__), "--owner-cancellation-fixture", ready_path],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        child = None
+        try:
+            deadline = time.monotonic() + 5
+            while child is None:
+                if time.monotonic() >= deadline or owner.poll() is not None:
+                    raise AssertionError("owner cancellation fixture did not publish its child")
+                try:
+                    child = int(Path(ready_path).read_text(encoding="utf-8"))
+                except (FileNotFoundError, ValueError):
+                    time.sleep(0.01)
+            os.kill(owner.pid, signal.SIGTERM)
+            started = time.monotonic()
+            stdout, stderr = owner.communicate(timeout=3)
+            if time.monotonic() - started > 2.5:
+                raise AssertionError("cancelled owner cleanup exceeded its bound")
+            if owner.returncode != -signal.SIGTERM:
+                raise AssertionError(
+                    f"cancelled owner reported {owner.returncode}, not SIGTERM termination: {stderr}"
+                )
+            if "cleanup-complete master-closed=True" not in stdout:
+                raise AssertionError(f"owner cancellation skipped protected cleanup: {stdout!r}")
+            if f"cancelled by signal {int(signal.SIGTERM)}" not in stderr:
+                raise AssertionError(f"owner cancellation was not reported: {stderr!r}")
+            deadline = time.monotonic() + 0.5
+            while True:
+                try:
+                    os.killpg(child, 0)
+                except ProcessLookupError:
+                    break
+                if time.monotonic() >= deadline:
+                    raise AssertionError("cancelled owner leaked its PTY child group")
+                time.sleep(0.01)
+        finally:
+            if owner.poll() is None:
+                owner.kill()
+                owner.wait()
+            if child is not None:
+                try:
+                    os.killpg(child, signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    pass
 
 
 def test_child_cleanup():
