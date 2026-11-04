@@ -32,3 +32,4 @@ pub(crate) use raster_cache::RasterCache;
 pub use raster_cache::RasterCacheStats;
 pub(crate) use rasterize::RasterResources;
 pub(crate) use text::{TextFonts, TextRaster};
+pub(crate) use validation::CSS_INHERIT_BACKGROUND;

@@ -10,6 +10,11 @@ use crate::{
 use sytui_protocol::PropertyValue;
 use sytui_protocol::{StyleGradientValue, StyleShadowValue};
 
+/// Retained `background` literal for CSS `background-color: inherit`: the parent's
+/// computed background. It is distinct from the legacy `inherit` marker, which only
+/// preserves a nonopaque underlay and is left unchanged.
+pub(crate) const CSS_INHERIT_BACKGROUND: &str = "css-inherit";
+
 pub(super) const STYLE_DIRECTION: &str = "direction";
 pub(super) const STYLE_WIDTH: &str = "width";
 pub(super) const STYLE_HEIGHT: &str = "height";
@@ -58,10 +63,52 @@ fn style_corner_radii(
     Ok(radii)
 }
 
+/// Whether the node asks for its parent's computed background.
+pub(super) fn inherits_background(node: &crate::node::RetainedNode) -> bool {
+    matches!(
+        node.styles.get("background"),
+        Some(PropertyValue::Text(value)) if value.as_str() == CSS_INHERIT_BACKGROUND
+    )
+}
+
+/// Resolve CSS `background-color: inherit` against the retained parent chain.
+///
+/// The nearest ancestor that is not itself inheriting supplies its computed
+/// background. An ancestor with no color, `transparent` or the legacy `inherit`
+/// marker, or no ancestor at all (the root), yields CSS's initial `transparent`:
+/// a nonopaque background that lets the underlay show through. A terminal
+/// `default` background is an explicit opaque fill and is inherited as such.
+pub(super) fn inherited_background(
+    nodes: &std::collections::BTreeMap<
+        sytui_protocol::NodeId,
+        std::sync::Arc<crate::node::RetainedNode>,
+    >,
+    node: &crate::node::RetainedNode,
+) -> PaintColor {
+    let mut current = node;
+    // The chain cannot be longer than the tree; the bound only stops a corrupt cycle.
+    for _ in 0..=nodes.len() {
+        let Some(parent) = current.parent.and_then(|id| nodes.get(&id)) else {
+            return PaintColor::default();
+        };
+        match parent.styles.get("background") {
+            Some(PropertyValue::Text(value)) if value.as_str() == CSS_INHERIT_BACKGROUND => {
+                current = parent;
+            }
+            Some(PropertyValue::Text(value)) => {
+                return parse_color(value.as_str()).unwrap_or_default();
+            }
+            _ => return PaintColor::default(),
+        }
+    }
+    PaintColor::default()
+}
+
 pub(super) fn computed_style(
     node: &crate::node::RetainedNode,
     placement: &crate::LayoutPlacement,
     implicit_border_width: u32,
+    inherited_background: PaintColor,
     rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
 ) -> Result<StyleIR, FramePipelineError> {
     let layout = StyleLayout::try_new(
@@ -77,7 +124,11 @@ pub(super) fn computed_style(
         },
     )
     .map_err(style_error)?;
-    let background = style_color(node, "background")?;
+    let background = if inherits_background(node) {
+        inherited_background
+    } else {
+        style_color(node, "background")?
+    };
     let foreground = style_color(node, "foreground")?;
     // A bare border color on a rounded box is the one-pixel ring the graphics
     // route rasterizes. Cells draw it as one rounded line in each side's

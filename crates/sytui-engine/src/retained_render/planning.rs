@@ -16,7 +16,7 @@ use super::raster_cache::RasterOutput;
 use super::raster_key::raster_key;
 use super::rasterize::{Candidate, RasterResources, Source, resolve};
 use super::text::TextRaster;
-use super::validation::{computed_style, style_clip};
+use super::validation::{computed_style, inherited_background, inherits_background, style_clip};
 use crate::{
     EngineError, EngineState, FramePipelineError, GraphicsBudget, GraphicsFramePlacement,
     GraphicsFramePlan, LayoutResult, PaintNode, PaintOrder, PaintRect, PixelGeometry,
@@ -294,7 +294,13 @@ pub(crate) fn build_retained_paint(
         // Without a pixel witness one authored length unit is one cell, and a
         // border color alone reserves no layout cell, so only a rounded box
         // draws it (see `computed_style`).
-        let style = computed_style(node, placement, u32::from(geometry.is_some()), rich_budget)?;
+        let inherited = if inherits_background(node) {
+            inherited_background(&state.nodes, node)
+        } else {
+            crate::PaintColor::default()
+        };
+        let style =
+            computed_style(node, placement, u32::from(geometry.is_some()), inherited, rich_budget)?;
         let scale = LengthScale::new(
             geometry.map_or(LengthScale::LOGICAL_PIXELS_PER_CELL_HEIGHT, |geometry| {
                 geometry.identity().cell_dimensions().height()

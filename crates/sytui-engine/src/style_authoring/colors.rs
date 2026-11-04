@@ -136,8 +136,13 @@ impl<'a> Colors<'a> {
                 .map(UtilitySelection::Literal)
                 .ok_or(AuthoringError::invalid("unresolved utility color"));
         }
-        if kind == UtilityColor::Background && matches!(name, "transparent" | "inherit") {
+        if kind == UtilityColor::Background && name == "transparent" {
             return Ok(UtilitySelection::Intent(name));
+        }
+        // `bg-inherit` is CSS `background-color: inherit`, resolved against the parent at paint
+        // time; the legacy `inherit` marker stays reachable only through the paint patch.
+        if kind == UtilityColor::Background && name == "inherit" {
+            return Ok(UtilitySelection::Intent(crate::retained_render::CSS_INHERIT_BACKGROUND));
         }
         if kind == UtilityColor::Background {
             if let Some(literal) = palette_literal(name)? {
