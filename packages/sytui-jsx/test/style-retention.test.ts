@@ -89,6 +89,30 @@ describe("resolved JSX style retention", () => {
     expect(styleValue(retention.resolveForHost(explicitInherit), "background")).toBe("inherit");
   });
 
+  it("retains CSS background inheritance as its own literal, distinct from the legacy marker", () => {
+    const retention = new StyleRetention();
+    const background = (props: Record<string, unknown>) =>
+      styleValue(
+        retention.resolveForHost(createElement("text", { text: "inherit", ...props })),
+        "background",
+      );
+
+    expect(background({ className: "bg-inherit" })).toBe("css-inherit");
+    expect(background({ className: "bg-red bg-inherit" })).toBe("css-inherit");
+    expect(background({ className: "bg-inherit bg-red" })).toBe("red");
+    expect(
+      background({ className: "bg-inherit", style: { paint: { background: "inherit" } } }),
+    ).toBe("inherit");
+    // NO_COLOR drops colors, not the request to inherit the parent's (possibly default) fill.
+    const noColor = new StyleRetention({ styleEnvironment: { noColor: true } });
+    expect(
+      styleValue(
+        noColor.resolveForHost(createElement("text", { text: "x", className: "bg-inherit" })),
+        "background",
+      ),
+    ).toBe("css-inherit");
+  });
+
   it("preserves validated unprefixed paint utilities in NO_COLOR without promoting unrelated styles", () => {
     const retention = new StyleRetention({ styleEnvironment: { noColor: true } });
     const red = createElement("text", { className: "bg-red", text: "opaque" });
@@ -260,7 +284,7 @@ describe("resolved JSX style retention", () => {
           }),
         );
 
-        expect(resolver(input.style, inherited)).toBe("inherit");
+        expect(resolver(input.style, inherited)).toBe("css-inherit");
         expect(resolver(input.style, filled)).toBe(expectedFill);
       }
       const absent = requireCompilation(

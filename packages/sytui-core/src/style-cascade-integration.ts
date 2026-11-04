@@ -1,3 +1,4 @@
+import { setStyleCssInheritBackground } from "./native-background-trace-private.ts";
 import { parseCssStylesheet, type CssStyleRule, type CssStylesheet } from "@sytui/spec";
 
 import { adaptInlineCssDeclarationString, adaptInlineCssStyleSnapshot } from "./inline-css.ts";
@@ -647,7 +648,11 @@ function applyResolvedDeclaration(
     applyTypedValue(target, declaration.property, declaration.value);
   }
   if (declaration.property === "background-color" && keyword === "inherit") {
-    target.backgroundDeclaration = "inherit";
+    // CSS (inline text keeps its raw source; stylesheet rules carry a selector) asks for the
+    // parent's computed background; a typed author-style `inherit` is the legacy marker.
+    if ("rawValue" in declaration || declaration.selector !== undefined) {
+      setStyleCssInheritBackground(target);
+    } else target.backgroundDeclaration = "inherit";
   }
 }
 

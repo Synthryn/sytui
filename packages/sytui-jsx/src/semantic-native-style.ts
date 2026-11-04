@@ -5,7 +5,10 @@ import {
   type StyleCompilation,
   type StylePaintIR,
 } from "@sytui/core";
-import { nativeBackgroundTraceFor } from "@sytui/core/_private/native-background-trace";
+import {
+  CSS_INHERIT_BACKGROUND,
+  nativeBackgroundTraceFor,
+} from "@sytui/core/_private/native-background-trace";
 import type { DeclaredStyle } from "@sytui/spec";
 
 import { borderWidthsForNative } from "./style-rich.ts";
@@ -14,7 +17,11 @@ import type { SemanticNativePresentation } from "./semantic-native-source.ts";
 import { UIStyleInputError } from "./types-style.ts";
 import type { UIPropValue } from "./types.ts";
 
-export type NativeBackgroundIntent = "default" | "inherit" | "transparent";
+/**
+ * `inherit` and `transparent` are the legacy low-level markers; `css-inherit` is CSS
+ * `background-color: inherit`, resolved against the parent's computed background at paint.
+ */
+export type NativeBackgroundIntent = "default" | "inherit" | "transparent" | "css-inherit";
 export type NativeBackgroundIntentResolver = (
   sourceStyle: UIPropValue | undefined,
   compilation: StyleCompilation,
@@ -49,7 +56,9 @@ function authorValueIntent(
   value: string,
   resolvedBackground: string,
 ): NativeBackgroundIntent | undefined {
-  if (value === "inherit" || value === "transparent") return value;
+  if (value === "inherit" || value === "transparent" || value === CSS_INHERIT_BACKGROUND) {
+    return value;
+  }
   return resolvedBackground === "default" ? "default" : undefined;
 }
 
@@ -118,7 +127,9 @@ export function styleForNative(
   backgroundIntent?: NativeBackgroundIntent,
 ): UIPropValue {
   const background =
-    backgroundIntent === "inherit" || backgroundIntent === "transparent"
+    backgroundIntent === "inherit" ||
+    backgroundIntent === "transparent" ||
+    backgroundIntent === "css-inherit"
       ? backgroundIntent
       : style.paint.background;
   const paint = {

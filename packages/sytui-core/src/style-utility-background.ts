@@ -1,6 +1,9 @@
 import type { StyleGradient } from "@sytui/spec";
 
-import { setStyleBackground } from "./native-background-trace-private.ts";
+import {
+  setStyleBackground,
+  setStyleCssInheritBackground,
+} from "./native-background-trace-private.ts";
 import { StyleInputError } from "./style-validation.ts";
 import { isStyleGradientDirection } from "./style-gradient-direction.ts";
 import type { MutableStyle } from "./style-utilities.ts";
@@ -36,6 +39,15 @@ function isTransparent(utility: string, intent: TailwindBackgroundIntent): boole
   );
 }
 
+function isInherit(utility: string, intent: TailwindBackgroundIntent): boolean {
+  return (
+    utility === "bg-inherit" &&
+    intent.kind === "color" &&
+    intent.color.kind === "keyword" &&
+    intent.color.value === "inherit"
+  );
+}
+
 /** A gradient utility the renderer can draw: sRGB interpolation, whole-degree angle. */
 function drawableGradient(utility: string, intent: TailwindBackgroundGradient): void {
   if (intent.interpolation !== null) unsupported("background-gradient", utility, GRADIENT_REMEDY);
@@ -63,7 +75,7 @@ function parsedBackground(utility: string): TailwindBackgroundIntent | null {
 export function validateTailwindBackgroundUtility(utility: string): boolean {
   const intent = parsedBackground(utility);
   if (intent === null) return false;
-  if (isTransparent(utility, intent)) return true;
+  if (isTransparent(utility, intent) || isInherit(utility, intent)) return true;
   if (intent.kind === "gradient") {
     drawableGradient(utility, intent);
     return true;
@@ -82,6 +94,10 @@ export function applyTailwindBackgroundUtility(target: MutableStyle, utility: st
   if (intent === null) return false;
   if (isTransparent(utility, intent)) {
     setStyleBackground(target, "transparent");
+    return true;
+  }
+  if (isInherit(utility, intent)) {
+    setStyleCssInheritBackground(target);
     return true;
   }
   if (intent.kind === "gradient") {

@@ -37,7 +37,10 @@ import {
 import { styleVariantContext, type StyleVariantContext } from "./style-variants.ts";
 import { orderStyleUtilities } from "./style-utility-order.ts";
 import { cellFallbackForPaint, mapGradientColors } from "./style-rich.ts";
-import { recordNativeBackgroundTrace } from "./native-background-trace-private.ts";
+import {
+  CSS_INHERIT_BACKGROUND,
+  recordNativeBackgroundTrace,
+} from "./native-background-trace-private.ts";
 import {
   applyStyleCompileCascade,
   type MatchedStylesheetRuleInput,
@@ -730,7 +733,12 @@ function finalizeBackgroundDeclaration(
   const utilityWinner =
     background?.origin === "utility" && background.selector === undefined && !background.important;
   if (utilityWinner) return beforeCascade;
-  if (target.backgroundDeclaration === "inherit") return "inherit";
+  if (
+    target.backgroundDeclaration === "inherit" ||
+    target.backgroundDeclaration === CSS_INHERIT_BACKGROUND
+  ) {
+    return target.backgroundDeclaration;
+  }
   const cssWinner =
     background?.important === true ||
     background?.selector !== undefined ||

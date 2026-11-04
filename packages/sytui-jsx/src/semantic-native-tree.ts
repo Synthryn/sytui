@@ -32,7 +32,11 @@ import {
   withoutNativeSourceMetadata,
   type SemanticNativePresentation,
 } from "./semantic-native-source.ts";
-import { lowerNativeStyle, styleForNative } from "./semantic-native-style.ts";
+import {
+  lowerNativeStyle,
+  styleForNative,
+  type NativeBackgroundIntent,
+} from "./semantic-native-style.ts";
 import { arrayValue, recordValue, stringValue } from "./semantic-values.ts";
 import type { UIElement, UIPropValue } from "./types.ts";
 
@@ -248,7 +252,7 @@ export function nativeElementForDraft(
   focused?: boolean,
   paintIr?: StylePaintIR,
   motionClassName?: string,
-  backgroundIntent?: "default" | "inherit" | "transparent",
+  backgroundIntent?: NativeBackgroundIntent,
   bindings?: readonly ActionBinding[],
 ): UIElement {
   const children = element.children.map((child, index) => {

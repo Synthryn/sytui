@@ -120,6 +120,58 @@ describe("effective native background compiler trace", () => {
     ).toBe("transparent");
   });
 
+  it("compiles bg-inherit as CSS inheritance distinct from the legacy inherit marker", () => {
+    const utility = requireCompilation(compileStyle({ className: "bg-inherit" }));
+    const css = requireCompilation(compileStyle({ inlineCss: "background-color: inherit" }));
+    const legacy = requireCompilation(
+      compileStyle({ style: { paint: { background: "inherit" } } }),
+    );
+
+    // The fill is resolved from the parent at paint time, never substituted here.
+    expect(utility.style.paint.background).toBe("default");
+    expect(trace(utility)).toBe("css-inherit");
+    expect(trace(css)).toBe("css-inherit");
+    expect(trace(legacy)).toBe("inherit");
+    expect(requireCompilation(compileStyle({ className: "bg-inherit" })).utilities).toEqual([
+      "bg-inherit",
+    ]);
+  });
+
+  it.each([
+    [false, "red"],
+    [true, "default"],
+  ] as const)(
+    "resolves bg-inherit and other backgrounds by source order (NO_COLOR=%s)",
+    (noColor, red) => {
+      const environment = { noColor };
+      const after = requireCompilation(
+        compileStyle({ className: "bg-red bg-inherit", environment }),
+      );
+      const before = requireCompilation(
+        compileStyle({ className: "bg-inherit bg-red", environment }),
+      );
+      expect(trace(after)).toBe("css-inherit");
+      expect(after.style.paint.background).toBe("default");
+      expect(trace(before)).toBe("red");
+      expect(before.style.paint.background).toBe(red);
+      // A later opaque inline CSS color overrides the utility.
+      const inline = requireCompilation(
+        compileStyle({
+          className: "bg-inherit",
+          inlineCss: "background-color: #ff0000",
+          environment,
+        }),
+      );
+      expect(trace(inline)).toBe("truecolor:ff0000");
+    },
+  );
+
+  it("rejects bg-inherit variants of other color roles with a stable diagnostic", () => {
+    for (const className of ["text-inherit-x", "border-inherit-x"]) {
+      expect(compileStyle({ className }).ok, className).toBe(false);
+    }
+  });
+
   it("tracks a winning CSS background over typed inherit before NO_COLOR lowering", () => {
     const input = {
       style: { paint: { background: "inherit" } },
@@ -158,7 +210,7 @@ describe("effective native background compiler trace", () => {
     expect(trace(truecolor)).toBe("truecolor:ff0000");
     expect(trace(noColor)).toBe("truecolor:ff0000");
     expect(trace(inherited)).toBe("inherit");
-    expect(trace(inheritedCss)).toBe("inherit");
+    expect(trace(inheritedCss)).toBe("css-inherit");
   });
 
   it("keeps a matching important utility-layer CSS winner over typed inherit", () => {
@@ -206,7 +258,7 @@ describe("effective native background compiler trace", () => {
       );
 
       expect(compilation.style.paint.background).toBe("default");
-      expect(trace(compilation)).toBe("inherit");
+      expect(trace(compilation)).toBe("css-inherit");
     });
 
     it.each([
@@ -222,7 +274,7 @@ describe("effective native background compiler trace", () => {
       ],
       [
         "background-color: var(--missing, inherit) !important; background-color: #ff0000",
-        "inherit",
+        "css-inherit",
         "default",
       ],
       [
@@ -282,7 +334,7 @@ describe("effective native background compiler trace", () => {
         );
 
         expect(compilation.style.paint.background).toBe("default");
-        expect(trace(compilation)).toBe("inherit");
+        expect(trace(compilation)).toBe("css-inherit");
       }
     });
   });

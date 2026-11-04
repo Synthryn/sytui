@@ -4,7 +4,6 @@ import { Popover } from "@sytui/ui";
 import { DEFAULT_THEME, type StyleEnvironment, type StyleTheme } from "@sytui/core";
 
 import { testRender } from "../src/component-renderer.ts";
-import { ComponentTestRendererException } from "../src/component-renderer-errors.ts";
 import { createVisualInspector } from "../src/diagnostics-visual.ts";
 import type { ReadOnlyVisualInspector } from "../src/diagnostics-visual-types.ts";
 
@@ -421,6 +420,15 @@ describe("component renderer overlay text capture", () => {
       underlayVisible: false,
       expectedRowFragment: "O",
     },
+    {
+      // CSS inheritance paints the colored parent's fill, so it covers the sibling underlay
+      // where a nonopaque fill would not.
+      name: "inherited colored parent background",
+      className: "bg-inherit",
+      background: undefined,
+      underlayVisible: false,
+      expectedRowFragment: "O",
+    },
   ])("compiles $name overlay background without losing authoring intent", (control) => {
     const renderer = testRender(overlayBackgroundScene(control), {
       theme: control.theme,
@@ -434,23 +442,6 @@ describe("component renderer overlay text capture", () => {
     } finally {
       expect(renderer.dispose().ok).toBe(true);
     }
-  });
-
-  it("rejects unsupported inherited utility before publishing a renderer", () => {
-    const caught = captureRendererFailure(() =>
-      testRender(overlayBackgroundScene({ className: "bg-inherit", background: undefined }), {
-        viewport: { columns: 20, rows: 2 },
-      }),
-    );
-
-    expect(caught).toBeInstanceOf(ComponentTestRendererException);
-    expect(caught).toMatchObject({
-      error: {
-        code: "component-test-render-failed",
-        operation: "render.create",
-        redacted: true,
-      },
-    });
   });
 
   it("keeps a transparent nested modal above its opaque modal ancestry", () => {
@@ -622,16 +613,6 @@ function overlayBackgroundScene(control: {
       }),
     ],
   });
-}
-
-function captureRendererFailure(factory: () => ReturnType<typeof testRender>): unknown {
-  try {
-    const renderer = factory();
-    renderer.dispose();
-  } catch (cause: unknown) {
-    return cause;
-  }
-  return null;
 }
 
 function compiledNativeRowText(renderer: ReturnType<typeof testRender>, row: number): string {
