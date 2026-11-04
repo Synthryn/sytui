@@ -1,15 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { VirtualizationController } from "@sytui/controllers";
 import { ScrollArea, Text } from "@sytui/ui";
-import {
-  createApp,
-  createAppSource,
-  type SytuiMeasuredScroll,
-  type SytuiMeasuredScrollLookup,
-} from "../src/index.ts";
+import { type SytuiMeasuredScroll, type SytuiMeasuredScrollLookup } from "../src/index.ts";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
+import { createSourceApp } from "../src/host-app.ts";
+import { createAppSource } from "./support/app-source.ts";
 
 interface MeasuredScrollEvidence {
   readonly measured: Array<SytuiMeasuredScroll | null>;
@@ -72,7 +69,7 @@ describe("public measured scroll render context", () => {
     const controller = new VirtualizationController({ itemCount: 20, viewportSize: 4, offset: 9 });
     const evidence: MeasuredScrollEvidence = { measured: [], foreign: [], lookups: [] };
     const source = measuredScrollSource(controller, evidence);
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
       source,
     });

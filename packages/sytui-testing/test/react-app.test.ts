@@ -1,7 +1,13 @@
 import { EventEmitter } from "node:events";
 import { createElement, useEffect, useState, type ReactElement } from "react";
-import { describe, expect, it } from "vitest";
-import { createReactApp } from "sytui";
+import { describe, expect, it, vi } from "vitest";
+import {
+  createReactApp,
+  runReactApp,
+  type SytuiOwnedProcessHooks,
+  type SytuiProcessFailureEvent,
+  type SytuiProcessSignal,
+} from "sytui";
 import { Button, Text } from "../../sytui-react/src/index.ts";
 
 describe("React application ownership", () => {
@@ -72,5 +78,140 @@ describe("React application ownership", () => {
       }),
     ).toThrow(Error);
     expect(cleanups).toBe(1);
+  });
+
+  describe("runReactApp process ownership", () => {
+    class ProcessBoundary implements SytuiOwnedProcessHooks {
+      readonly supportedSignals = ["SIGINT", "SIGTERM"] as const;
+      readonly raised: SytuiProcessSignal[] = [];
+      readonly rethrown: unknown[] = [];
+      readonly signals = new Map<SytuiProcessSignal, Set<() => void>>();
+      readonly failures = new Map<SytuiProcessFailureEvent, Set<(cause: unknown) => void>>();
+      on(signal: SytuiProcessSignal, listener: () => void): this {
+        this.signals.set(signal, (this.signals.get(signal) ?? new Set()).add(listener));
+        return this;
+      }
+      removeListener(signal: SytuiProcessSignal, listener: () => void): this {
+        this.signals.get(signal)?.delete(listener);
+        return this;
+      }
+      raise(signal: SytuiProcessSignal): void {
+        this.raised.push(signal);
+      }
+      onFailure(event: SytuiProcessFailureEvent, listener: (cause: unknown) => void): this {
+        this.failures.set(event, (this.failures.get(event) ?? new Set()).add(listener));
+        return this;
+      }
+      removeFailureListener(event: SytuiProcessFailureEvent, listener: (cause: unknown) => void) {
+        this.failures.get(event)?.delete(listener);
+        return this;
+      }
+      rethrow(cause: unknown): void {
+        this.rethrown.push(cause);
+      }
+      emit(signal: SytuiProcessSignal): void {
+        for (const listener of this.signals.get(signal) ?? []) listener();
+      }
+      emitFailure(event: SytuiProcessFailureEvent, cause: unknown): void {
+        for (const listener of this.failures.get(event) ?? []) listener(cause);
+      }
+      count(signal: SytuiProcessSignal): number {
+        return this.signals.get(signal)?.size ?? 0;
+      }
+      failureCount(event: SytuiProcessFailureEvent): number {
+        return this.failures.get(event)?.size ?? 0;
+      }
+    }
+
+    function harness() {
+      const rawCalls: boolean[] = [];
+      const input = Object.assign(new EventEmitter(), {
+        isTTY: true,
+        columns: 30,
+        rows: 4,
+        isRaw: false,
+        pause: (): void => undefined,
+        resume: (): void => undefined,
+        setRawMode(enabled: boolean) {
+          rawCalls.push(enabled);
+          return input;
+        },
+      });
+      const output = Object.assign(new EventEmitter(), {
+        isTTY: true,
+        columns: 30,
+        rows: 4,
+        write: (): boolean => true,
+      });
+      const process = new ProcessBoundary();
+      const counters = { cleanups: 0 };
+      function Screen(): ReactElement {
+        useEffect(() => () => void (counters.cleanups += 1), []);
+        return Text({ text: "ready" });
+      }
+      const run = runReactApp({
+        element: createElement(Screen),
+        advanced: {
+          input,
+          output,
+          environment: {
+            inputIsTTY: true,
+            outputIsTTY: true,
+            platform: "linux",
+            rawModeAvailable: true,
+            term: "xterm-256color",
+          },
+          interrupts: { process },
+        },
+      });
+      return { input, process, rawCalls, counters, run };
+    }
+
+    it("restores the terminal, unmounts React and re-raises a fatal signal", async () => {
+      const { input, process, rawCalls, counters, run } = harness();
+      await vi.waitFor(() => expect(input.listenerCount("data")).toBe(1), { timeout: 1000 });
+      expect(process.count("SIGTERM")).toBe(1);
+      process.emit("SIGTERM");
+
+      await expect(run).resolves.toMatchObject({
+        outcome: "terminated",
+        signal: "SIGTERM",
+        close: { outcome: "closed" },
+      });
+      expect(rawCalls).toEqual([true, false]);
+      expect(process.raised).toEqual(["SIGTERM"]);
+      expect(counters.cleanups).toBe(1);
+      expect(process.count("SIGTERM")).toBe(0);
+      expect(input.listenerCount("data")).toBe(0);
+    });
+
+    it("restores the terminal before re-raising an uncaught failure", async () => {
+      const { input, process, rawCalls, counters, run } = harness();
+      const failure = new Error("fatal react app failure");
+      await vi.waitFor(() => expect(input.listenerCount("data")).toBe(1), { timeout: 1000 });
+      expect(process.failureCount("uncaughtException")).toBe(1);
+      process.emitFailure("uncaughtException", failure);
+
+      await expect(run).resolves.toMatchObject({ outcome: "closed" });
+      expect(rawCalls).toEqual([true, false]);
+      expect(process.rethrown).toEqual([failure]);
+      expect(counters.cleanups).toBe(1);
+      expect(process.failureCount("uncaughtException")).toBe(0);
+    });
+
+    it("rejects and unmounts when the host cannot be constructed", async () => {
+      let cleanups = 0;
+      function Screen(): ReactElement {
+        useEffect(() => () => void (cleanups += 1), []);
+        return Text({ text: "ready" });
+      }
+      await expect(
+        runReactApp({
+          element: createElement(Screen),
+          advanced: { footerHeight: 0, screenMode: "split-footer" },
+        }),
+      ).rejects.toThrow(Error);
+      expect(cleanups).toBe(1);
+    });
   });
 });

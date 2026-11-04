@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { ListController } from "@sytui/controllers";
 import { Button, List, dispatchControllerAction } from "@sytui/ui";
 import type { AppSource, UIActionContext } from "@sytui/jsx";
-import { createApp } from "../src/index.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
+import { createSourceApp } from "../src/host-app.ts";
 
 const ITEMS = Array.from({ length: 30 }, (_, index) => ({
   id: `row-${index}`,
@@ -12,7 +12,7 @@ const ITEMS = Array.from({ length: 30 }, (_, index) => ({
   commandId: "rows.select",
 }));
 
-function focusedName(app: ReturnType<typeof createApp>): string | undefined {
+function focusedName(app: ReturnType<typeof createSourceApp>): string | undefined {
   const focused = app.interaction.snapshot.focusedNodeId;
   return app.interaction.artifacts?.accessibility.nodes.find((node) => node.id === String(focused))
     ?.name;
@@ -29,7 +29,7 @@ function moveToLast(
   refresh?.();
 }
 
-function visibleRowLine(app: ReturnType<typeof createApp>, name: string): number {
+function visibleRowLine(app: ReturnType<typeof createSourceApp>, name: string): number {
   const artifacts = app.interaction.artifacts;
   const nodeId = artifacts?.accessibility.nodes.find((node) => node.name === name)?.id;
   const region = artifacts?.hitRegions.find((hit) => String(hit.targetId) === nodeId);
@@ -78,7 +78,7 @@ describe("public List keyboard focus", () => {
       },
       dispose: () => undefined,
     };
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       render: { defaultViewport: { columns: 30, rows: 8 } },
       source,
@@ -143,7 +143,7 @@ describe("public List keyboard focus", () => {
       },
       dispose: () => undefined,
     };
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       render: { defaultViewport: { columns: 30, rows: 8 } },
       source,
@@ -220,7 +220,7 @@ describe("public List keyboard focus", () => {
       },
       dispose: () => undefined,
     };
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       render: { defaultViewport: { columns: 30, rows: 8 } },
       source,

@@ -6,9 +6,10 @@ import {
   createHostInputAdmission,
   type PublicNativePointerAdmission,
 } from "../src/public-interaction.ts";
-import { createApp, type SytuiAdvancedAppOptions, type SytuiAppOptions } from "../src/index.ts";
+import { type SytuiAdvancedAppOptions, type SytuiAppOptions } from "../src/index.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
+import { createSourceApp } from "../src/host-app.ts";
 
 type NativeMouseModeLeaseRequest = Parameters<
   NonNullable<NativeSessionHandle["setMouseModeLease"]>
@@ -79,7 +80,7 @@ describe("public image capability", () => {
     const output = new TestOutput();
     const pointerEvents: string[] = [];
     let keyEvents = 0;
-    const app = createApp({
+    const app = createSourceApp({
       ...nativeAppOptions(input, output, { nativeSession: native.session }),
       interactionOptions: {
         onKey: () => {
@@ -220,7 +221,7 @@ describe("public image capability", () => {
       },
     });
     const pointerEvents: string[] = [];
-    const app = createApp({
+    const app = createSourceApp({
       ...nativeAppOptions(new TestInput(), new TestOutput(), { nativeSession: native.session }),
       interactionOptions: {
         onMouse: (event) => {
@@ -260,7 +261,7 @@ describe("public image capability", () => {
 
   it("keeps host-owned pointer dispatch enabled", async () => {
     const pointerEvents: string[] = [];
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       interactionOptions: {
         onMouse: (event) => {
@@ -291,7 +292,7 @@ describe("public image capability", () => {
       },
     });
     const pointerEvents: string[] = [];
-    const app = createApp({
+    const app = createSourceApp({
       ...nativeAppOptions(new TestInput(), new TestOutput(), {
         nativeSession: native.session,
         environment: {
@@ -333,7 +334,7 @@ describe("public image capability", () => {
 
   it("releases an acknowledged mouse lease while image proof is active", async () => {
     const native = nativeVectorGraphicsSession(true);
-    const app = createApp({
+    const app = createSourceApp({
       ...nativeAppOptions(new TestInput(), new TestOutput(), { nativeSession: native.session }),
     });
     cleanups.push(async () => {
@@ -353,7 +354,7 @@ describe("public image capability", () => {
   it("fails closed for missing proof, SSH, and NO_COLOR", async () => {
     const unknown = new FramedFakeNativeSession();
     registerLoadedNativeSession(unknown);
-    const unknownApp = createApp({
+    const unknownApp = createSourceApp({
       ...nativeAppOptions(new TestInput(), new TestOutput(), { nativeSession: unknown }),
     });
     cleanups.push(async () => {
@@ -390,7 +391,7 @@ describe("public image capability", () => {
       },
     ]) {
       const native = nativeVectorGraphicsSession();
-      const app = createApp({
+      const app = createSourceApp({
         ...nativeAppOptions(new TestInput(), new TestOutput(), {
           environment,
           nativeSession: native.session,

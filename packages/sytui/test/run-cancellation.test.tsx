@@ -3,13 +3,12 @@ import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  createApp,
-  runApp,
-  staticSource,
   type SytuiProcessFailureEvent,
   type SytuiProcessHooks,
   type SytuiProcessSignal,
 } from "../src/index.ts";
+import { createSourceApp, runSourceApp } from "../src/host-app.ts";
+import { staticSource } from "./support/app-source.ts";
 
 class TestInput extends EventEmitter {
   readonly columns = 20;
@@ -227,7 +226,7 @@ describe("sytui run lifecycle cancellation", () => {
     const input = new TestInput();
     const output = new TestOutput();
     let keyCalls = 0;
-    const running = runApp({
+    const running = runSourceApp({
       advanced: {
         environment: {
           inputIsTTY: true,
@@ -256,12 +255,12 @@ describe("sytui run lifecycle cancellation", () => {
     expect(new TextDecoder().decode(Uint8Array.from(output.bytes))).toContain("\u001b[?1049l");
   });
 
-  it("closes runApp when an async key handler never settles", async () => {
+  it("closes runSourceApp when an async key handler never settles", async () => {
     const input = new TestInput();
     const processHooks = new TestProcessHooks();
     const handlerStarted = Promise.withResolvers<void>();
     const never = new Promise<boolean>(() => undefined);
-    const running = runApp({
+    const running = runSourceApp({
       advanced: {
         environment: {
           inputIsTTY: true,
@@ -300,7 +299,7 @@ describe("sytui run lifecycle cancellation", () => {
   it("returns a typed termination receipt for a terminate interaction", async () => {
     const input = new TestInput();
     const processHooks = new TestProcessHooks();
-    const app = createApp({
+    const app = createSourceApp({
       advanced: {
         environment: {
           inputIsTTY: true,
@@ -339,9 +338,9 @@ describe("sytui run lifecycle cancellation", () => {
     const input = new TestInput();
     const processHooks = new TestProcessHooks();
     const handlerStarted = Promise.withResolvers<void>();
-    // eslint-disable-next-line prefer-const -- assigned after createApp returns
-    let selfApp: ReturnType<typeof createApp> | undefined;
-    const app = createApp({
+    // eslint-disable-next-line prefer-const -- assigned after createSourceApp returns
+    let selfApp: ReturnType<typeof createSourceApp> | undefined;
+    const app = createSourceApp({
       advanced: {
         environment: {
           inputIsTTY: true,

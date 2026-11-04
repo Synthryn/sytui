@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { Button } from "@sytui/ui";
 import type { AppSource } from "@sytui/jsx";
-import { createApp } from "../src/index.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
+import { createSourceApp } from "../src/host-app.ts";
 
 function source(): AppSource<null> {
   return {
@@ -25,7 +25,10 @@ function source(): AppSource<null> {
 
 describe("public interaction focus", () => {
   it("moves keyboard focus to a named target so the next key acts on it", async () => {
-    const app = createApp({ ...appOptions(new TestInput(), new TestOutput()), source: source() });
+    const app = createSourceApp({
+      ...appOptions(new TestInput(), new TestOutput()),
+      source: source(),
+    });
     try {
       await app.start();
       expect(app.interaction.snapshot.focusedNodeId).toBe(21n);
@@ -51,7 +54,10 @@ describe("public interaction focus", () => {
     ["not focusable", 24n],
     ["unknown", 999n],
   ] as const)("refuses a %s target and keeps the current focus", async (_label, nodeId) => {
-    const app = createApp({ ...appOptions(new TestInput(), new TestOutput()), source: source() });
+    const app = createSourceApp({
+      ...appOptions(new TestInput(), new TestOutput()),
+      source: source(),
+    });
     try {
       await app.start();
       expect(app.interaction.focus(22n).ok).toBe(true);
@@ -68,7 +74,7 @@ describe("public interaction focus", () => {
 
   it("refuses focus while an asynchronous dispatch still owns input state", async () => {
     const held = Promise.withResolvers<void>();
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       source: source(),
       interactionOptions: {

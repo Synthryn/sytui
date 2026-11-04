@@ -3,13 +3,7 @@ import { createCustomSurface, DEFAULT_THEME, type StyleTheme } from "@sytui/core
 import { TextInputController } from "@sytui/controllers";
 import { Button, Input, mountCustomSurface, Text } from "@sytui/ui";
 import {
-  createApp,
-  createAppSource,
-  createSytuiApp,
   createSytuiRenderRoot,
-  runApp,
-  runSytuiApp,
-  staticSource,
   type SytuiAdvancedAppOptions,
   type SytuiCommandInvocation,
   type SytuiAppOptions,
@@ -67,6 +61,8 @@ import {
   type PublicLifecycleAssemblyLeak,
   type PublicRenderAssemblyLeak,
 } from "./public-facade-fixtures.tsx";
+import { createSourceApp, runSourceApp } from "../src/host-app.ts";
+import { createAppSource, staticSource } from "./support/app-source.ts";
 
 function requireCustomSurface(result: ReturnType<typeof createCustomSurface>) {
   if (!result.ok) throw new Error(result.error.code);
@@ -171,7 +167,7 @@ describe("sytui public facade", () => {
     assertNoInternalFacadeFields<Extract<"SIGTSTP", SytuiProcessSignal>>(null);
     const callerPolicy: SytuiSignalPolicy = "caller";
     expect(callerPolicy).toBe("caller");
-    const app = createApp({ source: createSource() });
+    const app = createSourceApp({ source: createSource() });
     expect(app).not.toHaveProperty("app");
     expect(app).not.toHaveProperty("host");
     expect(app).not.toHaveProperty("writer");
@@ -219,12 +215,12 @@ describe("sytui public facade", () => {
     expect(options.advanced?.environment?.platform).toBe("linux");
   });
 
-  it("routes createApp through a borrowed native session without disposing it", async () => {
+  it("routes createSourceApp through a borrowed native session without disposing it", async () => {
     const session = new FramedFakeNativeSession();
     registerLoadedNativeSession(session);
     const input = new TestInput();
     const output = new TestOutput();
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output, { nativeSession: session }),
     });
 
@@ -256,7 +252,7 @@ describe("sytui public facade", () => {
     const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
     const input = new TestInput();
     const output = new TestOutput();
-    const app = createApp({ ...appOptions(input, output, { nativeSession: factory }) });
+    const app = createSourceApp({ ...appOptions(input, output, { nativeSession: factory }) });
 
     const failure = await app.start().then(
       () => null,
@@ -286,7 +282,7 @@ describe("sytui public facade", () => {
     const input = new TestInput();
     const output = new TestOutput();
     const processHooks = new TestProcessHooks();
-    const running = runApp(
+    const running = runSourceApp(
       appOptions(input, output, {
         nativeSession: session,
         interrupts: { process: processHooks },
@@ -318,7 +314,7 @@ describe("sytui public facade", () => {
     });
     const source = trackedSource(events);
 
-    await expect(runApp({ ...base, source })).rejects.toMatchObject({
+    await expect(runSourceApp({ ...base, source })).rejects.toMatchObject({
       code: "SYTUI_APP_INVALID_STATE",
       message: "native terminal ownership does not provide suspend/resume restoration",
     });
@@ -340,7 +336,7 @@ describe("sytui public facade", () => {
     const base = appOptions(new TestInput(), new TestOutput());
 
     expect(() =>
-      createApp({
+      createSourceApp({
         ...base,
         source,
         advanced: { ...base.advanced, nativeSession: session },
@@ -354,7 +350,7 @@ describe("sytui public facade", () => {
     const session = new FramedFakeNativeSession();
     registerLoadedNativeSession(session);
     const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput(), { nativeSession: factory }),
     });
 
@@ -389,7 +385,7 @@ describe("sytui public facade", () => {
     };
 
     // @ts-expect-error invalid native session is the admission failure under test.
-    expect(() => createApp(invalidOptions)).toThrow("native session injection was rejected");
+    expect(() => createSourceApp(invalidOptions)).toThrow("native session injection was rejected");
 
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(events).toEqual(["subscribe", "unsubscribe", "dispose"]);
@@ -404,7 +400,7 @@ describe("sytui public facade", () => {
     Object.defineProperty(session, "peekOutputWithProvenance", { value: undefined });
     const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
     const base = appOptions(new TestInput(), new TestOutput());
-    const app = createApp({
+    const app = createSourceApp({
       ...base,
       source,
       advanced: { ...base.advanced, nativeSession: factory },
@@ -419,10 +415,10 @@ describe("sytui public facade", () => {
   it("leases one injected session exclusively while the first app remains usable", async () => {
     const session = new FramedFakeNativeSession();
     registerLoadedNativeSession(session);
-    const first = createApp({
+    const first = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
     });
-    const second = createApp({
+    const second = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
     });
 
@@ -432,7 +428,7 @@ describe("sytui public facade", () => {
     await first.close();
     expect(session.isDisposed()).toBe(false);
 
-    const replacement = createApp({
+    const replacement = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
     });
     await replacement.start();
@@ -569,7 +565,7 @@ describe("sytui public facade", () => {
     expect(asciiFrame.spans.map((span) => span.text).join("")).not.toContain("▸");
   });
 
-  it("carries custom glyphs through createApp and fails closed on invalid mappings", async () => {
+  it("carries custom glyphs through createSourceApp and fails closed on invalid mappings", async () => {
     const theme: StyleTheme = {
       ...DEFAULT_THEME,
       glyphs: {
@@ -580,7 +576,7 @@ describe("sytui public facade", () => {
     };
     const input = new TestInput();
     const output = new TestOutput();
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output),
       source: createGlyphSource("╸╸"),
       styleEnvironment: { ascii: true },
@@ -599,7 +595,7 @@ describe("sytui public facade", () => {
         horizontal: { ascii: "=", unicode: "\u001b" },
       },
     };
-    const invalidApp = createApp({
+    const invalidApp = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       source: createGlyphSource("╸"),
       theme: invalidTheme,
@@ -669,7 +665,6 @@ describe("sytui public facade", () => {
       Readonly<{ readonly label: string }>
     >;
 
-    expect(typeof createApp).toBe("function");
     expect(options.source.getSnapshot().label).toBe("hello");
   });
 
@@ -708,7 +703,7 @@ describe("sytui public facade", () => {
       subscribe: () => () => undefined,
       dispose: () => undefined,
     };
-    const app = createApp({
+    const app = createSourceApp({
       ...withoutProfile,
       advanced: advancedWithoutProfile,
       actions: {
@@ -766,7 +761,7 @@ describe("sytui public facade", () => {
       "first.activate": firstHandler,
       "second.activate": secondHandler,
     };
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       actions,
       interactionOptions: {
@@ -838,7 +833,7 @@ describe("sytui public facade", () => {
       subscribe: (listener) => controller.subscribe(() => listener()),
       dispose: () => undefined,
     };
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output),
       inputBinding: { nodeId: 101n, controller },
       source,
@@ -928,7 +923,7 @@ describe("sytui public facade", () => {
   it("routes multiple public controllers only to their focused numeric Input IDs", async () => {
     const first = new TextInputController();
     const second = new TextInputController();
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       inputBindings: [
         { nodeId: 301n, controller: first },
@@ -1026,7 +1021,7 @@ describe("sytui public facade", () => {
 
   it("routes Kitty associated text through the parser and public input facade", async () => {
     const controller = new TextInputController();
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       inputBinding: { nodeId: 901n, controller },
       source: {
@@ -1108,7 +1103,7 @@ describe("sytui public facade", () => {
     const second = new TextInputController({ value: "cd" });
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       inputBindings: [
         { nodeId: 801n, controller: first },
@@ -1164,7 +1159,7 @@ describe("sytui public facade", () => {
     const second = new TextInputController();
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       inputBindings: [
         { nodeId: 801n, controller: first },
@@ -1219,7 +1214,7 @@ describe("sytui public facade", () => {
     const second = new TextInputController();
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       inputBindings: [
         { nodeId: 801n, controller: first },
@@ -1271,7 +1266,7 @@ describe("sytui public facade", () => {
 
   it("does not mark an input focused when another focusable leads the scope", async () => {
     const controller = new TextInputController();
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       inputBinding: { nodeId: 401n, controller },
       source: {
@@ -1304,7 +1299,7 @@ describe("sytui public facade", () => {
 
   it("routes supported editor keys and leaves unknown keys unhandled", async () => {
     const controller = new TextInputController();
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       inputBinding: { nodeId: 451n, controller },
       source: {
@@ -1348,7 +1343,7 @@ describe("sytui public facade", () => {
     const controller = new TextInputController();
     let open = false;
     let refresh: (() => void) | undefined;
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       inputBinding: { nodeId: 501n, controller },
       source: {
@@ -1392,7 +1387,7 @@ describe("sytui public facade", () => {
     const output = new DeferredOutput();
     let active: "first" | "second" = "first";
     let refresh: (() => void) | undefined;
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), output),
       inputBindings: [
         { nodeId: 701n, controller: first },
@@ -1441,7 +1436,7 @@ describe("sytui public facade", () => {
   it("wraps an existing async key handler without bypassing controller editing", async () => {
     const controller = new TextInputController({ value: "ab" });
     let consume = false;
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       inputBinding: { nodeId: 101n, controller },
       interactionOptions: {
@@ -1489,7 +1484,7 @@ describe("sytui public facade", () => {
 
   it("handles an over-limit paste without changing the bound input", async () => {
     const controller = new TextInputController({ maxLength: 1 });
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       inputBinding: { nodeId: 101n, controller },
       source: {
@@ -1527,7 +1522,7 @@ describe("sytui public facade", () => {
   it("normalizes parser editing keys through the public input binding", async () => {
     const input = new TestInput();
     const controller = new TextInputController({ value: "ab" });
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, new TestOutput()),
       inputBinding: { nodeId: 101n, controller },
       source: {
@@ -1558,7 +1553,7 @@ describe("sytui public facade", () => {
   it("delegates lifecycle and terminal output to the Node host", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const app = createApp({
+    const app = createSourceApp({
       advanced: {
         environment: {
           inputIsTTY: true,
@@ -1586,7 +1581,7 @@ describe("sytui public facade", () => {
   it("uses a public ConPTY build witness for input, resize, and restoration", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output),
       advanced: {
         ...appOptions(input, output).advanced,
@@ -1648,7 +1643,7 @@ describe("sytui public facade", () => {
 
     const input = new TestInput();
     const output = new TestOutput();
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output),
       advanced: {
         ...appOptions(input, output).advanced,
@@ -1678,7 +1673,7 @@ describe("sytui public facade", () => {
   it("applies app style options and preserves the host NO_COLOR constraint", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output),
       advanced: {
         ...appOptions(input, output).advanced,
@@ -1714,7 +1709,7 @@ describe("sytui public facade", () => {
       subscribe: () => () => undefined,
       dispose: () => undefined,
     };
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output),
       advanced: {
         ...appOptions(input, output).advanced,
@@ -1752,7 +1747,7 @@ describe("sytui public facade", () => {
       subscribe: () => () => undefined,
       dispose: () => undefined,
     };
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output),
       advanced: {
         ...appOptions(input, output).advanced,
@@ -1783,7 +1778,7 @@ describe("sytui public facade", () => {
     const firstInput = new TestInput();
     const firstOutput = new TestOutput();
     expect(() =>
-      createApp({
+      createSourceApp({
         ...appOptions(firstInput, firstOutput),
         advanced: {
           ...appOptions(firstInput, firstOutput).advanced,
@@ -1804,7 +1799,7 @@ describe("sytui public facade", () => {
     const secondInput = new TestInput();
     const secondOutput = new TestOutput();
     expect(() =>
-      createApp({
+      createSourceApp({
         ...appOptions(secondInput, secondOutput),
         advanced: {
           ...appOptions(secondInput, secondOutput).advanced,
@@ -1837,7 +1832,7 @@ describe("sytui public facade", () => {
       },
       dispose: () => undefined,
     };
-    const app = createApp({ ...appOptions(input, output), source });
+    const app = createSourceApp({ ...appOptions(input, output), source });
 
     await app.start();
     label = "after";
@@ -1862,7 +1857,7 @@ describe("sytui public facade", () => {
       },
       dispose: () => undefined,
     };
-    const app = createApp({ ...appOptions(input, output), source });
+    const app = createSourceApp({ ...appOptions(input, output), source });
     const running = app.run();
 
     await app.start();
@@ -1898,7 +1893,7 @@ describe("sytui public facade", () => {
       },
       dispose: () => undefined,
     };
-    const app = createApp({ ...appOptions(input, output), source });
+    const app = createSourceApp({ ...appOptions(input, output), source });
     const running = app.run();
 
     await waitForInput(input);
@@ -1942,7 +1937,7 @@ describe("sytui public facade", () => {
       },
       dispose: () => undefined,
     };
-    const app = createApp({ ...appOptions(input, output), source });
+    const app = createSourceApp({ ...appOptions(input, output), source });
 
     await app.start();
     output.fail();
@@ -1966,7 +1961,7 @@ describe("sytui public facade", () => {
     const input = new TestInput();
     const output = new TestOutput();
     const disposalError = new Error("source disposal failed");
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output),
       source: {
         getSnapshot: () => null,
@@ -2001,7 +1996,7 @@ describe("sytui public facade", () => {
     const input = new TestInput();
     const output = new TestOutput();
     const disposalError = new Error("source close cleanup failed");
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output),
       source: {
         getSnapshot: () => null,
@@ -2033,7 +2028,7 @@ describe("sytui public facade", () => {
     const input = new TestInput();
     const output = new TestOutput();
     const disposalError = new Error("source dispose cleanup failed");
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output),
       source: {
         getSnapshot: () => null,
@@ -2074,7 +2069,7 @@ describe("sytui public facade", () => {
       subscribe: () => () => undefined,
       dispose: () => undefined,
     };
-    const app = createApp({ ...appOptions(input, output), source });
+    const app = createSourceApp({ ...appOptions(input, output), source });
 
     await app.start();
     for (const viewport of [
@@ -2104,7 +2099,7 @@ describe("sytui public facade", () => {
     output.rows = 24;
     let firstViewport: Readonly<{ readonly columns: number; readonly rows: number }> | undefined;
     const base = appOptions(input, output);
-    const app = createApp({
+    const app = createSourceApp({
       ...base,
       source: {
         ...base.source,
@@ -2126,7 +2121,7 @@ describe("sytui public facade", () => {
   it("passes one explicit viewport to public interaction and the Node host", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output),
       render: { defaultViewport: { columns: 96, rows: 28 } },
     });
@@ -2140,7 +2135,7 @@ describe("sytui public facade", () => {
   it("honors explicit environment dimensions before stream dimensions", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output),
       advanced: {
         ...appOptions(input, output).advanced,
@@ -2175,7 +2170,7 @@ describe("sytui public facade", () => {
       rawModeAvailable: true,
       term: "xterm-256color",
     } as const;
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output),
       advanced: { ...appOptions(input, output).advanced, environment },
       render: { defaultViewport: { columns: 0, rows: 0 } },
@@ -2211,7 +2206,7 @@ describe("sytui public facade", () => {
       rawModeAvailable: true,
       term: "xterm-256color",
     } as const;
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output),
       advanced: { ...appOptions(input, output).advanced, environment },
     });
@@ -2223,7 +2218,7 @@ describe("sytui public facade", () => {
   it("disposes a started app by restoring terminal ownership", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const app = createApp(appOptions(input, output));
+    const app = createSourceApp(appOptions(input, output));
 
     await app.start();
     expect(input.listenerCount("data")).toBe(1);
@@ -2251,7 +2246,7 @@ describe("sytui public facade", () => {
   it("closes normally when raw Ctrl-C arrives on the input stream", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const running = runApp(appOptions(input, output));
+    const running = runSourceApp(appOptions(input, output));
 
     await waitForInput(input);
     input.emit("data", Uint8Array.from([0x03]));
@@ -2263,7 +2258,7 @@ describe("sytui public facade", () => {
   it("closes when Kitty Ctrl-C reports an alternate-layout key", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const running = runApp(appOptions(input, output));
+    const running = runSourceApp(appOptions(input, output));
 
     await waitForInput(input);
     input.emit("data", new TextEncoder().encode(`${ESC}[1103::99;5u`));
@@ -2275,7 +2270,7 @@ describe("sytui public facade", () => {
   it("does not close when Kitty reports a Ctrl-C release", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const running = runApp(appOptions(input, output));
+    const running = runSourceApp(appOptions(input, output));
 
     await waitForInput(input);
     input.emit("data", new TextEncoder().encode(`${ESC}[99;5:3u`));
@@ -2292,7 +2287,7 @@ describe("sytui public facade", () => {
     const input = new TestInput();
     const output = new TestOutput();
     let dispatched = false;
-    const app = createSytuiApp({
+    const app = createSourceApp({
       ...appOptions(input, output),
       interactionOptions: { onKey: () => (dispatched = true) },
     });
@@ -2309,7 +2304,7 @@ describe("sytui public facade", () => {
     const input = new TestInput();
     const output = new TestOutput();
     const callbackError = new Error("input observer failed");
-    const running = runSytuiApp({
+    const running = runSourceApp({
       ...appOptions(input, output),
       advanced: {
         ...appOptions(input, output).advanced,
@@ -2339,7 +2334,7 @@ describe("sytui public facade", () => {
     const input = new TestInput();
     const output = new TestOutput();
     const processHooks = new TestProcessHooks();
-    const running = runSytuiApp(
+    const running = runSourceApp(
       appOptions(input, output, { interrupts: { jobControl: false, process: processHooks } }),
     );
 
@@ -2358,7 +2353,7 @@ describe("sytui public facade", () => {
     const input = new TestInput();
     const output = new TestOutput();
     const processHooks = new TestProcessHooks();
-    const running = runSytuiApp(
+    const running = runSourceApp(
       appOptions(input, output, {
         interrupts: { process: processHooks, signalPolicy: "caller" },
       }),
@@ -2379,7 +2374,7 @@ describe("sytui public facade", () => {
     const output = new TestOutput();
     const processHooks = new TestProcessHooks();
     processHooks.removeFailures.add("SIGINT");
-    const running = runSytuiApp(
+    const running = runSourceApp(
       appOptions(input, output, { interrupts: { jobControl: false, process: processHooks } }),
     );
 
@@ -2397,7 +2392,7 @@ describe("sytui public facade", () => {
     const output = new TestOutput();
     const processHooks = new TestProcessHooks();
     processHooks.throwBeforeDelete.add("SIGINT");
-    const running = runSytuiApp(
+    const running = runSourceApp(
       appOptions(input, output, { interrupts: { jobControl: false, process: processHooks } }),
     );
 
@@ -2435,7 +2430,7 @@ describe("sytui public facade", () => {
       },
     };
 
-    const failure = await runSytuiApp({
+    const failure = await runSourceApp({
       ...appOptions(input, output),
       advanced: {
         ...appOptions(input, output).advanced,
@@ -2465,7 +2460,7 @@ describe("sytui public facade", () => {
     const input = new TestInput();
     const output = new TestOutput();
     const processHooks = new TestProcessHooks();
-    const running = runSytuiApp(
+    const running = runSourceApp(
       appOptions(input, output, { interrupts: { enabled: false, process: processHooks } }),
     );
 
@@ -2479,11 +2474,11 @@ describe("sytui public facade", () => {
     expect(input.rawCalls).toEqual([true, false]);
   });
 
-  it("leaves process signal ownership with caller-managed createApp", async () => {
+  it("leaves process signal ownership with caller-managed createSourceApp", async () => {
     const input = new TestInput();
     const output = new TestOutput();
     const processHooks = new TestProcessHooks();
-    const app = createSytuiApp(
+    const app = createSourceApp(
       appOptions(input, output, { interrupts: { process: processHooks } }),
     );
 
@@ -2498,7 +2493,7 @@ describe("sytui public facade", () => {
   it("shares concurrent close and restores terminal modes once", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const app = createSytuiApp(appOptions(input, output));
+    const app = createSourceApp(appOptions(input, output));
     await app.start();
 
     const first = app.close();

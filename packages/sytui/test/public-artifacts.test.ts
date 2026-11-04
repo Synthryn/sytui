@@ -3,7 +3,9 @@ import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
 import { Button } from "@sytui/ui";
 
-import { createApp, staticSource, type SytuiInteractionArtifacts } from "../src/index.ts";
+import { type SytuiInteractionArtifacts } from "../src/index.ts";
+import { createSourceApp } from "../src/host-app.ts";
+import { staticSource } from "./support/app-source.ts";
 
 const resourceProfile = {
   profileId: "public-artifacts-test",
@@ -61,7 +63,7 @@ function requireArtifacts(value: SytuiInteractionArtifacts | null): SytuiInterac
 
 describe("public interaction artifacts", () => {
   it("publishes a detached immutable snapshot", async () => {
-    const app = createApp({
+    const app = createSourceApp({
       source: staticSource(Button({ id: 41n, commandId: "artifact.activate", children: "ready" })),
       advanced: {
         input: new TestInput(),

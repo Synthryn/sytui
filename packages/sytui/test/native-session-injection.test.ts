@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
-import { createApp } from "../src/index.ts";
 import { resolvePublicNativeSession } from "../src/native-public-bridge.ts";
 import { acquireNativeSessionLease } from "../src/native-session-lease.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
+import { createSourceApp } from "../src/host-app.ts";
 
 function physicalNativeSession(
   columns = 20,
@@ -165,7 +165,7 @@ describe("public native session injection", () => {
       resizeGeneration: "0",
     });
 
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput(), {
         nativeSession: session,
         remote: false,
@@ -248,7 +248,7 @@ describe("public native session injection", () => {
       },
       nativeSession: factory,
     });
-    const app = createApp({ ...base, styleEnvironment: { colorDepth: "truecolor" } });
+    const app = createSourceApp({ ...base, styleEnvironment: { colorDepth: "truecolor" } });
 
     expect(factory).not.toHaveBeenCalled();
     expect(app.styleEnvironment).toMatchObject({ colorDepth: "monochrome", noColor: true });
@@ -265,7 +265,7 @@ describe("public native session injection", () => {
       nativeSession: factory,
       remote: false,
     });
-    const app = createApp({ ...base, styleEnvironment: { colorScheme: "light" } });
+    const app = createSourceApp({ ...base, styleEnvironment: { colorScheme: "light" } });
 
     expect(app.styleEnvironment).toMatchObject({
       ascii: true,
@@ -306,7 +306,7 @@ describe("public native session injection", () => {
         term: "xterm-kitty",
       },
     });
-    const app = createApp({
+    const app = createSourceApp({
       ...base,
       source: { ...base.source, getSnapshot: () => ({ label }) },
     });
@@ -353,7 +353,7 @@ describe("public native session injection", () => {
     const input = new TestInput();
     const output = new TestOutput();
     const native = provedSshNativeSession(false);
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output, {
         nativeSession: () => native.session,
         remote: false,
@@ -391,7 +391,7 @@ describe("public native session injection", () => {
     const { session } = physicalNativeSession();
     registerLoadedNativeSession(session);
     const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output, { nativeSession: factory, remote: false }),
     });
 
@@ -419,7 +419,7 @@ describe("public native session injection", () => {
     const { session } = physicalNativeSession();
     registerLoadedNativeSession(session);
     const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output, {
         nativeSession: factory,
         remote: false,
@@ -450,7 +450,7 @@ describe("public native session injection", () => {
     const factory = vi.fn<() => FramedFakeNativeSession>(() => {
       throw new Error("native startup failed");
     });
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput(), { nativeSession: factory }),
     });
 

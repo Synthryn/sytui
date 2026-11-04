@@ -3,7 +3,6 @@ import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScrollArea, Slider, SplitPane, Text, createScrollBarModel } from "@sytui/ui";
 import {
-  createApp,
   type SytuiAdvancedAppOptions,
   type SytuiAppOptions,
   type UIActionContext,
@@ -14,6 +13,7 @@ import {
 import { InputParser, type StdioInputStream, type StdioOutputStream } from "@sytui/host-node";
 import * as nativeErrors from "../src/native-facade-error.ts";
 import { stripAnsiCsi } from "./public-facade-fixtures.tsx";
+import { createSourceApp } from "../src/host-app.ts";
 
 const resourceProfile = {
   profileId: "pointer-facade-test",
@@ -273,7 +273,7 @@ describe("public pointer drag facade", () => {
     "preserves %s capture outside its track across publication",
     async (command, render, pressCalls, pressCommand) => {
       const calls: UIActionContext[] = [];
-      const app = createApp({
+      const app = createSourceApp({
         ...appOptions(new TestInput(), new TestOutput()),
         actions: {
           [command]: async (context) => {
@@ -346,7 +346,7 @@ describe("public pointer drag facade", () => {
       const entered = Promise.withResolvers<void>();
       const release = Promise.withResolvers<void>();
       const phases: string[] = [];
-      const app = createApp({
+      const app = createSourceApp({
         ...appOptions(new TestInput(), new TestOutput()),
         actions: {
           [command]: (context) =>
@@ -422,7 +422,7 @@ describe("public pointer drag facade", () => {
     const release = Promise.withResolvers<void>();
     const output = new TestOutput();
     const phases: string[] = [];
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), output),
       actions: {
         "slider.drag": (context) =>
@@ -480,7 +480,7 @@ describe("public pointer drag facade", () => {
       readonly deltaColumn: number | undefined;
       readonly deltaRow: number | undefined;
     }> = [];
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       interactionOptions: {
         onMouse: (event) => {
@@ -528,7 +528,7 @@ describe("public pointer drag facade", () => {
 
   it("preserves horizontal and diagonal wheel metadata for async and batch callbacks", async () => {
     const seen: Array<Pick<SytuiInputMouseEvent, "axis" | "deltaColumn" | "deltaRow">> = [];
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       interactionOptions: {
         onMouseAsync: async (event) => {
@@ -585,7 +585,7 @@ describe("public pointer drag facade", () => {
     const calls: UIActionContext[] = [];
     const input = new TestInput();
     const output = new TestOutput();
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output),
       actions: {
         "pointer.scroll": (context) => {
@@ -695,7 +695,7 @@ describe("public pointer drag facade", () => {
   it("keeps split-pane and scrollbar drags alive across hit-region boundaries", async () => {
     const calls: UIActionContext[] = [];
     const output = new TestOutput();
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), output),
       actions: {
         "pane.resize": (context) => {

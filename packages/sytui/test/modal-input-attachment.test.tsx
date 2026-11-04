@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { TextInputController } from "@sytui/controllers";
 import { Button, Dialog, Editor, Input } from "@sytui/ui";
-import { createApp, createInputRef, type AppSource, type UIElement } from "../src/index.ts";
+import { createInputRef, type AppSource, type UIElement } from "../src/index.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
+import { createSourceApp } from "../src/host-app.ts";
 
 function modalScene(visible: boolean, control: UIElement): UIElement {
   return (
@@ -50,7 +51,7 @@ describe("modal input attachment provenance", () => {
         },
         dispose: () => undefined,
       };
-      const app = createApp({ ...appOptions(new TestInput(), new TestOutput()), source });
+      const app = createSourceApp({ ...appOptions(new TestInput(), new TestOutput()), source });
       try {
         await app.start();
         expect(app.interaction.snapshot.focusedNodeId).toBe(11n);

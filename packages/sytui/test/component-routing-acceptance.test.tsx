@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { Button, Input, Text, TextInputController, VirtualizedList } from "@sytui/ui";
-import { createApp, createAppSource, createInputRef, type SytuiApp } from "../src/index.ts";
+import { createInputRef, type SytuiApp } from "../src/index.ts";
 import { TestInput, TestOutput, appOptions } from "./public-facade-fixtures.tsx";
+import { createSourceApp } from "../src/host-app.ts";
+import { createAppSource } from "./support/app-source.ts";
 
 function glyphPoint<State>(app: SytuiApp<State>, text: string) {
   const frame = app.textSelection?.frame;
@@ -51,7 +53,7 @@ describe("ordinary public component routing", () => {
         </view>
       ),
     });
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       source,
       actions: {
@@ -77,7 +79,7 @@ describe("ordinary public component routing", () => {
       initialState: null,
       render: () => input.attach(<Input controller={controller} label="Query" />),
     });
-    const app = createApp({ ...appOptions(new TestInput(), new TestOutput()), source });
+    const app = createSourceApp({ ...appOptions(new TestInput(), new TestOutput()), source });
     try {
       await app.start();
       await expect(
@@ -115,7 +117,7 @@ describe("ordinary public component routing", () => {
             }),
         }),
     });
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       source,
       actions: { "row.0": () => source.setState({ selected: 0 }) },

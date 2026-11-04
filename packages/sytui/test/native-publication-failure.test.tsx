@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { Button } from "@sytui/ui";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
-import { createApp, type SytuiApp } from "../src/index.ts";
+import { type SytuiApp } from "../src/index.ts";
 import { FramedFakeNativeSession, withTimeout } from "./native-facade-fixtures.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
+import { createSourceApp } from "../src/host-app.ts";
 
 function failCommit(session: FramedFakeNativeSession): void {
   session.throwOnCommit = true;
@@ -45,7 +46,7 @@ describe("facade native publication failure", () => {
       registerLoadedNativeSession(session);
       const input = new TestInput();
       const output = new TestOutput();
-      const app = createApp(appOptions(input, output, { nativeSession: () => session }));
+      const app = createSourceApp(appOptions(input, output, { nativeSession: () => session }));
       try {
         await app.start();
         fail(session);
@@ -74,7 +75,7 @@ describe("facade callback close ownership", () => {
     let called = false;
     const input = new TestInput();
     const output = new TestOutput();
-    app = createApp({
+    app = createSourceApp({
       ...appOptions(input, output),
       source: {
         getSnapshot: () => null,

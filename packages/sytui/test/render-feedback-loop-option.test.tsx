@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { Text } from "@sytui/ui";
-import { createApp, createAppSource, type SytuiRenderFeedbackLoop } from "../src/index.ts";
+import { type SytuiRenderFeedbackLoop } from "../src/index.ts";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
+import { createSourceApp } from "../src/host-app.ts";
+import { createAppSource } from "./support/app-source.ts";
 
 /** A source whose render invalidates itself until `stopAfter` frames have rendered. */
 function loopingSource(stopAfter: number) {
@@ -27,7 +29,7 @@ async function runLoop(
   const session = new FramedFakeNativeSession();
   registerLoadedNativeSession(session);
   const looping = loopingSource(stopAfter);
-  const app = createApp({
+  const app = createSourceApp({
     ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
     source: looping.source,
     ...(onRenderFeedbackLoop === undefined ? {} : { onRenderFeedbackLoop }),
@@ -42,7 +44,7 @@ async function runLoop(
   }
 }
 
-describe("createApp onRenderFeedbackLoop", () => {
+describe("createSourceApp onRenderFeedbackLoop", () => {
   it("reports a render that keeps invalidating its own source", async () => {
     const loops: SytuiRenderFeedbackLoop[] = [];
     const frames = await runLoop(150, (loop) => loops.push(loop));

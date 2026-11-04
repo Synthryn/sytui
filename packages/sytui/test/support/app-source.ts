@@ -1,5 +1,7 @@
-import type { AppSource, RenderContext, UIElement } from "@sytui/jsx";
 import type {
+  AppSource,
+  RenderContext,
+  UIElement,
   SytuiSourceChange,
   SytuiSourceChangeKind,
   SytuiSourceCommit,

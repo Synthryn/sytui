@@ -2,17 +2,17 @@ import { describe, expect, it } from "vitest";
 
 import {
   compileKeymap,
-  createApp,
   defineKeymap,
   formatCanonicalKeySequence,
   formatCommandConflict,
   formatKeySequence,
   formatKeySignature,
   parseKeySequence,
-  staticSource,
   type SytuiCommandContext,
   type SytuiInteractionResult,
 } from "../src/index.ts";
+import { createSourceApp } from "../src/host-app.ts";
+import { staticSource } from "./support/app-source.ts";
 
 function valueOf<Value>(result: SytuiInteractionResult<Value>): Value {
   if (!result.ok) throw new Error(result.error.code);
@@ -207,7 +207,7 @@ describe("public keymap facade", () => {
   });
 
   it("publishes an authored keymap on the app facade", async () => {
-    const app = createApp({
+    const app = createSourceApp({
       source: staticSource({
         kind: "text",
         key: null,

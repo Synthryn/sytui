@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { ControllerSet, TabsController, TextInputController } from "@sytui/controllers";
 import type { UIElement } from "../src/public-types.ts";
-import { createAppSource, createControllerSource } from "../src/index.ts";
+import { createControllerSource } from "../src/index.ts";
+import { createAppSource } from "./support/app-source.ts";
 
 function element(text: string): UIElement {
   return Object.freeze({

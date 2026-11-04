@@ -101,7 +101,7 @@ const NATIVE_LOADER_ERROR_CODES = [
   "SYTUI_NATIVE_LOAD_FAILED",
 ] as const satisfies readonly NativeLoaderErrorCode[];
 
-function createApp(): SytuiApp<null> {
+function createSourceApp(): SytuiApp<null> {
   return {
     snapshot: { frameId: null, framesWritten: 0, inputEvents: 0, state: "new" },
     interaction: {
@@ -146,7 +146,7 @@ describe("public error boundary", () => {
   it("preserves null failure sentinels in every public receipt", async () => {
     expect(adaptPublicFailure(null)).toBeNull();
 
-    const app = adaptPublicApp(createApp());
+    const app = adaptPublicApp(createSourceApp());
     expect(app.lastError).toBeNull();
     expect((await app.run()).error).toBeNull();
 
@@ -166,7 +166,7 @@ describe("public error boundary", () => {
     expect(adapted.cause).toBeUndefined();
 
     const app = adaptPublicApp({
-      ...createApp(),
+      ...createSourceApp(),
       lastError: source,
       run: () => Promise.resolve({ ...runReceipt, error: source }),
       step: () =>
@@ -322,7 +322,7 @@ describe("public error boundary", () => {
       expect(publicError.redacted).toBe(true);
 
       const app = adaptPublicApp({
-        ...createApp(),
+        ...createSourceApp(),
         lastError: source,
         start: () => Promise.reject(source),
         run: () => Promise.resolve({ ...runReceipt, error: source }),
@@ -347,12 +347,12 @@ describe("public error boundary", () => {
   it("adapts synchronous throws from asynchronous facade methods", async () => {
     const source = new Error("private synchronous failure");
     const app = adaptPublicApp({
-      ...createApp(),
+      ...createSourceApp(),
       start: () => {
         throw source;
       },
       interaction: {
-        ...createApp().interaction,
+        ...createSourceApp().interaction,
         dispatchAsync: () => {
           throw source;
         },
@@ -422,7 +422,7 @@ describe("public error boundary", () => {
       },
     };
     const app = adaptPublicApp({
-      ...createApp(),
+      ...createSourceApp(),
       run: () => Promise.resolve(hostileRun),
       get snapshot(): SytuiApp<null>["snapshot"] {
         throw new Error("private snapshot");
@@ -454,7 +454,7 @@ describe("public error boundary", () => {
       leaked,
     };
     const app = adaptPublicApp({
-      ...createApp(),
+      ...createSourceApp(),
       run: () =>
         Promise.resolve({
           ...runReceipt,
@@ -514,7 +514,7 @@ describe("public error boundary", () => {
     const hostileWrite = { ...writeReceipt };
     Object.defineProperty(hostileWrite, "probeReadiness", { value: privateFailure });
     const app = adaptPublicApp({
-      ...createApp(),
+      ...createSourceApp(),
       run: () => Promise.resolve(hostileRun),
       step: () => Promise.resolve(hostileStep),
       invalidate: () => Promise.resolve(hostileWrite),
@@ -562,9 +562,9 @@ describe("public error boundary", () => {
       privateField: new Error("private interaction secret"),
     };
     const app = adaptPublicApp({
-      ...createApp(),
+      ...createSourceApp(),
       interaction: {
-        ...createApp().interaction,
+        ...createSourceApp().interaction,
         snapshot: { focusedNodeId: null, terminalFocused: false, viewport: null },
         dispatch: () => ({ ok: true as const, value }),
         dispatchAsync: () => Promise.resolve({ ok: true as const, value }),

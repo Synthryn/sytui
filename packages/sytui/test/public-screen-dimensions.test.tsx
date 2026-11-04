@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as hostNode from "@sytui/host-node";
-import { createApp } from "../src/index.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
+import { createSourceApp } from "../src/host-app.ts";
 
 describe("public terminal dimensions", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -11,7 +11,7 @@ describe("public terminal dimensions", () => {
     { columns: 31, rows: 2 },
   ])("forwards explicit public viewport %j to the real terminal assembly", async (dimensions) => {
     const assemble = vi.spyOn(hostNode, "createNodeTerminalApp");
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       render: { defaultViewport: dimensions },
     });

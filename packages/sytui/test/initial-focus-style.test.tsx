@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { Button } from "@sytui/ui";
 import type { AppSource } from "@sytui/jsx";
-import { createApp } from "../src/index.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
+import { createSourceApp } from "../src/host-app.ts";
 
 function source(): AppSource<null> {
   return {
@@ -31,7 +31,7 @@ describe("initial focus styling", () => {
     const output = new TestOutput();
     output.columns = 30;
     output.rows = 6;
-    const app = createApp({ ...appOptions(new TestInput(), output), source: source() });
+    const app = createSourceApp({ ...appOptions(new TestInput(), output), source: source() });
     try {
       await app.start();
       expect(app.interaction.snapshot.focusedNodeId).toBe(21n);
@@ -51,7 +51,7 @@ describe("initial focus styling", () => {
     const output = new TestOutput();
     output.columns = 30;
     output.rows = 6;
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), output),
       source: source(),
       interactionOptions: { defaultFocusTarget: () => 22n },
@@ -73,7 +73,7 @@ describe("initial focus styling", () => {
     output.columns = 30;
     output.rows = 6;
     let onRender: () => void = noop;
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), output),
       source: {
         ...source(),

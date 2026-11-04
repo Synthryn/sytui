@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { DialogController, TextInputController } from "@sytui/controllers";
 import { Button, ConfirmDialog, Dialog, Popover } from "@sytui/ui";
 import type { AppSource, UIElement } from "@sytui/jsx";
-import { createApp } from "../src/index.ts";
 import { appOptions, renderModalInput, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
+import { createSourceApp } from "../src/host-app.ts";
 
 function required<Value>(value: Value | undefined, label: string): Value {
   if (value === undefined) throw new Error(`${label} is missing`);
@@ -41,7 +41,7 @@ async function assertRestoresInvoker(
     },
     dispose: () => undefined,
   };
-  const app = createApp({ ...appOptions(input, output), source });
+  const app = createSourceApp({ ...appOptions(input, output), source });
 
   try {
     await app.start();
@@ -94,7 +94,7 @@ describe("public app explicit modal invokers", () => {
     const controller = new TextInputController();
     let open = false;
     let refresh: (() => void) | undefined;
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       inputBinding: { nodeId: 602n, controller },
       source: {

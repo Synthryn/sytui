@@ -3,12 +3,12 @@ import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  createApp,
-  createAppSource,
   type StdioInputOwnership,
   type SytuiInputStream,
   type SytuiOutputStream,
 } from "../src/index.ts";
+import { createSourceApp } from "../src/host-app.ts";
+import { createAppSource } from "./support/app-source.ts";
 
 class BorrowedInput extends EventEmitter implements SytuiInputStream {
   readonly columns = 80;
@@ -66,11 +66,11 @@ describe("public stdin ownership", () => {
     vi.unstubAllEnvs();
   });
 
-  it("preserves caller-owned flow through createApp", async () => {
+  it("preserves caller-owned flow through createSourceApp", async () => {
     const input = new BorrowedInput();
     const output = new TestOutput();
     const inputOwnership: StdioInputOwnership = "borrowed";
-    const app = createApp({
+    const app = createSourceApp({
       advanced: {
         environment: {
           inputIsTTY: true,

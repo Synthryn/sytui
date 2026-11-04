@@ -9,13 +9,13 @@ import type {
 } from "@sytui/host-node";
 
 import {
-  createApp,
   createSytuiRenderRoot,
   DEFAULT_RESOURCE_PROFILE,
   type SytuiAppOptions,
 } from "../src/index.ts";
 import type { AppSource } from "@sytui/jsx";
 import { requireNativeFrame } from "./native-render-evidence.ts";
+import { createSourceApp } from "../src/host-app.ts";
 
 class TestInput extends EventEmitter implements StdioInputStream {
   readonly isTTY = true;
@@ -109,7 +109,7 @@ function appOptions(
 async function encoded(theme: StyleTheme): Promise<string> {
   const input = new TestInput();
   const output = new TestOutput();
-  const app = createApp(appOptions(input, output, theme));
+  const app = createSourceApp(appOptions(input, output, theme));
   await app.start();
   await app.close();
   return new TextDecoder().decode(Uint8Array.from(output.bytes));

@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createApp, runApp } from "../src/index.ts";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import {
@@ -10,12 +9,13 @@ import {
   TestProcessHooks,
   waitForInput,
 } from "./public-facade-fixtures.tsx";
+import { createSourceApp, runSourceApp } from "../src/host-app.ts";
 
 describe("native terminal ownership", () => {
   it("leaves borrowed native mode restoration to the caller", async () => {
     const session = new FramedFakeNativeSession();
     registerLoadedNativeSession(session);
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
     });
 
@@ -33,7 +33,7 @@ describe("native terminal ownership", () => {
     const session = new FramedFakeNativeSession();
     registerLoadedNativeSession(session);
     const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput(), { nativeSession: factory }),
     });
 
@@ -51,7 +51,7 @@ describe("native terminal ownership", () => {
     const input = new TestInput();
     const output = new TestOutput();
     const processHooks = new TestProcessHooks();
-    const running = runApp(
+    const running = runSourceApp(
       appOptions(input, output, {
         nativeSession: factory,
         interrupts: { process: processHooks },
@@ -95,7 +95,7 @@ describe("native terminal ownership", () => {
     registerLoadedNativeSession(session);
     const input = new TestInput();
     const output = new TestOutput();
-    const running = runApp(
+    const running = runSourceApp(
       appOptions(input, output, {
         nativeSession: () => session,
       }),

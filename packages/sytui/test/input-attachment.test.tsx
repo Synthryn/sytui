@@ -15,8 +15,6 @@ import {
 
 import {
   attachInput,
-  createApp,
-  createAppSource,
   createControllerSource,
   createInputAttachment,
   createInputRef,
@@ -30,6 +28,8 @@ import {
   type SytuiInputAttachmentController,
 } from "../src/input-attachment.ts";
 import type { UIElement } from "../src/public-types.ts";
+import { createSourceApp } from "../src/host-app.ts";
+import { createAppSource } from "./support/app-source.ts";
 
 class TestInput extends EventEmitter implements SytuiInputStream {
   readonly isTTY = true;
@@ -191,7 +191,7 @@ describe("facade input attachments", () => {
           }),
       }),
     });
-    const app = createApp({
+    const app = createSourceApp({
       source,
       advanced: {
         environment: {
@@ -370,7 +370,7 @@ describe("facade input attachments", () => {
     manager.dispose();
 
     let renders = 0;
-    const app = createApp({
+    const app = createSourceApp({
       source: {
         getSnapshot: (): null => null,
         render: (): UIElement => {
@@ -540,7 +540,7 @@ describe("facade input attachments", () => {
       subscribe: (): (() => void) => (): void => undefined,
       dispose: (): void => undefined,
     };
-    const app = createApp({
+    const app = createSourceApp({
       source,
       advanced: {
         environment: {
@@ -605,7 +605,7 @@ describe("facade input attachments", () => {
       subscribe: (): (() => void) => (): void => undefined,
       dispose: (): void => undefined,
     };
-    const app = createApp({
+    const app = createSourceApp({
       source,
       advanced: {
         environment: {
@@ -644,7 +644,7 @@ describe("facade input attachments", () => {
       subscribe: (): (() => void) => (): void => undefined,
       dispose: (): void => undefined,
     };
-    const app = createApp({
+    const app = createSourceApp({
       source,
       advanced: {
         environment: {
@@ -695,7 +695,7 @@ describe("facade input attachments", () => {
       subscribe: (): (() => void) => (): void => undefined,
       dispose: (): void => undefined,
     };
-    const app = createApp({
+    const app = createSourceApp({
       source,
       advanced: {
         environment: {
@@ -783,7 +783,7 @@ describe("facade input attachments", () => {
       subscribe: (): (() => void) => (): void => undefined,
       dispose: (): void => undefined,
     };
-    const app = createApp({
+    const app = createSourceApp({
       source,
       advanced: {
         environment: {

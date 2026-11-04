@@ -27,7 +27,7 @@ import {
   type NativeCommitEvidence,
   type NativeFrameSnapshot,
 } from "@sytui/host-node";
-import { createApp, createAppSource, type SytuiApp } from "../src/index.ts";
+import { type SytuiApp } from "../src/index.ts";
 import { createNativeFacadeBridge } from "../src/native-facade.ts";
 import { TestInput, TestOutput, appOptions } from "./public-facade-fixtures.tsx";
 import {
@@ -37,6 +37,8 @@ import {
   nativeInteractionArtifacts,
   element,
 } from "./native-facade-fixtures.ts";
+import { createSourceApp } from "../src/host-app.ts";
+import { createAppSource } from "./support/app-source.ts";
 
 function applicationSelection<State>(app: SytuiApp<State>): TextSelectionController {
   const selection = app.textSelection;
@@ -73,7 +75,7 @@ describe("ordinary application selection presentation", () => {
         return Text({ text: state.text, selectable: true });
       },
     });
-    const app = createApp({ ...appOptions(new TestInput(), new TestOutput()), source });
+    const app = createSourceApp({ ...appOptions(new TestInput(), new TestOutput()), source });
     try {
       await app.start();
       const selection = applicationSelection(app);
@@ -108,7 +110,7 @@ describe("ordinary application selection presentation", () => {
       initialState: { text: "CopyProbe", version: 0 },
       render: (state) => Text({ text: state.text, selectable: true }),
     });
-    const app = createApp({ ...appOptions(new TestInput(), new TestOutput()), source });
+    const app = createSourceApp({ ...appOptions(new TestInput(), new TestOutput()), source });
     try {
       await app.start();
       const selection = applicationSelection(app);
@@ -202,7 +204,7 @@ describe("native-owned initial presentation availability", () => {
     session.nativeFrameFactory = modelSelectionFrame;
     registerLoadedNativeSession(session);
     const controller = new TextSelectionController();
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
       textSelection: controller,
     });

@@ -4,9 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Text } from "@sytui/ui";
 
 import {
-  createApp,
-  createAppSource,
-  runApp,
   type SytuiAdvancedAppOptions,
   type SytuiAppOptions,
   type SytuiJobControlHooks,
@@ -15,6 +12,8 @@ import {
   type SytuiProcessSignal,
 } from "../src/index.ts";
 import type { StdioInputStream, StdioOutputStream } from "@sytui/host-node";
+import { createSourceApp, runSourceApp } from "../src/host-app.ts";
+import { createAppSource } from "./support/app-source.ts";
 
 type TestProcessSignal = SytuiProcessSignal | "SIGCONT" | "SIGTSTP";
 
@@ -141,11 +140,11 @@ describe("sytui job-control lifecycle", () => {
     vi.unstubAllEnvs();
   });
 
-  it("restores modes and repaints after a continue in runApp", async () => {
+  it("restores modes and repaints after a continue in runSourceApp", async () => {
     const input = new TestInput();
     const output = new TestOutput();
     const processHooks = new TestProcessHooks();
-    const running = runApp(
+    const running = runSourceApp(
       appOptions(input, output, { jobControlSource: processHooks, process: processHooks }),
     );
 
@@ -174,7 +173,7 @@ describe("sytui job-control lifecycle", () => {
     expect(input.rawCalls).toEqual([true, false, true, false]);
   });
 
-  it("supports caller-managed job-control boundaries through createApp", async () => {
+  it("supports caller-managed job-control boundaries through createSourceApp", async () => {
     const input = new TestInput();
     const output = new TestOutput();
     const processHooks = new TestProcessHooks();
@@ -182,7 +181,7 @@ describe("sytui job-control lifecycle", () => {
       initialState: { text: "job-control" },
       render: (state) => Text({ text: state.text }),
     });
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output, {
         jobControl: true,
         jobControlSource: processHooks,

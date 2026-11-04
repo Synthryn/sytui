@@ -4,8 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   isSytuiError,
-  runSytuiApp,
-  staticSource,
   type SytuiJobControlHooks,
   type SytuiJobControlSignal,
   type SytuiOwnedProcessHooks,
@@ -14,6 +12,8 @@ import {
   type SytuiProcessSignal,
 } from "../src/index.ts";
 import type { StdioInputStream, StdioOutputStream } from "@sytui/host-node";
+import { runSourceApp } from "../src/host-app.ts";
+import { staticSource } from "./support/app-source.ts";
 
 class TestInput extends EventEmitter implements StdioInputStream {
   readonly columns = 40;
@@ -179,7 +179,7 @@ describe("sytui process boundary", () => {
   it("restores before re-raising a supported fatal signal", async () => {
     const input = new TestInput();
     const process = new ProcessBoundary();
-    const running = runSytuiApp(options(input, new TestOutput(), process));
+    const running = runSourceApp(options(input, new TestOutput(), process));
 
     await waitForInput(input);
     expect(process.listenerCount("SIGHUP")).toBe(1);
@@ -200,7 +200,7 @@ describe("sytui process boundary", () => {
     const process = new ProcessBoundary();
     const configured = options(input, new TestOutput(), process);
     const root = <text>signal during startup</text>;
-    const running = runSytuiApp({
+    const running = runSourceApp({
       ...configured,
       source: {
         ...configured.source,
@@ -226,7 +226,7 @@ describe("sytui process boundary", () => {
   it("escalates a later process signal while asynchronous cleanup is pending", async () => {
     const input = new TestInput();
     const process = new ProcessBoundary();
-    const running = runSytuiApp(options(input, new TestOutput(), process));
+    const running = runSourceApp(options(input, new TestOutput(), process));
 
     await waitForInput(input);
     process.emit("SIGINT");
@@ -255,7 +255,7 @@ describe("sytui process boundary", () => {
         return processBoundaries[processReads - 1];
       },
     });
-    const running = runSytuiApp({
+    const running = runSourceApp({
       ...configured,
       advanced: { ...configured.advanced, interrupts: rotating },
     });
@@ -277,7 +277,7 @@ describe("sytui process boundary", () => {
     const input = new TestInput();
     const process = new ProcessBoundary();
     const failure = new Error("fatal test failure");
-    const running = runSytuiApp(options(input, new TestOutput(), process));
+    const running = runSourceApp(options(input, new TestOutput(), process));
 
     await waitForInput(input);
     expect(process.failureListenerCount("uncaughtException")).toBe(1);
@@ -293,7 +293,7 @@ describe("sytui process boundary", () => {
     const input = new TestInput();
     const process = new ProcessBoundary();
     const failure = new Error("unhandled test rejection");
-    const running = runSytuiApp(options(input, new TestOutput(), process));
+    const running = runSourceApp(options(input, new TestOutput(), process));
 
     await waitForInput(input);
     expect(process.failureListenerCount("unhandledRejection")).toBe(1);
@@ -310,7 +310,7 @@ describe("sytui process boundary", () => {
       const input = new TestInput();
       const process = incompleteProcessBoundary(capability);
 
-      const failure = await runSytuiApp(options(input, new TestOutput(), process)).then(
+      const failure = await runSourceApp(options(input, new TestOutput(), process)).then(
         () => null,
         (cause: unknown) => cause,
       );
@@ -326,7 +326,7 @@ describe("sytui process boundary", () => {
     const input = new TestInput();
     const process = incompleteProcessBoundary("rethrow");
     const configured = options(input, new TestOutput(), process);
-    const running = runSytuiApp({
+    const running = runSourceApp({
       ...configured,
       advanced: {
         ...configured.advanced,
@@ -346,7 +346,7 @@ describe("sytui process boundary", () => {
     const input = new TestInput();
     const process = new ProcessBoundary();
     const jobControl = new JobControlBoundary();
-    const running = runSytuiApp(options(input, new TestOutput(), process, jobControl));
+    const running = runSourceApp(options(input, new TestOutput(), process, jobControl));
 
     await waitForInput(input);
     expect(process.listenerCount("SIGINT")).toBe(1);

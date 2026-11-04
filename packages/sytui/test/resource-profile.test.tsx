@@ -1,8 +1,10 @@
 import { EventEmitter } from "node:events";
 
 import { describe, expect, it } from "vitest";
-import { createApp, DEFAULT_RESOURCE_PROFILE, staticSource } from "../src/index.ts";
+import { DEFAULT_RESOURCE_PROFILE } from "../src/index.ts";
 import type { StdioInputStream, StdioOutputStream } from "@sytui/host-node";
+import { createSourceApp } from "../src/host-app.ts";
+import { staticSource } from "./support/app-source.ts";
 
 class TestInput extends EventEmitter implements StdioInputStream {
   readonly isTTY = true;
@@ -32,7 +34,7 @@ class TestOutput extends EventEmitter implements StdioOutputStream {
 
 describe("sytui resource profile boundary", () => {
   it("adapts the public terminal profile before host assembly", async () => {
-    const app = createApp({
+    const app = createSourceApp({
       advanced: {
         environment: {
           inputIsTTY: true,

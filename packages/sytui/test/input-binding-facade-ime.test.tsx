@@ -10,7 +10,8 @@ import {
 } from "@sytui/host-node";
 import { Input } from "@sytui/ui";
 
-import { createApp, type SytuiTextInputController } from "../src/index.ts";
+import { type SytuiTextInputController } from "../src/index.ts";
+import { createSourceApp } from "../src/host-app.ts";
 
 class TestInput extends EventEmitter implements StdioInputStream {
   readonly isTTY = true;
@@ -93,7 +94,7 @@ describe("public input facade editor routes", () => {
   it("routes a native IME commit through the live host facade without a pre-seeded composition", async () => {
     const controller = new TextInputController({ value: "base" });
     const input = new TestInput();
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, new TestOutput()),
       inputBinding: { nodeId: 911n, controller },
       source: {
@@ -131,7 +132,7 @@ describe("public input facade editor routes", () => {
   it("routes native preedit phases through sync and async public interactions", async () => {
     const controller = new TextInputController({ value: "base" });
     const commandIds: string[] = [];
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       inputBinding: { nodeId: 914n, controller: recordingController(controller, commandIds) },
       source: {
@@ -188,7 +189,7 @@ describe("public input facade editor routes", () => {
     const controller = new TextInputController({ value: "abcd" });
     const commandIds: string[] = [];
     const boundController = recordingController(controller, commandIds);
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       inputBinding: { nodeId: 913n, controller: boundController },
       source: {
@@ -252,7 +253,7 @@ describe("public input facade editor routes", () => {
     const controller = new TextInputController({ value: "A😀B" });
     const clipboard: string[] = [];
     let acceptCut = false;
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       inputBinding: {
         nodeId: 912n,

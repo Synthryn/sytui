@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { AgentStreamController } from "@sytui/controllers";
 import type { UIElement } from "../src/public-types.ts";
-import { createAppSource, createControllerSource, createSourceScheduler } from "../src/index.ts";
+import { createControllerSource, createSourceScheduler } from "../src/index.ts";
+import { createAppSource } from "./support/app-source.ts";
 
 function element(value: string): UIElement {
   return Object.freeze({

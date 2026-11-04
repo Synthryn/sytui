@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { UIActionContext } from "@sytui/jsx";
-import { createApp, staticSource, type SytuiKeymapCommandSpec } from "../src/index.ts";
+import { type SytuiKeymapCommandSpec } from "../src/index.ts";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import {
   appOptions,
@@ -13,6 +13,8 @@ import {
   TestOutput,
 } from "./public-facade-fixtures.tsx";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
+import { createSourceApp } from "../src/host-app.ts";
+import { staticSource } from "./support/app-source.ts";
 
 const restrictedKeymapCases: readonly (readonly [string, Partial<SytuiKeymapCommandSpec>])[] = [
   ["focus scope", { focusScopeId: "editor" }],
@@ -30,7 +32,7 @@ describe("public facade keymap and scene command merging", () => {
     registerLoadedNativeSession(session);
     const input = new TestInput();
     const contexts: UIActionContext[] = [];
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, new TestOutput(), { nativeSession: session }),
       actions: {
         "app.quit": (context): void => {
@@ -69,7 +71,7 @@ describe("public facade keymap and scene command merging", () => {
       routeGeneration: "1",
       type: "key" as const,
     };
-    const app = createApp({
+    const app = createSourceApp({
       ...appOptions(input, output),
       actions: {
         "session.new": (context): void => {
@@ -116,7 +118,7 @@ describe("public facade keymap and scene command merging", () => {
   it.each(restrictedKeymapCases)(
     "fails closed for a same-ID scene command with a restricted keymap %s",
     async (_label, restrictions) => {
-      const app = createApp({
+      const app = createSourceApp({
         ...appOptions(new TestInput(), new TestOutput()),
         keymap: [
           {

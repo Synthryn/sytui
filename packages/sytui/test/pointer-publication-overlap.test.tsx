@@ -4,11 +4,11 @@ import { describe, expect, it } from "vitest";
 import { SplitPane, Text } from "@sytui/ui";
 import type { StdioInputStream, StdioOutputStream } from "@sytui/host-node";
 import {
-  createApp,
   type SytuiAdvancedAppOptions,
   type SytuiInputMouseEvent,
   type UIActionContext,
 } from "../src/index.ts";
+import { createSourceApp } from "../src/host-app.ts";
 
 const resourceProfile = {
   profileId: "pointer-publication-overlap",
@@ -112,7 +112,7 @@ describe("pointer press during a publication's terminal write", () => {
     let disabled = false;
     const output = new GatedOutput();
     const phases: string[] = [];
-    const app = createApp({
+    const app = createSourceApp({
       advanced: advanced(new TestInput(), output),
       actions: {
         "pane.resize": (context: UIActionContext) => {
