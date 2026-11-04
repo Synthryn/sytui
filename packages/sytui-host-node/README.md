@@ -187,6 +187,27 @@ ownership, and terminal cells that remain unclaimed until physical matrix
 testing is complete. A route that cannot prove its capabilities falls back to
 control-free output rather than guessing.
 
+## Native completion receipts
+
+A native session can report where the Rust worker spent time on a commit. It is
+opt-in and never changes commit events, output, or their order:
+
+```ts
+session.enableCompletionReceipts?.(); // affects commits admitted afterwards
+const commit = session.commitWithContext?.(bytes, context);
+session.waitForCommit?.(commit.transaction);
+const receipt = session.completionReceipt?.(commit.transaction);
+// { acceptedMutationMicros, styleLayoutMicros, compositionDamageOutputMicros,
+//   queuePublicationMicros, readySignalingMicros, totalMicros }
+```
+
+The five phases are sequential and sum to `totalMicros`, measured on one Rust
+monotonic clock; do not subtract them from JavaScript timestamps. The receipt
+stays readable after its event is drained. `null` means none is retained (the
+commit predates `enableCompletionReceipts`, failed, or was evicted: a session
+keeps the newest 256). Reading before arming throws. Disarmed sessions create no
+recorder and read no clock.
+
 ## Packed consumer check
 
 Run `npm run pack:check` to build this package and its local runtime closure,
