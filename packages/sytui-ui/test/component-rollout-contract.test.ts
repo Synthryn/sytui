@@ -67,6 +67,10 @@ describe.each(ROWS)("$name", ({ render, rootClass, retained }) => {
     expect(tokens(render({})).filter((token) => replaced.includes(token))).toEqual(retained);
   });
 
+  it("paints nothing by default on its root once its recipe is replaced", () => {
+    expect(json(render({ style: { recipe: "bare" } }).props.style)).not.toContain('"paint"');
+  });
+
   it("keeps bindings and semantics under every presentation", () => {
     const reference = behaviorOf(render({}));
     for (const extra of [

@@ -671,7 +671,9 @@ function switchTrack(options: {
       {
         layout: { direction: "row", width: cells(4), height: cells(1), overflow: "clip" },
         interaction: { disabled: true, focusable: false, pointerEvents: "none" },
-        ...(options.noColor ? {} : { paint: { background: "border", foreground: "border" } }),
+        ...(options.noColor || options.partStyles?.track?.style?.recipe !== undefined
+          ? {}
+          : { paint: { background: "border", foreground: "border" } }),
       },
       options.partStyles?.track?.style,
     ) ?? {};
@@ -707,7 +709,9 @@ function switchThumb(options: {
       {
         layout: { width: cells(1), height: cells(1), overflow: "clip" },
         interaction: { disabled: true, focusable: false, pointerEvents: "none" },
-        ...(options.noColor ? {} : { paint: { background: foreground, foreground } }),
+        ...(options.noColor || options.partStyle?.style?.recipe !== undefined
+          ? {}
+          : { paint: { background: foreground, foreground } }),
       },
       options.partStyle?.style,
     ) ?? {};
