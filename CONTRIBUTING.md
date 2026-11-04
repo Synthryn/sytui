@@ -76,6 +76,12 @@ routes rather than duplicating the manifest:
   `npm run catalogue:check` verifies its manifest and generated TypeScript/Rust projections.
 - Build routes are `npm run build`, `npm run build:typescript`, and
   `npm run build:styles`; `npm run clean` removes generated build output.
+  The native build keeps a read-only, content-authenticated snapshot of the
+  pinned Rust toolchain at a path derived from its identity
+  (`sytui-producer-toolchains-<uid>` under the system temporary directory), so
+  Cargo reuses dependency builds between runs. Every build re-authenticates it
+  and fails closed on a modified, symlinked or foreign entry; delete it only
+  while no build is running.
 - Specialized consumer and release routes include `npm run bundle:local`,
   `npm run test:conformance`, `npm run release:check`,
   `npm run publish:dry-run`, and `npm run ci:local`. Check the root manifest

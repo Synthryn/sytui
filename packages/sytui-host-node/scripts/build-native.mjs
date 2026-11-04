@@ -1218,7 +1218,8 @@ export function runBuild(arguments_ = process.argv.slice(2)) {
   assertHermeticBuildEnvironment();
   const installedToolchain = resolvePinnedReleaseToolchain(REPOSITORY_ROOT, cell.target);
   assertPinnedProducerCommands(installedToolchain, process.env);
-  const toolchain = snapshotPinnedReleaseToolchain(installedToolchain);
+  // Retained so Cargo fingerprints (which include the remapped path) stay valid across builds.
+  const toolchain = snapshotPinnedReleaseToolchain(installedToolchain, { retained: true });
   try {
     return runAuthenticatedBuild(cell, toolchain, cargoJobs);
   } finally {

@@ -15,6 +15,7 @@ import {
   readdirSync,
   readFileSync,
   readSync,
+  renameSync,
   rmSync,
 } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
@@ -689,7 +690,101 @@ function makeTreeRemovable(path) {
   }
 }
 
-export function snapshotPinnedReleaseToolchain(toolchain, { temporaryRoot = tmpdir() } = {}) {
+function snapshotOf(toolchain, toolchainDirectory) {
+  const binDirectory = join(toolchainDirectory, "bin");
+  const binarySuffix = rustBinarySuffix(toolchain.host);
+  return {
+    ...toolchain,
+    binDirectory,
+    cargo: join(binDirectory, `cargo${binarySuffix}`),
+    rustc: join(binDirectory, `rustc${binarySuffix}`),
+    toolchainDirectory,
+  };
+}
+
+function assertSnapshotDirectory(path, label) {
+  let metadata;
+  try {
+    metadata = lstatSync(path);
+  } catch (cause) {
+    throw new Error(`release ${label} cannot be inspected: ${path}`, { cause });
+  }
+  const owner = process.getuid?.();
+  if (
+    !metadata.isDirectory() ||
+    (owner !== undefined && metadata.uid !== owner) ||
+    (process.platform !== "win32" && (metadata.mode & 0o022) !== 0)
+  ) {
+    throw new Error(`release ${label} is not a private directory owned by this user: ${path}`);
+  }
+}
+
+function retainedSnapshotKey(toolchain) {
+  return createHash("sha256")
+    .update(JSON.stringify(toolchain.identity))
+    .update("\0")
+    .update(toolchain.name)
+    .digest("hex");
+}
+
+/**
+ * Materialise the authenticated toolchain at a path that depends only on its
+ * authenticated identity, so Cargo fingerprints (which include the remapped
+ * physical path) stay valid across builds. A foreign, symlinked, partial or
+ * modified entry fails closed and is never removed or repaired here.
+ */
+function retainedPinnedReleaseToolchain(toolchain, temporaryRoot) {
+  const cacheRoot = join(
+    temporaryRoot,
+    `sytui-producer-toolchains-${process.getuid?.() ?? "user"}`,
+  );
+  mkdirSync(cacheRoot, { mode: 0o700, recursive: true });
+  assertSnapshotDirectory(cacheRoot, "producer toolchain cache");
+  const entry = join(cacheRoot, retainedSnapshotKey(toolchain));
+  const toolchainDirectory = join(entry, toolchain.name);
+  const authenticate = () => {
+    assertSnapshotDirectory(entry, "producer toolchain snapshot");
+    const snapshot = snapshotOf(toolchain, toolchainDirectory);
+    return Object.freeze({
+      ...snapshot,
+      identity: assertPinnedToolchainFiles(snapshot),
+      cleanup() {},
+    });
+  };
+  if (lstatSync(entry, { throwIfNoEntry: false }) !== undefined) {
+    return authenticate();
+  }
+  const staging = mkdtempSync(join(cacheRoot, ".staging-"));
+  const removeStaging = () => {
+    if (!existsSync(staging)) return;
+    makeTreeRemovable(staging);
+    rmSync(staging, { force: true, recursive: true });
+  };
+  try {
+    const stagedToolchain = join(staging, toolchain.name);
+    copyAuthenticatedToolchain(toolchain, stagedToolchain);
+    assertPinnedToolchainFiles(snapshotOf(toolchain, stagedToolchain));
+    try {
+      renameSync(staging, entry);
+    } catch (cause) {
+      // A concurrent builder published the same identity first: use and verify it.
+      if (cause?.code !== "EEXIST" && cause?.code !== "ENOTEMPTY" && cause?.code !== "EPERM") {
+        throw cause;
+      }
+      removeStaging();
+    }
+  } catch (error) {
+    removeStaging();
+    throw error;
+  }
+  return authenticate();
+}
+
+export function snapshotPinnedReleaseToolchain(
+  toolchain,
+  { temporaryRoot = tmpdir(), retained = false } = {},
+) {
+  if (retained) return retainedPinnedReleaseToolchain(toolchain, temporaryRoot);
   const temporaryDirectory = mkdtempSync(join(temporaryRoot, "sytui-producer-toolchain-"));
   const toolchainDirectory = join(temporaryDirectory, toolchain.name);
   const cleanup = () => {
@@ -699,15 +794,7 @@ export function snapshotPinnedReleaseToolchain(toolchain, { temporaryRoot = tmpd
   };
   try {
     copyAuthenticatedToolchain(toolchain, toolchainDirectory);
-    const binDirectory = join(toolchainDirectory, "bin");
-    const binarySuffix = rustBinarySuffix(toolchain.host);
-    const snapshot = {
-      ...toolchain,
-      binDirectory,
-      cargo: join(binDirectory, `cargo${binarySuffix}`),
-      rustc: join(binDirectory, `rustc${binarySuffix}`),
-      toolchainDirectory,
-    };
+    const snapshot = snapshotOf(toolchain, toolchainDirectory);
     return Object.freeze({
       ...snapshot,
       identity: assertPinnedToolchainFiles(snapshot),
