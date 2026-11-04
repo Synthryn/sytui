@@ -540,6 +540,40 @@ impl ResolvedStyleInspection {
     pub fn property(&self, property: StylePropertyId) -> Option<&StylePropertyInspection> {
         self.properties.iter().find(|item| item.property == property)
     }
+
+    /// Return the dynamic heap allocation owned by this projection.
+    ///
+    /// The sum covers the actual capacity of the property and diagnostic
+    /// vectors times their element sizes plus each owned property-name
+    /// `String` capacity. It excludes the inline `Self` header (already
+    /// counted by an enclosing record), borrowed static bytes, and allocator
+    /// overhead, and it never allocates or mutates. Every step is checked, so
+    /// `None` means the footprint is not representable.
+    #[must_use]
+    pub fn checked_heap_bytes(&self) -> Option<usize> {
+        let mut total = storage::vec_bytes::<StylePropertyInspection>(self.properties.capacity())?;
+        total = storage::add(
+            total,
+            storage::vec_bytes::<StyleInspectionDiagnostic>(self.diagnostics.capacity())?,
+        )?;
+        for property in &self.properties {
+            total = storage::add(total, property.name.capacity())?;
+        }
+        Some(total)
+    }
+}
+
+/// Checked arithmetic shared by every owned-allocation sizing method.
+pub(super) mod storage {
+    /// Bytes owned by one `Vec` allocation with `capacity` elements of `T`.
+    pub(in crate::inspection) const fn vec_bytes<T>(capacity: usize) -> Option<usize> {
+        capacity.checked_mul(core::mem::size_of::<T>())
+    }
+
+    /// Checked addition of two allocation sizes.
+    pub(in crate::inspection) const fn add(left: usize, right: usize) -> Option<usize> {
+        left.checked_add(right)
+    }
 }
 
 /// Compact source kind for a variant projection.
@@ -695,5 +729,91 @@ impl VariantInspectionSnapshot {
     /// Return whether input decisions exceeded the hard bound.
     pub const fn truncated(&self) -> bool {
         self.truncated
+    }
+}
+
+#[cfg(test)]
+mod storage_tests {
+    use super::*;
+
+    fn catalog() -> &'static crate::StyleCatalog {
+        crate::canonical_style_catalog().expect("canonical catalog")
+    }
+
+    fn sample() -> ResolvedStyleInspection {
+        let catalog = catalog();
+        let compilation =
+            crate::compile_style_source(catalog, "bg-red-500 p-2 w-4").expect("style source");
+        let program = crate::compile_style_program_with_inspection(
+            catalog,
+            &crate::StyleTheme::tailwind_palette(),
+            &compilation,
+        )
+        .expect("program");
+        crate::inspect_style_program(catalog, &program).expect("inspection")
+    }
+
+    #[test]
+    fn empty_projection_owns_no_heap() {
+        let inspection = ResolvedStyleInspection {
+            revision: CURRENT_STYLE_INSPECTION_REVISION,
+            catalog_revision: CURRENT_STYLE_INSPECTION_REVISION,
+            registry_revision: CURRENT_STYLE_INSPECTION_REVISION,
+            properties: Vec::new(),
+            diagnostics: Vec::new(),
+            truncated: false,
+        };
+        assert_eq!(inspection.checked_heap_bytes(), Some(0));
+    }
+
+    #[test]
+    fn spare_capacity_counts_actual_allocation_not_length() {
+        let mut inspection = sample();
+        let property_size = core::mem::size_of::<StylePropertyInspection>();
+        let diagnostic_size = core::mem::size_of::<StyleInspectionDiagnostic>();
+        inspection.properties.shrink_to_fit();
+        inspection.diagnostics.shrink_to_fit();
+        let names = inspection.properties.iter().map(|item| item.name.capacity()).sum::<usize>();
+        let expected = |inspection: &ResolvedStyleInspection| {
+            inspection.properties.capacity() * property_size
+                + inspection.diagnostics.capacity() * diagnostic_size
+                + names
+        };
+        assert_eq!(inspection.checked_heap_bytes(), Some(expected(&inspection)));
+        let length = inspection.properties.len();
+        inspection.properties.reserve_exact(7);
+        inspection.diagnostics.reserve_exact(5);
+        assert!(inspection.properties.capacity() >= length + 7);
+        assert_eq!(inspection.properties.len(), length);
+        assert_eq!(inspection.checked_heap_bytes(), Some(expected(&inspection)));
+    }
+
+    #[test]
+    fn owned_names_with_excess_string_capacity_are_counted() {
+        let mut inspection = sample();
+        assert!(!inspection.properties.is_empty());
+        let before = inspection.checked_heap_bytes().expect("before");
+        let name = &mut inspection.properties[0].name;
+        let old = name.capacity();
+        name.reserve_exact(64);
+        let extra = name.capacity() - old;
+        assert!(extra >= 64);
+        assert_eq!(inspection.checked_heap_bytes(), Some(before + extra));
+    }
+
+    #[test]
+    fn overflow_is_refused_by_the_shared_helpers_without_allocating() {
+        assert_eq!(storage::vec_bytes::<StylePropertyInspection>(usize::MAX), None);
+        assert_eq!(storage::vec_bytes::<StylePropertyInspection>(0), Some(0));
+        assert_eq!(storage::add(usize::MAX, 1), None);
+        assert_eq!(storage::add(3, 4), Some(7));
+    }
+
+    #[test]
+    fn sizing_does_not_change_equality_or_projection() {
+        let inspection = sample();
+        let copy = inspection.clone();
+        let _ = inspection.checked_heap_bytes();
+        assert_eq!(inspection, copy);
     }
 }
