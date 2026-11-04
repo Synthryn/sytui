@@ -6,6 +6,7 @@ import { acquireNativeSessionLease } from "../src/native-session-lease.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 import { createSourceApp } from "../src/host-app.ts";
+import { staticSource } from "./support/app-source.ts";
 
 function physicalNativeSession(
   columns = 20,
@@ -487,5 +488,47 @@ describe("public native session injection", () => {
     releaseExistingLease();
 
     expect(session.disposeCalls()).toBe(1);
+  });
+
+  it("releases the second app's source subscription when the session lease rejects its start", async () => {
+    const events: string[] = [];
+    const configured = staticSource({
+      kind: "text",
+      key: null,
+      props: { text: "ready" },
+      children: [],
+    });
+    const session = new FramedFakeNativeSession();
+    registerLoadedNativeSession(session);
+    const first = createSourceApp({
+      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
+    });
+    const second = createSourceApp({
+      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
+      source: {
+        ...configured,
+        subscribe: (listener) => {
+          events.push("subscribe");
+          const unsubscribe = configured.subscribe(listener);
+          return (): void => {
+            events.push("unsubscribe");
+            unsubscribe();
+          };
+        },
+        dispose: (): void => {
+          events.push("dispose");
+          configured.dispose?.();
+        },
+      },
+    });
+
+    await first.start();
+    await expect(second.start()).rejects.toMatchObject({ code: "SYTUI_APP_INVALID_STATE" });
+
+    expect(events).toEqual(["subscribe", "unsubscribe", "dispose"]);
+    expect(second.snapshot.state).toBe("closed");
+    await expect(first.invalidate()).resolves.not.toBeNull();
+    await first.close();
+    session.dispose();
   });
 });
