@@ -122,8 +122,15 @@ void test("node --test files become separate tasks and --test-concurrency=1 file
     const { tasks, named } = graphOf(root);
     assert.notEqual(named("scripts/a.test.mjs").id, named("scripts/b.test.mjs").id);
     const [one, two] = [named("one-pty.test.mjs"), named("two-pty.test.mjs")];
-    assert.equal(one.locks.length, 1);
+    assert.equal(
+      one.locks.length,
+      2,
+      "the --test-concurrency=1 segment lock plus the shared pty lock",
+    );
+    assert.ok(one.locks.includes("pty"));
     assert.deepEqual(one.locks, two.locks);
+    const example = named("examples/demo :: node --test test/pty.test.mjs");
+    assert.deepEqual(example.locks, ["pty"], "terminal suites never overlap each other");
     assert.deepEqual(named("scripts/a.test.mjs").locks, []);
     assert.equal(
       tasks.filter((entry) => entry.id.includes("run-prepared-package-tests")).length,

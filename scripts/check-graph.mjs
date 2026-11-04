@@ -20,6 +20,7 @@ export const NATIVE_CARGO_JOBS_MAX = 4;
 const COMPOUND_SHELL = /\|\||[;|`]|\$\(/u;
 const PREPARED_RUNNER = /^node (?:\.\.\/)*scripts\/run-prepared-package-tests\.mjs$/u;
 const NODE_TEST = /^node --test((?: --\S+)*) (\S.*)$/u;
+const PTY_TEST = /pty/iu;
 const TEST_FILE = /\.test\.m?[jt]s$/u;
 
 function readJson(path) {
@@ -58,7 +59,9 @@ function classify(command, { vitestWorkers, nativeJobs }) {
   }
   if (/pack-check|packed-install|packaged-closure/u.test(command))
     return { cpu: 2, memoryMb: 1000 };
-  if (/pty|--test-concurrency=1/u.test(command)) return { cpu: 2, memoryMb: 600 };
+  if (PTY_TEST.test(command) || /--test-concurrency=1/u.test(command)) {
+    return { cpu: 2, memoryMb: 600 };
+  }
   return { cpu: 1, memoryMb: 400 };
 }
 
@@ -83,7 +86,8 @@ class Graph {
     return task.id;
   }
 
-  leaf(location, command, { deps, env, locks = [] }) {
+  leaf(location, command, { deps, env, locks: requestedLocks = [] }) {
+    let locks = requestedLocks;
     const key = `${location.rel}\0${command}`;
     const existing = this.keys.get(key);
     if (existing !== undefined) {
@@ -112,6 +116,9 @@ class Graph {
       taskEnv.SYTUI_VITEST_MAX_WORKERS = String(resources.cpu);
     }
     this.keys.set(key, id);
+    // Terminal-driving suites are timing sensitive (resize and job-control races), so
+    // they never overlap each other.
+    if (PTY_TEST.test(command)) locks = [...locks, "pty"];
     return this.add({
       id,
       command,
