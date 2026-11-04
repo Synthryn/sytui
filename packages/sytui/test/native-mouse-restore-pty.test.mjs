@@ -128,8 +128,8 @@ async function startChild(t, mode, columns) {
   const { NO_COLOR: _noColor, TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
   const command = [
     "stty sane",
-    // PENDIN is set by the kernel whenever ICANON turns back on and clears on the
-    // next read; it says nothing about the restored mode.
+    // PENDIN is a kernel retype-pending-input flag that a bounded restoration on
+    // a stalled terminal can leave set until the next read; it is not a mode.
     "snapshot() { stty -a | sed -e 's/-pendin//' -e 's/pendin//'; }",
     "before=$(snapshot)",
     '"$SYTUI_MOUSE_NODE" "$SYTUI_MOUSE_CHILD"',
