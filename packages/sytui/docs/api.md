@@ -247,18 +247,18 @@ run handoff before retiring native output and restoring the terminal.
 ## Sources and state
 
 React state, effects and external stores (`useSyncExternalStore`) own
-application state. `AppSource<State>` is a type for an existing native screen:
+application state. `NativeScreenSource<State>` is a type for an existing native screen:
 `getSnapshot`, `subscribe`, `render(state, context)` and `dispose`. Embed one in
 the owned React tree with `NativeSource` from `@sytui/react`; the embedding
 owner keeps the source and disposes it after the app closes.
 
 ```tsx
 import { createElement } from "react";
-import { createReactApp, type AppSource } from "sytui";
+import { createReactApp, type NativeScreenSource } from "sytui";
 import { NativeSource } from "@sytui/react";
 import { Text } from "sytui/ui";
 
-const source: AppSource<string> = {
+const source: NativeScreenSource<string> = {
   getSnapshot: () => "ready",
   subscribe: () => () => undefined,
   render: (message, context) =>
@@ -275,24 +275,16 @@ try {
 }
 ```
 
-`createControllerSource` wraps any `AppSource` so controller notifications
+`createControllerSource` wraps any `NativeScreenSource` so controller notifications
 re-render the screen; see [Controllers, actions, and tests](#controllers-actions-and-tests).
 
 ## Application takeover adapters
 
-Applications can keep ownership of authentication, settings persistence, and external
-tools while presenting their state through typed SyTUI contracts. The adapters
+Applications can keep ownership of external tools and extension execution while
+presenting their state through typed SyTUI contracts. The adapters
 are deliberately inert: they do not read credentials, spawn an editor, open a
 path, use the network, or install process handlers.
 
-- `createSytuiAuthAdapter` exposes caller-owned signed-out, authenticating,
-  signed-in, and error snapshots. `onAction` is optional; without it, login,
-  logout, and cancellation fail closed. The adapter accepts only monotonic
-  revisions and never carries tokens or secrets.
-- `createSytuiSettingsSource` requires an application codec, validates every
-  replacement before notifying subscribers, and provides immutable revisions.
-  `createSytuiSettingsForm` adds bounded typed fields, reset, and an optional
-  submit callback without owning persistence.
 - `loadComponentRunnerHandle` validates one `ComponentRunnerArtifact` and
   returns a typed redacted result; its `artifactBytes` must be canonical
   standard base64 for the complete module bytes, and `artifactDigest` is the
@@ -537,7 +529,7 @@ also lists every catalogue export and keeps the examples on the public roots.
 Keep stateful interaction in a headless controller and route keyboard and
 pointer input through one action binding. The catalogue re-exports the
 controllers needed by ordinary applications, while the root facade bridges
-their notifications to an `AppSource`:
+their notifications to a `NativeScreenSource`:
 
 ```tsx
 import { createControllerSource } from "sytui";

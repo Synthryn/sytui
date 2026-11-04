@@ -56,6 +56,7 @@ import {
   writeConsumerPackageManifest,
 } from "./pack-consumer-support.mjs";
 import { writeConsumerJsxVerification } from "./pack-jsx-check.mjs";
+import { PACKED_REACT_ROOT_CONTRACT } from "../test/packed-react-root-contract.mjs";
 import { PACKED_TAKEOVER_CONTRACT } from "../test/packed-takeover-contract.mjs";
 
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
@@ -415,7 +416,9 @@ function publicImportEntries(name, manifest) {
 }
 
 function takeoverContractCheckFor(target) {
-  if (target.manifest.name === "sytui") return PACKED_TAKEOVER_CONTRACT;
+  if (target.manifest.name === "sytui") {
+    return `${PACKED_TAKEOVER_CONTRACT}\n${PACKED_REACT_ROOT_CONTRACT}`;
+  }
   if (target.manifest.name === "@sytui/extension-host") {
     return PACKED_EXTENSION_HOST_CONTRACT;
   }

@@ -1,4 +1,4 @@
-import { cx, type UIActionContext, type UIElement } from "sytui";
+import { cx, type NativeScreenSource, type UIActionContext, type UIElement } from "sytui";
 import { renderComponent } from "@sytui/testing";
 import {
   Button,
@@ -13,7 +13,6 @@ import {
   TranscriptController,
   dispatchControllerAction,
 } from "sytui/ui";
-import type { FrameSource } from "../../src/frame-source.ts";
 
 export type LegacyState = { branch: string; dirty: boolean };
 
@@ -33,7 +32,7 @@ interface State {
 let state: State = { branch: "main", dirty: true };
 const listeners = new Set<() => void>();
 
-const source: FrameSource<State> = {
+const source: NativeScreenSource<State> = {
   getSnapshot: () => state,
   subscribe: (listener) => {
     listeners.add(listener);
@@ -83,7 +82,7 @@ const controller = new ListController({
 });
 
 const sessionListeners = new Set<() => void>();
-const sessionSource: FrameSource<null> & { invalidate(): void } = {
+const sessionSource: NativeScreenSource<null> & { invalidate(): void } = {
   getSnapshot: () => null,
   subscribe: (listener) => {
     sessionListeners.add(listener);

@@ -304,21 +304,29 @@ The callback still receives the authored `commandId`; native scene command IDs
 for callbacks are private generation tokens. Updating a callback on a retained
 node replaces its closure without remounting its controller.
 
+## Committed frames and focus requests
+
+`createRoot({ onCommitted })` and `createReactApp({ onCommitted })` report each
+frame the host lowers as `{ viewport, nodeIds }`; `nodeIds` holds the canonical
+decimal ids of the committed tree. `onAction` handlers are dispatchable only
+while their element is committed, so a late action from a removed control is
+refused. `useFocusRequest()` returns `(nodeId: bigint | string) => void`; the
+host focuses that node when the next frame commits unless an open modal excludes
+it or the user moved focus after the call. It throws on a host that does not
+accept focus requests.
+
 ## Transitional boundary
 
-`ReactRoot.source` and `ReactAppSource` are migration-compatibility types for
-connecting this React facade to the existing native host. They are marked
-`@deprecated` to bound that transition, not to recommend a custom source API.
-Applications should pass React trees to `createReactApp`; it wires the bridge
-and action registry internally. Do not implement, subclass, or extend an
-`AppSource` for React. `@sytui/ui` factories return native semantic elements,
-not React components. Import catalogue bindings from `@sytui/react`; use
-supported intrinsics for other React-authored surfaces.
+Applications pass React trees to `createReactApp`; the facade attaches the root
+to the terminal host and the action registry internally, and a root exposes no
+source object. `@sytui/ui` factories return native semantic elements, not React
+components. Import catalogue bindings from `@sytui/react`; use supported
+intrinsics for other React-authored surfaces.
 
 While an application moves to React, `<NativeElement element={...} />` places
 a native element tree inside a React tree by identity, keeping its controllers,
 viewport factories and overlay invokers. `<NativeSource source={...} />`
-renders a native `AppSource` there with the live viewport after React commits
+renders a native `NativeScreenSource` (snapshot, subscribe, render and dispose, with no host contract) there with the live viewport after React commits
 and re-renders it when the source notifies; it subscribes while mounted and
 never disposes the source. Pass `viewport` when the source should lay out for a
 smaller area than the frame, such as content above a row of chrome. Native

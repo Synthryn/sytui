@@ -50,7 +50,7 @@ Use React state and effects for new screens. `createReactApp({ element })` owns
 one persistent React root; closing the app unmounts it and releases effects and
 subscriptions. Use `useRenderContext` from `@sytui/react` for the live viewport.
 
-Existing integrations can embed a native `AppSource` with `NativeSource`.
+Existing integrations can embed a native `NativeScreenSource` with `NativeSource`.
 The embedder retains source ownership and must dispose it separately.
 `NativeSource` and `NativeElement` add no layout wrapper: the embedded tree's
 root is the layout child of the surrounding React stack and inherits that
@@ -76,7 +76,7 @@ viewport and scene of the render that obtained the lookup; after a resize it
 returns `null` until a commit for the new size is accepted. A component that
 reads one while rendering (for example to apply a queued scroll) therefore sees
 current geometry in a frame render and in an action's render alike. Once the
-host renders a root through `createReactApp` or `root.source`:
+host renders a root created by `createReactApp`:
 
 - State changes that do not come from an action (timers, subscriptions,
   `useSyncExternalStore` stores, effects) wait for the next host frame. React
@@ -101,18 +101,24 @@ host renders a root through `createReactApp` or `root.source`:
 - Transition and `Suspense` retry renders use React's own scheduler and are
   not tied to a frame.
 
-### Observing the resolved scene
+### Observing committed frames
 
-Pass `onResolved(tree, { viewport })` to `createReactApp` or `createRoot` to
-observe each frame after React commits and before the host lowers it. `tree` is
-the exact tree the host receives, with every viewport factory (including
-`NativeSource`) resolved, so `collectSceneNodeIds(tree)` from `@sytui/jsx`
-yields the host's node ids. Nodes without an explicit `id` get ids derived from
-their position in the whole tree, so only the resolved tree, not a standalone
-sub-tree, predicts them; use it for guards on `input.nodeId` or to detect
-whether a dialog or overlay is present. The observer runs synchronously on the
-render path: it must not render, set React state or throw (a throw fails the
-frame), and it can run more than once per visible frame.
+Pass `onCommitted({ viewport, nodeIds })` to `createReactApp` or `createRoot` to
+observe each frame after React commits and before the host lowers it. `nodeIds`
+holds the canonical decimal ids of the committed tree, including the ids the
+host derives for nodes without an explicit `id`; native screens embedded with
+`NativeSource` are already resolved. Use it to check an action's `nodeId`
+against what is on screen or to detect whether a dialog or overlay is present.
+The observer runs synchronously on the render path: it must not render, set
+React state or throw (a throw fails the frame), and it can run more than once
+per visible frame.
+
+An `onAction` handler belongs to the element that declares it and is dispatchable
+only while that element is in the committed frame. When the element leaves, the
+host refuses a late dispatch of its action, so a component needs no node-id
+bookkeeping to refuse stale actions. `useFocusRequest()` asks the host to focus
+a node on the next committed frame; the request yields to a modal scope and to
+focus the user moved after the call.
 
 ### Fixed-height siblings next to an `h-full` child
 

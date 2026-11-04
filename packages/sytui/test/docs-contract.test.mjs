@@ -3,7 +3,6 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import type { FrameSource } from "../src/frame-source.ts";
 
 const PACKAGE_ROOT = join(import.meta.dirname, "..");
 const REPOSITORY_ROOT = join(PACKAGE_ROOT, "../..");
@@ -185,13 +184,13 @@ test("keeps public documentation aligned with the facade contracts", () => {
   assert.match(migration, /`jsx` to `"react-jsx"` and `jsxImportSource` to `"@sytui\/react"`/u);
   assert.match(migration, /`react@19\.3\.0`/u);
   assert.match(migration, /`react-reconciler@0\.34\.0`/u);
-  assert.match(migration, /`FrameSource` bridge is\s+compatibility-only/u);
+  assert.match(migration, /A root has no source bridge/u);
   assert.match(migration, /Vue and Solid packages have been removed/u);
   assert.doesNotMatch(migration, /internal staging only|not public or\s+supported/u);
   assert.match(migration, /\| `sytui`\s+\|/u);
   assert.match(migration, /\| `sytui\/ui`\s+\|/u);
   assert.match(migration, /dispatchControllerAction\(controller, context\)/u);
-  assert.match(migration, /const sessionSource: FrameSource<null>/u);
+  assert.match(migration, /const sessionSource: NativeScreenSource<null>/u);
   assert.match(migration, /const sessionActions = \{/u);
   assert.match(migration, /export \{ openedSessionId, sessionActions, sessionSource \}/u);
   assert.match(migration, /openedSessionId = session\.id/u);

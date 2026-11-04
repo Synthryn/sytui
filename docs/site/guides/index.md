@@ -40,7 +40,7 @@ try {
 The package-owned detailed guides remain in the checkout. This index keeps the
 site entry point task-first without copying those long references.
 
-Some detailed recipes retain native `sytui/ui` trees and `AppSource` stores for
+Some detailed recipes retain native `sytui/ui` trees and `NativeScreenSource` stores for
 existing integrations and headless tests. Those snippets require
 `jsxImportSource: "sytui"`, not the React JSX runtime. To reuse such a source in
 a React app, embed it with `NativeSource` and dispose the external source after

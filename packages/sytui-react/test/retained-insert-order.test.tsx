@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import { Button, Dialog, ScrollArea, createRoot } from "@sytui/react";
 import { testRender } from "../../sytui-testing/src/index.ts";
-import { reactRootFrameSource } from "../../sytui/src/react-root-source.ts";
 
 const viewport = { columns: 72, rows: 14 } as const;
 
@@ -31,7 +30,7 @@ it("renders buttons inserted ahead of retained buttons in a Dialog row in elemen
   const labels = ["Deny", "Allow Once", "Workspace", "Always"];
   const root = createRoot();
   root.render(consent(["Workspace", "Always"]));
-  const renderer = testRender(reactRootFrameSource(root), { viewport });
+  const renderer = testRender(root, { viewport });
   try {
     root.render(consent(labels));
     await renderer.user.flush();
@@ -65,7 +64,7 @@ it("renders keyed panels replacing a sole Text child in a ScrollArea Stack in or
   const panels = Array.from({ length: 12 }, (_, i) => `panel-${String(i).padStart(2, "0")}`);
   const root = createRoot();
   root.render(grants([]));
-  const renderer = testRender(reactRootFrameSource(root), { viewport });
+  const renderer = testRender(root, { viewport });
   try {
     await renderer.user.flush();
     root.render(grants(panels));

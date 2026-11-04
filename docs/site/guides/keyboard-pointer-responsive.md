@@ -8,7 +8,7 @@ semantic token values.
 Start from `UI_THEME_PRESETS.dark` and override its tokens so native components
 keep their semantic roles.
 
-These TSX examples build native `AppSource` screens and require project-level
+These TSX examples build native `NativeScreenSource` screens and require project-level
 `jsxImportSource: "sytui"`. Host a source in a React app with `NativeSource`; see
 [Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
@@ -24,7 +24,7 @@ import {
   type ButtonPartStyles,
   withResponsiveStyle,
 } from "sytui/ui";
-import type { AppSource, RenderContext } from "sytui";
+import type { NativeScreenSource, RenderContext } from "sytui";
 
 function createStateSource<State>(options: {
   readonly initialState: State;
@@ -32,7 +32,7 @@ function createStateSource<State>(options: {
 }) {
   let state = options.initialState;
   const listeners = new Set<() => void>();
-  const source: AppSource<State> & {
+  const source: NativeScreenSource<State> & {
     setState(next: State): void;
     updateState(update: (current: State) => State): void;
   } = {
@@ -192,7 +192,7 @@ unmounting. A drop outside an enabled row is rejected without changing items.
 import { type SytuiActionHandlers, type SytuiApp } from "sytui";
 import { Button, createActionBinding, OutlineController, Panel, Text } from "sytui/ui";
 import type { SytuiHitRegion, UIElement } from "sytui";
-import type { AppSource, RenderContext } from "sytui";
+import type { NativeScreenSource, RenderContext } from "sytui";
 
 function createStateSource<State>(options: {
   readonly initialState: State;
@@ -200,7 +200,7 @@ function createStateSource<State>(options: {
 }) {
   let state = options.initialState;
   const listeners = new Set<() => void>();
-  const source: AppSource<State> & {
+  const source: NativeScreenSource<State> & {
     setState(next: State): void;
     updateState(update: (current: State) => State): void;
   } = {

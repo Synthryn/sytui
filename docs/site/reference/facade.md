@@ -24,8 +24,8 @@ integrations, not as the entry point for new applications.
 | `createReactApp({ element, ...options })` | The app owns one React root; the caller runs and closes the app and owns process signals | Applications that own the process |
 | `runReactApp({ element, ...options })`    | Runs the app to exit with the default interrupt policy, signals and failure cleanup      | Applications SyTUI should run     |
 
-`createReactApp` accepts theme, keymap, actions, interaction, `onResolved` (see
-[Observing the resolved scene](../concepts/index.md#observing-the-resolved-scene))
+`createReactApp` accepts theme, keymap, actions, interaction, `onCommitted` (see
+[Observing committed frames](../concepts/index.md#observing-committed-frames))
 and advanced host options without manual root/source/action-registry wiring. Its returned app
 supports `start`, `step`, `run`, `invalidate`, `whenIdle`, `close`, and `dispose`.
 Closing unmounts React and releases effects, subscriptions, and owned action
@@ -54,7 +54,11 @@ precedence. The first frame is painted with
 the predicted focus. `app.interaction.focus(nodeId)` moves focus immediately and
 is refused while a dispatch or render owns input; `app.interaction.focusOnPublish(nodeId)`
 is safe there and focuses the target when the next publication commits, if it is
-eligible in that publication. Call `app.invalidate()` when nothing else renders.
+eligible in that publication (an open modal excludes targets outside it) and
+focus has not moved since the call, so a late request never overrides the user.
+Call `app.invalidate()` when nothing else renders. React components call
+`useFocusRequest()` from `@sytui/react`, which also renders the frame that
+applies the request.
 
 ## Render feedback loop diagnostic
 
@@ -84,9 +88,12 @@ const app = createReactApp({
 ## Clipboard writes
 
 `await app.clipboard.write(text)` sends OSC 52 through the native terminal
-worker, after the frames queued before it and never inside one. It resolves to
+worker, after the frames queued before it and never inside one, and fenced to
+the terminal route it was issued on. It resolves to
 `{ ok: true, transport: "osc52", acceptance: "unconfirmed" }`: terminals do not
-reply to OSC 52, so whether the terminal accepted the text stays unknown. Without
+reply to OSC 52, so whether the terminal accepted the text stays unknown. On a
+tmux route the sequence is wrapped in a DCS passthrough and the receipt says
+`transport: "osc52-tmux"`; tmux forwards it only with `allow-passthrough` on. Without
 a physical native terminal it resolves to
 `{ ok: false, code: "SYTUI_CLIPBOARD_UNAVAILABLE" }`; a failed write resolves to
 `SYTUI_CLIPBOARD_WRITE_FAILED`. Do not write OSC 52 to `process.stdout` yourself;

@@ -150,8 +150,7 @@ Set `jsx` to `"react-jsx"` and `jsxImportSource` to `"@sytui/react"` in
 `tsconfig.json`. Install `react@19.3.0`; the SDK pins
 `react-reconciler@0.34.0` and rejects incompatible React/reconciler pairs.
 Use `createRoot` from `@sytui/react` and the native `sytui` host as shown in the
-[React SDK guide](../../sytui-react/README.md). Its `AppSource` bridge is
-compatibility-only, not an application extension API. React owns authoring and
+[React SDK guide](../../sytui-react/README.md). A root has no source bridge: `createReactApp` hosts it directly. React owns authoring and
 component state; Rust still owns layout, input, focus, scrolling, and rendering.
 
 The experimental Vue and Solid packages have been removed from the package
@@ -165,7 +164,7 @@ below apply when replacing those adapters or choosing the non-React SDK.
 | ------------------------------------ | -------------------------------------------------------------------------------------------- |
 | Adapter renderer root or provider    | `runReactApp({ element, actions })` or caller-owned `createReactApp({ element, actions })`   |
 | Framework component import           | Component from `sytui/ui`, such as `Panel`, `Text`, `List`, or `DataGrid`                    |
-| Hook, ref, signal, or reactive store | React `useState`/`useSyncExternalStore`; an existing store embeds as an `AppSource`          |
+| Hook, ref, signal, or reactive store | React `useState`/`useSyncExternalStore`; an existing store embeds as a `NativeScreenSource`  |
 | Component callback or DOM event      | A stable `commandId` plus one `actions` entry; keyboard and pointer routes share it          |
 | Template/CSS class                   | Typed `className` utilities and semantic `style` values                                      |
 | Framework effect cleanup             | `try/finally` around `app.run()` and `app.close()`; dispose caller-owned sources/controllers |
@@ -201,7 +200,7 @@ function saveLegacyState(state: LegacyState): LegacyState {
 **After: the same state and action through public SyTUI imports.**
 
 ```tsx
-import type { AppSource, UIActionContext } from "sytui";
+import type { NativeScreenSource, UIActionContext } from "sytui";
 import { Button, Panel, Text } from "sytui/ui";
 
 interface State {
@@ -212,7 +211,7 @@ interface State {
 let state: State = { branch: "main", dirty: true };
 const listeners = new Set<() => void>();
 
-const source: AppSource<State> = {
+const source: NativeScreenSource<State> = {
   getSnapshot: () => state,
   subscribe: (listener) => {
     listeners.add(listener);
@@ -242,13 +241,13 @@ const actions = {
 export { actions, source };
 ```
 
-An `AppSource` is the migration seam for an existing view: `getSnapshot`,
+A `NativeScreenSource` is the migration seam for an existing view: `getSnapshot`,
 `subscribe`, `render` and `dispose`. Host it in the React application with
 `createReactApp({ element: createElement(NativeSource, { source }), actions })`
 (`NativeSource` is from `@sytui/react`), and use `runReactApp` when SyTUI should
 own the high-level lifecycle and process signals. Use `createReactApp` when the
 caller must own the surrounding lifecycle; do not nest two terminal owners. New
-screens should keep their state in React instead of an `AppSource`.
+screens should keep their state in React instead of a `NativeScreenSource`.
 
 ## Before and after: commands and focus
 
@@ -274,7 +273,7 @@ function activateLegacySession(): string | undefined {
 **After: public catalogue component and controller.**
 
 ```tsx
-import type { AppSource, UIActionContext, UIElement } from "sytui";
+import type { NativeScreenSource, UIActionContext, UIElement } from "sytui";
 import { dispatchControllerAction, List, ListController } from "sytui/ui";
 
 interface Session {
@@ -298,7 +297,7 @@ const controller = new ListController({
 });
 
 const sessionListeners = new Set<() => void>();
-const sessionSource: AppSource<null> & { invalidate(): void } = {
+const sessionSource: NativeScreenSource<null> & { invalidate(): void } = {
   getSnapshot: () => null,
   subscribe: (listener) => {
     sessionListeners.add(listener);

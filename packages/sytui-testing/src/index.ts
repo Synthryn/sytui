@@ -301,6 +301,7 @@ export type {
   ComponentTestError,
   ComponentTestErrorCode,
   ComponentTestInput,
+  ComponentTestReactRoot,
   ComponentTestSource,
   ComponentTestInputBinding,
   ComponentTestInputHandler,

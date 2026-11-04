@@ -128,7 +128,7 @@ queued bodies out in normal flow so retained notices do not occlude one
 another. The queue never starts hidden wall-clock timers; applications decide
 when a notification expires or is dismissed.
 
-An `AppSource` is a type for embedding an existing native screen in the React
+A `NativeScreenSource` is a type for embedding an existing native screen in the React
 tree through `NativeSource` from `@sytui/react`; new React screens use React
 state and effects instead.
 
@@ -188,12 +188,9 @@ for applications; they are the only application entry points. Low-level terminal
 building, run
 `node --test test/public-import.test.mjs` to verify the compiled root import.
 
-Takeover integrations can use `createSytuiAuthAdapter`,
-`createSytuiSettingsSource`, `createSytuiSettingsForm`,
-`createSytuiExtensionAdapter`,
+Takeover integrations can use `createSytuiExtensionAdapter`,
 `createSytuiExternalEditorAdapter`, and `runSytuiTransaction` for typed
-application-owned auth, settings, extension lifecycle, editor, and rollback
-receipts. Load a verified extension artifact with
+application-owned extension lifecycle, editor, and rollback receipts. Load a verified extension artifact with
 `loadComponentRunnerHandle`, check its typed result, then pass the resulting
 opaque handle to the extension adapter; the host runs the exact bytes in its
 worker and does not accept a caller-supplied runner closure. Production

@@ -5,7 +5,7 @@ import {
   type SemanticSnapshot,
   type SceneSnapshot,
 } from "@sytui/spec";
-import type { UIElement } from "@sytui/jsx";
+import type { RenderContext, UIElement } from "@sytui/jsx";
 import type { StyleLayoutApproximationEvidence } from "@sytui/core";
 
 import type {
@@ -92,12 +92,55 @@ function semanticParent(
   return null;
 }
 
+/** The key under which `@sytui/react` roots carry the host that drives them. */
+const REACT_ROOT_HOST = Symbol.for("sytui.react.root-host");
+
+interface ReactRootHost {
+  subscribe(listener: () => void): () => void;
+  render(context: RenderContext | undefined): UIElement;
+  dispose(): void;
+}
+
+function isReactRootHost(value: unknown): value is ReactRootHost {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "render" in value &&
+    "subscribe" in value &&
+    "dispose" in value
+  );
+}
+
+/** The stateful source an input renders through: a test source or a React root. */
+export function sourceFromInput<State>(
+  input: ComponentTestInput<State>,
+): ComponentTestSource<State | null> | null {
+  return reactRootAsSource(input) ?? (isTestSource<State>(input) ? input : null);
+}
+
+/** Adapt a React root to the harness's source contract; `null` for any other input. */
+function reactRootAsSource<State>(
+  input: ComponentTestInput<State>,
+): ComponentTestSource<null> | null {
+  if (typeof input !== "object" || input === null) return null;
+  const host: unknown = Reflect.get(input, REACT_ROOT_HOST);
+  if (!isReactRootHost(host)) return null;
+  return Object.freeze({
+    getSnapshot: (): null => null,
+    subscribe: (listener: () => void) => host.subscribe(listener),
+    render: (_state: null, context?: RenderContext) => host.render(context),
+    dispose: () => host.dispose(),
+  });
+}
+
 export function elementFromInput<State>(
   input: ComponentTestInput<State>,
   props: Readonly<Record<string, unknown>> | undefined,
 ): UIElement {
   if (typeof input === "function") return input(props ?? {});
-  if (isTestSource(input)) throw new Error("a component root or test source is required");
+  if (isTestSource(input) || "actionRegistry" in input) {
+    throw new Error("a component or element is required");
+  }
   return input;
 }
 

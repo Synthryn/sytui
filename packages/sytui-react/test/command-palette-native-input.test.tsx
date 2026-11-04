@@ -4,7 +4,6 @@ import { CommandRegistry } from "../../sytui-core/src/index.ts";
 import { DialogController, TextInputController } from "../../sytui-controllers/src/index.ts";
 import * as UI from "@sytui/react";
 import { testRender } from "../../sytui-testing/src/index.ts";
-import { reactRootFrameSource } from "../../sytui/src/react-root-source.ts";
 
 describe("React CommandPalette native query input", () => {
   it.each(["registry", "inspection", "authored"] as const)(
@@ -68,7 +67,7 @@ describe("React CommandPalette native query input", () => {
           <App />
         </StrictMode>,
       );
-      const renderer = testRender(reactRootFrameSource(root), {
+      const renderer = testRender(root, {
         viewport: { columns: source === "authored" ? 20 : 80, rows: 16 },
         actionRegistry: root.actionRegistry,
       });

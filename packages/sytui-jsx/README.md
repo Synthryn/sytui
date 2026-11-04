@@ -11,10 +11,9 @@ Use `jsxImportSource: "@sytui/jsx"` or import the runtime subpaths directly:
 `UIElement` values are immutable, bounded semantic descriptions.
 `lowerSemanticTree` turns a tree into a validated `SceneSnapshot` for the native
 component reconciler; the native bridge owns layout, frame construction, and
-terminal output. `mount` subscribes to an `AppSource`, tracks complete
-revisions, and exposes only semantic `NodeHandle` requests for focus, scroll,
-measurement, and commands. No DOM, framework object, or terminal handle
-crosses this package.
+terminal output. Applications are hosted by one `@sytui/react` root through
+`createReactApp`; this package has no application entry point of its own. No
+DOM, framework object, or terminal handle crosses this package.
 
 Interactive props use explicit semantic `bindings`: every action carries both
 keyboard routes and pointer routes. Callback functions are not serialized into

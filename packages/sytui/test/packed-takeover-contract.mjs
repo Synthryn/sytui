@@ -65,9 +65,6 @@ for (const [surface, module, names] of [
 }
 
 for (const [surface, name] of [
-  ["auth", "createSytuiAuthAdapter"],
-  ["settings", "createSytuiSettingsSource"],
-  ["settings", "createSytuiSettingsForm"],
   ["external-editor", "createSytuiExternalEditorAdapter"],
   ["rollback", "runSytuiTransaction"],
 ]) {
@@ -217,79 +214,6 @@ packedFailure(
   }),
   "extension after close",
 );
-
-const unavailableAuth = takeoverFacade.createSytuiAuthAdapter();
-packedFailure(
-  await unavailableAuth.dispatch({ type: "login", requestId: "missing-handler" }),
-  "auth without an application handler",
-);
-unavailableAuth.dispose();
-
-const authEvents = [];
-const auth = takeoverFacade.createSytuiAuthAdapter({
-  onAction(action, snapshot) {
-    const signedIn = action.type === "login";
-    return {
-      outcome: "completed",
-      snapshot: {
-        status: signedIn ? "signed-in" : "signed-out",
-        principal: signedIn ? { id: "packed-user", label: "Packed User", provider: "local" } : null,
-        revision: snapshot.revision + 1,
-        error: null,
-      },
-    };
-  },
-});
-const unsubscribeAuth = auth.subscribe((snapshot) => authEvents.push(snapshot));
-assert.equal(packedValue(await auth.dispatch({ type: "login", requestId: "login-1" }), "auth login").outcome, "completed");
-assert.equal(auth.snapshot.status, "signed-in");
-assert.equal(authEvents.length, 1);
-assert.equal(packedValue(await auth.dispatch({ type: "logout" }), "auth logout").outcome, "completed");
-assert.equal(auth.snapshot.status, "signed-out");
-unsubscribeAuth();
-auth.dispose();
-packedFailure(await auth.dispatch({ type: "login" }), "auth after teardown");
-
-const settingsError = () => ({
-  ok: false,
-  error: {
-    code: "PACKED_SETTINGS_INVALID",
-    message: "settings value is invalid",
-    remedy: "provide a boolean compact setting",
-    redacted: true,
-  },
-});
-const settings = takeoverFacade.createSytuiSettingsSource({
-  codec: {
-    parse(value) {
-      if (typeof value !== "object" || value === null || typeof value.compact !== "boolean") {
-        return settingsError();
-      }
-      return { ok: true, value: Object.freeze({ compact: value.compact }) };
-    },
-  },
-  initialValues: { compact: false },
-});
-const settingRevisions = [];
-const unsubscribeSettings = settings.subscribe((snapshot) => settingRevisions.push(snapshot.revision));
-assert.equal(packedValue(settings.setValues({ compact: true }), "settings update").values.compact, true);
-packedFailure(settings.setValues({ compact: "invalid" }), "settings malformed input");
-const settingsForm = takeoverFacade.createSytuiSettingsForm({
-  fields: [{
-    key: "compact",
-    kind: "boolean",
-    label: "compact",
-    parse: (input) => ({ ok: true, value: input === "true" }),
-  }],
-  onSubmit: async () => undefined,
-  source: settings,
-});
-assert.equal(packedValue(settingsForm.setField("compact", "false"), "settings form field").values.compact, false);
-assert.equal(packedValue(await settingsForm.submit(), "settings form submit").outcome, "completed");
-assert.deepEqual(settingRevisions, [1, 2]);
-unsubscribeSettings();
-settings.dispose();
-packedFailure(settings.setValues({ compact: true }), "settings after teardown");
 
 const externalEditor = takeoverFacade.createSytuiExternalEditorAdapter((request) => ({
   outcome: "completed",
@@ -456,7 +380,6 @@ const takeoverSource = nativeState({
       label: "sytui packed consumer",
       children: [
         takeoverUi.Text({ text: "packed consumer " + state }),
-        takeoverUi.Text({ text: "auth " + auth.snapshot.status + " compact " + String(settings.snapshot.values.compact) }),
         takeoverUi.Editor({ id: 1n, controller: inputController, label: "message" }),
         takeoverUi.Transcript({ controller: transcriptController }),
         takeoverUi.Markdown({ source: "**markdown**" }),

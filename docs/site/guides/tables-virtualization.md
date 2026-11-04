@@ -66,7 +66,7 @@ import {
   type DataGridRow,
   type DataGridStateInput,
 } from "sytui/ui";
-import type { AppSource, RenderContext, UIElement } from "sytui";
+import type { NativeScreenSource, RenderContext, UIElement } from "sytui";
 
 function createStateSource<State>(options: {
   readonly initialState: State;
@@ -74,7 +74,7 @@ function createStateSource<State>(options: {
 }) {
   let state = options.initialState;
   const listeners = new Set<() => void>();
-  const source: AppSource<State> & {
+  const source: NativeScreenSource<State> & {
     setState(next: State): void;
     updateState(update: (current: State) => State): void;
   } = {
@@ -271,7 +271,7 @@ render's viewport and scene.
 
 ```ts
 import { ScrollArea, Stack, Text, VirtualizationController } from "sytui/ui";
-import type { AppSource, RenderContext, UIElement } from "sytui";
+import type { NativeScreenSource, RenderContext, UIElement } from "sytui";
 
 function createStateSource<State>(options: {
   readonly initialState: State;
@@ -279,7 +279,7 @@ function createStateSource<State>(options: {
 }) {
   let state = options.initialState;
   const listeners = new Set<() => void>();
-  const source: AppSource<State> & {
+  const source: NativeScreenSource<State> & {
     setState(next: State): void;
     updateState(update: (current: State) => State): void;
   } = {

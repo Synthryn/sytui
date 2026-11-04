@@ -21,7 +21,7 @@ ID. Keep an `EmptyState` visible rather than leaving a data surface blank.
 
 The command-routing recipe is a React app (`jsxImportSource: "@sytui/react"`; see
 [Build your first app](../getting-started/first-app.md#project-jsx-configuration)).
-The form, mapped-button and review recipes build native `AppSource` screens with
+The form, mapped-button and review recipes build native `NativeScreenSource` screens with
 `jsxImportSource: "sytui"`; embed them in a React app with `NativeSource`.
 
 ```tsx
@@ -36,7 +36,7 @@ import {
   Text,
   TextInputController,
 } from "sytui/ui";
-import type { AppSource, RenderContext, UIElement } from "sytui";
+import type { NativeScreenSource, RenderContext, UIElement } from "sytui";
 
 function createStateSource<State>(options: {
   readonly initialState: State;
@@ -44,7 +44,7 @@ function createStateSource<State>(options: {
 }) {
   let state = options.initialState;
   const listeners = new Set<() => void>();
-  const source: AppSource<State> & {
+  const source: NativeScreenSource<State> & {
     setState(next: State): void;
     updateState(update: (current: State) => State): void;
   } = {
@@ -237,7 +237,7 @@ import {
   Text,
   TextInputController,
 } from "sytui/ui";
-import type { AppSource, RenderContext } from "sytui";
+import type { NativeScreenSource, RenderContext } from "sytui";
 
 function createStateSource<State>(options: {
   readonly initialState: State;
@@ -245,7 +245,7 @@ function createStateSource<State>(options: {
 }) {
   let state = options.initialState;
   const listeners = new Set<() => void>();
-  const source: AppSource<State> & {
+  const source: NativeScreenSource<State> & {
     setState(next: State): void;
     updateState(update: (current: State) => State): void;
   } = {

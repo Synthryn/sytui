@@ -235,10 +235,19 @@ export interface ComponentTestSource<State> {
   dispose(): void;
 }
 
+/**
+ * A `@sytui/react` root. The harness renders the frames the root commits and
+ * unmounts the root when the renderer is disposed.
+ */
+export interface ComponentTestReactRoot {
+  readonly actionRegistry: UIActionRegistry;
+}
+
 export type ComponentTestInput<State = unknown> =
   | UIElement
   | UIComponent
-  | ComponentTestSource<State>;
+  | ComponentTestSource<State>
+  | ComponentTestReactRoot;
 
 export interface ComponentTestUserEvent {
   keyboard(

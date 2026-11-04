@@ -33,7 +33,7 @@ import {
   withUIThemeGlyphs,
   type UIActionContext,
 } from "sytui/ui";
-import type { AppSource, RenderContext } from "sytui";
+import type { NativeScreenSource, RenderContext } from "sytui";
 
 function createStateSource<State>(options: {
   readonly initialState: State;
@@ -41,7 +41,7 @@ function createStateSource<State>(options: {
 }) {
   let state = options.initialState;
   const listeners = new Set<() => void>();
-  const source: AppSource<State> & {
+  const source: NativeScreenSource<State> & {
     setState(next: State): void;
     updateState(update: (current: State) => State): void;
   } = {

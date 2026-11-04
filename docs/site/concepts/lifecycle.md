@@ -88,7 +88,7 @@ safe cancellation path. Do not parse escape sequences in a component.
 ## Existing native sources
 
 `createReactApp` and `runReactApp` are the only application entry points. An
-`AppSource` is a type: `NativeSource` embeds an existing native screen in the
+`NativeSource` embeds an existing native screen (a `NativeScreenSource`) in the
 owned React tree. It subscribes while mounted but never disposes its source;
 the embedding owner must do so separately.
 

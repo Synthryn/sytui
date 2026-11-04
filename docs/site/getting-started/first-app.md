@@ -83,8 +83,8 @@ capability and a bounded fallback. See the
 [terminal model](../concepts/terminal-model.md) and
 [lifecycle](../concepts/lifecycle.md).
 
-The source-backed APIs remain available for existing integrations, including
-SyPi. They are migration surfaces, not an alternative model for new apps.
+`NativeSource` remains available for existing native screens, including
+SyPi's. It is a migration surface, not an alternative model for new apps.
 Existing native screens can temporarily be embedded with `NativeSource`; its
 source remains caller-owned and must be disposed separately.
 

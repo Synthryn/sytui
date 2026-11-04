@@ -47,7 +47,7 @@ import {
   missingOutputError,
   success,
 } from "./component-renderer-errors.ts";
-import { elementFromInput, isTestSource, outputFor } from "./component-renderer-helpers.ts";
+import { elementFromInput, outputFor, sourceFromInput } from "./component-renderer-helpers.ts";
 import { ComponentTestInteraction } from "./component-renderer-interaction.ts";
 import { MeasuredScrollContext } from "./component-renderer-measured-scroll.ts";
 import {
@@ -71,7 +71,7 @@ import type { VirtualClock } from "./scenario.ts";
 export class ComponentTestRenderer<State = unknown> {
   readonly #options: ComponentTestRendererOptions;
   readonly clock: VirtualClock;
-  readonly #source: ComponentTestSource<State> | null;
+  readonly #source: ComponentTestSource<State | null> | null;
   #interaction!: ComponentTestInteraction;
   #element: UIElement | null;
   #output: ComponentTestOutput | null = null;
@@ -106,7 +106,7 @@ export class ComponentTestRenderer<State = unknown> {
     this.#inputBindingManager = createComponentTestInputBindingManager(options.inputBindings ?? []);
     this.#inputBindings = this.#inputBindingManager.bindings();
     this.textSelection = options.textSelection ?? new TextSelectionController();
-    const source = isTestSource<State>(input) ? input : null;
+    const source = sourceFromInput<State>(input);
     this.#source = source;
     try {
       this.#sourceUnsubscribers.push(this.clock.subscribe(() => this.#markDirty()));
