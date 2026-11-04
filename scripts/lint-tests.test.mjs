@@ -108,7 +108,7 @@ it("reads sources", async () => {
   const runtime = readFileSync(RUNTIME, "utf8");
   const native = await readFile(join(ROOT, "../../crates/core/src/lib.rs"), "utf8");
   const section = runtime.slice(0, runtime.indexOf("export"));
-  expect(source).toContain("createApp("); // flag:source-spelling-assertion
+  expect(source).toContain("createReactApp("); // flag:source-spelling-assertion
   expect(source).not.toMatch(/legacy/u); // flag:source-spelling-assertion
   assert.match(section, /export const/u); // flag:source-spelling-assertion
   assert.ok(native.includes("pub fn")); // flag:source-spelling-assertion

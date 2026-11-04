@@ -46,6 +46,14 @@ test("keeps native StyleIR options public with its factory", () => {
   );
 });
 
+test("does not expose the removed application entry points", async () => {
+  const host = await import("../dist/index.js");
+  for (const name of ["createApp", "runApp"]) {
+    assert.equal(name in host, false, `removed host-node export is still public: ${name}`);
+  }
+  assert.equal(typeof host.createTerminalAppFacade, "function");
+});
+
 test("keeps supported native bridge factories public", async () => {
   const host = await import("../dist/index.js");
   for (const name of ["createNativeStyleRegistry", "nativeStyleRegistry"]) {

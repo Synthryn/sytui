@@ -3,8 +3,9 @@
 // with the adaptive ANSI theme instead of the truecolor gallery palette.
 //   COLS=120 ROWS=40 SECONDS=5 python kittysim.py out.png [--cell] -- node gallery-app.mjs --page 1
 import process from "node:process";
-import { createAppSource, runApp } from "sytui";
+import { runReactApp } from "sytui";
 import { Stack, Text } from "sytui/ui";
+import { createNativeScreen } from "./native-screen.mjs";
 import { PAGES } from "./gallery/pages.mjs";
 import { GALLERY_THEME } from "./gallery/theme.mjs";
 
@@ -23,17 +24,19 @@ function pageNumber() {
 
 const page = PAGES[pageNumber() - 1];
 
-await runApp({
+const screen = createNativeScreen({
+  initialState: null,
+  view: () =>
+    Stack({
+      direction: "column",
+      gap: 1,
+      className: "p-1",
+      children: [Text({ text: page.title, className: "fg-heading bold" }), ...page.render()],
+    }),
+});
+
+await runReactApp({
   ...(option("theme") === "default" ? {} : { theme: GALLERY_THEME }),
-  source: createAppSource({
-    initialState: null,
-    render: () =>
-      Stack({
-        direction: "column",
-        gap: 1,
-        className: "p-1",
-        children: [Text({ text: page.title, className: "fg-heading bold" }), ...page.render()],
-      }),
-  }),
+  element: screen.element,
   actions: {},
 });

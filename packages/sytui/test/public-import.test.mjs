@@ -124,6 +124,33 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
   assert.equal(facade.cx("col", false, ["gap-1", null, "bg-surface"]), "col gap-1 bg-surface");
 });
 
+const REMOVED_SOURCE_FACADE_EXPORTS = Object.freeze([
+  "createApp",
+  "createAppSource",
+  "createSytuiApp",
+  "runApp",
+  "runSytuiApp",
+  "staticSource",
+]);
+const REMOVED_SOURCE_FACADE_TYPES = Object.freeze([
+  "SytuiAppSource",
+  "SytuiAppSourceOptions",
+  "SytuiSourceRender",
+  "SytuiStaticSource",
+]);
+
+test("compiled facade does not expose the removed source application entry points", () => {
+  for (const name of REMOVED_SOURCE_FACADE_EXPORTS) {
+    assert.equal(name in facade, false, `removed sytui export is still public: ${name}`);
+  }
+  for (const name of REMOVED_SOURCE_FACADE_TYPES) {
+    assert.doesNotMatch(declaration, new RegExp(`\\b${name}\\b`, "u"));
+    assert.doesNotMatch(facadeTypesDeclaration, new RegExp(`\\b${name}\\b`, "u"));
+  }
+  assert.equal(typeof facade.createReactApp, "function");
+  assert.equal(typeof facade.runReactApp, "function");
+});
+
 test("compiled facade exposes bounded local failure diagnostics", () => {
   const failure = new facade.SytuiAppError({
     code: "SYTUI_APP_RENDER_FAILURE",

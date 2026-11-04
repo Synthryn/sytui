@@ -1,10 +1,10 @@
 // Qualification fixture: one app, behavior selected by SYTUI_QUAL_SCENARIO.
 // State changes are timer-driven so a headless PTY run needs no keyboard.
-// The app runs under runApp (default interrupt handling); the harness ends it
+// The app runs under runReactApp (default interrupt handling); the harness ends it
 // with Ctrl-C, a signal, or the crash scenario.
 import process from "node:process";
 import { crc32, deflateSync } from "node:zlib";
-import { createAppSource, runApp } from "sytui";
+import { runReactApp } from "sytui";
 import {
   Button,
   Canvas,
@@ -17,6 +17,7 @@ import {
   Stack,
   Text,
 } from "sytui/ui";
+import { createNativeScreen } from "./native-screen.mjs";
 import { noisePng } from "./noise-png.mjs";
 
 const scenario = process.env.SYTUI_QUAL_SCENARIO ?? "cards";
@@ -281,9 +282,9 @@ function view(state) {
   });
 }
 
-const source = createAppSource({
+const source = createNativeScreen({
   initialState: { offset: 0, text: "", modal: false, variant: 0 },
-  render: view,
+  view,
 });
 /** @param {number} ms @param {() => void} fn */
 const after = (ms, fn) => setTimeout(fn, ms);
@@ -311,4 +312,4 @@ if (scenario === "scroll") {
   });
 }
 
-await runApp({ source, actions: { noop() {} } });
+await runReactApp({ element: source.element, actions: { noop() {} } });
