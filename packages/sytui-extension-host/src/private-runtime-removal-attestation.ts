@@ -11,6 +11,7 @@ import {
   samePrivateRuntimeIdentity,
   type CleanupBudget,
 } from "./private-runtime-shared.ts";
+import { removeGenerationToken } from "./private-runtime-generation.ts";
 import { removePrivateRuntimeDirectoryEntryStagedDarwin } from "./private-runtime-darwin-removal.ts";
 import { removePrivateRuntimeDirectoryEntryStaged } from "./private-runtime-removal-staging.ts";
 import {
@@ -95,26 +96,29 @@ function removePrivateRuntimeDirectoryEntryInternal(
   );
   if (descriptor === null) return false;
   try {
-    if (process.platform !== "linux")
-      return allowAttestedPathRemoval
-        ? removePrivateRuntimeDirectoryEntryStagedDarwin(
+    const removed =
+      process.platform !== "linux"
+        ? allowAttestedPathRemoval &&
+          removePrivateRuntimeDirectoryEntryStagedDarwin(
             parentDescriptor,
             childPath,
             descriptor,
             ownership,
             budget,
           )
-        : false;
-    return removePrivateRuntimeDirectoryEntryStaged(
-      parentDescriptor,
-      parentPath,
-      childPath,
-      name,
-      descriptor,
-      ownership,
-      ownerDescriptor,
-      budget,
-    );
+        : removePrivateRuntimeDirectoryEntryStaged(
+            parentDescriptor,
+            parentPath,
+            childPath,
+            name,
+            descriptor,
+            ownership,
+            ownerDescriptor,
+            budget,
+          );
+    // The retired name's generation token is dead; a nested parent simply has none.
+    if (removed) removeGenerationToken(parentPath, name);
+    return removed;
   } finally {
     closePrivateRuntimeDescriptor(descriptor);
   }

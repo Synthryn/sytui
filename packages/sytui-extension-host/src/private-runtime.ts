@@ -1,5 +1,6 @@
-import { constants, fstatSync, lstatSync, mkdtempSync, openSync, readSync } from "node:fs";
+import { constants, fstatSync, lstatSync, openSync, readSync } from "node:fs";
 import { basename, join } from "node:path";
+import { createGenerationDirectory } from "./private-runtime-generation.ts";
 import {
   PRIVATE_RUNTIME_CLEANUP_MAX_MS,
   PRIVATE_RUNTIME_CLEANUP_MAX_WORK,
@@ -151,8 +152,9 @@ export function createPrivateRuntimeLease(): PrivateRuntimeLease | null {
     rootDescriptor = root.descriptor;
     const rootPath = privateRuntimeDescriptorPath(rootDescriptor);
     if (rootPath === null) return null;
-    createdDirectory = mkdtempSync(
-      join(rootPath, `${PRIVATE_RUNTIME_PREFIX}${String(hostProcessIdValue())}-`),
+    createdDirectory = createGenerationDirectory(
+      rootPath,
+      `${PRIVATE_RUNTIME_PREFIX}${String(hostProcessIdValue())}-`,
     );
     if (!matchesPrivateRuntimeRoot(rootDescriptor, root.identity))
       throw new Error("private runtime root changed while runtime was created");

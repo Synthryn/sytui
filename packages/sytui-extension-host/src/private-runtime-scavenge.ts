@@ -24,6 +24,14 @@ import {
   type CleanupBudget,
 } from "./private-runtime-cleanup.ts";
 import {
+  candidateOfGenerationTokenName,
+  generationEntryMissing,
+  readGenerationRecord,
+  reclaimOrphanGenerationToken,
+  removeGenerationToken,
+  tokenizeLegacyGeneration,
+} from "./private-runtime-generation.ts";
+import {
   canonicalPrivateRuntimePath,
   consumeCleanupBudget,
   currentUserId,
@@ -56,6 +64,7 @@ const PRIVATE_RUNTIME_DIRECTORY_PATTERN = /^sytui-node-worker-(\d+)-[A-Za-z0-9]+
 const PRIVATE_RUNTIME_CURSOR_RESERVE_WORK = 8;
 const PRIVATE_RUNTIME_CURSOR_RESERVE_NS = 25_000_000n;
 const PRIVATE_RUNTIME_SCAVENGE_MAX_PRIORITY_ENTRIES = 64;
+const PRIVATE_RUNTIME_SCAVENGE_MAX_ORPHAN_TOKENS = 16;
 const PRIVATE_RUNTIME_PRIORITY_MAX_WORK = 512;
 const PRIVATE_RUNTIME_PRIORITY_RESERVE_NS = 50_000_000n;
 
@@ -82,13 +91,25 @@ export interface ScavengeCursorLocation {
   readonly ownsDescriptor: boolean;
 }
 
+/** `token` is the immutable generation record; `legacy` is an unmigrated dev/inode cursor. */
+export type ScavengeGeneration =
+  | { readonly kind: "token"; readonly token: string }
+  | { readonly kind: "legacy"; readonly device: string; readonly inode: string };
+
 export interface ScavengeCursorEntry {
   readonly kind: "entry";
   readonly partition: number;
   readonly name: string;
-  readonly device: string;
-  readonly inode: string;
+  readonly generation: ScavengeGeneration;
   readonly restarts: number;
+}
+
+interface ScavengeEntryIdentity {
+  readonly device: number;
+  readonly inode: number;
+  readonly device64: string;
+  readonly inode64: string;
+  readonly token: string | null;
 }
 
 export interface ScavengeCursorStart {
@@ -231,6 +252,7 @@ function scanScavengeRoot(
   try {
     root = opendirSync(parent.path, { bufferSize: 16 });
     let partitionEntries = 0;
+    let orphanTokens = 0;
     while (
       partitionEntries < PRIVATE_RUNTIME_SCAVENGE_MAX_ENTRIES &&
       hasScavengeScanBudget(budget)
@@ -239,6 +261,14 @@ function scanScavengeRoot(
       if (entry === null) {
         reachedEnd = true;
         break;
+      }
+      if (candidateOfGenerationTokenName(entry.name) !== null) {
+        if (orphanTokens < PRIVATE_RUNTIME_SCAVENGE_MAX_ORPHAN_TOKENS) {
+          orphanTokens += 1;
+          consumeCleanupBudget(budget);
+          reclaimOrphanGenerationToken(parent.path, entry.name);
+        }
+        continue;
       }
       if (isScavengeStateEntry(entry.name)) continue;
       const candidate = entry.isDirectory() ? scavengeCandidate(entry.name) : null;
@@ -320,8 +350,7 @@ function consumePersistedPriorityRetry(
   if (
     candidate === null ||
     identity === null ||
-    identity.device64 !== retry.device ||
-    identity.inode64 !== retry.inode
+    !matchesScavengeGeneration(identity, retry.generation)
   )
     return;
   priorityProcessed.add(candidate.name);
@@ -445,15 +474,14 @@ function resolveScavengeAnchor(
   budget: CleanupBudget,
 ): ScavengeAnchor {
   const identity = readScavengeEntryIdentity(parent.path, name, budget);
-  if (identity !== null && identity.device64 === cursor.device && identity.inode64 === cursor.inode)
+  if (identity !== null && matchesScavengeGeneration(identity, cursor.generation))
     return {
       kind: cursor.restarts === 0 ? "anchor" : "retry",
       cursor: {
         kind: "entry",
         partition: cursor.partition,
         name,
-        device: identity.device64,
-        inode: identity.inode64,
+        generation: attestScavengeGeneration(parent.path, name, identity, budget),
         restarts: cursor.restarts,
       },
     };
@@ -490,12 +518,7 @@ export function processScavengeCandidate(
 function scavengeCandidateEntry(
   parent: ScavengeParent,
   candidate: ScavengeCandidate,
-  identity: {
-    readonly device: number;
-    readonly inode: number;
-    readonly device64: string;
-    readonly inode64: string;
-  },
+  identity: ScavengeEntryIdentity,
   scavengeRuntimeDirectory: ScavengeAction,
   scavengeRuntimeQuarantine: ScavengeAction,
   budget: CleanupBudget,
@@ -534,18 +557,59 @@ function scavengeCandidateEntry(
     // A malformed candidate must not prevent later quarantines from running.
   }
   const survivingIdentity = readScavengeEntryIdentity(parent.path, candidate.name, budget);
-  return survivingIdentity !== null &&
-    survivingIdentity.device === identity.device &&
-    survivingIdentity.inode === identity.inode
-    ? {
-        kind: "entry",
-        partition: partitionForName(candidate.name),
-        name: candidate.name,
-        device: survivingIdentity.device64,
-        inode: survivingIdentity.inode64,
-        restarts: 0,
-      }
-    : null;
+  if (survivingIdentity === null) {
+    if (generationEntryMissing(parent.path, candidate.name))
+      removeGenerationToken(parent.path, candidate.name);
+    return null;
+  }
+  if (
+    survivingIdentity.device !== identity.device ||
+    survivingIdentity.inode !== identity.inode ||
+    survivingIdentity.token !== identity.token
+  )
+    return null;
+  return {
+    kind: "entry",
+    partition: partitionForName(candidate.name),
+    name: candidate.name,
+    generation: attestScavengeGeneration(parent.path, candidate.name, survivingIdentity, budget),
+    restarts: 0,
+  };
+}
+
+function matchesScavengeGeneration(
+  identity: ScavengeEntryIdentity,
+  generation: ScavengeGeneration,
+): boolean {
+  return generation.kind === "token"
+    ? identity.token === generation.token
+    : identity.device64 === generation.device && identity.inode64 === generation.inode;
+}
+
+/**
+ * Resolve the generation a cursor should persist for an attested entry. A markerless legacy
+ * entry is tokenized once, bounded to this single entry, with its dev/inode identity
+ * attested before and after the token is created; otherwise it keeps a legacy cursor.
+ */
+function attestScavengeGeneration(
+  parent: string,
+  name: string,
+  identity: ScavengeEntryIdentity,
+  budget: CleanupBudget,
+): ScavengeGeneration {
+  if (identity.token !== null) return { kind: "token", token: identity.token };
+  consumeCleanupBudget(budget);
+  if (tokenizeLegacyGeneration(parent, name) !== null) {
+    const tokenized = readScavengeEntryIdentity(parent, name, budget);
+    if (
+      tokenized !== null &&
+      tokenized.token !== null &&
+      tokenized.device64 === identity.device64 &&
+      tokenized.inode64 === identity.inode64
+    )
+      return { kind: "token", token: tokenized.token };
+  }
+  return { kind: "legacy", device: identity.device64, inode: identity.inode64 };
 }
 
 function runScavengeDirectory(
@@ -732,19 +796,19 @@ function readScavengeEntryIdentity(
   parent: string,
   name: string,
   budget: CleanupBudget,
-): {
-  readonly device: number;
-  readonly inode: number;
-  readonly device64: string;
-  readonly inode64: string;
-} | null {
+): ScavengeEntryIdentity | null {
   try {
     consumeCleanupBudget(budget);
     const stats = lstatSync(join(parent, name), { bigint: true });
+    // Token read between two lstats: the generation is attested only if the entry did not change.
+    consumeCleanupBudget(budget);
+    const token = readGenerationRecord(parent, name)?.token ?? null;
+    const after = lstatSync(join(parent, name), { bigint: true });
+    if (after.dev !== stats.dev || after.ino !== stats.ino) return null;
     const device = Number(stats.dev);
     const inode = Number(stats.ino);
     return Number.isSafeInteger(device) && Number.isSafeInteger(inode)
-      ? { device, inode, device64: String(stats.dev), inode64: String(stats.ino) }
+      ? { device, inode, device64: String(stats.dev), inode64: String(stats.ino), token }
       : null;
   } catch {
     return null;

@@ -3,13 +3,13 @@ import {
   fstatSync,
   fsyncSync,
   lstatSync,
-  mkdtempSync,
   openSync,
   readSync,
   unlinkSync,
   type Stats,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { createGenerationDirectory } from "./private-runtime-generation.ts";
 import {
   PRIVATE_RUNTIME_LOCK_MODE,
   PRIVATE_RUNTIME_NOFOLLOW,
@@ -96,11 +96,9 @@ export function createPrivateRuntimeQuarantine(
     const quarantineStartToken = privateRuntimeOwnerStartToken(ownerBytes);
     if (quarantinePid === null || quarantineStartToken === null)
       throw new Error("private runtime quarantine owner is invalid");
-    parent = mkdtempSync(
-      join(
-        rootPath,
-        `${PRIVATE_RUNTIME_QUARANTINE_PREFIX}${String(quarantinePid)}-${quarantineStartToken}-`,
-      ),
+    parent = createGenerationDirectory(
+      rootPath,
+      `${PRIVATE_RUNTIME_QUARANTINE_PREFIX}${String(quarantinePid)}-${quarantineStartToken}-`,
     );
     if (!matchesPrivateRuntimeRoot(rootDescriptor, root.identity))
       throw new Error("private runtime root changed while quarantine was created");

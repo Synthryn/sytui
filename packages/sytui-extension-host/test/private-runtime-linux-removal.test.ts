@@ -81,6 +81,8 @@ vi.mock("node:fs", async (original) => {
       actual.linkSync(path(source), path(destination)),
     renameSync: (source: fs.PathLike, destination: fs.PathLike) =>
       actual.renameSync(path(source), path(destination)),
+    mkdirSync: (value: fs.PathLike, options?: fs.MakeDirectoryOptions) =>
+      actual.mkdirSync(path(value), options),
     mkdtempSync: (value: string) => {
       const resolved = String(path(value));
       const created = actual.mkdtempSync(resolved);

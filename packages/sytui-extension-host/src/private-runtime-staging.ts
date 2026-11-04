@@ -3,13 +3,13 @@ import {
   fstatSync,
   fsyncSync,
   lstatSync,
-  mkdtempSync,
   openSync,
   rmdirSync,
   unlinkSync,
   type Stats,
 } from "node:fs";
 import { basename, join } from "node:path";
+import { createGenerationDirectory } from "./private-runtime-generation.ts";
 import {
   PRIVATE_RUNTIME_CLEANUP_MAX_MS,
   PRIVATE_RUNTIME_CLEANUP_MAX_WORK,
@@ -279,7 +279,7 @@ function directoryOwnership(stats: Stats): PrivateRuntimeDirectoryOwnership {
   return { directoryDevice: stats.dev, directoryInode: stats.ino };
 }
 
-function createOwnerlessCleanupStage(
+export function createOwnerlessCleanupStage(
   ownership: PrivateRuntimeDirectoryOwnership,
   rootDescriptor: number,
   rootIdentity: PrivateRuntimeRootIdentity,
@@ -293,11 +293,9 @@ function createOwnerlessCleanupStage(
   consumeCleanupBudget(budget);
   const rootPath = privateRuntimeDescriptorPath(rootDescriptor);
   if (rootPath === null) throw new Error("private runtime root descriptor is unavailable");
-  const directory = mkdtempSync(
-    join(
-      rootPath,
-      `${PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PREFIX}${String(ownership.directoryDevice)}-${String(ownership.directoryInode)}-`,
-    ),
+  const directory = createGenerationDirectory(
+    rootPath,
+    `${PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PREFIX}${String(ownership.directoryDevice)}-${String(ownership.directoryInode)}-`,
   );
   consumeCleanupBudget(budget);
   if (!matchesPrivateRuntimeRoot(rootDescriptor, rootIdentity))

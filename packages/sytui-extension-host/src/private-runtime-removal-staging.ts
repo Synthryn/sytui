@@ -1,13 +1,6 @@
-import {
-  constants,
-  fstatSync,
-  lstatSync,
-  mkdtempSync,
-  openSync,
-  rmdirSync,
-  type Stats,
-} from "node:fs";
+import { constants, fstatSync, lstatSync, openSync, rmdirSync, type Stats } from "node:fs";
 import { dirname, join } from "node:path";
+import { createRemovalStageDirectory } from "./private-runtime-generation.ts";
 import {
   PRIVATE_RUNTIME_NOFOLLOW,
   closePrivateRuntimeDescriptor,
@@ -329,7 +322,11 @@ function createRemovalStage(
         throw new Error("private runtime removal parent changed");
     }
     consumeCleanupBudget(budget);
-    directory = mkdtempSync(join(parentPath, PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX));
+    directory = createRemovalStageDirectory(
+      parentPath,
+      parentStats,
+      PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX,
+    );
     descriptor = openSync(
       directory,
       constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW,

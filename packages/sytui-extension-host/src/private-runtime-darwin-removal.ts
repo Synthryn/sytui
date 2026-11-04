@@ -3,12 +3,12 @@ import {
   fstatSync,
   fsyncSync,
   lstatSync,
-  mkdtempSync,
   openSync,
   rmdirSync,
   type Stats,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { createRemovalStageDirectory } from "./private-runtime-generation.ts";
 import {
   PRIVATE_RUNTIME_NOFOLLOW,
   closePrivateRuntimeDescriptor,
@@ -62,7 +62,11 @@ export function removePrivateRuntimeDirectoryEntryStagedDarwin(
     if (!matchesDarwinRemovalSource(parentDescriptor, parentPath, childPath, descriptor, ownership))
       return false;
     consumeCleanupBudget(budget);
-    stageDirectory = mkdtempSync(join(parentPath, PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX));
+    stageDirectory = createRemovalStageDirectory(
+      parentPath,
+      parentStats,
+      PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX,
+    );
     consumeCleanupBudget(budget);
     stageDescriptor = openSync(
       stageDirectory,
