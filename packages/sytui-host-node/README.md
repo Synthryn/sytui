@@ -249,6 +249,48 @@ remains rejected. Cargo terminal display settings (`CARGO_TERM_QUIET`,
 and `CARGO_TERM_PROGRESS_TERM_INTEGRATION`) are removed from the native
 producer environment because they do not affect artifacts.
 
+## Native style inspection
+
+A native artifact that exports `selectStyleInspection` and
+`readStyleInspection` can explain the current winning styles of one node. The
+semantics are computed in Rust from the producers that actually lowered the
+node's classes; TypeScript validates and transports the typed result only and
+never recompiles a class.
+
+```ts
+import { readNativeStyleInspection, selectNativeStyleInspection } from "@sytui/host-node";
+
+selectNativeStyleInspection(session, hit.target); // opt in: one node at a time
+// Capture is not retroactive. It starts at the node's next class lowering, so
+// re-send or change the node's classes, then read against that publication:
+const read = readNativeStyleInspection(session, {
+  target: hit.target,
+  transaction: hit.transaction,
+  sessionGeneration: hit.sessionGeneration,
+  sceneRevision: hit.sceneRevision,
+  rootEpoch: hit.rootEpoch,
+});
+selectNativeStyleInspection(session, null); // disable and discard the record
+```
+
+A read is `available` (winners per property with their declaration index and
+origin, assignment provenance for the retained keys, retained class/inline
+merge, and authored-token variant activity) or `refused` with an explicit
+reason: `closed`, `unselected`, `foreign-target`, `stale-target`,
+`unknown-target`, `output-unproven`, `unpublished`, `evicted`, or
+`stale-witness`. A refusal never mutates anything. Each component of an
+available read carries its own `limit-exceeded` or `unavailable` refusal when
+Rust could not publish it.
+
+The payload is bounded (512 properties, 264 assignments, 256 variant tokens)
+and redacted: no class text, token names, theme values, paths, or resource
+bytes; values are kind codes with decimal scalars for numeric kinds only. The
+optional record is charged against the native completed-event byte limit before
+it is allocated and is dropped first when mandatory publication needs the
+space (`evicted`). An artifact built before this feature throws
+`NativeStyleInspectionUnavailableError` with a rebuild remedy; there is no
+TypeScript fallback.
+
 ## Node and Bun runtime proof
 
 `npm run runtime:smoke` packs the host, core, and spec packages, installs those

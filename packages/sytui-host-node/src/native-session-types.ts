@@ -120,6 +120,10 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly hitTest?: (...args: readonly unknown[]) => unknown;
   readonly input_caret_at?: (...args: readonly unknown[]) => unknown;
   readonly inputCaretAt?: (...args: readonly unknown[]) => unknown;
+  readonly select_style_inspection?: (...args: readonly unknown[]) => unknown;
+  readonly selectStyleInspection?: (...args: readonly unknown[]) => unknown;
+  readonly read_style_inspection?: (...args: readonly unknown[]) => unknown;
+  readonly readStyleInspection?: (...args: readonly unknown[]) => unknown;
   readonly set_mouse_mode_lease?: (...args: readonly unknown[]) => unknown;
   readonly setMouseModeLease?: (...args: readonly unknown[]) => unknown;
   readonly write_clipboard_text?: (...args: readonly unknown[]) => unknown;
@@ -187,6 +191,8 @@ export type NativeOptionalSessionMethods = Pick<
   | "completionReceipt"
   | "hitTest"
   | "inputCaretAt"
+  | "selectStyleInspection"
+  | "readStyleInspection"
   | "snapshot"
   | "startMotion"
   | "pollMotion"

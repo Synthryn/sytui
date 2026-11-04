@@ -11,6 +11,10 @@ import type { NativeCommitContext } from "./native-context.ts";
 import type { NativeFrameSnapshot } from "./native-frame.ts";
 import type { NativeInteractionGeometry } from "./native-geometry.ts";
 import type {
+  NativeStyleInspectionQuery,
+  NativeStyleInspectionRead,
+} from "./native-style-inspection-types.ts";
+import type {
   NativeMotionCommitAcknowledgement,
   NativeMotionFrame,
   NativeMotionStart,
@@ -516,6 +520,13 @@ export interface NativeSessionHandle {
   /** Query a structural source-map caret candidate for the exact applied hit receipt. */
   readonly inputCaretAt?: (query: NativeInputCaretQuery) => NativeInputCaretCandidate | null;
   readonly snapshot?: () => NativeAuthoritySnapshot | null;
+  /**
+   * Select the one node whose style producers Rust captures from its next class
+   * lowering on, or `null` to disable. Opt-in, bounded, redacted, and stale-safe.
+   */
+  readonly selectStyleInspection?: (target: NativeInputTarget | null) => void;
+  /** Read the selected node's published producer evidence for one exact publication. */
+  readonly readStyleInspection?: (query: NativeStyleInspectionQuery) => NativeStyleInspectionRead;
   diagnostics(): NativeSessionDiagnostics;
   setWakeHandler(handler: (() => void) | null): void;
   wakeCount(): number;

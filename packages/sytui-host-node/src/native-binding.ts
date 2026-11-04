@@ -204,6 +204,8 @@ export function loadedNativeSession(
     declare readonly bindHostRouteWitness?: NativeSessionHandle["bindHostRouteWitness"];
     declare readonly nativeVectorGraphicsEvidence?: NativeSessionHandle["nativeVectorGraphicsEvidence"];
     declare readonly inputCaretAt?: NativeSessionHandle["inputCaretAt"];
+    declare readonly selectStyleInspection?: NativeSessionHandle["selectStyleInspection"];
+    declare readonly readStyleInspection?: NativeSessionHandle["readStyleInspection"];
     declare readonly setMouseModeLease?: NativeSessionHandle["setMouseModeLease"];
     declare readonly writeClipboardText?: NativeSessionHandle["writeClipboardText"];
     declare readonly mouseModeRestoreStatus?: NativeSessionHandle["mouseModeRestoreStatus"];

@@ -665,3 +665,33 @@ export type {
   SshSessionServerSnapshot,
   SshSessionServerState,
 } from "./ssh-session-server.ts";
+export {
+  NATIVE_STYLE_INSPECTION_LIMITS,
+  NativeStyleInspectionInputError,
+} from "./native-style-inspection.ts";
+export {
+  NativeStyleInspectionUnavailableError,
+  readNativeStyleInspection,
+  selectNativeStyleInspection,
+} from "./native-style-inspection-access.ts";
+export type {
+  NativeStyleAssignmentEntry,
+  NativeStyleAssignmentInspection,
+  NativeStyleClassInspection,
+  NativeStyleDegradation,
+  NativeStyleInspectionComponentRefusal,
+  NativeStyleInspectionDiagnostic,
+  NativeStyleInspectionQuery,
+  NativeStyleInspectionRead,
+  NativeStyleInspectionRefusal,
+  NativeStyleInspectionWitness,
+  NativeStyleMergeEntry,
+  NativeStyleMergeInspection,
+  NativeStyleProducerIdentity,
+  NativeStyleProgramSource,
+  NativeStylePropertyInspection,
+  NativeStyleScalarSummary,
+  NativeStyleVariantInspection,
+  NativeStyleVariantToken,
+  NativeStyleWinner,
+} from "./native-style-inspection-types.ts";

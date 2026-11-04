@@ -311,6 +311,7 @@ function installNativeLoadedObservationMethods(
   installNativeLoadedVectorGraphicsEvidenceMethods(target, handle, receiverGuard);
   installNativeLoadedHitTestMethod(target, handle, receiverGuard);
   installNativeLoadedInputCaretMethod(target, handle, receiverGuard);
+  installNativeLoadedStyleInspectionMethods(target, handle, receiverGuard);
   if (handle.snapshot === undefined) return;
   defineProperty(target, "snapshot", {
     value: function (this: unknown) {
@@ -389,6 +390,35 @@ function installNativeLoadedInputCaretMethod(
       return handle.inputCaretAt?.(query) ?? null;
     },
   });
+}
+
+function installNativeLoadedStyleInspectionMethods(
+  target: NativeSessionHandle,
+  handle: NativeSessionHandle,
+  receiverGuard: NativeSessionReceiverGuard,
+): void {
+  if (handle.selectStyleInspection !== undefined) {
+    defineProperty(target, "selectStyleInspection", {
+      value: function (
+        this: unknown,
+        selection: Parameters<NonNullable<NativeSessionHandle["selectStyleInspection"]>>[0],
+      ) {
+        receiverGuard(this);
+        handle.selectStyleInspection?.(selection);
+      },
+    });
+  }
+  if (handle.readStyleInspection !== undefined) {
+    defineProperty(target, "readStyleInspection", {
+      value: function (
+        this: unknown,
+        query: Parameters<NonNullable<NativeSessionHandle["readStyleInspection"]>>[0],
+      ) {
+        receiverGuard(this);
+        return handle.readStyleInspection?.(query);
+      },
+    });
+  }
 }
 
 function installNativeLoadedMotionMethods(
