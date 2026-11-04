@@ -22,7 +22,7 @@ use crate::{
 };
 
 /// Bounded parsed-list, typed-compilation, and computed-style cache.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct StyleCache<'catalog> {
     catalog: &'catalog StyleCatalog,
     interner: StyleUtilityInterner,
@@ -38,6 +38,52 @@ pub struct StyleCache<'catalog> {
     resident_weight: usize,
     lexical_parses: usize,
     stats: StyleCacheStats,
+}
+
+impl Clone for StyleCache<'_> {
+    /// A clone owns a fresh interner identity, so every handle-keyed table is
+    /// re-keyed to it. Entries left under the source's handles would never be
+    /// found again, yet stay resident and charged until eviction.
+    fn clone(&self) -> Self {
+        let interner = self.interner.clone();
+        let adopt = |id: UtilityInternId| interner.adopt_cloned(id);
+        Self {
+            catalog: self.catalog,
+            max_entries: self.max_entries,
+            max_weight: self.max_weight,
+            interned: self.interned.iter().map(|(id, entry)| (adopt(*id), *entry)).collect(),
+            interned_lru: self
+                .interned_lru
+                .iter()
+                .map(|(stamp, id)| (*stamp, adopt(*id)))
+                .collect(),
+            compilations: self
+                .compilations
+                .iter()
+                .map(|(id, entry)| (adopt(*id), entry.clone()))
+                .collect(),
+            compilation_lru: self
+                .compilation_lru
+                .iter()
+                .map(|(stamp, id)| (*stamp, adopt(*id)))
+                .collect(),
+            entries: self
+                .entries
+                .iter()
+                .map(|((id, context), entry)| ((adopt(*id), *context), entry.clone()))
+                .collect(),
+            lru: self
+                .lru
+                .iter()
+                .map(|(stamp, id, context)| (*stamp, adopt(*id), *context))
+                .collect(),
+            next_stamp: self.next_stamp,
+            resident_weight: self.resident_weight,
+            lexical_parses: self.lexical_parses,
+            stats: self.stats,
+            interner,
+        }
+    }
 }
 
 impl<'catalog> StyleCache<'catalog> {

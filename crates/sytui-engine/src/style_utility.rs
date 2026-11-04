@@ -1023,6 +1023,15 @@ impl StyleUtilityInterner {
         Ok(InternedUtilityList { id, parsed })
     }
 
+    /// Re-issue a handle that belonged to the interner this one was cloned
+    /// from, so side tables keyed by handle survive the clone.
+    ///
+    /// Only meaningful for handles of the clone's source at clone time; the
+    /// index space is identical, only the owner differs.
+    pub(crate) const fn adopt_cloned(&self, id: UtilityInternId) -> UtilityInternId {
+        UtilityInternId { owner: self.owner, generation: self.generation, index: id.index }
+    }
+
     /// Return an interned entry by source without parsing or inserting it.
     pub fn get_by_source(&self, source: &str) -> Option<InternedUtilityList> {
         let id = self.by_source.get(source).copied()?;

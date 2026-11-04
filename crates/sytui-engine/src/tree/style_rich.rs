@@ -171,8 +171,13 @@ pub(super) fn reserve_projection(
         return Ok(());
     }
     let mut bytes = 0_usize;
+    let mut composes_gradient = false;
     for property in properties {
         let Some(entry) = catalog.get(*property) else { continue };
+        composes_gradient |= matches!(
+            entry.name(),
+            "gradient-from-color" | "gradient-via-color" | "gradient-to-color"
+        );
         let entry = match entry.name() {
             "background-gradient" => rich_entry_storage(
                 8,
@@ -191,6 +196,12 @@ pub(super) fn reserve_projection(
             _ => 0,
         };
         bytes = bytes.checked_add(entry).ok_or_else(overflow)?;
+    }
+    if composes_gradient {
+        // Stop utilities compose a retained `gradient` entry of at most from/via/to; reserve
+        // that bound, and `project_values` releases whatever the final value does not keep.
+        let stops = 3 * core::mem::size_of::<sytui_protocol::StyleGradientStop>();
+        bytes = bytes.checked_add(rich_entry_storage(8, stops)?).ok_or_else(overflow)?;
     }
     reserve_rich(budget, bytes)
 }
