@@ -6,7 +6,7 @@
 
 Show valid follow-up shortcuts after a key prefix has been entered.
 
-- **Catalogue revision:** `0.51`
+- **Catalogue revision:** `0.52`
 - **Group:** `agent`
 
 ## Aliases

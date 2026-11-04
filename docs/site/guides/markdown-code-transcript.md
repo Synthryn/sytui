@@ -53,6 +53,12 @@ fenced code. `CodeBlock` accepts bounded fenced code and an optional language
 label. `Transcript` keeps a bounded tail. Unsupported markup remains text;
 terminal control sequences never become link authority.
 
+Give `Transcript` an `id` and pass `measuredScroll` from
+`context.measuredScrollFor(id)` to scroll it in an anchored `ScrollArea`.
+Streaming follows the tail only when the last accepted placement was at the end.
+While the reader is above the tail, the transcript keeps the visible record in a
+window of at most 512 records, so appended records do not move it.
+
 For a long document, use `renderMarkdownRowWindow` to retain parser context
 while projecting only bounded physical rows. The result reports `totalRows`,
 `start`, `end`, and `continuation` evidence and can be passed to

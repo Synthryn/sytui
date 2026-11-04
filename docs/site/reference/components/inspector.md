@@ -6,7 +6,7 @@
 
 Present structured values as labeled details, grouped into scannable sections.
 
-- **Catalogue revision:** `0.51`
+- **Catalogue revision:** `0.52`
 - **Group:** `content`
 
 ## Aliases

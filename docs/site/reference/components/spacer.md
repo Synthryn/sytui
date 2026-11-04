@@ -6,7 +6,7 @@
 
 Use leftover layout space to push neighboring content apart.
 
-- **Catalogue revision:** `0.51`
+- **Catalogue revision:** `0.52`
 - **Group:** `layout`
 
 ## Aliases

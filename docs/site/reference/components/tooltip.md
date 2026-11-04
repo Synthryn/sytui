@@ -6,7 +6,7 @@
 
 Reveal a short explanation beside its trigger when more context is useful.
 
-- **Catalogue revision:** `0.51`
+- **Catalogue revision:** `0.52`
 - **Group:** `feedback`
 
 ## Aliases

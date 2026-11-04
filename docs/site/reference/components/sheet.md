@@ -6,7 +6,7 @@
 
 Bring a focused panel in from an edge for a temporary task or detail view.
 
-- **Catalogue revision:** `0.51`
+- **Catalogue revision:** `0.52`
 - **Group:** `overlays`
 
 ## Aliases

@@ -6,7 +6,7 @@
 
 Collect short or multiline text with a visible cursor, selection, and optional validation feedback.
 
-- **Catalogue revision:** `0.51`
+- **Catalogue revision:** `0.52`
 - **Group:** `forms`
 
 ## Aliases

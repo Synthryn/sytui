@@ -6,7 +6,7 @@
 
 Keep the user informed while content is being fetched or prepared.
 
-- **Catalogue revision:** `0.51`
+- **Catalogue revision:** `0.52`
 - **Group:** `feedback`
 
 ## Aliases

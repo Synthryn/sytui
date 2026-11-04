@@ -6,7 +6,7 @@
 
 Reveal a side panel for related controls or details without replacing the current screen.
 
-- **Catalogue revision:** `0.51`
+- **Catalogue revision:** `0.52`
 - **Group:** `overlays`
 
 ## Aliases

@@ -253,7 +253,7 @@ function canonicalItemKey(itemId: UIKey): string {
   return String(itemId);
 }
 
-function canonicalIdentifier(value: string): string {
+export function canonicalIdentifier(value: string): string {
   if (DECIMAL_IDENTIFIER.test(value)) return String(BigInt(value));
   let hash = 14_695_981_039_346_656_037n;
   for (let index = 0; index < value.length; index += 1) {

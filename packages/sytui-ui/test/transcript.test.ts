@@ -1,13 +1,114 @@
 import { describe, expect, it, vi } from "vitest";
-import type { UIElement } from "@sytui/jsx";
+import { collectSceneNodeIds, type UIElement } from "@sytui/jsx";
+import {
+  MAX_TRANSCRIPT_ENTRIES,
+  VirtualizationController,
+  type VirtualizationMeasuredCommit,
+} from "@sytui/controllers";
 
 import { Transcript, type TranscriptRecord, type TranscriptSelection } from "../src/transcript.ts";
-import { MAX_TRANSCRIPT_ENTRIES } from "@sytui/controllers";
 import { MAX_RICH_TEXT_LENGTH, MAX_RICH_TEXT_RUNS, type RichTextRun } from "../src/rich-text.ts";
 import { semanticRole, textOf } from "./helpers.ts";
 
 function rows(surface: UIElement): readonly UIElement[] {
-  return surface.children.filter((child) => semanticRole(child) === "listitem");
+  const result: UIElement[] = [];
+  const visit = (element: UIElement): void => {
+    if (semanticRole(element) === "listitem") result.push(element);
+    else element.children.forEach(visit);
+  };
+  surface.children.forEach(visit);
+  return result;
+}
+
+function scrollArea(surface: UIElement): UIElement {
+  const viewport = surface.children.find((child) => semanticRole(child) === "region");
+  if (viewport === undefined) throw new Error("missing transcript scroll area");
+  return viewport;
+}
+
+function requireRow(surface: UIElement, index: number): UIElement {
+  const row = rows(surface)[index];
+  if (row === undefined) throw new Error(`missing transcript row ${String(index)}`);
+  return row;
+}
+
+function requireMatchingRow(surface: UIElement, matches: (row: UIElement) => boolean): UIElement {
+  const row = rows(surface).find(matches);
+  if (row === undefined) throw new Error("missing matching transcript row");
+  return row;
+}
+
+function publicNodeId(element: UIElement): string {
+  const id = collectSceneNodeIds(element).values().next().value;
+  if (id === undefined) throw new Error("missing public node identity");
+  return id;
+}
+
+function measuredScroll(
+  offset: number,
+  anchorNode?: string,
+  anchorHeight = 8,
+  intraChildRow = 1,
+  controller = new VirtualizationController({ itemCount: 20, viewportSize: 5, offset }),
+  revision = "1",
+) {
+  const identity = {
+    transaction: revision,
+    sessionGeneration: "1",
+    sceneRevision: revision,
+    rootEpoch: "1",
+    columns: 80,
+    rows: 24,
+  };
+  const owner = {
+    node: "42",
+    generation: "1",
+    nativeNode: "42",
+    visible: true,
+    isOverlay: false,
+    contentRect: { row: 0, height: 5 },
+    scrollExtent: { height: 20 },
+    scrollOffset: { rows: offset },
+    visibleChildAnchor:
+      anchorNode === undefined
+        ? null
+        : {
+            child: { node: anchorNode, generation: "1", nativeNode: anchorNode },
+            intraChildRow,
+            viewportRow: 2,
+          },
+  };
+  const commit: VirtualizationMeasuredCommit = {
+    ...identity,
+    geometry: {
+      witness: identity,
+      placements: [
+        owner,
+        ...(anchorNode === undefined
+          ? []
+          : [
+              {
+                node: anchorNode,
+                generation: "1",
+                owner: "42",
+                nativeNode: anchorNode,
+                nativeOwner: "42",
+                rect: { row: 2 - intraChildRow, height: anchorHeight },
+                contentRect: { row: 2 - intraChildRow, height: anchorHeight },
+                scrollExtent: { height: anchorHeight },
+                scrollOffset: { rows: 0 },
+                visible: true,
+                isOverlay: false,
+              },
+            ]),
+      ],
+    },
+  };
+  return {
+    controller,
+    commit,
+    target: { node: "42", generation: "1", nativeNode: "42" },
+  };
 }
 
 function requireChild(element: UIElement, index: number): UIElement {
@@ -51,6 +152,27 @@ describe("Transcript", () => {
     );
     expect(rows(updated)[1]?.children[0]?.props.selectable).toBe(true);
     expect(textOf(updated)).toContain("after");
+  });
+
+  it("keeps normalized record node keys collision-free for typed and idless keys", () => {
+    const records: readonly TranscriptRecord[] = [
+      { id: 1, text: "number key" },
+      { id: "1", text: "string key" },
+      { text: "positional key" },
+      { id: "transcript-position:2", text: "literal key" },
+    ];
+    const first = rows(Transcript({ id: "typed", records }));
+    const updated = rows(
+      Transcript({
+        id: "typed",
+        records: [...records, { id: "later", text: "appended" }],
+      }),
+    );
+
+    expect(new Set(first.map(publicNodeId)).size).toBe(first.length);
+    expect(first.map((row) => row.props.id)).toEqual(
+      updated.slice(0, first.length).map((row) => row.props.id),
+    );
   });
 
   it("filters records by text and metadata before virtualizing the tail", () => {
@@ -115,7 +237,7 @@ describe("Transcript", () => {
       ],
     });
 
-    const row = requireChild(surface, 0);
+    const row = requireRow(surface, 0);
     const attachment = requireChild(row, row.children.length - 1);
     expect(attachment.props.semantics).toMatchObject({
       role: "group",
@@ -135,9 +257,227 @@ describe("Transcript", () => {
       maxMaterialized: 10_000,
     });
 
-    expect(surface.children.length).toBeLessThanOrEqual(512);
+    expect(rows(surface).length).toBeLessThanOrEqual(512);
     expect(textOf(surface)).toContain("row 9999");
     expect(textOf(surface)).not.toContain("row 0");
+  });
+
+  it.each([20, 80, 120])(
+    "binds measured scroll and follows only the previously measured end at %i columns",
+    (columns) => {
+      const records: readonly TranscriptRecord[] = [
+        { id: "old-1", text: "old 1" },
+        { id: "old-2", text: "old 2" },
+        { id: "new-1", text: "new 1" },
+      ];
+      const streamedRecords: readonly TranscriptRecord[] = [
+        { id: "old-1", text: "old 1" },
+        { id: "old-2", text: "old 2" },
+        { id: "new-1", text: "streamed ".repeat(50) },
+      ];
+      const previous = Transcript({ id: "42", records, columns, maxMaterialized: 2 });
+      const previousAnchor = publicNodeId(requireRow(previous, 0));
+      const historyScroll = measuredScroll(10, previousAnchor, columns, Math.max(1, columns / 10));
+      const history = Transcript({
+        id: "42",
+        records,
+        columns,
+        maxMaterialized: 2,
+        measuredScroll: historyScroll,
+      });
+      const historyViewport = scrollArea(history);
+
+      expect(history.props.semantics).toMatchObject({
+        role: "log",
+        description: "scroll position retained",
+      });
+      expect(rows(history).map(textOf)).toEqual(["old 2", "new 1"]);
+      expect(historyViewport.props.offsetRow).toBe(10);
+      expect(historyViewport.props.bindings).toMatchObject([
+        {
+          commandId: "virtualization.scroll",
+          keyboardRoutes: [
+            { keys: ["ArrowUp"] },
+            { keys: ["ArrowDown"] },
+            { keys: ["PageUp"] },
+            { keys: ["PageDown"] },
+            { keys: ["Home"] },
+            { keys: ["End"] },
+          ],
+          pointerRoutes: [{ gesture: "scroll", button: null }],
+        },
+      ]);
+
+      const streamed = Transcript({
+        id: "42",
+        records: streamedRecords,
+        columns,
+        maxMaterialized: 2,
+        measuredScroll: historyScroll,
+      });
+      expect(rows(streamed).map((row) => row.props.id)).toEqual(
+        rows(history).map((row) => row.props.id),
+      );
+      expect(scrollArea(streamed).props.offsetRow).toBe(10);
+      expect(streamed.props.semantics).toMatchObject({ description: "scroll position retained" });
+      expect(textOf(streamed)).toContain("streamed");
+
+      const tail = Transcript({
+        id: "42",
+        records,
+        columns,
+        maxMaterialized: 2,
+        measuredScroll: measuredScroll(15),
+      });
+      expect(rows(tail).map(textOf)).toEqual(["old 2", "new 1"]);
+      expect(tail.props.semantics).toMatchObject({ description: "following tail" });
+
+      const previousTail = Transcript({ id: "42", records, columns, maxMaterialized: 2 });
+      const appliedAtEnd = measuredScroll(15, publicNodeId(requireRow(previousTail, 1)));
+      Transcript({ id: "42", records, columns, maxMaterialized: 2, measuredScroll: appliedAtEnd });
+      const appendedRecords = [...records, { id: "newest", text: "newest" }];
+      const appendedTail = Transcript({
+        id: "42",
+        records: appendedRecords,
+        columns,
+        maxMaterialized: 2,
+      });
+      const freshAtEnd = measuredScroll(
+        15,
+        publicNodeId(requireRow(appendedTail, 1)),
+        8,
+        1,
+        appliedAtEnd.controller,
+        "2",
+      );
+      const following = Transcript({
+        id: "42",
+        records: appendedRecords,
+        columns,
+        maxMaterialized: 2,
+        measuredScroll: freshAtEnd,
+      });
+      expect(rows(following).map(textOf)).toEqual(["new 1", "newest"]);
+      expect(following.props.semantics).toMatchObject({ description: "following tail" });
+    },
+  );
+
+  it("does not jump to the tail without a measured end and fails closed after disposal", () => {
+    const records: readonly TranscriptRecord[] = [
+      { id: "old-1", text: "old 1" },
+      { id: "old-2", text: "old 2" },
+      { id: "new-1", text: "new 1" },
+    ];
+    const initial = Transcript({ id: "42", records, maxMaterialized: 2 });
+    expect(scrollArea(initial).props.offsetRow).toBe(0);
+
+    const fixedWindow = Transcript({ records, followTail: false, offset: 1, maxMaterialized: 1 });
+    expect(rows(fixedWindow).map(textOf)).toEqual(["old 2"]);
+
+    const topScroll = measuredScroll(0);
+    const top = Transcript({
+      id: "42",
+      records,
+      maxMaterialized: 2,
+      measuredScroll: topScroll,
+    });
+    expect(rows(top).map(textOf)).toEqual(["old 1", "old 2"]);
+    expect(scrollArea(top).props.offsetRow).toBe(0);
+
+    const disposedScroll = measuredScroll(15);
+    disposedScroll.controller.dispose();
+    const disposed = Transcript({
+      id: "42",
+      records,
+      maxMaterialized: 2,
+      measuredScroll: disposedScroll,
+    });
+    expect(rows(disposed).map(textOf)).toEqual(["old 1", "old 2"]);
+    expect(scrollArea(disposed).props.semantics).toMatchObject({
+      value: "scroll geometry rejected",
+      state: { disabled: true },
+    });
+  });
+
+  it.each([20, 80, 120])(
+    "retains a visible variable-height record around the history window at %i columns",
+    (columns) => {
+      const source: readonly TranscriptRecord[] = [
+        ...Array.from({ length: 350 }, (_, index) => ({
+          id: `row-${String(index)}`,
+          text: `row ${String(index)}`,
+        })),
+        { id: "row-350", text: "x".repeat(2_000) },
+        ...Array.from({ length: 349 }, (_, index) => ({
+          id: `row-${String(index + 351)}`,
+          text: `row ${String(index + 351)}`,
+        })),
+      ];
+      const previous = Transcript({
+        id: "42",
+        records: source,
+        columns,
+        followTail: false,
+        offset: 188,
+        maxMaterialized: 512,
+      });
+      const anchorRow = requireMatchingRow(previous, (row) => textOf(row).includes("x".repeat(20)));
+      const anchorNode = publicNodeId(anchorRow);
+      const anchorHeight = Math.max(16, Math.ceil(2_000 / columns));
+      const intraChildRow = Math.min(anchorHeight - 1, Math.max(1, Math.floor(columns / 10)));
+      const measured = measuredScroll(10, anchorNode, anchorHeight, intraChildRow);
+      const appended = [
+        ...source,
+        ...Array.from({ length: 300 }, (_, index) => ({
+          id: `row-${String(700 + index)}`,
+          text: `row ${String(700 + index)}`,
+        })),
+      ];
+      const visible = Transcript({
+        id: "42",
+        records: appended,
+        columns,
+        followTail: false,
+        offset: 188,
+        maxMaterialized: 512,
+        measuredScroll: measured,
+      });
+      const visibleRows = rows(visible);
+
+      expect(visibleRows).toHaveLength(512);
+      expect(visibleRows.map(textOf)).toContain("x".repeat(2_000));
+      expect(textOf(requireRow(visible, 0))).toContain("row 95");
+      expect(textOf(requireRow(visible, 511))).toContain("row 606");
+    },
+  );
+
+  it("clamps to the explicit logical offset when its measured record was removed", () => {
+    const source: readonly TranscriptRecord[] = Array.from({ length: 700 }, (_, index) => ({
+      id: `row-${String(index)}`,
+      text: `row ${String(index)}`,
+    }));
+    const previous = Transcript({
+      id: "42",
+      records: source,
+      followTail: false,
+      offset: 188,
+      maxMaterialized: 512,
+    });
+    const removed = requireRow(previous, 350 - 188);
+    const measured = measuredScroll(10, publicNodeId(removed));
+    const remaining = source.filter((record) => record.id !== "row-350");
+    const visible = Transcript({
+      id: "42",
+      records: remaining,
+      followTail: false,
+      offset: Number.MAX_SAFE_INTEGER,
+      maxMaterialized: 512,
+      measuredScroll: measured,
+    });
+
+    expect(rows(visible)).toHaveLength(512);
+    expect(textOf(requireRow(visible, 0))).toContain("row 187");
+    expect(textOf(requireRow(visible, 511))).toContain("row 699");
   });
 
   it("admits the newest record when the logical source exceeds the tail bound", () => {

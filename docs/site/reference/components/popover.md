@@ -6,7 +6,7 @@
 
 Reveal a small contextual surface while keeping the surrounding screen in view.
 
-- **Catalogue revision:** `0.51`
+- **Catalogue revision:** `0.52`
 - **Group:** `overlays`
 
 ## Aliases

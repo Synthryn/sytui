@@ -1,9 +1,9 @@
 {
   "contractId": "sytui.component-catalogue",
-  "revision": "0.51",
+  "revision": "0.52",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "ab011026319bf49a4e244db74853bae62b818010346d800e0af7ff0c5c5b7183",
+  "hash": "00d174a062d39f1cd9323a0a063ab6eae214c196acdac15c4cc0e2a1a444919e",
   "components": [
     {
       "name": "Accordion",
@@ -3551,6 +3551,7 @@
         "entries",
         "records",
         "controller",
+        "measuredScroll",
         "label",
         "maxMaterialized",
         "offset",

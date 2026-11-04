@@ -6,7 +6,7 @@
 
 Draw bounded vector shapes in a reserved box, with an accessible summary for terminals without graphics.
 
-- **Catalogue revision:** `0.51`
+- **Catalogue revision:** `0.52`
 - **Group:** `content`
 
 ## Aliases

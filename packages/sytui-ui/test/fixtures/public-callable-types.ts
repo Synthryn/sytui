@@ -99,6 +99,14 @@ function renderCommittedScroll(
 declare const appliedCommit: VirtualizationMeasuredCommit;
 declare const measuredTarget: VirtualizationMeasuredTarget;
 renderCommittedScroll(appliedCommit, measuredTarget);
+Transcript({
+  id: "1",
+  measuredScroll: {
+    controller: new VirtualizationController({ itemCount: 0, viewportSize: 1 }),
+    commit: appliedCommit,
+    target: measuredTarget,
+  },
+});
 
 const gridColumns: readonly DataGridColumnDefinition[] = [
   { id: "name", label: "Name", width: "content", resizable: true },

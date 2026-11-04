@@ -6,7 +6,7 @@
 
 Frame an application with its shared navigation and working area at the current terminal size.
 
-- **Catalogue revision:** `0.51`
+- **Catalogue revision:** `0.52`
 - **Group:** `layout`
 
 ## Aliases

@@ -383,6 +383,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
             "entries",
             "records",
             "controller",
+            "measuredScroll",
             "label",
             "maxMaterialized",
             "offset",

@@ -15,15 +15,24 @@ import {
   type SelectionController,
   type TranscriptController,
   type TranscriptEntry,
+  type VirtualizationSnapshot,
 } from "@sytui/controllers";
 import { Image } from "./media.ts";
 import { RichText, type RichTextRun } from "./rich-text.ts";
-import { actionBindings, collectionActionId, cleanProps, scopedView } from "./component-utils.ts";
+import {
+  actionBindings,
+  canonicalIdentifier,
+  collectionActionId,
+  cleanProps,
+  scopedNodeId,
+  scopedView,
+} from "./component-utils.ts";
 import { fraction, mergeInteraction, mergeLayout, withSelection } from "./component-helpers.ts";
 import { Text } from "./controls.ts";
 import { FailureState, LoadingState, EmptyState } from "./states.ts";
 import { CodeBlock, Markdown } from "./markdown.ts";
 import { Diff } from "./diff.ts";
+import { ScrollArea, type ScrollAreaProps } from "./scroll-area.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 import {
   authorLabel,
@@ -80,6 +89,8 @@ export interface TranscriptProps extends UICommonProps {
   /** Generic record spelling; when supplied it takes precedence over entries. */
   readonly records?: readonly TranscriptRecord[];
   readonly controller?: TranscriptController;
+  /** Rust-applied geometry for the transcript's measured scroll viewport. */
+  readonly measuredScroll?: ScrollAreaProps["measuredScroll"];
   readonly label?: string;
   /** Maximum rows projected into the UI tree for one render. */
   readonly maxMaterialized?: number;
@@ -132,6 +143,7 @@ function renderTranscript(props: TranscriptProps): UIElement {
     entries: suppliedEntries,
     records: suppliedRecords,
     controller,
+    measuredScroll,
     label = "transcript",
     maxMaterialized = DEFAULT_TRANSCRIPT_MATERIALIZED,
     offset = 0,
@@ -173,10 +185,17 @@ function renderTranscript(props: TranscriptProps): UIElement {
     hasOverflow(bounded.overflowed, snapshot?.trimmed) ||
     searched.truncated ||
     searchSpec.truncated;
-  const followTail = requestedFollowTail ?? snapshot?.followTail ?? true;
+  const requestedTail = requestedFollowTail ?? snapshot?.followTail ?? true;
   const receipt = overflowReceipt(overflowed, bounded.omitted, snapshot?.trimmed);
   const windowLimit = materializedLimit(limit, receipt);
-  const window = materialize(records, windowLimit, offset, followTail);
+  const window = transcriptWindow(
+    records,
+    windowLimit,
+    offset,
+    requestedTail,
+    measuredScroll,
+    rest.id,
+  );
   const resolvedSelection = resolveTranscriptSelection(selection, {
     activeId,
     focusedId,
@@ -208,15 +227,18 @@ function renderTranscript(props: TranscriptProps): UIElement {
     renderAttachment,
     groupBy,
   );
-  const logicalCount = sourceRecords.length;
-  const value =
-    searchSpec.value.length === 0
-      ? `${String(logicalCount)} ${logicalCount === 1 ? "entry" : "entries"}`
-      : `${String(records.length)} matching ${records.length === 1 ? "entry" : "entries"}`;
+  const value = transcriptValue(sourceRecords.length, records.length, searchSpec);
+  const { id: viewportId, ...rootProps } = rest;
   return NativeView(
     cleanProps({
-      ...rest,
-      children: children === undefined ? content : [...content, children],
+      ...rootProps,
+      children: ScrollArea({
+        ...(viewportId === undefined ? {} : { id: viewportId }),
+        children: children === undefined ? content : [...content, children],
+        label: `${label} scroll area`,
+        ...(measuredScroll === undefined ? {} : { measuredScroll }),
+        style: rest.style,
+      }),
       label,
       style: mergeLayout(rest.style, {
         direction: "column",
@@ -228,12 +250,74 @@ function renderTranscript(props: TranscriptProps): UIElement {
         label,
         value,
         status,
-        followTail,
+        window.followTail,
         overflowed,
         searchSpec,
       ),
     }),
   );
+}
+
+function measuredTranscriptScroll(
+  measuredScroll: ScrollAreaProps["measuredScroll"],
+  id: UICommonProps["id"],
+): VirtualizationSnapshot | undefined {
+  if (measuredScroll === undefined) return undefined;
+  const ownerNode =
+    typeof id === "string" || typeof id === "number" || typeof id === "bigint"
+      ? String(id)
+      : undefined;
+  if (ownerNode === undefined || ownerNode !== measuredScroll.target.node) return undefined;
+  const measured = measuredScroll.controller.syncMeasuredCommit(
+    measuredScroll.commit,
+    measuredScroll.target,
+    ownerNode,
+  );
+  return measured.ok ? measured.value : undefined;
+}
+
+function resolveTranscriptFollowTail(
+  requestedTail: boolean,
+  measuredScroll: ScrollAreaProps["measuredScroll"],
+  measured: VirtualizationSnapshot | undefined,
+): boolean {
+  return (
+    requestedTail &&
+    (measuredScroll === undefined ||
+      (measured !== undefined && measured.offset === measured.maxOffset))
+  );
+}
+
+function transcriptWindow(
+  records: readonly TranscriptRecordWithIdentity[],
+  limit: number,
+  offset: number,
+  requestedTail: boolean,
+  measuredScroll: ScrollAreaProps["measuredScroll"],
+  ownerId: UICommonProps["id"],
+) {
+  const measured = measuredTranscriptScroll(measuredScroll, ownerId);
+  const followTail = resolveTranscriptFollowTail(requestedTail, measuredScroll, measured);
+  // Rust keeps this child visible while the bounded UI window moves around its record.
+  const window = materialize(
+    records,
+    limit,
+    offset,
+    followTail,
+    measured?.visibleChildAnchor?.child.node,
+    ownerId,
+  );
+  return { entries: window.entries, followTail };
+}
+
+function transcriptValue(
+  logicalCount: number,
+  recordCount: number,
+  search: TranscriptSearchSpec,
+): string {
+  return search.value.length === 0
+    ? `${String(logicalCount)} ${logicalCount === 1 ? "entry" : "entries"}`
+    : `${String(recordCount)} matching ${recordCount === 1 ? "entry" : "entries"}`;
 }
 
 function sourceRecordsFor(
@@ -289,7 +373,7 @@ function transcriptEntry(
                 `select ${label}`,
                 disabled,
                 ["Enter", " "],
-                collectionActionId(ownerId, "list-item", entry.identity, index),
+                collectionActionId(ownerId, "list-item", entry.nodeIdentity, index),
               )
             : []),
           ...(navigation && active
@@ -329,7 +413,7 @@ function transcriptEntry(
     },
     ownerId,
     "transcript-entry",
-    entry.identity,
+    entry.nodeIdentity,
     index,
   );
 }
@@ -561,6 +645,8 @@ function materialize(
   limit: number,
   offset: number,
   followTail: boolean,
+  anchorNode: string | undefined,
+  ownerId: UICommonProps["id"],
 ): {
   readonly entries: readonly TranscriptRecordWithIdentity[];
   readonly end: number;
@@ -568,11 +654,28 @@ function materialize(
 } {
   const total = entries.length;
   const requestedOffset = boundedOffset(offset, total);
+  const maximumStart = Math.max(0, total - limit);
+  const anchorIndex =
+    anchorNode === undefined
+      ? -1
+      : entries.findIndex(
+          (entry) => transcriptRecordNode(ownerId, entry.nodeIdentity) === anchorNode,
+        );
   const start = followTail
-    ? Math.max(0, total - limit)
-    : Math.min(Math.max(0, requestedOffset), Math.max(0, total - limit));
+    ? maximumStart
+    : anchorIndex >= 0
+      ? Math.min(Math.max(0, anchorIndex - Math.floor((limit - 1) / 2)), maximumStart)
+      : Math.min(Math.max(0, requestedOffset), maximumStart);
   const end = Math.min(total, start + limit);
   return { entries: entries.slice(start, end), end, start };
+}
+
+function transcriptRecordNode(
+  ownerId: UICommonProps["id"],
+  nodeIdentity: string,
+): string | undefined {
+  const id = scopedNodeId(ownerId, "transcript-entry", nodeIdentity, 0);
+  return id === undefined ? undefined : canonicalIdentifier(String(id));
 }
 
 function boundedOffset(value: number, total: number): number {

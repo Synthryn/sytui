@@ -1,4 +1,4 @@
-import { childAt, renderNative, semanticRole, semanticValue, textOf } from "./helpers.ts";
+import { renderNative, semanticRole, semanticValue, textOf } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { MAX_TRANSCRIPT_ENTRY_CONTENT_LENGTH, TranscriptController } from "@sytui/controllers";
@@ -33,6 +33,17 @@ function findBySemanticRole(element: UIElement, role: string): UIElement | undef
     if (found !== undefined) return found;
   }
   return undefined;
+}
+
+function transcriptChildren(element: UIElement): readonly UIElement[] {
+  const viewport = element.children.find((child) => semanticRole(child) === "region");
+  return viewport?.children ?? element.children;
+}
+
+function transcriptChild(element: UIElement, index: number): UIElement {
+  const child = transcriptChildren(element)[index];
+  if (child === undefined) throw new Error(`missing transcript child ${String(index)}`);
+  return child;
 }
 
 function blockSource(block: MarkdownBlock): string {
@@ -779,8 +790,9 @@ describe("SyTUI content surfaces", () => {
     ).toBe(true);
     const surface = Transcript({ controller, maxMaterialized: 24 });
 
-    expect(surface.children).toHaveLength(24);
-    expect(surface.children.every((child) => semanticRole(child) === "listitem")).toBe(true);
+    const rows = transcriptChildren(surface);
+    expect(rows).toHaveLength(24);
+    expect(rows.every((child) => semanticRole(child) === "listitem")).toBe(true);
     expect(surface.props).toMatchObject({
       semantics: { role: "log", value: "10000 entries", description: "following tail" },
     });
@@ -798,8 +810,9 @@ describe("SyTUI content surfaces", () => {
       maxMaterialized: 8,
     });
 
-    expect(surface.children).toHaveLength(8);
-    const first = childAt(surface, 0);
+    const rows = transcriptChildren(surface);
+    expect(rows).toHaveLength(8);
+    const first = transcriptChild(surface, 0);
     expect(typeof semanticValue(first)).toBe("string");
     expect(String(semanticValue(first)).length).toBeLessThanOrEqual(
       MAX_TRANSCRIPT_SEMANTIC_PREVIEW_LENGTH,
@@ -815,7 +828,7 @@ describe("SyTUI content surfaces", () => {
     }));
     const direct = Transcript({ entries: directEntries, maxMaterialized: 2 });
 
-    expect(direct.children).toHaveLength(2);
+    expect(transcriptChildren(direct)).toHaveLength(2);
     expect(direct.props).toMatchObject({
       semantics: {
         role: "log",
@@ -837,7 +850,7 @@ describe("SyTUI content surfaces", () => {
       },
     });
     expect(textOf(controlled)).toContain(TRANSCRIPT_TRUNCATION_MARKER);
-    expect(controlled.children.length).toBeLessThanOrEqual(128);
+    expect(transcriptChildren(controlled).length).toBeLessThanOrEqual(128);
   });
 
   it("renders keyed diff entries beside Markdown and code states", () => {
@@ -870,13 +883,13 @@ describe("SyTUI content surfaces", () => {
     expect(updated.ok).toBe(true);
     const second = Transcript({ controller, maxMaterialized: 2 });
 
-    const firstKeys = first.children.map((child) => child.key);
+    const firstKeys = transcriptChildren(first).map((child) => child.key);
     expect(firstKeys).toHaveLength(2);
     expect(firstKeys.every((key) => key?.startsWith("sytui:transcript-entry:") === true)).toBe(
       true,
     );
     expect(new Set(firstKeys).size).toBe(firstKeys.length);
-    expect(second.children.map((child) => child.key)).toEqual(firstKeys);
+    expect(transcriptChildren(second).map((child) => child.key)).toEqual(firstKeys);
     expect(textOf(second)).toContain("two revised");
   });
 
@@ -891,14 +904,14 @@ describe("SyTUI content surfaces", () => {
   });
 
   it("shows explicit empty, loading, and error states", () => {
-    expect(Transcript({ entries: [] }).children[0]?.props).toMatchObject({
+    expect(transcriptChildren(Transcript({ entries: [] }))[0]?.props).toMatchObject({
       semantics: { role: "status", value: "no messages" },
     });
-    expect(Transcript({ status: "loading" }).children[0]?.props).toMatchObject({
+    expect(transcriptChildren(Transcript({ status: "loading" }))[0]?.props).toMatchObject({
       semantics: { role: "status", live: "polite", value: "loading messages..." },
     });
     expect(
-      Transcript({ status: "error", message: "retry connection" }).children[0]?.props,
+      transcriptChildren(Transcript({ status: "error", message: "retry connection" }))[0]?.props,
     ).toMatchObject({
       semantics: { role: "status", live: "assertive", value: "retry connection" },
     });

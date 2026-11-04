@@ -38,6 +38,7 @@ export const TRANSCRIPT_PROPS = [
   "entries",
   "records",
   "controller",
+  "measuredScroll",
   "label",
   "maxMaterialized",
   "offset",

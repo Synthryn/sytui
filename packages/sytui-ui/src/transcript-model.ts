@@ -77,6 +77,8 @@ export type TranscriptGroupBy =
 export interface TranscriptRecordWithIdentity {
   readonly record: TranscriptRecord;
   readonly identity: TranscriptKey;
+  /** Type-tagged identity used only for collision-free scene node keys. */
+  readonly nodeIdentity: string;
   /** Position in the caller's complete source before tail admission. */
   readonly sourceIndex: number;
 }
@@ -145,8 +147,17 @@ export function normalizeRecords(
     const occurrence = seen.get(identityKey) ?? 0;
     seen.set(identityKey, occurrence + 1);
     const identity = occurrence === 0 ? base : `${String(base)}:${String(occurrence)}`;
+    const nodeIdentity =
+      validated.id === undefined
+        ? `transcript-position:${String(index)}`
+        : `transcript-record:${typeof base}:${String(base).length}:${String(base)}:${String(occurrence)}`;
     normalized.push(
-      Object.freeze({ record: Object.freeze({ ...validated }), identity, sourceIndex: index }),
+      Object.freeze({
+        record: Object.freeze({ ...validated }),
+        identity,
+        nodeIdentity,
+        sourceIndex: index,
+      }),
     );
   }
   return { records: Object.freeze(normalized), omitted: start };

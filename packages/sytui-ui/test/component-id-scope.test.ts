@@ -1,4 +1,4 @@
-import { renderNative, type NativeRendered } from "./helpers.ts";
+import { queryElements, renderNative, type NativeRendered } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { Chart, Stack, Transcript } from "../src/index.ts";
@@ -7,6 +7,15 @@ import type { SceneSnapshot } from "@sytui/spec";
 
 function isSharedPoint(node: SceneSnapshot["nodes"][number]): boolean {
   return node.semantics?.role === "listitem" && node.semantics.name === "shared";
+}
+
+function transcriptRowIds(root: UIElement): readonly string[] {
+  return queryElements(root, (candidate) => typeof candidate.props.id === "string").flatMap(
+    (candidate) => {
+      const id = candidate.props.id;
+      return typeof id === "string" && id.includes(":transcript-entry:") ? [id] : [];
+    },
+  );
 }
 
 function render(element: UIElement): NativeRendered {
@@ -25,8 +34,10 @@ describe("collection component node identity", () => {
     const left = Transcript({ id: "left-transcript", entries });
     const right = Transcript({ id: "right-transcript", entries });
 
-    expect(left.children[0]?.props.id).toBe("left-transcript:transcript-entry:key-shared");
-    expect(right.children[0]?.props.id).toBe("right-transcript:transcript-entry:key-shared");
+    expect(transcriptRowIds(left)).toHaveLength(1);
+    expect(transcriptRowIds(right)).toHaveLength(1);
+    expect(transcriptRowIds(left)[0]).toMatch(/^left-transcript:transcript-entry:/u);
+    expect(transcriptRowIds(right)[0]).toMatch(/^right-transcript:transcript-entry:/u);
 
     const result = render(Stack({ children: [left, right] }));
     const rows = result.scene.nodes.filter((node) => node.semantics?.role === "listitem");

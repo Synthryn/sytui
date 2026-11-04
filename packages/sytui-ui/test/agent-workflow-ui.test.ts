@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { bindingCommandIds, descendants, getElementByRole, projectUi, textOf } from "./helpers.ts";
+import {
+  bindingCommandIds,
+  descendants,
+  getElementByRole,
+  projectUi,
+  renderNative,
+  textOf,
+} from "./helpers.ts";
 import {
   AgentStreamController,
   ApprovalQueueController,
@@ -26,6 +33,10 @@ function semanticRole(element: UIElement): string | undefined {
   if (!isPropRecord(semantics)) return undefined;
   const role = semantics.role;
   return typeof role === "string" ? role : undefined;
+}
+
+function semanticItems(element: UIElement): readonly UIElement[] {
+  return descendants(element).filter((candidate) => semanticRole(candidate) === "listitem");
 }
 
 function isPropRecord(
@@ -174,12 +185,27 @@ describe("agent workflow catalogue", () => {
       columns: 80,
       entries: [{ id: "assistant-1", kind: "assistant", status: "running", content: "hello" }],
     });
-    expect(view.children[0]?.props.label).toBe("running · assistant");
-    expect(view.children[0]?.props.semantics).toMatchObject({
+    const row = required(semanticItems(view)[0], "missing transcript record");
+    expect(row.props.label).toBe("running · assistant");
+    expect(row.props.semantics).toMatchObject({
       role: "listitem",
       value: "running: hello",
     });
     expect(descendants(view).some((candidate) => semanticRole(candidate) === "button")).toBe(false);
+  });
+
+  it("renders wide AgentStream rows inside the native transcript scroll region", () => {
+    const view = AgentStream({
+      id: "stream",
+      columns: 80,
+      entries: [{ id: "assistant-1", kind: "assistant", status: "running", content: "hello" }],
+    });
+    const rendered = renderNative(view, { viewport: { columns: 80, rows: 12 } }).value;
+
+    expect(rendered.cellFrame).toMatchObject({ columns: 80, rows: 12 });
+    expect(rendered.scene.nodes.some((node) => node.semantics?.role === "log")).toBe(true);
+    expect(rendered.scene.nodes.some((node) => node.semantics?.role === "region")).toBe(true);
+    expect(rendered.scene.nodes.some((node) => node.semantics?.role === "listitem")).toBe(true);
   });
 
   it("keeps live-region semantics consistent across narrow and wide streams", () => {
@@ -261,7 +287,7 @@ describe("agent workflow catalogue", () => {
 
     const view = AgentStream({ entries, maxMaterialized: 8 });
 
-    expect(view.children).toHaveLength(8);
+    expect(semanticItems(view)).toHaveLength(8);
     expect(contentReads).toBeLessThanOrEqual(16);
     expect(textOf(view)).toContain(`entry ${String(REPRESENTATIVE_STREAM_ENTRIES - 1)}`);
     expect(textOf(view)).not.toContain("entry 0");
@@ -286,7 +312,7 @@ describe("agent workflow catalogue", () => {
 
     const view = AgentStream({ controller, maxMaterialized: 8 });
 
-    expect(view.children).toHaveLength(8);
+    expect(semanticItems(view)).toHaveLength(8);
     expect(textOf(view)).toContain("entry 65535");
     expect(textOf(view)).not.toContain("entry 0");
   });
