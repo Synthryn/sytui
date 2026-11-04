@@ -6,7 +6,7 @@ import {
   type TerminalAppRunReceipt,
 } from "./app.ts";
 import {
-  createApp,
+  createTerminalAppFacade,
   type TerminalAppFacade,
   type TerminalAppFacadeOptions,
   type TerminalAppHostEnvironment,
@@ -112,7 +112,7 @@ function createFacadeApp<State, Root>(
   options: TerminalAppFactoryOptions<State, Root>,
   environment: TerminalAppHostEnvironment,
 ): TerminalAppFacade<State, Root> {
-  return createApp(
+  return createTerminalAppFacade(
     validateFactoryOptions({
       ...options,
       environment,

@@ -24,7 +24,7 @@ import {
 } from "@sytui/react";
 import { TextInputController } from "../../sytui-controllers/src/text-input.ts";
 import { DocumentEditorController } from "../../sytui-controllers/src/document-editor.ts";
-import { createApp } from "../../sytui/src/index.ts";
+import { createSourceApp } from "../../sytui/src/host-app.ts";
 
 function required<Value>(value: Value | undefined): Value {
   if (value === undefined) throw new Error("missing controlled catalogue value");
@@ -147,7 +147,7 @@ describe("controlled React catalogue", () => {
       });
       render(false, 0);
       scene(root);
-      const app = createApp({
+      const app = createSourceApp({
         source: root.source,
         actions: root.actionRegistry,
         advanced: { input, output, rawMode: false, interrupts: { enabled: false } },

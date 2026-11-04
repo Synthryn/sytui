@@ -253,7 +253,11 @@ export type {
   TerminalAppInputAdmissionPolicy,
   TerminalAppInputRouteIdentity,
 } from "./app.ts";
-export { TerminalAppFacade, createApp, createFacadeInteractionHost, runApp } from "./facade.ts";
+export {
+  TerminalAppFacade,
+  createFacadeInteractionHost,
+  createTerminalAppFacade,
+} from "./facade.ts";
 export type {
   TerminalAppHostEnvironment,
   TerminalAppFacadeOptions,

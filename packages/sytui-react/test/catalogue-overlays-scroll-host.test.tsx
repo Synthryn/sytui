@@ -12,9 +12,9 @@ import {
   createRoot,
   type UIActionContext,
 } from "@sytui/react";
-import { createApp } from "../../sytui/src/index.ts";
 import { TextInputController, VirtualizationController } from "@sytui/controllers";
 import { lowerSemanticTreeWithMetadata } from "@sytui/jsx";
+import { createSourceApp } from "../../sytui/src/host-app.ts";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -109,7 +109,7 @@ it("preserves native nested-modal focus restoration and Escape precedence over t
       <Application />
     </StrictMode>,
   );
-  const app = createApp({
+  const app = createSourceApp({
     source: root.source,
     actions: root.actionRegistry,
     advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
@@ -189,7 +189,7 @@ it("dismisses a root-only React ConfirmDialog with Escape through its native mod
   }
   const root = createRoot();
   root.render(<Application />);
-  const app = createApp({
+  const app = createSourceApp({
     source: root.source,
     actions: root.actionRegistry,
     advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
@@ -273,7 +273,7 @@ it.each(["split", "region"] as const)(
       );
     };
     render(false);
-    const app = createApp({
+    const app = createSourceApp({
       source: root.source,
       actions: root.actionRegistry,
       advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
@@ -383,7 +383,7 @@ it("preserves native focus and scroll position across keyed React content insert
       </ScrollArea>,
     );
   render(["a", "b", "c", "d", "e", "f", "g", "h"]);
-  const app = createApp({
+  const app = createSourceApp({
     source: root.source,
     actions: root.actionRegistry,
     advanced: { input, output, rawMode: false, interrupts: { enabled: false } },

@@ -23,13 +23,13 @@ import {
 } from "@sytui/extension-sdk";
 import { SYTUI_CORE_REVISION, type ResourceProfile, type SemanticState } from "@sytui/spec";
 import { jsx, Text as NativeText, View, type UIElement } from "@sytui/jsx";
+import { Chart as ReactChart } from "@sytui/react";
 import {
   createSytuiAuthAdapter,
   createSytuiExternalEditorAdapter,
   createSytuiSettingsForm,
   createSytuiSettingsSource,
-  runApp,
-  staticSource,
+  runReactApp,
   type SytuiAdapterResult,
   type SytuiAuthSnapshot,
 } from "sytui";
@@ -222,7 +222,7 @@ const catalogueRecipes: readonly UIElement[] = CATALOGUE.flatMap((entry) => {
   return example === undefined ? [] : [example.render()];
 });
 const catalogueIsIntact = verifyCatalogueHash();
-const weeklyBuilds = Chart({
+const weeklyBuildsProps = {
   label: "weekly builds",
   className: "w-full bg-surface border-border",
   width: 32,
@@ -240,8 +240,10 @@ const weeklyBuilds = Chart({
       ],
     },
   ],
-});
-const launchWeeklyBuilds = () => runApp({ source: staticSource(weeklyBuilds), theme: chartTheme });
+} as const satisfies Parameters<typeof Chart>[0];
+const weeklyBuilds = Chart(weeklyBuildsProps);
+const launchWeeklyBuilds = () =>
+  runReactApp({ element: ReactChart(weeklyBuildsProps), theme: chartTheme });
 
 const editableGridColumns = [
   { id: "name", label: "Name", width: 18 },

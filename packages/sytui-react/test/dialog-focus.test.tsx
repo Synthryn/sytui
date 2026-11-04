@@ -3,7 +3,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactElement } from "re
 import { afterEach, expect, it, vi } from "vitest";
 import { DialogController, TextInputController } from "@sytui/controllers";
 import { Button, Dialog, Input, createRoot } from "@sytui/react";
-import { createApp } from "../../sytui/src/index.ts";
+import { createSourceApp } from "../../sytui/src/host-app.ts";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -132,7 +132,7 @@ it.each([
     );
     const controller = new DialogController({ open: false });
     root.render(<Application query={query} variant={variant} controller={controller} />);
-    const app = createApp({
+    const app = createSourceApp({
       source: root.source,
       actions: root.actionRegistry,
       advanced: { input, output, rawMode: false, interrupts: { enabled: false } },

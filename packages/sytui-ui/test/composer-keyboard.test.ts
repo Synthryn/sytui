@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createAppSource, createControllerSource } from "sytui";
+import { createControllerSource } from "sytui";
 import { testRender } from "@sytui/testing";
 import { TextInputController } from "@sytui/controllers";
 import { Composer } from "../src/index.ts";
+import { createAppSource } from "../../sytui/test/support/app-source.ts";
 
 describe("Composer native keyboard access", () => {
   it("tabs to enabled Send, preserves the draft, and refuses loading activation", async () => {

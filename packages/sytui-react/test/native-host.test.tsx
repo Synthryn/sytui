@@ -2,8 +2,8 @@ import { EventEmitter } from "node:events";
 import { useState, type ReactElement } from "react";
 import { expect, it, vi } from "vitest";
 import { createRoot, type UIActionContext } from "@sytui/react";
-import { createApp } from "../../sytui/src/index.ts";
 import { DEFAULT_THEME } from "../../sytui-core/src/index.ts";
+import { createSourceApp } from "../../sytui/src/host-app.ts";
 
 it.each(["baseline", "motion", "recipe", "alias"] as const)(
   "runs committed React callbacks through native keyboard and pointer dispatch exactly once with %s styles",
@@ -62,7 +62,7 @@ it.each(["baseline", "motion", "recipe", "alias"] as const)(
     }
     const root = createRoot();
     root.render(<Counter />);
-    const app = createApp({
+    const app = createSourceApp({
       source: root.source,
       actions: root.actionRegistry,
       theme: {
@@ -164,7 +164,7 @@ it.each([false, true])(
     }
     const root = createRoot();
     root.render(<Streaming chunk={0} disabled={false} />);
-    const app = createApp({
+    const app = createSourceApp({
       source: root.source,
       actions: root.actionRegistry,
       advanced: { input, output, rawMode: false, interrupts: { enabled: false } },

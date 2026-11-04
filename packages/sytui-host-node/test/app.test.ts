@@ -6,7 +6,7 @@ import {
   type CommandDefinition,
 } from "@sytui/core";
 import {
-  createApp,
+  createTerminalAppFacade,
   createTerminalApp,
   type InputInteractionHost,
   InputParser,
@@ -324,7 +324,7 @@ async function standaloneEdits(failHandler: boolean): Promise<void> {
       }
     },
   });
-  facade = createApp({
+  facade = createTerminalAppFacade({
     host: state.host,
     interaction: state.interaction,
     profile: { kind: "plain" },
@@ -833,7 +833,7 @@ describe("SyTUI terminal app runner", () => {
       },
     };
     const reasons: TerminalAppRenderContext["reason"][] = [];
-    facade = createApp({
+    facade = createTerminalAppFacade({
       host: fixtureState.host,
       interaction: fixtureState.interaction,
       profile: { kind: "plain" },
@@ -887,7 +887,7 @@ describe("SyTUI terminal app runner", () => {
         return renderGate.promise.then(() => frame("2", "after"));
       },
     ];
-    facade = createApp({
+    facade = createTerminalAppFacade({
       host: fixtureState.host,
       interaction: fixtureState.interaction,
       profile: { kind: "plain" },
@@ -965,7 +965,7 @@ describe("SyTUI terminal app runner", () => {
         throw new Error("input repaint failed");
       },
     ];
-    facade = createApp({
+    facade = createTerminalAppFacade({
       host: fixtureState.host,
       interaction: fixtureState.interaction,
       profile: { kind: "plain" },
@@ -1211,7 +1211,7 @@ describe("SyTUI terminal app runner", () => {
     };
     const reasons: string[] = [];
     let renderCount = 0;
-    const app = createApp({
+    const app = createTerminalAppFacade({
       host: fixtureState.host,
       interaction: fixtureState.interaction,
       profile: { kind: "plain" },
@@ -1243,7 +1243,7 @@ describe("SyTUI terminal app runner", () => {
       subscribe: () => () => undefined,
       dispose,
     };
-    const app = createApp({
+    const app = createTerminalAppFacade({
       host: fixtureState.host,
       interaction: fixtureState.interaction,
       profile: { kind: "plain" },
@@ -1281,7 +1281,7 @@ describe("SyTUI terminal app runner", () => {
       order.push("host-restored");
       return report;
     });
-    const app = createApp({
+    const app = createTerminalAppFacade({
       host: fixtureState.host,
       interaction: fixtureState.interaction,
       profile: { kind: "plain" },
@@ -1314,7 +1314,7 @@ describe("SyTUI terminal app runner", () => {
       },
     };
     vi.spyOn(fixtureState.host, "close").mockRejectedValue(hostFailure);
-    const app = createApp({
+    const app = createTerminalAppFacade({
       host: fixtureState.host,
       interaction: fixtureState.interaction,
       profile: { kind: "plain" },
@@ -1344,7 +1344,7 @@ describe("SyTUI terminal app runner", () => {
         throw cleanupFailure;
       },
     };
-    const app = createApp({
+    const app = createTerminalAppFacade({
       host: fixtureState.host,
       interaction: fixtureState.interaction,
       profile: { kind: "plain" },
@@ -1391,7 +1391,7 @@ describe("SyTUI terminal app runner", () => {
       },
     };
     const reasons: string[] = [];
-    const app = createApp({
+    const app = createTerminalAppFacade({
       host: fixtureState.host,
       interaction: fixtureState.interaction,
       profile: { kind: "plain" },
@@ -1443,7 +1443,7 @@ describe("SyTUI terminal app runner", () => {
         return () => listeners.delete(listener);
       },
     };
-    const app = createApp({
+    const app = createTerminalAppFacade({
       host: fixtureState.host,
       interaction: fixtureState.interaction,
       profile: { kind: "plain" },
@@ -1501,7 +1501,7 @@ describe("SyTUI terminal app runner", () => {
         return () => listeners.delete(listener);
       },
     };
-    const app = createApp({
+    const app = createTerminalAppFacade({
       host: fixtureState.host,
       interaction: fixtureState.interaction,
       profile: { kind: "plain" },
@@ -1565,7 +1565,7 @@ describe("SyTUI terminal app runner", () => {
         return () => listeners.delete(listener);
       },
     };
-    const app = createApp({
+    const app = createTerminalAppFacade({
       host: fixtureState.host,
       interaction: fixtureState.interaction,
       profile: { kind: "plain" },
@@ -1616,7 +1616,7 @@ describe("SyTUI terminal app runner", () => {
         return () => listeners.delete(listener);
       },
     };
-    const app = createApp({
+    const app = createTerminalAppFacade({
       host: fixtureState.host,
       interaction: fixtureState.interaction,
       profile: { kind: "plain" },
@@ -2204,7 +2204,7 @@ describe("SyTUI terminal app runner", () => {
         return () => listeners.delete(listener);
       },
     };
-    const app = createApp({
+    const app = createTerminalAppFacade({
       host: fixtureState.host,
       interaction: fixtureState.interaction,
       profile: { kind: "plain" },
@@ -2247,7 +2247,7 @@ describe("SyTUI terminal app runner", () => {
         order.push("dispose");
       },
     };
-    const app = createApp({
+    const app = createTerminalAppFacade({
       host: fixtureState.host,
       interaction: fixtureState.interaction,
       profile: { kind: "plain" },
@@ -2301,7 +2301,7 @@ describe("SyTUI terminal app runner", () => {
         cleanupFinished.resolve();
       },
     };
-    const app = createApp({
+    const app = createTerminalAppFacade({
       host: fixtureState.host,
       interaction: fixtureState.interaction,
       profile: { kind: "plain" },
@@ -2358,7 +2358,7 @@ describe("SyTUI terminal app runner", () => {
         order.push("dispose");
       },
     };
-    const app = createApp({
+    const app = createTerminalAppFacade({
       host: fixtureState.host,
       interaction: fixtureState.interaction,
       profile: { kind: "plain" },
@@ -2395,7 +2395,7 @@ describe("SyTUI terminal app runner", () => {
         throw sourceFailure;
       },
     };
-    const app = createApp({
+    const app = createTerminalAppFacade({
       host: fixtureState.host,
       interaction: fixtureState.interaction,
       profile: { kind: "plain" },
@@ -2441,7 +2441,7 @@ describe("SyTUI terminal app runner", () => {
         };
       },
     };
-    const app = createApp({
+    const app = createTerminalAppFacade({
       host: fixtureState.host,
       interaction: fixtureState.interaction,
       profile: { kind: "plain" },

@@ -74,12 +74,23 @@ async function editableDataGridInteractions() {
   ];
   const editor = new ui.TextInputController({ value: "Northstar Labs", maxLength: 120 });
   const editorRef = facade.createInputRef(editor);
-  const source = facade.createAppSource({
-    initialState: {
-      records,
-      active: { rowId: "d-104", columnId: "company" },
-      columnState: { order: ["company", "stage"], widths: { company: 18, stage: 13 } },
+  let current = {
+    records,
+    active: { rowId: "d-104", columnId: "company" },
+    columnState: { order: ["company", "stage"], widths: { company: 18, stage: 13 } },
+  };
+  const listeners = new Set();
+  const source = {
+    getSnapshot: () => current,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
     },
+    updateState: (update) => {
+      current = update(current);
+      for (const listener of listeners) listener();
+    },
+    dispose: () => listeners.clear(),
     render: (state, context) => {
       const rows = state.records.map((record) => ({
         id: record.id,
@@ -111,7 +122,7 @@ async function editableDataGridInteractions() {
         ],
       });
     },
-  });
+  };
   const selectCell = (rowId, columnId) => {
     const record = source.getSnapshot().records.find((candidate) => candidate.id === rowId);
     if (record === undefined) return;

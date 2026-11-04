@@ -526,7 +526,7 @@ export class TerminalAppFacade<State, Root> {
   }
 }
 
-export function createApp<State, Root>(
+export function createTerminalAppFacade<State, Root>(
   options: TerminalAppFacadeOptions<State, Root>,
 ): TerminalAppFacade<State, Root> {
   const { source, renderRoot, ...appOptions } = options;
@@ -864,12 +864,6 @@ function incoherentStyleOverride(received: string): TerminalAppError {
     received,
     "remove the conflicting style override or provide matching terminal evidence",
   );
-}
-
-export async function runApp<State, Root>(
-  options: TerminalAppFacadeOptions<State, Root>,
-): Promise<TerminalAppRunReceipt> {
-  return createApp(options).run();
 }
 
 function sourceCleanupFailure(failures: readonly unknown[]): CleanupOutcome {

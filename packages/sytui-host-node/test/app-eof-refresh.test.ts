@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createApp } from "../src/index.ts";
+import { createTerminalAppFacade } from "../src/index.ts";
 import { fixture, resource } from "./app-fixture.ts";
 import { frame } from "./frame-fixture.ts";
 
@@ -21,7 +21,7 @@ describe("SyTUI terminal app facade EOF", () => {
       readDelay: () => eofGate.promise,
       writeDelay: () => consumeDelay(writeDelays),
     });
-    const facade = createApp({
+    const facade = createTerminalAppFacade({
       host: state.host,
       interaction: state.interaction,
       profile: { kind: "plain" },

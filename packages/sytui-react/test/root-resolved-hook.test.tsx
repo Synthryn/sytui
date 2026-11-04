@@ -10,7 +10,7 @@ import {
 } from "@sytui/jsx";
 import { Button, Text } from "@sytui/ui";
 import { createRoot, NativeSource } from "@sytui/react";
-import { createApp } from "../../sytui/src/index.ts";
+import { createSourceApp } from "../../sytui/src/host-app.ts";
 
 function terminal(columns: number, rows: number) {
   const input = Object.assign(new EventEmitter(), {
@@ -71,7 +71,7 @@ it("reports the resolved tree whose scene ids are the host's, for id-less nodes 
       <Inner />
     </view>,
   );
-  const app = createApp({
+  const app = createSourceApp({
     source: root.source,
     actions: root.actionRegistry,
     advanced: { input, output, rawMode: false, interrupts: { enabled: false } },

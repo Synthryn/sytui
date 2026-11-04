@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { createElement, type AppSource, type UIActionContext } from "@sytui/jsx";
 import { Button, Text } from "@sytui/ui";
 import { createRoot, NativeElement, NativeSource, useRenderContext } from "@sytui/react";
-import { createApp } from "../../sytui/src/index.ts";
+import { createSourceApp } from "../../sytui/src/host-app.ts";
 
 function terminal(columns: number) {
   const input = Object.assign(new EventEmitter(), {
@@ -52,7 +52,7 @@ it("keeps a native element's own action handler when placed in React", async () 
     calls.push(context);
   });
   root.render(<Shell />);
-  const app = createApp({
+  const app = createSourceApp({
     source: root.source,
     actions: root.actionRegistry,
     advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
@@ -106,7 +106,7 @@ it("renders a native source with the live viewport and follows its updates", asy
       <NativeSource source={source} viewport={{ columns: 12, rows: 1 }} />
     </view>,
   );
-  const app = createApp({
+  const app = createSourceApp({
     source: root.source,
     actions: root.actionRegistry,
     render: { defaultViewport: { columns: 30, rows: 4 } },
@@ -147,7 +147,7 @@ it("gives components the viewport the host renders with", async () => {
   const { input, output, screen } = terminal(30);
   const root = createRoot();
   root.render(<Width />);
-  const app = createApp({
+  const app = createSourceApp({
     source: root.source,
     actions: root.actionRegistry,
     render: { defaultViewport: { columns: 30, rows: 4 } },
@@ -179,7 +179,7 @@ it("keys embedded native trees by their React position, not their own keys", asy
       <NativeElement element={second} />
     </view>,
   );
-  const app = createApp({
+  const app = createSourceApp({
     source: root.source,
     actions: root.actionRegistry,
     advanced: { input, output, rawMode: false, interrupts: { enabled: false } },

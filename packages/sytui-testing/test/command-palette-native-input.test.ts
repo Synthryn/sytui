@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { DialogController, TextInputController } from "@sytui/controllers";
 import type { SceneNode } from "@sytui/spec";
-import { createAppSource, createControllerSource } from "sytui";
+import { createControllerSource } from "sytui";
 import { collectSceneNodeIds, createElement, View, type UIElement } from "@sytui/jsx";
 import { Button, CommandPalette } from "@sytui/ui";
 
 import { testRender } from "../src/index.ts";
+import { createAppSource } from "../../sytui/test/support/app-source.ts";
 
 const INVOKER_ID = "palette-invoker";
 const PALETTE_ID = "command-palette";

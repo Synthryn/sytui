@@ -1,9 +1,10 @@
 import { EventEmitter } from "node:events";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
-import { createAppSource, createReactApp } from "sytui";
+import { createReactApp } from "sytui";
 import { Button } from "sytui/ui";
 import { NativeSource } from "../../sytui-react/src/index.ts";
+import { createAppSource } from "../../sytui/test/support/app-source.ts";
 
 describe("React native source migration", () => {
   it("publishes same-snapshot controller notifications before the next input", async () => {
