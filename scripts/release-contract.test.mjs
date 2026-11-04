@@ -590,6 +590,7 @@ void test("rejects no-op and partial critical release scripts", () => {
         "python:style-schema:check",
         "native:authoring-data:check",
         "check",
+        "check:serial",
       ]) {
         const original = rootManifest.scripts[name];
         rootManifest.scripts[name] = "true";
@@ -602,7 +603,7 @@ void test("rejects no-op and partial critical release scripts", () => {
         rootManifest.scripts[name] = original;
       }
 
-      const canonicalCheck = rootManifest.scripts.check;
+      const canonicalCheck = rootManifest.scripts["check:serial"];
       const reorderedCheck = canonicalCheck.replace(
         "npm run catalogue:check && npm run protocol:check --workspace=@sytui/spec",
         "npm run protocol:check --workspace=@sytui/spec && npm run catalogue:check",
@@ -614,14 +615,14 @@ void test("rejects no-op and partial critical release scripts", () => {
         "npm run python:style-schema:check --write",
       );
       for (const check of [reorderedCheck, missingDependencyCheck, missingCheck, alteredCheck]) {
-        rootManifest.scripts.check = check;
+        rootManifest.scripts["check:serial"] = check;
         writeFileSync(rootManifestPath, `${JSON.stringify(rootManifest)}\n`);
         assert.throws(
           () => assertReleaseContract(fixture, { rustExecution: execution }),
           /canonical validator/u,
         );
       }
-      rootManifest.scripts.check = canonicalCheck;
+      rootManifest.scripts["check:serial"] = canonicalCheck;
       writeFileSync(rootManifestPath, `${JSON.stringify(rootManifest)}\n`);
 
       const exampleManifestPath = join(fixture, "examples/sytui-showcase/package.json");

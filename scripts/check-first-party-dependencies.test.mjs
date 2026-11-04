@@ -39,7 +39,7 @@ void test("root and workspace npm manifests match the canonical first-party poli
   const rootManifest = manifests.find(({ name }) => name === "sytui-workspace");
   assert.ok(rootManifest);
   assert.ok(manifests.some(({ name }) => name === "@sytui/spec"));
-  assert.match(rootManifest.scripts.check, /npm run check:dependencies/u);
+  assert.match(rootManifest.scripts["check:serial"], /npm run check:dependencies/u);
   assert.match(rootManifest.scripts["check:dependencies"], /check-first-party-dependencies/u);
   assertDependencyEdges("npm", npmDependencyGraph(manifests), POLICY.npm);
 });

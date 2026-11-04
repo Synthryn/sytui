@@ -36,7 +36,8 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   pack: "npm run pack:check --workspaces --if-present",
   "check:rust": "node scripts/check-rust.mjs",
   "check:removal": "node scripts/check-removal.mjs",
-  check:
+  check: "node scripts/check-parallel.mjs",
+  "check:serial":
     "npm run check:dependencies && npm run check:retained-host-removal && npm run catalogue:check && npm run protocol:check --workspace=@sytui/spec && npm run python:style-schema:check && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run test:prepared && npm run check:removal && npm run pack",
 });
 const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
