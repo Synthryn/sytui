@@ -140,6 +140,13 @@ const ENTRY_TOKEN_PROJECTIONS: Readonly<
     }>
   >
 > = Object.freeze({
+  295: Object.freeze({
+    label: ".border-*-# / .border-t-2",
+    tokens: Object.freeze([".border-*-#", ".border-t-2"]),
+    tokenIndex: 1,
+    property: "border-top-width",
+    baseProperty: "border-width",
+  }),
   407: Object.freeze({
     label: ".items-stretch / .items-*",
     tokens: Object.freeze([".items-stretch", ".items-*"]),

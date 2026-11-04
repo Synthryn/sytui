@@ -677,7 +677,6 @@ void test("maps exact property exceptions without widening routes", () => {
   for (const [label, property] of [
     [".contents", "display"],
     [".no-underline", "text-decoration-line"],
-    [".not-italic", "font-style"],
   ]) {
     const source = inventory.entries.find((entry) => entry.label === label);
     const entry = manifest.entries.find((candidate) => candidate.label === label);
@@ -743,16 +742,13 @@ void test("maps non-identity opacity tokens only to the composited PaintIR route
     const entry = manifest.entries.find((candidate) => candidate.label === label);
     assert.ok(entry, label);
     assert.equal(entry.property, "opacity", label);
-    assert.equal(entry.classification, "exact-rich", label);
+    assert.equal(entry.classification, "approximated-cell-fallback", label);
+    // Cells pre-blend the opacity against the backdrop; rich routes keep the typed alpha.
     assert.deepEqual(entry.route, {
-      cell: "diagnostic",
+      cell: "cell-fallback",
       rich: "paintir",
-      reason: "StyleIR retains this namespace as a typed PaintIR intent.",
+      reason: "The typed PaintIR intent retains its explicit cell fallback.",
     });
-    assert.equal(
-      entry.diagnostic.remedy,
-      "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative.",
-    );
   }
 });
 
@@ -1017,13 +1013,14 @@ void test("admits only gradient and shadow utilities that lower to typed rich pa
     ".shadow",
     ".shadow-md",
     ".shadow-inner",
-    ".shadow-none",
   ]) {
     const row = entry(label);
     assert.ok(row, label);
     assert.notEqual(row.classification, "unsupported", label);
     assert.equal(row.route.rich, "paintir", label);
   }
+  // `shadow-none` is the default: no shadow is the exact cell value, not a rich intent.
+  assert.equal(entry(".shadow-none").classification, "exact-cell");
   // `.from-black` sits under the upstream Forms category; it is still a gradient stop.
   assert.equal(entry(".from-black").property, "background-gradient");
   // No opaque rich literal, legacy outline preset, and a mis-categorized inset utility.
@@ -1036,13 +1033,7 @@ void test("admits only gradient and shadow utilities that lower to typed rich pa
 });
 
 void test("retained property support does not advertise unsupported utility spellings", () => {
-  for (const name of [
-    "not-italic",
-    "pointer-events-none",
-    "pointer-events-auto",
-    "text-ellipsis",
-    "text-clip",
-  ]) {
+  for (const name of ["pointer-events-none", "pointer-events-auto", "text-ellipsis", "text-clip"]) {
     const row =
       manifest.utilityNamespaces.find((entry) => entry.namespace === name) ??
       manifest.entries.find((entry) => entry.label === `.${name}`);
@@ -1050,4 +1041,59 @@ void test("retained property support does not advertise unsupported utility spel
     assert.equal(row.classification, "unsupported", name);
     assert.equal(row.route.cell, "diagnostic", name);
   }
+});
+
+void test("records authored typography, radii and basis as the routes the compiler lowers", () => {
+  const entry = (label) => manifest.entries.find((candidate) => candidate.label === label);
+  const namespace = (name) => manifest.utilityNamespaces.find((row) => row.namespace === name);
+  const routeOf = (row) => `${row.classification} ${row.route.cell}/${row.route.rich}`;
+  // Weights, mono family and display sizes keep typed paint beside a degraded cell render.
+  for (const [label, property] of [
+    [".font-thin", "font-weight"],
+    [".font-extralight", "font-weight"],
+    [".font-black", "font-weight"],
+    [".font-mono", "font-family"],
+    [".text-2xl", "font-size"],
+    [".text-9xl", "font-size"],
+    [".rounded-xl", "border-radius"],
+    [".rounded-t-xl", "border-radius"],
+    [".shadow-md", "box-shadow"],
+  ]) {
+    const row = entry(label);
+    assert.ok(row, label);
+    assert.equal(row.property, property, label);
+    assert.equal(routeOf(row), "approximated-cell-fallback cell-fallback/paintir", label);
+  }
+  // The initial typography is the cell value, so spelling it out is exact on every route.
+  for (const [label, property] of [
+    [".font-normal", "font-weight"],
+    [".font-sans", "font-family"],
+    [".text-xs", "font-size"],
+    [".text-xl", "font-size"],
+    [".not-italic", "font-style"],
+    [".shadow-none", "box-shadow"],
+  ]) {
+    const row = entry(label);
+    assert.ok(row, label);
+    assert.equal(row.property, property, label);
+    assert.equal(routeOf(row), "exact-cell cell/cell", label);
+  }
+  // Spellings the compiler still rejects stay explicit diagnostics.
+  for (const label of [".font-serif", ".font-hairline"]) {
+    assert.equal(entry(label).classification, "unsupported", label);
+  }
+  assert.equal(routeOf(namespace("font")), "approximated-cell-fallback cell-fallback/paintir");
+  assert.equal(routeOf(namespace("text")), "approximated-cell-fallback cell-fallback/paintir");
+  assert.equal(routeOf(namespace("basis-auto")), "exact-cell cell/cell");
+  // `.border-*-# / .border-t-2` mixes a pattern with one concrete utility.
+  const mixed = entry(".border-*-# / .border-t-2");
+  assert.equal(mixed.classification, "unsupported");
+  assert.deepEqual(
+    mixed.tokenMappings.map(({ tokenIndex, property, classification }) => ({
+      tokenIndex,
+      property,
+      classification,
+    })),
+    [{ tokenIndex: 1, property: "border-top-width", classification: "exact-cell" }],
+  );
 });

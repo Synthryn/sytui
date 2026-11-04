@@ -1,6 +1,7 @@
 import { compileStyle, type StyleCompileInput } from "@sytui/core";
 
 import { colorWitnessValue } from "./tailwind-compatibility-color-fixture.ts";
+import { richPaintOracle } from "./tailwind-compatibility-rich-oracles.ts";
 import type {
   TailwindCompatibilityOracleEvidence,
   TailwindCompatibilityPaddingEdge,
@@ -23,9 +24,19 @@ const MAPPED_CELL_PROPERTY_VALUES: Readonly<Record<string, Readonly<Record<strin
   "border-bottom-width": { "border-b": "1", "border-b-0": "0" },
   "border-left-width": { "border-l": "1", "border-l-0": "0" },
   "border-right-width": { "border-r": "1", "border-r-0": "0" },
-  "border-top-width": { "border-t": "1", "border-t-0": "0" },
+  "border-top-width": { "border-t": "1", "border-t-0": "0", "border-t-2": "2" },
   "flex-direction": { "flex-col": "column", "flex-row": "row" },
-  "font-weight": { "font-bold": JSON.stringify(["bold"]) },
+  "font-weight": { "font-bold": JSON.stringify(["bold"]), "font-normal": JSON.stringify([]) },
+  "font-family": { "font-sans": "sans" },
+  "font-size": {
+    "text-xs": "1",
+    "text-sm": "1",
+    "text-base": "1",
+    "text-lg": "1",
+    "text-xl": "1",
+  },
+  "flex-basis": { "basis-auto": JSON.stringify({ kind: "auto" }) },
+  "box-shadow": { "shadow-none": "null" },
   "text-align": {
     "text-center": "center",
     "text-end": "end",
@@ -57,7 +68,9 @@ const MAPPED_CELL_PROPERTY_VISIBILITY: Readonly<
   "border-right-width": (value) => value.ir.paint.borderWidthsExplicit,
   "border-top-width": (value) => value.ir.paint.borderWidthsExplicit,
   "flex-direction": (value) => (["row", "column"] as const).includes(value.ir.layout.direction),
-  "font-weight": (value) => value.ir.paint.emphasis.includes("bold"),
+  // Cells draw bold exactly for weights the typography IR rates 600 and heavier.
+  "font-weight": (value) =>
+    value.ir.paint.emphasis.includes("bold") === value.ir.paint.typography.weight >= 600,
   "align-items": (value) =>
     (["start", "center", "end", "stretch"] as const).includes(value.ir.layout.align),
   "justify-content": (value) =>
@@ -115,6 +128,8 @@ export function oracleForSuccess(
     utilities: undefined,
   });
   const noOp = baseline.ok && sameObservableOutput(value, baseline.value);
+  const richPaint = richPaintOracle(probe, profile, expected, value, noOp);
+  if (richPaint !== null) return richPaint;
   if (expected === "paintir") {
     const intent = hasRichPaintIntent(probe, value);
     const expectedValue = expectedRichValue(probe);
@@ -251,6 +266,8 @@ function exactCellValue(
   const visible =
     probe.property === null ||
     visibleCellProperty(probe.property, value) ||
+    // `not-italic` is visible as the absence of the italic emphasis.
+    probe.token === "not-italic" ||
     (probe.property === "overflow" &&
       probe.token === "overflow-visible" &&
       value.utilities.includes(probe.token));
@@ -334,6 +351,9 @@ function expectedCellValue(
   }
   if (property === "text-overflow") {
     return { valid: body === "truncate", edge: null, expectedValue: "true" };
+  }
+  if (property === "font-style" && body === "not-italic") {
+    return { valid: true, edge: null, expectedValue: JSON.stringify([]) };
   }
   if (property === "font-style" || property === "text-decoration") {
     const value = property === "font-style" ? ["italic"] : ["underline"];
@@ -520,6 +540,14 @@ function actualMappedCellValue(
       return value.ir.layout.direction;
     case "font-weight":
       return JSON.stringify(value.ir.paint.emphasis);
+    case "font-family":
+      return value.ir.paint.typography.family;
+    case "font-size":
+      return String(value.ir.paint.typography.size);
+    case "flex-basis":
+      return JSON.stringify(value.ir.layout.flexBasis ?? null);
+    case "box-shadow":
+      return JSON.stringify(value.ir.paint.shadow);
     case "align-items":
       return value.ir.layout.align;
     case "justify-content":

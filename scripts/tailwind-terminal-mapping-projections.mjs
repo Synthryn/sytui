@@ -15,7 +15,15 @@ export const PROPERTY_ONLY_UTILITY_TARGETS = Object.freeze([
   "flex-basis",
 ]);
 
+// `tokenIndex` (default 0) selects the literal token inside a mixed literal/pattern entry.
 export const ENTRY_TOKEN_PROJECTIONS = Object.freeze({
+  295: Object.freeze({
+    label: ".border-*-# / .border-t-2",
+    tokens: Object.freeze([".border-*-#", ".border-t-2"]),
+    tokenIndex: 1,
+    baseProperty: "border-width",
+    literalProperty: "border-top-width",
+  }),
   407: Object.freeze({
     label: ".items-stretch / .items-*",
     tokens: Object.freeze([".items-stretch", ".items-*"]),

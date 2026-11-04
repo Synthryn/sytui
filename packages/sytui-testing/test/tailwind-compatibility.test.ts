@@ -1201,22 +1201,10 @@ describe("Tailwind compatibility corpus", () => {
         .map((group) => group.key)
         .toSorted((left, right) => left.localeCompare(right)),
     );
-    expect(
-      report.mismatchGroups
-        .filter((group) => group.property === "opacity")
-        .map((group) => ({ kind: group.kind, followUp: group.followUp })),
-    ).toEqual([
-      {
-        kind: "entry",
-        followUp:
-          "tailwind-compatibility/product-mismatch/entry/opacity/diagnostic/unexpected-success",
-      },
-      {
-        kind: "namespace",
-        followUp:
-          "tailwind-compatibility/product-mismatch/namespace/opacity/diagnostic/unexpected-success",
-      },
-    ]);
+    // Every concrete probe the product compiles matches its recorded route; only inventory
+    // entries that are not concrete utilities (variant prefixes, wildcard families) fail.
+    expect(report.mismatches).toEqual([]);
+    expect(report.productFailed).toBe(0);
     expect(isTopRootCauseOrder(report.topRootCauses)).toBe(true);
     expect(isTopRootCauseOrder(report.topInvalidMaterializationCauses)).toBe(true);
     expect(isTopRootCauseOrder(report.topUnresolvedMaterializationCauses)).toBe(true);
@@ -1335,7 +1323,7 @@ describe("Tailwind compatibility corpus", () => {
 
     const opacity = findProbe(report.corpus, "opacity-10");
     const opacityObservations = observationsFor(report, opacity);
-    // The compiler retains alpha; ANSI rejection happens at frame publication.
+    // The compiler retains alpha and pre-blends it for cells (an explicit cell fallback).
     expect(
       opacityObservations.map((observation) => ({
         profile: observation.profile,
@@ -1350,13 +1338,13 @@ describe("Tailwind compatibility corpus", () => {
     ).toEqual([
       {
         profile: "cell",
-        expected: "diagnostic",
-        observed: "mismatch",
-        failureKind: "product-mismatch",
-        passed: false,
-        oracleKind: "diagnostic",
-        oracleObserved: false,
-        oracleWitness: "unexpected-success",
+        expected: "cell-fallback",
+        observed: "fallback",
+        failureKind: null,
+        passed: true,
+        oracleKind: "cell-fallback",
+        oracleObserved: true,
+        oracleWitness: "paint-cell-fallback",
       },
       {
         profile: "rich",
@@ -1370,11 +1358,11 @@ describe("Tailwind compatibility corpus", () => {
       },
     ]);
     expect(opacityObservations.map((observation) => observation.oracle.kind)).toEqual([
-      "diagnostic",
+      "cell-fallback",
       "paintir",
     ]);
     expect(opacityObservations.map((observation) => observation.oracle.observed)).toEqual([
-      false,
+      true,
       true,
     ]);
     expect(opacityObservations[1]?.oracle.expectedValue).toBe("0.1");
@@ -1394,8 +1382,9 @@ describe("Tailwind compatibility corpus", () => {
         passed: true,
       }),
     );
-    expect(observationsFor(report, roundedOne)[0]?.oracle.expectedValue).toBe("1");
-    expect(observationsFor(report, roundedOne)[0]?.oracle.observedValue).toBe("1");
+    const roundedOneRadius = JSON.stringify({ radius: 1, cornerRadii: null });
+    expect(observationsFor(report, roundedOne)[0]?.oracle.expectedValue).toBe(roundedOneRadius);
+    expect(observationsFor(report, roundedOne)[0]?.oracle.observedValue).toBe(roundedOneRadius);
 
     const unsupported = findProbe(report.corpus, "ease-linear");
     const unsupportedObservations = observationsFor(report, unsupported);
@@ -1621,6 +1610,7 @@ describe("Tailwind compatibility corpus", () => {
       ["entry", "border-r-0", "border-right-width", "0", false, "cell-ir:border-right-width"],
       ["entry", "border-t", "border-top-width", "1", false, "cell-ir:border-top-width"],
       ["entry", "border-t-0", "border-top-width", "0", false, "cell-ir:border-top-width"],
+      ["entry", "border-t-2", "border-top-width", "2", false, "cell-ir:border-top-width"],
       ["entry", "flex-row", "flex-direction", "row", false, "cell-ir:flex-direction"],
       ["entry", "flex-col", "flex-direction", "column", true, "explicit-default:flex-direction"],
       ["namespace", "flex-row", "flex-direction", "row", false, "cell-ir:flex-direction"],
@@ -1633,6 +1623,7 @@ describe("Tailwind compatibility corpus", () => {
         "explicit-default:flex-direction",
       ],
       ["entry", "font-bold", "font-weight", '["bold"]', false, "cell-ir:font-weight"],
+      ["entry", "font-normal", "font-weight", "[]", true, "explicit-default:font-weight"],
       ["namespace", "items-start", "align-items", "start", false, "cell-ir:align-items"],
       ["namespace", "items-center", "align-items", "center", false, "cell-ir:align-items"],
       ["namespace", "items-end", "align-items", "end", false, "cell-ir:align-items"],

@@ -10,6 +10,16 @@ import {
   entryProjectionMetadataErrors,
   nonEntryProjectionMetadataErrors,
 } from "./tailwind-terminal-mapping-projections.mjs";
+import {
+  ADMITTED_GRADIENT_ENTRY,
+  ADMITTED_SHADOW_ENTRY,
+  AUTHORED_TYPOGRAPHY_PROPERTIES,
+  CANONICAL_RADIUS_ENTRY,
+  CANONICAL_UNSUPPORTED_COLOR_ENTRIES,
+  EXECUTABLE_TEXT_ALIGNMENT_UTILITIES,
+  TERMINAL_UTILITY_PROPERTIES,
+  RICH_PAINT_WITH_CELL_FALLBACK,
+} from "./tailwind-terminal-mapping-admissions.mjs";
 
 export const ROOT = join(import.meta.dirname, "..");
 export const MANIFEST_PATH = join(ROOT, "spec", "tailwind-terminal-mapping.json");
@@ -97,42 +107,9 @@ const CANONICAL_BORDER_OPACITY_ENTRY = /^\.border-opacity-\d+(?: \/ border-\*-#)
 const CANONICAL_TEXT_OPACITY_ENTRY = /^\.text-opacity-\d+$/u;
 const CANONICAL_PADDING_ENTRY = /^\.p(?:x|y|s|e|bs|be|t|r|b|l)?-/u;
 const CANONICAL_MIN_CELL_ENTRY = /^\.min-(?:h|w)-0$/u;
-const CANONICAL_RADIUS_ENTRY =
-  /^\.rounded(?: \/ \.rounded-\*|(?:-(?:t|r|b|l|s|e|tl|tr|br|bl|ss|se|ee|es))?-(?:none|sm|md|lg|xl|2xl|3xl|full|\d+))$/u;
-/** Gradient shapes and opaque color stops the rich renderer draws. */
-const ADMITTED_GRADIENT_ENTRY =
-  /^\.(?:bg-gradient-to-(?:t|tr|r|br|b|bl|l|tl)|(?:from|via|to)-(?:black|white|[a-z]+-\d+))$/u;
-/** Shadow presets that lower to typed rich shadows. */
-const ADMITTED_SHADOW_ENTRY = /^\.shadow(?:-(?:2xs|xs|sm|md|lg|xl|2xl|inner|none))?$/u;
 const CANONICAL_BORDER_GEOMETRY_ENTRY = /^\.border(?:-(?:0|1|2|4|8))?$/u;
 const CANONICAL_BORDER_SIDE_ENTRY = /^\.border-(?:x|y|b|l|r|t)(?:-(?:0|1|2|4|8))?$/u;
-const CANONICAL_UNSUPPORTED_COLOR_ENTRIES = new Set([
-  ".bg-current",
-  ".border-transparent",
-  ".border-current",
-  ".text-transparent",
-  ".text-current",
-]);
 const CANONICAL_UNSUPPORTED_BORDER_ENTRIES = new Set([".border-*-# / .border-t-2"]);
-
-// These aliases are terminal utilities, not a claim that their full CSS
-// property namespaces are executable. Classify only concrete supported tokens.
-const TERMINAL_UTILITY_PROPERTIES = Object.freeze({
-  "flex-col": "flex-direction",
-  "flex-row": "flex-direction",
-  "font-bold": "font-weight",
-  truncate: "text-overflow",
-  underline: "text-decoration",
-  italic: "font-style",
-});
-
-const EXECUTABLE_TEXT_ALIGNMENT_UTILITIES = new Set([
-  "text-center",
-  "text-end",
-  "text-left",
-  "text-right",
-  "text-start",
-]);
 
 // Property registration is broader than the executable Tailwind utility
 // surface. Keep alignment namespaces exact only for the concrete terminal
@@ -317,7 +294,6 @@ export function canonicalEntryProperty(source, property) {
   // Gradient color stops, whatever upstream category lists them (`.from-black` is under Forms).
   if (/^\.(?:from|via|to)-[a-z]/u.test(sourceLabel)) return "background-gradient";
   if (sourceLabel === ".no-underline") return "text-decoration-line";
-  if (sourceLabel === ".not-italic") return "font-style";
   if (sourceLabel === ".list-disc") return "list-style-type";
   if ([".whitespace-normal / .whitespace-*", ".whitespace-normal"].includes(sourceLabel))
     return "white-space";
@@ -348,6 +324,10 @@ export function canonicalEntryProperty(source, property) {
   if (CANONICAL_GAP_ENTRY.test(sourceLabel)) return "gap";
   const terminalProperty = utility === null ? undefined : TERMINAL_UTILITY_PROPERTIES[utility];
   if (terminalProperty !== undefined) return terminalProperty;
+  if (utility !== null && Object.hasOwn(AUTHORED_TYPOGRAPHY_PROPERTIES, utility)) {
+    return AUTHORED_TYPOGRAPHY_PROPERTIES[utility];
+  }
+  if (namespace === "shadow") return "box-shadow";
   if (CANONICAL_BG_OPACITY_ENTRY.test(sourceLabel)) return "background-opacity";
   if (CANONICAL_BORDER_OPACITY_ENTRY.test(sourceLabel)) return "border-opacity";
   if (CANONICAL_TEXT_OPACITY_ENTRY.test(sourceLabel)) return "text-opacity";
@@ -519,10 +499,12 @@ export function expectedEntryMapping(source, property, catalogEntries) {
   const mappedProperty = canonicalEntryProperty(source, property);
   const label = source?.label;
   const utility = utilityName(source);
+  // Namespaces have no inventory label; their concrete utility is the namespace itself.
+  const admissionLabel = label ?? (utility === null ? "" : `.${utility}`);
   // Only the gradient and shadow utilities that lower to typed rich paint.
   if (
-    (mappedProperty === "background-gradient" && !ADMITTED_GRADIENT_ENTRY.test(label ?? "")) ||
-    (mappedProperty === "box-shadow" && !ADMITTED_SHADOW_ENTRY.test(label ?? ""))
+    (mappedProperty === "background-gradient" && !ADMITTED_GRADIENT_ENTRY.test(admissionLabel)) ||
+    (mappedProperty === "box-shadow" && !ADMITTED_SHADOW_ENTRY.test(admissionLabel))
   ) {
     return { classification: "unsupported", route: routeForClassification("unsupported") };
   }
@@ -563,6 +545,17 @@ export function expectedEntryMapping(source, property, catalogEntries) {
   if (typeof label === "string" && CANONICAL_MIN_CELL_ENTRY.test(label)) {
     return { classification: "exact-cell", route: routeForClassification("exact-cell") };
   }
+  if (
+    (utility !== null &&
+      Object.hasOwn(AUTHORED_TYPOGRAPHY_PROPERTIES, utility) &&
+      AUTHORED_TYPOGRAPHY_PROPERTIES[utility] === mappedProperty) ||
+    // Radii, shadow presets and partial opacity keep a typed rich intent beside a cell fallback.
+    (mappedProperty === "border-radius" && CANONICAL_RADIUS_ENTRY.test(admissionLabel)) ||
+    mappedProperty === "box-shadow" ||
+    (mappedProperty === "opacity" && canonicalOpacityPercent(source) !== 100)
+  ) {
+    return RICH_PAINT_WITH_CELL_FALLBACK;
+  }
   if (PROPERTY_ONLY_UTILITY_TARGETS.includes(mappedProperty)) {
     return { classification: "unsupported", route: routeForClassification("unsupported") };
   }
@@ -592,13 +585,14 @@ export function expectedEntryTokenMappings(source, index, catalogEntries) {
   const projection = ENTRY_TOKEN_PROJECTIONS[index];
   if (projection === undefined) return [];
 
-  const literalSource = { ...source, label: projection.tokens[0] };
+  const tokenIndex = projection.tokenIndex ?? 0;
+  const literalSource = { ...source, label: projection.tokens[tokenIndex] };
   const literalProperty = projection.literalProperty;
   const expected = expectedEntryMapping(literalSource, literalProperty, catalogEntries);
   const diagnostic = DIAGNOSTIC_TEXT[expected.classification];
   return [
     {
-      tokenIndex: 0,
+      tokenIndex,
       property: literalProperty,
       classification: expected.classification,
       route: expected.route,
@@ -950,7 +944,7 @@ function validateMappedCollections(errors, manifest, inventory, styleCatalog) {
         mapping.classification,
         mapping.route,
         path,
-        mapping.property,
+        expectedEntryMapping(source, mapping.property, catalogEntries).route,
       );
       validateCatalogRoute(errors, mapping, catalogEntries, path, source);
     }

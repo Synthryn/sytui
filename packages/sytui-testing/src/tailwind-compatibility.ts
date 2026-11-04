@@ -1,6 +1,7 @@
 import { compileStyle, type StyleCompileInput } from "@sytui/core";
 
 import { oracleForSuccess } from "./tailwind-compatibility-oracles.ts";
+import { richWitnessUtilities } from "./tailwind-compatibility-rich-oracles.ts";
 import {
   deriveCanonicalNamespaceValues,
   inventoryMaterializationReason,
@@ -765,7 +766,7 @@ function styleInputFor(
   const colorDepth = profile === "cell" ? "ansi256" : "truecolor";
   const semantic = semanticContextFor(probe, semanticActive, semanticMode);
   const input: StyleCompileInput = {
-    utilities: probe.token,
+    utilities: richWitnessUtilities(probe),
     capabilities: {
       colorDepth,
       mouse: semantic.mouse,
