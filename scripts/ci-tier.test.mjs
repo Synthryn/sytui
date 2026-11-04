@@ -566,7 +566,8 @@ void test("Forgejo partitions every packed workspace without changing the local 
   assert.match(check, /runs-on: homelab\n/u);
   assert.match(check, /node scripts\/ci-check-unprivileged\.mjs/u);
   const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
-  assert.ok(manifest.scripts.check.endsWith(" && npm run pack"));
+  assert.ok(manifest.scripts["check:serial"].endsWith(" && npm run pack"));
+  assert.equal(manifest.scripts.check, "node scripts/check-parallel.mjs");
   assert.equal(manifest.scripts.pack, "npm run pack:check --workspaces --if-present");
 
   const fixture = mkdtempSync(join(tmpdir(), "sytui-ci-pack-"));
@@ -598,7 +599,7 @@ void test("Forgejo partitions every packed workspace without changing the local 
     const commands = calls();
     assert.deepEqual(
       commands.slice(0, -1),
-      manifest.scripts.check
+      manifest.scripts["check:serial"]
         .split(" && ")
         .slice(0, -1)
         .map((command) => command.split(" ").slice(1)),

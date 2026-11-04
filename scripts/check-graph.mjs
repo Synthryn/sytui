@@ -1,0 +1,264 @@
+import { globSync, readFileSync } from "node:fs";
+import { delimiter, dirname, join } from "node:path";
+import { PREPARED_OUTPUTS_ENV } from "./prepared-output.mjs";
+
+// Builds the parallel check graph from the canonical serial gate
+// (`check:serial` in package.json), so both runners enforce the same commands.
+//
+// Rules the expansion relies on:
+// - `a && b` chains are split into independent tasks. The only ordering
+//   barrier inside a chain is `npm run build` (example packages compile into
+//   dist before their tests and pack checks read it).
+// - `npm run <script>` (optionally `--workspace=<name>` or
+//   `--workspaces --if-present`) is expanded recursively.
+// - `node --test a b c` becomes one task per file; `--test-concurrency=1`
+//   keeps those files mutually exclusive through a shared lock.
+// - The root `npm run build` is replaced by build:typescript and
+//   build:native running concurrently, then prepared-output recording.
+
+export const NATIVE_CARGO_JOBS_MAX = 4;
+const COMPOUND_SHELL = /\|\||[;|`]|\$\(/u;
+const PREPARED_RUNNER = /^node (?:\.\.\/)*scripts\/run-prepared-package-tests\.mjs$/u;
+const NODE_TEST = /^node --test((?: --\S+)*) (\S.*)$/u;
+const TEST_FILE = /\.test\.m?[jt]s$/u;
+
+function readJson(path) {
+  return JSON.parse(readFileSync(path, "utf8"));
+}
+
+export function splitChain(script) {
+  if (COMPOUND_SHELL.test(script)) return [script.trim()];
+  return script
+    .split(" && ")
+    .map((segment) => segment.trim())
+    .filter((segment) => segment.length > 0);
+}
+
+function discoverWorkspaces(root) {
+  const manifest = readJson(join(root, "package.json"));
+  const directories = globSync(
+    manifest.workspaces.map((workspace) => `${workspace}/package.json`),
+    { cwd: root },
+  )
+    .map((path) => dirname(path))
+    .toSorted();
+  return directories.map((rel) => ({
+    rel,
+    dir: join(root, rel),
+    manifest: readJson(join(root, rel, "package.json")),
+  }));
+}
+
+/** Resource estimates (CPU slots, memory MB) keyed by command shape. */
+function classify(command, { vitestWorkers, nativeJobs }) {
+  if (/build-native\.mjs/u.test(command)) return { cpu: nativeJobs, memoryMb: 3000 };
+  if (/(?:^|\s)vitest run\b/u.test(command)) return { cpu: vitestWorkers, memoryMb: 1500 };
+  if (/(?:^|\s)tsc\b|build:typescript/u.test(command)) {
+    return { cpu: 2, memoryMb: 1500 };
+  }
+  if (/pack-check|packed-install|packaged-closure/u.test(command))
+    return { cpu: 2, memoryMb: 1000 };
+  if (/pty|--test-concurrency=1/u.test(command)) return { cpu: 2, memoryMb: 600 };
+  return { cpu: 1, memoryMb: 400 };
+}
+
+class Graph {
+  constructor(root, options) {
+    this.root = root;
+    this.options = options;
+    this.workspaces = discoverWorkspaces(root);
+    this.rootLocation = { rel: ".", dir: root, manifest: readJson(join(root, "package.json")) };
+    this.tasks = new Map();
+    this.keys = new Map();
+  }
+
+  workspaceNamed(name) {
+    const found = this.workspaces.find((workspace) => workspace.manifest.name === name);
+    if (found === undefined) throw new Error(`check graph: unknown workspace ${name}`);
+    return found;
+  }
+
+  add(task) {
+    this.tasks.set(task.id, task);
+    return task.id;
+  }
+
+  leaf(location, command, { deps, env, locks = [] }) {
+    const key = `${location.rel}\0${command}`;
+    const existing = this.keys.get(key);
+    if (existing !== undefined) {
+      const task = this.tasks.get(existing);
+      task.deps = [...new Set([...task.deps, ...deps])];
+      return existing;
+    }
+    let id = `${location.rel} :: ${command}`;
+    for (let suffix = 2; this.tasks.has(id); suffix += 1)
+      id = `${location.rel} :: ${command} #${suffix}`;
+    const binPath = [
+      join(location.dir, "node_modules", ".bin"),
+      join(this.root, "node_modules", ".bin"),
+    ];
+    const taskEnv = {
+      ...env,
+      PATH: [...binPath, this.options.env.PATH ?? ""].join(delimiter),
+    };
+    const resources = classify(command, this.options);
+    if (
+      /(?:^|\s)vitest run\b/u.test(command) &&
+      this.options.env.SYTUI_VITEST_MAX_WORKERS === undefined
+    ) {
+      taskEnv.SYTUI_VITEST_MAX_WORKERS = String(resources.cpu);
+    }
+    this.keys.set(key, id);
+    return this.add({
+      id,
+      command,
+      cwd: location.dir,
+      env: taskEnv,
+      deps: [...deps],
+      locks,
+      ...resources,
+    });
+  }
+
+  expandScript(location, name, options) {
+    const script = location.manifest.scripts?.[name];
+    if (typeof script !== "string") {
+      throw new Error(`check graph: ${location.rel} has no script ${name}`);
+    }
+    const ids = [];
+    let barrier = [];
+    for (const segment of splitChain(script)) {
+      const produced = this.expandCommand(location, segment, {
+        ...options,
+        deps: [...options.deps, ...barrier],
+      });
+      ids.push(...produced);
+      if (segment === "npm run build") barrier = [...barrier, ...produced];
+    }
+    return ids;
+  }
+
+  expandCommand(location, command, options) {
+    const workspaceRun = /^npm run (\S+) --workspace=(\S+)$/u.exec(command);
+    if (workspaceRun !== null) {
+      return this.expandScript(this.workspaceNamed(workspaceRun[2]), workspaceRun[1], options);
+    }
+    const allRun = /^npm run (\S+) --workspaces --if-present$/u.exec(command);
+    if (allRun !== null) {
+      return this.workspaces
+        .filter((workspace) => typeof workspace.manifest.scripts?.[allRun[1]] === "string")
+        .flatMap((workspace) => this.expandScript(workspace, allRun[1], options));
+    }
+    const plainRun = /^npm run (\S+)$/u.exec(command);
+    if (plainRun !== null) return this.expandScript(location, plainRun[1], options);
+    if (PREPARED_RUNNER.test(command)) return [];
+    const nodeTest = NODE_TEST.exec(command);
+    if (nodeTest !== null) {
+      const files = nodeTest[2].split(/\s+/u);
+      if (files.every((file) => TEST_FILE.test(file))) {
+        const serial = /(?:^|\s)--test-concurrency=1(?:\s|$)/u.test(nodeTest[1]);
+        const locks = serial ? [`${location.rel} :: ${command}`] : [];
+        return files.map((file) =>
+          this.leaf(location, `node --test${nodeTest[1]} ${file}`, { ...options, locks }),
+        );
+      }
+    }
+    return [this.leaf(location, command, options)];
+  }
+}
+
+const stateCommand = (action) => `node scripts/check-prepared.mjs ${action}`;
+
+function nativeCommand(graph, cargoJobs) {
+  const host = graph.workspaceNamed("@sytui/host-node");
+  const script = host.manifest.scripts?.["build:native"];
+  if (typeof script !== "string" || !script.endsWith(" --cargo-jobs 1")) {
+    throw new Error("check graph: host-node build:native must end with `--cargo-jobs 1`");
+  }
+  return { host, command: script.replace(/ --cargo-jobs 1$/u, ` --cargo-jobs ${cargoJobs}`) };
+}
+
+/**
+ * @param {{ root: string, env?: Record<string, string | undefined>, cpus: number }} input
+ */
+export function buildCheckGraph({ root, env = process.env, cpus }) {
+  const nativeJobs = Math.max(1, Math.min(NATIVE_CARGO_JOBS_MAX, cpus));
+  const configuredWorkers = Number(env.SYTUI_VITEST_MAX_WORKERS);
+  const vitestWorkers =
+    Number.isInteger(configuredWorkers) && configuredWorkers > 0
+      ? Math.min(configuredWorkers, 8)
+      : Math.max(1, Math.min(4, cpus));
+  const graph = new Graph(root, { env, vitestWorkers, nativeJobs });
+  const chain = splitChain(graph.rootLocation.manifest.scripts["check:serial"] ?? "");
+  const buildAt = chain.indexOf("npm run build");
+  const testAt = chain.indexOf("npm run test:prepared");
+  if (buildAt < 0 || testAt <= buildAt) {
+    throw new Error(
+      "check graph: check:serial must run `npm run build` before `npm run test:prepared`",
+    );
+  }
+  if (
+    graph.rootLocation.manifest.scripts["test:prepared"] !==
+    "node scripts/run-prepared-package-tests.mjs --root"
+  ) {
+    throw new Error("check graph: test:prepared is not the prepared-output root runner");
+  }
+  const rootLocation = graph.rootLocation;
+  const plain = { env: {}, locks: [] };
+
+  for (const segment of chain.slice(0, buildAt)) {
+    graph.expandCommand(rootLocation, segment, { ...plain, deps: [] });
+  }
+
+  const capture = graph.leaf(rootLocation, stateCommand("capture"), { ...plain, deps: [] });
+  const typescript = graph.leaf(rootLocation, "npm run build:typescript", { ...plain, deps: [] });
+  const native = nativeCommand(graph, nativeJobs);
+  const nativeId = graph.leaf(native.host, native.command, { ...plain, deps: [] });
+  const record = graph.leaf(rootLocation, stateCommand("record"), {
+    ...plain,
+    deps: [capture, typescript, nativeId],
+  });
+  const assertBefore = graph.leaf(rootLocation, stateCommand("assert"), {
+    ...plain,
+    deps: [record],
+  });
+
+  for (const segment of chain.slice(buildAt + 1, testAt)) {
+    graph.expandCommand(rootLocation, segment, { ...plain, deps: [typescript] });
+  }
+
+  const tests = graph.expandScript(rootLocation, "test", {
+    env: { [PREPARED_OUTPUTS_ENV]: "1" },
+    locks: [],
+    deps: [assertBefore],
+  });
+  graph.add({
+    id: ". :: prepared outputs unchanged by tests",
+    command: stateCommand("assert"),
+    cwd: root,
+    env: { PATH: [join(root, "node_modules", ".bin"), env.PATH ?? ""].join(delimiter) },
+    deps: [...new Set(tests)],
+    locks: [],
+    cpu: 1,
+    memoryMb: 400,
+  });
+
+  for (const segment of chain.slice(testAt + 1)) {
+    graph.expandCommand(rootLocation, segment, { ...plain, deps: [record] });
+  }
+  return [...graph.tasks.values()];
+}
+
+/** Tasks matching `pattern` plus everything they transitively need. */
+export function selectTasks(tasks, pattern) {
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const selected = new Set();
+  const include = (id) => {
+    if (selected.has(id)) return;
+    selected.add(id);
+    for (const dep of byId.get(id).deps) include(dep);
+  };
+  for (const task of tasks) if (pattern.test(task.id)) include(task.id);
+  return tasks.filter((task) => selected.has(task.id));
+}

@@ -5,10 +5,10 @@ import { dirname, join, resolve } from "node:path";
 const root = resolve(import.meta.dirname, "..");
 const { workspaces, scripts } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const packedGate = " && npm run pack";
-if (!scripts.check.endsWith(packedGate)) {
+if (!scripts["check:serial"].endsWith(packedGate)) {
   throw new Error("CI requires the canonical check gate to end with npm run pack");
 }
-const checks = spawnSync("bash", ["-euc", scripts.check.slice(0, -packedGate.length)], {
+const checks = spawnSync("bash", ["-euc", scripts["check:serial"].slice(0, -packedGate.length)], {
   cwd: root,
   stdio: "inherit",
 });
