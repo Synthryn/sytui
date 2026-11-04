@@ -21,17 +21,74 @@ depend on exact boundaries.
 
 ## Matrix
 
-| Route                      | Version / host                                                               | Evidence                                                                                                                                                                                                           | Result                                                                                                                                                                    |
-| -------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kitty, macOS               | kitty 0.49.2, darwin-arm64                                                   | Receipt `scripts/qualification/receipts/kitty-kitty_0.49.2_created_by_Kovid_Goyal-bf7ab2f405c3.json`                                                                                                               | Transcript: graphics route, 3 uploads, no violations or leftovers. **Physical pixels pending** (Screen Recording permission).                                             |
-| Ghostty, macOS             | Ghostty 1.3.1, darwin-arm64                                                  | Receipt `scripts/qualification/receipts/ghostty-Ghostty_1.3.1-bf7ab2f405c3.json`                                                                                                                                   | Transcript: graphics route, 3 uploads, no violations or leftovers. **Physical pixels pending** (Screen Recording permission).                                             |
-| Kitty, Linux Xvfb          | kitty 0.49.2 (pinned, SHA-256 checked), linux-x64, Xvfb with software OpenGL | The `kitty-xvfb` job of `.forgejo/workflows/linux-qualification.yml` records `kitty-<version>-linux-x64-<commit>.json` and its transcript as the `sytui-kitty-xvfb-receipt` artifact on staging and `ci/**` pushes | Graphics route, 3 uploads, no violations or leftovers; the card centre differs from the canvas in an ImageMagick capture of the Kitty window. **Qualified on Linux x64.** |
-| WezTerm                    | not installed                                                                | Placement and z-order behavior is unrecorded.                                                                                                                                                                      | **Cell route** until a WezTerm receipt exists                                                                                                                             |
-| Non-graphics terminal      | `TERM=xterm-256color`, no replies                                            | Headless scenario `startup without graphics proof`: zero APC bytes and a committed cell golden (`fixtures/golden/cards-cell-100x30.txt`).                                                                          | Cell route, passes                                                                                                                                                        |
-| Kitty-named, never answers | `TERM=xterm-kitty`, no replies                                               | Headless scenario `a Kitty-named terminal that never answers probes`.                                                                                                                                              | Cell route, passes                                                                                                                                                        |
-| tmux                       | tmux 3.8                                                                     | `routes.test.mjs` runs the app in a real tmux pane and reads the pane program's own output through `pipe-pane`: no surface uploads, cards present as text via `capture-pane`.                                      | Cell route, passes                                                                                                                                                        |
-| SSH forced PTY             | `ssh -tt localhost`                                                          | `routes.test.mjs` runs it when `ssh -o BatchMode=yes localhost true` succeeds. Qualification Mac authentication failed (`Permission denied (publickey,password,keyboard-interactive)`).                            | **Pending / unqualified** until key authentication is available; skipped, not exercised.                                                                                  |
-| Mosh                       | mosh installed, no server session                                            | Not exercised. Mosh does not carry APC graphics, so the route is expected to behave like the non-graphics row.                                                                                                     | **Cell route** by documentation only                                                                                                                                      |
+| Route                      | Version / host                                                               | Evidence                                                                                                                                                                                                                                       | Result                                                                                                                                                                                                                                                                    |
+| -------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kitty, macOS               | kitty 0.49.2, darwin-arm64                                                   | Receipt `scripts/qualification/receipts/kitty-kitty_0.49.2_created_by_Kovid_Goyal-bf7ab2f405c3.json`                                                                                                                                           | Transcript: graphics route, 3 uploads, no violations or leftovers. **Physical pixels pending** (Screen Recording permission).                                                                                                                                             |
+| Ghostty, macOS             | Ghostty 1.3.1, darwin-arm64                                                  | Receipt `scripts/qualification/receipts/ghostty-Ghostty_1.3.1-bf7ab2f405c3.json`                                                                                                                                                               | Transcript: graphics route, 3 uploads, no violations or leftovers. **Physical pixels pending** (Screen Recording permission).                                                                                                                                             |
+| Kitty, Linux Xvfb          | kitty 0.49.2 (pinned, SHA-256 checked), linux-x64, Xvfb with software OpenGL | The `kitty-xvfb` job of `.forgejo/workflows/linux-qualification.yml` records `kitty-<version>-linux-x64-<commit>.json` and its transcript as the `sytui-kitty-xvfb-receipt` artifact on staging and `ci/**` pushes                             | Graphics route, 3 uploads, no violations or leftovers; the card centre differs from the canvas in an ImageMagick capture of the Kitty window. **Qualified on Linux x64.**                                                                                                 |
+| WezTerm                    | not installed                                                                | Placement and z-order behavior is unrecorded.                                                                                                                                                                                                  | **Cell route** until a WezTerm receipt exists                                                                                                                                                                                                                             |
+| Non-graphics terminal      | `TERM=xterm-256color`, no replies                                            | Headless scenario `startup without graphics proof`: zero APC bytes and a committed cell golden (`fixtures/golden/cards-cell-100x30.txt`).                                                                                                      | Cell route, passes                                                                                                                                                                                                                                                        |
+| Kitty-named, never answers | `TERM=xterm-kitty`, no replies                                               | Headless scenario `a Kitty-named terminal that never answers probes`.                                                                                                                                                                          | Cell route, passes                                                                                                                                                                                                                                                        |
+| tmux                       | tmux 3.8                                                                     | `routes.test.mjs` runs the app in a real tmux pane and reads the pane program's own output through `pipe-pane`: no surface uploads, cards present as text via `capture-pane`.                                                                  | Cell route, passes                                                                                                                                                                                                                                                        |
+| SSH forced PTY             | `ssh -tt rack`, Debian 13 x86_64, Node 22.22.1, OpenSSH 10.0 client          | Receipt `scripts/qualification/receipts/ssh-rack-Debian_GNU_Linux_13_trixie_-node22.22.1-4f6b7f83624d.json`: `routes.test.mjs` runs the fixture on the remote host while the local PTY runner answers like Kitty; see [SSH route](#ssh-route). | Graphics route, 2 zlib content uploads, no violations or leftovers; cell fallback matches the golden; resize through forwarded SIGWINCH rebuilds graphics; clean exit deletes every image. Passes. **Physical pixels not applicable** (the terminal is the scripted PTY). |
+| Mosh                       | mosh installed, no server session                                            | Not exercised. Mosh does not carry APC graphics, so the route is expected to behave like the non-graphics row.                                                                                                                                 | **Cell route** by documentation only                                                                                                                                                                                                                                      |
+
+## SSH route
+
+`routes.test.mjs` (helpers in `ssh-route.mjs`) runs `ssh -tt <host> 'cd <app dir> && exec env SYTUI_QUAL_SCENARIO=... <node> <app>'`
+under the same local PTY runner as the headless rows, so the remote app's
+output crosses a real SSH transport and the remote kernel's PTY line
+discipline. The runner types Ctrl-C and resizes its own PTY; `ssh` forwards the
+window change (SIGWINCH) to the remote PTY. The protocol model replays the
+transcript exactly as for local runs. The trailing `Connection to <host> closed.`
+that `ssh` prints after the app leaves the alternate screen is excluded from the
+cell golden comparison. The route is skipped unless `SYTUI_QUAL_SSH_HOST` and
+`SYTUI_QUAL_SSH_APP` are set, so CI and other machines are unaffected.
+
+| Check                   | Result on `rack`                                                                                                                               |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Graphics with replies   | Probes complete over SSH (one expected `ENOENT` placement probe); card surfaces upload below text inside the viewport.                         |
+| No graphics reply       | `TERM=xterm-256color` and silent: zero APC bytes; screen equals `cards-cell-100x30.txt`. A silent Kitty-named terminal gets no content images. |
+| Resize 100x30 to 70x20  | No placement for the old layout survives; graphics are live again for the new layout; no images left at exit.                                  |
+| Clean exit              | Every image and placement deleted; alternate screen left exactly once.                                                                         |
+| Bytes (zlib uploads on) | See below.                                                                                                                                     |
+
+Bytes written by the remote app over the transport for the `cards` scenario
+(100x30, receipt `frameBytes`; frames are idle gaps of at least 40 ms, so the
+split is approximate):
+
+| Measure                                     | Bytes                                   |
+| ------------------------------------------- | --------------------------------------- |
+| Whole graphics-route session                | 18,333                                  |
+| Whole cell-route session (no replies)       | 3,648                                   |
+| Frames (in order)                           | 18, 3,584, 5, 216, 3,986, 10,326, 198   |
+| Largest frame (card uploads and placements) | 10,326                                  |
+| Median frame                                | 216                                     |
+| Graphics APC payload (base64)               | 5,932 for 2 content uploads, both `o=z` |
+
+This also records the SSH measurement for the incremental graphics-transfer
+work: a content-only update after the first graphics frame costs hundreds of
+bytes, while the first graphics frame is the only large one.
+
+The numbers come from one 100x30 scenario and one run; they are a baseline, not
+a bound. The remote host's network round trip is not part of the byte counts.
+
+To reproduce, provision Node 22 and the packaged SyTUI closure (with the
+`linux-x64-gnu` native addon) in user space on the host, copy
+`fixtures/scenario-app.mjs`, `native-screen.mjs` and `noise-png.mjs` next to a
+`node_modules` containing them, and run:
+
+```sh
+SYTUI_QUAL_SSH_HOST=rack \
+SYTUI_QUAL_SSH_APP='~/.sytui-ssh-qual/app/scenario-app.mjs' \
+SYTUI_QUAL_SSH_NODE='~/.sytui-ssh-qual/node/bin/node' \
+  node --test scripts/qualification/routes.test.mjs
+# add SYTUI_QUAL_SSH_RECEIPT=1 to write a named receipt
+```
+
+The `rack` receipt was recorded with the packages built from commit `02088420`
+in the pinned `manylinux_2_28` x86_64 producer closure (the same closure the
+CI native job authenticates) and removed from the host afterwards.
 
 ## Scenarios
 
@@ -112,7 +169,7 @@ the host (`linux-x64`, `darwin-arm64`); the two macOS receipts above predate tha
 
 The headless runner needs Python 3 (PTY), Node 22.x for the native host
 (`SYTUI_QUAL_NODE` overrides discovery; `mise` is searched), and optionally tmux,
-ImageMagick, and key-authenticated `ssh localhost`. Set `SYTUI_QUAL_UPDATE=1` to
+ImageMagick, and a key-authenticated SSH host (`SYTUI_QUAL_SSH_*`, see above). Set `SYTUI_QUAL_UPDATE=1` to
 rewrite the cell golden after an intended layout change.
 
 The fixture uses `runReactApp` for signal/failure cleanup. `createReactApp`
