@@ -12,7 +12,7 @@ import { createSytuiRenderRoot, DEFAULT_RESOURCE_PROFILE } from "../src/index.ts
 
 import { requireNativeFrame } from "./native-render-evidence.ts";
 import { createSourceApp } from "../src/host-app.ts";
-import type { FrameSource, SourceAppOptions } from "../src/frame-source.ts";
+import type { FrameSource, SourceAppOptions } from "../src/render-source.ts";
 
 class TestInput extends EventEmitter implements StdioInputStream {
   readonly isTTY = true;

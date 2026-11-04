@@ -6,7 +6,7 @@ import { acquireNativeSessionLease } from "../src/native-session-lease.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 import { createSourceApp } from "../src/host-app.ts";
-import { staticSource } from "./support/frame-source.ts";
+import { staticSource } from "./support/render-source.ts";
 
 function physicalNativeSession(
   columns = 20,

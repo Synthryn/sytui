@@ -1,5 +1,5 @@
 import { NativeRenderFeedbackDetector } from "@sytui/host-node";
-import type { FrameSource, SourceAppOptions } from "./frame-source.ts";
+import type { FrameSource, SourceAppOptions } from "./render-source.ts";
 
 /**
  * Report a render feedback loop for an app source. The facade renders the root

@@ -5,7 +5,7 @@ import { Button, ConfirmDialog, Dialog, Popover } from "@sytui/ui";
 import type { UIElement } from "@sytui/jsx";
 import { appOptions, renderModalInput, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 import { createSourceApp } from "../src/host-app.ts";
-import type { FrameSource } from "../src/frame-source.ts";
+import type { FrameSource } from "../src/render-source.ts";
 
 function required<Value>(value: Value | undefined, label: string): Value {
   if (value === undefined) throw new Error(`${label} is missing`);

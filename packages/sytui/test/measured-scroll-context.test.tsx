@@ -6,7 +6,7 @@ import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import { createSourceApp } from "../src/host-app.ts";
-import { createTestFrameSource } from "./support/frame-source.ts";
+import { createTestFrameSource } from "./support/render-source.ts";
 
 interface MeasuredScrollEvidence {
   readonly measured: Array<SytuiMeasuredScroll | null>;

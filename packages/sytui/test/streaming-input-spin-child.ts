@@ -1,5 +1,5 @@
 import { createSourceApp } from "../src/host-app.ts";
-import { createTestFrameSource } from "./support/frame-source.ts";
+import { createTestFrameSource } from "./support/render-source.ts";
 import { Button, Stack, Text, createActionBinding } from "sytui/ui";
 
 const FRAME_MS = 16;

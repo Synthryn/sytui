@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createReactApp } from "sytui";
 import { Button } from "sytui/ui";
 import { NativeSource } from "../../sytui-react/src/index.ts";
-import { createTestFrameSource } from "../../sytui/test/support/frame-source.ts";
+import { createTestFrameSource } from "../../sytui/test/support/render-source.ts";
 
 describe("React native source migration", () => {
   it("publishes same-snapshot controller notifications before the next input", async () => {

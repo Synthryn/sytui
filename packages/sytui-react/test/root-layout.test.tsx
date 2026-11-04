@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { expect, it } from "vitest";
 import { createRoot } from "@sytui/react";
 import { createElement } from "../../sytui/src/index.ts";
-import type { FrameSource } from "../../sytui/src/frame-source.ts";
+import type { FrameSource } from "../../sytui/src/render-source.ts";
 import { testRender } from "../../sytui-testing/src/index.ts";
 import { reactRootFrameSource } from "../../sytui/src/react-root-source.ts";
 

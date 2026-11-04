@@ -51,7 +51,7 @@ import type {
 } from "../src/facade-types.ts";
 import type { SytuiCellFrame, UIElement } from "../src/public-types.ts";
 import { createCapabilityInspection } from "../src/capabilities.ts";
-import type { FrameSource } from "../src/frame-source.ts";
+import type { FrameSource } from "../src/render-source.ts";
 const element: UIElement = Object.freeze({
   kind: "view",
   key: null,

@@ -12,7 +12,7 @@ import {
   type SytuiInteractionResult,
 } from "../src/index.ts";
 import { createSourceApp } from "../src/host-app.ts";
-import { staticSource } from "./support/frame-source.ts";
+import { staticSource } from "./support/render-source.ts";
 
 function valueOf<Value>(result: SytuiInteractionResult<Value>): Value {
   if (!result.ok) throw new Error(result.error.code);

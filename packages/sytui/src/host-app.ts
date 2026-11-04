@@ -33,7 +33,7 @@ import {
   escalateProcessSignal,
   resolveRunProcessBoundary,
 } from "./app-lifecycle.ts";
-import type { FrameSource, SourceAppOptions } from "./frame-source.ts";
+import type { FrameSource, SourceAppOptions } from "./render-source.ts";
 import { adaptPublicApp, adaptPublicFailure } from "./error-boundary.ts";
 import { SytuiAppError } from "./errors.ts";
 import { createMissingThemeTokensError } from "./theme-diagnostics.ts";

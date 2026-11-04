@@ -13,7 +13,7 @@ import {
 } from "../src/index.ts";
 import type { StdioInputStream, StdioOutputStream } from "@sytui/host-node";
 import { runSourceApp } from "../src/host-app.ts";
-import { staticSource } from "./support/frame-source.ts";
+import { staticSource } from "./support/render-source.ts";
 
 class TestInput extends EventEmitter implements StdioInputStream {
   readonly columns = 40;

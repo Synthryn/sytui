@@ -38,7 +38,7 @@ import {
   element,
 } from "./native-facade-fixtures.ts";
 import { createSourceApp } from "../src/host-app.ts";
-import { createTestFrameSource } from "./support/frame-source.ts";
+import { createTestFrameSource } from "./support/render-source.ts";
 
 function applicationSelection<State>(app: SytuiApp<State>): TextSelectionController {
   const selection = app.textSelection;

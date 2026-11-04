@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { AgentStreamController } from "@sytui/controllers";
 import type { UIElement } from "../src/public-types.ts";
 import { createControllerSource, createSourceScheduler } from "../src/index.ts";
-import { createTestFrameSource } from "./support/frame-source.ts";
+import { createTestFrameSource } from "./support/render-source.ts";
 
 function element(value: string): UIElement {
   return Object.freeze({
