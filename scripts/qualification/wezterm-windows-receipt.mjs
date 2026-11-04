@@ -229,6 +229,11 @@ async function main() {
     terminalHost:
       "win32-x64, Windows 11, WezTerm GUI started over SSH, WezTerm's own SSH client to the app host",
     appHost: `${process.platform}-${process.arch}`,
+    appEnvironment: environment
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.replace(/^export /u, "")),
     route,
     commit,
     dirtyTree: dirty,
