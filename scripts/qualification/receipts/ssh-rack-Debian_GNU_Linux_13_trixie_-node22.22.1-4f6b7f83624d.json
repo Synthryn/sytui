@@ -26,15 +26,7 @@
   },
   "frameBytes": {
     "frames": 7,
-    "frameSizes": [
-      18,
-      3584,
-      5,
-      216,
-      3986,
-      10326,
-      198
-    ],
+    "frameSizes": [18, 3584, 5, 216, 3986, 10326, 198],
     "totalBytes": 18333,
     "graphicsPayloadBytes": 5932,
     "zlibContentUploads": 2,
