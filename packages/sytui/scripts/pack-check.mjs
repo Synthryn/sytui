@@ -843,32 +843,21 @@ function writeConsumer(
 
 function copyAppFrameOcclusionPtyTest(consumerDirectory) {
   const files = [
-    [
-      join(PACKAGE_ROOT, "test/app-frame-occlusion-pty.test.mjs"),
-      join(consumerDirectory, "packages/sytui/test/app-frame-occlusion-pty.test.mjs"),
-    ],
-    [
-      join(PACKAGE_ROOT, "test/app-frame-occlusion-pty-child.mjs"),
-      join(consumerDirectory, "packages/sytui/test/app-frame-occlusion-pty-child.mjs"),
-    ],
-    [
-      join(PACKAGE_ROOT, "test/fixtures/app-frame-occlusion.ts"),
-      join(consumerDirectory, "packages/sytui/test/fixtures/app-frame-occlusion.ts"),
-    ],
-    [
-      join(REPOSITORY_ROOT, "examples/sytui-showcase/test/terminal-model.mjs"),
-      join(consumerDirectory, "examples/sytui-showcase/test/terminal-model.mjs"),
-    ],
-    [
-      join(REPOSITORY_ROOT, "examples/sytui-pty-smoke/test/node-pty-test-helper.mjs"),
-      join(consumerDirectory, "examples/sytui-pty-smoke/test/node-pty-test-helper.mjs"),
-    ],
-    [
-      join(REPOSITORY_ROOT, "scripts/release-package-contract.mjs"),
-      join(consumerDirectory, "scripts/release-package-contract.mjs"),
-    ],
+    [PACKAGE_ROOT, "packages/sytui/test/app-frame-occlusion-pty.test.mjs"],
+    [PACKAGE_ROOT, "packages/sytui/test/app-frame-occlusion-pty-child.mjs"],
+    [PACKAGE_ROOT, "packages/sytui/test/pty-native-source.ts"],
+    [PACKAGE_ROOT, "packages/sytui/test/fixtures/app-frame-occlusion.ts"],
+    [REPOSITORY_ROOT, "examples/sytui-showcase/test/terminal-model.mjs"],
+    [REPOSITORY_ROOT, "examples/sytui-pty-smoke/test/node-pty-test-helper.mjs"],
+    [REPOSITORY_ROOT, "scripts/release-package-contract.mjs"],
   ];
-  for (const [source, destination] of files) {
+  for (const [root, relativePath] of files) {
+    // Package files live under `packages/sytui` in the consumer layout.
+    const source = join(
+      root,
+      root === PACKAGE_ROOT ? relativePath.slice("packages/sytui/".length) : relativePath,
+    );
+    const destination = join(consumerDirectory, relativePath);
     mkdirSync(dirname(destination), { recursive: true });
     copyFileSync(source, destination);
   }
