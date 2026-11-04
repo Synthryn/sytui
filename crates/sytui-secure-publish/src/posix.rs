@@ -142,6 +142,23 @@ fn after_nth_file_stat(nth: usize, action: impl FnOnce() + 'static) {
 }
 
 #[cfg(test)]
+thread_local! {
+    static BEFORE_COMMIT: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
+}
+
+#[cfg(test)]
+fn before_commit_rename(action: impl FnOnce() + 'static) {
+    BEFORE_COMMIT.with(|hook| hook.replace(Some(Box::new(action))));
+}
+
+#[cfg(test)]
+fn run_before_commit_hook() {
+    if let Some(action) = BEFORE_COMMIT.with(|hook| hook.borrow_mut().take()) {
+        action();
+    }
+}
+
+#[cfg(test)]
 fn run_after_file_stat_hook() {
     let action = AFTER_FILE_STAT.with(|hook| {
         let mut hook = hook.borrow_mut();
@@ -335,6 +352,23 @@ fn entry_absent(directory: &Directory, name: &CStr, label: &str) -> Result<(), S
         Err(Errno::NOENT) => Ok(()),
         Err(error) => Err(system("checking destination entry", error)),
     }
+}
+
+/// The rename moves whatever the private name resolved to at commit time, so a
+/// writer in the destination parent could have swapped the verified stage for
+/// another entry. Success requires the final name to be the retained, verified
+/// directory object.
+fn verify_committed_destination(
+    parent: &Directory,
+    name: &CStr,
+    expected: Identity,
+) -> Result<(), String> {
+    let stat = statat(parent.node.fd.as_ref(), name, AtFlags::SYMLINK_NOFOLLOW)
+        .map_err(|error| system("verifying committed destination", error))?;
+    if Identity::from_stat(&stat) != expected {
+        return Err("publication committed an entry that is not the validated stage".to_owned());
+    }
+    Ok(())
 }
 
 fn prepare_destination(
@@ -797,6 +831,8 @@ pub(crate) fn publish(
         parent.assert_child(&private_name, private.node.identity)?;
         verify_destination(&private, &expected)?;
         entry_absent(&parent, &destination_name, "destination was replaced before publication")?;
+        #[cfg(test)]
+        run_before_commit_hook();
         renameat_with(
             parent.node.fd.as_ref(),
             &private_name,
@@ -804,7 +840,9 @@ pub(crate) fn publish(
             &destination_name,
             RenameFlags::NOREPLACE,
         )
-        .map_err(|error| system("publishing final destination", error))
+        .map_err(|error| system("publishing final destination", error))?;
+        verify_committed_destination(&parent, &destination_name, private.node.identity)
+            .map_err(|error| format!("{error}; the final path {destination:?} is untrusted"))
     })();
     match result {
         Ok(()) => Ok(()),
@@ -966,6 +1004,53 @@ mod tests {
     #[test]
     fn copy_file_refuses_fifo_replacement_after_stat() {
         run_fifo_test("posix::tests::copy_file_refuses_fifo_replacement_after_stat", 2);
+    }
+
+    #[test]
+    fn commit_rejects_a_stage_swapped_after_the_last_verification() {
+        let case = Case::new();
+        let staging = case.0.join("staging");
+        let destination = case.0.join("destination");
+        let stage = case.0.join(".destination.sytui-secure-stage");
+        let detached = case.0.join("detached-stage");
+        fs::create_dir(&staging).expect("create staging directory");
+        fs::write(staging.join("payload"), b"validated payload").expect("write staged file");
+        let metadata = fs::symlink_metadata(staging.join("payload")).expect("stat staged file");
+        let digest = Sha256::digest(b"validated payload");
+        let inventory = serde_json::json!({
+            "entries": [{
+                "path": "payload",
+                "kind": "file",
+                "identity": {
+                    "device": metadata.dev().to_string(),
+                    "inode": metadata.ino().to_string(),
+                },
+                "bytes": 17,
+                "sha256": format!("{digest:x}"),
+            }]
+        })
+        .to_string();
+
+        let (hook_stage, hook_detached) = (stage, detached.clone());
+        before_commit_rename(move || {
+            fs::rename(&hook_stage, &hook_detached).expect("detach verified stage");
+            std::os::unix::fs::symlink("/", &hook_stage).expect("plant symlink at stage name");
+        });
+        let result = publish(
+            staging.to_str().expect("staging path"),
+            destination.to_str().expect("destination path"),
+            None,
+            None,
+            &inventory,
+        );
+
+        let error = result.expect_err("publication accepted a swapped stage");
+        assert!(error.contains("not the validated stage"), "unexpected error {error}");
+        assert!(error.contains("untrusted"), "unexpected error {error}");
+        assert_eq!(
+            fs::read(detached.join("payload")).expect("read detached original"),
+            b"validated payload"
+        );
     }
 
     #[test]
