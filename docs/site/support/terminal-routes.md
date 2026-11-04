@@ -8,11 +8,13 @@ harness in `scripts/qualification/`; it is not a promise about unlisted terminal
 
 ## Evidence kinds
 
-| Kind                | Produced by                                                                | What it proves                                                                                                                                                                                |
-| ------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Headless            | `npm run qualification`                                                    | A real SyTUI app runs under a PTY that answers like a Kitty-class terminal (or never answers). A protocol model replays the APC output and checks uploads, placements, and deletes per frame. |
-| Physical transcript | `npm run qualification:receipt -- --terminal kitty\|ghostty`               | The same app runs inside the real terminal under `script -k`; the raw bytes the app wrote **and** the terminal's replies are recorded and replayed through the model.                         |
-| Physical pixels     | the same receipt, when macOS allows `screencapture` on the terminal window | Pixel assertions at the card's placement coordinates (cell size from the grid, card rectangle from the transcript).                                                                           |
+| Kind                       | Produced by                                                                | What it proves                                                                                                                                                                                                         |
+| -------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Headless                   | `npm run qualification`                                                    | A real SyTUI app runs under a PTY that answers like a Kitty-class terminal (or never answers). A protocol model replays the APC output and checks uploads, placements, and deletes per frame.                          |
+| Physical transcript        | `npm run qualification:receipt -- --terminal kitty\|ghostty`               | The same app runs inside the real terminal under `script -k`; the raw bytes the app wrote **and** the terminal's replies are recorded and replayed through the model.                                                  |
+| Physical pixels            | the same receipt, when macOS allows `screencapture` on the terminal window | Pixel assertions at the card's placement coordinates (cell size from the grid, card rectangle from the transcript).                                                                                                    |
+| Remote physical transcript | `scripts/qualification/wezterm-windows-receipt.mjs`                        | The same app runs on this Mac under `script -k` while the real terminal on another machine (WezTerm on Windows, over WezTerm's own SSH client) answers; app bytes and terminal replies are replayed through the model. |
+| Probe replay               | `scripts/qualification/wezterm-conpty-receipt.mjs`                         | A pure-Node probe replays the host's startup queries byte for byte inside a real WezTerm pane and logs every reply. Used where the app itself cannot run (no verified `win32` native cell).                            |
 
 A frame in the headless model is a run of output between idle gaps of at least
 12 ms, plus any `CSI ? 2026 l` marker. The host does not emit synchronized
@@ -21,17 +23,94 @@ depend on exact boundaries.
 
 ## Matrix
 
-| Route                      | Version / host                                                               | Evidence                                                                                                                                                                                                                                       | Result                                                                                                                                                                                                                                                                    |
-| -------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kitty, macOS               | kitty 0.49.2, darwin-arm64                                                   | Receipt `scripts/qualification/receipts/kitty-kitty_0.49.2_created_by_Kovid_Goyal-bf7ab2f405c3.json`                                                                                                                                           | Transcript: graphics route, 3 uploads, no violations or leftovers. **Physical pixels pending** (Screen Recording permission).                                                                                                                                             |
-| Ghostty, macOS             | Ghostty 1.3.1, darwin-arm64                                                  | Receipt `scripts/qualification/receipts/ghostty-Ghostty_1.3.1-bf7ab2f405c3.json`                                                                                                                                                               | Transcript: graphics route, 3 uploads, no violations or leftovers. **Physical pixels pending** (Screen Recording permission).                                                                                                                                             |
-| Kitty, Linux Xvfb          | kitty 0.49.2 (pinned, SHA-256 checked), linux-x64, Xvfb with software OpenGL | The `kitty-xvfb` job of `.forgejo/workflows/linux-qualification.yml` records `kitty-<version>-linux-x64-<commit>.json` and its transcript as the `sytui-kitty-xvfb-receipt` artifact on staging and `ci/**` pushes                             | Graphics route, 3 uploads, no violations or leftovers; the card centre differs from the canvas in an ImageMagick capture of the Kitty window. **Qualified on Linux x64.**                                                                                                 |
-| WezTerm                    | not installed                                                                | Placement and z-order behavior is unrecorded.                                                                                                                                                                                                  | **Cell route** until a WezTerm receipt exists                                                                                                                                                                                                                             |
-| Non-graphics terminal      | `TERM=xterm-256color`, no replies                                            | Headless scenario `startup without graphics proof`: zero APC bytes and a committed cell golden (`fixtures/golden/cards-cell-100x30.txt`).                                                                                                      | Cell route, passes                                                                                                                                                                                                                                                        |
-| Kitty-named, never answers | `TERM=xterm-kitty`, no replies                                               | Headless scenario `a Kitty-named terminal that never answers probes`.                                                                                                                                                                          | Cell route, passes                                                                                                                                                                                                                                                        |
-| tmux                       | tmux 3.8                                                                     | `routes.test.mjs` runs the app in a real tmux pane and reads the pane program's own output through `pipe-pane`: no surface uploads, cards present as text via `capture-pane`.                                                                  | Cell route, passes                                                                                                                                                                                                                                                        |
-| SSH forced PTY             | `ssh -tt rack`, Debian 13 x86_64, Node 22.22.1, OpenSSH 10.0 client          | Receipt `scripts/qualification/receipts/ssh-rack-Debian_GNU_Linux_13_trixie_-node22.22.1-4f6b7f83624d.json`: `routes.test.mjs` runs the fixture on the remote host while the local PTY runner answers like Kitty; see [SSH route](#ssh-route). | Graphics route, 2 zlib content uploads, no violations or leftovers; cell fallback matches the golden; resize through forwarded SIGWINCH rebuilds graphics; clean exit deletes every image. Passes. **Physical pixels not applicable** (the terminal is the scripted PTY). |
-| Mosh                       | mosh installed, no server session                                            | Not exercised. Mosh does not carry APC graphics, so the route is expected to behave like the non-graphics row.                                                                                                                                 | **Cell route** by documentation only                                                                                                                                                                                                                                      |
+| Route                          | Version / host                                                                   | Evidence                                                                                                                                                                                                                                       | Result                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------ | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Kitty, macOS                   | kitty 0.49.2, darwin-arm64                                                       | Receipt `scripts/qualification/receipts/kitty-kitty_0.49.2_created_by_Kovid_Goyal-bf7ab2f405c3.json`                                                                                                                                           | Transcript: graphics route, 3 uploads, no violations or leftovers. **Physical pixels pending** (Screen Recording permission).                                                                                                                                                                                            |
+| Ghostty, macOS                 | Ghostty 1.3.1, darwin-arm64                                                      | Receipt `scripts/qualification/receipts/ghostty-Ghostty_1.3.1-bf7ab2f405c3.json`                                                                                                                                                               | Transcript: graphics route, 3 uploads, no violations or leftovers. **Physical pixels pending** (Screen Recording permission).                                                                                                                                                                                            |
+| Kitty, Linux Xvfb              | kitty 0.49.2 (pinned, SHA-256 checked), linux-x64, Xvfb with software OpenGL     | The `kitty-xvfb` job of `.forgejo/workflows/linux-qualification.yml` records `kitty-<version>-linux-x64-<commit>.json` and its transcript as the `sytui-kitty-xvfb-receipt` artifact on staging and `ci/**` pushes                             | Graphics route, 3 uploads, no violations or leftovers; the card centre differs from the canvas in an ImageMagick capture of the Kitty window. **Qualified on Linux x64.**                                                                                                                                                |
+| WezTerm, Windows (SSH client)  | WezTerm 20240203-110809-5046fc22, Windows 11 build 26200 x64; app on macOS arm64 | Receipt `scripts/qualification/receipts/wezterm-20240203-110809-5046fc22-windows-x64-b08fe2d7d2fc.json`: WezTerm's own SSH client (no ConPTY) runs the `cards` fixture on the Mac; see [WezTerm on Windows](#wezterm-on-windows).              | Answers the Kitty capability queries but never replies to the placement proof (`a=p` of a stored image), so composition stays unproven: **cell route**, 0 content uploads, the 1x1 proof image is deleted at exit, no violations. **Physical pixels not available** (Windows SSH session has no visible window station). |
+| WezTerm, Windows (ConPTY pane) | same WezTerm; probe in a headless `wezterm-mux-server` pane                      | Receipt `scripts/qualification/receipts/wezterm-20240203-110809-5046fc22-windows-x64-conpty-b08fe2d7d2fc.json` (+ `.probe-log.jsonl`): the startup queries replayed through a ConPTY pane.                                                     | ConPTY answers DA1 itself and no Kitty reply ever reaches the program (Kitty APC never answered), so there is no graphics proof: **cell route**.                                                                                                                                                                         |
+| Windows Terminal, conhost      | not exercised                                                                    | Documented policy only: `packages/sytui/STABILITY.md` ("Windows ConPTY" row).                                                                                                                                                                  | **Cell route / unsupported for graphics.** Both reach programs through ConPTY, which the row above shows swallows Kitty graphics; Windows is not a qualified runtime target (WSL2 is the intended route).                                                                                                                |
+| Non-graphics terminal          | `TERM=xterm-256color`, no replies                                                | Headless scenario `startup without graphics proof`: zero APC bytes and a committed cell golden (`fixtures/golden/cards-cell-100x30.txt`).                                                                                                      | Cell route, passes                                                                                                                                                                                                                                                                                                       |
+| Kitty-named, never answers     | `TERM=xterm-kitty`, no replies                                                   | Headless scenario `a Kitty-named terminal that never answers probes`.                                                                                                                                                                          | Cell route, passes                                                                                                                                                                                                                                                                                                       |
+| tmux                           | tmux 3.8                                                                         | `routes.test.mjs` runs the app in a real tmux pane and reads the pane program's own output through `pipe-pane`: no surface uploads, cards present as text via `capture-pane`.                                                                  | Cell route, passes                                                                                                                                                                                                                                                                                                       |
+| SSH forced PTY                 | `ssh -tt rack`, Debian 13 x86_64, Node 22.22.1, OpenSSH 10.0 client              | Receipt `scripts/qualification/receipts/ssh-rack-Debian_GNU_Linux_13_trixie_-node22.22.1-4f6b7f83624d.json`: `routes.test.mjs` runs the fixture on the remote host while the local PTY runner answers like Kitty; see [SSH route](#ssh-route). | Graphics route, 2 zlib content uploads, no violations or leftovers; cell fallback matches the golden; resize through forwarded SIGWINCH rebuilds graphics; clean exit deletes every image. Passes. **Physical pixels not applicable** (the terminal is the scripted PTY).                                                |
+| Mosh                           | mosh installed, no server session                                                | Not exercised. Mosh does not carry APC graphics, so the route is expected to behave like the non-graphics row.                                                                                                                                 | **Cell route** by documentation only                                                                                                                                                                                                                                                                                     |
+
+## WezTerm on Windows
+
+WezTerm implements a subset of the Kitty graphics protocol. SyTUI never trusts
+the emulator name; the route is whatever the probes prove, so this section
+records what a real WezTerm answered. Tested: WezTerm 20240203-110809-5046fc22
+(`C:\Program Files\WezTerm`) on Jarod's Windows 11 desktop, driven from this
+Mac. The Windows side is reached over SSH, which lands in session 0: WezTerm's
+GUI starts there (OpenGL initializes on the GPU) but the window is not visible
+and `PrintWindow` returns black, so these receipts are transcript-only, never
+pixel-verified. Z-order and text coexistence as drawn are therefore **not**
+observed; the route decision does not depend on them because the proof that
+would admit them never arrives.
+
+### What WezTerm answered
+
+Over WezTerm's own SSH client (`ssh_domains` with `multiplexing = 'None'`), the
+`cards` fixture produced this exchange (receipt transcript):
+
+| Query from the app                                                                         | WezTerm reply                                                                           |
+| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `CSI 14 t`, `CSI 16 t`                                                                     | window pixels `4;660;1000`, cell `6;22;10`                                              |
+| Kitty `a=q` 24-bit direct query (`i=33`)                                                   | `OK`                                                                                    |
+| Kitty `a=q` 32-bit zlib query (`i=34`)                                                     | `OK`                                                                                    |
+| Quiet transmit-and-place (`q=1`, `z=-1`), then `a=p` of the stored image, then a DA1 fence | quiet transmit: none by design; **`a=p`: no reply**; the fence answers `?65;4;6;18;22c` |
+
+So WezTerm's Kitty subset covers capability queries and direct/zlib transmission, but it sends no reply, success or error, to a placement of a stored
+image (its answer for a missing image was not exercised: the app stops at the
+silence). The host's static-composition proof needs that reply (it is the only
+observation that shows a placement was accepted), so the profile stays unknown,
+no card surface is uploaded, and the cell frame is the only output. The
+reply-less proof does not leak: the 1x1 proof image is deleted on exit
+(`a=d,q=2,i=35,d=I`) and the replay finds no leftover images or placements.
+
+This is the product's existing fail-closed behavior; no capability code was
+changed. `wezterm-profile.test.mjs` pins it in the headless PTY harness with a
+terminal that answers `a=q` and DA1 but not placements of stored images
+(`pty-run.py --no-placement-reply`): zero content uploads, the cell golden
+matches, nothing is left resident.
+
+### Through ConPTY
+
+A program in a WezTerm pane on Windows (a native Windows app, or Windows
+OpenSSH inside the pane) is behind ConPTY. In a headless `wezterm-mux-server`
+pane the same probes got: ConPTY's own DA1 (`?61;6;7;22;23;24;28;32;42c`)
+for every fence, `CSI 14 t` / `16 t` answered (`4;480;800`, `6;16;8`), DECRQM 2026 reported
+as unknown (`?2026;0$y`), XTVERSION passed through, and **no reply to any Kitty
+graphics query**. Graphics proof never arrives, so the route is cells. This is
+consistent with the Windows ConPTY row in `packages/sytui/STABILITY.md`
+("ConPTY is a cell frontend"), and it also covers Windows Terminal and conhost,
+which use the same pseudo-console. There is no verified `win32` native cell
+(`packages/sytui-host-node/README.md`), so the fixture app cannot run natively
+on the desktop; that route was probed, not run.
+
+### Reproducing
+
+```sh
+# app on this Mac, terminal on the Windows desktop (ssh alias "desktop")
+node scripts/qualification/wezterm-windows-receipt.mjs --app-address <this-mac-ip>
+# ConPTY pane probe, nothing from SyTUI runs on Windows
+node scripts/qualification/wezterm-conpty-receipt.mjs
+```
+
+Both scripts keep every file on the Windows host inside one scratch directory
+(`%USERPROFILE%\.sytui-qual`, refused if it already exists, removed and checked
+at the end), use `--config-file` into it instead of the user's WezTerm
+configuration, and stop only the `wezterm-gui` / `wezterm-mux-server`
+processes they started. The files WezTerm itself writes to
+`%USERPROFILE%\.local\share\wezterm` during the run are removed by name; the
+receipt lists them. The SSH receipt needs `ssh <host>` and `scp` to work with
+keys, and the Windows account's own key to authorize the Mac. The committed
+SSH receipt was recorded with `--env NODE_OPTIONS=--require <shim>`, a local
+workaround that loads the already-validated native addon in place because
+macOS was not validating freshly written executables at the time; it does not
+touch terminal I/O.
 
 ## SSH route
 
