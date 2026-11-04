@@ -11,7 +11,6 @@ import type {
   UIViewport as JsxViewport,
 } from "@sytui/jsx";
 import { useRenderContext } from "@sytui/react";
-import type { SytuiAuthActionContext, SytuiAuthActionHandler } from "../src/adapters.ts";
 
 declare const facadeViewport: FacadeViewport;
 declare const jsxViewport: JsxViewport;
@@ -44,17 +43,6 @@ declare const jsxActionContext: JsxActionContext;
 const actionContextFromFacade: JsxActionContext = facadeActionContext;
 const actionContextFromJsx: ActionContextWithoutLifecycle = jsxActionContext;
 
-declare const authContext: SytuiAuthActionContext;
-const authSignal: AbortSignal = authContext.signal;
-const authHandler: SytuiAuthActionHandler = (_action, _snapshot, context) => {
-  const signal: AbortSignal = context.signal;
-  void signal;
-  return { outcome: "completed" };
-};
-const migratedAuthHandler: SytuiAuthActionHandler = (_action, _snapshot) => ({
-  outcome: "completed",
-});
-
 void hostNativeFrame;
 void viewportFromFacade;
 void viewportFromJsx;
@@ -64,6 +52,3 @@ void appRenderContextFromFacade;
 void appRenderContextFromJsx;
 void actionContextFromFacade;
 void actionContextFromJsx;
-void authSignal;
-void authHandler;
-void migratedAuthHandler;

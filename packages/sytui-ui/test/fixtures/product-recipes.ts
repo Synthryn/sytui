@@ -24,15 +24,7 @@ import {
 import { SYTUI_CORE_REVISION, type ResourceProfile, type SemanticState } from "@sytui/spec";
 import { jsx, Text as NativeText, View, type UIElement } from "@sytui/jsx";
 import { Chart as ReactChart } from "@sytui/react";
-import {
-  createSytuiAuthAdapter,
-  createSytuiExternalEditorAdapter,
-  createSytuiSettingsForm,
-  createSytuiSettingsSource,
-  runReactApp,
-  type SytuiAdapterResult,
-  type SytuiAuthSnapshot,
-} from "sytui";
+import { createSytuiExternalEditorAdapter, runReactApp } from "sytui";
 import {
   NATIVE_TEST_CAPTURE_SCHEMA,
   createNativeTestHarness,
@@ -110,83 +102,6 @@ const actions = createActionRegistry();
 actions.register("project.build", ({ inputRoute }) => {
   if (inputRoute === "keyboard" || inputRoute === "pointer") return;
 });
-
-const signedOut: SytuiAuthSnapshot = {
-  status: "signed-out",
-  principal: null,
-  revision: 0,
-  error: null,
-};
-const authAdapter = createSytuiAuthAdapter({
-  initial: signedOut,
-  onAction: (action, snapshot) =>
-    action.type === "login"
-      ? {
-          outcome: "completed" as const,
-          snapshot: {
-            status: "signed-in" as const,
-            principal: { id: "product-user", label: "Product user" },
-            revision: snapshot.revision + 1,
-            error: null,
-          },
-        }
-      : { outcome: "completed" as const },
-});
-const authReceipt = authAdapter.dispatch({ type: "login", requestId: "product-login" });
-
-interface ProductSettings {
-  readonly compact: boolean;
-  readonly profile: string;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-const settingsCodec = {
-  parse(value: unknown): SytuiAdapterResult<ProductSettings> {
-    if (
-      !isRecord(value) ||
-      typeof value.compact !== "boolean" ||
-      typeof value.profile !== "string"
-    ) {
-      return {
-        ok: false,
-        error: {
-          code: "PRODUCT_SETTINGS_INVALID",
-          message: "product settings are invalid",
-          remedy: "provide compact and profile settings",
-          redacted: true,
-        },
-      };
-    }
-    return { ok: true, value: { compact: value.compact, profile: value.profile } };
-  },
-};
-const settingsSource = createSytuiSettingsSource<ProductSettings>({
-  codec: settingsCodec,
-  initialValues: { compact: false, profile: "default" },
-});
-const settingsForm = createSytuiSettingsForm<ProductSettings>({
-  source: settingsSource,
-  fields: [
-    {
-      key: "profile",
-      kind: "text",
-      label: "Profile",
-      parse: (input: string) => ({ ok: true as const, value: input }),
-    },
-    {
-      key: "compact",
-      kind: "boolean",
-      label: "Compact",
-      parse: (input: string) => ({ ok: true as const, value: input === "true" }),
-    },
-  ],
-  onSubmit: () => undefined,
-});
-const settingsField = settingsForm.setField("profile", "fast");
-const settingsSubmit = settingsForm.submit();
 
 const externalEditorAdapter = createSytuiExternalEditorAdapter((request) => ({
   outcome: "completed" as const,
@@ -522,8 +437,6 @@ const hostPolicy: ComponentHostPolicy = {
 const hostAdmission = admitComponentHost(componentManifest, hostPolicy);
 const budget = runnerBudget(resourceProfile);
 
-authAdapter.dispose();
-settingsSource.dispose();
 externalEditorAdapter.dispose();
 testingRenderer.dispose();
 nativeHarness.dispose();
@@ -539,9 +452,6 @@ void [
   slotScope,
   hostAdmission,
   budget,
-  authReceipt,
-  settingsField,
-  settingsSubmit,
   externalEditorReceipt,
   renderDiagnostic,
   serializedRenderDiagnostic,

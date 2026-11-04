@@ -257,12 +257,7 @@ test("keeps catalogue, accessibility, and extension recipes on public entrypoint
     assert.equal(typeof sdk[name], "function", `missing public extension SDK export: ${name}`);
   for (const name of ["admitComponentHost", "runnerBudget"])
     assert.equal(typeof host[name], "function", `missing public extension host export: ${name}`);
-  for (const name of [
-    "createSytuiAuthAdapter",
-    "createSytuiExternalEditorAdapter",
-    "createSytuiSettingsForm",
-    "createSytuiSettingsSource",
-  ]) {
+  for (const name of ["createSytuiExternalEditorAdapter"]) {
     assert.equal(typeof facade[name], "function", `missing public sytui adapter export: ${name}`);
   }
   for (const name of [
@@ -283,52 +278,6 @@ test("runs takeover, media, native harness, diagnostics, and redaction recipes",
     import("@sytui/testing"),
     import("@sytui/ui"),
   ]);
-
-  const auth = facade.createSytuiAuthAdapter({
-    onAction: productAuthAction,
-  });
-  try {
-    const authReceipt = requireSuccess(
-      await auth.dispatch({ type: "login", requestId: "product-login" }),
-    );
-    assert.equal(authReceipt.outcome, "completed");
-    assert.equal(auth.snapshot.principal?.id, "product-user");
-  } finally {
-    auth.dispose();
-  }
-
-  const settings = facade.createSytuiSettingsSource({
-    codec: {
-      parse: parseProductSettings,
-    },
-    initialValues: { compact: false, profile: "default" },
-  });
-  try {
-    const form = facade.createSytuiSettingsForm({
-      source: settings,
-      fields: [
-        {
-          key: "profile",
-          kind: "text",
-          label: "Profile",
-          parse: (input) => ({ ok: true, value: input }),
-        },
-        {
-          key: "compact",
-          kind: "boolean",
-          label: "Compact",
-          parse: (input) => ({ ok: true, value: input === "true" }),
-        },
-      ],
-      onSubmit: () => undefined,
-    });
-    assert.equal(form.setField("profile", "fast").ok, true);
-    const submit = requireSuccess(await form.submit());
-    assert.equal(submit.outcome, "completed");
-    assert.equal(form.snapshot.dirty, false);
-  } finally {
-    settings.dispose();
-  }
 
   const editor = facade.createSytuiExternalEditorAdapter((request) => ({
     outcome: "completed",
@@ -438,40 +387,6 @@ function requireSuccess(result) {
   assert.equal(result.ok, true);
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
-}
-
-function productAuthAction(action, snapshot) {
-  return action.type === "login"
-    ? {
-        outcome: "completed",
-        snapshot: {
-          status: "signed-in",
-          principal: { id: "product-user", label: "Product user" },
-          revision: snapshot.revision + 1,
-          error: null,
-        },
-      }
-    : { outcome: "completed" };
-}
-
-function parseProductSettings(value) {
-  if (
-    value === null ||
-    typeof value !== "object" ||
-    typeof value.compact !== "boolean" ||
-    typeof value.profile !== "string"
-  ) {
-    return {
-      ok: false,
-      error: {
-        code: "PRODUCT_SETTINGS_INVALID",
-        message: "product settings are invalid",
-        remedy: "provide compact and profile settings",
-        redacted: true,
-      },
-    };
-  }
-  return { ok: true, value: { compact: value.compact, profile: value.profile } };
 }
 
 test("keeps the catalogue chart snapshot useful at the 20-column boundary", async () => {

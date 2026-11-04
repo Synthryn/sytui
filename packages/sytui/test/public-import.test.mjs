@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import type { SourceAppOptions } from "../src/frame-source.ts";
 
 const declaration = readFileSync(join(import.meta.dirname, "..", "dist", "index.d.ts"), "utf8");
 const adaptersDeclaration = readFileSync(
@@ -81,13 +80,10 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "createReactApp",
     "createSourceScheduler",
     "createSourceTransactionScheduler",
-    "createSytuiAuthAdapter",
     "createSytuiExtensionAdapter",
     "createSytuiExternalEditorAdapter",
     "createSytuiFailureDiagnostic",
     "createSytuiRenderRoot",
-    "createSytuiSettingsForm",
-    "createSytuiSettingsSource",
     "createThemeProvider",
     "cx",
     "defineKeymap",
@@ -296,20 +292,11 @@ test("compiled facade declarations keep implementation packages private", () => 
 
 test("compiled facade declarations expose semantic options and supported subpaths", () => {
   for (const name of [
-    "SytuiAuthAdapter",
-    "SytuiSettingsSource",
-    "SytuiSettingsForm",
-    "SytuiSettingsSubmitOptions",
     "SytuiExternalEditorRequest",
     "SytuiTransactionReceipt",
   ]) {
     assert.match(adaptersDeclaration, new RegExp(`(?:interface|type) ${name}\\b`, "u"));
   }
-  assert.match(
-    adaptersDeclaration,
-    /interface SytuiAuthActionContext[\s\S]*readonly signal: AbortSignal/u,
-  );
-  assert.match(adaptersDeclaration, /context: SytuiAuthActionContext/u);
   assert.match(facadeTypesDeclaration, /readonly advanced\?: SytuiAdvancedAppOptions/u);
   assert.match(facadeTypesDeclaration, /readonly keymap\?:/u);
   assert.match(publicTypesDeclaration, /interface SytuiKeymapInspection/u);
@@ -318,7 +305,7 @@ test("compiled facade declarations expose semantic options and supported subpath
   assert.match(publicTypesDeclaration, /interface SytuiCellFrameWindow/u);
   assert.match(declaration, /projectSytuiCellFrame/u);
   assert.match(declaration, /projectSytuiCellFrameWindow/u);
-  assert.doesNotMatch(declaration, /interface SourceAppOptions[\s\S]*readonly environment\?/u);
+  assert.doesNotMatch(declaration, /interface SytuiAppOptions[\s\S]*readonly environment\?/u);
   assert.match(uiDeclaration, /from ["']@sytui\/ui["']/u);
   assert.match(jsxRuntimeDeclaration, /from ["']@sytui\/jsx\/jsx-runtime["']/u);
   assert.match(jsxDevRuntimeDeclaration, /from ["']@sytui\/jsx\/jsx-dev-runtime["']/u);
