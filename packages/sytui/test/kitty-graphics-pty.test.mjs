@@ -68,6 +68,15 @@ test(
   },
 );
 
+test(
+  "an unanswered cursor challenge only delays graphics until its deadline",
+  testOptions,
+  async () => {
+    const run = await runAgainstKitty({}, { answerCursor: false });
+    assert.ok(frameUploads(run).length > 0, `graphics never started: ${run.summary()}`);
+  },
+);
+
 test("SYTUI_RENDERER=cell renders cells without probing graphics", testOptions, async () => {
   const run = await runAgainstKitty({ SYTUI_RENDERER: "cell" });
   assert.equal(run.graphicsCommands, 0, run.summary());
@@ -137,7 +146,10 @@ test("Chart and Sparkline keep their cell plots on the cell route", testOptions,
  * cell pixel geometry, primary device attributes, mode reports, and graphics
  * transfers, placements and deletes.
  */
-async function runAgainstKitty(environment, { child = CHILD, until = null } = {}) {
+async function runAgainstKitty(
+  environment,
+  { child = CHILD, until = null, answerCursor = true } = {},
+) {
   assert.ok(nodePty, "node-pty is required");
   // NO_COLOR deliberately selects the cell route; the qualification must not
   // inherit it from the invoking shell.
@@ -269,8 +281,9 @@ async function runAgainstKitty(environment, { child = CHILD, until = null } = {}
       const [sequence, row, column] = match;
       if (sequence === `${ESCAPE}7`) savedCursor = { ...cursor };
       else if (sequence === `${ESCAPE}8`) Object.assign(cursor, savedCursor);
-      else if (sequence === `${ESCAPE}[6n`) reply(`${ESCAPE}[${cursor.row};${cursor.column}R`);
-      else Object.assign(cursor, { row: Number(row || "1"), column: Number(column || "1") });
+      else if (sequence === `${ESCAPE}[6n`) {
+        if (answerCursor) reply(`${ESCAPE}[${cursor.row};${cursor.column}R`);
+      } else Object.assign(cursor, { row: Number(row || "1"), column: Number(column || "1") });
     }
   };
 
