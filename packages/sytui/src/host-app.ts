@@ -33,7 +33,7 @@ import {
   escalateProcessSignal,
   resolveRunProcessBoundary,
 } from "./app-lifecycle.ts";
-import type { SourceAppOptions } from "./frame-source.ts";
+import type { FrameSource, SourceAppOptions } from "./frame-source.ts";
 import { adaptPublicApp, adaptPublicFailure } from "./error-boundary.ts";
 import { SytuiAppError } from "./errors.ts";
 import { createMissingThemeTokensError } from "./theme-diagnostics.ts";
@@ -208,6 +208,20 @@ export function createSourceApp<State>(options: SourceAppOptions<State>): SytuiA
   return createSourceAppInternal(options, false);
 }
 
+/** Focus requests wait for the next publication; the invalidation makes the host render one. */
+function hostFrameSource<State>(
+  configured: FrameSource<State>,
+  attachments: ReturnType<typeof createInputAttachmentManager>,
+  measured: ReturnType<typeof createNativeMeasuredScrollContext>,
+  interactionState: FacadeState<State>,
+): FrameSource<State> {
+  const source = createInputAwareSource(configured, attachments, measured.forViewport, (nodeId) => {
+    interactionState.app?.interaction.focusOnPublish(nodeId);
+    source.invalidate?.("controller");
+  });
+  return source;
+}
+
 function createSourceAppInternal<State>(
   options: SourceAppOptions<State>,
   runOwnedJobControl: boolean,
@@ -239,16 +253,7 @@ function createSourceAppInternal<State>(
     const explicitInputBindings = normalizeInputBindings(inputBinding, configuredInputBindings);
     const measured = createNativeMeasuredScrollContext();
     const inputAttachments = createInputAttachmentManager(explicitInputBindings);
-    const requestFocus = (nodeId: bigint): void => {
-      interactionState.app?.interaction.focusOnPublish(nodeId);
-      source.invalidate?.("controller");
-    };
-    const source = createInputAwareSource(
-      configuredSource,
-      inputAttachments,
-      measured.forViewport,
-      requestFocus,
-    );
+    const source = hostFrameSource(configuredSource, inputAttachments, measured, interactionState);
     const interactionLifecycle = createSytuiInteractionLifecycle();
     const { canonicalRenderOptions, styledMouseEnvironment } = preparePublicRenderOptions(
       render,
