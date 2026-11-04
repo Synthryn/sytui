@@ -177,10 +177,7 @@ export interface ShowcaseModel {
   readonly dispose: () => void;
 }
 
-export type ShowcaseOptions = Omit<
-  SytuiAppOptions,
-  "actions" | "inputBinding" | "inputBindings"
->;
+export type ShowcaseOptions = Omit<SytuiAppOptions, "actions" | "inputBinding" | "inputBindings">;
 
 export interface ShowcaseApp {
   readonly app: SytuiApp<null>;

@@ -291,10 +291,7 @@ test("compiled facade declarations keep implementation packages private", () => 
 });
 
 test("compiled facade declarations expose semantic options and supported subpaths", () => {
-  for (const name of [
-    "SytuiExternalEditorRequest",
-    "SytuiTransactionReceipt",
-  ]) {
+  for (const name of ["SytuiExternalEditorRequest", "SytuiTransactionReceipt"]) {
     assert.match(adaptersDeclaration, new RegExp(`(?:interface|type) ${name}\\b`, "u"));
   }
   assert.match(facadeTypesDeclaration, /readonly advanced\?: SytuiAdvancedAppOptions/u);

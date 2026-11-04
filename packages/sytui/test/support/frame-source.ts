@@ -33,7 +33,9 @@ export interface TestFrameSourceOptions<State> {
   readonly render: (state: State, context?: RenderContext) => UIElement;
 }
 
-export function createTestFrameSource<State>(options: TestFrameSourceOptions<State>): TestFrameSource<State> {
+export function createTestFrameSource<State>(
+  options: TestFrameSourceOptions<State>,
+): TestFrameSource<State> {
   let state = options.initialState;
   let disposed = false;
   const scheduler = createSourceScheduler();
