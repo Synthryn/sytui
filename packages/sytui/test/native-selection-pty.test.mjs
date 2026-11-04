@@ -76,6 +76,7 @@ test("proves published native frame to physical PTY selection and copy", testOpt
   );
   assert.equal(done.closeOutcome, "closed");
   assert.equal(done.sessionDisposed, true);
+  assertMouseModeLifecycle(capture);
   assert.match(capture.selectedScreen.join("\n"), /native PTY selection proof/u);
 
   const evidencePath = join(evidenceDirectory, "evidence.json");
@@ -95,6 +96,31 @@ test("proves published native frame to physical PTY selection and copy", testOpt
   );
   assert.equal(existsSync(evidencePath), true);
 });
+
+// Native-owned output must enable DEC 1002/1006 exactly once before the first
+// pointer byte reaches the application and restore each exactly once on close.
+function assertMouseModeLifecycle({ rawAnsi, rawAnsiAtFirstPointer }) {
+  assert.notEqual(rawAnsiAtFirstPointer, null, "the probe never sent pointer input");
+  for (const mode of ["1002", "1006"]) {
+    const enable = `\u001b[?${mode}h`;
+    const restore = `\u001b[?${mode}l`;
+    assert.equal(countOccurrences(rawAnsi, enable), 1, `DEC ${mode} must be enabled exactly once`);
+    assert.equal(countOccurrences(rawAnsi, restore), 1, `DEC ${mode} must be restored exactly once`);
+    const enabledAt = rawAnsi.indexOf(enable);
+    assert.ok(
+      enabledAt >= 0 && enabledAt < rawAnsiAtFirstPointer,
+      `DEC ${mode} enable must precede the first pointer ingress`,
+    );
+    assert.ok(
+      rawAnsi.indexOf(restore) > rawAnsiAtFirstPointer,
+      `DEC ${mode} restore must follow pointer ingress`,
+    );
+  }
+}
+
+function countOccurrences(text, needle) {
+  return text.split(needle).length - 1;
+}
 
 function skipReason() {
   if (!supportedRuntime) return "requires supported Node 22 runtime";
@@ -170,6 +196,7 @@ async function runProbe({ failOutput = false, failWrite = false } = {}) {
   let scanOffset = 0;
   let selectedScreen = null;
   let pointerStarted = false;
+  let rawAnsiAtFirstPointer = null;
   let ready = null;
   let exited = false;
 
@@ -226,6 +253,7 @@ async function runProbe({ failOutput = false, failWrite = false } = {}) {
           if (receipt.stage === "resized" && !pointerStarted) {
             if (ready === null) throw new Error("native resize arrived before readiness");
             pointerStarted = true;
+            rawAnsiAtFirstPointer = rawAnsi.length;
             sendDrag(terminal, ready.source);
           }
           if (receipt.stage === "selected") selectedScreen = model.snapshot();
@@ -245,7 +273,12 @@ async function runProbe({ failOutput = false, failWrite = false } = {}) {
         );
         return;
       }
-      resolveOnce({ rawAnsi, receipts, selectedScreen: selectedScreen ?? model.finalSnapshot() });
+      resolveOnce({
+        rawAnsi,
+        rawAnsiAtFirstPointer,
+        receipts,
+        selectedScreen: selectedScreen ?? model.finalSnapshot(),
+      });
     });
   });
   return result;
