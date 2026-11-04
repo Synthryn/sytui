@@ -47,6 +47,7 @@ const packageDirectories = Object.freeze([
   "packages/sytui-jsx",
   "packages/sytui-testing",
   "packages/sytui-ui",
+  "packages/sytui-react",
   "packages/sytui",
   "examples/sytui-pty-smoke",
 ]);
@@ -82,6 +83,7 @@ async function main() {
   const temporaryDirectory = await mkdtemp(join(tmpdir(), "sytui-pty-pack-"));
   try {
     const archives = new Map();
+    const manifests = new Map();
     const closureArchives =
       process.env.SYTUI_PACKAGED_CLOSURE_DIR === undefined
         ? undefined
@@ -90,10 +92,17 @@ async function main() {
       const packageFile = JSON.parse(
         await readFile(join(repositoryDirectory, directory, "package.json"), "utf8"),
       );
+      manifests.set(packageFile.name, packageFile);
       archives.set(
         packageFile.name,
         closureArchives?.get(packageFile.name) ?? (await pack(directory, temporaryDirectory)),
       );
+    }
+    // The offline consumer install has no registry: the third-party packages the
+    // first-party closure depends on (react and its reconciler) are packed from
+    // the producer's node_modules, like the first-party archives.
+    for (const name of await thirdPartyClosure(manifests)) {
+      archives.set(name, await pack(join("node_modules", name), temporaryDirectory));
     }
 
     const dependencies = Object.fromEntries(
@@ -139,6 +148,11 @@ async function main() {
         join(repositoryDirectory, "packages/sytui/test/confirm-dialog-pty-child.mjs"),
         dialogChild,
       );
+      // The child builds its screen through the shared native test source.
+      await copyFile(
+        join(repositoryDirectory, "packages/sytui/test/pty-native-source.ts"),
+        join(temporaryDirectory, "pty-native-source.ts"),
+      );
       await assertConfirmDialogPty(nodePty, dialogChild, runtime.command);
     }
 
@@ -161,6 +175,7 @@ async function main() {
       maxBuffer: 1_000_000,
     });
     await assertPackedNativeArtifactFailure(temporaryDirectory, runtime.command, runtime.name);
+    await assertPackedNativeMetadataFailures(temporaryDirectory, runtime.command, runtime.name);
     await assertPackedNativeSelectionFailures(temporaryDirectory, runtime.command, runtime.name);
   } finally {
     await rm(temporaryDirectory, { recursive: true, force: true });
@@ -172,6 +187,27 @@ async function main() {
   } else {
     process.stdout.write("sytui: PTY packed public consumer passed\n");
   }
+}
+
+async function thirdPartyClosure(firstPartyManifests) {
+  const found = new Set();
+  const pending = [...firstPartyManifests.values()].flatMap((manifest) => [
+    ...Object.keys(manifest.dependencies ?? {}),
+    ...Object.keys(manifest.peerDependencies ?? {}),
+  ]);
+  while (pending.length > 0) {
+    const name = pending.pop();
+    if (name === undefined || found.has(name) || firstPartyManifests.has(name)) continue;
+    found.add(name);
+    const manifest = JSON.parse(
+      await readFile(
+        join(repositoryDirectory, "node_modules", ...name.split("/"), "package.json"),
+        "utf8",
+      ),
+    );
+    pending.push(...Object.keys(manifest.dependencies ?? {}));
+  }
+  return [...found].toSorted((left, right) => left.localeCompare(right));
 }
 
 async function assertPublicProgramImports(installedProgram) {
@@ -194,7 +230,7 @@ async function assertPublicProgramImports(installedProgram) {
     }
   }
   assert.ok(specifiers.length > 0, "installed PTY program has no static imports");
-  const publicSpecifiers = new Set(["sytui", "sytui/ui"]);
+  const publicSpecifiers = new Set(["react", "@sytui/react", "sytui", "sytui/ui"]);
   for (const specifier of specifiers) {
     assert.ok(
       publicSpecifiers.has(specifier),
@@ -608,6 +644,68 @@ async function assertPackedNativeArtifactFailure(temporaryDirectory, runtimeComm
     );
   } finally {
     await writeFile(artifactPath, original);
+  }
+}
+
+/**
+ * Metadata that disagrees with an intact artifact must fail closed through the
+ * public facade. Expected codes are frozen from the loader source:
+ * `verifyCompatibilityAttestationFile` rejects stale provenance as an integrity
+ * failure and `readNativeArtifactSources` rejects an unknown schema as invalid.
+ */
+async function assertPackedNativeMetadataFailures(temporaryDirectory, runtimeCommand, runtimeName) {
+  const resolved = await execFileAsync(
+    runtimeCommand,
+    [
+      "--input-type=module",
+      "-e",
+      'import { resolveNativeArtifactPath } from "@sytui/host-node"; process.stdout.write(resolveNativeArtifactPath());',
+    ],
+    { cwd: temporaryDirectory, maxBuffer: 1_000_000 },
+  );
+  const artifactPath = resolved.stdout.trim();
+  assert.notEqual(artifactPath.length, 0, "packed native loader returned no artifact path");
+  const packageRoot = dirname(dirname(dirname(artifactPath)));
+  const attestationPath = join(packageRoot, "dist/native/provenance-attestation.json");
+  const schemaPath = join(packageRoot, "native-artifacts.json");
+  const originalAttestation = await readFile(attestationPath);
+  const originalSchema = await readFile(schemaPath, "utf8");
+  try {
+    await writeFile(attestationPath, Buffer.concat([originalAttestation, Buffer.from(" ")]));
+    await expectPackedNativeFacadeFailure(
+      temporaryDirectory,
+      runtimeCommand,
+      runtimeName,
+      "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED",
+      "native artifact integrity verification failed",
+      "discard the incomplete artifact and install or build a fresh package",
+      "provenance",
+    );
+    await writeFile(attestationPath, originalAttestation);
+
+    const declared = JSON.parse(originalSchema);
+    assert.equal(
+      declared.schemaVersion,
+      "0.2",
+      "the packed schema is not the one the loader reads",
+    );
+    await writeFile(
+      schemaPath,
+      `${JSON.stringify({ ...declared, schemaVersion: "0.1" }, null, 2)}\n`,
+    );
+    await expectPackedNativeFacadeFailure(
+      temporaryDirectory,
+      runtimeCommand,
+      runtimeName,
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "native artifact metadata or result was invalid",
+      "rebuild or install the complete native package and run it again",
+      "schema",
+      "a manifest-conforming native artifact",
+    );
+  } finally {
+    await writeFile(attestationPath, originalAttestation);
+    await writeFile(schemaPath, originalSchema);
   }
 }
 
