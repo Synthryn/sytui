@@ -135,7 +135,9 @@ try {
 `clickTarget` uses the rendered hit-tested bounds; it does not invoke the
 handler directly. The model state and rerendered text therefore cover the
 connected action path, while the 20-column viewport keeps the narrow layout in
-the same check.
+the same check. When another node covers the target's center, or the target is
+outside the viewport, `clickTarget` returns a `user.clickTarget` failure naming the
+node that owns the point instead of activating it; nothing is pressed.
 
 Run the app's normal build and test commands from the checkout. Add a real PTY
 check when the risk is terminal lifecycle, physical output, split input, or

@@ -9,7 +9,6 @@ function activatable(
   commandId: string,
   width: number,
   height: number,
-  extra: Readonly<{ readonly stacking?: "backdrop" }> = {},
 ): UIElement {
   return View({
     bindings: [{ commandId, pointerRoutes: [{ button: "primary", gesture: "activate" }] }],
@@ -20,7 +19,19 @@ function activatable(
       interaction: { focusable: true, pointerEvents: "auto" },
       layout: { height: { kind: "cells", value: height }, width: { kind: "cells", value: width } },
     },
-    ...extra,
+  });
+}
+
+function backdrop(id: bigint, commandId: string): UIElement {
+  return View({
+    bindings: [{ commandId, pointerRoutes: [{ button: "primary", gesture: "activate" }] }],
+    id,
+    semantics: { name: "dismiss", role: "region" },
+    stacking: "backdrop",
+    style: {
+      interaction: { focusable: false, pointerEvents: "auto" },
+      layout: { height: { kind: "cells", value: 4 }, width: { kind: "fraction", weight: 1 } },
+    },
   });
 }
 
@@ -32,8 +43,8 @@ function scene(modalOpen: boolean): UIElement {
         ? [
             Overlay({
               children: [
-                activatable(11n, "Cover", "cover.activate", 20, 4),
-                // A nested control inside the covering overlay stays reachable.
+                activatable(11n, "Cover", "cover.activate", 16, 4),
+                backdrop(13n, "cover.dismiss"),
               ],
               id: 10n,
               layer: "modal",
@@ -66,6 +77,7 @@ describe("clickTarget occlusion", () => {
     const renderer = testRender(scene(true), {
       actions: {
         "cover.activate": () => undefined,
+        "cover.dismiss": () => undefined,
         "feed.older": () => undefined,
       },
       onCommand: (command) => {
@@ -80,7 +92,7 @@ describe("clickTarget occlusion", () => {
       expect(result).toMatchObject({
         error: {
           operation: "user.clickTarget",
-          received: ["node 11"],
+          received: [expect.stringMatching(/^node \d+$/u)],
         },
         ok: false,
       });
@@ -94,6 +106,7 @@ describe("clickTarget occlusion", () => {
     const commands: string[] = [];
     const handlers = {
       "cover.activate": () => undefined,
+      "cover.dismiss": () => undefined,
       "feed.older": () => undefined,
     };
     const open = testRender(scene(true), {

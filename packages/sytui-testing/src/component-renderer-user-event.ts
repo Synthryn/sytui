@@ -65,21 +65,20 @@ async function clickTarget(
 function sharesRoute(renderer: ComponentTestRenderer, targetId: string, owner: bigint): boolean {
   const ownerId = owner.toString();
   if (ownerId === targetId) return true;
-  const parents = new Map(renderer.accessibility.nodes.map((node) => [node.id, node.parentId]));
+  const parents = new Map<string, string>();
+  for (const node of renderer.scene.nodes) {
+    for (const child of node.children) parents.set(child, node.id);
+  }
   return isAncestor(parents, targetId, ownerId) || isAncestor(parents, ownerId, targetId);
 }
 
-function isAncestor(
-  parents: ReadonlyMap<string, string | null>,
-  ancestor: string,
-  node: string,
-): boolean {
+function isAncestor(parents: ReadonlyMap<string, string>, ancestor: string, node: string): boolean {
   const seen = new Set<string>();
-  let current = parents.get(node) ?? null;
-  while (current !== null && !seen.has(current)) {
+  let current = parents.get(node);
+  while (current !== undefined && !seen.has(current)) {
     if (current === ancestor) return true;
     seen.add(current);
-    current = parents.get(current) ?? null;
+    current = parents.get(current);
   }
   return false;
 }
