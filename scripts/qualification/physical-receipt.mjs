@@ -100,6 +100,11 @@ function x11WindowId(title) {
   return windows.toSorted((a, b) => b.area - a.area)[0]?.id;
 }
 
+function x11Summary() {
+  const tree = spawnSync("xwininfo", ["-root", "-tree"], { encoding: "utf8", timeout: 15_000 });
+  return `${tree.stdout}${tree.stderr}`.replace(/\s+/gu, " ").trim().slice(0, 600);
+}
+
 function windowId(owner, title) {
   if (process.platform === "linux") {
     return x11WindowId(title);
@@ -170,7 +175,11 @@ async function main() {
   await sleep(2000 + seconds * 500);
   const id = windowId(spec.owner, title);
   const screenshot = join(work, "window.png");
-  let captureError = id ? capture(id, screenshot) : "window not found by CGWindowList";
+  let captureError = id
+    ? capture(id, screenshot)
+    : process.platform === "linux"
+      ? `window ${title} not found on ${process.env.DISPLAY}: ${x11Summary()}`
+      : "window not found by CGWindowList";
   if (existsSync(pidPath)) {
     // The fixture has no timer: end it the way a user would, with an interrupt.
     process.kill(Number(readFileSync(pidPath, "utf8")), "SIGINT");
