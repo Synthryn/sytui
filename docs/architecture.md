@@ -394,8 +394,9 @@ Only a report naming exactly that position proves addressing: a terminal that
 ignores `CUP` reports another position, a stale generation's reply is fenced by
 the shared probe coordinator, and an unanswered query times out unproven. The
 challenge runs first and alone, because the coordinator admits one probe at a
-time. Proof is bound to the route generation: a host route rebind discards it,
-a resize re-attests it, and a re-attestation that times out revokes it. The
+time, and it expires on a timer, so a terminal that never answers delays the
+other probes by at most its 1.5 s deadline. Proof is bound to the route
+generation: a host route rebind discards it and a resize keeps it. The
 first commit after a proof transition is a complete repaint and later commits
 are incremental. Multiplexer, Mosh, `SYTUI_RENDERER=cell`, `TERM=dumb`, and
 headless routes are never probed. Terminal input is read only after the first

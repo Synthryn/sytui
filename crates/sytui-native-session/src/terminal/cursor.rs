@@ -3,8 +3,7 @@
 //! A direct or SSH terminal route that answers the generation-scoped
 //! `CSI 6n` / `CUP` challenge may receive positioned incremental output. The
 //! proof belongs to the route generation that earned it: a route rebind
-//! discards it, a resize re-attests it, and a re-attestation that times out
-//! revokes it.
+//! discards it and a resize keeps it.
 
 use std::time::Duration;
 
@@ -22,19 +21,22 @@ impl NativeTerminal {
             && self.graphics_route.allows_graphics_probe()
     }
 
-    /// Replace the probe for `generation`. A proof earned on this route
-    /// survives until the new probe settles; a route that no longer permits
-    /// probing loses it.
+    /// Probe the route under `generation` unless it already holds proof.
+    ///
+    /// Proof is bound to the route generation, not the session generation, so a
+    /// resize keeps it (cursor addressing does not change with the viewport) and
+    /// only a terminal that has not proved itself is asked again. A route that no
+    /// longer permits probing loses its proof.
     pub(super) fn arm_cursor_probe(&mut self, generation: &ProbeGeneration) {
         if !self.cursor_probe_route_allowed() {
             self.clear_cursor_probe();
             return;
         }
+        if self.has_current_cursor_proof() {
+            return;
+        }
         self.cursor_probe =
             CursorPositionProbe::with_generation(self.session_size(), generation.clone()).ok();
-        if self.cursor_probe.is_none() {
-            self.cursor_proof = None;
-        }
     }
 
     pub(super) fn clear_cursor_probe(&mut self) {
@@ -77,11 +79,8 @@ impl NativeTerminal {
             return;
         }
         self.cursor_probe_due_ms = None;
-        let Some(probe) = self.cursor_probe.as_ref() else { return };
         if probe.is_proven() {
             self.cursor_proof = Some(probe.generation().clone());
-        } else if matches!(event, ProbeEvent::TimedOut { .. } | ProbeEvent::Completed { .. }) {
-            self.cursor_proof = None;
         }
     }
 
