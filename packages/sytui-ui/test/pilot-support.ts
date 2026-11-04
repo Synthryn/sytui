@@ -1,4 +1,8 @@
 import type { CellFrame } from "@sytui/spec";
+import { DEFAULT_THEME, createStyleStateSnapshot, type StyleTheme } from "@sytui/core";
+import { View, type UIElement } from "@sytui/jsx";
+import { Button, Text, withUIThemeGlyphs } from "../src/index.ts";
+import { renderNative, requireRender, type NativeRendered } from "./helpers.ts";
 
 /** One resolved terminal cell: its glyph and the style the native frame painted it with. */
 export interface PaintedCell {
@@ -81,4 +85,115 @@ export function describeGrid(grid: readonly (readonly PaintedCell[])[]): string 
         `${row.map((cell) => (cell.text === "" ? "" : cell.text)).join("")}|${row.map((cell) => cell.background.slice(0, 1)).join("")}`,
     )
     .join("\n");
+}
+
+/** A recipe with no paint or layout: the explicit "unstyled" replacement target. */
+export const BARE_RECIPE = Object.freeze({ base: {} });
+
+/** The first-party UI theme, plus the bare recipe and any replaced global recipes. */
+export function pilotTheme(recipes: StyleTheme["recipes"] = {}): StyleTheme {
+  const base = withUIThemeGlyphs(DEFAULT_THEME);
+  return { ...base, recipes: { ...base.recipes, bare: BARE_RECIPE, ...recipes } };
+}
+
+export interface PilotRender extends NativeRendered {
+  readonly grid: readonly (readonly PaintedCell[])[];
+}
+
+/**
+ * Render `element` below a one-row focus sink so the element under test is not
+ * the initially focused node; focus-state cases focus it explicitly.
+ */
+export function renderPilot(
+  element: UIElement,
+  options: { readonly theme?: StyleTheme; readonly columns?: number; readonly rows?: number } = {},
+): PilotRender {
+  const sink = Button({
+    label: "sink",
+    style: { recipe: "bare" },
+    children: Text({ text: "." }),
+  });
+  const rendered = requireRender(
+    renderNative(View({ style: { layout: { direction: "column" } }, children: [sink, element] }), {
+      baseRevision: null,
+      revision: 1n,
+      sessionGeneration: 1n,
+      viewport: { columns: options.columns ?? 26, rows: options.rows ?? 12 },
+      theme: options.theme ?? pilotTheme(),
+    }),
+  );
+  return { ...rendered, grid: paintedGrid(rendered.cellFrame) };
+}
+
+/** The background token a bare `View` paints with the pilot theme (the expected resolved value). */
+export function backgroundOfToken(token: string): string {
+  const rendered = renderPilot(
+    View({
+      className: `bg-${token}`,
+      style: {
+        layout: { width: { kind: "cells", value: 4 }, height: { kind: "cells", value: 3 } },
+      },
+    }),
+    { columns: 6, rows: 6 },
+  );
+  const cell = rendered.grid[2]?.[2];
+  if (cell === undefined) throw new Error("reference cell is missing");
+  return cell.background;
+}
+
+/** Explicit root geometry so every family has a root-only region to probe. */
+export const PROBE_LAYOUT = Object.freeze({
+  width: { kind: "cells", value: 20 },
+  height: { kind: "cells", value: 6 },
+} as const);
+
+/** Render `element` with focus on the first scene node that has `role` (and `name`, when given). */
+export function renderFocused(
+  element: UIElement,
+  target: { readonly role: string; readonly name?: string },
+  options: { readonly theme?: StyleTheme; readonly columns?: number; readonly rows?: number } = {},
+): PilotRender {
+  const sink = Button({
+    label: "sink",
+    style: { recipe: "bare" },
+    children: Text({ text: "." }),
+  });
+  const tree = View({ style: { layout: { direction: "column" } }, children: [sink, element] });
+  const renderOptions = {
+    baseRevision: null,
+    revision: 1n,
+    sessionGeneration: 1n,
+    viewport: { columns: options.columns ?? 26, rows: options.rows ?? 12 },
+    theme: options.theme ?? pilotTheme(),
+  };
+  const baseline = requireRender(renderNative(tree, renderOptions));
+  const node = baseline.scene.nodes.find(
+    (candidate) =>
+      candidate.semantics?.role === target.role &&
+      (target.name === undefined || candidate.semantics.name === target.name),
+  );
+  if (node === undefined) throw new Error(`no ${target.role} node to focus`);
+  const focused = requireRender(
+    renderNative(tree, {
+      ...renderOptions,
+      revision: 2n,
+      focusedNodeId: BigInt(node.id),
+      styleState: createStyleStateSnapshot({
+        interaction: baseline.interaction,
+        focusedNodeId: BigInt(node.id),
+      }),
+    }),
+  );
+  return { ...focused, grid: paintedGrid(focused.cellFrame) };
+}
+
+/** The foreground a bare `Text` paints for a token (the expected resolved value). */
+export function foregroundOfToken(token: string): string {
+  const rendered = renderPilot(Text({ text: "x", className: `fg-${token}` }), {
+    columns: 6,
+    rows: 3,
+  });
+  const cell = rendered.grid.flat().find((candidate) => candidate.text === "x");
+  if (cell === undefined) throw new Error("reference glyph is missing");
+  return cell.foreground;
 }
