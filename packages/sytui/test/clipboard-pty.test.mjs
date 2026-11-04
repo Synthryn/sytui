@@ -83,7 +83,9 @@ test(
       output.includes("\u001bPtmux;\u001b\u001b]52;c;Y29waWVk\u0007\u001b\\"),
       "the sequence reaches tmux inside a DCS passthrough with its ESC doubled",
     );
-    assert.ok(!output.includes(OSC52), "no bare OSC 52 reaches a tmux route");
+    // Every OSC 52 on a tmux route sits inside the passthrough, behind its doubled ESC.
+    assert.equal(output.split(OSC52).length, 2);
+    assert.equal(output[output.indexOf(OSC52) - 1], "\u001b");
     const receiptStart = output.indexOf(RECEIPT) + RECEIPT.length;
     const receipt = JSON.parse(output.slice(receiptStart, output.indexOf("\u0007", receiptStart)));
     assert.deepEqual(receipt, { ok: true, transport: "osc52-tmux", acceptance: "unconfirmed" });
