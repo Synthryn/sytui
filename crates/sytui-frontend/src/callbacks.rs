@@ -809,17 +809,24 @@ impl CallbackRegistry {
         Ok(Admission::Queued { token, registration, target })
     }
 
+    /// Admit a batch atomically.
+    ///
+    /// The caller's iterator may itself read this registry (for example
+    /// through `callbacks().pending()`), so no registry borrow is held while
+    /// the iterator runs. Each event is routed under a brief borrow, and the
+    /// whole staged batch is revalidated (open state, capacity, registration
+    /// identity) under one final borrow before it is committed.
     pub(crate) fn admit_batch(
         &self,
         events: impl IntoIterator<Item = SemanticEvent>,
     ) -> Result<BatchAdmission, CallbackRegistryError> {
-        let mut state = self.state.borrow_mut();
-        ensure_open(&state)?;
-        let available = state.limits.max_pending.saturating_sub(state.queue.len());
-        let mut accepted = 0_usize;
+        ensure_open(&self.state.borrow())?;
         let mut ignored = 0_usize;
         let mut queued = Vec::new();
         for event in events {
+            let state = self.state.borrow();
+            ensure_open(&state)?;
+            let available = state.limits.max_pending.saturating_sub(state.queue.len());
             let Some((token, registration, _)) = route(&state, &event)? else {
                 ignored = ignored.saturating_add(1);
                 continue;
@@ -830,9 +837,28 @@ impl CallbackRegistry {
                 });
             }
             queued.push(QueuedCallback { event, token, registration });
-            accepted = accepted.saturating_add(1);
         }
-        state.queue.extend(queued);
+        let mut state = self.state.borrow_mut();
+        ensure_open(&state)?;
+        let available = state.limits.max_pending.saturating_sub(state.queue.len());
+        if queued.len() > available {
+            return Err(CallbackRegistryError::PendingLimitExceeded {
+                maximum: state.limits.max_pending,
+            });
+        }
+        let mut committed = Vec::with_capacity(queued.len());
+        for item in queued {
+            match route(&state, &item.event)? {
+                Some((token, registration, _))
+                    if token == item.token && registration == item.registration =>
+                {
+                    committed.push(item);
+                }
+                _ => ignored = ignored.saturating_add(1),
+            }
+        }
+        let accepted = committed.len();
+        state.queue.extend(committed);
         Ok(BatchAdmission { accepted, ignored })
     }
 

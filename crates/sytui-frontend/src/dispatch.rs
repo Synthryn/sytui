@@ -826,6 +826,62 @@ mod tests {
     }
 
     #[test]
+    fn lazy_iterator_may_read_the_registry_while_events_are_admitted()
+    -> Result<(), CallbackRegistryError> {
+        let dispatcher = SemanticDispatcher::with_limits(CallbackLimits::new(4, 2, 2))?;
+        let callback = token(31)?;
+        let _handle = dispatcher.register_with_token(callback, |_| {})?;
+        let registry = dispatcher.callbacks().clone();
+        let mut remaining = 2_u64;
+        let observed_pending = Rc::new(RefCell::new(Vec::new()));
+        let lazy = std::iter::from_fn({
+            let observed_pending = Rc::clone(&observed_pending);
+            move || {
+                observed_pending.borrow_mut().push(registry.pending());
+                if remaining == 0 {
+                    return None;
+                }
+                remaining -= 1;
+                key(remaining + 1, None, Some(callback)).ok()
+            }
+        });
+
+        let admitted = dispatcher.enqueue_events(lazy)?;
+        assert_eq!(admitted.accepted, 2);
+        assert_eq!(*observed_pending.borrow(), [0, 0, 0], "nothing is committed mid-iteration");
+        assert_eq!(dispatcher.callbacks().pending(), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn registration_removed_by_the_iterator_fails_the_batch_atomically()
+    -> Result<(), CallbackRegistryError> {
+        let dispatcher = SemanticDispatcher::with_limits(CallbackLimits::new(4, 4, 4))?;
+        let callback = token(32)?;
+        let _handle = dispatcher.register_with_token(callback, |_| {})?;
+        let registry = dispatcher.callbacks().clone();
+        let mut step = 0_u64;
+        let lazy = std::iter::from_fn(move || {
+            step += 1;
+            match step {
+                1 => key(1, None, Some(callback)).ok(),
+                2 => {
+                    assert!(registry.remove(callback));
+                    None
+                }
+                _ => None,
+            }
+        });
+
+        assert!(matches!(
+            dispatcher.enqueue_events(lazy),
+            Err(CallbackRegistryError::StaleToken(stale)) if stale == callback
+        ));
+        assert_eq!(dispatcher.callbacks().pending(), 0);
+        Ok(())
+    }
+
+    #[test]
     fn staged_callback_closures_obey_callback_bound() -> Result<(), CallbackRegistryError> {
         let dispatcher = SemanticDispatcher::with_limits(CallbackLimits::new(1, 2, 1))?;
         let old_token = token(23)?;
