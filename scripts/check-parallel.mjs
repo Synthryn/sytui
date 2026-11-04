@@ -161,8 +161,14 @@ export async function main(
   let finished = 0;
   const heartbeat = setInterval(() => {
     const now = performance.now();
-    const active = [...running].map(([id, at]) => `${id} (${Math.round((now - at) / 1000)}s)`);
-    stdout.write(`... ${finished}/${tasks.length} done, running: ${active.join("; ")}\n`);
+    const active = [...running]
+      .toSorted((left, right) => left[1] - right[1])
+      .slice(0, 6)
+      .map(([id, at]) => `${id} (${Math.round((now - at) / 1000)}s)`);
+    const more = running.size > active.length ? `; +${running.size - active.length} more` : "";
+    stdout.write(
+      `... ${finished}/${tasks.length} done, oldest running: ${active.join("; ")}${more}\n`,
+    );
   }, HEARTBEAT_MS);
   heartbeat.unref();
 
