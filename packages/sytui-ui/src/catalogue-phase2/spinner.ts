@@ -35,7 +35,11 @@ export const Spinner: CatalogueComponent<SpinnerProps> = (props: SpinnerProps): 
       ...rest,
       children: children === undefined ? Text({ text: value }) : [Text({ text: value }), children],
       className: mergeUIClassName(
-        active ? UI_THEME_CLASS_NAMES["ui-loading"] : UI_THEME_CLASS_NAMES["ui-status"],
+        rest.style?.recipe === undefined
+          ? active
+            ? UI_THEME_CLASS_NAMES["ui-loading"]
+            : UI_THEME_CLASS_NAMES["ui-status"]
+          : undefined,
         sourceClassName,
       ),
       label,

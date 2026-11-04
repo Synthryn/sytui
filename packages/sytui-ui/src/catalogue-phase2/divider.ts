@@ -49,7 +49,10 @@ export const Divider: CatalogueComponent<DividerProps> = (props: DividerProps): 
     cleanProps({
       ...rest,
       children: children === undefined ? lineChildren : [...lineChildren, children],
-      className: mergeUIClassName("fg-muted", sourceClassName),
+      className: mergeUIClassName(
+        rest.style?.recipe === undefined ? "fg-muted" : undefined,
+        sourceClassName,
+      ),
       label,
       style: mergeLayout(rest.style, dividerLayout(orientation, safeLength)),
       semantics: withRole(

@@ -3,69 +3,12 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import type { UIElement } from "@sytui/jsx";
-import {
-  CATALOGUE,
-  DocumentEditorController,
-  GridCell,
-  GridItem,
-  TextInputController,
-  Text,
-  getCatalogueContract,
-} from "../src/index.ts";
+import { CATALOGUE, GridCell, GridItem, getCatalogueContract } from "../src/index.ts";
+import { LIVE_PROPS } from "./component-fixtures.ts";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const SPEC = resolve(ROOT, "spec/sytui/component-catalogue.json");
 const INVENTORY = resolve(import.meta.dirname, "fixtures/component-part-inventory.json");
-
-/**
- * Live props for the components whose catalogue example props are descriptive
- * strings (controllers, sources, callbacks) rather than renderable values.
- */
-const LIVE_PROPS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = Object.freeze({
-  Input: { id: "q", value: "draft" },
-  Dialog: {
-    open: true,
-    title: "Title",
-    description: "Description",
-    children: Text({ text: "body" }),
-    closeLabel: "close",
-  },
-  Composer: {
-    controller: new TextInputController({ value: "hi" }),
-    label: "message",
-    submitCommandId: "message.send",
-  },
-  DocumentEditor: { controller: new DocumentEditorController("document") },
-  Tabs: {
-    items: [
-      { id: "a", label: "A", panel: Text({ text: "pa" }) },
-      { id: "b", label: "B" },
-    ],
-    activeId: "a",
-  },
-  Menu: { items: [{ id: "a", label: "alpha" }], selectedId: "a" },
-  RadioGroup: { items: [{ id: "a", label: "alpha" }], selectedId: "a", label: "choices" },
-  Drawer: { open: true, children: Text({ text: "body" }) },
-  Sheet: { open: true, children: Text({ text: "body" }) },
-  Popover: { open: true, children: Text({ text: "body" }) },
-  Toast: { message: "saved", open: true },
-  ToastStack: { items: [{ id: "a", message: "saved" }] },
-  StatusBar: { items: [{ id: "a", label: "mode", value: "ok" }] },
-  Tree: { items: [{ id: "a", label: "src", children: [{ id: "b", label: "main" }] }] },
-  Table: {
-    columns: [{ id: "n", label: "Name" }],
-    rows: [{ id: "r", cells: { n: "alpha" } }],
-  },
-  Select: { label: "pick", open: true, items: [{ id: "a", label: "alpha" }], clearable: true },
-  Combobox: { open: true, items: [{ id: "a", label: "alpha" }], query: "a" },
-  CommandPalette: { open: true, items: [{ id: "a", label: "Run" }], query: "" },
-  Markdown: { source: "# Title\n\n> quote\n\n- item\n\n`code` and **bold**\n\n```\nx\n```\n---" },
-  VirtualizedList: {
-    source: { count: 1, getKey: () => "one", getItem: () => "one" },
-    viewport: { columns: 20, rows: 4 },
-    renderItem: (value: string) => Text({ text: value }),
-  },
-});
 
 const MARKER = Object.freeze({ className: "overline", style: { paint: { emphasis: ["italic"] } } });
 
@@ -91,15 +34,22 @@ function inventoryRow(
   const props = LIVE_PROPS[entry.name] ?? entry.examples[0]?.props ?? {};
   const row: Record<string, PartDisposition> = {};
   for (const part of entry.contract.parts) {
-    if (!acceptsPartStyles) {
-      row[part] = "metadata-only";
-      continue;
-    }
     const element = entry.component({ ...props, partStyles: { [part]: MARKER } });
     const carriers = [...new Set(markerCarriers(element))];
-    row[part] = carriers.length === 0 ? "unproven-in-example-state" : carriers.join(",");
+    // A part that no probe styled is metadata-only when the component does not
+    // declare `partStyles`, and an honest unknown when it does.
+    const unstyled = acceptsPartStyles ? "unproven-in-example-state" : "metadata-only";
+    row[part] = carriers.length === 0 ? unstyled : carriers.join(",");
   }
   return row;
+}
+
+function undeclaredPartStyles(): readonly string[] {
+  return CATALOGUE.filter(
+    (entry) =>
+      !entry.props.includes("partStyles") &&
+      Object.values(inventoryRow(entry)).some((disposition) => disposition !== "metadata-only"),
+  ).map((entry) => entry.name);
 }
 
 /** `SYTUI_INVENTORY_WRITE=1` rewrites the frozen inventory after an intended change. */
@@ -108,6 +58,13 @@ function refreshInventory(rows: unknown): void {
     writeFileSync(INVENTORY, `${JSON.stringify(rows, null, 2)}\n`);
   }
 }
+
+const UNDECLARED_PART_STYLES: readonly string[] = [
+  "Alert",
+  "AppShell",
+  "CenteredStage",
+  "ResponsiveShell",
+];
 
 describe("component contract inventory", () => {
   const manifest: unknown = JSON.parse(readFileSync(SPEC, "utf8"));
@@ -170,6 +127,12 @@ describe("component contract inventory", () => {
         "partStyles",
       ]);
     }
+  });
+
+  it("lists the components that style parts without declaring partStyles in their metadata", () => {
+    const undeclared = undeclaredPartStyles();
+    // Residual metadata drift, to be removed with the next catalogue revision.
+    expect(undeclared).toEqual(UNDECLARED_PART_STYLES);
   });
 
   it("maps every declared part to a styled node or an explicit non-node disposition", () => {

@@ -8,11 +8,11 @@
     "item": "metadata-only"
   },
   "Alert": {
-    "root": "metadata-only"
+    "root": "view:alert"
   },
   "AppShell": {
-    "root": "metadata-only",
-    "content": "metadata-only",
+    "root": "view:application",
+    "content": "view:region",
     "item": "metadata-only"
   },
   "ApprovalQueue": {
@@ -56,8 +56,8 @@
     "content": "metadata-only"
   },
   "CenteredStage": {
-    "root": "metadata-only",
-    "content": "metadata-only"
+    "root": "view:region",
+    "content": "view"
   },
   "Chart": {
     "root": "view:chart",
@@ -341,8 +341,8 @@
     "handle": "view:separator"
   },
   "ResponsiveShell": {
-    "root": "metadata-only",
-    "content": "metadata-only"
+    "root": "view:application",
+    "content": "view:list,view:region"
   },
   "RichText": {
     "root": "metadata-only",

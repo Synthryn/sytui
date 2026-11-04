@@ -114,10 +114,13 @@ export const Panel: CatalogueComponent<PanelProps> = (props: PanelProps): UIElem
  */
 export const Card: CatalogueComponent<CardProps> = (props: CardProps): UIElement => {
   const { children, label = "card", radius = "lg", elevation = "md", className, ...rest } = props;
-  const surface = mergeUIClassName(
-    `col gap-1 px-1 bg-surface fg-text border border-border rounded-${radius}`,
-    elevation === "none" ? undefined : `shadow-${elevation}`,
-  );
+  const surface =
+    rest.style?.recipe === undefined
+      ? mergeUIClassName(
+          `col gap-1 px-1 bg-surface fg-text border border-border rounded-${radius}`,
+          elevation === "none" ? undefined : `shadow-${elevation}`,
+        )
+      : undefined;
   return NativeView(
     cleanProps({
       ...rest,
