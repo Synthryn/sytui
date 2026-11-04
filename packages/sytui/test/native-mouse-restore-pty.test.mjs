@@ -70,6 +70,33 @@ for (const columns of [20, 80, 120]) {
 }
 
 test(
+  "a route handoff fails the run closed with one native mouse enable and one restore",
+  testOptions,
+  async (t) => {
+    const run = await startChild(t, "handoff", 80);
+    await run.until(() => run.has("closed"), "the app never closed");
+    await run.until(
+      () => run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:"),
+      "no termios receipt",
+    );
+
+    assert.equal(run.event("handoff-bound").bound, true, "the ledger did not advance its route");
+    assert.equal(run.event("run-error")?.code, "SYTUI_APP_WRITE_FAILURE", run.summary());
+    for (const sequence of [...ENABLE, ...RESTORE]) {
+      assert.equal(run.count(sequence), 1, `${JSON.stringify(sequence)} once: ${run.summary()}`);
+    }
+    const handoffAt = run.markerOffset("handoff");
+    for (const sequence of ENABLE) {
+      assert.ok(run.output().indexOf(sequence) < handoffAt, "enabled before the handoff");
+    }
+    for (const sequence of RESTORE) {
+      assert.ok(run.output().indexOf(sequence) > handoffAt, "restored only after the handoff");
+    }
+    assert.ok(run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"), "termios was not restored");
+  },
+);
+
+test(
   "a startup failure leaves no mouse mode enabled and restores termios",
   testOptions,
   async (t) => {

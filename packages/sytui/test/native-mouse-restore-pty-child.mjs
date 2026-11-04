@@ -1,7 +1,7 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
 
-import { createNativeSession } from "@sytui/host-node";
+import { CapabilityLedger, createNativeSession } from "@sytui/host-node";
 import { createReactApp } from "sytui";
 import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
 import { Stack, Text } from "sytui/ui";
@@ -37,6 +37,16 @@ const source = createNativeStateSource({
   },
 });
 const session = createNativeSession({ headless: false });
+// The facade keeps its ledger private; capture the live instance to drive the handoff.
+let ledger = null;
+const ledgerSnapshot = Object.getOwnPropertyDescriptor(CapabilityLedger.prototype, "snapshot");
+Object.defineProperty(CapabilityLedger.prototype, "snapshot", {
+  ...ledgerSnapshot,
+  get() {
+    ledger ??= this;
+    return ledgerSnapshot.get.call(this);
+  },
+});
 const app = createReactApp({
   advanced: {
     nativeSession: session,
@@ -74,6 +84,18 @@ try {
     while (!readEvents().includes("pointer-read")) await sleep(20);
     marker("pointer");
     await app.close();
+  } else if (mode === "handoff") {
+    await sleep(500);
+    if (app.lastError !== undefined && app.lastError !== null) throw app.lastError;
+    marker("ready");
+    // Route handoff: the capability ledger starts a new route generation mid-run
+    // while the host still holds the route it accepted at open. The next native
+    // frame cannot be written against a mismatched route, so the run fails
+    // closed and the native lease must be restored exactly once.
+    ledger.beginRoute(ledger.snapshot.route, "2", "2");
+    record("handoff-bound", { bound: app.capabilities.snapshot.routeGeneration === "2" });
+    marker("handoff");
+    source.updateState(() => ({ tick: 1 }));
   } else if (mode === "startup-failure") {
     await sleep(1_500);
     outcome = app.lastError === undefined || app.lastError === null ? "started" : "rejected";
@@ -98,6 +120,7 @@ const failure = await running;
 record(failure === null ? "closed" : "run-error", {
   outcome,
   code: typeof failure?.code === "string" ? failure.code : null,
+  message: causes(failure),
 });
 // A stalled terminal would block this process on its own marker write.
 if (mode === "stalled") record("closed");
@@ -120,4 +143,16 @@ function readEvents() {
   } catch {
     return [];
   }
+}
+
+function causes(error) {
+  const chain = [];
+  for (
+    let cause = error;
+    cause !== undefined && cause !== null && chain.length < 5;
+    cause = cause.cause
+  ) {
+    chain.push(`${cause.code ?? cause.name}: ${String(cause.message).slice(0, 160)}`);
+  }
+  return chain.join(" <- ");
 }
