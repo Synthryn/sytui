@@ -24,13 +24,23 @@ Root commands live in [`package.json`](package.json); this map groups common
 routes rather than duplicating the manifest:
 
 - `npm run check` is the root build, type, lint, format, test, and package gate.
-  It does not run `npm run check:rust` or `npm run docs:check`.
+  It does not run `npm run check:rust` or `npm run docs:check`. It runs
+  `check:serial` (the canonical, ordered list of gates) as a dependency graph:
+  the native and TypeScript builds overlap, then independent gates, test files,
+  and pack checks run concurrently within CPU and memory budgets
+  (`--jobs N`, `--memory-mb N`, `SYTUI_CHECK_JOBS`, `SYTUI_CHECK_MEMORY_MB`) and
+  a per-step timing table is printed. `npm run check -- --keep-going` reports
+  every failure instead of stopping at the first, `--only REGEX` runs matching
+  steps plus what they need, `--skip REGEX` treats matching steps as done, and
+  `--list` prints the plan. `npm run check:serial` runs the same gates strictly
+  one after another.
 - Forgejo's ordinary `check` job runs the canonical source gates and every
   unprivileged workspace's packed contract through `ci-check-unprivileged.mjs`.
   The `sytui` extension-admission and extension-host primordial-admission packed
   contracts run only in the Node/Bun runtime matrix on `homelab-isolation`;
   master uses the aggregate-candidate contract there instead of duplicating it
-  in the artifact producer. Local `npm run check` is unchanged.
+  in the artifact producer. The `check` job runs `check:serial`, one gate at a
+  time, because the runner has three CPUs.
   The delegated runtime step exports the configured Node executable as
   `npm_node_execpath`, which Bun packed checks use to authenticate Node workers.
   Packed AppShell occlusion PTY checks run their `node:test`/`node-pty` harness

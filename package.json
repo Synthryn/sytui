@@ -53,7 +53,7 @@
     "plan:check": "node scripts/plan-validator.mjs",
     "release:check": "node scripts/release-check.mjs",
     "publish:dry-run": "node scripts/release-check.mjs --publish-dry-run",
-    "qualification": "node --test --test-concurrency=1 scripts/qualification/*.test.mjs",
+    "qualification": "node --test --test-concurrency=4 scripts/qualification/*.test.mjs",
     "qualification:receipt": "node scripts/qualification/physical-receipt.mjs",
     "knip": "knip",
     "native:authoring-data:check": "node scripts/generate-native-authoring-data.mjs --check"

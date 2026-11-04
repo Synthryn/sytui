@@ -96,7 +96,7 @@ canvas beside it.
 ## Running
 
 ```sh
-npm run qualification                                   # headless + tmux (~50 s, sequential)
+npm run qualification                                   # headless + tmux (four files at a time)
 npm run qualification:receipt -- --terminal kitty       # writes scripts/qualification/receipts/
 npm run qualification:receipt -- --terminal ghostty
 ```
