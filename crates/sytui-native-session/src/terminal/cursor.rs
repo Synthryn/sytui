@@ -6,10 +6,14 @@
 //! discards it, a resize re-attests it, and a re-attestation that times out
 //! revokes it.
 
-use sytui_terminal::{CursorPositionProbe, ProbeEvent, ProbeGeneration};
+use std::time::Duration;
+
+use sytui_terminal::{
+    CURSOR_POSITION_PROBE_DEADLINE_MS, CursorPositionProbe, ProbeEvent, ProbeGeneration,
+};
 
 use super::{NativeTerminal, NativeTerminalBackend};
-use crate::BindingResult;
+use crate::{BindingError, BindingResult};
 
 impl NativeTerminal {
     fn cursor_probe_route_allowed(&self) -> bool {
@@ -36,6 +40,7 @@ impl NativeTerminal {
     pub(super) fn clear_cursor_probe(&mut self) {
         self.cursor_probe = None;
         self.cursor_proof = None;
+        self.cursor_probe_due_ms = None;
     }
 
     /// Admit and write the pending probe query. Returns whether a cursor probe
@@ -61,6 +66,7 @@ impl NativeTerminal {
         if let Some(probe) = self.cursor_probe.as_mut() {
             probe.track_start(&start);
         }
+        self.cursor_probe_due_ms = Some(at_ms.saturating_add(CURSOR_POSITION_PROBE_DEADLINE_MS));
         self.write_probe_query(&start)?;
         Ok(true)
     }
@@ -70,11 +76,46 @@ impl NativeTerminal {
         if !probe.apply_event(event) {
             return;
         }
+        self.cursor_probe_due_ms = None;
+        let Some(probe) = self.cursor_probe.as_ref() else { return };
         if probe.is_proven() {
             self.cursor_proof = Some(probe.generation().clone());
         } else if matches!(event, ProbeEvent::TimedOut { .. } | ProbeEvent::Completed { .. }) {
             self.cursor_proof = None;
         }
+    }
+
+    /// Time until an in-flight cursor challenge expires. Terminal input is the
+    /// only other wake-up, and a terminal that never answers sends none, so the
+    /// worker waits on this deadline to let the probe chain move on.
+    pub(crate) fn next_cursor_probe_deadline(&self) -> Option<Duration> {
+        let due = self.cursor_probe_due_ms?;
+        Some(Duration::from_millis(due.saturating_sub(self.runtime_kitty_clock.now_ms())))
+    }
+
+    /// Expire an overdue cursor challenge so the next probe can start.
+    pub(crate) fn poll_cursor_probe_deadline(&mut self) {
+        let overdue =
+            self.cursor_probe_due_ms.is_some_and(|due| self.runtime_kitty_clock.now_ms() >= due);
+        if overdue && self.poll_probe_deadlines().is_err() {
+            self.disable_graphics_probes();
+        }
+    }
+
+    /// Expire probe deadlines without an input record.
+    fn poll_probe_deadlines(&mut self) -> BindingResult<()> {
+        let at_ms = self.runtime_kitty_clock.now_ms();
+        let NativeTerminalBackend::Physical { session, .. } = &mut self.backend else {
+            return Ok(());
+        };
+        let events = session.poll_async_probes(Vec::new(), at_ms).map_err(|error| {
+            BindingError::invalid_state(format!("native graphics probe polling failed: {error}"))
+        })?;
+        for event in &events {
+            self.apply_probe_event(event);
+        }
+        self.update_trusted_graphics();
+        self.start_next_graphics_probe()
     }
 
     fn has_current_cursor_proof(&self) -> bool {

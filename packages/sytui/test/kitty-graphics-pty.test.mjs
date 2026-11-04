@@ -252,9 +252,25 @@ async function runAgainstKitty(environment, { child = CHILD, until = null } = {}
         reply(`\u001b[?${params};2$y`);
       } else if (final === "u" && prefix === "?") {
         reply("\u001b[?0u");
-      } else if (final === "n" && params === "6") {
-        reply("\u001b[1;1R");
       }
+    }
+    trackCursor(text);
+  };
+  // Kitty tracks the cursor through DECSC, DECRC and CUP, so it answers the
+  // native cursor challenge (`CUP`, `CSI 6n`) with the position it was moved to.
+  const cursor = { row: 1, column: 1 };
+  let savedCursor = { ...cursor };
+  const trackCursor = (text) => {
+    const pattern = new RegExp(
+      String.raw`${ESCAPE}7|${ESCAPE}8|${ESCAPE}\[(\d*);?(\d*)H|${ESCAPE}\[6n`,
+      "gu",
+    );
+    for (let match = pattern.exec(text); match !== null; match = pattern.exec(text)) {
+      const [sequence, row, column] = match;
+      if (sequence === `${ESCAPE}7`) savedCursor = { ...cursor };
+      else if (sequence === `${ESCAPE}8`) Object.assign(cursor, savedCursor);
+      else if (sequence === `${ESCAPE}[6n`) reply(`${ESCAPE}[${cursor.row};${cursor.column}R`);
+      else Object.assign(cursor, { row: Number(row || "1"), column: Number(column || "1") });
     }
   };
 

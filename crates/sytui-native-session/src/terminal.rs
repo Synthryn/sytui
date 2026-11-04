@@ -191,6 +191,7 @@ pub(super) struct NativeTerminal {
     geometry_probe: Option<GeometryProbe>,
     cursor_probe: Option<sytui_terminal::CursorPositionProbe>,
     cursor_proof: Option<sytui_terminal::ProbeGeneration>,
+    cursor_probe_due_ms: Option<u64>,
     kitty_probe: Option<KittyGraphicsProbe>,
     kitty_static_probe: Option<sytui_terminal::KittyStaticProbe>,
     resize_generation: u64,
