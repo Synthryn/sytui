@@ -259,6 +259,24 @@ never treated as true. For nested selectors, pass `expandedSelector`; an `&`
 left unresolved is rejected. This is deliberate: a terminal style adapter
 cannot safely invent selector matches.
 
+The contract has a fixed split of responsibilities:
+
+| Concern                                                       | Owner                                                                                  |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Which rules match which element, and the matched selector arm | The caller. SyTUI never infers a match.                                                |
+| `@media`, `@container` and `@supports` outcomes               | The caller, as typed `conditionEvidence`. Missing evidence is rejected, never assumed. |
+| Expanding a nested selector (`&`)                             | The caller, through `expandedSelector`.                                                |
+| Source order between equal matches                            | The order the caller supplies, or an explicit `sourceOrder` when it differs.           |
+| Parsing, limits, and every precedence decision                | SyTUI: one cascade for origin, layer, specificity, source order, and `!important`.     |
+
+The parser is bounded, and input over a bound is rejected rather than
+truncated: 64 KiB of source, 4,096 tokens, 8,192 nodes, nesting depth 32, 2,048
+rules, 4,096 selectors, and 4,096 comments. They fail with
+`SYTUI_STYLE_LIMIT_EXCEEDED`, `SYTUI_STYLE_TOO_MANY_TOKENS`, or
+`SYTUI_STYLE_NESTING_TOO_DEEP`. `compileStyle` accepts at most 256 matched rules
+and 512 declarations per element; past that it returns
+`SYTUI_STYLE_INVALID_VALUE`; narrow the matched set before compiling.
+
 ### 5. Which override wins?
 
 The integrated cascade records the source instead of flattening everything into
