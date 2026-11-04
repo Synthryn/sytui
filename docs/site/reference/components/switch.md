@@ -68,6 +68,9 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 - **Default:** `ui-switch`
 - **Precedence:** `defaultRecipe` -> `className` -> `style` -> `partStyles`
+- **Replacement:** `style: { recipe: "name" }` on the root, or on `partStyles.<part>.style`, drops that surface's first-party default utilities; the theme recipe `name` then supplies the paint.
+- **Retained structure:** text, roles, bindings and focus eligibility do not depend on the presentation; see [Component customization](../../concepts/component-customization.md).
+- **Terminal limits:** graphics terminals may draw fills, rounded corners and shadows as images; cell routes keep the same text and structure and draw borders and fills with cells.
 
 ## Examples
 
