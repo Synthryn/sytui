@@ -45,6 +45,32 @@ the negotiated color depth. Use a shaded name (`bg-blue-500`) or an arbitrary
 value (`bg-[#0000ff]`) for a fixed truecolor. Other CSS names such as `fuchsia`
 are truecolor.
 
+## Inherit a parent background
+
+`bg-inherit` and CSS `background-color: inherit` (in inline CSS or a matched
+stylesheet rule) follow CSS semantics: the element paints its parent's computed
+background. The compiler records the intent and the Rust paint pass resolves it
+against the retained parent chain on every frame, so a parent style change or a
+reparent recolors the child without recompiling it.
+
+| Parent background                                    | The inheriting element paints                                  |
+| ---------------------------------------------------- | -------------------------------------------------------------- |
+| A color, such as `bg-blue-500`                       | That color as an opaque fill that covers whatever is beneath.  |
+| The terminal default (`bg-default`)                  | An opaque terminal-default fill that also covers the underlay. |
+| Absent, `bg-transparent`, or the low-level `inherit` | Nothing: the fill stays nonopaque and the underlay shows.      |
+| No parent (the root)                                 | CSS's initial `transparent`: nonopaque.                        |
+
+An element that inherits from a parent that itself inherits uses the nearest
+ancestor that does not. Under `NO_COLOR` a colored parent lowers to the explicit
+terminal default, which is still an opaque fill, so the child inherits that
+default and still covers the underlay. A later `bg-*` utility or inline color
+overrides `bg-inherit` by source order. Only `background-color` inherits: `text-inherit` and `border-inherit` are
+not supported.
+
+The typed `style.paint.background: "inherit"` value is the unchanged low-level
+marker that only preserves a nonopaque underlay. It does not read the parent's
+color, so use `bg-inherit` when you want the parent's fill.
+
 ## Name terminal styling semantically
 
 Use `defineTheme` for semantic tokens and `cx` for conditional utility

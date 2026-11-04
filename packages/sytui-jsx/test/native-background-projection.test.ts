@@ -33,6 +33,22 @@ describe("native background projection", () => {
     expect(projected.props.style).toMatchObject({ paint: { background: "transparent" } });
   });
 
+  it("projects bg-inherit as the CSS inherit literal, distinct from the legacy marker", () => {
+    const cssInherit = projectNativeTree(
+      nativeRootFromSemantic(createElement("view", { className: "bg-inherit" })),
+    );
+    const overridden = projectNativeTree(
+      nativeRootFromSemantic(createElement("view", { className: "bg-inherit bg-transparent" })),
+    );
+    const legacy = projectNativeTree(
+      createElement("view", { style: { paint: { background: "inherit" } } }),
+    );
+
+    expect(cssInherit.props.style).toMatchObject({ paint: { background: "css-inherit" } });
+    expect(overridden.props.style).toMatchObject({ paint: { background: "transparent" } });
+    expect(legacy.props.style).toMatchObject({ paint: { background: "inherit" } });
+  });
+
   it("preserves legacy native inherit while resolving foreground without mutating input", () => {
     const authoredStyle = {
       paint: { foreground: "danger", background: "inherit", emphasis: ["bold"] },

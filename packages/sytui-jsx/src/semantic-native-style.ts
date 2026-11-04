@@ -73,7 +73,11 @@ export function lowerNativeStyle(
   const background = typeof paint.background === "string" ? paint.background : null;
   const border = typeof paint.border === "string" ? paint.border : null;
   const backgroundIntent =
-    background === "inherit" || background === "transparent" ? background : null;
+    background === "inherit" ||
+    background === "transparent" ||
+    background === CSS_INHERIT_BACKGROUND
+      ? background
+      : null;
   if (foreground === null && background === null && border === null) return value;
   const emphasis = emphasisValues(paint.emphasis);
   const resolvedPaint = resolveThemePaint(
