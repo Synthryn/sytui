@@ -377,6 +377,25 @@ underlays, so transfer deferral is not a promise of complete visual cell
 fallback. A working set larger than the quota can churn. Missing visible
 resource generations remain validation errors, not budget deferrals.
 
+### Physical cursor proof
+
+Positioned incremental repaint needs proof that the terminal honors absolute
+cursor addressing. Kitty graphics evidence is one proof; on a direct or SSH
+route the native terminal also asks for it directly. Its `CursorPositionProbe`
+(`sytui-terminal`) writes `ESC 7`, a `CUP` to a challenge position that varies
+with the session generation (never row one, never home), `CSI 6n`, and `ESC 8`.
+Only a report naming exactly that position proves addressing: a terminal that
+ignores `CUP` reports another position, a stale generation's reply is fenced by
+the shared probe coordinator, and an unanswered query times out unproven. The
+challenge runs first and alone, because the coordinator admits one probe at a
+time. Proof is bound to the route generation: a host route rebind discards it,
+a resize re-attests it, and a re-attestation that times out revokes it. The
+first commit after a proof transition is a complete repaint and later commits
+are incremental. Multiplexer, Mosh, `SYTUI_RENDERER=cell`, `TERM=dumb`, and
+headless routes are never probed. Terminal input is read only after the first
+frame, so a host that declares no cursor authority still fails that first
+commit closed; the probe cannot rescue it.
+
 ### Native rendering module map
 
 | Module                                               | Responsibility                                                                                    |

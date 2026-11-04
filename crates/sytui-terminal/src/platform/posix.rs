@@ -7,11 +7,16 @@
 
 use std::collections::VecDeque;
 use std::io::{self, Read, Stdin, Stdout, Write};
+use std::os::fd::AsFd;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
-use rustix::termios::{OptionalActions, Termios, isatty, tcgetattr, tcgetwinsize, tcsetattr};
+use rustix::io::Errno;
+use rustix::termios::{
+    OptionalActions, QueueSelector, Termios, isatty, tcflush, tcgetattr, tcgetwinsize, tcsetattr,
+};
 
 use super::{
     TerminalAdapterError, TerminalHandleCount, TerminalObservation, TerminalOwnershipLease,
@@ -21,6 +26,11 @@ use crate::{
     CapabilityEvidence, PlatformError, TerminalCapabilities, TerminalIo, TerminalIoError,
     TerminalPlatform, TerminalSize,
 };
+
+/// Longest a mode-control write (alternate screen) may wait for a terminal
+/// that has stopped draining its output.
+const CONTROL_WRITE_DEADLINE: Duration = Duration::from_millis(500);
+const CONTROL_WRITE_RETRY: Duration = Duration::from_millis(5);
 
 #[derive(Debug)]
 struct PosixState {
@@ -290,7 +300,7 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         if !state.raw_mode {
             return Ok(());
         }
-        tcsetattr(&state.input, OptionalActions::Flush, &state.original_termios)
+        restore_termios(&state.input, &state.original_termios)
             .map_err(|_| PlatformError::Failed)?;
         fcntl_setfl(&state.input, state.original_flags).map_err(|_| PlatformError::Failed)?;
         state.raw_mode = false;
@@ -345,9 +355,53 @@ fn query_size(input: &Stdin, output: &Stdout) -> Result<TerminalSize, TerminalAd
     if size.is_valid() { Ok(size) } else { Err(TerminalAdapterError::SizeUnavailable) }
 }
 
+/// Write one control sequence without ever blocking on a stalled terminal.
+///
+/// The descriptor is made nonblocking for the write and the sequence either
+/// completes within [`CONTROL_WRITE_DEADLINE`] or fails, so restoration can
+/// still reach termios when the terminal no longer drains.
 fn write_control(output: &mut Stdout, bytes: &[u8]) -> Result<(), PlatformError> {
-    output.write_all(bytes).map_err(|_| PlatformError::Failed)?;
-    output.flush().map_err(|_| PlatformError::Failed)
+    let original = fcntl_getfl(&*output).map_err(|_| PlatformError::Failed)?;
+    let mut nonblocking = original;
+    nonblocking.insert(OFlags::NONBLOCK);
+    fcntl_setfl(&*output, nonblocking).map_err(|_| PlatformError::Failed)?;
+    let result = write_all_before(&*output, bytes, Instant::now() + CONTROL_WRITE_DEADLINE);
+    let restored = fcntl_setfl(&*output, original);
+    result.and(restored.map_err(|_| PlatformError::Failed))
+}
+
+fn write_all_before(
+    descriptor: impl AsFd,
+    mut bytes: &[u8],
+    deadline: Instant,
+) -> Result<(), PlatformError> {
+    while !bytes.is_empty() {
+        match rustix::io::write(&descriptor, bytes) {
+            Ok(0) => return Err(PlatformError::Failed),
+            Ok(written) => bytes = &bytes[written..],
+            Err(Errno::INTR) => {}
+            Err(Errno::AGAIN) => {
+                if Instant::now() >= deadline {
+                    return Err(PlatformError::Failed);
+                }
+                std::thread::sleep(CONTROL_WRITE_RETRY);
+            }
+            Err(_) => return Err(PlatformError::Failed),
+        }
+    }
+    Ok(())
+}
+
+/// Restore the saved terminal mode and discard unread input.
+///
+/// `TCSAFLUSH` also waits for queued output to drain, which never ends on a
+/// terminal that has stopped reading, so the mode is applied immediately and
+/// the input queue is flushed separately.
+fn restore_termios(input: &Stdin, original: &Termios) -> Result<(), Errno> {
+    tcsetattr(input, OptionalActions::Now, original)?;
+    // Best effort: leftover typeahead is not worth failing restoration for.
+    let _ = tcflush(input, QueueSelector::IFlush);
+    Ok(())
 }
 
 fn restore_when_last_handle(state: &Arc<Mutex<PosixState>>, lease: &Arc<TerminalOwnershipLease>) {
@@ -366,8 +420,7 @@ fn restore_when_last_handle(state: &Arc<Mutex<PosixState>>, lease: &Arc<Terminal
         true
     };
     let raw_mode = if state.raw_mode {
-        let termios =
-            tcsetattr(&state.input, OptionalActions::Flush, &state.original_termios).is_ok();
+        let termios = restore_termios(&state.input, &state.original_termios).is_ok();
         let flags = termios && fcntl_setfl(&state.input, state.original_flags).is_ok();
         if flags {
             state.raw_mode = false;
@@ -397,5 +450,58 @@ fn map_io_error(error: &io::Error) -> TerminalIoError {
             TerminalIoError::Closed
         }
         _ => TerminalIoError::Failed,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::File;
+    use std::io::Read;
+    use std::time::{Duration, Instant};
+
+    use rustix::fs::{Mode, OFlags, fcntl_setfl, open};
+    use rustix::io::Errno;
+    use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+
+    use super::write_all_before;
+    use crate::PlatformError;
+
+    /// A control sequence bound for a terminal that stopped reading must fail
+    /// within its deadline instead of blocking, and succeed once it drains.
+    #[test]
+    fn control_write_is_bounded_on_a_terminal_that_stopped_draining()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
+        grantpt(&master)?;
+        unlockpt(&master)?;
+        let slave_name = ptsname(&master, Vec::new())?;
+        let slave =
+            open(&slave_name, OFlags::RDWR | OFlags::NOCTTY | OFlags::NONBLOCK, Mode::empty())?;
+        fcntl_setfl(&master, OFlags::NONBLOCK)?;
+
+        let chunk = [b'x'; 4096];
+        let mut filled = 0_usize;
+        loop {
+            match rustix::io::write(&slave, &chunk) {
+                Ok(count) => filled += count,
+                Err(Errno::AGAIN) => break,
+                Err(error) => return Err(error.into()),
+            }
+            assert!(filled < 16 * 1024 * 1024, "the terminal output queue never filled");
+        }
+
+        let started = Instant::now();
+        let stalled = write_all_before(&slave, b"\x1b[?1049l", started + Duration::from_millis(50));
+        assert_eq!(stalled, Err(PlatformError::Failed));
+        assert!(started.elapsed() < Duration::from_secs(1), "the stalled write was not bounded");
+
+        let mut master = File::from(master);
+        let mut sink = [0_u8; 8192];
+        while master.read(&mut sink).is_ok() {}
+        assert_eq!(
+            write_all_before(&slave, b"\x1b[?1049l", Instant::now() + Duration::from_secs(1)),
+            Ok(())
+        );
+        Ok(())
     }
 }

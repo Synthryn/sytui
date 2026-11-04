@@ -14,7 +14,7 @@ const marker = (name, detail = {}) =>
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 const authority = process.env.SYTUI_TEST_CURSOR_AUTHORITY ?? "configured";
 const source = createNativeStateSource({
-  initialState: { line: "line-0" },
+  initialState: { line: "000000" },
   render: (state) =>
     Stack({
       direction: "column",
@@ -52,10 +52,10 @@ await sleep(2_000);
 try {
   if (app.lastError !== undefined && app.lastError !== null) throw app.lastError;
   marker("settled");
-  for (const line of ["line-a", "line-b"]) {
+  for (const line of ["aaaaaa", "bbbbbb"]) {
     source.updateState((state) => ({ ...state, line }));
     await app.whenIdle();
-    marker(`updated-${line.at(-1)}`);
+    marker(`updated-${line.at(0)}`);
   }
 } catch (cause) {
   marker("rejected", { codes: failureCodes(cause), lastCode: app.lastError?.code });

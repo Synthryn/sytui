@@ -6,6 +6,10 @@ use sytui_terminal::{
     CursorPositionStatus, InputEvent, ProbeLimits, TerminalIo, TerminalSize,
 };
 
+#[expect(
+    clippy::expect_used,
+    reason = "Fixture setup over fixed probe contracts fails the calling test directly."
+)]
 fn armed() -> (CursorPositionProbe, AsyncProbeCoordinator, Vec<u8>) {
     let mut coordinator = AsyncProbeCoordinator::new(ProbeLimits::DEFAULT).expect("coordinator");
     let mut probe = CursorPositionProbe::with_generation(

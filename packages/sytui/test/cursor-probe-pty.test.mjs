@@ -11,6 +11,7 @@ const ROWS = 12;
 const TIMEOUT_MS = 20_000;
 const MARKER_PREFIX = "\u001b]9;sytui-cursor-probe:";
 const MARKER_SUFFIX = "\u0007";
+const ESCAPE = "\u001b";
 const CHILD = fileURLToPath(new URL("./cursor-probe-pty-child.mjs", import.meta.url));
 
 const supported =
@@ -30,28 +31,31 @@ test(
     const run = await runChild({ answer: "tracked" });
     assert.ok(run.probes.length >= 1, run.summary());
     for (const probe of run.probes) {
-      assert.ok(probe.challenge.row >= 2 && probe.challenge.row <= ROWS, run.summary());
-      assert.ok(probe.challenge.column >= 2 && probe.challenge.column <= COLUMNS, run.summary());
+      assert.ok(within(probe.challenge.row, 2, ROWS), run.summary());
+      assert.ok(within(probe.challenge.column, 2, COLUMNS), run.summary());
       // Save, move, ask and restore leave the cursor where the application had it.
       assert.deepEqual(probe.restored, probe.saved, run.summary());
     }
     assert.deepEqual(run.markerNames(), ["settled", "updated-a", "updated-b", "closed"]);
     const transition = run.between("settled", "updated-a");
-    assert.ok(transition.includes("line-a"), run.summary());
+    assert.ok(transition.includes("aaaaaa"), run.summary());
     assert.ok(transition.includes("stable-header"), "the proof transition repaints completely");
     const incremental = run.between("updated-a", "updated-b");
-    assert.ok(incremental.includes("line-b"), run.summary());
+    assert.ok(incremental.includes("bbbbbb"), run.summary());
     assert.ok(!incremental.includes("stable-header"), "later updates repaint only what changed");
   },
 );
 
-for (const answer of ["silent", "ignores-cup"]) {
-  test(`a ${answer} terminal is never promoted to a full repaint`, testOptions, async () => {
+for (const [answer, description] of [
+  ["silent", "silent"],
+  ["ignores-cup", "CUP-ignoring"],
+]) {
+  test(`a ${description} terminal is never promoted to a full repaint`, testOptions, async () => {
     const run = await runChild({ answer });
     assert.ok(run.probes.length >= 1, "the challenge is written");
     assert.deepEqual(run.markerNames(), ["settled", "updated-a", "updated-b", "closed"]);
     const update = run.between("settled", "updated-a");
-    assert.ok(update.includes("line-a"), run.summary());
+    assert.ok(update.includes("aaaaaa"), run.summary());
     assert.ok(!update.includes("stable-header"), "no proof, no transition repaint");
   });
 }
@@ -69,9 +73,9 @@ test(
   },
 );
 
-for (const [route, environment] of [
-  ["multiplexer", { TMUX: "/tmp/tmux,1,0" }],
-  ["dumb", { TERM: "dumb" }],
+for (const { route, environment } of [
+  { route: "multiplexer", environment: { TMUX: "/tmp/tmux,1,0" } },
+  { route: "dumb", environment: { TERM: "dumb" } },
 ]) {
   test(`a ${route} route never receives the cursor challenge`, testOptions, async () => {
     const run = await runChild({ answer: "tracked", environment });
@@ -135,7 +139,10 @@ async function runChild({ answer, authority = "configured", environment = {} }) 
   let markerScan = 0;
 
   const consume = () => {
-    const pattern = /\u001b7|\u001b8|\u001b\[(\d*);?(\d*)H|\u001b\[6n/gu;
+    const pattern = new RegExp(
+      String.raw`${ESCAPE}7|${ESCAPE}8|${ESCAPE}\[(\d*);?(\d*)H|${ESCAPE}\[6n`,
+      "gu",
+    );
     pattern.lastIndex = scanned;
     for (let match = pattern.exec(run.output); match !== null; match = pattern.exec(run.output)) {
       scanned = pattern.lastIndex;
@@ -195,4 +202,8 @@ async function runChild({ answer, authority = "configured", environment = {} }) 
     });
   });
   return run;
+}
+
+function within(value, minimum, maximum) {
+  return value >= minimum && value <= maximum;
 }
