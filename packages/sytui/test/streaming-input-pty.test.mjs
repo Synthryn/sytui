@@ -10,6 +10,9 @@ const ROWS = 8;
 const INPUTS = 12;
 const INPUT_GAP_MS = 40;
 const DELIVERY_BUDGET_MS = 3000;
+// Child startup (module load, native init) takes ~7s under machine load; wait on the
+// observable readiness signals below with a generous cap instead of a short fixed budget.
+const STARTUP_BUDGET_MS = 60000;
 const RECEIPT_PREFIX = "\u001b]9;sytui-stream:";
 const RECEIPT_SUFFIX = "\u0007";
 const CHILD = fileURLToPath(new URL("./streaming-input-pty-child.mjs", import.meta.url));
@@ -21,7 +24,7 @@ const supported =
   process.arch === "arm64";
 const nodePty = supported ? await loadNodePty() : null;
 const testOptions = {
-  timeout: 20000,
+  timeout: STARTUP_BUDGET_MS * 2 + 20000,
   skip: supported ? false : "requires supported Node 22 darwin-arm64 PTY",
 };
 
@@ -80,16 +83,24 @@ async function assertInputLands(args) {
   terminal.onExit((event) => {
     exit = event;
   });
-  const until = async (condition, what) => {
-    const deadline = Date.now() + DELIVERY_BUDGET_MS * 2;
+  const until = async (condition, what, budgetMs = DELIVERY_BUDGET_MS * 2) => {
+    const deadline = Date.now() + budgetMs;
     while (!condition()) {
       assert.ok(Date.now() < deadline, `${what}: ${JSON.stringify(latestReceipt(output))}`);
       await pause(10);
     }
   };
   try {
-    await until(() => latestReceipt(output) !== null, "child never became ready");
-    await until(() => locate(screen.snapshot(), "press me") !== null, "button never painted");
+    await until(
+      () => latestReceipt(output) !== null,
+      "child never became ready",
+      STARTUP_BUDGET_MS,
+    );
+    await until(
+      () => locate(screen.snapshot(), "press me") !== null,
+      "button never painted",
+      STARTUP_BUDGET_MS,
+    );
     const button = locate(screen.snapshot(), "press me");
     const started = latestReceipt(output).ticks;
     const click =
