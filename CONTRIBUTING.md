@@ -148,6 +148,24 @@ retain 1536 MiB. ASan passed staging at its existing limit, so the check OOM
 does not justify raising every job. Equal memory and memory-swap values disable
 container swap. CPU and PID limits remain three CPUs and 256 PIDs per job.
 
+The separate `Linux qualification` workflow (`.forgejo/workflows/linux-qualification.yml`)
+proves the Linux x64 glibc cell on its own. It runs on staging pushes, on `ci/**`
+branch pushes (the way to try a workflow or runner change without touching `dev`,
+`staging` or `master`) and on manual dispatch. `native-addon` builds the
+`linux-x64-gnu` addon under the authenticated GNU producer closure, runs the CI,
+tier, stage-receipt, GNU producer and GLIBC contract tests, verifies provenance and
+uploads the addon. `linux-fixtures` runs the Linux-only cleanup and process-boundary
+fixtures against that addon: the cleanup fixtures as the unprivileged `sytui` account
+and `process-boundary.test.ts` again with mount and cgroup delegation on
+`homelab-isolation`. `scripts/linux-fixture-receipt.mjs` fails the job when any named
+Linux fixture is skipped, missing, or failed, because Vitest reports a skipped
+platform-gated fixture as success. `kitty-xvfb` installs Xvfb, software OpenGL and
+ImageMagick with `apt-get` as root, installs a pinned, checksummed Kitty release,
+and runs `scripts/qualification/physical-receipt.mjs --terminal kitty --require-pass`
+under `xvfb-run` as `sytui`. The receipt names the Kitty version, host, route and
+commit and is retained as the `sytui-kitty-xvfb-receipt` artifact. All three jobs
+keep the 1536 MiB, three-CPU, 256-PID limits.
+
 Superseded Forgejo push and pull-request runs targeting `dev` or `staging` are
 cancelled. Master-target runs and manual dispatches are not cancelled. Separate
 event groups prevent later pushes from cancelling an admitted manual run. Pull-request

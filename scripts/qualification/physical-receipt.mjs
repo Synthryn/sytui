@@ -18,7 +18,15 @@
 // assertions that ran and held, so a CI run cannot succeed on a skipped capture.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -169,7 +177,11 @@ async function main() {
       : `script -q -k ${transcriptPath} sh -c '${inner}'`;
   const command = `sleep 2; cd ${REPOSITORY_ROOT}; stty size > ${sizePath}; ${record}; touch ${donePath}; sleep 1`;
   const [bin, args] = spec.launch(title, command);
-  const child = spawn(bin, args, { stdio: "ignore", detached: true });
+  // The terminal's own stderr explains a window that never appeared.
+  const launchLogPath = join(work, "terminal.log");
+  const launchLog = openSync(launchLogPath, "w");
+  const child = spawn(bin, args, { stdio: ["ignore", launchLog, launchLog], detached: true });
+  closeSync(launchLog);
   child.unref();
 
   await sleep(2000 + seconds * 500);
@@ -242,6 +254,7 @@ async function main() {
       violations: replay.violations,
       leftoverImages: replay.leftoverImages,
     },
+    terminalLog: readFileSync(launchLogPath, "utf8").slice(0, 2000),
     transcriptBytes: transcript.length,
     transcriptSha256: createHash("sha256").update(transcript).digest("hex"),
     recordedAt: new Date().toISOString(),
