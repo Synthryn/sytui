@@ -275,6 +275,7 @@ export type {
   NodeTerminalOutputOwnership,
   TerminalAppFactoryOptions,
 } from "./terminal-factory.ts";
+export { nativeSelectionStartAllowed } from "./interaction-native-hit-test.ts";
 export {
   createNativeSession,
   loadNativeBinding,

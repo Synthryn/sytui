@@ -557,6 +557,7 @@ describe("native recovery fence", () => {
       layer: "content" as const,
       paintOrder: 6,
       captured: false,
+      selectionStartAllowed: true,
     } satisfies NativeHitTestReceipt;
     attachNativeRecordHitTest(record, hitTest);
     const admission = {
@@ -609,6 +610,7 @@ describe("native recovery fence", () => {
       layer: "content",
       paintOrder: 6,
       captured: false,
+      selectionStartAllowed: true,
     });
     expect(deliveredAdmissions).toEqual([
       {

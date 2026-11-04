@@ -381,3 +381,60 @@ fn pointer_resolution_prefers_capture_then_modal_hit_owner() {
     engine.capture_pointer(1, first).expect("capture");
     assert_eq!(engine.resolve_pointer_target(1, 99, 99).expect("capture"), Some(first));
 }
+
+fn actionable_region(target: u64, rect: InteractionRect, paint_order: u64) -> HitRegion {
+    let mut hit = region(handle(target, 1), rect);
+    hit.actionable = true;
+    hit.paint_order = paint_order;
+    hit
+}
+
+#[test]
+fn decorative_region_above_actionable_passes_pointer_through() {
+    let rect = InteractionRect::new(0, 0, 4, 1);
+    let mut decorative = region(handle(3, 1), rect);
+    decorative.paint_order = 9;
+    let mut index = HitTestIndex::new();
+    index.replace(&[actionable_region(2, rect, 1), decorative.clone()]).expect("regions");
+
+    let hit = index.hit_test(1, 0).expect("hit").expect("target");
+    assert_eq!(hit.target(), handle(2, 1));
+    assert!(hit.actionable());
+    assert!(!hit.selection_start_allowed());
+
+    // Without an actionable beneath, the decorative region is still the hit.
+    index.replace(&[decorative]).expect("regions");
+    let hit = index.hit_test(1, 0).expect("hit").expect("target");
+    assert_eq!(hit.target(), handle(3, 1));
+    assert!(hit.selection_start_allowed());
+}
+
+#[test]
+fn actionable_region_above_decorative_captures_and_higher_layers_still_block() {
+    let rect = InteractionRect::new(0, 0, 4, 1);
+    let mut decorative = region(handle(3, 1), rect);
+    decorative.paint_order = 1;
+    let mut index = HitTestIndex::new();
+    index.replace(&[decorative, actionable_region(2, rect, 9)]).expect("regions");
+    assert_eq!(index.hit_test(1, 0).expect("hit").expect("target").target(), handle(2, 1));
+
+    let mut backdrop = region(handle(4, 1), rect);
+    backdrop.layer = VisualLayer::Modal;
+    index.replace(&[actionable_region(2, rect, 1), backdrop]).expect("regions");
+    let hit = index.hit_test(1, 0).expect("hit").expect("target");
+    assert_eq!(hit.target(), handle(4, 1));
+    assert!(hit.selection_start_allowed());
+}
+
+#[test]
+fn selection_start_is_blocked_inside_actionables_and_allowed_in_plain_text() {
+    let mut index = HitTestIndex::new();
+    index
+        .replace(&[
+            actionable_region(2, InteractionRect::new(0, 0, 3, 1), 1),
+            region(handle(3, 1), InteractionRect::new(3, 0, 3, 1)),
+        ])
+        .expect("regions");
+    assert!(!index.hit_test(1, 0).expect("hit").expect("button").selection_start_allowed());
+    assert!(index.hit_test(4, 0).expect("hit").expect("text").selection_start_allowed());
+}

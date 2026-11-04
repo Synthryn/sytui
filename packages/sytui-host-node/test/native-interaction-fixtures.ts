@@ -183,6 +183,7 @@ export function nativeHitTest(targetId: bigint, sequence: number): NativeHitTest
     layer: "content",
     paintOrder: 99,
     captured: false,
+    selectionStartAllowed: true,
   };
 }
 

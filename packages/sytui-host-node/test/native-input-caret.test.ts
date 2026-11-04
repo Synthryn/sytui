@@ -25,6 +25,7 @@ const query: NativeInputCaretQuery = {
     layer: "content",
     paintOrder: 1,
     captured: false,
+    selectionStartAllowed: true,
   } satisfies NativeHitTestReceipt,
   expectedTarget: { session: "1", node: "9002", generation: "1" },
   expectedDisplayedValue: "same",

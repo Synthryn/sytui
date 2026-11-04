@@ -309,6 +309,7 @@ describe("native facade input publication ordering", () => {
           layer: region.layer,
           paintOrder: region.paintOrder,
           captured: false,
+          selectionStartAllowed: true,
         },
       };
     };

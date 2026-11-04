@@ -452,9 +452,9 @@ export function nativeHitTestReceipt(
     artifactPath,
     invalid,
   );
-  const captured = value.captured;
-  if (typeof captured !== "boolean")
-    throw invalid("the artifact returned an invalid native hit capture flag", artifactPath);
+  const { captured, selectionStartAllowed = value.selection_start_allowed } = value;
+  if (typeof captured !== "boolean" || typeof selectionStartAllowed !== "boolean")
+    throw invalid("the artifact returned invalid native hit capture flags", artifactPath);
   return Object.freeze({
     sequence,
     admissionId,
@@ -471,6 +471,7 @@ export function nativeHitTestReceipt(
     layer,
     paintOrder,
     captured,
+    selectionStartAllowed,
   });
 }
 

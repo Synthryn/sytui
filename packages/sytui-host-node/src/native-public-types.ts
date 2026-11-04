@@ -323,6 +323,8 @@ export interface NativeHitTestReceipt {
   readonly layer: "content" | "chrome" | "popover" | "modal" | "system";
   readonly paintOrder: number;
   readonly captured: boolean;
+  /** Rust-owned policy: false inside actionable elements, where a press must not start selection. */
+  readonly selectionStartAllowed: boolean;
 }
 
 export type NativeInputCaretAffinity = "leading" | "trailing";

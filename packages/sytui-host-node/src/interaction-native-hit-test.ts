@@ -15,6 +15,7 @@ export interface ValidatedNativeHitTest {
   readonly layer: "content" | "chrome" | "popover" | "modal" | "system";
   readonly paintOrder: number;
   readonly captured: boolean;
+  readonly selectionStartAllowed: boolean;
   readonly pointerId: number;
 }
 
@@ -31,6 +32,14 @@ export function nativeHitTestFor(
   event: InputMouseEvent,
 ): ValidatedNativeHitTest | null | undefined {
   return nativeHitTests.get(event);
+}
+
+/**
+ * Forwards the Rust selection policy for one pointer event. Events without a
+ * native hit receipt (no native authority) never block selection.
+ */
+export function nativeSelectionStartAllowed(event: InputMouseEvent): boolean {
+  return nativeHitTests.get(event)?.selectionStartAllowed ?? true;
 }
 
 export function resolveNativeHitTest(

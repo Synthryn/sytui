@@ -898,3 +898,92 @@ fn projected_visible_anchor_uses_presented_geometry_and_retained_target_identity
             .is_none()
     );
 }
+
+#[test]
+fn native_hit_receipt_routes_decorative_overlap_and_gates_selection_start() {
+    let text = |value: &str| BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("bounded text");
+    let style = |node: u64, name: &str, value: PropertyValue| Mutation::SetStyle {
+        handle: handle(node),
+        name: text(name),
+        value,
+    };
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            style(1, "width", PropertyValue::Integer(8)),
+            style(1, "height", PropertyValue::Integer(4)),
+            // 2: actionable button (owns a callback) with a plain text label 3.
+            Mutation::CreateView { handle: handle(2), parent: handle(1) },
+            style(2, "width", PropertyValue::Integer(8)),
+            style(2, "height", PropertyValue::Integer(1)),
+            Mutation::CallbackToken {
+                handle: handle(2),
+                token: sytui_protocol::CallbackToken::new(7).expect("callback token"),
+            },
+            Mutation::CreateText { handle: handle(3), parent: handle(2), text: text("OK") },
+            // 4: plain, selectable text outside every actionable.
+            Mutation::CreateText { handle: handle(4), parent: handle(1), text: text("plain") },
+            // 5: decorative overlay painted above the button, no callback.
+            Mutation::CreateView { handle: handle(5), parent: handle(1) },
+            style(5, "position", PropertyValue::Text(text("absolute"))),
+            style(5, "left", PropertyValue::Integer(0)),
+            style(5, "top", PropertyValue::Integer(0)),
+            style(5, "width", PropertyValue::Integer(4)),
+            style(5, "height", PropertyValue::Integer(1)),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("hit policy batch")
+    .encode()
+    .expect("encoded hit policy batch");
+    let session = NativeSession::with_event_limit(2);
+    session
+        .commit_with_context_handle(
+            &batch,
+            crate::NativeCommitContext {
+                session_generation: String::from("9"),
+                scene_revision: String::from("4"),
+                root_epoch: String::from("2"),
+                columns: 8,
+                rows: 4,
+                frame: None,
+                unicode_profile: None,
+                style_states: None,
+                target_bindings: Some(
+                    (1..=5)
+                        .map(|node: u64| crate::NativeTargetBinding {
+                            public_node: (9000 + node).to_string(),
+                            native_node: node.to_string(),
+                            generation: String::from("1"),
+                        })
+                        .collect(),
+                ),
+                overlays: None,
+                color_depth: None,
+                no_color: None,
+                profile: None,
+                capability_snapshot: None,
+                reduced_motion: None,
+                modes: None,
+                full_frame: None,
+                recovery_of_transaction: None,
+                selection: None,
+            },
+        )
+        .expect("hit policy commit accepted");
+    drain_ready_events(&session, 1);
+
+    // The decorative overlay passes the pointer through to the actionable
+    // button content, which captures it and blocks selection start.
+    let over_decorative =
+        session.hit_test_handle(1, 0, None).expect("hit query").expect("button hit");
+    assert_ne!(over_decorative.target.node, "9005");
+    assert!(!over_decorative.selection_start_allowed);
+    let on_button = session.hit_test_handle(6, 0, None).expect("hit query").expect("button hit");
+    assert!(!on_button.selection_start_allowed);
+
+    let plain = session.hit_test_handle(1, 1, None).expect("hit query").expect("plain text hit");
+    assert_eq!(plain.target.node, "9004");
+    assert!(plain.selection_start_allowed);
+}

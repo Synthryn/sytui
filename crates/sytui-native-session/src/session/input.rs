@@ -602,6 +602,7 @@ pub(crate) fn native_hit_test_receipt(
             BindingError::internal("native hit-test paint order exceeds Node-API range")
         })?,
         captured: result.captured(),
+        selection_start_allowed: result.selection_start_allowed(),
     })
 }
 

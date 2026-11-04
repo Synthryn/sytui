@@ -54,6 +54,7 @@ pub(in crate::session) fn native_hit_region(
     hit.disabled =
         property_bool(node.styles(), "disabled") || property_bool(node.properties(), "disabled");
     hit.modal_backdrop = region.backdrop;
+    hit.actionable = within_actionable(engine, target, owner);
     hit.modal_scope = bind_modal_scope
         .then_some(region.modal_scope.as_ref())
         .flatten()
@@ -93,6 +94,22 @@ pub(in crate::session) fn native_hit_region(
         );
     }
     Ok(hit)
+}
+
+/// An element is actionable when it, its semantic owner, or an ancestor owns a
+/// callback; decorative nodes only paint and pass the pointer through.
+fn within_actionable(engine: &Engine, target: HostHandle, owner: HostHandle) -> bool {
+    [target, owner].into_iter().any(|start| {
+        let mut current = Some(start);
+        while let Some(handle) = current {
+            let Ok(node) = engine.node_ref(handle) else { return false };
+            if node.callback_token().is_some() {
+                return true;
+            }
+            current = node.parent();
+        }
+        false
+    })
 }
 
 pub(in crate::session) fn topmost_modal_scope(

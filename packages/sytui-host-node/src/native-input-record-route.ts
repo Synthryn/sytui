@@ -328,6 +328,7 @@ function validatedHitTestReceipt(
     layer: receipt.layer,
     paintOrder: receipt.paintOrder,
     captured: receipt.captured,
+    selectionStartAllowed: receipt.selectionStartAllowed,
     pointerId: Number(fence.value),
   });
 }

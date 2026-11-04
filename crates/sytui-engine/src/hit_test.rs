@@ -152,6 +152,9 @@ pub struct HitRegion {
     pub modal_scope: Option<HostHandle>,
     /// A backdrop remains eligible while its modal scope is active.
     pub modal_backdrop: bool,
+    /// The region belongs to an actionable element; it captures the pointer
+    /// while decorative regions above it pass the pointer through.
+    pub actionable: bool,
     /// Optional exact rounded coverage used after the rectangular clip test.
     pub rounded_mask: Option<crate::CrossPlaneClipMask>,
 }
@@ -173,6 +176,7 @@ impl HitRegion {
             disabled: false,
             modal_scope: None,
             modal_backdrop: false,
+            actionable: false,
             rounded_mask: None,
         }
     }
@@ -255,6 +259,7 @@ pub struct HitTestResult {
     layer: VisualLayer,
     paint_order: u64,
     captured: bool,
+    actionable: bool,
 }
 
 impl HitTestResult {
@@ -307,6 +312,18 @@ impl HitTestResult {
     /// topmost region at the queried coordinate.
     pub const fn captured(&self) -> bool {
         self.captured
+    }
+
+    /// Returns whether the matched region belongs to an actionable element
+    /// (one that owns a callback), which captures the pointer.
+    pub const fn actionable(&self) -> bool {
+        self.actionable
+    }
+
+    /// Returns whether a primary press at this hit may start text selection.
+    /// Text is selectable everywhere except inside actionable elements.
+    pub const fn selection_start_allowed(&self) -> bool {
+        !self.actionable
     }
 }
 
@@ -503,6 +520,7 @@ impl HitTestIndex {
             ));
         }
         let mut selected: Option<HitTestResult> = None;
+        let mut selected_actionable: Option<HitTestResult> = None;
         for region in &self.regions {
             if !self.region_allowed(region) {
                 continue;
@@ -531,12 +549,26 @@ impl HitTestIndex {
                 layer: region.layer,
                 paint_order: region.paint_order,
                 captured: false,
+                actionable: region.actionable,
             };
+            if region.actionable
+                && selected_actionable.as_ref().is_none_or(|current| is_higher(&candidate, current))
+            {
+                selected_actionable = Some(candidate.clone());
+            }
             if selected.as_ref().is_none_or(|current| is_higher(&candidate, current)) {
                 selected = Some(candidate);
             }
         }
-        Ok(selected)
+        // A decorative region passes the pointer through to an actionable
+        // region beneath it in the same layer; a higher layer (modal backdrop,
+        // popover) still blocks everything below.
+        Ok(match (selected, selected_actionable) {
+            (Some(top), Some(actionable)) if !top.actionable && top.layer == actionable.layer => {
+                Some(actionable)
+            }
+            (top, _) => top,
+        })
     }
 
     /// Resolves a pointer coordinate, honoring an eligible capture before
@@ -575,6 +607,7 @@ impl HitTestIndex {
                         layer: region.layer,
                         paint_order: region.paint_order,
                         captured: true,
+                        actionable: region.actionable,
                     };
                     if selected.as_ref().is_none_or(|current| is_higher(&candidate, current)) {
                         selected = Some(candidate);

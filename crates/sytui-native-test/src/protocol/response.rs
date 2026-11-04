@@ -297,7 +297,7 @@ pub(crate) fn rect_json(value: &NativeGeometryRect) -> Value {
     json!({ "column": value.column, "row": value.row, "width": value.width, "height": value.height })
 }
 pub(crate) fn hit_receipt_json(value: &sytui_native_session::NativeHitTestReceipt) -> Value {
-    json!({ "sequence": value.sequence, "admissionId": value.admission_id, "transaction": value.transaction, "sessionGeneration": value.session_generation, "sceneRevision": value.scene_revision, "rootEpoch": value.root_epoch, "pointerId": value.pointer_id, "target": { "session": value.target.session, "node": value.target.node, "generation": value.target.generation }, "owner": { "session": value.owner.session, "node": value.owner.node, "generation": value.owner.generation }, "column": value.column, "row": value.row, "visibleRect": rect_json(&value.visible_rect), "layer": value.layer, "paintOrder": value.paint_order, "captured": value.captured })
+    json!({ "sequence": value.sequence, "admissionId": value.admission_id, "transaction": value.transaction, "sessionGeneration": value.session_generation, "sceneRevision": value.scene_revision, "rootEpoch": value.root_epoch, "pointerId": value.pointer_id, "target": { "session": value.target.session, "node": value.target.node, "generation": value.target.generation }, "owner": { "session": value.owner.session, "node": value.owner.node, "generation": value.owner.generation }, "column": value.column, "row": value.row, "visibleRect": rect_json(&value.visible_rect), "layer": value.layer, "paintOrder": value.paint_order, "captured": value.captured, "selectionStartAllowed": value.selection_start_allowed })
 }
 
 pub(crate) fn authority_json(value: &NativeAuthoritySnapshot) -> Value {

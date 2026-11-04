@@ -61,6 +61,9 @@ pub struct NativeHitTestReceipt {
     pub layer: String,
     pub paint_order: u32,
     pub captured: bool,
+    /// Rust-owned selection policy: false when the hit lies inside an
+    /// actionable element, where a press must not start text selection.
+    pub selection_start_allowed: bool,
 }
 
 /// Witness returned only after a native frame has been executed and accepted

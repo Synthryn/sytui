@@ -1,5 +1,9 @@
 import type { SelectionInputDecision } from "./selection-paint.ts";
-import type { InputInteractionHostOptions, InputMouseEvent } from "@sytui/host-node";
+import {
+  nativeSelectionStartAllowed,
+  type InputInteractionHostOptions,
+  type InputMouseEvent,
+} from "@sytui/host-node";
 import type { TextSelectionController } from "@sytui/controllers";
 
 export interface PublicSelectionPointerBridge {
@@ -17,6 +21,11 @@ export function createPublicSelectionPointerBridge(
 ): PublicSelectionPointerBridge {
   const decisions = new WeakSet<object>();
   const dispatchSelection = (event: InputMouseEvent): boolean => {
+    // Rust decides whether a press may start selection; TS only forwards it.
+    if (event.action === "press" && !nativeSelectionStartAllowed(event)) {
+      decisions.add(event);
+      return false;
+    }
     const selected = controller.dispatchPointer(event);
     decisions.add(event);
     if (selected.handled)
