@@ -35,6 +35,7 @@ import {
   type PublicNativeSessionConfiguration,
 } from "./native-public-bridge.ts";
 import type { trackNativeRoot } from "./native-facade.ts";
+import { mirrorBoundInputFocusAfterInput } from "./input-focus-mirror.ts";
 import { createPublicInteraction } from "./public-interaction.ts";
 import {
   DEFAULT_FOOTER_HEIGHT,
@@ -289,6 +290,12 @@ export function createSytuiAppInteraction<State>(
     selectionPaint.accept,
     undefined,
     options.initiallyAdmitted,
+  );
+  const bindingsSource = options.bindings;
+  mirrorBoundInputFocusAfterInput(
+    publicInteraction,
+    typeof bindingsSource === "function" ? bindingsSource : () => bindingsSource,
+    options.currentArtifacts,
   );
   SELECTION_RELAYS.set(publicInteraction, selectionPaint);
   return {

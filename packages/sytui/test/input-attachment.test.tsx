@@ -573,7 +573,6 @@ describe("facade input attachments", () => {
         type: "key",
       }),
     ).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    await app.invalidate();
     expect(first.snapshot.focused).toBe(false);
     expect(second.snapshot.focused).toBe(true);
 
