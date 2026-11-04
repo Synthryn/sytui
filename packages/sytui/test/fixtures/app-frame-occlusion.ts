@@ -1,4 +1,4 @@
-import { createAppSource, type SytuiAppSource } from "sytui";
+import { createNativeStateSource, type NativeStateSource } from "../pty-native-source.ts";
 import { Text as NativeText, View, type UIElement } from "@sytui/jsx";
 import {
   AppShell,
@@ -21,8 +21,8 @@ export interface AppFrameOcclusionState {
   readonly drawerOpen: boolean;
 }
 
-export function createAppFrameOcclusionSource(): SytuiAppSource<AppFrameOcclusionState> {
-  return createAppSource({
+export function createAppFrameOcclusionSource(): NativeStateSource<AppFrameOcclusionState> {
+  return createNativeStateSource({
     initialState: { drawerOpen: false },
     render: (state) => {
       const table = Table({
@@ -86,8 +86,8 @@ export function createAppFrameOcclusionSource(): SytuiAppSource<AppFrameOcclusio
 
 export function createConditionalBackgroundSource(
   utility: string,
-): SytuiAppSource<{ readonly open: boolean }> {
-  return createAppSource({
+): NativeStateSource<{ readonly open: boolean }> {
+  return createNativeStateSource({
     initialState: { open: false },
     render: (state) => createConditionalBackgroundRoot(state.open, utility),
   });

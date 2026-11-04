@@ -73,8 +73,6 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "assessStyleContrast",
     "attachInput",
     "compileKeymap",
-    "createApp",
-    "createAppSource",
     "createControllerSource",
     "createElement",
     "createInputAttachment",
@@ -82,7 +80,6 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "createReactApp",
     "createSourceScheduler",
     "createSourceTransactionScheduler",
-    "createSytuiApp",
     "createSytuiAuthAdapter",
     "createSytuiExtensionAdapter",
     "createSytuiExternalEditorAdapter",
@@ -106,30 +103,24 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "parseKeySequence",
     "projectSytuiCellFrame",
     "projectSytuiCellFrameWindow",
-    "runApp",
-    "runSytuiApp",
+    "runReactApp",
     "runSytuiTransaction",
-    "staticSource",
     "styleContrastRatio",
     "token",
   ]);
   for (const name of [
-    "createApp",
     "createElement",
-    "createSytuiApp",
+    "createReactApp",
     "createSytuiRenderRoot",
     "projectSytuiCellFrame",
     "projectSytuiCellFrameWindow",
-    "runApp",
-    "runSytuiApp",
+    "runReactApp",
   ]) {
     assert.equal(typeof facade[name], "function", `missing compiled sytui export: ${name}`);
   }
   assert.equal(typeof facade.projectSytuiCellFrame, "function");
   assert.equal(typeof facade.DEFAULT_RESOURCE_PROFILE, "object");
   assert.equal(facade.DEFAULT_FOOTER_HEIGHT, 12);
-  assert.equal(typeof facade.createAppSource, "function");
-  assert.equal(typeof facade.staticSource, "function");
   assert.equal(facade.cx("col", false, ["gap-1", null, "bg-surface"]), "col gap-1 bg-surface");
 });
 

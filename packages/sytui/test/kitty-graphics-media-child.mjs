@@ -1,5 +1,6 @@
 import { crc32, deflateSync } from "node:zlib";
-import { createApp, createAppSource } from "sytui";
+import { createReactApp } from "sytui";
+import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
 import { Canvas, Icon, Image, Stack, Text } from "sytui/ui";
 
 function pngChunk(type, data) {
@@ -30,37 +31,39 @@ function png() {
   ]);
 }
 
-const app = createApp({
-  source: createAppSource({
-    initialState: null,
-    render: () =>
-      Stack({
-        direction: "column",
-        className: "p-1",
-        children: [
-          Text({ text: "media-qualification" }),
-          Image({
-            alt: "ALTIMG",
-            cellFallback: "FALLIMG",
-            bounds: { columns: 16, rows: 3 },
-            columns: 16,
-            source: {
-              mimeType: "image/png",
-              data: png().toString("base64"),
-              width: 8,
-              height: 4,
-            },
-          }),
-          Canvas({
-            width: 16,
-            height: 3,
-            alt: "ALTCANVAS",
-            cellFallback: Text({ text: "FALLCANVAS" }),
-            shapes: [{ path: "M 4 4 L 124 4 L 124 40 L 4 40 Z", fill: "#00ff00" }],
-          }),
-          Icon({ name: "check", size: 2, label: "OK", className: "fg-accent" }),
-        ],
-      }),
-  }),
+const app = createReactApp({
+  element: nativeScreen(
+    createNativeStateSource({
+      initialState: null,
+      render: () =>
+        Stack({
+          direction: "column",
+          className: "p-1",
+          children: [
+            Text({ text: "media-qualification" }),
+            Image({
+              alt: "ALTIMG",
+              cellFallback: "FALLIMG",
+              bounds: { columns: 16, rows: 3 },
+              columns: 16,
+              source: {
+                mimeType: "image/png",
+                data: png().toString("base64"),
+                width: 8,
+                height: 4,
+              },
+            }),
+            Canvas({
+              width: 16,
+              height: 3,
+              alt: "ALTCANVAS",
+              cellFallback: Text({ text: "FALLCANVAS" }),
+              shapes: [{ path: "M 4 4 L 124 4 L 124 40 L 4 40 Z", fill: "#00ff00" }],
+            }),
+            Icon({ name: "check", size: 2, label: "OK", className: "fg-accent" }),
+          ],
+        }),
+    }),
+  ),
 });
 await app.run();

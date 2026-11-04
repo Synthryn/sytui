@@ -524,7 +524,7 @@ async function expectPackedNativeFacadeFailure(
   assert.equal(Array.isArray(records), true, `${runtimeName} failure probe returned no records`);
   assert.equal(records.length, 2, `${runtimeName} failure probe did not exercise both facades`);
   for (const [index, record] of records.entries()) {
-    assert.equal(record.facade, index === 0 ? "createApp" : "runApp");
+    assert.equal(record.facade, index === 0 ? "createReactApp" : "runReactApp");
     const failures = flattenPublicFailures(record.failure);
     assert.ok(failures.length > 0, `${runtimeName} ${record.facade} returned no public failures`);
     for (const failure of failures) {
@@ -557,15 +557,12 @@ function flattenPublicFailures(failure) {
 }
 
 function packedNativeFailureProbe() {
-  return `import { createApp, createAppSource, runApp } from "sytui";
-import { Text } from "sytui/ui";
+  return `import { createElement } from "react";
+import { Text } from "@sytui/react";
+import { createReactApp, runReactApp } from "sytui";
 
 function options() {
-  const source = createAppSource({
-    initialState: "ready",
-    render: (state) => Text({ text: "sytui public failure " + state }),
-  });
-  return { source };
+  return { element: createElement(Text, { text: "sytui public failure" }) };
 }
 
 function publicFailure(error) {
@@ -583,24 +580,24 @@ function publicFailure(error) {
 }
 
 const failures = [];
-const app = createApp(options());
+const app = createReactApp(options());
 let appStarted = false;
 try {
   await app.start();
   appStarted = true;
 } catch (error) {
-  failures.push({ facade: "createApp", failure: publicFailure(error) });
+  failures.push({ facade: "createReactApp", failure: publicFailure(error) });
 }
 if (appStarted) {
   await app.close();
-  throw new Error("createApp unexpectedly accepted the native artifact");
+  throw new Error("createReactApp unexpectedly accepted the native artifact");
 }
 
 try {
-  await runApp(options());
-  throw new Error("runApp unexpectedly accepted the native artifact");
+  await runReactApp(options());
+  throw new Error("runReactApp unexpectedly accepted the native artifact");
 } catch (error) {
-  failures.push({ facade: "runApp", failure: publicFailure(error) });
+  failures.push({ facade: "runReactApp", failure: publicFailure(error) });
 }
 process.stdout.write(JSON.stringify(failures));
 `;

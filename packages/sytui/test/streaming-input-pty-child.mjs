@@ -1,4 +1,5 @@
-import { createApp, createAppSource } from "sytui";
+import { createReactApp } from "sytui";
+import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
 import { Button, Stack, Text, createActionBinding } from "sytui/ui";
 
 const FRAME_MS = 16;
@@ -8,7 +9,7 @@ const SPIN = process.env.STREAM_MODE === "spin";
 const RECEIPT = "\u001b]9;sytui-stream:";
 
 const append = () => source.updateState((state) => ({ ...state, ticks: state.ticks + 1 }));
-const source = createAppSource({
+const source = createNativeStateSource({
   initialState: { ticks: 0, clicks: 0, keys: 0 },
   render: (state) => {
     if (SPIN) queueMicrotask(append);
@@ -51,8 +52,8 @@ function receipt() {
 
 let app;
 let timer;
-app = createApp({
-  source,
+app = createReactApp({
+  element: nativeScreen(source),
   actions: {
     click: () => {
       source.updateState((state) => ({ ...state, clicks: state.clicks + 1 }));

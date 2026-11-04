@@ -439,9 +439,8 @@ function packedTypeExample(name) {
     const mediaRecipe = mediaGuideTypeExample();
     return `
 import {
-  createApp,
-  createAppSource,
   createControllerSource,
+  createReactApp,
   createThemeProvider,
   defineTheme,
   glyph,
@@ -465,10 +464,13 @@ const marker = provider.glyph("marker");
 const semanticAccent = token("accent");
 const list = new ListController({ items: [{ id: "ready", label: "ready" }] });
 const source = createControllerSource({
-  source: createAppSource({
-    initialState: 0,
-    render: (count) => Text({ text: String(count) + " " + accent + " " + marker + " " + semanticAccent }),
-  }),
+  source: {
+    getSnapshot: () => 0,
+    subscribe: () => () => undefined,
+    dispose: () => undefined,
+    render: (count: number) =>
+      Text({ text: String(count) + " " + accent + " " + marker + " " + semanticAccent }),
+  },
   controllers: { list },
 });
 const binding = createActionBinding({ commandId: "list.activate", title: "activate list item" });
@@ -477,11 +479,9 @@ const actions: SytuiActionHandlers = {
     void context;
   },
 };
-const app = createApp({ source, actions, theme });
+const app = createReactApp({ element: null, actions, theme });
 const starter = generateSytuiStarter;
-void app;
-void binding;
-void starter;
+void [app, binding, source, starter];
 ${mediaRecipe}
 `;
   }

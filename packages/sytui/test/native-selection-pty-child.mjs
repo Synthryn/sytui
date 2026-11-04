@@ -1,7 +1,8 @@
 import { mock } from "node:test";
 import { NativeFacadeBridge } from "../dist/native-facade.js";
 import { TextSelectionController } from "../../sytui-controllers/dist/index.js";
-import { createApp, staticSource } from "../dist/index.js";
+import { createReactApp } from "../dist/index.js";
+import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
 import { Text } from "../../sytui-ui/dist/index.js";
 
 const SOURCE = "native PTY selection proof";
@@ -273,7 +274,7 @@ try {
     initialSelection.snapshot.frame === null &&
     initialSelection.snapshot.selection === null &&
     initialSelection.snapshot.selectedText === "";
-  app = createApp({
+  app = createReactApp({
     advanced: {
       environment: {
         capabilities: { cursor: true, mouse: true, route: "direct" },
@@ -287,7 +288,9 @@ try {
       mouseCapture: "capture",
       onRead: observeRead,
     },
-    source: staticSource(Text({ text: SOURCE })),
+    element: nativeScreen(
+      createNativeStateSource({ initialState: null, render: () => Text({ text: SOURCE }) }),
+    ),
     textSelection: initialSelection,
     render: { defaultViewport: { columns: COLUMNS, rows: ROWS } },
   });

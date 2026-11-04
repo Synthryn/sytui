@@ -1455,7 +1455,7 @@ async function main() {
         ApprovalQueueController,
         Text,
       } from "sytui/ui";
-      import { createAppSource, createSytuiApp } from "sytui";
+      import { createReactApp, runReactApp } from "sytui";
 
       for (const value of [
         createAgentConsoleModel,
@@ -1466,8 +1466,8 @@ async function main() {
         ApprovalQueue,
         ApprovalQueueController,
         Text,
-        createAppSource,
-        createSytuiApp,
+        createReactApp,
+        runReactApp,
       ]) {
         if (typeof value !== "function") throw new Error("packed public export is not callable");
       }

@@ -497,7 +497,6 @@ ${starterRenderSource()}
 
 function starterAppPrelude(facadePackage: string, uiPackage: string): string {
   return `import {
-  createAppSource,
   createInputRef,
   cx,
   defineTheme,
@@ -520,7 +519,7 @@ import {
   TextInputController,
   withUIThemeGlyphs,
 } from "${uiPackage}";
-import type { RenderContext, SytuiAppSource, UIElement } from "${facadePackage}";
+import type { AppSource, RenderContext, UIElement } from "${facadePackage}";
 
 function classes(...values: readonly SytuiClassNameValue[]): SytuiComposedClassName {
   const composed = cx(...values);
@@ -590,12 +589,7 @@ const initialState: StarterState = Object.freeze({
   status: "ready",
 });
 
-export const source: SytuiAppSource<StarterState> = createAppSource({
-  initialState,
-  render: (snapshot: StarterState, context?: RenderContext): UIElement =>
-    renderStarter(snapshot, context),
-});
-
+${starterSourceLogic()}
 export const actions: SytuiActionHandlers = {
   [NAVIGATE_COMMAND]: (context: UIActionContext): void => {
     if (context.commandId !== NAVIGATE_COMMAND) return;
@@ -666,6 +660,42 @@ export function disposeStarter(): void {
 `;
 }
 
+function starterSourceLogic(): string {
+  return `export interface StarterSource extends AppSource<StarterState> {
+  updateState(updater: (current: StarterState) => StarterState): void;
+}
+
+function createStarterSource(): StarterSource {
+  let state = initialState;
+  let closed = false;
+  const listeners = new Set<() => void>();
+  return {
+    getSnapshot: () => state,
+    render: (snapshot: StarterState, context?: RenderContext): UIElement =>
+      renderStarter(snapshot, context),
+    subscribe: (listener) => {
+      if (closed) return () => undefined;
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    updateState: (updater) => {
+      if (closed) return;
+      const next = updater(state);
+      if (Object.is(next, state)) return;
+      state = next;
+      for (const listener of listeners) listener();
+    },
+    dispose: () => {
+      closed = true;
+      listeners.clear();
+    },
+  };
+}
+
+export const source: StarterSource = createStarterSource();
+`;
+}
+
 function starterRenderSource(): string {
   return `function renderStarter(snapshot: StarterState, context?: RenderContext): UIElement {\n  const columns = context?.viewport.columns ?? 80;\n  const rows = context?.viewport.rows ?? 24;\n  const compact = columns < 40;\n  const inputValue = inputController.snapshot.value;\n  const activePanel =\n    snapshot.activeTab === ACTIVITY_TAB_ID\n      ? "Activity shows the latest task updates."\n      : "Overview keeps the workspace ready for your next task.";\n  return (\n    <AppShell\n      id="starter.shell"\n      className={classes("col", "gap-1", "bg-canvas")}\n      columns={columns}\n      rows={rows}\n      label="starter workspace"\n      contentLabel="starter content"\n      navbarLabel="starter navigation"\n      statusBarLabel="starter status"\n      navbar={\n        <Stack\n          id="starter.nav-content"\n          className={classes("row", "gap-1", "bg-raised")}\n          direction="row"\n          gap={1}\n        >\n          <Text\n            id="starter.nav-brand"\n            className="fg-accent bold"\n            text={compact ? "sytui" : "sytui / starter"}\n            tone="accent"\n          />\n          <Text\n            id="starter.nav-route"\n            className="fg-muted"\n            text={compact ? "workspace" : "workspace > inbox"}\n            tone="muted"\n          />\n        </Stack>\n      }\n      statusBar={\n        <StatusBar\n          id="starter.status"\n          columns={columns}\n          compact={compact}\n          label="starter status"\n          items={[\n            {\n              id: "starter.status.state",\n              label: "status",\n              value: snapshot.status,\n              tone:\n                snapshot.statusKind === "error"\n                  ? "danger"\n                  : snapshot.statusKind === "loading"\n                    ? "accent"\n                    : "success",\n              required: true,\n            },\n            {\n              id: "starter.status.tasks",\n              label: "tasks",\n              value: snapshot.tasks.length,\n              tone: "muted",\n              priority: 1,\n            },\n            {\n              id: "starter.status.viewport",\n              label: "viewport",\n              value: \`\${columns}x\${rows}\`,\n              tone: "muted",\n              priority: 0,\n            },\n          ]}\n        />\n      }\n    >\n      <Stack\n        id="starter.content-stack"\n        className={classes("col", "gap-1", "overflow-clip")}\n        direction="column"\n        gap={1}\n      >\n        <Tabs\n          id="starter.tabs"\n          columns={columns}\n          className={classes("col", "gap-1", "bg-surface")}\n          label="workspace views"\n          activeId={snapshot.activeTab}\n          items={[\n            {\n              id: OVERVIEW_TAB_ID,\n              label: "overview",\n              commandId: NAVIGATE_COMMAND,\n              panel: <Text text={activePanel} />,\n            },\n            {\n              id: ACTIVITY_TAB_ID,\n              label: "activity",\n              commandId: NAVIGATE_COMMAND,\n              panel: <Text text={activePanel} />,\n            },\n          ]}\n          controller={tabsController}\n        />\n        <Text\n          id="starter.hint"\n          text={\n            compact\n              ? "left/right tabs"\n              : columns < 64\n                ? "left/right tabs · ctrl+enter add · esc"\n                : "left/right tabs · ctrl+enter add · esc cancel"\n          }\n          tone="muted"\n        />\n${starterTaskPanelSource()}\n${starterCardsSource()}\n      </Stack>\n    </AppShell>\n  );\n}\n`;
 }
@@ -680,18 +710,16 @@ function starterTaskPanelSource(): string {
 function starterMainSource(): string {
   return `import { createElement } from "react";
 import { NativeSource } from "@sytui/react";
-import { createReactApp } from "sytui";
+import { runReactApp } from "sytui";
 import { STARTER_THEME, actions, disposeStarter, source } from "./app.js";
 
-const app = createReactApp({
-  element: createElement(() => NativeSource({ source })),
-  actions,
-  theme: STARTER_THEME,
-});
 try {
-  await app.run();
+  await runReactApp({
+    element: createElement(NativeSource, { source }),
+    actions,
+    theme: STARTER_THEME,
+  });
 } finally {
-  await app.close();
   source.dispose?.();
   disposeStarter();
 }

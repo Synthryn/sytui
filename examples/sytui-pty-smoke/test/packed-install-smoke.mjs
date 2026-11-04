@@ -143,18 +143,16 @@ async function main() {
     }
 
     const probe = `
-      import { createApp, createAppSource } from "sytui";
+      import { createReactApp, runReactApp } from "sytui";
       import { Text } from "sytui/ui";
 
-      const source = createAppSource({
-        initialState: "ready",
-        render: (state) => Text({ text: "sytui pty smoke " + state }),
-      });
-      const element = source.render(source.getSnapshot());
+      const element = Text({ text: "sytui pty smoke ready" });
       if (element.kind !== "text" || element.props.text !== "sytui pty smoke ready") {
-        throw new Error("packed public source did not render through sytui/ui");
+        throw new Error("packed public element did not build through sytui/ui");
       }
-      if (typeof createApp !== "function") throw new Error("packed createApp is not callable");
+      if (typeof createReactApp !== "function" || typeof runReactApp !== "function") {
+        throw new Error("packed React app entry points are not callable");
+      }
     `;
     const probePath = join(temporaryDirectory, "probe.mjs");
     await writeFile(probePath, probe);
@@ -656,7 +654,7 @@ async function expectPackedNativeFacadeFailure(
   assert.equal(Array.isArray(records), true, `${runtimeName} failure probe returned no records`);
   assert.equal(records.length, 2, `${runtimeName} failure probe did not exercise both facades`);
   for (const [index, record] of records.entries()) {
-    assert.equal(record.facade, index === 0 ? "createApp" : "runApp");
+    assert.equal(record.facade, index === 0 ? "createReactApp" : "runReactApp");
     const failures = flattenPublicFailures(record.failure);
     assert.ok(failures.length > 0, `${runtimeName} ${record.facade} returned no public failures`);
     for (const failure of failures) {
@@ -714,15 +712,12 @@ Object.defineProperty(process.versions, runtimeKey, {
 });`
         : "";
   return `${mutation}
-import { createApp, createAppSource, runApp } from "sytui";
-import { Text } from "sytui/ui";
+import { createElement } from "react";
+import { Text } from "@sytui/react";
+import { createReactApp, runReactApp } from "sytui";
 
 function options() {
-  const source = createAppSource({
-    initialState: "ready",
-    render: (state) => Text({ text: "sytui public failure " + state }),
-  });
-  return { source };
+  return { element: createElement(Text, { text: "sytui public failure" }) };
 }
 
 function publicFailure(error) {
@@ -740,24 +735,24 @@ function publicFailure(error) {
 }
 
 const failures = [];
-const app = createApp(options());
+const app = createReactApp(options());
 let appStarted = false;
 try {
   await app.start();
   appStarted = true;
 } catch (error) {
-  failures.push({ facade: "createApp", failure: publicFailure(error) });
+  failures.push({ facade: "createReactApp", failure: publicFailure(error) });
 }
 if (appStarted) {
   await app.close();
-  throw new Error("createApp unexpectedly accepted the native artifact");
+  throw new Error("createReactApp unexpectedly accepted the native artifact");
 }
 
 try {
-  await runApp(options());
-  throw new Error("runApp unexpectedly accepted the native artifact");
+  await runReactApp(options());
+  throw new Error("runReactApp unexpectedly accepted the native artifact");
 } catch (error) {
-  failures.push({ facade: "runApp", failure: publicFailure(error) });
+  failures.push({ facade: "runReactApp", failure: publicFailure(error) });
 }
 process.stdout.write(JSON.stringify(failures));
 `;

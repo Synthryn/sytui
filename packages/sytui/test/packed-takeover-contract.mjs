@@ -4,6 +4,31 @@ import { SYTUI_CORE_REVISION, serializeCanonicalJson, sha256Text } from "@sytui/
 
 const takeoverFacade = await import(packageNames[0]);
 const takeoverUi = await import([packageNames[0], "ui"].join("/"));
+const { createElement: createReactElement } = await import("react");
+const { NativeSource: PackedNativeSource } = await import("@sytui/react");
+
+function nativeState(options) {
+  let state = options.initialState;
+  const listeners = new Set();
+  return {
+    getSnapshot: () => state,
+    render: options.render,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    setState(next) {
+      if (Object.is(next, state)) return;
+      state = next;
+      for (const listener of listeners) listener();
+    },
+    dispose: () => listeners.clear(),
+  };
+}
+
+function nativeElement(source) {
+  return createReactElement(PackedNativeSource, { source });
+}
 
 function packedValue(result, label) {
   assert.equal(result?.ok, true, label + ": " + (result?.error?.remedy ?? "no admission diagnostic"));
@@ -21,8 +46,8 @@ function packedRunnerHandle(artifact, label) {
 }
 
 for (const [surface, module, names] of [
-  ["startup", takeoverFacade, ["createApp", "runApp"]],
-  ["model", takeoverFacade, ["createAppSource", "createSytuiRenderRoot"]],
+  ["startup", takeoverFacade, ["createReactApp", "runReactApp"]],
+  ["model", takeoverFacade, ["createSytuiRenderRoot"]],
   ["transcript", takeoverUi, ["Transcript", "Markdown", "AgentStream"]],
   ["tools", takeoverUi, ["StructuredToolParts"]],
   ["approvals", takeoverUi, ["ApprovalQueue", "ApprovalQueueController"]],
@@ -423,7 +448,7 @@ let packedNotifications = [{ id: "notice-1", message: "packed notification", ton
 let lastRenderedState = "";
 const packedInput = new PackedInput();
 const packedOutput = new PackedOutput();
-const takeoverSource = takeoverFacade.createAppSource({
+const takeoverSource = nativeState({
   initialState: lifecycleState,
   render: (state) => {
     lastRenderedState = state;
@@ -454,7 +479,7 @@ const takeoverSource = takeoverFacade.createAppSource({
     });
   },
 });
-const takeoverApp = takeoverFacade.createApp({
+const takeoverApp = takeoverFacade.createReactApp({
   advanced: {
     environment: {
       inputIsTTY: true,
@@ -471,7 +496,7 @@ const takeoverApp = takeoverFacade.createApp({
   },
   inputBinding: { controller: inputController, nodeId: 1n },
   render: { defaultViewport: { columns: 80, rows: 24 } },
-  source: takeoverSource,
+  element: nativeElement(takeoverSource),
 });
 const startedTakeover = await takeoverApp.start();
 assert.equal(startedTakeover.state, "active");
@@ -518,7 +543,7 @@ const secondFormRef = takeoverFacade.createInputRef(secondFormController);
 const formInput = new PackedInput();
 const formOutput = new PackedOutput();
 let formRenders = 0;
-const formSource = takeoverFacade.createAppSource({
+const formSource = nativeState({
   initialState: null,
   render: () => {
     formRenders += 1;
@@ -531,7 +556,7 @@ const formSource = takeoverFacade.createAppSource({
     });
   },
 });
-const formApp = takeoverFacade.createApp({
+const formApp = takeoverFacade.createReactApp({
   advanced: {
     environment: {
       inputIsTTY: true,
@@ -546,7 +571,7 @@ const formApp = takeoverFacade.createApp({
     output: formOutput,
     rawMode: true,
   },
-  source: formSource,
+  element: nativeElement(formSource),
 });
 assert.equal((await formApp.start()).state, "active");
 assert.equal(firstFormController.snapshot.focused, true);
@@ -585,7 +610,7 @@ for (const viewport of [
   const output = new PackedOutput();
   let renders = 0;
   let firstViewport;
-  const source = takeoverFacade.createAppSource({
+  const source = nativeState({
     initialState: "viewport",
     render: (_state, context) => {
       renders += 1;
@@ -593,7 +618,7 @@ for (const viewport of [
       return takeoverUi.Text({ text: String(firstViewport?.columns) });
     },
   });
-  const app = takeoverFacade.createApp({
+  const app = takeoverFacade.createReactApp({
     advanced: {
       environment: {
         inputIsTTY: true,
@@ -608,7 +633,7 @@ for (const viewport of [
       output,
       rawMode: true,
     },
-    source,
+    element: nativeElement(source),
   });
   output.columns = viewport.columns;
   output.rows = viewport.rows;
@@ -624,11 +649,11 @@ assert.equal(inputController.dispatch({ kind: "command", commandId: "input.inser
 
 const recoveryInput = new PackedInput();
 const recoveryOutput = new PackedOutput();
-const recoverySource = takeoverFacade.createAppSource({
+const recoverySource = nativeState({
   initialState: "recovered",
   render: (state) => takeoverUi.Text({ text: state }),
 });
-const recoveryApp = takeoverFacade.createApp({
+const recoveryApp = takeoverFacade.createReactApp({
   advanced: {
     environment: {
       inputIsTTY: true,
@@ -643,7 +668,7 @@ const recoveryApp = takeoverFacade.createApp({
     output: recoveryOutput,
     rawMode: true,
   },
-  source: recoverySource,
+  element: nativeElement(recoverySource),
 });
 assert.equal((await recoveryApp.start()).state, "active");
 assert.equal((await recoveryApp.close()).outcome, "closed");

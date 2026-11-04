@@ -1,11 +1,14 @@
-import { createApp, createAppSource } from "sytui";
+import { createReactApp } from "sytui";
+import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
 import { Text } from "sytui/ui";
 
-const app = createApp({
-  source: createAppSource({
-    initialState: null,
-    render: () => Text({ text: "clipboard-qualification" }),
-  }),
+const app = createReactApp({
+  element: nativeScreen(
+    createNativeStateSource({
+      initialState: null,
+      render: () => Text({ text: "clipboard-qualification" }),
+    }),
+  ),
 });
 const running = app.run();
 // Write once the first frame is out, so the test can observe ordering.

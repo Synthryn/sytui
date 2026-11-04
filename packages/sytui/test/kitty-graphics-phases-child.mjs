@@ -1,10 +1,11 @@
-import { createApp, createAppSource } from "sytui";
+import { createReactApp } from "sytui";
+import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
 import { Panel, Stack, Text } from "sytui/ui";
 
 // Drives one rich scene through phases the parent counts graphics for:
 // unchanged repaints, a move, and one changed surface. Markers are written
 // after each phase is idle so the parent can attribute graphics bytes.
-const source = createAppSource({
+const source = createNativeStateSource({
   initialState: { shifted: false, bannerEnd: "#0ea5e9" },
   render: (current) =>
     Stack({
@@ -38,7 +39,7 @@ const source = createAppSource({
       ],
     }),
 });
-const app = createApp({ source });
+const app = createReactApp({ element: nativeScreen(source) });
 const running = app.run();
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const marker = (name) => process.stdout.write(`\u001b]9;sytui-phase:${name}\u0007`);
