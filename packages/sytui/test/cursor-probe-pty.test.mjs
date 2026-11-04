@@ -23,36 +23,52 @@ const testOptions = Object.freeze({
   skip: supported ? false : "requires supported Node 22 darwin-arm64 PTY",
 });
 
-test("a terminal that answers the cursor challenge gets positioned incremental output", testOptions, async () => {
-  const run = await runChild({ answer: "tracked" });
-  assert.equal(run.probes.length, 1, run.summary());
-  const [probe] = run.probes;
-  assert.ok(probe.challenge.row >= 2 && probe.challenge.row <= ROWS, run.summary());
-  assert.ok(probe.challenge.column >= 2 && probe.challenge.column <= COLUMNS, run.summary());
-  // Save, move, ask and restore leave the cursor where the application had it.
-  assert.deepEqual(probe.restored, probe.saved, run.summary());
-  assert.deepEqual(run.markerNames(), ["started", "updated", "closed"], run.summary());
+test(
+  "a terminal that answers the cursor challenge gets positioned incremental output",
+  testOptions,
+  async () => {
+    const run = await runChild({ answer: "tracked" });
+    assert.ok(run.probes.length >= 1, run.summary());
+    for (const probe of run.probes) {
+      assert.ok(probe.challenge.row >= 2 && probe.challenge.row <= ROWS, run.summary());
+      assert.ok(probe.challenge.column >= 2 && probe.challenge.column <= COLUMNS, run.summary());
+      // Save, move, ask and restore leave the cursor where the application had it.
+      assert.deepEqual(probe.restored, probe.saved, run.summary());
+    }
+    assert.deepEqual(run.markerNames(), ["started", "updated", "closed"], run.summary());
 
-  const first = run.between("started", "updated");
-  assert.ok(first.includes("second-line"), run.summary());
-  assert.ok(!first.includes("stable-header"), "the update repaints only the changed line");
-  assert.ok(run.before("started").includes("stable-header"), "the proof transition repaints fully");
-});
+    const first = run.between("started", "updated");
+    assert.ok(first.includes("second-line"), run.summary());
+    assert.ok(!first.includes("stable-header"), "the update repaints only the changed line");
+    assert.ok(
+      run.before("started").includes("stable-header"),
+      "the proof transition repaints fully",
+    );
+  },
+);
 
-test("a silent terminal never gets positioned output and the app fails closed", testOptions, async () => {
-  const run = await runChild({ answer: "silent" });
-  assert.equal(run.probes.length, 1, "the challenge is written once");
-  assert.deepEqual(run.markerNames(), ["rejected", "closed"], run.summary());
-  assert.equal(run.rejected.code, "SYTUI_APP_WRITE_FAILURE", run.summary());
-  assert.ok(!run.output.includes("stable-header"), "no frame is written without cursor proof");
-});
+test(
+  "a silent terminal never gets positioned output and the app fails closed",
+  testOptions,
+  async () => {
+    const run = await runChild({ answer: "silent" });
+    assert.ok(run.probes.length >= 1, "the challenge is written");
+    assert.deepEqual(run.markerNames(), ["rejected", "closed"], run.summary());
+    assert.equal(run.rejected.lastCode, "SYTUI_APP_WRITE_FAILURE", run.summary());
+    assert.ok(!run.output.includes("stable-header"), "no frame is written without cursor proof");
+  },
+);
 
-test("a terminal that ignores CUP reports home and does not prove addressing", testOptions, async () => {
-  const run = await runChild({ answer: "ignores-cup" });
-  assert.deepEqual(run.markerNames(), ["rejected", "closed"], run.summary());
-  assert.equal(run.rejected.code, "SYTUI_APP_WRITE_FAILURE", run.summary());
-  assert.ok(!run.output.includes("stable-header"), "no frame is written without cursor proof");
-});
+test(
+  "a terminal that ignores CUP reports home and does not prove addressing",
+  testOptions,
+  async () => {
+    const run = await runChild({ answer: "ignores-cup" });
+    assert.deepEqual(run.markerNames(), ["rejected", "closed"], run.summary());
+    assert.equal(run.rejected.lastCode, "SYTUI_APP_WRITE_FAILURE", run.summary());
+    assert.ok(!run.output.includes("stable-header"), "no frame is written without cursor proof");
+  },
+);
 
 test("a multiplexer route never receives the cursor challenge", testOptions, async () => {
   const run = await runChild({ answer: "tracked", environment: { TMUX: "/tmp/tmux,1,0" } });

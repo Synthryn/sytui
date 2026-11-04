@@ -30,7 +30,9 @@ const app = createReactApp({
       rawModeAvailable: true,
       route: "direct",
       term: process.env.TERM ?? "xterm-256color",
-      capabilities: { mouse: true, route: "direct" },
+      // No mouse capture: stdin ingress attaches before the first frame, so the
+      // peer's cursor report reaches the native session while that frame waits.
+      capabilities: { route: "direct" },
     },
     nativeSession: session,
   },
@@ -43,10 +45,7 @@ try {
   await app.whenIdle();
   marker("updated");
 } catch (cause) {
-  marker("rejected", {
-    code: typeof cause?.code === "string" ? cause.code : null,
-    message: String(cause?.message ?? cause),
-  });
+  marker("rejected", { codes: failureCodes(cause), lastCode: app.lastError?.code });
 } finally {
   try {
     await app.close();
@@ -56,3 +55,13 @@ try {
   }
 }
 marker("closed");
+
+/** Stable error codes along an error's cause chain; messages are redacted. */
+function failureCodes(error) {
+  const codes = [];
+  for (let depth = 0; depth < 8 && error instanceof Error; depth += 1) {
+    if (typeof error.code === "string") codes.push(error.code);
+    error = error.cause;
+  }
+  return codes;
+}
