@@ -14,6 +14,7 @@ import {
   nativeCellOpacityOrigin,
 } from "@sytui/host-node/_private/native-cell-opacity-error";
 import { isOwnedSytuiAppError, SytuiAppError } from "./errors.ts";
+import { readMissingThemeTokensError } from "./theme-diagnostics.ts";
 import {
   adaptAppSnapshot,
   adaptCloseReport,
@@ -340,18 +341,33 @@ function adaptFailure(
   depth: number,
 ): SytuiAppError | AggregateError | null {
   if (!consumeAggregateBudget(state)) return null;
+  const themeDiagnostic = readMissingThemeTokensError(value);
+  if (themeDiagnostic !== null) return themeDiagnostic;
   const serialized = adaptSerializedPublicError(value);
   if (serialized !== null) return serialized;
   if (isAggregateError(value)) return adaptAggregateError(value, state, depth);
   const nativeLoader = readNativeLoaderError(value);
   if (nativeLoader !== null) return adaptInternalTerminalError(nativeLoader);
   const terminal = readInternalTerminalError(value);
-  if (terminal !== null) return adaptInternalTerminalError(terminal);
+  if (terminal !== null) {
+    return readRenderThemeDiagnostic(value, terminal) ?? adaptInternalTerminalError(terminal);
+  }
   const nativeCursor = readNativeCursorCapabilityError(value);
   if (nativeCursor !== null) return nativeCursor;
   const cellOpacity = readCellOpacityError(value);
   if (cellOpacity !== null) return cellOpacity;
   return adaptUnknownFailure(value);
+}
+
+/** A render failure caused by an incomplete theme keeps its safe, fixed-vocabulary guidance. */
+function readRenderThemeDiagnostic(
+  value: unknown,
+  terminal: InternalTerminalError,
+): SytuiAppError | null {
+  if (terminal.code !== "SYTUI_APP_RENDER_FAILURE" || !isRecord(value)) return null;
+  const descriptor = Object.getOwnPropertyDescriptor(value, "cause");
+  if (descriptor === undefined || !("value" in descriptor)) return null;
+  return readMissingThemeTokensError(descriptor.value);
 }
 
 function readCellOpacityError(value: unknown): SytuiAppError | null {

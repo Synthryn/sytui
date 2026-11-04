@@ -35,6 +35,7 @@ import {
 } from "./app-lifecycle.ts";
 import { adaptPublicApp, adaptPublicFailure } from "./error-boundary.ts";
 import { SytuiAppError } from "./errors.ts";
+import { createMissingThemeTokensError } from "./theme-diagnostics.ts";
 import {
   type SytuiApp,
   type SytuiAppOptions,
@@ -124,11 +125,7 @@ export function createSytuiRenderRootWithProvider(
           !Object.hasOwn(themeResult.value.tokenAliases, name),
       );
       if (missingThemeTokens.length > 0) {
-        throw new SytuiAppError({
-          code: "SYTUI_APP_RENDER_FAILURE",
-          message: `theme is missing required semantic tokens: ${missingThemeTokens.join(", ")}`,
-          remedy: "start from a built-in UI theme preset and override its token values",
-        });
+        throw createMissingThemeTokensError(missingThemeTokens);
       }
       const nextRevision = revision + 1n;
       const viewport = context.interaction.viewport ?? defaultViewport;

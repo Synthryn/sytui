@@ -62,6 +62,14 @@ Decision path:
 4. Treat `SYTUI_STYLE_MAPPING_CELL_FALLBACK` as explicit output, not a silent
    no-op; retain the code and remedy in developer tooling.
 
+## Incomplete custom themes
+
+If `createReactApp(...).start()` or `runReactApp(...)` reports
+`SYTUI_APP_RENDER_FAILURE` with missing semantic token names, start from a
+built-in UI theme preset and override its token values. Keep every required
+role. This diagnostic lists only the fixed role names, never custom values or
+paths; unrelated render failures retain the generic redacted message.
+
 ## Blank, garbled, or unexpectedly plain output
 
 1. Confirm that the process has the route you intended: direct POSIX TTY,
