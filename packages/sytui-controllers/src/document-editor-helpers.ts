@@ -17,6 +17,12 @@ import { graphemeBoundaries } from "./text-input-graphemes.ts";
 
 const TEXT_ENCODER = new TextEncoder();
 const MIN_GRAPHEME_CONTEXT_LENGTH = 64;
+/**
+ * Ordinary text settles an endpoint inside a few code units of context, so the
+ * first read stays this small. An unstable edge still expands toward the
+ * `maxWindowLength`-derived context limit.
+ */
+const INITIAL_GRAPHEME_WINDOW_LENGTH = 256;
 
 export type DocumentExpectation =
   | DocumentReadOptions
@@ -52,9 +58,10 @@ export function readDocumentGraphemeWindow(
   maxWindowLength: number,
   readRange: (range: DocumentRange) => DocumentResult<string>,
 ): DocumentResult<DocumentGraphemeWindow> {
-  const half = Math.max(1, Math.floor(maxWindowLength / 2));
-  let start = Math.max(0, Math.min(offset - half, Math.max(0, length - maxWindowLength)));
-  let end = Math.min(length, start + maxWindowLength);
+  const initialLength = Math.min(maxWindowLength, INITIAL_GRAPHEME_WINDOW_LENGTH);
+  const half = Math.max(1, Math.floor(initialLength / 2));
+  let start = Math.max(0, Math.min(offset - half, Math.max(0, length - initialLength)));
+  let end = Math.min(length, start + initialLength);
   const contextLimit = Math.min(
     MAX_DOCUMENT_WINDOW_LENGTH,
     Math.max(MIN_GRAPHEME_CONTEXT_LENGTH, maxWindowLength * 4),

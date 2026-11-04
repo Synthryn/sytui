@@ -413,6 +413,72 @@ describe("DocumentEditorController", () => {
     );
   });
 
+  it("opens an endpoint validation with a request of at most 256 UTF-16 units", () => {
+    const reads: DocumentRange[] = [];
+    const controller = new DocumentEditorController({
+      length: MAX_DOCUMENT_WINDOW_LENGTH,
+      readRange: (range) => {
+        reads.push(range);
+        return "x".repeat(range.end - range.start);
+      },
+    });
+
+    expect(controller.insert(MAX_DOCUMENT_WINDOW_LENGTH / 2, "y")).toMatchObject({ ok: true });
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.some((range) => range.end - range.start === 256)).toBe(true);
+    expect(Math.max(...reads.map((range) => range.end - range.start))).toBeLessThanOrEqual(256);
+  });
+
+  describe("endpoint validation against whole-document grapheme boundaries", () => {
+    const segmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
+    const clusters: readonly (readonly [string, string])[] = [
+      ["a long combining run", `e${"\u0301".repeat(400)}`],
+      ["a CRLF pair", "\r\n"],
+      ["a ZWJ family chain", "👨‍👩‍👧‍👦".repeat(60)],
+      ["an even regional-indicator run", "🇦".repeat(300)],
+      ["an odd regional-indicator run", "🇦".repeat(301)],
+      ["a Devanagari conjunct", "क्ष"],
+      ["a surrogate pair", "😀"],
+    ];
+    const pad = "x".repeat(3000);
+
+    it.each(clusters)("matches the segmenter around %s", (_name, cluster) => {
+      for (const maxWindowLength of [MAX_DOCUMENT_WINDOW_LENGTH, 1024]) {
+        const text = `${pad}${cluster}${pad}`;
+        const boundaries = new Set<number>([0]);
+        for (const segment of segmenter.segment(text)) {
+          boundaries.add(segment.index + segment.segment.length);
+        }
+        const from = pad.length;
+        const to = pad.length + cluster.length;
+        const offsets = new Set<number>();
+        for (let delta = -3; delta <= 3; delta += 1) {
+          offsets.add(from + delta).add(to + delta);
+        }
+        for (let offset = from + 1; offset < Math.min(to, from + 40); offset += 1) {
+          offsets.add(offset);
+        }
+        offsets.add(from + Math.floor(cluster.length / 2));
+        offsets.add(to - 1);
+        for (const offset of offsets) {
+          const controller = new DocumentEditorController({
+            length: text.length,
+            readRange: (range) => text.slice(range.start, range.end),
+            maxWindowLength,
+          });
+          const outcomes = {
+            false: { ok: false, error: { code: "invalid-input" } },
+            true: { ok: true },
+          } as const;
+          expect(
+            controller.insert(offset, "y"),
+            `offset ${offset - from} of ${cluster.length}`,
+          ).toMatchObject(outcomes[`${boundaries.has(offset)}`]);
+        }
+      }
+    });
+  });
+
   it("keeps deep virtual lines source-backed after history truncation", () => {
     const calls: Array<{ readonly start: number; readonly end: number }> = [];
     const controller = new DocumentEditorController({
