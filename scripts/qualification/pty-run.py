@@ -44,7 +44,8 @@ parser.add_argument("--term", default="xterm-kitty")
 parser.add_argument("--da-extra", default="")
 parser.add_argument("--enoent", default="ENOENT:Image not found")
 parser.add_argument("--silent", action="store_true")
-# WezTerm answers `a=q` queries but never replies to `a=p` placements (no OK, no ENOENT).
+# WezTerm answers `a=q` queries but never replies to an `a=p` placement of a stored image
+# (observed: no OK and no error, the DA1 fence right behind it is answered).
 parser.add_argument("--no-placement-reply", action="store_true")
 parser.add_argument("--env", action="append", default=[])
 parser.add_argument("--unset", action="append", default=[])
@@ -126,7 +127,7 @@ def kitty_reply(control):
     if image is None:
         return
     ident = b"i=" + image + (b",p=" + pairs[b"p"] if b"p" in pairs and action != b"q" else b"")
-    if action == b"p" and options.no_placement_reply:
+    if action == b"p" and options.no_placement_reply and image in images:
         return
     if action == b"p" and image not in images:
         if quiet != b"2":

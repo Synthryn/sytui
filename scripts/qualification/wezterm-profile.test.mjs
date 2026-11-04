@@ -1,7 +1,8 @@
 // WezTerm answers Kitty `a=q` capability queries (and DA1, window and cell size) but never
-// replies to `a=p` placements: not OK, not ENOENT (recorded on WezTerm 20240203-110809-5046fc22
-// over its own SSH client, see receipts/wezterm-*-windows-x64-*.json). A reply-less placement
-// proves neither z-order nor text coexistence, so the host must keep card surfaces on cells.
+// replies to an `a=p` placement of a stored image: no OK and no error. Observed on WezTerm
+// 20240203-110809-5046fc22 over its own SSH client (receipts/wezterm-*-windows-x64-*.json).
+// A reply-less placement proves neither z-order nor text coexistence, so the host must keep
+// card surfaces on cells.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

@@ -2,7 +2,7 @@
 // Record a WezTerm-on-Windows receipt from this Mac.
 //
 //   node scripts/qualification/wezterm-windows-receipt.mjs --app-address HOST
-//        [--windows-host desktop] [--app-user USER] [--seconds N] [--out DIR]
+//        [--windows-host desktop] [--app-user USER] [--seconds N] [--out DIR] [--env KEY=VALUE]...
 //
 // The scenario fixture runs on THIS machine under `script -k` (raw bytes the app
 // wrote and the terminal answered). The terminal is the real WezTerm GUI on the
@@ -72,6 +72,22 @@ return {
 `;
 }
 
+/** `--env KEY=VALUE` (repeatable) as shell `export` lines for the app's wrapper script. */
+function appEnvironment() {
+  const lines = [];
+  process.argv.forEach((arg, index) => {
+    if (arg !== "--env") {
+      return;
+    }
+    const match = /^([A-Z_][A-Z0-9_]*)=([^'\n]*)$/u.exec(process.argv[index + 1] ?? "");
+    if (!match) {
+      throw new Error(`--env needs KEY=VALUE without quotes, got ${process.argv[index + 1]}`);
+    }
+    lines.push(`export ${match[1]}='${match[2]}'\n`);
+  });
+  return lines.join("");
+}
+
 function hostKeyLine(address) {
   const scan = spawnSync("ssh-keyscan", ["-t", "ed25519", address], { encoding: "utf8" });
   const line = scan.stdout.split("\n").find((entry) => entry.includes("ssh-ed25519"));
@@ -110,6 +126,7 @@ async function main() {
   if (!node) {
     throw new Error("Node 22.x (SYTUI_QUAL_NODE or mise node@22) is required by the native host");
   }
+  const environment = appEnvironment();
   const windows = inspectHost(host);
 
   const work = mkdtempSync(join(tmpdir(), "sytui-wezterm-"));
@@ -122,7 +139,7 @@ async function main() {
   // The SSH session has no TMPDIR; the native loader snapshots the addon under it.
   writeFileSync(
     innerPath,
-    `#!/bin/sh\nexport TMPDIR=${tmpdir()}\ncd ${REPOSITORY_ROOT} && stty size > ${sizePath}\nscript -q -F -k ${transcriptPath} sh -c '${inner}'\ntouch ${donePath}\nsleep 1\n`,
+    `#!/bin/sh\nexport TMPDIR=${tmpdir()}\n${environment}cd ${REPOSITORY_ROOT} && stty size > ${sizePath}\nscript -q -F -k ${transcriptPath} sh -c '${inner}'\ntouch ${donePath}\nsleep 1\n`,
     { mode: 0o755 },
   );
   writeFileSync(
