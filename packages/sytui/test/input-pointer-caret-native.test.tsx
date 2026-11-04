@@ -77,6 +77,11 @@ function mouse(action: "press" | "release", column: number, row: number): SytuiI
   };
 }
 
+function required<Value>(value: Value | undefined, what: string): Value {
+  if (value === undefined) throw new Error(`missing ${what}`);
+  return value;
+}
+
 /** Click `offset` cells into the hit region that belongs to `targetId`. */
 async function clickInto(app: SytuiApp<null>, targetId: string, offset: number): Promise<void> {
   const region = app.interaction.artifacts?.hitRegions.find(
@@ -103,11 +108,12 @@ describe("native pointer caret placement on public text inputs", () => {
     });
     try {
       await app.start();
-      const textbox = app.interaction.artifacts?.accessibility.nodes.find(
-        (node) => node.role === "textbox",
+      const textbox = required(
+        app.interaction.artifacts?.accessibility.nodes.find((node) => node.role === "textbox"),
+        "textbox node",
       );
       expect(controller.snapshot.cursor).toBe("Profiles".length);
-      await clickInto(app, textbox?.id ?? "", 2);
+      await clickInto(app, textbox.id, 2);
       expect(controller.snapshot).toMatchObject({ cursor: 2, selectionStart: 2, selectionEnd: 2 });
     } finally {
       await app.close();
@@ -141,7 +147,10 @@ describe("native pointer caret placement on public text inputs", () => {
     );
     try {
       await app.start();
-      const queryId = [...collectSceneNodeIds(Input({ id: "command-palette:query" }))][0] ?? "";
+      const queryId = required(
+        [...collectSceneNodeIds(Input({ id: "command-palette:query" }))][0],
+        "query scene ID",
+      );
       expect(queryController.snapshot.cursor).toBe("Profiles".length);
       await clickInto(app, BigInt(queryId).toString(10), 3);
       expect(queryController.snapshot).toMatchObject({
