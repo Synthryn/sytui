@@ -63,6 +63,58 @@ pub(super) fn batch(transaction: u64) -> Vec<u8> {
 
 pub(super) const MAX_WORKER_YIELDS: usize = 100_000;
 
+/// Wall-clock bound for the worker to publish an observable state under load.
+///
+/// Instrumented builds (AddressSanitizer) run the worker several times slower
+/// than a yield-count budget assumes, so settlement is bounded by time instead.
+const WORKER_SETTLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "Test synchronization bounds worker settlement by wall-clock time, not by scheduler yields."
+)]
+fn worker_settles(mut condition: impl FnMut() -> bool) -> bool {
+    let deadline = std::time::Instant::now() + WORKER_SETTLE_TIMEOUT;
+    loop {
+        if condition() {
+            return true;
+        }
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::yield_now();
+    }
+}
+
+/// Dispose through the documented retry contract: a session whose worker has
+/// not quiesced inside the shutdown deadline reports that incomplete state and
+/// is not marked disposed, and a later dispose completes it.
+#[track_caller]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "Test synchronization bounds the documented disposal retry by wall-clock time."
+)]
+pub(super) fn dispose_with_retry(session: &NativeSession) {
+    const INCOMPLETE: &str = "native session worker did not quiesce before the shutdown deadline";
+    let deadline = std::time::Instant::now() + WORKER_SETTLE_TIMEOUT;
+    loop {
+        match session.dispose_handle() {
+            Ok(()) => return,
+            Err(error) => {
+                assert_eq!(error.message(), INCOMPLETE, "dispose failed for another reason");
+                assert!(
+                    !session.is_disposed_handle().assert_value("incomplete disposal state"),
+                    "an incomplete disposal must not report disposed"
+                );
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "disposal never completed after the documented retry"
+                );
+            }
+        }
+    }
+}
+
 #[track_caller]
 pub(super) fn drain_ready_events(session: &NativeSession, maximum: u32) -> Vec<crate::NativeEvent> {
     wait_for_ready_events(session);
@@ -76,27 +128,16 @@ pub(super) fn wait_for_ready_events(session: &NativeSession) {
 
 #[track_caller]
 pub(super) fn wait_for_ready_events_count(session: &NativeSession, count: usize) {
-    let mut completed = false;
-    for _ in 0..MAX_WORKER_YIELDS {
-        if session.pending_ready_events_handle().assert_value("ready event query") >= count {
-            completed = true;
-            break;
-        }
-        std::thread::yield_now();
-    }
+    let completed = worker_settles(|| {
+        session.pending_ready_events_handle().assert_value("ready event query") >= count
+    });
     assert!(completed, "native worker did not publish commit completion");
 }
 
 #[track_caller]
 pub(super) fn wait_for_output_capacity_backpressure(session: &NativeSession) {
-    let mut completed = false;
-    for _ in 0..MAX_WORKER_YIELDS {
-        if session.state.lock().assert_value("state lock").output_capacity_waiting {
-            completed = true;
-            break;
-        }
-        std::thread::yield_now();
-    }
+    let completed =
+        worker_settles(|| session.state.lock().assert_value("state lock").output_capacity_waiting);
     assert!(completed, "native output worker did not wait for queue capacity");
 }
 
@@ -114,14 +155,9 @@ pub(super) fn drain_ready_input(
 
 #[track_caller]
 pub(super) fn wait_for_ready_input_count(session: &NativeSession, count: usize) {
-    let mut completed = false;
-    for _ in 0..MAX_WORKER_YIELDS {
-        if session.pending_ready_input_events_handle().assert_value("ready input query") >= count {
-            completed = true;
-            break;
-        }
-        std::thread::yield_now();
-    }
+    let completed = worker_settles(|| {
+        session.pending_ready_input_events_handle().assert_value("ready input query") >= count
+    });
     assert!(
         completed,
         "native worker did not publish input completion (ready={}, pending={})",
@@ -132,14 +168,7 @@ pub(super) fn wait_for_ready_input_count(session: &NativeSession, count: usize) 
 
 #[track_caller]
 pub(super) fn wait_for_wake_count(wake_count: &AtomicU64, count: u64) {
-    let mut completed = false;
-    for _ in 0..MAX_WORKER_YIELDS {
-        if wake_count.load(Ordering::Acquire) >= count {
-            completed = true;
-            break;
-        }
-        std::thread::yield_now();
-    }
+    let completed = worker_settles(|| wake_count.load(Ordering::Acquire) >= count);
     assert!(
         completed,
         "native worker did not dispatch wake (actual={}, expected={count})",
@@ -524,11 +553,10 @@ pub(super) fn run_bounded_interleaving(sequence: usize) {
                 }
             }
             InterleavingOperation::Dispose => {
-                let result = session.dispose_handle();
                 if disposed {
-                    result.assert_value("repeated dispose is a no-op");
+                    session.dispose_handle().assert_value("repeated dispose is a no-op");
                 } else {
-                    result.assert_value("dispose succeeds");
+                    dispose_with_retry(&session);
                     disposed = true;
                     pending.clear();
                     expected_wakes = 0;

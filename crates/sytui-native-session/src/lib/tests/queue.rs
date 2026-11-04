@@ -574,7 +574,7 @@ fn bounded_commit_close_corpus_has_no_late_wake_or_panic() {
         });
 
         barrier.wait();
-        session.dispose_handle().expect("close succeeds");
+        dispose_with_retry(&session);
         join.join().expect("commit/close worker does not panic");
         assert!(session.is_disposed_handle().expect("disposed state"));
         assert_eq!(session.wake_count_handle(), 0);
