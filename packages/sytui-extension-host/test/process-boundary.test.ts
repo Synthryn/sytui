@@ -1350,6 +1350,9 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         `const { createPrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
         "const lease = createPrivateRuntimeLease();",
         "if (lease === null) process.exit(71);",
+        // The wiring under test is natural-shutdown release, not the 250ms wall-clock
+        // cleanup budget, which a loaded parallel gate can legitimately exhaust.
+        FREEZE_CLEANUP_CLOCK_SOURCE,
         "process.once('beforeExit', () => process.stdout.write(JSON.stringify({ beforeExitRemoved: !existsSync(lease.directory) }))); process.once('exit', () => process.stdout.write(JSON.stringify({ exitRemoved: !existsSync(lease.directory) })));",
       ].join("\n");
       try {
