@@ -187,6 +187,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
         `const { closePrivateRuntimeQuarantine, createCleanupBudget, removePrivateRuntimeDirectory } = await import(${JSON.stringify(cleanupUrl)});`,
         `const { readPrivateRuntimeSourceIdentity } = await import(${JSON.stringify(sourceUrl)});`,
         "const lease = createPrivateRuntimeLease(); if (lease === null) process.exit(71);",
+        FREEZE_CLEANUP_CLOCK_SOURCE,
         "writeFileSync(`${lease.directory}/entry`, 'x');",
         "const ownerBytes = readFileSync(`${lease.directory}/.sytui-owner`);",
         "const budget = createCleanupBudget(20, 60_000);",
