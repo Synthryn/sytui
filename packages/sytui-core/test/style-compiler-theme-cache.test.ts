@@ -63,6 +63,28 @@ describe("StyleCompiler theme-keyed cache", () => {
     expect(compiler.cacheSize).toBe(1);
   });
 
+  it("reflects an accessor-backed token even when the whole theme is frozen", () => {
+    let brand = "cyan";
+    const tokens = Object.freeze(
+      Object.defineProperty({ ...DARK_THEME.tokens }, "brand", {
+        enumerable: true,
+        get: () => brand,
+      }),
+    );
+    const theme: StyleTheme = Object.freeze({
+      ...DARK_THEME,
+      id: "frozen-accessor",
+      tokens,
+      utilityAliases: Object.freeze({ card: "bg-brand" }),
+    });
+    const compiler = new StyleCompiler({ theme });
+    expect(background(compiler, "card")).toBe("cyan");
+
+    brand = "magenta";
+
+    expect(background(compiler, "card")).toBe("magenta");
+  });
+
   it("lets an explicit input theme override the compiler default", () => {
     const compiler = new StyleCompiler({ theme: brandTheme("default", { brand: "cyan" }) });
     const override = brandTheme("override", { brand: "magenta" });

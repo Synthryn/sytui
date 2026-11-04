@@ -24,7 +24,16 @@ function isDeeplyFrozen(value: unknown, visited: Set<object>): boolean {
   // Typed-array elements cannot be frozen, so a view is never immutable.
   if (!Object.isFrozen(value) || ArrayBuffer.isView(value)) return false;
   visited.add(value);
-  return Object.values(value).every((child) => isDeeplyFrozen(child, visited));
+  // An accessor can return a different value on every read, so it is never immutable.
+  return Object.keys(value).every((key) => {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    return (
+      descriptor !== undefined &&
+      descriptor.get === undefined &&
+      descriptor.set === undefined &&
+      isDeeplyFrozen(descriptor.value, visited)
+    );
+  });
 }
 
 function serializeStyleCacheValue(value: unknown, ancestors: WeakSet<object>): string {

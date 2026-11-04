@@ -214,7 +214,7 @@ function styleCacheKey(
   return [
     stableStringify(style ?? EMPTY_STYLE),
     stableStringify(className),
-    stableStringify(theme),
+    themeKey(theme),
     stableStringify(environment),
     stableStringify(state),
   ].join("\u0000");
@@ -439,6 +439,41 @@ function propertyRecord(
 
 function isPropertyRecord(value: UIPropValue): value is Readonly<Record<string, UIPropValue>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// Serialized keys of themes whose whole object graph is provably immutable:
+// frozen, plain data, no accessors. Warm renders reuse the key instead of
+// re-serializing the same theme for every node. Anything else is serialized on
+// every call, so a mutable or hostile theme can never serve a stale key.
+const IMMUTABLE_THEME_KEYS = new WeakMap<object, string>();
+
+function themeKey(theme: StyleTheme | undefined): string {
+  if (theme === undefined) return stableStringify(theme);
+  const known = IMMUTABLE_THEME_KEYS.get(theme);
+  if (known !== undefined) return known;
+  const key = stableStringify(theme);
+  if (isImmutableData(theme, new Set<object>())) IMMUTABLE_THEME_KEYS.set(theme, key);
+  return key;
+}
+
+function isImmutableData(value: unknown, visited: Set<object>): boolean {
+  if (typeof value !== "object" || value === null) return typeof value !== "function";
+  if (visited.has(value)) return true;
+  if (!Object.isFrozen(value) || ArrayBuffer.isView(value)) return false;
+  const prototype: unknown = Reflect.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null && prototype !== Array.prototype) {
+    return false;
+  }
+  visited.add(value);
+  return Object.keys(value).every((key) => {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    return (
+      descriptor !== undefined &&
+      descriptor.get === undefined &&
+      descriptor.set === undefined &&
+      isImmutableData(descriptor.value, visited)
+    );
+  });
 }
 
 function stableStringify(value: unknown, active = new Set<object>()): string {
