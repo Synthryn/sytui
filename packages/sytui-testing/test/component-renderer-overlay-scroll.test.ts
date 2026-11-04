@@ -180,3 +180,59 @@ describe("retained overlay scrolling", () => {
     }
   });
 });
+
+function explicitChildScene(modal: boolean, offset: number): UIElement {
+  const scroll = ScrollArea({
+    id: 44n,
+    offsetRow: offset,
+    style: { layout: { height: { kind: "cells", value: 6 } } },
+    children: Stack({
+      id: 45n,
+      style: { layout: { height: { kind: "cells", value: 40 } } },
+      children: [
+        Text({ text: "TOP", style: { layout: { height: { kind: "cells", value: 1 } } } }),
+        Text({ text: "BOTTOM", style: { layout: { height: { kind: "cells", value: 1 } } } }),
+      ],
+    }),
+  });
+  const props = {
+    id: 33n,
+    style: {
+      layout: {
+        width: { kind: "cells" as const, value: 20 },
+        height: { kind: "cells" as const, value: 8 },
+      },
+    },
+    children: scroll,
+  };
+  return modal ? Dialog(props) : Stack(props);
+}
+
+describe("public ScrollArea extent for an explicitly sized overflowing child", () => {
+  it.each([
+    { modal: false, offset: 0 },
+    { modal: false, offset: 20 },
+    { modal: true, offset: 0 },
+    { modal: true, offset: 20 },
+  ])(
+    "reports the explicit child extent and the requested offset for modal=$modal offset=$offset",
+    ({ modal, offset }) => {
+      const renderer = renderComponent(explicitChildScene(modal, offset), {
+        viewport: { columns: 20, rows: 10 },
+      });
+      try {
+        const placement = required(
+          renderer.native.applied.geometry?.placements.find((entry) => entry.node === "44"),
+        );
+        expect(placement).toMatchObject({
+          rect: { height: 6 },
+          scrollExtent: { height: 40 },
+          scrollOffset: { rows: offset },
+        });
+        expect(renderer.screen.text.includes("TOP")).toBe(offset === 0);
+      } finally {
+        expect(renderer.dispose().ok).toBe(true);
+      }
+    },
+  );
+});
