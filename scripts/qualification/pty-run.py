@@ -6,7 +6,7 @@ CPR, Kitty graphics `a=q`) unless --silent, so the app sees a graphics-capable
 route; with --silent it sees a terminal that never answers.
 
 usage: pty-run.py --transcript OUT [--cols N --rows N --cell-w PX --cell-h PX]
-                  [--term TERM] [--silent] [--env K=V ...]
+                  [--term TERM] [--silent] [--no-placement-reply] [--env K=V ...]
                   [--steps JSON] [--timeout SECONDS] -- command args...
 
 --steps is a JSON list of {"at": seconds, "send": "text"} or
@@ -44,6 +44,8 @@ parser.add_argument("--term", default="xterm-kitty")
 parser.add_argument("--da-extra", default="")
 parser.add_argument("--enoent", default="ENOENT:Image not found")
 parser.add_argument("--silent", action="store_true")
+# WezTerm answers `a=q` queries but never replies to `a=p` placements (no OK, no ENOENT).
+parser.add_argument("--no-placement-reply", action="store_true")
 parser.add_argument("--env", action="append", default=[])
 parser.add_argument("--unset", action="append", default=[])
 parser.add_argument("--steps", default="[]")
@@ -124,6 +126,8 @@ def kitty_reply(control):
     if image is None:
         return
     ident = b"i=" + image + (b",p=" + pairs[b"p"] if b"p" in pairs and action != b"q" else b"")
+    if action == b"p" and options.no_placement_reply:
+        return
     if action == b"p" and image not in images:
         if quiet != b"2":
             reply(b"\x1b_G" + ident + b";" + options.enoent.encode() + b"\x1b\\")

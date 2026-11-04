@@ -42,7 +42,7 @@ export function ptyUnavailableReason() {
 
 /**
  * @param {string[]} command
- * @param {{ cols?: number, rows?: number, term?: string, silent?: boolean, env?: Record<string, string>, unset?: string[], steps?: object[], timeoutSeconds?: number }} [options]
+ * @param {{ cols?: number, rows?: number, term?: string, silent?: boolean, noPlacementReply?: boolean, env?: Record<string, string>, unset?: string[], steps?: object[], timeoutSeconds?: number }} [options]
  */
 export function runInPty(command, options = {}) {
   const dir = mkdtempSync(join(tmpdir(), "sytui-qual-"));
@@ -67,6 +67,9 @@ export function runInPty(command, options = {}) {
   ];
   if (options.silent) {
     args.push("--silent");
+  }
+  if (options.noPlacementReply) {
+    args.push("--no-placement-reply");
   }
   for (const [key, value] of Object.entries(options.env ?? {})) {
     args.push("--env", `${key}=${value}`);
@@ -126,7 +129,7 @@ const afterDrawn = (step, ready, quiet) => ({
  * app is drawn and idle, in `at` order, with the state changes before them.
  */
 export function runScenario(scenario, options = {}) {
-  const ready = options.silent ? CELLS_PAINTED : CONTENT_UPLOAD;
+  const ready = options.silent || options.noPlacementReply ? CELLS_PAINTED : CONTENT_UPLOAD;
   const advances = Array.from({ length: SCENARIO_ADVANCES[scenario] ?? 0 }, () =>
     afterDrawn({ signal: "SIGUSR2" }, ready, FRAME_QUIET_SECONDS),
   );
