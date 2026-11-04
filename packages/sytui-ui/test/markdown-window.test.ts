@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
 
 import { renderNative } from "./helpers.ts";
+import { nativeTextWrap } from "./native-wrap.ts";
 import {
   CODE_TRUNCATION_MARKER,
   MarkdownController,
   renderMarkdownRowWindow,
   type MarkdownRenderedRowWindow,
 } from "../src/markdown.ts";
+
+function renderWindow(
+  input: Parameters<typeof renderMarkdownRowWindow>[0],
+  options: NonNullable<Parameters<typeof renderMarkdownRowWindow>[1]> = {},
+): MarkdownRenderedRowWindow {
+  return renderMarkdownRowWindow(input, { ...options, textWrap: nativeTextWrap });
+}
 
 function frameText(window: MarkdownRenderedRowWindow, columns: number): string {
   const rendered = renderNative(window.element, {
@@ -38,7 +46,7 @@ const tableWindowCases = [
 
 describe("public Markdown rendered-row windows", () => {
   it("reports bounded continuation evidence and clamps invalid offsets", () => {
-    const window = renderMarkdownRowWindow(
+    const window = renderWindow(
       { source: "one two three four five" },
       {
         columns: 5,
@@ -60,13 +68,10 @@ describe("public Markdown rendered-row windows", () => {
 
   it("keeps parser context while windowing a long line-oriented document", () => {
     const source = Array.from({ length: 1_100 }, (_, index) => `line ${index}`).join("\n");
-    const first = renderMarkdownRowWindow({ source }, { columns: 20, rows: 24 });
+    const first = renderWindow({ source }, { columns: 20, rows: 24 });
     let rendered = "";
     for (let offset = 0; offset < first.totalRows; offset += 24) {
-      const window = renderMarkdownRowWindow(
-        { source },
-        { columns: 20, rows: 24, offsetRow: offset },
-      );
+      const window = renderWindow({ source }, { columns: 20, rows: 24, offsetRow: offset });
       rendered += frameText(window, 20);
     }
 
@@ -78,11 +83,11 @@ describe("public Markdown rendered-row windows", () => {
     const source = Array.from({ length: 100 }, (_, index) => `${index + 1}. item ${index}`).join(
       "\n",
     );
-    const first = renderMarkdownRowWindow({ source }, { columns: 20, rows: 24 });
+    const first = renderWindow({ source }, { columns: 20, rows: 24 });
     let rendered = "";
     for (let offset = 0; offset < first.totalRows; offset += 24) {
       rendered += frameText(
-        renderMarkdownRowWindow({ source }, { columns: 20, rows: 24, offsetRow: offset }),
+        renderWindow({ source }, { columns: 20, rows: 24, offsetRow: offset }),
         20,
       );
     }
@@ -96,14 +101,11 @@ describe("public Markdown rendered-row windows", () => {
     const rows = Array.from({ length: 100 }, (_, index) => `| item-${index} | ready-${index} |`);
     const source = ["| Name | Value |", "| --- | --- |", ...rows].join("\n");
     for (const { columns, dataRow, firstEnd, totalRows } of tableWindowCases) {
-      const first = renderMarkdownRowWindow({ source }, { columns, rows: 64 });
+      const first = renderWindow({ source }, { columns, rows: 64 });
       let rendered = "";
       let offset = 0;
       while (offset < first.totalRows) {
-        const window = renderMarkdownRowWindow(
-          { source },
-          { columns, rows: 64, offsetRow: offset },
-        );
+        const window = renderWindow({ source }, { columns, rows: 64, offsetRow: offset });
         const text = frameText(window, columns);
         expect(window.start).toBe(offset);
         expect(window.end).toBeGreaterThan(window.start);
@@ -131,9 +133,9 @@ describe("public Markdown rendered-row windows", () => {
       calls.push(context.lineIndex);
       return [{ kind: "plain" as const, text: line }];
     };
-    const first = renderMarkdownRowWindow({ source, highlighter }, { columns: 80, rows: 24 });
+    const first = renderWindow({ source, highlighter }, { columns: 80, rows: 24 });
     for (let offset = 0; offset < first.totalRows;) {
-      const window = renderMarkdownRowWindow(
+      const window = renderWindow(
         { source, highlighter },
         { columns: 80, rows: 24, offsetRow: offset },
       );
@@ -148,13 +150,10 @@ describe("public Markdown rendered-row windows", () => {
       { length: 4_100 },
       (_, index) => `line-${index}`,
     ).join("\n")}\n${fence}`;
-    const truncated = renderMarkdownRowWindow(
-      { source: truncatedSource },
-      { columns: 80, rows: 128 },
-    );
+    const truncated = renderWindow({ source: truncatedSource }, { columns: 80, rows: 128 });
     let marker = 0;
     for (let offset = 0; offset < truncated.totalRows;) {
-      const window = renderMarkdownRowWindow(
+      const window = renderWindow(
         { source: truncatedSource },
         { columns: 80, rows: 128, offsetRow: offset },
       );
@@ -169,7 +168,14 @@ describe("public Markdown rendered-row windows", () => {
     const controller = new MarkdownController();
     controller.append("one two three four five");
 
-    expect(controller.materializeRows({ columns: 5, rows: 2, offsetRow: 2 })).toMatchObject({
+    expect(
+      controller.materializeRows({
+        columns: 5,
+        rows: 2,
+        offsetRow: 2,
+        textWrap: nativeTextWrap,
+      }),
+    ).toMatchObject({
       totalRows: 5,
       start: 2,
       end: 4,

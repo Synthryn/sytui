@@ -28,6 +28,7 @@ import {
   isNativeMotionAuthoring,
   type NativeMotionAuthoringHandle,
 } from "./native-motion-private.ts";
+import { nativeTextWrapProvider } from "./native-text-wrap.ts";
 import { loadedNativeEntryRemoval, loadedNativeRetirement } from "./native-retirement.ts";
 import type {
   NativeEntryRemovalRequest,
@@ -438,6 +439,8 @@ export function asNativeBinding(
   const nativeMotionAuthoringConstructor =
     candidate.NativeMotionAuthoring ?? candidate.MotionAuthoring;
   const nativeRetireEntry = candidate.retire_entry ?? candidate.retireEntry;
+  const nativeWrapWindow = candidate.wrap_window ?? candidate.wrapWindow;
+  const nativeWrapRowCount = candidate.wrap_row_count ?? candidate.wrapRowCount;
   let binding: NativeBinding | undefined;
   const receiverGuard: NativeSessionReceiverGuard = (receiver: unknown): void => {
     if (receiver !== binding) {
@@ -454,6 +457,17 @@ export function asNativeBinding(
       ? {
           NativeMotionAuthoring: loadedNativeMotionAuthoring(
             nativeMotionAuthoringConstructor,
+            artifactPath,
+          ),
+        }
+      : {}),
+    ...(typeof nativeWrapWindow === "function" && typeof nativeWrapRowCount === "function"
+      ? {
+          textWrap: nativeTextWrapProvider(
+            {
+              wrapWindow: (request) => Reflect.apply(nativeWrapWindow, undefined, [request]),
+              wrapRowCount: (request) => Reflect.apply(nativeWrapRowCount, undefined, [request]),
+            },
             artifactPath,
           ),
         }

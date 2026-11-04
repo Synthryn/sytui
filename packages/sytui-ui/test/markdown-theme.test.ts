@@ -2,7 +2,19 @@ import { describe, expect, it } from "vitest";
 
 import { type UIElement } from "@sytui/jsx";
 import { descendants, renderNative, textOf } from "./helpers.ts";
-import { Markdown, renderMarkdownRowWindow } from "../src/markdown.ts";
+import {
+  Markdown,
+  renderMarkdownRowWindow,
+  type MarkdownRenderedRowWindow,
+} from "../src/markdown.ts";
+import { nativeTextWrap } from "./native-wrap.ts";
+
+function renderWindow(
+  input: Parameters<typeof renderMarkdownRowWindow>[0],
+  options: NonNullable<Parameters<typeof renderMarkdownRowWindow>[1]> = {},
+): MarkdownRenderedRowWindow {
+  return renderMarkdownRowWindow(input, { ...options, textWrap: nativeTextWrap });
+}
 
 function renderAt(element: UIElement, columns = 80, rows = 24) {
   return renderNative(element, {
@@ -154,7 +166,7 @@ describe("public Markdown theme slots", () => {
   });
 
   it("carries theme and indentation through the public row-window element", () => {
-    const window = renderMarkdownRowWindow(
+    const window = renderWindow(
       { source: "```\nvalue\n```", theme: { codeBlockIndent: "> " } },
       { columns: 20, rows: 2 },
     );

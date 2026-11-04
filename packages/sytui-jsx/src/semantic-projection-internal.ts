@@ -12,6 +12,7 @@ import {
   type SemanticProjection,
   type SemanticProjectionOptions,
 } from "./semantic.ts";
+import type { TextWrapProvider } from "./text-wrap.ts";
 import type { UIElement, UIViewport } from "./types.ts";
 
 export { resolveViewportTree } from "./elements.ts";
@@ -46,8 +47,9 @@ export function resolveViewportElementWithNativeAdmission(
   element: UIElement,
   viewport: UIViewport,
   admission: NativeSurfaceAdmission | undefined,
+  textWrap?: TextWrapProvider,
 ): UIElement {
-  return resolveViewportElement(element, createRenderContext(viewport, admission));
+  return resolveViewportElement(element, createRenderContext(viewport, admission, textWrap));
 }
 
 export { retainDefaultTextSelection, copyDefaultTextSelection } from "./text-selection-intent.ts";

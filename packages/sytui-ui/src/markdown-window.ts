@@ -1,7 +1,8 @@
 import { graphemeMetrics } from "@sytui/controllers";
+import { TextWrapUnavailableError, type TextWrapProvider } from "@sytui/jsx";
 
 import { createRichTextModel, type RichTextRun } from "./rich-text.ts";
-import { wrapRichTextModel } from "./rich-text-block-model.ts";
+import { wrappedRichTextRows } from "./rich-text-wrap.ts";
 import { boundedTableCount } from "./composite-window.ts";
 import { parseInline, type InlineToken } from "./markdown-inline.ts";
 import { tableIsCompact, tablePhysicalRows } from "./table-structure.ts";
@@ -34,6 +35,12 @@ export interface MarkdownRenderedRowWindowOptions {
   readonly offset?: number;
   /** Internal width hint used when Markdown displays themed link URLs. */
   readonly includeLinkUrl?: boolean;
+  /**
+   * Rust-canonical wrapping from the host (`RenderContext.textWrap`). Row
+   * accounting never wraps in TypeScript, so a window without a provider
+   * throws `TextWrapUnavailableError`.
+   */
+  readonly textWrap?: TextWrapProvider;
 }
 
 /** Bounded physical row range and continuation evidence for one render. */
@@ -70,10 +77,14 @@ export function markdownRenderedRowWindow(
   options: MarkdownRenderedRowWindowOptions = {},
 ): MarkdownRenderedRowRange {
   const columns = boundedColumns(options.columns ?? options.width ?? 80);
+  const textWrap = requiredTextWrap(options.textWrap);
   const totalRows =
     blocks.length === 0
       ? 1
-      : Math.min(MAX_MARKDOWN_RENDERED_ROWS, markdownRows(blocks, columns, options.includeLinkUrl));
+      : Math.min(
+          MAX_MARKDOWN_RENDERED_ROWS,
+          markdownRows(blocks, columns, options.includeLinkUrl === true, textWrap),
+        );
   const requestedStart = boundedOffset(options.offsetRow ?? options.offset ?? 0);
   const start = Math.min(requestedStart, totalRows);
   const limit = boundedRows(options.rows ?? options.limit ?? options.maxRows);
@@ -84,6 +95,7 @@ export function markdownRenderedRowWindow(
     start,
     requestedEnd,
     options.includeLinkUrl === true,
+    textWrap,
   );
   const hasEarlier = start > 0;
   const hasLater = end < totalRows;
@@ -104,9 +116,10 @@ function boundedMaterializationEnd(
   start: number,
   requestedEnd: number,
   includeLinkUrl: boolean,
+  textWrap: TextWrapProvider,
 ): number {
   let end = requestedEnd;
-  for (const range of markdownBlockRowRanges(blocks, columns, includeLinkUrl)) {
+  for (const range of markdownBlockRowRanges(blocks, columns, includeLinkUrl, textWrap)) {
     if (range.end <= start || range.start >= requestedEnd) continue;
     const block = blocks[range.index];
     if (block?.kind !== "table") continue;
@@ -127,19 +140,21 @@ function boundedMaterializationEnd(
   return Math.max(start, end);
 }
 
-/** Count rows using the same grapheme wrapping model as RichTextBlocks. */
+/** Count rows using the Rust wrap provider that also paints RichTextBlocks. */
 export function markdownRows(
   blocks: readonly MarkdownBlock[],
   columns: number,
-  includeLinkUrl = false,
+  includeLinkUrl: boolean,
+  textWrap: TextWrapProvider,
 ): number {
-  return markdownBlockRowRanges(blocks, columns, includeLinkUrl).at(-1)?.end ?? 0;
+  return markdownBlockRowRanges(blocks, columns, includeLinkUrl, textWrap).at(-1)?.end ?? 0;
 }
 
 export function markdownBlockRowRanges(
   blocks: readonly MarkdownBlock[],
   columns: number,
-  includeLinkUrl = false,
+  includeLinkUrl: boolean,
+  textWrap: TextWrapProvider,
 ): readonly MarkdownRenderedBlockRange[] {
   let total = 0;
   const ranges: MarkdownRenderedBlockRange[] = [];
@@ -147,7 +162,10 @@ export function markdownBlockRowRanges(
     const block = blocks[index];
     if (block === undefined) continue;
     const start = total;
-    total = boundedAdd(total, markdownBlockRows(block, boundedColumns(columns), includeLinkUrl));
+    total = boundedAdd(
+      total,
+      markdownBlockRows(block, boundedColumns(columns), includeLinkUrl, textWrap),
+    );
     ranges.push(Object.freeze({ index, start, end: total }));
     if (total >= MAX_MARKDOWN_RENDERED_ROWS) break;
   }
@@ -160,17 +178,18 @@ export function markdownBlockSlices(
   columns: number,
   start: number,
   end: number,
-  includeLinkUrl = false,
+  includeLinkUrl: boolean,
+  textWrap: TextWrapProvider,
 ): readonly MarkdownRenderedBlockSlice[] {
   const bounded = boundedColumns(columns);
   const slices: MarkdownRenderedBlockSlice[] = [];
-  for (const range of markdownBlockRowRanges(blocks, bounded, includeLinkUrl)) {
+  for (const range of markdownBlockRowRanges(blocks, bounded, includeLinkUrl, textWrap)) {
     if (range.end <= start || range.start >= end) continue;
     const block = blocks[range.index];
     if (block === undefined) continue;
     const localStart = Math.max(0, start - range.start);
     const localEnd = Math.min(range.end - range.start, end - range.start);
-    const sliced = sliceBlock(block, bounded, localStart, localEnd, includeLinkUrl);
+    const sliced = sliceBlock(block, bounded, localStart, localEnd, includeLinkUrl, textWrap);
     slices.push(
       Object.freeze({
         block: sliced.block,
@@ -188,10 +207,11 @@ export function markdownBlockSlices(
 export function markdownBlockContentRows(
   block: MarkdownBlock,
   columns: number,
-  includeLinkUrl = false,
+  includeLinkUrl: boolean,
+  textWrap: TextWrapProvider,
 ): number {
   if (block.kind !== "table")
-    return markdownBlockRows(block, boundedColumns(columns), includeLinkUrl);
+    return markdownBlockRows(block, boundedColumns(columns), includeLinkUrl, textWrap);
   return markdownTablePhysicalRows(block, boundedColumns(columns)).total;
 }
 
@@ -208,8 +228,11 @@ function sliceBlock(
   start: number,
   end: number,
   includeLinkUrl: boolean,
+  textWrap: TextWrapProvider,
 ): SlicedBlock {
-  if (block.kind === "list") return sliceListBlock(block, columns, start, end, includeLinkUrl);
+  if (block.kind === "list") {
+    return sliceListBlock(block, columns, start, end, includeLinkUrl, textWrap);
+  }
   if (block.kind === "table") return sliceTableBlock(block, columns, start, end);
   if (block.kind === "code") {
     const lines = block.source.split("\n");
@@ -233,7 +256,7 @@ function sliceBlock(
       end: lineEnd,
     };
   }
-  return { block, start: 0, end: markdownBlockRows(block, columns, includeLinkUrl) };
+  return { block, start: 0, end: markdownBlockRows(block, columns, includeLinkUrl, textWrap) };
 }
 
 function sliceListBlock(
@@ -242,8 +265,9 @@ function sliceListBlock(
   start: number,
   end: number,
   includeLinkUrl: boolean,
+  textWrap: TextWrapProvider,
 ): SlicedBlock {
-  const ranges = listItemRanges(block, columns, includeLinkUrl);
+  const ranges = listItemRanges(block, columns, includeLinkUrl, textWrap);
   const selected = ranges.filter((range) => range.end > start && range.start < end);
   if (selected.length === 0) return { block, start: 0, end: ranges.at(-1)?.end ?? 0 };
   const first = selected[0];
@@ -310,6 +334,7 @@ function listItemRanges(
   block: Extract<MarkdownBlock, { readonly kind: "list" }>,
   columns: number,
   includeLinkUrl: boolean,
+  textWrap: TextWrapProvider,
 ): readonly ItemRange[] {
   const ranges: ItemRange[] = [];
   let cursor = 0;
@@ -321,6 +346,7 @@ function listItemRanges(
       parseInline(item.source),
       contentWidth(columns, marker),
       includeLinkUrl,
+      textWrap,
     );
     ranges.push(Object.freeze({ index, start: cursor, end: cursor + height }));
     cursor += height;
@@ -339,7 +365,12 @@ function markdownTablePhysicalRows(
   );
 }
 
-function markdownBlockRows(block: MarkdownBlock, columns: number, includeLinkUrl: boolean): number {
+function markdownBlockRows(
+  block: MarkdownBlock,
+  columns: number,
+  includeLinkUrl: boolean,
+  textWrap: TextWrapProvider,
+): number {
   if (block.kind === "code") {
     const lines = block.source.split("\n");
     const visible = block.truncated
@@ -357,24 +388,34 @@ function markdownBlockRows(block: MarkdownBlock, columns: number, includeLinkUrl
       const marker = listMarker(block, itemIndex, item.checked);
       rows = boundedAdd(
         rows,
-        wrappedTokenRows(parseInline(item.source), contentWidth(columns, marker), includeLinkUrl),
+        wrappedTokenRows(
+          parseInline(item.source),
+          contentWidth(columns, marker),
+          includeLinkUrl,
+          textWrap,
+        ),
       );
     }
     return Math.max(1, rows);
   }
   if (block.kind === "quote") {
     return (
-      wrappedTokenRows(parseInline(block.source), contentWidth(columns, "│ "), includeLinkUrl) +
-      countNewlines(block.source)
+      wrappedTokenRows(
+        parseInline(block.source),
+        contentWidth(columns, "│ "),
+        includeLinkUrl,
+        textWrap,
+      ) + countNewlines(block.source)
     );
   }
-  return wrappedTokenRows(parseInline(block.source), columns, includeLinkUrl);
+  return wrappedTokenRows(parseInline(block.source), columns, includeLinkUrl, textWrap);
 }
 
 function wrappedTokenRows(
   tokens: readonly InlineToken[],
   columns: number,
   includeLinkUrl: boolean,
+  textWrap: TextWrapProvider,
 ): number {
   const model = createRichTextModel(
     tokens.flatMap((token): readonly RichTextRun[] => {
@@ -392,7 +433,7 @@ function wrappedTokenRows(
       return [{ text: token.text }];
     }),
   );
-  return Math.max(1, wrapRichTextModel(model, columns).length);
+  return wrappedRichTextRows(model, columns, textWrap);
 }
 
 function listMarker(
@@ -433,4 +474,9 @@ function countNewlines(value: string): number {
   let count = 0;
   for (const character of value) if (character === "\n") count += 1;
   return count;
+}
+
+function requiredTextWrap(textWrap: TextWrapProvider | undefined): TextWrapProvider {
+  if (textWrap === undefined) throw new TextWrapUnavailableError();
+  return textWrap;
 }

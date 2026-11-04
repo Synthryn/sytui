@@ -12,6 +12,7 @@ import {
 import {
   createFacadeInteractionHost,
   createNativeSession,
+  loadNativeTextWrap,
   type NativeFrameSnapshot,
   type NativeInteractionGeometry,
 } from "@sytui/host-node";
@@ -190,8 +191,13 @@ function staticProjectionSource(
 ): FrameSource<null> {
   return Object.freeze({
     getSnapshot: (): null => null,
-    render: (_state: null, context: RenderContext | undefined): UIElement =>
-      resolveViewportTree(element, { viewport: context?.viewport ?? fallbackViewport }),
+    render: (_state: null, context: RenderContext | undefined): UIElement => {
+      const textWrap = context?.textWrap ?? loadNativeTextWrap();
+      return resolveViewportTree(element, {
+        viewport: context?.viewport ?? fallbackViewport,
+        ...(textWrap === undefined ? {} : { textWrap }),
+      });
+    },
     subscribe: (): (() => void) => () => undefined,
     dispose: (): void => undefined,
   });

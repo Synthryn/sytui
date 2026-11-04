@@ -1,5 +1,6 @@
 export { CellFallback } from "./cell-fallback.ts";
 export { SLICE_MAX_MEDIA_BYTES, validatePropertyValue } from "./mutation-value-slice.ts";
+export * from "./text-wrap.ts";
 export * from "./types.ts";
 export { actionIdForKey } from "./action-key.ts";
 export { retainElementActionResolver } from "./element-actions.ts";

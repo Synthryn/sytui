@@ -19,7 +19,9 @@ import {
   type StyleEnvironment,
 } from "@sytui/core";
 import type { NativeSessionHandle, NativeTerminalObservation } from "./native-public-types.ts";
+import type { TextWrapProvider } from "@sytui/jsx";
 import { isLoadedNativeSession } from "./native-session-runtime-private.ts";
+import { loadNativeTextWrap } from "./native-text-wrap-loader.ts";
 import {
   createTerminalApp,
   isLifecycleCancellation,
@@ -62,6 +64,8 @@ export interface TerminalFrameRenderContext {
   readonly terminalWidth?: number;
   readonly terminalHeight?: number;
   readonly styleEnvironment: Readonly<StyleEnvironment>;
+  /** Rust-canonical text wrapping from the native artifact; absent without one. */
+  readonly textWrap?: TextWrapProvider;
 }
 
 /** The minimal source contract needed to connect a state store to a terminal app. */
@@ -534,12 +538,19 @@ export function createTerminalAppFacade<State, Root>(
   const styleEnvironmentState = { value: styleEnvironment };
   const beforeFirstRender = { callback: (): void => undefined };
   const beforeRender = { callback: (): void => undefined };
+  let textWrap: TextWrapProvider | undefined;
+  let textWrapLoaded = false;
   const app = createTerminalApp({
     ...appOptions,
     render: (context) => {
       beforeFirstRender.callback();
       beforeRender.callback();
+      if (!textWrapLoaded) {
+        textWrap = loadNativeTextWrap();
+        textWrapLoaded = true;
+      }
       const sourceContext: TerminalFrameRenderContext = {
+        ...(textWrap === undefined ? {} : { textWrap }),
         height: context.height,
         terminalViewport:
           context.terminalWidth === undefined || context.terminalHeight === undefined

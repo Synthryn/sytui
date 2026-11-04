@@ -1,6 +1,8 @@
 import {
   createElement,
   createViewportElement,
+  TextWrapUnavailableError,
+  type TextWrapProvider,
   View as NativeView,
   type UIElement,
 } from "@sytui/jsx";
@@ -10,6 +12,8 @@ import { Text } from "./controls.ts";
 import { ScrollArea } from "./scroll-area.ts";
 import {
   RichTextBlocks,
+  renderWrappedRichTextBlocks,
+  requireTextWrap,
   type RichTextBlock,
   type RichTextBlockPartStyles,
 } from "./rich-text-blocks.ts";
@@ -18,9 +22,11 @@ import { mergeUIClassName } from "./theme.ts";
 import {
   markdownBlockSlices,
   markdownRenderedRowWindow,
+  type MarkdownRenderedBlockSlice,
   type MarkdownRenderedRowRange,
   type MarkdownRenderedRowWindowOptions,
 } from "./markdown-window.ts";
+import type { RichTextRowWindow } from "./rich-text-wrap.ts";
 import type { MarkdownProps, ResolvedMarkdownInput } from "./markdown-model.ts";
 import { resolveMarkdownInput, markdownSemanticValue } from "./markdown-projection.ts";
 import {
@@ -48,6 +54,8 @@ export function renderMarkdownRowWindow(
   const props: MarkdownProps = typeof input === "string" ? { source: input } : input;
   const resolved = resolveMarkdownInput(props);
   const blocks = resolved.blocks;
+  if (options.textWrap === undefined) throw new TextWrapUnavailableError();
+  const textWrap = options.textWrap;
   const range = markdownRenderedRowWindow(blocks, {
     ...options,
     includeLinkUrl: hasMarkdownLinkUrl(props),
@@ -60,10 +68,15 @@ export function renderMarkdownRowWindow(
     range.start,
     range.end,
     hasMarkdownLinkUrl(props),
+    textWrap,
   );
   const renderOptions = markdownRenderOptions(props);
   const selectedChildren = selectedSlices.map((slice) =>
-    renderBlock(slice.block, slice.index, renderOptions),
+    renderBlock(slice.block, slice.index, {
+      ...renderOptions,
+      textWrap,
+      rowWindow: paragraphRowWindow(slice, range),
+    }),
   );
   if (selectedChildren.length === 0 && blocks.length === 0) {
     selectedChildren.push(Text({ text: resolved.boundedEmptyLabel, tone: "muted" }));
@@ -82,6 +95,24 @@ export function renderMarkdownRowWindow(
     }),
   });
   return Object.freeze({ ...range, element });
+}
+
+/** Rows kept above and below the visible window when a long paragraph is materialized. */
+export const MARKDOWN_PARAGRAPH_OVERSCAN_ROWS = 32;
+
+/**
+ * The part of a paragraph worth materializing for one rendered row window:
+ * the visible rows plus overscan, or `undefined` when that covers the block.
+ */
+function paragraphRowWindow(
+  slice: MarkdownRenderedBlockSlice,
+  range: MarkdownRenderedRowRange,
+): RichTextRowWindow | undefined {
+  if (slice.block.kind !== "paragraph") return undefined;
+  const rows = slice.end - slice.start;
+  const start = Math.max(0, range.start - slice.start - MARKDOWN_PARAGRAPH_OVERSCAN_ROWS);
+  const end = Math.min(rows, range.end - slice.start + MARKDOWN_PARAGRAPH_OVERSCAN_ROWS);
+  return start === 0 && end >= rows ? undefined : Object.freeze({ start, end });
 }
 
 export function renderMarkdownSurface(
@@ -139,6 +170,7 @@ export function responsiveRichTextBlocks(
   key: string,
   label?: string,
   partStyles?: RichTextBlockPartStyles,
+  textWrap?: TextWrapProvider,
 ): UIElement {
   const props = {
     blocks,
@@ -149,18 +181,22 @@ export function responsiveRichTextBlocks(
     RichTextBlocks({
       ...props,
       columns: 80,
+      wrap: false,
       style: withResponsiveStyle(undefined, { columns: 80, rows: 24 }),
     }),
     key,
   );
   return createViewportElement(
-    ({ viewport }) =>
+    (context) =>
       withElementKey(
-        RichTextBlocks({
-          ...props,
-          columns: viewport.columns,
-          style: withResponsiveStyle(undefined, viewport),
-        }),
+        renderWrappedRichTextBlocks(
+          {
+            ...props,
+            columns: context.viewport.columns,
+            style: withResponsiveStyle(undefined, context.viewport),
+          },
+          { textWrap: textWrap ?? requireTextWrap(context) },
+        ),
         key,
       ),
     undefined,

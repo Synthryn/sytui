@@ -8,6 +8,7 @@ import {
 } from "@sytui/core";
 import {
   createInputInteractionArtifactSnapshot,
+  loadNativeTextWrap,
   type InputInteractionArtifactSnapshot,
   type InputInteractionArtifactSource,
 } from "@sytui/host-node";
@@ -15,6 +16,7 @@ import {
   semanticArtifactsForScene,
   copyElementLifecycleMetadata,
   type InputSelection,
+  type TextWrapProvider,
   type UIElement,
   type UIPropValue,
 } from "@sytui/jsx";
@@ -174,18 +176,24 @@ export function resolveElementTree(
   viewport: ComponentTestViewport,
   nativeAdmission: NativeSurfaceAdmission | undefined,
 ): UIElement {
-  return resolveElementTreeAt(element, viewport, nativeAdmission);
+  return resolveElementTreeAt(element, viewport, nativeAdmission, loadNativeTextWrap());
 }
 
 function resolveElementTreeAt(
   source: UIElement,
   viewport: ComponentTestViewport,
   nativeAdmission: NativeSurfaceAdmission | undefined,
+  textWrap: TextWrapProvider | undefined,
 ): UIElement {
-  const resolved = resolveViewportElementWithNativeAdmission(source, viewport, nativeAdmission);
+  const resolved = resolveViewportElementWithNativeAdmission(
+    source,
+    viewport,
+    nativeAdmission,
+    textWrap,
+  );
   const props = resolvedProps(resolved, viewport.columns);
   const children = resolved.children.map((child) =>
-    resolveElementTreeAt(child, viewport, nativeAdmission),
+    resolveElementTreeAt(child, viewport, nativeAdmission, textWrap),
   );
   if (
     props === resolved.props &&

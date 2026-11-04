@@ -58,6 +58,19 @@ while projecting only bounded physical rows. The result reports `totalRows`,
 `start`, `end`, and `continuation` evidence and can be passed to
 `projectSytuiCellFrameWindow` from the public facade.
 
+Wrapping is laid out by the Rust engine, never in TypeScript. `RichTextBlocks`
+and `Markdown` take the host's wrap provider from the render context, and
+`renderMarkdownRowWindow` takes it as `textWrap`:
+
+```ts
+const window = renderMarkdownRowWindow(source, { columns, rows, textWrap: context.textWrap });
+```
+
+A host without native wrapping supplies no provider, and wrapped text then fails
+with `TextWrapUnavailableError` instead of falling back; pass `wrap={false}` to
+`RichTextBlocks` for unwrapped rows. One wrapped text may be at most 65,536 UTF-8
+bytes. A long paragraph builds only the visible rows plus overscan.
+
 Terminal caveats:
 
 - The source and block limits are part of the public contract. Truncation is a

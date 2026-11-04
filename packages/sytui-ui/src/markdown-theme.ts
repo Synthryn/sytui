@@ -1,4 +1,4 @@
-import type { StyleClassName, UIStyle } from "@sytui/jsx";
+import type { StyleClassName, TextWrapProvider, UIStyle } from "@sytui/jsx";
 
 import type {
   CodeBlockPartStyles,
@@ -10,6 +10,7 @@ import { mergeUIStyle } from "./component-helpers.ts";
 import type { UIPartStyle, UIPartStyles } from "./component-types.ts";
 import type { RichTextRun } from "./rich-text.ts";
 import type { RichTextBlockPartStyles } from "./rich-text-blocks.ts";
+import type { RichTextRowWindow } from "./rich-text-wrap.ts";
 import { mergeUIClassName } from "./theme.ts";
 
 /** A class/style override used by one Markdown semantic slot. */
@@ -91,6 +92,10 @@ export interface MarkdownRenderOptions {
   readonly theme: MarkdownTheme | undefined;
   readonly partStyles: MarkdownPartStyles | undefined;
   readonly codeBlockIndent: string;
+  /** Wrap provider supplied by a row-window render; viewport rendering otherwise supplies it. */
+  readonly textWrap?: TextWrapProvider;
+  /** Paragraph rows to materialize for a row-window render; absent means every row. */
+  readonly rowWindow?: RichTextRowWindow | undefined;
 }
 
 export const DEFAULT_MARKDOWN_CODE_BLOCK_INDENT = "";

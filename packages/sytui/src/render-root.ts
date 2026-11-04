@@ -1,5 +1,6 @@
 import {
   DEFAULT_TERMINAL_DIMENSIONS,
+  loadNativeTextWrap,
   type InputInteractionArtifactSnapshot,
 } from "@sytui/host-node";
 import { normalizeKeyStroke } from "@sytui/core";
@@ -19,9 +20,16 @@ export function createApplicationRenderRoot(
   recordArtifacts: (artifacts: InputInteractionArtifactSnapshot | null) => void,
   measuredScrollFor?: (viewport: PublicTypes.UIViewport | null) => SytuiMeasuredScrollLookup,
 ): SytuiRenderRoot {
+  let textWrap: ReturnType<typeof loadNativeTextWrap>;
+  let textWrapLoaded = false;
   return (root, context) => {
+    if (!textWrapLoaded) {
+      textWrap = loadNativeTextWrap();
+      textWrapLoaded = true;
+    }
     const liveRoot = resolveViewportTree(root, {
       viewport: context.interaction.viewport ?? DEFAULT_TERMINAL_DIMENSIONS,
+      ...(textWrap === undefined ? {} : { textWrap }),
     });
     const attachedRoot = inputAttachmentManager.discover(liveRoot);
     const renderContext =

@@ -1,19 +1,28 @@
 import { graphemeMetrics } from "@sytui/controllers";
-import { jsx, View as NativeView, type UIElement, type UIStyle } from "@sytui/jsx";
+import {
+  createViewportElement,
+  jsx,
+  TextWrapUnavailableError,
+  View as NativeView,
+  type RenderContext as ViewportRenderContext,
+  type TextWrapProvider,
+  type UIElement,
+  type UIStyle,
+} from "@sytui/jsx";
 
 import type { CatalogueComponent } from "./component-types.ts";
-import { fraction, mergeLayout, mergeUIStyle } from "./component-helpers.ts";
+import { cells, fraction, mergeLayout, mergeUIStyle } from "./component-helpers.ts";
 import { applyPartStyle, cleanProps } from "./component-utils.ts";
 import { boundedColumns } from "./catalogue/shell-policy.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 import { Text } from "./controls.ts";
 import { RichText, type RichTextModel } from "./rich-text.ts";
 import { mergeUIClassName } from "./theme.ts";
+import { wrapRichText, type RichTextRowWindow } from "./rich-text-wrap.ts";
 import {
   blockText,
   createRichTextBlocksModel,
   itemText,
-  wrapRichTextModel,
   type RichTextBlockModelItem,
   type RichTextBlockModelNode,
   type RichTextBlockPartStyles,
@@ -34,8 +43,6 @@ export {
   itemCopyText,
   itemSearchableText,
   itemText,
-  wrapRichTextLines,
-  wrapRichTextModel,
 } from "./rich-text-block-model.ts";
 export type {
   RichTextBlock,
@@ -51,6 +58,17 @@ export type {
   RichTextQuoteBlock,
 } from "./rich-text-block-model.ts";
 
+/** Native wrapping for one render: the provider plus an optional top-level paragraph row window. */
+export interface RichTextBlocksWrapping {
+  readonly textWrap: TextWrapProvider;
+  /**
+   * Physical rows of the first top-level paragraph to materialize. Rows outside
+   * the window are neither requested from Rust nor built in JavaScript; spacers
+   * keep the paragraph's full height.
+   */
+  readonly rowWindow?: RichTextRowWindow;
+}
+
 /** Render structured rich text while retaining the inline model's ranges. */
 export const RichTextBlocks: CatalogueComponent<RichTextBlocksProps> = (
   props: RichTextBlocksProps,
@@ -58,10 +76,44 @@ export const RichTextBlocks: CatalogueComponent<RichTextBlocksProps> = (
   if (props.columns === undefined) {
     return withResponsiveColumns(props, (resolvedProps) => RichTextBlocks(resolvedProps));
   }
-  return renderRichTextBlocks({ ...props, columns: boundedColumns(props.columns) });
+  const resolved = { ...props, columns: boundedColumns(props.columns) };
+  if (props.wrap === false) return renderRichTextBlocks(resolved, undefined);
+  return deferredWrappedBlocks(resolved);
 };
 
-function renderRichTextBlocks(props: RichTextBlocksProps): UIElement {
+/**
+ * Wrapped rich text takes its Rust wrap provider from the live viewport render
+ * context, so a host without native wrapping fails closed. The fallback is the
+ * unwrapped surface for contexts that never resolve viewport elements.
+ */
+function deferredWrappedBlocks(props: RichTextBlocksProps): UIElement {
+  const fallback = renderRichTextBlocks({ ...props, wrap: false }, undefined);
+  return createViewportElement(
+    (context) => renderRichTextBlocks(props, { textWrap: requireTextWrap(context) }),
+    undefined,
+    fallback.key,
+    fallback,
+  );
+}
+
+/** The provider the host supplied for this render, or a typed refusal. */
+export function requireTextWrap(context: ViewportRenderContext): TextWrapProvider {
+  if (context.textWrap === undefined) throw new TextWrapUnavailableError();
+  return context.textWrap;
+}
+
+/** Render wrapped blocks with an already-resolved provider, as Markdown does inside its viewport factory. */
+export function renderWrappedRichTextBlocks(
+  props: RichTextBlocksProps,
+  wrapping: RichTextBlocksWrapping,
+): UIElement {
+  return renderRichTextBlocks({ ...props, columns: boundedColumns(props.columns ?? 80) }, wrapping);
+}
+
+function renderRichTextBlocks(
+  props: RichTextBlocksProps,
+  wrapping: RichTextBlocksWrapping | undefined,
+): UIElement {
   const {
     children,
     blocks,
@@ -88,6 +140,7 @@ function renderRichTextBlocks(props: RichTextBlocksProps): UIElement {
     selection: safeSelection,
     columns,
     wrap,
+    wrapping,
   };
   const rootStyle = mergeLayout(rest.style, {
     direction: "column",
@@ -124,6 +177,7 @@ interface RenderContext {
   readonly selection: RichTextBlocksProps["selection"];
   readonly columns: number;
   readonly wrap: boolean;
+  readonly wrapping: RichTextBlocksWrapping | undefined;
 }
 
 function renderBlock(
@@ -151,6 +205,7 @@ function renderParagraph(
     style: block.style,
     width: context.columns,
     context,
+    rowWindow: path.length === 1 ? context.wrapping?.rowWindow : undefined,
   });
   return applyPartStyle(element, context.partStyles?.paragraph);
 }
@@ -161,15 +216,27 @@ interface InlineFlowOptions {
   readonly key: string;
   readonly label: string;
   readonly model: RichTextModel;
+  readonly rowWindow?: RichTextRowWindow | undefined;
   readonly style?: UIStyle;
   readonly width: number;
 }
 
+interface FlowRows {
+  readonly totalRows: number;
+  readonly firstRow: number;
+  readonly rows: readonly RichTextModel[];
+}
+
+function flowRows(options: InlineFlowOptions): FlowRows {
+  if (!options.context.wrap) return { totalRows: 1, firstRow: 0, rows: [options.model] };
+  const wrapping = options.context.wrapping;
+  if (wrapping === undefined) throw new TextWrapUnavailableError();
+  return wrapRichText(options.model, options.width, wrapping.textWrap, options.rowWindow);
+}
+
 function inlineFlow(options: InlineFlowOptions): UIElement {
-  const lines = options.context.wrap
-    ? wrapRichTextModel(options.model, options.width)
-    : Object.freeze([options.model]);
-  const lineChildren = lines.map((model, index) =>
+  const { totalRows, firstRow, rows } = flowRows(options);
+  const lineChildren = rows.map((model, index) =>
     jsx(
       RichText,
       {
@@ -187,14 +254,19 @@ function inlineFlow(options: InlineFlowOptions): UIElement {
           overflowX: options.context.wrap ? "clip" : "scroll",
         }),
       },
-      `${options.key}:line:${String(index)}`,
+      `${options.key}:line:${String(firstRow + index)}`,
     ),
   );
-  if (lineChildren.length === 1) return lineChildren[0] ?? RichText({ spans: [] });
+  const windowed = firstRow > 0 || firstRow + rows.length < totalRows;
+  if (lineChildren.length === 1 && !windowed) return lineChildren[0] ?? RichText({ spans: [] });
   return jsx(
     NativeView,
     cleanProps({
-      children: lineChildren,
+      children: [
+        ...rowSpacer(options.key, "before", firstRow),
+        ...lineChildren,
+        ...rowSpacer(options.key, "after", totalRows - firstRow - rows.length),
+      ],
       ...(options.className === undefined
         ? {}
         : { className: mergeUIClassName(undefined, options.className) }),
@@ -208,6 +280,18 @@ function inlineFlow(options: InlineFlowOptions): UIElement {
     }),
     options.key,
   );
+}
+
+/** Blank rows standing in for wrapped rows outside the materialized window. */
+function rowSpacer(key: string, side: "after" | "before", rows: number): readonly UIElement[] {
+  if (rows <= 0) return [];
+  return [
+    jsx(
+      NativeView,
+      { style: mergeLayout(undefined, { width: fraction(1), height: cells(rows) }) },
+      `${key}:${side}`,
+    ),
+  ];
 }
 
 function renderList(

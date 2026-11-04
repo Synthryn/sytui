@@ -1,6 +1,7 @@
 import type { SemanticRole, SemanticRoleSemantics } from "@sytui/spec";
 import type { StyleTheme } from "@sytui/core";
 import type { UIStyle, UIStyleForTheme, UILifecycleMotion } from "./types-style.ts";
+import type { TextWrapProvider } from "./text-wrap.ts";
 
 export type UIKey = string | number | bigint;
 export type UIThemeGlyphName =
@@ -90,6 +91,11 @@ export interface RenderContext {
    * and in effects; the host renders a frame to apply it.
    */
   readonly requestFocus?: (nodeId: bigint) => void;
+  /**
+   * Rust-canonical text wrapping from the host's native engine; absent when
+   * the host has no native wrapping, in which case wrapped text fails closed.
+   */
+  readonly textWrap?: TextWrapProvider;
 }
 
 /** Familiar alias for callers that prefer an app-specific name. */

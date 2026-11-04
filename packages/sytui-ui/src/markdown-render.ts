@@ -10,7 +10,7 @@ import { applyPartStyle } from "./component-utils.ts";
 import { CodeBlock as CanonicalCodeBlock, type CodeHighlighter } from "./code-block.ts";
 import { Text } from "./controls.ts";
 import { RichText, type RichTextRun } from "./rich-text.ts";
-import { RichTextBlocks } from "./rich-text-blocks.ts";
+import { renderWrappedRichTextBlocks, requireTextWrap } from "./rich-text-blocks.ts";
 import { Table } from "./table.ts";
 import { markdownCodeLineStart } from "./markdown-parser.ts";
 import { parseInline, plainInlineText, type InlineToken } from "./markdown-inline.ts";
@@ -53,6 +53,8 @@ export function renderCachedBlock(
   options: MarkdownRenderOptions,
 ): UIElement {
   const cacheable =
+    options.rowWindow === undefined &&
+    options.textWrap === undefined &&
     options.theme === undefined &&
     options.partStyles === undefined &&
     options.codeBlockIndent === DEFAULT_MARKDOWN_CODE_BLOCK_INDENT;
@@ -144,6 +146,7 @@ function renderBlock(
       key,
       "quote",
       markdownQuotePartStyles(options),
+      options.textWrap,
     );
   }
   if (block.kind === "thematic") {
@@ -209,6 +212,7 @@ function renderList(
     key,
     undefined,
     markdownListPartStyles(options),
+    options.textWrap,
   );
 }
 
@@ -237,14 +241,20 @@ function responsiveInline(
   const fallback = applyPartStyle(renderInline(tokens, blockIndex, key, options), paragraph);
   const partStyles = paragraph === undefined ? undefined : { paragraph };
   return createViewportElement(
-    ({ viewport }) =>
+    (context) =>
       withElementKey(
-        RichTextBlocks({
-          blocks: [{ kind: "paragraph", runs }],
-          columns: viewport.columns,
-          gap: 0,
-          ...(partStyles === undefined ? {} : { partStyles }),
-        }),
+        renderWrappedRichTextBlocks(
+          {
+            blocks: [{ kind: "paragraph", runs }],
+            columns: context.viewport.columns,
+            gap: 0,
+            ...(partStyles === undefined ? {} : { partStyles }),
+          },
+          {
+            textWrap: options?.textWrap ?? requireTextWrap(context),
+            ...(options?.rowWindow === undefined ? {} : { rowWindow: options.rowWindow }),
+          },
+        ),
         key,
       ),
     undefined,

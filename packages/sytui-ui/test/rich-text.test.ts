@@ -1,5 +1,6 @@
 import { renderNative, textOf } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
+import { resolveViewportElement, TextWrapUnavailableError } from "@sytui/jsx";
 
 import {
   MAX_RICH_TEXT_LENGTH,
@@ -14,7 +15,8 @@ import {
   findRichTextMatches,
   MAX_RICH_TEXT_SEMANTIC_VALUE,
 } from "../src/rich-text.ts";
-import { wrapRichTextModel } from "../src/rich-text-block-model.ts";
+import { renderWrappedRichTextBlocks, RichTextBlocks } from "../src/rich-text-blocks.ts";
+import { scriptedTextWrap, type ScriptedTextWrap } from "./fixtures/scripted-text-wrap.ts";
 
 function renderAt(element: UIElement) {
   const result = renderNative(element, {
@@ -153,33 +155,91 @@ describe("RichText", () => {
   });
 });
 
-/** Each wrapped row's visible text. */
-function rows(text: string, width: number): string[] {
-  return wrapRichTextModel(createRichTextModel([{ text }]), width).map((row) =>
-    row.spans.map((span) => span.text).join(""),
-  );
+const VIEWPORT = { columns: 40, rows: 8 } as const;
+
+function wrappedRows(
+  runs: readonly RichTextRun[],
+  columns: number,
+  textWrap: ScriptedTextWrap,
+): UIElement {
+  const surface = RichTextBlocks({ columns, blocks: [{ kind: "paragraph", runs }] });
+  return resolveViewportElement(surface, { viewport: VIEWPORT, textWrap });
 }
 
-describe("RichText wrapping", () => {
-  it("breaks after whitespace so words stay whole", () => {
-    expect(rows("Allows: read allowed/notes.txt", 14)).toEqual([
-      "Allows: read ",
-      "allowed/notes.",
-      "txt",
-    ]);
-    expect(rows("hello world foo", 8)).toEqual(["hello ", "world ", "foo"]);
-  });
+function paragraphRows(surface: UIElement): readonly UIElement[] {
+  const paragraph = surface.children[0];
+  if (paragraph === undefined) throw new Error("missing paragraph");
+  return paragraph.children;
+}
 
-  it("splits only a word longer than a row, and keeps every character", () => {
-    expect(rows("go abcdefghij", 4)).toEqual(["go ", "abcd", "efgh", "ij"]);
-    expect(rows("a  b", 1).join("")).toBe("a  b");
-  });
-
-  it("carries a word across styled runs without losing their boundaries", () => {
-    const wrapped = wrapRichTextModel(
-      createRichTextModel([{ text: "see " }, { text: "docs", kind: "code" }]),
-      5,
+describe("RichTextBlocks wrapping through the host provider", () => {
+  it("projects provider rows back onto styled runs without losing their boundaries", () => {
+    const textWrap = scriptedTextWrap(() => ["see ", "docs"]);
+    const rows = paragraphRows(
+      wrappedRows([{ text: "see " }, { text: "docs", kind: "code" }], 5, textWrap),
     );
-    expect(wrapped.map((row) => row.spans.map((span) => span.text))).toEqual([["see "], ["docs"]]);
+
+    expect(rows.map(textOf)).toEqual(["see ", "docs"]);
+    expect(rows[1]?.children[0]?.props).toMatchObject({
+      kind: "code",
+      sourceStart: 4,
+      sourceEnd: 8,
+    });
+    expect(textWrap.calls).toEqual([{ kind: "window", columns: 5, firstRow: 0, rowLimit: 1024 }]);
+  });
+
+  it("splits one run across rows with contiguous source ranges and copy text", () => {
+    const textWrap = scriptedTextWrap();
+    const rows = paragraphRows(wrappedRows([{ text: "abcdefgh" }], 3, textWrap));
+
+    expect(rows.map(textOf)).toEqual(["abc", "def", "gh"]);
+    expect(
+      rows.map((row) => [row.children[0]?.props.sourceStart, row.children[0]?.props.sourceEnd]),
+    ).toEqual([
+      [0, 3],
+      [3, 6],
+      [6, 8],
+    ]);
+    expect(rows.map((row) => row.children[0]?.props.copyText)).toEqual(["abc", "def", "gh"]);
+  });
+
+  it("asks the provider for the window only and fills the rest with spacers", () => {
+    const textWrap = scriptedTextWrap();
+    const text = "x".repeat(300);
+    const windowed = renderWrappedRichTextBlocks(
+      { columns: 3, blocks: [{ kind: "paragraph", text }] },
+      { textWrap, rowWindow: { start: 40, end: 44 } },
+    );
+    const paragraph = windowed.children[0];
+
+    expect(textWrap.calls).toEqual([{ kind: "window", columns: 3, firstRow: 40, rowLimit: 4 }]);
+    // 100 physical rows: a 40-row spacer, the 4 requested rows, a 56-row spacer.
+    expect(paragraph?.children).toHaveLength(6);
+    expect(paragraph?.children[0]?.props.style).toMatchObject({
+      layout: { height: { value: 40 } },
+    });
+    expect(paragraph?.children.slice(1, 5).map(textOf)).toEqual(["xxx", "xxx", "xxx", "xxx"]);
+    expect(paragraph?.children[5]?.props.style).toMatchObject({
+      layout: { height: { value: 56 } },
+    });
+  });
+
+  it("fails closed when the host supplied no wrap provider", () => {
+    const surface = RichTextBlocks({
+      columns: 10,
+      blocks: [{ kind: "paragraph", text: "hello world" }],
+    });
+    expect(() => resolveViewportElement(surface, { viewport: VIEWPORT })).toThrow(
+      TextWrapUnavailableError,
+    );
+  });
+
+  it("needs no provider when wrapping is off", () => {
+    const surface = RichTextBlocks({
+      columns: 4,
+      wrap: false,
+      blocks: [{ kind: "paragraph", text: "hello world" }],
+    });
+    expect(textOf(resolveViewportElement(surface, { viewport: VIEWPORT }))).toBe("hello world");
   });
 });

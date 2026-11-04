@@ -287,6 +287,7 @@ export {
   resolveNativeArtifactPath,
 } from "./native.ts";
 export type { NativeRenderBackend, NativeTerminalObservation } from "./native.ts";
+export { loadNativeTextWrap } from "./native-text-wrap-loader.ts";
 export { createLinuxSealedExecutable } from "./sealed-executable.ts";
 export { EmbeddedStyleBundleError, loadEmbeddedStyleBundle } from "./style-bundle.ts";
 export type {

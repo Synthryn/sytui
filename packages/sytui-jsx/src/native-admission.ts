@@ -1,6 +1,7 @@
 import type { CustomSurfaceRenderDescriptor, CustomSurfaceSnapshot } from "@sytui/core";
 import type { ContractResult } from "@sytui/spec";
 
+import type { TextWrapProvider } from "./text-wrap.ts";
 import type { RenderContext, UIViewport } from "./types.ts";
 
 export type NativeSurfaceAdmission = (
@@ -12,8 +13,9 @@ const ADMISSIONS = new WeakMap<object, NativeSurfaceAdmission>();
 export function createRenderContext(
   viewport: UIViewport,
   admission?: NativeSurfaceAdmission,
+  textWrap?: TextWrapProvider,
 ): RenderContext {
-  const context = Object.freeze({ viewport });
+  const context = Object.freeze({ viewport, ...(textWrap === undefined ? {} : { textWrap }) });
   attach(context, admission);
   return context;
 }

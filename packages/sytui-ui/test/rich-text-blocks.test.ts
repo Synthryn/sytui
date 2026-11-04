@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { textOf } from "./helpers.ts";
+import { nativeTextWrap } from "./native-wrap.ts";
 import { resolveViewportElement, type UIElement } from "@sytui/jsx";
 import {
   MAX_RICH_TEXT_BLOCKS,
@@ -82,14 +83,17 @@ describe("RichText block flow", () => {
   });
 
   it("wraps grapheme widths within paragraph, list, and quote content", () => {
-    const surface = RichTextBlocks({
-      columns: 4,
-      blocks: [
-        { kind: "paragraph", spans: [{ text: "a界😀b" }] },
-        { kind: "list", ordered: true, items: [{ text: "ab" }] },
-        { kind: "quote", text: "abc" },
-      ],
-    });
+    const surface = resolveViewportElement(
+      RichTextBlocks({
+        columns: 4,
+        blocks: [
+          { kind: "paragraph", spans: [{ text: "a界😀b" }] },
+          { kind: "list", ordered: true, items: [{ text: "ab" }] },
+          { kind: "quote", text: "abc" },
+        ],
+      }),
+      { viewport: { columns: 4, rows: 8 }, textWrap: nativeTextWrap },
+    );
 
     expect(textOf(surface)).toBe("a界😀b1. ab│ abc");
     const paragraph = surface.children[0];

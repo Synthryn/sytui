@@ -254,6 +254,41 @@ declared border color does not invent paint; `transparent` and `inherit` do not
 paint an edge. An explicit `background: default` is alpha-zero paint and does
 not clear a cell underlay.
 
+### Wrapped text windows
+
+Word-first wrapping, grapheme-safe splitting and cell widths belong to the Rust
+engine (`line_layout`); TypeScript holds no wrapping or width policy. Wrapped
+text reaches JavaScript only as a bounded **wrap window**: the rows of one text
+for `[firstRow, firstRow + rowLimit)` plus the scalar total row count.
+
+- `wrap_window` and `wrap_row_count` (engine) scan the admitted text once (at
+  most 65,536 UTF-8 bytes, 32,768 columns) and materialize only the requested
+  rows, at most 1,024 per query (viewport plus overscan). Each row carries the
+  display text (tabs expanded at the row's actual column) and its original-source
+  range as UTF-8 byte and UTF-16 code-unit offsets; a mandatory line terminator
+  is never part of a row, so continuation rows map back to the original text
+  without gutters.
+- The Node-API addon exports both as pure functions (`wrapWindow`,
+  `wrapRowCount`). They read no session, frame, input or selection authority and
+  retain nothing.
+- `@sytui/host-node` wraps the exports in a validated shim
+  (`nativeTextWrapProvider`): requests are admitted before any string crosses
+  the boundary (well-formed Unicode, byte and column limits) and every result is
+  re-checked against the request. `loadNativeTextWrap()` returns it, or
+  `undefined` when no usable artifact exists.
+- Hosts put the provider in `RenderContext.textWrap` (viewport resolution and
+  source renders). `@sytui/ui` never imports the host: `RichTextBlocks` and
+  Markdown take the provider from the viewport render context, project the
+  returned source ranges onto styled spans, and fail closed with
+  `TextWrapUnavailableError` when none was supplied. Markdown row accounting
+  takes it as the `textWrap` option of its row-window functions.
+- A long Markdown paragraph materializes only the rows of the rendered window
+  plus 32 rows of overscan; spacers keep its full height so scroll offsets stay
+  exact.
+
+A text over 65,536 UTF-8 bytes is refused, never truncated. Parity for the C,
+Go and Python bindings is not implied by the Node-API surface.
+
 ### Why Kitty builds pixel paint and cell paint
 
 The graphics route retains device-pixel paint for raster planning. On a

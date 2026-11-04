@@ -1,3 +1,4 @@
+import type { TextWrapProvider } from "@sytui/jsx";
 import type { NativeSessionHandle } from "./native-public-types.ts";
 import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
 import type { NativeStyleBundleMetadata } from "./native-style-bundle.ts";
@@ -47,6 +48,10 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly retireEntry?: (...args: readonly unknown[]) => unknown;
   readonly remove_entry?: (...args: readonly unknown[]) => unknown;
   readonly removeEntry?: (...args: readonly unknown[]) => unknown;
+  readonly wrap_window?: (...args: readonly unknown[]) => unknown;
+  readonly wrapWindow?: (...args: readonly unknown[]) => unknown;
+  readonly wrap_row_count?: (...args: readonly unknown[]) => unknown;
+  readonly wrapRowCount?: (...args: readonly unknown[]) => unknown;
   readonly NativeCleanupJournalTransaction?: NativeCleanupJournalConstructor;
 }
 
@@ -159,6 +164,8 @@ export interface NativeBinding {
   readonly NativeMotionAuthoring?: new () => NativeMotionAuthoringHandle;
   readonly retireEntry?: (request: NativeRetirementRequest) => NativeRetirementResult;
   readonly removeEntry?: (request: NativeEntryRemovalRequest) => NativeRetirementResult;
+  /** Rust-canonical text wrapping, absent when the artifact predates it. */
+  readonly textWrap?: TextWrapProvider;
   readonly createCleanupJournal?: () => NativeCleanupJournalHandle;
   readonly createScavengeCursorCleanupJournal?: (
     location: NativeScavengeCursorJournalLocation,
