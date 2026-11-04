@@ -5,6 +5,17 @@ use super::{
 use crate::rich_style_budget::{RichStyleMeasure, RichStyleScope, release_rich, reserve_rich};
 use crate::style_value_residency::btree_entry_bytes;
 
+#[cfg(test)]
+std::thread_local! {
+    static CAPTURED_COMPILES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Number of inspection-enabled compilations performed on this thread.
+#[cfg(test)]
+pub(crate) fn captured_compile_count_for_test() -> usize {
+    CAPTURED_COMPILES.with(std::cell::Cell::get)
+}
+
 impl StyleCache<'_> {
     // The caller already owns the cache's resident reservation.
     pub(crate) fn program_with_rich_budget(
@@ -28,6 +39,70 @@ impl StyleCache<'_> {
             .ok_or_else(overflow)?;
         scope.finish(retained).map_err(StyleCacheError::Resource)?;
         result
+    }
+
+    /// Compile one captured program without consulting or filling the program
+    /// cache. The shared compilation cache is mode-agnostic and may be reused.
+    pub(crate) fn captured_program(
+        &mut self,
+        source: &str,
+        theme: &StyleTheme,
+        context: StyleCacheContext,
+    ) -> Result<StyleProgram, StyleCacheError> {
+        self.captured_program_inner(source, theme, context, &mut None)
+    }
+
+    // The caller already owns the cache's resident reservation.
+    pub(crate) fn captured_program_with_rich_budget(
+        &mut self,
+        source: &str,
+        theme: &StyleTheme,
+        context: StyleCacheContext,
+        budget: &mut dyn crate::RichStyleBudget,
+    ) -> Result<StyleProgram, StyleCacheError> {
+        let owned = self.rich_style_bytes(RichStyleMeasure::Resident).ok_or_else(overflow)?;
+        let mut parent = Some(budget);
+        let mut scope = RichStyleScope::with_existing(&mut parent, owned);
+        let result = self.captured_program_inner(source, theme, context, &mut Some(&mut scope));
+        let returned = match &result {
+            Ok(value) => value.rich_style_bytes(RichStyleMeasure::Resident).ok_or_else(overflow)?,
+            Err(_) => 0,
+        };
+        let retained = self
+            .rich_style_bytes(RichStyleMeasure::Resident)
+            .and_then(|bytes| bytes.checked_add(returned))
+            .ok_or_else(overflow)?;
+        scope.finish(retained).map_err(StyleCacheError::Resource)?;
+        result
+    }
+
+    fn captured_program_inner(
+        &mut self,
+        source: &str,
+        theme: &StyleTheme,
+        context: StyleCacheContext,
+        budget: &mut Option<&mut dyn crate::RichStyleBudget>,
+    ) -> Result<StyleProgram, StyleCacheError> {
+        #[cfg(test)]
+        CAPTURED_COMPILES.with(|count| count.set(count.get() + 1));
+        let before = self.resident_charge(budget)?;
+        let interned = self.intern_source(source);
+        self.retire_changes(before, budget)?;
+        let (interned, cacheable) = interned?;
+        let (compilation, _) =
+            self.compilation_for_context(&interned, context, cacheable, budget)?;
+        let program = match budget.as_mut() {
+            Some(owner) => StyleProgram::compile_with_inspection_and_rich_budget(
+                self.catalog,
+                theme,
+                &compilation,
+                *owner,
+            )?,
+            None => {
+                crate::compile_style_program_with_inspection(self.catalog, theme, &compilation)?
+            }
+        };
+        Ok(program)
     }
 
     pub(super) fn program_inner(

@@ -787,3 +787,42 @@ fn authored_typography_classes_reach_retained_styles_with_cell_degradation() {
     assert_eq!(styles.get("fontWeight"), Some(&integer(300)));
     assert_eq!(styles.get("emphasis"), Some(&sytui_protocol::PropertyValue::Text(text(""))));
 }
+
+#[test]
+fn selected_node_class_capture_is_opt_in_current_and_does_not_change_lowered_styles() {
+    let (root, child) = (handle(1), handle(2));
+    let scene = || {
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: child, parent: root },
+            Mutation::SetStyleClasses { handle: child, source: text("gap-2 bg-red") },
+        ]
+    };
+    let mut plain = Engine::new();
+    plain.apply_batch(&batch(1, scene())).expect("plain scene");
+
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch(1, scene())).expect("scene");
+    assert!(engine.style_class_capture().is_none(), "capture is off by default");
+
+    engine.select_style_class_capture(Some(child)).expect("select");
+    assert!(engine.style_class_capture().is_none(), "selection is not retroactive");
+    engine
+        .apply_batch(&batch(
+            2,
+            vec![Mutation::SetStyleClasses { handle: child, source: text("gap-2 bg-red") }],
+        ))
+        .expect("equal-value lowering");
+    let capture = engine.style_class_capture().expect("captured on the next lowering");
+    assert_eq!((capture.handle(), capture.transaction()), (child, TransactionId::new(2).ok()));
+    assert_eq!(
+        engine.node(child).expect("child").styles(),
+        plain.node(child).expect("child").styles(),
+        "capture must not change the lowered styles"
+    );
+
+    assert!(engine.select_style_class_capture(Some(handle_with_generation(2, 9))).is_err());
+    assert_eq!(engine.style_class_capture_target(), Some(child), "refusal keeps the selection");
+    engine.select_style_class_capture(None).expect("disable");
+    assert!(engine.style_class_capture().is_none());
+}

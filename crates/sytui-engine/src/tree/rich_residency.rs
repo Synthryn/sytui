@@ -100,6 +100,11 @@ impl EngineState {
                 .checked_add(compiler.cache().rich_style_bytes(measure).ok_or_else(overflow)?)
                 .ok_or_else(overflow)?;
         }
+        if let Some(capture) = &self.style_capture {
+            total = total
+                .checked_add(capture.rich_style_bytes(measure).ok_or_else(overflow)?)
+                .ok_or_else(overflow)?;
+        }
         for program in self.style_programs.values() {
             let bytes = program.rich_style_bytes(measure).ok_or_else(overflow)?;
             if bytes != 0 {

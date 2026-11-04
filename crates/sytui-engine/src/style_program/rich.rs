@@ -13,6 +13,26 @@ impl StyleProgram {
         compilation: &StyleValueCompilation,
         budget: &mut dyn crate::RichStyleBudget,
     ) -> Result<Self, StyleProgramError> {
+        Self::compile_scoped(catalog, theme, compilation, false, budget)
+    }
+
+    /// Compile with winner capture under the same rich-residency scope.
+    pub(crate) fn compile_with_inspection_and_rich_budget(
+        catalog: &StyleCatalog,
+        theme: &StyleTheme,
+        compilation: &StyleValueCompilation,
+        budget: &mut dyn crate::RichStyleBudget,
+    ) -> Result<Self, StyleProgramError> {
+        Self::compile_scoped(catalog, theme, compilation, true, budget)
+    }
+
+    fn compile_scoped(
+        catalog: &StyleCatalog,
+        theme: &StyleTheme,
+        compilation: &StyleValueCompilation,
+        capture_winners: bool,
+        budget: &mut dyn crate::RichStyleBudget,
+    ) -> Result<Self, StyleProgramError> {
         let mut parent = Some(budget);
         let mut scope = RichStyleScope::new(&mut parent);
         let result = compile_style_program_inner(
@@ -20,7 +40,7 @@ impl StyleProgram {
             None,
             theme,
             compilation,
-            false,
+            capture_winners,
             &mut Some(&mut scope),
         );
         let retained = match &result {

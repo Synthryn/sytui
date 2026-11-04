@@ -20,6 +20,8 @@ mod rich_tests;
 mod tests;
 
 pub use lookup::StyleCache;
+#[cfg(test)]
+pub(crate) use lookup::rich::captured_compile_count_for_test;
 pub use model::{
     DEFAULT_STYLE_CACHE_ENTRIES, DEFAULT_STYLE_CACHE_WEIGHT, StyleCacheContext, StyleCacheError,
     StyleCacheErrorKind, StyleCacheGenerations, StyleCacheNodeIdentity, StyleCacheStats,

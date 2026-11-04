@@ -74,16 +74,34 @@ impl EngineState {
         for (handle, source) in sources {
             let context = self.style_context_for_node(handle.node())?;
             let source = self.style_source_for_node(handle.node(), &source)?;
+            let selected = self.style_capture_selects(handle);
+            if selected && source.is_empty() {
+                self.replace_style_capture(handle, None);
+            }
+            let selected = selected && !source.is_empty();
             let compiler = self.style_compiler.as_mut().ok_or_else(|| {
                 EngineError::invalid_state("canonical style catalog is unavailable")
             })?;
-            let styles = super::style_rich::compile_values(
-                compiler,
-                &self.style_theme,
-                &source,
-                context,
-                budget,
-            )?;
+            let styles = if selected {
+                let (styles, program) = super::style_rich::compile_values_captured(
+                    compiler,
+                    &self.style_theme,
+                    &source,
+                    context,
+                    budget,
+                )?;
+                // Replace before the equal-value `continue` in the update loop.
+                self.replace_style_capture(handle, Some(program));
+                styles
+            } else {
+                super::style_rich::compile_values(
+                    compiler,
+                    &self.style_theme,
+                    &source,
+                    context,
+                    budget,
+                )?
+            };
             let rich = budget.is_some()
                 && super::rich_residency::rich_map_bytes(
                     &styles,

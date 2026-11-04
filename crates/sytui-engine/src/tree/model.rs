@@ -135,6 +135,7 @@ impl EngineState {
             style_context_changed: false,
             style_state_changed: false,
             style_theme: StyleTheme::tailwind_palette(),
+            style_capture: None,
             authoring: crate::style_authoring::StyleAuthoringState::default(),
             custom_paint_registry: crate::CustomPaintRegistry::new(),
         }

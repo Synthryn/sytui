@@ -103,6 +103,26 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
         self.cache.program_with_rich_budget(source, theme, context, budget)
     }
 
+    /// Compile with winner capture, bypassing the program cache entirely.
+    pub(crate) fn compile_captured(
+        &mut self,
+        source: &str,
+        theme: &StyleTheme,
+        context: StyleCacheContext,
+    ) -> Result<StyleProgram, StyleCacheError> {
+        self.cache.captured_program(source, theme, context)
+    }
+
+    pub(crate) fn compile_captured_with_rich_budget(
+        &mut self,
+        source: &str,
+        theme: &StyleTheme,
+        context: StyleCacheContext,
+        budget: &mut dyn crate::RichStyleBudget,
+    ) -> Result<StyleProgram, StyleCacheError> {
+        self.cache.captured_program_with_rich_budget(source, theme, context, budget)
+    }
+
     /// Alias for [`Self::compile`] using the source-oriented compiler naming
     /// used by the other style boundaries.
     ///

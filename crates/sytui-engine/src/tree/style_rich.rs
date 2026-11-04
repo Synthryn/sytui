@@ -38,6 +38,43 @@ pub(super) fn compile_values(
     result
 }
 
+/// Compile one class source through the inspection-enabled path and return its
+/// retained values together with the captured program, which the caller keeps
+/// (and therefore must not release from the rich budget).
+pub(super) fn compile_values_captured(
+    compiler: &mut StyleDynamicClassCompiler<'_>,
+    theme: &StyleTheme,
+    source: &str,
+    context: StyleCacheContext,
+    budget: &mut Option<&mut dyn RichStyleBudget>,
+) -> EngineResult<(BTreeMap<String, PropertyValue>, StyleProgram)> {
+    let program = match budget.as_mut() {
+        Some(owner) => compiler.compile_captured_with_rich_budget(source, theme, context, *owner),
+        None => compiler.compile_captured(source, theme, context),
+    }
+    .map_err(|error| {
+        EngineError::invalid_input(format!("style class compilation failed: {error}"))
+    })?;
+    let bytes = if budget.is_some() {
+        program.rich_style_bytes(RichStyleMeasure::Resident).ok_or_else(overflow)?
+    } else {
+        0
+    };
+    match super::validation::style_program_values(
+        compiler.catalog(),
+        &program,
+        context.rich_color_depth(),
+        budget,
+    ) {
+        Ok(values) => Ok((values, program)),
+        Err(error) => {
+            drop(program);
+            release_rich(budget, bytes)?;
+            Err(error)
+        }
+    }
+}
+
 pub(super) fn project_values(
     catalog: &StyleCatalog,
     program: &StyleProgram,

@@ -251,6 +251,7 @@ impl EngineState {
             }
             self.revision = revision;
         }
+        self.finish_style_capture(transaction);
         self.last_transaction = Some(transaction);
         self.validate_invariants()
     }
@@ -615,20 +616,38 @@ impl EngineState {
         let context = self.style_context_for_node(id)?;
         let compiled_source =
             if source.is_empty() { String::new() } else { self.style_source_for_node(id, source)? };
+        let selected = self.style_capture_selects(handle);
+        let mut captured = None;
         let styles = if compiled_source.is_empty() {
             BTreeMap::new()
         } else {
             let compiler = self.style_compiler.as_mut().ok_or_else(|| {
                 EngineError::invalid_state("canonical style catalog is unavailable")
             })?;
-            super::style_rich::compile_values(
-                compiler,
-                &self.style_theme,
-                &compiled_source,
-                context,
-                budget,
-            )?
+            if selected {
+                let (styles, program) = super::style_rich::compile_values_captured(
+                    compiler,
+                    &self.style_theme,
+                    &compiled_source,
+                    context,
+                    budget,
+                )?;
+                captured = Some(program);
+                styles
+            } else {
+                super::style_rich::compile_values(
+                    compiler,
+                    &self.style_theme,
+                    &compiled_source,
+                    context,
+                    budget,
+                )?
+            }
         };
+        // Replace the capture before the equal-value early return below.
+        if selected {
+            self.replace_style_capture(handle, captured);
+        }
         let node = self
             .node_mut(&id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;

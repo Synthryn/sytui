@@ -1,4 +1,4 @@
-mod rich;
+pub(super) mod rich;
 
 use std::collections::{BTreeMap, BTreeSet};
 

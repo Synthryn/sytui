@@ -106,6 +106,7 @@ pub(crate) struct EngineState {
     style_context_changed: bool,
     style_state_changed: bool,
     style_theme: StyleTheme,
+    style_capture: Option<style_capture::StyleCaptureState>,
     authoring: crate::style_authoring::StyleAuthoringState,
     custom_paint_registry: crate::CustomPaintRegistry,
 }
@@ -125,6 +126,11 @@ mod mutation;
 mod native_text_cache;
 mod rich_residency;
 mod snapshot;
+mod style_capture;
+#[cfg(test)]
+mod style_capture_tests;
 mod style_rich;
 mod traversal;
 mod validation;
+
+pub use style_capture::StyleClassCapture;
