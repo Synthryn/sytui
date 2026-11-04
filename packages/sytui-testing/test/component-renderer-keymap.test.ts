@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TextInputController } from "@sytui/controllers";
 import { compileKeymap, type CompiledKeymap } from "@sytui/core";
-import { Input, type UIElement } from "@sytui/jsx";
+import { Input, UIActionRegistry, type UIElement } from "@sytui/jsx";
 
 import {
   ComponentTestRendererException,
@@ -160,6 +160,33 @@ describe("component-test authored keymaps", () => {
       expect(calls).toEqual([]);
     } finally {
       expect(renderer.dispose().ok).toBe(true);
+    }
+  });
+
+  it("runs the registered handler for a key only the authored keymap routes", async () => {
+    const calls: string[] = [];
+    const registry = new UIActionRegistry();
+    registry.register("input.focus", ({ inputRoute }) => {
+      calls.push(inputRoute);
+    });
+    const renderer = testRender(() => inputSurface(new TextInputController()), {
+      actionRegistry: registry,
+      focusedNodeId: 1n,
+      keymap: [
+        { id: "input.focus", keys: ["Ctrl+N"], source: "application", title: "focus input" },
+      ],
+    });
+
+    try {
+      await expect(
+        renderer.user.keyboard({ key: "n", modifiers: ["ctrl"] }),
+      ).resolves.toMatchObject({
+        ok: true,
+        value: { command: { commandId: "input.focus", inputRoute: "keyboard" } },
+      });
+      expect(calls).toEqual(["keyboard"]);
+    } finally {
+      renderer.dispose();
     }
   });
 });

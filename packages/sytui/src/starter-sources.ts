@@ -100,8 +100,14 @@ export function StarterApp(): ReactElement {
         loop: true,
       }),
   );
-  const draft = useSyncExternalStore(input.subscribe, () => input.snapshot);
-  useSyncExternalStore(tabs.subscribe, () => tabs.snapshot);
+  const draft = useSyncExternalStore(
+    (listener) => input.subscribe(listener),
+    () => input.snapshot,
+  );
+  useSyncExternalStore(
+    (listener) => tabs.subscribe(listener),
+    () => tabs.snapshot,
+  );
   useEffect(() => {
     let live = true;
     liveness.set(input, () => live);

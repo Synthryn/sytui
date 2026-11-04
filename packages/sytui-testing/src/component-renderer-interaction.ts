@@ -29,6 +29,7 @@ import {
   actionContext,
   actionInput,
   normalizedActionPointer,
+  isRegistryMiss,
 } from "./component-renderer-actions.ts";
 import {
   causeCode,
@@ -415,10 +416,14 @@ export class ComponentTestInteraction {
         targetId.toString(10),
         actionInput(invocation, pointer),
       );
-      if (!dispatched.ok && dispatched.error.code !== "action-handler-missing") {
+      if (!dispatched.ok && !isRegistryMiss(dispatched.error.code, pointer)) {
         throw new Error(dispatched.error.code);
       }
-      actionHandled = dispatched.ok;
+      const registered = dispatched.ok
+        ? undefined
+        : this.#options.actionRegistry.getHandler(semanticCommandId);
+      await registered?.(actionContext(invocation, target, semanticCommandId, pointer));
+      actionHandled = dispatched.ok || registered !== undefined;
     }
     if (semanticCommandId !== null) {
       const handler = this.#options.actions?.[semanticCommandId];

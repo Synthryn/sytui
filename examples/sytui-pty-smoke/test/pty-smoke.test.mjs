@@ -250,7 +250,10 @@ void test("declares the supported facade metadata and compiler paths", () => {
     const config = JSON.parse(readFileSync(configPath, "utf8"));
     assert.equal(config.compilerOptions.paths["sytui/ui"][0], "../../packages/sytui/dist/ui.d.ts");
     assert.equal(config.compilerOptions.paths.sytui[0], "../../packages/sytui/dist/index.d.ts");
-    assert.doesNotMatch(JSON.stringify(config.compilerOptions.paths), /@sytui[/]/u);
+    assert.deepEqual(
+      Object.keys(config.compilerOptions.paths).filter((name) => name.startsWith("@sytui/")),
+      ["@sytui/react", "@sytui/react/jsx-runtime", "@sytui/react/jsx-dev-runtime"],
+    );
   }
 });
 

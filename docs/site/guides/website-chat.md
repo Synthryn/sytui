@@ -263,6 +263,7 @@ export function WebsiteChat({
                 >
                   {state.messages.map((message) => (
                     <Text
+                      key={String(message.id)}
                       id={message.id}
                       text={`${message.role === "assistant" ? "A" : "You"}: ${message.content}`}
                     />

@@ -321,7 +321,10 @@ const sessionActions = {
 };
 
 export function SessionList(): ReactElement {
-  useSyncExternalStore(controller.subscribe, () => controller.snapshot);
+  useSyncExternalStore(
+    (listener) => controller.subscribe(listener),
+    () => controller.snapshot,
+  );
   return <List controller={controller} items={sessions} label="sessions" />;
 }
 

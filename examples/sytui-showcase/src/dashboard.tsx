@@ -344,7 +344,7 @@ function renderTypographyCard(state: ShowcaseState, width: number, compact: bool
       <Stack direction="row" gap={1} className="row gap-1 bg-slate-800">
         {compact ? [] : [<Text text="opacity" className="text-slate-300" />]}
         {OPACITY_STEPS.map((step) => (
-          <Box className={`bg-sky-400 rounded-md ${step}`} style={sizeOf(4, 1)} />
+          <Box key={step} className={`bg-sky-400 rounded-md ${step}`} style={sizeOf(4, 1)} />
         ))}
       </Stack>
       <Focusable

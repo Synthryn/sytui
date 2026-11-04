@@ -260,6 +260,7 @@ export function Screen(): ReactElement {
         if (nodeId === undefined) return null;
         return (
           <Button
+            key={item.id}
             id={nodeId}
             label={`move ${item.label}`}
             bindings={[

@@ -17,7 +17,10 @@ import { TextInputController } from "sytui/ui";
 
 const controller = new TextInputController({ maxLength: 80 });
 function Query() {
-  const snapshot = useSyncExternalStore(controller.subscribe, () => controller.snapshot);
+  const snapshot = useSyncExternalStore(
+    (listener) => controller.subscribe(listener),
+    () => controller.snapshot,
+  );
   return <Input controller={controller} value={snapshot.value} label="query" />;
 }
 const root = createRoot();

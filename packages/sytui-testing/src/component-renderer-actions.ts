@@ -72,3 +72,14 @@ export function modifierToCoreModifier(value: InputModifier): KeyModifier | null
   if (value === "super" || value === "hyper") return null;
   return value === "ctrl" ? "control" : value;
 }
+
+/**
+ * Registry misses a handler may still serve: none registered, or a key only the
+ * authored keymap routes, which has no scene binding to match. Like the app host,
+ * the caller then runs the registered handler by command id.
+ */
+export function isRegistryMiss(code: string, pointer: unknown): boolean {
+  return (
+    code === "action-handler-missing" || (code === "action-not-found" && pointer === undefined)
+  );
+}

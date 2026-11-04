@@ -273,14 +273,25 @@ try {
 
 const MEDIA_HANDOFF_CHECK = String.raw`
 import assert from "node:assert/strict";
+import { createComponentTestRenderer } from "@sytui/testing";
+${REACT_HELPERS}
 
 const pngBase64 = "iVBORw0KGgo=";
 const preview = createBuildPreview(pngBase64);
-const [layer] = preview.children;
-assert.equal(preview.props.semantics.name, "Build preview");
-assert.deepEqual(Array.from(layer.props["image.source"]), [137, 80, 78, 71, 13, 10, 26, 10]);
-assert.equal(layer.props["image.alt"], "Build preview");
-assert.equal(JSON.stringify(layer.children).includes("No preview"), true);
+assert.equal(preview.props.source.mimeType, "image/png");
+assert.equal(preview.props.source.data, pngBase64);
+const renderer = renderReact(preview, { viewport: { columns: 30, rows: 8 } });
+try {
+  const region = renderer.screen.getByRole("region", { name: "Build preview" });
+  assert.equal(region.name, "Build preview");
+  assert.equal(renderer.screen.text.includes("No preview"), true);
+  assert.deepEqual(
+    renderer.output.accessibility.nodes.map((node) => [node.bounds.width, node.bounds.height]),
+    [[14, 5]],
+  );
+} finally {
+  renderer.dispose();
+}
 `;
 
 const KEYBOARD_POINTER_RESPONSIVE_CHECK = String.raw`
@@ -475,7 +486,9 @@ try {
 }
 `;
 
-const WEBSITE_CHAT_CHECK = String.raw`
+// The recipe's timeline controller is module state that a measured commit
+// reconciles, so each width runs in its own process from a clean controller.
+const websiteChatCheck = (width) => String.raw`
 import assert from "node:assert/strict";
 import { createComponentTestRenderer } from "@sytui/testing";
 ${REACT_HELPERS}
@@ -493,7 +506,7 @@ const activate = async (renderer, name, commandId) =>
     "pointer",
   );
 
-for (const columns of [120, 80, 40, 20]) {
+for (const columns of [${width}]) {
   history.product = makeHistory("product");
   history.support = makeHistory("support");
   CHAT_ACTIONS["chat.thread.product"]();
@@ -1133,13 +1146,15 @@ void describe("cookbook recipes", { concurrency: RECIPE_CONCURRENCY }, () => {
       label: "AppShell drawer recipe",
     }));
 
-  void test("renders the website chat recipe at supported terminal widths", () =>
-    executeRecipe({
-      name: "website-chat",
-      recipe: findRecipe("website-chat.md", "chat layout", declares("chatSource")),
-      check: WEBSITE_CHAT_CHECK,
-      label: "website chat render recipe",
-    }));
+  for (const width of [120, 80, 40, 20]) {
+    void test(`renders the website chat recipe at ${width} columns`, () =>
+      executeRecipe({
+        name: `website-chat-${width}`,
+        recipe: findRecipe("website-chat.md", "chat layout", declares("chatSource")),
+        check: websiteChatCheck(width),
+        label: `website chat render recipe at ${width} columns`,
+      }));
+  }
 
   void test("executes the Composer lifecycle recipe with keyboard and pointer routes", () =>
     executeRecipe({

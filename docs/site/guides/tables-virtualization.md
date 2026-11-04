@@ -326,8 +326,8 @@ function Screen(): ReactElement {
           })}
     >
       <Stack direction="column">
-        {state.lines.map((line) => (
-          <Text text={line} />
+        {state.lines.map((line, index) => (
+          <Text key={index} text={line} />
         ))}
       </Stack>
     </ScrollArea>

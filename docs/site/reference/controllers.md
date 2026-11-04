@@ -28,8 +28,8 @@ is headless: controllers do not read terminal handles or render cells.
    binding.
 4. Subscribe to snapshots and dispose the controller with its owning workflow.
 
-In React, read a controller with `useSyncExternalStore(controller.subscribe, () =>
-controller.snapshot)`; the facade does not create a second controller lifecycle.
+In React, read a controller with `useSyncExternalStore((listener) =>
+controller.subscribe(listener), () => controller.snapshot)`; the facade does not create a second controller lifecycle.
 
 ## Canonical documents
 

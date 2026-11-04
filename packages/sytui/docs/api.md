@@ -535,7 +535,10 @@ const list = new ListController({
 });
 
 function Ready() {
-  const snapshot = useSyncExternalStore(list.subscribe, () => list.snapshot);
+  const snapshot = useSyncExternalStore(
+    (listener) => list.subscribe(listener),
+    () => list.snapshot,
+  );
   return <Text text={`${snapshot.items.length} item`} />;
 }
 

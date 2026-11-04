@@ -137,7 +137,7 @@ const actions: readonly Action[] = [
 const ActionList = (): ReactElement => (
   <Panel label="actions">
     {actions.map(({ id, label, commandId }) => (
-      <Button id={id} commandId={commandId} label={label}>
+      <Button key={id} id={id} commandId={commandId} label={label}>
         <Text text={label} />
       </Button>
     ))}
