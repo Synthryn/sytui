@@ -40,7 +40,6 @@ export class MediaInputError extends Error {
     | "invalid-media-capabilities"
     | "invalid-media-cancellation"
     | "invalid-media-dimensions"
-    | "invalid-media-lease"
     | "invalid-media-mime"
     | "invalid-media-payload"
     | "media-payload-too-large";
