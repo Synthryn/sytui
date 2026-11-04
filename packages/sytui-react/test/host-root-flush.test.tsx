@@ -21,7 +21,7 @@ function gatedRoot() {
 }
 
 function renderedText(root: ReturnType<typeof createReactHostRoot>): string {
-  return JSON.stringify(root.toElement(() => null));
+  return JSON.stringify(root.toElement(() => ""));
 }
 
 /** Counts up to `target` one effect-driven state change per commit. */
@@ -49,11 +49,11 @@ it("drains work that each flush pass schedules until React is idle", () => {
 
 it("leaves no stale task behind, so a later update still asks the host for a frame", () => {
   const { root, gate } = gatedRoot();
-  let bump: (() => void) | null = null;
+  const probe = { bump: (): void => undefined };
   function Settling(): ReactElement {
     const [value, setValue] = useState(0);
     useEffect(() => {
-      bump = () => setValue((current) => current + 100);
+      probe.bump = () => setValue((current) => current + 100);
       // Raised from the passive-effects pass that trails the commit.
       setValue((current) => current + 1);
     }, []);
@@ -61,7 +61,7 @@ it("leaves no stale task behind, so a later update still asks the host for a fra
   }
   root.render(<Settling />);
   const before = gate.frameRequests;
-  bump?.();
+  probe.bump();
   expect(gate.frameRequests).toBeGreaterThan(before);
   root.flush();
   expect(renderedText(root)).toContain("value-101");
