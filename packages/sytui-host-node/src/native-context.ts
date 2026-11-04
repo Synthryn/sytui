@@ -52,4 +52,10 @@ export interface NativeCommitContext {
   readonly modes?: NativeTerminalModes;
   readonly fullFrame?: boolean;
   readonly recoveryOfTransaction?: string;
+  /**
+   * Scroll the node holding focus evidence in this commit into view through
+   * its scroll owners, the way a browser does when a focus request lands on an
+   * offscreen element. Layout and the owner offsets stay Rust-owned.
+   */
+  readonly revealFocus?: boolean;
 }

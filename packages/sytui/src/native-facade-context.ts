@@ -220,6 +220,7 @@ export function nativeCommitContext(
   modes: NativeTerminalModes | undefined,
   selection?: NativeTextSelection,
   unicodeProfile?: UnicodeProfileId,
+  revealFocus = false,
 ): NativeCommitContext {
   const fallbackRootEpoch = String(preparedRoot?.epoch ?? rootEpoch);
   const focusStates =
@@ -256,5 +257,6 @@ export function nativeCommitContext(
       ? {}
       : { reducedMotion: styleEnvironment.reducedMotion }),
     ...(modes === undefined ? {} : { modes }),
+    ...(revealFocus ? { revealFocus } : {}),
   });
 }

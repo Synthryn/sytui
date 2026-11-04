@@ -37,6 +37,7 @@ export class InputInteractionPublicationState {
   readonly #preparations = new WeakSet<InputInteractionArtifactPreparation>();
   #focusRequest: FocusRequest | null = null;
   #fallbackFocus: bigint | null = null;
+  #revealFocus: bigint | null = null;
 
   constructor(registries: InputInteractionRegistries, limits: InputInteractionArtifactLimits) {
     this.#registries = registries;
@@ -55,6 +56,18 @@ export class InputInteractionPublicationState {
       nodeId,
       focusedWhenRequested: this.#registries.focus.state.focusedNodeId,
     };
+  }
+
+  /**
+   * Whether the native commit that focuses `focusedNodeId` should scroll it into
+   * view: true once, when the latest publication focused that node because of a
+   * focus request. Keyboard and pointer focus moves never set it, and the next
+   * publication discards an unclaimed reveal.
+   */
+  takeFocusReveal(focusedNodeId: bigint | null): boolean {
+    if (focusedNodeId === null || this.#revealFocus !== focusedNodeId) return false;
+    this.#revealFocus = null;
+    return true;
   }
 
   #currentFocusRequest(): bigint | null {
@@ -141,11 +154,12 @@ export class InputInteractionPublicationState {
     if (!preparationCheck.ok) return preparationCheck;
     const previous = this.#snapshot;
     const outcome: PublicationFocusOutcome = { genericFallback: null };
+    const requested = this.#currentFocusRequest();
     const applied = applyArtifactRegistries(
       this.#registries,
       preparation.artifacts,
       {
-        request: this.#currentFocusRequest(),
+        request: requested,
         defaultTarget: this.#registries.defaultFocusTarget?.() ?? null,
         fallback: this.#fallbackFocus,
       },
@@ -173,6 +187,7 @@ export class InputInteractionPublicationState {
     }
     this.#focusRequest = null;
     const focused = this.#registries.focus.state.focusedNodeId;
+    this.#revealFocus = requested !== null && focused === requested ? requested : null;
     this.#fallbackFocus =
       outcome.genericFallback ?? (focused === this.#fallbackFocus ? this.#fallbackFocus : null);
     this.#snapshot = committedArtifactSnapshot(

@@ -230,6 +230,7 @@ function reconcileNativeFacade<State>(
     options.modes,
     options.selection?.(),
     options.unicodeProfile,
+    options.interaction?.takeFocusReveal(artifacts?.accessibility.focusedNodeId ?? null) ?? false,
   );
   // A removed retained node can leave a larger previous paint footprint than
   // the next scene. Start that commit from an empty terminal baseline so the
