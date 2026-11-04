@@ -522,6 +522,44 @@ fn comparison_budget_rejects_dense_promotion_analysis() {
 }
 
 #[test]
+fn dense_images_without_native_cells_lower_in_linear_time() -> Result<(), KittyStackingError> {
+    // 61_681 images and 17 text entries admit zero image/native-cell pairs. A
+    // scan that visits every entry for every image costs billions of predicate
+    // calls (minutes in a debug build); the bounded scan finishes in well under
+    // the generous deadline even on a loaded runner.
+    const IMAGES: u64 = 61_681;
+    const TEXTS: u64 = 17;
+    let mut entries = Vec::new();
+    for order in 0..IMAGES {
+        entries.push(KittyStackingEntry::new(
+            order,
+            KittyStackingKind::Image,
+            0,
+            0,
+            order,
+            KittyStackingBounds::new(i32::try_from(order).unwrap_or(i32::MAX), 0, 1, 1),
+        ));
+    }
+    for order in IMAGES..IMAGES + TEXTS {
+        entries.push(KittyStackingEntry::new(
+            order,
+            KittyStackingKind::NativeText,
+            0,
+            0,
+            order,
+            KittyStackingBounds::new(-10, -10, 1, 1),
+        ));
+    }
+    let started = std::time::Instant::now();
+    let plan =
+        lower_kitty_stacking_with_profile(entries, &KittyCellBackgroundProfile::kitty_protocol(7))?;
+    assert!(started.elapsed() < std::time::Duration::from_secs(20), "lowering was not linear");
+    assert_eq!(plan.images().count(), IMAGES as usize);
+    assert!(plan.cell_background_promotions().is_empty());
+    Ok(())
+}
+
+#[test]
 fn promotion_reference_budget_rejects_dense_overlapping_promotions() {
     let text_count = 17;
     let image_count = MAX_KITTY_STACKING_PROMOTION_REFERENCES / text_count + 1;
