@@ -54,6 +54,25 @@ fn stable_frames_reuse_parse_compilation_and_program() {
 }
 
 #[test]
+fn cloned_cache_reuses_resident_entries_without_duplicating_them() {
+    let mut cache = StyleCache::new(catalog());
+    let theme = theme(PaintColor::rgb(1, 2, 3));
+    let context = StyleCacheContext::new();
+    let first = cache.program("text-[brand] shadow-md", &theme, context).expect("first");
+    let resident = cache.stats().resident_entries;
+    let mut clone = cache.clone();
+    for _ in 0..3 {
+        let again = clone.program("text-[brand] shadow-md", &theme, context).expect("clone hit");
+        assert_eq!(again, first);
+        clone = clone.clone();
+    }
+    let stats = clone.stats();
+    assert_eq!((stats.hits, stats.misses), (3, 1), "every clone generation hits");
+    assert_eq!(stats.resident_entries, resident, "clones must not orphan or duplicate entries");
+    assert_eq!(clone.interner().parse_count(), 1);
+}
+
+#[test]
 fn unrelated_theme_changes_keep_dependent_program_resident() {
     let mut cache = StyleCache::new(catalog());
     let first_theme = theme(PaintColor::rgb(1, 2, 3));

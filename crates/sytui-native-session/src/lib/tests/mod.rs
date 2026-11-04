@@ -1,5 +1,6 @@
 mod authoring;
 mod basic;
+mod class_residency;
 mod input;
 mod input_caret;
 mod media_payload;
