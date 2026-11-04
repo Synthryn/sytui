@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { createElement, Text, View, type AppSource } from "@sytui/jsx";
+import { createElement, Text, View } from "@sytui/jsx";
 
-import { ComponentTestRendererException, renderComponent, VirtualClock } from "../src/index.ts";
+import {
+  ComponentTestRendererException,
+  renderComponent,
+  VirtualClock,
+  type ComponentTestSource,
+} from "../src/index.ts";
 import { testRender } from "../src/component-renderer.ts";
 import { button, focusableButton, nativePanel } from "./support/component-renderer-fixtures.ts";
 
@@ -14,7 +19,7 @@ describe("component test renderer", () => {
   it("advances source animation state only through the deterministic virtual clock", async () => {
     const clock = requireClock(VirtualClock.create());
     let disposed = 0;
-    const source: AppSource<null> = {
+    const source: ComponentTestSource<null> = {
       dispose: () => {
         disposed += 1;
       },
@@ -202,11 +207,11 @@ describe("component test renderer", () => {
     expect(renderer.dispose().ok).toBe(true);
   });
 
-  it("rerenders an AppSource after notification and disposes idempotently", async () => {
+  it("rerenders a test source after notification and disposes idempotently", async () => {
     let value = "before";
     let notify: (() => void) | undefined;
     let disposed = 0;
-    const source: AppSource<null> = {
+    const source: ComponentTestSource<null> = {
       dispose: () => {
         disposed += 1;
       },
@@ -253,7 +258,7 @@ describe("component test renderer", () => {
   it("cleans every subscription when construction fails", () => {
     let unsubscribed = 0;
     let disposed = 0;
-    const source: AppSource<null> = {
+    const source: ComponentTestSource<null> = {
       dispose: () => {
         disposed += 1;
       },
@@ -277,7 +282,7 @@ describe("component test renderer", () => {
   it("attempts all disposal callbacks and stays disposed after a cleanup failure", async () => {
     let unsubscribed = 0;
     let disposed = 0;
-    const source: AppSource<null> = {
+    const source: ComponentTestSource<null> = {
       dispose: () => {
         disposed += 1;
         throw new Error("dispose failed");

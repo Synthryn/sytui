@@ -6,10 +6,11 @@ import {
   createHostInputAdmission,
   type PublicNativePointerAdmission,
 } from "../src/public-interaction.ts";
-import { type SytuiAdvancedAppOptions, type SytuiAppOptions } from "../src/index.ts";
+import { type SytuiAdvancedAppOptions } from "../src/index.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 import { createSourceApp } from "../src/host-app.ts";
+import type { SourceAppOptions } from "../src/frame-source.ts";
 
 type NativeMouseModeLeaseRequest = Parameters<
   NonNullable<NativeSessionHandle["setMouseModeLease"]>
@@ -509,7 +510,7 @@ function nativeAppOptions(
   input: TestInput,
   output: TestOutput,
   options: Partial<SytuiAdvancedAppOptions> = {},
-): SytuiAppOptions<Readonly<{ readonly label: string }>> {
+): SourceAppOptions<Readonly<{ readonly label: string }>> {
   return appOptions(input, output, {
     ...options,
     remote: options.remote ?? false,

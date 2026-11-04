@@ -38,7 +38,7 @@ import {
   element,
 } from "./native-facade-fixtures.ts";
 import { createSourceApp } from "../src/host-app.ts";
-import { createAppSource } from "./support/app-source.ts";
+import { createTestFrameSource } from "./support/frame-source.ts";
 
 function applicationSelection<State>(app: SytuiApp<State>): TextSelectionController {
   const selection = app.textSelection;
@@ -68,7 +68,7 @@ async function pointer<State>(
 describe("ordinary application selection presentation", () => {
   it("keeps native content selection across idle without a semantic source publication", async () => {
     let renders = 0;
-    const source = createAppSource({
+    const source = createTestFrameSource({
       initialState: { text: "CopyProbe" },
       render: (state) => {
         renders += 1;
@@ -106,7 +106,7 @@ describe("ordinary application selection presentation", () => {
   });
 
   it("does not preserve a drag across an actual same-looking source update", async () => {
-    const source = createAppSource({
+    const source = createTestFrameSource({
       initialState: { text: "CopyProbe", version: 0 },
       render: (state) => Text({ text: state.text, selectable: true }),
     });
@@ -603,7 +603,7 @@ async function paintFailureModel(
     }),
   });
   const owner = {};
-  const source = createAppSource({ initialState: { version: 0 }, render: () => element });
+  const source = createTestFrameSource({ initialState: { version: 0 }, render: () => element });
   const originalSource = source.getSnapshot();
   const controller = new TextSelectionController();
   controller.setFrame(baselineApplied.nativeFrame);

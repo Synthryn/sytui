@@ -113,7 +113,7 @@ describe("React viewport display catalogue", () => {
     try {
       root.render(react);
       for (const columns of [20, 40, 80, 120, 20]) {
-        expect(scene(root.source.element, columns)).toEqual(scene(native, columns));
+        expect(scene(root.snapshot.element, columns)).toEqual(scene(native, columns));
       }
     } finally {
       root.unmount();
@@ -130,7 +130,7 @@ describe("React viewport display catalogue", () => {
         columns: 10,
       });
       for (const columns of [20, 80]) {
-        expect(scene(root.source.element, columns)).toEqual(scene(native, columns));
+        expect(scene(root.snapshot.element, columns)).toEqual(scene(native, columns));
       }
     } finally {
       root.unmount();
@@ -142,11 +142,11 @@ describe("React viewport display catalogue", () => {
     const provider = vi.fn<Native.CodeHighlighter>(highlighter);
     try {
       root.render(<UI.CodeBlock code="source" highlighter={provider} />);
-      lower(root.source.element, 20);
+      lower(root.snapshot.element, 20);
       expect(provider).toHaveBeenCalled();
       expect(provider.mock.calls[0]?.[0]).toBe("source");
       root.render(<UI.CodeBlock code="source" highlighter={replacement} />);
-      expect(scene(root.source.element, 20)).toEqual(
+      expect(scene(root.snapshot.element, 20)).toEqual(
         scene(Native.CodeBlock({ code: "source", highlighter: replacement }), 20),
       );
     } finally {
@@ -217,11 +217,13 @@ describe("React viewport display catalogue", () => {
     try {
       render(["first", "second"]);
       const mounted = mounts.mock.calls.length;
-      const initial = lower(root.source.element, 20, 100n).nodes.find((node) => node.id === "100");
+      const initial = lower(root.snapshot.element, 20, 100n).nodes.find(
+        (node) => node.id === "100",
+      );
       expect(initial).toBeDefined();
       render(["second", "first"]);
       expect(mounts).toHaveBeenCalledTimes(mounted);
-      const current = lower(root.source.element, 80, 100n);
+      const current = lower(root.snapshot.element, 80, 100n);
       const target = current.nodes.find((node) => node.id === "100");
       expect(target?.id).toBe(initial?.id);
       await expect(
@@ -235,7 +237,7 @@ describe("React viewport display catalogue", () => {
         }),
       ).resolves.toMatchObject({ ok: true });
       expect(calls).toEqual(["first:keyboard", "first:pointer"]);
-      visit(root.source.element);
+      visit(root.snapshot.element);
     } finally {
       root.unmount();
     }
@@ -260,7 +262,7 @@ describe("React viewport display catalogue", () => {
       expect(controller.snapshot.source).toBe("First paragraph.\n\nSecond paragraph.\n\n");
       expect(controller.snapshot.metrics.resets).toBe(before.metrics.resets);
       const native = Native.Markdown({ id: 300n, controller });
-      const projected = root.source.element.children.find((element) => element.props.id === 300n);
+      const projected = root.snapshot.element.children.find((element) => element.props.id === 300n);
       if (projected === undefined) throw new Error("missing retained document");
       for (const columns of [20, 80]) {
         expect(scene(projected, columns)).toEqual(scene(native, columns));
@@ -320,7 +322,7 @@ describe("React viewport display catalogue", () => {
     }
     try {
       root.render(<StrictMode>{element}</StrictMode>);
-      const initial = lower(root.source.element, 20);
+      const initial = lower(root.snapshot.element, 20);
       const target = initial.nodes.find((node) =>
         node.bindings.some(
           (binding) =>
@@ -331,7 +333,7 @@ describe("React viewport display catalogue", () => {
         ),
       );
       if (target === undefined) throw new Error("missing generated action target");
-      const current = lower(root.source.element, 20, BigInt(target.id));
+      const current = lower(root.snapshot.element, 20, BigInt(target.id));
       const keyboard = await root.actionRegistry.dispatch(current, target.id, {
         kind: "keyboard",
         key: "Enter",

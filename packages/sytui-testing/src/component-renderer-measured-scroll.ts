@@ -3,11 +3,11 @@ import type {
   NativeAppliedCommit,
   NativeGeometryTarget,
 } from "@sytui/host-node";
-import type { AppSource, UIElement } from "@sytui/jsx";
+import type { UIElement } from "@sytui/jsx";
 import type { NativeSurfaceAdmission } from "@sytui/jsx/_internal/semantic-projection";
 
 import { resolveElementTree } from "./component-renderer-commit.ts";
-import type { ComponentTestViewport } from "./component-renderer-types.ts";
+import type { ComponentTestSource, ComponentTestViewport } from "./component-renderer-types.ts";
 
 export interface ComponentTestMeasuredScroll {
   readonly commit: NativeAppliedCommit;
@@ -38,7 +38,7 @@ export class MeasuredScrollContext {
   }
 
   render<State>(
-    source: AppSource<State> | null,
+    source: ComponentTestSource<State> | null,
     element: UIElement | null,
     viewport: ComponentTestViewport,
   ): UIElement {

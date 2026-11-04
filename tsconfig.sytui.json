@@ -29,6 +29,7 @@
       "@sytui/react": ["./packages/sytui-react/src/index.ts"],
       "@sytui/react/jsx-runtime": ["./packages/sytui-react/src/jsx-runtime.ts"],
       "@sytui/react/jsx-dev-runtime": ["./packages/sytui-react/src/jsx-dev-runtime.ts"],
+      "@sytui/react/_internal/host": ["./packages/sytui-react/src/host-internal.ts"],
       "@sytui/react/*": ["./packages/sytui-react/src/*"],
       "@sytui/ui": ["./packages/sytui-ui/src/index.ts"],
       "@sytui/host-node": ["./packages/sytui-host-node/src/index.ts"],

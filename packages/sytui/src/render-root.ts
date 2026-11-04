@@ -3,7 +3,7 @@ import {
   type InputInteractionArtifactSnapshot,
 } from "@sytui/host-node";
 import { normalizeKeyStroke } from "@sytui/core";
-import { resolveViewportTree } from "@sytui/jsx";
+import { resolveViewportTree } from "@sytui/jsx/_internal/semantic-projection";
 import type * as PublicTypes from "./public-types.ts";
 import { synchronizeBoundInputFocus, validateInputBindings } from "./input-binding.ts";
 import type { SytuiInputAttachmentManager } from "./input-attachment.ts";

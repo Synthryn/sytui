@@ -53,7 +53,7 @@ type CleanupOutcome =
   | Readonly<{ readonly kind: "failure"; readonly cause: unknown }>;
 
 /** Host-neutral terminal capabilities exposed to source render functions. */
-export interface TerminalAppSourceRenderContext {
+export interface TerminalFrameRenderContext {
   readonly viewport: Readonly<{ readonly columns: number; readonly rows: number }>;
   /** Complete terminal dimensions for screen modes with a reserved region. */
   readonly terminalViewport?: Readonly<{ readonly columns: number; readonly rows: number }>;
@@ -65,10 +65,10 @@ export interface TerminalAppSourceRenderContext {
 }
 
 /** The minimal source contract needed to connect a state store to a terminal app. */
-export interface TerminalAppSource<State, Root> {
+export interface TerminalFrameSource<State, Root> {
   getSnapshot(): State;
   /** Existing one-argument sources remain valid; hosts supply the context. */
-  render(state: State, context?: TerminalAppSourceRenderContext): Root;
+  render(state: State, context?: TerminalFrameRenderContext): Root;
   subscribe(listener: () => void): () => void;
   /** Wait for deferred source invalidations to notify the facade. */
   whenIdle?: () => Promise<void>;
@@ -79,7 +79,7 @@ export interface TerminalAppSource<State, Root> {
 export interface TerminalAppFacadeOptions<State, Root> extends Omit<TerminalAppOptions, "render"> {
   /** Host evidence used to derive conservative style defaults. */
   readonly environment?: TerminalAppHostEnvironment;
-  readonly source: TerminalAppSource<State, Root>;
+  readonly source: TerminalFrameSource<State, Root>;
   /** Optional style overrides; mouse must match the host-owned route selection. */
   readonly styleEnvironment?: StyleEnvironment;
   /** Optional physical mouse-reporting policy retained by the host selection. */
@@ -184,7 +184,7 @@ export function createFacadeInteractionHost(
  */
 export class TerminalAppFacade<State, Root> {
   readonly #app: TerminalApp;
-  readonly #source: TerminalAppSource<State, Root>;
+  readonly #source: TerminalFrameSource<State, Root>;
   #styleEnvironment: Readonly<StyleEnvironment>;
   readonly #styleEnvironmentState: { value: Readonly<StyleEnvironment> };
   readonly #nativeObservationResolver:
@@ -207,7 +207,7 @@ export class TerminalAppFacade<State, Root> {
 
   constructor(
     app: TerminalApp,
-    source: TerminalAppSource<State, Root>,
+    source: TerminalFrameSource<State, Root>,
     styleEnvironment: Readonly<StyleEnvironment> = EMPTY_STYLE_ENVIRONMENT,
     beforeSourceCleanup?: () => void | Promise<void>,
     styleEnvironmentState: { value: Readonly<StyleEnvironment> } = { value: styleEnvironment },
@@ -272,7 +272,7 @@ export class TerminalAppFacade<State, Root> {
     this.#beforeRender?.();
   }
 
-  get source(): TerminalAppSource<State, Root> {
+  get source(): TerminalFrameSource<State, Root> {
     return this.#source;
   }
 
@@ -539,7 +539,7 @@ export function createTerminalAppFacade<State, Root>(
     render: (context) => {
       beforeFirstRender.callback();
       beforeRender.callback();
-      const sourceContext: TerminalAppSourceRenderContext = {
+      const sourceContext: TerminalFrameRenderContext = {
         height: context.height,
         terminalViewport:
           context.terminalWidth === undefined || context.terminalHeight === undefined

@@ -6,7 +6,7 @@ import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import { createSourceApp } from "../src/host-app.ts";
-import { createAppSource } from "./support/app-source.ts";
+import { createTestFrameSource } from "./support/frame-source.ts";
 
 interface MeasuredScrollEvidence {
   readonly measured: Array<SytuiMeasuredScroll | null>;
@@ -18,7 +18,7 @@ function measuredScrollSource(
   controller: VirtualizationController,
   evidence: MeasuredScrollEvidence,
 ) {
-  return createAppSource({
+  return createTestFrameSource({
     initialState: { label: "first" },
     render: (state, context) => {
       const lookup = context?.measuredScrollFor ?? (() => null);

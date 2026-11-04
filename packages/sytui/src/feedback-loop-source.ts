@@ -1,6 +1,5 @@
 import { NativeRenderFeedbackDetector } from "@sytui/host-node";
-import type { SytuiAppOptions } from "./facade-types.ts";
-import type { AppSource } from "./public-types.ts";
+import type { FrameSource, SourceAppOptions } from "./frame-source.ts";
 
 /**
  * Report a render feedback loop for an app source. The facade renders the root
@@ -9,14 +8,14 @@ import type { AppSource } from "./public-types.ts";
  * `render` and `subscribe` with the same detector instead.
  */
 export function observeRenderFeedback<State>(
-  options: SytuiAppOptions<State>,
-): SytuiAppOptions<State> {
+  options: SourceAppOptions<State>,
+): SourceAppOptions<State> {
   const { source, onRenderFeedbackLoop: report } = options;
   if (report === undefined) return options;
   const detector = new NativeRenderFeedbackDetector(report);
-  const observed: AppSource<State> = Object.freeze({
+  const observed: FrameSource<State> = Object.freeze({
     getSnapshot: (): State => source.getSnapshot(),
-    render: (state: State, context?: Parameters<AppSource<State>["render"]>[1]) =>
+    render: (state: State, context?: Parameters<FrameSource<State>["render"]>[1]) =>
       detector.render(() => source.render(state, context)),
     subscribe: (listener: () => void): (() => void) =>
       source.subscribe(() => {

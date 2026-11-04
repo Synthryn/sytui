@@ -1,6 +1,6 @@
 import * as React from "react";
 import type { ReactElement } from "react";
-import { createViewportElement, type AppSource, type UIElement } from "@sytui/jsx";
+import { createViewportElement, type RenderContext, type UIElement } from "@sytui/jsx";
 import { retainElementHostBoundary } from "@sytui/jsx/_internal/semantic-projection";
 
 import { CATALOGUE_HOST } from "./catalogue.ts";
@@ -31,9 +31,22 @@ export function NativeElement({ element }: NativeElementProps): ReactElement {
   });
 }
 
+/**
+ * A native screen that React embeds: a state snapshot, change notifications
+ * and a render of the snapshot for the live viewport. It is not an application
+ * host contract; the React root is the application, and the embedder owns and
+ * disposes the screen.
+ */
+export interface NativeScreenSource<State, Context extends RenderContext = RenderContext> {
+  getSnapshot(): State;
+  subscribe(listener: () => void): () => void;
+  render(state: State, context?: Context): UIElement;
+  dispose(): void;
+}
+
 export interface NativeSourceProps<State> {
-  /** A native source; the embedder keeps ownership and disposes it. */
-  readonly source: AppSource<State>;
+  /** A native screen; the embedder keeps ownership and disposes it. */
+  readonly source: NativeScreenSource<State>;
   /**
    * The viewport the source renders for, when it is smaller than the frame's
    * (for example, content above a row of chrome). Defaults to the frame's.
@@ -42,7 +55,7 @@ export interface NativeSourceProps<State> {
 }
 
 /**
- * Render a native `AppSource` inside a React tree. The source renders with
+ * Render a native screen inside a React tree. The source renders with
  * the host's render context and the live viewport when the frame is
  * resolved, after React commits, and
  * re-renders whenever it notifies. The component subscribes while mounted

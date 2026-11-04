@@ -51,7 +51,7 @@ source. The returned `SytuiApp<null>` owns one persistent React root; closing
 or disposing the app unmounts it and releases effects and action registrations.
 Construction failure also unmounts the root. React hooks own application state.
 
-`ReactAppOptions` accepts all `SytuiAppOptions<null>` options except `source`:
+`ReactAppOptions` accepts all `SytuiAppOptions` options:
 `element: ReactNode` replaces it. Theme, keymap, actions, input bindings,
 interaction options and advanced host options retain the existing semantics.
 `createReactApp` leaves process signal ownership to the caller: use

@@ -519,7 +519,7 @@ import {
   TextInputController,
   withUIThemeGlyphs,
 } from "${uiPackage}";
-import type { AppSource, RenderContext, UIElement } from "${facadePackage}";
+import type { NativeScreenSource, RenderContext, UIElement } from "${facadePackage}";
 
 function classes(...values: readonly SytuiClassNameValue[]): SytuiComposedClassName {
   const composed = cx(...values);
@@ -661,7 +661,7 @@ export function disposeStarter(): void {
 }
 
 function starterSourceLogic(): string {
-  return `export interface StarterSource extends AppSource<StarterState> {
+  return `export interface StarterSource extends NativeScreenSource<StarterState> {
   updateState(updater: (current: StarterState) => StarterState): void;
 }
 

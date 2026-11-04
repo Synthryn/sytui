@@ -25,6 +25,7 @@ import {
 import { TextInputController } from "../../sytui-controllers/src/text-input.ts";
 import { DocumentEditorController } from "../../sytui-controllers/src/document-editor.ts";
 import { createSourceApp } from "../../sytui/src/host-app.ts";
+import { reactRootFrameSource } from "../../sytui/src/react-root-source.ts";
 
 function required<Value>(value: Value | undefined): Value {
   if (value === undefined) throw new Error("missing controlled catalogue value");
@@ -41,7 +42,7 @@ const shape = (element: UIElement): unknown => ({
   children: element.children.map(shape),
 });
 function scene(root: ReactRoot) {
-  const result = lowerSemanticTreeWithMetadata(root.source.element, {
+  const result = lowerSemanticTreeWithMetadata(root.snapshot.element, {
     baseRevision: null,
     focusedNodeId: null,
     revision: root.snapshot.revision,
@@ -80,7 +81,7 @@ describe("controlled React catalogue", () => {
         const root = createRoot();
         try {
           root.render(react);
-          const actual = required(root.source.element);
+          const actual = required(root.snapshot.element);
           expect(shape(actual)).toEqual(shape(native));
           expect(nodes(actual).every((node) => !("controller" in node.props))).toBe(true);
           for (const [index, node] of nodes(native).entries()) {
@@ -148,7 +149,7 @@ describe("controlled React catalogue", () => {
       render(false, 0);
       scene(root);
       const app = createSourceApp({
-        source: root.source,
+        source: reactRootFrameSource(root),
         actions: root.actionRegistry,
         advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
       });
@@ -269,10 +270,12 @@ it("reconciles form submit and composer attachment slots without serializing Rea
         <Composer columns={80} attachments={<Input value="attachment" />} />
       </Form>,
     );
-    expect(nodes(root.source.element).some((node) => node.props.label === "custom submit")).toBe(
+    expect(nodes(root.snapshot.element).some((node) => node.props.label === "custom submit")).toBe(
       true,
     );
-    expect(nodes(root.source.element).some((node) => node.props.value === "attachment")).toBe(true);
+    expect(nodes(root.snapshot.element).some((node) => node.props.value === "attachment")).toBe(
+      true,
+    );
   } finally {
     root.unmount();
   }

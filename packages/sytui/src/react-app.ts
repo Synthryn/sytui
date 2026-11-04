@@ -1,32 +1,40 @@
 import type { ReactNode } from "react";
-import { createRoot, type ReactRootResolvedObserver } from "@sytui/react";
+import { createRoot, type ReactRootCommittedObserver } from "@sytui/react";
 import { UIActionRegistry } from "@sytui/jsx";
 import { createSourceApp, runSourceApp } from "./host-app.ts";
+import type { SourceAppOptions } from "./frame-source.ts";
+import { reactRootFrameSource } from "./react-root-source.ts";
 import type { SytuiApp, SytuiAppOptions, SytuiRunReceipt } from "./facade-types.ts";
 
 /** A single React tree owns the application's state, effects and semantic UI. */
-export interface ReactAppOptions extends Omit<SytuiAppOptions<null>, "source"> {
+export interface ReactAppOptions extends SytuiAppOptions {
   readonly element: ReactNode;
-  /** See `ReactRootOptions.onResolved`. */
-  readonly onResolved?: ReactRootResolvedObserver;
+  /** See `ReactRootOptions.onCommitted`. */
+  readonly onCommitted?: ReactRootCommittedObserver;
 }
 
 function mountReactRoot(options: ReactAppOptions): {
-  readonly hostOptions: SytuiAppOptions<null>;
+  readonly hostOptions: SourceAppOptions<null>;
   readonly unmount: () => void;
 } {
-  const { element, actions, onResolved, ...hostOptions } = options;
+  const { element, actions, onCommitted, ...hostOptions } = options;
   const rootOptions =
     actions instanceof UIActionRegistry
       ? { actionRegistry: actions }
       : actions === undefined
         ? {}
         : { actions };
-  const root = createRoot(onResolved === undefined ? rootOptions : { ...rootOptions, onResolved });
+  const root = createRoot(
+    onCommitted === undefined ? rootOptions : { ...rootOptions, onCommitted },
+  );
   try {
     root.render(element);
     return {
-      hostOptions: { ...hostOptions, actions: root.actionRegistry, source: root.source },
+      hostOptions: {
+        ...hostOptions,
+        actions: root.actionRegistry,
+        source: reactRootFrameSource(root),
+      },
       unmount: () => root.unmount(),
     };
   } catch (cause: unknown) {

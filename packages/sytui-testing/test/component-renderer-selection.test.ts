@@ -1,6 +1,6 @@
 import { ScrollArea, Text } from "@sytui/ui";
-import type { AppSource, RenderContext, UIElement, UIMeasuredScrollCommit } from "@sytui/jsx";
-import { createComponentTestPerformanceObserver } from "../src/index.ts";
+import type { RenderContext, UIElement, UIMeasuredScrollCommit } from "@sytui/jsx";
+import { createComponentTestPerformanceObserver, type ComponentTestSource } from "../src/index.ts";
 import { testRender } from "../src/component-renderer.ts";
 import { describe, expect, it } from "vitest";
 
@@ -148,7 +148,7 @@ describe("component native selection presentation", () => {
 });
 
 function observedSelectionSource(): Readonly<{
-  source: AppSource<null>;
+  source: ComponentTestSource<null>;
   refresh: () => void;
   measured: () => UIMeasuredScrollCommit | null;
 }> {

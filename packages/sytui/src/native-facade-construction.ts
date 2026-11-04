@@ -15,7 +15,8 @@ import {
 } from "@sytui/host-node";
 import { DEFAULT_THEME, type StyleEnvironment, type StyleTheme } from "@sytui/core";
 import type { createComponentReconciler } from "@sytui/jsx";
-import type { AppSource, UIElement } from "./public-types.ts";
+import type { UIElement } from "./public-types.ts";
+import type { FrameSource } from "./frame-source.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 import type {
   NativeFacadePendingCommit,
@@ -39,7 +40,7 @@ import {
   rejectNativeFacadeRuntimeInput,
 } from "./native-facade-validation.ts";
 
-interface SourceWithIdle<State> extends AppSource<State> {
+interface SourceWithIdle<State> extends FrameSource<State> {
   readonly whenIdle?: () => Promise<void>;
 }
 

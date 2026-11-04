@@ -3,13 +3,13 @@ import { createControllerSource } from "sytui";
 import { testRender } from "@sytui/testing";
 import { TextInputController } from "@sytui/controllers";
 import { Composer } from "../src/index.ts";
-import { createAppSource } from "../../sytui/test/support/app-source.ts";
+import { createTestFrameSource } from "../../sytui/test/support/frame-source.ts";
 
 describe("Composer native keyboard access", () => {
   it("tabs to enabled Send, preserves the draft, and refuses loading activation", async () => {
     const draft = new TextInputController({ value: "keep this draft", multiline: true });
     let sends = 0;
-    const app = createAppSource({
+    const app = createTestFrameSource({
       initialState: { loading: false },
       render: ({ loading }) =>
         Composer({
@@ -71,7 +71,7 @@ describe("Composer native keyboard access", () => {
   it("sends on pointer activation without moving focus off the editor", async () => {
     const draft = new TextInputController({ value: "stay here", multiline: true });
     let sends = 0;
-    const app = createAppSource({
+    const app = createTestFrameSource({
       initialState: null,
       render: () =>
         Composer({
@@ -114,7 +114,7 @@ describe("Composer native keyboard access", () => {
     const draft = new TextInputController({ value: "long task", multiline: true });
     let sends = 0;
     let cancels = 0;
-    const app = createAppSource({
+    const app = createTestFrameSource({
       initialState: { loading: false },
       render: ({ loading }) =>
         Composer({

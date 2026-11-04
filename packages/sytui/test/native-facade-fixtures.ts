@@ -49,8 +49,9 @@ import type {
   SytuiRenderContext,
   SytuiStepReceipt,
 } from "../src/facade-types.ts";
-import type { AppSource, SytuiCellFrame, UIElement } from "../src/public-types.ts";
+import type { SytuiCellFrame, UIElement } from "../src/public-types.ts";
 import { createCapabilityInspection } from "../src/capabilities.ts";
+import type { FrameSource } from "../src/frame-source.ts";
 const element: UIElement = Object.freeze({
   kind: "view",
   key: null,
@@ -786,7 +787,7 @@ function encodedNativeKey(): Uint8Array {
   return bytes;
 }
 
-function sourceFixture(listener: { current: (() => void) | null }): AppSource<null> {
+function sourceFixture(listener: { current: (() => void) | null }): FrameSource<null> {
   return {
     getSnapshot: () => null,
     subscribe: (next) => {
@@ -802,7 +803,7 @@ function sourceFixture(listener: { current: (() => void) | null }): AppSource<nu
   };
 }
 
-function sourceWithSubscribeFailure(error: Error): AppSource<null> {
+function sourceWithSubscribeFailure(error: Error): FrameSource<null> {
   return {
     getSnapshot: () => null,
     subscribe: () => {

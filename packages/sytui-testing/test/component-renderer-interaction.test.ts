@@ -1,5 +1,6 @@
+import type { ComponentTestSource } from "../src/index.ts";
 import { describe, expect, it } from "vitest";
-import { Text, View, type AppSource } from "@sytui/jsx";
+import { Text, View } from "@sytui/jsx";
 
 import { testRender } from "../src/component-renderer.ts";
 import { boundedButton, button, sourceElement } from "./support/component-renderer-fixtures.ts";
@@ -95,7 +96,7 @@ describe("component test renderer", () => {
   it("captures unlabelled terminal text and waits with a bounded microtask budget", async () => {
     let value = "before";
     let notify: (() => void) | undefined;
-    const source: AppSource<null> = {
+    const source: ComponentTestSource<null> = {
       dispose: () => undefined,
       getSnapshot: () => null,
       render: () => Text({ text: value }),
@@ -181,7 +182,7 @@ describe("component test renderer", () => {
     let renders = 0;
     let notify: (() => void) | undefined;
     const renderFailure = new Error("render failed");
-    const source: AppSource<null> = {
+    const source: ComponentTestSource<null> = {
       dispose: () => undefined,
       getSnapshot: () => null,
       render: () => {

@@ -5,20 +5,14 @@ import { DialogController, TextInputController } from "@sytui/controllers";
 import type { AccessibilityNode } from "@sytui/spec";
 import { Combobox, Editor, FormField, Input, SecretInput } from "@sytui/ui";
 import { Button, CommandPalette } from "../../sytui-ui/src/index.ts";
-import {
-  collectSceneNodeIds,
-  inputControllerMetadataFor,
-  resolveViewportTree,
-  retainInputControllerMetadata,
-  View,
-} from "@sytui/jsx";
+import { inputControllerMetadataFor, retainInputControllerMetadata, View } from "@sytui/jsx";
+import { collectSceneNodeIds, resolveViewportTree } from "@sytui/jsx/_internal/semantic-projection";
 
 import {
   attachInput,
   createControllerSource,
   createInputAttachment,
   createInputRef,
-  type AppSource,
   type SytuiInputStream,
   type SytuiOutputStream,
 } from "../src/index.ts";
@@ -29,7 +23,8 @@ import {
 } from "../src/input-attachment.ts";
 import type { UIElement } from "../src/public-types.ts";
 import { createSourceApp } from "../src/host-app.ts";
-import { createAppSource } from "./support/app-source.ts";
+import { createTestFrameSource } from "./support/frame-source.ts";
+import type { FrameSource } from "../src/frame-source.ts";
 
 class TestInput extends EventEmitter implements SytuiInputStream {
   readonly isTTY = true;
@@ -61,7 +56,7 @@ class TestOutput extends EventEmitter implements SytuiOutputStream {
   }
 }
 
-class PrivateStateSource implements AppSource<null> {
+class PrivateStateSource implements FrameSource<null> {
   #whenIdleCalls = 0;
 
   get idleCalls(): number {
@@ -169,7 +164,7 @@ describe("facade input attachments", () => {
     const dialogController = new DialogController({ invokerId: "palette-invoker", open: true });
     const source = createControllerSource({
       controllers: { dialog: dialogController, query: queryController },
-      source: createAppSource({
+      source: createTestFrameSource({
         initialState: null,
         render: () =>
           View({
@@ -515,7 +510,7 @@ describe("facade input attachments", () => {
     const firstRef = createInputAttachment(first);
     const secondRef = createInputRef(second);
     let renders = 0;
-    const source: AppSource<null> = {
+    const source: FrameSource<null> = {
       getSnapshot: (): null => null,
       render: (): ReturnType<typeof Input> => {
         renders += 1;
@@ -599,7 +594,7 @@ describe("facade input attachments", () => {
   it("infers multiline input handling from an attached Editor", async () => {
     const controller = new TextInputController();
     const ref = createInputAttachment(controller);
-    const source: AppSource<null> = {
+    const source: FrameSource<null> = {
       getSnapshot: (): null => null,
       render: (): ReturnType<typeof Editor> => ref.attach(<Editor controller={controller} />),
       subscribe: (): (() => void) => (): void => undefined,
@@ -637,7 +632,7 @@ describe("facade input attachments", () => {
     const secret = "controller-secret";
     const controller = new TextInputController({ value: secret });
     const ref = createInputRef(controller);
-    const source: AppSource<null> = {
+    const source: FrameSource<null> = {
       getSnapshot: (): null => null,
       render: (): ReturnType<typeof SecretInput> =>
         ref.attach(<SecretInput controller={controller} label="token" />),
@@ -679,7 +674,7 @@ describe("facade input attachments", () => {
 
   it("auto-attaches a combobox query controller when its composite ID is authored", async () => {
     const controller = new TextInputController({ value: "re" });
-    const source: AppSource<null> = {
+    const source: FrameSource<null> = {
       getSnapshot: (): null => null,
       render: (): ReturnType<typeof Combobox> =>
         Combobox({
@@ -777,7 +772,7 @@ describe("facade input attachments", () => {
     expect(manager.bindings()[0]?.nodeId).toBe(attachedNodeId);
     manager.dispose();
 
-    const source: AppSource<null> = {
+    const source: FrameSource<null> = {
       getSnapshot: (): null => null,
       render: renderCombobox,
       subscribe: (): (() => void) => (): void => undefined,
@@ -1002,7 +997,7 @@ describe("facade input attachments", () => {
   it("runs source subscriptions, manager disposal, and source disposal independently", () => {
     const cleanupCalls: string[] = [];
     const manager = createInputAttachmentManager([]);
-    const source: AppSource<null> = {
+    const source: FrameSource<null> = {
       getSnapshot: (): null => null,
       render: (): UIElement => inputElement(),
       subscribe: (): (() => void) =>
@@ -1027,7 +1022,7 @@ describe("facade input attachments", () => {
     const upstreamListeners: Array<() => void> = [];
     let subscribeCalls = 0;
     let unsubscribeCalls = 0;
-    const source: AppSource<null> = {
+    const source: FrameSource<null> = {
       getSnapshot: (): null => null,
       render: (): UIElement => inputElement(),
       subscribe: (listener): (() => void) => {
@@ -1059,7 +1054,7 @@ describe("facade input attachments", () => {
     let activeSubscriptions = 0;
     let subscribeCalls = 0;
     let unsubscribeCalls = 0;
-    const source: AppSource<null> = {
+    const source: FrameSource<null> = {
       getSnapshot: (): null => null,
       render: (): UIElement => inputElement(),
       subscribe: (): (() => void) => {
@@ -1103,7 +1098,7 @@ describe("facade input attachments", () => {
   });
 
   it("commits app source state before notifying every isolated listener", () => {
-    const source = createAppSource({
+    const source = createTestFrameSource({
       initialState: 0,
       render: (state): UIElement => ({
         kind: "text",

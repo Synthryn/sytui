@@ -28,7 +28,8 @@ import {
 import type { NativeFacadePendingCommit } from "./native-facade-commit.ts";
 import { nativeTargetBindings } from "./native-output-boundary.ts";
 import { projectNativeRoot } from "./native-facade-theme.ts";
-import type { AppSource, UIElement } from "./public-types.ts";
+import type { UIElement } from "./public-types.ts";
+import type { FrameSource } from "./frame-source.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 
 export interface NativeFacadeReconcilerOptions<State> {
@@ -53,7 +54,7 @@ export interface NativeFacadeReconcilerOptions<State> {
   readonly setNativeRootEpoch: (epoch: bigint) => void;
   readonly setNativeViewportEpoch: (epoch: bigint) => void;
   readonly requestReconcile?: (source: string) => void;
-  readonly source: AppSource<State>;
+  readonly source: FrameSource<State>;
   readonly styleEnvironment: StyleEnvironment;
   readonly theme: StyleTheme;
   readonly viewport: { readonly columns: number; readonly rows: number };

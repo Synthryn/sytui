@@ -32,7 +32,7 @@ function textContent(element: UIElement): string {
 }
 
 function project(root: ReturnType<typeof createRoot>) {
-  const projected = lowerSemanticTreeWithMetadata(root.source.element, {
+  const projected = lowerSemanticTreeWithMetadata(root.snapshot.element, {
     baseRevision: null,
     focusedNodeId: 1n,
     revision: root.snapshot.revision,
@@ -91,15 +91,15 @@ function runViewTransitionChild(mode: "development" | "production"): string {
     }
     const root = createRoot();
     root.render(React.createElement(App));
-    if (text(root.source.element) !== "before") throw new Error("initial transition render failed");
+    if (text(root.snapshot.element) !== "before") throw new Error("initial transition render failed");
     startTransition(() => update?.("after"));
     await new Promise((resolve) => setTimeout(resolve, 10));
     root.flush();
-    if (text(root.source.element) !== "after") throw new Error("transition update failed");
+    if (text(root.snapshot.element) !== "after") throw new Error("transition update failed");
     root.unmount();
     const next = createRoot();
     next.render(React.createElement("view", { id: 2n }, "next"));
-    if (text(next.source.element) !== "next") throw new Error("next root failed");
+    if (text(next.snapshot.element) !== "next") throw new Error("next root failed");
     next.unmount();
     await new Promise((resolve) => setTimeout(resolve, 25));
     if (failures.length !== 0) throw new Error(failures.join(","));
@@ -191,13 +191,13 @@ describe("@sytui/react", () => {
     root.render(<Counter />);
     let projected = project(root);
     expect(projected.artifacts.accessibility.focusedNodeId).toBe("1");
-    expect(textContent(root.source.element)).toBe("0");
+    expect(textContent(root.snapshot.element)).toBe("0");
     expect(lifecycle).toEqual(["mounted"]);
 
     await expect(
       root.actionRegistry.dispatch(projected.scene, "1", { kind: "keyboard", key: "Enter" }),
     ).resolves.toMatchObject({ ok: true, value: { inputRoute: "keyboard" } });
-    expect(textContent(root.source.element)).toBe("1");
+    expect(textContent(root.snapshot.element)).toBe("1");
 
     projected = project(root);
     await expect(
@@ -207,7 +207,7 @@ describe("@sytui/react", () => {
         button: "primary",
       }),
     ).resolves.toMatchObject({ ok: true, value: { inputRoute: "pointer" } });
-    expect(textContent(root.source.element)).toBe("2");
+    expect(textContent(root.snapshot.element)).toBe("2");
 
     root.unmount();
     expect(root.snapshot.status).toBe("disposed");
@@ -242,11 +242,11 @@ describe("@sytui/react", () => {
         ]}
       />,
     );
-    expect(root.source.element).toMatchObject({
+    expect(root.snapshot.element).toMatchObject({
       kind: "view",
       props: { id: 5n, semantics: hostProps.semantics },
     });
-    expect(textContent(root.source.element)).toBe("AB");
+    expect(textContent(root.snapshot.element)).toBe("AB");
 
     root.render(
       <ItemList
@@ -256,7 +256,7 @@ describe("@sytui/react", () => {
         ]}
       />,
     );
-    expect(textContent(root.source.element)).toBe("BA");
+    expect(textContent(root.snapshot.element)).toBe("BA");
     root.unmount();
   });
 
@@ -295,7 +295,7 @@ describe("@sytui/react", () => {
       await vi.waitFor(
         () => {
           root.flush();
-          expect(textContent(root.source.element)).toBe("1");
+          expect(textContent(root.snapshot.element)).toBe("1");
         },
         { timeout: 10_000, interval: 5 },
       );
@@ -461,12 +461,12 @@ describe("@sytui/react", () => {
         <Pending />
       </Suspense>,
     );
-    expect(textContent(root.source.element)).toBe("waiting");
+    expect(textContent(root.snapshot.element)).toBe("waiting");
     expect(register).not.toHaveBeenCalled();
     startTransition(() => root.render(<text>replacement</text>));
     await new Promise<void>((resolve) => setImmediate(resolve));
     root.flush();
-    expect(textContent(root.source.element)).toBe("replacement");
+    expect(textContent(root.snapshot.element)).toBe("replacement");
     expect(register).not.toHaveBeenCalled();
     root.unmount();
   });
@@ -553,7 +553,7 @@ describe("@sytui/react", () => {
       );
     try {
       render(0);
-      const originalElement = root.source.element;
+      const originalElement = root.snapshot.element;
       const published = project(root).scene;
       const command = published.nodes.find((node) => node.id === "1")?.bindings[0]?.commandId;
       render(1);
@@ -694,7 +694,7 @@ describe("@sytui/react", () => {
         ["toggle", "keyboard"],
         ["toggle", "pointer"],
       ]);
-      expect(root.source.element?.props).not.toHaveProperty("onAction");
+      expect(root.snapshot.element?.props).not.toHaveProperty("onAction");
       root.unmount();
     },
   );
@@ -705,7 +705,7 @@ describe("@sytui/react", () => {
       <view id={1n} bindings={[{ commandId: "immutable" }]} onAction={() => undefined} />,
     );
     try {
-      let element = root.source.element;
+      let element = root.snapshot.element;
       for (let pass = 0; pass < 2; pass += 1) {
         const projected = lowerSemanticTreeWithMetadata(element, {
           baseRevision: null,
@@ -748,7 +748,7 @@ describe("@sytui/react", () => {
       />,
     );
     const lower = (disabled: boolean) => {
-      const projected = lowerSemanticTreeWithMetadata(root.source.element, {
+      const projected = lowerSemanticTreeWithMetadata(root.snapshot.element, {
         baseRevision: null,
         revision: root.snapshot.revision,
         sessionGeneration: 1n,
@@ -873,7 +873,7 @@ describe("@sytui/react", () => {
         ))}
       </view>,
     );
-    const lowered = lowerSemanticTreeWithMetadata(root.source.element, {
+    const lowered = lowerSemanticTreeWithMetadata(root.snapshot.element, {
       baseRevision: null,
       focusedNodeId: BigInt(focused.id),
       revision: root.snapshot.revision,
@@ -901,11 +901,11 @@ describe("@sytui/react", () => {
     expect(first.listeners.size).toBe(1);
     first.set("updated");
     root.flush();
-    expect(textContent(root.source.element)).toBe("updated");
+    expect(textContent(root.snapshot.element)).toBe("updated");
     root.render(<Reader source={second} />);
     expect(first.listeners.size).toBe(0);
     expect(second.listeners.size).toBe(1);
-    expect(textContent(root.source.element)).toBe("second");
+    expect(textContent(root.snapshot.element)).toBe("second");
     root.unmount();
     expect(second.listeners.size).toBe(0);
   });

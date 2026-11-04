@@ -525,8 +525,7 @@ export interface SytuiRenderFeedbackLoop {
 }
 
 /** Explicit high-level options for the standard SyTUI application facade. */
-export interface SytuiAppOptions<State> {
-  readonly source: PublicTypes.AppSource<State>;
+export interface SytuiAppOptions {
   /** Optional application commands compiled through the host interaction registry. */
   readonly keymap?: PublicTypes.SytuiKeymapInput | PublicTypes.SytuiCompiledKeymap;
   /** Bounded compiler controls used when `keymap` is an authored definition. */

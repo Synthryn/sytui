@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { TextInputController } from "@sytui/controllers";
 import { Button, Dialog, Editor, Input } from "@sytui/ui";
-import { createInputRef, type AppSource, type UIElement } from "../src/index.ts";
+import { createInputRef, type UIElement } from "../src/index.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 import { createSourceApp } from "../src/host-app.ts";
+import type { FrameSource } from "../src/frame-source.ts";
 
 function modalScene(visible: boolean, control: UIElement): UIElement {
   return (
@@ -40,7 +41,7 @@ describe("modal input attachment provenance", () => {
       const control = create(controller);
       let open = false;
       let refresh: (() => void) | undefined;
-      const source: AppSource<boolean> = {
+      const source: FrameSource<boolean> = {
         getSnapshot: () => open,
         render: (visible) => modalScene(visible, control),
         subscribe: (listener) => {

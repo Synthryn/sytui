@@ -5,12 +5,13 @@ import {
   type SemanticSnapshot,
   type SceneSnapshot,
 } from "@sytui/spec";
-import type { AppSource, UIElement } from "@sytui/jsx";
+import type { UIElement } from "@sytui/jsx";
 import type { StyleLayoutApproximationEvidence } from "@sytui/core";
 
 import type {
   ComponentTestInput,
   ComponentTestNativeOutput,
+  ComponentTestSource,
   ComponentTestOutput,
   NativeRenderedComponent,
 } from "./component-renderer-types.ts";
@@ -96,10 +97,12 @@ export function elementFromInput<State>(
   props: Readonly<Record<string, unknown>> | undefined,
 ): UIElement {
   if (typeof input === "function") return input(props ?? {});
-  if (isAppSource(input)) throw new Error("a component root or AppSource is required");
+  if (isTestSource(input)) throw new Error("a component root or test source is required");
   return input;
 }
 
-export function isAppSource<State>(input: ComponentTestInput<State>): input is AppSource<State> {
+export function isTestSource<State>(
+  input: ComponentTestInput<State>,
+): input is ComponentTestSource<State> {
   return typeof input === "object" && input !== null && "getSnapshot" in input && "render" in input;
 }

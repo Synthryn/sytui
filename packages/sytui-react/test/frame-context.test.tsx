@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { VirtualizationController } from "@sytui/controllers";
 import { Button, ScrollArea, createRoot, useRenderContext } from "@sytui/react";
 import { createSourceApp } from "../../sytui/src/host-app.ts";
+import { reactRootFrameSource } from "../../sytui/src/react-root-source.ts";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -88,7 +89,7 @@ async function start(element: ReactElement) {
   const root = createRoot();
   root.render(element);
   const app = createSourceApp({
-    source: root.source,
+    source: reactRootFrameSource(root),
     actions: root.actionRegistry,
     advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
   });

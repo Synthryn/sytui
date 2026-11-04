@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { createComponentTestRenderer, type ComponentTestRenderer } from "@sytui/testing";
-import { View, type AppSource, type UIActionContext, type UIElement } from "@sytui/jsx";
+import {
+  createComponentTestRenderer,
+  type ComponentTestRenderer,
+  type ComponentTestSource,
+} from "@sytui/testing";
+import { View, type UIActionContext, type UIElement } from "@sytui/jsx";
 import {
   Button,
   Dialog,
@@ -35,7 +39,7 @@ interface JourneyState {
 }
 
 interface JourneyHarness {
-  readonly source: AppSource<JourneyState>;
+  readonly source: ComponentTestSource<JourneyState>;
   readonly input: TextInputController;
   readonly list: ListController;
   readonly table: TableController;
@@ -59,7 +63,7 @@ function createJourneyHarness(): JourneyHarness {
     for (const listener of listeners) listener();
   };
 
-  const source: AppSource<JourneyState> = {
+  const source: ComponentTestSource<JourneyState> = {
     dispose: () => {
       input.dispose();
       list.dispose();

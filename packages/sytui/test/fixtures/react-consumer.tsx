@@ -3,6 +3,7 @@ import { Box, Button, CommandPalette, DataGrid, VirtualizedList, createRoot } fr
 import { DialogController, TextInputController } from "@sytui/controllers";
 import { CommandRegistry } from "@sytui/core";
 import { captureFrameText, testRender } from "@sytui/testing";
+import { reactRootFrameSource } from "../../src/react-root-source.ts";
 
 function Counter(): ReactElement {
   const [count, setCount] = useState(0);
@@ -72,7 +73,7 @@ function Palette(): ReactElement {
 const root = createRoot();
 let calls = 0;
 root.render(<Counter />);
-const renderer = testRender(root.source, {
+const renderer = testRender(reactRootFrameSource(root), {
   viewport: { columns: 40, rows: 16 },
   focusedNodeId: 3n,
   actionRegistry: root.actionRegistry,

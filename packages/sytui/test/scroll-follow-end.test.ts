@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { testRender } from "@sytui/testing";
 import { ScrollArea, Text } from "sytui/ui";
-import { createAppSource } from "./support/app-source.ts";
+import { createTestFrameSource } from "./support/frame-source.ts";
 
 // An area that fits its content is "at its end"; growth then follows the end unless the
 // author opts in (chat/log); documents and forms keep offsetRow by default.
 async function firstVisibleRowAfterGrowth(followEnd: boolean | undefined): Promise<string> {
   let rows = 2;
-  const source = createAppSource({
+  const source = createTestFrameSource({
     initialState: null,
     render: () =>
       ScrollArea({

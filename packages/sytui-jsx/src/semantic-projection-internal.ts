@@ -1,6 +1,7 @@
 import type { ContractResult } from "@sytui/spec";
 
 import { resolveViewportElement } from "./elements.ts";
+
 import {
   createRenderContext,
   withNativeAdmission,
@@ -12,6 +13,9 @@ import {
   type SemanticProjectionOptions,
 } from "./semantic.ts";
 import type { UIElement, UIViewport } from "./types.ts";
+
+export { resolveViewportTree } from "./elements.ts";
+export { collectSceneNodeIds } from "./semantic-identifiers.ts";
 
 export {
   copyElementMetadata,

@@ -1,7 +1,7 @@
-import type { AppSource, RenderContext, UIElement } from "sytui";
+import type { NativeScreenSource, RenderContext, UIElement } from "sytui";
 
 /** A native screen source owning one immutable state value. */
-export interface StateSource<State> extends AppSource<State> {
+export interface StateSource<State> extends NativeScreenSource<State> {
   /** Replace the state with the updater result and notify subscribers. */
   updateState(updater: (current: State) => State): void;
 }

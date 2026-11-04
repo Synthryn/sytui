@@ -102,10 +102,10 @@ describe("committed virtual collections", () => {
             ? [Native.Button({ id: 701n, label: item })]
             : Native.Button({ id: 702n, label: item }),
       });
-      const actual = root.source.element;
+      const actual = root.snapshot.element;
       expect(normalized(actual)).toEqual(normalized(native));
       render(true);
-      const projected = scene(root.source.element);
+      const projected = scene(root.snapshot.element);
       for (const id of ["701", "702"]) {
         await expect(
           root.actionRegistry.dispatch(projected, id, { kind: "keyboard", key: "Enter" }),
@@ -169,10 +169,10 @@ describe("committed virtual collections", () => {
                 ? value
                 : "",
         });
-        const actual = root.source.element;
+        const actual = root.snapshot.element;
         expect(normalized(actual)).toEqual(normalized(native));
         render(true);
-        const projected = scene(root.source.element);
+        const projected = scene(root.snapshot.element);
         for (const id of actionIds) {
           await expect(
             root.actionRegistry.dispatch(projected, id, { kind: "keyboard", key: "Enter" }),
@@ -226,7 +226,7 @@ describe("committed virtual collections", () => {
         expect(
           scene(native).nodes.filter((node) => node.semantics?.role === "listitem").length,
         ).toBeGreaterThan(0);
-        const actual = root.source.element;
+        const actual = root.snapshot.element;
         for (const width of [20, 80])
           expect(normalized(actual, width)).toEqual(normalized(native, width));
       }
@@ -256,7 +256,7 @@ describe("committed virtual collections", () => {
         });
         expect(update).toHaveBeenCalledTimes(1);
         expect(model.state).toEqual(nativeModel.state);
-        const actual = root.source.element;
+        const actual = root.snapshot.element;
         for (const width of [20, 80])
           expect(normalized(actual, width)).toEqual(normalized(native, width));
       }
@@ -312,7 +312,7 @@ describe("committed virtual collections", () => {
         renderCell: () => "unused",
         renderFilter: (context) => createElement("text", { text: String(context.totalRowCount) }),
       });
-      const actual = root.source.element;
+      const actual = root.snapshot.element;
       for (const width of [20, 80, 140])
         expect(normalized(actual, width)).toEqual(normalized(native, width));
       expect(reactRequests).toEqual(nativeRequests);
@@ -394,7 +394,7 @@ describe("committed virtual collections", () => {
       expect(update).toHaveBeenCalledTimes(1);
       expect(observations).toEqual([true]);
       expect(contentCommitted).toBe(true);
-      expect(JSON.stringify(scene(root.source.element))).toContain("Committed");
+      expect(JSON.stringify(scene(root.snapshot.element))).toContain("Committed");
     } finally {
       unsubscribe();
       root.unmount();
@@ -447,7 +447,7 @@ describe("committed virtual collections", () => {
       );
     try {
       render(20);
-      const first = scene(root.source.element);
+      const first = scene(root.snapshot.element);
       const anchor = first.nodes.find(
         (node) => node.semantics?.role === "listitem" && node.semantics.name === "row row-5",
       )?.id;
@@ -456,7 +456,7 @@ describe("committed virtual collections", () => {
       for (let count = 21; count <= 35; count += 1) {
         render(count);
         expect(controller.snapshot.selectedId).toBe("row-5");
-        const projected = scene(root.source.element);
+        const projected = scene(root.snapshot.element);
         expect(
           projected.nodes.find(
             (node) => node.semantics?.role === "listitem" && node.semantics.name === "row row-5",
@@ -493,7 +493,7 @@ describe("committed virtual collections", () => {
           )}
         />,
       );
-      const projected = scene(root.source.element);
+      const projected = scene(root.snapshot.element);
       const row = projected.nodes.find((node) => node.semantics?.role === "listitem");
       if (row === undefined) throw new Error("missing row");
       await expect(
@@ -524,7 +524,7 @@ describe("committed virtual collections", () => {
           renderCell={() => <UI.Button id={201n} label="Cell" onAction={cellAction} />}
         />,
       );
-      const projected = scene(root.source.element);
+      const projected = scene(root.snapshot.element);
       const row = projected.nodes.find(
         (node) => node.semantics?.role === "row" && node.bindings.length > 0,
       );

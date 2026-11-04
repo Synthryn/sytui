@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 import {
   createActionRegistry,
   createElement,
-  type AppSource,
   type UIActionError,
   type UIActionHandler,
   type UIActionRegistrationLease,
@@ -13,10 +12,11 @@ import {
   type UIActionResult,
   type UIElement,
   type RenderContext,
-  resolveViewportTree,
 } from "@sytui/jsx";
+import { collectSceneNodeIds, resolveViewportTree } from "@sytui/jsx/_internal/semantic-projection";
 import { createReactHostRoot, type ReactHostRootController } from "./renderer.ts";
 import { RenderContextProvider, RenderContextStore } from "./root-context.ts";
+import { attachReactRootHost, type ReactRootHost } from "./root-host.ts";
 
 const EMPTY_ROOT = createElement("fragment", {});
 const MAX_LISTENERS = 1_024;
@@ -42,25 +42,23 @@ export interface ReactRootOptions {
   readonly actionRegistry?: UIActionRegistry;
   readonly maxListeners?: number;
   /**
-   * Observe each frame's resolved tree: the exact tree the host receives, with
-   * every viewport factory (including `NativeSource`) already resolved. Runs
-   * synchronously after React has committed and before the host lowers the
-   * frame, so `collectSceneNodeIds(tree)` yields the ids the host will use,
-   * including path-derived ids of nodes without an explicit `id`. Must not
-   * render, mutate React state or throw; a throw fails the frame.
+   * Observe each frame the host lowers: the viewport it resolved with and the
+   * node ids the committed tree carries, including path-derived ids of nodes
+   * without an explicit `id`. Runs synchronously after React has committed and
+   * before the host lowers the frame. Must not render, mutate React state or
+   * throw; a throw fails the frame.
    */
-  readonly onResolved?: ReactRootResolvedObserver;
+  readonly onCommitted?: ReactRootCommittedObserver;
 }
 
-export type ReactRootResolvedObserver = (
-  tree: UIElement,
-  context: Readonly<{ viewport: RenderContext["viewport"] }>,
-) => void;
-
-/** @deprecated Migration bridge to the native host; do not implement custom React app sources. */
-export interface ReactAppSource extends AppSource<null> {
-  readonly element: UIElement;
+/** What the host will lower for one frame. */
+export interface ReactCommittedFrame {
+  readonly viewport: RenderContext["viewport"];
+  /** Canonical decimal node ids of the committed tree. */
+  readonly nodeIds: ReadonlySet<string>;
 }
+
+export type ReactRootCommittedObserver = (frame: ReactCommittedFrame) => void;
 
 export type ReactRootListener = (snapshot: ReactRootSnapshot) => void | Promise<void>;
 
@@ -84,8 +82,6 @@ export class ReactAdapterError extends Error {
 
 export interface ReactRoot {
   readonly actionRegistry: UIActionRegistry;
-  /** @deprecated Migration bridge consumed by the native host, not an application extension API. */
-  readonly source: ReactAppSource;
   readonly snapshot: ReactRootSnapshot;
   render(element: ReactNode): void;
   flush(): void;
@@ -116,7 +112,6 @@ class SytuiReactRoot implements ReactRoot {
   readonly #listeners: ListenerEntry[] = [];
   readonly #host: ReactHostRootController;
   readonly #actionRegistry: UIActionRegistry;
-  readonly #source: ReactAppSource;
   readonly #ownedActions = new Map<string, OwnedAction>();
   readonly #callbackCommands = new Map<object, string>();
   readonly #context = new RenderContextStore();
@@ -143,28 +138,23 @@ class SytuiReactRoot implements ReactRoot {
         requestFrame: () => this.#requestFrame(),
       },
     );
-    const currentElement = (): UIElement => this.currentElement();
-    const onResolved = options.onResolved;
-    this.#source = Object.freeze({
-      getSnapshot: (): null => null,
+    const onCommitted = options.onCommitted;
+    attachReactRootHost(this, {
       subscribe: (listener: () => void): (() => void) => this.#subscribe(() => listener(), true),
-      render: (_state: null, context: RenderContext | undefined): UIElement => {
+      render: (context: RenderContext | undefined): UIElement => {
         // The frame's host context is adopted before React renders, and all
         // work React held for the frame (state changes, a new viewport) renders
         // against it before this frame is lowered.
         this.#renderFrame(context);
-        const element = currentElement();
-        if (onResolved === undefined) return element;
+        const element = this.currentElement();
+        if (onCommitted === undefined) return element;
         const viewport = this.#context.get().viewport;
         const tree = resolveViewportTree(element, { viewport });
-        onResolved(tree, { viewport });
+        onCommitted(Object.freeze({ viewport, nodeIds: collectSceneNodeIds(tree) }));
         return tree;
       },
       dispose: (): void => this.unmount(),
-      get element(): UIElement {
-        return currentElement();
-      },
-    });
+    } satisfies ReactRootHost);
     try {
       for (const [commandId, handler] of actionEntries) {
         const registered = this.registerAction(commandId, handler);
@@ -185,10 +175,6 @@ class SytuiReactRoot implements ReactRoot {
 
   get actionRegistry(): UIActionRegistry {
     return this.#actionRegistry;
-  }
-
-  get source(): ReactAppSource {
-    return this.#source;
   }
 
   get snapshot(): ReactRootSnapshot {

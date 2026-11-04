@@ -6,7 +6,6 @@ import {
   createSytuiRenderRoot,
   type SytuiAdvancedAppOptions,
   type SytuiCommandInvocation,
-  type SytuiAppOptions,
   type SytuiInteractionOptions,
   type SytuiInputBinding,
   type SytuiProcessSignal,
@@ -19,7 +18,7 @@ import {
 } from "@sytui/host-node";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import { nativeOutputCommitCall } from "../../sytui-host-node/src/native-cell-opacity-error.ts";
-import type { AppSource, RenderContext, UIActionContext } from "@sytui/jsx";
+import type { RenderContext, UIActionContext } from "@sytui/jsx";
 import { createVirtualScreen } from "../../sytui-host-node/test/virtual-screen.ts";
 import { requireNativeFrame, requireNativeFrameId } from "./native-render-evidence.ts";
 import { renderSwitchInput } from "./public-facade-switch-fixture.tsx";
@@ -62,14 +61,15 @@ import {
   type PublicRenderAssemblyLeak,
 } from "./public-facade-fixtures.tsx";
 import { createSourceApp, runSourceApp } from "../src/host-app.ts";
-import { createAppSource, staticSource } from "./support/app-source.ts";
+import { createTestFrameSource, staticSource } from "./support/frame-source.ts";
+import type { FrameSource, SourceAppOptions } from "../src/frame-source.ts";
 
 function requireCustomSurface(result: ReturnType<typeof createCustomSurface>) {
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
 }
 
-function trackedSource(events: string[]): AppSource<Readonly<{ readonly label: string }>> {
+function trackedSource(events: string[]): FrameSource<Readonly<{ readonly label: string }>> {
   const configuredSource = createSource();
   return {
     ...configuredSource,
@@ -137,7 +137,7 @@ describe("sytui public facade", () => {
     expect(viewports).toEqual([{ viewport: { columns: 40, rows: 8 } }]);
     expect(staticSource(element).render(null)).toBe(element);
 
-    const source = createAppSource({
+    const source = createTestFrameSource({
       initialState: { count: 0 },
       render: (state) => <text text={String(state.count)} />,
     });
@@ -199,7 +199,7 @@ describe("sytui public facade", () => {
       render: { defaultViewport: { columns: 80, rows: 24 } },
       source: createStyledSource(),
       styleEnvironment: { ascii: true },
-    } satisfies SytuiAppOptions<null>;
+    } satisfies SourceAppOptions<null>;
     const advancedOptions = {
       environment: { inputIsTTY: true, outputIsTTY: true, platform: "linux" },
       input: new TestInput(),
@@ -209,7 +209,7 @@ describe("sytui public facade", () => {
     const options = {
       ...semanticOptions,
       advanced: advancedOptions,
-    } satisfies SytuiAppOptions<null>;
+    } satisfies SourceAppOptions<null>;
 
     expect(options.source.getSnapshot()).toBe(null);
     expect(options.advanced?.environment?.platform).toBe("linux");
@@ -654,14 +654,14 @@ describe("sytui public facade", () => {
     expect(clickedArtifacts.accessibility.focusedNodeId).toBe("7");
   });
 
-  it("accepts the JSX AppSource shape at the public app boundary", () => {
-    const source: AppSource<Readonly<{ readonly label: string }>> = {
+  it("accepts the JSX FrameSource shape at the public app boundary", () => {
+    const source: FrameSource<Readonly<{ readonly label: string }>> = {
       getSnapshot: () => ({ label: "hello" }),
       render: ({ label }) => <text>{label}</text>,
       subscribe: () => () => undefined,
       dispose: () => undefined,
     };
-    const options = { advanced: { resourceProfile }, source } satisfies SytuiAppOptions<
+    const options = { advanced: { resourceProfile }, source } satisfies SourceAppOptions<
       Readonly<{ readonly label: string }>
     >;
 
@@ -679,7 +679,7 @@ describe("sytui public facade", () => {
     const configuredOptions = appOptions(input, output);
     const { advanced, ...withoutProfile } = configuredOptions;
     const { resourceProfile: _resourceProfile, ...advancedWithoutProfile } = required(advanced);
-    const source: AppSource<null> = {
+    const source: FrameSource<null> = {
       getSnapshot: () => null,
       render: () => (
         <view
@@ -822,7 +822,7 @@ describe("sytui public facade", () => {
     const input = new TestInput();
     const output = new TestOutput();
     const controller = new TextInputController({ maxLength: 2 });
-    const source: AppSource<TextInputController["snapshot"]> = {
+    const source: FrameSource<TextInputController["snapshot"]> = {
       getSnapshot: () => controller.snapshot,
       render: (state) => (
         <view>
@@ -1701,7 +1701,7 @@ describe("sytui public facade", () => {
   it("uses one host-derived TERM=dumb environment for source and public rendering", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const source: AppSource<null> = {
+    const source: FrameSource<null> = {
       getSnapshot: () => null,
       render: () => (
         <text text="dumb" style={{ paint: { background: "black", foreground: "cyan" } }} />
@@ -1741,7 +1741,7 @@ describe("sytui public facade", () => {
   it("uses a conservative no-color environment when the public path is non-TTY", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const source: AppSource<null> = {
+    const source: FrameSource<null> = {
       getSnapshot: () => null,
       render: () => <text text="plain" style={{ paint: { foreground: "cyan" } }} />,
       subscribe: () => () => undefined,
@@ -1823,7 +1823,7 @@ describe("sytui public facade", () => {
     const output = new TestOutput();
     const listeners = new Set<() => void>();
     let label = "before";
-    const source: AppSource<Readonly<{ readonly label: string }>> = {
+    const source: FrameSource<Readonly<{ readonly label: string }>> = {
       getSnapshot: () => ({ label }),
       render: (state) => <text>{state.label}</text>,
       subscribe: (listener) => {
@@ -1848,7 +1848,7 @@ describe("sytui public facade", () => {
     const output = new DeferredOutput();
     const listeners = new Set<() => void>();
     let label = "before";
-    const source: AppSource<Readonly<{ readonly label: string }>> = {
+    const source: FrameSource<Readonly<{ readonly label: string }>> = {
       getSnapshot: () => ({ label }),
       render: (state) => <text>{state.label}</text>,
       subscribe: (listener) => {
@@ -1884,7 +1884,7 @@ describe("sytui public facade", () => {
     const output = new TestOutput();
     const listeners = new Set<() => void>();
     let failed = false;
-    const source: AppSource<null> = {
+    const source: FrameSource<null> = {
       getSnapshot: () => null,
       render: () => renderFailureSource(failed),
       subscribe: (listener) => {
@@ -1926,7 +1926,7 @@ describe("sytui public facade", () => {
     let notify: (() => void) | null = null;
     const notifySource = (): void => notify?.();
     let label = "before";
-    const source: AppSource<null> = {
+    const source: FrameSource<null> = {
       getSnapshot: () => null,
       render: () => <text>{label}</text>,
       subscribe: (listener) => {
@@ -2060,7 +2060,7 @@ describe("sytui public facade", () => {
     const input = new TestInput();
     const output = new TestOutput();
     const viewports: Array<Readonly<{ readonly columns: number; readonly rows: number }>> = [];
-    const source: AppSource<Readonly<{ readonly label: string }>> = {
+    const source: FrameSource<Readonly<{ readonly label: string }>> = {
       getSnapshot: () => ({ label: "viewport" }),
       render: (_state, context) => {
         viewports.push(requireRenderContext(context).viewport);
@@ -2419,7 +2419,7 @@ describe("sytui public facade", () => {
     processHooks.removeFailures.add("SIGINT");
     let unsubscribeCalls = 0;
     let disposeCalls = 0;
-    const source: AppSource<null> = {
+    const source: FrameSource<null> = {
       getSnapshot: () => null,
       render: () => <text>setup failure</text>,
       subscribe: () => () => {

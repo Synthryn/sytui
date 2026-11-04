@@ -116,11 +116,11 @@ describe("React stateless display bindings", () => {
     const root = ReactUI.createRoot();
     try {
       root.render(react);
-      const actual = root.source.element;
+      const actual = root.snapshot.element;
       expect(content(actual)).toEqual(content(native));
       // Retained React keys are host identity, not a difference in native content.
       const keyedNative = withReactKeys(native, actual);
-      expect(lower(root.source.element)).toEqual(lower(keyedNative));
+      expect(lower(root.snapshot.element)).toEqual(lower(keyedNative));
     } finally {
       root.unmount();
     }
@@ -156,23 +156,25 @@ describe("React stateless display bindings", () => {
       );
     try {
       render("before");
-      const actionNode = lower(root.source.element).nodes.find((node) => node.bindings.length > 0);
+      const actionNode = lower(root.snapshot.element).nodes.find(
+        (node) => node.bindings.length > 0,
+      );
       if (actionNode === undefined) throw new Error("missing breadcrumb action identity");
       const id = actionNode.id;
-      const scene = lower(root.source.element, BigInt(id));
+      const scene = lower(root.snapshot.element, BigInt(id));
       render("after");
       await expect(
         root.actionRegistry.dispatch(scene, id, { kind: "keyboard", key: "Enter" }),
       ).resolves.toMatchObject({ ok: true });
       await expect(
-        root.actionRegistry.dispatch(lower(root.source.element, BigInt(id)), id, {
+        root.actionRegistry.dispatch(lower(root.snapshot.element, BigInt(id)), id, {
           kind: "pointer",
           gesture: "activate",
           button: "primary",
         }),
       ).resolves.toMatchObject({ ok: true });
       expect(calls).toEqual(["after:home:keyboard", "after:home:pointer"]);
-      expectNoCallbacks(root.source.element);
+      expectNoCallbacks(root.snapshot.element);
     } finally {
       root.unmount();
     }

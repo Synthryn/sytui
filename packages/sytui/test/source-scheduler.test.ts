@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { AgentStreamController } from "@sytui/controllers";
 import type { UIElement } from "../src/public-types.ts";
 import { createControllerSource, createSourceScheduler } from "../src/index.ts";
-import { createAppSource } from "./support/app-source.ts";
+import { createTestFrameSource } from "./support/frame-source.ts";
 
 function element(value: string): UIElement {
   return Object.freeze({
@@ -20,7 +20,7 @@ async function settle(): Promise<void> {
 
 describe("source transaction scheduler", () => {
   it("publishes nested source changes as one explicit commit", () => {
-    const source = createAppSource({
+    const source = createTestFrameSource({
       initialState: 0,
       render: (state) => element(String(state)),
     });
@@ -41,7 +41,7 @@ describe("source transaction scheduler", () => {
   });
 
   it("rolls back source state and suppresses invalidation on cancellation", () => {
-    const source = createAppSource({
+    const source = createTestFrameSource({
       initialState: "ready",
       render: (state) => element(state),
     });
@@ -95,7 +95,7 @@ describe("source transaction scheduler", () => {
         },
       ],
     });
-    const source = createAppSource({
+    const source = createTestFrameSource({
       initialState: "ready",
       render: (state) => element(state),
     });

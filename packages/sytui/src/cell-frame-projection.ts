@@ -15,7 +15,7 @@ import {
   type NativeFrameSnapshot,
   type NativeInteractionGeometry,
 } from "@sytui/host-node";
-import { resolveViewportTree } from "@sytui/jsx";
+import { resolveViewportTree } from "@sytui/jsx/_internal/semantic-projection";
 import {
   sha256CanonicalJson,
   validateContractValue,
@@ -30,8 +30,8 @@ import {
 
 import { createNativeFacadeBridge, trackNativeRoot } from "./native-facade.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
+import type { FrameSource } from "./frame-source.ts";
 import type {
-  AppSource,
   RenderContext,
   SytuiCellFrame,
   SytuiCellFrameProjectionOptions,
@@ -187,7 +187,7 @@ export async function projectCellFrame(
 function staticProjectionSource(
   element: UIElement,
   fallbackViewport: Readonly<{ readonly columns: number; readonly rows: number }>,
-): AppSource<null> {
+): FrameSource<null> {
   return Object.freeze({
     getSnapshot: (): null => null,
     render: (_state: null, context: RenderContext | undefined): UIElement =>

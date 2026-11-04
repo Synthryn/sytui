@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScrollArea, Slider, SplitPane, Text, createScrollBarModel } from "@sytui/ui";
 import {
   type SytuiAdvancedAppOptions,
-  type SytuiAppOptions,
   type UIActionContext,
   type SytuiInputMouseEvent,
   type UIElement,
@@ -14,6 +13,7 @@ import { InputParser, type StdioInputStream, type StdioOutputStream } from "@syt
 import * as nativeErrors from "../src/native-facade-error.ts";
 import { stripAnsiCsi } from "./public-facade-fixtures.tsx";
 import { createSourceApp } from "../src/host-app.ts";
+import type { SourceAppOptions } from "../src/frame-source.ts";
 
 const resourceProfile = {
   profileId: "pointer-facade-test",
@@ -71,7 +71,7 @@ function appOptions(
   input: TestInput,
   output: TestOutput,
   advanced: Partial<SytuiAdvancedAppOptions> = {},
-): SytuiAppOptions<null> {
+): SourceAppOptions<null> {
   return {
     advanced: {
       environment: {

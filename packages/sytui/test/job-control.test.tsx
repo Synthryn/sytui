@@ -5,7 +5,6 @@ import { Text } from "@sytui/ui";
 
 import {
   type SytuiAdvancedAppOptions,
-  type SytuiAppOptions,
   type SytuiJobControlHooks,
   type SytuiProcessFailureEvent,
   type SytuiProcessHooks,
@@ -13,7 +12,8 @@ import {
 } from "../src/index.ts";
 import type { StdioInputStream, StdioOutputStream } from "@sytui/host-node";
 import { createSourceApp, runSourceApp } from "../src/host-app.ts";
-import { createAppSource } from "./support/app-source.ts";
+import { createTestFrameSource } from "./support/frame-source.ts";
+import type { SourceAppOptions } from "../src/frame-source.ts";
 
 type TestProcessSignal = SytuiProcessSignal | "SIGCONT" | "SIGTSTP";
 
@@ -94,7 +94,7 @@ function appOptions(
   input: TestInput,
   output: TestOutput,
   interrupts: SytuiAdvancedAppOptions["interrupts"],
-): SytuiAppOptions<null> {
+): SourceAppOptions<null> {
   return {
     advanced: {
       environment: {
@@ -108,7 +108,7 @@ function appOptions(
       interrupts,
       output,
     },
-    source: createAppSource({
+    source: createTestFrameSource({
       initialState: null,
       render: () => Text({ text: "job-control" }),
     }),
@@ -177,7 +177,7 @@ describe("sytui job-control lifecycle", () => {
     const input = new TestInput();
     const output = new TestOutput();
     const processHooks = new TestProcessHooks();
-    const source = createAppSource({
+    const source = createTestFrameSource({
       initialState: { text: "job-control" },
       render: (state) => Text({ text: state.text }),
     });

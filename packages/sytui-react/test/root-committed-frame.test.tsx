@@ -1,16 +1,11 @@
 import { EventEmitter } from "node:events";
 import type { ReactElement } from "react";
 import { expect, it, vi } from "vitest";
-import {
-  collectSceneNodeIds,
-  createElement,
-  type AppSource,
-  type UIElement,
-  type UIViewport,
-} from "@sytui/jsx";
+import { createElement, type UIViewport } from "@sytui/jsx";
 import { Button, Text } from "@sytui/ui";
-import { createRoot, NativeSource } from "@sytui/react";
+import { createRoot, NativeSource, type NativeScreenSource } from "@sytui/react";
 import { createSourceApp } from "../../sytui/src/host-app.ts";
+import { reactRootFrameSource } from "../../sytui/src/react-root-source.ts";
 
 function terminal(columns: number, rows: number) {
   const input = Object.assign(new EventEmitter(), {
@@ -27,7 +22,7 @@ function terminal(columns: number, rows: number) {
   return { input, output };
 }
 
-function nativeButtons(): AppSource<null> {
+function nativeButtons(): NativeScreenSource<null> {
   return {
     getSnapshot: () => null,
     subscribe: () => () => undefined,
@@ -40,12 +35,6 @@ function nativeButtons(): AppSource<null> {
   };
 }
 
-function findKinds(tree: UIElement, kinds: string[] = []): string[] {
-  kinds.push(tree.kind);
-  for (const child of tree.children) findKinds(child, kinds);
-  return kinds;
-}
-
 function Inner(): ReactElement {
   return (
     <view>
@@ -55,15 +44,15 @@ function Inner(): ReactElement {
   );
 }
 
-it("reports the resolved tree whose scene ids are the host's, for id-less nodes nested in components and native sources", async () => {
+it("reports the committed frame whose node ids are the host's, for id-less nodes nested in components and native sources", async () => {
   vi.stubEnv("TERM", "xterm-256color");
   vi.stubEnv("NO_COLOR", "");
   const { input, output } = terminal(24, 6);
-  const observed: Array<{ tree: UIElement; viewport: UIViewport }> = [];
+  const observed: Array<{ nodeIds: ReadonlySet<string>; viewport: UIViewport }> = [];
   const root = createRoot({
     actions: { "n.press": () => undefined },
-    onResolved: (tree, context) => {
-      observed.push({ tree, viewport: context.viewport });
+    onCommitted: (frame) => {
+      observed.push({ nodeIds: frame.nodeIds, viewport: frame.viewport });
     },
   });
   root.render(
@@ -72,7 +61,7 @@ it("reports the resolved tree whose scene ids are the host's, for id-less nodes 
     </view>,
   );
   const app = createSourceApp({
-    source: root.source,
+    source: reactRootFrameSource(root),
     actions: root.actionRegistry,
     advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
   });
@@ -84,11 +73,9 @@ it("reports the resolved tree whose scene ids are the host's, for id-less nodes 
     const last = observed.at(-1);
     expect(last).toBeDefined();
     if (last === undefined) return;
-    // Viewport factories (NativeSource) are already resolved in the observed tree.
-    expect(findKinds(last.tree)).not.toContain("viewport");
     // A non-TTY output reports the default terminal size.
     expect(last.viewport).toEqual({ columns: 80, rows: 24 });
-    expect(collectSceneNodeIds(last.tree).has(String(focused))).toBe(true);
+    expect(last.nodeIds.has(String(focused))).toBe(true);
   } finally {
     await app.close();
     root.unmount();

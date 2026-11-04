@@ -178,8 +178,8 @@ export interface ShowcaseModel {
 }
 
 export type ShowcaseOptions = Omit<
-  SytuiAppOptions<ShowcaseState>,
-  "actions" | "source" | "inputBinding" | "inputBindings"
+  SytuiAppOptions,
+  "actions" | "inputBinding" | "inputBindings"
 >;
 
 export interface ShowcaseApp {

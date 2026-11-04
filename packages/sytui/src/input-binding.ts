@@ -180,7 +180,7 @@ export interface SytuiInputBinding {
 
 export function createActionInteractionOptions(
   existing: SytuiInputInteractionOptions | undefined,
-  actions: SytuiAppOptions<unknown>["actions"],
+  actions: SytuiAppOptions["actions"],
   actionPolicy: SytuiActionPolicy | undefined,
   inputBindings: SytuiInputBindingsSource,
   getArtifacts: () => SytuiInputInteractionArtifactSnapshot | null,

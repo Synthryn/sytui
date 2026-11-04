@@ -29,7 +29,7 @@ describe("React streaming native ownership", () => {
     };
     try {
       render(false);
-      const keys = root.source.element.children.map((element) => element.key);
+      const keys = root.snapshot.element.children.map((element) => element.key);
       for (let index = 0; index < 20; index += 1) {
         const id = `entry-${String(index)}`;
         logs.append({ id, message: `log ${String(index)}` });
@@ -47,7 +47,7 @@ describe("React streaming native ownership", () => {
           Native.AgentStream({ controller: stream, maxMaterialized: 1 }),
         ];
         for (const [slot, key] of keys.entries()) {
-          const actual = root.source.element.children.find((element) => element.key === key);
+          const actual = root.snapshot.element.children.find((element) => element.key === key);
           const expected = native[slot];
           if (actual === undefined || expected === undefined)
             throw new Error("stream identity changed");
@@ -64,7 +64,7 @@ describe("React streaming native ownership", () => {
       render(false);
       expect(
         content(
-          resolveViewportElement(root.source.element.children[0], {
+          resolveViewportElement(root.snapshot.element.children[0], {
             viewport: { columns: 20, rows: 8 },
           }),
         ),

@@ -16,7 +16,7 @@ import {
   type TerminalAppRenderContext,
   type TerminalAppRenderResult,
   type TerminalAppRenderOutput,
-  type TerminalAppSource,
+  type TerminalFrameSource,
   TerminalAppError,
 } from "../src/index.ts";
 import { frame } from "./frame-fixture.ts";
@@ -824,7 +824,7 @@ describe("SyTUI terminal app runner", () => {
         );
       },
     });
-    const source: TerminalAppSource<string, string> = {
+    const source: TerminalFrameSource<string, string> = {
       getSnapshot: () => value,
       render: (state) => state,
       subscribe: (listener) => {
@@ -871,7 +871,7 @@ describe("SyTUI terminal app runner", () => {
         await facade?.invalidate();
       },
     });
-    const source: TerminalAppSource<string, string> = {
+    const source: TerminalFrameSource<string, string> = {
       getSnapshot: () => value,
       render: (state) => state,
       subscribe: (listener) => {
@@ -950,7 +950,7 @@ describe("SyTUI terminal app runner", () => {
         await facade?.invalidate();
       },
     });
-    const source: TerminalAppSource<string, string> = {
+    const source: TerminalFrameSource<string, string> = {
       getSnapshot: () => value,
       render: (state) => state,
       subscribe: (listener) => {
@@ -1201,7 +1201,7 @@ describe("SyTUI terminal app runner", () => {
     const fixtureState = fixture();
     const listeners = new Set<() => void>();
     let value = "before";
-    const source: TerminalAppSource<string, string> = {
+    const source: TerminalFrameSource<string, string> = {
       getSnapshot: () => value,
       render: (state) => state,
       subscribe: (listener) => {
@@ -1237,7 +1237,7 @@ describe("SyTUI terminal app runner", () => {
   it("disposes source-owned resources exactly once when the app closes", async () => {
     const fixtureState = fixture();
     const dispose = vi.fn<() => void>();
-    const source: TerminalAppSource<string, string> = {
+    const source: TerminalFrameSource<string, string> = {
       getSnapshot: () => "ready",
       render: (state) => state,
       subscribe: () => () => undefined,
@@ -1264,7 +1264,7 @@ describe("SyTUI terminal app runner", () => {
     const order: string[] = [];
     const unsubscribeFailure = new Error("source unsubscribe failed");
     const originalClose = fixtureState.host.close.bind(fixtureState.host);
-    const source: TerminalAppSource<string, string> = {
+    const source: TerminalFrameSource<string, string> = {
       getSnapshot: () => "ready",
       render: (state) => state,
       subscribe: () => () => {
@@ -1305,7 +1305,7 @@ describe("SyTUI terminal app runner", () => {
     const fixtureState = fixture();
     const hostFailure = new Error("host close failed");
     const cleanupFailure = new Error("source disposal failed");
-    const source: TerminalAppSource<string, string> = {
+    const source: TerminalFrameSource<string, string> = {
       getSnapshot: () => "ready",
       render: (state) => state,
       subscribe: () => () => undefined,
@@ -1336,7 +1336,7 @@ describe("SyTUI terminal app runner", () => {
   it("preserves a render failure when source disposal also fails", async () => {
     const fixtureState = fixture();
     const cleanupFailure = new Error("source disposal failed");
-    const source: TerminalAppSource<string, string> = {
+    const source: TerminalFrameSource<string, string> = {
       getSnapshot: () => "broken",
       render: (state) => state,
       subscribe: () => () => undefined,
@@ -1382,7 +1382,7 @@ describe("SyTUI terminal app runner", () => {
         return true;
       },
     });
-    const source: TerminalAppSource<string, string> = {
+    const source: TerminalFrameSource<string, string> = {
       getSnapshot: () => value,
       render: (state) => state,
       subscribe: (listener) => {
@@ -1435,7 +1435,7 @@ describe("SyTUI terminal app runner", () => {
     let value = "before";
     let renderCount = 0;
     const reasons: string[] = [];
-    const source: TerminalAppSource<string, string> = {
+    const source: TerminalFrameSource<string, string> = {
       getSnapshot: () => value,
       render: (state) => state,
       subscribe: (listener) => {
@@ -1493,7 +1493,7 @@ describe("SyTUI terminal app runner", () => {
     });
     const listeners = new Set<() => void>();
     let value = "before";
-    const source: TerminalAppSource<string, string> = {
+    const source: TerminalFrameSource<string, string> = {
       getSnapshot: () => value,
       render: (state) => state,
       subscribe: (listener) => {
@@ -1557,7 +1557,7 @@ describe("SyTUI terminal app runner", () => {
     });
     const listeners = new Set<() => void>();
     let value = "before";
-    const source: TerminalAppSource<string, string> = {
+    const source: TerminalFrameSource<string, string> = {
       getSnapshot: () => value,
       render: (state) => state,
       subscribe: (listener) => {
@@ -1608,7 +1608,7 @@ describe("SyTUI terminal app runner", () => {
     ];
     let value = "before";
     let renderCount = 0;
-    const source: TerminalAppSource<string, string> = {
+    const source: TerminalFrameSource<string, string> = {
       getSnapshot: () => value,
       render: (state) => state,
       subscribe: (listener) => {
@@ -2196,7 +2196,7 @@ describe("SyTUI terminal app runner", () => {
   it("disposes a source subscription when initial mounting fails", async () => {
     const fixtureState = fixture();
     const listeners = new Set<() => void>();
-    const source: TerminalAppSource<string, string> = {
+    const source: TerminalFrameSource<string, string> = {
       getSnapshot: () => "broken",
       render: (state) => state,
       subscribe: (listener) => {
@@ -2233,7 +2233,7 @@ describe("SyTUI terminal app runner", () => {
     const beforeGate = Promise.withResolvers<void>();
     const order: string[] = [];
     const listeners = new Set<() => void>();
-    const source: TerminalAppSource<string, string> = {
+    const source: TerminalFrameSource<string, string> = {
       getSnapshot: () => "broken",
       render: (state) => state,
       subscribe: (listener) => {
@@ -2286,7 +2286,7 @@ describe("SyTUI terminal app runner", () => {
     const order: string[] = [];
     const listeners = new Set<() => void>();
     let failed = false;
-    const source: TerminalAppSource<string, string> = {
+    const source: TerminalFrameSource<string, string> = {
       getSnapshot: () => "state",
       render: (state) => state,
       subscribe: (listener) => {
@@ -2347,7 +2347,7 @@ describe("SyTUI terminal app runner", () => {
     const beforeGate = Promise.withResolvers<void>();
     const order: string[] = [];
     let disposeCalls = 0;
-    const source: TerminalAppSource<string, string> = {
+    const source: TerminalFrameSource<string, string> = {
       getSnapshot: () => "state",
       render: (state) => state,
       subscribe: () => () => {
@@ -2387,7 +2387,7 @@ describe("SyTUI terminal app runner", () => {
     const fixtureState = fixture();
     const beforeFailure = new Error("interaction lifecycle cleanup failed");
     const sourceFailure = new Error("source cleanup failed");
-    const source: TerminalAppSource<string, string> = {
+    const source: TerminalFrameSource<string, string> = {
       getSnapshot: () => "broken",
       render: (state) => state,
       subscribe: () => () => undefined,
@@ -2430,7 +2430,7 @@ describe("SyTUI terminal app runner", () => {
     const fixtureState = fixture();
     const listeners = new Set<() => void>();
     const cleanupFailure = new Error("source cleanup failed");
-    const source: TerminalAppSource<string, string> = {
+    const source: TerminalFrameSource<string, string> = {
       getSnapshot: () => "broken",
       render: (state) => state,
       subscribe: (listener) => {

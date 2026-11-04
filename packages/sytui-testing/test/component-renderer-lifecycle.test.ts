@@ -4,10 +4,9 @@ import {
   elementLifecycleMetadataFor,
   retainElementLifecycle,
   View,
-  type AppSource,
   type UIElement,
 } from "@sytui/jsx";
-import { testRender } from "../src/index.ts";
+import { testRender, type ComponentTestSource } from "../src/index.ts";
 
 describe("component renderer element lifecycle", () => {
   it("routes host focus and pointer transitions and coalesces one subscription refresh", async () => {
@@ -33,7 +32,7 @@ describe("component renderer element lifecycle", () => {
       }),
       metadata,
     );
-    const source: AppSource<null> = {
+    const source: ComponentTestSource<null> = {
       getSnapshot: () => null,
       render: () => {
         renders();

@@ -1,12 +1,13 @@
 import type { ReactElement } from "react";
 import { expect, it } from "vitest";
 import { createRoot, NativeSource } from "@sytui/react";
-import { createElement, type AppSource } from "../../sytui/src/index.ts";
+import { createElement, type NativeScreenSource } from "../../sytui/src/index.ts";
 import { testRender } from "../../sytui-testing/src/index.ts";
+import { reactRootFrameSource } from "../../sytui/src/react-root-source.ts";
 
 const viewport = { columns: 12, rows: 6 } as const;
 
-function lines(count: number): AppSource<null> {
+function lines(count: number): NativeScreenSource<null> {
   const element = createElement(
     "view",
     { className: "col" },
@@ -25,7 +26,7 @@ function lines(count: number): AppSource<null> {
 function rows(element: ReactElement): string[] {
   const root = createRoot();
   root.render(element);
-  const renderer = testRender(root.source, { viewport });
+  const renderer = testRender(reactRootFrameSource(root), { viewport });
   try {
     return renderer.screen.captureText().split("\n");
   } finally {

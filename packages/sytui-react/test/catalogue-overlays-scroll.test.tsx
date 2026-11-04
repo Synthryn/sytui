@@ -175,7 +175,7 @@ describe("React overlay and scroll catalogue", () => {
       root.render(react);
       for (const columns of [20, 39, 80])
         for (const rows of [8, 24]) {
-          expect(scene(root.source.element, columns, rows)).toEqual(scene(native, columns, rows));
+          expect(scene(root.snapshot.element, columns, rows)).toEqual(scene(native, columns, rows));
         }
     } finally {
       root.unmount();
@@ -224,7 +224,7 @@ describe("React overlay and scroll catalogue", () => {
         );
         root.render(<StrictMode>{element}</StrictMode>);
         root.render(<StrictMode>{element}</StrictMode>);
-        const projected = project(root.source.element);
+        const projected = project(root.snapshot.element);
         const target = projected.scene.nodes.find((node) =>
           node.bindings.some(
             (binding) => binding.keyboardRoutes.length > 0 && binding.pointerRoutes.length > 0,
@@ -271,9 +271,9 @@ describe("React overlay and scroll catalogue", () => {
       );
     try {
       render(["a", "b"]);
-      const before = project(root.source.element).scene.nodes;
+      const before = project(root.snapshot.element).scene.nodes;
       render(["new", "b", "a"]);
-      const after = project(root.source.element).scene.nodes;
+      const after = project(root.snapshot.element).scene.nodes;
       for (const name of ["a", "b"]) {
         expect(after.find((node) => node.semantics?.name === name)?.id).toBe(
           before.find((node) => node.semantics?.name === name)?.id,
@@ -320,10 +320,10 @@ describe("React overlay and scroll catalogue", () => {
       ];
       for (const [react, native] of pairs) {
         root.render(react);
-        expect(scene(root.source.element, 80, 24)).toEqual(scene(native, 80, 24));
-        expect(root.source.element?.props).not.toHaveProperty("controller");
-        expect(root.source.element?.props).not.toHaveProperty("measuredScroll");
-        expect(root.source.element?.props).not.toHaveProperty("model");
+        expect(scene(root.snapshot.element, 80, 24)).toEqual(scene(native, 80, 24));
+        expect(root.snapshot.element?.props).not.toHaveProperty("controller");
+        expect(root.snapshot.element?.props).not.toHaveProperty("measuredScroll");
+        expect(root.snapshot.element?.props).not.toHaveProperty("model");
       }
       expect(controller.snapshot.offset).toBe(23);
     } finally {

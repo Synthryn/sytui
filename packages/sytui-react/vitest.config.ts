@@ -43,6 +43,10 @@ export default defineConfig({
         replacement: fileURLToPath(new URL("./src/jsx-runtime.ts", import.meta.url)),
       },
       {
+        find: /^@sytui\/react\/_internal\/host$/u,
+        replacement: fileURLToPath(new URL("./src/host-internal.ts", import.meta.url)),
+      },
+      {
         find: /^@sytui\/react$/u,
         replacement: fileURLToPath(new URL("./src/index.ts", import.meta.url)),
       },

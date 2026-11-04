@@ -1,4 +1,4 @@
-import { createAppSource } from "../../sytui/test/support/app-source.ts";
+import { createTestFrameSource } from "../../sytui/test/support/frame-source.ts";
 import { NativeFacadeRuntime } from "../../sytui/src/native-facade-construction.ts";
 import { NativeFacadeCapabilities } from "../../sytui/src/native-facade-capabilities.ts";
 import { SelectionPaintCoordinator } from "../../sytui/src/selection-paint.ts";
@@ -978,7 +978,7 @@ async function projectedSelectionFixture(
         reuseArtifacts: true as const,
       }),
     });
-    const source = createAppSource({ initialState: { version: 0 }, render: () => element });
+    const source = createTestFrameSource({ initialState: { version: 0 }, render: () => element });
     const runtime = new NativeFacadeRuntime({
       source,
       selectionFrame: () => onFrame?.(),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { lowerSemanticTree, resolveViewportTree } from "@sytui/jsx";
+import { lowerSemanticTree } from "@sytui/jsx";
+import { resolveViewportTree } from "@sytui/jsx/_internal/semantic-projection";
 import type { SceneSnapshot } from "@sytui/spec";
 import { CenteredStage, Text } from "../src/index.ts";
 

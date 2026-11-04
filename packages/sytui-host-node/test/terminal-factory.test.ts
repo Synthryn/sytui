@@ -36,7 +36,7 @@ import {
   normalizeTerminalResourceProfile,
   type NodeTerminalHandle,
   type TerminalAppFactoryOptions,
-  type TerminalAppSourceRenderContext,
+  type TerminalFrameRenderContext,
   type TerminalResourceProfile,
   type WriterSink,
 } from "../src/index.ts";
@@ -1402,7 +1402,7 @@ describe("terminal app factory", () => {
       },
       source: {
         ...base.source,
-        render: (_state: string, context?: TerminalAppSourceRenderContext): string => {
+        render: (_state: string, context?: TerminalFrameRenderContext): string => {
           renders += 1;
           viewport = context?.viewport;
           return "root";
@@ -1451,7 +1451,7 @@ describe("terminal app factory", () => {
       },
       source: {
         ...base.source,
-        render: (_state: string, context?: TerminalAppSourceRenderContext): string => {
+        render: (_state: string, context?: TerminalFrameRenderContext): string => {
           viewport = context?.viewport;
           return "root";
         },
@@ -1493,7 +1493,7 @@ describe("terminal app factory", () => {
       },
       source: {
         ...base.source,
-        render: (_state: string, context?: TerminalAppSourceRenderContext): string => {
+        render: (_state: string, context?: TerminalFrameRenderContext): string => {
           renders += 1;
           viewport = context?.viewport;
           return "root";
@@ -1536,7 +1536,7 @@ describe("terminal app factory", () => {
       },
       source: {
         ...base.source,
-        render: (_state: string, context?: TerminalAppSourceRenderContext): string => {
+        render: (_state: string, context?: TerminalFrameRenderContext): string => {
           renders += 1;
           viewport = context?.viewport;
           return "root";
@@ -1609,7 +1609,7 @@ describe("terminal app factory", () => {
         },
         source: {
           ...base.source,
-          render: (_state: string, context?: TerminalAppSourceRenderContext): string => {
+          render: (_state: string, context?: TerminalFrameRenderContext): string => {
             viewport = context?.viewport;
             return "root";
           },
@@ -1671,7 +1671,7 @@ describe("terminal app factory", () => {
         ...options,
         source: {
           ...base.source,
-          render: (_state: string, context?: TerminalAppSourceRenderContext): string => {
+          render: (_state: string, context?: TerminalFrameRenderContext): string => {
             firstViewport = context?.viewport;
             return "root";
           },
@@ -2160,7 +2160,7 @@ describe("terminal app factory", () => {
       styleEnvironment: { colorScheme: "light", reducedMotion: true },
       source: {
         ...base.source,
-        render: (_state: string, context?: TerminalAppSourceRenderContext): string => {
+        render: (_state: string, context?: TerminalFrameRenderContext): string => {
           seen = context?.styleEnvironment;
           return "root";
         },

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Text } from "@sytui/ui";
 import { type SytuiInputStream, type SytuiOutputStream } from "../src/index.ts";
 import { createSourceApp } from "../src/host-app.ts";
-import { createAppSource } from "./support/app-source.ts";
+import { createTestFrameSource } from "./support/frame-source.ts";
 
 class TestInput extends EventEmitter implements SytuiInputStream {
   readonly isTTY = true;
@@ -50,7 +50,7 @@ describe("SyTUI public mouse capture policy", () => {
 
   it("keeps render mouse capability separate from no-color styling", async () => {
     const app = createSourceApp({
-      source: createAppSource({
+      source: createTestFrameSource({
         initialState: null,
         render: () => Text({ text: "hello" }),
       }),
@@ -80,7 +80,7 @@ describe("SyTUI public mouse capture policy", () => {
   it("rejects an explicit false style when the host negotiated capture", () => {
     expect(() =>
       createSourceApp({
-        source: createAppSource({
+        source: createTestFrameSource({
           initialState: null,
           render: () => Text({ text: "hello" }),
         }),
@@ -155,7 +155,7 @@ describe("SyTUI public mouse capture policy", () => {
     "derives public mouse style from $label",
     async ({ route, capabilities, mouseCapture, expected }) => {
       const app = createSourceApp({
-        source: createAppSource({
+        source: createTestFrameSource({
           initialState: null,
           render: () => Text({ text: "hello" }),
         }),

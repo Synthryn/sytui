@@ -9,15 +9,16 @@ export {
   NativeElement,
   NativeSource,
   type NativeElementProps,
+  type NativeScreenSource,
   type NativeSourceProps,
 } from "./native-embed.ts";
 export type {
   ReactAdapterErrorCode,
-  ReactAppSource,
+  ReactCommittedFrame,
   ReactRoot,
   ReactRootListener,
   ReactRootOptions,
-  ReactRootResolvedObserver,
+  ReactRootCommittedObserver,
   ReactRootSnapshot,
   ReactRootStatus,
 } from "./root.ts";

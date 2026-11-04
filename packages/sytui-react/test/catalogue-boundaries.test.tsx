@@ -1,7 +1,8 @@
 import { StrictMode, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { DialogController } from "@sytui/controllers";
-import { lowerSemanticTreeWithMetadata, resolveViewportTree, type UIElement } from "@sytui/jsx";
+import { lowerSemanticTreeWithMetadata, type UIElement } from "@sytui/jsx";
+import { resolveViewportTree } from "@sytui/jsx/_internal/semantic-projection";
 import * as Native from "@sytui/ui";
 import * as UI from "@sytui/react";
 
@@ -53,7 +54,7 @@ describe("catalogue ownership boundaries", () => {
       root.render(
         <UI.Transcript records={[{ id: "r", text: "source" }]} renderRecord={() => child} />,
       );
-      const published = descendants(root.source.element).find(
+      const published = descendants(root.snapshot.element).find(
         (entry) => entry.props.label === "caller",
       );
       expect(published).toBeDefined();
@@ -132,7 +133,7 @@ describe("catalogue ownership boundaries", () => {
         for (const width of [20, 80]) {
           parent.mockClear();
           child.mockClear();
-          const scene = project(root.source.element, width);
+          const scene = project(root.snapshot.element, width);
           const target = scene.nodes.find(
             (node) => node.semantics?.name === "Child" && node.bindings.length > 0,
           );
@@ -168,13 +169,13 @@ describe("catalogue ownership boundaries", () => {
     const root = UI.createRoot();
     try {
       root.render(<UI.Button label="Save" commandId="save" onAction={action} />);
-      const button = root.source.element;
+      const button = root.snapshot.element;
       expect(Object.isFrozen(button.props.bindings)).toBe(true);
       expect(Object.isFrozen(Reflect.get(button.props.bindings as object, "0"))).toBe(true);
       expect(() =>
         Reflect.apply(Array.prototype.push, button.props.bindings, [{ commandId: "injected" }]),
       ).toThrow(TypeError);
-      const scene = project(root.source.element);
+      const scene = project(root.snapshot.element);
       const target = scene.nodes.find((node) => node.semantics?.name === "Save");
       if (target === undefined) throw new Error("missing action");
       await expect(
@@ -216,7 +217,7 @@ describe("catalogue ownership boundaries", () => {
       };
       try {
         render(false);
-        const first = project(root.source.element);
+        const first = project(root.snapshot.element);
         const label = name === "Tabs" ? "Alpha" : "row a";
         const target = first.nodes.find(
           (node) => node.semantics?.name === label && node.bindings.length > 0,
@@ -225,7 +226,7 @@ describe("catalogue ownership boundaries", () => {
         for (const reverse of [false, true]) {
           render(reverse);
           for (const width of [20, 80]) {
-            const after = project(root.source.element, width, target.id);
+            const after = project(root.snapshot.element, width, target.id);
             expect(after.nodes.find((node) => node.id === target.id)?.semantics?.name).toBe(label);
           }
         }
@@ -259,7 +260,7 @@ describe("catalogue ownership boundaries", () => {
             <UI.List {...shared} items={entries} />
           ),
         );
-        const scene = project(root.source.element);
+        const scene = project(root.snapshot.element);
         const target = scene.nodes.find(
           (node) =>
             node.semantics?.name === (name === "Table" ? "row a" : "Save") &&
@@ -324,10 +325,10 @@ describe("catalogue ownership boundaries", () => {
       };
       try {
         render(false);
-        const first = project(root.source.element);
+        const first = project(root.snapshot.element);
         const target = first.nodes.find((node) => node.semantics?.name === "Child");
         if (target === undefined) throw new Error("missing prepared child");
-        const published = root.source.element;
+        const published = root.snapshot.element;
         style.paint.opacity = 1;
         const snapshot = descendants(published).find((entry) => {
           const paint = entry.props.style;
@@ -339,7 +340,7 @@ describe("catalogue ownership boundaries", () => {
         for (const reverse of [false, true]) {
           render(reverse);
           for (const width of [20, 80]) {
-            const scene = project(root.source.element, width, target.id);
+            const scene = project(root.snapshot.element, width, target.id);
             expect(scene.nodes.find((node) => node.id === target.id)?.semantics?.name).toBe(
               "Child",
             );
@@ -364,7 +365,7 @@ describe("catalogue ownership boundaries", () => {
             expect(parent).toHaveBeenCalledExactlyOnceWith(
               expect.objectContaining({ commandId: "authored" }),
             );
-            const resolved = resolveViewportTree(root.source.element, {
+            const resolved = resolveViewportTree(root.snapshot.element, {
               viewport: { columns: width, rows: 24 },
             });
             for (const entry of descendants(resolved)) {
@@ -388,7 +389,7 @@ describe("catalogue ownership boundaries", () => {
       root.render(<UI.CompactActions items={items} drawerController={drawer} expanded />);
       const native = Native.CompactActions({ items, drawerController: drawer, expanded: true });
       for (const width of [20, 80]) {
-        expect(normalized(root.source.element, width)).toEqual(normalized(native, width));
+        expect(normalized(root.snapshot.element, width)).toEqual(normalized(native, width));
       }
     } finally {
       root.unmount();

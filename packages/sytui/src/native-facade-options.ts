@@ -12,7 +12,8 @@ import type {
 } from "@sytui/host-node";
 import type { MotionAuthoringNativeAdapter, StyleEnvironment, StyleTheme } from "@sytui/core";
 import type { NativeRootCommitSource } from "./native-root.ts";
-import type { AppSource, UIElement, UIViewport } from "./public-types.ts";
+import type { UIElement, UIViewport } from "./public-types.ts";
+import type { FrameSource } from "./frame-source.ts";
 import type { NativeOutputHandler } from "./native-output-boundary.ts";
 import type { NativeFacadeOutputContext } from "./native-facade-context.ts";
 
@@ -23,7 +24,7 @@ export type NativeInputIngressHost = {
 };
 
 export interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputContext {
-  readonly source: AppSource<State>;
+  readonly source: FrameSource<State>;
   readonly viewport: UIViewport;
   readonly rootProvider?: () => UIElement | null;
   readonly rootCommitSource?: NativeRootCommitSource;

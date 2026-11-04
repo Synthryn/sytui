@@ -15,6 +15,7 @@ import {
 import { TextInputController, VirtualizationController } from "@sytui/controllers";
 import { lowerSemanticTreeWithMetadata } from "@sytui/jsx";
 import { createSourceApp } from "../../sytui/src/host-app.ts";
+import { reactRootFrameSource } from "../../sytui/src/react-root-source.ts";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -110,7 +111,7 @@ it("preserves native nested-modal focus restoration and Escape precedence over t
     </StrictMode>,
   );
   const app = createSourceApp({
-    source: root.source,
+    source: reactRootFrameSource(root),
     actions: root.actionRegistry,
     advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
   });
@@ -190,7 +191,7 @@ it("dismisses a root-only React ConfirmDialog with Escape through its native mod
   const root = createRoot();
   root.render(<Application />);
   const app = createSourceApp({
-    source: root.source,
+    source: reactRootFrameSource(root),
     actions: root.actionRegistry,
     advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
   });
@@ -274,7 +275,7 @@ it.each(["split", "region"] as const)(
     };
     render(false);
     const app = createSourceApp({
-      source: root.source,
+      source: reactRootFrameSource(root),
       actions: root.actionRegistry,
       advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
     });
@@ -282,7 +283,7 @@ it.each(["split", "region"] as const)(
       await app.start();
       await app.whenIdle();
       const command = kind === "split" ? "split-pane.resize" : "resizable-region.resize";
-      const projected = lowerSemanticTreeWithMetadata(root.source.element, {
+      const projected = lowerSemanticTreeWithMetadata(root.snapshot.element, {
         baseRevision: null,
         revision: 1n,
         sessionGeneration: 1n,
@@ -384,7 +385,7 @@ it("preserves native focus and scroll position across keyed React content insert
     );
   render(["a", "b", "c", "d", "e", "f", "g", "h"]);
   const app = createSourceApp({
-    source: root.source,
+    source: reactRootFrameSource(root),
     actions: root.actionRegistry,
     advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
   });
@@ -400,7 +401,7 @@ it("preserves native focus and scroll position across keyed React content insert
     await app.whenIdle();
     expect(app.interaction.snapshot.focusedNodeId).toBe(focused);
     expect(controller.snapshot.offset).toBe(3);
-    const area = root.source.element;
+    const area = root.snapshot.element;
     expect(area.props.offsetRow).toBe(3);
   } finally {
     await app.close();

@@ -5,7 +5,7 @@ import { Button } from "@sytui/ui";
 
 import { type SytuiInteractionArtifacts } from "../src/index.ts";
 import { createSourceApp } from "../src/host-app.ts";
-import { staticSource } from "./support/app-source.ts";
+import { staticSource } from "./support/frame-source.ts";
 
 const resourceProfile = {
   profileId: "public-artifacts-test",

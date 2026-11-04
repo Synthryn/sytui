@@ -301,6 +301,7 @@ export type {
   ComponentTestError,
   ComponentTestErrorCode,
   ComponentTestInput,
+  ComponentTestSource,
   ComponentTestInputBinding,
   ComponentTestInputHandler,
   ComponentTestKeymapCompileOptions,

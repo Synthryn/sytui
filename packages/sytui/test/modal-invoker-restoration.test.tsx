@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { DialogController, TextInputController } from "@sytui/controllers";
 import { Button, ConfirmDialog, Dialog, Popover } from "@sytui/ui";
-import type { AppSource, UIElement } from "@sytui/jsx";
+import type { UIElement } from "@sytui/jsx";
 import { appOptions, renderModalInput, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 import { createSourceApp } from "../src/host-app.ts";
+import type { FrameSource } from "../src/frame-source.ts";
 
 function required<Value>(value: Value | undefined, label: string): Value {
   if (value === undefined) throw new Error(`${label} is missing`);
@@ -24,7 +25,7 @@ async function assertRestoresInvoker(
   const output = new TestOutput();
   let open = false;
   let refresh: (() => void) | undefined;
-  const source: AppSource<Readonly<{ readonly open: boolean }>> = {
+  const source: FrameSource<Readonly<{ readonly open: boolean }>> = {
     getSnapshot: () => ({ open }),
     render: (state) => (
       <view>

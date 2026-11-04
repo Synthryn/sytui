@@ -12,12 +12,11 @@ import {
 } from "../src/tooltip.ts";
 import {
   copyElementLifecycleMetadata,
-  type AppSource,
   type UIActionContext,
   type UIElement,
   View,
 } from "@sytui/jsx";
-import { createComponentTestRenderer } from "@sytui/testing";
+import { createComponentTestRenderer, type ComponentTestSource } from "@sytui/testing";
 import { Tooltip } from "../src/catalogue-phase2.ts";
 
 class TestScheduler implements TooltipScheduler {
@@ -409,7 +408,7 @@ function elementAt(element: UIElement, index: number): UIElement {
   return child;
 }
 
-function tooltipSource(controller: TooltipTimingController): AppSource<null> {
+function tooltipSource(controller: TooltipTimingController): ComponentTestSource<null> {
   return {
     dispose: () => undefined,
     getSnapshot: () => null,

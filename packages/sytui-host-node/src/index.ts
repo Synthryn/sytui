@@ -261,8 +261,8 @@ export {
 export type {
   TerminalAppHostEnvironment,
   TerminalAppFacadeOptions,
-  TerminalAppSource,
-  TerminalAppSourceRenderContext,
+  TerminalFrameSource,
+  TerminalFrameRenderContext,
 } from "./facade.ts";
 export { createTerminalApp, runTerminalApp } from "./terminal-factory.ts";
 export { createNodeTerminalApp, runNodeTerminalApp } from "./terminal-factory.ts";

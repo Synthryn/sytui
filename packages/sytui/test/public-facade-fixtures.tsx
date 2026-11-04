@@ -5,7 +5,6 @@ import {
   isSytuiError,
   type SytuiApp,
   type SytuiAdvancedAppOptions,
-  type SytuiAppOptions,
   type SytuiCloseReport,
   type SytuiError,
   type SytuiJobControlSignal,
@@ -26,15 +25,11 @@ import {
   type StdioOutputStream,
   type TerminalAppRenderContext,
 } from "@sytui/host-node";
-import {
-  createViewportElement,
-  type AppSource,
-  type RenderContext,
-  type UIElement,
-} from "@sytui/jsx";
+import { createViewportElement, type RenderContext, type UIElement } from "@sytui/jsx";
 import { completeOwnedProcessHooks } from "./process-hook-fixtures.ts";
 import { Button, Input, Text } from "@sytui/ui";
 import type { HitRegion } from "@sytui/core";
+import type { FrameSource, SourceAppOptions } from "../src/frame-source.ts";
 
 const resourceProfile = {
   profileId: "facade-test",
@@ -94,7 +89,7 @@ type NodeAssemblyOptionKey = Extract<
 >;
 
 type PublicFacadeAssemblyLeak = Extract<
-  keyof SytuiAppOptions<null>,
+  keyof SourceAppOptions<null>,
   Exclude<NodeAssemblyOptionKey, "advanced">
 >;
 type PublicAppAssemblyLeak = Extract<
@@ -112,7 +107,7 @@ type FlatHostOptionKey =
   | "resourceProfile"
   | "surfaceId";
 
-type PublicFacadeFlatHostLeak = Extract<keyof SytuiAppOptions<null>, FlatHostOptionKey>;
+type PublicFacadeFlatHostLeak = Extract<keyof SourceAppOptions<null>, FlatHostOptionKey>;
 
 type PublicRenderAssemblyLeak = Extract<
   keyof SytuiRenderOptions,
@@ -270,7 +265,7 @@ class TestProcessHooks implements SytuiProcessHooks {
 
 const EXPECTED_OWNED_SIGNAL_CLEANUP = "SIGINT SIGTERM SIGHUP SIGQUIT SIGABRT SIGPIPE".split(" ");
 
-function createSource(): AppSource<Readonly<{ readonly label: string }>> {
+function createSource(): FrameSource<Readonly<{ readonly label: string }>> {
   return {
     getSnapshot: () => ({ label: "hello" }),
     render: ({ label }) => <text>{label}</text>,
@@ -279,7 +274,7 @@ function createSource(): AppSource<Readonly<{ readonly label: string }>> {
   };
 }
 
-function createStyledSource(): AppSource<null> {
+function createStyledSource(): FrameSource<null> {
   return {
     getSnapshot: () => null,
     render: () => (
@@ -293,7 +288,7 @@ function createStyledSource(): AppSource<null> {
   };
 }
 
-function createGlyphSource(text: string): AppSource<null> {
+function createGlyphSource(text: string): FrameSource<null> {
   return {
     getSnapshot: () => null,
     render: () => <text text={text} glyph="horizontal" />,
@@ -387,7 +382,7 @@ function appOptions(
   input: TestInput,
   output: TestOutput,
   options: Partial<SytuiAdvancedAppOptions> = {},
-): SytuiAppOptions<Readonly<{ readonly label: string }>> {
+): SourceAppOptions<Readonly<{ readonly label: string }>> {
   return {
     advanced: {
       environment: {

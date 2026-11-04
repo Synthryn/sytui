@@ -1,10 +1,17 @@
 import { EventEmitter } from "node:events";
 import type { ReactElement } from "react";
 import { expect, it, vi } from "vitest";
-import { createElement, type AppSource, type UIActionContext } from "@sytui/jsx";
+import { createElement, type UIActionContext } from "@sytui/jsx";
 import { Button, Text } from "@sytui/ui";
-import { createRoot, NativeElement, NativeSource, useRenderContext } from "@sytui/react";
+import {
+  createRoot,
+  NativeElement,
+  NativeSource,
+  useRenderContext,
+  type NativeScreenSource,
+} from "@sytui/react";
 import { createSourceApp } from "../../sytui/src/host-app.ts";
+import { reactRootFrameSource } from "../../sytui/src/react-root-source.ts";
 
 function terminal(columns: number) {
   const input = Object.assign(new EventEmitter(), {
@@ -53,7 +60,7 @@ it("keeps a native element's own action handler when placed in React", async () 
   });
   root.render(<Shell />);
   const app = createSourceApp({
-    source: root.source,
+    source: reactRootFrameSource(root),
     actions: root.actionRegistry,
     advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
   });
@@ -81,7 +88,7 @@ it("renders a native source with the live viewport and follows its updates", asy
   let disposed = false;
   const hostFields: string[] = [];
   const listeners = new Set<() => void>();
-  const source: AppSource<number> = {
+  const source: NativeScreenSource<number> = {
     getSnapshot: () => count,
     subscribe: (listener) => {
       listeners.add(listener);
@@ -107,7 +114,7 @@ it("renders a native source with the live viewport and follows its updates", asy
     </view>,
   );
   const app = createSourceApp({
-    source: root.source,
+    source: reactRootFrameSource(root),
     actions: root.actionRegistry,
     render: { defaultViewport: { columns: 30, rows: 4 } },
     advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
@@ -148,7 +155,7 @@ it("gives components the viewport the host renders with", async () => {
   const root = createRoot();
   root.render(<Width />);
   const app = createSourceApp({
-    source: root.source,
+    source: reactRootFrameSource(root),
     actions: root.actionRegistry,
     render: { defaultViewport: { columns: 30, rows: 4 } },
     advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
@@ -180,7 +187,7 @@ it("keys embedded native trees by their React position, not their own keys", asy
     </view>,
   );
   const app = createSourceApp({
-    source: root.source,
+    source: reactRootFrameSource(root),
     actions: root.actionRegistry,
     advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
   });

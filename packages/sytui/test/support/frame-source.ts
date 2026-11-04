@@ -1,5 +1,4 @@
 import type {
-  AppSource,
   RenderContext,
   UIElement,
   SytuiSourceChange,
@@ -8,6 +7,7 @@ import type {
   SytuiSourceScheduler,
   SytuiSourceTransaction,
 } from "../../src/index.ts";
+import type { FrameSource } from "../../src/frame-source.ts";
 import { createSourceScheduler } from "../../src/source-scheduler.ts";
 
 /**
@@ -15,7 +15,7 @@ import { createSourceScheduler } from "../../src/source-scheduler.ts";
  * UI with `createReactApp`; this exists to drive the internal source host and
  * `NativeSource` embedding with a known source contract.
  */
-export interface TestAppSource<State> extends AppSource<State> {
+export interface TestFrameSource<State> extends FrameSource<State> {
   readonly scheduler: SytuiSourceScheduler;
   setState(next: State): void;
   updateState(updater: (current: State) => State): void;
@@ -28,16 +28,16 @@ export interface TestAppSource<State> extends AppSource<State> {
   whenIdle(): Promise<void>;
 }
 
-export interface TestAppSourceOptions<State> {
+export interface TestFrameSourceOptions<State> {
   readonly initialState: State;
   readonly render: (state: State, context?: RenderContext) => UIElement;
 }
 
-export function createAppSource<State>(options: TestAppSourceOptions<State>): TestAppSource<State> {
+export function createTestFrameSource<State>(options: TestFrameSourceOptions<State>): TestFrameSource<State> {
   let state = options.initialState;
   let disposed = false;
   const scheduler = createSourceScheduler();
-  const source: TestAppSource<State> = {
+  const source: TestFrameSource<State> = {
     scheduler,
     getSnapshot: (): State => state,
     render: (snapshot: State, context?: RenderContext): UIElement =>
@@ -94,8 +94,8 @@ export function createAppSource<State>(options: TestAppSourceOptions<State>): Te
 /** A static element or a viewport-aware element factory. */
 export function staticSource(
   element: UIElement | ((context?: RenderContext) => UIElement),
-): TestAppSource<null> {
-  return createAppSource({
+): TestFrameSource<null> {
+  return createTestFrameSource({
     initialState: null,
     render: (_state: null, context?: RenderContext): UIElement =>
       typeof element === "function" ? element(context) : element,

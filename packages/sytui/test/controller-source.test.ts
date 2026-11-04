@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ControllerSet, TabsController, TextInputController } from "@sytui/controllers";
 import type { UIElement } from "../src/public-types.ts";
 import { createControllerSource } from "../src/index.ts";
-import { createAppSource } from "./support/app-source.ts";
+import { createTestFrameSource } from "./support/frame-source.ts";
 
 function element(text: string): UIElement {
   return Object.freeze({
@@ -27,7 +27,7 @@ describe("createControllerSource", () => {
         { id: "jobs", label: "Jobs" },
       ],
     });
-    const source = createAppSource({
+    const source = createTestFrameSource({
       initialState: 0,
       render: (state) => element(String(state)),
     });
@@ -64,7 +64,7 @@ describe("createControllerSource", () => {
   it("observes a ControllerSet without taking ownership of its controllers", async () => {
     const input = new TextInputController({ value: "" });
     const set = new ControllerSet({ input });
-    const source = createAppSource({
+    const source = createTestFrameSource({
       initialState: null,
       render: () => element("connected"),
     });
@@ -96,7 +96,7 @@ describe("createControllerSource", () => {
 
   it("contains subscriber failures and exposes a redacted diagnostic", async () => {
     const input = new TextInputController({ value: "" });
-    const source = createAppSource({
+    const source = createTestFrameSource({
       initialState: null,
       render: () => element("connected"),
     });

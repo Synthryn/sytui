@@ -4,6 +4,7 @@ import { expect, it, vi } from "vitest";
 import { createRoot, type UIActionContext } from "@sytui/react";
 import { DEFAULT_THEME } from "../../sytui-core/src/index.ts";
 import { createSourceApp } from "../../sytui/src/host-app.ts";
+import { reactRootFrameSource } from "../../sytui/src/react-root-source.ts";
 
 it.each(["baseline", "motion", "recipe", "alias"] as const)(
   "runs committed React callbacks through native keyboard and pointer dispatch exactly once with %s styles",
@@ -63,7 +64,7 @@ it.each(["baseline", "motion", "recipe", "alias"] as const)(
     const root = createRoot();
     root.render(<Counter />);
     const app = createSourceApp({
-      source: root.source,
+      source: reactRootFrameSource(root),
       actions: root.actionRegistry,
       theme: {
         ...DEFAULT_THEME,
@@ -103,7 +104,7 @@ it.each(["baseline", "motion", "recipe", "alias"] as const)(
         ["counter.increment", "pointer"],
         ["counter.increment", "keyboard"],
       ]);
-      expect(root.source.element.children[0]?.props.text).toBe("2");
+      expect(root.snapshot.element.children[0]?.props.text).toBe("2");
       expect(app.snapshot.framesWritten).toBeGreaterThan(0);
     } finally {
       await app.close();
@@ -165,7 +166,7 @@ it.each([false, true])(
     const root = createRoot();
     root.render(<Streaming chunk={0} disabled={false} />);
     const app = createSourceApp({
-      source: root.source,
+      source: reactRootFrameSource(root),
       actions: root.actionRegistry,
       advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
     });

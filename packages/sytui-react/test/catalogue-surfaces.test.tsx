@@ -135,11 +135,11 @@ describe("React native media and agent bindings", () => {
         root.render(react);
         for (const columns of [20, 80]) {
           const context = { viewport: { columns, rows: 24 } };
-          expect(content(resolveViewportElement(first(root.source.element), context))).toEqual(
+          expect(content(resolveViewportElement(first(root.snapshot.element), context))).toEqual(
             content(resolveViewportElement(native, context)),
           );
         }
-        noCallbacks(root.source.element);
+        noCallbacks(root.snapshot.element);
       } finally {
         root.unmount();
       }
@@ -150,7 +150,7 @@ describe("React native media and agent bindings", () => {
     const root = UI.createRoot();
     try {
       root.render(<UI.Avatar icon={<text>A</text>} badge={<text>Online</text>} />);
-      const actual = first(root.source.element);
+      const actual = first(root.snapshot.element);
       const native = Native.Avatar({
         icon: Native.Text({ text: "A" }),
         badge: Native.Text({ text: "Online" }),
@@ -181,13 +181,13 @@ describe("React native media and agent bindings", () => {
     };
     try {
       render(false);
-      const key = root.source.element.children[0]?.key;
+      const key = root.snapshot.element.children[0]?.key;
       for (let index = 0; index < 20; index += 1) {
         expect(
           transcript.append({ id: `new-${String(index)}`, content: `update ${String(index)}` }).ok,
         ).toBe(true);
         render(index % 2 === 0);
-        const actual = root.source.element.children.find((child) => child.key === key);
+        const actual = root.snapshot.element.children.find((child) => child.key === key);
         const context = { viewport: { columns: 20, rows: 8 } };
         expect(content(resolveViewportElement(defined(actual), context))).toEqual(
           content(
@@ -239,7 +239,7 @@ describe("React native media and agent bindings", () => {
             <UI.Box key="other" />
           </StrictMode>,
         );
-        const id = lower(root.source.element).nodes.find(
+        const id = lower(root.snapshot.element).nodes.find(
           (node) =>
             node.style.interaction.focusable &&
             node.bindings.some(
@@ -255,7 +255,7 @@ describe("React native media and agent bindings", () => {
             {bound}
           </StrictMode>,
         );
-        const scene = lower(root.source.element, BigInt(id));
+        const scene = lower(root.snapshot.element, BigInt(id));
         await root.actionRegistry.dispatch(scene, id, { kind: "keyboard", key: "Enter" });
         await root.actionRegistry.dispatch(scene, id, {
           kind: "pointer",
@@ -263,7 +263,7 @@ describe("React native media and agent bindings", () => {
           button: "primary",
         });
         expect(calls).toEqual(["keyboard", "pointer"]);
-        noCallbacks(root.source.element);
+        noCallbacks(root.snapshot.element);
       } finally {
         root.unmount();
       }

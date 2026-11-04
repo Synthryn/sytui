@@ -8,9 +8,9 @@ import {
   type NativeRendered,
 } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
-import { createComponentTestRenderer } from "@sytui/testing";
+import { createComponentTestRenderer, type ComponentTestSource } from "@sytui/testing";
 import { defineTheme } from "@sytui/core";
-import type { AppSource, UIElement } from "@sytui/jsx";
+import type { UIElement } from "@sytui/jsx";
 
 import {
   List,
@@ -157,12 +157,12 @@ function drawerDashboardSource(): Readonly<{
   readonly activations: string[];
   readonly getOpen: () => boolean;
   readonly setOpen: (open: boolean) => void;
-  readonly source: AppSource<boolean>;
+  readonly source: ComponentTestSource<boolean>;
 }> {
   let open = false;
   const activations: string[] = [];
   const listeners = new Set<() => void>();
-  const source: AppSource<boolean> = {
+  const source: ComponentTestSource<boolean> = {
     dispose: () => undefined,
     getSnapshot: () => open,
     render: drawerDashboard,

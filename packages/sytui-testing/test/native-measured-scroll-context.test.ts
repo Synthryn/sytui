@@ -3,7 +3,6 @@ import type { ContractResult } from "@sytui/spec";
 import type { NativeAppliedCommit } from "@sytui/host-node";
 import { ScrollArea, Text } from "@sytui/ui";
 import type {
-  AppSource,
   RenderContext,
   UIActionContext,
   UIElement,
@@ -16,7 +15,7 @@ import {
   type PreparedComponentRender,
 } from "../src/component-renderer-commit.ts";
 import { componentTestMeasuredScrollFor } from "../src/component-renderer-measured-scroll.ts";
-import { testRender } from "../src/index.ts";
+import { testRender, type ComponentTestSource } from "../src/index.ts";
 
 const SCROLL_NODE_ID = "211";
 const FOREIGN_NODE_ID = "212";
@@ -40,7 +39,7 @@ interface ScrollSourceHarness {
   readonly actionsSeen: UIActionContext[];
   readonly actions: Readonly<Record<string, (context: UIActionContext) => void>>;
   readonly observations: RenderObservation[];
-  readonly source: AppSource<ScrollState>;
+  readonly source: ComponentTestSource<ScrollState>;
   readonly invalidate: () => void;
 }
 
@@ -80,7 +79,7 @@ function scrollSource(initialOffset: number): ScrollSourceHarness {
       style: { layout: { height: { kind: "cells", value: VIEWPORT_ROWS } } },
     });
   };
-  const source: AppSource<ScrollState> = {
+  const source: ComponentTestSource<ScrollState> = {
     dispose: () => listeners.clear(),
     getSnapshot: () => state,
     render,

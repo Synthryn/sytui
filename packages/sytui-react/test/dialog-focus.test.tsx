@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { DialogController, TextInputController } from "@sytui/controllers";
 import { Button, Dialog, Input, createRoot } from "@sytui/react";
 import { createSourceApp } from "../../sytui/src/host-app.ts";
+import { reactRootFrameSource } from "../../sytui/src/react-root-source.ts";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -23,7 +24,7 @@ type Variant =
   | "open prop"
   | "conditional mount"
   | "dialog controller"
-  | "open prop with onResolved"
+  | "open prop with onCommitted"
   | "input added after open";
 
 function Application({
@@ -108,7 +109,7 @@ it.each([
   "open prop",
   "conditional mount",
   "dialog controller",
-  "open prop with onResolved",
+  "open prop with onCommitted",
   "input added after open",
 ] as const)(
   "moves focus into a React Dialog (%s) with an auto-attached Input, keeps it, and restores the invoker",
@@ -128,12 +129,12 @@ it.each([
     });
     const query = new TextInputController();
     const root = createRoot(
-      variant === "open prop with onResolved" ? { onResolved: () => undefined } : {},
+      variant === "open prop with onCommitted" ? { onCommitted: () => undefined } : {},
     );
     const controller = new DialogController({ open: false });
     root.render(<Application query={query} variant={variant} controller={controller} />);
     const app = createSourceApp({
-      source: root.source,
+      source: reactRootFrameSource(root),
       actions: root.actionRegistry,
       advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
     });

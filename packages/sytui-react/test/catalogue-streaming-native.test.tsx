@@ -2,6 +2,7 @@ import { StrictMode, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import * as UI from "@sytui/react";
 import { testRender } from "../../sytui-testing/src/index.ts";
+import { reactRootFrameSource } from "../../sytui/src/react-root-source.ts";
 
 const entries = Array.from({ length: 30 }, (_, index) => ({
   id: `row-${String(index)}`,
@@ -73,7 +74,9 @@ describe("React continuous commits with Rust measured scrolling", () => {
           </StrictMode>,
         );
       commit(10);
-      const renderer = testRender(root.source, { viewport: { columns: 40, rows: 12 } });
+      const renderer = testRender(reactRootFrameSource(root), {
+        viewport: { columns: 40, rows: 12 },
+      });
       try {
         const initial = renderer.native.applied.geometry?.placements.find(
           (placement) => placement.node === "401",

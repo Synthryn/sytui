@@ -88,7 +88,9 @@ describe("React layout catalogue", () => {
         root.render(react);
         for (const columns of [20, 39, 40, 80, 120]) {
           for (const rows of [5, 24]) {
-            expect(scene(root.source.element, columns, rows)).toEqual(scene(native, columns, rows));
+            expect(scene(root.snapshot.element, columns, rows)).toEqual(
+              scene(native, columns, rows),
+            );
           }
         }
       } finally {
@@ -110,7 +112,7 @@ describe("React layout catalogue", () => {
         </Box>,
       );
       for (const columns of [20, 80]) {
-        const result = lowerSemanticTreeWithMetadata(root.source.element, {
+        const result = lowerSemanticTreeWithMetadata(root.snapshot.element, {
           baseRevision: null,
           focusedNodeId: null,
           revision: 1n,
@@ -150,7 +152,7 @@ describe("React layout catalogue", () => {
               sidebar: text("Side"),
               children: text("Body"),
             });
-            expect(scene(root.source.element, columns)).toEqual(scene(native, columns));
+            expect(scene(root.snapshot.element, columns)).toEqual(scene(native, columns));
           } finally {
             root.unmount();
           }
@@ -187,7 +189,7 @@ describe("React layout catalogue", () => {
       render(["b", "a"]);
       expect(effect).toHaveBeenCalledTimes(2);
       expect(dispose).not.toHaveBeenCalled();
-      const result = lowerSemanticTreeWithMetadata(root.source.element, {
+      const result = lowerSemanticTreeWithMetadata(root.snapshot.element, {
         baseRevision: null,
         focusedNodeId: null,
         revision: 1n,

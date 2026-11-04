@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { SYTUI_CORE_CONTRACT_ID, SYTUI_CORE_REVISION, type SceneNode } from "@sytui/spec";
 
 import { componentIdentityFor } from "../src/elements.ts";
+import { collectSceneNodeIds } from "../src/semantic-projection-internal.ts";
 import {
   CustomSurface,
-  collectSceneNodeIds,
   createViewportElement,
   createElement,
   createElementFallback,
@@ -18,13 +18,10 @@ import {
   jsx,
   jsxDEV,
   jsxs,
-  mount,
   lowerSemanticTree,
   lowerSemanticTreeWithMetadata,
   type UIThemeGlyphName,
   type UIChild,
-  type AppSource,
-  type RenderContext,
   type UIElement,
 } from "../src/index.ts";
 
@@ -38,46 +35,8 @@ function requireResult<Value>(result: TestResult<Value>): Value {
   return result.value;
 }
 
-function sourceWithState(initial: Readonly<{ readonly value: string }>): {
-  readonly source: AppSource<Readonly<{ readonly value: string }>>;
-  readonly update: (value: Readonly<{ readonly value: string }>) => void;
-} {
-  let state = initial;
-  let listener: (() => void) | null = null;
-  const source: AppSource<Readonly<{ readonly value: string }>> = {
-    getSnapshot: () => state,
-    subscribe: (next) => {
-      listener = next;
-      return () => {
-        if (listener === next) listener = null;
-      };
-    },
-    render: (next) =>
-      jsxs(View, {
-        label: "shell",
-        children: [
-          jsx(Text, { text: next.value }, "value"),
-          jsx(Input, { value: next.value }, "input"),
-        ],
-      }),
-    dispose: () => undefined,
-  };
-  return {
-    source,
-    update: (next) => {
-      state = next;
-      listener?.();
-    },
-  };
-}
-
 function unsafeElement(): UIElement {
   return jsx("text", { value: () => "not serializable" });
-}
-
-function requireRenderContext(context: RenderContext | undefined): RenderContext {
-  if (context === undefined) throw new Error("source render context missing");
-  return context;
 }
 
 function requireElement(element: UIElement | undefined): UIElement {
@@ -592,72 +551,6 @@ describe("SyTUI native JSX runtime", () => {
     expect(received.current).not.toHaveProperty("__self");
     expect(received.current).not.toHaveProperty("__source");
     expect(JSON.stringify(element)).not.toContain(source.fileName);
-  });
-
-  it("mounts complete revisions and keeps handles semantic and backend-free", () => {
-    const state = sourceWithState({ value: "first" });
-    const app = mount(state.source, { sessionGeneration: 7n });
-    const handle = app.handle("input");
-
-    expect(app.snapshot).toMatchObject({ sessionGeneration: 7n, revision: 1n, status: "active" });
-    expect(handle.focus()).toEqual({ ok: true, value: null });
-    expect(handle.scrollTo(2, 1)).toEqual({ ok: true, value: null });
-    expect(handle.command("input.focus")).toEqual({ ok: true, value: null });
-    expect(state.source.render(state.source.getSnapshot())).toMatchObject({ kind: "view" });
-    state.update({ value: "second" });
-    expect(app.snapshot).toMatchObject({ revision: 2n, state: { value: "second" } });
-    const projected = requireResult(
-      lowerSemanticTreeWithMetadata(app.element, {
-        baseRevision: 1n,
-        revision: app.revision,
-        sessionGeneration: app.sessionGeneration,
-        viewport: { columns: 20, rows: 4 },
-      }),
-    );
-    expect(projected.scene).toMatchObject({ baseRevision: "1", revision: "2" });
-    expect(projected.scene.nodes).toHaveLength(3);
-    expect(projected.nativeRoot.children).toMatchObject([
-      { props: { text: "second" } },
-      { props: { value: "second", text: "second" } },
-    ]);
-    expect(app.drainRequests().map((request) => request.kind)).toEqual([
-      "focus",
-      "scroll",
-      "command",
-    ]);
-    expect(app.dispose()).toEqual({ ok: true, value: null });
-    expect(handle.focus()).toMatchObject({ ok: false, error: { code: "mount-disposed" } });
-  });
-
-  it("supplies the configured viewport to initial and refreshed source renders", () => {
-    const viewports: Array<Readonly<{ readonly columns: number; readonly rows: number }>> = [];
-    let state = "first";
-    const subscription: { listener: (() => void) | null } = { listener: null };
-    const source: AppSource<string> = {
-      getSnapshot: () => state,
-      subscribe: (next) => {
-        subscription.listener = next;
-        return () => {
-          subscription.listener = null;
-        };
-      },
-      render: (value, context) => {
-        viewports.push(requireRenderContext(context).viewport);
-        return jsx(Text, { text: value });
-      },
-      dispose: () => undefined,
-    };
-    const app = mount(source, { viewport: { columns: 20, rows: 4 } });
-
-    state = "second";
-    subscription.listener?.();
-
-    expect(viewports).toEqual([
-      { columns: 20, rows: 4 },
-      { columns: 20, rows: 4 },
-    ]);
-    expect(app.snapshot.state).toBe("second");
-    app.dispose();
   });
 
   it("rejects unsafe semantic props and supports keyed editor input", () => {

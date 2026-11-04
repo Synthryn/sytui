@@ -11,7 +11,7 @@ import type {
   SemanticSnapshot,
   SceneSnapshot,
 } from "@sytui/spec";
-import { type AppSource, type UIComponent, type UIElement } from "@sytui/jsx";
+import { type UIComponent, type UIElement } from "@sytui/jsx";
 import { TextSelectionController } from "@sytui/controllers";
 
 import type {
@@ -27,6 +27,7 @@ import type {
   ComponentTestResult,
   ComponentTestScreen,
   ComponentTestSnapshot,
+  ComponentTestSource,
   ComponentTestUserEvent,
   ComponentTestViewport,
 } from "./component-renderer-types.ts";
@@ -46,7 +47,7 @@ import {
   missingOutputError,
   success,
 } from "./component-renderer-errors.ts";
-import { elementFromInput, isAppSource, outputFor } from "./component-renderer-helpers.ts";
+import { elementFromInput, isTestSource, outputFor } from "./component-renderer-helpers.ts";
 import { ComponentTestInteraction } from "./component-renderer-interaction.ts";
 import { MeasuredScrollContext } from "./component-renderer-measured-scroll.ts";
 import {
@@ -70,7 +71,7 @@ import type { VirtualClock } from "./scenario.ts";
 export class ComponentTestRenderer<State = unknown> {
   readonly #options: ComponentTestRendererOptions;
   readonly clock: VirtualClock;
-  readonly #source: AppSource<State> | null;
+  readonly #source: ComponentTestSource<State> | null;
   #interaction!: ComponentTestInteraction;
   #element: UIElement | null;
   #output: ComponentTestOutput | null = null;
@@ -105,7 +106,7 @@ export class ComponentTestRenderer<State = unknown> {
     this.#inputBindingManager = createComponentTestInputBindingManager(options.inputBindings ?? []);
     this.#inputBindings = this.#inputBindingManager.bindings();
     this.textSelection = options.textSelection ?? new TextSelectionController();
-    const source = isAppSource<State>(input) ? input : null;
+    const source = isTestSource<State>(input) ? input : null;
     this.#source = source;
     try {
       this.#sourceUnsubscribers.push(this.clock.subscribe(() => this.#markDirty()));
@@ -244,8 +245,8 @@ export class ComponentTestRenderer<State = unknown> {
         inputError(
           "render.rerender",
           ["a renderer created from a UIElement or UIComponent"],
-          ["AppSource"],
-          "update the AppSource snapshot and notify its subscribers instead",
+          ["a stateful test source"],
+          "update the test source snapshot and notify its subscribers instead",
         ),
       );
     }

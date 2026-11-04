@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { Button } from "@sytui/ui";
-import type { AppSource } from "@sytui/jsx";
+
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 import { createSourceApp } from "../src/host-app.ts";
+import type { FrameSource } from "../src/frame-source.ts";
 
-function source(): AppSource<null> {
+function source(): FrameSource<null> {
   return {
     getSnapshot: () => null,
     render: () => (

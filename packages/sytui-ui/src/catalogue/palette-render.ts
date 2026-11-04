@@ -1,12 +1,12 @@
 import {
   createElement,
   copyInputControllerMetadata,
-  collectSceneNodeIds,
   retainInputControllerMetadata,
   type UIElement,
   type UIKey,
   type UIPropValue,
 } from "@sytui/jsx";
+import { collectSceneNodeIds } from "@sytui/jsx/_internal/semantic-projection";
 import type { ListController, TextInputController } from "@sytui/controllers";
 
 import { Input } from "../controls.ts";

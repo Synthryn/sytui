@@ -1,8 +1,10 @@
 import type { ReactElement } from "react";
 import { expect, it } from "vitest";
 import { createRoot } from "@sytui/react";
-import { createElement, type AppSource } from "../../sytui/src/index.ts";
+import { createElement } from "../../sytui/src/index.ts";
+import type { FrameSource } from "../../sytui/src/frame-source.ts";
 import { testRender } from "../../sytui-testing/src/index.ts";
+import { reactRootFrameSource } from "../../sytui/src/react-root-source.ts";
 
 const viewport = { columns: 20, rows: 8 } as const;
 const body = { layout: { height: { kind: "fraction", weight: 1 } } } as const;
@@ -17,7 +19,7 @@ function shellElement() {
   ]);
 }
 
-function plainSource(element: ReturnType<typeof createElement>): AppSource<null> {
+function plainSource(element: ReturnType<typeof createElement>): FrameSource<null> {
   return {
     getSnapshot: () => null,
     subscribe: () => () => undefined,
@@ -38,7 +40,7 @@ function Shell(): ReactElement {
   );
 }
 
-function frameOf(source: AppSource<null>): string {
+function frameOf(source: FrameSource<null>): string {
   const renderer = testRender(source, { viewport });
   try {
     return renderer.screen.captureText();
@@ -51,7 +53,7 @@ it("lays out an unsized top-level shell like the plain source root", () => {
   const root = createRoot();
   root.render(<Shell />);
   try {
-    const react = frameOf(root.source);
+    const react = frameOf(reactRootFrameSource(root));
     expect(react).toBe(frameOf(plainSource(shellElement())));
     // The fractional body must take the viewport remainder, pushing the footer to the last row.
     expect(react.split("\n")[viewport.rows - 1]).toBe("foot");
@@ -72,7 +74,7 @@ it("lays out multiple top-level elements as a full-size column", () => {
     </>,
   );
   try {
-    expect(frameOf(root.source).split("\n")[viewport.rows - 1]).toBe("foot");
+    expect(frameOf(reactRootFrameSource(root)).split("\n")[viewport.rows - 1]).toBe("foot");
   } finally {
     root.unmount();
   }

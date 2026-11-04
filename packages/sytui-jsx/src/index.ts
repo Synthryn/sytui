@@ -1,17 +1,6 @@
 export { CellFallback } from "./cell-fallback.ts";
 export { SLICE_MAX_MEDIA_BYTES, validatePropertyValue } from "./mutation-value-slice.ts";
 export * from "./types.ts";
-export { MountedApp, NodeHandle, mount, tryMount } from "./mount.ts";
-export type {
-  AppSource,
-  MountError,
-  MountListener,
-  MountMeasurement,
-  MountOptions,
-  MountRequest,
-  MountResult,
-  MountedSnapshot,
-} from "./types.ts";
 export { actionIdForKey } from "./action-key.ts";
 export { retainElementActionResolver } from "./element-actions.ts";
 export { semanticStyleState } from "./semantic.ts";
@@ -32,7 +21,6 @@ export {
   jsxDEV,
   jsxs,
   resolveViewportElement,
-  resolveViewportTree,
 } from "./elements.ts";
 export type { ViewportElementFactory } from "./elements.ts";
 export { mountCustomSurface } from "./custom-surface-mount.ts";
@@ -77,7 +65,6 @@ export type {
   CustomSurfaceStyle,
 } from "@sytui/core";
 export { lowerSemanticTree, lowerSemanticTreeWithMetadata } from "./semantic.ts";
-export { collectSceneNodeIds } from "./semantic-identifiers.ts";
 export { projectNativeTree } from "./semantic-native.ts";
 export {
   buildNativeOverlayPlan,

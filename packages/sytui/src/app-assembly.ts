@@ -41,7 +41,6 @@ import {
   DEFAULT_RESOURCE_PROFILE,
   type SytuiAdvancedAppOptions,
   type SytuiApp,
-  type SytuiAppOptions,
   type ExternalOutputMode,
   type SytuiRenderOptions,
   type SytuiRenderRoot,
@@ -53,6 +52,7 @@ import {
   resolveCanonicalRenderOptions,
 } from "./mouse-capture.ts";
 import type * as PublicTypes from "./public-types.ts";
+import type { FrameSource, SourceAppOptions } from "./frame-source.ts";
 import { resolveJobControlOptions, type JobControlOptions } from "./job-control-boundary.ts";
 
 type FacadeInteraction = ReturnType<typeof createFacadeInteractionHost>;
@@ -81,7 +81,7 @@ export function preparePublicRenderOptions(
 }
 
 export function preparePublicViewport<State>(
-  options: SytuiAppOptions<State>,
+  options: SourceAppOptions<State>,
   render: SytuiRenderOptions | undefined,
 ): Readonly<{
   readonly dimensions: TerminalDimensions;
@@ -107,7 +107,7 @@ function splitRenderOptions(render: SytuiRenderOptions | undefined): Readonly<{
 }
 
 function initialViewport<State>(
-  options: SytuiAppOptions<State>,
+  options: SourceAppOptions<State>,
   terminalDimensions: TerminalDimensions,
 ): TerminalDimensions {
   const advanced = options.advanced;
@@ -121,7 +121,7 @@ function initialViewport<State>(
 }
 
 function initialTerminalViewport<State>(
-  options: SytuiAppOptions<State>,
+  options: SourceAppOptions<State>,
   render: SytuiRenderOptions | undefined,
 ): TerminalDimensions {
   const advanced = options.advanced;
@@ -237,8 +237,8 @@ const SELECTION_RELAYS = new WeakMap<object, ReturnType<typeof createSelectionIn
 
 export function createSytuiAppInteraction<State>(
   options: Readonly<{
-    readonly actions: SytuiAppOptions<State>["actions"];
-    readonly actionPolicy: SytuiAppOptions<State>["actionPolicy"];
+    readonly actions: SourceAppOptions<State>["actions"];
+    readonly actionPolicy: SourceAppOptions<State>["actionPolicy"];
     readonly bindings: Parameters<typeof createActionInteractionOptions>[3];
     readonly currentArtifacts: () => InputInteractionArtifactSnapshot | null;
     readonly currentFocusedNodeId: () => bigint | null;
@@ -321,7 +321,7 @@ export interface PublicAppAssemblyRequest<State> {
   readonly onRead: ((receipt: NodeHostReadReceipt) => void) | undefined;
   readonly parserLimits: Readonly<Partial<InputParserLimits>> | undefined;
   readonly renderRoot: SytuiRenderRoot;
-  readonly source: PublicTypes.AppSource<State>;
+  readonly source: FrameSource<State>;
   readonly styleEnvironment: PublicTypes.StyleEnvironment | undefined;
   readonly suppressNativeResize: (operation: () => Promise<void>) => Promise<void>;
   readonly setNativePointerInputAdmission: ReturnType<typeof createPublicInteraction>[3];
@@ -492,7 +492,7 @@ interface PublicNodeAssemblyRequest<State> {
   readonly rawMode?: boolean;
   readonly renderRoot: SytuiRenderRoot;
   readonly resourceProfile: ReturnType<typeof normalizeTerminalResourceProfile>;
-  readonly source: PublicTypes.AppSource<State>;
+  readonly source: FrameSource<State>;
   readonly styleEnvironment: PublicTypes.StyleEnvironment | undefined;
   readonly surfaceId?: string;
   readonly terminalOwnership?: NodeTerminalOutputOwnership;

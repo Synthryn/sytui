@@ -22,6 +22,7 @@ import {
   type trackNativeRoot,
 } from "./native-facade.ts";
 import type * as PublicTypes from "./public-types.ts";
+import type { FrameSource } from "./frame-source.ts";
 import type { SytuiAdvancedAppOptions, SytuiApp } from "./facade-types.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { TextSelectionController } from "@sytui/controllers";
@@ -278,7 +279,7 @@ function invalidNativeSession(reason: string): SytuiAppError {
 }
 
 export function createPublicNativeBridge<State>(
-  source: PublicTypes.AppSource<State>,
+  source: FrameSource<State>,
   dimensions: TerminalDimensions,
   trackedRoot: ReturnType<typeof trackNativeRoot>,
   assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
@@ -518,7 +519,7 @@ export interface PublicNativeAppOptions<State> {
   readonly interaction: SytuiApp<State>;
   readonly nativeSession: unknown;
   readonly styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined;
-  readonly source: PublicTypes.AppSource<State>;
+  readonly source: FrameSource<State>;
   readonly suppressNativeResize: (operation: () => Promise<void>) => Promise<void>;
   readonly setNativePointerInputAdmission: (
     admitted: boolean,

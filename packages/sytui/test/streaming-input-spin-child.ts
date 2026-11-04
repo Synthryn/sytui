@@ -1,5 +1,5 @@
 import { createSourceApp } from "../src/host-app.ts";
-import { createAppSource } from "./support/app-source.ts";
+import { createTestFrameSource } from "./support/frame-source.ts";
 import { Button, Stack, Text, createActionBinding } from "sytui/ui";
 
 const FRAME_MS = 16;
@@ -9,7 +9,7 @@ const SPIN = true;
 const RECEIPT = "\u001b]9;sytui-stream:";
 
 const append = () => source.updateState((state) => ({ ...state, ticks: state.ticks + 1 }));
-const source = createAppSource({
+const source = createTestFrameSource({
   initialState: { ticks: 0, clicks: 0, keys: 0 },
   render: (state) => {
     if (SPIN) queueMicrotask(append);

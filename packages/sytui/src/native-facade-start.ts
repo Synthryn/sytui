@@ -18,7 +18,8 @@ import {
 } from "@sytui/host-node";
 import { type StyleEnvironment, type StyleTheme } from "@sytui/core";
 import { createComponentReconciler } from "@sytui/jsx";
-import type { AppSource, UIElement } from "./public-types.ts";
+import type { UIElement } from "./public-types.ts";
+import type { FrameSource } from "./frame-source.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 import type { NativeInputIngressHost } from "./native-facade-options.ts";
 import type { NativeFacadeInputCallbacks } from "./native-facade-input-callbacks.ts";
@@ -108,7 +109,7 @@ function createPointerArrivalGate(watermark: bigint | null): PointerArrivalGate 
   };
 }
 
-interface SourceWithIdle<State> extends AppSource<State> {
+interface SourceWithIdle<State> extends FrameSource<State> {
   readonly whenIdle?: () => Promise<void>;
 }
 

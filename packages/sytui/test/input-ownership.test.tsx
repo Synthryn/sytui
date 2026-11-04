@@ -8,7 +8,7 @@ import {
   type SytuiOutputStream,
 } from "../src/index.ts";
 import { createSourceApp } from "../src/host-app.ts";
-import { createAppSource } from "./support/app-source.ts";
+import { createTestFrameSource } from "./support/frame-source.ts";
 
 class BorrowedInput extends EventEmitter implements SytuiInputStream {
   readonly columns = 80;
@@ -83,7 +83,7 @@ describe("public stdin ownership", () => {
         inputOwnership,
         output,
       },
-      source: createAppSource({
+      source: createTestFrameSource({
         initialState: null,
         render: () => <text text="borrowed" />,
       }),

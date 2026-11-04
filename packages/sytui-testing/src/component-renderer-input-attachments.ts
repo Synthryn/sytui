@@ -1,11 +1,13 @@
 import {
-  collectSceneNodeIds,
   copyInputControllerMetadata,
   copyElementLifecycleMetadata,
   inputControllerMetadataFor,
   type UIElement,
 } from "@sytui/jsx";
-import { copyOverlayInvokerMetadata } from "@sytui/jsx/_internal/semantic-projection";
+import {
+  collectSceneNodeIds,
+  copyOverlayInvokerMetadata,
+} from "@sytui/jsx/_internal/semantic-projection";
 import type { TextInputController } from "@sytui/controllers";
 
 import type { ComponentTestInputBinding } from "./component-renderer-types.ts";

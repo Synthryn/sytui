@@ -39,7 +39,7 @@ import {
   type NativeFacadePendingCommit,
 } from "../src/native-facade-commit.ts";
 import type { SytuiApp, SytuiAppSnapshot, SytuiRenderRoot } from "../src/facade-types.ts";
-import type { AppSource, SytuiCellFrame, UIElement } from "../src/public-types.ts";
+import type { SytuiCellFrame, UIElement } from "../src/public-types.ts";
 import {
   AbortAfterNativeAdmissionSession,
   appFixture,
@@ -68,6 +68,7 @@ import {
   throwForCommitPhase,
   withTimeout,
 } from "./native-facade-fixtures.ts";
+import type { FrameSource } from "../src/frame-source.ts";
 
 function requireArtifactPreparation(
   result: ReturnType<InputInteractionHost["prepareArtifacts"]>,
@@ -1134,7 +1135,7 @@ describe("native public facade bridge", () => {
     const listener = { current: null as (() => void) | null };
     let renders = 0;
     const source = sourceFixture(listener);
-    const renderingSource: AppSource<null> = {
+    const renderingSource: FrameSource<null> = {
       ...source,
       render: (): UIElement => {
         renders += 1;
@@ -2042,7 +2043,7 @@ describe("native public facade bridge", () => {
         listener.current = null;
       },
     ];
-    const source: AppSource<null> = {
+    const source: FrameSource<null> = {
       getSnapshot: () => null,
       subscribe: (next) => {
         listener.current = next;

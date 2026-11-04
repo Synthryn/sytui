@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { ListController } from "@sytui/controllers";
 import { Button, List, dispatchControllerAction } from "@sytui/ui";
-import type { AppSource, UIActionContext } from "@sytui/jsx";
+import type { UIActionContext } from "@sytui/jsx";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 import { createSourceApp } from "../src/host-app.ts";
+import type { FrameSource } from "../src/frame-source.ts";
 
 const ITEMS = Array.from({ length: 30 }, (_, index) => ({
   id: `row-${index}`,
@@ -53,7 +54,7 @@ describe("public List keyboard focus", () => {
     const controller = new ListController({ items: ITEMS.map(({ id, label }) => ({ id, label })) });
     let refresh: (() => void) | undefined;
     let selections = 0;
-    const source: AppSource<null> = {
+    const source: FrameSource<null> = {
       getSnapshot: () => null,
       render: () => (
         <view>
@@ -118,7 +119,7 @@ describe("public List keyboard focus", () => {
     const controller = new ListController({ items: ITEMS.map(({ id, label }) => ({ id, label })) });
     let refresh: (() => void) | undefined;
     let selections = 0;
-    const source: AppSource<null> = {
+    const source: FrameSource<null> = {
       getSnapshot: () => null,
       render: () => (
         <view>
@@ -195,7 +196,7 @@ describe("public List keyboard focus", () => {
     const controller = new ListController({ items: ITEMS.map(({ id, label }) => ({ id, label })) });
     let refresh: (() => void) | undefined;
     let pendingRow: UIActionContext | undefined;
-    const source: AppSource<null> = {
+    const source: FrameSource<null> = {
       getSnapshot: () => null,
       render: () => (
         <view>

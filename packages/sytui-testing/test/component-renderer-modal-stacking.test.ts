@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { Overlay, Text, View, type AppSource, type UIElement } from "@sytui/jsx";
+import { Overlay, Text, View, type UIElement } from "@sytui/jsx";
 import type { NativeGeometryPlacement } from "@sytui/host-node";
 
-import { renderComponent } from "../src/index.ts";
+import { renderComponent, type ComponentTestSource } from "../src/index.ts";
 
 interface ModalState {
   readonly nestedOpen: boolean;
@@ -13,7 +13,7 @@ describe("component renderer modal stacking", () => {
   it("keeps native cells, modal focus traps, backdrop ownership, and teardown aligned", async () => {
     let state: ModalState = { nestedOpen: false, open: true };
     let notify: (() => void) | undefined;
-    const source: AppSource<ModalState> = {
+    const source: ComponentTestSource<ModalState> = {
       dispose: () => undefined,
       getSnapshot: () => state,
       render: (snapshot) => modalScene(snapshot),

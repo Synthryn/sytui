@@ -18,7 +18,7 @@ import {
 } from "@sytui/react";
 
 function project(root: ReactRoot): SceneSnapshot {
-  const result = lowerSemanticTreeWithMetadata(root.source.element, {
+  const result = lowerSemanticTreeWithMetadata(root.snapshot.element, {
     baseRevision: null,
     focusedNodeId: 1n,
     revision: root.snapshot.revision,
@@ -78,7 +78,7 @@ describe("React catalogue bindings", () => {
       const root = createRoot();
       try {
         root.render(react);
-        expect(first(root.source.element)).toMatchObject({
+        expect(first(root.snapshot.element)).toMatchObject({
           kind: native.kind,
           props: native.props,
           children: native.children,
@@ -121,7 +121,7 @@ describe("React catalogue bindings", () => {
           .map((node) => [node.semantics?.name, node.id]),
       );
       render(["b", "a"]);
-      const after = first(root.source.element).children;
+      const after = first(root.snapshot.element).children;
       const afterIds = new Map(
         project(root)
           .nodes.filter((node) => node.semantics?.name === "a" || node.semantics?.name === "b")

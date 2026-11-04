@@ -1,6 +1,7 @@
-import { compileKeymap, cx, type AppSource, type UIActionContext } from "sytui";
+import { compileKeymap, cx, type UIActionContext } from "sytui";
 import { renderComponent } from "@sytui/testing";
 import { Button, Panel, Stack, Text } from "sytui/ui";
+import type { FrameSource } from "../../src/frame-source.ts";
 
 export function StatusPanel() {
   return (
@@ -21,7 +22,7 @@ type TestRunState = Readonly<{
 export async function testRunAction(): Promise<void> {
   let state: TestRunState = { runs: 0, status: "ready" };
   const listeners = new Set<() => void>();
-  const source: AppSource<TestRunState> = {
+  const source: FrameSource<TestRunState> = {
     getSnapshot: () => state,
     subscribe: (listener) => {
       listeners.add(listener);

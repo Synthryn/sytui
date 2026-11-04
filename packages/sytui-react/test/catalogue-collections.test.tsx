@@ -126,7 +126,7 @@ describe("React collections", () => {
     try {
       root.render(react);
       for (const columns of [20, 80, 120]) {
-        expect(normalized(root.source.element, columns)).toEqual(normalized(native, columns));
+        expect(normalized(root.snapshot.element, columns)).toEqual(normalized(native, columns));
       }
     } finally {
       root.unmount();
@@ -208,7 +208,7 @@ describe("React collections", () => {
       };
       try {
         render(false);
-        const first = project(root.source.element);
+        const first = project(root.snapshot.element);
         const expectedName = name === "Table" ? "row a" : "Alpha";
         const target = first.nodes.find(
           (node) => node.semantics?.name === expectedName && node.bindings.length > 0,
@@ -226,7 +226,7 @@ describe("React collections", () => {
         expect(select).toHaveBeenCalledTimes(2);
         expect(select.mock.calls.map(([id]) => id)).toEqual(["a", "a"]);
         render(true);
-        const reordered = project(root.source.element, 80, target.id);
+        const reordered = project(root.snapshot.element, 80, target.id);
         expect(reordered.nodes.find((node) => node.id === target.id)?.semantics?.name).toBe(
           expectedName,
         );
@@ -273,7 +273,7 @@ describe("React collections", () => {
               />
             </StrictMode>,
           );
-          const scene = project(root.source.element, columns ?? 80);
+          const scene = project(root.snapshot.element, columns ?? 80);
           const target = scene.nodes.find(
             (node) => node.semantics?.name === "Build project" && node.bindings.length > 0,
           );
@@ -337,7 +337,7 @@ describe("React collections", () => {
             ? Native.Keymap({ inspection: snapshot })
             : Native.WhichKey({ inspection: snapshot });
         for (const columns of [20, 120]) {
-          expect(normalized(root.source.element, columns)).toEqual(normalized(native, columns));
+          expect(normalized(root.snapshot.element, columns)).toEqual(normalized(native, columns));
         }
       } finally {
         root.unmount();
@@ -417,7 +417,7 @@ describe("React collections", () => {
             {component}
           </StrictMode>,
         );
-        const scene = project(root.source.element, 80, "71");
+        const scene = project(root.snapshot.element, 80, "71");
         expect(scene.nodes.find((node) => node.id === "71")).toBeDefined();
         for (const input of [
           { kind: "keyboard", key: "Enter" },

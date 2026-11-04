@@ -60,8 +60,8 @@ export interface AgentConsoleModel {
 }
 
 export type AgentConsoleOptions = Omit<
-  SytuiAppOptions<AgentConsoleState>,
-  "actions" | "actionPolicy" | "source" | "inputBinding" | "inputBindings"
+  SytuiAppOptions,
+  "actions" | "actionPolicy" | "inputBinding" | "inputBindings"
 > & {
   /** Application-owned clipboard bridge used by the focused editor. */
   readonly clipboard?: SytuiInputClipboard;

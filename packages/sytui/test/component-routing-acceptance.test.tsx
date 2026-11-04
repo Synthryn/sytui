@@ -3,7 +3,7 @@ import { Button, Input, Text, TextInputController, VirtualizedList } from "@sytu
 import { createInputRef, type SytuiApp } from "../src/index.ts";
 import { TestInput, TestOutput, appOptions } from "./public-facade-fixtures.tsx";
 import { createSourceApp } from "../src/host-app.ts";
-import { createAppSource } from "./support/app-source.ts";
+import { createTestFrameSource } from "./support/frame-source.ts";
 
 function glyphPoint<State>(app: SytuiApp<State>, text: string) {
   const frame = app.textSelection?.frame;
@@ -42,7 +42,7 @@ async function click<State>(app: SytuiApp<State>, text: string): Promise<void> {
 
 describe("ordinary public component routing", () => {
   it("activates a nested Button label once and paints semantic state without repair flags", async () => {
-    const source = createAppSource({
+    const source = createTestFrameSource({
       initialState: { activations: 0 },
       render: (state) => (
         <view>
@@ -75,7 +75,7 @@ describe("ordinary public component routing", () => {
   it("edits an attached Input and paints its bound controller without caller invalidation", async () => {
     const controller = new TextInputController();
     const input = createInputRef(controller);
-    const source = createAppSource({
+    const source = createTestFrameSource({
       initialState: null,
       render: () => input.attach(<Input controller={controller} label="Query" />),
     });
@@ -97,7 +97,7 @@ describe("ordinary public component routing", () => {
   });
 
   it("activates a virtualized row and repaints selected semantic state with bounded materialization", async () => {
-    const source = createAppSource({
+    const source = createTestFrameSource({
       initialState: { selected: -1 },
       render: (state) =>
         VirtualizedList({

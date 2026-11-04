@@ -33,12 +33,12 @@ import {
   escalateProcessSignal,
   resolveRunProcessBoundary,
 } from "./app-lifecycle.ts";
+import type { SourceAppOptions } from "./frame-source.ts";
 import { adaptPublicApp, adaptPublicFailure } from "./error-boundary.ts";
 import { SytuiAppError } from "./errors.ts";
 import { createMissingThemeTokensError } from "./theme-diagnostics.ts";
 import {
   type SytuiApp,
-  type SytuiAppOptions,
   type SytuiInteractionOptions,
   type SytuiProcessSignal,
   type SytuiRenderContext,
@@ -204,12 +204,12 @@ export function createSytuiRenderRootWithProvider(
 }
 
 /** Create a source-backed app on the canonical Node host. Internal: applications enter through `createReactApp`. */
-export function createSourceApp<State>(options: SytuiAppOptions<State>): SytuiApp<State> {
+export function createSourceApp<State>(options: SourceAppOptions<State>): SytuiApp<State> {
   return createSourceAppInternal(options, false);
 }
 
 function createSourceAppInternal<State>(
-  options: SytuiAppOptions<State>,
+  options: SourceAppOptions<State>,
   runOwnedJobControl: boolean,
   processBoundaryExplicit?: boolean,
 ): SytuiApp<State> {
@@ -331,7 +331,7 @@ function createSourceAppInternal<State>(
 
 /** Run a source-backed app with process-owned signals, failures and cleanup until exit. Internal: see `runReactApp`. */
 export async function runSourceApp<State>(
-  options: SytuiAppOptions<State>,
+  options: SourceAppOptions<State>,
 ): Promise<SytuiRunReceipt> {
   const interrupts = options.advanced?.interrupts;
   let processBoundary: ReturnType<typeof resolveRunProcessBoundary>;

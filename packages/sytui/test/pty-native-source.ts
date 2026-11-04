@@ -1,9 +1,10 @@
 import { createElement, type ReactElement } from "react";
 import { NativeSource } from "@sytui/react";
-import { createSourceScheduler, type AppSource, type RenderContext, type UIElement } from "sytui";
+import { createSourceScheduler, type RenderContext, type UIElement } from "sytui";
+import type { FrameSource } from "../src/frame-source.ts";
 
 /** A native PTY-child screen source with a synchronous state surface. */
-export interface NativeStateSource<State> extends AppSource<State> {
+export interface NativeStateSource<State> extends FrameSource<State> {
   setState(next: State): void;
   updateState(updater: (current: State) => State): void;
 }
@@ -40,6 +41,6 @@ export function createNativeStateSource<State>(options: {
 }
 
 /** Embed a native source as the whole React tree of `createReactApp`. */
-export function nativeScreen<State>(source: AppSource<State>): ReactElement {
+export function nativeScreen<State>(source: FrameSource<State>): ReactElement {
   return createElement(NativeSource<State>, { source });
 }

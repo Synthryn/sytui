@@ -3,7 +3,7 @@ import { NativeSource } from "@sytui/react";
 import {
   createReactApp,
   defineTheme,
-  type AppSource,
+  type NativeScreenSource,
   type RenderContext,
   type SytuiInputEvent,
   type SytuiInputReadReceipt,
@@ -75,7 +75,7 @@ interface SmokeState {
   readonly viewport: Readonly<{ readonly columns: number; readonly rows: number }>;
 }
 
-interface SmokeSource extends AppSource<SmokeState> {
+interface SmokeSource extends NativeScreenSource<SmokeState> {
   recordActivation(route: "keyboard" | "pointer" | "programmatic"): void;
   recordKeyboard(key: string): void;
   recordResize(columns: number, rows: number): void;
@@ -200,7 +200,6 @@ export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise
     "pty.ack": (context) => source.recordActivation(context.inputRoute),
   });
   const appOptions = {
-    source,
     actions,
     theme: SMOKE_THEME,
     advanced: {
@@ -256,7 +255,7 @@ export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise
         source.recordResize(event.columns, event.rows);
       },
     },
-  } satisfies SytuiAppOptions<SmokeState>;
+  } satisfies SytuiAppOptions;
   app = createReactApp({
     ...appOptions,
     element: createElement(NativeSource<SmokeState>, { source }),

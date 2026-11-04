@@ -3,15 +3,13 @@ import {
   inputControllerMetadataFor,
   retainInputControllerMetadata,
   copyElementLifecycleMetadata,
-  collectSceneNodeIds,
 } from "@sytui/jsx";
-import { copyOverlayInvokerMetadata } from "@sytui/jsx/_internal/semantic-projection";
-import type {
-  AppSource,
-  SytuiSourceChange,
-  SytuiSourceChangeKind,
-  UIElement,
-} from "./public-types.ts";
+import {
+  collectSceneNodeIds,
+  copyOverlayInvokerMetadata,
+} from "@sytui/jsx/_internal/semantic-projection";
+import type { FrameSource } from "./frame-source.ts";
+import type { SytuiSourceChange, SytuiSourceChangeKind, UIElement } from "./public-types.ts";
 import type { SytuiMeasuredScrollLookup } from "./public-types-source.ts";
 import {
   dispatchInputController,
@@ -670,13 +668,13 @@ function controllerIsReadOnly(controller: SytuiInputAttachmentController): boole
 
 /** Wrap a source so discovered controllers invalidate it without manual subscriptions. */
 export function createInputAwareSource<State>(
-  source: AppSource<State>,
+  source: FrameSource<State>,
   manager: SytuiInputAttachmentManager,
   measuredScrollFor?: (viewport: {
     readonly columns: number;
     readonly rows: number;
   }) => SytuiMeasuredScrollLookup,
-): AppSource<State> {
+): FrameSource<State> {
   let disposed = false;
   const listeners = new Set<() => void>();
   let sourceUnsubscribe: (() => void) | undefined;
@@ -699,7 +697,7 @@ export function createInputAwareSource<State>(
   };
   return Object.freeze({
     getSnapshot: (): State => source.getSnapshot(),
-    render: (state: State, context?: Parameters<AppSource<State>["render"]>[1]): UIElement => {
+    render: (state: State, context?: Parameters<FrameSource<State>["render"]>[1]): UIElement => {
       if (context === undefined || measuredScrollFor === undefined) {
         return source.render(state, context);
       }

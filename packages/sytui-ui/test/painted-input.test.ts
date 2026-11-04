@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { TextInputController } from "@sytui/controllers";
-import type { AppSource } from "@sytui/jsx";
-import { createComponentTestRenderer } from "@sytui/testing";
+import { createComponentTestRenderer, type ComponentTestSource } from "@sytui/testing";
 import { Button, Input, Panel } from "../src/index.ts";
 import { isBorderLine, renderNative, requireRender, type NativeRendered } from "./helpers.ts";
 
@@ -174,7 +173,7 @@ describe("painted input surface", () => {
   it("keeps a painted input interactive", async () => {
     const controller = new TextInputController({ value: "query", multiline: true });
     let submits = 0;
-    const source: AppSource<null> = {
+    const source: ComponentTestSource<null> = {
       getSnapshot: () => null,
       render: () => surface(controller),
       subscribe: (listener) => controller.subscribe(listener),

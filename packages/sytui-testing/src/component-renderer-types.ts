@@ -35,7 +35,7 @@ import type {
   SceneSnapshot,
 } from "@sytui/spec";
 import type {
-  AppSource,
+  RenderContext,
   UIActionHandler,
   UIActionRegistry,
   UIComponent,
@@ -227,7 +227,18 @@ export type ComponentTestResult<Value> =
   | Readonly<{ readonly ok: true; readonly value: Value }>
   | Readonly<{ readonly ok: false; readonly error: ComponentTestError }>;
 
-export type ComponentTestInput<State = unknown> = UIElement | UIComponent | AppSource<State>;
+/** A stateful fixture the harness renders and re-renders when it notifies. */
+export interface ComponentTestSource<State> {
+  getSnapshot(): State;
+  subscribe(listener: () => void): () => void;
+  render(state: State, context?: RenderContext): UIElement;
+  dispose(): void;
+}
+
+export type ComponentTestInput<State = unknown> =
+  | UIElement
+  | UIComponent
+  | ComponentTestSource<State>;
 
 export interface ComponentTestUserEvent {
   keyboard(

@@ -38,7 +38,7 @@ describe("compiled keyed catalogue consumers", () => {
           const root = UI.createRoot();
           try {
             root.render(${expression});
-            const projected = lowerSemanticTreeWithMetadata(root.source.element, {
+            const projected = lowerSemanticTreeWithMetadata(root.snapshot.element, {
               baseRevision: null, revision: root.snapshot.revision, sessionGeneration: 1n,
               viewport: { columns: 20, rows: 8 },
             });

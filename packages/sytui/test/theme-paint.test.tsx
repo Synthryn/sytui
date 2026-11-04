@@ -8,14 +8,11 @@ import type {
   TerminalAppRenderContext,
 } from "@sytui/host-node";
 
-import {
-  createSytuiRenderRoot,
-  DEFAULT_RESOURCE_PROFILE,
-  type SytuiAppOptions,
-} from "../src/index.ts";
-import type { AppSource } from "@sytui/jsx";
+import { createSytuiRenderRoot, DEFAULT_RESOURCE_PROFILE } from "../src/index.ts";
+
 import { requireNativeFrame } from "./native-render-evidence.ts";
 import { createSourceApp } from "../src/host-app.ts";
+import type { FrameSource, SourceAppOptions } from "../src/frame-source.ts";
 
 class TestInput extends EventEmitter implements StdioInputStream {
   readonly isTTY = true;
@@ -70,7 +67,7 @@ const greenTheme: StyleTheme = {
   tokens: { ...DEFAULT_THEME.tokens, content: "green", panel: "yellow" },
 };
 
-function source(): AppSource<null> {
+function source(): FrameSource<null> {
   return {
     dispose: () => undefined,
     getSnapshot: () => null,
@@ -85,7 +82,7 @@ function appOptions(
   input: TestInput,
   output: TestOutput,
   theme: StyleTheme,
-): SytuiAppOptions<null> {
+): SourceAppOptions<null> {
   return {
     advanced: {
       environment: {

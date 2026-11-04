@@ -3,8 +3,9 @@ import { createElement, useEffect, useState, type ReactElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Text as NativeText } from "@sytui/ui";
 import { NativeSource, Text, createRoot, useRenderContext } from "@sytui/react";
-import { createAppSource } from "../../sytui/test/support/app-source.ts";
+import { createTestFrameSource } from "../../sytui/test/support/frame-source.ts";
 import { createSourceApp } from "../../sytui/src/host-app.ts";
+import { reactRootFrameSource } from "../../sytui/src/react-root-source.ts";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -30,11 +31,11 @@ async function startFrames(element: ReactElement, columns: number, rows: number)
   vi.stubEnv("TERM", "xterm-256color");
   vi.stubEnv("NO_COLOR", "");
   const frames: Array<{ columns: number; rows: number }> = [];
-  const root = createRoot({ onResolved: (_tree, context) => frames.push(context.viewport) });
+  const root = createRoot({ onCommitted: (frame) => frames.push(frame.viewport) });
   root.render(element);
   const { input, output } = terminal(columns, rows);
   const app = createSourceApp({
-    source: root.source,
+    source: reactRootFrameSource(root),
     actions: root.actionRegistry,
     render: { defaultViewport: { columns, rows } },
     advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
@@ -61,7 +62,7 @@ it("publishes the first frame once with the host's viewport for a component that
 
 it("renders an embedded native source once, for the host's viewport, in the first frame", async () => {
   const rendered: Array<{ columns: number; rows: number }> = [];
-  const source = createAppSource({
+  const source = createTestFrameSource({
     initialState: 0,
     render: (_state, context) => {
       rendered.push({ ...(context?.viewport ?? { columns: 0, rows: 0 }) });

@@ -2,6 +2,7 @@ import { useState, type ReactElement } from "react";
 import { createRoot } from "@sytui/react";
 import { type SytuiRunReceipt } from "../../sytui/src/index.ts";
 import { runSourceApp } from "../../sytui/src/host-app.ts";
+import { reactRootFrameSource } from "../../sytui/src/react-root-source.ts";
 
 function Counter(): ReactElement {
   const [count, setCount] = useState(0);
@@ -36,7 +37,7 @@ export async function runCounter(): Promise<SytuiRunReceipt> {
   const root = createRoot();
   root.render(<Counter />);
   try {
-    return await runSourceApp({ source: root.source, actions: root.actionRegistry });
+    return await runSourceApp({ source: reactRootFrameSource(root), actions: root.actionRegistry });
   } finally {
     root.unmount();
   }
