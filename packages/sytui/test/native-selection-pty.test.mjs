@@ -105,7 +105,11 @@ function assertMouseModeLifecycle({ rawAnsi, rawAnsiAtFirstPointer }) {
     const enable = `\u001b[?${mode}h`;
     const restore = `\u001b[?${mode}l`;
     assert.equal(countOccurrences(rawAnsi, enable), 1, `DEC ${mode} must be enabled exactly once`);
-    assert.equal(countOccurrences(rawAnsi, restore), 1, `DEC ${mode} must be restored exactly once`);
+    assert.equal(
+      countOccurrences(rawAnsi, restore),
+      1,
+      `DEC ${mode} must be restored exactly once`,
+    );
     const enabledAt = rawAnsi.indexOf(enable);
     assert.ok(
       enabledAt >= 0 && enabledAt < rawAnsiAtFirstPointer,
