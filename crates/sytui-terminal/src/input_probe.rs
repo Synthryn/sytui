@@ -21,8 +21,9 @@ pub use ids::{
     MOUSE_PIXEL_MODE_QUERY,
 };
 pub use model::{
-    InputCapabilityKind, InputCapabilityProbe, InputModePriorState, InputModeState, InputProbe,
-    InputProbeError, InputProbeEvent, TerminalInputCapabilityProbe, TerminalInputProbe,
+    InputCapabilityKind, InputCapabilityProbe, InputModePriorState, InputModeRestoration,
+    InputModeState, InputProbe, InputProbeError, InputProbeEvent, TerminalInputCapabilityProbe,
+    TerminalInputProbe,
 };
 
 #[cfg(test)]

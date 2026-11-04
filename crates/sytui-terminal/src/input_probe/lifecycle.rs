@@ -1,10 +1,12 @@
+use std::collections::VecDeque;
+
 use super::ids::{
     DEFAULT_INPUT_PROBE_DEADLINE_MS, InputModeControl, InputProbeKind, MAX_INPUT_PROBE_EVENTS,
     MAX_RESTORATION_QUERIES,
 };
 use super::model::{
-    ActiveInputProbe, InputModePriorState, InputProbe, InputProbeError, InputProbeEvent,
-    PendingRestoration,
+    ActiveInputProbe, InputModePriorState, InputModeRestoration, InputProbe, InputProbeError,
+    InputProbeEvent, PendingRestoration,
 };
 use super::parsing::event_token;
 use crate::{
@@ -151,13 +153,42 @@ impl InputProbe {
         self.state.events.drain(..).collect()
     }
 
-    /// Return reset bytes waiting for the terminal output owner.
+    /// Return reset bytes for the current terminal route.
+    ///
+    /// Reset bytes queued under an earlier generation are never returned here;
+    /// they stay pending until [`Self::drain_stale_restorations`] hands them
+    /// off with their generation witness.
     #[must_use]
     pub fn drain_restoration_queries(&mut self) -> Vec<Vec<u8>> {
-        let pending = self.state.restorations.drain(..).collect::<Vec<_>>();
-        let queries = pending.iter().map(|item| item.query.clone()).collect();
-        self.state.in_flight_restorations.extend(pending);
+        let generation = self.state.generation.clone();
+        let (current, stale): (VecDeque<_>, VecDeque<_>) =
+            self.state.restorations.drain(..).partition(|item| item.generation == generation);
+        self.state.restorations = stale;
+        let queries = current.iter().map(|item| item.query.clone()).collect();
+        self.state.in_flight_restorations.extend(current);
         queries
+    }
+
+    /// Remove and return reset bytes that belong to an earlier route
+    /// generation.
+    ///
+    /// The caller owns the decision to send each one to its original route
+    /// (identified by the generation) or to drop it because that route is gone.
+    /// Until drained, a stale reset keeps blocking new mouse probes.
+    #[must_use]
+    pub fn drain_stale_restorations(&mut self) -> Vec<InputModeRestoration> {
+        let generation = self.state.generation.clone();
+        let (current, stale): (VecDeque<_>, VecDeque<_>) =
+            self.state.restorations.drain(..).partition(|item| item.generation == generation);
+        self.state.restorations = current;
+        stale
+            .into_iter()
+            .map(|item| InputModeRestoration {
+                generation: item.generation,
+                kind: item.kind,
+                query: item.query,
+            })
+            .collect()
     }
 
     /// Return reset bytes waiting for the terminal output owner without
@@ -211,7 +242,12 @@ impl InputProbe {
             let _ = self.state.in_flight_restorations.remove(index);
             return true;
         }
-        let Some(index) = self.state.restorations.iter().position(|pending| pending.query == query)
+        let generation = &self.state.generation;
+        let Some(index) = self
+            .state
+            .restorations
+            .iter()
+            .position(|pending| pending.query == query && &pending.generation == generation)
         else {
             return false;
         };
@@ -325,6 +361,18 @@ impl InputProbe {
         }
         if !kind.is_mouse() {
             return true;
+        }
+        // A DEC control shared with another mouse mode (1000 by cell and pixel
+        // reports, 1006 by cell and motion reports) may be held by an outer owner
+        // even when that other mode was not selected; its reset would then
+        // disable the owner's mode. Require known-reset evidence for every mode
+        // that shares a control, selected or not.
+        if InputProbeKind::ALL.iter().copied().any(|other| {
+            other != kind
+                && other.controls().iter().any(|control| kind.controls().contains(control))
+                && self.prior_state(other) != InputModePriorState::Disabled
+        }) {
+            return false;
         }
         if self.state.selected.iter().copied().any(|other| {
             other.is_mouse() && self.prior_state(other) != InputModePriorState::Disabled
@@ -477,13 +525,14 @@ impl InputProbe {
             .restorations
             .iter()
             .chain(self.state.in_flight_restorations.iter())
-            .any(|queued| queued.control == control)
+            .any(|queued| queued.control == control && queued.generation == self.state.generation)
             || self.state.restorations.len() >= MAX_RESTORATION_QUERIES
         {
             return;
         }
         let query = query.to_vec();
         self.state.restorations.push_back(PendingRestoration {
+            generation: self.state.generation.clone(),
             kind,
             control,
             query: query.clone(),

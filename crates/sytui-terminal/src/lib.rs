@@ -178,12 +178,12 @@ pub use graphics_resource::{
 pub use input_probe::{
     BRACKETED_PASTE_MODE_DISABLE, BRACKETED_PASTE_MODE_ENABLE, BRACKETED_PASTE_MODE_QUERY,
     DEFAULT_INPUT_PROBE_DEADLINE_MS, FOCUS_MODE_DISABLE, FOCUS_MODE_ENABLE, FOCUS_MODE_QUERY,
-    InputCapabilityKind, InputCapabilityProbe, InputModePriorState, InputModeState, InputProbe,
-    InputProbeError, InputProbeEvent, InputProbeKind, MOUSE_CELL_MODE_DISABLE,
-    MOUSE_CELL_MODE_ENABLE, MOUSE_CELL_MODE_QUERY, MOUSE_MOTION_MODE_DISABLE,
-    MOUSE_MOTION_MODE_ENABLE, MOUSE_MOTION_MODE_QUERY, MOUSE_PIXEL_MODE_CONTROL,
-    MOUSE_PIXEL_MODE_DISABLE, MOUSE_PIXEL_MODE_ENABLE, MOUSE_PIXEL_MODE_QUERY,
-    TerminalInputCapabilityProbe, TerminalInputProbe,
+    InputCapabilityKind, InputCapabilityProbe, InputModePriorState, InputModeRestoration,
+    InputModeState, InputProbe, InputProbeError, InputProbeEvent, InputProbeKind,
+    MOUSE_CELL_MODE_DISABLE, MOUSE_CELL_MODE_ENABLE, MOUSE_CELL_MODE_QUERY,
+    MOUSE_MOTION_MODE_DISABLE, MOUSE_MOTION_MODE_ENABLE, MOUSE_MOTION_MODE_QUERY,
+    MOUSE_PIXEL_MODE_CONTROL, MOUSE_PIXEL_MODE_DISABLE, MOUSE_PIXEL_MODE_ENABLE,
+    MOUSE_PIXEL_MODE_QUERY, TerminalInputCapabilityProbe, TerminalInputProbe,
 };
 pub use io::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 pub use key::{

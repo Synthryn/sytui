@@ -263,7 +263,9 @@ fn timeout_and_close_queue_mode_resets_without_leaks() {
     let mut probe = InputProbe::new([InputProbeKind::Focus, InputProbeKind::MouseCell], limits)
         .expect("probe")
         .with_prior_state(InputProbeKind::Focus, InputModePriorState::Disabled)
-        .with_prior_state(InputProbeKind::MouseCell, InputModePriorState::Disabled);
+        .with_prior_state(InputProbeKind::MouseCell, InputModePriorState::Disabled)
+        .with_prior_state(InputProbeKind::MouseMotion, InputModePriorState::Disabled)
+        .with_prior_state(InputProbeKind::MousePixel, InputModePriorState::Disabled);
     let starts = probe.start(&mut dispatcher, 0).expect("starts");
     assert_eq!(starts.len(), 2);
     acknowledge(&mut dispatcher, &mut probe, &starts);
@@ -335,11 +337,17 @@ fn generation_change_fences_old_records_and_resets_subset() {
     assert_eq!(probe.generation(), &next);
     assert_eq!(probe.capabilities().session_generation(), 1);
     assert!(!probe.capabilities().supports_focus());
-    let restores = probe.drain_restoration_queries();
-    assert_eq!(restores, vec![FOCUS_MODE_DISABLE.to_vec()]);
-    for query in &restores {
-        assert!(probe.acknowledge_restoration(query, query.len()));
-    }
+    assert!(probe.drain_restoration_queries().is_empty(), "old-route reset reached the new route");
+    let stale = probe.drain_stale_restorations();
+    assert_eq!(
+        stale,
+        vec![InputModeRestoration {
+            generation: ProbeGeneration::default(),
+            kind: InputProbeKind::Focus,
+            query: FOCUS_MODE_DISABLE.to_vec(),
+        }]
+    );
+    assert!(!probe.has_restoration_queries());
     assert_eq!(dispatcher.outstanding(), 0);
     let starts = probe.start(&mut dispatcher, 2).expect("new start");
     acknowledge(&mut dispatcher, &mut probe, &starts);
@@ -373,6 +381,7 @@ fn pixel_probe_stays_unknown_without_parser_pixel_provenance() {
     let mut dispatcher = ProbeDispatcher::default();
     let mut probe = InputProbe::new([InputProbeKind::MousePixel], limits).expect("probe");
     probe.set_prior_state(InputProbeKind::MousePixel, InputModePriorState::Disabled);
+    probe.set_prior_state(InputProbeKind::MouseCell, InputModePriorState::Disabled);
     let starts = probe.start(&mut dispatcher, 0).expect("start");
     acknowledge(&mut dispatcher, &mut probe, &starts);
     let mut parser = InputParser::new();
@@ -385,4 +394,46 @@ fn pixel_probe_stays_unknown_without_parser_pixel_provenance() {
     let records = parser.feed(b"\x1b[<0;240;120M", 2).events;
     probe.poll(&mut dispatcher, records, 2).expect("pixel report");
     assert!(probe.supports(InputProbeKind::MousePixel));
+}
+
+#[test]
+fn pixel_probe_refuses_to_share_dec_1000_with_an_unproven_cell_owner() {
+    let mut dispatcher = ProbeDispatcher::default();
+    let mut probe = InputProbe::new([InputProbeKind::MousePixel], ProbeLimits::DEFAULT)
+        .expect("probe")
+        .with_prior_state(InputProbeKind::MousePixel, InputModePriorState::Disabled);
+    assert!(probe.start(&mut dispatcher, 0).expect("unproven cell owner").is_empty());
+    assert_eq!(dispatcher.outstanding(), 0);
+
+    probe.set_prior_state(InputProbeKind::MouseCell, InputModePriorState::Enabled);
+    assert!(probe.start(&mut dispatcher, 1).expect("enabled cell owner").is_empty());
+    assert!(!probe.has_restoration_queries());
+
+    probe.set_prior_state(InputProbeKind::MouseCell, InputModePriorState::Disabled);
+    let starts = probe.start(&mut dispatcher, 2).expect("proven reset");
+    assert_eq!(starts.len(), 1);
+    assert_eq!(starts[0].name, InputProbeKind::MousePixel.name());
+}
+
+#[test]
+fn stale_restoration_blocks_new_mouse_probe_until_handed_off() {
+    let mut dispatcher = ProbeDispatcher::default();
+    let mut probe = InputProbe::new([InputProbeKind::MouseCell], ProbeLimits::DEFAULT)
+        .expect("probe")
+        .with_prior_state(InputProbeKind::MouseCell, InputModePriorState::Disabled)
+        .with_prior_state(InputProbeKind::MouseMotion, InputModePriorState::Disabled)
+        .with_prior_state(InputProbeKind::MousePixel, InputModePriorState::Disabled);
+    let starts = probe.start(&mut dispatcher, 0).expect("start");
+    assert_eq!(starts.len(), 1);
+    acknowledge(&mut dispatcher, &mut probe, &starts);
+    let next = ProbeGeneration::new(1, "route-2").expect("generation");
+    dispatcher.reconnect(next.clone(), 1, &mut [&mut probe]).expect("reconnect");
+
+    assert!(probe.drain_restoration_queries().is_empty());
+    assert!(probe.start(&mut dispatcher, 2).expect("blocked").is_empty());
+    let stale = probe.drain_stale_restorations();
+    assert_eq!(stale.len(), 1);
+    assert_eq!(stale[0].generation, ProbeGeneration::default());
+    assert_eq!(stale[0].query, MOUSE_CELL_MODE_DISABLE);
+    assert_eq!(probe.start(&mut dispatcher, 3).expect("released").len(), 1);
 }

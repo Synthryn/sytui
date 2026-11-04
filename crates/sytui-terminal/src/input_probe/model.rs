@@ -79,8 +79,24 @@ pub(super) struct ActiveInputProbe {
     pub(super) changed: bool,
 }
 
+/// Reset bytes bound to the terminal-route generation that was modified.
+///
+/// Reset controls are only valid on the route whose mode they undo. A caller
+/// that receives one after the active generation changed must send it to the
+/// original route or discard it; it must never be written to the new route.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InputModeRestoration {
+    /// Generation of the terminal route whose mode was changed.
+    pub generation: ProbeGeneration,
+    /// Mode whose controls the bytes reset.
+    pub kind: InputProbeKind,
+    /// Bounded reset bytes.
+    pub query: Vec<u8>,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct PendingRestoration {
+    pub(super) generation: ProbeGeneration,
     pub(super) kind: InputProbeKind,
     pub(super) control: InputModeControl,
     pub(super) query: Vec<u8>,

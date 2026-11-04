@@ -191,7 +191,8 @@ fn pixel_replay_requires_acknowledged_parser_unit() {
     let mut dispatcher = ProbeDispatcher::default();
     let mut probe = InputProbe::new([InputProbeKind::MousePixel], limits)
         .expect("probe")
-        .with_prior_state(InputProbeKind::MousePixel, InputModePriorState::Disabled);
+        .with_prior_state(InputProbeKind::MousePixel, InputModePriorState::Disabled)
+        .with_prior_state(InputProbeKind::MouseCell, InputModePriorState::Disabled);
     let starts = probe.start(&mut dispatcher, 0).expect("start");
     acknowledge(&mut dispatcher, &mut probe, &starts);
 
