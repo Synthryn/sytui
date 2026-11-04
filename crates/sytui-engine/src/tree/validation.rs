@@ -716,9 +716,11 @@ pub(super) fn style_program_values_inner(
         properties.insert(declaration.property());
     }
     super::style_rich::reserve_ir(catalog, program, budget)?;
-    let style = StyleIR::try_from_theme(catalog, program.computed()).map_err(|error| {
-        EngineError::invalid_input(format!("style class lowering failed: {error}"))
-    })?;
+    let style =
+        StyleIR::try_from_theme_observed(catalog, program.computed(), recorder.as_deref_mut())
+            .map_err(|error| {
+                EngineError::invalid_input(format!("style class lowering failed: {error}"))
+            })?;
     super::style_rich::reserve_projection(catalog, &properties, &style, budget)?;
     let mut styles = style
         .retained_styles_observed(

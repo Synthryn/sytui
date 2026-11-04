@@ -28,7 +28,7 @@ mod queries;
 mod snapshots;
 mod validation;
 
-pub(crate) use assignment::StyleAssignmentRecorder;
+pub(crate) use assignment::{LoweredField, StyleAssignmentRecorder};
 pub use assignment::{
     MAX_STYLE_ASSIGNMENT_CONTRIBUTORS, MAX_STYLE_ASSIGNMENT_ENTRIES, StyleAssignmentCause,
     StyleAssignmentEntry, StyleAssignmentInspection,

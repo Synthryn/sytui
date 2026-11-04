@@ -27,8 +27,8 @@ fn contributors(entry: &StyleAssignmentEntry) -> Vec<StylePropertyId> {
 }
 
 #[test]
-fn computed_reads_name_exactly_their_property_and_lowered_fields_stay_unknown() {
-    let set = assignments("grow gap-2 justify-center [pointer-events:none]");
+fn computed_reads_name_exactly_their_property_and_unattributed_payloads_stay_unknown() {
+    let set = assignments("grow shadow-md [pointer-events:none]");
     let grow = entry(&set, "flex-grow");
     assert_eq!(
         (grow.cause(), grow.is_known(), contributors(grow)),
@@ -36,12 +36,10 @@ fn computed_reads_name_exactly_their_property_and_lowered_fields_stay_unknown() 
     );
     let pointer = entry(&set, "pointerEvents");
     assert_eq!(contributors(pointer), vec![property("pointer-events")]);
-    for lowered in ["gap", "justify"] {
-        let item = entry(&set, lowered);
-        assert!(!item.is_known(), "{lowered} reads a final StyleIR field");
-        assert_eq!((item.cause(), item.contributor_count()), (StyleAssignmentCause::Unknown, 0));
-        assert!(contributors(item).is_empty());
-    }
+    let shadow = entry(&set, "shadow");
+    assert!(!shadow.is_known(), "rich payloads are not scalar fields");
+    assert_eq!((shadow.cause(), shadow.contributor_count()), (StyleAssignmentCause::Unknown, 0));
+    assert!(contributors(shadow).is_empty());
 }
 
 #[test]
@@ -76,8 +74,8 @@ fn contextual_length_overwrites_the_lowered_width_but_a_later_static_width_does_
 
     let overwritten = assignments("w-[12vw] w-4");
     let width = entry(&overwritten, "width");
-    assert_eq!(width.cause(), StyleAssignmentCause::Unknown, "static width wins, no context");
-    assert!(!width.is_known());
+    assert_eq!(width.cause(), StyleAssignmentCause::Computed, "static width wins, no context");
+    assert_eq!(contributors(width), vec![property("width")]);
 }
 
 #[test]
@@ -103,11 +101,9 @@ fn composed_gradient_names_its_stops_in_position_order() {
 }
 
 #[test]
-fn synthetic_border_widths_are_explicitly_unknown() {
+fn the_synthetic_explicit_flag_has_no_single_contributor() {
     let set = assignments("border-2");
-    for key in ["borderWidthsExplicit", "borderTopWidth", "borderLeftWidth"] {
-        assert!(!entry(&set, key).is_known(), "{key}");
-    }
+    assert!(!entry(&set, "borderWidthsExplicit").is_known());
 }
 
 #[test]
@@ -131,6 +127,117 @@ fn a_replacing_lowering_replaces_the_evidence() {
     let current = engine.style_class_capture().expect("second");
     assert!(current.assignments().entry("flex-grow").is_none(), "no stale evidence survives");
     assert!(current.assignments().entry("gap").is_some());
+}
+
+fn width_property(key: &str) -> &'static str {
+    match key {
+        "borderTopWidth" => "border-top-width",
+        "borderRightWidth" => "border-right-width",
+        "borderBottomWidth" => "border-bottom-width",
+        _ => "border-left-width",
+    }
+}
+
+/// Every border edge names the property whose computed width the lowering
+/// actually assigned last: its computed value equals the retained edge width.
+fn assert_edges_name_their_assigner(source: &str) {
+    let mut engine = scene();
+    engine.select_style_class_capture(Some(handle(2))).expect("select");
+    engine.apply_batch(&batch(2, vec![classes(2, source)])).expect("classes");
+    let capture = engine.style_class_capture().expect("capture");
+    let catalog = crate::canonical_style_catalog().expect("catalog");
+    let node = engine.node(handle(2)).expect("node");
+    for key in ["borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"] {
+        let item = entry(capture.assignments(), key);
+        assert!(item.is_known(), "{source}: {key}");
+        let [assigner] = contributors(item)[..] else { panic!("{source}: {key} one assigner") };
+        let name = catalog.get(assigner).expect("assigner").name();
+        assert!(
+            name == "border-width" || name == width_property(key),
+            "{source}: {key} was assigned by unrelated {name}"
+        );
+        let computed = capture.captured_program().computed().value(assigner).expect("computed");
+        let retained = node.styles().get(key).expect("retained edge");
+        assert_eq!(
+            retained,
+            &sytui_protocol::PropertyValue::Integer(match computed {
+                crate::StyleValue::Length(crate::LayoutLength::Fixed(width)) => i64::from(*width),
+                other => panic!("{other:?}"),
+            }),
+            "{source}: {key}"
+        );
+    }
+}
+
+#[test]
+fn border_edges_name_the_property_that_actually_assigned_them() {
+    for source in [
+        "border-2 border-t-8",
+        "border-t-8 border-2",
+        "border-0 border-t-8",
+        "border-x-4 border-2",
+        "border-2 border-x-4",
+        "border-2 border-t-2",
+        "border-t-4 border-red-500",
+    ] {
+        assert_edges_name_their_assigner(source);
+    }
+}
+
+#[test]
+fn side_width_leaves_the_untouched_edges_and_the_color_with_their_own_assigners() {
+    let set = assignments("border-2 border-t-8 border-red-500");
+    let top = contributors(entry(&set, "borderTopWidth"));
+    let right = contributors(entry(&set, "borderRightWidth"));
+    assert_eq!(
+        right,
+        vec![property("border-right-width")],
+        "the shorthand expands per edge, so an untouched edge keeps its own expansion"
+    );
+    assert_eq!(top, vec![property("border-top-width")]);
+    assert_eq!(contributors(entry(&set, "border")), vec![property("border-color")]);
+}
+
+#[test]
+fn equal_value_assignment_still_replaces_the_earlier_assigner() {
+    let set = assignments("border-2 border-t-2");
+    let expected = [property("border-width"), property("border-top-width")]
+        .into_iter()
+        .max()
+        .expect("two candidates");
+    assert_eq!(
+        contributors(entry(&set, "borderTopWidth")),
+        vec![expected],
+        "lowering assigns in ascending property-id order, so the larger id writes last even when equal"
+    );
+}
+
+#[test]
+fn skipped_semantic_and_default_colors_never_invent_a_contributor() {
+    let literal = assignments("bg-red-500");
+    assert_eq!(contributors(entry(&literal, "background")), vec![property("background-color")]);
+
+    let semantic = assignments("bg-surface");
+    let background = entry(&semantic, "background");
+    assert!(!background.is_known(), "an unresolved semantic token assigns no color field");
+    assert_eq!(background.contributor_count(), 0);
+}
+
+#[test]
+fn lowered_scalar_fields_name_their_assigning_property() {
+    let set = assignments("row gap-2 justify-center items-center text-center opacity-50");
+    for (key, name) in [
+        ("direction", "direction"),
+        ("gap", "gap"),
+        ("justify", "justify-content"),
+        ("align", "align-items"),
+        ("textAlign", "text-align"),
+        ("opacity", "opacity"),
+    ] {
+        let item = entry(&set, key);
+        assert!(item.is_known(), "{key}");
+        assert_eq!(contributors(item), vec![property(name)], "{key}");
+    }
 }
 
 #[test]

@@ -74,6 +74,7 @@ impl StyleClassCapture<'_> {
         &self.record.assignments
     }
 
+    #[cfg_attr(not(test), expect(dead_code, reason = "consumed by the bounded projection query"))]
     pub(crate) const fn captured_program(&self) -> &StyleProgram {
         &self.record.program
     }

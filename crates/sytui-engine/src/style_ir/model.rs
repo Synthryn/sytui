@@ -9,11 +9,13 @@ use crate::{
     StylePropertyId, StyleResolutionContext, StyleResolutionTarget, StyleValue,
 };
 
+use crate::inspection::{LoweredField, StyleAssignmentCause};
+
 use super::{
     validation::{
-        align_text, apply_style_value, justify_text, retained_background_color,
-        retained_border_width, retained_extra_value, retained_length, retained_text,
-        validate_insets, validate_length, validate_stacking,
+        align_text, apply_style_value, apply_style_value_observed, justify_text,
+        retained_background_color, retained_border_width, retained_extra_value, retained_length,
+        retained_text, validate_insets, validate_length, validate_stacking,
     },
     values::{CellFallback, StylePaint},
 };
@@ -382,6 +384,20 @@ impl StyleIR {
         catalog: &StyleCatalog,
         computed: &StyleComputedStyle,
     ) -> Result<Self, StyleError> {
+        Self::try_from_theme_observed(catalog, computed, None)
+    }
+
+    /// Lower like [`Self::try_from_theme`] while an optional recorder observes
+    /// which property actually assigned each lowered field.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a resolved value cannot be represented.
+    pub(crate) fn try_from_theme_observed(
+        catalog: &StyleCatalog,
+        computed: &StyleComputedStyle,
+        mut recorder: Option<&mut crate::inspection::StyleAssignmentRecorder>,
+    ) -> Result<Self, StyleError> {
         let mut style = Self::default();
         for (property, value) in computed.values() {
             let entry = catalog.get(*property).ok_or_else(|| {
@@ -390,7 +406,13 @@ impl StyleIR {
             if !crate::style_catalog::style_ir_lowers_property(entry.name()) {
                 continue;
             }
-            apply_style_value(&mut style, catalog, *property, value)?;
+            apply_style_value_observed(
+                &mut style,
+                catalog,
+                *property,
+                value,
+                recorder.as_deref_mut(),
+            )?;
         }
         style.validate()?;
         Ok(style)
@@ -656,7 +678,7 @@ impl StyleIR {
                     )));
                 }
             };
-            let attribution = super::lowering::attribute_main(entry.name(), property);
+            let attribution = out.attribute_main(entry.name(), property);
             out.insert(retained_name, value, attribution);
         }
         if let Some(disabled) = catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, "disabled") {
@@ -690,17 +712,14 @@ impl StyleIR {
                 super::lowering::Attribution::unknown(),
             );
             let widths = self.paint().border().widths();
-            for (name, value) in [
-                ("borderTopWidth", widths.top),
-                ("borderRightWidth", widths.right),
-                ("borderBottomWidth", widths.bottom),
-                ("borderLeftWidth", widths.left),
+            for (name, value, field) in [
+                ("borderTopWidth", widths.top, LoweredField::BorderTop),
+                ("borderRightWidth", widths.right, LoweredField::BorderRight),
+                ("borderBottomWidth", widths.bottom, LoweredField::BorderBottom),
+                ("borderLeftWidth", widths.left, LoweredField::BorderLeft),
             ] {
-                out.insert(
-                    name,
-                    PropertyValue::Integer(i64::from(value)),
-                    super::lowering::Attribution::unknown(),
-                );
+                let attribution = out.attribute_field(field, StyleAssignmentCause::Computed);
+                out.insert(name, PropertyValue::Integer(i64::from(value)), attribution);
             }
         }
 

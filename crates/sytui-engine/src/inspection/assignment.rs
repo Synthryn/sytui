@@ -132,11 +132,47 @@ impl StyleAssignmentInspection {
     }
 }
 
-/// Collects assignments while a lowering inserts retained keys.
+/// Final `StyleIR` scalar fields that the retained lowering reads back.
+///
+/// Padding fields are written by `apply_style_value` too, but retained
+/// padding keys mirror their own computed property, so no consumer reads the
+/// lowered padding fields and they are not tracked.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum LoweredField {
+    Direction,
+    Width,
+    Height,
+    Gap,
+    Justify,
+    Align,
+    TextAlign,
+    Overflow,
+    Foreground,
+    Background,
+    BorderColor,
+    BorderTop,
+    BorderRight,
+    BorderBottom,
+    BorderLeft,
+    Radius,
+    Opacity,
+}
+
+const LOWERED_FIELDS: usize = 17;
+
+impl LoweredField {
+    const fn slot(self) -> usize {
+        self as usize
+    }
+}
+
+/// Collects assignments while a lowering inserts retained keys, plus the
+/// ephemeral last-writer table of the lowered fields (fixed ids, no heap).
 #[derive(Debug, Default)]
 pub(crate) struct StyleAssignmentRecorder {
     entries: BTreeMap<String, StyleAssignmentEntry>,
     truncated: bool,
+    fields: [Option<StylePropertyId>; LOWERED_FIELDS],
 }
 
 impl StyleAssignmentRecorder {
@@ -176,6 +212,17 @@ impl StyleAssignmentRecorder {
                 contributor_count,
             },
         );
+    }
+
+    /// Record that `property` actually assigned `field`, including when the
+    /// assigned value equals the previous one.
+    pub(crate) fn assign_field(&mut self, field: LoweredField, property: StylePropertyId) {
+        self.fields[field.slot()] = Some(property);
+    }
+
+    /// Return the last property that actually assigned `field`.
+    pub(crate) fn field_source(&self, field: LoweredField) -> Option<StylePropertyId> {
+        self.fields[field.slot()]
     }
 
     /// Forget a key the lowering removed again.

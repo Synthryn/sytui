@@ -1,5 +1,6 @@
 use sytui_protocol::{BoundedText, MAX_TEXT_BYTES, PropertyValue};
 
+use crate::inspection::LoweredField;
 use crate::{
     LayoutAlign, LayoutAxis, LayoutInsets, LayoutJustify, LayoutLength, LayoutOverflow, PaintColor,
     StackingMetadata, StyleCatalog, StyleLength, StylePropertyId, StyleSemanticColor, StyleValue,
@@ -46,6 +47,21 @@ pub(super) fn apply_style_value(
     catalog: &StyleCatalog,
     property: StylePropertyId,
     value: &StyleValue,
+) -> Result<(), StyleError> {
+    apply_style_value_observed(style, catalog, property, value, None)
+}
+
+/// Apply one value, recording each lowered field it actually assigns.
+///
+/// Recording happens after the assignment succeeded and includes assignments
+/// of an unchanged value. Skipped branches (unsupported property, a color
+/// that is not a literal or indexed color) record nothing.
+pub(super) fn apply_style_value_observed(
+    style: &mut StyleIR,
+    catalog: &StyleCatalog,
+    property: StylePropertyId,
+    value: &StyleValue,
+    mut recorder: Option<&mut crate::inspection::StyleAssignmentRecorder>,
 ) -> Result<(), StyleError> {
     let entry = catalog.get(property).ok_or_else(|| {
         StyleError::invalid(format!("style property {property} is not registered"))
@@ -150,6 +166,16 @@ pub(super) fn apply_style_value(
                             StyleBorder::try_new(style.paint.border.widths, color)?;
                     }
                 }
+                if let Some(recorder) = recorder.as_deref_mut() {
+                    recorder.assign_field(
+                        match entry.name() {
+                            "color" => LoweredField::Foreground,
+                            "background-color" => LoweredField::Background,
+                            _ => LoweredField::BorderColor,
+                        },
+                        property,
+                    );
+                }
             }
         }
         "border-width" => {
@@ -200,7 +226,39 @@ pub(super) fn apply_style_value(
             )));
         }
     }
+    if let Some(recorder) = recorder {
+        for field in assigned_fields(entry.name()) {
+            recorder.assign_field(*field, property);
+        }
+    }
     Ok(())
+}
+
+/// Lowered fields written by one property; colors are recorded in their arm
+/// because only a literal or indexed color assigns anything.
+fn assigned_fields(name: &str) -> &'static [LoweredField] {
+    use LoweredField::{
+        Align, BorderBottom, BorderLeft, BorderRight, BorderTop, Direction, Gap, Height, Justify,
+        Opacity, Overflow, Radius, TextAlign, Width,
+    };
+    match name {
+        "direction" => &[Direction],
+        "width" => &[Width],
+        "height" => &[Height],
+        "gap" => &[Gap],
+        "justify-content" => &[Justify],
+        "align-items" => &[Align],
+        "text-align" => &[TextAlign],
+        "overflow" => &[Overflow],
+        "border-width" => &[BorderTop, BorderRight, BorderBottom, BorderLeft],
+        "border-top-width" => &[BorderTop],
+        "border-right-width" => &[BorderRight],
+        "border-bottom-width" => &[BorderBottom],
+        "border-left-width" => &[BorderLeft],
+        "border-radius" => &[Radius],
+        "opacity" => &[Opacity],
+        _ => &[],
+    }
 }
 
 pub(super) fn style_length_value(

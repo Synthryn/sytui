@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use sytui_protocol::PropertyValue;
 
 use crate::StylePropertyId;
-use crate::inspection::{StyleAssignmentCause, StyleAssignmentRecorder};
+use crate::inspection::{LoweredField, StyleAssignmentCause, StyleAssignmentRecorder};
 
 /// Who wrote one retained key.
 pub(super) struct Attribution {
@@ -39,44 +39,35 @@ pub(super) fn emphasis(contributors: Vec<StylePropertyId>) -> Attribution {
     Attribution { cause: StyleAssignmentCause::Emphasis, contributors, known: true }
 }
 
-/// Retained keys that the lowering reads back from a final `StyleIR` field
-/// instead of from the computed value of the property being lowered.
-fn reads_lowered_field(name: &str) -> bool {
-    matches!(
-        name,
-        "direction"
-            | "width"
-            | "height"
-            | "gap"
-            | "justify-content"
-            | "align-items"
-            | "text-align"
-            | "overflow"
-            | "color"
-            | "background-color"
-            | "border-color"
-            | "border-top-width"
-            | "border-right-width"
-            | "border-bottom-width"
-            | "border-left-width"
-            | "border-radius"
-            | "opacity"
-            | "background-gradient"
-            | "box-shadow"
-    )
-}
-
-/// Attribute the main-loop insertion for one lowered property.
-pub(super) fn attribute_main(name: &str, property: StylePropertyId) -> Attribution {
-    if reads_lowered_field(name) {
-        let mut attribution = Attribution::unknown();
-        if name == "overflow" {
-            attribution.cause = StyleAssignmentCause::Overflow;
-        }
-        attribution
-    } else {
-        computed(property)
-    }
+/// The lowered field and cause a retained key reads back from the final
+/// `StyleIR`, instead of mirroring the computed value of its own property.
+/// Gradient and shadow payloads are not scalar fields and stay unattributed.
+fn lowered_field(name: &str) -> Option<(LoweredField, StyleAssignmentCause)> {
+    use LoweredField::{
+        Align, Background, BorderBottom, BorderColor, BorderLeft, BorderRight, BorderTop,
+        Direction, Foreground, Gap, Height, Justify, Opacity, Overflow, Radius, TextAlign, Width,
+    };
+    let computed = StyleAssignmentCause::Computed;
+    Some(match name {
+        "direction" => (Direction, computed),
+        "width" => (Width, computed),
+        "height" => (Height, computed),
+        "gap" => (Gap, computed),
+        "justify-content" => (Justify, computed),
+        "align-items" => (Align, computed),
+        "text-align" => (TextAlign, computed),
+        "overflow" => (Overflow, StyleAssignmentCause::Overflow),
+        "color" => (Foreground, computed),
+        "background-color" => (Background, computed),
+        "border-color" => (BorderColor, computed),
+        "border-top-width" => (BorderTop, computed),
+        "border-right-width" => (BorderRight, computed),
+        "border-bottom-width" => (BorderBottom, computed),
+        "border-left-width" => (BorderLeft, computed),
+        "border-radius" => (Radius, computed),
+        "opacity" => (Opacity, computed),
+        _ => return None,
+    })
 }
 
 /// The retained map under construction plus its optional observer.
@@ -88,6 +79,33 @@ pub(super) struct Lowering<'recorder> {
 impl<'recorder> Lowering<'recorder> {
     pub(super) const fn new(recorder: Option<&'recorder mut StyleAssignmentRecorder>) -> Self {
         Self { styles: BTreeMap::new(), recorder }
+    }
+
+    /// Attribute a main-loop insertion: a lowered-field read names the last
+    /// actual assigner of that field, a gradient or shadow stays unknown, and
+    /// everything else mirrors its own computed property.
+    pub(super) fn attribute_main(&self, name: &str, property: StylePropertyId) -> Attribution {
+        if let Some((field, cause)) = lowered_field(name) {
+            return self.attribute_field(field, cause);
+        }
+        if matches!(name, "background-gradient" | "box-shadow") {
+            return Attribution::unknown();
+        }
+        computed(property)
+    }
+
+    /// Attribute a read of one lowered field to its recorded last writer; a
+    /// field nothing assigned (default, skipped, or semantic color) stays
+    /// explicitly unknown instead of inventing a contributor.
+    pub(super) fn attribute_field(
+        &self,
+        field: LoweredField,
+        cause: StyleAssignmentCause,
+    ) -> Attribution {
+        match self.recorder.as_deref().and_then(|recorder| recorder.field_source(field)) {
+            Some(property) => Attribution { cause, contributors: vec![property], known: true },
+            None => Attribution::unknown(),
+        }
     }
 
     pub(super) fn insert(&mut self, name: &str, value: PropertyValue, attribution: Attribution) {
