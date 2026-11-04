@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { createApp, createAppSource } from "sytui";
+import { createElement } from "react";
+import { NativeSource } from "@sytui/react";
+import { createReactApp } from "sytui";
 import { Button, createActionBinding, Panel, Text } from "sytui/ui";
 
 const tracePath = process.env.SYTUI_PTY_RESIZE_TRACE;
@@ -19,38 +21,42 @@ function terminalState() {
 
 const initialTerminalState = terminalState();
 let app;
-app = createApp({
+app = createReactApp({
   actions: {
     "resize.drag": async (context) => {
       await Promise.resolve();
       record({ kind: "action", phase: context.pointer?.phase ?? null });
     },
   },
-  source: createAppSource({
-    initialState: null,
-    render(_state, context) {
-      const viewport = context?.viewport ?? { columns: 20, rows: 24 };
-      return Panel({
-        id: 10n,
-        label: "resize test",
-        className: "col gap-1",
-        children: [
-          Text({ text: `viewport ${viewport.columns}x${viewport.rows}` }),
-          Button({
-            id: 11n,
-            label: "drag",
-            bindings: [
-              createActionBinding({
-                actionId: 12n,
-                commandId: "resize.drag",
-                title: "resize drag",
-                pointerRoutes: [{ gesture: "drag", button: "primary" }],
-              }),
-            ],
-            children: Text({ text: "drag" }),
-          }),
-        ],
-      });
+  element: createElement(NativeSource, {
+    source: {
+      getSnapshot: () => null,
+      subscribe: () => () => undefined,
+      dispose: () => undefined,
+      render(_state, context) {
+        const viewport = context?.viewport ?? { columns: 20, rows: 24 };
+        return Panel({
+          id: 10n,
+          label: "resize test",
+          className: "col gap-1",
+          children: [
+            Text({ text: `viewport ${viewport.columns}x${viewport.rows}` }),
+            Button({
+              id: 11n,
+              label: "drag",
+              bindings: [
+                createActionBinding({
+                  actionId: 12n,
+                  commandId: "resize.drag",
+                  title: "resize drag",
+                  pointerRoutes: [{ gesture: "drag", button: "primary" }],
+                }),
+              ],
+              children: Text({ text: "drag" }),
+            }),
+          ],
+        });
+      },
     },
   }),
   advanced: {

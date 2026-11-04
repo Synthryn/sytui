@@ -1,10 +1,10 @@
 import {
-  createAppSource,
   createControllerSource,
   type SytuiActionHandlers,
   type SytuiControllerSource,
   type UIElement,
 } from "sytui";
+import { createStateSource } from "./state-source.ts";
 import {
   AgentStream,
   AgentStreamController,
@@ -54,7 +54,7 @@ export function createAgentProductModel(): AgentProductModel {
   const controllers = new ControllerSet({ stream, approvals });
   const source = createControllerSource({
     controllers,
-    source: createAppSource<null>({
+    source: createStateSource<null>({
       initialState: null,
       render: (_state, context): UIElement => {
         const columns = context?.viewport.columns ?? 80;

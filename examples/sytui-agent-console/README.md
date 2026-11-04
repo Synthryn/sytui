@@ -37,7 +37,7 @@ npm run pack:install:node
 npm run pack:install:bun
 ```
 
-`createSytuiApp` owns the native scheduler path. Stream delivery is batched
+`createReactApp` owns the application lifecycle; the native screen source keeps its scheduler path. Stream delivery is batched
 into bounded transcript updates while the controller retains only its
 configured entry and byte limits.
 

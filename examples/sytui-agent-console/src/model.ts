@@ -2,7 +2,6 @@ import { createElement } from "react";
 import { NativeSource } from "@sytui/react";
 import {
   createReactApp,
-  createAppSource,
   createControllerSource,
   createInputRef,
   type SytuiInputAttachment,
@@ -16,6 +15,7 @@ import {
   type UIActionContext,
   type UIElement,
 } from "sytui";
+import { createStateSource } from "./state-source.ts";
 import {
   ControllerSet,
   DialogController,
@@ -110,7 +110,7 @@ export function createAgentConsoleModel(): AgentConsoleModel {
   });
   let disposed = false;
 
-  const stateSource = createAppSource<AgentConsoleState>({
+  const stateSource = createStateSource<AgentConsoleState>({
     initialState: {
       status: "ready",
       streamEntries: INITIAL_TRANSCRIPT.length,

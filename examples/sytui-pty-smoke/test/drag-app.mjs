@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { NativeInteractionRouteBridge } from "@sytui/host-node";
-import { createApp, createAppSource } from "sytui";
+import { createElement } from "react";
+import { NativeSource } from "@sytui/react";
+import { createReactApp } from "sytui";
 import { Button, createActionBinding, OutlineController, Panel, Text } from "sytui/ui";
 
 const coordinatePath = process.env.SYTUI_PTY_DRAG_COORDINATES;
@@ -342,8 +344,19 @@ const outline = new OutlineController({
   ],
 });
 let currentViewport = { columns: 80, rows: 24 };
-const source = createAppSource({
-  initialState: { items: outline.snapshot.items, status: "Ready" },
+const sourceListeners = new Set();
+let sourceState = { items: outline.snapshot.items, status: "Ready" };
+const source = {
+  getSnapshot: () => sourceState,
+  subscribe(listener) {
+    sourceListeners.add(listener);
+    return () => void sourceListeners.delete(listener);
+  },
+  updateState(updater) {
+    sourceState = updater(sourceState);
+    for (const listener of sourceListeners) listener();
+  },
+  dispose: () => sourceListeners.clear(),
   render(state, context) {
     const viewport = context?.viewport ?? { columns: 80, rows: 24 };
     currentViewport = viewport;
@@ -397,7 +410,7 @@ const source = createAppSource({
       ],
     });
   },
-});
+};
 
 let app;
 let drag = null;
@@ -723,8 +736,8 @@ function verifyCoordinatePublication() {
   assert.equal(restored.beta.region.sceneRevision, "12");
 }
 
-app = createApp({
-  source,
+app = createReactApp({
+  element: createElement(NativeSource, { source }),
   actions: { "task.move": handleMove },
   advanced: {
     environment: {

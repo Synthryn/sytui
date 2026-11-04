@@ -2,10 +2,9 @@ import { createElement } from "react";
 import { NativeSource } from "@sytui/react";
 import {
   createReactApp,
-  createAppSource,
   createControllerSource,
   createInputRef,
-  type runApp,
+  type SytuiRunReceipt,
   type RenderContext,
   type SytuiActionHandlers,
   type SytuiApp,
@@ -15,6 +14,7 @@ import {
   type UIActionContext,
   type UIElement,
 } from "sytui";
+import { createStateSource } from "./state-source.ts";
 import {
   AppShell,
   Button,
@@ -191,7 +191,7 @@ export interface ShowcaseApp {
 export function createShowcaseModel(): ShowcaseModel {
   const controllers = createControllers();
   const displayNameRef = createInputRef(controllers.displayName);
-  const stateSource = createAppSource<ShowcaseState>({
+  const stateSource = createStateSource<ShowcaseState>({
     initialState: {
       columns: 80,
       paletteOpen: false,
@@ -468,9 +468,7 @@ export function createShowcaseApp(options: ShowcaseOptions = {}): ShowcaseApp {
   });
 }
 
-export async function runShowcase(
-  options: ShowcaseOptions = {},
-): Promise<Awaited<ReturnType<typeof runApp>>> {
+export async function runShowcase(options: ShowcaseOptions = {}): Promise<SytuiRunReceipt> {
   const showcase = createShowcaseApp(options);
   try {
     return await showcase.app.run();
