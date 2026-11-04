@@ -13,6 +13,19 @@ export const UNAVAILABLE_CLIPBOARD: SytuiClipboard = Object.freeze({
     ),
 });
 
+/**
+ * Whether the native terminal wrapped the write for tmux. The native session
+ * classifies its terminal once from the process environment, with this rule:
+ * tmux marks the route unless Mosh does.
+ */
+function behindTmux(): boolean {
+  return !["MOSH_CONNECTION", "MOSH_IP", "MOSH_PORT"].some(isSet) && isSet("TMUX");
+}
+
+function isSet(name: string): boolean {
+  return (process.env[name] ?? "") !== "";
+}
+
 /** Write through the bridge's current native session, serialized with frames. */
 export function nativeClipboard<State>(bridge: NativeFacadeBridge<State>): SytuiClipboard {
   return Object.freeze({
@@ -26,14 +39,10 @@ export function nativeClipboard<State>(bridge: NativeFacadeBridge<State>): Sytui
         });
       }
       try {
-        // The route is read before the write: the native session fences the
-        // write to the same route generation and wraps it for tmux.
-        const tmux =
-          bridge.session?.terminalObservation?.call(bridge.session)?.hostRoute === "tmux";
         await write.call(bridge.session, text);
         return Object.freeze({
           ok: true,
-          transport: tmux ? "osc52-tmux" : "osc52",
+          transport: behindTmux() ? "osc52-tmux" : "osc52",
           acceptance: "unconfirmed",
         });
       } catch (cause: unknown) {

@@ -410,6 +410,29 @@ fn route_mismatch_rejects_native_graphics_and_keeps_cell_output() {
 }
 
 #[test]
+fn clipboard_sequence_is_wrapped_only_behind_tmux() {
+    use crate::terminal::behind_tmux;
+
+    assert!(behind_tmux(|name| name == "TMUX"));
+    assert!(behind_tmux(|name| name == "TMUX" || name == "SSH_CONNECTION"));
+    assert!(!behind_tmux(|name| name == "STY" || name == "ZELLIJ"));
+    assert!(!behind_tmux(|name| name == "TMUX" || name == "MOSH_CONNECTION"));
+    assert!(!behind_tmux(|_| false));
+
+    let osc = sytui_terminal::encode_osc52_clipboard_write("hi").expect("encoded");
+    for (tmux, expected) in
+        [(true, b"\x1bPtmux;\x1b\x1b]52;c;aGk=\x07\x1b\\".to_vec()), (false, osc.clone())]
+    {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal.behind_tmux = tmux;
+        terminal.vt_controls_allowed = true;
+        terminal.write_clipboard_sequence(&osc, &AtomicBool::new(false)).expect("written");
+        assert_eq!(terminal.take_output(usize::MAX).expect("output"), expected);
+    }
+}
+
+#[test]
 fn ssh_route_marker_alone_keeps_cell_output_without_kitty_controls() {
     let mut terminal =
         NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");

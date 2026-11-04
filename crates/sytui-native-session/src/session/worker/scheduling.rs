@@ -261,7 +261,7 @@ fn execute_terminal_control(
                     runtime.terminal.set_mouse_mode_lease(lease.enabled())
                 }
                 NativeTerminalControl::ClipboardWrite { payload, .. } => {
-                    runtime.terminal.write_control_sequence(payload, cancel)
+                    runtime.terminal.write_clipboard_sequence(payload, cancel)
                 }
             };
             match written {

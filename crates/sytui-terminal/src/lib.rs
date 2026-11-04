@@ -138,8 +138,8 @@ pub use child_vt_surface::{
     MAX_CHILD_VT_SURFACE_INPUT_BYTES, MAX_CHILD_VT_SURFACE_REGION_CELLS,
 };
 pub use clipboard::{
-    ClipboardWriteError, ClipboardWriteRoute, MAX_CLIPBOARD_WRITE_BYTES,
-    encode_osc52_clipboard_write,
+    ClipboardWriteError, MAX_CLIPBOARD_WRITE_BYTES, encode_osc52_clipboard_write,
+    wrap_tmux_passthrough,
 };
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
 pub use enhanced_keyboard_probe::{

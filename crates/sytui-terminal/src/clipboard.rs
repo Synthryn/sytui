@@ -12,45 +12,41 @@ pub enum ClipboardWriteError {
     TooLarge,
 }
 
-/// How the OSC 52 sequence reaches the outer terminal.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ClipboardWriteRoute {
-    /// The terminal reads the sequence directly.
-    Direct,
-    /// tmux receives the sequence and forwards it only inside a DCS
-    /// passthrough envelope (`allow-passthrough`).
-    TmuxPassthrough,
-}
-
 /// Encode `text` as one OSC 52 write to the system clipboard (`c`).
 ///
 /// The payload is base64, so terminal controls inside the text cannot escape
-/// the sequence. [`ClipboardWriteRoute::TmuxPassthrough`] wraps the sequence in
-/// `ESC P tmux ;` with every inner ESC doubled, closed by `ESC \`.
+/// the sequence.
 ///
 /// # Errors
 ///
 /// Returns [`ClipboardWriteError::TooLarge`] for text over the bound.
-pub fn encode_osc52_clipboard_write(
-    text: &str,
-    route: ClipboardWriteRoute,
-) -> Result<Vec<u8>, ClipboardWriteError> {
+pub fn encode_osc52_clipboard_write(text: &str) -> Result<Vec<u8>, ClipboardWriteError> {
     if text.len() > MAX_CLIPBOARD_WRITE_BYTES {
         return Err(ClipboardWriteError::TooLarge);
     }
-    let mut output = Vec::with_capacity(16 + text.len().div_ceil(3) * 4);
-    match route {
-        ClipboardWriteRoute::Direct => output.extend_from_slice(b"\x1b]52;c;"),
-        ClipboardWriteRoute::TmuxPassthrough => {
-            output.extend_from_slice(b"\x1bPtmux;\x1b\x1b]52;c;")
-        }
-    }
+    let mut output = Vec::with_capacity(8 + text.len().div_ceil(3) * 4);
+    output.extend_from_slice(b"\x1b]52;c;");
     encode_base64(text.as_bytes(), &mut output);
     output.push(0x07);
-    if route == ClipboardWriteRoute::TmuxPassthrough {
-        output.extend_from_slice(b"\x1b\\");
-    }
     Ok(output)
+}
+
+/// Wrap a control sequence in the DCS passthrough tmux forwards to its outer
+/// terminal: `ESC P tmux ;`, the sequence with every ESC doubled, then `ESC \`.
+///
+/// tmux drops the inner sequence unless its `allow-passthrough` option is on.
+#[must_use]
+pub fn wrap_tmux_passthrough(sequence: &[u8]) -> Vec<u8> {
+    let mut output = Vec::with_capacity(sequence.len() + 16);
+    output.extend_from_slice(b"\x1bPtmux;");
+    for &byte in sequence {
+        if byte == 0x1b {
+            output.push(0x1b);
+        }
+        output.push(byte);
+    }
+    output.extend_from_slice(b"\x1b\\");
+    output
 }
 
 #[cfg(test)]
@@ -60,30 +56,21 @@ mod tests {
     #[test]
     fn encodes_base64_osc52_for_the_system_clipboard() {
         assert_eq!(
-            encode_osc52_clipboard_write("hi\u{1b}", ClipboardWriteRoute::Direct).expect("encoded"),
+            encode_osc52_clipboard_write("hi\u{1b}").expect("encoded"),
             b"\x1b]52;c;aGkb\x07"
         );
-        assert_eq!(
-            encode_osc52_clipboard_write("", ClipboardWriteRoute::Direct).expect("empty"),
-            b"\x1b]52;c;\x07"
-        );
-    }
-
-    #[test]
-    fn wraps_the_sequence_in_a_tmux_passthrough_envelope_with_doubled_escapes() {
-        assert_eq!(
-            encode_osc52_clipboard_write("hi\u{1b}", ClipboardWriteRoute::TmuxPassthrough)
-                .expect("encoded"),
-            b"\x1bPtmux;\x1b\x1b]52;c;aGkb\x07\x1b\\"
-        );
+        assert_eq!(encode_osc52_clipboard_write("").expect("empty"), b"\x1b]52;c;\x07");
     }
 
     #[test]
     fn rejects_text_over_the_bound() {
         let text = "a".repeat(MAX_CLIPBOARD_WRITE_BYTES + 1);
-        assert_eq!(
-            encode_osc52_clipboard_write(&text, ClipboardWriteRoute::Direct),
-            Err(ClipboardWriteError::TooLarge)
-        );
+        assert_eq!(encode_osc52_clipboard_write(&text), Err(ClipboardWriteError::TooLarge));
+    }
+
+    #[test]
+    fn wraps_a_sequence_in_a_tmux_passthrough_envelope_with_doubled_escapes() {
+        let osc = encode_osc52_clipboard_write("hi").expect("encoded");
+        assert_eq!(wrap_tmux_passthrough(&osc), b"\x1bPtmux;\x1b\x1b]52;c;aGk=\x07\x1b\\");
     }
 }

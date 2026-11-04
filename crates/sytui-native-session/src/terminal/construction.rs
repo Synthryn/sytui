@@ -59,7 +59,11 @@ impl NativeTerminal {
         Self::validate_configuration(columns, rows, maximum_output)?;
         let graphics_route = NativeGraphicsRoute::from_process_environment();
         match PhysicalTerminal::open() {
-            Ok(physical) => Self::from_physical(&physical, maximum_output, graphics_route),
+            Ok(physical) => {
+                let mut terminal = Self::from_physical(&physical, maximum_output, graphics_route)?;
+                terminal.behind_tmux = super::process_behind_tmux();
+                Ok(terminal)
+            }
             Err(sytui_terminal::TerminalAdapterError::NotTerminal) => {
                 Self::new_injected(columns, rows, maximum_output)
             }
@@ -112,6 +116,7 @@ impl NativeTerminal {
         let mut terminal = Self {
             backend: NativeTerminalBackend::Physical { session, maximum_output },
             graphics_route,
+            behind_tmux: false,
             vt_controls_allowed,
             host_route_witness: None,
             restoration_owner,
@@ -155,6 +160,7 @@ impl NativeTerminal {
         Ok(Self {
             backend: NativeTerminalBackend::Injected { session, io, platform },
             graphics_route: NativeGraphicsRoute::Unknown,
+            behind_tmux: false,
             vt_controls_allowed: false,
             host_route_witness: None,
             restoration_owner,
