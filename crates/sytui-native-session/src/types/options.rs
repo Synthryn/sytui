@@ -93,6 +93,9 @@ pub struct NativeCommitContext {
     pub full_frame: Option<bool>,
     /// Link a full-frame commit to the transaction whose output may be stale.
     pub recovery_of_transaction: Option<String>,
+    /// Scroll the node holding focus evidence in this commit into view through
+    /// its scroll owners before assembling the frame.
+    pub reveal_focus: Option<bool>,
 }
 
 /// Binds a public scene target to the opaque native retained-node handle used

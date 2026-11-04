@@ -406,6 +406,7 @@ fn partial_output_failure_requires_a_full_repaint_before_incremental_work() {
                 }),
                 full_frame: Some(true),
                 recovery_of_transaction: Some(String::from("2")),
+                reveal_focus: None,
                 selection: None,
             },
         )
@@ -523,6 +524,7 @@ fn recovery_is_linked_to_the_failed_transaction_and_skips_unlinked_queued_frames
                 modes: None,
                 full_frame: Some(true),
                 recovery_of_transaction: None,
+                reveal_focus: None,
                 selection: None,
             },
         )
@@ -556,6 +558,7 @@ fn recovery_is_linked_to_the_failed_transaction_and_skips_unlinked_queued_frames
                 modes: None,
                 full_frame: Some(true),
                 recovery_of_transaction: Some(String::from("999")),
+                reveal_focus: None,
                 selection: None,
             },
         )
@@ -589,6 +592,7 @@ fn recovery_is_linked_to_the_failed_transaction_and_skips_unlinked_queued_frames
                 modes: None,
                 full_frame: Some(true),
                 recovery_of_transaction: Some(String::from("2")),
+                reveal_focus: None,
                 selection: None,
             },
         )

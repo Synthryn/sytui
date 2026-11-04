@@ -14,6 +14,7 @@ use super::output::{
     ansi_color_depth, effective_color_depth_with_fallback, frame_options,
     pixel_geometry_from_trusted, snapshot_cursor_for_current_route,
 };
+use super::reveal::{reveal_focused_node, solve_layout};
 use super::validation::{native_hit_regions, topmost_modal_scope};
 
 pub(in crate::session) fn commit_transaction(batch: &MutationBatch) -> BindingResult<u64> {
@@ -188,14 +189,10 @@ pub(in crate::session) fn apply_pending_commit(
     candidate.apply_batch_with_rich_budget(&pending.batch, rich_budget).map_err(|error| {
         BindingError::invalid_input(format!("mutation batch rejected during execution: {error}"))
     })?;
-    let layout = if pending.context.overlays.is_empty() {
-        candidate.layout(pending.viewport.layout())
-    } else {
-        candidate.layout_with_overlays(pending.viewport.layout(), pending.context.overlays.clone())
+    let mut layout = solve_layout(candidate, pending)?;
+    if pending.context.reveal_focus {
+        layout = reveal_focused_node(candidate, pending, transaction, layout, rich_budget)?;
     }
-    .map_err(|error| {
-        BindingError::invalid_input(format!("native layout assembly failed: {error}"))
-    })?;
     let scroll_anchors = candidate.visible_scroll_anchors(&layout).ok_or_else(|| {
         BindingError::internal("native layout anchors do not match the committed geometry")
     })?;

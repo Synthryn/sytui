@@ -31,6 +31,7 @@ pub struct CommitContext {
     pub(crate) modes: Option<ParsedTerminalModes>,
     pub(crate) full_frame: bool,
     pub(crate) recovery_of_transaction: Option<u64>,
+    pub(crate) reveal_focus: bool,
     pub(crate) selection: Option<ScreenSelection>,
 }
 
@@ -100,6 +101,7 @@ impl Default for CommitContext {
             modes: None,
             full_frame: false,
             recovery_of_transaction: None,
+            reveal_focus: false,
             selection: None,
         }
     }
@@ -214,6 +216,7 @@ impl CommitContext {
         let reduced_motion = context.reduced_motion;
         let modes = context.modes.as_ref().map(parse_terminal_modes);
         let full_frame = context.full_frame.unwrap_or(false);
+        let reveal_focus = context.reveal_focus.unwrap_or(false);
         let recovery_of_transaction = context
             .recovery_of_transaction
             .map(|value| parse(value, "commit recovery transaction"))
@@ -246,6 +249,7 @@ impl CommitContext {
             modes,
             full_frame,
             recovery_of_transaction,
+            reveal_focus,
             selection,
         })
     }

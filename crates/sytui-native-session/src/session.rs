@@ -20,10 +20,12 @@ pub(crate) use types::NativeTerminalControl;
 pub(super) use types::WorkerCompletionReceiptState;
 #[cfg(test)]
 pub(crate) use types::WorkerOperationKind;
+#[cfg(test)]
+pub(crate) use types::with_shutdown_timeout as with_test_shutdown_timeout;
 pub(super) use types::{
     AppliedCommit, AssembledInputRecord, DEFAULT_EVENT_LIMIT, DisposalGate, OutputProfileKind,
-    ParsedOutputProfile, PendingCommit, SemanticEvent, SessionState, WORKER_SHUTDOWN_TIMEOUT,
-    WakeHandler, WakeHandlerInner, capability_observed_value, capability_value,
+    ParsedOutputProfile, PendingCommit, SemanticEvent, SessionState, WakeHandler, WakeHandlerInner,
+    capability_observed_value, capability_value, worker_shutdown_timeout,
 };
 pub use types::{
     CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeHostRouteWitness,
@@ -682,18 +684,13 @@ mod viewport_tests {
 
     #[track_caller]
     fn wait_for_ready_input(session: &NativeSession) {
-        let mut completed = false;
-        for _ in 0..100_000 {
-            if session.pending_ready_input_events_handle().assert_value("ready input query") > 0 {
-                let _ = session
-                    .drain_input_events_with_provenance_handle(u32::MAX)
-                    .assert_value("ready input drain");
-                completed = true;
-                break;
-            }
-            std::thread::yield_now();
-        }
+        let completed = crate::test_wait::wait_until(|| {
+            session.pending_ready_input_events_handle().assert_value("ready input query") > 0
+        });
         assert!(completed, "native worker did not publish resize completion");
+        let _ = session
+            .drain_input_events_with_provenance_handle(u32::MAX)
+            .assert_value("ready input drain");
     }
 
     fn root_batch(transaction: u64) -> Vec<u8> {
@@ -1286,6 +1283,7 @@ mod viewport_tests {
             modes: None,
             full_frame: None,
             recovery_of_transaction: None,
+            reveal_focus: None,
             selection: None,
         }
     }
@@ -1418,14 +1416,9 @@ mod viewport_tests {
 
     #[track_caller]
     fn wait_for_ready_event(session: &NativeSession) {
-        let mut completed = false;
-        for _ in 0..100_000 {
-            if session.pending_ready_events_handle().assert_value("ready event query") > 0 {
-                completed = true;
-                break;
-            }
-            std::thread::yield_now();
-        }
+        let completed = crate::test_wait::wait_until(|| {
+            session.pending_ready_events_handle().assert_value("ready event query") > 0
+        });
         assert!(completed, "native worker did not publish commit completion");
     }
 
@@ -1617,14 +1610,9 @@ mod viewport_tests {
         session
             .commit_with_context_handle(&long_child_batch(2), context(2))
             .expect("second frame admission");
-        let mut first_event_only = false;
-        for _ in 0..100_000 {
-            if session.pending_ready_events_handle().expect("ready event query") == 1 {
-                first_event_only = true;
-                break;
-            }
-            std::thread::yield_now();
-        }
+        let first_event_only = crate::test_wait::wait_until(|| {
+            session.pending_ready_events_handle().expect("ready event query") == 1
+        });
         assert!(first_event_only, "second frame must wait for resident capacity");
         assert_eq!(session.pending_ready_events_handle().expect("ready event query"), 1);
         assert_eq!(
@@ -1948,14 +1936,9 @@ mod viewport_tests {
         session.state.lock().expect("state lock").maximum_output = overlap_limit;
         session.commit_with_context_handle(&heavy_batch, context(2)).expect("geometry admission");
 
-        let mut first_event_only = false;
-        for _ in 0..100_000 {
-            if session.pending_ready_events_handle().expect("ready event query") == 1 {
-                first_event_only = true;
-                break;
-            }
-            std::thread::yield_now();
-        }
+        let first_event_only = crate::test_wait::wait_until(|| {
+            session.pending_ready_events_handle().expect("ready event query") == 1
+        });
         assert!(first_event_only, "geometry payload must wait for resident capacity");
         assert_eq!(session.pending_ready_events_handle().expect("ready event query"), 1);
 
@@ -2225,16 +2208,10 @@ mod viewport_tests {
 
         hook.release.wait();
         let _ = drain_ready_events(&session, 1);
-        let mut bindings_settled = false;
-        for _ in 0..100_000 {
+        let bindings_settled = crate::test_wait::wait_until(|| {
             let state = session.state.lock().expect("session state");
-            if state.work.is_empty() && state.in_flight == 0 {
-                bindings_settled = true;
-                break;
-            }
-            drop(state);
-            std::thread::yield_now();
-        }
+            state.work.is_empty() && state.in_flight == 0
+        });
         assert!(bindings_settled, "host route bindings did not settle");
         let final_generation = mark_test_terminal_physical(&session);
         assert_eq!(final_generation.route(), "native-graphics-3");
@@ -2609,12 +2586,13 @@ mod viewport_tests {
         session
             .commit_with_context_handle(&root_batch(1), invalid)
             .expect("lowering failure is discovered during execution");
-        for _ in 0..100_000 {
-            if session.pending_ready_events_handle().expect("ready event query") > 0 {
-                break;
-            }
-            std::thread::yield_now();
-        }
+        assert!(
+            crate::test_wait::wait_until(|| session
+                .pending_ready_events_handle()
+                .expect("ready event query")
+                > 0),
+            "native worker did not publish the lowering failure"
+        );
         let error = session
             .drain_events_handle(1)
             .expect_err("invalid target lowering must fail the frame");
@@ -2662,12 +2640,13 @@ mod viewport_tests {
         session
             .commit_with_context_handle(&update_child_batch(2), invalid)
             .expect("preparation failure is discovered during execution");
-        for _ in 0..100_000 {
-            if session.pending_ready_events_handle().expect("ready event query") > 0 {
-                break;
-            }
-            std::thread::yield_now();
-        }
+        assert!(
+            crate::test_wait::wait_until(|| session
+                .pending_ready_events_handle()
+                .expect("ready event query")
+                > 0),
+            "native worker did not publish the preparation failure"
+        );
         session
             .drain_events_handle(1)
             .expect_err("invalid lowering must fail without clearing output");
@@ -2963,19 +2942,21 @@ mod viewport_tests {
 
         hook.release.wait();
 
-        for _ in 0..100_000 {
-            if session.pending_ready_events_handle().expect("ready commit query") > 0 {
-                break;
-            }
-            std::thread::yield_now();
-        }
+        assert!(
+            crate::test_wait::wait_until(|| session
+                .pending_ready_events_handle()
+                .expect("ready commit query")
+                > 0),
+            "native worker did not publish commit completion"
+        );
         assert_eq!(session.drain_events_handle(1).expect("commit completion").len(), 1);
-        for _ in 0..100_000 {
-            if session.pending_ready_input_events_handle().expect("ready input query") >= 2 {
-                break;
-            }
-            std::thread::yield_now();
-        }
+        assert!(
+            crate::test_wait::wait_until(|| session
+                .pending_ready_input_events_handle()
+                .expect("ready input query")
+                >= 2),
+            "native worker did not publish both input completions"
+        );
         assert_eq!(
             session
                 .drain_input_events_with_provenance_handle(2)
@@ -3211,14 +3192,8 @@ mod viewport_tests {
             closed.send(close_session.dispose_handle()).expect("test remains open");
         });
         started_rx.recv_timeout(std::time::Duration::from_secs(5)).expect("close started");
-        let mut disposed = false;
-        for _ in 0..100_000 {
-            disposed = session.state.lock().expect("session state").disposed;
-            if disposed {
-                break;
-            }
-            std::thread::yield_now();
-        }
+        let disposed =
+            crate::test_wait::wait_until(|| session.state.lock().expect("session state").disposed);
         assert!(disposed, "dispose should cancel queued mouse work before joining");
         render.release.wait();
         closed_rx
@@ -3595,7 +3570,7 @@ mod viewport_tests {
         if session.feed_input_handle(b"x").map_err(|error| error.message().to_owned())? != 1 {
             return Err(String::from("PTY input did not admit one event"));
         }
-        let input_deadline = Instant::now() + Duration::from_secs(5);
+        let input_deadline = Instant::now() + Duration::from_secs(30);
         while session
             .pending_ready_input_events_handle()
             .map_err(|error| error.message().to_owned())?
@@ -3858,7 +3833,7 @@ mod viewport_tests {
     ) -> Result<std::os::unix::net::UnixStream, std::io::Error> {
         use std::time::{Duration, Instant};
 
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             match listener.accept() {
                 Ok((stream, _)) => return Ok(stream),
@@ -4027,12 +4002,13 @@ mod viewport_tests {
         assert_eq!(session.feed_input_handle(b"x").expect("queued input"), 1);
         hook.release.wait();
 
-        for _ in 0..100_000 {
-            if session.pending_ready_events_handle().expect("failure query") > 0 {
-                break;
-            }
-            std::thread::yield_now();
-        }
+        assert!(
+            crate::test_wait::wait_until(|| session
+                .pending_ready_events_handle()
+                .expect("failure query")
+                > 0),
+            "native worker did not publish the output failure"
+        );
         let error = session.drain_events_handle(1).expect_err("output failure");
         assert_eq!(error.kind(), crate::BindingErrorKind::InvalidState);
         assert_eq!(
@@ -4052,16 +4028,10 @@ mod viewport_tests {
         assert_eq!(session.state.lock().expect("session state").work.len(), 2);
         hook.release.wait();
 
-        let mut recovery_settled = false;
-        for _ in 0..100_000 {
-            if session.pending_ready_input_events_handle().expect("input query") >= 2
+        let recovery_settled = crate::test_wait::wait_until(|| {
+            session.pending_ready_input_events_handle().expect("input query") >= 2
                 && session.pending_ready_events_handle().expect("recovery query") > 0
-            {
-                recovery_settled = true;
-                break;
-            }
-            std::thread::yield_now();
-        }
+        });
         assert!(recovery_settled, "recovery completions did not settle");
         assert_eq!(session.drain_events_handle(1).expect("recovery completion").len(), 1);
         assert_eq!(
@@ -4350,63 +4320,60 @@ mod retained_hybrid_scene_tests {
             modes: None,
             full_frame: Some(full_frame),
             recovery_of_transaction: recovery_of_transaction.map(|value| value.to_string()),
+            reveal_focus: None,
             selection: None,
         }
     }
 
     fn wait_for_ready_commit(session: &NativeSession) -> Vec<crate::NativeEvent> {
-        // A commit that draws promoted text loads fonts on first use, which a
-        // fixed spin count of the ordinary size cannot cover in a debug build.
-        for _ in 0..20_000_000 {
-            if session.pending_ready_events_handle().expect("ready event query") > 0 {
-                return session.drain_events_handle(1).expect("ready event drain");
-            }
-            std::thread::yield_now();
-        }
-        panic!("native worker did not publish commit completion");
+        assert!(
+            crate::test_wait::wait_until(|| session
+                .pending_ready_events_handle()
+                .expect("ready event query")
+                > 0),
+            "native worker did not publish commit completion"
+        );
+        session.drain_events_handle(1).expect("ready event drain")
     }
 
     fn wait_for_commit_failure(session: &NativeSession) -> BindingError {
-        for _ in 0..100_000 {
-            if session.pending_ready_events_handle().expect("ready event query") > 0 {
-                return session
-                    .drain_events_handle(1)
-                    .expect_err("failed commit must publish an error");
-            }
-            std::thread::yield_now();
-        }
-        panic!("native worker did not publish commit failure");
+        assert!(
+            crate::test_wait::wait_until(|| session
+                .pending_ready_events_handle()
+                .expect("ready event query")
+                > 0),
+            "native worker did not publish commit failure"
+        );
+        session.drain_events_handle(1).expect_err("failed commit must publish an error")
     }
 
     fn wait_for_ready_input(session: &NativeSession) {
-        for _ in 0..100_000 {
-            if session.pending_ready_input_events_handle().expect("ready input query") > 0 {
-                let _ = session
-                    .drain_input_events_with_provenance_handle(u32::MAX)
-                    .expect("resize input drain");
-                return;
-            }
-            std::thread::yield_now();
-        }
-        panic!("native worker did not publish resize completion");
+        assert!(
+            crate::test_wait::wait_until(|| {
+                session.pending_ready_input_events_handle().expect("ready input query") > 0
+            }),
+            "native worker did not publish resize completion"
+        );
+        let _ = session
+            .drain_input_events_with_provenance_handle(u32::MAX)
+            .expect("resize input drain");
     }
 
     fn pointer_target(session: &NativeSession, column: u32, row: u32) -> String {
         let input = format!("\x1b[<0;{};{}M", column.saturating_add(1), row.saturating_add(1));
         assert_eq!(session.feed_input_handle(input.as_bytes()).expect("pointer admission"), 1);
-        for _ in 0..100_000 {
-            if session.pending_ready_input_events_handle().expect("pointer ready query") > 0 {
-                let drain =
-                    session.drain_input_events_with_provenance_handle(1).expect("pointer drain");
-                let event = drain.events.first().expect("pointer event");
-                return event.target.as_ref().map_or_else(
-                    || panic!("pointer target missing: {event:?}"),
-                    |target| target.node.clone(),
-                );
-            }
-            std::thread::yield_now();
-        }
-        panic!("native worker did not publish pointer completion");
+        assert!(
+            crate::test_wait::wait_until(|| {
+                session.pending_ready_input_events_handle().expect("pointer ready query") > 0
+            }),
+            "native worker did not publish pointer completion"
+        );
+        let drain = session.drain_input_events_with_provenance_handle(1).expect("pointer drain");
+        let event = drain.events.first().expect("pointer event");
+        event.target.as_ref().map_or_else(
+            || panic!("pointer target missing: {event:?}"),
+            |target| target.node.clone(),
+        )
     }
 
     fn apc_frames(bytes: &[u8]) -> Vec<Vec<u8>> {

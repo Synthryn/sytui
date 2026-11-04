@@ -545,17 +545,12 @@ mod motion_disposal_tests {
         let dispatch = session.wake_dispatch.lock().expect("wake dispatch lock");
         let disposing_session = Arc::clone(&session);
         let disposal = std::thread::spawn(move || disposing_session.dispose_handle());
-        let mut disposal_won = false;
-        for _ in 0..100_000 {
-            if matches!(
+        let disposal_won = crate::test_wait::wait_until(|| {
+            matches!(
                 session.dispose_gate.state.lock().expect("disposal gate lock").phase,
                 crate::session::types::DisposalPhase::Closing { .. }
-            ) {
-                disposal_won = true;
-                break;
-            }
-            std::thread::yield_now();
-        }
+            )
+        });
         assert!(disposal_won, "disposal must close admission before cleanup");
         release.wait();
 

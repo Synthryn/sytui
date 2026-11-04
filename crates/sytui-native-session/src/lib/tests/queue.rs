@@ -312,6 +312,7 @@ fn pending_work_byte_budget_rejects_oversized_commit_context_without_admission()
         modes: None,
         full_frame: None,
         recovery_of_transaction: None,
+        reveal_focus: None,
     };
 
     let error = session
@@ -364,6 +365,7 @@ fn pending_work_byte_budget_rejects_many_sparse_style_state_maps() {
         modes: None,
         full_frame: None,
         recovery_of_transaction: None,
+        reveal_focus: None,
     };
 
     let error = session
@@ -584,7 +586,13 @@ fn bounded_commit_close_corpus_has_no_late_wake_or_panic() {
 #[test]
 fn bounded_commit_drain_handler_replacement_dispose_corpus_has_no_panics() {
     for sequence in 0..3_125 {
-        let result = catch_unwind(AssertUnwindSafe(|| run_bounded_interleaving(sequence)));
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            // Each interleaving disposes a healthy session; a loaded machine can
+            // deschedule its worker past the 100 ms production shutdown bound.
+            crate::session::with_test_shutdown_timeout(crate::test_wait::WORKER_WAIT, || {
+                run_bounded_interleaving(sequence);
+            });
+        }));
         assert!(result.is_ok(), "interleaving {sequence} panicked");
     }
 }

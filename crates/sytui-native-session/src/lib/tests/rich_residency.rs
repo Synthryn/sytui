@@ -56,16 +56,10 @@ fn paint_charge(stops: usize) -> usize {
 }
 
 pub(super) fn settled(session: &NativeSession) {
-    let mut completed = false;
-    for _ in 0..MAX_WORKER_YIELDS {
+    let completed = crate::test_wait::wait_until(|| {
         let state = session.state.lock().assert_value("state");
-        if state.rich_execution_bytes == 0 && state.rich_queued_bytes == 0 {
-            completed = true;
-            break;
-        }
-        drop(state);
-        std::thread::yield_now();
-    }
+        state.rich_execution_bytes == 0 && state.rich_queued_bytes == 0
+    });
     assert!(completed, "rich execution ownership did not retire");
 }
 
@@ -279,7 +273,7 @@ fn disposal_keeps_live_worker_owners_charged_until_the_worker_drops() {
     let owner = Arc::clone(&session);
     let disposer = std::thread::spawn(move || owner.dispose_handle());
     let mut during = None;
-    for _ in 0..MAX_WORKER_YIELDS {
+    crate::test_wait::wait_until(|| {
         let state = session.state.lock().assert_value("state");
         if state.disposed {
             during = Some((
@@ -287,11 +281,9 @@ fn disposal_keeps_live_worker_owners_charged_until_the_worker_drops() {
                 state.rich_queued_bytes,
                 state.rich_execution_bytes,
             ));
-            break;
         }
-        drop(state);
-        std::thread::yield_now();
-    }
+        state.disposed
+    });
     hook.release.wait();
     let result = disposer.join().assert_value("disposer");
     assert_eq!(
@@ -330,16 +322,10 @@ fn rich_owners_retire_across_worker_panics_before_and_after_publication() {
             .commit_handle(&wire(2, vec![style(handle(1), "gradient", gradient(256))]))
             .assert_value("queued");
         hook.release.wait();
-        let mut failed = false;
-        for _ in 0..MAX_WORKER_YIELDS {
+        let failed = crate::test_wait::wait_until(|| {
             let state = session.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            if state.worker_failure.is_some() {
-                failed = true;
-                break;
-            }
-            drop(state);
-            std::thread::yield_now();
-        }
+            state.worker_failure.is_some()
+        });
         assert!(failed, "worker panic was not published");
         session.dispose_handle().assert_value("dispose panicked worker");
         let state = session.state.lock().assert_value("recovered state");

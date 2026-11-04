@@ -62,6 +62,8 @@ pub use terminal::NativeMouseModeRestoreStatus;
 #[cfg(all(test, feature = "napi"))]
 pub(crate) use terminal::{OutputDelayHook, RestorationHook};
 
+#[cfg(test)]
+pub(crate) mod test_wait;
 pub mod types;
 pub use style_bundle::validate_style_bundle_bytes;
 pub use types::*;

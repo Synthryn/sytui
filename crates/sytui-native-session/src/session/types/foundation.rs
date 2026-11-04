@@ -32,6 +32,33 @@ pub struct NativeVectorGraphicsEvidence {
 
 pub(crate) const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
 pub(crate) const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(100);
+
+#[cfg(test)]
+thread_local! {
+    static SHUTDOWN_TIMEOUT_OVERRIDE: std::cell::Cell<Option<Duration>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// Runs `body` with the calling thread's worker shutdown bound replaced.
+///
+/// Tests that dispose a healthy session on a loaded machine use this so a
+/// descheduled worker is not mistaken for a hung one; tests that expect the
+/// production bound to expire keep the default.
+#[cfg(test)]
+pub(crate) fn with_shutdown_timeout<T>(timeout: Duration, body: impl FnOnce() -> T) -> T {
+    let previous = SHUTDOWN_TIMEOUT_OVERRIDE.with(|slot| slot.replace(Some(timeout)));
+    let result = body();
+    SHUTDOWN_TIMEOUT_OVERRIDE.with(|slot| slot.set(previous));
+    result
+}
+
+pub(crate) fn worker_shutdown_timeout() -> Duration {
+    #[cfg(test)]
+    if let Some(timeout) = SHUTDOWN_TIMEOUT_OVERRIDE.with(std::cell::Cell::get) {
+        return timeout;
+    }
+    WORKER_SHUTDOWN_TIMEOUT
+}
 pub(crate) const COMPLETION_WAIT_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[expect(
@@ -55,7 +82,7 @@ pub(crate) fn remaining_completion_time(deadline: Instant) -> Duration {
     reason = "The worker shutdown boundary needs a real monotonic deadline for Condvar timeouts."
 )]
 pub(crate) fn shutdown_deadline() -> Instant {
-    Instant::now() + WORKER_SHUTDOWN_TIMEOUT
+    Instant::now() + worker_shutdown_timeout()
 }
 
 #[expect(

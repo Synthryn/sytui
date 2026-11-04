@@ -75,6 +75,7 @@ pub(crate) fn validate_nested_object_aliases(
         (&["unicodeProfile", "unicode_profile"][..], "Unicode profile"),
         (&["fullFrame", "full_frame"][..], "full-frame flag"),
         (&["recoveryOfTransaction", "recovery_of_transaction"][..], "recovery transaction"),
+        (&["revealFocus", "reveal_focus"][..], "reveal-focus flag"),
     ] {
         reject_alias_group(object, names, label)?;
     }

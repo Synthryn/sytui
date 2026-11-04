@@ -5,8 +5,8 @@ use super::super::types::{
 };
 use super::super::{
     Arc, BindingError, BindingResult, NativeReadyPublicationClock, NativeSession,
-    NativeWorkerCompletionReceipt, Ordering, WORKER_SHUTDOWN_TIMEOUT, WakeHandler,
-    WakeHandlerInner, WakeNotifier,
+    NativeWorkerCompletionReceipt, Ordering, WakeHandler, WakeHandlerInner, WakeNotifier,
+    worker_shutdown_timeout,
 };
 
 impl NativeSession {
@@ -232,7 +232,7 @@ impl NativeSession {
         self.worker.stop_and_join()?;
         self.worker.restoration_owner.release_after_worker_quiesced();
         self.worker.request_restoration()?;
-        self.worker.restoration_owner.wait_for_restore(WORKER_SHUTDOWN_TIMEOUT)?;
+        self.worker.restoration_owner.wait_for_restore(worker_shutdown_timeout())?;
 
         let wake_handler = {
             let mut handler_slot = self

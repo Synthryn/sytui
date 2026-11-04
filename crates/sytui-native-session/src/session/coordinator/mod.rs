@@ -2,6 +2,7 @@ mod admission;
 mod commit;
 mod orchestration;
 mod output;
+mod reveal;
 mod state;
 mod validation;
 

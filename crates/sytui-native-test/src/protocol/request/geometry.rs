@@ -53,6 +53,7 @@ pub(crate) fn parse_context(value: &Value) -> Result<NativeCommitContext, Reques
             "recoveryOfTransaction",
             "recovery_of_transaction",
         )?,
+        reveal_focus: optional_bool_alias(object, "revealFocus", "reveal_focus")?,
     })
 }
 

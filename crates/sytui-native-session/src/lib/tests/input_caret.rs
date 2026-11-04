@@ -103,6 +103,7 @@ fn caret_input_context(scene_revision: &str) -> crate::NativeCommitContext {
         modes: None,
         full_frame: None,
         recovery_of_transaction: None,
+        reveal_focus: None,
         selection: None,
     }
 }
