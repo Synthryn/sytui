@@ -51,22 +51,25 @@ function nativeCompletionReceipt(
       invalidArtifact,
     );
   const receipt: NativeCompletionReceipt = {
-    acceptedMutationMicros: phase("acceptedMutationMicros", "accepted_mutation_micros"),
-    styleLayoutMicros: phase("styleLayoutMicros", "style_layout_micros"),
-    compositionDamageOutputMicros: phase(
-      "compositionDamageOutputMicros",
-      "composition_damage_output_micros",
-    ),
-    queuePublicationMicros: phase("queuePublicationMicros", "queue_publication_micros"),
-    readySignalingMicros: phase("readySignalingMicros", "ready_signaling_micros"),
+    applyMicros: phase("applyMicros", "apply_micros"),
+    styleMicros: phase("styleMicros", "style_micros"),
+    layoutMicros: phase("layoutMicros", "layout_micros"),
+    compositionMicros: phase("compositionMicros", "composition_micros"),
+    damageMicros: phase("damageMicros", "damage_micros"),
+    outputMicros: phase("outputMicros", "output_micros"),
+    receiptMicros: phase("receiptMicros", "receipt_micros"),
+    schedulingMicros: phase("schedulingMicros", "scheduling_micros"),
     totalMicros: phase("totalMicros", "total_micros"),
   };
   const phaseSum =
-    receipt.acceptedMutationMicros +
-    receipt.styleLayoutMicros +
-    receipt.compositionDamageOutputMicros +
-    receipt.queuePublicationMicros +
-    receipt.readySignalingMicros;
+    receipt.applyMicros +
+    receipt.styleMicros +
+    receipt.layoutMicros +
+    receipt.compositionMicros +
+    receipt.damageMicros +
+    receipt.outputMicros +
+    receipt.receiptMicros +
+    receipt.schedulingMicros;
   if (phaseSum !== receipt.totalMicros) {
     throw invalidArtifact("the artifact returned an inconsistent completion receipt", artifactPath);
   }

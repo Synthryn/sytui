@@ -124,6 +124,10 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly selectStyleInspection?: (...args: readonly unknown[]) => unknown;
   readonly read_style_inspection?: (...args: readonly unknown[]) => unknown;
   readonly readStyleInspection?: (...args: readonly unknown[]) => unknown;
+  readonly enable_frame_inspection?: (...args: readonly unknown[]) => unknown;
+  readonly enableFrameInspection?: (...args: readonly unknown[]) => unknown;
+  readonly read_frame_inspection?: (...args: readonly unknown[]) => unknown;
+  readonly readFrameInspection?: (...args: readonly unknown[]) => unknown;
   readonly set_mouse_mode_lease?: (...args: readonly unknown[]) => unknown;
   readonly setMouseModeLease?: (...args: readonly unknown[]) => unknown;
   readonly write_clipboard_text?: (...args: readonly unknown[]) => unknown;
@@ -193,6 +197,8 @@ export type NativeOptionalSessionMethods = Pick<
   | "inputCaretAt"
   | "selectStyleInspection"
   | "readStyleInspection"
+  | "enableFrameInspection"
+  | "readFrameInspection"
   | "snapshot"
   | "startMotion"
   | "pollMotion"

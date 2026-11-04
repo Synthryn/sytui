@@ -39,14 +39,17 @@ function receipt(transaction: string): NativeTestReadinessReceipt {
     readinessReadCount: 2,
     transaction,
     workerPhases: {
-      acceptedMutationMicros: 1,
-      styleLayoutMicros: 2,
-      compositionDamageOutputMicros: 3,
-      queuePublicationMicros: 4,
-      readySignalingMicros: 5,
-      totalMicros: 15,
-      dominantSubphase: "ready-signaling",
-      dominantMicros: 5,
+      applyMicros: 1,
+      styleMicros: 2,
+      layoutMicros: 3,
+      compositionMicros: 4,
+      damageMicros: 5,
+      outputMicros: 6,
+      receiptMicros: 7,
+      schedulingMicros: 8,
+      totalMicros: 36,
+      dominantSubphase: "scheduling",
+      dominantMicros: 8,
     },
   };
 }
@@ -85,11 +88,14 @@ function hash(receipts: readonly NativeTestReadinessReceipt[]): string {
           value.workerPhases === undefined
             ? null
             : [
-                value.workerPhases.acceptedMutationMicros,
-                value.workerPhases.styleLayoutMicros,
-                value.workerPhases.compositionDamageOutputMicros,
-                value.workerPhases.queuePublicationMicros,
-                value.workerPhases.readySignalingMicros,
+                value.workerPhases.applyMicros,
+                value.workerPhases.styleMicros,
+                value.workerPhases.layoutMicros,
+                value.workerPhases.compositionMicros,
+                value.workerPhases.damageMicros,
+                value.workerPhases.outputMicros,
+                value.workerPhases.receiptMicros,
+                value.workerPhases.schedulingMicros,
                 value.workerPhases.totalMicros,
                 value.workerPhases.dominantSubphase,
                 value.workerPhases.dominantMicros,
@@ -190,9 +196,9 @@ describe("native readiness receipt pagination", () => {
       ...receipt("2"),
       workerPhases: {
         ...workerPhases,
-        acceptedMutationMicros: 9,
-        totalMicros: 23,
-        dominantSubphase: "accepted-mutation" as const,
+        applyMicros: 9,
+        totalMicros: 44,
+        dominantSubphase: "apply" as const,
         dominantMicros: 9,
       },
     };

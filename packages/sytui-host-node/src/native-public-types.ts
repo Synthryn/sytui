@@ -11,6 +11,10 @@ import type { NativeCommitContext } from "./native-context.ts";
 import type { NativeFrameSnapshot } from "./native-frame.ts";
 import type { NativeInteractionGeometry } from "./native-geometry.ts";
 import type {
+  NativeFrameInspectionQuery,
+  NativeFrameInspectionRead,
+} from "./native-frame-inspection-types.ts";
+import type {
   NativeStyleInspectionQuery,
   NativeStyleInspectionRead,
 } from "./native-style-inspection-types.ts";
@@ -364,16 +368,28 @@ export interface NativeResizeAcknowledgement {
 }
 
 /**
- * Rust worker phase durations for one accepted commit, in microseconds on one
- * Rust monotonic clock. The phases are sequential and do not overlap, so they
- * sum to `totalMicros`. They are unrelated to any JavaScript clock.
+ * Rust worker phase durations for one accepted commit, in whole microseconds
+ * on one Rust monotonic clock. Exactly one phase runs at a time, so the phases
+ * partition the measured commit path and sum to `totalMicros`. They are
+ * unrelated to any JavaScript clock.
  */
 export interface NativeCompletionReceipt {
-  readonly acceptedMutationMicros: number;
-  readonly styleLayoutMicros: number;
-  readonly compositionDamageOutputMicros: number;
-  readonly queuePublicationMicros: number;
-  readonly readySignalingMicros: number;
+  /** Style-state evidence and the accepted mutation batch. */
+  readonly applyMicros: number;
+  /** Resolving retained style into the frame's paint list. */
+  readonly styleMicros: number;
+  /** Layout solve, interaction geometry, and hit regions. */
+  readonly layoutMicros: number;
+  /** Graphics planning and lowering paint to the composed screen. */
+  readonly compositionMicros: number;
+  /** Selection overlay and the screen diff against the previous frame. */
+  readonly damageMicros: number;
+  /** ANSI encoding and the terminal write. */
+  readonly outputMicros: number;
+  /** Event, applied-frame, and observable assembly with resident accounting. */
+  readonly receiptMicros: number;
+  /** Output-queue waits, publication, and ready signaling. */
+  readonly schedulingMicros: number;
   readonly totalMicros: number;
 }
 
@@ -527,6 +543,13 @@ export interface NativeSessionHandle {
   readonly selectStyleInspection?: (target: NativeInputTarget | null) => void;
   /** Read the selected node's published producer evidence for one exact publication. */
   readonly readStyleInspection?: (query: NativeStyleInspectionQuery) => NativeStyleInspectionRead;
+  /**
+   * Arm or disarm frame-producer inspection for commits admitted afterwards.
+   * Opt-in, bounded, redacted, and never retroactive.
+   */
+  readonly enableFrameInspection?: (enabled: boolean) => void;
+  /** Read the engine producer counts published for one exact commit. */
+  readonly readFrameInspection?: (query: NativeFrameInspectionQuery) => NativeFrameInspectionRead;
   diagnostics(): NativeSessionDiagnostics;
   setWakeHandler(handler: (() => void) | null): void;
   wakeCount(): number;

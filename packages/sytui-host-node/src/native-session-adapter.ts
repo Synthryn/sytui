@@ -36,6 +36,7 @@ import {
   nativeHitTestReceipt,
 } from "./native-input.ts";
 import { nativeInputCaretCandidate } from "./native-input-caret.ts";
+import { nativeOptionalFrameInspectionMethods } from "./native-frame-inspection-binding.ts";
 import { nativeOptionalStyleInspectionMethods } from "./native-style-inspection-binding.ts";
 import { nativeAuthoritySnapshot } from "./native-authority-snapshot.ts";
 import { nativeVectorGraphicsEvidenceMethods } from "./native-vector-graphics-adapter.ts";
@@ -562,6 +563,7 @@ export function nativeOptionalSessionMethods(
     ...nativeOptionalInputMethods(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalInputCaretMethod(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalStyleInspectionMethods(value, artifactPath, receiverGuard, invalidArtifact),
+    ...nativeOptionalFrameInspectionMethods(value, artifactPath, receiverGuard, invalidArtifact),
     ...(isFunction(setMouseModeLease)
       ? {
           setMouseModeLease: guardedNativeMethod<[NativeMouseModeLeaseRequest], Promise<void>>(

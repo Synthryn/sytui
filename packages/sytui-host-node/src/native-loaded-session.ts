@@ -312,6 +312,7 @@ function installNativeLoadedObservationMethods(
   installNativeLoadedHitTestMethod(target, handle, receiverGuard);
   installNativeLoadedInputCaretMethod(target, handle, receiverGuard);
   installNativeLoadedStyleInspectionMethods(target, handle, receiverGuard);
+  installNativeLoadedFrameInspectionMethods(target, handle, receiverGuard);
   if (handle.snapshot === undefined) return;
   defineProperty(target, "snapshot", {
     value: function (this: unknown) {
@@ -416,6 +417,32 @@ function installNativeLoadedStyleInspectionMethods(
       ) {
         receiverGuard(this);
         return handle.readStyleInspection?.(query);
+      },
+    });
+  }
+}
+
+function installNativeLoadedFrameInspectionMethods(
+  target: NativeSessionHandle,
+  handle: NativeSessionHandle,
+  receiverGuard: NativeSessionReceiverGuard,
+): void {
+  if (handle.enableFrameInspection !== undefined) {
+    defineProperty(target, "enableFrameInspection", {
+      value: function (this: unknown, enabled: boolean) {
+        receiverGuard(this);
+        handle.enableFrameInspection?.(enabled);
+      },
+    });
+  }
+  if (handle.readFrameInspection !== undefined) {
+    defineProperty(target, "readFrameInspection", {
+      value: function (
+        this: unknown,
+        query: Parameters<NonNullable<NativeSessionHandle["readFrameInspection"]>>[0],
+      ) {
+        receiverGuard(this);
+        return handle.readFrameInspection?.(query);
       },
     });
   }

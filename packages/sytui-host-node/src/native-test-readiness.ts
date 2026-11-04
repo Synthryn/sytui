@@ -7,7 +7,7 @@ import {
   type NativeTestHelperResponse,
 } from "./native-test-helper-provenance.ts";
 
-export const NATIVE_TEST_READINESS_SCHEMA = "sytui.native-test-readiness:0.3" as const;
+export const NATIVE_TEST_READINESS_SCHEMA = "sytui.native-test-readiness:0.4" as const;
 const MAX_READINESS_PAGE = 256;
 
 export interface NativeTestReadinessReceipt {
@@ -28,18 +28,24 @@ export type NativeTestFinalizedReadinessReceipt = NativeTestReadinessReceipt & {
 };
 
 export interface NativeTestWorkerCompletionPhases {
-  readonly acceptedMutationMicros: number;
-  readonly styleLayoutMicros: number;
-  readonly compositionDamageOutputMicros: number;
-  readonly queuePublicationMicros: number;
-  readonly readySignalingMicros: number;
+  readonly applyMicros: number;
+  readonly styleMicros: number;
+  readonly layoutMicros: number;
+  readonly compositionMicros: number;
+  readonly damageMicros: number;
+  readonly outputMicros: number;
+  readonly receiptMicros: number;
+  readonly schedulingMicros: number;
   readonly totalMicros: number;
   readonly dominantSubphase:
-    | "accepted-mutation"
-    | "style-layout"
-    | "composition-damage-output"
-    | "queue-publication"
-    | "ready-signaling";
+    | "apply"
+    | "style"
+    | "layout"
+    | "composition"
+    | "damage"
+    | "output"
+    | "receipt"
+    | "scheduling";
   readonly dominantMicros: number;
 }
 
@@ -573,11 +579,14 @@ function parseWorkerCompletionPhases(value: unknown): NativeTestWorkerCompletion
     throw new NativeTestHelperError("readiness worker phases are malformed");
   }
   const dominantSubphases = [
-    "accepted-mutation",
-    "style-layout",
-    "composition-damage-output",
-    "queue-publication",
-    "ready-signaling",
+    "apply",
+    "style",
+    "layout",
+    "composition",
+    "damage",
+    "output",
+    "receipt",
+    "scheduling",
   ] as const;
   const dominantSubphase = dominantSubphases.find(
     (candidate) => candidate === value.dominantSubphase,
@@ -586,39 +595,39 @@ function parseWorkerCompletionPhases(value: unknown): NativeTestWorkerCompletion
     throw new NativeTestHelperError("readiness dominant worker phase is invalid");
   }
   const phases = {
-    acceptedMutationMicros: requiredCount(
-      value.acceptedMutationMicros,
-      "accepted mutation duration",
-    ),
-    styleLayoutMicros: requiredCount(value.styleLayoutMicros, "style/layout duration"),
-    compositionDamageOutputMicros: requiredCount(
-      value.compositionDamageOutputMicros,
-      "composition/damage/output duration",
-    ),
-    queuePublicationMicros: requiredCount(
-      value.queuePublicationMicros,
-      "queue publication duration",
-    ),
-    readySignalingMicros: requiredCount(value.readySignalingMicros, "ready signaling duration"),
+    applyMicros: requiredCount(value.applyMicros, "apply duration"),
+    styleMicros: requiredCount(value.styleMicros, "style duration"),
+    layoutMicros: requiredCount(value.layoutMicros, "layout duration"),
+    compositionMicros: requiredCount(value.compositionMicros, "composition duration"),
+    damageMicros: requiredCount(value.damageMicros, "damage duration"),
+    outputMicros: requiredCount(value.outputMicros, "output duration"),
+    receiptMicros: requiredCount(value.receiptMicros, "receipt duration"),
+    schedulingMicros: requiredCount(value.schedulingMicros, "scheduling duration"),
     totalMicros: requiredCount(value.totalMicros, "worker completion total duration"),
     dominantSubphase,
     dominantMicros: requiredCount(value.dominantMicros, "dominant worker phase duration"),
   };
   const total =
-    phases.acceptedMutationMicros +
-    phases.styleLayoutMicros +
-    phases.compositionDamageOutputMicros +
-    phases.queuePublicationMicros +
-    phases.readySignalingMicros;
+    phases.applyMicros +
+    phases.styleMicros +
+    phases.layoutMicros +
+    phases.compositionMicros +
+    phases.damageMicros +
+    phases.outputMicros +
+    phases.receiptMicros +
+    phases.schedulingMicros;
   if (total !== phases.totalMicros) {
     throw new NativeTestHelperError("readiness worker phase total is inconsistent");
   }
   const candidates = [
-    ["accepted-mutation", phases.acceptedMutationMicros],
-    ["style-layout", phases.styleLayoutMicros],
-    ["composition-damage-output", phases.compositionDamageOutputMicros],
-    ["queue-publication", phases.queuePublicationMicros],
-    ["ready-signaling", phases.readySignalingMicros],
+    ["apply", phases.applyMicros],
+    ["style", phases.styleMicros],
+    ["layout", phases.layoutMicros],
+    ["composition", phases.compositionMicros],
+    ["damage", phases.damageMicros],
+    ["output", phases.outputMicros],
+    ["receipt", phases.receiptMicros],
+    ["scheduling", phases.schedulingMicros],
   ] as const;
   const dominant = candidates.reduce((current, candidate) =>
     candidate[1] > current[1] ? candidate : current,
@@ -726,11 +735,14 @@ function hashReadinessStructure(receipts: readonly NativeTestReadinessReceipt[])
       receipt.workerPhases === undefined
         ? null
         : [
-            receipt.workerPhases.acceptedMutationMicros,
-            receipt.workerPhases.styleLayoutMicros,
-            receipt.workerPhases.compositionDamageOutputMicros,
-            receipt.workerPhases.queuePublicationMicros,
-            receipt.workerPhases.readySignalingMicros,
+            receipt.workerPhases.applyMicros,
+            receipt.workerPhases.styleMicros,
+            receipt.workerPhases.layoutMicros,
+            receipt.workerPhases.compositionMicros,
+            receipt.workerPhases.damageMicros,
+            receipt.workerPhases.outputMicros,
+            receipt.workerPhases.receiptMicros,
+            receipt.workerPhases.schedulingMicros,
             receipt.workerPhases.totalMicros,
             receipt.workerPhases.dominantSubphase,
             receipt.workerPhases.dominantMicros,

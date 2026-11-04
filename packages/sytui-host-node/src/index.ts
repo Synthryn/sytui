@@ -695,3 +695,19 @@ export type {
   NativeStyleVariantToken,
   NativeStyleWinner,
 } from "./native-style-inspection-types.ts";
+export { NativeFrameInspectionInputError } from "./native-frame-inspection.ts";
+export {
+  NativeFrameInspectionUnavailableError,
+  enableNativeFrameInspection,
+  readNativeFrameInspection,
+} from "./native-frame-inspection-access.ts";
+export type {
+  NativeFrameCompactObservation,
+  NativeFrameEncoderObservation,
+  NativeFrameInspectionQuery,
+  NativeFrameInspectionRead,
+  NativeFrameInspectionRefusal,
+  NativeFrameInspectionWitness,
+  NativeFrameLayoutObservation,
+  NativeFrameProducerInspection,
+} from "./native-frame-inspection-types.ts";

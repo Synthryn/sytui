@@ -197,16 +197,51 @@ session.enableCompletionReceipts?.(); // affects commits admitted afterwards
 const commit = session.commitWithContext?.(bytes, context);
 session.waitForCommit?.(commit.transaction);
 const receipt = session.completionReceipt?.(commit.transaction);
-// { acceptedMutationMicros, styleLayoutMicros, compositionDamageOutputMicros,
-//   queuePublicationMicros, readySignalingMicros, totalMicros }
+// { applyMicros, styleMicros, layoutMicros, compositionMicros, damageMicros,
+//   outputMicros, receiptMicros, schedulingMicros, totalMicros }
 ```
 
-The five phases are sequential and sum to `totalMicros`, measured on one Rust
-monotonic clock; do not subtract them from JavaScript timestamps. The receipt
+The eight phases partition the worker commit path (exactly one runs at a time)
+and sum to `totalMicros`, measured on one Rust monotonic clock in whole
+microseconds; do not subtract them from JavaScript timestamps. Apply is the
+style-state evidence and mutation batch, Style the paint-list build, Layout the
+solve plus interaction geometry and hit regions, Composition graphics planning
+and screen lowering, Damage the selection overlay and diff, Output ANSI
+encoding and the terminal write, Receipt event and applied-frame assembly with
+resident accounting, and Scheduling output-queue waits, publication, and ready
+signaling. The receipt
 stays readable after its event is drained. `null` means none is retained (the
 commit predates `enableCompletionReceipts`, failed, or was evicted: a session
 keeps the newest 256). Reading before arming throws. Disarmed sessions create no
-recorder and read no clock.
+recorder and read no clock. The retained receipts are charged, with checked
+arithmetic and once per transaction, against the completed-event byte limit.
+
+## Native frame inspection
+
+A native session can publish engine producer counts for the latest committed
+frame: layout work since the previous observed frame, how the composed screen's
+cells were styled (default, compact foreground/background, host table), and
+encoder output counts. It is opt-in, bounded, redacted (counts only), and never
+retroactive:
+
+```ts
+import { enableNativeFrameInspection, readNativeFrameInspection } from "@sytui/host-node";
+
+enableNativeFrameInspection(session, true); // affects commits admitted afterwards
+// ...commit, then read with the exact publication witness of the applied commit:
+const read = readNativeFrameInspection(session, {
+  transaction: applied.transaction,
+  sessionGeneration: applied.sessionGeneration,
+  sceneRevision: applied.sceneRevision,
+  rootEpoch: applied.rootEpoch,
+});
+// read.status === "available" ? read.frame : read.refusal
+```
+
+`engineRevision` is the engine's retained revision, not the native scene
+revision in the witness. Stale, disabled, unpublished, evicted (the record yields
+to mandatory publication), closed, and output-unproven reads return
+`status: "refused"`. A disarmed session reads no clock and scans no frame.
 
 ## Packed consumer check
 

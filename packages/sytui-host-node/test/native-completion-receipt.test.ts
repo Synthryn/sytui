@@ -35,24 +35,30 @@ function fakeSession(completionReceipt?: (transaction: string) => unknown): Nati
 }
 
 const wireReceipt = {
-  acceptedMutationMicros: "10",
-  styleLayoutMicros: "20",
-  compositionDamageOutputMicros: "30",
-  queuePublicationMicros: "4",
-  readySignalingMicros: "5",
-  totalMicros: "69",
+  applyMicros: "10",
+  styleMicros: "20",
+  layoutMicros: "30",
+  compositionMicros: "4",
+  damageMicros: "5",
+  outputMicros: "6",
+  receiptMicros: "7",
+  schedulingMicros: "8",
+  totalMicros: "90",
 };
 
 describe("native completion receipt adapter", () => {
   it("converts decimal-string phases into frozen numbers", () => {
     const receipt = fakeSession(() => wireReceipt).completionReceipt?.("1");
     expect(receipt).toEqual({
-      acceptedMutationMicros: 10,
-      styleLayoutMicros: 20,
-      compositionDamageOutputMicros: 30,
-      queuePublicationMicros: 4,
-      readySignalingMicros: 5,
-      totalMicros: 69,
+      applyMicros: 10,
+      styleMicros: 20,
+      layoutMicros: 30,
+      compositionMicros: 4,
+      damageMicros: 5,
+      outputMicros: 6,
+      receiptMicros: 7,
+      schedulingMicros: 8,
+      totalMicros: 90,
     });
     expect(Object.isFrozen(receipt)).toBe(true);
   });
@@ -64,10 +70,10 @@ describe("native completion receipt adapter", () => {
   });
 
   it.each([
-    ["a total that is not the phase sum", { ...wireReceipt, totalMicros: "70" }],
-    ["a number instead of a decimal string", { ...wireReceipt, styleLayoutMicros: 20 }],
-    ["a negative duration", { ...wireReceipt, readySignalingMicros: "-5" }],
-    ["a missing phase", { ...wireReceipt, queuePublicationMicros: undefined }],
+    ["a total that is not the phase sum", { ...wireReceipt, totalMicros: "91" }],
+    ["a number instead of a decimal string", { ...wireReceipt, styleMicros: 20 }],
+    ["a negative duration", { ...wireReceipt, schedulingMicros: "-5" }],
+    ["a missing phase", { ...wireReceipt, damageMicros: undefined }],
     ["a non-object", "69"],
   ])("rejects %s instead of publishing it", (_name, value) => {
     expect(() => fakeSession(() => value).completionReceipt?.("1")).toThrow(/completion receipt/u);
@@ -117,11 +123,14 @@ describe("native completion receipt on the loaded artifact", () => {
       const receipt = read.call(session, commit.transaction);
       expect(receipt).not.toBeNull();
       expect(receipt).toEqual({
-        acceptedMutationMicros: receipt?.acceptedMutationMicros,
-        styleLayoutMicros: receipt?.styleLayoutMicros,
-        compositionDamageOutputMicros: receipt?.compositionDamageOutputMicros,
-        queuePublicationMicros: receipt?.queuePublicationMicros,
-        readySignalingMicros: receipt?.readySignalingMicros,
+        applyMicros: receipt?.applyMicros,
+        styleMicros: receipt?.styleMicros,
+        layoutMicros: receipt?.layoutMicros,
+        compositionMicros: receipt?.compositionMicros,
+        damageMicros: receipt?.damageMicros,
+        outputMicros: receipt?.outputMicros,
+        receiptMicros: receipt?.receiptMicros,
+        schedulingMicros: receipt?.schedulingMicros,
         totalMicros: receipt?.totalMicros,
       });
       expect(read.call(session, commit.transaction)).toEqual(receipt);
