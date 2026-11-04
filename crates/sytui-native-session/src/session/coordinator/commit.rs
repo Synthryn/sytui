@@ -8,7 +8,6 @@ use super::super::{
     StyleRouteKind, authority_snapshot, capability_observed_value, collect_scene_handles,
     semantic_focusable_node,
 };
-#[cfg(feature = "standalone")]
 use super::super::{NativeWorkerCompletionPhase, NativeWorkerCompletionRecorder};
 use super::output::{
     ansi_color_depth, effective_color_depth_with_fallback, frame_options,
@@ -171,7 +170,7 @@ pub(in crate::session) fn apply_pending_commit(
     terminal: &NativeTerminal,
     previous_focused_node: Option<HostHandle>,
     rich_budget: &mut dyn sytui_engine::RichStyleBudget,
-    #[cfg(feature = "standalone")] mut completion: Option<&mut NativeWorkerCompletionRecorder>,
+    mut completion: Option<&mut NativeWorkerCompletionRecorder>,
 ) -> BindingResult<AppliedPendingCommit> {
     let transaction = commit_transaction(&pending.batch)?;
     candidate.set_style_cache_context(style_cache_context(terminal, pending));
@@ -185,7 +184,6 @@ pub(in crate::session) fn apply_pending_commit(
     candidate.apply_batch_with_rich_budget(&pending.batch, rich_budget).map_err(|error| {
         BindingError::invalid_input(format!("mutation batch rejected during execution: {error}"))
     })?;
-    #[cfg(feature = "standalone")]
     if let Some(trace) = completion.as_deref_mut() {
         trace.finish(NativeWorkerCompletionPhase::AcceptedMutation);
         trace.start(NativeWorkerCompletionPhase::StyleLayout);
@@ -219,7 +217,6 @@ pub(in crate::session) fn apply_pending_commit(
     candidate.replace_hit_regions(&hit_regions).map_err(|error| {
         BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))
     })?;
-    #[cfg(feature = "standalone")]
     if let Some(trace) = completion {
         trace.finish(NativeWorkerCompletionPhase::StyleLayout);
         trace.start(NativeWorkerCompletionPhase::CompositionDamageOutput);

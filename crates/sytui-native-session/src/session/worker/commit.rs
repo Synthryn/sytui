@@ -2,7 +2,6 @@ use super::rich_budget::RichExecutionBudget;
 use std::sync::{Arc, Condvar, Mutex, atomic::AtomicBool};
 
 use super::super::apply_pending_commit;
-#[cfg(feature = "standalone")]
 use super::super::types::WorkerCompletionReceiptState;
 #[cfg(test)]
 use super::super::types::WorkerPanicPoint;
@@ -15,7 +14,6 @@ use super::super::{
     KittyFrameEnvelope, ProbeGeneration, authority_snapshot_text_bytes,
     compact_native_applied_resident_bytes, compact_native_event_resident_bytes,
 };
-#[cfg(feature = "standalone")]
 use super::clocks::{
     NativeReadyPublicationClock, NativeWorkerCompletionPhase, NativeWorkerCompletionRecorder,
 };
@@ -50,7 +48,6 @@ pub(crate) fn execute_commit(
     let recovery_for = pending.recovery_for;
     let transaction = pending.transaction;
     let pending_resident_bytes = pending.resident_bytes;
-    #[cfg(feature = "standalone")]
     let mut completion = runtime
         .ready_publication_clock
         .lock()
@@ -74,7 +71,6 @@ pub(crate) fn execute_commit(
     #[cfg(test)]
     runtime.wait_for_render_release();
 
-    #[cfg(feature = "standalone")]
     if let Some(trace) = completion.as_mut() {
         trace.start(NativeWorkerCompletionPhase::AcceptedMutation);
     }
@@ -111,7 +107,6 @@ pub(crate) fn execute_commit(
         &runtime.terminal,
         runtime.focused_node,
         &mut rich_budget,
-        #[cfg(feature = "standalone")]
         completion.as_mut(),
     );
     let (
@@ -370,7 +365,6 @@ pub(crate) fn execute_commit(
         release_reserved_completed_event(state, signal, reserved_bytes);
         return;
     };
-    #[cfg(feature = "standalone")]
     if let Some(trace) = completion.as_mut() {
         trace.finish(NativeWorkerCompletionPhase::CompositionDamageOutput);
         trace.start(NativeWorkerCompletionPhase::QueuePublication);
@@ -465,9 +459,8 @@ pub(crate) fn execute_commit(
                 });
             }
         }
-        #[cfg(feature = "standalone")]
         if let Some(trace) = completion.as_ref() {
-            guard.worker_completion_receipts.insert(
+            guard.record_completion_receipt(
                 transaction,
                 WorkerCompletionReceiptState {
                     receipt: trace.snapshot(),
@@ -484,7 +477,6 @@ pub(crate) fn execute_commit(
             });
         }
         mark_in_flight_published(&mut guard, false);
-        #[cfg(feature = "standalone")]
         if let Some(trace) = completion.as_mut() {
             trace.finish(NativeWorkerCompletionPhase::QueuePublication);
             trace.start(NativeWorkerCompletionPhase::ReadySignaling);
@@ -575,36 +567,38 @@ pub(crate) fn execute_commit(
         if let Some(PresentationDecision { completion, .. }) = presentation {
             let _ = completion.send(Ok(()));
         }
-        #[cfg(not(feature = "standalone"))]
-        {
-            drop(guard);
-            signal.notify_all();
+        drop(guard);
+        if let Some(trace) = completion.as_mut() {
+            // A timed commit dispatches the wake before the final notify so
+            // the ready-signaling phase covers the whole wake path.
             if ready_edge {
                 let _ = notifier.dispatch_worker_held(WorkerOperationKind::Commit);
             }
-        }
-        #[cfg(feature = "standalone")]
-        {
-            drop(guard);
-            if ready_edge {
-                let _ = notifier.dispatch_worker_held(WorkerOperationKind::Commit);
-            }
-            if let Some(trace) = completion.as_mut() {
-                let ready_publication_micros =
-                    runtime.ready_publication_clock.lock().ok().and_then(|clock| {
-                        clock.as_ref().map(NativeReadyPublicationClock::now_micros)
-                    });
-                if let Ok(mut guard) = state.lock() {
-                    trace.finish(NativeWorkerCompletionPhase::ReadySignaling);
-                    let receipt = trace.snapshot();
-                    if let Some(state) = guard.worker_completion_receipts.get_mut(&transaction) {
-                        state.receipt = receipt;
-                        state.ready_signaled = true;
-                        state.ready_publication_micros = ready_publication_micros;
-                    }
+            let ready_publication_micros = runtime
+                .ready_publication_clock
+                .lock()
+                .ok()
+                .and_then(|clock| clock.as_ref().map(NativeReadyPublicationClock::now_micros));
+            if let Ok(mut guard) = state.lock() {
+                trace.finish(NativeWorkerCompletionPhase::ReadySignaling);
+                let receipt = trace.snapshot();
+                if let Some(state) = guard.worker_completion_receipts.get_mut(&transaction) {
+                    state.receipt = receipt;
+                    state.ready_signaled = true;
+                    state.ready_publication_micros = ready_publication_micros;
                 }
             }
             signal.notify_all();
+        } else if cfg!(feature = "standalone") {
+            if ready_edge {
+                let _ = notifier.dispatch_worker_held(WorkerOperationKind::Commit);
+            }
+            signal.notify_all();
+        } else {
+            signal.notify_all();
+            if ready_edge {
+                let _ = notifier.dispatch_worker_held(WorkerOperationKind::Commit);
+            }
         }
         #[cfg(test)]
         notifier.panic_worker_at(WorkerOperationKind::Commit, WorkerPanicPoint::AfterPublication);

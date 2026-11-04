@@ -14,7 +14,7 @@ mod worker;
 #[cfg(feature = "standalone")]
 pub(super) use types::CompletedCommit;
 pub(crate) use types::NativeTerminalControl;
-#[cfg(all(feature = "standalone", test))]
+#[cfg(test)]
 pub(super) use types::WorkerCompletionReceiptState;
 #[cfg(test)]
 pub(crate) use types::WorkerOperationKind;
@@ -33,14 +33,12 @@ pub(super) use types::{DEFAULT_PENDING_WORK_BYTES, PendingWork};
 #[cfg(all(test, feature = "napi"))]
 pub(crate) use types::{WorkerPanicHook, WorkerPanicPoint};
 pub(super) use worker::{NativeInputDispatcher, WakeNotifier, WorkerHandle};
-#[cfg(feature = "standalone")]
 pub use worker::{NativeReadyPublicationClock, NativeWorkerCompletionReceipt};
 
 #[cfg(test)]
 pub(super) use types::{PHYSICAL_TERMINAL_TEST_LOCK, WakeDispatchHook};
 #[cfg(feature = "napi")]
 pub(super) use worker::NativeMotionClock;
-#[cfg(feature = "standalone")]
 pub(super) use worker::{NativeWorkerCompletionPhase, NativeWorkerCompletionRecorder};
 #[cfg(test)]
 pub(super) use worker::{OutputFailureHook, RenderDelayHook};
@@ -598,7 +596,6 @@ pub struct NativeSession {
     pub(super) wake_handler: Arc<Mutex<Option<WakeHandler>>>,
     wake_dispatch: Arc<Mutex<()>>,
     wake_cleanup_complete: Arc<AtomicBool>,
-    #[cfg(feature = "standalone")]
     ready_publication_clock: Arc<Mutex<Option<NativeReadyPublicationClock>>>,
     #[cfg(test)]
     wake_dispatch_hook: Option<Arc<WakeDispatchHook>>,
@@ -1163,6 +1160,79 @@ mod viewport_tests {
             "1"
         );
         session.dispose_handle().expect("dispose");
+    }
+
+    #[test]
+    fn completion_receipts_are_opt_in_per_transaction_and_outlive_the_event_drain() {
+        let session = NativeSession::with_event_limit(4);
+        let unarmed = session.completion_receipt_handle("1").expect_err("receipts are not armed");
+        assert_eq!(unarmed.kind(), BindingErrorKind::InvalidState);
+
+        session.commit_with_context_handle(&dense_text_batch(1), context(1)).expect("first commit");
+        assert!(session.wait_for_commit_handle("1").expect("first settlement"));
+        assert_eq!(session.drain_events_handle(1).expect("first event")[0].transaction, "1");
+
+        session.enable_completion_receipts_handle().expect("arm receipts");
+        assert_eq!(
+            session.completion_receipt_handle("1").expect("pre-arming lookup"),
+            None,
+            "a commit that completed before arming has no receipt"
+        );
+
+        session.commit_with_context_handle(&update_child_batch(2), context(2)).expect("second");
+        assert!(session.wait_for_commit_handle("2").expect("second settlement"));
+        assert_eq!(session.drain_events_handle(1).expect("second event")[0].transaction, "2");
+        let receipt = session
+            .completion_receipt_handle("2")
+            .expect("armed lookup")
+            .expect("receipt retained after the event drain");
+        assert_eq!(
+            session.completion_receipt_handle("2").expect("repeat lookup"),
+            Some(receipt),
+            "reading a receipt does not consume it"
+        );
+        let malformed = session.completion_receipt_handle("two").expect_err("malformed id");
+        assert_eq!(malformed.kind(), BindingErrorKind::InvalidInput);
+
+        session.dispose_handle().expect("dispose");
+        let disposed = session.completion_receipt_handle("2").expect_err("receipts die with it");
+        assert_eq!(disposed.kind(), BindingErrorKind::InvalidState);
+    }
+
+    #[test]
+    fn a_failed_commit_publishes_no_completion_receipt() {
+        let failure = Arc::new(OutputFailureHook { armed: AtomicBool::new(true) });
+        let session = NativeSession::with_event_limit_and_trusted_graphics_and_output_failure_hook(
+            4,
+            Arc::clone(&failure),
+        );
+        session.enable_completion_receipts_handle().expect("arm receipts");
+        session.commit_with_context_handle(&dense_text_batch(1), context(1)).expect("admission");
+        let _ = session.wait_for_commit_handle("1");
+        assert!(!failure.armed.load(Ordering::Acquire), "the output failure was exercised");
+        assert_eq!(session.completion_receipt_handle("1").expect("lookup"), None);
+        session.dispose_handle().expect("dispose");
+    }
+
+    #[test]
+    fn completion_receipts_keep_only_the_newest_bounded_set() {
+        let mut state = super::SessionState::default();
+        let newest = (super::types::MAX_COMPLETION_RECEIPTS as u64) + 3;
+        for transaction in 1..=newest {
+            state.record_completion_receipt(
+                transaction,
+                super::WorkerCompletionReceiptState {
+                    receipt: crate::NativeWorkerCompletionReceipt::default(),
+                    ready_signaled: true,
+                    ready_publication_micros: None,
+                },
+            );
+        }
+        assert_eq!(state.worker_completion_receipts.len(), super::types::MAX_COMPLETION_RECEIPTS);
+        assert!(!state.worker_completion_receipts.contains_key(&1));
+        assert!(!state.worker_completion_receipts.contains_key(&3));
+        assert!(state.worker_completion_receipts.contains_key(&4));
+        assert!(state.worker_completion_receipts.contains_key(&newest));
     }
 
     fn context(transaction: u64) -> NativeCommitContext {

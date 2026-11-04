@@ -11,9 +11,7 @@ mod witness;
 
 #[cfg(feature = "napi")]
 pub(crate) use clocks::NativeMotionClock;
-#[cfg(feature = "standalone")]
 pub use clocks::{NativeReadyPublicationClock, NativeWorkerCompletionReceipt};
-#[cfg(feature = "standalone")]
 pub(crate) use clocks::{NativeWorkerCompletionPhase, NativeWorkerCompletionRecorder};
 pub(crate) use dispatch::{
     EmittedCommand, NativeInputDispatch, NativeInputDispatcher, WakeNotifier,

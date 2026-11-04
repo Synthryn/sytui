@@ -168,7 +168,6 @@ pub(crate) struct CommitFailure {
     pub(crate) recovery_required: bool,
 }
 
-#[cfg(feature = "standalone")]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct WorkerCompletionReceiptState {
     pub(crate) receipt: NativeWorkerCompletionReceipt,

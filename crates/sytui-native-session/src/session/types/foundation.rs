@@ -69,6 +69,8 @@ pub(crate) fn remaining_shutdown_time(deadline: Instant) -> Duration {
 pub(crate) const DEFAULT_EVENT_LIMIT: usize = MAX_PENDING_COMMITS as usize;
 /// Bounds per-record overhead independently of encoded output bytes.
 pub(crate) const MAX_PENDING_OUTPUT_RECORDS: usize = MAX_PENDING_COMMITS as usize;
+/// Most completion-phase receipts the opt-in diagnostic keeps per session.
+pub(crate) const MAX_COMPLETION_RECEIPTS: usize = 256;
 /// Maximum resident payload retained by admitted, not-yet-settled work.
 ///
 /// Completed commit payloads use the terminal output budget separately. Keep

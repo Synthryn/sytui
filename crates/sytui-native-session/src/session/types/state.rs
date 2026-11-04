@@ -15,9 +15,7 @@ pub(crate) struct SessionState {
     pub(crate) recovery_transaction: Option<u64>,
     pub(crate) work: VecDeque<PendingWork>,
     pub(crate) completed: VecDeque<CompletedCommit>,
-    #[cfg(feature = "standalone")]
     pub(crate) worker_completion_receipts: BTreeMap<u64, WorkerCompletionReceiptState>,
-    #[cfg(feature = "standalone")]
     pub(crate) worker_completion_probe_enabled: bool,
     pub(crate) completed_input: VecDeque<CompletedInput>,
     pub(crate) in_flight: usize,
@@ -80,9 +78,7 @@ impl SessionState {
             recovery_transaction: None,
             work: VecDeque::new(),
             completed: VecDeque::new(),
-            #[cfg(feature = "standalone")]
             worker_completion_receipts: BTreeMap::new(),
-            #[cfg(feature = "standalone")]
             worker_completion_probe_enabled: false,
             completed_input: VecDeque::new(),
             in_flight: 0,
@@ -177,12 +173,8 @@ impl SessionState {
 
     pub(crate) fn clear_completed(&mut self) {
         self.completed.clear();
-        #[cfg(feature = "standalone")]
         self.worker_completion_receipts.clear();
-        #[cfg(feature = "standalone")]
-        {
-            self.worker_completion_probe_enabled = false;
-        }
+        self.worker_completion_probe_enabled = false;
         self.completed_event_bytes =
             self.last_applied_commit.as_ref().map_or(0, |applied| applied.applied_resident_bytes);
     }
@@ -220,8 +212,12 @@ impl SessionState {
         let completed = self.completed.pop_front().ok_or_else(|| {
             BindingError::internal("native completion queue changed while draining")
         })?;
-        #[cfg(feature = "standalone")]
-        if let CompletedCommit::Event { event, .. } = &completed {
+        // The standalone probe consumes a receipt with its event. Opt-in host
+        // receipts stay readable after the drain and are bounded by
+        // `record_completion_receipt` instead.
+        if let (true, CompletedCommit::Event { event, .. }) =
+            (self.worker_completion_probe_enabled, &completed)
+        {
             if let Ok(transaction) = event.transaction.parse::<u64>() {
                 self.worker_completion_receipts.remove(&transaction);
             }
@@ -402,7 +398,19 @@ impl SessionState {
             .saturating_add(self.completed.len())
     }
 
-    #[cfg(feature = "standalone")]
+    /// Retain one transaction's completion receipt, evicting the oldest
+    /// transactions so the opt-in diagnostic never grows without bound.
+    pub(crate) fn record_completion_receipt(
+        &mut self,
+        transaction: u64,
+        receipt: WorkerCompletionReceiptState,
+    ) {
+        self.worker_completion_receipts.insert(transaction, receipt);
+        while self.worker_completion_receipts.len() > MAX_COMPLETION_RECEIPTS {
+            self.worker_completion_receipts.pop_first();
+        }
+    }
+
     pub(crate) fn completed_event_visible(&self, completion: &CompletedCommit) -> bool {
         match completion {
             CompletedCommit::Error(_) => true,
@@ -417,11 +425,6 @@ impl SessionState {
                 })
             }
         }
-    }
-
-    #[cfg(not(feature = "standalone"))]
-    pub(crate) fn completed_event_visible(_: &Self, _: &CompletedCommit) -> bool {
-        true
     }
 
     pub(crate) fn completed_event_visible_len(&self) -> usize {

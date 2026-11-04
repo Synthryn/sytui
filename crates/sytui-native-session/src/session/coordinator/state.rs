@@ -156,14 +156,12 @@ impl NativeSession {
             #[cfg(test)]
             hook: wake_dispatch_hook.clone(),
         };
-        #[cfg(feature = "standalone")]
         let ready_publication_clock = Arc::new(Mutex::new(None));
         Self {
             worker: WorkerHandle::start(
                 Arc::clone(&state),
                 &notifier,
                 terminal_mode,
-                #[cfg(feature = "standalone")]
                 Arc::clone(&ready_publication_clock),
                 #[cfg(test)]
                 render_delay_hook,
@@ -188,7 +186,6 @@ impl NativeSession {
             wake_handler,
             wake_dispatch,
             wake_cleanup_complete: Arc::new(AtomicBool::new(false)),
-            #[cfg(feature = "standalone")]
             ready_publication_clock,
             #[cfg(test)]
             wake_dispatch_hook,

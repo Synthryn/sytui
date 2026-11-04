@@ -30,13 +30,11 @@ impl MonotonicClock for NativeMotionClock {
 /// Process-local monotonic clock used only by the standalone native test
 /// helper. The same origin is shared by admission, worker publication, and
 /// observation so reported intervals never subtract unrelated clocks.
-#[cfg(feature = "standalone")]
 #[derive(Clone, Debug)]
 pub struct NativeReadyPublicationClock {
     pub(crate) origin: Instant,
 }
 
-#[cfg(feature = "standalone")]
 impl NativeReadyPublicationClock {
     #[expect(
         clippy::disallowed_methods,
@@ -57,7 +55,6 @@ impl NativeReadyPublicationClock {
 /// Every duration is measured from the readiness probe's shared monotonic
 /// clock. The phases are recorded sequentially, so their sum is a bounded
 /// non-overlapping witness for the worker's accepted-completion path.
-#[cfg(feature = "standalone")]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct NativeWorkerCompletionReceipt {
     /// Accepted mutation processing before style and layout work.
@@ -72,7 +69,6 @@ pub struct NativeWorkerCompletionReceipt {
     pub ready_signaling_micros: u64,
 }
 
-#[cfg(feature = "standalone")]
 impl NativeWorkerCompletionReceipt {
     /// Return the sum of the fixed, non-overlapping phase durations.
     #[must_use]
@@ -85,7 +81,6 @@ impl NativeWorkerCompletionReceipt {
     }
 }
 
-#[cfg(feature = "standalone")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum NativeWorkerCompletionPhase {
     AcceptedMutation,
@@ -95,7 +90,6 @@ pub(crate) enum NativeWorkerCompletionPhase {
     ReadySignaling,
 }
 
-#[cfg(feature = "standalone")]
 #[derive(Clone, Debug)]
 pub(crate) struct NativeWorkerCompletionRecorder {
     pub(crate) clock: NativeReadyPublicationClock,
@@ -103,7 +97,6 @@ pub(crate) struct NativeWorkerCompletionRecorder {
     pub(crate) active: Option<(NativeWorkerCompletionPhase, u64)>,
 }
 
-#[cfg(feature = "standalone")]
 impl NativeWorkerCompletionRecorder {
     pub(crate) fn new(clock: NativeReadyPublicationClock) -> Self {
         Self { clock, receipt: NativeWorkerCompletionReceipt::default(), active: None }

@@ -44,7 +44,6 @@ pub use session::{
     NativeMouseModeLeaseCommand, NativeOutputChunkData, NativePresentationCompletion,
     NativeSession, NativeTerminalControlCompletion, NativeVectorGraphicsEvidence,
 };
-#[cfg(feature = "standalone")]
 pub use session::{NativeReadyPublicationClock, NativeWorkerCompletionReceipt};
 #[cfg(all(test, feature = "napi"))]
 pub(crate) use session::{

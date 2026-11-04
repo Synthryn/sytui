@@ -405,7 +405,6 @@ pub(crate) fn publish_worker_panic(
                 recovery_required: false,
             }));
         }
-        #[cfg(feature = "standalone")]
         for receipt in guard.worker_completion_receipts.values_mut() {
             receipt.ready_signaled = true;
         }

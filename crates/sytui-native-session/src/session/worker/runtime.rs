@@ -1,6 +1,4 @@
-#[cfg(any(feature = "standalone", test))]
 use std::sync::Arc;
-#[cfg(feature = "standalone")]
 use std::sync::Mutex;
 
 #[cfg(test)]
@@ -11,7 +9,6 @@ use super::super::{
     HostHandle, Limits, MAX_BATCH_BYTES, MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES, MAX_NESTING_DEPTH,
     MAX_PENDING_COMMITS, MAX_TEXT_BYTES,
 };
-#[cfg(feature = "standalone")]
 use super::clocks::NativeReadyPublicationClock;
 use super::dispatch::NativeInputDispatcher;
 #[cfg(test)]
@@ -35,7 +32,6 @@ pub(crate) struct WorkerRuntime {
     /// The last focus target admitted by the native interaction authority.
     /// Focus is explicit; an eligible node is never selected implicitly.
     pub(crate) focused_node: Option<HostHandle>,
-    #[cfg(feature = "standalone")]
     pub(crate) ready_publication_clock: Arc<Mutex<Option<NativeReadyPublicationClock>>>,
     #[cfg(test)]
     pub(crate) render_delay_hook: Option<Arc<RenderDelayHook>>,
@@ -53,9 +49,7 @@ impl WorkerRuntime {
     )]
     pub(crate) fn new(
         terminal_mode: NativeTerminalMode,
-        #[cfg(feature = "standalone")] ready_publication_clock: Arc<
-            Mutex<Option<NativeReadyPublicationClock>>,
-        >,
+        ready_publication_clock: Arc<Mutex<Option<NativeReadyPublicationClock>>>,
         #[cfg(test)] render_delay_hook: Option<Arc<RenderDelayHook>>,
         #[cfg(test)] output_failure_hook: Option<Arc<OutputFailureHook>>,
         #[cfg(test)] output_delay_hook: Option<&Arc<OutputDelayHook>>,
@@ -111,7 +105,6 @@ impl WorkerRuntime {
             frame_columns: DEFAULT_COLUMNS,
             frame_rows: DEFAULT_ROWS,
             focused_node: None,
-            #[cfg(feature = "standalone")]
             ready_publication_clock,
             #[cfg(test)]
             render_delay_hook,

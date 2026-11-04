@@ -11,7 +11,6 @@ use super::super::types::{
     SessionState, WORKER_STARTUP_TIMEOUT, remaining_shutdown_time, shutdown_deadline,
 };
 use super::super::{JoinHandle, sync_channel};
-#[cfg(feature = "standalone")]
 use super::clocks::NativeReadyPublicationClock;
 use super::dispatch::WakeNotifier;
 use super::outcome::{WorkerOutcome, publish_worker_outcome, publish_worker_panic};
@@ -46,9 +45,7 @@ impl WorkerHandle {
         state: Arc<Mutex<SessionState>>,
         notifier: &WakeNotifier,
         terminal_mode: NativeTerminalMode,
-        #[cfg(feature = "standalone")] ready_publication_clock: Arc<
-            Mutex<Option<NativeReadyPublicationClock>>,
-        >,
+        ready_publication_clock: Arc<Mutex<Option<NativeReadyPublicationClock>>>,
         #[cfg(test)] render_delay_hook: Option<Arc<RenderDelayHook>>,
         #[cfg(test)] output_failure_hook: Option<Arc<OutputFailureHook>>,
         #[cfg(test)] output_delay_hook: Option<Arc<OutputDelayHook>>,
@@ -69,7 +66,6 @@ impl WorkerHandle {
         let worker = move || {
             let runtime = WorkerRuntime::new(
                 terminal_mode,
-                #[cfg(feature = "standalone")]
                 ready_publication_clock,
                 #[cfg(test)]
                 render_delay_hook,
@@ -410,7 +406,6 @@ mod tests {
             Arc::clone(&state),
             &notifier,
             NativeTerminalMode::Headless,
-            #[cfg(feature = "standalone")]
             Arc::new(Mutex::new(None)),
             None,
             None,

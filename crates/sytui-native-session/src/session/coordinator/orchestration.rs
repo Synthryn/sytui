@@ -1,9 +1,13 @@
-use super::super::{
-    Arc, BindingError, BindingResult, NativeSession, Ordering, WORKER_SHUTDOWN_TIMEOUT,
-    WakeHandler, WakeHandlerInner, WakeNotifier,
-};
 #[cfg(feature = "standalone")]
-use super::super::{CompletedCommit, NativeReadyPublicationClock, NativeWorkerCompletionReceipt};
+use super::super::CompletedCommit;
+use super::super::types::{
+    COMPLETION_WAIT_TIMEOUT, completion_deadline, remaining_completion_time,
+};
+use super::super::{
+    Arc, BindingError, BindingResult, NativeReadyPublicationClock, NativeSession,
+    NativeWorkerCompletionReceipt, Ordering, WORKER_SHUTDOWN_TIMEOUT, WakeHandler,
+    WakeHandlerInner, WakeNotifier,
+};
 
 impl NativeSession {
     pub(in crate::session) fn dispatch_wake_locked(&self) -> BindingResult<()> {
@@ -75,6 +79,91 @@ impl NativeSession {
             }
             CompletedCommit::Event { .. } | CompletedCommit::Error(_) => None,
         }))
+    }
+
+    /// Arm opt-in completion-phase receipts for commits admitted after this
+    /// call. Arming never delays or reorders commit events; commits that
+    /// completed earlier have no receipt.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the session is disposed, its worker is
+    /// unavailable, or a diagnostic lock is poisoned.
+    pub fn enable_completion_receipts_handle(&self) -> BindingResult<()> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        state.ensure_worker_available()?;
+        drop(state);
+        let mut clock = self.ready_publication_clock.lock().map_err(|_| {
+            BindingError::internal("native completion receipt clock lock is poisoned")
+        })?;
+        if clock.is_none() {
+            *clock = Some(NativeReadyPublicationClock::new());
+        }
+        Ok(())
+    }
+
+    /// Return the retained phase receipt for one completed commit transaction.
+    ///
+    /// The receipt stays readable after its event is drained. `None` means no
+    /// receipt is retained for the transaction: it completed before receipts
+    /// were armed, failed, or was evicted by the per-session bound. A receipt
+    /// whose worker publication is still finishing is awaited for at most the
+    /// session completion timeout.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when receipts were never armed, the transaction
+    /// is malformed, the session is disposed, or session state cannot be read.
+    pub fn completion_receipt_handle(
+        &self,
+        transaction: &str,
+    ) -> BindingResult<Option<NativeWorkerCompletionReceipt>> {
+        let transaction = transaction
+            .parse::<u64>()
+            .map_err(|_| BindingError::invalid_input("native completion transaction is invalid"))?;
+        let armed = self
+            .ready_publication_clock
+            .lock()
+            .map_err(|_| {
+                BindingError::internal("native completion receipt clock lock is poisoned")
+            })?
+            .is_some();
+        if !armed {
+            return Err(BindingError::invalid_state("native completion receipts are not enabled"));
+        }
+        let deadline = completion_deadline(COMPLETION_WAIT_TIMEOUT);
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        loop {
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is already disposed"));
+            }
+            match state.worker_completion_receipts.get(&transaction) {
+                None => return Ok(None),
+                Some(retained) if retained.ready_signaled => return Ok(Some(retained.receipt)),
+                Some(_) => {}
+            }
+            let remaining = remaining_completion_time(deadline);
+            if remaining.is_zero() {
+                return Err(BindingError::invalid_state(
+                    "native completion receipt was not published before the deadline",
+                ));
+            }
+            state = self
+                .worker
+                .signal
+                .wait_timeout(state, remaining)
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?
+                .0;
+        }
     }
 
     /// Return the fixed worker-phase receipt for a completed standalone

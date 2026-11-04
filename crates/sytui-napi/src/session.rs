@@ -49,6 +49,40 @@ impl From<core::NativeMouseModeRestoreStatus> for NativeMouseModeRestoreStatus {
     }
 }
 
+/// Non-overlapping Rust worker phase durations for one accepted commit.
+///
+/// Durations are decimal microsecond strings measured on one Rust monotonic
+/// clock; they carry no relation to any JavaScript clock.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[napi(object)]
+pub struct NativeCompletionReceipt {
+    /// Accepted mutation processing before style and layout work.
+    pub accepted_mutation_micros: String,
+    /// Style-state resolution, layout, and interaction geometry work.
+    pub style_layout_micros: String,
+    /// Frame composition, damage calculation, and terminal output work.
+    pub composition_damage_output_micros: String,
+    /// Completion/output queue capacity waits and publication.
+    pub queue_publication_micros: String,
+    /// Ready-edge calculation and wake signaling.
+    pub ready_signaling_micros: String,
+    /// Sum of the five phases.
+    pub total_micros: String,
+}
+
+impl From<core::NativeWorkerCompletionReceipt> for NativeCompletionReceipt {
+    fn from(receipt: core::NativeWorkerCompletionReceipt) -> Self {
+        Self {
+            accepted_mutation_micros: receipt.accepted_mutation_micros.to_string(),
+            style_layout_micros: receipt.style_layout_micros.to_string(),
+            composition_damage_output_micros: receipt.composition_damage_output_micros.to_string(),
+            queue_publication_micros: receipt.queue_publication_micros.to_string(),
+            ready_signaling_micros: receipt.ready_signaling_micros.to_string(),
+            total_micros: receipt.total_micros().to_string(),
+        }
+    }
+}
+
 impl From<NativeHostRouteWitness> for core::NativeHostRouteWitness {
     fn from(witness: NativeHostRouteWitness) -> Self {
         Self {
@@ -210,6 +244,36 @@ impl NativeSession {
     #[napi]
     pub fn mouse_mode_restore_status(&self) -> NativeMouseModeRestoreStatus {
         self.inner.mouse_mode_restore_status_handle().into()
+    }
+
+    /// Arms opt-in completion-phase receipts for commits admitted afterwards.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the session is disposed or its worker is
+    /// unavailable.
+    #[napi]
+    pub fn enable_completion_receipts(&self) -> napi::Result<()> {
+        self.inner.enable_completion_receipts_handle().map_err(Into::into)
+    }
+
+    /// Reads the retained Rust phase receipt for one completed commit.
+    ///
+    /// Returns `null` when no receipt is retained for the transaction.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when receipts were never armed, the transaction
+    /// is malformed, or the session is disposed.
+    #[napi]
+    pub fn completion_receipt(
+        &self,
+        transaction: String,
+    ) -> napi::Result<Option<NativeCompletionReceipt>> {
+        self.inner
+            .completion_receipt_handle(&transaction)
+            .map(|receipt| receipt.map(Into::into))
+            .map_err(Into::into)
     }
 
     /// Hold semantic commit output until its exact Rust layout is accepted.
