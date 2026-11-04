@@ -406,7 +406,8 @@ pub struct LayoutNode {
     /// Integer scroll offset applied to child geometry.
     pub scroll: LayoutScroll,
     /// Whether a scroll owner left at its end keeps following the end as
-    /// content grows. Disabled owners hold the authored offset instead.
+    /// content grows. Defaults to `false`: an owner holds its authored offset
+    /// unless it opts in.
     pub follow_end: bool,
     /// Optional measured intrinsic size.
     pub intrinsic: Option<LayoutSize>,
@@ -466,7 +467,7 @@ impl LayoutNode {
             overflow_y: None,
             scrollbar_width: 0,
             scroll: LayoutScroll::default(),
-            follow_end: true,
+            follow_end: false,
             intrinsic: None,
             baseline: None,
             children: Vec::new(),

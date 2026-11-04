@@ -219,7 +219,7 @@ impl LayoutMapper {
             .get(PROPERTY_FOLLOW_END)
             .map(|value| parse_bool(value, PROPERTY_FOLLOW_END))
             .transpose()?
-            .unwrap_or(true);
+            .unwrap_or(false);
         node.scrollbar_width = self.property_dimension(
             &retained.properties,
             PROPERTY_SCROLLBAR_WIDTH,

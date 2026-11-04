@@ -556,14 +556,16 @@ fn measured_scroll_follows_appends_only_from_the_previous_end() {
     let adapter = LayoutAdapter::new();
     for (old_scroll, new_scroll, expected) in [(4, 4, 7), (1, 1, 1), (1, 2, 2), (4, 3, 3)] {
         let mut cache = LayoutCache::new();
-        let initial = measured_scroll_request(20, old_scroll, &[2, 2, 2, 2]);
+        let mut initial = measured_scroll_request(20, old_scroll, &[2, 2, 2, 2]);
+        initial.root.follow_end = true;
         let initial = adapter
             .solve_incremental(&initial, &mut cache, &[1, 2, 3, 4, 5])
             .expect("initial measured layout");
         let old_child_y =
             initial.placements.iter().find(|item| item.id == 2).expect("child").rect.y;
 
-        let appended = measured_scroll_request(20, new_scroll, &[2, 2, 2, 2, 3]);
+        let mut appended = measured_scroll_request(20, new_scroll, &[2, 2, 2, 2, 3]);
+        appended.root.follow_end = true;
         let appended = adapter
             .solve_incremental(&appended, &mut cache, &[1, 6])
             .expect("appended measured layout");
@@ -663,6 +665,39 @@ fn engine_reapplies_same_value_scroll_intent_after_failed_layout() {
 
 #[test]
 fn engine_does_not_materialize_tail_follow_scroll_as_authored_property() {
+    let (engine, root, appended) = appended_scroll_engine(Some(true));
+    assert_eq!(scroll_rows(&appended, 1), 1);
+    assert_scroll_bounds(&appended, 1);
+    let anchor = engine
+        .visible_scroll_anchors(&appended)
+        .and_then(|anchors| anchors.first())
+        .copied()
+        .expect("tail-follow commit anchor");
+    assert_eq!(anchor.child_id, 3);
+    assert_eq!(engine.node(root).expect("root snapshot").properties().get("offsetRow"), None);
+}
+
+#[test]
+fn scroll_owner_holds_its_offset_when_followed_content_appends_without_follow_end() {
+    let (_, _, held) = appended_scroll_engine(None);
+    assert_eq!(scroll_rows(&held, 1), 0);
+    assert_scroll_bounds(&held, 1);
+    let (_, _, explicit_off) = appended_scroll_engine(Some(false));
+    assert_eq!(scroll_rows(&explicit_off, 1), 0);
+}
+
+fn scroll_rows(result: &LayoutResult, owner_id: u64) -> u32 {
+    result
+        .placements
+        .iter()
+        .find(|item| item.id == owner_id)
+        .expect("scroll owner")
+        .scroll_offset
+        .rows
+}
+
+/// A four-row scroll owner whose content fits, then gains one child row.
+fn appended_scroll_engine(follow_end: Option<bool>) -> (Engine, HostHandle, LayoutResult) {
     let root = handle(1);
     let children = (2..6).map(handle).collect::<Vec<_>>();
     let mut operations = vec![
@@ -688,10 +723,16 @@ fn engine_does_not_materialize_tail_follow_scroll_as_authored_property() {
             value: PropertyValue::Integer(1),
         });
     }
+    if let Some(follow_end) = follow_end {
+        operations.push(Mutation::SetProperty {
+            handle: root,
+            name: text("followEnd"),
+            value: PropertyValue::Bool(follow_end),
+        });
+    }
     let mut engine = Engine::new();
     engine.apply_batch(&batch(1, operations)).expect("initial scroll tree");
     engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("initial layout");
-    assert_eq!(engine.node(root).expect("root snapshot").properties().get("offsetRow"), None);
 
     let tail = handle(6);
     engine
@@ -708,24 +749,7 @@ fn engine_does_not_materialize_tail_follow_scroll_as_authored_property() {
         ))
         .expect("append tail child");
     let appended = engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("tail layout");
-    assert_eq!(
-        appended
-            .placements
-            .iter()
-            .find(|item| item.id == 1)
-            .expect("scroll owner")
-            .scroll_offset
-            .rows,
-        1
-    );
-    assert_scroll_bounds(&appended, 1);
-    let anchor = engine
-        .visible_scroll_anchors(&appended)
-        .and_then(|anchors| anchors.first())
-        .copied()
-        .expect("tail-follow commit anchor");
-    assert_eq!(anchor.child_id, 3);
-    assert_eq!(engine.node(root).expect("root snapshot").properties().get("offsetRow"), None);
+    (engine, root, appended)
 }
 
 #[test]
