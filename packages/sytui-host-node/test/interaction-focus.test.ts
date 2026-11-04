@@ -554,6 +554,46 @@ describe("application focus intent", () => {
     expect(focus.state.focusedNodeId).toBe(3n);
   });
 
+  it("drops a request when the user moved focus after it was made", () => {
+    const { focus, host } = intentFixture(() => 3n);
+    expect(
+      host.replaceArtifacts(artifacts([quit, approve, composer], rootScope([1n, 2n, 3n]), 1n)),
+    ).toMatchObject({ ok: true });
+    expect(focus.state.focusedNodeId).toBe(3n);
+    host.requestFocusOnPublication(1n);
+    // The user tabs to another control before the publication commits.
+    expect(focus.focus(2n)).toEqual({ ok: true, value: 2n });
+    expect(
+      host.replaceArtifacts(artifacts([quit, approve, composer], rootScope([1n, 2n, 3n]), 2n)),
+    ).toMatchObject({ ok: true });
+    expect(focus.state.focusedNodeId).toBe(2n);
+    // The stale request is consumed, not kept for a later publication.
+    expect(
+      host.replaceArtifacts(artifacts([quit, approve, composer], rootScope([1n, 2n, 3n]), 3n)),
+    ).toMatchObject({ ok: true });
+    expect(focus.state.focusedNodeId).toBe(2n);
+  });
+
+  it("keeps a request for a control behind a modal from stealing focus out of the dialog", () => {
+    const targets = [target(1n), target(2n), target(10n, { layer: "modal" })];
+    const { focus, host } = publishedFixture(targets, [{ id: "root", nodeIds: [1n, 2n] }]);
+    expect(focus.focus(1n)).toEqual({ ok: true, value: 1n });
+    host.requestFocusOnPublication(2n);
+    expect(
+      host.replaceArtifacts(
+        artifacts(
+          targets,
+          [
+            { id: "root", nodeIds: [1n, 2n] },
+            { id: "dialog", nodeIds: [10n], modal: true, parentId: "root" },
+          ],
+          2n,
+        ),
+      ),
+    ).toEqual({ ok: true, value: true });
+    expect(focus.state.focusedNodeId).toBe(10n);
+  });
+
   it("drops a request whose target is not eligible in the next publication", () => {
     const { focus, host } = intentFixture(() => 3n);
     expect(

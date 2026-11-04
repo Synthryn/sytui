@@ -23,6 +23,11 @@ import {
 } from "./interaction-publication.ts";
 import { failure, success } from "./interaction-dispatch-support.ts";
 
+interface FocusRequest {
+  readonly nodeId: bigint;
+  readonly focusedWhenRequested: bigint | null;
+}
+
 export class InputInteractionPublicationState {
   readonly #registries: InputInteractionRegistries;
   readonly #limits: InputInteractionArtifactLimits;
@@ -30,7 +35,7 @@ export class InputInteractionPublicationState {
   #generation = 0;
   readonly #leases = new InputInteractionPublicationLeaseManager();
   readonly #preparations = new WeakSet<InputInteractionArtifactPreparation>();
-  #focusRequest: bigint | null = null;
+  #focusRequest: FocusRequest | null = null;
   #fallbackFocus: bigint | null = null;
 
   constructor(registries: InputInteractionRegistries, limits: InputInteractionArtifactLimits) {
@@ -39,12 +44,25 @@ export class InputInteractionPublicationState {
   }
 
   /**
-   * Focus `nodeId` when the next publication commits, if it is eligible there.
-   * The request is consumed by that commit, eligible or not; a rolled-back
-   * publication leaves it pending.
+   * Focus `nodeId` when the next publication commits, if it is eligible there
+   * (an active modal scope excludes targets outside it) and focus has not moved
+   * since this call: a request made against a stale focus never overrides the
+   * user. The request is consumed by that commit, honoured or not; a
+   * rolled-back publication leaves it pending.
    */
   requestFocusOnPublication(nodeId: bigint): void {
-    this.#focusRequest = nodeId;
+    this.#focusRequest = {
+      nodeId,
+      focusedWhenRequested: this.#registries.focus.state.focusedNodeId,
+    };
+  }
+
+  #currentFocusRequest(): bigint | null {
+    const request = this.#focusRequest;
+    if (request === null) return null;
+    return request.focusedWhenRequested === this.#registries.focus.state.focusedNodeId
+      ? request.nodeId
+      : null;
   }
 
   get artifacts(): InputInteractionArtifactSnapshot | null {
@@ -127,7 +145,7 @@ export class InputInteractionPublicationState {
       this.#registries,
       preparation.artifacts,
       {
-        request: this.#focusRequest,
+        request: this.#currentFocusRequest(),
         defaultTarget: this.#registries.defaultFocusTarget?.() ?? null,
         fallback: this.#fallbackFocus,
       },
