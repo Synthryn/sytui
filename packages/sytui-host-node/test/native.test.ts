@@ -1737,9 +1737,10 @@ async function waitForReadyInputEvents(
   if (pendingReadyInputEvents === undefined) {
     throw new Error("native artifact does not expose pending ready input events");
   }
-  for (let attempt = 0; attempt < 100; attempt += 1) {
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
     if (pendingReadyInputEvents.call(session) >= expected) return;
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    await new Promise<void>((resolve) => setTimeout(resolve, 1));
   }
   throw new Error(`native input events did not become ready: expected ${expected}`);
 }
