@@ -244,3 +244,85 @@ fn free_space_still_flows_to_grow_items_beside_rigid_ones() {
     assert_eq!(rect(&result, 3), LayoutRect { x: 3, y: 0, width: 5, height: 1 });
     assert_eq!(rect(&result, 4).x, 8);
 }
+
+/// `flex: 1; min-height: 0` (fraction height with an authored zero minimum).
+fn fraction_min0(mut node: LayoutNode) -> LayoutNode {
+    node.height = LayoutLength::flex(1, 1);
+    node.min_height = Some(0);
+    node
+}
+
+fn hidden(mut node: LayoutNode) -> LayoutNode {
+    node.overflow = LayoutOverflow::Hidden;
+    node
+}
+
+#[test]
+fn fraction_with_zero_minimum_fills_a_definite_overflow_hidden_parent() {
+    // CSS: `display:flex; flex-direction:column; height:10; overflow:hidden`
+    // holding `flex:1 1 auto; min-height:0` with 40 rows of content. The item's
+    // flex base size is its 40-row content; the 30 rows of negative free space
+    // shrink it to the parent's 10 rows.
+    let result =
+        solve(hidden(container(LayoutAxis::Column, 8, 10, vec![fraction_min0(leaf(2, 8, 40))])));
+    assert_eq!(rect(&result, 2), LayoutRect { x: 0, y: 0, width: 8, height: 10 });
+}
+
+#[test]
+fn nested_fraction_under_an_inner_overflow_hidden_parent_shrinks_to_it() {
+    // The SyPi command-approval shape: a 30-row outer column holds a 10-row
+    // overflow-hidden parent whose only child is a fraction column with 40
+    // rows of content (two auto-height blocks).
+    let mut shell = LayoutNode::new(3);
+    shell.direction = LayoutAxis::Column;
+    shell.children = vec![leaf(4, 8, 20), leaf(5, 8, 20)];
+    let mut inner = hidden(fixed_height(LayoutNode::new(2), 10));
+    inner.children = vec![fraction_min0(shell)];
+    let result = solve(container(LayoutAxis::Column, 8, 30, vec![inner]));
+    assert_eq!(rect(&result, 2).height, 10);
+    assert_eq!(rect(&result, 3), LayoutRect { x: 0, y: 0, width: 8, height: 10 });
+}
+
+#[test]
+fn fraction_with_zero_minimum_yields_to_a_fixed_sibling_in_a_hidden_parent() {
+    // 10 rows: the h-2 header keeps its rows, the fraction takes the other 8.
+    let header = fixed_height(leaf(2, 4, 2), 2);
+    let result = solve(hidden(container(
+        LayoutAxis::Column,
+        8,
+        10,
+        vec![header, fraction_min0(leaf(3, 8, 40))],
+    )));
+    assert_eq!(rect(&result, 2).height, 2);
+    assert_eq!(rect(&result, 3), LayoutRect { x: 0, y: 2, width: 8, height: 8 });
+}
+
+#[test]
+fn fraction_without_an_authored_minimum_keeps_its_content_in_a_hidden_parent() {
+    // Only the explicit `min-height` opts a fraction into shrinking inside a
+    // scroll container; a bare fraction row of a scrolling list keeps its rows.
+    let mut row = leaf(2, 8, 40);
+    row.height = LayoutLength::flex(1, 1);
+    let result = solve(hidden(container(LayoutAxis::Column, 8, 10, vec![row])));
+    assert_eq!(rect(&result, 2).height, 40);
+}
+
+#[test]
+fn fixed_rows_still_overflow_a_hidden_parent_beside_a_shrinkable_fraction() {
+    // Fixed rows keep their cells (scroll-container behavior), so with the
+    // 14 fixed rows exceeding the 10-row parent the fraction collapses to its
+    // authored zero minimum instead of pushing them out.
+    let result = solve(hidden(container(
+        LayoutAxis::Column,
+        8,
+        10,
+        vec![
+            fixed_height(leaf(2, 4, 1), 7),
+            fraction_min0(leaf(3, 8, 40)),
+            fixed_height(leaf(4, 4, 1), 7),
+        ],
+    )));
+    assert_eq!(rect(&result, 2).height, 7);
+    assert_eq!(rect(&result, 3).height, 0);
+    assert_eq!(rect(&result, 4).y, 7);
+}

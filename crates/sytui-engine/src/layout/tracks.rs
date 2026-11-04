@@ -23,7 +23,8 @@ impl SolveContext<'_, '_> {
         let mut tracks = Vec::with_capacity(node.children.len());
         let (parent_horizontal, parent_vertical) = overflow_axes(node);
         // A container that scrolls along its main axis lets its children
-        // overflow instead of squeezing them to their content minimum.
+        // overflow instead of squeezing them to their content minimum (except
+        // fractions with an authored minimum, see `fills_container`).
         let parent_scrolls_main = match node.direction {
             LayoutAxis::Row => parent_horizontal,
             LayoutAxis::Column => parent_vertical,
@@ -84,7 +85,11 @@ impl SolveContext<'_, '_> {
                     automatic_minimum(main_length, main_intrinsic, maximum, child_scrolls_main)?
                 }
             };
-            let shrink = if parent_scrolls_main {
+            // A fraction with an authored minimum (the CSS `flex: 1; min-height: 0`
+            // idiom) opts into filling the scroll container's own size.
+            let fills_container =
+                matches!(main_length, LayoutLength::Flex { .. }) && minimum.is_some();
+            let shrink = if parent_scrolls_main && !fills_container {
                 Rat::zero()
             } else if legacy_flex_shrink_applies(main_length, child.flex_shrink) {
                 Rat::integer(legacy_flex.1)
