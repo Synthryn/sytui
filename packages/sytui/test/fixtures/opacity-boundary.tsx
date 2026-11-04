@@ -1,3 +1,4 @@
+/** @jsxImportSource @sytui/react */
 import { Panel } from "@sytui/react";
 
 export function OpacityExamples() {

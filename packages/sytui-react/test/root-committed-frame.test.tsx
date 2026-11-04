@@ -1,9 +1,8 @@
 import { EventEmitter } from "node:events";
 import type { ReactElement } from "react";
 import { expect, it, vi } from "vitest";
-import { createElement, type UIViewport } from "@sytui/jsx";
-import { Button, Text } from "@sytui/ui";
-import { createRoot, NativeSource, type NativeScreenSource } from "@sytui/react";
+import type { UIViewport } from "@sytui/jsx";
+import { Button, Text, createRoot } from "@sytui/react";
 import { createSourceApp } from "../../sytui/src/host-app.ts";
 import { reactRootFrameSource } from "../../sytui/src/react-root-source.ts";
 
@@ -22,29 +21,19 @@ function terminal(columns: number, rows: number) {
   return { input, output };
 }
 
-function nativeButtons(): NativeScreenSource<null> {
-  return {
-    getSnapshot: () => null,
-    subscribe: () => () => undefined,
-    // No explicit ids: the host derives them from the position in the whole tree.
-    render: () =>
-      createElement("view", {}, [
-        Button({ label: "Native", commandId: "n.press", children: [Text({ text: "n" })] }),
-      ]),
-    dispose: () => undefined,
-  };
-}
-
 function Inner(): ReactElement {
   return (
     <view>
       <text>above</text>
-      <NativeSource source={nativeButtons()} />
+      {/* No explicit ids: the host derives them from the position in the whole tree. */}
+      <Button label="Press" commandId="n.press">
+        <Text text="n" />
+      </Button>
     </view>
   );
 }
 
-it("reports the committed frame whose node ids are the host's, for id-less nodes nested in components and native sources", async () => {
+it("reports the committed frame whose node ids are the host's, for id-less nodes nested in components", async () => {
   vi.stubEnv("TERM", "xterm-256color");
   vi.stubEnv("NO_COLOR", "");
   const { input, output } = terminal(24, 6);

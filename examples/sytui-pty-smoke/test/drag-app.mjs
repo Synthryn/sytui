@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { NativeInteractionRouteBridge } from "@sytui/host-node";
-import { createElement } from "react";
-import { NativeSource } from "@sytui/react";
+import { createElement, useSyncExternalStore } from "react";
+import { Button, Panel, Text, useRenderContext } from "@sytui/react";
 import { createReactApp } from "sytui";
-import { Button, createActionBinding, OutlineController, Panel, Text } from "sytui/ui";
+import { createActionBinding, OutlineController } from "sytui/ui";
 
 const coordinatePath = process.env.SYTUI_PTY_DRAG_COORDINATES;
 const tracePath = process.env.SYTUI_PTY_DRAG_TRACE;
@@ -356,61 +356,66 @@ const source = {
     sourceState = updater(sourceState);
     for (const listener of sourceListeners) listener();
   },
-  dispose: () => sourceListeners.clear(),
-  render(state, context) {
-    const viewport = context?.viewport ?? { columns: 80, rows: 24 };
-    currentViewport = viewport;
-    const narrow = viewport.columns < 40;
-    const status = narrow
-      ? state.status === "Ready" ||
-        state.status === "Drop rejected" ||
-        state.status === "Drag cancelled"
-        ? state.status
-        : state.status.startsWith("Dropped ")
-          ? "Drop accepted"
-          : state.status.endsWith(" up")
-            ? "Moved up"
-            : state.status.endsWith(" down")
-              ? "Moved down"
-              : state.status
-      : state.status;
-    return Panel({
-      id: 20n,
-      label: "task list",
-      className: "col gap-1",
-      children: [
-        Text({ text: narrow ? "Tab, Up/Down" : "Tab to focus; use Up/Down or drag" }),
-        Text({
-          text: `Order ${state.items.map((item) => item.id).join("/")}`,
-          semantics: { role: "region", name: "item order" },
-        }),
-        Text({
-          text: `viewport ${viewport.columns}x${viewport.rows}`,
-          semantics: { role: "region", name: "viewport" },
-        }),
-        Text({ text: status, semantics: { role: "status", name: "drag status", live: "off" } }),
-        ...state.items.map((item) => {
-          const nodeId = nodeIds.get(item.id);
-          if (nodeId === undefined) return null;
-          return Button({
-            id: nodeId,
-            label: `move ${item.label}`,
-            bindings: [
-              createActionBinding({
-                actionId: nodeId + 100n,
-                commandId: "task.move",
-                title: `move ${item.label}`,
-                keyboardRoutes: [{ keys: ["ArrowUp"] }, { keys: ["ArrowDown"] }],
-                pointerRoutes: [{ gesture: "drag", button: "primary" }],
-              }),
-            ],
-            children: Text({ text: item.label }),
-          });
-        }),
-      ],
-    });
-  },
 };
+
+function TaskList() {
+  const state = useSyncExternalStore(source.subscribe, source.getSnapshot);
+  const { viewport } = useRenderContext();
+  currentViewport = viewport;
+  const narrow = viewport.columns < 40;
+  const status = narrow
+    ? state.status === "Ready" ||
+      state.status === "Drop rejected" ||
+      state.status === "Drag cancelled"
+      ? state.status
+      : state.status.startsWith("Dropped ")
+        ? "Drop accepted"
+        : state.status.endsWith(" up")
+          ? "Moved up"
+          : state.status.endsWith(" down")
+            ? "Moved down"
+            : state.status
+    : state.status;
+  return createElement(
+    Panel,
+    { id: 20n, label: "task list", className: "col gap-1" },
+    createElement(Text, { text: narrow ? "Tab, Up/Down" : "Tab to focus; use Up/Down or drag" }),
+    createElement(Text, {
+      text: `Order ${state.items.map((item) => item.id).join("/")}`,
+      semantics: { role: "region", name: "item order" },
+    }),
+    createElement(Text, {
+      text: `viewport ${viewport.columns}x${viewport.rows}`,
+      semantics: { role: "region", name: "viewport" },
+    }),
+    createElement(Text, {
+      text: status,
+      semantics: { role: "status", name: "drag status", live: "off" },
+    }),
+    ...state.items.map((item) => {
+      const nodeId = nodeIds.get(item.id);
+      if (nodeId === undefined) return null;
+      return createElement(
+        Button,
+        {
+          key: item.id,
+          id: nodeId,
+          label: `move ${item.label}`,
+          bindings: [
+            createActionBinding({
+              actionId: nodeId + 100n,
+              commandId: "task.move",
+              title: `move ${item.label}`,
+              keyboardRoutes: [{ keys: ["ArrowUp"] }, { keys: ["ArrowDown"] }],
+              pointerRoutes: [{ gesture: "drag", button: "primary" }],
+            }),
+          ],
+        },
+        createElement(Text, { text: item.label }),
+      );
+    }),
+  );
+}
 
 let app;
 let drag = null;
@@ -737,7 +742,7 @@ function verifyCoordinatePublication() {
 }
 
 app = createReactApp({
-  element: createElement(NativeSource, { source }),
+  element: createElement(TaskList),
   actions: { "task.move": handleMove },
   advanced: {
     environment: {

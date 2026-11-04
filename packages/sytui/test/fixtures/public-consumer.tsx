@@ -1,5 +1,6 @@
-import { createElement } from "react";
-import { NativeElement } from "@sytui/react";
+/** @jsxImportSource @sytui/react */
+import type { ReactElement } from "react";
+import { Button, Input, Panel, Text } from "@sytui/react";
 import {
   createReactApp,
   createThemeProvider,
@@ -9,9 +10,7 @@ import {
   type SytuiInputKeyEvent,
   type SytuiStyleClassName,
   type ThemeProviderCompileInput,
-  type UIElement,
 } from "sytui";
-import { Button, Input, Panel, Text } from "sytui/ui";
 
 type Action = Readonly<{ id: string; label: string; commandId: string }>;
 const actions: readonly Action[] = [
@@ -63,7 +62,7 @@ interface ArrowInputProps {
   readonly value: string;
 }
 
-const ArrowInput = ({ value }: ArrowInputProps): UIElement => (
+const ArrowInput = ({ value }: ArrowInputProps): ReactElement => (
   <Panel className={cx("col", "gap-1", "bg-surface")}>
     <Text text="Arrow input" />
     <Input
@@ -86,7 +85,7 @@ export interface PublicConsumerApp {
 export function createPublicConsumerApp(): PublicConsumerApp {
   let receivedKey: SytuiInputKeyEvent | null = null;
   const app = createReactApp({
-    element: createElement(NativeElement, { element: <ArrowInput value="ready" /> }),
+    element: <ArrowInput value="ready" />,
     interactionOptions: {
       onKey: (event) => {
         receivedKey = event;

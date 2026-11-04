@@ -1,5 +1,5 @@
 import { createElement, type ReactElement } from "react";
-import { NativeSource } from "@sytui/react";
+import { NativeSource } from "@sytui/react/_internal/host";
 import { createSourceScheduler, type RenderContext, type UIElement } from "sytui";
 import type { FrameSource } from "../src/host-source.ts";
 

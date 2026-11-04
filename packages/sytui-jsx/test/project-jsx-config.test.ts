@@ -151,7 +151,7 @@ describe("project JSX configuration", () => {
     const scripts = rootManifest["scripts"];
     expect(scripts).toMatchObject({
       typecheck:
-        "tsc -p tsconfig.json --noEmit && tsc -p packages/sytui-react/tsconfig.json --noEmit",
+        "tsc -p tsconfig.json --noEmit && tsc -p packages/sytui-react/tsconfig.json --noEmit && tsc -p examples/tsconfig.json --noEmit",
     });
   });
 });

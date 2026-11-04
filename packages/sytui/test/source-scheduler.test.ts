@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { AgentStreamController } from "@sytui/controllers";
 import type { UIElement } from "../src/public-types.ts";
-import { createControllerSource, createSourceScheduler } from "../src/index.ts";
+import { createSourceScheduler } from "../src/index.ts";
 import { createTestFrameSource } from "./support/host-source.ts";
 
 function element(value: string): UIElement {
@@ -84,7 +84,7 @@ describe("source transaction scheduler", () => {
     scheduler.dispose();
   });
 
-  it("batches stream and callback state changes through one bridge", async () => {
+  it("batches stream and callback state changes through one scheduler", async () => {
     const stream = new AgentStreamController({
       entries: [
         {
@@ -99,15 +99,15 @@ describe("source transaction scheduler", () => {
       initialState: "ready",
       render: (state) => element(state),
     });
-    const connected = createControllerSource({ source, controllers: { stream } });
+    const unsubscribe = stream.subscribe(() => source.invalidate("stream"));
     const commits: string[][] = [];
-    connected.scheduler.subscribe((commit) => {
+    source.scheduler.subscribe((commit) => {
       commits.push(commit.changes.map((change) => change.kind));
     });
 
-    connected.batch(() => {
+    source.batch(() => {
       source.updateState(() => "updated");
-      connected.invalidate("local-action");
+      source.invalidate("local-action");
       expect(stream.appendText("answer", " stream").ok).toBe(true);
     });
     await settle();
@@ -116,7 +116,8 @@ describe("source transaction scheduler", () => {
     expect(source.getSnapshot()).toBe("updated");
     expect(stream.snapshot.entries[0]?.content).toBe("a stream");
 
-    connected.dispose();
+    unsubscribe();
+    source.dispose();
     stream.dispose();
   });
 });

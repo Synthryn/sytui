@@ -5,7 +5,7 @@ import { SYTUI_CORE_REVISION, serializeCanonicalJson, sha256Text } from "@sytui/
 const takeoverFacade = await import(packageNames[0]);
 const takeoverUi = await import([packageNames[0], "ui"].join("/"));
 const { createElement: createReactElement } = await import("react");
-const { NativeSource: PackedNativeSource } = await import("@sytui/react");
+const { NativeSource: PackedNativeSource } = await import("@sytui/react/_internal/host");
 
 function nativeState(options) {
   let state = options.initialState;

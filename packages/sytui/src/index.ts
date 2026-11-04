@@ -67,13 +67,6 @@ export {
   type SytuiInputAttachmentController,
   type SytuiInputAttachmentOptions,
 } from "./input-attachment.ts";
-export { createControllerSource } from "./controller-source.ts";
-export type {
-  SytuiControllerMap,
-  SytuiControllerSource,
-  SytuiControllerSourceInput,
-  SytuiControllerSourceOptions,
-} from "./controller-source.ts";
 export * from "./theme.ts";
 
 export { DEFAULT_RESOURCE_PROFILE };

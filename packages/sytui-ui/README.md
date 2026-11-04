@@ -91,34 +91,35 @@ Pass one `series` entry per line, bar, or area series. Each entry has an `id`,
 `value`. The chart below follows the live terminal width because `columns` is
 omitted:
 
-```ts
-import { createElement } from "react";
+```tsx
 import { createReactApp } from "sytui";
-import { NativeElement } from "@sytui/react";
-import { Chart, UI_THEME_PRESETS, withUIThemeGlyphs } from "@sytui/ui";
+import { Chart } from "@sytui/react";
+import { UI_THEME_PRESETS, withUIThemeGlyphs } from "sytui/ui";
 
 const theme = withUIThemeGlyphs(UI_THEME_PRESETS.dark);
-const chart = Chart({
-  label: "weekly builds",
-  className: "w-full bg-surface border-border",
-  width: 32,
-  profile: "ascii",
-  series: [
-    {
-      id: "builds",
-      label: "Builds",
-      kind: "bar",
-      points: [
-        { id: "mon", label: "Mon", value: 12 },
-        { id: "tue", label: "Tue", value: 18 },
-        { id: "wed", label: "Wed", value: 9 },
-        { id: "thu", label: "Thu", value: 21 },
-      ],
-    },
-  ],
-});
+const chart = (
+  <Chart
+    label="weekly builds"
+    className="w-full bg-surface border-border"
+    width={32}
+    profile="ascii"
+    series={[
+      {
+        id: "builds",
+        label: "Builds",
+        kind: "bar",
+        points: [
+          { id: "mon", label: "Mon", value: 12 },
+          { id: "tue", label: "Tue", value: 18 },
+          { id: "wed", label: "Wed", value: 9 },
+          { id: "thu", label: "Thu", value: 21 },
+        ],
+      },
+    ]}
+  />
+);
 
-const app = createReactApp({ element: createElement(NativeElement, { element: chart }), theme });
+const app = createReactApp({ element: chart, theme });
 try {
   await app.run();
 } finally {

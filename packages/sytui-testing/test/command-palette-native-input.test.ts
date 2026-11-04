@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { DialogController, TextInputController } from "@sytui/controllers";
 import type { SceneNode } from "@sytui/spec";
-import { createControllerSource } from "sytui";
 import { createElement, View, type UIElement } from "@sytui/jsx";
 import { collectSceneNodeIds } from "@sytui/jsx/_internal/semantic-projection";
 import { Button, CommandPalette } from "@sytui/ui";
 
 import { testRender } from "../src/index.ts";
-import { createTestFrameSource } from "../../sytui/test/support/host-source.ts";
+import { connectControllers, createTestFrameSource } from "../../sytui/test/support/host-source.ts";
 
 const INVOKER_ID = "palette-invoker";
 const PALETTE_ID = "command-palette";
@@ -22,9 +21,8 @@ const ITEMS = [
 
 function renderPalette(queryController = new TextInputController()) {
   const dialogController = new DialogController({ invokerId: INVOKER_ID, open: true });
-  const source = createControllerSource({
-    controllers: { dialog: dialogController, query: queryController },
-    source: createTestFrameSource({
+  const source = connectControllers(
+    createTestFrameSource({
       initialState: null,
       render: () =>
         View({
@@ -45,7 +43,8 @@ function renderPalette(queryController = new TextInputController()) {
           ],
         }),
     }),
-  });
+    { dialog: dialogController, query: queryController },
+  );
   const executedNodeIds: string[] = [];
   const renderer = testRender(source, {
     actions: {

@@ -1,3 +1,4 @@
+/** @jsxImportSource @sytui/react */
 import { useSyncExternalStore } from "react";
 import { Button, Panel, Stack, Text, createRoot } from "@sytui/react";
 import { compileKeymap, cx, type UIActionContext } from "sytui";

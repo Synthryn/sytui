@@ -1,9 +1,7 @@
 import { EventEmitter } from "node:events";
 import { createElement, useEffect, useState, type ReactElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { Text as NativeText } from "@sytui/ui";
-import { NativeSource, Text, createRoot, useRenderContext } from "@sytui/react";
-import { createTestFrameSource } from "../../sytui/test/support/host-source.ts";
+import { Text, createRoot, useRenderContext } from "@sytui/react";
 import { createSourceApp } from "../../sytui/src/host-app.ts";
 import { reactRootFrameSource } from "../../sytui/src/react-root-source.ts";
 
@@ -57,26 +55,6 @@ it("publishes the first frame once with the host's viewport for a component that
   } finally {
     await app.close();
     root.unmount();
-  }
-});
-
-it("renders an embedded native source once, for the host's viewport, in the first frame", async () => {
-  const rendered: Array<{ columns: number; rows: number }> = [];
-  const source = createTestFrameSource({
-    initialState: 0,
-    render: (_state, context) => {
-      rendered.push({ ...(context?.viewport ?? { columns: 0, rows: 0 }) });
-      return NativeText({ text: "native" });
-    },
-  });
-  const { app, root, frames } = await startFrames(createElement(NativeSource, { source }), 30, 8);
-  try {
-    expect(frames).toEqual([{ columns: 30, rows: 8 }]);
-    expect(rendered).toEqual([{ columns: 30, rows: 8 }]);
-  } finally {
-    await app.close();
-    root.unmount();
-    source.dispose();
   }
 });
 

@@ -1,6 +1,5 @@
 import type { NativeAppliedCommit, NativeGeometryTarget } from "@sytui/host-node";
 import type { RenderContext as JsxRenderContext } from "@sytui/jsx";
-import type { NativeScreenSource as ReactNativeScreenSource } from "@sytui/react";
 
 /** Host-neutral terminal viewport supplied to source renders. */
 export interface UIViewport {
@@ -30,12 +29,6 @@ export interface RenderContext extends JsxRenderContext {
    */
   readonly measuredScrollFor?: SytuiMeasuredScrollLookup;
 }
-
-/**
- * A native screen that a React root embeds with `NativeSource`; it renders with
- * the facade's `RenderContext`.
- */
-export type NativeScreenSource<State> = ReactNativeScreenSource<State, RenderContext>;
 
 /** Familiar alias for callers that prefer an app-specific context name. */
 export type AppRenderContext = RenderContext;

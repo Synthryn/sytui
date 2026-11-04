@@ -325,14 +325,7 @@ test("keeps the facade export map on its canonical public roots", () => {
   const facade = packageManifests().find((manifest) => manifest.name === "sytui");
 
   assert.ok(facade);
-  assert.deepEqual(Object.keys(facade.exports), [
-    ".",
-    "./starter",
-    "./jsx-runtime",
-    "./jsx-dev-runtime",
-    "./ui",
-    "./package.json",
-  ]);
+  assert.deepEqual(Object.keys(facade.exports), [".", "./starter", "./ui", "./package.json"]);
   assert.deepEqual(facade.exports["."], {
     types: "./dist/index.d.ts",
     import: "./dist/index.js",

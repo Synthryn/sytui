@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createControllerSource } from "sytui";
 import { testRender } from "@sytui/testing";
 import { TextInputController } from "@sytui/controllers";
 import { Composer } from "../src/index.ts";
-import { createTestFrameSource } from "../../sytui/test/support/host-source.ts";
+import { connectControllers, createTestFrameSource } from "../../sytui/test/support/host-source.ts";
 
 describe("Composer native keyboard access", () => {
   it("tabs to enabled Send, preserves the draft, and refuses loading activation", async () => {
@@ -23,7 +22,7 @@ describe("Composer native keyboard access", () => {
           showCancel: false,
         }),
     });
-    const source = createControllerSource({ source: app, controllers: { draft } });
+    const source = connectControllers(app, { draft });
     const renderer = testRender(source, {
       viewport: { columns: 80, rows: 24 },
       actions: {
@@ -84,7 +83,7 @@ describe("Composer native keyboard access", () => {
           showCancel: false,
         }),
     });
-    const source = createControllerSource({ source: app, controllers: { draft } });
+    const source = connectControllers(app, { draft });
     const renderer = testRender(source, {
       viewport: { columns: 80, rows: 24 },
       actions: {
@@ -129,7 +128,7 @@ describe("Composer native keyboard access", () => {
           loading,
         }),
     });
-    const source = createControllerSource({ source: app, controllers: { draft } });
+    const source = connectControllers(app, { draft });
     const renderer = testRender(source, {
       viewport: { columns: 80, rows: 24 },
       actions: {

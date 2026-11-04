@@ -103,3 +103,24 @@ export function staticSource(
       typeof element === "function" ? element(context) : element,
   });
 }
+
+/**
+ * Invalidate `source` whenever any controller notifies, the way a React
+ * component subscribed with `useSyncExternalStore` renders again. Disposing the
+ * returned source also releases the controller subscriptions.
+ */
+export function connectControllers<State>(
+  source: TestFrameSource<State>,
+  controllers: Readonly<Record<string, { subscribe(listener: () => void): () => void }>>,
+): TestFrameSource<State> {
+  const unsubscribers = Object.values(controllers).map((controller) =>
+    controller.subscribe(() => source.invalidate("controller")),
+  );
+  return Object.freeze({
+    ...source,
+    dispose: (): void => {
+      for (const unsubscribe of unsubscribers) unsubscribe();
+      source.dispose();
+    },
+  });
+}

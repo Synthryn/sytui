@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { createElement } from "react";
-import { NativeSource } from "@sytui/react";
+import { Button, Panel, Text, useRenderContext } from "@sytui/react";
 import { createReactApp } from "sytui";
-import { Button, createActionBinding, Panel, Text } from "sytui/ui";
+import { createActionBinding } from "sytui/ui";
 
 const tracePath = process.env.SYTUI_PTY_RESIZE_TRACE;
 if (tracePath === undefined) throw new Error("PTY resize observation path is required");
@@ -19,6 +19,31 @@ function terminalState() {
   }).trim();
 }
 
+function ResizeTest() {
+  const { viewport } = useRenderContext();
+  return createElement(
+    Panel,
+    { id: 10n, label: "resize test", className: "col gap-1" },
+    createElement(Text, { text: `viewport ${viewport.columns}x${viewport.rows}` }),
+    createElement(
+      Button,
+      {
+        id: 11n,
+        label: "drag",
+        bindings: [
+          createActionBinding({
+            actionId: 12n,
+            commandId: "resize.drag",
+            title: "resize drag",
+            pointerRoutes: [{ gesture: "drag", button: "primary" }],
+          }),
+        ],
+      },
+      createElement(Text, { text: "drag" }),
+    ),
+  );
+}
+
 const initialTerminalState = terminalState();
 let app;
 app = createReactApp({
@@ -28,37 +53,7 @@ app = createReactApp({
       record({ kind: "action", phase: context.pointer?.phase ?? null });
     },
   },
-  element: createElement(NativeSource, {
-    source: {
-      getSnapshot: () => null,
-      subscribe: () => () => undefined,
-      dispose: () => undefined,
-      render(_state, context) {
-        const viewport = context?.viewport ?? { columns: 20, rows: 24 };
-        return Panel({
-          id: 10n,
-          label: "resize test",
-          className: "col gap-1",
-          children: [
-            Text({ text: `viewport ${viewport.columns}x${viewport.rows}` }),
-            Button({
-              id: 11n,
-              label: "drag",
-              bindings: [
-                createActionBinding({
-                  actionId: 12n,
-                  commandId: "resize.drag",
-                  title: "resize drag",
-                  pointerRoutes: [{ gesture: "drag", button: "primary" }],
-                }),
-              ],
-              children: Text({ text: "drag" }),
-            }),
-          ],
-        });
-      },
-    },
-  }),
+  element: createElement(ResizeTest),
   advanced: {
     environment: {
       inputIsTTY: process.stdin.isTTY,

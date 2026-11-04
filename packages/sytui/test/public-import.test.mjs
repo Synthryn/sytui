@@ -25,14 +25,6 @@ const inputAttachmentDeclaration = readFileSync(
   "utf8",
 );
 const uiDeclaration = readFileSync(join(import.meta.dirname, "..", "dist", "ui.d.ts"), "utf8");
-const jsxRuntimeDeclaration = readFileSync(
-  join(import.meta.dirname, "..", "dist", "jsx-runtime.d.ts"),
-  "utf8",
-);
-const jsxDevRuntimeDeclaration = readFileSync(
-  join(import.meta.dirname, "..", "dist", "jsx-dev-runtime.d.ts"),
-  "utf8",
-);
 const inputBindingDeclaration = readFileSync(
   join(import.meta.dirname, "..", "dist", "input-binding.d.ts"),
   "utf8",
@@ -57,8 +49,6 @@ test("private-subpath rejection does not accept a missing exported target", () =
 });
 
 const facade = await import("sytui");
-const runtime = await import("sytui/jsx-runtime");
-const devRuntime = await import("sytui/jsx-dev-runtime");
 const ui = await import("sytui/ui");
 
 test("compiled facade entrypoint exposes the application lifecycle", () => {
@@ -73,7 +63,6 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "assessStyleContrast",
     "attachInput",
     "compileKeymap",
-    "createControllerSource",
     "createElement",
     "createInputAttachment",
     "createInputRef",
@@ -263,10 +252,6 @@ test("packed facade declarations keep styling types on the public graph", () => 
 });
 
 test("compiled facade subpaths expose the supported authoring surfaces", () => {
-  assert.equal(typeof runtime.jsx, "function");
-  assert.equal(typeof runtime.jsxs, "function");
-  assert.equal(typeof runtime.Fragment, "function");
-  assert.equal(typeof devRuntime.jsxDEV, "function");
   assert.equal(typeof ui.Text, "function");
 });
 
@@ -290,7 +275,7 @@ test("compiled facade declarations keep implementation packages private", () => 
   assert.doesNotMatch(inputBindingDeclaration, /export type \{[^}]+\} from ["']@sytui\//u);
 });
 
-test("compiled facade declarations expose semantic options and supported subpaths", () => {
+test("compiled facade declarations expose semantic options and supported subpaths", async () => {
   for (const name of ["SytuiExternalEditorRequest", "SytuiTransactionReceipt"]) {
     assert.match(adaptersDeclaration, new RegExp(`(?:interface|type) ${name}\\b`, "u"));
   }
@@ -304,11 +289,10 @@ test("compiled facade declarations expose semantic options and supported subpath
   assert.match(declaration, /projectSytuiCellFrameWindow/u);
   assert.doesNotMatch(declaration, /interface SytuiAppOptions[\s\S]*readonly environment\?/u);
   assert.match(uiDeclaration, /from ["']@sytui\/ui["']/u);
-  assert.match(jsxRuntimeDeclaration, /from ["']@sytui\/jsx\/jsx-runtime["']/u);
-  assert.match(jsxDevRuntimeDeclaration, /from ["']@sytui\/jsx\/jsx-dev-runtime["']/u);
   assert.doesNotMatch(uiDeclaration, /@sytui\/host-node/u);
-  assert.doesNotMatch(jsxRuntimeDeclaration, /@sytui\/host-node/u);
-  assert.doesNotMatch(jsxDevRuntimeDeclaration, /@sytui\/host-node/u);
+  // The native JSX runtime is an in-repo test target, not a public subpath.
+  await assert.rejects(import("sytui/jsx-runtime"), /ERR_PACKAGE_PATH_NOT_EXPORTED/u);
+  await assert.rejects(import("sytui/jsx-dev-runtime"), /ERR_PACKAGE_PATH_NOT_EXPORTED/u);
 });
 
 test("compiled ui subpath exposes the canonical application authoring surface", () => {

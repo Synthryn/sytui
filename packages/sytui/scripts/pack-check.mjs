@@ -55,7 +55,6 @@ import {
   runReactTsxConsumer,
   writeConsumerPackageManifest,
 } from "./pack-consumer-support.mjs";
-import { writeConsumerJsxVerification } from "./pack-jsx-check.mjs";
 import { PACKED_REACT_ROOT_CONTRACT } from "../test/packed-react-root-contract.mjs";
 import { PACKED_TAKEOVER_CONTRACT } from "../test/packed-takeover-contract.mjs";
 
@@ -442,7 +441,6 @@ function packedTypeExample(name) {
     const mediaRecipe = mediaGuideTypeExample();
     return `
 import {
-  createControllerSource,
   createReactApp,
   createThemeProvider,
   defineTheme,
@@ -451,7 +449,7 @@ import {
   type SytuiActionHandlers,
   type UIActionContext,
 } from "sytui";
-import { createActionBinding, ListController, Text } from "sytui/ui";
+import { createActionBinding, ListController } from "sytui/ui";
 import { generateSytuiStarter } from "sytui/starter";
 
 const theme = defineTheme({
@@ -466,16 +464,6 @@ const accent = provider.token("accent");
 const marker = provider.glyph("marker");
 const semanticAccent = token("accent");
 const list = new ListController({ items: [{ id: "ready", label: "ready" }] });
-const source = createControllerSource({
-  source: {
-    getSnapshot: () => 0,
-    subscribe: () => () => undefined,
-    dispose: () => undefined,
-    render: (count: number) =>
-      Text({ text: String(count) + " " + accent + " " + marker + " " + semanticAccent }),
-  },
-  controllers: { list },
-});
 const binding = createActionBinding({ commandId: "list.activate", title: "activate list item" });
 const actions: SytuiActionHandlers = {
   "list.activate": (context: UIActionContext): void => {
@@ -484,7 +472,7 @@ const actions: SytuiActionHandlers = {
 };
 const app = createReactApp({ element: null, actions, theme });
 const starter = generateSytuiStarter;
-void [app, binding, source, starter];
+void [app, binding, list, accent, marker, semanticAccent, starter];
 ${mediaRecipe}
 `;
   }
@@ -538,8 +526,8 @@ function writeConsumerRuntimeVerification(directory, target) {
     target.manifest.name === "sytui"
       ? `
 const facade = await import(packageNames[0]);
-const { jsx, jsxs } = await import([packageNames[0], "jsx-runtime"].join("/"));
 const { UI_THEME_PRESETS } = await import([packageNames[0], "ui"].join("/"));
+const { jsx, jsxs } = await import("@sytui/jsx/jsx-runtime");
 const theme = facade.defineTheme({
   id: "packed-facade-theme",
   mode: "dark",
@@ -794,7 +782,7 @@ function writeConsumerTypeVerification(directory, target) {
             ? {}
             : {
                 jsx: "react-jsx",
-                jsxImportSource: target.manifest.name === "@sytui/react" ? "@sytui/react" : "sytui",
+                jsxImportSource: "@sytui/react",
               }),
         },
         include:
@@ -806,27 +794,6 @@ function writeConsumerTypeVerification(directory, target) {
       2,
     )}\n`,
   );
-}
-
-export function runConsumerJsxVerification(directory, environment, typescriptCli = TYPESCRIPT_CLI) {
-  if (!existsSync(typescriptCli))
-    throw new Error("missing TypeScript compiler for sytui JSX consumer");
-  for (const jsx of ["react-jsx", "react-jsxdev"]) {
-    runCommand(
-      process.execPath,
-      [typescriptCli, "--project", `tsconfig.${jsx}.json`, "--pretty", "false"],
-      {
-        cwd: directory,
-        env: environment,
-        label: `compiling packed sytui ${jsx} consumer`,
-      },
-    );
-  }
-  return runCommand(process.execPath, ["verify-jsx.mjs"], {
-    cwd: directory,
-    env: environment,
-    label: "running packed sytui JSX consumers",
-  });
 }
 
 function writeConsumer(
@@ -841,7 +808,6 @@ function writeConsumer(
   writeConsumerPackageManifest(directory, directNames, tarballs, { devDependencies });
   writeConsumerRuntimeVerification(directory, target);
   writeConsumerTypeVerification(directory, target);
-  if (target.manifest.name === "sytui") writeConsumerJsxVerification(directory);
 }
 
 function copyAppFrameOcclusionPtyTest(consumerDirectory) {
@@ -1097,9 +1063,6 @@ export function runPackCheck(
     runTypeConsumer(consumerDirectory, consumerEnvironment, target.manifest.name);
     if (target.manifest.name === "@sytui/react") {
       runReactTsxConsumer(consumerDirectory, consumerEnvironment, TYPESCRIPT_CLI);
-    }
-    if (target.manifest.name === "sytui") {
-      runConsumerJsxVerification(consumerDirectory, consumerEnvironment);
     }
   } finally {
     registryServer?.stop();

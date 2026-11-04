@@ -10,7 +10,6 @@ import { collectSceneNodeIds, resolveViewportTree } from "@sytui/jsx/_internal/s
 
 import {
   attachInput,
-  createControllerSource,
   createInputAttachment,
   createInputRef,
   type SytuiInputStream,
@@ -23,7 +22,7 @@ import {
 } from "../src/input-attachment.ts";
 import type { UIElement } from "../src/public-types.ts";
 import { createSourceApp } from "../src/host-app.ts";
-import { createTestFrameSource } from "./support/host-source.ts";
+import { connectControllers, createTestFrameSource } from "./support/host-source.ts";
 import type { FrameSource } from "../src/host-source.ts";
 
 class TestInput extends EventEmitter implements SytuiInputStream {
@@ -162,30 +161,28 @@ describe("facade input attachments", () => {
   it("routes native typing through an explicitly identified palette query", async () => {
     const queryController = new TextInputController();
     const dialogController = new DialogController({ invokerId: "palette-invoker", open: true });
-    const source = createControllerSource({
-      controllers: { dialog: dialogController, query: queryController },
-      source: createTestFrameSource({
-        initialState: null,
-        render: () =>
-          View({
-            children: [
-              Button({ id: "palette-invoker", label: "open command palette" }),
-              CommandPalette({
-                id: "command-palette",
-                items: [
-                  { id: "settings", label: "Open settings" },
-                  { id: "profiles", label: "Profiles" },
-                  { id: "deploy", label: "Deploy application" },
-                ],
-                open: true,
-                queryController,
-                dialogController,
-                invokerId: "palette-invoker",
-              }),
-            ],
-          }),
-      }),
+    const base = createTestFrameSource({
+      initialState: null,
+      render: () =>
+        View({
+          children: [
+            Button({ id: "palette-invoker", label: "open command palette" }),
+            CommandPalette({
+              id: "command-palette",
+              items: [
+                { id: "settings", label: "Open settings" },
+                { id: "profiles", label: "Profiles" },
+                { id: "deploy", label: "Deploy application" },
+              ],
+              open: true,
+              queryController,
+              dialogController,
+              invokerId: "palette-invoker",
+            }),
+          ],
+        }),
     });
+    const source = connectControllers(base, { dialog: dialogController, query: queryController });
     const app = createSourceApp({
       source,
       advanced: {

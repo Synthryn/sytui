@@ -1,5 +1,5 @@
 import { createElement } from "react";
-import { NativeSource } from "@sytui/react";
+import { NativeSource } from "@sytui/react/_internal/host";
 
 /**
  * A native screen owning one state value, embedded as the whole React tree of

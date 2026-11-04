@@ -5,13 +5,6 @@ assertReactCompatibility();
 
 export { createRoot, ReactAdapterError } from "./root.ts";
 export { useAction, useFocusRequest, useRenderContext } from "./root-context.ts";
-export {
-  NativeElement,
-  NativeSource,
-  type NativeElementProps,
-  type NativeScreenSource,
-  type NativeSourceProps,
-} from "./native-embed.ts";
 export type {
   ReactAdapterErrorCode,
   ReactCommittedFrame,

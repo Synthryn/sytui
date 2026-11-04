@@ -10,16 +10,13 @@ import {
   renderComponent,
   serializeRenderDiagnostic,
 } from "@sytui/testing";
-import { createElement } from "react";
-import { NativeElement } from "@sytui/react";
-import { createInputRef, runReactApp, type SytuiRunReceipt, type UIElement } from "sytui";
+import type { ReactElement } from "react";
+import { Form as ReactForm, FormField as ReactFormField, Input as ReactInput } from "@sytui/react";
+import { runReactApp, type SytuiRunReceipt, type UIElement } from "sytui";
 import {
   createDataGridSource,
   DataGrid,
-  Form,
-  FormField,
   Image,
-  Input,
   Markdown,
   MarkdownController,
   createMediaSource,
@@ -36,16 +33,18 @@ import {
   TextInputController,
 } from "sytui/ui";
 
-export function controlledFormRecipe(): { readonly view: UIElement; readonly dispose: () => void } {
+export function controlledFormRecipe(): {
+  readonly view: ReactElement;
+  readonly dispose: () => void;
+} {
   const controller = new TextInputController({ maxLength: 80 });
-  const inputRef = createInputRef(controller);
-  const form = Form({
+  const form = ReactForm({
     label: "search",
     submitCommandId: "search.submit",
     submitLabel: "search",
-    children: FormField({
+    children: ReactFormField({
       label: "query",
-      children: inputRef.attach(Input({ controller, label: "query" })),
+      children: ReactInput({ controller, label: "query" }),
     }),
   });
   return {
@@ -59,7 +58,7 @@ export function controlledFormRecipe(): { readonly view: UIElement; readonly dis
 export function runControlledFormRecipe(): Promise<SytuiRunReceipt> {
   const form = controlledFormRecipe();
   return runReactApp({
-    element: createElement(NativeElement, { element: form.view }),
+    element: form.view,
     actions: { "search.submit": (): void => undefined },
   }).finally(() => {
     form.dispose();
