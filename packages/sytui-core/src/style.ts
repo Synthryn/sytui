@@ -13,6 +13,7 @@ import {
   lowerTerminalColor,
   resolveTheme,
 } from "./style-theme.ts";
+import { styleCacheKey, themeCacheKey } from "./style-cache-key.ts";
 import { styleDiagnosticFailureFromError } from "./style-diagnostics.ts";
 import {
   invalid,
@@ -572,13 +573,13 @@ export class StyleCompiler {
     try {
       validateCompileInput(input);
       validateUtilitySources(input);
-      // Include the configured default theme in the key.  StyleTheme is a
-      // readonly authoring contract, but JavaScript callers can still mutate
-      // an object passed to the constructor; a stale cached compilation would
-      // otherwise make a custom theme appear nondeterministic.
-      const cacheInput =
-        input.theme === undefined ? { ...input, theme: this.#defaultTheme } : input;
-      const key = styleCacheKey(cacheInput);
+      // Include the effective theme in the key.  StyleTheme is a readonly
+      // authoring contract, but JavaScript callers can still mutate an object
+      // passed to the constructor; a stale cached compilation would otherwise
+      // make a custom theme appear nondeterministic.  Deeply frozen themes
+      // cannot change, so their serialized key is computed once.
+      const { theme: inputTheme, ...inputWithoutTheme } = input;
+      const key = `${themeCacheKey(inputTheme ?? this.#defaultTheme)}|${styleCacheKey(inputWithoutTheme)}`;
       const cached = this.#cache.get(key);
       if (cached !== undefined) return contractSuccess(cached);
       const result = compileUncached(
@@ -604,67 +605,6 @@ export class StyleCompiler {
   clear(): void {
     this.#cache.clear();
   }
-}
-
-function styleCacheKey(value: unknown): string {
-  return serializeStyleCacheValue(value, new WeakSet<object>());
-}
-
-function serializeStyleCacheValue(value: unknown, ancestors: WeakSet<object>): string {
-  if (value === null) return "null";
-  if (value === undefined) return "undefined";
-  switch (typeof value) {
-    case "string":
-      return `string:${JSON.stringify(value)}`;
-    case "boolean":
-      return value ? "boolean:true" : "boolean:false";
-    case "number":
-      if (Number.isNaN(value)) return "number:NaN";
-      if (Object.is(value, -0)) return "number:-0";
-      if (value === Number.POSITIVE_INFINITY) return "number:+Infinity";
-      if (value === Number.NEGATIVE_INFINITY) return "number:-Infinity";
-      return `number:${String(value)}`;
-    case "bigint":
-      return `bigint:${String(value)}`;
-    case "object":
-      break;
-    case "undefined":
-      return "undefined";
-    case "function":
-    case "symbol":
-      invalid("a serializable style input", typeof value);
-  }
-  if (ancestors.has(value)) invalid("an acyclic style input", "cycle");
-  if (
-    Reflect.get(value, "kind") === "stylesheet" &&
-    typeof Reflect.get(value, "source") === "string"
-  ) {
-    return `stylesheet:${JSON.stringify(Reflect.get(value, "source"))}`;
-  }
-  ancestors.add(value);
-  let result: string;
-  if (Array.isArray(value)) {
-    result = `array:${value.length}[${Array.from({ length: value.length }, (_, index) =>
-      Object.hasOwn(value, index) ? serializeStyleCacheValue(value[index], ancestors) : "<hole>",
-    ).join(",")}]`;
-  } else if (ArrayBuffer.isView(value)) {
-    const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-    result = `view:${value.constructor.name}:${Array.from(bytes).join(",")}`;
-  } else {
-    const prototype = Reflect.getPrototypeOf(value);
-    if (prototype !== Object.prototype && prototype !== null) {
-      invalid("a plain serializable style input", Object.prototype.toString.call(value));
-    }
-    const entries = Object.keys(value).toSorted();
-    result = `object:{${entries
-      .map(
-        (key) =>
-          `${JSON.stringify(key)}:${serializeStyleCacheValue(Reflect.get(value, key), ancestors)}`,
-      )
-      .join(",")}}`;
-  }
-  ancestors.delete(value);
-  return result;
 }
 
 function compileUncached(

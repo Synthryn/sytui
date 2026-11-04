@@ -191,6 +191,24 @@ const DEFAULT_STYLE: CompiledDeclaredStyle = Object.freeze({
   interaction: Object.freeze({ disabled: false, focusable: false, pointerEvents: "auto" }),
 });
 
+// Compilations are pure functions of the compile input, and StyleCompiler keys
+// every entry by the full effective theme, so a compiler can serve every
+// lowering that uses the same theme object. Themes are keyed by identity: a new
+// or replaced theme gets a fresh compiler, and a mutated unfrozen theme misses
+// by content instead of returning a stale compilation.
+let defaultStyleCompiler: StyleCompiler | undefined;
+const themedStyleCompilers = new WeakMap<StyleTheme, StyleCompiler>();
+
+function styleCompilerFor(theme: StyleTheme | undefined): StyleCompiler {
+  if (theme === undefined) return (defaultStyleCompiler ??= createStyleCompiler());
+  let compiler = themedStyleCompilers.get(theme);
+  if (compiler === undefined) {
+    compiler = createStyleCompiler({ theme });
+    themedStyleCompilers.set(theme, compiler);
+  }
+  return compiler;
+}
+
 /** Projects a framework-neutral UIElement tree into the public scene contract. */
 export function lowerSemanticTree(
   element: UIElement,
@@ -211,10 +229,7 @@ export function lowerSemanticTreeWithMetadata(
     const state: ProjectionState = {
       options,
       renderContext: createRenderContext(options.viewport, nativeAdmissionFor(options)),
-      styleCompiler:
-        options.theme === undefined
-          ? createStyleCompiler()
-          : createStyleCompiler({ theme: options.theme }),
+      styleCompiler: styleCompilerFor(options.theme),
       resolveNativeBackgroundIntent: createNativeBackgroundIntentResolver(),
       utilityAliases: Object.freeze({
         ...(options.theme?.utilityAliases ?? DEFAULT_THEME.utilityAliases),
