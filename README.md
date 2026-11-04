@@ -38,8 +38,10 @@ are building a controlled integration. Native crate ownership is listed in the
 - Node.js `>=22.22.1 <23` (Node 22 only) and npm 10, both selected from the
   supported toolchain on `PATH`
 - A POSIX shell for the PTY smoke example
-- Rust 1.85.0 and Cargo for native workspace checks and builds (optional for
-  TypeScript-only applications)
+- Rust 1.85.0 and Cargo to build the native runtime from source and to run
+  contributor checks. Every application renders through the native host, so a
+  matching `@sytui/host-node` native artifact is always required; consumers of
+  prebuilt packages do not need a Rust toolchain
 
 ## Quick start
 

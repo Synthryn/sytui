@@ -118,6 +118,12 @@ test("keeps public documentation aligned with the facade contracts", () => {
     );
   }
   assert.match(readme, /docs\/migration-guide\.md/u);
+  assert.doesNotMatch(
+    repositoryReadme,
+    /optional for\s+TypeScript-only/iu,
+    "the root README must not call the native runtime optional for TypeScript applications",
+  );
+  assert.match(repositoryReadme, /native artifact is always required/iu);
   assert.match(api, /keymapOptions\.timeoutMs/u);
   assert.match(api, /transportTimeoutMs/u);
   assert.match(api, /interaction\.snapshot\.keySequence/u);
