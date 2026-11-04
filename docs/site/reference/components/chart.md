@@ -6,7 +6,7 @@
 
 Compare numeric series with a text-first bar chart that remains readable in narrow terminals.
 
-- **Catalogue revision:** `0.49`
+- **Catalogue revision:** `0.50`
 - **Group:** `content`
 
 ## Aliases

@@ -6,7 +6,7 @@
 
 Open actions next to the item they apply to, with keyboard navigation and selection.
 
-- **Catalogue revision:** `0.49`
+- **Catalogue revision:** `0.50`
 - **Group:** `navigation`
 
 ## Aliases
@@ -15,20 +15,21 @@ Open actions next to the item they apply to, with keyboard navigation and select
 
 ## Props
 
-| Prop              | Type                                 | Required | Default                 |
-| ----------------- | ------------------------------------ | -------- | ----------------------- |
-| `columns`         | `number`                             | No       | `Not documented`        |
-| `label`           | `string`                             | No       | `"context menu"`        |
-| `items`           | `readonly MenuItem[]`                | Yes      | `Not documented`        |
-| `selectedId`      | `string &#124; number &#124; bigint` | No       | `Not documented`        |
-| `open`            | `boolean`                            | No       | `false`                 |
-| `emptyLabel`      | `string`                             | No       | `"no menu items"`       |
-| `loading`         | `boolean`                            | No       | `false`                 |
-| `anchorId`        | `string &#124; number &#124; bigint` | No       | `Not documented`        |
-| `controller`      | `ContextMenuController`              | No       | `Not documented`        |
-| `openCommandId`   | `string`                             | No       | `"context-menu.open"`   |
-| `closeCommandId`  | `string`                             | No       | `"context-menu.close"`  |
-| `selectCommandId` | `string`                             | No       | `"context-menu.select"` |
+| Prop              | Type                                                                                                                 | Required | Default                 |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ----------------------- |
+| `columns`         | `number`                                                                                                             | No       | `Not documented`        |
+| `label`           | `string`                                                                                                             | No       | `"context menu"`        |
+| `items`           | `readonly MenuItem[]`                                                                                                | Yes      | `Not documented`        |
+| `selectedId`      | `string &#124; number &#124; bigint`                                                                                 | No       | `Not documented`        |
+| `open`            | `boolean`                                                                                                            | No       | `false`                 |
+| `emptyLabel`      | `string`                                                                                                             | No       | `"no menu items"`       |
+| `loading`         | `boolean`                                                                                                            | No       | `false`                 |
+| `anchorId`        | `string &#124; number &#124; bigint`                                                                                 | No       | `Not documented`        |
+| `controller`      | `ContextMenuController`                                                                                              | No       | `Not documented`        |
+| `openCommandId`   | `string`                                                                                                             | No       | `"context-menu.open"`   |
+| `closeCommandId`  | `string`                                                                                                             | No       | `"context-menu.close"`  |
+| `selectCommandId` | `string`                                                                                                             | No       | `"context-menu.select"` |
+| `children`        | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented`        |
 
 All components also accept the [shared UI props](index.md#shared-ui-props).
 
@@ -72,5 +73,13 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 ### ContextMenu
 
 ```tsx
-<ContextMenu items={[]} />
+<ContextMenu
+  label="build actions"
+  items={[
+    { id: "run", label: "Run build", commandId: "build.run" },
+    { id: "cancel", label: "Cancel build", commandId: "build.cancel" },
+  ]}
+>
+  Build actions
+</ContextMenu>
 ```

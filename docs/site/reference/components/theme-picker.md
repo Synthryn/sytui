@@ -6,7 +6,7 @@
 
 Browse available themes and apply one to the current interface.
 
-- **Catalogue revision:** `0.49`
+- **Catalogue revision:** `0.50`
 - **Group:** `content`
 
 ## Aliases

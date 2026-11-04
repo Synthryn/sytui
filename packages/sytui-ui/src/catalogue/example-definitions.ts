@@ -95,13 +95,6 @@ export const BUTTON_DEFINITION: CatalogueDefinition = definition(
         label: "run build",
         partStyles: { content: { className: "bold" } },
       },
-      {
-        children: sampleText,
-        className: "focus:underline",
-        commandId: "build.run",
-        label: "run build",
-        partStyles: { content: { className: "bold" } },
-      },
     ),
   ],
 );

@@ -6,7 +6,7 @@
 
 Move through a multi-page result set and expose the current page and available range.
 
-- **Catalogue revision:** `0.49`
+- **Catalogue revision:** `0.50`
 - **Group:** `feedback`
 
 ## Aliases

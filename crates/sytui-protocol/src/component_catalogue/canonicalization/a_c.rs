@@ -717,8 +717,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "ContextMenu",
-            source: "<ContextMenu items={[]} />",
-            props: "{\"items\":[]}",
+            source: "<ContextMenu\n  label=\"build actions\"\n  items={[\n    { id: \"run\", label: \"Run build\", commandId: \"build.run\" },\n    { id: \"cancel\", label: \"Cancel build\", commandId: \"build.cancel\" },\n  ]}\n>\n  Build actions\n</ContextMenu>",
+            props: "{\"children\":\"Build actions\",\"items\":[{\"id\":\"run\",\"label\":\"Run build\",\"commandId\":\"build.run\"},{\"id\":\"cancel\",\"label\":\"Cancel build\",\"commandId\":\"build.cancel\"}],\"label\":\"build actions\"}",
         }],
     },
 ];

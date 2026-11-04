@@ -6,7 +6,7 @@
 
 Let users independently turn an option on, off, or into an indeterminate state.
 
-- **Catalogue revision:** `0.49`
+- **Catalogue revision:** `0.50`
 - **Group:** `forms`
 
 ## Aliases

@@ -6,7 +6,7 @@
 
 Group related content inside a named region that can be styled as one surface.
 
-- **Catalogue revision:** `0.49`
+- **Catalogue revision:** `0.50`
 - **Group:** `layout`
 
 ## Aliases

@@ -6,7 +6,7 @@
 
 Explain why a collection has no content and point readers toward a useful next step.
 
-- **Catalogue revision:** `0.49`
+- **Catalogue revision:** `0.50`
 - **Group:** `feedback`
 
 ## Aliases

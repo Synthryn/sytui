@@ -6,7 +6,7 @@
 
 Communicate how much of a task is complete, or that its duration is not yet known.
 
-- **Catalogue revision:** `0.49`
+- **Catalogue revision:** `0.50`
 - **Group:** `feedback`
 
 ## Aliases

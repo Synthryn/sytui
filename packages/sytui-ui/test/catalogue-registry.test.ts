@@ -25,7 +25,7 @@ import {
 } from "../src/index.ts";
 import { DRAWER_PROPS } from "../src/catalogue/public-props.ts";
 import { Markdown } from "../src/markdown.ts";
-import { renderNative, textOf } from "./helpers.ts";
+import { queryElements, renderNative, textOf } from "./helpers.ts";
 
 function catalogueProps(name: string): readonly string[] {
   const entry = getCatalogueComponent(name);
@@ -33,10 +33,14 @@ function catalogueProps(name: string): readonly string[] {
   return entry.props;
 }
 
-function exampleText(name: string): string {
+function firstExample(name: string) {
   const example = getCatalogueComponent(name)?.examples[0];
   if (example === undefined) throw new Error(`missing catalogue example: ${name}`);
-  return textOf(example.render());
+  return example;
+}
+
+function exampleText(name: string): string {
+  return textOf(firstExample(name).render());
 }
 
 const HISTORICAL_CATALOGUE = JSON.parse(
@@ -205,6 +209,31 @@ describe("versioned component catalogue", () => {
     expect(responsiveShellText).toContain("Navigation");
     expect(responsiveShellText).toContain("Build dashboard");
     expect(exampleText("Tooltip")).toContain("More details");
+  });
+
+  it("renders the Button example with the label its usage source shows", () => {
+    const example = firstExample("Button");
+
+    expect(example.source).toContain("Run build");
+    expect(example.props).toMatchObject({ children: "Run build", commandId: "build.run" });
+    expect(textOf(example.render())).toBe("Run build");
+  });
+
+  it("renders the ContextMenu example as a visible, openable trigger over real actions", () => {
+    const example = firstExample("ContextMenu");
+    const root = example.render();
+    const triggers = queryElements(root, (element) => "bindings" in element.props);
+
+    expect(textOf(root)).toContain("Build actions");
+    expect(root.props.semantics).toMatchObject({ role: "region", state: { expanded: false } });
+    expect(triggers).toHaveLength(1);
+    expect(triggers[0]?.props.bindings).toEqual([
+      expect.objectContaining({ commandId: "context-menu.open", disabled: false }),
+    ]);
+    expect(example.props.items).toEqual([
+      expect.objectContaining({ label: "Run build", commandId: "build.run" }),
+      expect.objectContaining({ label: "Cancel build", commandId: "build.cancel" }),
+    ]);
   });
 
   it("deep-freezes nested example arrays and objects", () => {

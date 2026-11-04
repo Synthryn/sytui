@@ -6,7 +6,7 @@
 
 Present related mutually exclusive choices together with a single current selection.
 
-- **Catalogue revision:** `0.49`
+- **Catalogue revision:** `0.50`
 - **Group:** `forms`
 
 ## Aliases

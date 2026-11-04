@@ -119,6 +119,11 @@ const SCROLL_BAR_CORNER_CONTRACT: CatalogueContract = {
   semantics: ["separator"],
 };
 
+const CONTEXT_MENU_EXAMPLE_ITEMS = Object.freeze([
+  Object.freeze({ id: "run", label: "Run build", commandId: "build.run" }),
+  Object.freeze({ id: "cancel", label: "Cancel build", commandId: "build.cancel" }),
+]);
+
 export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   APP_SHELL_DEFINITION,
   component(CenteredStage, "CenteredStage", "layout", CENTERED_STAGE_PROPS, layoutStates, {
@@ -545,9 +550,27 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     CONTEXT_MENU_PROPS,
     collectionStates,
     {
-      items: [],
+      children: Text({ text: "Build actions" }),
+      items: CONTEXT_MENU_EXAMPLE_ITEMS,
+      label: "build actions",
     },
-    { items: [] },
+    {
+      children: "Build actions",
+      items: CONTEXT_MENU_EXAMPLE_ITEMS,
+      label: "build actions",
+    },
+    [],
+    undefined,
+    undefined,
+    `<ContextMenu
+  label="build actions"
+  items={[
+    { id: "run", label: "Run build", commandId: "build.run" },
+    { id: "cancel", label: "Cancel build", commandId: "build.cancel" },
+  ]}
+>
+  Build actions
+</ContextMenu>`,
   ),
   component(
     CommandPalette,
