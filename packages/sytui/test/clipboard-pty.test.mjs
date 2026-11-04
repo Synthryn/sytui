@@ -23,12 +23,18 @@ const testOptions = Object.freeze({
 });
 
 /** Run the child in a PTY and collect output until its in-band receipt arrives. */
-function runUntilReceipt() {
+function runUntilReceipt(extraEnv = {}) {
   const terminal = nodePty.spawn(process.execPath, [CHILD], {
     cols: 40,
     rows: 6,
     cwd: fileURLToPath(new URL("../../..", import.meta.url)),
-    env: { ...process.env, COLORTERM: "truecolor", TERM: "xterm-256color", SYTUI_RENDERER: "cell" },
+    env: {
+      ...process.env,
+      COLORTERM: "truecolor",
+      TERM: "xterm-256color",
+      SYTUI_RENDERER: "cell",
+      ...extraEnv,
+    },
     name: "xterm-256color",
   });
   return new Promise((resolve, reject) => {
@@ -61,5 +67,25 @@ test(
     const receiptStart = output.indexOf(RECEIPT) + RECEIPT.length;
     const receipt = JSON.parse(output.slice(receiptStart, output.indexOf("\u0007", receiptStart)));
     assert.deepEqual(receipt, { ok: true, transport: "osc52", acceptance: "unconfirmed" });
+  },
+);
+
+test(
+  "app.clipboard.write wraps OSC 52 in a tmux passthrough on a tmux route and says so",
+  testOptions,
+  async () => {
+    assert.ok(nodePty, "node-pty is required");
+    const output = await runUntilReceipt({
+      TMUX: "/tmp/tmux-501/default,1,0",
+      TERM: "tmux-256color",
+    });
+    assert.ok(
+      output.includes("\u001bPtmux;\u001b\u001b]52;c;Y29waWVk\u0007\u001b\\"),
+      "the sequence reaches tmux inside a DCS passthrough with its ESC doubled",
+    );
+    assert.ok(!output.includes(OSC52), "no bare OSC 52 reaches a tmux route");
+    const receiptStart = output.indexOf(RECEIPT) + RECEIPT.length;
+    const receipt = JSON.parse(output.slice(receiptStart, output.indexOf("\u0007", receiptStart)));
+    assert.deepEqual(receipt, { ok: true, transport: "osc52-tmux", acceptance: "unconfirmed" });
   },
 );

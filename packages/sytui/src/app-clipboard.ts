@@ -26,8 +26,16 @@ export function nativeClipboard<State>(bridge: NativeFacadeBridge<State>): Sytui
         });
       }
       try {
+        // The route is read before the write: the native session fences the
+        // write to the same route generation and wraps it for tmux.
+        const tmux =
+          bridge.session?.terminalObservation?.call(bridge.session)?.hostRoute === "tmux";
         await write.call(bridge.session, text);
-        return Object.freeze({ ok: true, transport: "osc52", acceptance: "unconfirmed" });
+        return Object.freeze({
+          ok: true,
+          transport: tmux ? "osc52-tmux" : "osc52",
+          acceptance: "unconfirmed",
+        });
       } catch (cause: unknown) {
         return Object.freeze({
           ok: false,

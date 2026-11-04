@@ -558,10 +558,18 @@ export interface SytuiAppOptions<State> {
   readonly onRenderFeedbackLoop?: (loop: SytuiRenderFeedbackLoop) => void;
 }
 
-/** Outcome of one clipboard write. OSC 52 has no reply, so acceptance by the
- * terminal is never confirmed. */
+/**
+ * Outcome of one clipboard write. OSC 52 has no reply, so acceptance by the
+ * terminal is never confirmed. `osc52-tmux` means the route is tmux and the
+ * sequence was wrapped in a DCS passthrough, which tmux forwards only with
+ * `allow-passthrough` enabled.
+ */
 export type SytuiClipboardWriteReceipt =
-  | Readonly<{ readonly ok: true; readonly transport: "osc52"; readonly acceptance: "unconfirmed" }>
+  | Readonly<{
+      readonly ok: true;
+      readonly transport: "osc52" | "osc52-tmux";
+      readonly acceptance: "unconfirmed";
+    }>
   | Readonly<{
       readonly ok: false;
       readonly code: "SYTUI_CLIPBOARD_UNAVAILABLE" | "SYTUI_CLIPBOARD_WRITE_FAILED";

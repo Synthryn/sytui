@@ -14,7 +14,7 @@ use super::super::{
     project_motion_commit, project_motion_frame, project_motion_start,
 };
 use std::sync::Arc;
-use sytui_terminal::{InputParser, ProbeGeneration};
+use sytui_terminal::{ClipboardWriteRoute, InputParser, ProbeGeneration};
 
 impl NativeSession {
     /// Queue one generation-fenced native mouse-mode lease command on the terminal worker.
@@ -141,9 +141,6 @@ impl NativeSession {
         &self,
         text: &str,
     ) -> BindingResult<NativeTerminalControlCompletion> {
-        let payload = sytui_terminal::encode_osc52_clipboard_write(text).map_err(|_| {
-            BindingError::invalid_input("native clipboard text exceeds the write bound")
-        })?;
         let (completion_sender, completion_receiver) = std::sync::mpsc::sync_channel(1);
         let _dispatch = self
             .wake_dispatch
@@ -167,6 +164,17 @@ impl NativeSession {
                     "native clipboard write requires a physical terminal",
                 ));
             }
+            // The host's route witness decides the envelope: tmux forwards OSC 52
+            // to the outer terminal only inside a DCS passthrough.
+            let route = if observation.host_route.as_deref() == Some("tmux") {
+                ClipboardWriteRoute::TmuxPassthrough
+            } else {
+                ClipboardWriteRoute::Direct
+            };
+            let payload =
+                sytui_terminal::encode_osc52_clipboard_write(text, route).map_err(|_| {
+                    BindingError::invalid_input("native clipboard text exceeds the write bound")
+                })?;
             let generation = ProbeGeneration::new(
                 state.input_parser.session_generation(),
                 state.input_parser.route_generation().to_owned(),
