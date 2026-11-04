@@ -290,6 +290,45 @@ describe.each(FAMILIES)("$name replacement presentation", (family) => {
   });
 });
 
+const DISABLED: PilotExtra = { style: { interaction: { disabled: true } } };
+
+describe.each([BUTTON, INPUT, CHECKBOX, LIST, TABS])(
+  "$name disabled under a replaced recipe",
+  (family) => {
+    it("paints no first-party disabled cue once the recipe is replaced", () => {
+      const partStyles = Object.fromEntries(
+        family.parts.map((part) => [part, { style: { recipe: "bare" } }]),
+      );
+      const render = renderPilot(
+        family.build({ style: { recipe: "bare", ...DISABLED.style }, partStyles }),
+      );
+      const cells = familyCells(render);
+      expect(cells.filter((cell) => cell.attributes.length > 0)).toEqual([]);
+      expect(cells.filter(isTintedText)).toEqual([]);
+    });
+  },
+);
+
+describe("Input invalid under a replaced recipe", () => {
+  it("keeps only the danger foreground, which no style predicate can express", () => {
+    const render = renderPilot(
+      Input({
+        id: "q",
+        value: "draft",
+        invalid: true,
+        error: "bad",
+        style: { recipe: "bare" },
+        partStyles: { root: { style: { recipe: "bare" } }, input: { style: { recipe: "bare" } } },
+      }),
+    );
+    const tinted = render.grid.flat().filter(isTintedText);
+    expect(new Set(tinted.map((cell) => cell.foreground))).toEqual(
+      new Set([foregroundOfToken("danger")]),
+    );
+    expect(render.grid.flat().filter((cell) => cell.background !== "default")).toEqual([]);
+  });
+});
+
 /** The behavior a user or test can observe on the scene, without any paint. */
 function behaviorOf(scene: SceneSnapshot): readonly string[] {
   return scene.nodes
@@ -447,8 +486,6 @@ interface FocusCase {
   readonly name: string;
   readonly element: UIElement;
   readonly target: { readonly role: string; readonly name?: string };
-  /** A reproduced residual failure kept as an expected failure until corrected. */
-  readonly knownGap?: string;
 }
 
 const tabsElement = Tabs({
@@ -498,20 +535,16 @@ const FOCUS_CASES: readonly FocusCase[] = [
     name: "Tabs (selected tab)",
     element: tabsElement,
     target: { role: "tab", name: "A" },
-    knownGap: "SYTUI-3046: the selected tab already paints inverse, so focus adds no cue",
   },
 ];
 
-describe.each(FOCUS_CASES)("$name focus collision", ({ element, target, knownGap }) => {
-  const check = (): void => {
+describe.each(FOCUS_CASES)("$name focus collision", ({ element, target }) => {
+  it("adds a visible cue that does not depend on colour", () => {
     const unfocused = renderPilot(element);
     const focused = renderFocused(element, target);
     expect(focused.cellFrame.frameHash).not.toBe(unfocused.cellFrame.frameHash);
     expect(attributeSignature(focused)).not.toBe(attributeSignature(unfocused));
-  };
-  const focusTest = knownGap === undefined ? it : it.fails;
-
-  focusTest("adds a visible cue that does not depend on colour", check);
+  });
 });
 
 describe("Input invalid and focused", () => {

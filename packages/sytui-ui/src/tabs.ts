@@ -353,6 +353,13 @@ interface TabRenderOptions {
   readonly partStyles: TabsProps["partStyles"];
 }
 
+/**
+ * The selected tab already paints `inverse`, and the button recipe's focus cue
+ * is `inverse` too, so focus on the selected tab (or a focused unselected one)
+ * would be indistinguishable from selection. Underline is the extra cue.
+ */
+const TAB_PAINT_CLASS_NAME = `${uiThemePaintClassName("ui-button") ?? ""} focus:underline`.trim();
+
 function renderTabChildren(options: TabRenderOptions): readonly UIElement[] {
   const narrow = boundedColumns(options.columns) < 40;
   return options.items.map((item, index) => {
@@ -377,9 +384,7 @@ function renderTabChildren(options: TabRenderOptions): readonly UIElement[] {
         label: item.label,
         children: selected ? [selectionMarker(), tabLabel] : tabLabel,
         className: mergeUIClassName(
-          options.partStyles?.tab?.style?.recipe === undefined
-            ? uiThemePaintClassName("ui-button")
-            : undefined,
+          options.partStyles?.tab?.style?.recipe === undefined ? TAB_PAINT_CLASS_NAME : undefined,
           options.partStyles?.tab?.className,
         ),
         style: mergeInteraction(

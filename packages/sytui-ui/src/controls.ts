@@ -46,6 +46,9 @@ const MAX_CONTROL_COLUMNS = 32_768;
 const MAX_CONTROL_LABEL_LENGTH = 4_096;
 const MAX_CONTROL_ERROR_LENGTH = 4_096;
 
+/** Unavailable-state paint of the first-party recipes; a replacement recipe paints its own. */
+const UNAVAILABLE_CLASS_NAME = "dim fg-muted";
+
 export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIElement => {
   const {
     children,
@@ -74,7 +77,7 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
     rootStyle?.recipe === undefined
       ? mergeUIClassName(buttonBaseClassName(variant, unavailable), variantClassName)
       : undefined,
-    unavailable ? "dim fg-muted" : undefined,
+    unavailable && rootStyle?.recipe === undefined ? UNAVAILABLE_CLASS_NAME : undefined,
   );
   return NativeView(
     cleanProps({
@@ -392,7 +395,7 @@ export const Radio: CatalogueComponent<RadioProps> = (props: RadioProps): UIElem
   const unavailable = loading || disabledByAuthoring(disabled, rest.style, rest.semantics);
   const visualClassName = mergeUIClassName(
     rest.style?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-radio"] : undefined,
-    unavailable ? "dim fg-muted" : undefined,
+    unavailable && rest.style?.recipe === undefined ? UNAVAILABLE_CLASS_NAME : undefined,
   );
   const marker = loading ? "(~)" : isSelected ? "(*)" : "( )";
   const suffix = loading ? " loading" : error === undefined ? "" : ` error: ${error}`;
@@ -564,7 +567,7 @@ function switchVisualClassName(
 ): string | undefined {
   return mergeUIClassName(
     noColor ? switchNoColorClassName(style) : switchThemeClassName(style),
-    unavailable ? "dim fg-muted" : undefined,
+    unavailable && style?.recipe === undefined ? UNAVAILABLE_CLASS_NAME : undefined,
   );
 }
 
@@ -774,7 +777,16 @@ function inputVisualClassName(
   invalid: boolean,
 ): string | undefined {
   const defaults = style?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-input"] : undefined;
-  const state = disabled ? "dim fg-muted" : readOnly ? "dim" : undefined;
+  // A replacement recipe owns the disabled cue through its `disabled` variant;
+  // `invalid` has no style predicate, so its paint stays with the component.
+  const state =
+    style?.recipe !== undefined
+      ? undefined
+      : disabled
+        ? UNAVAILABLE_CLASS_NAME
+        : readOnly
+          ? "dim"
+          : undefined;
   return mergeUIClassName(
     defaults,
     mergeUIClassName(state, invalid ? "fg-danger border-danger" : undefined),

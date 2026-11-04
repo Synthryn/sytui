@@ -163,7 +163,10 @@ function checkboxClassName(
   const defaultClassName = noColor ? noColorClassName(style) : themeClassName(style);
   return mergeUIClassName(
     mergeUIClassName(
-      mergeUIClassName(defaultClassName, unavailable ? "dim fg-muted" : undefined),
+      mergeUIClassName(
+        defaultClassName,
+        unavailable && style?.recipe === undefined ? "dim fg-muted" : undefined,
+      ),
       source,
     ),
     part,
