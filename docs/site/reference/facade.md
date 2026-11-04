@@ -58,7 +58,9 @@ eligible in that publication (an open modal excludes targets outside it) and
 focus has not moved since the call, so a late request never overrides the user.
 Call `app.invalidate()` when nothing else renders. React components call
 `useFocusRequest()` from `@sytui/react`, which also renders the frame that
-applies the request.
+applies the request. A request that focuses a node inside a scroll area also
+scrolls every scroll owner of that node just far enough to reveal it, in the
+frame that applies the request; keyboard and pointer focus changes do not scroll.
 
 ## Render feedback loop diagnostic
 

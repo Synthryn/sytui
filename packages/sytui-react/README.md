@@ -310,10 +310,17 @@ node replaces its closure without remounting its controller.
 frame the host lowers as `{ viewport, nodeIds }`; `nodeIds` holds the canonical
 decimal ids of the committed tree. `onAction` handlers are dispatchable only
 while their element is committed, so a late action from a removed control is
-refused. `useFocusRequest()` returns `(nodeId: bigint | string) => void`; the
+refused. `useAction(commandId, handler)` gives a whole component the same
+ownership: the handler answers `commandId` from the commit that mounts the
+component until the commit that removes it, so a late dispatch from a frame that
+still showed the component is refused without collecting node ids. Give each
+component instance its own command id, such as one per list row.
+`useFocusRequest()` returns `(nodeId: bigint | string) => void`; the
 host focuses that node when the next frame commits unless an open modal excludes
-it or the user moved focus after the call. It throws on a host that does not
-accept focus requests.
+it or the user moved focus after the call, and the native layout then scrolls
+every scroll owner of the node just far enough to reveal it, like a browser does
+for a programmatic focus. It throws on a host that does not accept focus
+requests.
 
 ## Transitional boundary
 

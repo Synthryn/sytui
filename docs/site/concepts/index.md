@@ -119,7 +119,10 @@ per visible frame.
 An `onAction` handler belongs to the element that declares it and is dispatchable
 only while that element is in the committed frame. When the element leaves, the
 host refuses a late dispatch of its action, so a component needs no node-id
-bookkeeping to refuse stale actions. `useFocusRequest()` asks the host to focus
+bookkeeping to refuse stale actions. `useAction(commandId, handler)` extends
+that ownership to a whole component subtree: the handler is live from the commit
+that mounts the component until the commit that removes it.
+`useFocusRequest()` asks the host to focus
 a node on the next committed frame; the request yields to a modal scope and to
 focus the user moved after the call.
 

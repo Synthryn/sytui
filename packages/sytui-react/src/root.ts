@@ -15,7 +15,11 @@ import {
 } from "@sytui/jsx";
 import { collectSceneNodeIds, resolveViewportTree } from "@sytui/jsx/_internal/semantic-projection";
 import { createReactHostRoot, type ReactHostRootController } from "./renderer.ts";
-import { RenderContextProvider, RenderContextStore } from "./root-context.ts";
+import {
+  RenderContextProvider,
+  RenderContextStore,
+  type ReactActionScope,
+} from "./root-context.ts";
 import { attachReactRootHost, type ReactRootHost } from "./root-host.ts";
 
 const EMPTY_ROOT = createElement("fragment", {});
@@ -86,6 +90,8 @@ export interface ReactRoot {
   render(element: ReactNode): void;
   flush(): void;
   registerAction(commandId: string, handler: UIActionHandler): UIActionResult<null>;
+  /** Retire the handler `registerAction` or `useAction` installed for `commandId`. */
+  unregisterAction(commandId: string): void;
   subscribe(listener: ReactRootListener): () => void;
   unmount(): void;
 }
@@ -115,6 +121,11 @@ class SytuiReactRoot implements ReactRoot {
   readonly #ownedActions = new Map<string, OwnedAction>();
   readonly #callbackCommands = new Map<object, string>();
   readonly #context = new RenderContextStore();
+  readonly #actionScope: ReactActionScope = Object.freeze({
+    register: (commandId: string, handler: UIActionHandler) =>
+      this.registerAction(commandId, handler),
+    unregister: (commandId: string) => this.unregisterAction(commandId),
+  });
   #status: ReactRootStatus = "active";
   #revision = 0n;
   #element: UIElement = EMPTY_ROOT;
@@ -190,7 +201,7 @@ class SytuiReactRoot implements ReactRoot {
     this.assertActive("render");
     try {
       this.#context.runRender("eager", () =>
-        this.#host.render(withRenderContext(this.#context, element)),
+        this.#host.render(withRenderContext(this.#context, this.#actionScope, element)),
       );
     } catch (cause: unknown) {
       const error = this.fail("render", cause);
@@ -256,6 +267,13 @@ class SytuiReactRoot implements ReactRoot {
     owned.lease = registered.value;
     this.#ownedActions.set(commandId, owned);
     return success(null);
+  }
+
+  unregisterAction(commandId: string): void {
+    const owned = this.#ownedActions.get(commandId);
+    if (owned === undefined) return;
+    owned.lease?.release();
+    this.#ownedActions.delete(commandId);
   }
 
   subscribe(listener: ReactRootListener): () => void {
@@ -641,7 +659,11 @@ function failure<Value>(error: UIActionError): UIActionResult<Value> {
  * Provide the render context to `element`. A StrictMode root stays the root,
  * so React keeps applying its development checks to the whole tree.
  */
-function withRenderContext(store: RenderContextStore, element: ReactNode): ReactNode {
+function withRenderContext(
+  store: RenderContextStore,
+  actions: ReactActionScope,
+  element: ReactNode,
+): ReactNode {
   if (
     React.isValidElement<{ children?: ReactNode }>(element) &&
     element.type === React.StrictMode
@@ -649,8 +671,8 @@ function withRenderContext(store: RenderContextStore, element: ReactNode): React
     return React.createElement(
       React.StrictMode,
       null,
-      React.createElement(RenderContextProvider, { store }, element.props.children),
+      React.createElement(RenderContextProvider, { store, actions }, element.props.children),
     );
   }
-  return React.createElement(RenderContextProvider, { store }, element);
+  return React.createElement(RenderContextProvider, { store, actions }, element);
 }

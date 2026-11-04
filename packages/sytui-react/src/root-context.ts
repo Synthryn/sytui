@@ -1,6 +1,6 @@
 import * as React from "react";
 import type { ReactElement, ReactNode } from "react";
-import type { RenderContext } from "@sytui/jsx";
+import type { RenderContext, UIActionHandler, UIActionResult } from "@sytui/jsx";
 
 const DEFAULT_CONTEXT: RenderContext = Object.freeze({
   viewport: Object.freeze({ columns: 80, rows: 24 }),
@@ -94,14 +94,60 @@ export class RenderContextStore {
 
 const StoreContext = React.createContext<RenderContextStore | null>(null);
 
+/** The root's action ownership, as seen by the components it renders. */
+export interface ReactActionScope {
+  register(commandId: string, handler: UIActionHandler): UIActionResult<null>;
+  unregister(commandId: string): void;
+}
+
+const ActionScopeContext = React.createContext<ReactActionScope | null>(null);
+
 export function RenderContextProvider({
   store,
+  actions,
   children,
 }: {
   readonly store: RenderContextStore;
+  readonly actions: ReactActionScope;
   readonly children?: ReactNode;
 }): ReactElement {
-  return React.createElement(StoreContext.Provider, { value: store }, children);
+  return React.createElement(
+    StoreContext.Provider,
+    { value: store },
+    React.createElement(ActionScopeContext.Provider, { value: actions }, children),
+  );
+}
+
+/**
+ * Own an action handler for as long as the calling component is mounted.
+ *
+ * The handler answers `commandId` from the commit that mounts the component
+ * until the commit that removes it. A dispatch that arrives afterwards, such as
+ * a late keypress or click routed from a frame that still showed the component,
+ * is refused instead of running on state the component no longer owns. The
+ * subtree is the owner, so the application never collects the node ids a frame
+ * carries to decide whether an action is still live. Give each component
+ * instance its own command id, such as one per list row: registering an id that
+ * another component owns replaces its handler, and either unmount retires it.
+ *
+ * The latest `handler` always runs; changing it does not re-register.
+ */
+export function useAction(commandId: string, handler: UIActionHandler): void {
+  const scope = React.useContext(ActionScopeContext);
+  if (scope === null) throw new TypeError("useAction requires a SyTUI React root");
+  const latest = React.useRef(handler);
+  React.useInsertionEffect(() => {
+    latest.current = handler;
+  });
+  // A layout effect, so removal retires the handler inside the commit that
+  // removes the component, before the next frame can route an input to it.
+  React.useLayoutEffect(() => {
+    const registered = scope.register(commandId, (context) => latest.current(context));
+    if (!registered.ok) {
+      throw new TypeError(`useAction could not register ${commandId}: ${registered.error.code}`);
+    }
+    return () => scope.unregister(commandId);
+  }, [scope, commandId]);
 }
 
 /**
