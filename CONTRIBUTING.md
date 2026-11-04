@@ -28,7 +28,7 @@ routes rather than duplicating the manifest:
   `check:serial` (the canonical, ordered list of gates) as a dependency graph:
   the native and TypeScript builds overlap, then independent gates, test files,
   and pack checks run concurrently within CPU and memory budgets
-  (`--jobs N`, `--memory-mb N`, `SYTUI_CHECK_JOBS`, `SYTUI_CHECK_MEMORY_MB`) and
+  (`--jobs N` defaults to three quarters of the cores; `--memory-mb N`, `SYTUI_CHECK_JOBS`, `SYTUI_CHECK_MEMORY_MB`) and
   a per-step timing table is printed. `npm run check -- --keep-going` reports
   every failure instead of stopping at the first, `--only REGEX` runs matching
   steps plus what they need, `--skip REGEX` treats matching steps as done, and
