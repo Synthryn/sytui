@@ -19,7 +19,8 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "check:retained-host-removal": "node scripts/check-retained-host-removal.mjs",
   build: "node scripts/build-packages.mjs",
   "build:typescript": "node scripts/build-typescript-packages.mjs",
-  typecheck: "tsc -p tsconfig.json --noEmit && tsc -p packages/sytui-react/tsconfig.json --noEmit",
+  typecheck:
+    "tsc -p tsconfig.json --noEmit && tsc -p packages/sytui-react/tsconfig.json --noEmit && tsc -p examples/tsconfig.json --noEmit",
   test: "npm run test:release && node --test scripts/dense-community-fixture.test.mjs && npm run test --workspaces --if-present",
   "test:prepared": "node scripts/run-prepared-package-tests.mjs --root",
   "catalogue:check":

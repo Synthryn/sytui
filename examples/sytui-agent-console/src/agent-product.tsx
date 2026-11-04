@@ -78,14 +78,15 @@ interface AgentProductViewProps {
 function AgentProductView({ store, stream, approvals }: AgentProductViewProps): ReactElement {
   useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const columns = useRenderContext().viewport.columns;
+  const compact = columns < 40;
   return (
     <Stack label="agent product" direction="column">
-      <Text text={columns < 40 ? "agent" : "agent product"} tone="accent" />
+      <Text text={compact ? "agent" : "agent product"} tone="accent" />
       <AgentStream
         controller={stream}
         label="agent stream"
         columns={columns}
-        maxMaterialized={columns < 40 ? 2 : 4}
+        maxMaterialized={compact ? 2 : 4}
         followTail
       />
       <ApprovalQueue controller={approvals} label="approval queue" maxVisible={1} />
