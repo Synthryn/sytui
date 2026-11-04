@@ -152,15 +152,25 @@ function updateEmojiVariationState(state: UnicodeWidthState): void {
   }
 }
 
+let cachedGraphemeSegmenter: Intl.Segmenter | undefined;
+
+// Constructing an Intl.Segmenter loads locale data; the segmenter is stateless
+// across segment() calls, so one instance serves every measurement.
+function graphemeSegmenter(): Intl.Segmenter {
+  cachedGraphemeSegmenter ??= new Intl.Segmenter("en", { granularity: "grapheme" });
+  return cachedGraphemeSegmenter;
+}
+
 /** Return profile-aware widths for each runtime grapheme in a string. */
 export function unicodeProfileGraphemeWidths(
   value: string,
   profile: UnicodeProfileId,
 ): readonly number[] {
   if (!isUnicodeProfileId(profile)) return Object.freeze([]);
-  const segmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
   return Object.freeze(
-    [...segmenter.segment(value)].map(({ segment }) => unicodeProfileCellWidth(segment, profile)),
+    [...graphemeSegmenter().segment(value)].map(({ segment }) =>
+      unicodeProfileCellWidth(segment, profile),
+    ),
   );
 }
 
