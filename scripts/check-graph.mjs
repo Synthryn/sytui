@@ -269,3 +269,11 @@ export function selectTasks(tasks, pattern) {
   for (const task of tasks) if (pattern.test(task.id)) include(task.id);
   return tasks.filter((task) => selected.has(task.id));
 }
+
+/** Drops tasks matching `pattern`; their dependents treat them as already satisfied. */
+export function skipTasks(tasks, pattern) {
+  const dropped = new Set(tasks.filter((task) => pattern.test(task.id)).map((task) => task.id));
+  return tasks
+    .filter((task) => !dropped.has(task.id))
+    .map((task) => ({ ...task, deps: task.deps.filter((dep) => !dropped.has(dep)) }));
+}

@@ -4,7 +4,7 @@
 // concurrency and prints a per-step timing table.
 //
 //   node scripts/check-parallel.mjs [--jobs N] [--memory-mb N] [--keep-going]
-//                                   [--only REGEX] [--list] [--table all]
+//                                   [--only REGEX] [--skip REGEX] [--list] [--table all]
 //
 // SYTUI_CHECK_JOBS / SYTUI_CHECK_MEMORY_MB override the detected budgets.
 
@@ -12,7 +12,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { buildCheckGraph, selectTasks } from "./check-graph.mjs";
+import { buildCheckGraph, selectTasks, skipTasks } from "./check-graph.mjs";
 import { criticalPaths, runTasks } from "./check-scheduler.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -51,6 +51,7 @@ export function parseArguments(argv, env = process.env) {
         : positiveInteger(env.SYTUI_CHECK_MEMORY_MB, "SYTUI_CHECK_MEMORY_MB"),
     keepGoing: false,
     only: undefined,
+    skip: undefined,
     list: false,
     table: "slow",
   };
@@ -65,6 +66,7 @@ export function parseArguments(argv, env = process.env) {
     else if (argument === "--memory-mb") options.memoryMb = positiveInteger(value(), "--memory-mb");
     else if (argument === "--keep-going") options.keepGoing = true;
     else if (argument === "--only") options.only = new RegExp(value(), "u");
+    else if (argument === "--skip") options.skip = new RegExp(value(), "u");
     else if (argument === "--list") options.list = true;
     else if (argument === "--table") options.table = value() === "all" ? "all" : "slow";
     else throw new Error(`unknown option ${argument}`);
@@ -140,6 +142,7 @@ export async function main(
     tasks = selectTasks(tasks, options.only);
     if (tasks.length === 0) throw new Error(`--only ${options.only.source} matched no step`);
   }
+  if (options.skip !== undefined) tasks = skipTasks(tasks, options.skip);
   if (options.list) {
     for (const task of tasks) {
       stdout.write(`${task.id}  [cpu ${task.cpu}, deps ${task.deps.length}]\n`);

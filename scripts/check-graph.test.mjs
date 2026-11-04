@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { buildCheckGraph, selectTasks, splitChain } from "./check-graph.mjs";
+import { buildCheckGraph, selectTasks, skipTasks, splitChain } from "./check-graph.mjs";
 import { criticalPaths } from "./check-scheduler.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -232,6 +232,23 @@ void test("selecting a task pulls in its transitive dependencies only", () => {
         (command) => !command.includes("scripts/b.test.mjs") && !command.includes("pack-check"),
       ),
     );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("skipping a task removes it and releases its dependents", () => {
+  const root = fixture();
+  try {
+    const { tasks } = graphOf(root);
+    const remaining = skipTasks(tasks, /build-native\.mjs/u);
+    const native = tasks.find((entry) => entry.command.includes("build-native.mjs"));
+    assert.ok(
+      remaining.every((entry) => entry.id !== native.id && !entry.deps.includes(native.id)),
+    );
+    assert.equal(remaining.length, tasks.length - 1);
+    const record = remaining.find((entry) => entry.command.endsWith("check-prepared.mjs record"));
+    assert.equal(record.deps.length, 2);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
