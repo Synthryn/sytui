@@ -175,7 +175,8 @@ async function main() {
     process.platform === "linux"
       ? `script -q -f -B ${transcriptPath} -c '${inner}'`
       : `script -q -k ${transcriptPath} sh -c '${inner}'`;
-  const command = `sleep 2; cd ${REPOSITORY_ROOT}; stty size > ${sizePath}; ${record}; touch ${donePath}; sleep 1`;
+  const shellErrorPath = join(work, "shell.err");
+  const command = `exec 2>${shellErrorPath}; sleep 2; cd ${REPOSITORY_ROOT}; stty size > ${sizePath}; ${record}; touch ${donePath}; sleep 1`;
   const [bin, args] = spec.launch(title, command);
   // The terminal's own stderr explains a window that never appeared.
   const launchLogPath = join(work, "terminal.log");
@@ -255,6 +256,7 @@ async function main() {
       leftoverImages: replay.leftoverImages,
     },
     terminalLog: readFileSync(launchLogPath, "utf8").slice(0, 2000),
+    shellLog: existsSync(shellErrorPath) ? readFileSync(shellErrorPath, "utf8").slice(0, 2000) : "",
     transcriptBytes: transcript.length,
     transcriptSha256: createHash("sha256").update(transcript).digest("hex"),
     recordedAt: new Date().toISOString(),
