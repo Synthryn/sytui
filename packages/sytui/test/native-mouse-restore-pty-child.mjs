@@ -1,0 +1,107 @@
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import process from "node:process";
+
+import { createReactApp } from "sytui";
+import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
+import { Stack, Text } from "sytui/ui";
+
+// Native-owned mouse reporting under four lifecycles. Markers travel in the
+// terminal stream so the parent can order them against the DEC mouse modes;
+// the sidecar carries what a stalled terminal cannot.
+//   close            ready, one pointer report, ordinary close
+//   startup-failure  the first render throws, so the run never starts
+//   stalled          a live view whose terminal stops draining fails closed
+const mode = process.env.SYTUI_MOUSE_MODE ?? "close";
+const sidecar = process.env.SYTUI_MOUSE_SIDECAR;
+if (sidecar === undefined) throw new Error("SYTUI_MOUSE_SIDECAR is required");
+writeFileSync(sidecar, `${JSON.stringify({ event: "pid", pid: process.pid })}\n`);
+const record = (event, detail = {}) =>
+  appendFileSync(sidecar, `${JSON.stringify({ event, at: Date.now(), ...detail })}\n`);
+const marker = (name) => {
+  record(name);
+  process.stdout.write(`\u001b]9;sytui-mouse-restore:${name}\u0007`);
+};
+const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+const source = createNativeStateSource({
+  initialState: { tick: 0 },
+  render: (state) => {
+    if (mode === "startup-failure") throw new Error("fixture render failure");
+    return Stack({
+      direction: "column",
+      children: Array.from({ length: 12 }, (_, row) =>
+        Text({ text: `row ${row} tick ${String(state.tick).padStart(6, "0")} ${"=".repeat(30)}` }),
+      ),
+    });
+  },
+});
+const app = createReactApp({
+  advanced: {
+    environment: {
+      dimensions: { columns: process.stdout.columns, rows: process.stdout.rows },
+      inputIsTTY: true,
+      noColor: false,
+      outputIsTTY: true,
+      platform: process.platform,
+      rawModeAvailable: true,
+      route: "direct",
+      term: process.env.TERM ?? "xterm-256color",
+      capabilities: { cursor: true, mouse: true, route: "direct" },
+    },
+    mouseCapture: "capture",
+    onRead: (receipt) => {
+      if (receipt.events?.some((event) => event?.type === "mouse")) record("pointer-read");
+    },
+  },
+  element: nativeScreen(source),
+});
+process.once("exit", () => record("exit"));
+const running = app.run().then(
+  () => null,
+  (cause) => cause,
+);
+
+let outcome = "closed";
+try {
+  if (mode === "close") {
+    await sleep(500);
+    if (app.lastError !== undefined && app.lastError !== null) throw app.lastError;
+    marker("ready");
+    // The parent sends one SGR press/release; wait until the app has read it.
+    while (!readEvents().includes("pointer-read")) await sleep(20);
+    marker("pointer");
+    await app.close();
+  } else if (mode === "startup-failure") {
+    await sleep(1_500);
+    outcome = app.lastError === undefined || app.lastError === null ? "started" : "rejected";
+    await app.close().catch(() => undefined);
+  } else {
+    for (let tick = 1; ; tick += 1) {
+      await sleep(20);
+      source.updateState(() => ({ tick }));
+      await app.whenIdle();
+      record("progress", { tick });
+    }
+  }
+} catch (cause) {
+  record("run-error", { code: typeof cause?.code === "string" ? cause.code : null });
+  process.exit(3);
+}
+const failure = await running;
+record(failure === null ? "closed" : "run-error", {
+  outcome,
+  code: typeof failure?.code === "string" ? failure.code : null,
+});
+marker("closed");
+source.dispose();
+
+function readEvents() {
+  try {
+    return readFileSync(sidecar, "utf8")
+      .split("\n")
+      .filter((line) => line.length > 0)
+      .map((line) => JSON.parse(line).event);
+  } catch {
+    return [];
+  }
+}
