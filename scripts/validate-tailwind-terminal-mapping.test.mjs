@@ -1043,10 +1043,11 @@ void test("retained property support does not advertise unsupported utility spel
   }
 });
 
+const routeOf = (row) => `${row.classification} ${row.route.cell}/${row.route.rich}`;
+
 void test("records authored typography, radii and basis as the routes the compiler lowers", () => {
   const entry = (label) => manifest.entries.find((candidate) => candidate.label === label);
   const namespace = (name) => manifest.utilityNamespaces.find((row) => row.namespace === name);
-  const routeOf = (row) => `${row.classification} ${row.route.cell}/${row.route.rich}`;
   // Weights, mono family and display sizes keep typed paint beside a degraded cell render.
   for (const [label, property] of [
     [".font-thin", "font-weight"],
