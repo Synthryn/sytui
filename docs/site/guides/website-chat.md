@@ -12,53 +12,51 @@ Pass `CHAT_THEME` and `CHAT_ACTIONS` to `runReactApp` or `createReactApp` so the
 resolves these tokens and commands; the view itself remains independent of
 terminal escape sequences.
 
-These TSX examples require project-level `jsxImportSource: "sytui"`. See
+These TSX examples require project-level `jsxImportSource: "@sytui/react"`. See
 [Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
 ```tsx
-import { cx, type SytuiMeasuredScroll, type UIElement } from "sytui";
+import type { ReactElement } from "react";
 import {
   AppShell,
   Button,
   Composer,
-  createActionBinding,
-  dispatchControllerAction,
   Panel,
   ScrollArea,
   Stack,
   Text,
   ToastStack,
+  useRenderContext,
+  useSyncExternalStore,
+} from "@sytui/react";
+import { cx, type RenderContext, type SytuiMeasuredScroll } from "sytui";
+import {
+  createActionBinding,
+  dispatchControllerAction,
   UI_THEME_PRESETS,
   VirtualizationController,
   withUIThemeGlyphs,
   type UIActionContext,
 } from "sytui/ui";
-import type { NativeScreenSource, RenderContext } from "sytui";
 
-function createStateSource<State>(options: {
-  readonly initialState: State;
-  readonly render: (state: State, context?: RenderContext) => UIElement;
-}) {
-  let state = options.initialState;
+function createStore<State>(initialState: State) {
+  let state = initialState;
   const listeners = new Set<() => void>();
-  const source: NativeScreenSource<State> & {
-    setState(next: State): void;
-    updateState(update: (current: State) => State): void;
-  } = {
-    getSnapshot: () => state,
-    render: options.render,
-    subscribe: (listener) => {
+  const store = {
+    getSnapshot: (): State => state,
+    subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    setState(next) {
+    setState(next: State): void {
       state = next;
       for (const listener of listeners) listener();
     },
-    updateState: (update) => source.setState(update(state)),
-    dispose: () => listeners.clear(),
+    updateState(update: (current: State) => State): void {
+      store.setState(update(state));
+    },
   };
-  return source;
+  return store;
 }
 
 type ThreadId = "product" | "support";
@@ -99,28 +97,30 @@ const supportBinding = binding("chat.thread.support", "open support thread", "En
 const olderBinding = binding("chat.timeline.older", "load older messages", "o");
 const latestBinding = binding("chat.timeline.latest", "show new messages", "n");
 
-export const chatSource = createStateSource({
-  initialState: {
-    threadId: "product" as ThreadId,
-    messages: history.product.slice(),
-    followTail: true,
-    pending: 0,
-  },
-  render: (state, context) => {
-    const measured = context?.measuredScrollFor?.(TIMELINE_ID) ?? null;
-    const requestedOffset = timeline.snapshot.offset;
-    const wasAtEnd = requestedOffset === timeline.snapshot.maxOffset;
-    if (measured !== null) {
-      const synced = timeline.syncMeasuredCommit(measured.commit, measured.target, TIMELINE_ID);
-      if (synced.ok) {
-        // The applied measurement can predate the command that requested this render.
-        if (state.followTail && wasAtEnd) timeline.end();
-        else timeline.scrollTo(requestedOffset);
-      }
-    }
-    return WebsiteChat({ columns: context?.viewport.columns ?? 80, state, measured });
-  },
+export const chatSource = createStore({
+  threadId: "product" as ThreadId,
+  messages: history.product.slice(),
+  followTail: true,
+  pending: 0,
 });
+
+export function ChatSourceView(): ReactElement {
+  const state = useSyncExternalStore(chatSource.subscribe, chatSource.getSnapshot);
+  const context = useRenderContext<RenderContext>();
+  const { viewport } = context;
+  const measured = context.measuredScrollFor?.(TIMELINE_ID) ?? null;
+  const requestedOffset = timeline.snapshot.offset;
+  const wasAtEnd = requestedOffset === timeline.snapshot.maxOffset;
+  if (measured !== null) {
+    const synced = timeline.syncMeasuredCommit(measured.commit, measured.target, TIMELINE_ID);
+    if (synced.ok) {
+      // The applied measurement can predate the command that requested this render.
+      if (state.followTail && wasAtEnd) timeline.end();
+      else timeline.scrollTo(requestedOffset);
+    }
+  }
+  return WebsiteChat({ columns: viewport.columns, state, measured });
+}
 
 function selectThread(threadId: ThreadId): void {
   timeline.end();
@@ -202,7 +202,7 @@ export function WebsiteChat({
   columns: number;
   state: ChatState;
   measured: SytuiMeasuredScroll | null;
-}): UIElement {
+}): ReactElement {
   const narrow = columns < 80;
   return (
     <AppShell columns={columns} rows={24} label="assistant workspace">
@@ -352,7 +352,8 @@ application reads and updates the draft and owns loading, error, success, and
 cancel transitions:
 
 ```tsx
-import { Composer, TextInputController, type ComposerStatus } from "sytui/ui";
+import { Composer } from "@sytui/react";
+import { TextInputController, type ComposerStatus } from "sytui/ui";
 
 type ComposerWork = (draft: string, signal: AbortSignal) => Promise<void>;
 
@@ -419,17 +420,18 @@ export function createComposerExample(
       controller.setValue("");
     },
   };
-  const view = () =>
-    Composer({
-      columns: 80,
-      controller,
-      showCancel: true,
-      submitCommandId: "chat.send",
-      cancelCommandId: "chat.cancel",
-      status: state.status,
-      ...(state.statusMessage === undefined ? {} : { statusMessage: state.statusMessage }),
-      ...(state.error === undefined ? {} : { error: state.error }),
-    });
+  const view = () => (
+    <Composer
+      columns={80}
+      controller={controller}
+      showCancel={true}
+      submitCommandId="chat.send"
+      cancelCommandId="chat.cancel"
+      status={state.status}
+      {...(state.statusMessage === undefined ? {} : { statusMessage: state.statusMessage })}
+      {...(state.error === undefined ? {} : { error: state.error })}
+    />
+  );
   const dispose = (): void => {
     generation += 1;
     activeRequest?.abort();

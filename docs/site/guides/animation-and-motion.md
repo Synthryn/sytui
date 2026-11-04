@@ -10,20 +10,22 @@ animation loop.
 `animated` when the host wants the marker to move. The component renders one
 bounded cell surface for each call:
 
-```ts
-import type { UIElement } from "sytui";
-import { Progress } from "sytui/ui";
+```tsx
+import type { ReactElement } from "react";
+import { Progress } from "@sytui/react";
 
-export function progressAtFrame(frame: number, reducedMotion: boolean): UIElement {
-  return Progress({
-    columns: 20,
-    frame,
-    indeterminate: true,
-    animated: !reducedMotion,
-    reducedMotion,
-    noMotion: reducedMotion,
-    label: "syncing",
-  });
+export function progressAtFrame(frame: number, reducedMotion: boolean): ReactElement {
+  return (
+    <Progress
+      columns={20}
+      frame={frame}
+      indeterminate={true}
+      animated={!reducedMotion}
+      reducedMotion={reducedMotion}
+      noMotion={reducedMotion}
+      label="syncing"
+    />
+  );
 }
 ```
 
@@ -51,9 +53,9 @@ presentation hint, not a terminal animation timeline. Use `remoteSession` when
 the host knows the surface is travelling over a remote route, and make the
 reduced-motion decision in application state:
 
-```ts
-import type { UIElement } from "sytui";
-import { Drawer, Text } from "sytui/ui";
+```tsx
+import type { ReactElement } from "react";
+import { Drawer, Text } from "@sytui/react";
 
 interface DrawerOptions {
   readonly columns: number;
@@ -62,17 +64,20 @@ interface DrawerOptions {
   readonly remoteSession: boolean;
 }
 
-export function navigationDrawer(options: DrawerOptions): UIElement {
+export function navigationDrawer(options: DrawerOptions): ReactElement {
   const staticPresentation = options.reducedMotion || options.remoteSession;
-  return Drawer({
-    columns: options.columns,
-    open: options.open,
-    label: "navigation",
-    motion: staticPresentation ? "none" : "decorative",
-    reducedMotion: options.reducedMotion,
-    remoteSession: options.remoteSession,
-    children: Text({ text: "navigation links" }),
-  });
+  return (
+    <Drawer
+      columns={options.columns}
+      open={options.open}
+      label="navigation"
+      motion={staticPresentation ? "none" : "decorative"}
+      reducedMotion={options.reducedMotion}
+      remoteSession={options.remoteSession}
+    >
+      <Text text="navigation links" />
+    </Drawer>
+  );
 }
 ```
 

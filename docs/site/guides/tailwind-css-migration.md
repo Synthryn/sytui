@@ -31,12 +31,12 @@ explicit state or capability evidence.
 
 Start with the public component path:
 
-These TSX examples require project-level `jsxImportSource: "sytui"`. See
+These TSX examples require project-level `jsxImportSource: "@sytui/react"`. See
 [Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
 ```tsx
+import { Panel, Text } from "@sytui/react";
 import { cx } from "sytui";
-import { Panel, Text } from "sytui/ui";
 
 export function StatusCard() {
   return (
@@ -98,8 +98,8 @@ For ordinary JSX, make the relationship part of caller-owned state and compose
 a supported class explicitly:
 
 ```tsx
+import { Button, Panel, Text } from "@sytui/react";
 import { cx } from "sytui";
-import { Button, Panel, Text } from "sytui/ui";
 
 function Details({ open }: { open: boolean }) {
   return (
@@ -179,7 +179,7 @@ Yes, when its values fit `SytuiAuthorStyle`. The public facade keeps the useful
 shape explicit:
 
 ```tsx
-import { Panel } from "sytui/ui";
+import { Panel } from "@sytui/react";
 
 <Panel
   label="queue"

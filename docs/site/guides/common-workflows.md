@@ -19,13 +19,11 @@ button for the ordinary case by setting `submitCommandId` and `submitLabel`;
 pass `submit` when the form needs a replacement control with its own command
 ID. Keep an `EmptyState` visible rather than leaving a data surface blank.
 
-The command-routing recipe is a React app (`jsxImportSource: "@sytui/react"`; see
+These recipes are React apps (`jsxImportSource: "@sytui/react"`; see
 [Build your first app](../getting-started/first-app.md#project-jsx-configuration)).
-The form, mapped-button and review recipes build native `NativeScreenSource` screens with
-`jsxImportSource: "sytui"`; embed them in a React app with `NativeSource`.
 
 ```tsx
-import { createInputRef } from "sytui";
+import type { ReactElement } from "react";
 import {
   Button,
   EmptyState,
@@ -34,34 +32,28 @@ import {
   Input,
   Panel,
   Text,
-  TextInputController,
-} from "sytui/ui";
-import type { NativeScreenSource, RenderContext, UIElement } from "sytui";
+  useSyncExternalStore,
+} from "@sytui/react";
+import { TextInputController } from "sytui/ui";
 
-function createStateSource<State>(options: {
-  readonly initialState: State;
-  readonly render: (state: State, context?: RenderContext) => UIElement;
-}) {
-  let state = options.initialState;
+function createStore<State>(initialState: State) {
+  let state = initialState;
   const listeners = new Set<() => void>();
-  const source: NativeScreenSource<State> & {
-    setState(next: State): void;
-    updateState(update: (current: State) => State): void;
-  } = {
-    getSnapshot: () => state,
-    render: options.render,
-    subscribe: (listener) => {
+  const store = {
+    getSnapshot: (): State => state,
+    subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    setState(next) {
+    setState(next: State): void {
       state = next;
       for (const listener of listeners) listener();
     },
-    updateState: (update) => source.setState(update(state)),
-    dispose: () => listeners.clear(),
+    updateState(update: (current: State) => State): void {
+      store.setState(update(state));
+    },
   };
-  return source;
+  return store;
 }
 
 type SearchState = Readonly<{
@@ -70,10 +62,11 @@ type SearchState = Readonly<{
 }>;
 
 const controller = new TextInputController({ maxLength: 80 });
-const inputRef = createInputRef(controller);
-const source = createStateSource<SearchState>({
-  initialState: { error: undefined, results: [] },
-  render: (state) => (
+const source = createStore<SearchState>({ error: undefined, results: [] });
+
+function Screen(): ReactElement {
+  const state = useSyncExternalStore(source.subscribe, source.getSnapshot);
+  return (
     <Panel label="search">
       <Form
         label="Search"
@@ -86,7 +79,7 @@ const source = createStateSource<SearchState>({
         }
       >
         <FormField label="query" required>
-          {inputRef.attach(<Input controller={controller} label="query" />)}
+          <Input controller={controller} label="query" />
         </FormField>
       </Form>
       {state.results.length === 0 ? (
@@ -95,8 +88,8 @@ const source = createStateSource<SearchState>({
         <Text text={state.results.join(", ")} />
       )}
     </Panel>
-  ),
-});
+  );
+}
 
 const actions = {
   "search.submit": (): void => {
@@ -111,13 +104,11 @@ const actions = {
 
 // Host `source` with `createReactApp` (see the note below) and call
 // `controller.dispose()` after the app closes.
-export { actions, controller, source };
+export { actions, controller, Screen, source };
 ```
 
-Host the source in a React app by embedding it with `NativeSource` from
-`@sytui/react`: `createReactApp({ element: createElement(NativeSource, { source }),
-actions })`. The source stays caller-owned: dispose it, and any controller it
-uses, after `app.close()`.
+Host the screen with `createReactApp({ element: <Screen />, actions })`. The store
+stays caller-owned: dispose any controller it uses after `app.close()`.
 
 The replacement `submit` control still emits `search.submit`; the action owns
 validation, loading, persistence, and error state. For retained caret, undo,
@@ -134,8 +125,8 @@ React-style `key` to the catalogue component; `key` can trigger a confusing
 on the button so its normal keyboard and pointer routes remain paired.
 
 ```tsx
-import type { UIElement } from "sytui";
-import { Button, Panel, Text } from "sytui/ui";
+import type { ReactElement } from "react";
+import { Button, Panel, Text } from "@sytui/react";
 
 type Action = Readonly<{ id: string; label: string; commandId: string }>;
 const actions: readonly Action[] = [
@@ -143,7 +134,7 @@ const actions: readonly Action[] = [
   { id: "test", label: "Run tests", commandId: "test.run" },
 ];
 
-const ActionList = (): UIElement => (
+const ActionList = (): ReactElement => (
   <Panel label="actions">
     {actions.map(({ id, label, commandId }) => (
       <Button id={id} commandId={commandId} label={label}>
@@ -222,8 +213,7 @@ in one detail view; `RichTextBlocks` wraps it by terminal cells, including at
 draft intact, and only Confirm copies that draft into submitted state.
 
 ```tsx
-import { createInputRef } from "sytui";
-import type { UIElement } from "sytui";
+import type { ReactElement } from "react";
 import {
   Button,
   ConfirmDialog,
@@ -235,34 +225,29 @@ import {
   RichTextBlocks,
   Stack,
   Text,
-  TextInputController,
-} from "sytui/ui";
-import type { NativeScreenSource, RenderContext } from "sytui";
+  useRenderContext,
+  useSyncExternalStore,
+} from "@sytui/react";
+import { TextInputController } from "sytui/ui";
 
-function createStateSource<State>(options: {
-  readonly initialState: State;
-  readonly render: (state: State, context?: RenderContext) => UIElement;
-}) {
-  let state = options.initialState;
+function createStore<State>(initialState: State) {
+  let state = initialState;
   const listeners = new Set<() => void>();
-  const source: NativeScreenSource<State> & {
-    setState(next: State): void;
-    updateState(update: (current: State) => State): void;
-  } = {
-    getSnapshot: () => state,
-    render: options.render,
-    subscribe: (listener) => {
+  const store = {
+    getSnapshot: (): State => state,
+    subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    setState(next) {
+    setState(next: State): void {
       state = next;
       for (const listener of listeners) listener();
     },
-    updateState: (update) => source.setState(update(state)),
-    dispose: () => listeners.clear(),
+    updateState(update: (current: State) => State): void {
+      store.setState(update(state));
+    },
   };
-  return source;
+  return store;
 }
 
 type ReviewState = Readonly<{
@@ -286,9 +271,8 @@ const draft = new TextInputController({
   multiline: true,
   maxLength: 280,
 });
-const draftRef = createInputRef(draft);
 
-function ReviewScreen(state: ReviewState, columns: number): UIElement {
+function ReviewScreen(state: ReviewState, columns: number): ReactElement {
   const narrow = columns < 40;
   const patch =
     state.selectedFile === "src/review.ts"
@@ -347,7 +331,7 @@ function ReviewScreen(state: ReviewState, columns: number): UIElement {
                   Thread
                 </Button>
               )}
-              {draftRef.attach(<Input controller={draft} label="Reply draft" multiline />)}
+              <Input controller={draft} label="Reply draft" multiline />
               <Button id="review-post" commandId="review.post.open" label="post comment">
                 Post comment
               </Button>
@@ -376,15 +360,18 @@ function ReviewScreen(state: ReviewState, columns: number): UIElement {
   );
 }
 
-const source = createStateSource<ReviewState>({
-  initialState: {
-    selectedFile: "src/review.ts",
-    threadOpen: false,
-    confirmationOpen: false,
-    postedComment: undefined,
-  },
-  render: (state, context) => ReviewScreen(state, context?.viewport?.columns ?? 80),
+const source = createStore<ReviewState>({
+  selectedFile: "src/review.ts",
+  threadOpen: false,
+  confirmationOpen: false,
+  postedComment: undefined,
 });
+
+function Screen(): ReactElement {
+  const state = useSyncExternalStore(source.subscribe, source.getSnapshot);
+  const { viewport } = useRenderContext();
+  return ReviewScreen(state, viewport.columns);
+}
 
 const actions = {
   "review.file.review": (): void =>
@@ -410,14 +397,13 @@ const actions = {
   },
 };
 
-export { actions, draft, source };
+export { actions, draft, Screen, source };
 ```
 
 `List` uses flat `ListItem` records with `id`, `label`, and `commandId`; no
 tree-only data shape is required. `defaultAction="cancel"` selects the safe
-action. Embed `source` with `NativeSource` in `createReactApp({ element, actions })`
-at the application boundary, and dispose `source` and `draft` after the app
-closes.
+action. Host `<Screen />` with `createReactApp({ element, actions })` at the application
+boundary, and dispose `draft` after the app closes.
 
 ## Node 22 startup and runtime checks
 

@@ -259,20 +259,22 @@ exact values returned by `getCatalogueContract`.
 data table. Numeric tracks are fixed cells and fraction tracks share the
 viewport. `items` accepts one-based `GridItem` placements and bounded spans:
 
-```ts
-import { Grid, GridItem, Text } from "sytui/ui";
+```tsx
+import { Grid, Text } from "@sytui/react";
 
-const dashboard = Grid({
-  label: "dashboard",
-  columns: [8, 8],
-  rows: [3, 3],
-  gap: 1,
-  viewportColumns: 20,
-  items: [
-    GridItem({ row: 1, column: 1, children: Text({ text: "Jobs" }) }),
-    GridItem({ row: 2, column: 1, columnSpan: 2, children: Text({ text: "Activity" }) }),
-  ],
-});
+const dashboard = (
+  <Grid
+    label="dashboard"
+    columns={[8, 8]}
+    rows={[3, 3]}
+    gap={1}
+    viewportColumns={20}
+    items={[
+      { row: 1, column: 1, children: <Text text="Jobs" /> },
+      { row: 2, column: 1, columnSpan: 2, children: <Text text="Activity" /> },
+    ]}
+  />
+);
 ```
 
 Use [`sytui` facade](facade.md) for app lifecycle and

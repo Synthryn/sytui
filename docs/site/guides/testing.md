@@ -4,22 +4,26 @@
 
 Use `@sytui/testing` for semantic interaction and resize checks. This recipe
 attaches the public `TextInputController` binding, drives focus and text input,
-then renders the controller state again before checking a narrow capture.
+then reads the controller state through the component before checking a narrow capture.
 
-These TSX examples require project-level `jsxImportSource: "sytui"`. See
+These TSX examples require project-level `jsxImportSource: "@sytui/react"`. See
 [Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
 ```tsx
+import { Input, createRoot, useSyncExternalStore } from "@sytui/react";
 import assert from "node:assert/strict";
-import { createInputRef } from "sytui";
 import { testRender } from "@sytui/testing";
-import { Input, TextInputController } from "sytui/ui";
+import { TextInputController } from "sytui/ui";
 
 const controller = new TextInputController({ maxLength: 80 });
-const inputRef = createInputRef(controller);
-const makeView = () =>
-  inputRef.attach(Input({ controller, value: controller.snapshot.value, label: "query" }));
-const renderer = testRender(makeView, {
+function Query() {
+  const snapshot = useSyncExternalStore(controller.subscribe, () => controller.snapshot);
+  return <Input controller={controller} value={snapshot.value} label="query" />;
+}
+const root = createRoot();
+root.render(<Query />);
+const renderer = testRender(root, {
+  actionRegistry: root.actionRegistry,
   viewport: { columns: 80, rows: 24 },
 });
 
@@ -35,7 +39,6 @@ try {
   if (!filled.ok) throw new Error("fill route was not accepted");
   assert.equal(filled.value.handled, true);
   assert.equal(controller.snapshot.value, "ready");
-  renderer.rerender(makeView);
   const resized = await renderer.user.resize(20, 8);
   assert.equal(resized.ok, true);
   if (!resized.ok) throw new Error("resize route was not accepted");
@@ -49,8 +52,8 @@ try {
 
 The keyboard, fill, and resize calls return input receipts. Checking `ok` and
 `value.handled` catches an unbound route instead of treating a no-op as a
-passing test. `renderer.rerender(makeView)` is deliberate: the component is
-authored again from the controller snapshot after the semantic event.
+passing test. The component subscribes to the controller with
+`useSyncExternalStore`, so the semantic event renders the new snapshot.
 
 ## Test host-owned motion without sleeps
 
@@ -58,31 +61,37 @@ Motion is deterministic when the test supplies the frame rather than waiting
 for a wall clock. Render two frames to observe the marker move, then render the
 reduced-motion form and assert its stable cell and semantic policy:
 
-```ts
+```tsx
+import type { ReactElement } from "react";
+import { Progress, createRoot } from "@sytui/react";
 import assert from "node:assert/strict";
-import type { UIElement } from "sytui";
 import { testRender } from "@sytui/testing";
-import { Progress } from "sytui/ui";
 
-const progress = (frame: number, reducedMotion: boolean): UIElement =>
-  Progress({
-    columns: 20,
-    frame,
-    indeterminate: true,
-    animated: true,
-    reducedMotion,
-    label: "syncing",
-  });
+const progress = (frame: number, reducedMotion: boolean): ReactElement => (
+  <Progress
+    columns={20}
+    frame={frame}
+    indeterminate={true}
+    animated={true}
+    reducedMotion={reducedMotion}
+    label="syncing"
+  />
+);
 
-const renderer = testRender(progress(0, false), {
+const root = createRoot();
+root.render(progress(0, false));
+const renderer = testRender(root, {
+  actionRegistry: root.actionRegistry,
   viewport: { columns: 20, rows: 4 },
 });
 try {
   const first = renderer.screen.captureText();
-  renderer.rerender(progress(1, false));
+  root.render(progress(1, false));
+  await renderer.user.idle();
   assert.notEqual(renderer.screen.captureText(), first);
 
-  renderer.rerender(progress(1, true));
+  root.render(progress(1, true));
+  await renderer.user.idle();
   assert.match(renderer.screen.captureText(), /\?/u);
 } finally {
   renderer.dispose();
@@ -92,19 +101,19 @@ try {
 For a remote overlay, inspect the public semantic result instead of asserting
 an imagined transition:
 
-```ts
+```tsx
+import { Drawer, Text, createRoot } from "@sytui/react";
 import assert from "node:assert/strict";
 import { testRender } from "@sytui/testing";
-import { Drawer, Text } from "sytui/ui";
 
-const remoteDrawer = Drawer({
-  columns: 20,
-  open: true,
-  label: "navigation",
-  remoteSession: true,
-  children: Text({ text: "links" }),
-});
-const remoteRenderer = testRender(remoteDrawer, {
+const remoteRoot = createRoot();
+remoteRoot.render(
+  <Drawer columns={20} open={true} label="navigation" remoteSession={true}>
+    <Text text="links" />
+  </Drawer>,
+);
+const remoteRenderer = testRender(remoteRoot, {
+  actionRegistry: remoteRoot.actionRegistry,
   viewport: { columns: 20, rows: 8 },
 });
 try {

@@ -11,13 +11,13 @@ Give the Panel a semantic theme and keep actions on child controls. The Panel
 owns the painted surface; the Buttons keep their own focus, accessible names,
 and command routes.
 
-These TSX examples require project-level `jsxImportSource: "sytui"`. See
+These TSX examples require project-level `jsxImportSource: "@sytui/react"`. See
 [Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
 ```tsx
-import type { UIElement } from "sytui";
+import type { ReactElement } from "react";
+import { Button, Panel, Text } from "@sytui/react";
 import { defineTheme } from "sytui";
-import { Button, Panel, Text } from "sytui/ui";
 
 export const WEB_THEME = defineTheme({
   id: "web-console",
@@ -34,7 +34,7 @@ export const WEB_THEME = defineTheme({
   glyphs: {},
 });
 
-export function ProjectCard(): UIElement {
+export function ProjectCard(): ReactElement {
   return (
     <Panel className="col gap-1 p-1 bg-surface border-border" label="project card">
       <Text className="fg-accent bold" text="Project" />
@@ -62,8 +62,9 @@ same snapshot, while the palette owns bounded filtering and reports explicit
 ready, loading, or error states.
 
 ```tsx
-import type { UIElement } from "sytui";
-import { CommandPalette, Input, Panel, TextInputController } from "sytui/ui";
+import type { ReactElement } from "react";
+import { CommandPalette, Input, Panel } from "@sytui/react";
+import { TextInputController } from "sytui/ui";
 
 type PaletteStatus = "ready" | "loading" | "error";
 
@@ -75,7 +76,7 @@ export function ControlledSearch({
   controller: TextInputController;
   columns: number;
   status?: PaletteStatus;
-}): UIElement {
+}): ReactElement {
   const query = controller.snapshot.value;
   return (
     <Panel className="col gap-1 p-1 bg-surface border-border" label="command search">
@@ -107,8 +108,8 @@ hiding a failed request or treating an empty result as success.
 Use a bounded status surface when the failed operation is outside the palette:
 
 ```tsx
-import type { UIElement } from "sytui";
-import { FailureState, LoadingState, Text } from "sytui/ui";
+import type { ReactElement } from "react";
+import { FailureState, LoadingState, Text } from "@sytui/react";
 
 type SearchStatus = "ready" | "loading" | "error";
 
@@ -118,7 +119,7 @@ export function SearchFeedback({
 }: {
   status: SearchStatus;
   message?: string;
-}): UIElement {
+}): ReactElement {
   if (status === "loading") return <LoadingState label="search status" message="Searching..." />;
   if (status === "error") {
     return (
@@ -144,12 +145,12 @@ an accessibility-backed target and assert the command receipt, then exercise
 the keyboard route against the same command ID.
 
 ```tsx
+import type { ReactElement } from "react";
+import { Button, Panel, createRoot } from "@sytui/react";
 import assert from "node:assert/strict";
 import { createComponentTestRenderer } from "@sytui/testing";
-import type { UIElement } from "sytui";
-import { Button, Panel } from "sytui/ui";
 
-function ProjectCard(): UIElement {
+function ProjectCard(): ReactElement {
   return (
     <Panel label="project card">
       <Button commandId="project.open" label="Open project">
@@ -163,7 +164,7 @@ function ProjectCard(): UIElement {
 }
 
 const routes: string[] = [];
-const renderer = createComponentTestRenderer(ProjectCard(), {
+const root = createRoot({
   actions: {
     "project.open": ({ inputRoute }): void => {
       routes.push(inputRoute);
@@ -172,6 +173,10 @@ const renderer = createComponentTestRenderer(ProjectCard(), {
       routes.push(inputRoute);
     },
   },
+});
+root.render(<ProjectCard />);
+const renderer = createComponentTestRenderer(root, {
+  actionRegistry: root.actionRegistry,
   viewport: { columns: 80, rows: 12 },
 });
 
@@ -206,8 +211,8 @@ semantic menu when open, and `invokerId` gives the host a restoration target
 when the surface closes.
 
 ```tsx
-import type { UIElement } from "sytui";
-import { Button, Drawer, Panel, Stack, Text } from "sytui/ui";
+import type { ReactElement } from "react";
+import { Button, Drawer, Panel, Stack, Text } from "@sytui/react";
 
 export function ResponsiveNavigation({
   columns,
@@ -215,7 +220,7 @@ export function ResponsiveNavigation({
 }: {
   columns: number;
   open: boolean;
-}): UIElement {
+}): ReactElement {
   const narrow = columns < 40;
   return (
     <Panel className="col gap-1 p-1 bg-surface" label="workspace">

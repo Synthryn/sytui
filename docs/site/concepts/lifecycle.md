@@ -85,12 +85,12 @@ keyboard, visible legends and command-palette rows. A pending multi-stroke
 route has a bounded timeout; show its `pendingDisplay` and offer Escape as the
 safe cancellation path. Do not parse escape sequences in a component.
 
-## Existing native sources
+## External stores
 
 `createReactApp` and `runReactApp` are the only application entry points. An
-`NativeSource` embeds an existing native screen (a `NativeScreenSource`) in the
-owned React tree. It subscribes while mounted but never disposes its source;
-the embedding owner must do so separately.
+external store or controller is read with `useSyncExternalStore`: the component
+subscribes while mounted and never disposes the store; its owner does so after
+the app closes.
 
 ## Input, output, and cleanup
 

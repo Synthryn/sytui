@@ -40,11 +40,10 @@ try {
 The package-owned detailed guides remain in the checkout. This index keeps the
 site entry point task-first without copying those long references.
 
-Some detailed recipes retain native `sytui/ui` trees and `NativeScreenSource` stores for
-existing integrations and headless tests. Those snippets require
-`jsxImportSource: "sytui"`, not the React JSX runtime. To reuse such a source in
-a React app, embed it with `NativeSource` and dispose the external source after
-closing the app; see the [React SDK guide](https://github.com/Synthryn/sytui/blob/dev/packages/sytui-react/README.md).
+Every recipe is a React component compiled with `jsxImportSource: "@sytui/react"`.
+State outside React, such as a controller or store, is read with
+`useSyncExternalStore` and disposed by its owner after the app closes; see the
+[React SDK guide](https://github.com/Synthryn/sytui/blob/dev/packages/sytui-react/README.md).
 
 ## Why CSS-like customization matters
 

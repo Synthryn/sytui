@@ -282,7 +282,8 @@ void test("documents selectable built-in terminal theme presets", () => {
     /public app themes keep every\s+required semantic role, including `focus` and `selection`/u,
   );
   assert.match(source, /UI presets alias `accent` to `brand`/u);
-  assert.match(source, /import \{ Panel, Text, UI_THEME_PRESETS \} from "sytui\/ui"/u);
+  assert.match(source, /import \{ Panel, Text \} from "@sytui\/react"/u);
+  assert.match(source, /import \{ UI_THEME_PRESETS \} from "sytui\/ui"/u);
   assert.match(source, /const preset = UI_THEME_PRESETS\.dark;/u);
   assert.match(source, /brand: "#22d3ee"/u);
   assert.match(source, /four terminal-native presets/u);
@@ -352,7 +353,8 @@ void test("keeps the public visual recipe runnable and token-safe", () => {
   assert.ok(start >= 0 && end > start, "visual recipe section is missing");
   const recipe = source.slice(start, end);
   assert.match(recipe, /import \{ renderComponent \} from "@sytui\/testing"/u);
-  assert.match(recipe, /import \{ Panel, Stack, Text, UI_THEME_PRESETS \} from "sytui\/ui"/u);
+  assert.match(recipe, /import \{ Panel, Stack, Text, createRoot \} from "@sytui\/react"/u);
+  assert.match(recipe, /import \{ UI_THEME_PRESETS \} from "sytui\/ui"/u);
   assert.match(recipe, /for \(const columns of \[120, 20\]\)/u);
   assert.match(recipe, /assert\.equal\(renderer\.output\.frame\.rows, 20\)/u);
   assert.match(recipe, /renderer\.screen\.getByRole\("region", \{ name: role \}\)/u);
@@ -475,9 +477,9 @@ void test("documents independent dialog dismissal composition", () => {
   );
   assert.match(source, /`Sheet` and `ConfirmDialog` default `dismissible` to `true`/u);
   assert.match(source, /import \{ DialogController \} from "@sytui\/controllers"/u);
-  assert.match(source, /import \{ ConfirmDialog, Dialog, Sheet, Text \} from "sytui\/ui"/u);
+  assert.match(source, /import \{ ConfirmDialog, Dialog, Sheet, Text \} from "@sytui\/react"/u);
   assert.match(
     source,
-    /dismissible: true[\s\S]*closeOnEscape: true[\s\S]*closeOnOutsideClick: false/u,
+    /dismissible=\{true\}[\s\S]*closeOnEscape=\{true\}[\s\S]*closeOnOutsideClick=\{false\}/u,
   );
 });

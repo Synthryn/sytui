@@ -330,13 +330,7 @@ source object. `@sytui/ui` factories return native semantic elements, not React
 components. Import catalogue bindings from `@sytui/react`; use supported
 intrinsics for other React-authored surfaces.
 
-While an application moves to React, `<NativeElement element={...} />` places
-a native element tree inside a React tree by identity, keeping its controllers,
-viewport factories and overlay invokers. `<NativeSource source={...} />`
-renders a native `NativeScreenSource` (snapshot, subscribe, render and dispose, with no host contract) there with the live viewport after React commits
-and re-renders it when the source notifies; it subscribes while mounted and
-never disposes the source. Pass `viewport` when the source should lay out for a
-smaller area than the frame, such as content above a row of chrome. Native
-elements route commands by ID; pass their stable handlers in
-`createReactApp({ element, actions })`. The embedder disposes the external source
-after closing the app.
+State that lives outside React, such as a controller or a store, is read with
+`useSyncExternalStore` and stays caller-owned: dispose it after closing the app.
+Commands route by ID; install handlers with `useAction` or pass them in
+`createReactApp({ element, actions })`.

@@ -30,18 +30,18 @@ and advanced host options without manual root/source/action-registry wiring. Its
 supports `start`, `step`, `run`, `invalidate`, `whenIdle`, `close`, and `dispose`.
 Closing unmounts React and releases effects, subscriptions, and owned action
 registrations. `close()` and `dispose()` are idempotent; use one terminal
-lifecycle owner and close it in `finally`. An external source embedded through
-`NativeSource` remains caller-owned and must be disposed separately.
+lifecycle owner and close it in `finally`. An external store or controller read with
+`useSyncExternalStore` remains caller-owned and must be disposed separately.
 
 ## Public groups
 
-| Group                       | Start with                                                       | Canonical detail                                                                                                  |
-| --------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| App lifecycle and sources   | `createReactApp`, `runReactApp`, `NativeSource` (`@sytui/react`) | [Lifecycle and ownership](../concepts/lifecycle.md) and [getting started](../getting-started/index.md)            |
-| Keymaps and interaction     | `compileKeymap`, `defineKeymap`, `app.interaction`               | [Common workflows](../guides/common-workflows.md) and [navigation and overlays](../guides/navigation-overlays.md) |
-| Themes and terminal styling | `defineTheme`, `createThemeProvider`, `cx`                       | [Themes and utilities](../guides/themes-utilities.md) and [terminal model](../concepts/terminal-model.md)         |
-| Caller-owned integrations   | Auth, settings, extension, editor, and transaction adapters      | [Adapter contracts](adapters.md)                                                                                  |
-| Terminal clipboard          | `app.clipboard.write`                                            | [Clipboard writes](#clipboard-writes)                                                                             |
+| Group                       | Start with                                                  | Canonical detail                                                                                                  |
+| --------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| App lifecycle               | `createReactApp`, `runReactApp`                             | [Lifecycle and ownership](../concepts/lifecycle.md) and [getting started](../getting-started/index.md)            |
+| Keymaps and interaction     | `compileKeymap`, `defineKeymap`, `app.interaction`          | [Common workflows](../guides/common-workflows.md) and [navigation and overlays](../guides/navigation-overlays.md) |
+| Themes and terminal styling | `defineTheme`, `createThemeProvider`, `cx`                  | [Themes and utilities](../guides/themes-utilities.md) and [terminal model](../concepts/terminal-model.md)         |
+| Caller-owned integrations   | Auth, settings, extension, editor, and transaction adapters | [Adapter contracts](adapters.md)                                                                                  |
+| Terminal clipboard          | `app.clipboard.write`                                       | [Clipboard writes](#clipboard-writes)                                                                             |
 
 ## Application focus
 

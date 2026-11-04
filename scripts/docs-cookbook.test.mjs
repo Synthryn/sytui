@@ -17,8 +17,6 @@ const require = createRequire(import.meta.url);
 const TYPESCRIPT_CLI = resolve(require.resolve("typescript"), "..", "..", "bin", "tsc");
 const TSX_CLI = resolve(dirname(require.resolve("tsx/package.json")), "dist/cli.mjs");
 const REACT_RUNTIME = "@sytui/react";
-const NATIVE_RUNTIME = "sytui";
-const REACT_ENTRY = /from\s+["']@sytui\/react["']/u;
 
 // Every markdown page under docs/site is a compile candidate; pages without TypeScript fences are skipped.
 // reference/components holds generated JSX usage fragments (no imports or scope), checked by docs:components:check.
@@ -36,11 +34,6 @@ function discoverDocuments(directory = SITE_ROOT) {
       return entry.name.endsWith(".md") ? [path] : [];
     })
     .toSorted((left, right) => left.localeCompare(right));
-}
-
-/** A recipe is a React entry recipe when it imports from `@sytui/react`; it then compiles with the React JSX runtime. */
-function jsxRuntimeFor(source) {
-  return REACT_ENTRY.test(source) ? REACT_RUNTIME : NATIVE_RUNTIME;
 }
 
 const COMPILER_FLAGS = [
@@ -72,7 +65,7 @@ const EXECUTION_TSCONFIG = JSON.stringify({
     module: "NodeNext",
     moduleResolution: "NodeNext",
     jsx: "react-jsx",
-    jsxImportSource: "sytui",
+    jsxImportSource: "@sytui/react",
   },
 });
 // Each recipe runs in its own Node process; bound them by the Vitest worker budget and host capacity.
@@ -140,7 +133,7 @@ function compileCookbookRecipes() {
     for (const path of discoverDocuments()) {
       const file = relative(SITE_ROOT, path);
       for (const { language, source, index } of snippets(readFileSync(path, "utf8"))) {
-        const runtime = jsxRuntimeFor(source);
+        const runtime = REACT_RUNTIME;
         const fixture = resolve(
           scratch,
           `${file.replaceAll("/", "-")}-recipe-${index + 1}.${recipeExtension(language)}`,
@@ -150,7 +143,6 @@ function compileCookbookRecipes() {
       }
     }
     assert.ok(fixturesByRuntime.get(REACT_RUNTIME)?.length > 0, "no React entry recipe found");
-    assert.ok(fixturesByRuntime.get(NATIVE_RUNTIME)?.length > 0, "no native recipe found");
     for (const [runtime, fixtures] of fixturesByRuntime) {
       const result = await runNode([
         TYPESCRIPT_CLI,
@@ -183,9 +175,27 @@ function executeRecipe({ name, recipe, check, label }) {
   });
 }
 
+const REACT_HELPERS = String.raw`
+import { createRoot } from "@sytui/react";
+const reactRoots = new WeakMap();
+function renderReact(element, options = {}) {
+  const { actions, ...rest } = options;
+  const root = createRoot(actions === undefined ? {} : { actions });
+  root.render(element);
+  const renderer = createComponentTestRenderer(root, { actionRegistry: root.actionRegistry, ...rest });
+  reactRoots.set(renderer, root);
+  return renderer;
+}
+async function reRender(renderer, element) {
+  reactRoots.get(renderer).render(element);
+  await renderer.user.idle();
+}
+`;
+
 const REVIEW_CHECK = String.raw`
 import assert from "node:assert/strict";
 import { createComponentTestRenderer } from "@sytui/testing";
+${REACT_HELPERS}
 
 async function activate(renderer, role, name, commandId) {
   const targets = renderer.output.interaction.commandTargets;
@@ -202,7 +212,7 @@ const confirmation = (renderer) =>
 const selected = (renderer, name) =>
   renderer.screen.getByRole("button", { name }).node?.state.selected;
 
-const renderer = createComponentTestRenderer(source, {
+const renderer = renderReact(<Screen />, {
   actions,
   viewport: { columns: 80, rows: 40 },
 });
@@ -257,7 +267,6 @@ try {
   assert.match(renderer.screen.captureText(), /Posted: Ship it/u);
 } finally {
   assert.equal(renderer.dispose().ok, true);
-  source.dispose();
   draft.dispose();
 }
 `;
@@ -278,10 +287,11 @@ const KEYBOARD_POINTER_RESPONSIVE_CHECK = String.raw`
 import assert from "node:assert/strict";
 import { createStyleStateSnapshot } from "@sytui/core";
 import { createComponentTestRenderer } from "@sytui/testing";
+${REACT_HELPERS}
 
 const routes = [];
 for (const columns of [20, 40, 80]) {
-  const renderer = createComponentTestRenderer(BuildScreen({ runs: 0 }, { columns, rows: 8 }), {
+  const renderer = renderReact(BuildScreen({ runs: 0 }, { columns, rows: 8 }), {
     actions: {
       "build.run": ({ inputRoute }) => routes.push(inputRoute),
     },
@@ -316,7 +326,7 @@ function buttonPaint(renderer) {
   return node.style.paint;
 }
 
-const baselineRenderer = createComponentTestRenderer(
+const baselineRenderer = renderReact(
   BuildScreen({ runs: 0 }, { columns: 40, rows: 8 }),
   { styleEnvironment: { mouse: true }, viewport: { columns: 40, rows: 8 } },
 );
@@ -328,7 +338,7 @@ const hoverAndFocus = createStyleStateSnapshot({
 });
 assert.equal(baselineRenderer.dispose().ok, true);
 
-const styledRenderer = createComponentTestRenderer(
+const styledRenderer = renderReact(
   BuildScreen({ runs: 0 }, { columns: 40, rows: 8 }),
   {
     styleEnvironment: { mouse: true },
@@ -343,7 +353,7 @@ try {
   assert.equal(styledRenderer.dispose().ok, true);
 }
 
-const disabledRenderer = createComponentTestRenderer(BuildScreen({ runs: 3 }, { columns: 40, rows: 8 }), {
+const disabledRenderer = renderReact(BuildScreen({ runs: 3 }, { columns: 40, rows: 8 }), {
   styleEnvironment: { mouse: true, noColor: true },
   viewport: { columns: 40, rows: 8 },
 });
@@ -360,7 +370,7 @@ try {
 }
 
 source.setState({ runs: 0 });
-const guardedRenderer = createComponentTestRenderer(source, {
+const guardedRenderer = renderReact(<Screen />, {
   actions: { "build.run": () => runBuild() },
   keymap: keymapResult.value,
   styleEnvironment: { mouse: true },
@@ -385,13 +395,13 @@ try {
   assert.equal(source.getSnapshot().runs, 3);
 } finally {
   assert.equal(guardedRenderer.dispose().ok, true);
-  source.dispose();
 }
 `;
 
 const APPSHELL_DRAWER_CHECK = String.raw`
 import assert from "node:assert/strict";
 import { createComponentTestRenderer } from "@sytui/testing";
+${REACT_HELPERS}
 
 function requireCommand(result, commandId, inputRoute, commandTargets) {
   assert.equal(result.ok, true);
@@ -406,14 +416,14 @@ function requireCommand(result, commandId, inputRoute, commandTargets) {
   assert.equal(target.nodeId.toString(), command.targetId.toString());
 }
 
-const renderer = createComponentTestRenderer(source, {
+const renderer = renderReact(<Navigation />, {
   actions,
   styleEnvironment: { mouse: true, noColor: true },
   viewport: { columns: 20, rows: 24 },
 });
 try {
   assert.equal(renderer.output.frame.columns, 20);
-  assert.equal(source.getSnapshot().drawerOpen, false);
+  assert.equal(store.getSnapshot().drawerOpen, false);
   assert.equal(renderer.screen.queryByRole("menu", { name: "nav" }), null);
 
   const toggle = renderer.screen.getByRole("button", { name: "open nav" });
@@ -427,7 +437,7 @@ try {
   );
   const keyboardOpen = await renderer.user.keyboard("Enter");
   requireCommand(keyboardOpen, "navigation.drawer.toggle", "keyboard", toggleTargets);
-  assert.equal(source.getSnapshot().drawerOpen, true);
+  assert.equal(store.getSnapshot().drawerOpen, true);
   const modalScope = renderer.output.interaction.focusScopes.findLast((scope) => scope.modal);
   assert.ok(modalScope !== undefined, "drawer did not create a modal focus scope");
   const focusedNodeId = renderer.screen.queryFocused();
@@ -437,20 +447,20 @@ try {
   const escapeTargets = renderer.output.interaction.commandTargets;
   const escapeClose = await renderer.user.keyboard("Escape");
   requireCommand(escapeClose, "navigation.drawer.close", "keyboard", escapeTargets);
-  assert.equal(source.getSnapshot().drawerOpen, false);
+  assert.equal(store.getSnapshot().drawerOpen, false);
 
   const pointerToggleTargets = renderer.output.interaction.commandTargets;
   const pointerOpen = await renderer.user.clickTarget(
     renderer.screen.getByRole("button", { name: "open nav" }),
   );
   requireCommand(pointerOpen, "navigation.drawer.toggle", "pointer", pointerToggleTargets);
-  assert.equal(source.getSnapshot().drawerOpen, true);
+  assert.equal(store.getSnapshot().drawerOpen, true);
   const cancelTargets = renderer.output.interaction.commandTargets;
   const pointerCancel = await renderer.user.clickTarget(
     renderer.screen.getByRole("button", { name: "close nav" }),
   );
   requireCommand(pointerCancel, "navigation.drawer.close", "pointer", cancelTargets);
-  assert.equal(source.getSnapshot().drawerOpen, false);
+  assert.equal(store.getSnapshot().drawerOpen, false);
 
   for (const columns of [80, 120]) {
     assert.equal((await renderer.user.resize(columns, 24)).ok, true);
@@ -463,12 +473,12 @@ try {
 } finally {
   assert.equal(renderer.dispose().ok, true);
 }
-source.dispose();
 `;
 
 const WEBSITE_CHAT_CHECK = String.raw`
 import assert from "node:assert/strict";
 import { createComponentTestRenderer } from "@sytui/testing";
+${REACT_HELPERS}
 
 function requireCommand(result, commandId, inputRoute) {
   assert.equal(result.ok, true);
@@ -488,8 +498,8 @@ for (const columns of [120, 80, 40, 20]) {
   history.support = makeHistory("support");
   CHAT_ACTIONS["chat.thread.product"]();
   const renderContext = { viewport: { columns, rows: 24 } };
-  const view = () => chatSource.render(chatSource.getSnapshot(), renderContext);
-  const renderer = createComponentTestRenderer(view(), {
+  const view = () => <ChatSourceView />;
+  const renderer = renderReact(view(), {
     actions: CHAT_ACTIONS,
     viewport: renderContext.viewport,
   });
@@ -499,7 +509,7 @@ for (const columns of [120, 80, 40, 20]) {
     assert.ok(renderer.output.accessibility.nodes.some((node) => node.name === "message composer"));
 
     await activate(renderer, "Support thread", "chat.thread.support");
-    renderer.rerender(view());
+    await reRender(renderer, view());
     assert.match(renderer.screen.captureText(), /Support[\s\S]*guide note/u);
     const historyChildren = chatSource.getSnapshot().messages;
     const tailOffset = timeline.snapshot.offset;
@@ -527,7 +537,7 @@ for (const columns of [120, 80, 40, 20]) {
     );
     const tailId = 30_000 + columns;
     appendChatMessage("support", { id: tailId, role: "assistant", content: "new reply" });
-    renderer.rerender(view());
+    await reRender(renderer, view());
     assert.equal(chatSource.getSnapshot().messages.at(-1)?.id, tailId);
     assert.equal(timeline.snapshot.offset, timeline.snapshot.maxOffset);
     const bounds = timelineRegion.node?.bounds;
@@ -545,7 +555,7 @@ for (const columns of [120, 80, 40, 20]) {
     appendChatMessage("support", { id: pendingId, role: "assistant", content: "later reply" });
     assert.equal(chatSource.getSnapshot().messages, parkedMessages);
     assert.equal(chatSource.getSnapshot().pending, 1);
-    renderer.rerender(view());
+    await reRender(renderer, view());
     await activate(renderer, "new messages 1", "chat.timeline.latest");
     assert.equal(chatSource.getSnapshot().messages.at(-1)?.id, pendingId);
     assert.equal(chatSource.getSnapshot().pending, 0);
@@ -559,6 +569,7 @@ for (const columns of [120, 80, 40, 20]) {
 const COMPOSER_LIFECYCLE_CHECK = String.raw`
 import assert from "node:assert/strict";
 import { createComponentTestRenderer } from "@sytui/testing";
+${REACT_HELPERS}
 
 function requireCommand(result, commandId, commandTargets, inputRoute) {
   assert.equal(result.ok, true);
@@ -581,7 +592,7 @@ const sendWork = new Promise((resolve) => {
 });
 const example = createComposerExample(() => sendWork);
 example.controller.setValue("hello");
-const renderer = createComponentTestRenderer(example.view(), {
+const renderer = renderReact(example.view(), {
   actions: example.actions,
   viewport: { columns: 80, rows: 12 },
 });
@@ -618,7 +629,7 @@ const pending = createComposerExample((_draft, signal) => {
 });
 pending.controller.setValue("draft");
 pending.actions["chat.send"]();
-const pendingRenderer = createComponentTestRenderer(pending.view(), {
+const pendingRenderer = renderReact(pending.view(), {
   actions: pending.actions,
   viewport: { columns: 80, rows: 12 },
 });
@@ -658,6 +669,7 @@ assert.equal(pending.controller.disposed, true);
 const AGENT_INTEGRATION_CHECK = String.raw`
 import assert from "node:assert/strict";
 import { createComponentTestRenderer } from "@sytui/testing";
+${REACT_HELPERS}
 
 const prompts = [];
 const cancelledRuns = [];
@@ -674,7 +686,7 @@ const workspace = createAgentWorkspace((prompt, runId) => {
   maxStreamEntries: 2,
   onCancel: (runId) => cancelledRuns.push(runId),
 });
-const renderer = createComponentTestRenderer(workspace.source, {
+const renderer = renderReact(workspace.element, {
   actionRegistry: workspace.actionRegistry,
   viewport: { columns: 120, rows: 96 },
 });
@@ -864,7 +876,7 @@ try {
   workspace.dispose();
 }
 const rejected = createAgentWorkspace(() => Promise.reject(new Error("transport unavailable")));
-const rejectedRenderer = createComponentTestRenderer(rejected.source, {
+const rejectedRenderer = renderReact(rejected.element, {
   actionRegistry: rejected.actionRegistry,
   viewport: { columns: 120, rows: 96 },
 });
@@ -885,9 +897,10 @@ try {
 const WEB_COMPOSITION_DRAWER_CHECK = String.raw`
 import assert from "node:assert/strict";
 import { createComponentTestRenderer } from "@sytui/testing";
+${REACT_HELPERS}
 
 for (const columns of [120, 20]) {
-  const renderer = createComponentTestRenderer(ResponsiveNavigation({ columns, open: true }), {
+  const renderer = renderReact(ResponsiveNavigation({ columns, open: true }), {
     actions: {
       "navigation.toggle": (): void => undefined,
       "navigation.home": (): void => undefined,
@@ -915,6 +928,7 @@ const ANCHORED_EDITOR_POPOVER_CHECK = String.raw`
 import assert from "node:assert/strict";
 import { DialogController } from "@sytui/controllers";
 import { createComponentTestRenderer } from "@sytui/testing";
+${REACT_HELPERS}
 
 function visibleUnderlay(layout) {
   return layout.placements
@@ -956,7 +970,7 @@ for (const columns of [120, 20]) {
   });
   const routes = [];
   const dismissals = [];
-  const renderer = createComponentTestRenderer(AnchoredEditorPopover({ columns, controller }), {
+  const renderer = renderReact(AnchoredEditorPopover({ columns, controller }), {
     actions: {
       "editor.open": ({ inputRoute }) => {
         routes.push(inputRoute);
@@ -981,7 +995,7 @@ for (const columns of [120, 20]) {
     assert.equal(pointer.ok, true);
     if (!pointer.ok) throw new Error("pointer open route was not accepted");
     assert.equal(pointer.value.command?.inputRoute, "pointer");
-    renderer.rerender(AnchoredEditorPopover({ columns, controller }));
+    await reRender(renderer, AnchoredEditorPopover({ columns, controller }));
     const pointerLayout = renderer.output.rendered.layout;
     assertOverlayBounds(pointerLayout, columns, 12);
     assert.deepEqual(visibleUnderlay(pointerLayout), closedUnderlay);
@@ -1018,7 +1032,7 @@ for (const columns of [120, 20]) {
     assert.equal(dismissed.ok, true);
     if (!dismissed.ok) throw new Error("secondary outside route was not accepted");
     assert.equal(dismissed.value.command?.inputRoute, "pointer");
-    renderer.rerender(AnchoredEditorPopover({ columns, controller }));
+    await reRender(renderer, AnchoredEditorPopover({ columns, controller }));
     assert.equal(controller.snapshot.open, false);
     assert.equal(controller.snapshot.invokerId, "editor-invoker");
     assert.equal(renderer.screen.queryFocused(), invoker.nodeId);
@@ -1027,7 +1041,7 @@ for (const columns of [120, 20]) {
     assert.equal(keyboard.ok, true);
     if (!keyboard.ok) throw new Error("keyboard open route was not accepted");
     assert.equal(keyboard.value.command?.inputRoute, "keyboard");
-    renderer.rerender(AnchoredEditorPopover({ columns, controller }));
+    await reRender(renderer, AnchoredEditorPopover({ columns, controller }));
     const keyboardLayout = renderer.output.rendered.layout;
     assertOverlayBounds(keyboardLayout, columns, 12);
     assert.deepEqual(visibleUnderlay(keyboardLayout), closedUnderlay);
@@ -1036,7 +1050,7 @@ for (const columns of [120, 20]) {
     assert.equal(escape.ok, true);
     if (!escape.ok) throw new Error("keyboard dismiss route was not accepted");
     assert.equal(escape.value.command?.inputRoute, "keyboard");
-    renderer.rerender(AnchoredEditorPopover({ columns, controller }));
+    await reRender(renderer, AnchoredEditorPopover({ columns, controller }));
     assert.equal(controller.snapshot.open, false);
     assert.equal(controller.snapshot.invokerId, "editor-invoker");
     assert.equal(renderer.screen.queryFocused(), invoker.nodeId);
@@ -1114,7 +1128,7 @@ void describe("cookbook recipes", { concurrency: RECIPE_CONCURRENCY }, () => {
   void test("executes the controlled AppShell drawer recipe at 20, 80, and 120 columns", () =>
     executeRecipe({
       name: "responsive-appshell",
-      recipe: findRecipe("responsive-layout.md", "AppShell drawer", declares("source")),
+      recipe: findRecipe("responsive-layout.md", "AppShell drawer", declares("Navigation")),
       check: APPSHELL_DRAWER_CHECK,
       label: "AppShell drawer recipe",
     }));

@@ -87,12 +87,13 @@ explicit diagnostics.
 For accepted font weights, families, and sizes—and their current cell-only text
 behavior—see [typography, graphics, and cell fallbacks](typography-graphics.md).
 
-These TSX examples require project-level `jsxImportSource: "sytui"`. See
+These TSX examples require project-level `jsxImportSource: "@sytui/react"`. See
 [Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
 ```tsx
+import { Panel, Text } from "@sytui/react";
 import { cx, defineTheme } from "sytui";
-import { Panel, Text, UI_THEME_PRESETS } from "sytui/ui";
+import { UI_THEME_PRESETS } from "sytui/ui";
 
 const preset = UI_THEME_PRESETS.dark;
 const theme = defineTheme({
@@ -169,7 +170,7 @@ Use the same semantic roles on distinct surfaces instead of duplicating a
 palette in each component:
 
 ```tsx
-import { Panel, Text } from "sytui/ui";
+import { Panel, Text } from "@sytui/react";
 
 const surfaces = (
   <Panel className="col gap-1 p-1 bg-canvas" label="screen">
@@ -322,28 +323,32 @@ deterministic cell capture. The renderer still resolves the preset through its
 host environment:
 
 ```tsx
+import { Panel, Stack, Text, createRoot } from "@sytui/react";
 import assert from "node:assert/strict";
 import { renderComponent } from "@sytui/testing";
-import { Panel, Stack, Text, UI_THEME_PRESETS } from "sytui/ui";
+import { UI_THEME_PRESETS } from "sytui/ui";
 
 for (const columns of [120, 20]) {
-  const renderer = renderComponent(
-    () => (
-      <Stack className="col gap-1 p-1 bg-canvas" direction="column" label="theme preview">
-        <Panel className="col gap-1 p-1 bg-surface border-border" label="status">
-          <Text className="fg-heading bold" text="status: connected" />
-          <Text className="fg-muted" text="surface / raised / warning" />
-        </Panel>
-        <Panel className="col gap-1 p-1 bg-raised border-accent" label="details">
-          <Text className="fg-brand" text="details: distinctive brand" />
-        </Panel>
-        <Panel className="col gap-1 p-1 bg-surface border-danger" label="warning">
-          <Text className="fg-danger" text="warning: semantic colors lower safely" />
-        </Panel>
-      </Stack>
-    ),
-    { theme: UI_THEME_PRESETS.distinctive, viewport: { columns, rows: 20 } },
+  const root = createRoot();
+  root.render(
+    <Stack className="col gap-1 p-1 bg-canvas" direction="column" label="theme preview">
+      <Panel className="col gap-1 p-1 bg-surface border-border" label="status">
+        <Text className="fg-heading bold" text="status: connected" />
+        <Text className="fg-muted" text="surface / raised / warning" />
+      </Panel>
+      <Panel className="col gap-1 p-1 bg-raised border-accent" label="details">
+        <Text className="fg-brand" text="details: distinctive brand" />
+      </Panel>
+      <Panel className="col gap-1 p-1 bg-surface border-danger" label="warning">
+        <Text className="fg-danger" text="warning: semantic colors lower safely" />
+      </Panel>
+    </Stack>,
   );
+  const renderer = renderComponent(root, {
+    actionRegistry: root.actionRegistry,
+    theme: UI_THEME_PRESETS.distinctive,
+    viewport: { columns, rows: 20 },
+  });
 
   try {
     assert.equal(renderer.output.frame.columns, columns);

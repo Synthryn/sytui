@@ -7,10 +7,10 @@ are separate contracts; accepting a utility is not proof of pixel output.
 ## Author typography
 
 [`Text`](../reference/components/text.md) accepts `weight`, `family`, `size`,
-and `italic`. With project-level `jsxImportSource: "sytui"`:
+and `italic`. With project-level `jsxImportSource: "@sytui/react"`:
 
 ```tsx
-import { Text } from "sytui/ui";
+import { Text } from "@sytui/react";
 
 <Text weight="semibold" family="mono" size="2xl" italic>
   Build summary
@@ -77,7 +77,7 @@ It reserves explicit terminal-cell `bounds` and requires meaningful `alt`
 text. `cellFallback` is a string and defaults to `alt`:
 
 ```tsx
-import { Image } from "sytui/ui";
+import { Image } from "@sytui/react";
 
 <Image
   alt="Build timing preview"
@@ -127,7 +127,7 @@ row). On cell routes the precedence is `cellFallback`, then `glyph` when
 `nerdFont` is true, then the ASCII `label` (default `[name]`).
 
 ```tsx
-import { Canvas, Icon } from "sytui/ui";
+import { Canvas, Icon } from "@sytui/react";
 
 <Canvas
   width={4}
@@ -144,7 +144,7 @@ import { Canvas, Icon } from "sytui/ui";
 array of elements as `cellFallback`, rather than Image's string:
 
 ```tsx
-import { Chart, Text } from "sytui/ui";
+import { Chart, Text } from "@sytui/react";
 
 <Chart
   points={[{ id: "build", label: "Build", value: 12 }]}

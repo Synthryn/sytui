@@ -99,31 +99,36 @@ Motion is a component contract, not browser CSS. The host owns the cadence and
 re-renders an indeterminate `Progress` with an integer `frame`; it can disable
 the marker and live announcements for reduced-motion or no-motion preferences:
 
-```ts
-import type { UIElement } from "sytui";
-import { Drawer, Progress, Text } from "sytui/ui";
+```tsx
+import type { ReactElement } from "react";
+import { Drawer, Progress, Text } from "@sytui/react";
 
-export function progress(frame: number, reducedMotion: boolean): UIElement {
-  return Progress({
-    columns: 20,
-    frame,
-    indeterminate: true,
-    animated: !reducedMotion,
-    reducedMotion,
-    noMotion: reducedMotion,
-    label: "syncing",
-  });
+export function progress(frame: number, reducedMotion: boolean): ReactElement {
+  return (
+    <Progress
+      columns={20}
+      frame={frame}
+      indeterminate={true}
+      animated={!reducedMotion}
+      reducedMotion={reducedMotion}
+      noMotion={reducedMotion}
+      label="syncing"
+    />
+  );
 }
 
-export function navigation(columns: number, open: boolean, remoteSession: boolean): UIElement {
-  return Drawer({
-    columns,
-    open,
-    label: "navigation",
-    motion: remoteSession ? "none" : "decorative",
-    remoteSession,
-    children: Text({ text: "navigation links" }),
-  });
+export function navigation(columns: number, open: boolean, remoteSession: boolean): ReactElement {
+  return (
+    <Drawer
+      columns={columns}
+      open={open}
+      label="navigation"
+      motion={remoteSession ? "none" : "decorative"}
+      remoteSession={remoteSession}
+    >
+      <Text text="navigation links" />
+    </Drawer>
+  );
 }
 ```
 
@@ -180,14 +185,10 @@ output to render status, bounded logs, and cancel/restart commands. The view
 does not start, stop, drain, or supervise a process; the application owns the
 session lifecycle and rerenders after controller updates.
 
-```ts
-import { ProcessView } from "sytui/ui";
+```tsx
+import { ProcessView } from "@sytui/react";
 
-const processView = ProcessView({
-  controller: processSession,
-  columns: 80,
-  showControls: true,
-});
+const processView = <ProcessView controller={processSession} columns={80} showControls={true} />;
 ```
 
 `TerminalSurface` is a bounded child-cell presentation. It accepts a
@@ -197,14 +198,12 @@ It never owns a PTY or child process, parses terminal ownership, emits parent
 terminal protocol bytes, or replaces the host lifecycle. Unsupported or
 unavailable admission remains a labeled fallback.
 
-```ts
-import { TerminalSurface } from "sytui/ui";
+```tsx
+import { TerminalSurface } from "@sytui/react";
 
-const terminalView = TerminalSurface({
-  controller: childTerminalController,
-  columns: 80,
-  rows: 24,
-});
+const terminalView = (
+  <TerminalSurface controller={childTerminalController} columns={80} rows={24} />
+);
 ```
 
 Keep process supervision and PTY ownership in the application or host adapter;
@@ -220,10 +219,10 @@ rows while loading.
 Do not pass more than one. Filtering, sorting, and identity lookup belong in a
 source-owned query so the renderer does not enumerate the collection:
 
-```ts
+```tsx
+import { DataGrid } from "@sytui/react";
 import {
   createDataGridSource,
-  DataGrid,
   type DataGridQueryRequest,
   type DataGridQueryResult,
 } from "sytui/ui";
@@ -237,19 +236,21 @@ const source = createDataGridSource({
   },
 });
 
-const grid = DataGrid({
-  label: "jobs",
-  columns: [
-    { id: "name", label: "Name", sortable: true },
-    { id: "state", label: "State" },
-  ],
-  source,
-  viewportColumns: 80,
-  maxMaterializedRows: 32,
-  filterQuery: "running",
-  sortColumnId: "name",
-  sortDirection: "ascending",
-});
+const grid = (
+  <DataGrid
+    label="jobs"
+    columns={[
+      { id: "name", label: "Name", sortable: true },
+      { id: "state", label: "State" },
+    ]}
+    source={source}
+    viewportColumns={80}
+    maxMaterializedRows={32}
+    filterQuery="running"
+    sortColumnId="name"
+    sortDirection="ascending"
+  />
+);
 
 source.dispose();
 void grid;
@@ -260,8 +261,9 @@ retained `DataGridQueryResource`. It publishes immutable `idle`, `loading`,
 `ready`, and `error` snapshots, aborts superseded work, and discards stale
 completions even when a reader ignores its signal:
 
-```ts
-import { createDataGridQueryResource, DataGrid, type DataGridQueryResult } from "sytui/ui";
+```tsx
+import { DataGrid } from "@sytui/react";
+import { createDataGridQueryResource, type DataGridQueryResult } from "sytui/ui";
 
 const resource = createDataGridQueryResource({
   reader: async (request): Promise<DataGridQueryResult> => {
@@ -275,12 +277,14 @@ const resource = createDataGridQueryResource({
 });
 const unsubscribe = resource.subscribe(() => render());
 void resource.request({ filterQuery: "running", offset: 0, limit: 32 });
-const grid = DataGrid({
-  label: "jobs",
-  columns: [{ id: "name", label: "Name" }],
-  queryResource: resource,
-  viewportColumns: 80,
-});
+const grid = (
+  <DataGrid
+    label="jobs"
+    columns={[{ id: "name", label: "Name" }]}
+    queryResource={resource}
+    viewportColumns={80}
+  />
+);
 unsubscribe();
 resource.dispose();
 void grid;
@@ -310,21 +314,23 @@ replacement for an application database, cache, or persistence layer.
 `TextInputController`. Use `DocumentEditor` with a `DocumentEditorController`
 when the document is larger than one input surface:
 
-```ts
-import { DocumentEditor } from "sytui/ui";
+```tsx
+import { DocumentEditor } from "@sytui/react";
 import { DocumentEditorController, DocumentSource } from "@sytui/controllers";
 
 const document = DocumentSource.fromString("first line\nsecond line");
 const controller = new DocumentEditorController(document);
-const view = DocumentEditor({
-  controller,
-  label: "notes",
-  viewport: { topLine: 0, leftColumn: 0, width: 80, height: 12 },
-  undoCommandId: "notes.undo",
-  redoCommandId: "notes.redo",
-  saveCommandId: "notes.save",
-  cancelCommandId: "notes.cancel",
-});
+const view = (
+  <DocumentEditor
+    controller={controller}
+    label="notes"
+    viewport={{ topLine: 0, leftColumn: 0, width: 80, height: 12 }}
+    undoCommandId="notes.undo"
+    redoCommandId="notes.redo"
+    saveCommandId="notes.save"
+    cancelCommandId="notes.cancel"
+  />
+);
 void view;
 ```
 
@@ -352,13 +358,14 @@ Unsupported markup remains text. Links are checked for a valid URI and bounded
 display text; terminal control sequences never become link authority. Use a
 `MarkdownController` or append-only `chunks` for streaming content:
 
-```ts
-import { Markdown, MarkdownController } from "sytui/ui";
+```tsx
+import { Markdown } from "@sytui/react";
+import { MarkdownController } from "sytui/ui";
 
 const controller = new MarkdownController();
 controller.append("# Results\n\n");
 controller.append("The result is arriving in chunks.");
-const view = Markdown({ controller, label: "results", streaming: true });
+const view = <Markdown controller={controller} label="results" streaming={true} />;
 void view;
 ```
 
@@ -395,16 +402,19 @@ desktop or screen-reader behavior must not be inferred from it.
 `bounds`, and a base64 PNG or JPEG source; Rust decodes, caches and places it
 with the chosen `fit`, using graphics when the terminal supports them:
 
-```ts
-import { Image, createMediaSource } from "sytui/ui";
+```tsx
+import { Image } from "@sytui/react";
+import { createMediaSource } from "sytui/ui";
 
 const source = createMediaSource({ mimeType: "image/png", data: "iVBORw0KGgo=" });
-const view = Image({
-  source,
-  alt: "build preview",
-  bounds: { columns: 20, rows: 8 },
-  cellFallback: "build preview",
-});
+const view = (
+  <Image
+    source={source}
+    alt="build preview"
+    bounds={{ columns: 20, rows: 8 }}
+    cellFallback="build preview"
+  />
+);
 void view;
 ```
 
@@ -418,16 +428,16 @@ Diagnostics are development-only, read-only projections. They explain one
 coherent `testRender` output but cannot dispatch actions, mutate a controller,
 read a terminal, or become a runtime authority. Use `@sytui/testing`:
 
-```ts
+```tsx
+import { Text } from "@sytui/react";
 import {
   createDiagnosticsInspector,
   createRenderDiagnostic,
   renderComponent,
   serializeRenderDiagnostic,
 } from "@sytui/testing";
-import { Text } from "sytui/ui";
 
-const renderer = renderComponent(() => Text({ text: "ready" }), {
+const renderer = renderComponent(() => <Text text="ready" />, {
   viewport: { columns: 80, rows: 24 },
 });
 const diagnostic = createRenderDiagnostic(renderer.output);

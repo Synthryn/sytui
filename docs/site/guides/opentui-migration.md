@@ -19,7 +19,7 @@ component inventory and package support can change.
 | Concern                   | OpenTUI Core                                                                                                                            | OpenTUI React                                                                                                             | SyTUI public destination                                                                                                                                                                                                                            |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Lifecycle**             | The app creates `createCliRenderer()`, adds nodes to `renderer.root`, and owns `renderer.destroy()` on every exit path.                 | The app adopts the renderer with `createRoot(renderer)`; unmount runs React cleanup, while destroy releases the renderer. | Use `createReactApp({ element })`; it owns one React root. The caller runs and closes the app and owns process signals. Do not wrap it in another raw-mode renderer.                                                                                |
-| **State and tree**        | Retain `Renderable` instances and mutate their properties; parent nodes own the tree.                                                   | React state/hooks reconcile intrinsic elements such as `<box>` and `<text>` into Core renderables.                        | Use React state and effects with `@sytui/react` catalogue bindings. Existing native sources can be embedded with `NativeSource`, whose disposal remains caller-owned.                                                                               |
+| **State and tree**        | Retain `Renderable` instances and mutate their properties; parent nodes own the tree.                                                   | React state/hooks reconcile intrinsic elements such as `<box>` and `<text>` into Core renderables.                        | Use React state and effects with `@sytui/react` catalogue bindings. External stores and controllers are read with `useSyncExternalStore` and stay caller-owned.                                                                                     |
 | **Layout and components** | Core renderables use OpenTUI's cell-grid, Yoga-based layout.                                                                            | Intrinsic JSX maps to registered renderables; availability is framework-specific.                                         | Select semantic components from the versioned [`sytui/ui` catalogue], with React bindings in `@sytui/react`: `Text`, `Panel`/`Box`, and `Stack`/`Row`/`Column`. Similar purpose does not promise equal sizing, focus, or defaults.                  |
 | **Input and actions**     | Attach parsed keyboard listeners or local bindings; route mouse events on renderables.                                                  | Hooks such as `useKeyboard` and component callbacks clean up on unmount.                                                  | Give controls a `commandId` and one semantic `onAction`, or register a stable command in `createReactApp({ element, actions })`. Describe shortcuts with `compileKeymap`; keyboard and pointer routes reach the same action.                        |
 | **Styling**               | Set renderable options such as `backgroundColor`, `fg`, border, and flex properties; colors accept the documented terminal color forms. | Use renderable props or the JSX `style` prop; this is OpenTUI styling, not browser CSS.                                   | Re-express only needed values with bounded `className`, typed terminal `style`, `partStyles`, and semantic theme tokens. CSS units, DOM selectors, font stacks, and browser paint do not become valid because the property spelling looks familiar. |
@@ -69,18 +69,21 @@ protocol bytes. `Image` submits the PNG or JPEG bytes as a retained property;
 the Rust engine decodes and caches them, then selects graphics or cells
 without changing layout:
 
-```ts
-import { createMediaSource, Image } from "sytui/ui";
+```tsx
+import { Image } from "@sytui/react";
+import { createMediaSource } from "sytui/ui";
 
 export function createBuildPreview(pngBase64: string) {
   const source = createMediaSource({ mimeType: "image/png", data: pngBase64 });
-  return Image({
-    alt: "Build preview",
-    bounds: { columns: 14, rows: 5 },
-    columns: 20,
-    cellFallback: "No preview",
-    source,
-  });
+  return (
+    <Image
+      alt="Build preview"
+      bounds={{ columns: 14, rows: 5 }}
+      columns={20}
+      cellFallback="No preview"
+      source={source}
+    />
+  );
 }
 ```
 

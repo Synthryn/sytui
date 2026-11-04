@@ -8,48 +8,35 @@ semantic token values.
 Start from `UI_THEME_PRESETS.dark` and override its tokens so native components
 keep their semantic roles.
 
-These TSX examples build native `NativeScreenSource` screens and require project-level
-`jsxImportSource: "sytui"`. Host a source in a React app with `NativeSource`; see
+These TSX examples are React components and require project-level
+`jsxImportSource: "@sytui/react"`; see
 [Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
 ```tsx
+import type { ReactElement } from "react";
+import { Button, Panel, Stack, Text, useRenderContext, useSyncExternalStore } from "@sytui/react";
 import { compileKeymap, defineTheme } from "sytui";
-import type { UIElement, UIViewport } from "sytui";
-import {
-  Button,
-  Panel,
-  Stack,
-  Text,
-  UI_THEME_PRESETS,
-  type ButtonPartStyles,
-  withResponsiveStyle,
-} from "sytui/ui";
-import type { NativeScreenSource, RenderContext } from "sytui";
+import type { UIViewport } from "sytui";
+import { UI_THEME_PRESETS, type ButtonPartStyles, withResponsiveStyle } from "sytui/ui";
 
-function createStateSource<State>(options: {
-  readonly initialState: State;
-  readonly render: (state: State, context?: RenderContext) => UIElement;
-}) {
-  let state = options.initialState;
+function createStore<State>(initialState: State) {
+  let state = initialState;
   const listeners = new Set<() => void>();
-  const source: NativeScreenSource<State> & {
-    setState(next: State): void;
-    updateState(update: (current: State) => State): void;
-  } = {
-    getSnapshot: () => state,
-    render: options.render,
-    subscribe: (listener) => {
+  const store = {
+    getSnapshot: (): State => state,
+    subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    setState(next) {
+    setState(next: State): void {
       state = next;
       for (const listener of listeners) listener();
     },
-    updateState: (update) => source.setState(update(state)),
-    dispose: () => listeners.clear(),
+    updateState(update: (current: State) => State): void {
+      store.setState(update(state));
+    },
   };
-  return source;
+  return store;
 }
 
 type BuildState = Readonly<{ runs: number }>;
@@ -81,7 +68,10 @@ const buttonParts = (viewport: UIViewport): ButtonPartStyles => ({
   content: { className: "fg-accent bold" },
 });
 
-export function BuildScreen(state: BuildState, viewport: UIViewport = fallbackViewport): UIElement {
+export function BuildScreen(
+  state: BuildState,
+  viewport: UIViewport = fallbackViewport,
+): ReactElement {
   const narrow = viewport.columns < 40;
   return (
     <Panel
@@ -106,10 +96,13 @@ export function BuildScreen(state: BuildState, viewport: UIViewport = fallbackVi
   );
 }
 
-const source = createStateSource<BuildState>({
-  initialState: { runs: 0 },
-  render: (state, context) => BuildScreen(state, context?.viewport ?? fallbackViewport),
-});
+const source = createStore<BuildState>({ runs: 0 });
+
+function Screen(): ReactElement {
+  const state = useSyncExternalStore(source.subscribe, source.getSnapshot);
+  const { viewport } = useRenderContext();
+  return BuildScreen(state, viewport);
+}
 
 const runBuild = (): void => {
   source.updateState((state) => (state.runs >= 3 ? state : { runs: state.runs + 1 }));
@@ -142,8 +135,8 @@ disabled button. The `Button` publishes its focusable target and default
 Enter/Space plus primary-activate bindings, while the keymap adds the
 application shortcut. Do not add a component-local callback or a second
 pointer handler. Start the app at the process boundary with
-`createReactApp({ element: createElement(NativeSource, { source }), ...appOptions })`
-from `sytui` and `@sytui/react`, run it, and close it in `finally`.
+`createReactApp({ element: <Screen />, ...appOptions })`
+from `sytui`, run it, and close it in `finally`.
 
 A control that should be reachable with `Tab` but must not take focus from an
 editor when clicked sets `style.interaction.pointerFocus: false` alongside
@@ -189,35 +182,30 @@ eligibility invalidates capture, including clipping, overlays, disabling, and
 unmounting. A drop outside an enabled row is rejected without changing items.
 
 ```tsx
+import type { ReactElement } from "react";
+import { Button, Panel, Text, useRenderContext, useSyncExternalStore } from "@sytui/react";
 import { type SytuiActionHandlers, type SytuiApp } from "sytui";
-import { Button, createActionBinding, OutlineController, Panel, Text } from "sytui/ui";
-import type { SytuiHitRegion, UIElement } from "sytui";
-import type { NativeScreenSource, RenderContext } from "sytui";
+import { createActionBinding, OutlineController } from "sytui/ui";
+import type { SytuiHitRegion } from "sytui";
 
-function createStateSource<State>(options: {
-  readonly initialState: State;
-  readonly render: (state: State, context?: RenderContext) => UIElement;
-}) {
-  let state = options.initialState;
+function createStore<State>(initialState: State) {
+  let state = initialState;
   const listeners = new Set<() => void>();
-  const source: NativeScreenSource<State> & {
-    setState(next: State): void;
-    updateState(update: (current: State) => State): void;
-  } = {
-    getSnapshot: () => state,
-    render: options.render,
-    subscribe: (listener) => {
+  const store = {
+    getSnapshot: (): State => state,
+    subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    setState(next) {
+    setState(next: State): void {
       state = next;
       for (const listener of listeners) listener();
     },
-    updateState: (update) => source.setState(update(state)),
-    dispose: () => listeners.clear(),
+    updateState(update: (current: State) => State): void {
+      store.setState(update(state));
+    },
   };
-  return source;
+  return store;
 }
 
 type BoardState = Readonly<{
@@ -242,54 +230,55 @@ const itemIds = new Map<string, string>([
 let app: SytuiApp<unknown> | undefined;
 let drag: Readonly<{ itemId: string; pointerId: number }> | null = null;
 
-const source = createStateSource<BoardState>({
-  initialState: { items: outline.snapshot.items, status: "Ready" },
-  render: (state, context): UIElement => {
-    const narrow = (context?.viewport ?? { columns: 80, rows: 24 }).columns < 40;
-    const status = narrow
-      ? state.status === "Ready" ||
-        state.status === "Drop rejected" ||
-        state.status === "Drag cancelled"
-        ? state.status
-        : state.status === "Moved alpha up" || state.status === "Moved beta up"
-          ? "Moved up"
-          : state.status === "Moved alpha down" || state.status === "Moved beta down"
-            ? "Moved down"
-            : state.status.startsWith("Dropped ")
-              ? "Drop accepted"
-              : state.status
-      : state.status;
-    const instruction = narrow ? "Tab, Up/Down" : "Tab to focus; use Up/Down or drag";
-    return (
-      <Panel id={20n} label="task list" className="col gap-1">
-        <Text text={instruction} />
-        <Text text={`Order ${state.items.map((item) => item.id).join("/")}`} />
-        <Text text={status} />
-        {state.items.map((item) => {
-          const nodeId = nodeIds.get(item.id);
-          if (nodeId === undefined) return null;
-          return (
-            <Button
-              id={nodeId}
-              label={`move ${item.label}`}
-              bindings={[
-                createActionBinding({
-                  actionId: nodeId + 100n,
-                  commandId: "task.move",
-                  title: `move ${item.label}`,
-                  keyboardRoutes: [{ keys: ["ArrowUp"] }, { keys: ["ArrowDown"] }],
-                  pointerRoutes: [{ gesture: "drag", button: "primary" }],
-                }),
-              ]}
-            >
-              {item.label}
-            </Button>
-          );
-        })}
-      </Panel>
-    );
-  },
-});
+const source = createStore<BoardState>({ items: outline.snapshot.items, status: "Ready" });
+
+export function Screen(): ReactElement {
+  const state = useSyncExternalStore(source.subscribe, source.getSnapshot);
+  const { viewport } = useRenderContext();
+  const narrow = viewport.columns < 40;
+  const status = narrow
+    ? state.status === "Ready" ||
+      state.status === "Drop rejected" ||
+      state.status === "Drag cancelled"
+      ? state.status
+      : state.status === "Moved alpha up" || state.status === "Moved beta up"
+        ? "Moved up"
+        : state.status === "Moved alpha down" || state.status === "Moved beta down"
+          ? "Moved down"
+          : state.status.startsWith("Dropped ")
+            ? "Drop accepted"
+            : state.status
+    : state.status;
+  const instruction = narrow ? "Tab, Up/Down" : "Tab to focus; use Up/Down or drag";
+  return (
+    <Panel id={20n} label="task list" className="col gap-1">
+      <Text text={instruction} />
+      <Text text={`Order ${state.items.map((item) => item.id).join("/")}`} />
+      <Text text={status} />
+      {state.items.map((item) => {
+        const nodeId = nodeIds.get(item.id);
+        if (nodeId === undefined) return null;
+        return (
+          <Button
+            id={nodeId}
+            label={`move ${item.label}`}
+            bindings={[
+              createActionBinding({
+                actionId: nodeId + 100n,
+                commandId: "task.move",
+                title: `move ${item.label}`,
+                keyboardRoutes: [{ keys: ["ArrowUp"] }, { keys: ["ArrowDown"] }],
+                pointerRoutes: [{ gesture: "drag", button: "primary" }],
+              }),
+            ]}
+          >
+            {item.label}
+          </Button>
+        );
+      })}
+    </Panel>
+  );
+}
 
 function publish(result: ReturnType<typeof outline.dispatch>, status: string): void {
   if (!result.ok) {
@@ -401,13 +390,13 @@ const actions: SytuiActionHandlers = {
 
 export const board = {
   source,
+  Screen,
   actions,
-  /** Give the recipe the app that hosts `source`, for hit-region lookups. */
+  /** Give the recipe the app that hosts `Screen`, for hit-region lookups. */
   bind(created: SytuiApp<unknown>): void {
     app = created;
   },
   dispose(): void {
-    source.dispose();
     outline.dispose();
   },
 };
@@ -424,5 +413,5 @@ fallback when no semantic pointer route matched, so it is not the drag handler
 here.
 
 The cookbook compiles this recipe under strict TypeScript. Create the app at the
-process boundary with `createReactApp({ element: createElement(NativeSource, { source: board.source }), actions: board.actions })`,
+process boundary with `createReactApp({ element: <Screen />, actions: board.actions })`,
 call `board.bind(app)`, run it, then close the app and call `board.dispose()` in `finally`.

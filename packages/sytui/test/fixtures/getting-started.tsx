@@ -1,6 +1,7 @@
-import { compileKeymap, cx, type NativeScreenSource, type UIActionContext } from "sytui";
+import { useSyncExternalStore } from "react";
+import { Button, Panel, Stack, Text, createRoot } from "@sytui/react";
+import { compileKeymap, cx, type UIActionContext } from "sytui";
 import { renderComponent } from "@sytui/testing";
-import { Button, Panel, Stack, Text } from "sytui/ui";
 
 export function StatusPanel() {
   return (
@@ -13,31 +14,35 @@ export function StatusPanel() {
   );
 }
 
+function BuildDashboard() {
+  const current = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  return (
+    <Panel label="build dashboard">
+      <Text text={`runs: ${current.runs}`} />
+      <Text text={`status: ${current.status}`} />
+      <Button commandId="build.run" label="run build">
+        Run build
+      </Button>
+    </Panel>
+  );
+}
+
 type TestRunState = Readonly<{
   readonly runs: number;
   readonly status: "ready" | "completed";
 }>;
 
+let state: TestRunState = { runs: 0, status: "ready" };
+const listeners = new Set<() => void>();
+const store = {
+  getSnapshot: () => state,
+  subscribe: (listener: () => void) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  },
+};
+
 export async function testRunAction(): Promise<void> {
-  let state: TestRunState = { runs: 0, status: "ready" };
-  const listeners = new Set<() => void>();
-  const source: NativeScreenSource<TestRunState> = {
-    getSnapshot: () => state,
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
-    },
-    render: (current) => (
-      <Panel label="build dashboard">
-        <Text text={`runs: ${current.runs}`} />
-        <Text text={`status: ${current.status}`} />
-        <Button commandId="build.run" label="run build">
-          Run build
-        </Button>
-      </Panel>
-    ),
-    dispose: () => listeners.clear(),
-  };
   const keymapResult = compileKeymap([
     {
       id: "build.run",
@@ -54,8 +59,10 @@ export async function testRunAction(): Promise<void> {
       for (const listener of listeners) listener();
     },
   };
-  const renderer = renderComponent(source, {
-    actions,
+  const root = createRoot({ actions });
+  root.render(<BuildDashboard />);
+  const renderer = renderComponent(root, {
+    actionRegistry: root.actionRegistry,
     keymap: keymapResult.value,
     viewport: { columns: 20, rows: 8 },
   });
@@ -64,7 +71,7 @@ export async function testRunAction(): Promise<void> {
     const keyboard = await renderer.user.keyboard("Control+B");
     if (!keyboard.ok) throw new Error(keyboard.error.remedy);
     await renderer.user.idle();
-    if (source.getSnapshot().runs !== 1) throw new Error("keyboard action was not connected");
+    if (store.getSnapshot().runs !== 1) throw new Error("keyboard action was not connected");
     if (!renderer.screen.captureText().includes("runs: 1")) {
       throw new Error("keyboard action did not rerender the view");
     }
@@ -72,7 +79,7 @@ export async function testRunAction(): Promise<void> {
     const pointer = await renderer.user.clickTarget(button);
     if (!pointer.ok) throw new Error(pointer.error.remedy);
     await renderer.user.idle();
-    if (source.getSnapshot().runs !== 2 || source.getSnapshot().status !== "completed") {
+    if (store.getSnapshot().runs !== 2 || store.getSnapshot().status !== "completed") {
       throw new Error("pointer action was not connected");
     }
     if (!renderer.screen.captureText().includes("runs: 2") || renderer.frame.columns !== 20) {

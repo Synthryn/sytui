@@ -5,9 +5,8 @@ applications. `createReactApp` owns one React root and connects its semantic
 tree to the canonical `@sytui/host-node` lifecycle and renderer; React does not
 implement a second terminal renderer.
 
-Use catalogue bindings from `@sytui/react`. Existing native integrations can
-continue using `sytui/ui` and source helpers, or embed a native source through
-`NativeSource` while retaining its disposal ownership.
+Use catalogue bindings from `@sytui/react`; controllers and action helpers come
+from `sytui/ui`.
 
 For new React apps, set the compiler options in the consumer's `tsconfig.json`:
 
@@ -48,13 +47,9 @@ three-body layout or paint forms. Use `cx` for other three-or-more utility
 chains or dynamic values; a statically non-whitespace first value produces a
 required composed class, while conditional-only compositions remain optional.
 
-The native-tree snippets below use `jsxImportSource: "sytui"` and `sytui/ui`;
-do not compile them with the React JSX runtime. New application trees instead
-use `@sytui/react` bindings with the React configuration above.
-
 ```tsx
+import { Panel, Stack, Text } from "@sytui/react";
 import { cx } from "sytui";
-import { Panel, Stack, Text } from "sytui/ui";
 
 export const screen = (
   <Panel className={cx("col gap-1 p-2 bg-surface border-border")} label="status">
@@ -127,10 +122,6 @@ keyboard/pointer dismissal. `ToastStack` owns one system overlay and lays its
 queued bodies out in normal flow so retained notices do not occlude one
 another. The queue never starts hidden wall-clock timers; applications decide
 when a notification expires or is dismissed.
-
-A `NativeScreenSource` is a type for embedding an existing native screen in the React
-tree through `NativeSource` from `@sytui/react`; new React screens use React
-state and effects instead.
 
 The package remains private while the public contracts develop.
 `createReactApp` accepts theme, keymap, actions, interaction, and advanced host
@@ -219,8 +210,8 @@ test command runs the compiled import check after the source suite.
 ## Starter application
 
 While the package set is private, the facade includes an extraction-ready
-starter generator. It writes a small TSX application with a `createReactApp`
-entry point and a native source embedded through `NativeSource`; it never
+starter generator. It writes a small TSX application: one React component with a
+`runReactApp` entry point; it never
 installs dependencies or overwrites a non-empty directory:
 
 ```sh
@@ -229,12 +220,11 @@ sytui starter ./my-terminal-app
 
 The generated project contains a strict `tsconfig.json`, a responsive
 `AppShell` with filled navbar/content/status regions, an inline semantic theme
-extended with `withUIThemeGlyphs`, and a caller-owned `createReactApp` lifecycle.
-The generated entry imports React and `@sytui/react`; its native source module
-uses `sytui/ui` and native JSX. Its starter add-task action dispatches through
-one shared keyboard/pointer command on the compact `Composer`, whose controlled
-input uses the public `createInputRef` API. No numeric scene ID or manual input
-binding is needed at the app entry point.
+extended with `withUIThemeGlyphs`, and a `runReactApp` entry point.
+The generated component is built from `@sytui/react` and installs its handlers with
+`useAction`. Its starter add-task action dispatches through one shared
+keyboard/pointer command on the compact `Composer`, whose controlled input is
+discovered automatically. No numeric scene ID or manual input binding is needed.
 The generated application sources contain no scene-ID literals or manual
 subscriptions; the companion test discovers the input by its accessible role
 and drives it through the isolated `@sytui/testing` user-event API.

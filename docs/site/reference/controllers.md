@@ -28,8 +28,8 @@ is headless: controllers do not read terminal handles or render cells.
    binding.
 4. Subscribe to snapshots and dispose the controller with its owning workflow.
 
-The `sytui` facade can bridge notifications with `createControllerSource`; it
-does not create a second controller lifecycle.
+In React, read a controller with `useSyncExternalStore(controller.subscribe, () =>
+controller.snapshot)`; the facade does not create a second controller lifecycle.
 
 ## Canonical documents
 

@@ -5,8 +5,9 @@
 Materialize ordinary tables directly. For a large logical collection, provide
 an indexed `DataGrid` source so the renderer requests only a bounded page.
 
-```ts
-import { createDataGridSource, DataGrid } from "sytui/ui";
+```tsx
+import { DataGrid } from "@sytui/react";
+import { createDataGridSource } from "sytui/ui";
 
 const source = createDataGridSource({
   count: 100_000,
@@ -19,19 +20,21 @@ const source = createDataGridSource({
   },
 });
 
-const jobs = DataGrid({
-  label: "jobs",
-  columns: [
-    { id: "name", label: "Name", sortable: true },
-    { id: "state", label: "State" },
-  ],
-  source,
-  viewportColumns: 80,
-  maxMaterializedRows: 32,
-  filterQuery: "running",
-  sortColumnId: "name",
-  sortDirection: "ascending",
-});
+const jobs = (
+  <DataGrid
+    label="jobs"
+    columns={[
+      { id: "name", label: "Name", sortable: true },
+      { id: "state", label: "State" },
+    ]}
+    source={source}
+    viewportColumns={80}
+    maxMaterializedRows={32}
+    filterQuery="running"
+    sortColumnId="name"
+    sortDirection="ascending"
+  />
+);
 
 source.dispose();
 void jobs;
@@ -52,46 +55,44 @@ column-level `renderCell` overrides the grid-level renderer. Use stable row and
 column IDs for persisted selection rather than position indexes. The sample
 uses string cells; format numeric and rich values explicitly for your data.
 
-```ts
-import { compileKeymap, createInputRef } from "sytui";
+```tsx
+import type { ReactElement } from "react";
 import {
   Button,
   DataGrid,
+  type DataGridCellRenderer,
   Input,
   Stack,
+  useRenderContext,
+  useSyncExternalStore,
+} from "@sytui/react";
+import { compileKeymap } from "sytui";
+import {
   TextInputController,
-  type DataGridCellRenderer,
   type DataGridColumnDefinition,
   type DataGridColumnStateInput,
   type DataGridRow,
   type DataGridStateInput,
 } from "sytui/ui";
-import type { NativeScreenSource, RenderContext, UIElement } from "sytui";
 
-function createStateSource<State>(options: {
-  readonly initialState: State;
-  readonly render: (state: State, context?: RenderContext) => UIElement;
-}) {
-  let state = options.initialState;
+function createStore<State>(initialState: State) {
+  let state = initialState;
   const listeners = new Set<() => void>();
-  const source: NativeScreenSource<State> & {
-    setState(next: State): void;
-    updateState(update: (current: State) => State): void;
-  } = {
-    getSnapshot: () => state,
-    render: options.render,
-    subscribe: (listener) => {
+  const store = {
+    getSnapshot: (): State => state,
+    subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    setState(next) {
+    setState(next: State): void {
       state = next;
       for (const listener of listeners) listener();
     },
-    updateState: (update) => source.setState(update(state)),
-    dispose: () => listeners.clear(),
+    updateState(update: (current: State) => State): void {
+      store.setState(update(state));
+    },
   };
-  return source;
+  return store;
 }
 
 type ColumnId = "company" | "stage";
@@ -108,55 +109,59 @@ const columns = [
   { id: "stage", label: "Stage", width: 13 },
 ] as const satisfies readonly DataGridColumnDefinition[];
 const editor = new TextInputController({ value: "Northstar Labs", maxLength: 120 });
-const editorRef = createInputRef(editor);
-const source = createStateSource<SheetState>({
-  initialState: {
-    records: [
-      { id: "d-104", company: "Northstar Labs", stage: "Negotiation" },
-      { id: "d-105", company: "Pine & Peak", stage: "Qualified" },
-    ],
-    active: { rowId: "d-104", columnId: "company" },
-    columnState: { order: ["company", "stage"] },
-  },
-  render: (state, context) => {
-    const rows: readonly DataGridRow[] = state.records.map((record) => ({
-      id: record.id,
-      cells: { company: record.company, stage: record.stage },
-    }));
-    const rowState: DataGridStateInput = {
-      activeId: state.active.rowId,
-      selectedId: state.active.rowId,
-    };
-    const renderCell: DataGridCellRenderer = (value, cell) => {
-      const rowId = String(cell.row.id);
-      const active = rowId === state.active.rowId && cell.column.id === state.active.columnId;
-      return Button({
-        commandId: `cell.select.${rowId}.${cell.column.id}`,
-        label: `${active ? "Selected" : "Select"} ${cell.column.label} for ${rowId}`,
-        children: typeof value === "string" ? value : "",
-      });
-    };
-    return Stack({
-      direction: "column",
-      children: [
-        DataGrid({
-          label: "Revenue pipeline",
-          columns,
-          rows,
-          activeId: rowState.activeId ?? state.active.rowId,
-          selectedId: rowState.selectedId ?? state.active.rowId,
-          columnState: state.columnState,
-          viewportColumns: context?.viewport.columns ?? 80,
-          navigation: false,
-          maxMaterializedRows: 16,
-          renderCell,
-        }),
-        editorRef.attach(Input({ controller: editor, label: "Edit active cell" })),
-        Button({ commandId: "cell.apply", label: "Apply cell edit", children: "Save" }),
-      ],
-    });
-  },
+const source = createStore<SheetState>({
+  records: [
+    { id: "d-104", company: "Northstar Labs", stage: "Negotiation" },
+    { id: "d-105", company: "Pine & Peak", stage: "Qualified" },
+  ],
+  active: { rowId: "d-104", columnId: "company" },
+  columnState: { order: ["company", "stage"] },
 });
+
+function Screen(): ReactElement {
+  const state = useSyncExternalStore(source.subscribe, source.getSnapshot);
+  const { viewport } = useRenderContext();
+  const rows: readonly DataGridRow[] = state.records.map((record) => ({
+    id: record.id,
+    cells: { company: record.company, stage: record.stage },
+  }));
+  const rowState: DataGridStateInput = {
+    activeId: state.active.rowId,
+    selectedId: state.active.rowId,
+  };
+  const renderCell: DataGridCellRenderer = (value, cell) => {
+    const rowId = String(cell.row.id);
+    const active = rowId === state.active.rowId && cell.column.id === state.active.columnId;
+    return (
+      <Button
+        commandId={`cell.select.${rowId}.${cell.column.id}`}
+        label={`${active ? "Selected" : "Select"} ${cell.column.label} for ${rowId}`}
+      >
+        {typeof value === "string" ? value : ""}
+      </Button>
+    );
+  };
+  return (
+    <Stack direction="column">
+      <DataGrid
+        label="Revenue pipeline"
+        columns={columns}
+        rows={rows}
+        activeId={rowState.activeId ?? state.active.rowId}
+        selectedId={rowState.selectedId ?? state.active.rowId}
+        columnState={state.columnState}
+        viewportColumns={viewport.columns}
+        navigation={false}
+        maxMaterializedRows={16}
+        renderCell={renderCell}
+      />
+      <Input controller={editor} label="Edit active cell" />
+      <Button commandId="cell.apply" label="Apply cell edit">
+        Save
+      </Button>
+    </Stack>
+  );
+}
 
 const selectCell = (rowId: string, columnId: ColumnId): void => {
   const record = source.getSnapshot().records.find((candidate) => candidate.id === rowId);
@@ -218,10 +223,10 @@ const keymapResult = compileKeymap([
 ]);
 if (!keymapResult.ok) throw new Error(keymapResult.error.code);
 
-export { actions, editor, keymapResult, source };
+export { actions, editor, keymapResult, Screen, source };
 ```
 
-Host `source` with `createReactApp({ element: createElement(NativeSource, { source }),
+Host `<Screen />` with `createReactApp({ element: <Screen />,
 actions, keymap: keymapResult.value })` and call `editor.dispose()` after the
 app closes.
 
@@ -269,49 +274,48 @@ decimal form. The lookup reads the latest accepted apply when you call it; its
 result is `null` until that apply has a matching target and matches the
 render's viewport and scene.
 
-```ts
-import { ScrollArea, Stack, Text, VirtualizationController } from "sytui/ui";
-import type { NativeScreenSource, RenderContext, UIElement } from "sytui";
+```tsx
+import type { ReactElement } from "react";
+import { ScrollArea, Stack, Text, useRenderContext, useSyncExternalStore } from "@sytui/react";
+import { VirtualizationController } from "sytui/ui";
 
-function createStateSource<State>(options: {
-  readonly initialState: State;
-  readonly render: (state: State, context?: RenderContext) => UIElement;
-}) {
-  let state = options.initialState;
+function createStore<State>(initialState: State) {
+  let state = initialState;
   const listeners = new Set<() => void>();
-  const source: NativeScreenSource<State> & {
-    setState(next: State): void;
-    updateState(update: (current: State) => State): void;
-  } = {
-    getSnapshot: () => state,
-    render: options.render,
-    subscribe: (listener) => {
+  const store = {
+    getSnapshot: (): State => state,
+    subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    setState(next) {
+    setState(next: State): void {
       state = next;
       for (const listener of listeners) listener();
     },
-    updateState: (update) => source.setState(update(state)),
-    dispose: () => listeners.clear(),
+    updateState(update: (current: State) => State): void {
+      store.setState(update(state));
+    },
   };
-  return source;
+  return store;
 }
 
 type LogState = Readonly<{ lines: readonly string[] }>;
 
 const areaId = 42n;
 const controller = new VirtualizationController({ itemCount: 0, viewportSize: 1 });
-const source = createStateSource<LogState>({
-  initialState: { lines: ["Connected", "Waiting for events"] },
-  render: (state, context) => {
-    const measured = context?.measuredScrollFor?.(areaId.toString(10)) ?? null;
-    return ScrollArea({
-      id: areaId,
-      label: "event history",
-      controller,
-      ...(measured === null
+const source = createStore<LogState>({ lines: ["Connected", "Waiting for events"] });
+
+function Screen(): ReactElement {
+  const state = useSyncExternalStore(source.subscribe, source.getSnapshot);
+  const context = useRenderContext();
+  const { viewport } = context;
+  const measured = context.measuredScrollFor?.(areaId.toString(10)) ?? null;
+  return (
+    <ScrollArea
+      id={areaId}
+      label="event history"
+      controller={controller}
+      {...(measured === null
         ? {}
         : {
             measuredScroll: {
@@ -319,19 +323,21 @@ const source = createStateSource<LogState>({
               commit: measured.commit,
               target: measured.target,
             },
-          }),
-      children: Stack({
-        direction: "column",
-        children: state.lines.map((line) => Text({ text: line })),
-      }),
-    });
-  },
-});
+          })}
+    >
+      <Stack direction="column">
+        {state.lines.map((line) => (
+          <Text text={line} />
+        ))}
+      </Stack>
+    </ScrollArea>
+  );
+}
 
-export { controller, source };
+export { controller, Screen, source };
 ```
 
-Embed `source` with `NativeSource` in `createReactApp`, and call
+Host `<Screen />` with `createReactApp`, and call
 `controller.dispose()` after the app closes.
 
 The `{ commit, target }` pair is one generation-bound witness from a prior

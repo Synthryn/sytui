@@ -210,8 +210,7 @@ Pass a `TextInputController` as `queryController` to bind native typing to the
 palette query, including palettes with an explicit `id`. The query keeps its
 semantic identity and result relationships; ordinary explicitly identified
 `Input` elements still require a manual binding. Subscribe to query and dialog
-controllers with `createControllerSource` for native JSX or React's
-`useSyncExternalStore` for React so edits and dismissal render fresh snapshots.
+controllers with React's `useSyncExternalStore` so edits and dismissal render fresh snapshots.
 The displayed/searchable query normalizes newlines and is capped at 512
 characters without truncating the controller's draft. Native editing continues
 to use that draft; pointer caret correspondence for normalized/truncated drafts

@@ -69,17 +69,12 @@ test("keeps JSX project options and removes per-file pragmas", () => {
   const quickstart = readDoc("docs/quickstart.md");
 
   for (const [label, document, runtime] of [
-    ["root README", repositoryReadme, "sytui"],
+    ["root README", repositoryReadme, "@sytui/react"],
     ["facade README", readme, "@sytui/react"],
-    ["migration guide", migration, "sytui"],
+    ["migration guide", migration, "@sytui/react"],
   ]) {
     assertProjectJsxConfiguration(document, label, runtime);
   }
-  assert.match(
-    readme,
-    /native-tree snippets below use `jsxImportSource: "sytui"`/u,
-    "facade README names the native JSX path next to its React snippet",
-  );
   for (const [label, document] of [
     ["root README", repositoryReadme],
     ["facade README", readme],
@@ -172,15 +167,6 @@ test("keeps public documentation aligned with the facade contracts", () => {
   }
   assert.match(migration, /`@sytui\/react` is the supported React 19 SDK/u);
   assert.doesNotMatch(migration, /only\s+supported\s+authoring\s+model/iu);
-  assert.match(migration, /\| Native sytui JSX[^\n]*\|\s+`"react-jsx"`\s+\|\s+`"sytui"`\s+\|/u);
-  assert.match(
-    migration,
-    /\| React via `@sytui\/react`[^\n]*\|\s+`"react-jsx"`\s+\|\s+`"@sytui\/react"`\s+\|/u,
-  );
-  assert.match(
-    migration,
-    /Choose native JSX \(`jsxImportSource: "sytui"`\) or React \(`jsxImportSource: "@sytui\/react"`\)/u,
-  );
   assert.match(migration, /`jsx` to `"react-jsx"` and `jsxImportSource` to `"@sytui\/react"`/u);
   assert.match(migration, /`react@19\.3\.0`/u);
   assert.match(migration, /`react-reconciler@0\.34\.0`/u);
@@ -190,9 +176,8 @@ test("keeps public documentation aligned with the facade contracts", () => {
   assert.match(migration, /\| `sytui`\s+\|/u);
   assert.match(migration, /\| `sytui\/ui`\s+\|/u);
   assert.match(migration, /dispatchControllerAction\(controller, context\)/u);
-  assert.match(migration, /const sessionSource: NativeScreenSource<null>/u);
   assert.match(migration, /const sessionActions = \{/u);
-  assert.match(migration, /export \{ openedSessionId, sessionActions, sessionSource \}/u);
+  assert.match(migration, /export \{ openedSessionId, sessionActions \}/u);
   assert.match(migration, /openedSessionId = session\.id/u);
   assert.match(migration, /renderer\.user\.clickTarget\(selectedSession\)/u);
   assert.match(migration, /openedRoutes\.includes\("keyboard"\)/u);
@@ -264,12 +249,14 @@ test("keeps public documentation aligned with the facade contracts", () => {
     );
     assert.deepEqual(
       [...imports].toSorted((left, right) => left.localeCompare(right)),
-      ["@sytui/testing", "sytui", "sytui/ui"].toSorted((left, right) => left.localeCompare(right)),
+      ["@sytui/react", "@sytui/testing", "react", "sytui", "sytui/ui"].toSorted((left, right) =>
+        left.localeCompare(right),
+      ),
       `${label} must use only public runtime and test roots`,
     );
   }
 
-  assert.match(stability, /jsxImportSource: "sytui"/u);
+  assert.match(stability, /jsxImportSource: "@sytui\/react"/u);
   assert.doesNotMatch(stability, /jsxImportSource: "@sytui\/jsx"/u);
   assert.match(stability, /packed Node and Bun consumers only on Windows build\s+`10\.0\.26200`/u);
   assert.match(
@@ -629,7 +616,7 @@ test("compiles the public migration guide before and after recipes", () => {
       "--jsx",
       "react-jsx",
       "--jsxImportSource",
-      "sytui",
+      "@sytui/react",
       "--skipLibCheck",
       "--allowImportingTsExtensions",
       "--exactOptionalPropertyTypes",
@@ -664,7 +651,7 @@ test("compiles the public opacity routes and typed override", () => {
       "--jsx",
       "react-jsx",
       "--jsxImportSource",
-      "sytui",
+      "@sytui/react",
       "--skipLibCheck",
       "--allowImportingTsExtensions",
       "--exactOptionalPropertyTypes",
@@ -750,7 +737,7 @@ test("keeps the getting-started tutorial linked and compile-checked", () => {
       "--jsx",
       "react-jsx",
       "--jsxImportSource",
-      "sytui",
+      "@sytui/react",
       "--skipLibCheck",
       "--allowImportingTsExtensions",
       "--exactOptionalPropertyTypes",

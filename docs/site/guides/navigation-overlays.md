@@ -6,11 +6,12 @@ Use catalogue items with stable IDs and command IDs. The same action registry
 can receive keyboard and pointer routes, while the catalogue keeps focus and
 semantic names visible.
 
-These TSX examples require project-level `jsxImportSource: "sytui"`. See
+These TSX examples require project-level `jsxImportSource: "@sytui/react"`. See
 [Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
 ```tsx
-import { CommandPalette, ConfirmDialog, Stack, Tabs, createActionRegistry } from "sytui/ui";
+import { CommandPalette, ConfirmDialog, Stack, Tabs } from "@sytui/react";
+import { createActionRegistry } from "sytui/ui";
 
 const actions = createActionRegistry();
 actions.register("project.build", ({ inputRoute }) => {
@@ -64,27 +65,34 @@ headless policy controls `dismiss` and `dispatch`; it does not create rendered
 keyboard or pointer routes. Add the UI props when composing the controller
 with a view:
 
-```ts
+```tsx
+import { ConfirmDialog, Dialog, Sheet, Text } from "@sytui/react";
 import { DialogController } from "@sytui/controllers";
-import { ConfirmDialog, Dialog, Sheet, Text } from "sytui/ui";
 
 const controller = new DialogController({
   open: true,
   closeOnEscape: false,
   closeOnOutsideClick: true,
 });
-const dialog = Dialog({
-  controller,
-  dismissible: true,
-  closeOnEscape: true,
-  closeOnOutsideClick: false,
-  children: Text({ text: "Review changes" }),
-});
+const dialog = (
+  <Dialog
+    controller={controller}
+    dismissible={true}
+    closeOnEscape={true}
+    closeOnOutsideClick={false}
+  >
+    <Text text="Review changes" />
+  </Dialog>
+);
 
 // These convenience surfaces opt into dismissal by default; set false to
 // require an explicit action instead.
-const sheet = Sheet({ open: true, dismissible: true, children: Text({ text: "Filters" }) });
-const confirmation = ConfirmDialog({ open: true, dismissible: true, message: "Delete it?" });
+const sheet = (
+  <Sheet open={true} dismissible={true}>
+    <Text text="Filters" />
+  </Sheet>
+);
+const confirmation = <ConfirmDialog open={true} dismissible={true} message="Delete it?" />;
 
 void dialog;
 void sheet;
@@ -106,9 +114,9 @@ both ends of your supported range; the surface stays in the workspace instead
 of forcing a reflow:
 
 ```tsx
-import type { UIElement } from "sytui";
+import type { ReactElement } from "react";
+import { Button, Editor, Overlay, Panel, Popover, Sidebar, Stack, Text } from "@sytui/react";
 import { DialogController } from "@sytui/controllers";
-import { Button, Editor, Overlay, Panel, Popover, Sidebar, Stack, Text } from "sytui/ui";
 
 export function AnchoredEditorPopover({
   columns,
@@ -116,7 +124,7 @@ export function AnchoredEditorPopover({
 }: {
   columns: number;
   controller: DialogController;
-}): UIElement {
+}): ReactElement {
   return (
     <Stack direction="row" gap={1}>
       <Sidebar label="sections" width={24} expanded={columns >= 40} collapsedWidth={3}>

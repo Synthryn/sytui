@@ -53,12 +53,10 @@ Use React state and effects for new screens. `createReactApp({ element })` owns
 one persistent React root; closing the app unmounts it and releases effects and
 subscriptions. Use `useRenderContext` from `@sytui/react` for the live viewport.
 
-Existing integrations can embed a native `NativeScreenSource` with `NativeSource`.
-The embedder retains source ownership and must dispose it separately.
-`NativeSource` and `NativeElement` add no layout wrapper: the embedded tree's
-root is the layout child of the surrounding React stack and inherits that
-parent's direction, sizing and overflow. To size it, wrap it in a React
-element with `className` (for example `<view className="col h-2 overflow-hidden">`);
+The application is only React: components, hooks, and `@sytui/react` catalogue
+bindings. External stores and controllers are read with `useSyncExternalStore`
+and stay caller-owned; dispose them after the app closes. To size a region, wrap
+it in a React element with `className` (for example `<view className="col h-2 overflow-hidden">`);
 overflow is visible by default, so clip explicitly when the wrapper is smaller
 than the content.
 
@@ -109,8 +107,7 @@ host renders a root created by `createReactApp`:
 Pass `onCommitted({ viewport, nodeIds })` to `createReactApp` or `createRoot` to
 observe each frame after React commits and before the host lowers it. `nodeIds`
 holds the canonical decimal ids of the committed tree, including the ids the
-host derives for nodes without an explicit `id`; native screens embedded with
-`NativeSource` are already resolved. Use it to check an action's `nodeId`
+host derives for nodes without an explicit `id`. Use it to check an action's `nodeId`
 against what is on screen or to detect whether a dialog or overlay is present.
 The observer runs synchronously on the render path: it must not render, set
 React state or throw (a throw fails the frame), and it can run more than once

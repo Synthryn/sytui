@@ -16,72 +16,70 @@ the app; the generated toggle and a Cancel button use the same keyboard and
 pointer routes, while Escape and the drawer backdrop use the close command.
 
 ```tsx
-import { AppShell, Button, Stack, Text } from "sytui/ui";
-import type { NativeScreenSource, RenderContext, UIElement } from "sytui";
+import { useSyncExternalStore, type ReactElement } from "react";
+import { AppShell, Button, Stack, Text, useRenderContext } from "@sytui/react";
 
-function createStateSource<State>(options: {
-  readonly initialState: State;
-  readonly render: (state: State, context?: RenderContext) => UIElement;
-}) {
-  let state = options.initialState;
+function createStore<State>(initialState: State) {
+  let state = initialState;
   const listeners = new Set<() => void>();
-  const source: NativeScreenSource<State> & {
-    setState(next: State): void;
-    updateState(update: (current: State) => State): void;
-  } = {
-    getSnapshot: () => state,
-    render: options.render,
-    subscribe: (listener) => {
+  const store = {
+    getSnapshot: (): State => state,
+    subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    setState(next) {
-      state = next;
+    updateState(update: (current: State) => State): void {
+      state = update(state);
       for (const listener of listeners) listener();
     },
-    updateState: (update) => source.setState(update(state)),
-    dispose: () => listeners.clear(),
   };
-  return source;
+  return store;
 }
 
 interface NavigationState {
   readonly drawerOpen: boolean;
 }
 
-export const source = createStateSource<NavigationState>({
-  initialState: { drawerOpen: false },
-  render: (state, context) => {
-    const columns = context?.viewport.columns ?? 80;
-    const navItems = [
-      Text({ text: "Projects" }),
-      ...(columns < 40
-        ? [Button({ commandId: "navigation.drawer.close", label: "close nav", children: "Cancel" })]
-        : []),
-    ];
-    return AppShell({
-      columns,
-      rows: context?.viewport.rows ?? 24,
-      label: "workspace",
-      className: "w-full",
-      navbar: Text({ text: "Workspace" }),
-      sidebarLabel: "nav",
-      sidebarWidth: 24,
-      sidebarOpen: state.drawerOpen,
-      sidebarToggleCommandId: "navigation.drawer.toggle",
-      sidebarCloseCommandId: "navigation.drawer.close",
-      sidebar: Stack({ direction: "column", gap: 1, children: navItems }),
-      children: Text({ text: columns < 40 ? "Workspace" : "Workspace overview" }),
-    });
-  },
-});
+export const store = createStore<NavigationState>({ drawerOpen: false });
+
+export function Navigation(): ReactElement {
+  const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const { viewport } = useRenderContext();
+  const columns = viewport.columns;
+  return (
+    <AppShell
+      columns={columns}
+      rows={viewport.rows}
+      label="workspace"
+      className="w-full"
+      navbar={<Text text="Workspace" />}
+      sidebarLabel="nav"
+      sidebarWidth={24}
+      sidebarOpen={state.drawerOpen}
+      sidebarToggleCommandId="navigation.drawer.toggle"
+      sidebarCloseCommandId="navigation.drawer.close"
+      sidebar={
+        <Stack direction="column" gap={1}>
+          <Text text="Projects" />
+          {columns < 40 ? (
+            <Button commandId="navigation.drawer.close" label="close nav">
+              Cancel
+            </Button>
+          ) : null}
+        </Stack>
+      }
+    >
+      <Text text={columns < 40 ? "Workspace" : "Workspace overview"} />
+    </AppShell>
+  );
+}
 
 export const actions = {
   "navigation.drawer.toggle": (): void => {
-    source.updateState((state) => ({ ...state, drawerOpen: !state.drawerOpen }));
+    store.updateState((state) => ({ ...state, drawerOpen: !state.drawerOpen }));
   },
   "navigation.drawer.close": (): void => {
-    source.updateState((state) => (state.drawerOpen ? { ...state, drawerOpen: false } : state));
+    store.updateState((state) => (state.drawerOpen ? { ...state, drawerOpen: false } : state));
   },
 };
 ```
@@ -89,7 +87,7 @@ export const actions = {
 The generated `open nav` button owns Enter/Space and primary-click routes for
 `navigation.drawer.toggle`. The modal drawer keeps focus inside while open;
 Escape, an outside click, and Cancel all dispatch
-`navigation.drawer.close`. Embed `source` with `NativeSource` in `createReactApp({ element, actions })`
+`navigation.drawer.close`. Host `<Navigation />` with `createReactApp({ element, actions })`
 at the terminal entry point. At 20 columns the sidebar is a closed-by-default drawer;
 at 80 and 120 it remains a persistent sidebar and the narrow toggle is absent.
 
@@ -104,20 +102,26 @@ from a measured viewport. `withResponsiveStyle` preserves caller conditions and
 adds the current `narrow`, `wide`, and (when the viewport is short) `compact`
 conditions without duplicates:
 
-```ts
-import type { UIElement } from "sytui";
-import { Panel, Text, responsiveConditions, withResponsiveStyle } from "sytui/ui";
+```tsx
+import type { ReactElement } from "react";
+import { Panel, Text } from "@sytui/react";
+import { responsiveConditions, withResponsiveStyle } from "sytui/ui";
 
-export function ResponsiveStatus({ columns, rows }: { columns: number; rows: number }): UIElement {
+export function ResponsiveStatus({
+  columns,
+  rows,
+}: {
+  columns: number;
+  rows: number;
+}): ReactElement {
   const viewport = { columns, rows };
   const conditions = responsiveConditions(viewport);
   const style = withResponsiveStyle({ conditions: ["dashboard"] }, viewport);
-  return Panel({
-    className: "@narrow:underline",
-    label: "status",
-    style,
-    children: Text({ text: `conditions: ${conditions.join(", ")}` }),
-  });
+  return (
+    <Panel className="@narrow:underline" label="status" style={style}>
+      <Text text={`conditions: ${conditions.join(", ")}`} />
+    </Panel>
+  );
 }
 ```
 

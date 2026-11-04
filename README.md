@@ -70,13 +70,13 @@ npm run format:check
 npm run pack
 ```
 
-For native JSX, set these compiler options in the application's `tsconfig.json`:
+Set these compiler options in the application's `tsconfig.json`:
 
 ```json
 {
   "compilerOptions": {
     "jsx": "react-jsx",
-    "jsxImportSource": "sytui"
+    "jsxImportSource": "@sytui/react"
   }
 }
 ```
@@ -220,12 +220,10 @@ are not a substitute for the headless suite.
 
 ## Authoring model
 
-SyTUI supports native JSX through `sytui` and React via `@sytui/react`.
-For native JSX, use `jsx: "react-jsx"` and `jsxImportSource: "sytui"` and import
-components from `sytui/ui`; this path requires no external UI framework or peers.
-For React, use `jsx: "react-jsx"` and `jsxImportSource: "@sytui/react"` and follow
-the [React SDK guide](packages/sytui-react/README.md) for peers and renderer roots.
-Neither path needs a DOM or browser; both use the same Rust-owned native host.
+Applications are authored as one React root: use `jsx: "react-jsx"` and
+`jsxImportSource: "@sytui/react"` and follow the
+[React SDK guide](packages/sytui-react/README.md) for peers and renderer roots.
+It needs no DOM or browser; the Rust-owned native host renders the root.
 
 ## License
 

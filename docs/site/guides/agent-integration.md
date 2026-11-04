@@ -31,18 +31,21 @@ cancelled ID is rejected by the controller instead of creating a second row.
 Treat a `false` result from `ingest` as a stale or malformed event and stop
 applying that event; do not silently retry it against a newer request.
 
-These TSX examples require project-level `jsxImportSource: "sytui"`. See
+These TSX examples require project-level `jsxImportSource: "@sytui/react"`. See
 [Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
 ```tsx
-import { createControllerSource } from "sytui";
-import type {
-  RenderContext,
-  SytuiActionHandlers,
-  SytuiControllerSource,
-  UIActionContext,
-  UIElement,
-} from "sytui";
+import { useSyncExternalStore, type ReactElement } from "react";
+import {
+  AgentStream,
+  ApprovalQueue,
+  Composer,
+  QuestionQueue,
+  Stack,
+  Text,
+  useRenderContext,
+} from "@sytui/react";
+import type { SytuiActionHandlers, UIActionContext } from "sytui";
 import {
   AgentStreamController,
   ApprovalQueueController,
@@ -54,42 +57,31 @@ import {
   type ControllerResult,
   type QuestionRequest,
 } from "@sytui/controllers";
-import {
-  AgentStream,
-  ApprovalQueue,
-  Composer,
-  QuestionQueue,
-  Stack,
-  Text,
-  createActionRegistry,
-  createControllerSetActionHandler,
-} from "sytui/ui";
-import type { NativeScreenSource } from "sytui";
+import { createActionRegistry, createControllerSetActionHandler } from "sytui/ui";
 
-function createStateSource<State>(options: {
-  readonly initialState: State;
-  readonly render: (state: State, context?: RenderContext) => UIElement;
-}) {
-  let state = options.initialState;
+type ComposerStatus = "idle" | "loading" | "error" | "success";
+
+/** View state: the Composer status plus a revision that moves when any controller changes. */
+interface ViewState {
+  readonly composerStatus: ComposerStatus;
+  readonly composerMessage: string | undefined;
+  readonly revision: number;
+}
+
+function createStore<State>(initialState: State) {
+  let state = initialState;
   const listeners = new Set<() => void>();
-  const source: NativeScreenSource<State> & {
-    setState(next: State): void;
-    updateState(update: (current: State) => State): void;
-  } = {
-    getSnapshot: () => state,
-    render: options.render,
-    subscribe: (listener) => {
+  return {
+    getSnapshot: (): State => state,
+    subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    setState(next) {
-      state = next;
+    updateState(update: (current: State) => State): void {
+      state = update(state);
       for (const listener of listeners) listener();
     },
-    updateState: (update) => source.setState(update(state)),
-    dispose: () => listeners.clear(),
   };
-  return source;
 }
 
 export type AgentEvent =
@@ -118,13 +110,13 @@ export interface AgentWorkspace {
   readonly questions: QuestionQueueController;
   readonly composer: TextInputController;
   readonly controllerSet: ControllerSet;
-  readonly source: SytuiControllerSource<null>;
+  /** Render this inside `createReactApp({ element })` or a test root. */
+  readonly element: ReactElement;
   /** Use this map with `createReactApp({ actions })`. */
   readonly actions: SytuiActionHandlers;
   /** Use the same handlers with a headless renderer or another registry host. */
   readonly actionRegistry: ReturnType<typeof createActionRegistry>;
   readonly ingest: (event: AgentEvent) => boolean;
-  readonly view: (columns: number) => UIElement;
   readonly dispose: () => void;
 }
 
@@ -143,61 +135,55 @@ export function createAgentWorkspace(
   const composer = new TextInputController({ multiline: true, maxLength: 4_096 });
   const controllerSet = new ControllerSet({ stream, approvals, questions, composer });
   const onCancel = options.onCancel ?? (() => undefined);
-  let composerStatus: "idle" | "loading" | "error" | "success" = "idle";
-  let composerMessage: string | undefined;
+  const store = createStore<ViewState>({
+    composerStatus: "idle",
+    composerMessage: undefined,
+    revision: 0,
+  });
+  const unsubscribeControllers = controllerSet.subscribe(() =>
+    store.updateState((view) => ({ ...view, revision: view.revision + 1 })),
+  );
   let activeAssistantId: string | null = null;
   let nextRunId = 0n;
 
-  const render = (_state: null, context?: RenderContext): UIElement => {
-    const columns = context?.viewport.columns ?? 80;
+  function WorkspaceView(): ReactElement {
+    const view = useSyncExternalStore(store.subscribe, store.getSnapshot);
+    const columns = useRenderContext().viewport.columns;
     const compact = columns <= 20;
-    return Stack({
-      label: "coding agent workspace",
-      direction: "column",
-      children: [
-        Text({ text: compact ? "agent" : "coding agent", tone: "accent" }),
-        AgentStream({
-          controller: stream,
-          label: "agent output",
-          columns,
-          maxMaterialized: compact ? 4 : 12,
-          followTail: true,
-        }),
-        ApprovalQueue({
-          controller: approvals,
-          label: "approvals",
-          maxVisible: compact ? 1 : 4,
-        }),
-        QuestionQueue({
-          controller: questions,
-          label: "questions",
-          columns,
-          maxVisible: compact ? 1 : 4,
-        }),
-        Composer({
-          controller: composer,
-          label: "agent prompt",
-          columns,
-          loading: composerStatus === "loading",
-          status: composerStatus,
-          ...(composerMessage === undefined ? {} : { statusMessage: composerMessage }),
-          submitCommandId: "agent.submit",
-          cancelCommandId: "agent.cancel",
-          showCancel: true,
-        }),
-      ],
-    });
-  };
+    return (
+      <Stack label="coding agent workspace" direction="column">
+        <Text text={compact ? "agent" : "coding agent"} tone="accent" />
+        <AgentStream
+          controller={stream}
+          label="agent output"
+          columns={columns}
+          maxMaterialized={compact ? 4 : 12}
+          followTail={true}
+        />
+        <ApprovalQueue controller={approvals} label="approvals" maxVisible={compact ? 1 : 4} />
+        <QuestionQueue
+          controller={questions}
+          label="questions"
+          columns={columns}
+          maxVisible={compact ? 1 : 4}
+        />
+        <Composer
+          controller={composer}
+          label="agent prompt"
+          columns={columns}
+          loading={view.composerStatus === "loading"}
+          status={view.composerStatus}
+          {...(view.composerMessage === undefined ? {} : { statusMessage: view.composerMessage })}
+          submitCommandId="agent.submit"
+          cancelCommandId="agent.cancel"
+          showCancel={true}
+        />
+      </Stack>
+    );
+  }
 
-  const stateSource = createStateSource<null>({ initialState: null, render });
-  const source = createControllerSource({ controllers: controllerSet, source: stateSource });
-  const setComposer = (
-    status: "idle" | "loading" | "error" | "success",
-    message?: string,
-  ): void => {
-    composerStatus = status;
-    composerMessage = message;
-    source.invalidate("local-action");
+  const setComposer = (status: ComposerStatus, message?: string): void => {
+    store.updateState((view) => ({ ...view, composerStatus: status, composerMessage: message }));
   };
 
   const ingest = (event: AgentEvent): boolean => {
@@ -295,7 +281,7 @@ export function createAgentWorkspace(
     "question.expire": controllerHandler,
     "agent.submit": async (_context: UIActionContext): Promise<void> => {
       const prompt = composer.snapshot.value.trim();
-      if (prompt.length === 0 || composerStatus === "loading") return;
+      if (prompt.length === 0 || store.getSnapshot().composerStatus === "loading") return;
       const runId = `assistant-run-${String(++nextRunId)}`;
       activeAssistantId = runId;
       setComposer("loading", "waiting for agent...");
@@ -331,12 +317,11 @@ export function createAgentWorkspace(
     if (!registered.ok) throw new Error(registered.error.code);
   }
 
-  const view = (columns: number): UIElement => render(null, { viewport: { columns, rows: 24 } });
   let disposed = false;
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
-    source.dispose();
+    unsubscribeControllers();
     controllerSet.dispose();
     stream.dispose();
     approvals.dispose();
@@ -350,19 +335,19 @@ export function createAgentWorkspace(
     questions,
     composer,
     controllerSet,
-    source,
+    element: <WorkspaceView />,
     actions,
     actionRegistry,
     ingest,
-    view,
     dispose,
   });
 }
 ```
 
-`createReactApp({ element: createElement(NativeSource, { source: workspace.source }),
-actions: workspace.actions })` is the facade path (`NativeSource` is from `@sytui/react`). A headless harness can pass `workspace.actionRegistry` to
-`createComponentTestRenderer`; both paths invoke the same controller adapter.
+`createReactApp({ element: workspace.element, actions: workspace.actions })` is the
+facade path. A headless harness renders `workspace.element` in a `createRoot({ actions })`
+and passes `root.actionRegistry` to `createComponentTestRenderer`; both paths invoke the same
+controller adapter.
 `onPrompt` receives the submitted prompt and its generated assistant/run ID;
 return a promise when the external transport is asynchronous. Pass
 `onCancel` in the options to cancel that same run ID. A late resolution or

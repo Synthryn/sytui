@@ -1,15 +1,19 @@
-import { cx, type NativeScreenSource, type UIActionContext, type UIElement } from "sytui";
-import { renderComponent } from "@sytui/testing";
+import { useSyncExternalStore, type ReactElement } from "react";
 import {
   Button,
   DataGrid,
   List,
-  ListController,
   Markdown,
-  MarkdownController,
   Panel,
   Text,
   Transcript,
+  createRoot,
+} from "@sytui/react";
+import { cx, type UIActionContext } from "sytui";
+import { renderComponent } from "@sytui/testing";
+import {
+  ListController,
+  MarkdownController,
   TranscriptController,
   dispatchControllerAction,
 } from "sytui/ui";
@@ -32,13 +36,17 @@ interface State {
 let state: State = { branch: "main", dirty: true };
 const listeners = new Set<() => void>();
 
-const source: NativeScreenSource<State> = {
+const store = {
   getSnapshot: () => state,
-  subscribe: (listener) => {
+  subscribe: (listener: () => void) => {
     listeners.add(listener);
     return () => void listeners.delete(listener);
   },
-  render: (current) => (
+};
+
+export function Repository(): ReactElement {
+  const current = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  return (
     <Panel label="repository">
       <Text>
         {current.dirty ? "* " : "  "}
@@ -48,9 +56,8 @@ const source: NativeScreenSource<State> = {
         Save
       </Button>
     </Panel>
-  ),
-  dispose: () => listeners.clear(),
-};
+  );
+}
 
 const actions = {
   "repository.save": (_context: UIActionContext): void => {
@@ -59,7 +66,7 @@ const actions = {
   },
 };
 
-export { actions, source };
+export { actions };
 
 interface Session {
   readonly id: string;
@@ -81,20 +88,6 @@ const controller = new ListController({
   })),
 });
 
-const sessionListeners = new Set<() => void>();
-const sessionSource: NativeScreenSource<null> & { invalidate(): void } = {
-  getSnapshot: () => null,
-  subscribe: (listener) => {
-    sessionListeners.add(listener);
-    return () => void sessionListeners.delete(listener);
-  },
-  render: () => <SessionList />,
-  invalidate: () => {
-    for (const listener of sessionListeners) listener();
-  },
-  dispose: () => sessionListeners.clear(),
-};
-
 let openedSessionId: string | undefined;
 const openedRoutes: string[] = [];
 
@@ -114,7 +107,6 @@ const sessionActions = {
   "selection.next": (context: UIActionContext): void => {
     const result = dispatchControllerAction(controller, context);
     if (!result.ok) throw new Error(result.error.code);
-    sessionSource.invalidate();
   },
   "session.open": (context: UIActionContext): void => {
     const result = dispatchControllerAction(controller, context);
@@ -124,11 +116,11 @@ const sessionActions = {
     const activated = activateSession(session.id);
     if (!activated.ok) throw new Error(activated.error);
     openedRoutes.push(context.inputRoute);
-    sessionSource.invalidate();
   },
 };
 
-export function SessionList(): UIElement {
+export function SessionList(): ReactElement {
+  useSyncExternalStore(controller.subscribe, () => controller.snapshot);
   return <List controller={controller} items={sessions} label="sessions" />;
 }
 
@@ -149,7 +141,7 @@ const processes = [
   { id: "editor", name: "editor", cpu: "4%" },
 ];
 
-export function Output(): UIElement {
+export function Output(): ReactElement {
   return (
     <Panel label="output" className={cx("col gap-1", "overflow-scroll")}>
       <Markdown controller={markdown} label="result" streaming />
@@ -185,8 +177,10 @@ export const changes = (
 );
 
 export async function testSessionList(): Promise<void> {
-  const renderer = renderComponent(sessionSource, {
-    actions: sessionActions,
+  const root = createRoot({ actions: sessionActions });
+  root.render(<SessionList />);
+  const renderer = renderComponent(root, {
+    actionRegistry: root.actionRegistry,
     viewport: { columns: 20, rows: 8 },
   });
   try {

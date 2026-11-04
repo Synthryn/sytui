@@ -1,12 +1,10 @@
 # @sytui/jsx
 
-Owns SyTUI's native TSX authoring runtime and framework-neutral element values.
-It does not require React, Preact, a DOM, or a terminal handle.
-
-Use `jsxImportSource: "@sytui/jsx"` or import the runtime subpaths directly:
-
-- `@sytui/jsx/jsx-runtime` for production TSX
-- `@sytui/jsx/jsx-dev-runtime` for development TSX
+Owns SyTUI's framework-neutral semantic element values and their lowering. It
+is the internal model the `@sytui/react` renderer produces and the native host
+consumes; it is not an application authoring entry point. Applications author
+one React root with `@sytui/react`. It does not require React, Preact, a DOM, or
+a terminal handle.
 
 `UIElement` values are immutable, bounded semantic descriptions.
 `lowerSemanticTree` turns a tree into a validated `SceneSnapshot` for the native

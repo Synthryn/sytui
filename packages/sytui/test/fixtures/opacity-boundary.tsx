@@ -1,4 +1,4 @@
-import { Panel } from "sytui/ui";
+import { Panel } from "@sytui/react";
 
 export function OpacityExamples() {
   return (

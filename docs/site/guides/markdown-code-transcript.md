@@ -5,18 +5,12 @@
 Use retained controllers for append-only output. Keep Markdown, code, and
 transcript bodies on the same terminal-native content path.
 
-These TSX examples require project-level `jsxImportSource: "sytui"`. See
+These TSX examples require project-level `jsxImportSource: "@sytui/react"`. See
 [Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
 ```tsx
-import {
-  Markdown,
-  MarkdownController,
-  Panel,
-  Transcript,
-  TranscriptController,
-  CodeBlock,
-} from "sytui/ui";
+import { CodeBlock, Markdown, Panel, Transcript } from "@sytui/react";
+import { MarkdownController, TranscriptController } from "sytui/ui";
 
 const markdown = new MarkdownController();
 markdown.append("# Results\n\n");

@@ -14,22 +14,18 @@ the facade. There is no JavaScript renderer fallback.
 
 ## Entry points
 
-| Import                  | Use                                                                     |
-| ----------------------- | ----------------------------------------------------------------------- |
-| `sytui`                 | Application lifecycle, source helpers, render options, and public types |
-| `sytui/ui`              | The standard component catalogue                                        |
-| `sytui/starter`         | The private deterministic starter generator                             |
-| `sytui/jsx-runtime`     | JSX compiler target selected automatically by TypeScript                |
-| `sytui/jsx-dev-runtime` | Development JSX compiler target selected automatically                  |
-| `@sytui/controllers`    | Headless controllers for adapter and advanced integration code          |
-| `@sytui/testing`        | Deterministic component and interaction tests (development only)        |
+| Import               | Use                                                                     |
+| -------------------- | ----------------------------------------------------------------------- |
+| `sytui`              | Application lifecycle, source helpers, render options, and public types |
+| `sytui/ui`           | The standard component catalogue                                        |
+| `sytui/starter`      | The private deterministic starter generator                             |
+| `@sytui/controllers` | Headless controllers for adapter and advanced integration code          |
+| `@sytui/testing`     | Deterministic component and interaction tests (development only)        |
 
-For native JSX, set `jsx` to `"react-jsx"` and `jsxImportSource` to `"sytui"` in
-the consumer project's `tsconfig.json`; TypeScript selects the facade runtime
-without per-file JSX comments. React authoring instead uses
-`jsxImportSource: "@sytui/react"`; follow the
-[React SDK guide](../../sytui-react/README.md) for its public components and roots.
-Both supported paths use the native `sytui` host. The examples below use native JSX.
+Set `jsx` to `"react-jsx"` and `jsxImportSource` to `"@sytui/react"` in the
+consumer project's `tsconfig.json`; TypeScript selects the React runtime without
+per-file JSX comments. Follow the [React SDK guide](../../sytui-react/README.md)
+for its public components and roots. The `sytui` host runs the one React root.
 
 Application code should import lifecycle, source, action-handler, and theme
 contracts from `sytui`, and components, action bindings, and catalogue
@@ -247,36 +243,32 @@ run handoff before retiring native output and restoring the terminal.
 ## Sources and state
 
 React state, effects and external stores (`useSyncExternalStore`) own
-application state. `NativeScreenSource<State>` is a type for an existing native screen:
-`getSnapshot`, `subscribe`, `render(state, context)` and `dispose`. Embed one in
-the owned React tree with `NativeSource` from `@sytui/react`; the embedding
-owner keeps the source and disposes it after the app closes.
+application state. A store or controller outside React is read with
+`useSyncExternalStore` and stays caller-owned: dispose it after the app closes.
 
 ```tsx
-import { createElement } from "react";
-import { createReactApp, type NativeScreenSource } from "sytui";
-import { NativeSource } from "@sytui/react";
-import { Text } from "sytui/ui";
+import { useSyncExternalStore } from "react";
+import { Text, useRenderContext } from "@sytui/react";
+import { createReactApp } from "sytui";
 
-const source: NativeScreenSource<string> = {
+const store = {
   getSnapshot: () => "ready",
-  subscribe: () => () => undefined,
-  render: (message, context) =>
-    Text({ text: `${message} (${context?.viewport.columns ?? 0} columns)` }),
-  dispose: () => undefined,
+  subscribe: (_listener: () => void) => () => undefined,
 };
 
-const app = createReactApp({ element: createElement(NativeSource, { source }) });
+function Status() {
+  const message = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const { viewport } = useRenderContext();
+  return <Text text={`${message} (${viewport.columns} columns)`} />;
+}
+
+const app = createReactApp({ element: <Status /> });
 try {
   await app.run();
 } finally {
   await app.close();
-  source.dispose();
 }
 ```
-
-`createControllerSource` wraps any `NativeScreenSource` so controller notifications
-re-render the screen; see [Controllers, actions, and tests](#controllers-actions-and-tests).
 
 ## Application takeover adapters
 
@@ -357,8 +349,9 @@ the work or change lifecycle state; the action handler owns loading, error,
 success, and cancel transitions. Pass asynchronous work an `AbortSignal`,
 abort it on cancel, and ignore late completions with a request generation:
 
-```ts
-import { Composer, TextInputController, type ComposerStatus } from "sytui/ui";
+```tsx
+import { Composer } from "@sytui/react";
+import { TextInputController, type ComposerStatus } from "sytui/ui";
 
 type ComposerWork = (draft: string, signal: AbortSignal) => Promise<void>;
 
@@ -420,15 +413,17 @@ export const CHAT_ACTIONS = {
 };
 
 export function renderComposer() {
-  return Composer({
-    controller,
-    showCancel: true,
-    submitCommandId: "chat.send",
-    cancelCommandId: "chat.cancel",
-    status,
-    ...(statusMessage === undefined ? {} : { statusMessage }),
-    ...(error === undefined ? {} : { error }),
-  });
+  return (
+    <Composer
+      controller={controller}
+      showCancel={true}
+      submitCommandId="chat.send"
+      cancelCommandId="chat.cancel"
+      status={status}
+      {...(statusMessage === undefined ? {} : { statusMessage })}
+      {...(error === undefined ? {} : { error })}
+    />
+  );
 }
 
 // Pass CHAT_ACTIONS to createReactApp/runReactApp and call controller.dispose() on close.
@@ -461,8 +456,7 @@ underlay; caller classes and typed paint can still override that default.
 Every exported catalogue component has a corresponding props type. Controllers
 are optional for static surfaces and provide retained selection, editing,
 transcript, palette, dialog, or virtualization state when an app needs it.
-The `sytui` root exports `createControllerSource`, action-handler types, and
-theme helpers. The `sytui/ui` subpath exports catalogue controllers and action
+The `sytui` root exports action-handler types and theme helpers. The `sytui/ui` subpath exports catalogue controllers and action
 helpers such as `ListController`, `TextInputController`,
 `createActionBinding`, and `dispatchControllerAction`. The controller classes
 are caller-owned; the facade does not create a second controller lifecycle.
@@ -478,10 +472,10 @@ the root facade. Define a closed props interface so TypeScript catches
 misspelled component options while JSX still normalizes child values.
 
 ```tsx
-import type { UIElement } from "sytui";
-import { AppShell, List, Panel, Stack, Text } from "sytui/ui";
+import type { ReactElement } from "react";
+import { AppShell, List, Panel, Stack, Text } from "@sytui/react";
 
-export function View(): UIElement {
+export function View(): ReactElement {
   return (
     <AppShell
       columns={80}
@@ -528,45 +522,38 @@ also lists every catalogue export and keeps the examples on the public roots.
 
 Keep stateful interaction in a headless controller and route keyboard and
 pointer input through one action binding. The catalogue re-exports the
-controllers needed by ordinary applications, while the root facade bridges
-their notifications to a `NativeScreenSource`:
+controllers needed by ordinary applications; a component reads a controller with
+`useSyncExternalStore`:
 
 ```tsx
-import { createControllerSource } from "sytui";
-import { createActionBinding, ListController, Text } from "sytui/ui";
+import { useSyncExternalStore } from "react";
+import { Text } from "@sytui/react";
+import { createActionBinding, ListController } from "sytui/ui";
 
 const list = new ListController({
   items: [{ id: "ready", label: "ready" }],
 });
-const source = createControllerSource({
-  source: {
-    getSnapshot: () => null,
-    subscribe: () => () => undefined,
-    render: () => <Text text="ready" />,
-    dispose: () => undefined,
-  },
-  controllers: { list },
-});
+
+function Ready() {
+  const snapshot = useSyncExternalStore(list.subscribe, () => list.snapshot);
+  return <Text text={`${snapshot.items.length} item`} />;
+}
+
 const binding = createActionBinding({
   commandId: "list.activate",
   title: "activate list item",
 });
 
 void binding;
-void source;
+void Ready;
 ```
-
-`SytuiControllerSource.listenerFailure` reports the first subscriber failure
-as a redacted `SytuiError`. The failed subscriber is removed, so a throwing
-consumer cannot crash a later controller notification or run repeatedly. Fix
-the subscriber and subscribe it again after observing the diagnostic.
 
 For a headless test, import the separate testing package root. It does not add
 terminal ownership or a runtime dependency to the application:
 
 ```tsx
+import { Text } from "@sytui/react";
 import { testRender } from "@sytui/testing";
-import { Text } from "sytui/ui";
 
 const renderer = testRender(() => <Text text="ready" />);
 await renderer.user.keyboard("Enter");
@@ -587,8 +574,8 @@ documented cell, rich, semantic, or diagnostic route. See the
 boundary.
 
 ```tsx
+import { Panel, Text } from "@sytui/react";
 import { cx } from "sytui";
-import { Panel, Text } from "sytui/ui";
 
 export function Card() {
   return (
@@ -629,7 +616,7 @@ promise of browser CSS compositing. A typed `style.paint.opacity` override
 applies after `className`.
 
 ```tsx
-import { Panel } from "sytui/ui";
+import { Panel } from "@sytui/react";
 
 export function OpacityExamples() {
   return (
@@ -653,8 +640,8 @@ For a reusable card style, define a theme alias rather than repeating
 terminal-specific colors in every component:
 
 ```tsx
+import { Panel, Text } from "@sytui/react";
 import { cx, defineTheme } from "sytui";
-import { Panel, Text } from "sytui/ui";
 
 const theme = defineTheme({
   id: "console",
@@ -777,15 +764,14 @@ import { generateSytuiStarter } from "sytui/starter";
 generateSytuiStarter({ directory: "./my-terminal-app" });
 ```
 
-The generated `src/app.tsx` uses only the public `sytui` and `sytui/ui`
-entrypoints. It defines an inline semantic theme and extends it with
+The generated `src/app.tsx` is one React component built from `@sytui/react`
+with the `sytui` and `sytui/ui` entrypoints for theme and controllers. It defines an inline semantic theme and extends it with
 `withUIThemeGlyphs`, then composes a filled `AppShell`, overview/activity
 `Tabs`, responsive `SplitPane` cards, and the compact `Composer`. One typed
-add-task action is shared by keyboard and pointer routes; the Composer input is
-attached with `createInputRef`, and the generated `src/main.tsx` passes the
-element, actions, and theme to `runReactApp`. The generated app does not author
-numeric scene IDs or manual controller subscriptions; the running app
-discovers the attached input automatically. The generated test uses the local
+add-task action is shared by keyboard and pointer routes; each handler is
+installed with `useAction`, and the generated `src/main.tsx` passes the
+element and theme to `runReactApp`. The generated app does not author
+numeric scene IDs; the Composer input is discovered automatically. The generated test uses the local
 deterministic `@sytui/testing` package and exercises accessible role/name
 queries, keyboard tab/submit/Escape, pointer tab/submit, and 120x24/80x24/40x18/20x18
 resizes, and the empty-task error without reproducing the facade attachment
@@ -797,7 +783,7 @@ when adapting the starter to asynchronous work so a packed consumer has a
 useful state while work is pending and an actionable no-color failure surface.
 The root `inputBinding` and `inputBindings` options remain available as
 explicit advanced escape hatches for integration adapters that already own
-scene identities; ordinary application code should use `createInputRef`.
+scene identities; ordinary React code needs neither.
 
 Use the archive installation procedure in the [quickstart](./quickstart.md)
 for a runnable app while the package is private.

@@ -30,33 +30,24 @@ from application runtime code. Those packages remain implementation owners
 behind the public facade. Do not construct a terminal writer, parser, raw-mode
 lease, or second renderer in the application.
 
-Two authoring paths are supported: native sytui JSX and React via `@sytui/react`.
-Neither path needs a browser, DOM, or CSS runtime. Native JSX does not require
-an external component framework. Choose the matching project configuration:
-
-| Authoring path                            | `jsx`         | `jsxImportSource` |
-| ----------------------------------------- | ------------- | ----------------- |
-| Native sytui JSX (`sytui` and `sytui/ui`) | `"react-jsx"` | `"sytui"`         |
-| React via `@sytui/react`                  | `"react-jsx"` | `"@sytui/react"`  |
-
-For native JSX, configure the consumer project's `tsconfig.json` once:
+Applications are authored as one React root through `@sytui/react`. The path
+needs no browser, DOM, or CSS runtime. Configure the consumer project's
+`tsconfig.json` once:
 
 ```json
 {
   "compilerOptions": {
     "strict": true,
     "jsx": "react-jsx",
-    "jsxImportSource": "sytui",
+    "jsxImportSource": "@sytui/react",
     "module": "NodeNext",
     "moduleResolution": "NodeNext"
   }
 }
 ```
 
-These project settings apply to every TSX file; no source comment is needed.
-For React, use the React row's import source instead and follow the
-[React SDK setup](#react-sdk-and-removed-framework-adapters) below. The remaining
-examples use native JSX unless stated otherwise.
+These project settings apply to every TSX file; no source comment is needed. Follow
+the [React SDK setup](#react-sdk-and-removed-framework-adapters) below.
 
 ## Embedding a legacy ANSI pane
 
@@ -160,17 +151,17 @@ and peer dependencies. Keep the application's state and domain services, and
 move only the view and interaction boundary. The framework-neutral mappings
 below apply when replacing those adapters or choosing the non-React SDK.
 
-| Former pattern                       | First-party TSX mapping                                                                      |
-| ------------------------------------ | -------------------------------------------------------------------------------------------- |
-| Adapter renderer root or provider    | `runReactApp({ element, actions })` or caller-owned `createReactApp({ element, actions })`   |
-| Framework component import           | Component from `sytui/ui`, such as `Panel`, `Text`, `List`, or `DataGrid`                    |
-| Hook, ref, signal, or reactive store | React `useState`/`useSyncExternalStore`; an existing store embeds as a `NativeScreenSource`  |
-| Component callback or DOM event      | A stable `commandId` plus one `actions` entry; keyboard and pointer routes share it          |
-| Template/CSS class                   | Typed `className` utilities and semantic `style` values                                      |
-| Framework effect cleanup             | `try/finally` around `app.run()` and `app.close()`; dispose caller-owned sources/controllers |
-| Hand-maintained selected index       | `ListController`, `TabsController`, or another catalogue controller                          |
-| Full-string stream or eager table    | `MarkdownController`, `TranscriptController`, `DataGrid` source, or `VirtualizedList`        |
-| Renderer-level test                  | `@sytui/testing` `renderComponent`, semantic queries, and `renderer.user`                    |
+| Former pattern                       | First-party TSX mapping                                                                     |
+| ------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Adapter renderer root or provider    | `runReactApp({ element, actions })` or caller-owned `createReactApp({ element, actions })`  |
+| Framework component import           | Component from `@sytui/react`, such as `Panel`, `Text`, `List`, or `DataGrid`               |
+| Hook, ref, signal, or reactive store | React `useState`/`useSyncExternalStore` over the existing store                             |
+| Component callback or DOM event      | A stable `commandId` plus one `actions` entry; keyboard and pointer routes share it         |
+| Template/CSS class                   | Typed `className` utilities and semantic `style` values                                     |
+| Framework effect cleanup             | `try/finally` around `app.run()` and `app.close()`; dispose caller-owned stores/controllers |
+| Hand-maintained selected index       | `ListController`, `TabsController`, or another catalogue controller                         |
+| Full-string stream or eager table    | `MarkdownController`, `TranscriptController`, `DataGrid` source, or `VirtualizedList`       |
+| Renderer-level test                  | `@sytui/testing` `renderComponent`, semantic queries, and `renderer.user`                   |
 
 Use the public roots in every replacement. Ordinary catalogue use can import
 re-exported controllers from `sytui/ui`; import `@sytui/controllers` directly
@@ -200,8 +191,9 @@ function saveLegacyState(state: LegacyState): LegacyState {
 **After: the same state and action through public SyTUI imports.**
 
 ```tsx
-import type { NativeScreenSource, UIActionContext } from "sytui";
-import { Button, Panel, Text } from "sytui/ui";
+import { useSyncExternalStore } from "react";
+import { Button, Panel, Text } from "@sytui/react";
+import type { UIActionContext } from "sytui";
 
 interface State {
   readonly branch: string;
@@ -210,14 +202,17 @@ interface State {
 
 let state: State = { branch: "main", dirty: true };
 const listeners = new Set<() => void>();
-
-const source: NativeScreenSource<State> = {
+const store = {
   getSnapshot: () => state,
-  subscribe: (listener) => {
+  subscribe: (listener: () => void) => {
     listeners.add(listener);
     return () => void listeners.delete(listener);
   },
-  render: (current) => (
+};
+
+export function Repository() {
+  const current = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  return (
     <Panel label="repository">
       <Text>
         {current.dirty ? "* " : "  "}
@@ -227,9 +222,8 @@ const source: NativeScreenSource<State> = {
         Save
       </Button>
     </Panel>
-  ),
-  dispose: () => listeners.clear(),
-};
+  );
+}
 
 const actions = {
   "repository.save": (_context: UIActionContext): void => {
@@ -238,16 +232,14 @@ const actions = {
   },
 };
 
-export { actions, source };
+export { actions };
 ```
 
-A `NativeScreenSource` is the migration seam for an existing view: `getSnapshot`,
-`subscribe`, `render` and `dispose`. Host it in the React application with
-`createReactApp({ element: createElement(NativeSource, { source }), actions })`
-(`NativeSource` is from `@sytui/react`), and use `runReactApp` when SyTUI should
-own the high-level lifecycle and process signals. Use `createReactApp` when the
-caller must own the surrounding lifecycle; do not nest two terminal owners. New
-screens should keep their state in React instead of a `NativeScreenSource`.
+An existing store becomes a React component with `useSyncExternalStore`. Host it
+with `createReactApp({ element: <Repository />, actions })`, and use `runReactApp`
+when SyTUI should own the high-level lifecycle and process signals. Use
+`createReactApp` when the caller must own the surrounding lifecycle; do not nest
+two terminal owners. New screens should keep their state in React.
 
 ## Before and after: commands and focus
 
@@ -273,8 +265,10 @@ function activateLegacySession(): string | undefined {
 **After: public catalogue component and controller.**
 
 ```tsx
-import type { NativeScreenSource, UIActionContext, UIElement } from "sytui";
-import { dispatchControllerAction, List, ListController } from "sytui/ui";
+import { useSyncExternalStore, type ReactElement } from "react";
+import { List } from "@sytui/react";
+import type { UIActionContext } from "sytui";
+import { dispatchControllerAction, ListController } from "sytui/ui";
 
 interface Session {
   readonly id: string;
@@ -296,20 +290,6 @@ const controller = new ListController({
   })),
 });
 
-const sessionListeners = new Set<() => void>();
-const sessionSource: NativeScreenSource<null> & { invalidate(): void } = {
-  getSnapshot: () => null,
-  subscribe: (listener) => {
-    sessionListeners.add(listener);
-    return () => void sessionListeners.delete(listener);
-  },
-  render: () => <SessionList />,
-  invalidate: () => {
-    for (const listener of sessionListeners) listener();
-  },
-  dispose: () => sessionListeners.clear(),
-};
-
 let openedSessionId: string | undefined;
 const openedRoutes: string[] = [];
 
@@ -328,7 +308,6 @@ const sessionActions = {
   "selection.next": (context: UIActionContext): void => {
     const result = dispatchControllerAction(controller, context);
     if (!result.ok) throw new Error(result.error.code);
-    sessionSource.invalidate();
   },
   "session.open": (context: UIActionContext): void => {
     const result = dispatchControllerAction(controller, context);
@@ -338,15 +317,15 @@ const sessionActions = {
     const activated = activateSession(session.id);
     if (!activated.ok) throw new Error(activated.error);
     openedRoutes.push(context.inputRoute);
-    sessionSource.invalidate();
   },
 };
 
-export function SessionList(): UIElement {
+export function SessionList(): ReactElement {
+  useSyncExternalStore(controller.subscribe, () => controller.snapshot);
   return <List controller={controller} items={sessions} label="sessions" />;
 }
 
-export { openedSessionId, sessionActions, sessionSource };
+export { openedSessionId, sessionActions };
 ```
 
 The controller is caller-owned and can be tested without a terminal. The
@@ -360,15 +339,10 @@ Large content must not rebuild an unbounded string or enumerate every row on
 each repaint. Use the retained controllers and bounded source windows.
 
 ```tsx
-import { cx, type UIElement } from "sytui";
-import {
-  DataGrid,
-  Markdown,
-  MarkdownController,
-  Panel,
-  Transcript,
-  TranscriptController,
-} from "sytui/ui";
+import type { ReactElement } from "react";
+import { DataGrid, Markdown, Panel, Transcript } from "@sytui/react";
+import { cx } from "sytui";
+import { MarkdownController, TranscriptController } from "sytui/ui";
 
 const markdown = new MarkdownController();
 markdown.append("# Result\n\n");
@@ -387,7 +361,7 @@ const processes = [
   { id: "editor", name: "editor", cpu: "4%" },
 ];
 
-export function Output(): UIElement {
+export function Output(): ReactElement {
   return (
     <Panel label="output" className={cx("col gap-1", "overflow-scroll")}>
       <Markdown controller={markdown} label="result" streaming />
@@ -437,8 +411,8 @@ conditions; it does not make `rem`, font, grid, animation, or browser shadow
 values executable.
 
 ```tsx
+import { Panel, Text } from "@sytui/react";
 import { cx } from "sytui";
-import { Panel, Text } from "sytui/ui";
 
 export const status = (
   <Panel
@@ -541,8 +515,8 @@ boundary. A statically non-whitespace first argument gives a non-optional
 result; compositions made only from conditional values remain optional.
 
 ```tsx
+import { Panel, Text } from "@sytui/react";
 import { cx } from "sytui";
-import { Panel, Text } from "sytui/ui";
 
 export const changes = (
   <Panel
@@ -573,14 +547,17 @@ terminal route:
 5. controller disposal and a rejected action;
 6. a packed consumer import when the workflow crosses a package boundary.
 
-Using `sessionSource`, `sessionActions`, `openedSessionId`, `openedRoutes`,
-`sessions`, and `activateSession` from the preceding `SessionList` example,
+Using `SessionList`, `sessionActions`, `openedSessionId`, `openedRoutes`,
+`sessions`, and `activateSession` from the preceding example,
 the deterministic test harness is a development-only public package:
 
-```ts
+```tsx
+import { createRoot } from "@sytui/react";
 import { renderComponent } from "@sytui/testing";
-const renderer = renderComponent(sessionSource, {
-  actions: sessionActions,
+const root = createRoot({ actions: sessionActions });
+root.render(<SessionList />);
+const renderer = renderComponent(root, {
+  actionRegistry: root.actionRegistry,
   viewport: { columns: 20, rows: 8 },
 });
 try {
@@ -620,7 +597,7 @@ replace semantic or packed-consumer coverage.
 ## Migration checklist
 
 - [ ] Remove Vue/Solid adapters, renderer roots, transforms, and peer dependencies; retain React's equivalents when using `@sytui/react`.
-- [ ] Choose native JSX (`jsxImportSource: "sytui"`) or React (`jsxImportSource: "@sytui/react"`) and use that path's public entrypoints with the native `sytui` host.
+- [ ] Set `jsxImportSource: "@sytui/react"` and use the public entrypoints with the `sytui` host.
 - [ ] Keep application state, services, subscriptions, and resources caller-owned.
 - [ ] Replace terminal-loop switches with one command registry and one failure policy.
 - [ ] Replace hand-maintained focus indexes with catalogue controllers.

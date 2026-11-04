@@ -83,17 +83,9 @@ capability and a bounded fallback. See the
 [terminal model](../concepts/terminal-model.md) and
 [lifecycle](../concepts/lifecycle.md).
 
-`NativeSource` remains available for existing native screens, including
-SyPi's. It is a migration surface, not an alternative model for new apps.
-Existing native screens can temporarily be embedded with `NativeSource`; its
-source remains caller-owned and must be disposed separately.
-
-## Native integration JSX configuration
-
-Detailed native-source recipes and some headless tests still use `sytui/ui`
-factories with `jsxImportSource: "sytui"`. Compile these in a separate native
-JSX project; their `UIElement` values are not React elements. The generated
-starter currently keeps its native source module on this runtime and embeds it
-through `NativeSource` at a `createReactApp` entry point.
+State that lives outside React, such as a controller or a store, is read with
+`useSyncExternalStore` and stays caller-owned: dispose it separately after the
+app closes. The generated starter is one React component hosted with
+`runReactApp`.
 
 Next: [Add state and actions](stateful-dashboard.md).

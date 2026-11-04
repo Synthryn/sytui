@@ -19,12 +19,12 @@ bounded terminal utility vocabulary. `className` controls layout, semantic
 paint, and state cues; it does not create a DOM or run Tailwind's browser
 runtime.
 
-These TSX examples require project-level `jsxImportSource: "sytui"`. See
+These TSX examples require project-level `jsxImportSource: "@sytui/react"`. See
 [Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
 ```tsx
+import { Button, Chart, Panel, Stack, Text } from "@sytui/react";
 import { compileKeymap, cx } from "sytui";
-import { Button, Chart, Panel, Stack, Text } from "sytui/ui";
 
 const keymapResult = compileKeymap([
   {
@@ -110,7 +110,7 @@ selects the route from live terminal proof. There is no host-issued paint node
 to create and no backend branch in your code:
 
 ```tsx
-import { Chart, Text } from "sytui/ui";
+import { Chart, Text } from "@sytui/react";
 
 export function ActivityPlot() {
   return (
@@ -131,7 +131,7 @@ deterministic cell renderer for ANSI, monochrome, pipes, or remote sessions,
 use `profile="cell"`:
 
 ```tsx
-import { Chart } from "sytui/ui";
+import { Chart } from "@sytui/react";
 
 export function CellActivityPlot() {
   return (
