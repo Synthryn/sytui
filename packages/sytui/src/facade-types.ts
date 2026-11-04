@@ -343,7 +343,7 @@ export interface SytuiTerminalEnvironment {
 export type SytuiNativeSession = NativeSessionHandle;
 
 /**
- * Native session injection accepted by `createApp`.
+ * Native session injection accepted by the application options.
  *
  * A session value is borrowed: the facade detaches from it but never disposes
  * it. The caller must dispose a borrowed session after the app closes if it
@@ -608,49 +608,3 @@ export type SytuiRenderRoot = (
   root: PublicTypes.UIElement,
   context: SytuiRenderContext,
 ) => SytuiRenderOutput;
-
-/** A render function accepted by the low-ceremony source factory. */
-export type SytuiSourceRender<State> = (
-  state: State,
-  context?: PublicTypes.RenderContext,
-) => PublicTypes.UIElement;
-
-/** The minimal source definition for an application-owned state store. */
-export interface SytuiAppSourceOptions<State> {
-  readonly initialState: State;
-  readonly render: SytuiSourceRender<State>;
-}
-
-/** A source with a small, synchronous state update surface for app code. */
-export interface SytuiAppSource<State> extends PublicTypes.AppSource<State> {
-  /** The source-owned invalidation authority shared by all update paths. */
-  readonly scheduler: PublicTypes.SytuiSourceScheduler;
-  /** Replace the snapshot, including when the snapshot itself is callable. */
-  setState(next: State): void;
-  /** Derive a replacement snapshot from the current value. */
-  updateState(updater: (current: State) => State): void;
-  /** Start a nested source transaction. */
-  beginTransaction(): PublicTypes.SytuiSourceTransaction;
-  /** Run source changes as one explicit commit, rolling back on failure. */
-  transaction<Value>(run: () => Value): Value;
-  /** Explicit transaction spelling used by local action bridges. */
-  runTransaction<Value>(run: () => Value): Value;
-  /** Alias for `transaction` used by local actions and controller batches. */
-  batch<Value>(run: () => Value): Value;
-  /** Publish an external source change without replacing its snapshot. */
-  invalidate(change?: PublicTypes.SytuiSourceChange | PublicTypes.SytuiSourceChangeKind): void;
-  /** Flush a deferred invalidation, if one is pending. */
-  flush(): PublicTypes.SytuiSourceCommit | null;
-  /** Resolve after all deferred source notifications have been delivered. */
-  whenIdle(): Promise<void>;
-}
-
-/** A static element or a viewport-aware element factory. */
-export type SytuiStaticSource =
-  | PublicTypes.UIElement
-  | ((context?: PublicTypes.RenderContext) => PublicTypes.UIElement);
-
-/**
- * Create an app source without repeating subscription and disposal plumbing.
- * State updates notify subscribers synchronously and are ignored after dispose.
- */
