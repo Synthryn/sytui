@@ -137,6 +137,7 @@ impl Engine {
     ///
     /// Returns an error when retained nodes or the viewport violate layout bounds.
     pub fn layout(&mut self, viewport: LayoutViewport) -> Result<LayoutResult, LayoutError> {
+        self.diagnostics.enter(crate::FramePhase::Layout);
         let limits = self.state.layout_limits();
         let dirty_ids = self.state.layout_dirty_ids();
         if dirty_ids.is_empty()
@@ -188,6 +189,7 @@ impl Engine {
         viewport: LayoutViewport,
         overlays: Vec<LayoutOverlay>,
     ) -> Result<LayoutResult, LayoutError> {
+        self.diagnostics.enter(crate::FramePhase::Layout);
         let limits = self.state.layout_limits();
         self.state.validate_overlay_owners(&overlays)?;
         let dirty_ids = self.state.layout_dirty_ids();
@@ -236,6 +238,49 @@ impl Engine {
         viewport: LayoutViewport,
     ) -> Result<LayoutResult, LayoutError> {
         self.layout(viewport)
+    }
+
+    /// Install or remove the running phase trace.
+    ///
+    /// While installed, layout and frame assembly enter their phases on it.
+    /// Without one, each boundary is a single `Option` check: no clock is read.
+    pub fn set_phase_trace(&mut self, trace: Option<crate::FramePhaseTrace>) {
+        self.diagnostics.trace = trace;
+    }
+
+    /// Remove and return the running phase trace.
+    pub fn take_phase_trace(&mut self) -> Option<crate::FramePhaseTrace> {
+        self.diagnostics.trace.take()
+    }
+
+    /// Enter `phase` on the installed phase trace; a no-op when none is installed.
+    pub fn enter_frame_phase(&mut self, phase: crate::FramePhase) {
+        self.diagnostics.enter(phase);
+    }
+
+    /// Arm or disarm bounded frame-producer observations.
+    ///
+    /// Arming is not retroactive: layout work is reported from the moment the
+    /// engine is armed. Disarmed engines record nothing and scan nothing.
+    pub fn set_frame_inspection(&mut self, enabled: bool) {
+        let layout = self.state.layout_cache.stats();
+        self.diagnostics.set_inspection(enabled, layout);
+    }
+
+    /// Return the observations recorded for the most recently committed frame.
+    pub fn frame_inspection(&self) -> Option<crate::FrameProducerInspection> {
+        self.diagnostics.last_inspection()
+    }
+
+    fn observe_frame(&mut self, frame: &CommittedFrame, columns: u16) {
+        if !self.diagnostics.inspection_enabled() {
+            return;
+        }
+        let placements = self
+            .state
+            .current_layout_for_columns(columns)
+            .map_or(0, |layout| layout.placements.len());
+        self.diagnostics.observe(frame, self.state.layout_cache.stats(), placements);
     }
 
     /// Return cumulative native layout work counters.
@@ -320,6 +365,7 @@ impl Engine {
             self.build_cell_frame(options, &mut None)
         };
         let frame = result?;
+        self.observe_frame(&frame, options.columns);
         self.state.last_composite = Some(frame.composite().clone());
         self.state.last_graphics = None;
         self.state.last_paint = Some(frame.paint_snapshot().clone());
@@ -342,8 +388,10 @@ impl Engine {
             .map_err(|_| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile)
             .with_color_depth(options.ansi.capabilities.color_depth);
+        self.diagnostics.enter(crate::FramePhase::Style);
         let paint =
             crate::retained_render::build_retained_paint(&self.state, &layout, None, rich_budget)?;
+        self.diagnostics.enter(crate::FramePhase::Composition);
         let composite = if let Some(composite) = self.state.render_cache.get(key) {
             composite
         } else {
@@ -363,6 +411,7 @@ impl Engine {
             composite,
             options,
             paint,
+            &mut self.diagnostics,
         )?;
         reserve_paint_cache(&frame, rich_budget)?;
         Ok(frame)
@@ -489,6 +538,7 @@ impl Engine {
             self.build_graphics_frame(options, geometry, profile, budget, &mut None)
         };
         let (frame, cached) = result?;
+        self.observe_frame(&frame, options.columns);
         self.state.last_composite = Some(frame.composite().clone());
         self.state.last_graphics = Some(cached);
         self.state.last_paint = Some(frame.paint_snapshot().clone());
@@ -517,12 +567,14 @@ impl Engine {
         })?;
         crate::unicode::validate_unicode_profile(options.profile)
             .map_err(|_| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
+        self.diagnostics.enter(crate::FramePhase::Style);
         let paint = crate::retained_render::build_retained_paint(
             &self.state,
             &layout,
             Some(geometry),
             rich_budget,
         )?;
+        self.diagnostics.enter(crate::FramePhase::Composition);
         let mut text = crate::retained_render::TextRaster::new(
             &self.state,
             &layout,
@@ -572,12 +624,14 @@ impl Engine {
             // inference for sub-cell borders and radii, which the paint-list
             // cell backend deliberately dropped. This runs only on a render
             // cache miss; the text source cache is already shared.
+            self.diagnostics.enter(crate::FramePhase::Style);
             let cell_paint = crate::retained_render::build_retained_paint(
                 &self.state,
                 &layout,
                 None,
                 &mut None,
             )?;
+            self.diagnostics.enter(crate::FramePhase::Composition);
             let layer = if under_graphics {
                 crate::frame_pipeline::CellLayer::UnderGraphics {
                     pixel_paint: paint.paint(),
@@ -602,6 +656,7 @@ impl Engine {
             composite,
             options,
             paint,
+            &mut self.diagnostics,
         )?
         .with_graphics(graphics);
         reserve_paint_cache(&frame, rich_budget)?;

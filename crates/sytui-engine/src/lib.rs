@@ -10,6 +10,7 @@ mod error;
 mod focus;
 mod frame_diff;
 mod frame_pipeline;
+mod frame_trace;
 mod graphics_budget;
 mod graphics_content_hash;
 mod graphics_frame;
@@ -135,6 +136,10 @@ pub use frame_diff::{
     SpanReplacement, StyleSpanReplacement, diff_frames,
 };
 pub use frame_pipeline::{CommittedFrame, FramePipelineError, FramePipelineOptions, FrameWarning};
+pub use frame_trace::{
+    FRAME_PHASE_COUNT, FrameCompactObservation, FrameEncoderObservation, FrameLayoutObservation,
+    FramePhase, FramePhaseNanos, FramePhaseTrace, FrameProducerInspection,
+};
 pub use graphics_budget::{
     GraphicsBudget, GraphicsBudgetArithmetic, GraphicsBudgetError, GraphicsBudgetErrorKind,
     GraphicsBudgetLimit, GraphicsFrameLimits, MAX_GRAPHICS_DAMAGE_REGIONS,

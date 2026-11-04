@@ -470,6 +470,30 @@ fn compact_rgb(value: &str) -> Option<(u8, u8, u8)> {
     ))
 }
 
+/// How one screen cell's style id is encoded, for opt-in frame inspection.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum CompactStyleClass {
+    /// No style.
+    Default,
+    /// A host style table entry rather than a compact marker style.
+    Table,
+    /// A compact marker style and which colors it sets.
+    Compact { foreground: bool, background: bool },
+}
+
+pub(crate) fn compact_style_class(style: TextStyle) -> CompactStyleClass {
+    if style.id() == 0 {
+        return CompactStyleClass::Default;
+    }
+    match compact_style(style.id()) {
+        None => CompactStyleClass::Table,
+        Some(ansi) => CompactStyleClass::Compact {
+            foreground: ansi.foreground != AnsiColor::Default,
+            background: ansi.background != AnsiColor::Default,
+        },
+    }
+}
+
 fn compact_style(id: u64) -> Option<AnsiStyle> {
     if id & COMPACT_STYLE_MARKER == 0 {
         return None;

@@ -389,7 +389,9 @@ pub(crate) fn finish_frame(
     mut composite: CompositeFrame,
     options: &FramePipelineOptions,
     paint_snapshot: FramePaintSnapshot,
+    diagnostics: &mut crate::frame_trace::FrameDiagnostics,
 ) -> Result<CommittedFrame, FramePipelineError> {
+    diagnostics.enter(crate::FramePhase::Damage);
     if options.selection.is_some() {
         composite.apply_selection(options.selection);
     }
@@ -410,6 +412,7 @@ pub(crate) fn finish_frame(
         diff_frames(previous_screen, screen)?
     };
     drop(diff_span);
+    diagnostics.enter(crate::FramePhase::Output);
     let _ansi_span = crate::perf_spans::Span::start(crate::perf_spans::Stage::Ansi);
     let ansi = if previous.is_none()
         && !diff.is_noop()

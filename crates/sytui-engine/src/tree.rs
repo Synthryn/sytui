@@ -41,6 +41,8 @@ pub struct Engine {
     /// Rasterized groups addressed by content, so moved or returning content
     /// is placed again instead of painted again.
     raster_cache: crate::retained_render::RasterCache,
+    /// Opt-in phase timing and frame-producer observations; disarmed by default.
+    diagnostics: crate::frame_trace::FrameDiagnostics,
 }
 
 impl Engine {
@@ -64,6 +66,7 @@ impl Clone for Engine {
             state: self.state.clone(),
             text_fonts: self.text_fonts.clone(),
             raster_cache: self.raster_cache.clone(),
+            diagnostics: self.diagnostics,
         }
     }
 }
