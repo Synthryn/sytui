@@ -5,7 +5,7 @@
 
 /// Frame stages that are timed independently.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Stage {
+pub(crate) enum Stage {
     /// Mapping the retained tree and solving layout.
     Layout,
     /// Building the paint list from retained state and layout.

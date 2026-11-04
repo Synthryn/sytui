@@ -293,6 +293,7 @@ fn scan_braced_expression_inner(
     }
     let selected_js = work.selected && language == SourceLanguage::JavaScript;
     let mut context = JsContext::new(exclusions.scope, true);
+    context.enable_jsx(exclusions.jsx);
     let bytes = source.as_bytes();
     while cursor < bytes.len() {
         if !work.charge(16) {
@@ -353,6 +354,11 @@ pub(super) fn skip_lexical_island(
     work: &mut LexicalWork,
 ) -> Option<usize> {
     let selected_js = work.selected && language == SourceLanguage::JavaScript;
+    if selected_js {
+        if let Some(end) = context.jsx(source, cursor, work) {
+            return Some(end);
+        }
+    }
     let comment_end = if selected_js {
         context.comment(source, cursor, work)
     } else {

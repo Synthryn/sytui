@@ -11,11 +11,17 @@ pub(super) struct Scope {
 pub(super) struct LexicalContext<'a> {
     pub(super) mask: Option<&'a mut [u8]>,
     pub(super) scope: Scope,
+    pub(super) jsx: bool,
 }
 
 impl<'a> LexicalContext<'a> {
     pub(super) fn new(mask: &'a mut [u8]) -> Self {
-        Self { mask: Some(mask), scope: Scope::default() }
+        Self { mask: Some(mask), scope: Scope::default(), jsx: false }
+    }
+
+    pub(super) fn with_jsx(mut self, jsx: bool) -> Self {
+        self.jsx = jsx;
+        self
     }
 }
 
@@ -78,6 +84,10 @@ enum FrameKind {
     Block,
     Body(Function),
     Ambiguous,
+    // Inside `<name ...>` or `</name>`; `closing` tags end their element at `>`.
+    JsxTag { closing: bool },
+    // Inside an element's children: raw text up to the next `<` or `{`.
+    JsxChildren,
 }
 
 #[derive(Clone, Copy)]
@@ -104,6 +114,7 @@ pub(super) struct JsContext {
     frames: [Frame; MAX_LEXICAL_NESTING],
     depth: usize,
     scope: Scope,
+    jsx: bool,
 }
 
 impl JsContext {
@@ -117,6 +128,83 @@ impl JsContext {
             frames: [Frame::EMPTY; MAX_LEXICAL_NESTING],
             depth: 0,
             scope,
+            jsx: false,
+        }
+    }
+
+    pub(super) fn enable_jsx(&mut self, jsx: bool) {
+        self.jsx = jsx;
+    }
+
+    fn top_kind(&self) -> Option<FrameKind> {
+        self.depth.checked_sub(1).map(|index| self.frames[index].kind)
+    }
+
+    /// Consumes JSX tag/text syntax at `cursor`, or returns `None` for ordinary JavaScript
+    /// (including strings, comments and `{...}` expressions nested in JSX).
+    pub(super) fn jsx(
+        &mut self,
+        source: &str,
+        cursor: usize,
+        work: &mut LexicalWork,
+    ) -> Option<usize> {
+        if !self.jsx {
+            return None;
+        }
+        let bytes = source.as_bytes();
+        let next = bytes.get(cursor + 1).copied();
+        match self.top_kind() {
+            Some(FrameKind::JsxTag { closing }) => match bytes[cursor] {
+                b'/' if next == Some(b'>') => {
+                    self.end_element(work, 2);
+                    Some(cursor + 2)
+                }
+                b'>' if closing => {
+                    self.end_element(work, 1);
+                    Some(cursor + 1)
+                }
+                b'>' => {
+                    self.frames[self.depth - 1].kind = FrameKind::JsxChildren;
+                    work.charge(1).then_some(cursor + 1)
+                }
+                b'/' if matches!(next, Some(b'/' | b'*')) => None,
+                b'{' | b'"' | b'\'' | b'`' => None,
+                _ => Some(consume_until(source, cursor + 1, b"/>{\"'`", work)),
+            },
+            Some(FrameKind::JsxChildren) => match bytes[cursor] {
+                b'{' => None,
+                b'<' if next == Some(b'/') => {
+                    self.frames[self.depth - 1].kind = FrameKind::JsxTag { closing: true };
+                    work.charge(2).then_some(cursor + 2)
+                }
+                b'<' if jsx_tag_start(source, cursor) => {
+                    self.push(0, FrameKind::JsxTag { closing: false }, work);
+                    work.charge(1).then_some(cursor + 1)
+                }
+                _ => Some(consume_until(source, cursor + 1, b"<{", work)),
+            },
+            _ if bytes[cursor] == b'<'
+                && self.goal == Goal::Expected
+                && self.name_position == NamePosition::Ordinary
+                && matches!(self.pending, Pending::None | Pending::ArrowBody(_))
+                && jsx_tag_start(source, cursor) =>
+            {
+                if matches!(self.pending, Pending::ArrowBody(_)) {
+                    self.scope = Scope::default();
+                }
+                self.pending = Pending::None;
+                self.push(0, FrameKind::JsxTag { closing: false }, work);
+                work.charge(1).then_some(cursor + 1)
+            }
+            _ => None,
+        }
+    }
+
+    fn end_element(&mut self, work: &mut LexicalWork, bytes: usize) {
+        work.charge(bytes);
+        self.depth -= 1;
+        if !matches!(self.top_kind(), Some(FrameKind::JsxChildren | FrameKind::JsxTag { .. })) {
+            self.operand();
         }
     }
 
@@ -461,6 +549,13 @@ impl JsContext {
             | Pending::Control { .. }
             | Pending::Export { .. }
             | Pending::UnresolvedPrefix => FrameKind::Ambiguous,
+            _ if matches!(
+                self.top_kind(),
+                Some(FrameKind::JsxTag { .. } | FrameKind::JsxChildren)
+            ) =>
+            {
+                FrameKind::Group
+            }
             _ if self.block_position => FrameKind::Block,
             _ if self.goal == Goal::Expected => FrameKind::Object,
             _ => FrameKind::Ambiguous,
@@ -518,6 +613,40 @@ impl JsContext {
             _ => Goal::Complete,
         };
     }
+}
+
+// Consumes from `cursor` (the first byte is already known to be ordinary) up to a stop byte.
+fn consume_until(source: &str, mut cursor: usize, stops: &[u8], work: &mut LexicalWork) -> usize {
+    let bytes = source.as_bytes();
+    while cursor < bytes.len() && !stops.contains(&bytes[cursor]) && work.charge(1) {
+        cursor += 1;
+    }
+    while !source.is_char_boundary(cursor) {
+        cursor += 1;
+    }
+    cursor
+}
+
+// `<` starts an element when a tag name or fragment follows and it cannot be a
+// TypeScript generic parameter list (`<T,>` or `<T extends U>`).
+fn jsx_tag_start(source: &str, cursor: usize) -> bool {
+    let rest = &source[cursor + 1..];
+    let name_end = rest
+        .find(|c: char| {
+            !(identifier_character(c) || c.is_ascii_digit() || matches!(c, '.' | '-' | ':'))
+        })
+        .unwrap_or(rest.len());
+    if name_end == 0 {
+        return rest.starts_with('>');
+    }
+    let after = rest[name_end..].trim_start();
+    let generic = after.starts_with(',')
+        || after.strip_prefix("extends").is_some_and(|tail| tail.starts_with(char::is_whitespace));
+    !generic
+        && after
+            .chars()
+            .next()
+            .is_some_and(|c| matches!(c, '>' | '/' | '{') || identifier_character(c))
 }
 
 fn identifier_character(character: char) -> bool {

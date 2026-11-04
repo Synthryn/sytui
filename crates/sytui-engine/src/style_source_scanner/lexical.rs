@@ -56,6 +56,12 @@ pub(super) fn source_language(identity: &str) -> SourceLanguage {
     }
 }
 
+pub(super) fn has_jsx(identity: &str) -> bool {
+    identity.rsplit_once('.').is_some_and(|(_, extension)| {
+        matches!(extension.to_ascii_lowercase().as_str(), "jsx" | "tsx" | "js" | "mjs" | "cjs")
+    })
+}
+
 pub(super) fn extract_literals(
     identity: &str,
     source: &str,
@@ -86,7 +92,7 @@ pub(super) fn extract_literals(
                 ));
             }
         },
-        &mut LexicalContext::default(),
+        &mut LexicalContext::default().with_jsx(has_jsx(identity)),
         work,
     );
 }
@@ -103,6 +109,7 @@ pub(super) fn walk_literals(
     let language = source_language(identity);
     let selected_js = work.selected && language == SourceLanguage::JavaScript;
     let mut context = JsContext::new(exclusions.scope, false);
+    context.enable_jsx(exclusions.jsx);
     let mut cursor = 0;
     while cursor < source.len() {
         if !work.charge(4) {

@@ -6,7 +6,7 @@ use super::{
     ByteSpan, ScanState, SourceCandidate, SourceCandidateKind, SourceDiagnostic,
     SourceDiagnosticKind, SourceScannerOptions,
     glob::{expand_braces_bounded, glob_matches},
-    lexical::{extract_dynamic_attribute_slots, extract_literals},
+    lexical::{extract_dynamic_attribute_slots, extract_literals, has_jsx},
     text::extract_text_tokens,
 };
 
@@ -65,7 +65,7 @@ fn scan_generic_file(
         },
         options,
         state,
-        &mut LexicalContext::default(),
+        &mut LexicalContext::default().with_jsx(has_jsx(identity)),
         work,
     );
     for candidate in &literals {
@@ -319,7 +319,7 @@ fn scan_selected_file(
                 }
             }
         },
-        &mut LexicalContext::new(&mut exclusions),
+        &mut LexicalContext::new(&mut exclusions).with_jsx(has_jsx(identity)),
         work,
     );
     if work.exhausted || state.stopped() {
@@ -338,7 +338,7 @@ fn scan_selected_file(
         |_| false,
         options,
         state,
-        &mut LexicalContext::new(&mut exclusions),
+        &mut LexicalContext::new(&mut exclusions).with_jsx(has_jsx(identity)),
         work,
     );
     if !state.stopped() && is_plain_text_path(identity) {

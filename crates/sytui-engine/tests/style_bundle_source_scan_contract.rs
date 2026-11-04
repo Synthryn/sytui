@@ -383,7 +383,7 @@ fn closed_regex_islands_are_excluded_at_every_lexical_nesting_level() {
         format!("({regex})"),
         format!("`outer ${{call({regex})}}`"),
         format!("`outer ${{`inner ${{call({regex})}}`}}`"),
-        format!("<Text className={{call({regex})}}>"),
+        format!("<Text className={{call({regex})}} />"),
     ];
     for expression in forms {
         let source = format!("const value = {expression}; const late = \"p-1\";");
@@ -460,7 +460,7 @@ fn postfix_update_division_preserves_late_styles_at_every_nesting_level() {
             format!("call({expression})"),
             format!("`width ${{{expression}}}`"),
             format!("`outer ${{`width ${{{expression}}}`}}`"),
-            format!("<Text className={{{expression}}}>"),
+            format!("<Text className={{{expression}}} />"),
         ] {
             let source = format!("const width = {expression}; const late = \"p-1\";");
             fixture.write("source.tsx", &source);
@@ -665,7 +665,7 @@ fn token_context_and_function_scope_are_local_to_nested_walks() {
             format!("call({expression})"),
             format!("`value ${{{expression}}}`"),
             format!("`outer ${{`inner ${{{expression}}}`}}`"),
-            format!("<Text className={{{expression}}}>"),
+            format!("<Text className={{{expression}}} />"),
         ] {
             assert_js_context_fixture(&fixture, &format!("const value = {wrapped};"), &[regex]);
         }
@@ -678,6 +678,25 @@ fn token_context_and_function_scope_are_local_to_nested_walks() {
 }
 
 #[test]
+fn jsx_elements_children_and_expressions_resolve_slash_context() {
+    let fixture = Fixture::new("jsx-slash").expect("fixture");
+    for (body, regexes) in [
+        ("const a = <Stack><Text text=\"x\" /></Stack>;", &[][..]),
+        ("const a = <Stack><Box><Text text=\"p-2\" /></Box><Text /></Stack>;", &[]),
+        ("const a = <Text>and/or http://x.test don't \"p-3\" /* c */ a / b</Text>;", &[]),
+        ("const a = <Text>{a / b} / {c / d}</Text>;", &[]),
+        ("const a = <><Text>{a / b}</Text></>;", &[]),
+        ("const a = <A b={/p-4/.test(c)} d=\"p-2\"><B>{x ? <C /> : null}</B></A>;", &["/p-4/"]),
+        ("const a = <A b={{ re: /p-5/u }} />; const d = e / f / g;", &["/p-5/u"]),
+        ("const [s] = useState<null>(); const a = <A x={s} />; const q = s / 2;", &[]),
+        ("const f = (x: Array<number>) => <A>{x.length / 2}</A>;", &[]),
+        ("const a = cond ? <A /> : <B>text / text</B>; const q = a / 2;", &[]),
+    ] {
+        assert_js_context_fixture(&fixture, body, regexes);
+    }
+}
+
+#[test]
 fn unresolved_context_is_not_mislabeled_as_malformed_regex_or_non_style() {
     let fixture = Fixture::new("js-unresolved-context").expect("fixture");
     for body in [
@@ -685,7 +704,6 @@ fn unresolved_context_is_not_mislabeled_as_malformed_regex_or_non_style() {
         "const value = await ++ /x/.lastIndex;",
         "const value = `outer ${yield ++ /x/.lastIndex}`;",
         r"const \u0061++ / divisor;",
-        "const value = <Text></Text>;",
     ] {
         fixture.write("source.tsx", body);
         let result = StyleBundle::scan_sdk_sources(&fixture.0, SourceScannerOptions::default());
