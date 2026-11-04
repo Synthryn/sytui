@@ -937,6 +937,33 @@ impl NativeSession {
         self.inner.input_caret_at_handle(&query).map_err(Into::into)
     }
 
+    /// Selects the one node whose style producers are captured, or disables
+    /// capture with `null`. Capture is opt-in, bounded, redacted, and starts at
+    /// the node's next class lowering.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for malformed identifiers or after disposal.
+    #[napi]
+    pub fn select_style_inspection(&self, target: Option<NativeInputTarget>) -> napi::Result<()> {
+        self.inner.select_style_inspection_handle(target.as_ref()).map_err(Into::into)
+    }
+
+    /// Reads the selected node's published style producer evidence for the
+    /// exact publication named by the query. Stale, foreign, unselected,
+    /// evicted, and closed requests return an explicit refusal.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for malformed identifiers.
+    #[napi]
+    pub fn read_style_inspection(
+        &self,
+        query: crate::NativeStyleInspectionQuery,
+    ) -> napi::Result<crate::NativeStyleInspectionRead> {
+        self.inner.read_style_inspection_handle(&query).map_err(Into::into)
+    }
+
     /// Returns the latest bounded Rust-owned retained-tree and interaction
     /// observables without exposing the mutable engine handle.
     ///
