@@ -6,7 +6,7 @@
 
 Find and run an available command from a searchable, keyboard-driven overlay.
 
-- **Catalogue revision:** `0.50`
+- **Catalogue revision:** `0.51`
 - **Group:** `navigation`
 
 ## Aliases

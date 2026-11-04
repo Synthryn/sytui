@@ -6,7 +6,7 @@
 
 Offer matching completions as a user types a prompt.
 
-- **Catalogue revision:** `0.50`
+- **Catalogue revision:** `0.51`
 - **Group:** `agent`
 
 ## Aliases

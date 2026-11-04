@@ -6,7 +6,7 @@
 
 Fill the junction where horizontal and vertical scroll bars meet.
 
-- **Catalogue revision:** `0.50`
+- **Catalogue revision:** `0.51`
 - **Group:** `layout`
 
 ## Aliases

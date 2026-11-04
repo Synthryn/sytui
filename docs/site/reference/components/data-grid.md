@@ -6,7 +6,7 @@
 
 Browse large, labeled records with column sizing, sorting, filtering, and loading or empty states.
 
-- **Catalogue revision:** `0.50`
+- **Catalogue revision:** `0.51`
 - **Group:** `data`
 
 ## Aliases

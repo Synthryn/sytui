@@ -6,7 +6,7 @@
 
 Let users resize one side of a region while respecting its minimum and maximum size.
 
-- **Catalogue revision:** `0.50`
+- **Catalogue revision:** `0.51`
 - **Group:** `layout`
 
 ## Aliases

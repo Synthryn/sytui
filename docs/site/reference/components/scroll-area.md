@@ -6,7 +6,7 @@
 
 Give oversized content a viewport with independent horizontal and vertical offsets.
 
-- **Catalogue revision:** `0.50`
+- **Catalogue revision:** `0.51`
 - **Group:** `layout`
 
 ## Aliases

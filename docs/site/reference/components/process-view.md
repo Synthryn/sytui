@@ -6,7 +6,7 @@
 
 Inspect a process session alongside its output and lifecycle state.
 
-- **Catalogue revision:** `0.50`
+- **Catalogue revision:** `0.51`
 - **Group:** `content`
 
 ## Aliases

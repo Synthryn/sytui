@@ -1,5 +1,5 @@
 import type { ComposerPartStyles } from "./component-types.ts";
-import type { UIChild, UICommonProps, UIKey } from "@sytui/jsx";
+import type { UIChild, UICommonProps, UIKey, UIKeyboardRoute } from "@sytui/jsx";
 import type { UnicodeProfileId } from "@sytui/core";
 import type { TextInputController } from "@sytui/controllers";
 
@@ -44,6 +44,12 @@ export interface ComposerProps extends UICommonProps {
   readonly cancelLabel?: string;
   readonly submitCommandId?: string;
   readonly cancelCommandId?: string;
+  /**
+   * Replaces the focused editor's submit keyboard routes. Omitted keeps
+   * Control+Enter; an empty list removes keyboard submission. The send button
+   * and the single submit command are unchanged.
+   */
+  readonly submitKeyboardRoutes?: readonly UIKeyboardRoute[];
   readonly showCancel?: boolean;
   readonly tools?: readonly ComposerTool[];
   /** Alias for tools for callers that model tool rows as state records. */

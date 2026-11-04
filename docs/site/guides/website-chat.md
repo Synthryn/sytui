@@ -330,6 +330,11 @@ The enabled Send button is also reachable with `Tab`; `Enter` and `Space`
 activate its registered submission command without rewriting the draft.
 Clicking Send leaves focus in the editor. Loading or disabled Send controls do
 not accept submission.
+Pass `submitKeyboardRoutes` to replace the editor's submit keys. Omit it to keep
+`Control+Enter`; `[{ keys: ["Enter"] }]` sends on `Enter` and leaves
+`Shift+Enter` as a newline; `[]` removes keyboard submission from the editor
+while the Send button still works. Each route object is an alternative, and the
+keys inside one route form a sequence. Pasted text is never a submit route.
 Thread selection, timeline scrolling, and page actions use registered
 commands with keyboard and pointer routes. Register those IDs once in the app's
 public `actions` map (the recipe exports `CHAT_ACTIONS` as a starting point);
@@ -438,7 +443,7 @@ export function createComposerExample(
 
 The defaults are `composer.submit` and `composer.cancel`; set
 `submitCommandId` and `cancelCommandId` when the host uses custom IDs, as in
-the example. `Control+Enter` and the send button share the submit ID. While
+the example. `Control+Enter` (or your `submitKeyboardRoutes`) and the send button share the submit ID. While
 loading, submit is disabled and the stop button plus `Escape` use the cancel
 ID; the cancel handler must set loading back to idle and may keep or clear the
 draft. The injected `sendMessage` receives the draft and an `AbortSignal`; it

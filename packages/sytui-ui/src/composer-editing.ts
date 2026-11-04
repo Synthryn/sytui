@@ -5,6 +5,7 @@ import {
   type UICommonProps,
   type UIElement,
   type UIKey,
+  type UIKeyboardRoute,
   type UISemantics,
   type UIStyle,
 } from "@sytui/jsx";
@@ -33,6 +34,7 @@ interface ComposerEditorOptions {
   readonly restStyle: UIStyle | undefined;
   readonly semantics: UISemantics | undefined;
   readonly submitCommandId: string;
+  readonly submitKeyboardRoutes: readonly UIKeyboardRoute[] | undefined;
   readonly submitDisabled: boolean;
   readonly value: string | undefined;
   readonly height: number;
@@ -41,6 +43,7 @@ interface ComposerEditorOptions {
 export function composerEditor(options: ComposerEditorOptions): UIElement {
   const bindings = editorBindings(
     options.submitCommandId,
+    options.submitKeyboardRoutes,
     options.cancelCommandId,
     options.submitDisabled,
     options.cancelDisabled,
@@ -90,15 +93,23 @@ export function composerEditor(options: ComposerEditorOptions): UIElement {
     ? editor
     : retainInputControllerMetadata(editor, options.controller, true);
 }
+const DEFAULT_SUBMIT_ROUTES: readonly UIKeyboardRoute[] = [{ keys: ["Control+Enter"] }];
+
 function editorBindings(
   submitCommandId: string,
+  submitKeyboardRoutes: readonly UIKeyboardRoute[] | undefined,
   cancelCommandId: string,
   submitDisabled: boolean,
   cancelDisabled: boolean,
 ): readonly UIActionBinding[] {
   return Object.freeze([
-    actionBinding(submitCommandId, "submit composer", submitDisabled, ["Control+Enter"], false),
-    actionBinding(cancelCommandId, "cancel composer", cancelDisabled, ["Escape"], false),
+    actionBinding(
+      submitCommandId,
+      "submit composer",
+      submitDisabled,
+      submitKeyboardRoutes ?? DEFAULT_SUBMIT_ROUTES,
+    ),
+    actionBinding(cancelCommandId, "cancel composer", cancelDisabled, [{ keys: ["Escape"] }]),
   ]);
 }
 
@@ -106,15 +117,14 @@ function actionBinding(
   commandId: string,
   title: string,
   disabled: boolean,
-  keys: readonly string[],
-  pointer: boolean,
+  keyboardRoutes: readonly UIKeyboardRoute[],
 ): UIActionBinding {
   return createActionBinding({
     commandId,
     title,
     disabled,
-    keyboardRoutes: Object.freeze([Object.freeze({ keys: Object.freeze([...keys]) })]),
-    pointerRoutes: Object.freeze(pointer ? [{ gesture: "activate", button: "primary" }] : []),
+    keyboardRoutes,
+    pointerRoutes: Object.freeze([]),
   });
 }
 export function suffixedId(id: UIKey | undefined, suffix: string): UIKey | undefined {

@@ -9,7 +9,7 @@ import type { CatalogueDefinition } from "./registry-types.ts";
 const sampleText = Text({ text: "Example" });
 const layoutStates = ["default", "focused", "narrow"];
 const interactiveStates = ["default", "focused", "disabled"];
-const composerProps = ["value", "status", "loading", "partStyles"];
+const composerProps = ["value", "status", "loading", "submitKeyboardRoutes", "partStyles"];
 const dialogImplementation = deferredComponent("Dialog");
 
 export const APP_SHELL_DEFINITION: CatalogueDefinition = definition(
@@ -179,6 +179,7 @@ const composerExample = [
     partStyles={{ editor: { className: "focus:underline" } }}
     placeholder="Ask about this build"
     submitCommandId="message.send"
+    submitKeyboardRoutes={[{ keys: ["Enter"] }]}
     value="Review the latest build"
   />,
 ];`,
@@ -189,6 +190,7 @@ const composerExample = [
         partStyles: { editor: { className: "focus:underline" } },
         placeholder: "Ask about this build",
         submitCommandId: "message.send",
+        submitKeyboardRoutes: [{ keys: ["Enter"] }],
         value: "Review the latest build",
       },
       {
@@ -199,6 +201,7 @@ const composerExample = [
         partStyles: { editor: { className: "focus:underline" } },
         placeholder: "Ask about this build",
         submitCommandId: "message.send",
+        submitKeyboardRoutes: [{ keys: ["Enter"] }],
       },
     ),
   ],

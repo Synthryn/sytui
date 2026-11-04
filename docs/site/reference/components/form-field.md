@@ -6,7 +6,7 @@
 
 Pair a control with its label, instructions, and current validation feedback.
 
-- **Catalogue revision:** `0.50`
+- **Catalogue revision:** `0.51`
 - **Group:** `forms`
 
 ## Aliases

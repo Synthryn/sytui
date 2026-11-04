@@ -6,7 +6,7 @@
 
 Follow an agent's ordered activity as entries arrive, with a status and tail-following view.
 
-- **Catalogue revision:** `0.50`
+- **Catalogue revision:** `0.51`
 - **Group:** `agent`
 
 ## Aliases

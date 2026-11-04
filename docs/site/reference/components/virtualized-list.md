@@ -6,7 +6,7 @@
 
 Render only the visible window of a large collection while retaining item selection.
 
-- **Catalogue revision:** `0.50`
+- **Catalogue revision:** `0.51`
 - **Group:** `data`
 
 ## Aliases

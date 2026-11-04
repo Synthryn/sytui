@@ -647,7 +647,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         aliases: &[],
         group: "forms",
         description: "Draft and submit a message while showing the current sending or availability state.",
-        props: &["value", "status", "loading", "partStyles"],
+        props: &["value", "status", "loading", "submitKeyboardRoutes", "partStyles"],
         states: &["default", "focused", "disabled"],
         parts: &["root", "editor", "actions", "status", "tools", "tool", "attachments"],
         data_attributes: &["data-part", "data-state", "data-focused", "data-disabled"],
@@ -660,8 +660,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Composer",
-            source: "import { TextInputController } from \"sytui/ui\";\n\nconst controller = new TextInputController({ value: \"Review the latest build\" });\n\nconst composerExample = [\n  <Composer\n    className=\"bg-surface border-border\"\n    controller={controller}\n    label=\"assistant message\"\n    partStyles={{ editor: { className: \"focus:underline\" } }}\n    placeholder=\"Ask about this build\"\n    submitCommandId=\"message.send\"\n    value=\"Review the latest build\"\n  />,\n];",
-            props: "{\"className\":\"bg-surface border-border\",\"controller\":\"TextInputController\",\"label\":\"assistant message\",\"partStyles\":{\"editor\":{\"className\":\"focus:underline\"}},\"placeholder\":\"Ask about this build\",\"submitCommandId\":\"message.send\",\"value\":\"Review the latest build\"}",
+            source: "import { TextInputController } from \"sytui/ui\";\n\nconst controller = new TextInputController({ value: \"Review the latest build\" });\n\nconst composerExample = [\n  <Composer\n    className=\"bg-surface border-border\"\n    controller={controller}\n    label=\"assistant message\"\n    partStyles={{ editor: { className: \"focus:underline\" } }}\n    placeholder=\"Ask about this build\"\n    submitCommandId=\"message.send\"\n    submitKeyboardRoutes={[{ keys: [\"Enter\"] }]}\n    value=\"Review the latest build\"\n  />,\n];",
+            props: "{\"className\":\"bg-surface border-border\",\"controller\":\"TextInputController\",\"label\":\"assistant message\",\"partStyles\":{\"editor\":{\"className\":\"focus:underline\"}},\"placeholder\":\"Ask about this build\",\"submitCommandId\":\"message.send\",\"submitKeyboardRoutes\":[{\"keys\":[\"Enter\"]}],\"value\":\"Review the latest build\"}",
         }],
     },
     ComponentCatalogueMetadata {

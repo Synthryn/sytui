@@ -1,9 +1,9 @@
 {
   "contractId": "sytui.component-catalogue",
-  "revision": "0.50",
+  "revision": "0.51",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "4aab4fa53bbb0b64823cccd60e3c330411b08958bd503d2f22918136010a8185",
+  "hash": "ab011026319bf49a4e244db74853bae62b818010346d800e0af7ff0c5c5b7183",
   "components": [
     {
       "name": "Accordion",
@@ -774,7 +774,7 @@
       "aliases": [],
       "group": "forms",
       "description": "Draft and submit a message while showing the current sending or availability state.",
-      "props": ["value", "status", "loading", "partStyles"],
+      "props": ["value", "status", "loading", "submitKeyboardRoutes", "partStyles"],
       "states": ["default", "focused", "disabled"],
       "parts": ["root", "editor", "actions", "status", "tools", "tool", "attachments"],
       "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled"],
@@ -798,9 +798,14 @@
             },
             "placeholder": "Ask about this build",
             "submitCommandId": "message.send",
+            "submitKeyboardRoutes": [
+              {
+                "keys": ["Enter"]
+              }
+            ],
             "value": "Review the latest build"
           },
-          "source": "import { TextInputController } from \"sytui/ui\";\n\nconst controller = new TextInputController({ value: \"Review the latest build\" });\n\nconst composerExample = [\n  <Composer\n    className=\"bg-surface border-border\"\n    controller={controller}\n    label=\"assistant message\"\n    partStyles={{ editor: { className: \"focus:underline\" } }}\n    placeholder=\"Ask about this build\"\n    submitCommandId=\"message.send\"\n    value=\"Review the latest build\"\n  />,\n];",
+          "source": "import { TextInputController } from \"sytui/ui\";\n\nconst controller = new TextInputController({ value: \"Review the latest build\" });\n\nconst composerExample = [\n  <Composer\n    className=\"bg-surface border-border\"\n    controller={controller}\n    label=\"assistant message\"\n    partStyles={{ editor: { className: \"focus:underline\" } }}\n    placeholder=\"Ask about this build\"\n    submitCommandId=\"message.send\"\n    submitKeyboardRoutes={[{ keys: [\"Enter\"] }]}\n    value=\"Review the latest build\"\n  />,\n];",
           "title": "Composer"
         }
       ]
