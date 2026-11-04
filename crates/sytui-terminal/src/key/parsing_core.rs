@@ -409,10 +409,10 @@ impl InputParser {
         }
         let action = if code & 64 != 0 {
             MouseAction::Wheel { delta: if code & 1 == 0 { -1 } else { 1 } }
-        } else if code & 3 == 3 {
-            MouseAction::Release
         } else if code & 32 != 0 {
             MouseAction::Motion
+        } else if code & 3 == 3 {
+            MouseAction::Release
         } else {
             MouseAction::Press
         };

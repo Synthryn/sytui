@@ -276,10 +276,12 @@ pub(super) fn parse_sgr_mouse(
     let row = u16::try_from(parameters[2]?.checked_sub(1)?).ok()?;
     let action = if code & 64 != 0 {
         MouseAction::Wheel { delta: if code & 1 == 0 { -1 } else { 1 } }
-    } else if release || code & 3 == 3 {
+    } else if release {
         MouseAction::Release
     } else if code & 32 != 0 {
         MouseAction::Motion
+    } else if code & 3 == 3 {
+        MouseAction::Release
     } else {
         MouseAction::Press
     };

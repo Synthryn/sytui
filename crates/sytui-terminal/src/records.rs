@@ -233,10 +233,12 @@ fn parse_sgr_mouse(bytes: &[u8], encoding: MouseEncoding) -> Result<MouseEvent, 
     };
     let action = if wheel {
         MouseAction::Wheel { delta: if code & 1 == 0 { -1 } else { 1 } }
-    } else if release == b'm' || button_code == 3 {
+    } else if release == b'm' {
         MouseAction::Release
     } else if motion {
         MouseAction::Motion
+    } else if button_code == 3 {
+        MouseAction::Release
     } else {
         MouseAction::Press
     };
@@ -276,10 +278,10 @@ fn parse_x10_mouse(bytes: &[u8]) -> Result<MouseEvent, RecordParseError> {
     let wheel = code & 64 != 0;
     let action = if wheel {
         MouseAction::Wheel { delta: if code & 1 == 0 { -1 } else { 1 } }
-    } else if button_code == 3 {
-        MouseAction::Release
     } else if motion {
         MouseAction::Motion
+    } else if button_code == 3 {
+        MouseAction::Release
     } else {
         MouseAction::Press
     };
