@@ -19,6 +19,7 @@ import {
 } from "@sytui/spec";
 import type { NativeFrameSnapshot, NativeInteractionGeometry } from "@sytui/host-node";
 
+import { internFrameCell } from "./component-renderer-frame-cell-intern.ts";
 import type { ComponentSemanticRender } from "./component-renderer-commit.ts";
 import {
   registerFrameCaptureOverlays,
@@ -127,24 +128,26 @@ export function nativeCellFrame(
       case "empty": {
         const styleId = styleIds.get(cell.styleId);
         if (styleId === undefined) throw new Error("native cell references an unknown style");
-        return Object.freeze({
-          kind: "empty" as const,
-          styleId,
-          linkId: null,
-        });
+        return internFrameCell(`e|${styleId}`, () =>
+          Object.freeze({ kind: "empty" as const, styleId, linkId: null }),
+        );
       }
-      case "head":
-        if (cell.spanId === null) throw new Error("native head cell has no span ID");
-        return Object.freeze({ kind: "head" as const, spanId: cell.spanId });
-      case "continuation":
-        if (cell.spanId === null || cell.headOffset === null) {
+      case "head": {
+        const { spanId } = cell;
+        if (spanId === null) throw new Error("native head cell has no span ID");
+        return internFrameCell(`h|${spanId}`, () =>
+          Object.freeze({ kind: "head" as const, spanId }),
+        );
+      }
+      case "continuation": {
+        const { spanId, headOffset } = cell;
+        if (spanId === null || headOffset === null) {
           throw new Error("native continuation cell has incomplete span metadata");
         }
-        return Object.freeze({
-          kind: "continuation" as const,
-          spanId: cell.spanId,
-          headOffset: cell.headOffset,
-        });
+        return internFrameCell(`c|${spanId}|${headOffset}`, () =>
+          Object.freeze({ kind: "continuation" as const, spanId, headOffset }),
+        );
+      }
     }
   });
   const payload = Object.freeze({
