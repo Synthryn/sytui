@@ -71,6 +71,24 @@ pub(super) fn scan_lines(
         if state.line_initial_column.saturating_add(next_width) > columns
             && (state.line_start < state.cursor || state.line_initial_column > 0)
         {
+            // A space that would overflow hangs at the end of its row instead of
+            // opening a row of its own, and the row ends right after it.
+            if state.line_start < state.cursor
+                && is_plain_space(cluster)
+                && boundary_kinds.get(state.cursor) == Some(&LineBreakOpportunity::Allowed)
+            {
+                lines(LineSpan {
+                    start: state.line_start,
+                    end: state.cursor + 1,
+                    width: state.width,
+                    hard_break: false,
+                    overflow: state.line_initial_column.saturating_add(state.width) > columns,
+                    initial_column: state.line_initial_column,
+                });
+                state.cursor += 1;
+                state.reset_line();
+                continue;
+            }
             finish_overflow_line(lines, &mut state, columns);
             continue;
         }
@@ -276,6 +294,10 @@ pub(super) fn line_fits(
         }
     }
     true
+}
+
+fn is_plain_space(cluster: &UnicodeCluster) -> bool {
+    cluster.kind == UnicodeClusterKind::Text && cluster.text == " "
 }
 
 fn cluster_width(cluster: &UnicodeCluster, column: usize, profile: UnicodeProfile) -> usize {

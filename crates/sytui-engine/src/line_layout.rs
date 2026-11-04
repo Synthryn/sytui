@@ -230,6 +230,29 @@ mod tests {
     }
 
     #[test]
+    fn an_overflowing_space_hangs_at_the_row_end_instead_of_opening_a_row() {
+        let profile = default_unicode_profile();
+        let lines = wrap_text("three four five", 5, profile).expect("wrap");
+        assert_eq!(
+            lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>(),
+            ["three ", "four ", "five"]
+        );
+        // The hung space takes no columns: the row still fits the viewport.
+        assert_eq!(lines.iter().map(|line| line.width).collect::<Vec<_>>(), [5, 5, 4]);
+        assert!(lines.iter().all(|line| line.fits(5)));
+        // The hung space stays inside the source range of its row.
+        assert_eq!((lines[0].source_start, lines[0].source_end), (0, 6));
+        assert_eq!(lines[1].source_start, 6);
+        // A run of spaces longer than the row hangs one and keeps the rest visible.
+        let spaces = wrap_text("ab    cd", 3, profile).expect("spaces");
+        assert_eq!(
+            spaces.iter().map(|line| line.text.as_str()).collect::<Vec<_>>().concat(),
+            "ab    cd"
+        );
+        assert!(spaces.iter().all(|line| line.fits(3)));
+    }
+
+    #[test]
     fn wide_clusters_report_overflow_without_invalid_cell_geometry() {
         let lines = wrap_text("界a", 1, default_unicode_profile()).expect("narrow wrap");
         assert_eq!(lines[0].text, "界");

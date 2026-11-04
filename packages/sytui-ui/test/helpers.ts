@@ -13,6 +13,7 @@ import {
   type UIPropValue,
 } from "@sytui/jsx";
 import type { SceneSnapshot } from "@sytui/spec";
+import { nativeTextWrap } from "./native-wrap.ts";
 
 export interface NativeRendered extends ComponentTestOutput {
   readonly result: ComponentTestOutput["rendered"];
@@ -168,6 +169,7 @@ export function projectUi(element: UIElement): SceneSnapshot {
     revision: 1n,
     baseRevision: null,
     viewport: { columns: 80, rows: 24 },
+    textWrap: nativeTextWrap,
   });
   if (!result.ok) throw new Error(result.error.code);
   return result.value;

@@ -39,6 +39,7 @@ import {
   type RenderContext,
 } from "./types.ts";
 import { createRenderContext, nativeAdmissionFor } from "./native-admission.ts";
+import type { TextWrapProvider } from "./text-wrap.ts";
 import {
   createNativeBackgroundIntentResolver,
   type NativeBackgroundIntent,
@@ -102,6 +103,8 @@ export interface SemanticProjectionOptions {
   readonly styleEnvironment?: StyleEnvironment;
   /** Stateful recipe predicates derived from the committed interaction artifacts. */
   readonly styleState?: StyleStateSnapshot;
+  /** Rust wrap provider handed to viewport elements resolved during this projection. */
+  readonly textWrap?: TextWrapProvider;
 }
 
 type StyleLayoutEvidenceMap = ReadonlyMap<string, readonly StyleLayoutApproximationEvidence[]>;
@@ -228,7 +231,11 @@ export function lowerSemanticTreeWithMetadata(
     validateOptions(options);
     const state: ProjectionState = {
       options,
-      renderContext: createRenderContext(options.viewport, nativeAdmissionFor(options)),
+      renderContext: createRenderContext(
+        options.viewport,
+        nativeAdmissionFor(options),
+        options.textWrap,
+      ),
       styleCompiler: styleCompilerFor(options.theme),
       resolveNativeBackgroundIntent: createNativeBackgroundIntentResolver(),
       utilityAliases: Object.freeze({

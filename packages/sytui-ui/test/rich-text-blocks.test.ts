@@ -116,7 +116,10 @@ describe("RichText block flow", () => {
         { kind: "list", items: [{ text: "item" }] },
       ],
     });
-    const surface = resolveViewportElement(responsive, { viewport: { columns: 20, rows: 8 } });
+    const surface = resolveViewportElement(responsive, {
+      viewport: { columns: 20, rows: 8 },
+      textWrap: nativeTextWrap,
+    });
     const marker = findByText(surface, "- ");
     expect(marker?.props.className).toBe("bold");
     expect(marker?.props.tone).toBeUndefined();

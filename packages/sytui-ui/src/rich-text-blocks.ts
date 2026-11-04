@@ -87,7 +87,7 @@ export const RichTextBlocks: CatalogueComponent<RichTextBlocksProps> = (
  * unwrapped surface for contexts that never resolve viewport elements.
  */
 function deferredWrappedBlocks(props: RichTextBlocksProps): UIElement {
-  const fallback = renderRichTextBlocks({ ...props, wrap: false }, undefined);
+  const fallback = renderRichTextBlocks(props, undefined);
   return createViewportElement(
     (context) => renderRichTextBlocks(props, { textWrap: requireTextWrap(context) }),
     undefined,
@@ -100,6 +100,14 @@ function deferredWrappedBlocks(props: RichTextBlocksProps): UIElement {
 export function requireTextWrap(context: ViewportRenderContext): TextWrapProvider {
   if (context.textWrap === undefined) throw new TextWrapUnavailableError();
   return context.textWrap;
+}
+
+/** The wrap-styled, single-row surface used until a host resolves the viewport. */
+export function renderUnresolvedRichTextBlocks(props: RichTextBlocksProps): UIElement {
+  return renderRichTextBlocks(
+    { ...props, columns: boundedColumns(props.columns ?? 80) },
+    undefined,
+  );
 }
 
 /** Render wrapped blocks with an already-resolved provider, as Markdown does inside its viewport factory. */
@@ -177,6 +185,7 @@ interface RenderContext {
   readonly selection: RichTextBlocksProps["selection"];
   readonly columns: number;
   readonly wrap: boolean;
+  /** Provider for wrapped rows; absent for unwrapped text and for the pre-resolution fallback. */
   readonly wrapping: RichTextBlocksWrapping | undefined;
 }
 
@@ -228,9 +237,11 @@ interface FlowRows {
 }
 
 function flowRows(options: InlineFlowOptions): FlowRows {
-  if (!options.context.wrap) return { totalRows: 1, firstRow: 0, rows: [options.model] };
   const wrapping = options.context.wrapping;
-  if (wrapping === undefined) throw new TextWrapUnavailableError();
+  // Without a provider the surface is the unwrapped, wrap-styled fallback of a viewport element.
+  if (!options.context.wrap || wrapping === undefined) {
+    return { totalRows: 1, firstRow: 0, rows: [options.model] };
+  }
   return wrapRichText(options.model, options.width, wrapping.textWrap, options.rowWindow);
 }
 

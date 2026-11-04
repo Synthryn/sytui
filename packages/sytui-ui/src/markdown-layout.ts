@@ -11,7 +11,7 @@ import { cleanProps } from "./component-utils.ts";
 import { Text } from "./controls.ts";
 import { ScrollArea } from "./scroll-area.ts";
 import {
-  RichTextBlocks,
+  renderUnresolvedRichTextBlocks,
   renderWrappedRichTextBlocks,
   requireTextWrap,
   type RichTextBlock,
@@ -178,10 +178,9 @@ export function responsiveRichTextBlocks(
     ...(partStyles === undefined ? {} : { partStyles }),
   };
   const fallback = withElementKey(
-    RichTextBlocks({
+    renderUnresolvedRichTextBlocks({
       ...props,
       columns: 80,
-      wrap: false,
       style: withResponsiveStyle(undefined, { columns: 80, rows: 24 }),
     }),
     key,

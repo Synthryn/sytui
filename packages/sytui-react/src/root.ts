@@ -159,8 +159,11 @@ class SytuiReactRoot implements ReactRoot {
         this.#renderFrame(context);
         const element = this.currentElement();
         if (onCommitted === undefined) return element;
-        const viewport = this.#context.get().viewport;
-        const tree = resolveViewportTree(element, { viewport });
+        const { viewport, textWrap } = this.#context.get();
+        const tree = resolveViewportTree(element, {
+          viewport,
+          ...(textWrap === undefined ? {} : { textWrap }),
+        });
         onCommitted(Object.freeze({ viewport, nodeIds: collectSceneNodeIds(tree) }));
         return tree;
       },

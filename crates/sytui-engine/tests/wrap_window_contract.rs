@@ -176,3 +176,19 @@ fn an_initial_column_shortens_only_the_first_row() {
     let rows: Vec<_> = window.rows.iter().map(|row| row.text.as_str()).collect();
     assert_eq!(rows, ["ab", "cd ", "efgh"]);
 }
+
+#[test]
+fn a_space_that_overflows_hangs_on_its_row_and_never_opens_a_blank_row() {
+    let profile = default_unicode_profile();
+    let window =
+        wrap_window("one two three four five", request(5, 0, 16), profile).expect("window");
+    let rows: Vec<_> = window.rows.iter().map(|row| row.text.as_str()).collect();
+    assert_eq!(rows, ["one ", "two ", "three ", "four ", "five"]);
+    assert!(window.rows.iter().all(|row| row.width <= 5 && !row.overflow));
+    // The hung space is part of its row's source range, so copy keeps it.
+    assert_eq!(
+        (window.rows[2].source_start, window.rows[2].source_end),
+        (8, 14),
+        "\"three \" spans bytes 8..14"
+    );
+}
