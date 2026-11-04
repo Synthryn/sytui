@@ -22,7 +22,7 @@ import { createTerminalModel } from "../../sytui-showcase/test/terminal-model.mj
 import {
   cleanupNodePty,
   loadDarwinNodePty,
-  loadNodePty as loadIsolatedNodePty,
+  loadGuardedNodePty as loadIsolatedNodePty,
 } from "./node-pty-test-helper.mjs";
 import {
   completedFrameVisible,
@@ -1129,12 +1129,12 @@ function runWithNodePty(module, scenario) {
             resumeAltBaseline = countOccurrences(output, ALT_SCREEN_SETUP);
             resumeFrameBaseline = countOccurrences(output, FRAME_END);
             phase = "suspended";
-            sendSignalIfAlive(terminal.pid, "SIGTSTP");
+            void terminal.stopApp();
             resumeTimer = setTimeout(() => {
               resumeTimer = null;
               if (phase !== "suspended") return;
               resumeSent = true;
-              sendSignalIfAlive(terminal.pid, "SIGCONT");
+              void terminal.continueApp();
             }, 200);
           }, 25);
         } else {
@@ -1173,14 +1173,6 @@ function runWithNodePty(module, scenario) {
       setTimeout(() => settle({ signal, status: exitCode }), 5);
     });
   });
-}
-
-function sendSignalIfAlive(pid, signal) {
-  try {
-    process.kill(pid, signal);
-  } catch (cause) {
-    if (cause?.code !== "ESRCH") throw cause;
-  }
 }
 
 function countOccurrences(value, needle) {

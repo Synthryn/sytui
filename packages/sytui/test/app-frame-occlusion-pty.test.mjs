@@ -5,7 +5,7 @@ import process from "node:process";
 import test from "node:test";
 
 import { createTerminalModel } from "../../../examples/sytui-showcase/test/terminal-model.mjs";
-import { loadNodePty } from "../../../examples/sytui-pty-smoke/test/node-pty-test-helper.mjs";
+import { loadGuardedNodePty as loadNodePty } from "../../../examples/sytui-pty-smoke/test/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
 
 const COLUMNS = 20;
