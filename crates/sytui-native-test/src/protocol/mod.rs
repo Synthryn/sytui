@@ -42,7 +42,7 @@ const MAX_DRAIN: u32 = 256;
 const MAX_READINESS_RECEIPTS: usize = 4_096;
 const READINESS_RECEIPT_RESIDENT_BYTES: usize = 256;
 const MAX_READINESS_RESIDENT_BYTES: usize = 1_048_576;
-const READINESS_RECEIPT_SCHEMA: &str = "sytui.native-test-readiness:0.3";
+const READINESS_RECEIPT_SCHEMA: &str = "sytui.native-test-readiness:0.4";
 
 const MAX_REQUESTS: usize = 1_000_000;
 #[derive(Debug)]

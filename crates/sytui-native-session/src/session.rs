@@ -4,6 +4,7 @@ mod commit;
 mod coordinator;
 mod evidence;
 mod frame_conversion;
+mod frame_inspection;
 mod input;
 mod input_caret;
 mod inspection;
@@ -40,7 +41,6 @@ pub use worker::{NativeReadyPublicationClock, NativeWorkerCompletionReceipt};
 pub(super) use types::{PHYSICAL_TERMINAL_TEST_LOCK, WakeDispatchHook};
 #[cfg(feature = "napi")]
 pub(super) use worker::NativeMotionClock;
-pub(super) use worker::{NativeWorkerCompletionPhase, NativeWorkerCompletionRecorder};
 #[cfg(test)]
 pub(super) use worker::{OutputFailureHook, RenderDelayHook};
 
@@ -1213,6 +1213,36 @@ mod viewport_tests {
         assert!(!failure.armed.load(Ordering::Acquire), "the output failure was exercised");
         assert_eq!(session.completion_receipt_handle("1").expect("lookup"), None);
         session.dispose_handle().expect("dispose");
+    }
+
+    #[test]
+    fn completion_receipt_residency_is_charged_once_per_transaction_and_stays_bounded() {
+        let receipt = || super::WorkerCompletionReceiptState {
+            receipt: crate::NativeWorkerCompletionReceipt::default(),
+            ready_signaled: true,
+            ready_publication_micros: None,
+        };
+        let mut state = super::SessionState::default();
+        assert_eq!(state.completion_receipt_resident_bytes().expect("empty"), 0);
+        state.record_completion_receipt(1, receipt());
+        let one = state.completion_receipt_resident_bytes().expect("one receipt");
+        assert!(one > 0);
+        state.record_completion_receipt(1, receipt());
+        assert_eq!(
+            state.completion_receipt_resident_bytes().expect("updated in place"),
+            one,
+            "re-recording a transaction never charges it twice"
+        );
+        state.record_completion_receipt(2, receipt());
+        assert_eq!(state.completion_receipt_resident_bytes().expect("two receipts"), one * 2);
+        for transaction in 3..=(super::types::MAX_COMPLETION_RECEIPTS as u64 + 5) {
+            state.record_completion_receipt(transaction, receipt());
+        }
+        assert_eq!(
+            state.completion_receipt_resident_bytes().expect("saturated"),
+            one * super::types::MAX_COMPLETION_RECEIPTS,
+            "eviction keeps the residency at the bounded set"
+        );
     }
 
     #[test]

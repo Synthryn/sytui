@@ -25,22 +25,28 @@ pub(crate) fn readiness_receipt_json(receipt: &ReadinessProbeReceipt) -> Value {
 
 pub(crate) fn worker_completion_json(receipt: &NativeWorkerCompletionReceipt) -> Value {
     let candidates = [
-        ("accepted-mutation", receipt.accepted_mutation_micros),
-        ("style-layout", receipt.style_layout_micros),
-        ("composition-damage-output", receipt.composition_damage_output_micros),
-        ("queue-publication", receipt.queue_publication_micros),
-        ("ready-signaling", receipt.ready_signaling_micros),
+        ("apply", receipt.apply_micros),
+        ("style", receipt.style_micros),
+        ("layout", receipt.layout_micros),
+        ("composition", receipt.composition_micros),
+        ("damage", receipt.damage_micros),
+        ("output", receipt.output_micros),
+        ("receipt", receipt.receipt_micros),
+        ("scheduling", receipt.scheduling_micros),
     ];
     let dominant = candidates
         .into_iter()
         .reduce(|current, candidate| if candidate.1 > current.1 { candidate } else { current })
-        .unwrap_or(("accepted-mutation", 0));
+        .unwrap_or(("apply", 0));
     json!({
-        "acceptedMutationMicros": receipt.accepted_mutation_micros,
-        "styleLayoutMicros": receipt.style_layout_micros,
-        "compositionDamageOutputMicros": receipt.composition_damage_output_micros,
-        "queuePublicationMicros": receipt.queue_publication_micros,
-        "readySignalingMicros": receipt.ready_signaling_micros,
+        "applyMicros": receipt.apply_micros,
+        "styleMicros": receipt.style_micros,
+        "layoutMicros": receipt.layout_micros,
+        "compositionMicros": receipt.composition_micros,
+        "damageMicros": receipt.damage_micros,
+        "outputMicros": receipt.output_micros,
+        "receiptMicros": receipt.receipt_micros,
+        "schedulingMicros": receipt.scheduling_micros,
         "totalMicros": receipt.total_micros(),
         "dominantSubphase": dominant.0,
         "dominantMicros": dominant.1,
@@ -158,11 +164,14 @@ pub(crate) fn readiness_receipt_structural_json(receipt: &Value) -> Value {
 pub(crate) fn readiness_worker_phase_structural_json(value: &Value) -> Value {
     let Some(object) = value.as_object() else { return Value::Null };
     json!([
-        object.get("acceptedMutationMicros"),
-        object.get("styleLayoutMicros"),
-        object.get("compositionDamageOutputMicros"),
-        object.get("queuePublicationMicros"),
-        object.get("readySignalingMicros"),
+        object.get("applyMicros"),
+        object.get("styleMicros"),
+        object.get("layoutMicros"),
+        object.get("compositionMicros"),
+        object.get("damageMicros"),
+        object.get("outputMicros"),
+        object.get("receiptMicros"),
+        object.get("schedulingMicros"),
         object.get("totalMicros"),
         object.get("dominantSubphase"),
         object.get("dominantMicros"),

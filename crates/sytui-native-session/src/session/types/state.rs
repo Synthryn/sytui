@@ -1,5 +1,6 @@
 use super::super::*;
 use super::*;
+use sytui_engine::BTREE_NODE_ALLOCATION_FLOOR;
 
 #[expect(
     clippy::struct_excessive_bools,
@@ -34,6 +35,7 @@ pub(crate) struct SessionState {
     pub(crate) last_frame_warnings: Vec<NativeFrameWarning>,
     pub(crate) last_applied_commit: Option<AppliedCommit>,
     pub(crate) inspection: crate::session::inspection::InspectionState,
+    pub(crate) frame_inspection: crate::session::frame_inspection::FrameInspectionState,
     pub(crate) retained_observable_text_bytes: usize,
     pub(crate) last_input_observation: Option<NativeInputObservation>,
     pub(crate) last_event_observations: Vec<NativeEventObservation>,
@@ -98,6 +100,7 @@ impl SessionState {
             last_frame_warnings: Vec::new(),
             last_applied_commit: None,
             inspection: crate::session::inspection::InspectionState::default(),
+            frame_inspection: crate::session::frame_inspection::FrameInspectionState::default(),
             retained_observable_text_bytes: 0,
             last_input_observation: None,
             last_event_observations: Vec::new(),
@@ -142,6 +145,7 @@ impl SessionState {
         self.prepared_presentation = None;
         self.last_applied_commit = None;
         self.inspection.dispose();
+        self.frame_inspection.dispose();
         self.retained_observable_text_bytes = 0;
         self.clear_completed();
         self.completed_input.clear();
@@ -239,12 +243,17 @@ impl SessionState {
                 next, self.maximum_output
             )));
         }
-        // The optional inspection record yields to mandatory publication.
+        // Optional diagnostic records yield to mandatory publication. The
+        // bounded completion receipts count toward the same budget but are
+        // never evicted: event visibility depends on them.
         if next
-            .checked_add(self.inspection.resident_bytes())
+            .checked_add(self.completion_receipt_resident_bytes()?)
+            .and_then(|total| total.checked_add(self.inspection.resident_bytes()))
+            .and_then(|total| total.checked_add(self.frame_inspection.resident_bytes()))
             .is_none_or(|total| total > self.maximum_output)
         {
             self.inspection.yield_to_mandatory();
+            self.frame_inspection.yield_to_mandatory();
         }
         self.completed_event_bytes = next;
         Ok(())
@@ -406,6 +415,26 @@ impl SessionState {
             .count()
             .saturating_add(self.in_flight_commits)
             .saturating_add(self.completed.len())
+    }
+
+    /// Resident bytes of the retained completion receipts: each entry's map node
+    /// plus its key and fixed-size value. The receipts own no other heap, and a
+    /// transaction occupies exactly one entry however often it is updated.
+    pub(crate) fn completion_receipt_resident_bytes(&self) -> BindingResult<usize> {
+        let entry = BTREE_NODE_ALLOCATION_FLOOR
+            .checked_add(size_of::<(u64, WorkerCompletionReceiptState)>())
+            .ok_or_else(|| BindingError::internal("native completion receipt size overflowed"))?;
+        self.worker_completion_receipts.len().checked_mul(entry).ok_or_else(|| {
+            BindingError::internal("native completion receipt resident-byte accounting overflowed")
+        })
+    }
+
+    /// Resident bytes of every retained optional diagnostic, saturating.
+    pub(crate) fn retained_diagnostic_bytes(&self) -> usize {
+        self.completion_receipt_resident_bytes()
+            .unwrap_or(usize::MAX)
+            .saturating_add(self.inspection.resident_bytes())
+            .saturating_add(self.frame_inspection.resident_bytes())
     }
 
     /// Retain one transaction's completion receipt, evicting the oldest

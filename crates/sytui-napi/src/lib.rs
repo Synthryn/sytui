@@ -41,6 +41,7 @@ pub use core::{
     NativeStyleVariantSource, NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation,
     NativeTextSelection, NativeTextSelectionPoint,
 };
+pub use core::{NativeFrameInspectionQuery, NativeFrameInspectionRead};
 pub use core::{NativeInputCaretCandidate, NativeInputCaretQuery};
 pub use core::{NativeStyleInspectionQuery, NativeStyleInspectionRead};
 

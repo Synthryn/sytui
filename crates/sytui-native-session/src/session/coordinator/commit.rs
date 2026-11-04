@@ -8,7 +8,8 @@ use super::super::{
     StyleRouteKind, authority_snapshot, capability_observed_value, collect_scene_handles,
     semantic_focusable_node,
 };
-use super::super::{NativeWorkerCompletionPhase, NativeWorkerCompletionRecorder};
+use sytui_engine::{FramePhase, FramePhaseTrace};
+
 use super::output::{
     ansi_color_depth, effective_color_depth_with_fallback, frame_options,
     pixel_geometry_from_trusted, snapshot_cursor_for_current_route,
@@ -170,9 +171,12 @@ pub(in crate::session) fn apply_pending_commit(
     terminal: &NativeTerminal,
     previous_focused_node: Option<HostHandle>,
     rich_budget: &mut dyn sytui_engine::RichStyleBudget,
-    mut completion: Option<&mut NativeWorkerCompletionRecorder>,
+    completion: &mut Option<FramePhaseTrace>,
 ) -> BindingResult<AppliedPendingCommit> {
     let transaction = commit_transaction(&pending.batch)?;
+    // The engine enters its own layout, style, composition, damage, and output
+    // boundaries on the trace; it comes back out when the commit is assembled.
+    candidate.set_phase_trace(completion.take());
     candidate.set_style_cache_context(style_cache_context(terminal, pending));
     candidate
         .set_style_state_evidence_with_rich_budget(&pending.context.style_states, rich_budget)
@@ -184,10 +188,6 @@ pub(in crate::session) fn apply_pending_commit(
     candidate.apply_batch_with_rich_budget(&pending.batch, rich_budget).map_err(|error| {
         BindingError::invalid_input(format!("mutation batch rejected during execution: {error}"))
     })?;
-    if let Some(trace) = completion.as_deref_mut() {
-        trace.finish(NativeWorkerCompletionPhase::AcceptedMutation);
-        trace.start(NativeWorkerCompletionPhase::StyleLayout);
-    }
     let layout = if pending.context.overlays.is_empty() {
         candidate.layout(pending.viewport.layout())
     } else {
@@ -217,10 +217,6 @@ pub(in crate::session) fn apply_pending_commit(
     candidate.replace_hit_regions(&hit_regions).map_err(|error| {
         BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))
     })?;
-    if let Some(trace) = completion {
-        trace.finish(NativeWorkerCompletionPhase::StyleLayout);
-        trace.start(NativeWorkerCompletionPhase::CompositionDamageOutput);
-    }
     let options = frame_options(terminal, pending.viewport.columns, &pending.context)?;
     let snapshot_cursor = snapshot_cursor_for_current_route(terminal, &pending.context);
     let cursor_requires_graphics_proof = requires_graphics_cursor_proof(
@@ -237,6 +233,7 @@ pub(in crate::session) fn apply_pending_commit(
         .map_err(|error| {
             BindingError::invalid_input(format!("native frame assembly failed: {error}"))
         })?;
+    candidate.enter_frame_phase(FramePhase::Receipt);
     let native_frame =
         NativeFrameSnapshot::from_committed(&frame, pending.context.unicode_profile)?;
     let ansi_spans = frame.ansi().spans().to_vec();
@@ -253,6 +250,7 @@ pub(in crate::session) fn apply_pending_commit(
     let observables = authority_snapshot(candidate, transaction, &pending.context, focused_node)?;
     let input_dispatcher =
         NativeInputDispatcher::from_engine(candidate, &pending.context.target_bindings)?;
+    *completion = candidate.take_phase_trace();
     Ok((
         event,
         frame,

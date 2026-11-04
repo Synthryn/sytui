@@ -1,6 +1,6 @@
 use super::rich_budget::RichExecutionBudget;
 use std::sync::{Arc, Condvar, Mutex, atomic::AtomicBool};
-use sytui_engine::Engine;
+use sytui_engine::{Engine, FramePhase, FramePhaseTrace};
 
 use super::super::apply_pending_commit;
 use super::super::inspection::InspectionWitness;
@@ -16,9 +16,7 @@ use super::super::{
     KittyFrameEnvelope, ProbeGeneration, authority_snapshot_text_bytes,
     compact_native_applied_resident_bytes, compact_native_event_resident_bytes,
 };
-use super::clocks::{
-    NativeReadyPublicationClock, NativeWorkerCompletionPhase, NativeWorkerCompletionRecorder,
-};
+use super::clocks::{NativeReadyPublicationClock, NativeWorkerCompletionReceipt};
 use super::dispatch::WakeNotifier;
 use super::input::refresh_native_graphics_evidence;
 use super::outcome::{
@@ -50,12 +48,7 @@ pub(crate) fn execute_commit(
     let recovery_for = pending.recovery_for;
     let transaction = pending.transaction;
     let pending_resident_bytes = pending.resident_bytes;
-    let mut completion = runtime
-        .ready_publication_clock
-        .lock()
-        .ok()
-        .and_then(|clock| clock.clone())
-        .map(NativeWorkerCompletionRecorder::new);
+    let receipts_armed = runtime.ready_publication_clock.lock().is_ok_and(|clock| clock.is_some());
     if commit_is_stale(state, transaction, &pending.context) {
         publish_worker_outcome(
             state,
@@ -73,9 +66,7 @@ pub(crate) fn execute_commit(
     #[cfg(test)]
     runtime.wait_for_render_release();
 
-    if let Some(trace) = completion.as_mut() {
-        trace.start(NativeWorkerCompletionPhase::AcceptedMutation);
-    }
+    let mut completion = receipts_armed.then(|| FramePhaseTrace::start(FramePhase::Apply));
     let mut candidate = match runtime
         .pending_engine
         .as_ref()
@@ -104,13 +95,15 @@ pub(crate) fn execute_commit(
         candidate.reset_frame_baseline();
     }
     apply_inspection_selection(state, &mut candidate);
+    candidate
+        .set_frame_inspection(state.lock().is_ok_and(|guard| guard.frame_inspection.enabled()));
     let applied = apply_pending_commit(
         &mut candidate,
         &pending,
         &runtime.terminal,
         runtime.focused_node,
         &mut rich_budget,
-        completion.as_mut(),
+        &mut completion,
     );
     let (
         event,
@@ -348,6 +341,9 @@ pub(crate) fn execute_commit(
     }
     let reserved_bytes =
         if presentation.is_some() { applied_resident_bytes } else { completed_event_bytes };
+    if let Some(trace) = completion.as_mut() {
+        trace.enter(FramePhase::Output);
+    }
     let output_result = write_commit_output(
         state,
         signal,
@@ -369,8 +365,7 @@ pub(crate) fn execute_commit(
         return;
     };
     if let Some(trace) = completion.as_mut() {
-        trace.finish(NativeWorkerCompletionPhase::CompositionDamageOutput);
-        trace.start(NativeWorkerCompletionPhase::QueuePublication);
+        trace.enter(FramePhase::Scheduling);
     }
     let revision = frame.revision();
     let warnings = frame_warnings(&frame);
@@ -466,7 +461,7 @@ pub(crate) fn execute_commit(
             guard.record_completion_receipt(
                 transaction,
                 WorkerCompletionReceiptState {
-                    receipt: trace.snapshot(),
+                    receipt: NativeWorkerCompletionReceipt::from_nanos(trace.finish()),
                     ready_signaled: false,
                     ready_publication_micros: None,
                 },
@@ -480,10 +475,6 @@ pub(crate) fn execute_commit(
             });
         }
         mark_in_flight_published(&mut guard, false);
-        if let Some(trace) = completion.as_mut() {
-            trace.finish(NativeWorkerCompletionPhase::QueuePublication);
-            trace.start(NativeWorkerCompletionPhase::ReadySignaling);
-        }
         guard.last_frame_revision = Some(revision);
         guard.last_frame_warnings = warnings;
         if let Some(applied) = applied_witness {
@@ -504,6 +495,15 @@ pub(crate) fn execute_commit(
                 return;
             }
             guard.install_style_inspection(
+                &candidate,
+                InspectionWitness {
+                    transaction,
+                    session_generation: applied_context.session_generation,
+                    scene_revision: applied_context.scene_revision,
+                    root_epoch: applied_context.root_epoch,
+                },
+            );
+            guard.install_frame_inspection(
                 &candidate,
                 InspectionWitness {
                     transaction,
@@ -592,8 +592,7 @@ pub(crate) fn execute_commit(
                 .ok()
                 .and_then(|clock| clock.as_ref().map(NativeReadyPublicationClock::now_micros));
             if let Ok(mut guard) = state.lock() {
-                trace.finish(NativeWorkerCompletionPhase::ReadySignaling);
-                let receipt = trace.snapshot();
+                let receipt = NativeWorkerCompletionReceipt::from_nanos(trace.finish());
                 if let Some(state) = guard.worker_completion_receipts.get_mut(&transaction) {
                     state.receipt = receipt;
                     state.ready_signaled = true;

@@ -426,7 +426,7 @@ fn readiness_receipt_attests_polling_publication_and_drain_counts() -> TestResul
         std::thread::yield_now();
     }
     assert_eq!(receipt["ok"], true);
-    assert_eq!(receipt["result"]["schema"], "sytui.native-test-readiness:0.3");
+    assert_eq!(receipt["result"]["schema"], "sytui.native-test-readiness:0.4");
     assert_eq!(receipt["result"]["artifactHash"], handshake["artifact"]["digest"]);
     let before = receipt["result"]["receipts"][0].clone();
     assert!(before["readinessReadCount"].as_u64().is_some_and(|count| count > 0));
@@ -438,11 +438,14 @@ fn readiness_receipt_attests_polling_publication_and_drain_counts() -> TestResul
     assert!(worker_micros <= observation_micros);
     let phases = &before["workerPhases"];
     let phase_names = [
-        "acceptedMutationMicros",
-        "styleLayoutMicros",
-        "compositionDamageOutputMicros",
-        "queuePublicationMicros",
-        "readySignalingMicros",
+        "applyMicros",
+        "styleMicros",
+        "layoutMicros",
+        "compositionMicros",
+        "damageMicros",
+        "outputMicros",
+        "receiptMicros",
+        "schedulingMicros",
     ];
     let phase_total = phase_names
         .iter()

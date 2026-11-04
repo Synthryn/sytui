@@ -1,11 +1,17 @@
 //! Shared native boundary records and frame projections.
 
+mod frame_inspection;
 mod inspection;
 mod model;
 mod options;
 mod receipts;
 mod validation;
 
+pub use frame_inspection::{
+    NativeFrameCompactObservation, NativeFrameEncoderObservation, NativeFrameInspectionQuery,
+    NativeFrameInspectionRead, NativeFrameInspectionWitness, NativeFrameLayoutObservation,
+    NativeFrameProducerInspection,
+};
 pub use inspection::{
     NativeStyleAssignmentEntry, NativeStyleAssignmentInspection, NativeStyleClassInspection,
     NativeStyleDegradation, NativeStyleInspectionDiagnostic, NativeStyleInspectionQuery,

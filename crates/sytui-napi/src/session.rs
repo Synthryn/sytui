@@ -56,28 +56,37 @@ impl From<core::NativeMouseModeRestoreStatus> for NativeMouseModeRestoreStatus {
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[napi(object)]
 pub struct NativeCompletionReceipt {
-    /// Accepted mutation processing before style and layout work.
-    pub accepted_mutation_micros: String,
-    /// Style-state resolution, layout, and interaction geometry work.
-    pub style_layout_micros: String,
-    /// Frame composition, damage calculation, and terminal output work.
-    pub composition_damage_output_micros: String,
-    /// Completion/output queue capacity waits and publication.
-    pub queue_publication_micros: String,
-    /// Ready-edge calculation and wake signaling.
-    pub ready_signaling_micros: String,
-    /// Sum of the five phases.
+    /// Style-state evidence and the accepted mutation batch.
+    pub apply_micros: String,
+    /// Resolving retained style into the frame's paint list.
+    pub style_micros: String,
+    /// Layout solve, interaction geometry, and hit regions.
+    pub layout_micros: String,
+    /// Graphics planning and lowering paint to the composed screen.
+    pub composition_micros: String,
+    /// Selection overlay and the screen diff against the previous frame.
+    pub damage_micros: String,
+    /// ANSI encoding and the terminal write.
+    pub output_micros: String,
+    /// Event, applied-frame, and observable assembly with resident accounting.
+    pub receipt_micros: String,
+    /// Output-queue waits, publication, and ready signaling.
+    pub scheduling_micros: String,
+    /// Sum of the eight phases.
     pub total_micros: String,
 }
 
 impl From<core::NativeWorkerCompletionReceipt> for NativeCompletionReceipt {
     fn from(receipt: core::NativeWorkerCompletionReceipt) -> Self {
         Self {
-            accepted_mutation_micros: receipt.accepted_mutation_micros.to_string(),
-            style_layout_micros: receipt.style_layout_micros.to_string(),
-            composition_damage_output_micros: receipt.composition_damage_output_micros.to_string(),
-            queue_publication_micros: receipt.queue_publication_micros.to_string(),
-            ready_signaling_micros: receipt.ready_signaling_micros.to_string(),
+            apply_micros: receipt.apply_micros.to_string(),
+            style_micros: receipt.style_micros.to_string(),
+            layout_micros: receipt.layout_micros.to_string(),
+            composition_micros: receipt.composition_micros.to_string(),
+            damage_micros: receipt.damage_micros.to_string(),
+            output_micros: receipt.output_micros.to_string(),
+            receipt_micros: receipt.receipt_micros.to_string(),
+            scheduling_micros: receipt.scheduling_micros.to_string(),
             total_micros: receipt.total_micros().to_string(),
         }
     }
@@ -962,6 +971,33 @@ impl NativeSession {
         query: crate::NativeStyleInspectionQuery,
     ) -> napi::Result<crate::NativeStyleInspectionRead> {
         self.inner.read_style_inspection_handle(&query).map_err(Into::into)
+    }
+
+    /// Arms or disarms frame-producer inspection for commits admitted afterwards.
+    /// Observation is opt-in, bounded, redacted, and never retroactive; a
+    /// disarmed session reads no clock and scans no frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error after disposal.
+    #[napi]
+    pub fn enable_frame_inspection(&self, enabled: bool) -> napi::Result<()> {
+        self.inner.enable_frame_inspection_handle(enabled).map_err(Into::into)
+    }
+
+    /// Reads the frame-producer counts published for the exact commit named by
+    /// the query. Stale, disabled, unpublished, evicted, and closed requests
+    /// return an explicit refusal.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for malformed identifiers.
+    #[napi]
+    pub fn read_frame_inspection(
+        &self,
+        query: crate::NativeFrameInspectionQuery,
+    ) -> napi::Result<crate::NativeFrameInspectionRead> {
+        self.inner.read_frame_inspection_handle(&query).map_err(Into::into)
     }
 
     /// Returns the latest bounded Rust-owned retained-tree and interaction
