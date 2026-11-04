@@ -1,5 +1,5 @@
 import processModule from "node:process";
-import { runShowcase } from "./index.ts";
+import { runShowcase } from "./index.tsx";
 import { runInteractionTour } from "./tour.ts";
 
 interface NodeProcessRuntime {

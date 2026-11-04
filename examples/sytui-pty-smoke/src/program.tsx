@@ -72,12 +72,12 @@ interface SmokeState {
 }
 
 interface SmokeStore {
-  getSnapshot(): SmokeState;
-  subscribe(listener: () => void): () => void;
-  dispose(): void;
-  recordActivation(route: "keyboard" | "pointer" | "programmatic"): void;
-  recordKeyboard(key: string): void;
-  recordResize(columns: number, rows: number): void;
+  getSnapshot: () => SmokeState;
+  subscribe: (listener: () => void) => () => void;
+  dispose: () => void;
+  recordActivation: (route: "keyboard" | "pointer" | "programmatic") => void;
+  recordKeyboard: (key: string) => void;
+  recordResize: (columns: number, rows: number) => void;
 }
 
 type SmokeExitMode = "q" | "ctrl-c" | "eof" | "probe" | "split" | "suspend" | "job-control";

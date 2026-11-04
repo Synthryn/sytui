@@ -1,13 +1,36 @@
 import { defineConfig } from "vitest/config";
 
+const builtOutput = (specifier: string): string => new URL(specifier, import.meta.url).pathname;
+
 export default defineConfig({
-  resolve: {
-    alias: {
-      "@sytui/testing": new URL("../../packages/sytui-testing/dist/index.js", import.meta.url)
-        .pathname,
-      "sytui/ui": new URL("../../packages/sytui/dist/ui.js", import.meta.url).pathname,
-      sytui: new URL("../../packages/sytui/dist/index.js", import.meta.url).pathname,
+  oxc: {
+    jsx: {
+      development: true,
+      importSource: "@sytui/react",
+      runtime: "automatic",
     },
+  },
+  resolve: {
+    alias: [
+      {
+        find: /^@sytui\/react\/jsx-runtime$/u,
+        replacement: builtOutput("../../packages/sytui-react/dist/jsx-runtime.js"),
+      },
+      {
+        find: /^@sytui\/react\/jsx-dev-runtime$/u,
+        replacement: builtOutput("../../packages/sytui-react/dist/jsx-dev-runtime.js"),
+      },
+      {
+        find: /^@sytui\/react$/u,
+        replacement: builtOutput("../../packages/sytui-react/dist/index.js"),
+      },
+      {
+        find: /^@sytui\/testing$/u,
+        replacement: builtOutput("../../packages/sytui-testing/dist/index.js"),
+      },
+      { find: /^sytui\/ui$/u, replacement: builtOutput("../../packages/sytui/dist/ui.js") },
+      { find: /^sytui$/u, replacement: builtOutput("../../packages/sytui/dist/index.js") },
+    ],
   },
   test: {
     include: ["test/**/*.test.ts"],

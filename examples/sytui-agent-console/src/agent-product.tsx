@@ -1,25 +1,21 @@
+import { useSyncExternalStore, type ReactElement } from "react";
+import { AgentStream, ApprovalQueue, Stack, Text, useRenderContext } from "@sytui/react";
+import type { SytuiActionHandlers } from "sytui";
 import {
-  createControllerSource,
-  type SytuiActionHandlers,
-  type SytuiControllerSource,
-  type UIElement,
-} from "sytui";
-import { createStateSource } from "./state-source.ts";
-import {
-  AgentStream,
   AgentStreamController,
-  ApprovalQueue,
   ApprovalQueueController,
   ControllerSet,
   createControllerSetActionHandler,
-  Stack,
-  Text,
   type AgentStreamEntry,
   type ApprovalRequest,
 } from "sytui/ui";
+import { createConsoleStore, type ConsoleStore } from "./console-store.ts";
 
 export interface AgentProductModel {
-  readonly source: SytuiControllerSource<null>;
+  /** The product surface as one React element for `createReactApp` or a test root. */
+  readonly element: ReactElement;
+  /** Moves whenever a controller changes. */
+  readonly store: ConsoleStore<null>;
   readonly actions: SytuiActionHandlers;
   readonly stream: AgentStreamController;
   readonly approvals: ApprovalQueueController;
@@ -52,34 +48,9 @@ export function createAgentProductModel(): AgentProductModel {
     instanceTokenFactory: () => "agent-product-token",
   });
   const controllers = new ControllerSet({ stream, approvals });
-  const source = createControllerSource({
-    controllers,
-    source: createStateSource<null>({
-      initialState: null,
-      render: (_state, context): UIElement => {
-        const columns = context?.viewport.columns ?? 80;
-        return Stack({
-          label: "agent product",
-          direction: "column",
-          children: [
-            Text({ text: columns < 40 ? "agent" : "agent product", tone: "accent" }),
-            AgentStream({
-              controller: stream,
-              label: "agent stream",
-              columns,
-              maxMaterialized: columns < 40 ? 2 : 4,
-              followTail: true,
-            }),
-            ApprovalQueue({
-              controller: approvals,
-              label: "approval queue",
-              maxVisible: 1,
-            }),
-          ],
-        });
-      },
-    }),
-  });
+  const store = createConsoleStore<null>(null);
+  const unsubscribe = controllers.subscribe(() => store.touch());
+  const element = <AgentProductView store={store} stream={stream} approvals={approvals} />;
   const handler = createControllerSetActionHandler(controllers, {
     "approval.approve": "approvals",
   });
@@ -88,11 +59,36 @@ export function createAgentProductModel(): AgentProductModel {
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
-    source.dispose();
+    unsubscribe();
+    store.dispose();
     controllers.dispose();
     stream.dispose();
     approvals.dispose();
   };
 
-  return Object.freeze({ source, actions, stream, approvals, dispose });
+  return Object.freeze({ element, store, actions, stream, approvals, dispose });
+}
+
+interface AgentProductViewProps {
+  readonly store: ConsoleStore<null>;
+  readonly stream: AgentStreamController;
+  readonly approvals: ApprovalQueueController;
+}
+
+function AgentProductView({ store, stream, approvals }: AgentProductViewProps): ReactElement {
+  useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  const columns = useRenderContext().viewport.columns;
+  return (
+    <Stack label="agent product" direction="column">
+      <Text text={columns < 40 ? "agent" : "agent product"} tone="accent" />
+      <AgentStream
+        controller={stream}
+        label="agent stream"
+        columns={columns}
+        maxMaterialized={columns < 40 ? 2 : 4}
+        followTail
+      />
+      <ApprovalQueue controller={approvals} label="approval queue" maxVisible={1} />
+    </Stack>
+  );
 }

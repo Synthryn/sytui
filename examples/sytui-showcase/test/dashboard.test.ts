@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { captureFrameText, testRender, type ComponentTestRenderer } from "@sytui/testing";
-import { createShowcaseModel, SHOWCASE_THEME, type ShowcaseModel } from "../src/index.ts";
+import { captureFrameText, type ComponentTestRenderer } from "@sytui/testing";
+import { renderModel } from "./render-model.ts";
+import { createShowcaseModel, SHOWCASE_THEME, type ShowcaseModel } from "../src/index.tsx";
 
 function withDashboard<T>(
   viewport: { readonly columns: number; readonly rows: number },
   body: (renderer: ComponentTestRenderer, model: ShowcaseModel) => Promise<T> | T,
 ): Promise<T> {
   const model = createShowcaseModel();
-  const renderer = testRender(model.source, {
+  const renderer = renderModel(model, {
     viewport,
-    actions: model.actions,
     theme: SHOWCASE_THEME,
   });
   return Promise.resolve(body(renderer, model)).finally(() => {
@@ -83,11 +83,11 @@ describe("showcase release dashboard", () => {
 
   it("routes the hero buttons through the shared actions and repaints the progress copy", async () => {
     await withDashboard({ columns: 120, rows: 44 }, async (renderer, model) => {
-      expect(model.source.getSnapshot().progress).toBe(68);
+      expect(model.store.getState().progress).toBe(68);
       const deploy = renderer.screen.getByRole("button", { name: "Deploy" });
       expect((await renderer.user.clickTarget(deploy)).ok).toBe(true);
       await renderer.user.idle();
-      expect(model.source.getSnapshot().progress).toBe(73);
+      expect(model.store.getState().progress).toBe(73);
       const frame = captureFrameText(renderer.frame);
       expect(frame).toContain("Rolling out to 73% of regions");
       expect(frame).toContain("27% pending");
@@ -96,7 +96,7 @@ describe("showcase release dashboard", () => {
       const review = renderer.screen.getByRole("button", { name: "Review" });
       expect((await renderer.user.clickTarget(review)).ok).toBe(true);
       await renderer.user.idle();
-      expect(model.source.getSnapshot().dialogOpen).toBe(true);
+      expect(model.store.getState().dialogOpen).toBe(true);
     });
   });
 });

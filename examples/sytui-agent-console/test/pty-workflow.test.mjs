@@ -111,7 +111,7 @@ void test("keeps the public app path interactive and restores the terminal", asy
   app.model.appendStreamChunk("streamed ");
   app.model.appendStreamChunk("output\n");
   app.model.flushStream();
-  await app.model.source.whenIdle();
+  await Promise.resolve();
   await app.app.whenIdle();
   assert.equal(app.app.snapshot.framesWritten > initialFrames, true);
   assert.equal(
@@ -130,7 +130,7 @@ void test("keeps the public app path interactive and restores the terminal", asy
   assert.match(app.model.controllers.editor.snapshot.value, /from paste/u);
 
   await clickOwner(app, 5n);
-  assert.equal(app.model.source.getSnapshot().paletteOpen, true);
+  assert.equal(app.model.store.getState().paletteOpen, true);
   const paletteSearch = await clickAccessible(app, "command search");
   assert.equal(paletteSearch.ok, true);
   await dispatch(app, {
@@ -146,7 +146,7 @@ void test("keeps the public app path interactive and restores the terminal", asy
     routeGeneration: ROUTE_GENERATION,
   });
   await app.app.whenIdle();
-  assert.equal(app.model.source.getSnapshot().paletteOpen, true);
+  assert.equal(app.model.store.getState().paletteOpen, true);
   assert.equal(app.model.controllers.paletteQuery.snapshot.value, "");
   await dispatch(app, {
     type: "key",
@@ -155,10 +155,10 @@ void test("keeps the public app path interactive and restores the terminal", asy
     routeGeneration: ROUTE_GENERATION,
   });
   await app.app.whenIdle();
-  assert.equal(app.model.source.getSnapshot().paletteOpen, false);
+  assert.equal(app.model.store.getState().paletteOpen, false);
 
   await clickOwner(app, 5n);
-  assert.equal(app.model.source.getSnapshot().paletteOpen, true);
+  assert.equal(app.model.store.getState().paletteOpen, true);
   const reopenedPaletteSearch = await clickAccessible(app, "command search");
   assert.equal(reopenedPaletteSearch.ok, true);
   await dispatch(app, {
@@ -178,7 +178,7 @@ void test("keeps the public app path interactive and restores the terminal", asy
     nodeId: "command.save",
   });
   await app.app.whenIdle();
-  assert.equal(app.model.source.getSnapshot().paletteOpen, false);
+  assert.equal(app.model.store.getState().paletteOpen, false);
 
   await clickOwner(app, 6n);
   assert.equal(app.model.controllers.dialog.snapshot.open, true);
@@ -193,7 +193,7 @@ void test("keeps the public app path interactive and restores the terminal", asy
   await clickOwner(app, 6n);
   await clickOwner(app, 32n);
   assert.equal(app.model.controllers.dialog.snapshot.open, false);
-  assert.equal(app.model.source.getSnapshot().status, "saved");
+  assert.equal(app.model.store.getState().status, "saved");
 
   const running = app.app.run();
   await terminal.waitForDataListener();

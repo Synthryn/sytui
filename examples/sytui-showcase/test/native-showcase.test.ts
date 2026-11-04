@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { testRender } from "@sytui/testing";
+import type { testRender } from "@sytui/testing";
+import { renderModel } from "./render-model.ts";
 
 import type { SytuiInputStream, SytuiOutputStream, UIActionContext } from "sytui";
 import {
@@ -9,7 +10,7 @@ import {
   SHOWCASE_LIGHT_THEME,
   SHOWCASE_NO_COLOR_THEME,
   SHOWCASE_THEME,
-} from "../src/index.ts";
+} from "../src/index.tsx";
 import {
   createTerminalModel,
   frameRows,
@@ -56,8 +57,7 @@ describe("SyTUI showcase native facade", () => {
     const referenceModel = createShowcaseModel();
     let referenceRenderer: ShowcaseRenderer | undefined;
     try {
-      const renderer = testRender(referenceModel.source, {
-        actions: referenceModel.actions,
+      const renderer = renderModel(referenceModel, {
         theme: SHOWCASE_THEME,
         viewport: SHOWCASE_VIEWPORT,
       });
@@ -293,8 +293,7 @@ describe("SyTUI showcase native facade", () => {
           noColor: false,
         };
         expect(showcase.app.styleEnvironment).toMatchObject(expectedStyleEnvironment);
-        const renderer = testRender(referenceModel.source, {
-          actions: referenceModel.actions,
+        const renderer = renderModel(referenceModel, {
           styleEnvironment: entry.styleEnvironment,
           theme: entry.theme,
           viewport: SHOWCASE_VIEWPORT,

@@ -45,7 +45,7 @@ try {
   if (closeFrameId === null || closeFrameId === openFrameId) {
     throw new Error("showcase overlay close did not commit a new frame");
   }
-  const closedState = showcase.model.source.getSnapshot();
+  const closedState = showcase.model.store.getState();
   if (closedState[testCase.state]) throw new Error("showcase overlay stayed open after close");
   assertClosed(testCase);
   marker("close");

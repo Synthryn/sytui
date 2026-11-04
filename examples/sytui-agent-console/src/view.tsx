@@ -1,9 +1,8 @@
-import type { RenderContext, SytuiInputAttachment, UIElement } from "sytui";
+import { useSyncExternalStore, type ReactElement } from "react";
 import {
   Button,
   CodeBlock,
   CommandPalette,
-  createActionBinding,
   Dialog,
   Editor,
   KeyboardLegend,
@@ -15,14 +14,15 @@ import {
   Text,
   Transcript,
   VirtualizedList,
-  type TableColumn,
+  useRenderContext,
   type TableRow,
-} from "sytui/ui";
+} from "@sytui/react";
+import { createActionBinding, type TableColumn } from "sytui/ui";
 import type { AgentConsoleControllers, AgentConsoleState } from "./model.ts";
+import type { ConsoleStore } from "./console-store.ts";
 
 const ACTIVITY_COUNT = 10_000;
 const ACTIVITY_VIEWPORT_ROWS = 8;
-const DEFAULT_VIEWPORT = Object.freeze({ columns: 80, rows: 24 });
 const HEADER_ROWS = 2;
 const LEGEND_ROWS = 6;
 const COMPACT_LEGEND_ROWS = 6;
@@ -138,378 +138,392 @@ const KEYBOARD_LEGEND_ITEMS = Object.freeze([
   }),
 ]);
 
-export function renderAgentConsoleView(
-  state: AgentConsoleState,
-  controllers: AgentConsoleControllers,
-  context?: RenderContext,
-): UIElement {
-  const viewport = context?.viewport ?? DEFAULT_VIEWPORT;
+type Viewport = Readonly<{ columns: number; rows: number }>;
+
+const FULL_WIDTH = Object.freeze({ kind: "percent" as const, basisPoints: 10_000 });
+
+function cells(value: number): Readonly<{ kind: "cells"; value: number }> {
+  return Object.freeze({ kind: "cells" as const, value });
+}
+
+function clipped(height: number): { readonly layout: Record<string, unknown> } {
+  return { layout: { height: cells(height), overflow: "clip" } };
+}
+
+export interface AgentConsoleViewProps {
+  readonly store: ConsoleStore<AgentConsoleState>;
+  readonly controllers: AgentConsoleControllers;
+}
+
+/**
+ * The console as one React component. The store snapshot changes for state
+ * updates and for every controller notification, so each controller-backed
+ * surface reads its controller's current snapshot while rendering.
+ */
+export function AgentConsoleView({ store, controllers }: AgentConsoleViewProps): ReactElement {
+  const { state } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  const { viewport } = useRenderContext();
   const focused = focusedSurface(controllers);
-  const legendRows = legendHeight(viewport, focused);
+  const legendRows = legendHeight(viewport);
   const outputRows = Math.max(0, viewport.rows - HEADER_ROWS - legendRows);
-  return Stack({
-    id: 1n,
-    label: "agent console",
-    direction: "column",
-    style: {
-      layout: {
-        width: { kind: "percent", basisPoints: 10_000 },
-        height: { kind: "cells", value: Math.max(0, viewport.rows) },
-        overflow: "clip",
-      },
-    },
-    children: [
-      renderHeader(viewport),
-      renderOutputPanel(state, controllers, viewport, outputRows, focused),
-      renderKeyboardLegend(controllers, viewport, legendRows, focused),
-      renderConfirmationDialog(controllers),
-      renderCommandPalette(state, controllers),
-    ],
-  });
+  return (
+    <Stack
+      id={1n}
+      label="agent console"
+      direction="column"
+      style={{
+        layout: { width: FULL_WIDTH, height: cells(Math.max(0, viewport.rows)), overflow: "clip" },
+      }}
+    >
+      <ConsoleHeader viewport={viewport} />
+      <OutputPanel
+        state={state}
+        controllers={controllers}
+        viewport={viewport}
+        outputRows={outputRows}
+        focused={focused}
+      />
+      <ConsoleLegend viewport={viewport} legendRows={legendRows} focused={focused} />
+      <ConfirmationDialog controllers={controllers} />
+      <ConsolePalette state={state} controllers={controllers} />
+    </Stack>
+  );
 }
 
-function renderHeader(viewport: { readonly columns: number; readonly rows: number }): UIElement {
+function ConsoleHeader({ viewport }: { readonly viewport: Viewport }): ReactElement {
   const narrow = viewport.columns < NARROW_BREAKPOINT;
-  const controls = Stack({
-    direction: "row",
-    gap: 1,
-    children: [
-      Button({
-        id: 5n,
-        label: "open command palette",
-        commandId: "console.palette.open",
-        style: {
-          layout: { height: { kind: "cells", value: 1 }, padding: 0, overflow: "clip" },
-        },
-        children: actionLabel(narrow ? "cmd" : "commands"),
-      }),
-      Button({
-        id: 6n,
-        label: "open confirmation dialog",
-        commandId: "console.dialog.open",
-        style: {
-          layout: { height: { kind: "cells", value: 1 }, padding: 0, overflow: "clip" },
-        },
-        children: actionLabel(narrow ? "ok" : "confirm"),
-      }),
-    ],
-  });
-  return Stack({
-    id: 2n,
-    label: "console header",
-    direction: "row",
-    gap: narrow ? 1 : undefined,
-    style: {
-      layout: {
-        width: { kind: "percent", basisPoints: 10_000 },
-        height: { kind: "cells", value: HEADER_ROWS },
-        overflow: "clip",
-      },
-    },
-    children: narrow
-      ? [Text({ id: 3n, text: "console", tone: "accent" }), controls]
-      : [
-          Text({ id: 3n, text: "agent console", tone: "accent" }),
-          Text({ id: 4n, text: `  ${viewport.columns}x${viewport.rows}`, tone: "muted" }),
-          controls,
-        ],
-  });
+  const controls = (
+    <Stack direction="row" gap={1}>
+      <Button
+        id={5n}
+        label="open command palette"
+        commandId="console.palette.open"
+        style={{ layout: { height: cells(1), padding: 0, overflow: "clip" } }}
+      >
+        <ActionLabel text={narrow ? "cmd" : "commands"} />
+      </Button>
+      <Button
+        id={6n}
+        label="open confirmation dialog"
+        commandId="console.dialog.open"
+        style={{ layout: { height: cells(1), padding: 0, overflow: "clip" } }}
+      >
+        <ActionLabel text={narrow ? "ok" : "confirm"} />
+      </Button>
+    </Stack>
+  );
+  return (
+    <Stack
+      id={2n}
+      label="console header"
+      direction="row"
+      {...(narrow ? { gap: 1 } : {})}
+      style={{ layout: { width: FULL_WIDTH, height: cells(HEADER_ROWS), overflow: "clip" } }}
+    >
+      {narrow ? (
+        <>
+          <Text id={3n} text="console" tone="accent" />
+          {controls}
+        </>
+      ) : (
+        <>
+          <Text id={3n} text="agent console" tone="accent" />
+          <Text id={4n} text={`  ${viewport.columns}x${viewport.rows}`} tone="muted" />
+          {controls}
+        </>
+      )}
+    </Stack>
+  );
 }
 
-function actionLabel(text: string): UIElement {
-  return Text({
-    text,
-    style: { layout: { height: { kind: "cells", value: 1 }, overflow: "clip" } },
-  });
+function ActionLabel({ text }: { readonly text: string }): ReactElement {
+  return <Text text={text} style={clipped(1)} />;
 }
 
-function renderOutputPanel(
-  state: AgentConsoleState,
-  controllers: AgentConsoleControllers,
-  viewport: { readonly columns: number; readonly rows: number },
-  outputRows: number,
-  focused: boolean,
-): UIElement {
+interface OutputPanelProps {
+  readonly state: AgentConsoleState;
+  readonly controllers: AgentConsoleControllers;
+  readonly viewport: Viewport;
+  readonly outputRows: number;
+  readonly focused: boolean;
+}
+
+function OutputPanel({
+  state,
+  controllers,
+  viewport,
+  outputRows,
+  focused,
+}: OutputPanelProps): ReactElement {
   const compact = viewport.columns < COMPACT_BREAKPOINT;
   const narrowTable = viewport.columns < NARROW_TABLE_BREAKPOINT;
   const workspaceRows = workspaceHeight(viewport, outputRows, focused);
   const summaryRows = outputRows >= 2 && !compact ? 2 : outputRows > 0 ? 1 : 0;
   let remainingRows = Math.max(0, outputRows);
-  const children: UIElement[] = [];
-  if (summaryRows > 0) {
-    children.push(
-      Markdown({
-        id: 11n,
-        label: "run summary",
-        source: compact
-          ? "**run** is ready"
-          : "**latest run** is ready\n\nstreaming output is retained by key",
-        style: { layout: { height: { kind: "cells", value: summaryRows }, overflow: "clip" } },
-      }),
-    );
-    remainingRows -= summaryRows;
-  }
+  const summary = summaryRows > 0;
+  if (summary) remainingRows -= summaryRows;
   const codeRows = 3;
   const includeCode =
     !compact &&
     workspaceRows > 0 &&
     remainingRows >= codeRows + workspaceRows + (viewport.columns >= COMPACT_BREAKPOINT ? 1 : 0);
-  if (includeCode) {
-    children.push(
-      CodeBlock({
-        id: 12n,
-        label: "run command",
-        language: "typescript",
-        code: 'await run({\n  target: "release",\n});',
-        maxLines: codeRows,
-        style: { layout: { height: { kind: "cells", value: codeRows }, overflow: "clip" } },
-      }),
-    );
-    remainingRows -= codeRows;
-  }
-  if (workspaceRows > 0 && remainingRows >= workspaceRows) {
-    children.push(renderWorkspace(controllers, viewport, narrowTable, workspaceRows));
-    remainingRows -= workspaceRows;
-  }
+  if (includeCode) remainingRows -= codeRows;
+  const includeWorkspace = workspaceRows > 0 && remainingRows >= workspaceRows;
+  if (includeWorkspace) remainingRows -= workspaceRows;
   const includeActivity =
     viewport.columns >= NARROW_BREAKPOINT && remainingRows >= ACTIVITY_RENDER_ROWS;
-  if (includeActivity) {
-    children.push(
-      VirtualizedList({
-        id: 14n,
-        source: activityDataSource(),
-        viewport: { columns: Math.max(1, viewport.columns), rows: ACTIVITY_VIEWPORT_ROWS },
-        controller: controllers.activity,
-        label: "activity list",
-        emptyLabel: "no activity rows",
-        overscan: 2,
-        renderItem: (item) => Text({ text: item }),
-        style: {
-          layout: { height: { kind: "cells", value: ACTIVITY_RENDER_ROWS }, overflow: "clip" },
-        },
-      }),
-    );
-    remainingRows -= ACTIVITY_RENDER_ROWS;
-  }
-  if (viewport.columns >= COMPACT_BREAKPOINT && remainingRows > 0) {
-    children.push(
-      StatusBar({
-        id: 17n,
-        label: "run status",
-        items: [
-          { id: 18n, label: "state", value: state.status, tone: "success" },
-          { id: 19n, label: "entries", value: state.streamEntries, tone: "muted" },
-          { id: 20n, label: "trimmed", value: state.streamTrimmed, tone: "muted" },
-          { id: 21n, label: "rows", value: ACTIVITY_COUNT, tone: "muted" },
-        ],
-        style: { layout: { height: { kind: "cells", value: 1 }, overflow: "clip" } },
-      }),
-    );
-  }
-  return Panel({
-    id: 10n,
-    label: "agent output",
-    style: {
-      layout: {
-        width: { kind: "percent", basisPoints: 10_000 },
-        height: { kind: "cells", value: outputRows },
-        overflow: "clip",
-      },
-    },
-    children,
-  });
+  if (includeActivity) remainingRows -= ACTIVITY_RENDER_ROWS;
+  const includeStatus = viewport.columns >= COMPACT_BREAKPOINT && remainingRows > 0;
+  return (
+    <Panel
+      id={10n}
+      label="agent output"
+      style={{ layout: { width: FULL_WIDTH, height: cells(outputRows), overflow: "clip" } }}
+    >
+      {summary ? (
+        <Markdown
+          id={11n}
+          label="run summary"
+          source={
+            compact
+              ? "**run** is ready"
+              : "**latest run** is ready\n\nstreaming output is retained by key"
+          }
+          style={clipped(summaryRows)}
+        />
+      ) : null}
+      {includeCode ? (
+        <CodeBlock
+          id={12n}
+          label="run command"
+          language="typescript"
+          code={'await run({\n  target: "release",\n});'}
+          maxLines={codeRows}
+          style={clipped(codeRows)}
+        />
+      ) : null}
+      {includeWorkspace ? (
+        <Workspace
+          controllers={controllers}
+          viewport={viewport}
+          narrowTable={narrowTable}
+          workspaceRows={workspaceRows}
+        />
+      ) : null}
+      {includeActivity ? (
+        <VirtualizedList
+          id={14n}
+          source={activityDataSource()}
+          viewport={{ columns: Math.max(1, viewport.columns), rows: ACTIVITY_VIEWPORT_ROWS }}
+          controller={controllers.activity}
+          label="activity list"
+          emptyLabel="no activity rows"
+          overscan={2}
+          renderItem={(item: string) => <Text text={item} />}
+          style={clipped(ACTIVITY_RENDER_ROWS)}
+        />
+      ) : null}
+      {includeStatus ? (
+        <StatusBar
+          id={17n}
+          label="run status"
+          items={[
+            { id: 18n, label: "state", value: state.status, tone: "success" },
+            { id: 19n, label: "entries", value: state.streamEntries, tone: "muted" },
+            { id: 20n, label: "trimmed", value: state.streamTrimmed, tone: "muted" },
+            { id: 21n, label: "rows", value: ACTIVITY_COUNT, tone: "muted" },
+          ]}
+          style={clipped(1)}
+        />
+      ) : null}
+    </Panel>
+  );
 }
 
-function renderWorkspace(
-  controllers: AgentConsoleControllers,
-  viewport: { readonly columns: number; readonly rows: number },
-  narrowTable: boolean,
-  workspaceRows: number,
-): UIElement {
+interface WorkspaceProps {
+  readonly controllers: AgentConsoleControllers;
+  readonly viewport: Viewport;
+  readonly narrowTable: boolean;
+  readonly workspaceRows: number;
+}
+
+function Workspace({
+  controllers,
+  viewport,
+  narrowTable,
+  workspaceRows,
+}: WorkspaceProps): ReactElement {
   const narrow = viewport.columns < NARROW_BREAKPOINT;
   const leftBasis = narrow ? 3_500 : 5_000;
-  return Stack({
-    direction: "row",
-    style: {
-      layout: {
-        width: { kind: "percent", basisPoints: 10_000 },
-        height: { kind: "cells", value: workspaceRows },
-        overflow: "clip",
-      },
-    },
-    children: [
-      renderRunJobsAndNote(controllers, viewport, narrowTable, workspaceRows, leftBasis),
-      renderTranscript(controllers, workspaceRows),
-    ],
-  });
+  return (
+    <Stack
+      direction="row"
+      style={{ layout: { width: FULL_WIDTH, height: cells(workspaceRows), overflow: "clip" } }}
+    >
+      <RunJobsAndNote
+        controllers={controllers}
+        viewport={viewport}
+        narrowTable={narrowTable}
+        workspaceRows={workspaceRows}
+        widthBasisPoints={leftBasis}
+      />
+      <TranscriptPane controllers={controllers} workspaceRows={workspaceRows} />
+    </Stack>
+  );
 }
 
-function renderRunJobsAndNote(
-  controllers: AgentConsoleControllers,
-  viewport: { readonly columns: number; readonly rows: number },
-  narrowTable: boolean,
-  workspaceRows: number,
-  widthBasisPoints: number,
-): UIElement {
+interface RunJobsAndNoteProps extends WorkspaceProps {
+  readonly widthBasisPoints: number;
+}
+
+function RunJobsAndNote({
+  controllers,
+  viewport,
+  narrowTable,
+  workspaceRows,
+  widthBasisPoints,
+}: RunJobsAndNoteProps): ReactElement {
   const editorRows = workspaceRows >= 9 ? 3 : workspaceRows >= 8 ? 2 : 1;
   const tableRows = 5;
   const columns = Math.max(1, Math.floor((viewport.columns * widthBasisPoints) / 10_000));
-  return Stack({
-    direction: "column",
-    style: {
-      layout: {
-        width: { kind: "percent", basisPoints: widthBasisPoints },
-        height: { kind: "cells", value: workspaceRows },
-        overflow: "clip",
-      },
-    },
-    children: [
-      Stack({
-        direction: "column",
-        style: { layout: { height: { kind: "cells", value: tableRows }, overflow: "clip" } },
-        children: Table({
-          id: 15n,
-          label: "run jobs",
-          rows: narrowTable ? COMPACT_TABLE_ROWS : TABLE_ROWS,
-          controller: controllers.table,
-          viewportColumns: columns,
-          emptyLabel: "no run jobs",
-          ...(narrowTable ? { columns: COMPACT_TABLE_COLUMNS } : { columns: TABLE_COLUMNS }),
-          navigation: false,
-          bindings: TABLE_NAVIGATION_BINDINGS,
-          style: { layout: { height: { kind: "cells", value: tableRows }, overflow: "clip" } },
-        }),
-      }),
-      controllers.editorRef.attach(
-        Editor({
-          label: "run note",
-          placeholder: "write a note",
-          controller: controllers.editor,
-          columns,
-          height: editorRows,
-          style: {
-            layout: {
-              width: { kind: "percent", basisPoints: 10_000 },
-              height: { kind: "cells", value: editorRows },
-              overflow: "clip",
-            },
-          },
-          bindings: EDITOR_BINDINGS,
-          saveCommandId: "editor.save",
-          cancelCommandId: "editor.cancel",
-        }),
-      ),
-      Stack({
-        direction: "row",
-        gap: 1,
-        style: { layout: { height: { kind: "cells", value: 1 }, overflow: "clip" } },
-        children: [
-          Button({
-            id: 16n,
-            label: "save run note",
-            commandId: "editor.save",
-            style: {
-              layout: { height: { kind: "cells", value: 1 }, padding: 0, overflow: "clip" },
-            },
-            children: actionLabel(viewport.columns < NARROW_BREAKPOINT ? "S" : "save"),
-          }),
-          Button({
-            id: 22n,
-            label: "cancel run note",
-            commandId: "editor.cancel",
-            style: {
-              layout: { height: { kind: "cells", value: 1 }, padding: 0, overflow: "clip" },
-            },
-            children: actionLabel(viewport.columns < NARROW_BREAKPOINT ? "C" : "cancel"),
-          }),
-        ],
-      }),
-    ],
-  });
+  const labelNarrow = viewport.columns < NARROW_BREAKPOINT;
+  return (
+    <Stack
+      direction="column"
+      style={{
+        layout: {
+          width: { kind: "percent", basisPoints: widthBasisPoints },
+          height: cells(workspaceRows),
+          overflow: "clip",
+        },
+      }}
+    >
+      <Stack direction="column" style={clipped(tableRows)}>
+        <Table
+          id={15n}
+          label="run jobs"
+          rows={narrowTable ? COMPACT_TABLE_ROWS : TABLE_ROWS}
+          controller={controllers.table}
+          viewportColumns={columns}
+          emptyLabel="no run jobs"
+          columns={narrowTable ? COMPACT_TABLE_COLUMNS : TABLE_COLUMNS}
+          navigation={false}
+          bindings={TABLE_NAVIGATION_BINDINGS}
+          style={clipped(tableRows)}
+        />
+      </Stack>
+      <Editor
+        label="run note"
+        placeholder="write a note"
+        controller={controllers.editor}
+        columns={columns}
+        height={editorRows}
+        style={{ layout: { width: FULL_WIDTH, height: cells(editorRows), overflow: "clip" } }}
+        bindings={EDITOR_BINDINGS}
+        saveCommandId="editor.save"
+        cancelCommandId="editor.cancel"
+      />
+      <Stack direction="row" gap={1} style={clipped(1)}>
+        <Button
+          id={16n}
+          label="save run note"
+          commandId="editor.save"
+          style={{ layout: { height: cells(1), padding: 0, overflow: "clip" } }}
+        >
+          <ActionLabel text={labelNarrow ? "S" : "save"} />
+        </Button>
+        <Button
+          id={22n}
+          label="cancel run note"
+          commandId="editor.cancel"
+          style={{ layout: { height: cells(1), padding: 0, overflow: "clip" } }}
+        >
+          <ActionLabel text={labelNarrow ? "C" : "cancel"} />
+        </Button>
+      </Stack>
+    </Stack>
+  );
 }
 
-function renderTranscript(controllers: AgentConsoleControllers, workspaceRows: number): UIElement {
+function TranscriptPane({
+  controllers,
+  workspaceRows,
+}: {
+  readonly controllers: AgentConsoleControllers;
+  readonly workspaceRows: number;
+}): ReactElement {
   const maxMaterialized = controllers.transcript.snapshot.trimmed > 0 ? 2 : 1;
-  return Transcript({
-    id: 13n,
-    controller: controllers.transcript,
-    label: "agent transcript",
-    maxMaterialized,
-    followTail: true,
-    emptyLabel: "no streamed output yet",
-    style: {
-      layout: {
-        width: { kind: "percent", basisPoints: 10_000 },
-        height: { kind: "cells", value: workspaceRows },
-        overflow: "clip",
-      },
-    },
-  });
+  return (
+    <Transcript
+      id={13n}
+      controller={controllers.transcript}
+      label="agent transcript"
+      maxMaterialized={maxMaterialized}
+      followTail
+      emptyLabel="no streamed output yet"
+      style={{ layout: { width: FULL_WIDTH, height: cells(workspaceRows), overflow: "clip" } }}
+    />
+  );
 }
 
-function renderKeyboardLegend(
-  controllers: AgentConsoleControllers,
-  viewport: { readonly columns: number; readonly rows: number },
-  legendRows: number,
-  focused: boolean,
-): UIElement {
-  return KeyboardLegend({
-    id: 40n,
-    label: "console shortcuts",
-    columns: viewport.columns,
-    expanded: focused || viewport.columns >= 80,
-    focused,
-    items: KEYBOARD_LEGEND_ITEMS,
-    emptyLabel: "no console shortcuts",
-    ...(viewport.columns < COMPACT_BREAKPOINT ? { children: compactLegendChildren() } : {}),
-    style: {
-      layout: {
-        width: { kind: "percent", basisPoints: 10_000 },
-        height: { kind: "cells", value: legendRows },
-        overflow: "clip",
-      },
-    },
-  });
+function ConsoleLegend({
+  viewport,
+  legendRows,
+  focused,
+}: {
+  readonly viewport: Viewport;
+  readonly legendRows: number;
+  readonly focused: boolean;
+}): ReactElement {
+  return (
+    <KeyboardLegend
+      id={40n}
+      label="console shortcuts"
+      columns={viewport.columns}
+      expanded={focused || viewport.columns >= 80}
+      focused={focused}
+      items={KEYBOARD_LEGEND_ITEMS}
+      emptyLabel="no console shortcuts"
+      style={{ layout: { width: FULL_WIDTH, height: cells(legendRows), overflow: "clip" } }}
+    >
+      {viewport.columns < COMPACT_BREAKPOINT ? <CompactLegend /> : null}
+    </KeyboardLegend>
+  );
 }
 
-function compactLegendChildren(): UIElement {
-  const visuals = [
-    "Enter/Space open",
-    "Esc close overlay",
-    "Up/Down move",
-    "Home/End jump",
-    "Ctrl+Enter focus",
-    "Ctrl+S save",
-  ];
-  return Stack({
-    direction: "column",
-    style: {
-      layout: {
-        width: { kind: "percent", basisPoints: 10_000 },
-        height: { kind: "cells", value: COMPACT_LEGEND_ROWS },
-        overflow: "clip",
-      },
-    },
-    children: KEYBOARD_LEGEND_ITEMS.map((item, index) =>
-      Text({
-        text: visuals[index] ?? item.label,
-        label: item.label,
-        style: {
-          layout: {
-            width: { kind: "percent", basisPoints: 10_000 },
-            height: { kind: "cells", value: 1 },
-            overflow: "clip",
-          },
-        },
-        semantics: {
-          role: "listitem",
-          name: item.label,
-          value: item.keys.join(" / "),
-          description: item.description,
-        },
-      }),
-    ),
-  });
+const COMPACT_LEGEND_VISUALS = Object.freeze([
+  "Enter/Space open",
+  "Esc close overlay",
+  "Up/Down move",
+  "Home/End jump",
+  "Ctrl+Enter focus",
+  "Ctrl+S save",
+]);
+
+function CompactLegend(): ReactElement {
+  return (
+    <Stack
+      direction="column"
+      style={{
+        layout: { width: FULL_WIDTH, height: cells(COMPACT_LEGEND_ROWS), overflow: "clip" },
+      }}
+    >
+      {KEYBOARD_LEGEND_ITEMS.map((item, index) => (
+        <Text
+          key={item.label}
+          text={COMPACT_LEGEND_VISUALS[index] ?? item.label}
+          label={item.label}
+          style={{ layout: { width: FULL_WIDTH, height: cells(1), overflow: "clip" } }}
+          semantics={{
+            role: "listitem",
+            name: item.label,
+            value: item.keys.join(" / "),
+            description: item.description,
+          }}
+        />
+      ))}
+    </Stack>
+  );
 }
 
 function focusedSurface(controllers: AgentConsoleControllers): boolean {
@@ -520,148 +534,84 @@ function focusedSurface(controllers: AgentConsoleControllers): boolean {
   );
 }
 
-function legendHeight(
-  viewport: { readonly columns: number; readonly rows: number },
-  _focused: boolean,
-): number {
+function legendHeight(viewport: Viewport): number {
   if (viewport.columns < COMPACT_BREAKPOINT) return Math.min(COMPACT_LEGEND_ROWS, viewport.rows);
   return Math.min(LEGEND_ROWS, viewport.rows);
 }
 
-function workspaceHeight(
-  viewport: { readonly columns: number; readonly rows: number },
-  outputRows: number,
-  focused: boolean,
-): number {
+function workspaceHeight(viewport: Viewport, outputRows: number, focused: boolean): number {
   const desired =
     viewport.columns >= COMPACT_BREAKPOINT ? 8 : focused ? 7 : outputRows >= 9 ? 9 : 7;
   return outputRows >= desired ? desired : 0;
 }
 
-function renderConfirmationDialog(controllers: AgentConsoleControllers): UIElement {
-  return Dialog({
-    id: 30n,
-    label: "confirm run",
-    description: "save the current run note",
-    controller: controllers.dialog,
-    dismissible: true,
-    bindings: [
-      {
-        actionId: 31n,
-        commandId: "dialog.close",
-        title: "close confirmation dialog",
-        keyboardRoutes: [{ keys: ["Escape"] }],
-        pointerRoutes: [{ gesture: "context", button: "secondary" }],
-      },
-    ],
-    children: Stack({
-      direction: "column",
-      children: [
-        Text({ text: "save this note?" }),
-        Button({
-          id: 32n,
-          label: "confirm save",
-          commandId: "console.dialog.confirm",
-          children: Text({ text: "save" }),
-        }),
-        Button({
-          id: 33n,
-          label: "cancel save",
-          commandId: "dialog.close",
-          children: Text({ text: "cancel" }),
-        }),
-      ],
-    }),
-  });
-}
+const DIALOG_BINDINGS = Object.freeze([
+  {
+    actionId: 31n,
+    commandId: "dialog.close",
+    title: "close confirmation dialog",
+    keyboardRoutes: [{ keys: ["Escape"] }],
+    pointerRoutes: [{ gesture: "context" as const, button: "secondary" as const }],
+  },
+]);
 
-function renderCommandPalette(
-  state: AgentConsoleState,
-  controllers: AgentConsoleControllers,
-): UIElement {
-  const palette = CommandPalette({
-    label: "command palette",
-    description: "run a console command",
-    open: state.paletteOpen,
-    queryController: controllers.paletteQuery,
-    controller: controllers.palette,
-    closeCommandId: "console.palette.close",
-    emptyLabel: "no matching console commands",
-    items: [
-      { id: "command.open", label: "open run", commandId: "command-palette.execute" },
-      { id: "command.follow", label: "follow transcript", commandId: "command-palette.execute" },
-      { id: "command.save", label: "save note", commandId: "command-palette.execute" },
-    ],
-  });
-  return attachPaletteQuery(
-    palette,
-    controllers.paletteQueryRef,
-    controllers.paletteQuery.snapshot.value,
+function ConfirmationDialog({
+  controllers,
+}: {
+  readonly controllers: AgentConsoleControllers;
+}): ReactElement {
+  return (
+    <Dialog
+      id={30n}
+      label="confirm run"
+      description="save the current run note"
+      controller={controllers.dialog}
+      dismissible
+      bindings={DIALOG_BINDINGS}
+    >
+      <Stack direction="column">
+        <Text text="save this note?" />
+        <Button id={32n} label="confirm save" commandId="console.dialog.confirm">
+          <Text text="save" />
+        </Button>
+        <Button id={33n} label="cancel save" commandId="dialog.close">
+          <Text text="cancel" />
+        </Button>
+      </Stack>
+    </Dialog>
   );
 }
 
-function attachPaletteQuery(
-  element: UIElement,
-  attachment: SytuiInputAttachment,
-  query: string,
-): UIElement {
-  if (isPaletteQueryInput(element)) {
-    return attachment.attach(query.length === 0 ? element : clearQueryBinding(element));
-  }
-  if (element.children.length === 0) return element;
-  let changed = false;
-  const children = element.children.map((child) => {
-    const next = attachPaletteQuery(child, attachment, query);
-    changed ||= next !== child;
-    return next;
-  });
-  return changed ? Object.freeze({ ...element, children: Object.freeze(children) }) : element;
-}
+const PALETTE_ITEMS = Object.freeze([
+  { id: "command.open", label: "open run", commandId: "command-palette.execute" },
+  { id: "command.follow", label: "follow transcript", commandId: "command-palette.execute" },
+  { id: "command.save", label: "save note", commandId: "command-palette.execute" },
+]);
 
-function clearQueryBinding(element: UIElement): UIElement {
-  const sourceBindings = element.props.bindings;
-  if (!isPropArray(sourceBindings)) return element;
-  const bindings = sourceBindings;
-  const withoutClose = bindings.filter(
-    (binding) => bindingCommandId(binding) !== "console.palette.close",
+function ConsolePalette({
+  state,
+  controllers,
+}: {
+  readonly state: AgentConsoleState;
+  readonly controllers: AgentConsoleControllers;
+}): ReactElement {
+  // Escape clears a non-empty search first and closes the palette once it is empty.
+  const closeCommandId =
+    controllers.paletteQuery.snapshot.value.length === 0
+      ? "console.palette.close"
+      : "console.palette.clear";
+  return (
+    <CommandPalette
+      label="command palette"
+      description="run a console command"
+      open={state.paletteOpen}
+      queryController={controllers.paletteQuery}
+      controller={controllers.palette}
+      closeCommandId={closeCommandId}
+      emptyLabel="no matching console commands"
+      items={PALETTE_ITEMS}
+    />
   );
-  const clearBinding = Object.freeze({
-    ...createActionBinding({
-      commandId: "console.palette.clear",
-      title: "clear command search",
-      keyboardRoutes: [{ keys: ["Escape"] }],
-      pointerRoutes: [],
-    }),
-    keyboardRoutes: Object.freeze([Object.freeze({ keys: Object.freeze(["Escape"]) })]),
-    pointerRoutes: Object.freeze([]),
-  });
-  return Object.freeze({
-    ...element,
-    props: Object.freeze({
-      ...element.props,
-      bindings: Object.freeze([...withoutClose, clearBinding]),
-    }),
-  });
-}
-
-function bindingCommandId(value: unknown): string | undefined {
-  return isRecord(value) && typeof value.commandId === "string" ? value.commandId : undefined;
-}
-
-function isPaletteQueryInput(element: UIElement): boolean {
-  if (element.kind !== "input") return false;
-  const semantics = element.props.semantics;
-  return isRecord(semantics) && semantics.name === "command search";
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isPropArray(
-  value: UIElement["props"][string],
-): value is readonly UIElement["props"][string][] {
-  return Array.isArray(value);
 }
 
 function activityDataSource(): {

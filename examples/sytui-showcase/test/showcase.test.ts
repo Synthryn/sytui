@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
-import { captureFrameText, testRender } from "@sytui/testing";
+import { captureFrameText, type testRender } from "@sytui/testing";
+import { renderModel } from "./render-model.ts";
 import {
   countScreenErases,
   createTerminalModel,
@@ -14,7 +15,7 @@ import {
   SHOWCASE_LIGHT_THEME,
   SHOWCASE_NO_COLOR_THEME,
   SHOWCASE_THEME,
-} from "../src/index.ts";
+} from "../src/index.tsx";
 import type {
   SytuiHitRegion,
   SytuiAccessibilityNode,
@@ -56,14 +57,18 @@ function effectiveStyleForText(frame: Parameters<typeof captureFrameText>[0], te
 
 describe("SyTUI showcase consumer", () => {
   it("uses only the public runtime roots", () => {
-    expect(manifestFile.publicImports).toEqual(["@sytui/testing", "sytui", "sytui/ui"]);
+    expect(manifestFile.publicImports).toEqual([
+      "@sytui/react",
+      "@sytui/testing",
+      "sytui",
+      "sytui/ui",
+    ]);
   });
 
   it("renders the catalogue at every supported showcase width", async () => {
     const model = createShowcaseModel();
-    const renderer = testRender(model.source, {
+    const renderer = renderModel(model, {
       viewport: VIEWPORTS[0],
-      actions: model.actions,
       theme: SHOWCASE_THEME,
     });
     try {
@@ -96,9 +101,8 @@ describe("SyTUI showcase consumer", () => {
       { colorDepth: "monochrome" as const, noColor: true, ascii: true },
     ]) {
       const model = createShowcaseModel();
-      const renderer = testRender(model.source, {
+      const renderer = renderModel(model, {
         viewport: { columns: 20, rows: 100 },
-        actions: model.actions,
         styleEnvironment,
         theme: SHOWCASE_THEME,
       });
@@ -121,7 +125,7 @@ describe("SyTUI showcase consumer", () => {
         const toggle = renderer.screen.getByRole("button", { name: "toggle style intent" });
         expect((await renderer.user.clickTarget(toggle)).ok).toBe(true);
         await renderer.user.idle();
-        expect(model.source.getSnapshot().styleIntent).toBe("cell-safe");
+        expect(model.store.getState().styleIntent).toBe("cell-safe");
         const cellStatus = renderer.screen.getByRole("status", { name: "style route status" });
         const cellStatusNode = renderer.output.accessibility.nodes.find(
           (node) => node.id === cellStatus.nodeId,
@@ -134,7 +138,7 @@ describe("SyTUI showcase consumer", () => {
 
         expect((await renderer.user.keyboard("Enter")).ok).toBe(true);
         await renderer.user.idle();
-        expect(model.source.getSnapshot().styleIntent).toBe("rich");
+        expect(model.store.getState().styleIntent).toBe("rich");
         expect(renderer.frame.columns).toBe(20);
       } finally {
         expect(renderer.dispose().ok).toBe(true);
@@ -146,9 +150,8 @@ describe("SyTUI showcase consumer", () => {
   it("matches the final visible native frame at every responsive width", () => {
     for (const viewport of VISUAL_VIEWPORTS) {
       const model = createShowcaseModel();
-      const renderer = testRender(model.source, {
+      const renderer = renderModel(model, {
         viewport,
-        actions: model.actions,
         theme: SHOWCASE_THEME,
       });
       try {
@@ -199,9 +202,8 @@ describe("SyTUI showcase consumer", () => {
   it("keeps responsive example copy separated at supported widths", () => {
     for (const columns of [103, 80, 40, 20]) {
       const model = createShowcaseModel();
-      const renderer = testRender(model.source, {
+      const renderer = renderModel(model, {
         viewport: { columns, rows: 16 },
-        actions: model.actions,
         theme: SHOWCASE_THEME,
       });
       try {
@@ -220,9 +222,8 @@ describe("SyTUI showcase consumer", () => {
   it("keeps the palette visible and hit-testable across wide viewports", () => {
     for (const columns of [40, 80, 103]) {
       const model = createShowcaseModel();
-      const renderer = testRender(model.source, {
+      const renderer = renderModel(model, {
         viewport: { columns, rows: 16 },
-        actions: model.actions,
         theme: SHOWCASE_THEME,
       });
       try {
@@ -240,9 +241,8 @@ describe("SyTUI showcase consumer", () => {
 
   it("keeps the compact palette reachable from pointer and keyboard routes", async () => {
     const model = createShowcaseModel();
-    const renderer = testRender(model.source, {
+    const renderer = renderModel(model, {
       viewport: { columns: 20, rows: 16 },
-      actions: model.actions,
       theme: SHOWCASE_THEME,
     });
     try {
@@ -251,7 +251,7 @@ describe("SyTUI showcase consumer", () => {
       });
       expect((await renderer.user.clickTarget(paletteButton)).ok).toBe(true);
       await renderer.user.idle();
-      expect(model.source.getSnapshot().paletteOpen).toBe(true);
+      expect(model.store.getState().paletteOpen).toBe(true);
       expect(
         renderer.screen.getByRole("dialog", { name: "showcase command palette" }),
       ).toMatchObject({
@@ -262,12 +262,12 @@ describe("SyTUI showcase consumer", () => {
 
       expect((await renderer.user.keyboard("Escape")).ok).toBe(true);
       await renderer.user.idle();
-      expect(model.source.getSnapshot().paletteOpen).toBe(false);
+      expect(model.store.getState().paletteOpen).toBe(false);
 
       expect((await renderer.user.keyboard("Control+K")).ok).toBe(true);
       expect((await renderer.user.keyboard("P")).ok).toBe(true);
       await renderer.user.idle();
-      expect(model.source.getSnapshot().paletteOpen).toBe(true);
+      expect(model.store.getState().paletteOpen).toBe(true);
       expect(
         renderer.screen.getByRole("dialog", { name: "showcase command palette" }),
       ).toBeDefined();
@@ -275,7 +275,7 @@ describe("SyTUI showcase consumer", () => {
 
       expect((await renderer.user.keyboard("Escape")).ok).toBe(true);
       await renderer.user.idle();
-      expect(model.source.getSnapshot().paletteOpen).toBe(false);
+      expect(model.store.getState().paletteOpen).toBe(false);
     } finally {
       expect(renderer.dispose().ok).toBe(true);
       model.dispose();
@@ -284,9 +284,8 @@ describe("SyTUI showcase consumer", () => {
 
   it("shows compact shortcuts beside readable 20x24 primary actions", async () => {
     const model = createShowcaseModel();
-    const renderer = testRender(model.source, {
+    const renderer = renderModel(model, {
       viewport: { columns: 20, rows: 24 },
-      actions: model.actions,
       theme: SHOWCASE_THEME,
     });
     try {
@@ -320,15 +319,15 @@ describe("SyTUI showcase consumer", () => {
         expect(span.row).toBeLessThan(24);
       }
 
-      const initialProgress = model.source.getSnapshot().progress;
+      const initialProgress = model.store.getState().progress;
       expect((await renderer.user.clickTarget(progressButton)).ok).toBe(true);
       await renderer.user.idle();
-      const progressAfterPointer = model.source.getSnapshot().progress;
+      const progressAfterPointer = model.store.getState().progress;
       expect(progressAfterPointer).toBeGreaterThan(initialProgress);
 
       expect((await renderer.user.keyboard("Enter")).ok).toBe(true);
       await renderer.user.idle();
-      expect(model.source.getSnapshot().progress).toBeGreaterThan(progressAfterPointer);
+      expect(model.store.getState().progress).toBeGreaterThan(progressAfterPointer);
     } finally {
       expect(renderer.dispose().ok).toBe(true);
       model.dispose();
@@ -341,9 +340,8 @@ describe("SyTUI showcase consumer", () => {
       { columns: 20, rows: 40 },
     ]) {
       const model = createShowcaseModel();
-      const renderer = testRender(model.source, {
+      const renderer = renderModel(model, {
         viewport,
-        actions: model.actions,
         theme: SHOWCASE_THEME,
       });
       try {
@@ -368,9 +366,8 @@ describe("SyTUI showcase consumer", () => {
 
   it("keeps the narrow responsive recipe labels meaningful", () => {
     const model = createShowcaseModel();
-    const renderer = testRender(model.source, {
+    const renderer = renderModel(model, {
       viewport: { columns: 20, rows: 100 },
-      actions: model.actions,
       theme: SHOWCASE_THEME,
     });
     try {
@@ -385,9 +382,8 @@ describe("SyTUI showcase consumer", () => {
 
   it("keeps same-size publications incremental and non-blank", async () => {
     const model = createShowcaseModel();
-    const renderer = testRender(model.source, {
+    const renderer = renderModel(model, {
       viewport: { columns: 80, rows: 24 },
-      actions: model.actions,
       theme: SHOWCASE_THEME,
     });
     try {
@@ -421,9 +417,8 @@ describe("SyTUI showcase consumer", () => {
 
   it("allows at most one screen clear while resizing", async () => {
     const model = createShowcaseModel();
-    const renderer = testRender(model.source, {
+    const renderer = renderModel(model, {
       viewport: VISUAL_VIEWPORTS[0],
-      actions: model.actions,
       theme: SHOWCASE_THEME,
     });
     try {
@@ -516,9 +511,8 @@ describe("SyTUI showcase consumer", () => {
 
   it("shares command actions between pointer and keyboard routes", async () => {
     const pointerModel = createShowcaseModel();
-    const pointerRenderer = testRender(pointerModel.source, {
+    const pointerRenderer = renderModel(pointerModel, {
       viewport: { columns: 20, rows: 16 },
-      actions: pointerModel.actions,
       theme: SHOWCASE_THEME,
     });
     let pointerCommandId: string | null = null;
@@ -532,16 +526,15 @@ describe("SyTUI showcase consumer", () => {
       expect(pointerCommandId).toBe("showcase.drawer.open");
       expect(pointerHandled).toBe(true);
       await pointerRenderer.user.idle();
-      expect(pointerModel.source.getSnapshot().drawerOpen).toBe(true);
+      expect(pointerModel.store.getState().drawerOpen).toBe(true);
     } finally {
       expect(pointerRenderer.dispose().ok).toBe(true);
       pointerModel.dispose();
     }
 
     const keyboardModel = createShowcaseModel();
-    const keyboardRenderer = testRender(keyboardModel.source, {
+    const keyboardRenderer = renderModel(keyboardModel, {
       viewport: { columns: 20, rows: 16 },
-      actions: keyboardModel.actions,
       theme: SHOWCASE_THEME,
     });
     try {
@@ -552,7 +545,7 @@ describe("SyTUI showcase consumer", () => {
       expect(keyboard.value.command?.commandId).toBe(pointerCommandId);
       expect(keyboard.value.handled).toBe(pointerHandled);
       await keyboardRenderer.user.idle();
-      expect(keyboardModel.source.getSnapshot().drawerOpen).toBe(true);
+      expect(keyboardModel.store.getState().drawerOpen).toBe(true);
     } finally {
       expect(keyboardRenderer.dispose().ok).toBe(true);
       keyboardModel.dispose();
@@ -561,15 +554,14 @@ describe("SyTUI showcase consumer", () => {
 
   it("restores the light canvas after an open narrow drawer becomes wide", async () => {
     const model = createShowcaseModel();
-    const renderer = testRender(model.source, {
+    const renderer = renderModel(model, {
       viewport: { columns: 20, rows: 16 },
-      actions: model.actions,
       theme: SHOWCASE_LIGHT_THEME,
     });
     try {
       await invokeShowcaseAction(model, "showcase.drawer.open");
       expect((await renderer.user.idle()).ok).toBe(true);
-      expect(model.source.getSnapshot().drawerOpen).toBe(true);
+      expect(model.store.getState().drawerOpen).toBe(true);
       expect((await renderer.user.resize({ columns: 80, rows: 24 })).ok).toBe(true);
       expect(rootBackground(renderer)).toBe("white");
     } finally {
@@ -580,9 +572,8 @@ describe("SyTUI showcase consumer", () => {
 
   it("keeps the light canvas when compact rows remove the open drawer", async () => {
     const model = createShowcaseModel();
-    const renderer = testRender(model.source, {
+    const renderer = renderModel(model, {
       viewport: { columns: 20, rows: 16 },
-      actions: model.actions,
       theme: SHOWCASE_LIGHT_THEME,
     });
     try {
@@ -600,9 +591,8 @@ describe("SyTUI showcase consumer", () => {
     const model = createShowcaseModel();
     // The release dashboard occupies the first ~30 rows of the overview, so the
     // standalone editor sits below row 80 and needs a taller viewport to be hit-testable.
-    const renderer = testRender(model.source, {
+    const renderer = renderModel(model, {
       viewport: { columns: 120, rows: 120 },
-      actions: model.actions,
       theme: SHOWCASE_THEME,
     });
     try {
@@ -620,7 +610,7 @@ describe("SyTUI showcase consumer", () => {
       });
       await invokeShowcaseAction(model, "showcase.editor.select");
       await invokeShowcaseAction(model, "showcase.editor.copy");
-      expect(model.source.getSnapshot().clipboard).toBe("Select this");
+      expect(model.store.getState().clipboard).toBe("Select this");
       await invokeShowcaseAction(model, "showcase.editor.cut");
       expect(model.controllers.editor.snapshot.value).not.toContain("Select this");
       await invokeShowcaseAction(model, "showcase.editor.paste");
@@ -654,11 +644,10 @@ describe("SyTUI showcase consumer", () => {
     ];
     for (const themeCase of themeCases) {
       const model = createShowcaseModel();
-      const renderer = testRender(model.source, {
+      const renderer = renderModel(model, {
         // The theme modes panel follows the release dashboard, so it is only
         // painted in a viewport tall enough to hold both.
         viewport: { columns: 80, rows: 64 },
-        actions: model.actions,
         styleEnvironment: themeCase.environment,
         theme: themeCase.theme,
       });
@@ -729,10 +718,9 @@ describe("SyTUI showcase consumer", () => {
 
     for (const themeCase of themeCases) {
       const model = createShowcaseModel();
-      const renderer = testRender(model.source, {
+      const renderer = renderModel(model, {
         // The rich style composition panel follows the release dashboard.
         viewport: { columns: 80, rows: 100 },
-        actions: model.actions,
         styleEnvironment: themeCase.environment,
         theme: themeCase.theme,
       });
@@ -757,9 +745,8 @@ describe("SyTUI showcase consumer", () => {
 
   it("makes standalone overlay samples reachable and dismissible", async () => {
     const model = createShowcaseModel();
-    const renderer = testRender(model.source, {
+    const renderer = renderModel(model, {
       viewport: { columns: 120, rows: 80 },
-      actions: model.actions,
       theme: SHOWCASE_THEME,
     });
     try {

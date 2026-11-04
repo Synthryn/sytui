@@ -6,5 +6,6 @@ export {
   type AgentConsoleOptions,
   type AgentConsoleState,
 } from "./model.ts";
-export { renderAgentConsoleView } from "./view.tsx";
-export { createAgentProductModel, type AgentProductModel } from "./agent-product.ts";
+export { AgentConsoleView, type AgentConsoleViewProps } from "./view.tsx";
+export { createConsoleStore, type ConsoleSnapshot, type ConsoleStore } from "./console-store.ts";
+export { createAgentProductModel, type AgentProductModel } from "./agent-product.tsx";

@@ -8,10 +8,15 @@ export type AvatarProps = Omit<Native.AvatarProps, "icon" | "badge"> & {
 };
 
 export const Avatar = bind<AvatarProps>("Avatar", ["icon", "badge"]);
+type CellFallbackSlot<Props> = Omit<Props, "cellFallback"> & {
+  /** Content shown on the cell route; React nodes are lowered to the authored fallback. */
+  readonly cellFallback?: ReactNode;
+};
+
 export const Image = bind<Native.ImageProps>("Image");
-export const Canvas = bind<Native.CanvasProps>("Canvas", ["cellFallback"]);
-export const Icon = bind<Native.IconProps>("Icon", ["cellFallback"]);
-export const Chart = bind<Native.ChartProps>(
+export const Canvas = bind<CellFallbackSlot<Native.CanvasProps>>("Canvas", ["cellFallback"]);
+export const Icon = bind<CellFallbackSlot<Native.IconProps>>("Icon", ["cellFallback"]);
+export const Chart = bind<CellFallbackSlot<Native.ChartProps>>(
   "Chart",
   ["cellFallback"],
   ["interaction", "selection", "points", "series", "model"],

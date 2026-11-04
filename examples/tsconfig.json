@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.sytui.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "@sytui/react",
+    "noEmit": true
+  },
+  "include": ["./**/*.ts", "./**/*.tsx"],
+  "exclude": ["**/dist/**", "**/node_modules/**"]
+}

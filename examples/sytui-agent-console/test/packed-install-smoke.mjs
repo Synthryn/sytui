@@ -1181,7 +1181,7 @@ async function assertFixtureContract() {
   );
   if (
     JSON.stringify(manifest.publicImports) !==
-    JSON.stringify(["@sytui/testing", "sytui", "sytui/ui"])
+    JSON.stringify(["@sytui/react", "@sytui/testing", "sytui", "sytui/ui"])
   ) {
     throw new Error("agent-console manifest must name only public SyTUI roots");
   }
@@ -1218,13 +1218,15 @@ async function assertTypoPropRejected(
     strict: true,
     target: "ES2024",
     types: [],
+    jsx: "react-jsx",
+    jsxImportSource: "@sytui/react",
   };
   await writeFile(
     configPath,
-    `${JSON.stringify({ compilerOptions, include: ["typed-probe.ts"] }, null, 2)}\n`,
+    `${JSON.stringify({ compilerOptions, include: ["typed-probe.tsx"] }, null, 2)}\n`,
   );
   const runProbe = async (source) => {
-    const probePath = path.join(temporaryDirectory, "typed-probe.ts");
+    const probePath = path.join(temporaryDirectory, "typed-probe.tsx");
     await writeFile(probePath, source);
     try {
       await execFileAsync(
@@ -1244,20 +1246,20 @@ async function assertTypoPropRejected(
     }
   };
   const validDiagnostics = await runProbe(
-    'import { Text, type TextProps } from "sytui/ui";\n\nconst props: TextProps = { text: "valid" };\nText(props);\n',
+    'import { Text } from "@sytui/react";\n\nexport const valid = <Text text="valid" />;\n',
   );
   if (validDiagnostics.length > 0) {
     throw new Error(`packed consumer valid type control failed: ${validDiagnostics}`);
   }
   const negativeDiagnostics = await runProbe(
-    'import { Text, type TextProps } from "sytui/ui";\n\nconst props: TextProps = { text: "valid", typoProp: true };\nText(props);\n',
+    'import { Text } from "@sytui/react";\n\nexport const typo = <Text text="valid" typoProp />;\n',
   );
   const codes = [...negativeDiagnostics.matchAll(/\bTS\d{4}\b/gu)].map(([code]) => code);
   if (
     codes.length !== 1 ||
-    codes[0] !== "TS2353" ||
+    codes[0] !== "TS2322" ||
     !/typoProp/u.test(negativeDiagnostics) ||
-    !/(?:does not exist in type|only specify known properties)/u.test(negativeDiagnostics)
+    !/(?:does not exist on type|not assignable to type)/u.test(negativeDiagnostics)
   ) {
     throw new Error(`packed consumer typo-prop diagnostic was not exact: ${negativeDiagnostics}`);
   }
@@ -1448,19 +1450,15 @@ async function main() {
         createAgentProductModel,
       } from "@example/sytui-agent-console";
       import { testRender } from "@sytui/testing";
-      import {
-        AgentStream,
-        AgentStreamController,
-        ApprovalQueue,
-        ApprovalQueueController,
-        Text,
-      } from "sytui/ui";
+      import { AgentStream, ApprovalQueue, Text, createRoot } from "@sytui/react";
+      import { AgentStreamController, ApprovalQueueController } from "sytui/ui";
       import { createReactApp, runReactApp } from "sytui";
 
       for (const value of [
         createAgentConsoleModel,
         createAgentProductModel,
         testRender,
+        createRoot,
         AgentStream,
         AgentStreamController,
         ApprovalQueue,
@@ -1474,6 +1472,7 @@ async function main() {
       const nodeModulesUrl = new URL("node_modules/", import.meta.url).href;
       for (const packageName of [
         "@example/sytui-agent-console",
+        "@sytui/react",
         "@sytui/testing",
         "sytui",
         "sytui/ui",
@@ -1484,19 +1483,21 @@ async function main() {
         }
       }
       const model = createAgentConsoleModel();
-      const renderer = testRender(shiftSceneIds(model.source, 9_000n), {
-        actions: model.actions,
+      const root = createRoot({ actions: model.actions });
+      root.render(model.element);
+      const renderer = testRender(root, {
+        actionRegistry: root.actionRegistry,
         viewport: { columns: 80, rows: 24 },
       });
       if (renderer.scene.nodes.length === 0 || !renderer.screen.text.includes("agent console")) {
         throw new Error("packed consumer did not render a semantic surface");
       }
       const keyboard = await renderer.user.keyboard("Enter");
-      if (!keyboard.ok || !model.source.getSnapshot().paletteOpen) {
+      if (!keyboard.ok || !model.store.getState().paletteOpen) {
         throw new Error("packed consumer keyboard dispatch did not open the palette");
       }
       const close = await renderer.user.keyboard("Escape");
-      if (!close.ok || model.source.getSnapshot().paletteOpen) {
+      if (!close.ok || model.store.getState().paletteOpen) {
         throw new Error("packed consumer keyboard dispatch did not close the palette");
       }
       const dialogButton = renderer.screen.getByRole("button", {
@@ -1526,12 +1527,14 @@ async function main() {
       if (transcript.entries.at(-1)?.content !== "packed") {
         throw new Error("packed consumer did not append stream content");
       }
-      if (model.source.getSnapshot().streamEntries !== transcript.entries.length) {
+      if (model.store.getState().streamEntries !== transcript.entries.length) {
         throw new Error("packed consumer did not append stream content");
       }
       const product = createAgentProductModel();
-      const productRenderer = testRender(product.source, {
-        actions: product.actions,
+      const productRoot = createRoot({ actions: product.actions });
+      productRoot.render(product.element);
+      const productRenderer = testRender(productRoot, {
+        actionRegistry: productRoot.actionRegistry,
         viewport: { columns: 80, rows: 24 },
       });
       if (!productRenderer.screen.text.includes("Inspecting the repository")) {
@@ -1547,8 +1550,10 @@ async function main() {
         throw new Error("packed consumer approval action did not dispatch");
       }
       if (!productRenderer.dispose().ok) throw new Error("packed agent product did not dispose");
+      productRoot.unmount();
       product.dispose();
       if (!renderer.dispose().ok) throw new Error("packed consumer renderer did not dispose");
+      root.unmount();
       model.dispose();
       const disposedAppend = model.controllers.transcript.append({
         id: "after-dispose",
@@ -1558,40 +1563,6 @@ async function main() {
       });
       if (disposedAppend.ok || disposedAppend.error.code !== "controller-disposed") {
         throw new Error("packed consumer did not expose a typed disposed-controller error");
-      }
-
-      function shiftSceneIds(source, offset) {
-        return {
-          getSnapshot: () => source.getSnapshot(),
-          subscribe: (listener) => source.subscribe(listener),
-          render: (state, context) => shiftElementIds(source.render(state, context), offset),
-          dispose: () => undefined,
-        };
-      }
-
-      function shiftElementIds(element, offset) {
-        const id = element.props.id;
-        const semantics = element.props.semantics;
-        const shiftedSemantics =
-          semantics !== null && typeof semantics === "object" &&
-          Array.isArray(semantics.relationships)
-            ? {
-                ...semantics,
-                relationships: semantics.relationships.map((relationship) =>
-                  typeof relationship === "bigint" ? relationship + offset : relationship,
-                ),
-              }
-            : semantics;
-        const props = {
-          ...element.props,
-          ...(typeof id === "bigint" ? { id: id + offset } : {}),
-          ...(shiftedSemantics === undefined ? {} : { semantics: shiftedSemantics }),
-        };
-        return {
-          ...element,
-          props,
-          children: element.children.map((child) => shiftElementIds(child, offset)),
-        };
       }
     `;
     const probePath = path.join(temporaryDirectory, "probe.mjs");

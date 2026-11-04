@@ -6,7 +6,7 @@ import buildConfig from "../tsconfig.build.json" with { type: "json" };
 import vitestConfig from "../vitest.config.ts";
 
 const VITEST_CONFIG_URL = new URL("../vitest.config.ts", import.meta.url);
-const JSX_PROBE = `import { Text } from "sytui/ui";
+const JSX_PROBE = `import { Text } from "@sytui/react";
 export const element = <><Text text="agent console" /></>;
 `;
 const builtOutput = (specifier: string): string =>
@@ -16,13 +16,15 @@ describe("agent-console JSX configuration", () => {
   it("keeps production JSX on the public built package runtime", () => {
     expect(buildConfig.compilerOptions).toMatchObject({
       jsx: "react-jsx",
-      jsxImportSource: "sytui",
+      jsxImportSource: "@sytui/react",
     });
     expect(buildConfig.compilerOptions.paths).toEqual({
+      "@sytui/react": ["../../packages/sytui-react/dist/index.d.ts"],
+      "@sytui/react/jsx-runtime": ["../../packages/sytui-react/dist/jsx-runtime.d.ts"],
+      "@sytui/react/jsx-dev-runtime": ["../../packages/sytui-react/dist/jsx-dev-runtime.d.ts"],
       "@sytui/testing": ["../../packages/sytui-testing/dist/index.d.ts"],
       sytui: ["../../packages/sytui/dist/index.d.ts"],
-      "sytui/jsx-runtime": ["../../packages/sytui/dist/jsx-runtime.d.ts"],
-      "sytui/jsx-dev-runtime": ["../../packages/sytui/dist/jsx-dev-runtime.d.ts"],
+      "sytui/ui": ["../../packages/sytui/dist/ui.d.ts"],
     });
   });
 
@@ -37,7 +39,7 @@ describe("agent-console JSX configuration", () => {
     }
     expect(jsx).toEqual({
       development: true,
-      importSource: "sytui",
+      importSource: "@sytui/react",
       runtime: "automatic",
     });
 
@@ -51,12 +53,16 @@ describe("agent-console JSX configuration", () => {
         replacement: builtOutput("../../packages/sytui/dist/ui.js"),
       },
       {
-        find: /^sytui\/jsx-runtime$/u,
-        replacement: builtOutput("../../packages/sytui/dist/jsx-runtime.js"),
+        find: /^@sytui\/react\/jsx-runtime$/u,
+        replacement: builtOutput("../../packages/sytui-react/dist/jsx-runtime.js"),
       },
       {
-        find: /^sytui\/jsx-dev-runtime$/u,
-        replacement: builtOutput("../../packages/sytui/dist/jsx-dev-runtime.js"),
+        find: /^@sytui\/react\/jsx-dev-runtime$/u,
+        replacement: builtOutput("../../packages/sytui-react/dist/jsx-dev-runtime.js"),
+      },
+      {
+        find: /^@sytui\/react$/u,
+        replacement: builtOutput("../../packages/sytui-react/dist/index.js"),
       },
       { find: /^sytui$/u, replacement: builtOutput("../../packages/sytui/dist/index.js") },
     ]);
@@ -66,9 +72,9 @@ describe("agent-console JSX configuration", () => {
     const production = await transformWithOxc(JSX_PROBE, filename, {
       jsx: { ...jsx, development: false },
     });
-    expect(development.code).toMatch(/from ["']sytui\/jsx-dev-runtime["']/u);
-    expect(development.code).not.toMatch(/from ["']sytui\/jsx-runtime["']/u);
-    expect(production.code).toMatch(/from ["']sytui\/jsx-runtime["']/u);
-    expect(production.code).not.toMatch(/from ["']sytui\/jsx-dev-runtime["']/u);
+    expect(development.code).toMatch(/from ["']@sytui\/react\/jsx-dev-runtime["']/u);
+    expect(development.code).not.toMatch(/from ["']@sytui\/react\/jsx-runtime["']/u);
+    expect(production.code).toMatch(/from ["']@sytui\/react\/jsx-runtime["']/u);
+    expect(production.code).not.toMatch(/from ["']@sytui\/react\/jsx-dev-runtime["']/u);
   });
 });

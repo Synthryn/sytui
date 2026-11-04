@@ -1,21 +1,15 @@
-import { createElement } from "react";
-import { NativeSource } from "@sytui/react";
+import { createElement, type ReactElement } from "react";
 import {
   createReactApp,
-  createControllerSource,
-  createInputRef,
-  type SytuiInputAttachment,
   type SytuiInputClipboard,
   type SytuiInputKeyEvent,
   type SytuiInteractionOptions,
   type SytuiActionHandlers,
   type SytuiApp,
   type SytuiAppOptions,
-  type SytuiControllerSource,
   type UIActionContext,
-  type UIElement,
 } from "sytui";
-import { createStateSource } from "./state-source.ts";
+import { createConsoleStore, type ConsoleStore } from "./console-store.ts";
 import {
   ControllerSet,
   DialogController,
@@ -26,7 +20,7 @@ import {
   VirtualizationController,
   dispatchControllerAction,
 } from "sytui/ui";
-import { renderAgentConsoleView } from "./view.tsx";
+import { AgentConsoleView } from "./view.tsx";
 
 export interface AgentConsoleState {
   readonly status: "ready" | "streaming" | "saved";
@@ -40,17 +34,18 @@ export interface AgentConsoleState {
 export interface AgentConsoleControllers {
   readonly dialog: DialogController;
   readonly editor: TextInputController;
-  readonly editorRef: SytuiInputAttachment;
   readonly palette: ListController;
   readonly paletteQuery: TextInputController;
-  readonly paletteQueryRef: SytuiInputAttachment;
   readonly table: TableController;
   readonly transcript: TranscriptController;
   readonly activity: VirtualizationController;
 }
 
 export interface AgentConsoleModel {
-  readonly source: SytuiControllerSource<AgentConsoleState>;
+  /** The console's state; controller notifications also move its revision. */
+  readonly store: ConsoleStore<AgentConsoleState>;
+  /** The console as one React element, for `createReactApp` or a test root. */
+  readonly element: ReactElement;
   readonly actions: SytuiActionHandlers;
   readonly controllers: AgentConsoleControllers;
   readonly controllerSet: ControllerSet;
@@ -110,21 +105,18 @@ export function createAgentConsoleModel(): AgentConsoleModel {
   });
   let disposed = false;
 
-  const stateSource = createStateSource<AgentConsoleState>({
-    initialState: {
-      status: "ready",
-      streamEntries: INITIAL_TRANSCRIPT.length,
-      streamTrimmed: 0,
-      selectedActivity: 0,
-      paletteOpen: false,
-    },
-    render: (state, context): UIElement => renderAgentConsoleView(state, controllers, context),
+  const store = createConsoleStore<AgentConsoleState>({
+    status: "ready",
+    streamEntries: INITIAL_TRANSCRIPT.length,
+    streamTrimmed: 0,
+    selectedActivity: 0,
+    paletteOpen: false,
   });
-  const source = createControllerSource({ controllers: controllerSet, source: stateSource });
+  const unsubscribeControllers = controllerSet.subscribe(() => store.touch());
 
   const update: StateUpdater = (updater) => {
     if (disposed) return;
-    stateSource.updateState(updater);
+    store.update(updater);
   };
   const actions = createActions(controllers, update);
   const stream = createStreamHandlers(controllers, update, () => disposed);
@@ -132,11 +124,13 @@ export function createAgentConsoleModel(): AgentConsoleModel {
     if (disposed) return;
     disposed = true;
     stream.dispose();
-    disposeModel(source, controllerSet, controllers);
+    unsubscribeControllers();
+    disposeModel(store, controllerSet, controllers);
   };
 
   return Object.freeze({
-    source,
+    store,
+    element: createElement(AgentConsoleView, { store, controllers }),
     actions,
     controllers,
     controllerSet,
@@ -152,7 +146,6 @@ function createControllers(): AgentConsoleControllers {
   return Object.freeze({
     dialog: new DialogController({ focusableIds: ["console.confirm", "console.cancel"] }),
     editor,
-    editorRef: createInputRef(editor, { multiline: true }),
     palette: new ListController({
       items: [
         { id: "command.open", label: "open run" },
@@ -161,7 +154,6 @@ function createControllers(): AgentConsoleControllers {
       ],
     }),
     paletteQuery,
-    paletteQueryRef: createInputRef(paletteQuery),
     table: new TableController({
       items: [
         { id: "101", label: "compile" },
@@ -544,11 +536,11 @@ function isLowSurrogate(code: number): boolean {
 }
 
 function disposeModel(
-  source: SytuiControllerSource<AgentConsoleState>,
+  store: ConsoleStore<AgentConsoleState>,
   controllerSet: ControllerSet,
   controllers: AgentConsoleControllers,
 ): void {
-  source.dispose();
+  store.dispose();
   controllerSet.dispose();
   const ownedControllers = [
     controllers.dialog,
@@ -575,7 +567,7 @@ export function createAgentConsoleApp(options: AgentConsoleOptions = {}): AgentC
       model.controllers.editor,
       clipboard,
     ),
-    element: createElement(NativeSource<AgentConsoleState>, { source: model.source }),
+    element: model.element,
   });
   return Object.freeze({
     app,

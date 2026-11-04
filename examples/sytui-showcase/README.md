@@ -50,7 +50,8 @@ The tour drives pointer activation, `Escape`, a compact resize, and public
 actions against injected streams. It reports the exercised routes and frame
 count without claiming physical PTY coverage.
 
-The source imports only `sytui` and `sytui/ui` at runtime; `@sytui/testing` is
+The source is one React root built from `@sytui/react` components; it imports only
+`@sytui/react`, `sytui` and `sytui/ui` (controllers) at runtime; `@sytui/testing` is
 used only by tests. Complete package checks include the packed-consumer probe
 and a PTY smoke when the host can allocate a local PTY.
 

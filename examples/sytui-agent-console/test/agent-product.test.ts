@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { createRoot } from "@sytui/react";
 import { testRender } from "@sytui/testing";
 import { createAgentProductModel } from "../src/index.ts";
 
 describe("agent product packed fixture", () => {
   it("renders the stream and approval queue through one public action", async () => {
     const model = createAgentProductModel();
-    const renderer = testRender(model.source, {
-      actions: model.actions,
+    const root = createRoot({ actions: model.actions });
+    root.render(model.element);
+    const renderer = testRender(root, {
+      actionRegistry: root.actionRegistry,
       viewport: { columns: 80, rows: 24 },
     });
 
@@ -23,6 +26,7 @@ describe("agent product packed fixture", () => {
       decision: "approved",
     });
     expect(renderer.dispose().ok).toBe(true);
+    root.unmount();
     model.dispose();
   });
 });

@@ -1,14 +1,19 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "@sytui/react",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "outDir": "./dist",
     "rootDir": "./src",
     "paths": {
+      "@sytui/react": ["../../packages/sytui-react/dist/index.d.ts"],
+      "@sytui/react/jsx-runtime": ["../../packages/sytui-react/dist/jsx-runtime.d.ts"],
+      "@sytui/react/jsx-dev-runtime": ["../../packages/sytui-react/dist/jsx-dev-runtime.d.ts"],
       "sytui": ["../../packages/sytui/dist/index.d.ts"],
       "sytui/ui": ["../../packages/sytui/dist/ui.d.ts"]
     }
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "src/**/*.tsx"]
 }

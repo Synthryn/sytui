@@ -10,7 +10,7 @@ export default defineConfig({
   oxc: {
     jsx: {
       development: true,
-      importSource: "sytui",
+      importSource: "@sytui/react",
       runtime: "automatic",
     },
   },
@@ -25,12 +25,16 @@ export default defineConfig({
         replacement: builtOutput("../../packages/sytui/dist/ui.js"),
       },
       {
-        find: /^sytui\/jsx-runtime$/u,
-        replacement: builtOutput("../../packages/sytui/dist/jsx-runtime.js"),
+        find: /^@sytui\/react\/jsx-runtime$/u,
+        replacement: builtOutput("../../packages/sytui-react/dist/jsx-runtime.js"),
       },
       {
-        find: /^sytui\/jsx-dev-runtime$/u,
-        replacement: builtOutput("../../packages/sytui/dist/jsx-dev-runtime.js"),
+        find: /^@sytui\/react\/jsx-dev-runtime$/u,
+        replacement: builtOutput("../../packages/sytui-react/dist/jsx-dev-runtime.js"),
+      },
+      {
+        find: /^@sytui\/react$/u,
+        replacement: builtOutput("../../packages/sytui-react/dist/index.js"),
       },
       {
         find: /^sytui$/u,

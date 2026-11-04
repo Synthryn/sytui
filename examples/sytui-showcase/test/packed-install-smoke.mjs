@@ -89,15 +89,24 @@ async function main() {
     const probe = `
       import { createShowcaseModel } from "@example/sytui-showcase";
       import { testRender } from "@sytui/testing";
-      import { Button, ResponsiveShell } from "sytui/ui";
+      import { Button, ResponsiveShell, createRoot } from "@sytui/react";
       import { createReactApp } from "sytui";
 
-      for (const value of [createShowcaseModel, testRender, Button, ResponsiveShell, createReactApp]) {
+      for (const value of [
+        createShowcaseModel,
+        testRender,
+        createRoot,
+        Button,
+        ResponsiveShell,
+        createReactApp,
+      ]) {
         if (typeof value !== "function") throw new Error("packed public export is not callable");
       }
       const model = createShowcaseModel();
-      const renderer = testRender(model.source, {
-        actions: model.actions,
+      const root = createRoot({ actions: model.actions });
+      root.render(model.element);
+      const renderer = testRender(root, {
+        actionRegistry: root.actionRegistry,
         viewport: { columns: 20, rows: 16 },
       });
       if (!renderer.screen.text.includes("SyTUI showcase")) {
@@ -111,14 +120,15 @@ async function main() {
       );
       if (region === undefined) throw new Error("packed consumer button is not hit-testable");
       const pointer = await renderer.user.click(region.rect.column, region.rect.row);
-      if (!pointer.ok || !model.source.getSnapshot().drawerOpen) {
+      if (!pointer.ok || !model.store.getState().drawerOpen) {
         throw new Error("packed consumer pointer route did not open the drawer");
       }
       const keyboard = await renderer.user.keyboard("Escape");
-      if (!keyboard.ok || model.source.getSnapshot().drawerOpen) {
+      if (!keyboard.ok || model.store.getState().drawerOpen) {
         throw new Error("packed consumer keyboard route did not close the drawer");
       }
       if (!renderer.dispose().ok) throw new Error("packed consumer renderer did not dispose");
+      root.unmount();
       model.dispose();
     `;
     const probePath = path.join(temporaryDirectory, "probe.mjs");

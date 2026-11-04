@@ -7,7 +7,7 @@
   "adapterRevision": "0.1",
   "artifactVersion": "0.1.0",
   "supportLabel": "experimental",
-  "publicImports": ["@sytui/testing", "sytui", "sytui/ui"],
+  "publicImports": ["@sytui/react", "@sytui/testing", "sytui", "sytui/ui"],
   "licenseExpression": "MIT",
   "notes": "Independent public consumer fixture; no production support claim."
 }

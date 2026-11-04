@@ -1,25 +1,8 @@
-import { createElement } from "react";
-import { NativeSource } from "@sytui/react";
-import {
-  createReactApp,
-  createControllerSource,
-  createInputRef,
-  type SytuiRunReceipt,
-  type RenderContext,
-  type SytuiActionHandlers,
-  type SytuiApp,
-  type SytuiAppOptions,
-  type SytuiControllerSource,
-  type SytuiInputAttachment,
-  type UIActionContext,
-  type UIElement,
-} from "sytui";
-import { createStateSource } from "./state-source.ts";
+import { createElement, useSyncExternalStore, type ReactElement } from "react";
 import {
   AppShell,
   Button,
   CommandPalette,
-  cx,
   KeyboardLegend,
   List,
   Navbar,
@@ -30,8 +13,21 @@ import {
   Tabs,
   Text,
   Tree,
-  type TableColumn,
+  useRenderContext,
   type TableRow,
+} from "@sytui/react";
+import {
+  createReactApp,
+  type SytuiRunReceipt,
+  type SytuiActionHandlers,
+  type SytuiApp,
+  type SytuiAppOptions,
+  type UIActionContext,
+} from "sytui";
+import { createShowcaseStore, type ShowcaseStore } from "./store.ts";
+import {
+  cx,
+  type TableColumn,
   type TranscriptEntry,
   ComboboxController,
   ContextMenuController,
@@ -56,8 +52,8 @@ import {
   renderOverlaySamples,
   renderResponsiveRecipe,
   renderThemePanel,
-} from "./view-controls.ts";
-import { DASHBOARD_MIN_COLUMNS, renderDashboard } from "./dashboard.ts";
+} from "./view-controls.tsx";
+import { DASHBOARD_MIN_COLUMNS, renderDashboard } from "./dashboard.tsx";
 import { createEditorController } from "./editor.ts";
 import { SHOWCASE_THEME } from "./themes.ts";
 
@@ -170,9 +166,11 @@ type ShowcaseControllerMap = ShowcaseControllers &
   Readonly<Record<string, Controller<ControllerSnapshot>>>;
 
 export interface ShowcaseModel {
-  readonly source: SytuiControllerSource<ShowcaseState>;
+  /** The showcase state; controller notifications also move its revision. */
+  readonly store: ShowcaseStore<ShowcaseState>;
+  /** The showcase as one React element, for `createReactApp` or a test root. */
+  readonly element: ReactElement;
   readonly controllers: ShowcaseControllers;
-  readonly displayNameRef: SytuiInputAttachment;
   readonly actions: SytuiActionHandlers;
   readonly dispose: () => void;
 }
@@ -187,44 +185,48 @@ export interface ShowcaseApp {
 
 export function createShowcaseModel(): ShowcaseModel {
   const controllers = createControllers();
-  const displayNameRef = createInputRef(controllers.displayName);
-  const stateSource = createStateSource<ShowcaseState>({
-    initialState: {
-      columns: 80,
-      paletteOpen: false,
-      dialogOpen: false,
-      sampleDialogOpen: false,
-      sampleDrawerOpen: false,
-      drawerOpen: false,
-      toastOpen: false,
-      selectOpen: false,
-      comboOpen: false,
-      contextOpen: false,
-      popoverOpen: false,
-      treeExpanded: true,
-      switchOn: true,
-      radioOn: false,
-      checked: true,
-      progress: 68,
-      status: "ready",
-      clipboard: "",
-      editorStatus: "selected",
-      styleIntent: "rich",
-    },
-    render: (state, context) => renderShowcase(state, controllers, displayNameRef, context),
+  const store = createShowcaseStore<ShowcaseState>({
+    columns: 80,
+    paletteOpen: false,
+    dialogOpen: false,
+    sampleDialogOpen: false,
+    sampleDrawerOpen: false,
+    drawerOpen: false,
+    toastOpen: false,
+    selectOpen: false,
+    comboOpen: false,
+    contextOpen: false,
+    popoverOpen: false,
+    treeExpanded: true,
+    switchOn: true,
+    radioOn: false,
+    checked: true,
+    progress: 68,
+    status: "ready",
+    clipboard: "",
+    editorStatus: "selected",
+    styleIntent: "rich",
   });
-  const source = createControllerSource({ controllers, source: stateSource });
-  const update = (updater: (state: ShowcaseState) => ShowcaseState): void =>
-    stateSource.updateState(updater);
-  const actions = createActions(controllers, update, () => stateSource.getSnapshot());
+  const unsubscribers = Object.values(controllers).map((controller) =>
+    controller.subscribe(() => store.touch()),
+  );
+  const update = (updater: (state: ShowcaseState) => ShowcaseState): void => store.update(updater);
+  const actions = createActions(controllers, update, () => store.getState());
   let disposed = false;
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
-    source.dispose();
+    for (const unsubscribe of unsubscribers) unsubscribe();
+    store.dispose();
     for (const controller of Object.values(controllers)) controller.dispose();
   };
-  return Object.freeze({ source, controllers, displayNameRef, actions, dispose });
+  return Object.freeze({
+    store,
+    element: createElement(ShowcaseView, { store, controllers }),
+    controllers,
+    actions,
+    dispose,
+  });
 }
 
 function createControllers(): ShowcaseControllerMap {
@@ -449,7 +451,7 @@ export function createShowcaseApp(options: ShowcaseOptions = {}): ShowcaseApp {
   const app = createReactApp({
     ...options,
     actions: model.actions,
-    element: createElement(NativeSource<ShowcaseState>, { source: model.source }),
+    element: model.element,
     theme: options.theme ?? SHOWCASE_THEME,
   });
   return Object.freeze({
@@ -474,36 +476,41 @@ export async function runShowcase(options: ShowcaseOptions = {}): Promise<SytuiR
   }
 }
 
-function renderShowcase(
-  state: ShowcaseState,
-  controllers: ShowcaseControllers,
-  displayNameRef: SytuiInputAttachment,
-  context?: RenderContext,
-): UIElement {
-  const columns = context?.viewport.columns ?? state.columns;
-  const rows = context?.viewport.rows ?? 24;
+interface ShowcaseViewProps {
+  readonly store: ShowcaseStore<ShowcaseState>;
+  readonly controllers: ShowcaseControllers;
+}
+
+/** The whole showcase as one React component over its store and controllers. */
+export function ShowcaseView({ store, controllers }: ShowcaseViewProps): ReactElement {
+  const { state } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  const { viewport } = useRenderContext();
+  const columns = viewport.columns;
+  const rows = viewport.rows;
   const narrow = columns < 40;
-  const drawerMountedOpen = state.drawerOpen && narrow && (context?.viewport.rows ?? 0) > 2;
+  const drawerMountedOpen = state.drawerOpen && narrow && rows > 2;
   const sidebarLabel = narrow ? "nav" : "catalogue navigation";
-  return AppShell({
-    id: "showcase",
-    label: "sytui showcase",
-    columns,
-    navbar: renderNavbar(columns),
-    sidebar: renderSidebar(state, controllers, columns >= 40 && columns < 80),
-    sidebarLabel,
-    sidebarWidth: showcaseSidebarWidth(columns),
-    sidebarNarrowMode: "drawer",
-    sidebarOpen: state.drawerOpen,
-    sidebarToggleCommandId: "showcase.drawer.open",
-    sidebarCloseCommandId: "showcase.drawer.close",
-    statusBar: renderStatusBar(state, columns),
-    children:
-      columns <= 20
+  return (
+    <AppShell
+      id="showcase"
+      label="sytui showcase"
+      columns={columns}
+      navbar={renderNavbar(columns)}
+      sidebar={renderSidebar(state, controllers, columns >= 40 && columns < 80)}
+      sidebarLabel={sidebarLabel}
+      sidebarWidth={showcaseSidebarWidth(columns)}
+      sidebarNarrowMode="drawer"
+      sidebarOpen={state.drawerOpen}
+      sidebarToggleCommandId="showcase.drawer.open"
+      sidebarCloseCommandId="showcase.drawer.close"
+      statusBar={renderStatusBar(state, columns)}
+      className={cx("col fg-text", !drawerMountedOpen && "bg-canvas", narrow && "overflow-clip")}
+    >
+      {columns <= 20
         ? renderCompactMain(state, controllers, columns, rows)
-        : renderMain(state, controllers, displayNameRef, columns),
-    className: cx("col fg-text", !drawerMountedOpen && "bg-canvas", narrow && "overflow-clip"),
-  });
+        : renderMain(state, controllers, columns)}
+    </AppShell>
+  );
 }
 
 function renderCompactMain(
@@ -511,129 +518,124 @@ function renderCompactMain(
   controllers: ShowcaseControllers,
   columns: number,
   rows: number,
-): UIElement {
+): ReactElement {
   const activeTab = selectedControllerId(controllers.tabs) ?? "overview";
   const tabs = TAB_ITEMS.map((item) => ({
     ...item,
     label: item.id === "overview" ? "overview" : item.id === "activity" ? "act" : "tok",
   }));
-  return Stack({
-    label: "showcase content",
-    direction: "column",
-    gap: 0,
-    className: "col overflow-clip",
-    children: [
-      Tabs({
-        label: "showcase sections",
-        columns,
-        items: tabs.map((item) => ({
+  return (
+    <Stack label="showcase content" direction="column" gap={0} className="col overflow-clip">
+      <Tabs
+        label="showcase sections"
+        columns={columns}
+        items={tabs.map((item) => ({
           ...item,
-          panel: Text({ text: `${item.label} view`, className: "fg-muted" }),
-        })),
-        activeId: activeTab,
-        controller: controllers.tabs,
-        className: cx("row", "gap-1", "bg-surface", "selected:bg-selection"),
-      }),
-      Stack({
-        label: "theme and state",
-        direction: "column",
-        gap: 0,
-        className: "col",
-        children: [
-          Text({ text: "theme dark", className: "fg-heading bold" }),
-          Text({ text: `content ${state.status}`, className: "fg-muted" }),
-        ],
-      }),
-      Progress({
-        label: "progress",
-        value: state.progress,
-        columns,
-        width: Math.max(4, columns - 2),
-        className: "fg-accent",
-        style: { layout: { padding: 0 } },
-      }),
-      Button({
-        label: "advance progress",
-        commandId: "showcase.progress",
-        style: { layout: { padding: 0 } },
-        children: Text({ text: `advance ${state.progress}%` }),
-      }),
-      KeyboardLegend({
-        label: "showcase shortcuts",
-        columns,
-        items: [
+          panel: <Text text={`${item.label} view`} className="fg-muted" />,
+        }))}
+        activeId={activeTab}
+        controller={controllers.tabs}
+        className={cx("row", "gap-1", "bg-surface", "selected:bg-selection")}
+      />
+      <Stack label="theme and state" direction="column" gap={0} className="col">
+        <Text text="theme dark" className="fg-heading bold" />
+        <Text text={`content ${state.status}`} className="fg-muted" />
+      </Stack>
+      <Progress
+        label="progress"
+        value={state.progress}
+        columns={columns}
+        width={Math.max(4, columns - 2)}
+        className="fg-accent"
+        style={{ layout: { padding: 0 } }}
+      />
+      <Button
+        label="advance progress"
+        commandId="showcase.progress"
+        style={{ layout: { padding: 0 } }}
+      >
+        <Text text={`advance ${state.progress}%`} />
+      </Button>
+      <KeyboardLegend
+        label="showcase shortcuts"
+        columns={columns}
+        items={[
           { label: "tabs", keys: ["Left/Right"] },
           { label: "palette", keys: ["Ctrl+K P"] },
           { label: "activate", keys: ["Enter"] },
           { label: "close", keys: ["Escape"] },
-        ],
-        className: cx("col", "gap-1", "p-1", "bg-surface"),
-      }),
-      ...(rows >= 80
+        ]}
+        className={cx("col", "gap-1", "p-1", "bg-surface")}
+      />
+      {rows >= 80
         ? [
-            StatusBar({
-              label: "compact status",
-              columns,
-              compact: true,
-              items: [
+            <StatusBar
+              label="compact status"
+              columns={columns}
+              compact={true}
+              items={[
                 { id: "compact.status.state", label: "state", value: state.status },
                 { id: "compact.status.progress", label: "progress", value: `${state.progress}%` },
-              ],
-            }),
+              ]}
+            />,
             renderResponsiveRecipe(columns),
             renderRichStyleComposition(state, columns),
           ]
-        : []),
-      CommandPalette({
-        id: "showcase.palette",
-        label: "showcase command palette",
-        description: "local catalogue actions",
-        open: state.paletteOpen,
-        controller: controllers.palette,
-        queryController: controllers.paletteQuery,
-        closeCommandId: "showcase.palette.close",
-        items: [
+        : []}
+      <CommandPalette
+        id="showcase.palette"
+        label="showcase command palette"
+        description="local catalogue actions"
+        open={state.paletteOpen}
+        controller={controllers.palette}
+        queryController={controllers.paletteQuery}
+        closeCommandId="showcase.palette.close"
+        items={[
           { id: "palette.toast", label: "show toast", commandId: "palette.execute" },
           { id: "palette.dialog", label: "open dialog", commandId: "palette.execute" },
           { id: "palette.progress", label: "advance progress", commandId: "palette.execute" },
-        ],
-      }),
-    ],
-  });
+        ]}
+      />
+    </Stack>
+  );
 }
 
-function renderNavbar(columns: number): UIElement {
-  const paletteButton = Button({
-    id: "showcase.palette-button",
-    label: "open command palette",
-    commandId: "showcase.palette.open",
-    bindings: [
-      {
-        commandId: "showcase.palette.open",
-        title: "open command palette",
-        keyboardRoutes: [{ keys: ["Control+K", "P"] }],
-        pointerRoutes: [{ gesture: "activate", button: "primary" }],
-      },
-    ],
-    className: cx("bg-surface", "focus:bg-focus"),
-    style: { layout: { padding: 0 } },
-    children: Text({ text: "palette" }),
-  });
-  return Navbar({
-    columns,
-    label: "showcase navigation",
-    className: cx("row", "gap-1", "bg-raised"),
-    children:
-      columns < 40
-        ? [Text({ text: "SyTUI showcase", className: "fg-accent bold" }), paletteButton]
+function renderNavbar(columns: number): ReactElement {
+  const paletteButton = (
+    <Button
+      id="showcase.palette-button"
+      label="open command palette"
+      commandId="showcase.palette.open"
+      bindings={[
+        {
+          commandId: "showcase.palette.open",
+          title: "open command palette",
+          keyboardRoutes: [{ keys: ["Control+K", "P"] }],
+          pointerRoutes: [{ gesture: "activate", button: "primary" }],
+        },
+      ]}
+      className={cx("bg-surface", "focus:bg-focus")}
+      style={{ layout: { padding: 0 } }}
+    >
+      <Text text="palette" />
+    </Button>
+  );
+  return (
+    <Navbar
+      columns={columns}
+      label="showcase navigation"
+      className={cx("row", "gap-1", "bg-raised")}
+    >
+      {columns < 40
+        ? [<Text text="SyTUI showcase" className="fg-accent bold" />, paletteButton]
         : columns < 120
           ? [
-              Text({ text: `SyTUI showcase ${columns} columns`, className: "fg-accent bold" }),
+              <Text text={`SyTUI showcase ${columns} columns`} className="fg-accent bold" />,
               paletteButton,
             ]
           : [
-              Text({ text: "SyTUI showcase", className: "fg-accent bold" }),
-              Text({ text: `${columns} columns`, className: "fg-muted" }),
+              <Text text="SyTUI showcase" className="fg-accent bold" />,
+              <Text text={`${columns} columns`} className="fg-muted" />,
               paletteButton,
               navigationButton(
                 "showcase.dialog-button",
@@ -659,97 +661,103 @@ function renderNavbar(columns: number): UIElement {
                 "showcase.toast.open",
                 "toast",
               ),
-            ],
-  });
+            ]}
+    </Navbar>
+  );
 }
 
-function navigationButton(id: string, label: string, commandId: string, text: string): UIElement {
-  return Button({
-    id,
-    label,
-    commandId,
-    className: "border-0 rounded-none",
-    style: { layout: { padding: 0 } },
-    children: Text({ text }),
-  });
+function navigationButton(
+  id: string,
+  label: string,
+  commandId: string,
+  text: string,
+): ReactElement {
+  return (
+    <Button
+      id={id}
+      label={label}
+      commandId={commandId}
+      className="border-0 rounded-none"
+      style={{ layout: { padding: 0 } }}
+    >
+      <Text text={text} />
+    </Button>
+  );
 }
 
 function renderSidebar(
   state: ShowcaseState,
   controllers: ShowcaseControllers,
   compact: boolean,
-): UIElement {
+): ReactElement {
   const projectDescriptions = compact
     ? { core: "renderer", ui: "components", docs: "guides" }
     : { core: "renderer and contracts", ui: "component catalogue", docs: "examples and guides" };
   const treeDescriptions = compact
     ? { packages: "14 pkg", examples: "apps", tasks: "checklist" }
     : { packages: "14 packages", examples: "showcase apps", tasks: "release checklist" };
-  return Sidebar({
-    label: "catalogue navigation",
-    className: cx("col", "gap-1", "p-1", "bg-surface"),
-    children: [
-      Text({ text: "surfaces", className: "fg-heading bold" }),
-      List({
-        label: "projects",
-        items: PROJECT_ITEMS.map((item) => ({
+  return (
+    <Sidebar label="catalogue navigation" className={cx("col", "gap-1", "p-1", "bg-surface")}>
+      <Text text="surfaces" className="fg-heading bold" />
+      <List
+        label="projects"
+        items={PROJECT_ITEMS.map((item) => ({
           ...item,
           description: projectDescriptions[item.id],
           commandId: "projects.select",
-        })),
-        selectedId: selectedControllerId(controllers.projects),
-        controller: controllers.projects,
-        maxVisibleItems: 3,
-        className: cx("col", "gap-1", "selected:bg-selection", "focus-within:border-focus"),
-      }),
-      Tree({
-        label: "workspace tree",
-        items: TREE_ITEMS.map((item) => ({
+        }))}
+        selectedId={selectedControllerId(controllers.projects)}
+        controller={controllers.projects}
+        maxVisibleItems={3}
+        className={cx("col", "gap-1", "selected:bg-selection", "focus-within:border-focus")}
+      />
+      <Tree
+        label="workspace tree"
+        items={TREE_ITEMS.map((item) => ({
           ...item,
           ...(item.id === "workspace" ? {} : { description: treeDescriptions[item.id] }),
           expanded: item.id === "workspace" ? state.treeExpanded : false,
           toggleCommandId: "showcase.tree.toggle",
-        })),
-        selectedId: "packages",
-        maxVisibleItems: 6,
-      }),
-      Button({
-        label: "open navigation drawer",
-        commandId: "showcase.drawer.open",
-        children: Text({ text: compact ? "open" : "open rail" }),
-      }),
-    ],
-  });
+        }))}
+        selectedId="packages"
+        maxVisibleItems={6}
+      />
+      <Button label="open navigation drawer" commandId="showcase.drawer.open">
+        <Text text={compact ? "open" : "open rail"} />
+      </Button>
+    </Sidebar>
+  );
 }
 
-function renderStatusBar(state: ShowcaseState, columns: number): UIElement {
-  return StatusBar({
-    label: "showcase status",
-    columns,
-    compact: columns < 80,
-    items: [
-      { id: "status.state", label: "state", value: state.status, tone: "success" },
-      { id: "status.progress", label: "progress", value: `${state.progress}%`, tone: "accent" },
-      ...(columns < 40
-        ? []
-        : [
-            {
-              id: "status.mode",
-              label: "mode",
-              value: columns < 80 ? "compact" : "wide",
-              tone: "muted" as const,
-            },
-          ]),
-    ],
-  });
+function renderStatusBar(state: ShowcaseState, columns: number): ReactElement {
+  return (
+    <StatusBar
+      label="showcase status"
+      columns={columns}
+      compact={columns < 80}
+      items={[
+        { id: "status.state", label: "state", value: state.status, tone: "success" },
+        { id: "status.progress", label: "progress", value: `${state.progress}%`, tone: "accent" },
+        ...(columns < 40
+          ? []
+          : [
+              {
+                id: "status.mode",
+                label: "mode",
+                value: columns < 80 ? "compact" : "wide",
+                tone: "muted" as const,
+              },
+            ]),
+      ]}
+    />
+  );
 }
 
 function renderMain(
   state: ShowcaseState,
   controllers: ShowcaseControllers,
-  displayNameRef: SytuiInputAttachment,
   columns: number,
-): UIElement {
+): ReactElement {
   const contentColumns = showcaseContentColumns(columns);
   const activeTab = selectedControllerId(controllers.tabs) ?? "overview";
   const tabItems = TAB_ITEMS.map((item) => ({
@@ -763,44 +771,43 @@ function renderMain(
             : "tok"
         : item.label,
   }));
-  return Stack({
-    label: "showcase content",
-    direction: "column",
-    gap: 1,
-    className: cx("col", "gap-1", "p-1", "overflow-clip"),
-    children: [
-      Tabs({
-        label: "showcase sections",
-        items: tabItems.map((item) => ({
+  return (
+    <Stack
+      label="showcase content"
+      direction="column"
+      gap={1}
+      className={cx("col", "gap-1", "p-1", "overflow-clip")}
+    >
+      <Tabs
+        label="showcase sections"
+        items={tabItems.map((item) => ({
           ...item,
-          panel: Text({ text: `${item.label} section`, className: "fg-muted" }),
-        })),
-        activeId: activeTab,
-        controller: controllers.tabs,
-        className: cx("row", "gap-1", "p-1", "bg-surface", "selected:bg-selection"),
-      }),
-      ...(contentColumns >= DASHBOARD_MIN_COLUMNS
-        ? [renderDashboard(state, contentColumns - 2)]
-        : []),
-      renderResponsiveRecipe(contentColumns),
-      renderThemePanel(contentColumns),
-      renderRichStyleComposition(state, contentColumns),
-      renderControlPanels(state, controllers, displayNameRef, contentColumns),
-      renderDataPanels(state, controllers, contentColumns, JOB_COLUMNS, JOB_ROWS),
-      renderContentPanels(controllers, contentColumns),
-      renderOverlaySamples(state, controllers),
-      KeyboardLegend({
-        label: "showcase shortcuts",
-        items: [
+          panel: <Text text={`${item.label} section`} className="fg-muted" />,
+        }))}
+        activeId={activeTab}
+        controller={controllers.tabs}
+        className={cx("row", "gap-1", "p-1", "bg-surface", "selected:bg-selection")}
+      />
+      {contentColumns >= DASHBOARD_MIN_COLUMNS ? [renderDashboard(state, contentColumns - 2)] : []}
+      {renderResponsiveRecipe(contentColumns)}
+      {renderThemePanel(contentColumns)}
+      {renderRichStyleComposition(state, contentColumns)}
+      {renderControlPanels(state, controllers, contentColumns)}
+      {renderDataPanels(state, controllers, contentColumns, JOB_COLUMNS, JOB_ROWS)}
+      {renderContentPanels(controllers, contentColumns)}
+      {renderOverlaySamples(state, controllers)}
+      <KeyboardLegend
+        label="showcase shortcuts"
+        items={[
           { label: "change tab", keys: ["left", "right"] },
           { label: "command palette", keys: ["Control+K", "P"] },
           { label: "activate", keys: ["enter"] },
           { label: "close overlay", keys: ["escape"] },
-        ],
-        className: cx("col", "gap-1", "p-1", "bg-surface"),
-      }),
-    ],
-  });
+        ]}
+        className={cx("col", "gap-1", "p-1", "bg-surface")}
+      />
+    </Stack>
+  );
 }
 
 function selectedControllerId(

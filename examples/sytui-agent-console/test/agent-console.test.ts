@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 
 import { describe, expect, it } from "vitest";
+import { createRoot } from "@sytui/react";
 import { captureFrameText, testRender } from "@sytui/testing";
 import { createAgentConsoleApp, createAgentConsoleModel } from "../src/index.ts";
 import {
@@ -51,7 +52,12 @@ class TestOutput extends EventEmitter {
 
 describe("agent console consumer", () => {
   it("keeps the packed surface on public SyTUI roots", () => {
-    expect(manifestFile.publicImports).toEqual(["@sytui/testing", "sytui", "sytui/ui"]);
+    expect(manifestFile.publicImports).toEqual([
+      "@sytui/react",
+      "@sytui/testing",
+      "sytui",
+      "sytui/ui",
+    ]);
   });
 
   it("normalizes one-byte and burst stream delivery to the same entries", () => {
@@ -66,7 +72,7 @@ describe("agent console consumer", () => {
     expect(oneByte.controllers.transcript.snapshot.entries).toEqual(
       burst.controllers.transcript.snapshot.entries,
     );
-    expect(oneByte.source.getSnapshot().status).toBe("streaming");
+    expect(oneByte.store.getState().status).toBe("streaming");
     oneByte.dispose();
     burst.dispose();
   });
@@ -109,10 +115,7 @@ describe("agent console consumer", () => {
     expect(burst.controllers.transcript.snapshot.bytes).toBeLessThanOrEqual(
       burst.controllers.transcript.snapshot.maxBytes,
     );
-    const renderer = testRender(
-      oneByte.source,
-      rendererOptions(oneByte, { columns: 120, rows: 32 }),
-    );
+    const renderer = renderModel(oneByte, { columns: 120, rows: 32 });
     expect(renderer.screen.text).toContain(STREAM_OVERFLOW_MARKER);
     expect(renderer.dispose().ok).toBe(true);
 
@@ -208,7 +211,7 @@ describe("agent console consumer", () => {
     model.controllers.transcript.subscribe(() => {
       notifications += 1;
     });
-    model.source.subscribe(() => {
+    model.store.subscribe(() => {
       sourceNotifications += 1;
     });
     const beforeDispose = model.controllers.transcript.snapshot;
@@ -272,14 +275,14 @@ describe("agent console consumer", () => {
     });
   });
 
-  it("observes named controller mutations through the public controller set", async () => {
+  it("observes named controller mutations through the public controller set", () => {
     const model = createAgentConsoleModel();
     const events: string[] = [];
     let sourceNotifications = 0;
     const removeObservation = model.controllerSet.subscribe((name) => {
       events.push(name);
     });
-    const removeSourceObservation = model.source.subscribe(() => {
+    const removeSourceObservation = model.store.subscribe(() => {
       sourceNotifications += 1;
     });
 
@@ -293,7 +296,6 @@ describe("agent console consumer", () => {
     expect(events).toEqual(["activity"]);
     expect(model.controllerSet.snapshot("activity")).toBe(model.controllers.activity.snapshot);
     expect(model.controllers.activity.snapshot.offset).toBe(4);
-    await Promise.resolve();
     expect(sourceNotifications).toBe(1);
 
     removeObservation();
@@ -309,7 +311,7 @@ describe("agent console consumer", () => {
     model.flushStream();
 
     expect(model.controllers.transcript.snapshot.entries).toHaveLength(10_000);
-    const renderer = testRender(model.source, rendererOptions(model));
+    const renderer = renderModel(model);
     expect(renderer.scene.nodes.length).toBeLessThan(240);
     expect(renderer.screen.text).toMatch(/event 99\d+/u);
     expect(renderer.screen.text).not.toContain("event 0");
@@ -329,19 +331,26 @@ describe("agent console consumer", () => {
     ).join("");
     model.appendStreamChunk(lines);
 
-    expect(model.source.getSnapshot().streamEntries).toBe(TRANSCRIPT_MAX_ENTRIES);
-    expect(model.source.getSnapshot().streamTrimmed).toBeGreaterThan(0);
-    const renderer = testRender(model.source, rendererOptions(model));
+    expect(model.store.getState().streamEntries).toBe(TRANSCRIPT_MAX_ENTRIES);
+    expect(model.store.getState().streamTrimmed).toBeGreaterThan(0);
+    const renderer = renderModel(model);
     expect(renderer.screen.text).toContain("older entries omitted");
     expect(renderer.dispose().ok).toBe(true);
     model.dispose();
   });
 
-  it("coalesces a burst while keeping retained stream state bounded", async () => {
+  it("coalesces a burst into far fewer renders than store notifications", async () => {
     const model = createAgentConsoleModel();
-    const revisions: bigint[] = [];
-    const remove = model.source.scheduler.subscribe((commit) => {
-      revisions.push(commit.revision);
+    const root = createRoot({ actions: model.actions });
+    root.render(model.element);
+    root.flush();
+    let notifications = 0;
+    let commits = 0;
+    const removeNotifications = model.store.subscribe(() => {
+      notifications += 1;
+    });
+    const removeCommits = root.subscribe(() => {
+      commits += 1;
     });
     const lines = Array.from(
       { length: TRANSCRIPT_MAX_ENTRIES * 2 + 17 },
@@ -349,23 +358,28 @@ describe("agent console consumer", () => {
     ).join("");
 
     model.appendStreamChunk(lines);
-    await model.source.whenIdle();
+    await Promise.resolve();
+    root.flush();
 
     const snapshot = model.controllers.transcript.snapshot;
     expect(snapshot.entries).toHaveLength(TRANSCRIPT_MAX_ENTRIES);
     expect(snapshot.bytes).toBeLessThanOrEqual(snapshot.maxBytes);
     expect(snapshot.trimmed).toBeGreaterThan(0);
     expect(snapshot.entries.at(-1)?.content).toBe(`burst ${TRANSCRIPT_MAX_ENTRIES * 2 + 16}`);
-    expect(model.source.getSnapshot().streamEntries).toBe(snapshot.entries.length);
-    expect(revisions).toHaveLength(1);
+    expect(model.store.getState().streamEntries).toBe(snapshot.entries.length);
+    // One append per 256 completed lines notifies the store, and React renders the burst once.
+    expect(notifications).toBeGreaterThan(50);
+    expect(commits).toBeLessThanOrEqual(2);
 
-    remove();
+    removeNotifications();
+    removeCommits();
+    root.unmount();
     model.dispose();
   });
 
   it("keeps a stable public surface across 20, 40, 80, and 120 columns", async () => {
     const model = createAgentConsoleModel();
-    const renderer = testRender(model.source, rendererOptions(model, VIEWPORTS[0]));
+    const renderer = renderModel(model, VIEWPORTS[0]);
     const snapshots: Record<string, string> = {};
 
     for (const viewport of VIEWPORTS) {
@@ -386,12 +400,12 @@ describe("agent console consumer", () => {
 
   it("uses keyboard and pointer bindings for modal state", async () => {
     const model = createAgentConsoleModel();
-    const renderer = testRender(model.source, rendererOptions(model));
+    const renderer = renderModel(model);
 
     const keyboard = await renderer.user.keyboard("Enter");
     expect(keyboard.ok).toBe(true);
     await renderer.user.idle();
-    expect(model.source.getSnapshot().paletteOpen).toBe(true);
+    expect(model.store.getState().paletteOpen).toBe(true);
     expect(renderer.screen.getByRole("dialog", { name: "command palette" })).toMatchObject({
       role: "dialog",
       name: "command palette",
@@ -400,7 +414,7 @@ describe("agent console consumer", () => {
     const close = await renderer.user.keyboard("Escape");
     expect(close.ok).toBe(true);
     await renderer.user.idle();
-    expect(model.source.getSnapshot().paletteOpen).toBe(false);
+    expect(model.store.getState().paletteOpen).toBe(false);
 
     const editorNode = renderer.screen.getByRole("textbox", { name: "run note" });
     const editorId = BigInt(requireValue(editorNode.nodeId, "run note node was not identified"));
@@ -435,7 +449,7 @@ describe("agent console consumer", () => {
     expect(model.controllers.paletteQuery.snapshot.value).toBe("save");
     expect((await renderer.user.keyboard("Escape")).ok).toBe(true);
     await renderer.user.idle();
-    expect(model.source.getSnapshot().paletteOpen).toBe(true);
+    expect(model.store.getState().paletteOpen).toBe(true);
     expect(model.controllers.paletteQuery.snapshot.value).toBe("");
     expect(model.controllers.paletteQuery.snapshot.focused).toBe(true);
 
@@ -465,7 +479,7 @@ describe("agent console consumer", () => {
   it("keeps table keyboard and pointer scrolling routed after repeated moves", async () => {
     for (const columns of [20, 80]) {
       const model = createAgentConsoleModel();
-      const renderer = testRender(model.source, rendererOptions(model, { columns, rows: 32 }));
+      const renderer = renderModel(model, { columns, rows: 32 });
       const tableRegion = (): { readonly column: number; readonly row: number } => {
         const row = 101 + model.controllers.table.snapshot.activeIndex;
         const node = renderer.screen.getByRole("row", { name: `row ${row}` });
@@ -513,7 +527,7 @@ describe("agent console consumer", () => {
 
   it("keeps shortcuts complete and expands them around focused note actions", async () => {
     const model = createAgentConsoleModel();
-    const renderer = testRender(model.source, rendererOptions(model, { columns: 20, rows: 16 }));
+    const renderer = renderModel(model, { columns: 20, rows: 16 });
     const clickAccessible = async (name: string): Promise<void> => {
       const node = renderer.screen.getByRole("textbox", { name });
       const nodeId = BigInt(node.nodeId ?? "");
@@ -559,7 +573,7 @@ describe("agent console consumer", () => {
     );
     expect((await renderer.user.click(saveRegion.rect.column, saveRegion.rect.row)).ok).toBe(true);
     await renderer.user.idle();
-    expect(model.source.getSnapshot().status).toBe("saved");
+    expect(model.store.getState().status).toBe("saved");
     const cancel = renderer.screen.getByRole("button", { name: "cancel run note" });
     const cancelId = BigInt(cancel.nodeId ?? "");
     const cancelRegion = requireValue(
@@ -572,7 +586,7 @@ describe("agent console consumer", () => {
       true,
     );
     await renderer.user.idle();
-    expect(model.source.getSnapshot().status).toBe("ready");
+    expect(model.store.getState().status).toBe("ready");
     expect(model.controllers.editor.snapshot.focused).toBe(false);
 
     expect(renderer.dispose().ok).toBe(true);
@@ -581,16 +595,16 @@ describe("agent console consumer", () => {
 
   it("keeps streamed tails anchored after the transcript receives new lines", async () => {
     const model = createAgentConsoleModel();
-    const renderer = testRender(model.source, rendererOptions(model, { columns: 80, rows: 32 }));
+    const renderer = renderModel(model, { columns: 80, rows: 32 });
 
     model.appendStreamChunk("first tail\n");
     model.flushStream();
-    await model.source.whenIdle();
+    await Promise.resolve();
     await renderer.user.idle();
     expect(renderer.screen.text).toContain("first tail");
 
     model.appendStreamChunk("latest tail\n");
-    await model.source.whenIdle();
+    await Promise.resolve();
     await renderer.user.idle();
     expect(renderer.screen.text).toContain("latest tail");
 
@@ -600,7 +614,7 @@ describe("agent console consumer", () => {
 
   it("moves table selection and activity windows for navigation actions", async () => {
     const model = createAgentConsoleModel();
-    const renderer = testRender(model.source, rendererOptions(model, { columns: 80, rows: 32 }));
+    const renderer = renderModel(model, { columns: 80, rows: 32 });
 
     const rowNode = renderer.screen.getByRole("row", { name: "row 101" });
     const rowNodeId = BigInt(requireValue(rowNode.nodeId, "active run jobs row was not rendered"));
@@ -660,7 +674,7 @@ describe("agent console consumer", () => {
 
   it("updates state and the frame for table, palette, and editor commands", async () => {
     const model = createAgentConsoleModel();
-    const renderer = testRender(model.source, rendererOptions(model, { columns: 80, rows: 32 }));
+    const renderer = renderModel(model, { columns: 80, rows: 32 });
 
     const rowNode = renderer.screen.getByRole("row", { name: "row 102" });
     const rowNodeId = BigInt(requireValue(rowNode.nodeId, "tests job row was not rendered"));
@@ -673,7 +687,7 @@ describe("agent console consumer", () => {
     const beforeRowSelect = captureFrameText(renderer.frame);
     expect((await renderer.user.click(row.rect.column, row.rect.row)).ok).toBe(true);
     await renderer.user.idle();
-    expect(model.source.getSnapshot().selectedActivity).toBe(102);
+    expect(model.store.getState().selectedActivity).toBe(102);
     expect(captureFrameText(renderer.frame)).not.toBe(beforeRowSelect);
 
     const editorNode = renderer.screen.getByRole("textbox", { name: "run note" });
@@ -689,10 +703,10 @@ describe("agent console consumer", () => {
     await renderer.user.click(editor.rect.column, editor.rect.row);
     expect((await renderer.user.keyboard("Control+S")).ok).toBe(true);
     await renderer.user.idle();
-    expect(model.source.getSnapshot().status).toBe("saved");
+    expect(model.store.getState().status).toBe("saved");
     expect((await renderer.user.keyboard("Escape")).ok).toBe(true);
     await renderer.user.idle();
-    expect(model.source.getSnapshot().status).toBe("ready");
+    expect(model.store.getState().status).toBe("ready");
 
     const paletteButton = requireValue(
       renderer.output.interaction.hitRegions.find((region) => region.targetId === 5n),
@@ -702,7 +716,7 @@ describe("agent console consumer", () => {
       true,
     );
     await renderer.user.idle();
-    expect(model.source.getSnapshot().paletteOpen).toBe(true);
+    expect(model.store.getState().paletteOpen).toBe(true);
     const saveItem = renderer.screen.getByRole("listitem", { name: "save note" });
     const saveItemNodeId = BigInt(
       requireValue(saveItem.nodeId, "save note palette item was not identified"),
@@ -726,7 +740,7 @@ describe("agent console consumer", () => {
       ).ok,
     ).toBe(true);
     await renderer.user.idle();
-    expect(model.source.getSnapshot()).toMatchObject({ paletteOpen: false, status: "saved" });
+    expect(model.store.getState()).toMatchObject({ paletteOpen: false, status: "saved" });
 
     expect(renderer.dispose().ok).toBe(true);
     model.dispose();
@@ -803,7 +817,7 @@ describe("agent console consumer", () => {
       { content: STREAM_OVERFLOW_MARKER, role: "error" },
       { content: "recovered", role: "assistant" },
     ]);
-    expect(model.source.getSnapshot().streamTrimmed).toBe(0);
+    expect(model.store.getState().streamTrimmed).toBe(0);
     model.dispose();
   });
 
@@ -903,12 +917,11 @@ function matchesNodeId(ownerId: bigint, targetId: bigint, nodeId: bigint): boole
   return ownerId === nodeId || targetId === nodeId;
 }
 
-function rendererOptions(
+function renderModel(
   model: ReturnType<typeof createAgentConsoleModel>,
   viewport = { columns: 80, rows: 24 },
 ) {
-  return {
-    actions: model.actions,
-    viewport,
-  };
+  const root = createRoot({ actions: model.actions });
+  root.render(model.element);
+  return testRender(root, { actionRegistry: root.actionRegistry, viewport });
 }

@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { createShowcaseApp, type ShowcaseApp } from "./index.ts";
+import { createShowcaseApp, type ShowcaseApp } from "./index.tsx";
 import type { SytuiInputStream, SytuiOutputStream } from "sytui";
 
 const ROUTE_GENERATION = "1";
@@ -47,25 +47,25 @@ export async function runInteractionTour(): Promise<ShowcaseTourReport> {
     steps.push("resize: compact 20x16 viewport");
 
     await clickAccessibleButton(showcase, "open nav");
-    if (!showcase.model.source.getSnapshot().drawerOpen) {
+    if (!showcase.model.store.getState().drawerOpen) {
       throw new Error("tour navigation drawer did not open from a pointer activation");
     }
     steps.push("pointer: open navigation drawer");
 
     await dispatchKey(showcase, "Escape");
-    if (showcase.model.source.getSnapshot().drawerOpen) {
+    if (showcase.model.store.getState().drawerOpen) {
       throw new Error("tour navigation drawer did not close from Escape");
     }
     steps.push("keyboard: dismiss navigation drawer");
 
     await invokeAction(showcase, "showcase.toast.open");
-    if (!showcase.model.source.getSnapshot().toastOpen) {
+    if (!showcase.model.store.getState().toastOpen) {
       throw new Error("tour dialog did not open from a public action");
     }
     steps.push("action: open toast");
 
     await invokeAction(showcase, "showcase.toast.close");
-    if (showcase.model.source.getSnapshot().toastOpen) {
+    if (showcase.model.store.getState().toastOpen) {
       throw new Error("tour dialog did not close from a public action");
     }
     steps.push("action: close toast");
