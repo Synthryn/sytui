@@ -111,9 +111,9 @@ try {
 }
 ```
 
-`createReactApp` leaves process-signal ownership to the caller. Existing
-native-source integrations using `runApp` instead receive its default interrupt
-policy unless they set `advanced.interrupts: { signalPolicy: "caller" }`.
+`createReactApp` leaves process-signal ownership to the caller. `runReactApp`
+instead installs the default interrupt policy unless you set
+`advanced.interrupts: { signalPolicy: "caller" }`.
 `close()` and `dispose()` are idempotent; teardown restores owned modes in
 reverse order. If both the main run and cleanup fail, inspect the
 `AggregateError` rather than discarding either failure.

@@ -22,7 +22,7 @@ called a stable public release. Every package currently reports version
 
 | Package                 | Level                  | Intended use                                                   | Boundary                                                                                                               |
 | ----------------------- | ---------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `sytui`                 | Supported (incubation) | Preferred application facade                                   | Import the package root; use `createApp` or `runApp`.                                                                  |
+| `sytui`                 | Supported (incubation) | Preferred application facade                                   | Import the package root; use `createReactApp` or `runReactApp`.                                                        |
 | `@sytui/spec`           | Supported (incubation) | Versioned schemas, revisions, and conformance values           | Framework-, terminal-, and runtime-neutral contract.                                                                   |
 | `@sytui/core`           | Supported (incubation) | Scene admission, layout/render values, lifecycle, and recovery | Headless; it does not own a TTY or terminal bytes.                                                                     |
 | `@sytui/controllers`    | Supported (incubation) | Framework-neutral state and interaction controllers            | Headless; keyboard and pointer routes converge on semantic commands.                                                   |
@@ -114,14 +114,14 @@ surface.
 
 ## Lifecycle and error contract
 
-1. `runApp`/`runSytuiApp` owns `SIGINT` and `SIGTERM` handlers for the duration
+1. `runReactApp` owns `SIGINT` and `SIGTERM` handlers for the duration
    of the run and removes them afterward. It also consumes raw Ctrl-C through
    the input path before application handlers see it.
-2. `createApp`/`createSytuiApp` is caller-managed and installs no process
+2. `createReactApp` is caller-managed and installs no process
    signal handlers. Raw Ctrl-C still requests close through the input path
    unless `advanced.interrupts: { enabled: false }` is set. The same nested
    `advanced.interrupts` option selects caller-managed process signals for a
-   high-level `runApp`/`runSytuiApp` invocation.
+   high-level `runReactApp` invocation.
 3. `close()` and `dispose()` share the close operation. Source subscriptions
    are detached and the optional source `dispose` hook is invoked at most once.
    Teardown restores owned modes in reverse order and reports failures rather
@@ -217,8 +217,8 @@ workspace link look like a published install.
 Applications enter through `sytui`'s public facade. They must not depend on
 host implementation modules or package-private source paths.
 
-- If an application already owns process signals or terminal modes, use `createApp` and
-  pass one explicit handoff. Use `runApp` only when SyTUI owns the process
+- If an application already owns process signals or terminal modes, use `createReactApp` and
+  pass one explicit handoff. Use `runReactApp` only when SyTUI owns the process
   signal boundary; a high-level runner that must leave signals with its caller
   uses `advanced.interrupts: { signalPolicy: "caller" }`. Never create nested
   terminal owners.

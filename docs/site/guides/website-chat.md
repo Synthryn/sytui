@@ -8,7 +8,7 @@ a bounded scrollable message page, and a compact composer. Use theme tokens
 and `className` utilities instead of terminal escape sequences or hand-written
 cell geometry.
 
-Pass `CHAT_THEME` and `CHAT_ACTIONS` to `runApp` or `createApp` so the host
+Pass `CHAT_THEME` and `CHAT_ACTIONS` to `runReactApp` or `createReactApp` so the host
 resolves these tokens and commands; the view itself remains independent of
 terminal escape sequences.
 
@@ -16,7 +16,7 @@ These TSX examples require project-level `jsxImportSource: "sytui"`. See
 [Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
 ```tsx
-import { createAppSource, cx, type SytuiMeasuredScroll, type UIElement } from "sytui";
+import { cx, type SytuiMeasuredScroll, type UIElement } from "sytui";
 import {
   AppShell,
   Button,
@@ -33,6 +33,33 @@ import {
   withUIThemeGlyphs,
   type UIActionContext,
 } from "sytui/ui";
+import type { AppSource, RenderContext } from "sytui";
+
+function createStateSource<State>(options: {
+  readonly initialState: State;
+  readonly render: (state: State, context?: RenderContext) => UIElement;
+}) {
+  let state = options.initialState;
+  const listeners = new Set<() => void>();
+  const source: AppSource<State> & {
+    setState(next: State): void;
+    updateState(update: (current: State) => State): void;
+  } = {
+    getSnapshot: () => state,
+    render: options.render,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    setState(next) {
+      state = next;
+      for (const listener of listeners) listener();
+    },
+    updateState: (update) => source.setState(update(state)),
+    dispose: () => listeners.clear(),
+  };
+  return source;
+}
 
 type ThreadId = "product" | "support";
 type ChatMessage = Readonly<{ id: number; role: "assistant" | "you"; content: string }>;
@@ -72,7 +99,7 @@ const supportBinding = binding("chat.thread.support", "open support thread", "En
 const olderBinding = binding("chat.timeline.older", "load older messages", "o");
 const latestBinding = binding("chat.timeline.latest", "show new messages", "n");
 
-export const chatSource = createAppSource({
+export const chatSource = createStateSource({
   initialState: {
     threadId: "product" as ThreadId,
     messages: history.product.slice(),

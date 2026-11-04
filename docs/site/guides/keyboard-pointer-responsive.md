@@ -8,11 +8,12 @@ semantic token values.
 Start from `UI_THEME_PRESETS.dark` and override its tokens so native components
 keep their semantic roles.
 
-These TSX examples require project-level `jsxImportSource: "sytui"`. See
+These TSX examples build native `AppSource` screens and require project-level
+`jsxImportSource: "sytui"`. Host a source in a React app with `NativeSource`; see
 [Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
 ```tsx
-import { compileKeymap, createApp, createAppSource, defineTheme } from "sytui";
+import { compileKeymap, defineTheme } from "sytui";
 import type { UIElement, UIViewport } from "sytui";
 import {
   Button,
@@ -23,6 +24,33 @@ import {
   type ButtonPartStyles,
   withResponsiveStyle,
 } from "sytui/ui";
+import type { AppSource, RenderContext } from "sytui";
+
+function createStateSource<State>(options: {
+  readonly initialState: State;
+  readonly render: (state: State, context?: RenderContext) => UIElement;
+}) {
+  let state = options.initialState;
+  const listeners = new Set<() => void>();
+  const source: AppSource<State> & {
+    setState(next: State): void;
+    updateState(update: (current: State) => State): void;
+  } = {
+    getSnapshot: () => state,
+    render: options.render,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    setState(next) {
+      state = next;
+      for (const listener of listeners) listener();
+    },
+    updateState: (update) => source.setState(update(state)),
+    dispose: () => listeners.clear(),
+  };
+  return source;
+}
 
 type BuildState = Readonly<{ runs: number }>;
 
@@ -78,7 +106,7 @@ export function BuildScreen(state: BuildState, viewport: UIViewport = fallbackVi
   );
 }
 
-const source = createAppSource<BuildState>({
+const source = createStateSource<BuildState>({
   initialState: { runs: 0 },
   render: (state, context) => BuildScreen(state, context?.viewport ?? fallbackViewport),
 });
@@ -98,14 +126,13 @@ const keymapResult = compileKeymap([
 ]);
 if (!keymapResult.ok) throw new Error(keymapResult.error.code);
 
-export const app = createApp({
-  source,
+export const appOptions = {
   keymap: keymapResult.value,
   theme,
   actions: {
     "build.run": runBuild,
   },
-});
+};
 ```
 
 `Control+B` and primary-pointer activation both invoke `build.run`; the
@@ -114,8 +141,9 @@ three-run boundary as `disabled`, so the global shortcut cannot bypass the
 disabled button. The `Button` publishes its focusable target and default
 Enter/Space plus primary-activate bindings, while the keymap adds the
 application shortcut. Do not add a component-local callback or a second
-pointer handler. Start `app` at the process boundary with `await app.run()` and
-dispose it in `finally`.
+pointer handler. Start the app at the process boundary with
+`createReactApp({ element: createElement(NativeSource, { source }), ...appOptions })`
+from `sytui` and `@sytui/react`, run it, and close it in `finally`.
 
 A control that should be reachable with `Tab` but must not take focus from an
 editor when clicked sets `style.interaction.pointerFocus: false` alongside
@@ -161,9 +189,36 @@ eligibility invalidates capture, including clipping, overlays, disabling, and
 unmounting. A drop outside an enabled row is rejected without changing items.
 
 ```tsx
-import { createApp, createAppSource, type SytuiActionHandlers, type SytuiApp } from "sytui";
+import { type SytuiActionHandlers, type SytuiApp } from "sytui";
 import { Button, createActionBinding, OutlineController, Panel, Text } from "sytui/ui";
 import type { SytuiHitRegion, UIElement } from "sytui";
+import type { AppSource, RenderContext } from "sytui";
+
+function createStateSource<State>(options: {
+  readonly initialState: State;
+  readonly render: (state: State, context?: RenderContext) => UIElement;
+}) {
+  let state = options.initialState;
+  const listeners = new Set<() => void>();
+  const source: AppSource<State> & {
+    setState(next: State): void;
+    updateState(update: (current: State) => State): void;
+  } = {
+    getSnapshot: () => state,
+    render: options.render,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    setState(next) {
+      state = next;
+      for (const listener of listeners) listener();
+    },
+    updateState: (update) => source.setState(update(state)),
+    dispose: () => listeners.clear(),
+  };
+  return source;
+}
 
 type BoardState = Readonly<{
   items: readonly Readonly<{ id: string; label: string }>[];
@@ -184,10 +239,10 @@ const itemIds = new Map<string, string>([
   ["21", "alpha"],
   ["22", "beta"],
 ]);
-let app: SytuiApp<BoardState> | undefined;
+let app: SytuiApp<unknown> | undefined;
 let drag: Readonly<{ itemId: string; pointerId: number }> | null = null;
 
-const source = createAppSource<BoardState>({
+const source = createStateSource<BoardState>({
   initialState: { items: outline.snapshot.items, status: "Ready" },
   render: (state, context): UIElement => {
     const narrow = (context?.viewport ?? { columns: 80, rows: 24 }).columns < 40;
@@ -344,16 +399,18 @@ const actions: SytuiActionHandlers = {
   },
 };
 
-app = createApp({ source, actions });
-
-const runningApp = app;
-if (runningApp === undefined) throw new Error("task list app was not created");
-try {
-  await runningApp.run();
-} finally {
-  await runningApp.dispose();
-  outline.dispose();
-}
+export const board = {
+  source,
+  actions,
+  /** Give the recipe the app that hosts `source`, for hit-region lookups. */
+  bind(created: SytuiApp<unknown>): void {
+    app = created;
+  },
+  dispose(): void {
+    source.dispose();
+    outline.dispose();
+  },
+};
 ```
 
 The app's row IDs (`21n`, `22n`) map to domain IDs (`alpha`, `beta`); the
@@ -361,10 +418,11 @@ pointer route therefore keeps source identity distinct from the row under the
 pointer. This flat-list recipe uses each row's committed hit region; for a
 virtualized or transformed surface, use its own visible-row mapping rather
 than guessing from raw coordinates. At 20 columns it shortens only the visible
-status labels; the state retains the full result. Keep `app` alive through the
+status labels; the state retains the full result. Keep the app alive through the
 drag and dispose it in `finally`. `interactionOptions.onMouse` is only a
 fallback when no semantic pointer route matched, so it is not the drag handler
 here.
 
-The cookbook compiles this recipe under strict TypeScript. Start it at the
-process boundary, then dispose both the app and controller in `finally`.
+The cookbook compiles this recipe under strict TypeScript. Create the app at the
+process boundary with `createReactApp({ element: createElement(NativeSource, { source: board.source }), actions: board.actions })`,
+call `board.bind(app)`, run it, then close the app and call `board.dispose()` in `finally`.

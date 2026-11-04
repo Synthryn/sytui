@@ -1,6 +1,7 @@
+import { createElement } from "react";
+import { NativeElement } from "@sytui/react";
 import {
-  createApp,
-  createAppSource,
+  createReactApp,
   createThemeProvider,
   cx,
   defineTheme,
@@ -78,19 +79,14 @@ const ArbitraryPanel = () => <Panel className={dynamicClassName} />;
 void ArbitraryPanel;
 
 export interface PublicConsumerApp {
-  readonly app: SytuiApp<Readonly<{ readonly value: string }>>;
-  readonly source: ReturnType<typeof createAppSource<Readonly<{ readonly value: string }>>>;
+  readonly app: SytuiApp<null>;
   readonly lastKey: () => SytuiInputKeyEvent | null;
 }
 
 export function createPublicConsumerApp(): PublicConsumerApp {
-  const source = createAppSource({
-    initialState: { value: "ready" },
-    render: (state) => <ArrowInput value={state.value} />,
-  });
   let receivedKey: SytuiInputKeyEvent | null = null;
-  const app = createApp({
-    source,
+  const app = createReactApp({
+    element: createElement(NativeElement, { element: <ArrowInput value="ready" /> }),
     interactionOptions: {
       onKey: (event) => {
         receivedKey = event;
@@ -100,7 +96,6 @@ export function createPublicConsumerApp(): PublicConsumerApp {
   });
   return {
     app,
-    source,
     lastKey: () => receivedKey,
   };
 }

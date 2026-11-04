@@ -10,7 +10,9 @@ import {
   renderComponent,
   serializeRenderDiagnostic,
 } from "@sytui/testing";
-import { createInputRef, runApp, staticSource, type SytuiRunReceipt, type UIElement } from "sytui";
+import { createElement } from "react";
+import { NativeElement } from "@sytui/react";
+import { createInputRef, runReactApp, type SytuiRunReceipt, type UIElement } from "sytui";
 import {
   createDataGridSource,
   DataGrid,
@@ -56,8 +58,8 @@ export function controlledFormRecipe(): { readonly view: UIElement; readonly dis
 
 export function runControlledFormRecipe(): Promise<SytuiRunReceipt> {
   const form = controlledFormRecipe();
-  return runApp({
-    source: staticSource(form.view),
+  return runReactApp({
+    element: createElement(NativeElement, { element: form.view }),
     actions: { "search.submit": (): void => undefined },
   }).finally(() => {
     form.dispose();

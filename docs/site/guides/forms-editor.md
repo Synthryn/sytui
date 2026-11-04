@@ -6,26 +6,27 @@ Create a `TextInputController`, attach it with `createInputRef`, and keep the
 controller alive until the workflow closes. `Form` supplies a semantic submit
 route; your action owns validation and persistence.
 
-These TSX examples require project-level `jsxImportSource: "sytui"`. See
+These TSX examples are React apps and require project-level
+`jsxImportSource: "@sytui/react"`. See
 [Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
 ```tsx
-import { createInputRef, runApp, staticSource } from "sytui";
-import { Form, FormField, Input, TextInputController } from "sytui/ui";
+import { runReactApp } from "sytui";
+import { Form, FormField, Input } from "@sytui/react";
+import { TextInputController } from "sytui/ui";
 
 const controller = new TextInputController({ maxLength: 80 });
-const inputRef = createInputRef(controller);
 const view = (
   <Form label="search" submitCommandId="search.submit" submitLabel="Search">
     <FormField label="query">
-      {inputRef.attach(<Input controller={controller} label="query" />)}
+      <Input controller={controller} label="query" />
     </FormField>
   </Form>
 );
 
 try {
-  await runApp({
-    source: staticSource(view),
+  await runReactApp({
+    element: view,
     actions: { "search.submit": (): void => undefined },
   });
 } finally {
@@ -44,25 +45,26 @@ document line windows, selection, undo, and save/cancel routes, attach a
 `DocumentEditorInputController` to `DocumentEditor`:
 
 ```tsx
-import { createInputRef, runApp, staticSource, type UIActionContext } from "sytui";
-import { DocumentEditor, DocumentEditorController, DocumentEditorInputController } from "sytui/ui";
+import { runReactApp, type UIActionContext } from "sytui";
+import { DocumentEditor, useRenderContext } from "@sytui/react";
+import { DocumentEditorController, DocumentEditorInputController } from "sytui/ui";
 
 const initialText = Array.from({ length: 40 }, (_, line) => `Line ${line + 1}`).join("\n");
 const document = new DocumentEditorController(initialText);
 const input = new DocumentEditorInputController(document);
-const inputRef = createInputRef(input, { multiline: true });
 let savedText = initialText;
 
-const source = staticSource((context) => {
-  const width = context?.viewport.columns ?? 80;
-  const height = context?.viewport.rows ?? 24;
+function EditorScreen() {
+  const { viewport: terminal } = useRenderContext();
+  const width = terminal.columns;
+  const height = terminal.rows;
   const current = input.snapshot.viewport;
   if (current.width !== width || current.height !== height) {
     const resized = input.resizeViewport(width, height);
     if (!resized.ok) throw new Error(resized.error.remedy);
   }
   const viewport = input.snapshot.viewport;
-  return inputRef.attach(
+  return (
     <DocumentEditor
       controller={input}
       viewport={{
@@ -71,9 +73,9 @@ const source = staticSource((context) => {
         width,
         height,
       }}
-    />,
+    />
   );
-});
+}
 
 const actions = {
   "document-editor.save": (): void => {
@@ -104,16 +106,16 @@ const actions = {
 };
 
 try {
-  await runApp({ source, actions });
+  await runReactApp({ element: <EditorScreen />, actions });
 } finally {
   input.dispose();
   document.dispose();
 }
 ```
 
-The render function rebuilds the editor projection from the live viewport and
+The component rebuilds the editor projection from the live viewport and
 controller snapshot, so text and caret changes appear at both 20 and 80 columns.
-The attachment owns the input ID; do not set `id` on `DocumentEditor`. The
+The controller binding owns the input ID; do not set `id` on `DocumentEditor`. The
 example saves to memory; replace that action with your persistence logic. For
 clipboard or an external editor, use the injected controller/facade adapters;
 SyTUI never spawns a shell or editor binary.

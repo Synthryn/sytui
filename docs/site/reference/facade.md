@@ -19,11 +19,10 @@ integrations, not as the entry point for new applications.
 
 ## Lifecycle choice
 
-| Choose                                    | Ownership                                                                                | Typical use                         |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------- |
-| `createReactApp({ element, ...options })` | The app owns one React root; the caller runs and closes the app and owns process signals | New terminal applications           |
-| `createApp({ source, ...options })`       | The caller supplies a native source and explicitly runs and closes the app               | Existing source integrations        |
-| `runApp({ source, ...options })`          | Runs a native-source app with the default interrupt policy                               | Existing source runner integrations |
+| Choose                                    | Ownership                                                                                | Typical use                       |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------- |
+| `createReactApp({ element, ...options })` | The app owns one React root; the caller runs and closes the app and owns process signals | Applications that own the process |
+| `runReactApp({ element, ...options })`    | Runs the app to exit with the default interrupt policy, signals and failure cleanup      | Applications SyTUI should run     |
 
 `createReactApp` accepts theme, keymap, actions, interaction, `onResolved` (see
 [Observing the resolved scene](../concepts/index.md#observing-the-resolved-scene))
@@ -36,13 +35,13 @@ lifecycle owner and close it in `finally`. An external source embedded through
 
 ## Public groups
 
-| Group                       | Start with                                                                                                      | Canonical detail                                                                                                  |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| App lifecycle and sources   | `createReactApp`, `NativeSource` (`@sytui/react`); native integration helpers `staticSource`, `createAppSource` | [Lifecycle and ownership](../concepts/lifecycle.md) and [getting started](../getting-started/index.md)            |
-| Keymaps and interaction     | `compileKeymap`, `defineKeymap`, `app.interaction`                                                              | [Common workflows](../guides/common-workflows.md) and [navigation and overlays](../guides/navigation-overlays.md) |
-| Themes and terminal styling | `defineTheme`, `createThemeProvider`, `cx`                                                                      | [Themes and utilities](../guides/themes-utilities.md) and [terminal model](../concepts/terminal-model.md)         |
-| Caller-owned integrations   | Auth, settings, extension, editor, and transaction adapters                                                     | [Adapter contracts](adapters.md)                                                                                  |
-| Terminal clipboard          | `app.clipboard.write`                                                                                           | [Clipboard writes](#clipboard-writes)                                                                             |
+| Group                       | Start with                                                       | Canonical detail                                                                                                  |
+| --------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| App lifecycle and sources   | `createReactApp`, `runReactApp`, `NativeSource` (`@sytui/react`) | [Lifecycle and ownership](../concepts/lifecycle.md) and [getting started](../getting-started/index.md)            |
+| Keymaps and interaction     | `compileKeymap`, `defineKeymap`, `app.interaction`               | [Common workflows](../guides/common-workflows.md) and [navigation and overlays](../guides/navigation-overlays.md) |
+| Themes and terminal styling | `defineTheme`, `createThemeProvider`, `cx`                       | [Themes and utilities](../guides/themes-utilities.md) and [terminal model](../concepts/terminal-model.md)         |
+| Caller-owned integrations   | Auth, settings, extension, editor, and transaction adapters      | [Adapter contracts](adapters.md)                                                                                  |
+| Terminal clipboard          | `app.clipboard.write`                                            | [Clipboard writes](#clipboard-writes)                                                                             |
 
 ## Application focus
 
@@ -61,13 +60,18 @@ eligible in that publication. Call `app.invalidate()` when nothing else renders.
 
 A render that invalidates its own source (a subscriber notified while the frame
 renders) schedules the next frame from inside the previous one, so an idle app
-commits forever. Pass `onRenderFeedbackLoop` to `createApp` or `createReactApp`
+commits forever. Pass `onRenderFeedbackLoop` to `createReactApp` or `runReactApp`
 in development to find the cause; it is called once per streak with
 `{ consecutiveFrames }` after 64 consecutive self-requested frames, and never in
 production unless you pass it. Source changes that arrive between renders
 (timers, streams, input) end the streak and are never reported.
 
 ```ts
+import type { ReactNode } from "react";
+import { createReactApp } from "sytui";
+
+declare const element: ReactNode;
+
 const app = createReactApp({
   element,
   ...(process.env.NODE_ENV !== "production" && {

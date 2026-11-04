@@ -82,13 +82,13 @@ For native JSX, set these compiler options in the application's `tsconfig.json`:
 A minimal TSX surface looks like this:
 
 ```tsx
-import { runApp, staticSource } from "sytui";
-import { Text } from "sytui/ui";
+import { runReactApp } from "sytui";
+import { Text } from "@sytui/react";
 
-await runApp({ source: staticSource(<Text>hello</Text>) });
+await runReactApp({ element: <Text text="hello" /> });
 ```
 
-For a caller-owned lifecycle, use `createApp` and close it in a `finally`
+For a caller-owned lifecycle, use `createReactApp` and close it in a `finally`
 block. See `packages/sytui/docs/quickstart.md` and the package README for the
 stateful form.
 

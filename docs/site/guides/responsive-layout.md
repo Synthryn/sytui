@@ -16,14 +16,40 @@ the app; the generated toggle and a Cancel button use the same keyboard and
 pointer routes, while Escape and the drawer backdrop use the close command.
 
 ```tsx
-import { createAppSource } from "sytui";
 import { AppShell, Button, Stack, Text } from "sytui/ui";
+import type { AppSource, RenderContext, UIElement } from "sytui";
+
+function createStateSource<State>(options: {
+  readonly initialState: State;
+  readonly render: (state: State, context?: RenderContext) => UIElement;
+}) {
+  let state = options.initialState;
+  const listeners = new Set<() => void>();
+  const source: AppSource<State> & {
+    setState(next: State): void;
+    updateState(update: (current: State) => State): void;
+  } = {
+    getSnapshot: () => state,
+    render: options.render,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    setState(next) {
+      state = next;
+      for (const listener of listeners) listener();
+    },
+    updateState: (update) => source.setState(update(state)),
+    dispose: () => listeners.clear(),
+  };
+  return source;
+}
 
 interface NavigationState {
   readonly drawerOpen: boolean;
 }
 
-export const source = createAppSource<NavigationState>({
+export const source = createStateSource<NavigationState>({
   initialState: { drawerOpen: false },
   render: (state, context) => {
     const columns = context?.viewport.columns ?? 80;
@@ -63,8 +89,8 @@ export const actions = {
 The generated `open nav` button owns Enter/Space and primary-click routes for
 `navigation.drawer.toggle`. The modal drawer keeps focus inside while open;
 Escape, an outside click, and Cancel all dispatch
-`navigation.drawer.close`. Pass `source` and `actions` to `createApp` at the
-terminal entry point. At 20 columns the sidebar is a closed-by-default drawer;
+`navigation.drawer.close`. Embed `source` with `NativeSource` in `createReactApp({ element, actions })`
+at the terminal entry point. At 20 columns the sidebar is a closed-by-default drawer;
 at 80 and 120 it remains a persistent sidebar and the narrow toggle is absent.
 
 Render the same source at 20, 80, and 120 columns. Confirm open/close through

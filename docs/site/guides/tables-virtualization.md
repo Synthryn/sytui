@@ -53,7 +53,7 @@ column IDs for persisted selection rather than position indexes. The sample
 uses string cells; format numeric and rich values explicitly for your data.
 
 ```ts
-import { compileKeymap, createApp, createAppSource, createInputRef } from "sytui";
+import { compileKeymap, createInputRef } from "sytui";
 import {
   Button,
   DataGrid,
@@ -66,6 +66,33 @@ import {
   type DataGridRow,
   type DataGridStateInput,
 } from "sytui/ui";
+import type { AppSource, RenderContext, UIElement } from "sytui";
+
+function createStateSource<State>(options: {
+  readonly initialState: State;
+  readonly render: (state: State, context?: RenderContext) => UIElement;
+}) {
+  let state = options.initialState;
+  const listeners = new Set<() => void>();
+  const source: AppSource<State> & {
+    setState(next: State): void;
+    updateState(update: (current: State) => State): void;
+  } = {
+    getSnapshot: () => state,
+    render: options.render,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    setState(next) {
+      state = next;
+      for (const listener of listeners) listener();
+    },
+    updateState: (update) => source.setState(update(state)),
+    dispose: () => listeners.clear(),
+  };
+  return source;
+}
 
 type ColumnId = "company" | "stage";
 type Deal = Readonly<{ id: string; company: string; stage: string }>;
@@ -82,7 +109,7 @@ const columns = [
 ] as const satisfies readonly DataGridColumnDefinition[];
 const editor = new TextInputController({ value: "Northstar Labs", maxLength: 120 });
 const editorRef = createInputRef(editor);
-const source = createAppSource<SheetState>({
+const source = createStateSource<SheetState>({
   initialState: {
     records: [
       { id: "d-104", company: "Northstar Labs", stage: "Negotiation" },
@@ -191,14 +218,12 @@ const keymapResult = compileKeymap([
 ]);
 if (!keymapResult.ok) throw new Error(keymapResult.error.code);
 
-const app = createApp({ source, actions, keymap: keymapResult.value });
-try {
-  await app.run();
-} finally {
-  await app.close();
-  editor.dispose();
-}
+export { actions, editor, keymapResult, source };
 ```
+
+Host `source` with `createReactApp({ element: createElement(NativeSource, { source }),
+actions, keymap: keymapResult.value })` and call `editor.dispose()` after the
+app closes.
 
 The cell buttons give pointer activation an unambiguous cell target; the arrow
 keymap uses the same `selectCell` transition. The separate input edits the
@@ -245,14 +270,40 @@ result is `null` until that apply has a matching target and matches the
 render's viewport and scene.
 
 ```ts
-import { createApp, createAppSource } from "sytui";
 import { ScrollArea, Stack, Text, VirtualizationController } from "sytui/ui";
+import type { AppSource, RenderContext, UIElement } from "sytui";
+
+function createStateSource<State>(options: {
+  readonly initialState: State;
+  readonly render: (state: State, context?: RenderContext) => UIElement;
+}) {
+  let state = options.initialState;
+  const listeners = new Set<() => void>();
+  const source: AppSource<State> & {
+    setState(next: State): void;
+    updateState(update: (current: State) => State): void;
+  } = {
+    getSnapshot: () => state,
+    render: options.render,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    setState(next) {
+      state = next;
+      for (const listener of listeners) listener();
+    },
+    updateState: (update) => source.setState(update(state)),
+    dispose: () => listeners.clear(),
+  };
+  return source;
+}
 
 type LogState = Readonly<{ lines: readonly string[] }>;
 
 const areaId = 42n;
 const controller = new VirtualizationController({ itemCount: 0, viewportSize: 1 });
-const source = createAppSource<LogState>({
+const source = createStateSource<LogState>({
   initialState: { lines: ["Connected", "Waiting for events"] },
   render: (state, context) => {
     const measured = context?.measuredScrollFor?.(areaId.toString(10)) ?? null;
@@ -277,14 +328,11 @@ const source = createAppSource<LogState>({
   },
 });
 
-const app = createApp({ source });
-try {
-  await app.run();
-} finally {
-  await app.close();
-  controller.dispose();
-}
+export { controller, source };
 ```
+
+Embed `source` with `NativeSource` in `createReactApp`, and call
+`controller.dispose()` after the app closes.
 
 The `{ commit, target }` pair is one generation-bound witness from a prior
 accepted apply, not geometry for the render in progress. Treat missing context

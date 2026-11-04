@@ -153,26 +153,29 @@ shutdown handling.
 
 ### After: SyTUI public API
 
-These TSX examples require project-level `jsxImportSource: "sytui"`. See
+These TSX examples require project-level `jsxImportSource: "@sytui/react"`. See
 [Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
 ```tsx
-import { compileKeymap, createApp, createAppSource } from "sytui";
-import { Button, Panel, Text } from "sytui/ui";
+import { useState } from "react";
+import { compileKeymap, createReactApp } from "sytui";
+import { Button, Panel, Text } from "@sytui/react";
 
-type CounterState = Readonly<{ count: number }>;
-
-const source = createAppSource<CounterState>({
-  initialState: { count: 0 },
-  render: (state) => (
+function Counter() {
+  const [count, setCount] = useState(0);
+  return (
     <Panel label="counter" className="col gap-1 p-1">
-      <Text text={`Count ${state.count}`} />
-      <Button commandId="counter.increment" label="increment">
+      <Text text={`Count ${count}`} />
+      <Button
+        commandId="counter.increment"
+        label="increment"
+        onAction={() => setCount((current) => current + 1)}
+      >
         Add one
       </Button>
     </Panel>
-  ),
-});
+  );
+}
 
 const keymap = compileKeymap([
   {
@@ -185,15 +188,7 @@ const keymap = compileKeymap([
 ]);
 if (!keymap.ok) throw new Error(keymap.error.code);
 
-const app = createApp({
-  source,
-  keymap: keymap.value,
-  actions: {
-    "counter.increment": (): void => {
-      source.updateState((state) => ({ count: state.count + 1 }));
-    },
-  },
-});
+const app = createReactApp({ element: <Counter />, keymap: keymap.value });
 
 try {
   await app.run();

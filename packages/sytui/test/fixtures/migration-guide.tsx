@@ -1,11 +1,4 @@
-import {
-  createApp,
-  createAppSource,
-  cx,
-  type SytuiApp,
-  type UIActionContext,
-  type UIElement,
-} from "sytui";
+import { cx, type AppSource, type UIActionContext, type UIElement } from "sytui";
 import { renderComponent } from "@sytui/testing";
 import {
   Button,
@@ -36,39 +29,37 @@ interface State {
   readonly dirty: boolean;
 }
 
-const source = createAppSource<State>({
-  initialState: { branch: "main", dirty: true },
-  render: (state) => (
+let state: State = { branch: "main", dirty: true };
+const listeners = new Set<() => void>();
+
+const source: AppSource<State> = {
+  getSnapshot: () => state,
+  subscribe: (listener) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  },
+  render: (current) => (
     <Panel label="repository">
       <Text>
-        {state.dirty ? "* " : "  "}
-        {state.branch}
+        {current.dirty ? "* " : "  "}
+        {current.branch}
       </Text>
       <Button commandId="repository.save" label="save">
         Save
       </Button>
     </Panel>
   ),
-});
+  dispose: () => listeners.clear(),
+};
 
 const actions = {
   "repository.save": (_context: UIActionContext): void => {
-    source.updateState((state) => ({ ...state, dirty: false }));
+    state = { ...state, dirty: false };
+    for (const listener of listeners) listener();
   },
 };
 
-export function createStateApp(): SytuiApp<State> {
-  return createApp({ source, actions });
-}
-
-export async function runStateApp(): Promise<void> {
-  const app = createStateApp();
-  try {
-    await app.run();
-  } finally {
-    await app.close();
-  }
-}
+export { actions, source };
 
 interface Session {
   readonly id: string;
@@ -90,10 +81,19 @@ const controller = new ListController({
   })),
 });
 
-const sessionSource = createAppSource<null>({
-  initialState: null,
+const sessionListeners = new Set<() => void>();
+const sessionSource: AppSource<null> & { invalidate(): void } = {
+  getSnapshot: () => null,
+  subscribe: (listener) => {
+    sessionListeners.add(listener);
+    return () => void sessionListeners.delete(listener);
+  },
   render: () => <SessionList />,
-});
+  invalidate: () => {
+    for (const listener of sessionListeners) listener();
+  },
+  dispose: () => sessionListeners.clear(),
+};
 
 let openedSessionId: string | undefined;
 const openedRoutes: string[] = [];

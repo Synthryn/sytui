@@ -17,13 +17,13 @@ application code uses `@sytui/react` with the same native `sytui` host. Advanced
 headless integrations may use `@sytui/controllers`; development and test code
 may use `@sytui/testing`:
 
-| Import               | Use                                                               |
-| -------------------- | ----------------------------------------------------------------- |
-| `sytui`              | `createApp`, `runApp`, sources, actions, themes, and public types |
-| `sytui/ui`           | TSX components and catalogue controllers                          |
-| `@sytui/react`       | React 19 components, hooks, and renderer roots                    |
-| `@sytui/controllers` | Headless controllers for advanced integrations                    |
-| `@sytui/testing`     | Deterministic tests only; never a runtime dependency              |
+| Import               | Use                                                            |
+| -------------------- | -------------------------------------------------------------- |
+| `sytui`              | `createReactApp`, `runReactApp`, actions, themes, public types |
+| `sytui/ui`           | TSX components and catalogue controllers                       |
+| `@sytui/react`       | React 19 components, hooks, and renderer roots                 |
+| `@sytui/controllers` | Headless controllers for advanced integrations                 |
+| `@sytui/testing`     | Deterministic tests only; never a runtime dependency           |
 
 Do not import `@sytui/core`, `@sytui/host-node`, `@sytui/jsx`, or `@sytui/ui`
 from application runtime code. Those packages remain implementation owners
@@ -163,9 +163,9 @@ below apply when replacing those adapters or choosing the non-React SDK.
 
 | Former pattern                       | First-party TSX mapping                                                                      |
 | ------------------------------------ | -------------------------------------------------------------------------------------------- |
-| Adapter renderer root or provider    | `runApp({ source, actions })` or caller-owned `createApp({ source, actions })`               |
+| Adapter renderer root or provider    | `runReactApp({ element, actions })` or caller-owned `createReactApp({ element, actions })`   |
 | Framework component import           | Component from `sytui/ui`, such as `Panel`, `Text`, `List`, or `DataGrid`                    |
-| Hook, ref, signal, or reactive store | `createAppSource({ initialState, render })`; call `setState` or `updateState`                |
+| Hook, ref, signal, or reactive store | React `useState`/`useSyncExternalStore`; an existing store embeds as an `AppSource`          |
 | Component callback or DOM event      | A stable `commandId` plus one `actions` entry; keyboard and pointer routes share it          |
 | Template/CSS class                   | Typed `className` utilities and semantic `style` values                                      |
 | Framework effect cleanup             | `try/finally` around `app.run()` and `app.close()`; dispose caller-owned sources/controllers |
@@ -201,7 +201,7 @@ function saveLegacyState(state: LegacyState): LegacyState {
 **After: the same state and action through public SyTUI imports.**
 
 ```tsx
-import { createApp, createAppSource, type UIActionContext } from "sytui";
+import type { AppSource, UIActionContext } from "sytui";
 import { Button, Panel, Text } from "sytui/ui";
 
 interface State {
@@ -209,39 +209,46 @@ interface State {
   readonly dirty: boolean;
 }
 
-const source = createAppSource<State>({
-  initialState: { branch: "main", dirty: true },
-  render: (state) => (
+let state: State = { branch: "main", dirty: true };
+const listeners = new Set<() => void>();
+
+const source: AppSource<State> = {
+  getSnapshot: () => state,
+  subscribe: (listener) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  },
+  render: (current) => (
     <Panel label="repository">
       <Text>
-        {state.dirty ? "* " : "  "}
-        {state.branch}
+        {current.dirty ? "* " : "  "}
+        {current.branch}
       </Text>
       <Button commandId="repository.save" label="save">
         Save
       </Button>
     </Panel>
   ),
-});
+  dispose: () => listeners.clear(),
+};
 
 const actions = {
   "repository.save": (_context: UIActionContext): void => {
-    source.updateState((state) => ({ ...state, dirty: false }));
+    state = { ...state, dirty: false };
+    for (const listener of listeners) listener();
   },
 };
 
-const app = createApp({ source, actions });
-try {
-  await app.run();
-} finally {
-  await app.close();
-}
+export { actions, source };
 ```
 
-`runApp({ source, actions })` is equivalent when SyTUI owns the high-level
-lifecycle. Use `createApp` when the caller must own the surrounding lifecycle;
-do not nest two terminal owners. `setState(next)` replaces the snapshot,
-whereas `updateState(updater)` derives the next snapshot.
+An `AppSource` is the migration seam for an existing view: `getSnapshot`,
+`subscribe`, `render` and `dispose`. Host it in the React application with
+`createReactApp({ element: createElement(NativeSource, { source }), actions })`
+(`NativeSource` is from `@sytui/react`), and use `runReactApp` when SyTUI should
+own the high-level lifecycle and process signals. Use `createReactApp` when the
+caller must own the surrounding lifecycle; do not nest two terminal owners. New
+screens should keep their state in React instead of an `AppSource`.
 
 ## Before and after: commands and focus
 
@@ -267,7 +274,7 @@ function activateLegacySession(): string | undefined {
 **After: public catalogue component and controller.**
 
 ```tsx
-import { createApp, createAppSource, type UIActionContext, type UIElement } from "sytui";
+import type { AppSource, UIActionContext, UIElement } from "sytui";
 import { dispatchControllerAction, List, ListController } from "sytui/ui";
 
 interface Session {
@@ -290,10 +297,19 @@ const controller = new ListController({
   })),
 });
 
-const sessionSource = createAppSource<null>({
-  initialState: null,
+const sessionListeners = new Set<() => void>();
+const sessionSource: AppSource<null> & { invalidate(): void } = {
+  getSnapshot: () => null,
+  subscribe: (listener) => {
+    sessionListeners.add(listener);
+    return () => void sessionListeners.delete(listener);
+  },
   render: () => <SessionList />,
-});
+  invalidate: () => {
+    for (const listener of sessionListeners) listener();
+  },
+  dispose: () => sessionListeners.clear(),
+};
 
 let openedSessionId: string | undefined;
 const openedRoutes: string[] = [];
@@ -331,9 +347,7 @@ export function SessionList(): UIElement {
   return <List controller={controller} items={sessions} label="sessions" />;
 }
 
-const app = createApp({ source: sessionSource, actions: sessionActions });
-void app;
-void openedSessionId;
+export { openedSessionId, sessionActions, sessionSource };
 ```
 
 The controller is caller-owned and can be tested without a terminal. The

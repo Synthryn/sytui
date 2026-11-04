@@ -1,9 +1,8 @@
 import {
-  createApp,
-  createAppSource,
-  runApp,
+  createReactApp,
+  runReactApp,
+  type ReactAppOptions,
   type SytuiApp,
-  type SytuiAppOptions,
   type SytuiAppSnapshot,
   type SytuiCloseReport,
   type SytuiRunReceipt,
@@ -11,27 +10,15 @@ import {
   type SytuiWriteReceipt,
 } from "../../dist/index.js";
 import { Button, Panel, Text } from "../../dist/ui.js";
-import type { UIElement } from "../../dist/public-types.js";
 
-type CallableState = (() => string) & { readonly value: string };
-
-const initialState = Object.assign(() => "ready", { value: "ready" });
-const source = createAppSource<CallableState>({
-  initialState,
-  render: (state): UIElement => Panel({ children: Text({ text: state.value }) }),
-});
-source.setState(Object.assign(() => "next", { value: "next" }));
-source.updateState((state) => Object.assign(() => state(), { value: state.value }));
-
-const options: SytuiAppOptions<CallableState> = { source };
-const app: SytuiApp<CallableState> = createApp(options);
+const options: ReactAppOptions = { element: null };
+const app: SytuiApp<null> = createReactApp(options);
 const start: () => Promise<SytuiAppSnapshot> = () => app.start();
 const step: () => Promise<SytuiStepReceipt> = () => app.step();
 const run: () => Promise<SytuiRunReceipt> = () => app.run();
 const close: () => Promise<SytuiCloseReport> = () => app.close();
 const invalidate: () => Promise<SytuiWriteReceipt | null> = () => app.invalidate();
-const runPublicApp: (appOptions: SytuiAppOptions<CallableState>) => Promise<SytuiRunReceipt> =
-  runApp;
+const runPublicApp: (appOptions: ReactAppOptions) => Promise<SytuiRunReceipt> = runReactApp;
 void start;
 void step;
 void run;

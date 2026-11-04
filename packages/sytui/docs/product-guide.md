@@ -43,45 +43,43 @@ measured width, use semantic labels, and provide a visible loading or failure
 branch for asynchronous work:
 
 ```tsx
-import { createApp, createAppSource, type UIActionContext } from "sytui";
-import { AppShell, Button, LoadingState, Panel, Stack, StatusBar, Text } from "sytui/ui";
+import { useState } from "react";
+import { createReactApp } from "sytui";
+import {
+  AppShell,
+  Button,
+  LoadingState,
+  Panel,
+  Stack,
+  StatusBar,
+  Text,
+  useRenderContext,
+} from "@sytui/react";
 
-interface State {
-  readonly status: "loading" | "ready" | "failed";
+type Status = "loading" | "ready" | "failed";
+
+function Builds() {
+  const [status, setStatus] = useState<Status>("loading");
+  const columns = useRenderContext().viewport.columns;
+  return (
+    <AppShell
+      columns={columns}
+      label="build dashboard"
+      statusBar={<StatusBar items={[{ id: "status", label: "Status", value: status }]} />}
+    >
+      <Stack direction="column">
+        <Panel label="builds">
+          {status === "loading" ? <LoadingState label="Builds" /> : <Text text={status} />}
+          <Button commandId="build.retry" label="Retry" onAction={() => setStatus("loading")}>
+            Retry
+          </Button>
+        </Panel>
+      </Stack>
+    </AppShell>
+  );
 }
 
-const source = createAppSource<State>({
-  initialState: { status: "loading" },
-  render: (state, context) => {
-    const columns = context?.viewport.columns ?? 80;
-    return (
-      <AppShell
-        columns={columns}
-        label="build dashboard"
-        statusBar={<StatusBar items={[{ id: "status", label: "Status", value: state.status }]} />}
-      >
-        <Stack direction="column">
-          <Panel label="builds">
-            {state.status === "loading" ? (
-              <LoadingState label="Builds" />
-            ) : (
-              <Text text={state.status} />
-            )}
-            <Button commandId="build.retry" label="Retry">
-              Retry
-            </Button>
-          </Panel>
-        </Stack>
-      </AppShell>
-    );
-  },
-});
-
-const actions = {
-  "build.retry": (_context: UIActionContext): void => source.setState({ status: "loading" }),
-};
-
-const app = createApp({ source, actions });
+const app = createReactApp({ element: <Builds /> });
 try {
   await app.run();
 } finally {
@@ -92,8 +90,8 @@ try {
 At narrow widths, `ResponsiveShell` stacks content or opens a controlled
 drawer, `DataGrid` switches to labeled records, and content surfaces preserve
 labels rather than relying on color or horizontal clipping. Test the same
-recipe at 120, 80, 40, and 20 columns. `createApp` is caller-managed;
-`runApp` owns the high-level run and its default process interrupt policy.
+recipe at 120, 80, 40, and 20 columns. `createReactApp` is caller-managed;
+`runReactApp` owns the high-level run and its default process interrupt policy.
 
 ## Component motion and responsive customization
 
@@ -144,43 +142,29 @@ shows the strict TypeScript form and resize boundaries.
 
 ## Controlled forms
 
-Keep text editing in a headless `TextInputController` and attach it to the
-public `Input` component with `createInputRef`. The ref gives `runApp` the
-controller it needs without a scene ID or a manual subscription. Keep the
-controller alive until the app closes:
+Keep text editing in a headless `TextInputController` and pass it to the
+public `Input` component. The facade discovers the controller without a scene ID
+or a manual subscription. Keep the controller alive until the app closes:
 
 ```tsx
-import { createInputRef, runApp, staticSource, type UIElement } from "sytui";
-import { Form, FormField, Input, TextInputController } from "sytui/ui";
+import { runReactApp } from "sytui";
+import { Form, FormField, Input } from "@sytui/react";
+import { TextInputController } from "sytui/ui";
 
-interface SearchForm {
-  readonly controller: TextInputController;
-  readonly view: UIElement;
-}
-
-function createSearchForm(): SearchForm {
-  const controller = new TextInputController({ maxLength: 80 });
-  const inputRef = createInputRef(controller);
-  return {
-    controller,
-    view: (
+const controller = new TextInputController({ maxLength: 80 });
+try {
+  await runReactApp({
+    element: (
       <Form label="search" submitCommandId="search.submit" submitLabel="search">
         <FormField label="query">
-          {inputRef.attach(<Input controller={controller} label="query" />)}
+          <Input controller={controller} label="query" />
         </FormField>
       </Form>
     ),
-  };
-}
-
-const form = createSearchForm();
-try {
-  await runApp({
-    source: staticSource(form.view),
     actions: { "search.submit": (): void => undefined },
   });
 } finally {
-  form.controller.dispose();
+  controller.dispose();
 }
 ```
 

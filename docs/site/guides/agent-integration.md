@@ -35,7 +35,7 @@ These TSX examples require project-level `jsxImportSource: "sytui"`. See
 [Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
 ```tsx
-import { createAppSource, createControllerSource } from "sytui";
+import { createControllerSource } from "sytui";
 import type {
   RenderContext,
   SytuiActionHandlers,
@@ -64,6 +64,33 @@ import {
   createActionRegistry,
   createControllerSetActionHandler,
 } from "sytui/ui";
+import type { AppSource } from "sytui";
+
+function createStateSource<State>(options: {
+  readonly initialState: State;
+  readonly render: (state: State, context?: RenderContext) => UIElement;
+}) {
+  let state = options.initialState;
+  const listeners = new Set<() => void>();
+  const source: AppSource<State> & {
+    setState(next: State): void;
+    updateState(update: (current: State) => State): void;
+  } = {
+    getSnapshot: () => state,
+    render: options.render,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    setState(next) {
+      state = next;
+      for (const listener of listeners) listener();
+    },
+    updateState: (update) => source.setState(update(state)),
+    dispose: () => listeners.clear(),
+  };
+  return source;
+}
 
 export type AgentEvent =
   | { readonly type: "assistant.started"; readonly id: string; readonly title?: string }
@@ -92,7 +119,7 @@ export interface AgentWorkspace {
   readonly composer: TextInputController;
   readonly controllerSet: ControllerSet;
   readonly source: SytuiControllerSource<null>;
-  /** Use this map with `createApp({ actions })`. */
+  /** Use this map with `createReactApp({ actions })`. */
   readonly actions: SytuiActionHandlers;
   /** Use the same handlers with a headless renderer or another registry host. */
   readonly actionRegistry: ReturnType<typeof createActionRegistry>;
@@ -162,7 +189,7 @@ export function createAgentWorkspace(
     });
   };
 
-  const stateSource = createAppSource<null>({ initialState: null, render });
+  const stateSource = createStateSource<null>({ initialState: null, render });
   const source = createControllerSource({ controllers: controllerSet, source: stateSource });
   const setComposer = (
     status: "idle" | "loading" | "error" | "success",
@@ -333,8 +360,8 @@ export function createAgentWorkspace(
 }
 ```
 
-`createApp({ source: workspace.source, actions: workspace.actions })` is the
-facade path. A headless harness can pass `workspace.actionRegistry` to
+`createReactApp({ element: createElement(NativeSource, { source: workspace.source }),
+actions: workspace.actions })` is the facade path (`NativeSource` is from `@sytui/react`). A headless harness can pass `workspace.actionRegistry` to
 `createComponentTestRenderer`; both paths invoke the same controller adapter.
 `onPrompt` receives the submitted prompt and its generated assistant/run ID;
 return a promise when the external transport is asynchronous. Pass

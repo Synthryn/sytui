@@ -102,11 +102,22 @@ test("keeps public documentation aligned with the facade contracts", () => {
   const repositoryReadme = readFileSync(join(PACKAGE_ROOT, "../../README.md"), "utf8");
   const contributing = readFileSync(join(PACKAGE_ROOT, "../../CONTRIBUTING.md"), "utf8");
 
-  assert.match(readme, /source\.setState\(next\).*source\.updateState\(updater\)/su);
-  assert.doesNotMatch(readme, /setState\(next\).*updater function/su);
+  for (const [label, document] of [
+    ["facade README", readme],
+    ["API guide", api],
+    ["product guide", productGuide],
+    ["quickstart", quickstart],
+    ["migration guide", migration],
+    ["stability matrix", stability],
+    ["root README", repositoryReadme],
+  ]) {
+    assert.doesNotMatch(
+      document,
+      /\b(?:createApp|createSytuiApp|runApp|runSytuiApp|createAppSource|staticSource|SytuiAppSource)\b/u,
+      `${label} documents a removed application entry point`,
+    );
+  }
   assert.match(readme, /docs\/migration-guide\.md/u);
-  assert.match(api, /`setState` accepts a replacement state value/u);
-  assert.match(api, /`updateState` accepts an updater\s+function/u);
   assert.match(api, /keymapOptions\.timeoutMs/u);
   assert.match(api, /transportTimeoutMs/u);
   assert.match(api, /interaction\.snapshot\.keySequence/u);
@@ -115,11 +126,7 @@ test("keeps public documentation aligned with the facade contracts", () => {
   assert.match(productGuide, /\[API guide\]\(\.\/api\.md\)/u);
   assert.match(productGuide, /\[stability matrix\]\(\.\.\/STABILITY\.md\)/u);
   assert.match(productGuide, /new TextInputController\(\{ maxLength: 80 \}\)/u);
-  assert.match(productGuide, /createInputRef\(controller\)/u);
-  assert.match(
-    productGuide,
-    /import \{ Form, FormField, Input, TextInputController \} from "sytui\/ui"/u,
-  );
+  assert.match(productGuide, /import \{ TextInputController \} from "sytui\/ui"/u);
   assert.equal(productGuide.length > 0, true);
   for (const heading of [
     "## Catalogue",
@@ -177,9 +184,9 @@ test("keeps public documentation aligned with the facade contracts", () => {
   assert.match(migration, /\| `sytui`\s+\|/u);
   assert.match(migration, /\| `sytui\/ui`\s+\|/u);
   assert.match(migration, /dispatchControllerAction\(controller, context\)/u);
-  assert.match(migration, /const sessionSource = createAppSource<null>/u);
+  assert.match(migration, /const sessionSource: AppSource<null>/u);
   assert.match(migration, /const sessionActions = \{/u);
-  assert.match(migration, /createApp\(\{ source: sessionSource, actions: sessionActions \}\)/u);
+  assert.match(migration, /export \{ openedSessionId, sessionActions, sessionSource \}/u);
   assert.match(migration, /openedSessionId = session\.id/u);
   assert.match(migration, /renderer\.user\.clickTarget\(selectedSession\)/u);
   assert.match(migration, /openedRoutes\.includes\("keyboard"\)/u);

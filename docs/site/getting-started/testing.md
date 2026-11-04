@@ -50,13 +50,13 @@ dispose the renderer after each test. This catches command wiring, focus, and
 
 ## Exercise the connected model
 
-For behavior confidence, render the production model source with its real
+For behavior confidence, render the production model source (any `AppSource`) with its real
 action map and keymap. Drive both routes, wait for the source and renderer to
 be idle, then assert the model state and the UI it produces:
 
 ```tsx
 import assert from "node:assert/strict";
-import { compileKeymap, createAppSource, type UIActionContext } from "sytui";
+import { compileKeymap, type AppSource, type UIActionContext } from "sytui";
 import { renderComponent } from "@sytui/testing";
 import { Button, Panel, Text } from "sytui/ui";
 
@@ -65,18 +65,30 @@ type BuildState = Readonly<{
   readonly status: "ready" | "completed";
 }>;
 
-const source = createAppSource<BuildState>({
-  initialState: { runs: 0, status: "ready" },
-  render: (state) => (
+let state: BuildState = { runs: 0, status: "ready" };
+const listeners = new Set<() => void>();
+const source: AppSource<BuildState> = {
+  getSnapshot: () => state,
+  subscribe: (listener) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  },
+  render: (current) => (
     <Panel label="build dashboard">
-      <Text text={`runs: ${state.runs}`} />
-      <Text text={`status: ${state.status}`} />
+      <Text text={`runs: ${current.runs}`} />
+      <Text text={`status: ${current.status}`} />
       <Button commandId="build.run" label="run build">
         Run build
       </Button>
     </Panel>
   ),
-});
+  dispose: () => listeners.clear(),
+};
+
+function update(next: BuildState): void {
+  state = next;
+  for (const listener of listeners) listener();
+}
 
 const keymapResult = compileKeymap([
   {
@@ -91,7 +103,7 @@ if (!keymapResult.ok) throw new Error(keymapResult.error.code);
 
 const actions = {
   "build.run": (_context: UIActionContext): void => {
-    source.updateState((state) => ({ runs: state.runs + 1, status: "completed" }));
+    update({ runs: state.runs + 1, status: "completed" });
   },
 };
 

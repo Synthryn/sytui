@@ -8,10 +8,12 @@ restoration and stdin parsing out of nested components.
 ## Choose an owner
 
 Use `createReactApp({ element, ...options })` from `sytui`. Call `run`, `start`,
-`step` and `close` or `dispose` on the returned app. Theme, keymap, actions,
-interaction and advanced host options have the same semantics as `createApp`.
-The caller owns process signals; this entrypoint does not install the signal
-handlers supplied by the legacy `runApp` runner.
+`step` and `close` or `dispose` on the returned app. The caller owns process
+signals; this entrypoint installs no signal handlers. Use
+`runReactApp({ element, ...options })` when SyTUI should own the process
+boundary: it installs the default `SIGINT`/`SIGTERM` handlers, restores the
+terminal and releases Kitty images on a signal or fatal failure, re-raises a
+terminating signal after cleanup, and resolves with the run receipt.
 
 ```tsx
 import { createReactApp } from "sytui";
@@ -83,13 +85,12 @@ keyboard, visible legends and command-palette rows. A pending multi-stroke
 route has a bounded timeout; show its `pendingDisplay` and offer Escape as the
 safe cancellation path. Do not parse escape sequences in a component.
 
-## Existing source-backed integrations
+## Existing native sources
 
-`createApp`, `createSytuiApp`, `runApp`, `runSytuiApp`, `createAppSource` and
-`createRoot` remain available while downstream SyPi migrates. They are not the
-new-application authoring model. `NativeSource` can temporarily embed an
-existing native screen in the owned React tree. It subscribes while mounted
-but never disposes its source; the embedding owner must do so separately.
+`createReactApp` and `runReactApp` are the only application entry points. An
+`AppSource` is a type: `NativeSource` embeds an existing native screen in the
+owned React tree. It subscribes while mounted but never disposes its source;
+the embedding owner must do so separately.
 
 ## Input, output, and cleanup
 

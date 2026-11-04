@@ -19,11 +19,13 @@ button for the ordinary case by setting `submitCommandId` and `submitLabel`;
 pass `submit` when the form needs a replacement control with its own command
 ID. Keep an `EmptyState` visible rather than leaving a data surface blank.
 
-These TSX examples require project-level `jsxImportSource: "sytui"`. See
-[Build your first app](../getting-started/first-app.md#project-jsx-configuration).
+The command-routing recipe is a React app (`jsxImportSource: "@sytui/react"`; see
+[Build your first app](../getting-started/first-app.md#project-jsx-configuration)).
+The form, mapped-button and review recipes build native `AppSource` screens with
+`jsxImportSource: "sytui"`; embed them in a React app with `NativeSource`.
 
 ```tsx
-import { createAppSource, createInputRef, runApp } from "sytui";
+import { createInputRef } from "sytui";
 import {
   Button,
   EmptyState,
@@ -34,6 +36,33 @@ import {
   Text,
   TextInputController,
 } from "sytui/ui";
+import type { AppSource, RenderContext, UIElement } from "sytui";
+
+function createStateSource<State>(options: {
+  readonly initialState: State;
+  readonly render: (state: State, context?: RenderContext) => UIElement;
+}) {
+  let state = options.initialState;
+  const listeners = new Set<() => void>();
+  const source: AppSource<State> & {
+    setState(next: State): void;
+    updateState(update: (current: State) => State): void;
+  } = {
+    getSnapshot: () => state,
+    render: options.render,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    setState(next) {
+      state = next;
+      for (const listener of listeners) listener();
+    },
+    updateState: (update) => source.setState(update(state)),
+    dispose: () => listeners.clear(),
+  };
+  return source;
+}
 
 type SearchState = Readonly<{
   readonly error: string | undefined;
@@ -42,7 +71,7 @@ type SearchState = Readonly<{
 
 const controller = new TextInputController({ maxLength: 80 });
 const inputRef = createInputRef(controller);
-const source = createAppSource<SearchState>({
+const source = createStateSource<SearchState>({
   initialState: { error: undefined, results: [] },
   render: (state) => (
     <Panel label="search">
@@ -80,12 +109,15 @@ const actions = {
   },
 };
 
-try {
-  await runApp({ source, actions });
-} finally {
-  controller.dispose();
-}
+// Host `source` with `createReactApp` (see the note below) and call
+// `controller.dispose()` after the app closes.
+export { actions, controller, source };
 ```
+
+Host the source in a React app by embedding it with `NativeSource` from
+`@sytui/react`: `createReactApp({ element: createElement(NativeSource, { source }),
+actions })`. The source stays caller-owned: dispose it, and any controller it
+uses, after `app.close()`.
 
 The replacement `submit` control still emits `search.submit`; the action owns
 validation, loading, persistence, and error state. For retained caret, undo,
@@ -131,8 +163,8 @@ the same invocation with `onCommand` when telemetry or logging is needed.
 and action behavior as terminal input.
 
 ```tsx
-import { compileKeymap, createApp, staticSource } from "sytui";
-import { Button } from "sytui/ui";
+import { compileKeymap, createReactApp } from "sytui";
+import { Button } from "@sytui/react";
 
 const keymapResult = compileKeymap([
   {
@@ -145,11 +177,11 @@ const keymapResult = compileKeymap([
 if (!keymapResult.ok) throw new Error(keymapResult.error.code);
 
 const observedCommands: string[] = [];
-const app = createApp({
-  source: staticSource(
+const app = createReactApp({
+  element: (
     <Button commandId="build.run" label="Run build">
       Run
-    </Button>,
+    </Button>
   ),
   keymap: keymapResult.value,
   actions: {
@@ -190,7 +222,7 @@ in one detail view; `RichTextBlocks` wraps it by terminal cells, including at
 draft intact, and only Confirm copies that draft into submitted state.
 
 ```tsx
-import { createApp, createAppSource, createInputRef } from "sytui";
+import { createInputRef } from "sytui";
 import type { UIElement } from "sytui";
 import {
   Button,
@@ -205,6 +237,33 @@ import {
   Text,
   TextInputController,
 } from "sytui/ui";
+import type { AppSource, RenderContext } from "sytui";
+
+function createStateSource<State>(options: {
+  readonly initialState: State;
+  readonly render: (state: State, context?: RenderContext) => UIElement;
+}) {
+  let state = options.initialState;
+  const listeners = new Set<() => void>();
+  const source: AppSource<State> & {
+    setState(next: State): void;
+    updateState(update: (current: State) => State): void;
+  } = {
+    getSnapshot: () => state,
+    render: options.render,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    setState(next) {
+      state = next;
+      for (const listener of listeners) listener();
+    },
+    updateState: (update) => source.setState(update(state)),
+    dispose: () => listeners.clear(),
+  };
+  return source;
+}
 
 type ReviewState = Readonly<{
   readonly selectedFile: "src/review.ts" | "src/parser.ts";
@@ -317,7 +376,7 @@ function ReviewScreen(state: ReviewState, columns: number): UIElement {
   );
 }
 
-const source = createAppSource<ReviewState>({
+const source = createStateSource<ReviewState>({
   initialState: {
     selectedFile: "src/review.ts",
     threadOpen: false,
@@ -351,21 +410,14 @@ const actions = {
   },
 };
 
-const app = createApp({ source, actions });
-
-export async function runReview(): Promise<void> {
-  try {
-    await app.run();
-  } finally {
-    source.dispose();
-    draft.dispose();
-  }
-}
+export { actions, draft, source };
 ```
 
 `List` uses flat `ListItem` records with `id`, `label`, and `commandId`; no
 tree-only data shape is required. `defaultAction="cancel"` selects the safe
-action. Run `await runReview()` at the application boundary.
+action. Embed `source` with `NativeSource` in `createReactApp({ element, actions })`
+at the application boundary, and dispose `source` and `draft` after the app
+closes.
 
 ## Node 22 startup and runtime checks
 

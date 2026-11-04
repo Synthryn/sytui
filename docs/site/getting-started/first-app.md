@@ -38,10 +38,11 @@ releases the root's action registrations. Do not create a separate root or
 manually pass a source and action registry.
 
 The returned app supports `start`, `step`, `run`, `invalidate`, `whenIdle`,
-`close`, and `dispose`. It takes the same theme, keymap, actions, interaction,
-and advanced host options as `createApp`, except `element` replaces `source`.
-Like `createApp`, it leaves process-signal ownership to the caller; it does not
-install the signal handlers provided by the legacy `runApp` convenience runner.
+`close`, and `dispose`. It takes theme, keymap, actions, interaction and
+advanced host options alongside `element`. It leaves process-signal ownership
+to the caller. `runReactApp` takes the same options, installs the default
+interrupt handlers, restores the terminal on a signal or fatal failure, and
+resolves when the app exits.
 
 ## State and semantic input
 

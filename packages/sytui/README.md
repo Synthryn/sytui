@@ -128,18 +128,17 @@ queued bodies out in normal flow so retained notices do not occlude one
 another. The queue never starts hidden wall-clock timers; applications decide
 when a notification expires or is dismissed.
 
-For existing native-source integrations,
-`createAppSource({ initialState, render })` provides a synchronous store. Call
-`source.setState(next)` to replace the snapshot or `source.updateState(updater)`
-to derive one. `createApp`/`runApp` consume this `AppSource` without exposing a
-terminal writer. New React screens use React state and effects instead.
+An `AppSource` is a type for embedding an existing native screen in the React
+tree through `NativeSource` from `@sytui/react`; new React screens use React
+state and effects instead.
 
 The package remains private while the public contracts develop.
 `createReactApp` accepts theme, keymap, actions, interaction, and advanced host
 options; callers own process signals and close the app in `finally`. Closing
 unmounts React and cleans effects, subscriptions, and owned action leases.
-The existing `runApp` source runner instead installs process interrupt handlers
-and consumes raw Ctrl-C before application handlers.
+`runReactApp` takes the same options and instead installs process interrupt
+handlers, restores the terminal on a signal or fatal failure, and consumes raw
+Ctrl-C before application handlers.
 
 For a five-minute stateful dashboard using the same public contract, see
 [`docs/quickstart.md`](./docs/quickstart.md). The example uses a semantic
@@ -160,27 +159,19 @@ The [product guide](./docs/product-guide.md) lists the complete catalogue and
 tested recipes for DataGrid, document editing, Markdown, media, diagnostics,
 accessibility, and extensions.
 
-The following is an existing native-source lifecycle, not the new-app entry:
+A caller-owned React lifecycle:
 
 ```tsx
-import { createApp, createAppSource } from "sytui";
-import { Text } from "sytui/ui";
+import { createReactApp } from "sytui";
+import { Text } from "@sytui/react";
 
-const source = createAppSource({
-  initialState: { message: "hello" },
-  render: (state) => <Text>{state.message}</Text>,
-});
-
-const app = createApp({ source });
+const app = createReactApp({ element: <Text text="hello" /> });
 try {
   await app.run();
 } finally {
   await app.close();
 }
 ```
-
-The source remains caller-owned; the facade calls its `dispose` hook once when
-the application lifecycle closes.
 
 `SytuiApp.interaction` is the typed programmatic keyboard, mouse, text, paste,
 focus, and resize surface. `SytuiApp.styleEnvironment` reports the same
@@ -192,9 +183,8 @@ rich-content surfaces such as `Markdown`, `CodeBlock`, `Transcript`, and
 `VirtualizedList`. The root facade also exports the theme helpers
 `defineTheme`, `createThemeProvider`, `token`, and `glyph`.
 
-The package root exports `createReactApp` and `ReactAppOptions` for applications.
-Existing source and lower-level host entrypoints remain for controlled
-integrations. Low-level terminal assembly stays private to the facade. After
+The package root exports `createReactApp`, `runReactApp` and `ReactAppOptions`
+for applications; they are the only application entry points. Low-level terminal assembly stays private to the facade. After
 building, run
 `node --test test/public-import.test.mjs` to verify the compiled root import.
 
