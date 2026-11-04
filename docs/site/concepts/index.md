@@ -81,7 +81,13 @@ host renders a root through `createReactApp` or `root.source`:
 - State changes that do not come from an action (timers, subscriptions,
   `useSyncExternalStore` stores, effects) wait for the next host frame. React
   asks the host for that frame and renders against the context the host passes
-  to it.
+  to it. Work React queues while that frame renders, including the host's own
+  context arriving, renders in the same frame: the first frame is published
+  once, with the host's viewport.
+- A source that invalidates itself in every frame does not stop the terminal's
+  input or `start()`: the host renders at most a bounded run of frames per
+  request and continues after the event loop has turned, so typed keys and
+  clicks are dispatched between frames.
 - Action callbacks (`onAction`, `actions`) still commit before the action
   resolves, because the next input must reach current callbacks. That render
   happens between frames with the previous frame's context. Its

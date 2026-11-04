@@ -21,6 +21,8 @@ import { RenderContextProvider, RenderContextStore } from "./root-context.ts";
 const EMPTY_ROOT = createElement("fragment", {});
 const MAX_LISTENERS = 1_024;
 const MAX_ERROR_NAME_LENGTH = 128;
+/** Flushes one host frame runs while React work keeps queueing more of it. */
+const MAX_FRAME_FLUSH_PASSES = 8;
 const COMMAND_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 let nextCallbackGeneration = 0n;
 
@@ -124,6 +126,10 @@ class SytuiReactRoot implements ReactRoot {
   #error: ReactAdapterError | null = null;
   #hostClosed = false;
   #failureCleanupAttempts = 0;
+  /** React is rendering inside a host frame, which lowers its commits itself. */
+  #frameFlushing = false;
+  /** React queued more work while the frame flushed. */
+  #frameWake = false;
 
   constructor(options: ReactRootOptions) {
     this.#maxListeners = checkedListenerLimit(options.maxListeners);
@@ -146,8 +152,7 @@ class SytuiReactRoot implements ReactRoot {
         // The frame's host context is adopted before React renders, and all
         // work React held for the frame (state changes, a new viewport) renders
         // against it before this frame is lowered.
-        if (context !== undefined) this.#context.update(context);
-        if (this.#status === "active") this.#context.runRender("frame", () => this.flush());
+        this.#renderFrame(context);
         const element = currentElement();
         if (onResolved === undefined) return element;
         const viewport = this.#context.get().viewport;
@@ -368,10 +373,37 @@ class SytuiReactRoot implements ReactRoot {
       }
       this.#element = element;
       this.#revision += 1n;
-      this.#notify(false);
+      // The frame being rendered lowers this commit; waking the host for it
+      // would only publish the same frame again.
+      this.#notify(false, this.#frameFlushing);
     } catch (cause: unknown) {
       this.fail("commit", cause);
     }
+  }
+
+  /**
+   * Render the work React holds for a host frame. Wakes the work raises while
+   * the frame renders are served by the frame itself: waking the host for them
+   * would only publish an identical frame again.
+   */
+  #renderFrame(context: RenderContext | undefined): void {
+    if (this.#status !== "active") {
+      if (context !== undefined) this.#context.update(context);
+      return;
+    }
+    this.#frameFlushing = true;
+    try {
+      if (context !== undefined) this.#context.update(context);
+      for (let pass = 0; pass < MAX_FRAME_FLUSH_PASSES; pass += 1) {
+        this.#frameWake = false;
+        this.#context.runRender("frame", () => this.flush());
+        if (!this.#frameWake) return;
+      }
+    } finally {
+      this.#frameFlushing = false;
+    }
+    // Work that outlasted the passes renders in a frame of its own.
+    if (this.#frameWake) this.#requestFrame();
   }
 
   #frameGated(): boolean {
@@ -380,13 +412,15 @@ class SytuiReactRoot implements ReactRoot {
 
   /** Wake the host: React holds work that renders only inside the next frame. */
   #requestFrame(): void {
-    if (this.#status === "active") this.#notify(true);
+    if (this.#status !== "active") return;
+    if (this.#frameFlushing) this.#frameWake = true;
+    else this.#notify(true);
   }
 
-  #notify(hostOnly: boolean): void {
+  #notify(hostOnly: boolean, skipHost = false): void {
     const snapshot = this.snapshot;
     for (const entry of this.#listeners.slice()) {
-      if (!entry.active || (hostOnly && !entry.host)) continue;
+      if (!entry.active || (hostOnly && !entry.host) || (skipHost && entry.host)) continue;
       let result: void | Promise<void>;
       try {
         result = entry.listener(snapshot);
