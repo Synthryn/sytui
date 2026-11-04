@@ -134,7 +134,7 @@ test("compiled starter subpath exports the deterministic generator", async () =>
     });
     assert.equal(result.packageName, "generated-app");
     assert.equal(
-      (await readFile(join(destination, "src", "main.tsx"), "utf8")).includes("createReactApp"),
+      (await readFile(join(destination, "src", "main.tsx"), "utf8")).includes("runReactApp"),
       true,
     );
   } finally {
