@@ -242,7 +242,7 @@ void test("declares the supported facade metadata and compiler paths", () => {
   assert.equal(manifest.scripts["pack:conpty:bun"], "bun test/packed-conpty-smoke.mjs bun");
   assert.equal(
     manifest.scripts["test:node"],
-    "npm run build && node --test test/pty-smoke.test.mjs",
+    "npm run build && node --test test/pty-smoke.test.mjs test/owned-pty-guardian.test.mjs",
   );
   assert.equal(manifest.scripts["test:bun"], "npm run build && bun test test/pty-smoke.test.mjs");
 

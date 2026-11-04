@@ -14,7 +14,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "test": "npm run test:node",
-    "test:node": "npm run build && node --test test/pty-smoke.test.mjs",
+    "test:node": "npm run build && node --test test/pty-smoke.test.mjs test/owned-pty-guardian.test.mjs",
     "test:bun": "npm run build && bun test test/pty-smoke.test.mjs",
     "pack:install": "node test/packed-install-smoke.mjs",
     "pack:install:node": "node test/packed-install-smoke.mjs node",

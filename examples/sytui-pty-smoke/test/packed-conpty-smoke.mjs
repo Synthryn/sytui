@@ -9,6 +9,7 @@ import {
   resolveNpmInvocation,
 } from "../../../scripts/packaged-closure.mjs";
 import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
+import { loadGuardedNodePty } from "./node-pty-test-helper.mjs";
 
 const execFileAsync = promisify(execFile);
 const npmInvocation =
@@ -144,7 +145,7 @@ async function installClosure(temporaryDirectory) {
 }
 
 async function runConpty(installedProgram, temporaryDirectory, conptyBuild) {
-  const nodePty = await import("node-pty");
+  const nodePty = await loadGuardedNodePty();
   const command = runtimeCommand();
   const probePath = join(temporaryDirectory, "conpty-mode-probe.ps1");
   await writeFile(probePath, CONPTY_MODE_PROBE_SCRIPT);
