@@ -392,17 +392,19 @@ fn write_all_before(
     Ok(())
 }
 
-/// Discard unread input and restore the saved terminal mode.
+/// Restore the saved terminal mode and discard unread input.
 ///
 /// `TCSAFLUSH` also waits for queued output to drain, which never ends on a
-/// terminal that has stopped reading, so the input queue is flushed first and
-/// the mode is applied immediately. Flushing first matters: changing the mode
-/// with input still queued leaves the line discipline's `PENDIN` flag set,
-/// which would make the restored mode differ from the saved one.
+/// terminal that has stopped reading, so the mode is applied immediately and
+/// the input queue is flushed afterwards. The order matters: the line
+/// discipline sets `PENDIN` when canonical mode returns and clears it when the
+/// input queue is flushed, so flushing first would leave the restored mode
+/// differing from the saved one.
 fn restore_termios(input: &Stdin, original: &Termios) -> Result<(), Errno> {
+    tcsetattr(input, OptionalActions::Now, original)?;
     // Best effort: leftover typeahead is not worth failing restoration for.
     let _ = tcflush(input, QueueSelector::IFlush);
-    tcsetattr(input, OptionalActions::Now, original)
+    Ok(())
 }
 
 fn restore_when_last_handle(state: &Arc<Mutex<PosixState>>, lease: &Arc<TerminalOwnershipLease>) {
