@@ -161,20 +161,27 @@ export function bind<Props extends object>(
         referenceProps.includes(name as keyof ReactCatalogueProps<Props> & string),
       ),
     );
-    return React.createElement(
-      CATALOGUE_HOST,
-      { componentName, componentProps, controller, references, onAction },
-      children,
-      ...slots
-        .filter((name) => props[name] !== undefined)
-        .map((name) =>
-          React.createElement(
-            CATALOGUE_SLOT,
-            { key: name, slotName: name },
-            props[name] as ReactNode,
+    // Children travel as a prop: varargs would re-validate keys on arrays the
+    // app already built, and Children.toArray keys the unkeyed ones.
+    return React.createElement(CATALOGUE_HOST, {
+      componentName,
+      componentProps,
+      controller,
+      references,
+      onAction,
+      children: [
+        ...React.Children.toArray(children),
+        ...slots
+          .filter((name) => props[name] !== undefined)
+          .map((name) =>
+            React.createElement(
+              CATALOGUE_SLOT,
+              { key: name, slotName: name },
+              props[name] as ReactNode,
+            ),
           ),
-        ),
-    );
+      ],
+    });
   };
 }
 

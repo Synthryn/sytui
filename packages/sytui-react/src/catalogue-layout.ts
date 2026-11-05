@@ -61,14 +61,10 @@ export const Grid: ReactCatalogueComponent<GridProps> = (props: ReactCataloguePr
     }
     return descriptor;
   });
-  return React.createElement(
-    CATALOGUE_HOST,
-    {
-      componentName: "Grid",
-      componentProps: { ...rest, items: descriptors },
-      onAction,
-    },
-    children,
-    ...slots,
-  );
+  return React.createElement(CATALOGUE_HOST, {
+    componentName: "Grid",
+    componentProps: { ...rest, items: descriptors },
+    onAction,
+    children: [...React.Children.toArray(children), ...slots],
+  });
 };

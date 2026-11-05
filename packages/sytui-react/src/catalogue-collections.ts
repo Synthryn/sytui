@@ -163,18 +163,14 @@ function collection<Props extends object>(
             if (id !== undefined) await onSelect(id, authoredContext);
             await onAction?.(authoredContext);
           };
-    return React.createElement(
-      CATALOGUE_HOST,
-      {
-        componentName: name,
-        componentProps,
-        references: refs,
-        controller: source.controller,
-        onAction: action,
-      },
-      children,
-      ...slots,
-    );
+    return React.createElement(CATALOGUE_HOST, {
+      componentName: name,
+      componentProps,
+      references: refs,
+      controller: source.controller,
+      onAction: action,
+      children: [...React.Children.toArray(children), ...slots],
+    });
   };
 }
 
