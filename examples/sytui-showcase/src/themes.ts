@@ -1,53 +1,65 @@
 import { defineTheme } from "sytui";
 import { withUIThemeGlyphs } from "sytui/ui";
 
-/** A dark semantic theme demonstrates tokens and named utility aliases. */
+/**
+ * Theme recipes are named style bundles any element reaches with
+ * `style={{ recipe: "callout" }}`; the customization page shows one in use.
+ */
+const RECIPES = {
+  callout: {
+    base: { paint: { background: "raised", border: "brand", radius: 1 } },
+    variants: [{ when: { state: { hover: true } }, style: { paint: { background: "selection" } } }],
+  },
+} as const;
+
+/** A web-like dark theme: near-black canvas, quiet raised surfaces, one warm accent. */
 export const SHOWCASE_THEME = withUIThemeGlyphs(
   defineTheme({
     id: "sytui-showcase",
     mode: "dark",
-    colorDepth: "ansi256",
+    colorDepth: "truecolor",
     tokens: {
-      canvas: "black",
-      surface: "black",
-      raised: "bright-black",
-      text: "white",
-      muted: "ansi256:250",
-      heading: "bright-white",
-      brand: "cyan",
-      focus: "bright-cyan",
-      selection: "blue",
-      border: "bright-black",
-      success: "green",
-      warning: "yellow",
-      danger: "red",
+      canvas: "#0f0f12",
+      surface: "#16161a",
+      raised: "#1e1e24",
+      text: "#d8d8de",
+      muted: "#8b8b97",
+      heading: "#ffffff",
+      brand: "#e8603c",
+      focus: "#8b7cf6",
+      selection: "#2a2a4a",
+      border: "#2e2e37",
+      success: "#34d399",
+      warning: "#f5a524",
+      danger: "#f0566f",
     },
     tokenAliases: { accent: "brand" },
     utilityAliases: { card: "col gap-1 p-1 bg-surface border-border" },
+    recipes: RECIPES,
     glyphs: {},
   }),
 );
 
-/** A light companion theme keeps the catalogue readable on bright terminals. */
+/** A paper-like light companion keeps the gallery readable on bright terminals. */
 export const SHOWCASE_LIGHT_THEME = withUIThemeGlyphs(
   defineTheme({
     ...SHOWCASE_THEME,
     id: "sytui-showcase-light",
     mode: "light",
     tokens: {
-      canvas: "white",
-      surface: "bright-white",
-      raised: "cyan",
-      text: "black",
-      muted: "ansi256:244",
-      heading: "black",
-      brand: "blue",
-      focus: "bright-blue",
-      selection: "cyan",
-      border: "blue",
-      success: "green",
-      warning: "yellow",
-      danger: "red",
+      canvas: "#f7f4ee",
+      surface: "#ffffff",
+      raised: "#ece8e0",
+      text: "#2b2b31",
+      muted: "#6c6c78",
+      heading: "#0b0b0e",
+      brand: "#cc4a1d",
+      focus: "#5b4bd5",
+      selection: "#ddd9f7",
+      border: "#d5d0c6",
+      success: "#0f8a5f",
+      warning: "#b7700a",
+      danger: "#c9304a",
     },
   }),
 );

@@ -1,33 +1,27 @@
 # SyTUI showcase
 
-This isolated terminal application exercises the public SyTUI facade and UI
-catalogue on one screen. Its data is synthetic, its actions are local, and its
+This isolated terminal application is a docs-style gallery of the public SyTUI
+kit and catalogue. Its data is synthetic, its actions are local, and its
 headless tests need no provider, credentials, terminal binary, or network.
 
-The catalogue covers responsive layouts, overlays, controls, rich text,
-transcripts, tables, charts, virtualized lists, themes, and keyboard/pointer
-routes at several viewport sizes.
+## Pages
 
-## Release dashboard
+A sidebar switches between seven pages; a navbar search button opens the
+command palette (`Ctrl K`).
 
-The overview starts with a release dashboard (`src/dashboard.ts`) that shows
-SyTUI's graphics and its cell fallbacks from one tree:
+- **Dashboard**: a composed workspace in the style of the SyPi dark UI (session
+  list, conversation with a diff, composer, inspector). Sessions appear from 80
+  page columns and the inspector from 112.
+- **Actions**: `Button` variants, `Toggle`, `Badge`/chip and `Kbd`.
+- **Forms**: `Input`, `Select`, `Switch`, `Checkbox`, `SegmentedControl`,
+  `Stepper`, `SwatchGroup` and `RadioCard`.
+- **Data display**: `Tabs`, `Table`, `Progress` and `Card`.
+- **Code**: `CodeBlock` with line numbers and `Diff`.
+- **Feedback**: `Alert`, `Toast`, `Dialog`, `Drawer` and `Popover`.
+- **Customization**: restyling with `className`, `partStyles` and theme recipes,
+  and a rating control built from `Row`, `Button` and `Text` only.
 
-- a gradient hero with `rounded-2xl rounded-tr-none`, `shadow-md`, the bundled
-  `assets/horizon.png` through `Image`, and the four `Button` variants
-  (`primary`, `secondary`, `ghost`, `danger`) with `hover:` and `focus:` states;
-- three `Card` tiles (`radius` 2xl/xl/lg, `elevation` sm/md) with `Icon`s and
-  typography (`size`, `weight`, `family`), the last one with per-corner radii;
-- a `Canvas` throughput chart (smoothed Bezier paths with a translucent area)
-  whose `cellFallback` is a block-character sparkline;
-- a type-and-state card with weights, italic, mono, `opacity-N` swatches, a
-  `Focusable` chip and a gradient progress pill.
-
-The dashboard needs 56 content columns (80 columns and wider). Below 70 inner
-columns it uses compact labels and a smaller image so nothing clips; narrower
-viewports keep the original catalogue first. Every rounded or shadowed surface
-is uploaded to Kitty as width x height x 4 bytes and one frame admits 4 MiB, so
-the dashboard is capped at 104 columns and uses `sm`/`md` shadows.
+Themes (dark truecolor, light, no-color) live in `src/themes.ts`.
 
 `scripts/qualification/showcase.test.mjs` runs the built example (`npm run build`
 first) on the Kitty route and the forced `SYTUI_RENDERER=cell` route.

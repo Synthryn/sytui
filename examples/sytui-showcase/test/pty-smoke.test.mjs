@@ -35,7 +35,7 @@ if (!ptyAvailable) {
       const visible = screen.join("\n");
       assert.match(visible, /SyTUI showcase/u);
       assert.match(visible, /40 columns/u);
-      assert.match(visible, /themes/u);
+      assert.match(visible, /Dashboard/u);
       assert.equal(screen.length, 16);
       assert.ok(
         screen.every((row) => row.length === 40),

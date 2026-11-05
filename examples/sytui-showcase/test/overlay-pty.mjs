@@ -25,11 +25,11 @@ export const OVERLAY_CASES = Object.freeze([
   Object.freeze({
     columns: 20,
     name: "drawer",
-    openText: "surfaces",
+    openText: "Components",
     rows: 16,
     underlay: "occluded",
     underlayText: "SyTUI showcase",
-    closedText: "content",
+    closedText: "page ",
   }),
 ]);
 

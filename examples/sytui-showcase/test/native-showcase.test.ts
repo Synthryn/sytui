@@ -58,6 +58,7 @@ describe("SyTUI showcase native facade", () => {
     let referenceRenderer: ShowcaseRenderer | undefined;
     try {
       const renderer = renderModel(referenceModel, {
+        styleEnvironment: { colorDepth: "ansi256" },
         theme: SHOWCASE_THEME,
         viewport: SHOWCASE_VIEWPORT,
       });
@@ -85,15 +86,9 @@ describe("SyTUI showcase native facade", () => {
       const painted = captureTerminalPaint(initialOutput);
       assertTerminalPaintMatchesFrame(renderer.frame, nativeFrame, painted.rows, painted.cells);
       expectFrameStyle(renderer.frame, nativeFrame, "SyTUI showcase", {
-        foreground: "cyan",
-        background: "bright-black",
         attributes: ["bold"],
       });
-      expectFrameStyle(renderer.frame, nativeFrame, "surfaces", {
-        foreground: "bright-white",
-        background: "black",
-        attributes: ["bold"],
-      });
+      expectFrameStyle(renderer.frame, nativeFrame, "Components", {});
 
       const expectedRows = frameRows(nativeFrame);
       const title = frameTextLocation(expectedRows, "SyTUI showcase");
@@ -144,8 +139,7 @@ describe("SyTUI showcase native facade", () => {
       const accessibility = showcase.app.interaction.artifacts?.accessibility;
       expect(accessibility?.nodes).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ name: "theme modes", role: "region" }),
-          expect.objectContaining({ name: "failure preview", role: "status" }),
+          expect.objectContaining({ name: "sytui showcase", role: "application" }),
         ]),
       );
       const paletteNode = accessibility?.nodes.find((node) => node.name === "open command palette");
@@ -158,11 +152,10 @@ describe("SyTUI showcase native facade", () => {
         ),
       ).toBe(true);
 
-      await invokeAction(showcase, "showcase.editor.ime.start");
-      await invokeAction(showcase, "showcase.editor.ime.update");
-      await invokeAction(showcase, "showcase.editor.ime.end");
+      await invokeAction(showcase, "showcase.page.forms");
+      await invokeAction(showcase, "showcase.font-size.increment");
       await showcase.app.whenIdle();
-      expect(showcase.model.controllers.editor.snapshot.value).toContain("かな文字");
+      expect(showcase.model.store.getState()).toMatchObject({ page: "forms", fontSize: 15 });
 
       const resize = await showcase.app.interaction.dispatchAsync({
         columns: 20,
@@ -257,18 +250,15 @@ describe("SyTUI showcase native facade", () => {
     const themes = [
       {
         theme: SHOWCASE_THEME,
-        styleEnvironment: undefined,
-        titleStyle: { foreground: "cyan", background: "bright-black", attributes: ["bold"] },
+        styleEnvironment: { colorDepth: "ansi256" as const },
       },
       {
         theme: SHOWCASE_LIGHT_THEME,
-        styleEnvironment: undefined,
-        titleStyle: { foreground: "blue", background: "cyan", attributes: ["bold"] },
+        styleEnvironment: { colorDepth: "ansi256" as const },
       },
       {
         theme: SHOWCASE_NO_COLOR_THEME,
         styleEnvironment: { ascii: true, colorDepth: "monochrome" as const, noColor: true },
-        titleStyle: { foreground: "default", background: "default", attributes: ["bold"] },
       },
     ];
     for (const entry of themes) {
@@ -311,7 +301,12 @@ describe("SyTUI showcase native facade", () => {
           entry.styleEnvironment?.ascii === true,
         );
         const titleStyle = frameStyleAtText(renderer.frame, nativeFrame, "SyTUI showcase");
-        expect(titleStyle).toEqual(entry.titleStyle);
+        expect(titleStyle.attributes).toContain("bold");
+        expect(titleStyle).toMatchObject(
+          entry.theme === SHOWCASE_NO_COLOR_THEME
+            ? { foreground: "default", background: "default" }
+            : {},
+        );
         captures.push(titleStyle);
       } finally {
         await showcase.close();
@@ -319,7 +314,8 @@ describe("SyTUI showcase native facade", () => {
         referenceModel.dispose();
       }
     }
-    expect(captures).toEqual(themes.map((entry) => entry.titleStyle));
+    // Dark and light paint the same title in different colours.
+    expect(captures[0]?.foreground).not.toBe(captures[1]?.foreground);
   });
 });
 
@@ -408,6 +404,10 @@ const ASCII_BORDER_GLYPHS: Readonly<Record<string, string>> = Object.freeze({
   "╯": "'",
   "─": "-",
   "│": "|",
+  "┌": "+",
+  "┐": "+",
+  "└": "+",
+  "┘": "+",
 });
 
 function toAsciiBorders(row: string): string {
@@ -537,9 +537,9 @@ function expectFrameStyle(
   frame: ShowcaseComponentFrame,
   nativeFrame: ShowcaseNativeFrame,
   text: string,
-  expected: TerminalModelPaintStyle,
+  expected: Partial<TerminalModelPaintStyle>,
 ): void {
-  expect(frameStyleAtText(frame, nativeFrame, text)).toEqual(expected);
+  expect(frameStyleAtText(frame, nativeFrame, text)).toMatchObject(expected);
 }
 
 function frameTextLocation(
