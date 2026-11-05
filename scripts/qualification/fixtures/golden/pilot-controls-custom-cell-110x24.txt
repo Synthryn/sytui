@@ -8,15 +8,15 @@ Button
 
 Input, Checkbox
 
-╭─────────────────────╮  ╭───────────╮  [x] Notify me
-│Ada Lovelace         │  │bad        │  [ ] Unchecked
-╰─────────────────────╯  ╰───────────╯  [ ] Disabled
+╭─────────────────────╮  ╭────────────╮   ✓ Notify me
+│Ada Lovelace         │  │bad         │     Unchecked
+╰─────────────────────╯  ╰────────────╯     Disabled
 
 List, Tabs
 
-alpha            ◆Overview    Activity    Settings
-◆beta            Overview panel
-gamma
+alpha             Overview    Activity   Settings
+◆beta             ───────────────────────────────────
+gamma             Overview panel
 
 
 

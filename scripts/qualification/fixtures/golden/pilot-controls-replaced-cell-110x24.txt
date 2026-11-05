@@ -12,8 +12,8 @@ Ada Lovelace        bad       [x] Notify me
 
 List, Tabs
 
-alpha       ▸Overview  Activity   Settings
-▸beta       Overview panel
+alpha        Overview  Activity  Settings
+▸beta        Overview panel
 gamma
 
 
