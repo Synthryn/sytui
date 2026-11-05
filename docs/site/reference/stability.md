@@ -34,12 +34,12 @@ current Node 22 validation cell.
 
 ## Package matrix (short form)
 
-| Surface                                                                     | Current label                                            | Consumer guidance                                                                       |
-| --------------------------------------------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `sytui`, `@sytui/react`, `sytui/ui`, `@sytui/controllers`, `@sytui/testing` | Supported (incubation)                                   | Start new apps with `run` and React bindings; testing stays development-only |
-| `@sytui/core`, `@sytui/spec`, `@sytui/host-node`, `@sytui/extension-sdk`    | Supported (incubation)                                   | Use the root contract for controlled integrations; ordinary apps prefer the facade      |
-| `@sytui/jsx` and `@sytui/ui` implementation packages                        | Supported internally, not an application import contract | Use `sytui` and `sytui/ui` instead                                                      |
-| `@sytui/extension-host`                                                     | Experimental                                             | Require the documented verified artifact, policy, and supported process boundary        |
+| Surface                                                                     | Current label                                            | Consumer guidance                                                                  |
+| --------------------------------------------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `sytui`, `@sytui/react`, `sytui/ui`, `@sytui/controllers`, `@sytui/testing` | Supported (incubation)                                   | Start new apps with `run` and React bindings; testing stays development-only       |
+| `@sytui/core`, `@sytui/spec`, `@sytui/host-node`, `@sytui/extension-sdk`    | Supported (incubation)                                   | Use the root contract for controlled integrations; ordinary apps prefer the facade |
+| `@sytui/jsx` and `@sytui/ui` implementation packages                        | Supported internally, not an application import contract | Use `sytui` and `sytui/ui` instead                                                 |
+| `@sytui/extension-host`                                                     | Experimental                                             | Require the documented verified artifact, policy, and supported process boundary   |
 
 ## Release words
 

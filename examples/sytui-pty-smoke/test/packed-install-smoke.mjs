@@ -7,7 +7,10 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { packagedClosureArchives } from "../../../scripts/packaged-closure.mjs";
 import { parseSync } from "oxc-parser";
-import { cleanupNodePty, loadGuardedNodePty as loadIsolatedNodePty } from "./node-pty-test-helper.mjs";
+import {
+  cleanupNodePty,
+  loadGuardedNodePty as loadIsolatedNodePty,
+} from "./node-pty-test-helper.mjs";
 import { createTerminalModel } from "../../sytui-showcase/test/terminal-model.mjs";
 import {
   createPtyResizePipe,

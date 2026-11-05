@@ -268,10 +268,7 @@ test("packed facade projects public Markdown row-window evidence", async () => {
 });
 
 test("packed facade rejects a CellFrame viewport that disagrees with window evidence", async () => {
-  const window = markdownWindow(
-    { source: "one two three four" },
-    { columns: 20, rows: 1 },
-  );
+  const window = markdownWindow({ source: "one two three four" }, { columns: 20, rows: 1 });
   await assert.rejects(
     projectSytuiCellFrameWindow(window, { viewport: { columns: 20, rows: 2 } }),
     (error) => {
@@ -289,10 +286,7 @@ test("packed facade keeps ordered Markdown row windows bounded and numbered", as
   const first = markdownWindow({ source }, { columns: 20, rows: 24 });
   let rendered = "";
   for (let offset = 0; offset < first.totalRows;) {
-    const window = markdownWindow(
-      { source },
-      { columns: 20, rows: 24, offsetRow: offset },
-    );
+    const window = markdownWindow({ source }, { columns: 20, rows: 24, offsetRow: offset });
     const projected = await projectSytuiCellFrameWindow(window, {
       viewport: window.viewport,
     });

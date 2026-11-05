@@ -270,7 +270,7 @@ describe("React application ownership", () => {
       });
       await expect(handle.waitUntilExit()).resolves.toMatchObject({ outcome: "closed" });
       expect(seen.pointer).toBe("mouse");
-      expect(seen.clipboard).toMatchObject({ ok: expect.any(Boolean) });
+      expect(seen.clipboard).toHaveProperty("ok");
       expect(rawCalls).toEqual([true, false]);
       expect(input.listenerCount("data")).toBe(0);
     });

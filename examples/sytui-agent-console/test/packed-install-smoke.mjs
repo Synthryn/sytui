@@ -1033,10 +1033,14 @@ async function assertNode22(nodeExecutable, environment) {
 
 async function thirdPartyClosure(exportRoot, firstPartyManifests) {
   const found = new Set();
-  const pending = [...firstPartyManifests.values()].flatMap((manifest) => [
-    ...Object.keys(manifest.dependencies ?? {}),
-    ...Object.keys(manifest.peerDependencies ?? {}),
-  ]);
+  // The packed public declarations import React types, so the consumer needs them too.
+  const pending = [
+    "@types/react",
+    ...[...firstPartyManifests.values()].flatMap((manifest) => [
+      ...Object.keys(manifest.dependencies ?? {}),
+      ...Object.keys(manifest.peerDependencies ?? {}),
+    ]),
+  ];
   while (pending.length > 0) {
     const name = pending.pop();
     if (name === undefined || found.has(name) || firstPartyManifests.has(name)) continue;
@@ -1258,7 +1262,8 @@ async function assertTypoPropRejected(
   if (
     codes.length !== 1 ||
     codes[0] !== "TS2322" ||
-    !/typoProp/u.test(negativeDiagnostics) ||
+    // Exact props report `never` at the attribute, so pin its position (line 3, column 40).
+    !/typed-probe\.tsx\(3,40\)/u.test(negativeDiagnostics) ||
     !/(?:does not exist on type|not assignable to type)/u.test(negativeDiagnostics)
   ) {
     throw new Error(`packed consumer typo-prop diagnostic was not exact: ${negativeDiagnostics}`);

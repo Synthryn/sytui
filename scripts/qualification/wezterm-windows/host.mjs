@@ -106,7 +106,7 @@ export function removeScratch(host, { home, scratch }, before) {
   for (const name of weztermFiles(host, home)) {
     const pid = /^(?:gui-sock-|.*-log-)(\d+)(?:\.txt)?$/u.exec(name)?.[1];
     const alive =
-      pid !== undefined && ssh(host, `tasklist /FI "PID eq ${pid}" /NH`).out.includes(`${pid}`);
+      pid !== undefined && ssh(host, `tasklist /FI "PID eq ${pid}" /NH`).out.includes(pid);
     if (!before.has(name) && !alive) {
       ssh(host, `del /q "${wezHome}\\${name}"`);
       removed.push(`${wezHome}\\${name}`);

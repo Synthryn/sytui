@@ -139,7 +139,8 @@ const REQUIRED_EXAMPLE_RELEASE_SCRIPTS = Object.freeze({
     lint: "oxlint --type-aware --tsconfig tsconfig.oxlint.json --deny-warnings --report-unused-disable-directives src test",
     "format:check": "oxfmt --check src test",
     test: "npm run test:node",
-    "test:node": "npm run build && node --test test/pty-smoke.test.mjs",
+    "test:node":
+      "npm run build && node --test test/pty-smoke.test.mjs test/owned-pty-guardian.test.mjs",
     "test:bun": "npm run build && bun test test/pty-smoke.test.mjs",
     "pack:check": "npm run build && node ../../scripts/pack-check-example.mjs",
   }),

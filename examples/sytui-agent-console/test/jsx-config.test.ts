@@ -24,6 +24,7 @@ describe("agent-console JSX configuration", () => {
       "@sytui/react/jsx-dev-runtime": ["../../packages/sytui-react/dist/jsx-dev-runtime.d.ts"],
       "@sytui/testing": ["../../packages/sytui-testing/dist/index.d.ts"],
       sytui: ["../../packages/sytui/dist/index.d.ts"],
+      "sytui/_internal/host": ["../../packages/sytui/dist/host-internal.d.ts"],
       "sytui/ui": ["../../packages/sytui/dist/ui.d.ts"],
     });
   });

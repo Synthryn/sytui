@@ -4,9 +4,7 @@
   "terminalVersion": "20240203-110809-5046fc22",
   "terminalHost": "win32-x64, Windows 11, WezTerm GUI started over SSH, WezTerm's own SSH client to the app host",
   "appHost": "darwin-arm64",
-  "appEnvironment": [
-    "NODE_OPTIONS='--require /tmp/wezwin/dlopen-shim.cjs'"
-  ],
+  "appEnvironment": ["NODE_OPTIONS='--require /tmp/wezwin/dlopen-shim.cjs'"],
   "route": "cell",
   "commit": "b08fe2d7d2fc",
   "dirtyTree": false,
@@ -58,9 +56,7 @@
   "windows": {
     "launcherOutput": "started=15328 session=0",
     "scratch": "C:\\Users\\schup\\.sytui-qual",
-    "removedFiles": [
-      "C:\\Users\\schup\\.local\\share\\wezterm\\gui-sock-15328"
-    ],
+    "removedFiles": ["C:\\Users\\schup\\.local\\share\\wezterm\\gui-sock-15328"],
     "scratchState": "gone"
   },
   "transcriptBytes": 6034,

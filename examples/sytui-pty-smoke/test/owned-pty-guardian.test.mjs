@@ -65,7 +65,7 @@ function pids(output) {
 
 const REPORT = "sleep 600 & echo APP:$$ CHILD:$!";
 
-test("proxies bytes, size and the original exit status", { skip }, async () => {
+void test("proxies bytes, size and the original exit status", { skip }, async () => {
   const session = launch('stty size; read line; echo "got:$line"; exit 7', { cols: 100, rows: 30 });
   await until(() => session.output.includes("30 100"), "initial window size");
   session.terminal.resize(60, 20);
@@ -75,13 +75,13 @@ test("proxies bytes, size and the original exit status", { skip }, async () => {
   assert.equal(exit.exitCode, 7);
 });
 
-test("mirrors a signal death of the app", { skip }, async () => {
+void test("mirrors a signal death of the app", { skip }, async () => {
   const session = launch("kill -TERM $$");
   const exit = await session.exited;
   assert.equal(exit.signal, 15);
 });
 
-test("terminate reaps the app group, including an ignored TERM", { skip }, async () => {
+void test("terminate reaps the app group, including an ignored TERM", { skip }, async () => {
   const session = launch(`trap '' TERM; ${REPORT}; while :; do sleep 1; done`);
   const found = await until(() => pids(session.output), "app pids");
   assert.equal(await session.terminal.cleanup(), "ok");
@@ -90,14 +90,14 @@ test("terminate reaps the app group, including an ignored TERM", { skip }, async
   assert.equal(alive(found.child), false);
 });
 
-test("an exited leader does not leave a live same-group child", { skip }, async () => {
+void test("an exited leader does not leave a live same-group child", { skip }, async () => {
   const session = launch(REPORT);
   const found = await until(() => pids(session.output), "app pids");
   await session.exited;
   await until(() => !alive(found.child), "straggler cleanup");
 });
 
-test("stop and continue go through the control socket", { skip }, async () => {
+void test("stop and continue go through the control socket", { skip }, async () => {
   // A session leader's group is orphaned, so the kernel drops a real SIGTSTP stop;
   // the app traps the delivered signals instead.
   const session = launch(
@@ -115,7 +115,7 @@ test("stop and continue go through the control socket", { skip }, async () => {
   }
 });
 
-test("rejects malformed control commands and reports a gone guardian", { skip }, async () => {
+void test("rejects malformed control commands and reports a gone guardian", { skip }, async () => {
   const session = launch(`${REPORT}; wait`);
   await until(() => pids(session.output), "app pids");
   const reply = await new Promise((resolve, reject) => {
@@ -123,7 +123,7 @@ test("rejects malformed control commands and reports a gone guardian", { skip },
     let data = "";
     socket.setEncoding("utf8");
     socket.on("connect", () => socket.write("rm -rf /\n"));
-    socket.on("data", (chunk) => (data += chunk));
+    socket.on("data", (chunk) => (data += String(chunk)));
     socket.on("close", () => resolve(data.trim()));
     socket.on("error", reject);
   });
@@ -133,7 +133,7 @@ test("rejects malformed control commands and reports a gone guardian", { skip },
   assert.equal(await session.terminal.stopApp(), "gone");
 });
 
-test("killing the test process leaves no orphan app or guardian", { skip }, async () => {
+void test("killing the test process leaves no orphan app or guardian", { skip }, async () => {
   const victimSource = `
     import { loadGuardedNodePty } from ${JSON.stringify(HELPER_URL.href)};
     const nodePty = await loadGuardedNodePty();

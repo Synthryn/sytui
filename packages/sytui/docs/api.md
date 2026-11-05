@@ -107,8 +107,8 @@ rejected with `prefixConflicts: "reject"`.
 
 While a prefix is pending, `interaction.snapshot.keySequence` of the hosted app exposes the
 bounded progress, available route contracts, and overlap diagnostics. Render
-`pendingDisplay` as a concise help hint and offer Escape as the safe
-cancellation path; the pending sequence is also discarded at its deadline:
+`pendingDisplay` as a concise help hint and dispatch Escape to cancel safely;
+the pending sequence is also discarded at its deadline:
 
 ```tsx
 import { compileKeymap, run } from "sytui";

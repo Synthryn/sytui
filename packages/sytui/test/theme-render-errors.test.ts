@@ -4,11 +4,7 @@ import { createElement } from "react";
 import type { UIElement } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
-import {
-  run,
-  createSytuiRenderRoot,
-  type SytuiRenderContext,
-} from "../src/index.ts";
+import { run, createSytuiRenderRoot, type SytuiRenderContext } from "../src/index.ts";
 import { createHostedApp } from "../src/react-app.ts";
 import { createSourceApp } from "../src/host-app.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";

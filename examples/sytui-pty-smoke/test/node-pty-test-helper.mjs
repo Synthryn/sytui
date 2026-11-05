@@ -100,7 +100,7 @@ function spawnGuarded(module, python, file, args, options) {
         socket.setEncoding("utf8");
         socket.on("connect", () => socket.write(`${command}\n`));
         socket.on("data", (chunk) => {
-          reply += chunk;
+          reply += String(chunk);
         });
         socket.on("close", () =>
           reply === "" ? setTimeout(attempt, CONTROL_RETRY_MS) : resolve(reply.trim()),

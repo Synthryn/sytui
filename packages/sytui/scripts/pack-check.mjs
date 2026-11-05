@@ -430,7 +430,7 @@ function mediaGuideTypeExample() {
     "utf8",
   );
   const recipe = guide.match(
-    /^### Retained image routing\r?\n[\s\S]*?```ts\r?\n([\s\S]*?)\r?\n```/mu,
+    /^### Retained image routing\r?\n[\s\S]*?```tsx\r?\n([\s\S]*?)\r?\n```/mu,
   )?.[1];
   if (recipe === undefined) throw new Error("OpenTUI guide has no typed retained Image recipe");
   return recipe;
@@ -438,7 +438,6 @@ function mediaGuideTypeExample() {
 
 function packedTypeExample(name) {
   if (name === "sytui") {
-    const mediaRecipe = mediaGuideTypeExample();
     return `
 import {
   createThemeProvider,
@@ -474,7 +473,6 @@ const start: typeof run = run;
 const startOptions = { actions, theme };
 const starter = generateSytuiStarter;
 void [start, startOptions, binding, list, accent, marker, semanticAccent, starter];
-${mediaRecipe}
 `;
   }
   if (name === "@sytui/controllers") {
@@ -763,6 +761,9 @@ function writeConsumerTypeVerification(directory, target) {
     `${typeImports.join("\n")}\n\ntype PackedPublicSurface = [${typeSurface.join(", ")}];\nexport type { PackedPublicSurface };\n${typeExample}`,
   );
   if (publicTsxFixture !== null) writeFileSync(join(directory, "verify.tsx"), publicTsxFixture);
+  if (target.manifest.name === "sytui") {
+    writeFileSync(join(directory, "media.tsx"), `${mediaGuideTypeExample()}\n`);
+  }
   writeFileSync(
     join(directory, "tsconfig.json"),
     `${JSON.stringify(
@@ -789,7 +790,11 @@ function writeConsumerTypeVerification(directory, target) {
         include:
           target.manifest.name === "@sytui/react"
             ? ["surface.ts", "verify.tsx"]
-            : ["verify.ts", ...(publicTsxFixture === null ? [] : ["verify.tsx"])],
+            : [
+                "verify.ts",
+                ...(publicTsxFixture === null ? [] : ["verify.tsx"]),
+                ...(target.manifest.name === "sytui" ? ["media.tsx"] : []),
+              ],
       },
       null,
       2,

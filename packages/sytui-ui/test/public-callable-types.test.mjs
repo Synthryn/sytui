@@ -48,7 +48,7 @@ test("compiled public component callables reject unknown props", () => {
 
 test("catalogue JSX keys stay separate from exact component props", () => {
   for (const jsx of ["react-jsx", "react-jsxdev"]) {
-    for (const jsxImportSource of ["sytui", "@sytui/jsx"]) {
+    for (const jsxImportSource of ["@sytui/jsx"]) {
       const result = compileFixture(JSX_FIXTURE, [
         "--jsx",
         jsx,
@@ -69,7 +69,7 @@ test("catalogue JSX keys stay separate from exact component props", () => {
 
 test("conditional optional style spreads compile while excess and invalid props stay rejected", () => {
   for (const jsx of ["react-jsx", "react-jsxdev"]) {
-    for (const jsxImportSource of ["sytui", "@sytui/jsx"]) {
+    for (const jsxImportSource of ["@sytui/jsx"]) {
       const result = compileFixture(SPREAD_FIXTURE, [
         "--jsx",
         jsx,

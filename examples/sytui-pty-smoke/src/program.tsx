@@ -8,7 +8,6 @@ import {
   type SytuiHandle,
   type SytuiAppOptions,
   type SytuiJobControlHooks,
-  type SytuiProcessSignal,
 } from "sytui";
 import { createActionBinding, withUIThemeGlyphs } from "sytui/ui";
 
@@ -169,12 +168,6 @@ export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise
   if (processBoundary?.on === undefined || processBoundary.removeListener === undefined) {
     throw new Error("PTY smoke process signal boundary is unavailable");
   }
-  const processHooks = {
-    on: (signal: SytuiProcessSignal, listener: () => void): unknown =>
-      processBoundary.on(signal, listener),
-    removeListener: (signal: SytuiProcessSignal, listener: () => void): unknown =>
-      processBoundary.removeListener(signal, listener),
-  };
   const jobControlHooks: SytuiJobControlHooks = {
     on: (signal, listener): unknown => processBoundary.on(signal, listener),
     removeListener: (signal, listener): unknown => processBoundary.removeListener(signal, listener),
@@ -223,7 +216,6 @@ export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise
               jobControl: true,
               jobControlStop: (): void => undefined,
               jobControlSource: jobControlHooks,
-              process: processHooks,
             },
           }
         : {}),

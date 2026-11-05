@@ -17,13 +17,13 @@ application code uses `@sytui/react` with the same native `sytui` host. Advanced
 headless integrations may use `@sytui/controllers`; development and test code
 may use `@sytui/testing`:
 
-| Import               | Use                                                            |
-| -------------------- | -------------------------------------------------------------- |
-| `sytui`              | `run`, actions, themes, public types                           |
-| `sytui/ui`           | TSX components and catalogue controllers                       |
-| `@sytui/react`       | React 19 components, hooks, and renderer roots                 |
-| `@sytui/controllers` | Headless controllers for advanced integrations                 |
-| `@sytui/testing`     | Deterministic tests only; never a runtime dependency           |
+| Import               | Use                                                  |
+| -------------------- | ---------------------------------------------------- |
+| `sytui`              | `run`, actions, themes, public types                 |
+| `sytui/ui`           | TSX components and catalogue controllers             |
+| `@sytui/react`       | React 19 components, hooks, and renderer roots       |
+| `@sytui/controllers` | Headless controllers for advanced integrations       |
+| `@sytui/testing`     | Deterministic tests only; never a runtime dependency |
 
 Do not import `@sytui/core`, `@sytui/host-node`, `@sytui/jsx`, or `@sytui/ui`
 from application runtime code. Those packages remain implementation owners

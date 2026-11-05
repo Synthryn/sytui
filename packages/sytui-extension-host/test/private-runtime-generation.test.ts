@@ -69,15 +69,21 @@ vi.mock("node:fs", async (original) => {
       }
       return actual.mkdirSync(path, options);
     },
-    lstatSync: ((path: Fs.PathLike, options?: { bigint?: boolean }) => {
-      const stats = actual.lstatSync(path, options as never) as unknown as Record<string, unknown>;
-      const forced = harness.forcedIdentity;
-      if (forced === null || !/sytui-node-worker-/u.test(String(path))) return stats;
-      return Object.assign(Object.create(Object.getPrototypeOf(stats)), stats, {
-        dev: options?.bigint === true ? BigInt(forced.dev) : forced.dev,
-        ino: options?.bigint === true ? BigInt(forced.ino) : forced.ino,
-      });
-    }) as typeof Fs.lstatSync,
+    lstatSync: new Proxy(actual.lstatSync, {
+      apply(target, _thisArg, [path, options]: [Fs.PathLike, { bigint?: boolean }?]) {
+        const bigint = options?.bigint === true;
+        const stats: object = bigint ? target(path, { bigint: true }) : target(path);
+        const forced = harness.forcedIdentity;
+        if (forced === null || !/sytui-node-worker-/u.test(String(path))) return stats;
+        const copy: object = {
+          ...stats,
+          dev: bigint ? BigInt(forced.dev) : forced.dev,
+          ino: bigint ? BigInt(forced.ino) : forced.ino,
+        };
+        Object.setPrototypeOf(copy, Reflect.getPrototypeOf(stats));
+        return copy;
+      },
+    }),
   };
 });
 

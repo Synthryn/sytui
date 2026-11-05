@@ -31,7 +31,7 @@ async function step(name, bytes, waitMs = 1500) {
   const got = Buffer.concat(pending);
   log({ kind: "reply", name, hex: hex(got), text: got.toString("latin1") });
 }
-(async () => {
+void (async () => {
   log({
     kind: "start",
     cols: process.stdout.columns,

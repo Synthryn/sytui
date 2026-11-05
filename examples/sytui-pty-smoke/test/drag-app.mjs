@@ -348,7 +348,7 @@ const sourceListeners = new Set();
 let sourceState = { items: outline.snapshot.items, status: "Ready" };
 const source = {
   getSnapshot: () => sourceState,
-  subscribe(listener) {
+  subscribe: (listener) => {
     sourceListeners.add(listener);
     return () => void sourceListeners.delete(listener);
   },
