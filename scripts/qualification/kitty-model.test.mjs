@@ -35,6 +35,17 @@ void test("placing an image that was deleted earlier is a violation in its frame
   assert.match(replay.violations[0], /frame 1: placement of unknown image 1/u);
 });
 
+void test("ED 2 and ED 3 free uploaded images like real Kitty", () => {
+  for (const erase of ["\u001b[2J", "\u001b[3J"]) {
+    const stream = apc("a=t,i=1,s=2,v=2", "AAAA") + erase + apc("a=p,i=1,p=1") + frameEnd;
+    const replay = replayGraphics(stream);
+    assert.equal(replay.violations.length, 1);
+    assert.match(replay.violations[0], /placement of unknown image 1/u);
+  }
+  const ordered = "\u001b[2J" + apc("a=t,i=1,s=2,v=2", "AAAA") + apc("a=p,i=1,p=1") + frameEnd;
+  assert.deepEqual(replayGraphics(ordered).violations, []);
+});
+
 void test("the placement-after-delete capability probe is recognised, not flagged", () => {
   const replay = replayGraphics(
     apc("a=T,i=9,p=1,s=1,v=1,c=1,r=1", "AAAA") + apc("a=d,d=I,i=9") + apc("a=p,i=9,p=2") + frameEnd,

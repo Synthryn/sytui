@@ -207,11 +207,29 @@ impl NativeTerminal {
             .get(expectation_index)
             .cloned()
             .ok_or_else(|| BindingError::internal("native Kitty reply expectation changed"))?;
+        let placement = expectation.operation == RuntimeKittyOperation::Placement;
         if payload == "OK" {
+            if placement {
+                self.kitty_enoent_retried = false;
+            }
             frame.expectations.remove(expectation_index);
             if frame.expectations.is_empty() {
                 let _ = self.runtime_kitty_frames.remove(frame_index);
             }
+            return Ok(None);
+        }
+        // The terminal freed an image we still track: forget it and upload
+        // again with the next frame, once. A repeat rejection degrades to cells.
+        if placement && payload.starts_with("ENOENT") && !self.kitty_enoent_retried {
+            self.kitty_enoent_retried = true;
+            let frames =
+                self.runtime_kitty_frames.iter().skip(frame_index).cloned().collect::<Vec<_>>();
+            let (trusted, committed) =
+                (self.trusted_graphics.clone(), self.positioned_output_committed.clone());
+            self.invalidate_graphics_after_runtime_failure(&frames)?;
+            self.trusted_graphics = trusted;
+            self.positioned_output_committed = committed;
+            self.runtime_kitty_frames.clear();
             return Ok(None);
         }
         let frames =

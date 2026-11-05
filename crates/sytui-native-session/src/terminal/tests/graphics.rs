@@ -589,6 +589,63 @@ fn kitty_placement_error_downgrades_and_cleans_before_cells() {
 }
 
 #[test]
+fn kitty_enoent_placement_reuploads_once_then_downgrades() {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+    let plan = committed_graphics_fixture(0);
+    let upload_id = |output: &[u8]| {
+        let text = String::from_utf8_lossy(output).into_owned();
+        let tail = &text[text.find("a=t,").expect("an upload")..];
+        let id = tail.split("i=").nth(1).expect("image id");
+        id.chars().take_while(char::is_ascii_digit).collect::<String>()
+    };
+    terminal
+        .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))
+        .expect("graphics frame");
+    let first = upload_id(&terminal.take_output(usize::MAX).expect("initial output"));
+    let placement = |id: &str| format!("Gi={id},p=1");
+
+    terminal
+        .observe_probe_record(&kitty_reply(7, "kitty", &format!("Gi={first}"), "OK"))
+        .expect("upload acknowledgement");
+    terminal
+        .observe_probe_record(&kitty_reply(
+            7,
+            "kitty",
+            &placement(&first),
+            "ENOENT: non-existent image",
+        ))
+        .expect("first ENOENT is retried, not an error");
+    assert!(terminal.trusted_graphics.is_some());
+    assert!(terminal.graphics_cleanup.is_some());
+
+    terminal
+        .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))
+        .expect("re-upload frame");
+    let output = terminal.take_output(usize::MAX).expect("re-upload output");
+    let second = upload_id(&output);
+    // The retry allocates fresh image and placement ids.
+    assert!(output.windows(4).any(|window| window == b"a=p,"));
+
+    terminal
+        .observe_probe_record(&kitty_reply(7, "kitty", &format!("Gi={second}"), "OK"))
+        .expect("re-upload acknowledgement");
+    let error = terminal
+        .observe_probe_record(&kitty_reply(
+            7,
+            "kitty",
+            &format!("Gi={second},p=2"),
+            "ENOENT: non-existent image",
+        ))
+        .expect_err("second ENOENT degrades");
+    assert!(error.message().contains("placement"));
+    assert!(terminal.trusted_graphics.is_none());
+}
+
+#[test]
 fn kitty_delete_error_retains_ownership_for_retry_and_close() {
     let mut terminal =
         NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");

@@ -260,28 +260,32 @@ fn unchanged_frame_emits_no_cell_or_graphics_bytes() {
 }
 
 #[test]
-fn clearing_repaint_precedes_and_reissues_placements() {
+fn clearing_repaint_precedes_uploads_and_placements() {
     let (text, graphics) = proof();
     let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
     let clearing = b"\x1b[2J\x1b[Hcells";
     let position = |bytes: &[u8], needle: &[u8]| {
         bytes.windows(needle.len()).position(|window| window == needle)
     };
+    // Kitty frees every image and placement on ED 2, so each full repaint
+    // must clear first, then upload, then place.
+    let ordered = |bytes: &[u8]| {
+        let clear = position(bytes, b"\x1b[2J").expect("clear is written");
+        let upload = position(bytes, b"a=t,").expect("image is uploaded after the clear");
+        let place = position(bytes, b"a=p,").expect("placement is written");
+        assert!(clear < upload && upload < place, "clear {clear}, upload {upload}, place {place}");
+    };
     let (mut bridge, first) = KittyFrameBridge::new()
         .prepare(clearing, &plan, Some(&text), Some(&graphics))
         .expect("initial clearing frame");
-    let clear = position(first.as_bytes(), b"\x1b[2J").expect("clear is written");
-    let place = position(first.as_bytes(), b"a=p,").expect("placement is written");
-    assert!(clear < place, "Kitty erases placements written before the clear");
+    ordered(first.as_bytes());
 
-    // A later full repaint erases the placement again, so it must be re-sent.
     bridge.invalidate_cell_cache();
-    let (_, repaint) =
+    let (mut candidate, repaint) =
         bridge.prepare(clearing, &plan, Some(&text), Some(&graphics)).expect("repaint");
-    let clear = position(repaint.as_bytes(), b"\x1b[2J").expect("repaint clears");
-    let place = position(repaint.as_bytes(), b"a=p,").expect("placement is reissued");
-    assert!(clear < place);
-    assert!(position(repaint.as_bytes(), b"a=t,").is_none(), "the image is not re-uploaded");
+    ordered(repaint.as_bytes());
+    assert_eq!(candidate.residency_count(), 1);
+    assert_eq!(candidate.placement_count(), 1);
 }
 
 #[test]

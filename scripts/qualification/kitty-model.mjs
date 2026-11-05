@@ -53,7 +53,7 @@ function syncBoundaries(text) {
  * runner supplies idle-gap offsets for hosts that do not use mode 2026).
  * @param {Uint8Array | string} bytes
  * @param {number[]} [extraBoundaries]
- * @returns {{ commands: KittyCommand[], frameCount: number, altScreenExits: number, boundaries: number[] }}
+ * @returns {{ commands: KittyCommand[], clears: number[], frameCount: number, altScreenExits: number, boundaries: number[] }}
  */
 export function parseGraphicsStream(bytes, extraBoundaries = []) {
   const text = typeof bytes === "string" ? bytes : new TextDecoder("latin1").decode(bytes);
@@ -96,8 +96,13 @@ export function parseGraphicsStream(bytes, extraBoundaries = []) {
     });
     position = end + ST.length;
   }
+  const clears = [];
+  for (const match of text.matchAll(new RegExp(`${ESC}\\[[23]J`, "gu"))) {
+    clears.push(match.index);
+  }
   return {
     commands,
+    clears,
     frameCount: boundaries.length + 1,
     responses,
     altScreenExits: text.split(ALT_SCREEN_EXIT).length - 1,
@@ -224,8 +229,18 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
     lastFrame = upTo;
   };
 
+  // Kitty frees every image and placement on ED 2 / ED 3 (CSI 2 J, CSI 3 J).
+  let clearIndex = 0;
+  const applyClears = (before) => {
+    while (clearIndex < parsed.clears.length && parsed.clears[clearIndex] < before) {
+      images.clear();
+      placements.clear();
+      clearIndex += 1;
+    }
+  };
   for (const [index, parsedCommand] of parsed.commands.entries()) {
     const command = { ...parsedCommand, index };
+    applyClears(command.offset);
     snapshot(command.frame);
     const continuation =
       chunking !== undefined && command.action === "" && command.keys.m !== undefined;
@@ -255,6 +270,7 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
   if (chunking) {
     violations.push("upload left unterminated (m=1 without final chunk)");
   }
+  applyClears(Number.POSITIVE_INFINITY);
   snapshot(parsed.frameCount);
   const orphans = [...images.keys()].filter((id) => !placedImages.has(id));
   return {

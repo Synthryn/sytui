@@ -50,10 +50,16 @@ impl KittyFrameBridge {
         self.resize_generation = plan.geometry.resize_generation;
         let allow_in_place_update = supports_in_place_update(plan, graphics);
         let cells_changed = self.last_cell_bytes.as_deref() != Some(cell_bytes);
-        // Kitty drops visible placements when the screen is erased, so a
-        // clearing cell repaint goes first and every placement is re-sent.
+        // Kitty frees every uploaded image and drops every placement when the
+        // screen is erased, so a clearing repaint goes first, the terminal
+        // state is forgotten without delete commands, and every image is
+        // uploaded again after the clear and before its placement.
         let clears_screen = cells_changed && clears_screen(cell_bytes);
-        let mut envelope = KittyFrameEnvelope::new(Vec::new());
+        let mut envelope =
+            KittyFrameEnvelope::new(if clears_screen { cell_bytes.to_vec() } else { Vec::new() });
+        if clears_screen {
+            self.forget_terminal_images()?;
+        }
         let mut desired_resources = BTreeMap::<(u64, u64), &KittyFrameResource>::new();
         let mut desired_resource_ids = std::collections::BTreeSet::new();
         let resident_resource_keys = self.admit_frame_resources(plan);
@@ -236,7 +242,6 @@ impl KittyFrameBridge {
         placement_commands.sort_by_key(|(key, _, _)| *key);
         let has_placements = !placement_commands.is_empty();
         if clears_screen {
-            envelope.push_cells_after_graphics(cell_bytes);
             self.last_cell_bytes = Some(cell_bytes.to_vec());
         }
         if has_placements {
@@ -263,6 +268,28 @@ impl KittyFrameBridge {
             self.last_cell_bytes = Some(cell_bytes.to_vec());
         }
         Ok(envelope)
+    }
+
+    /// Drop all placement and image residency without emitting deletes: the
+    /// terminal has already freed them on a full-screen erase.
+    fn forget_terminal_images(&mut self) -> Result<(), KittyFramePlanError> {
+        let stale_error = |error: String| {
+            KittyFramePlanError::new(KittyFramePlanErrorKind::StaleGeneration, error)
+        };
+        let tokens = std::mem::take(&mut self.placement_tokens);
+        self.placement_geometry.clear();
+        for token in tokens.into_values() {
+            self.placements.delete(token).map_err(|error| stale_error(error.to_string()))?;
+        }
+        for image in self.images.residencies().collect::<Vec<_>>() {
+            let lost = if image.is_lost() {
+                image
+            } else {
+                self.images.mark_lost(image).map_err(|error| stale_error(error.to_string()))?
+            };
+            let _ = self.images.remove(lost);
+        }
+        Ok(())
     }
 
     fn admit_resource(
