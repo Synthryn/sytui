@@ -60,6 +60,7 @@ import { NativeComponentRenderer } from "./component-renderer-native.ts";
 import { ComponentSelectionPresentation, selectionOutput } from "./component-renderer-selection.ts";
 import {
   checkedActionPolicy,
+  checkedFocusedNodeId,
   checkedViewport,
   createComponentTestClock,
   DEFAULT_COMPONENT_TEST_ROUTE_GENERATION,
@@ -125,34 +126,7 @@ export class ComponentTestRenderer<State = unknown> {
       this.#keymap = configuredKeymap.keymap;
       this.#keymapTimeoutMs = configuredKeymap.timeoutMs;
       this.#viewport = checkedViewport(options.viewport ?? DEFAULT_COMPONENT_TEST_VIEWPORT);
-      if (
-        options.focusedNodeId !== undefined &&
-        options.focusedNodeId !== null &&
-        typeof options.focusedNodeId !== "bigint"
-      ) {
-        throw new ComponentTestRendererException(
-          inputError(
-            "render.focus",
-            ["a non-negative uint64 node ID or null"],
-            [String(options.focusedNodeId)],
-            "focus an admitted semantic node or leave the option unset",
-          ),
-        );
-      }
-      if (
-        options.focusedNodeId !== undefined &&
-        options.focusedNodeId !== null &&
-        (options.focusedNodeId < 0n || options.focusedNodeId > 18_446_744_073_709_551_615n)
-      ) {
-        throw new ComponentTestRendererException(
-          inputError(
-            "render.focus",
-            ["a non-negative uint64 node ID or null"],
-            [String(options.focusedNodeId)],
-            "focus an admitted semantic node or leave the option unset",
-          ),
-        );
-      }
+      checkedFocusedNodeId(options.focusedNodeId);
       this.#element = source === null ? elementFromInput(input, options.props) : null;
       this.#native = new NativeComponentRenderer(
         this.#options.sessionGeneration ?? 1n,
@@ -276,36 +250,27 @@ export class ComponentTestRenderer<State = unknown> {
   }
 
   async #flushNow(): Promise<ComponentTestResult<ComponentTestOutput>> {
-    const active = this.requireActive("render.flush");
-    if (!active.ok) return active;
-    const resizeError = await this.#interaction.waitForResizeCallbacks();
-    if (resizeError !== null) return failure(resizeError);
-    while (this.#scheduled !== null) await this.#scheduled;
-    const settled = this.requireActive("render.flush");
+    const settled = await this.#settle("render.flush");
     if (!settled.ok) return settled;
-    if (this.#dirty || this.#selectionPaint.pending) {
-      const rendered = this.#commitRender("render.flush");
-      if (!rendered.ok) return rendered;
-    }
     return this.#output === null
       ? this.captureError("render.flush", "component-test-render-failed", null)
       : success(this.#output);
   }
 
   async idle(): Promise<ComponentTestResult<null>> {
-    return this.#idleNow();
+    return this.#settle("render.idle");
   }
 
-  async #idleNow(): Promise<ComponentTestResult<null>> {
-    const active = this.requireActive("render.idle");
+  async #settle(operation: string): Promise<ComponentTestResult<null>> {
+    const active = this.requireActive(operation);
     if (!active.ok) return active;
     const resizeError = await this.#interaction.waitForResizeCallbacks();
     if (resizeError !== null) return failure(resizeError);
     while (this.#scheduled !== null) await this.#scheduled;
-    const settled = this.requireActive("render.idle");
+    const settled = this.requireActive(operation);
     if (!settled.ok) return settled;
     if (this.#dirty || this.#selectionPaint.pending) {
-      const rendered = this.#commitRender("render.idle");
+      const rendered = this.#commitRender(operation);
       if (!rendered.ok) return rendered;
     }
     return success(null);
@@ -313,41 +278,8 @@ export class ComponentTestRenderer<State = unknown> {
 
   dispose(): ComponentTestResult<null> {
     if (this.#disposed) return success(null);
-    this.#disposed = true;
-    this.#selectionPaint.clear();
-    this.#status = "disposed";
-    this.#dirty = false;
-    const causes = this.#disposeSubscriptions();
-    causes.push(...(this.#interaction?.disposeSubscriptions() ?? []));
-    try {
-      this.#layoutProbe.dispose();
-      this.#native?.dispose();
-    } catch (cause: unknown) {
-      causes.push(cause);
-    }
-    if (this.#options.textSelection === undefined) this.textSelection.dispose();
-    this.#options.performanceObserver?.dispose();
-    this.#native = null;
-    this.#inputBindingManager.dispose();
-    try {
-      this.#source?.dispose();
-    } catch (error: unknown) {
-      causes.push(error);
-    }
-    if (causes.length > 0) {
-      const cause = causes.length === 1 ? causes[0] : new AggregateError(causes);
-      const error = errorRecord(
-        "component-test-interaction-failed",
-        "render.dispose",
-        ["non-throwing renderer cleanup callbacks"],
-        [causeCode(cause)],
-        "repair cleanup callbacks before disposing the renderer again",
-        cause,
-      );
-      this.#error = error;
-      return failure(error);
-    }
-    return success(null);
+    const error = this.#teardown("render.dispose", "disposing the renderer");
+    return error === null ? success(null) : failure(error);
   }
 
   async dispatch(event: InputParserEvent): Promise<ComponentTestResult<InputInteractionReceipt>> {
@@ -611,7 +543,12 @@ export class ComponentTestRenderer<State = unknown> {
   }
 
   #disposeConstructionResources(): void {
+    this.#teardown("render.create.cleanup", "creating the renderer");
+  }
+
+  #teardown(operation: string, retrying: string): ComponentTestError | null {
     this.#disposed = true;
+    this.#selectionPaint.clear();
     this.#status = "disposed";
     this.#dirty = false;
     const causes = this.#disposeSubscriptions();
@@ -631,17 +568,17 @@ export class ComponentTestRenderer<State = unknown> {
     } catch (cause: unknown) {
       causes.push(cause);
     }
-    if (causes.length > 0) {
-      const cause = causes.length === 1 ? causes[0] : new AggregateError(causes);
-      this.#error = errorRecord(
-        "component-test-interaction-failed",
-        "render.create.cleanup",
-        ["non-throwing renderer cleanup callbacks"],
-        [causeCode(cause)],
-        "repair cleanup callbacks before creating the renderer again",
-        cause,
-      );
-    }
+    if (causes.length === 0) return null;
+    const cause = causes.length === 1 ? causes[0] : new AggregateError(causes);
+    this.#error = errorRecord(
+      "component-test-interaction-failed",
+      operation,
+      ["non-throwing renderer cleanup callbacks"],
+      [causeCode(cause)],
+      `repair cleanup callbacks before ${retrying} again`,
+      cause,
+    );
+    return this.#error;
   }
 }
 

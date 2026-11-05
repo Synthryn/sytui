@@ -169,15 +169,22 @@ function settleViewportTree(
     if (pass < MAX_LAYOUT_SETTLE_PASSES) {
       const boxed: NonNullable<ViewportPass["records"]> = [];
       const empty = walk(true, boxed);
-      const withContent = measure(content, full.map((record) => record.element));
-      const withBox = measure(empty, boxed.map((record) => record.element));
+      const withContent = measure(
+        content,
+        full.map((record) => record.element),
+      );
+      const withBox = measure(
+        empty,
+        boxed.map((record) => record.element),
+      );
       let changed = false;
       const boxedAt = new Map(boxed.map((record) => [record.path, record.element]));
       full.forEach((record) => {
         const boxElement = boxedAt.get(record.path);
         const emptyWidth = boxElement === undefined ? 0 : (withBox.get(boxElement) ?? 0);
         // An empty box layout gives no width is sized by its content alone: nothing to feed back.
-        const placed = emptyWidth < 1 ? 0 : Math.max(withContent.get(record.element) ?? 0, emptyWidth);
+        const placed =
+          emptyWidth < 1 ? 0 : Math.max(withContent.get(record.element) ?? 0, emptyWidth);
         const columns = Math.min(placed, context.viewport.columns);
         if (columns < 1 || columns === record.columns) return;
         widths.set(record.path, columns);
@@ -210,7 +217,14 @@ function resolveViewportTreeAt(
     }
     let childrenChanged = false;
     const children = resolved.children.map((child, index) => {
-      const next = resolveViewportTreeAt(child, own, active, depth + 1, pass, `${path}.${String(index)}`);
+      const next = resolveViewportTreeAt(
+        child,
+        own,
+        active,
+        depth + 1,
+        pass,
+        `${path}.${String(index)}`,
+      );
       childrenChanged ||= next !== child;
       return next;
     });
@@ -238,10 +252,11 @@ function resolveViewportTreeAt(
 
 function layoutBox(resolved: UIElement): UIElement {
   const { style, className } = resolved.props;
-  return View({
+  return createElement("view", {
+    label: "",
     ...(style === undefined ? {} : { style }),
     ...(className === undefined ? {} : { className }),
-  } as ViewProps);
+  });
 }
 
 function resolveViewportResult(source: UIElement, result: UIElement): UIElement {

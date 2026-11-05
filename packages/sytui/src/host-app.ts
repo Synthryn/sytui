@@ -232,38 +232,101 @@ function hostFrameSource<State>(
   return source;
 }
 
+/** The hosted source also owns the layout measure and releases it with the source. */
+function ownLayout<State>(
+  hosted: FrameSource<State>,
+  layout: { readonly dispose: () => void },
+): FrameSource<State> {
+  return Object.freeze({
+    ...hosted,
+    dispose: (): void => {
+      try {
+        hosted.dispose();
+      } finally {
+        layout.dispose();
+      }
+    },
+  });
+}
+
+type AssemblyState<State> = {
+  assembled: NodeTerminalApp<State, PublicTypes.UIElement> | null;
+};
+
+function abandonApp<State>(
+  interactionState: FacadeState<State>,
+  assemblyState: AssemblyState<State>,
+  ownedTextSelection: TextSelectionController | null,
+  layout: { readonly dispose: () => void } | null,
+): void {
+  ownedTextSelection?.dispose();
+  layout?.dispose();
+  void (interactionState.app?.dispose() ?? assemblyState.assembled?.app.close())?.catch(
+    () => undefined,
+  );
+}
+
+function prepareSourceAppInputs<State>(
+  options: SourceAppOptions<State>,
+  runOwnedJobControl: boolean,
+  processBoundaryExplicit?: boolean,
+) {
+  const configuredKeymap = resolveConfiguredKeymap(options.keymap, options.keymapOptions);
+  const {
+    actionPolicy,
+    actions,
+    inputBinding,
+    inputBindings: configuredInputBindings,
+    render,
+    source: configuredSource,
+    theme,
+  } = observeRenderFeedback(options);
+  const advanced = withDefaultNativeSession(options.advanced);
+  const jobControlOptions = resolvePublicTerminalPolicy(
+    advanced,
+    runOwnedJobControl,
+    processBoundaryExplicit,
+  );
+  const explicitInputBindings = normalizeInputBindings(inputBinding, configuredInputBindings);
+  const measured = createNativeMeasuredScrollContext();
+  const inputAttachments = createInputAttachmentManager(explicitInputBindings);
+  return {
+    actionPolicy,
+    actions,
+    advanced,
+    configuredKeymap,
+    configuredSource,
+    inputAttachments,
+    jobControlOptions,
+    measured,
+    render,
+    theme,
+  };
+}
+
 function createSourceAppInternal<State>(
   options: SourceAppOptions<State>,
   runOwnedJobControl: boolean,
   processBoundaryExplicit?: boolean,
 ): SytuiApp<State> {
-  const assemblyState: {
-    assembled: NodeTerminalApp<State, PublicTypes.UIElement> | null;
-  } = { assembled: null };
+  const assemblyState: AssemblyState<State> = { assembled: null };
   const interactionState: FacadeState<State> = { app: null };
   const ownsTextSelection = options.textSelection === undefined;
   const textSelection = options.textSelection ?? new TextSelectionController();
   let layout: ReturnType<typeof createLayoutMeasure> | null = null;
   try {
-    const configuredKeymap = resolveConfiguredKeymap(options.keymap, options.keymapOptions);
     const {
       actionPolicy,
       actions,
-      inputBinding,
-      inputBindings: configuredInputBindings,
-      render,
-      source: configuredSource,
-      theme,
-    } = observeRenderFeedback(options);
-    const advanced = withDefaultNativeSession(options.advanced);
-    const jobControlOptions = resolvePublicTerminalPolicy(
       advanced,
-      runOwnedJobControl,
-      processBoundaryExplicit,
-    );
-    const explicitInputBindings = normalizeInputBindings(inputBinding, configuredInputBindings);
-    const measured = createNativeMeasuredScrollContext();
-    const inputAttachments = createInputAttachmentManager(explicitInputBindings);
+      configuredKeymap,
+      configuredSource,
+      inputAttachments,
+      jobControlOptions,
+      measured,
+      render,
+      theme,
+    } = prepareSourceAppInputs(options, runOwnedJobControl, processBoundaryExplicit);
     // Presentation inputs resolve lazily: the render options and assembled app follow the source.
     layout = createLayoutMeasure(() => ({
       theme: canonicalRenderOptions.theme,
@@ -276,17 +339,7 @@ function createSourceAppInternal<State>(
       interactionState,
       layout.measure,
     );
-    const ownedLayout = layout;
-    const source: typeof hosted = Object.freeze({
-      ...hosted,
-      dispose: (): void => {
-        try {
-          hosted.dispose();
-        } finally {
-          ownedLayout.dispose();
-        }
-      },
-    });
+    const source = ownLayout(hosted, layout);
     const interactionLifecycle = createSytuiInteractionLifecycle();
     const { canonicalRenderOptions, styledMouseEnvironment } = preparePublicRenderOptions(
       render,
@@ -294,16 +347,15 @@ function createSourceAppInternal<State>(
       options.styleEnvironment,
       advanced,
     );
-    const canonicalRenderRoot = createSytuiRenderRootWithProvider(
-      {
-        ...canonicalRenderOptions,
-        predictInitialFocus: true,
-        defaultFocusTarget: options.interactionOptions?.defaultFocusTarget,
-      },
-      () => assemblyState.assembled?.app.styleEnvironment,
-    );
     const trackedRoot = trackedApplicationRoot(
-      canonicalRenderRoot,
+      createSytuiRenderRootWithProvider(
+        {
+          ...canonicalRenderOptions,
+          predictInitialFocus: true,
+          defaultFocusTarget: options.interactionOptions?.defaultFocusTarget,
+        },
+        () => assemblyState.assembled?.app.styleEnvironment,
+      ),
       inputAttachments,
       configuredKeymap,
       interactionState,
@@ -329,10 +381,6 @@ function createSourceAppInternal<State>(
       onNativeResize: (columns, rows) => nativeResize?.(columns, rows),
       textSelection,
     });
-    const interactionSurface = interactionAssembly.interactionSurface;
-    const interactionOptions = interactionAssembly.interactionOptions;
-    const suppressNativeResize = interactionAssembly.suppressNativeResize;
-    const setNativePointerInputAdmission = interactionAssembly.setNativePointerInputAdmission;
     interactionState.current = interactionAssembly.publicInteraction;
     const { app: attachedApp, resize } = assemblePublicApp({
       advanced,
@@ -342,8 +390,8 @@ function createSourceAppInternal<State>(
       terminalDimensions,
       interaction: interactionAssembly.publicInteraction,
       interactionLifecycle,
-      interactionOptions,
-      interactionSurface,
+      interactionOptions: interactionAssembly.interactionOptions,
+      interactionSurface: interactionAssembly.interactionSurface,
       keymap: configuredKeymap,
       lifecycle,
       jobControlOptions,
@@ -359,8 +407,8 @@ function createSourceAppInternal<State>(
       renderRoot: trackedRoot.renderRoot,
       source,
       styleEnvironment: styledMouseEnvironment,
-      suppressNativeResize,
-      setNativePointerInputAdmission,
+      suppressNativeResize: interactionAssembly.suppressNativeResize,
+      setNativePointerInputAdmission: interactionAssembly.setNativePointerInputAdmission,
       admitHostInputEvents: interactionAssembly.admitHostInputEvents,
       textSelection,
       ownsTextSelection,
@@ -369,11 +417,7 @@ function createSourceAppInternal<State>(
     nativeResize = resize;
     return (lifecycle.attach(() => attachedApp.close()), adaptPublicApp(attachedApp));
   } catch (cause: unknown) {
-    if (ownsTextSelection) textSelection.dispose();
-    layout?.dispose();
-    void (interactionState.app?.dispose() ?? assemblyState.assembled?.app.close())?.catch(
-      () => undefined,
-    );
+    abandonApp(interactionState, assemblyState, ownsTextSelection ? textSelection : null, layout);
     throw adaptPublicFailure(cause);
   }
 }

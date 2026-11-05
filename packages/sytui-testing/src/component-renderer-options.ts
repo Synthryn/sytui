@@ -65,3 +65,23 @@ export function isNodeId(value: bigint): boolean {
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+const MAX_UINT64 = 18_446_744_073_709_551_615n;
+
+export function checkedFocusedNodeId(focusedNodeId: bigint | null | undefined): void {
+  if (
+    focusedNodeId === undefined ||
+    focusedNodeId === null ||
+    (typeof focusedNodeId === "bigint" && focusedNodeId >= 0n && focusedNodeId <= MAX_UINT64)
+  ) {
+    return;
+  }
+  throw new ComponentTestRendererException(
+    inputError(
+      "render.focus",
+      ["a non-negative uint64 node ID or null"],
+      [String(focusedNodeId)],
+      "focus an admitted semantic node or leave the option unset",
+    ),
+  );
+}

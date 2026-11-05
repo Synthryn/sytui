@@ -40,13 +40,13 @@ function paintedWords(spans: readonly Span[], limit: number) {
   return { left, rows, words: text.split(/\s+/u).filter((word) => word.length > 0) };
 }
 
-function expectWrappedWithin(spans: readonly Span[], limit: number): void {
+function wrapped(spans: readonly Span[], limit: number) {
   const { left, rows, words } = paintedWords(spans, limit);
-  for (const span of left) {
-    expect(span.startColumn + span.text.length).toBeLessThanOrEqual(limit);
-  }
-  expect(rows.length).toBeGreaterThan(1);
-  expect(words).toEqual(WORDS);
+  return {
+    overflow: left.filter((span) => span.startColumn + span.text.length > limit),
+    multiRow: rows.length > 1,
+    words,
+  };
 }
 
 describe("viewport factories inside a container narrower than the frame", () => {
@@ -67,7 +67,11 @@ describe("viewport factories inside a container narrower than the frame", () => 
         ],
       }),
     );
-    expectWrappedWithin(spans, COLUMNS - SIDEBAR);
+    expect(wrapped(spans, COLUMNS - SIDEBAR)).toEqual({
+      overflow: [],
+      multiRow: true,
+      words: WORDS,
+    });
   });
 
   it("wraps Markdown at the width Rust gives className padding, border and percent width", () => {
@@ -84,7 +88,11 @@ describe("viewport factories inside a container narrower than the frame", () => 
       }),
     );
     // The bordered, padded column leaves 120 - 22 - 2 border - 2 padding cells for the text.
-    expectWrappedWithin(spans, COLUMNS - SIDEBAR - 2);
+    expect(wrapped(spans, COLUMNS - SIDEBAR - 2)).toEqual({
+      overflow: [],
+      multiRow: true,
+      words: WORDS,
+    });
   });
 
   it("gives any viewport factory the width of its container", () => {

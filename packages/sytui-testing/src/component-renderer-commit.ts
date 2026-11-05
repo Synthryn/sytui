@@ -202,7 +202,10 @@ export function resolveElementTree(
 function withResponsiveProps(source: UIElement, columns: number): UIElement {
   const props = resolvedProps(source, columns);
   const children = source.children.map((child) => withResponsiveProps(child, columns));
-  if (props === source.props && children.every((child, index) => child === source.children[index])) {
+  if (
+    props === source.props &&
+    children.every((child, index) => child === source.children[index])
+  ) {
     return source;
   }
   const projected = Object.freeze({ ...source, children: Object.freeze(children), props });
