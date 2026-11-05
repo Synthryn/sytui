@@ -38,7 +38,7 @@ function expectBounded(rendered: NativeRendered, columns: number): void {
 
 describe("SyTUI progress and log content surfaces", () => {
   it("clamps progress values and exposes a bounded progressbar semantic", () => {
-    const surface = Progress({ value: 150, max: 100, label: "compile" });
+    const surface = Progress({ value: 150, max: 100, label: "compile", noColor: true });
 
     expect(surface.props).toMatchObject({
       label: "compile",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { textOf } from "./helpers.ts";
+import { descendants, textOf } from "./helpers.ts";
 
 import { Gauge } from "../src/gauge.ts";
 import { Progress, normalizeValueRange } from "../src/progress.ts";
@@ -39,6 +39,7 @@ describe("Progress and Gauge primitives", () => {
       max: maximum,
       width: 8,
       columns: 80,
+      noColor: true,
     });
     const progressUpper = Progress({
       value: maximum,
@@ -46,6 +47,7 @@ describe("Progress and Gauge primitives", () => {
       max: maximum,
       width: 8,
       columns: 80,
+      noColor: true,
     });
     const gaugeMidpoint = Gauge({
       value: 0,
@@ -73,13 +75,20 @@ describe("Progress and Gauge primitives", () => {
   });
 
   it("keeps indeterminate output understandable without motion", () => {
-    const animated = Progress({ indeterminate: true, animated: true, frame: 2, width: 6 });
+    const animated = Progress({
+      indeterminate: true,
+      animated: true,
+      frame: 2,
+      width: 6,
+      noColor: true,
+    });
     const staticFrame = Progress({
       indeterminate: true,
       animated: true,
       frame: 2,
       reducedMotion: true,
       width: 6,
+      noColor: true,
     });
 
     expect(textOf(animated)).toContain("..>...");
@@ -116,6 +125,19 @@ describe("Progress and Gauge primitives", () => {
     });
   });
 
+  it("draws a coloured progress bar as a rounded filled pill instead of text", () => {
+    const progress = Progress({ value: 50, width: 10, columns: 80, className: "fg-success" });
+    const parts = descendants(progress).filter((node) => node.props.label === "progress track");
+
+    expect(textOf(progress)).toBe("50%");
+    expect(textOf(progress)).not.toContain("#");
+    expect(parts).toHaveLength(1);
+    expect(parts[0]?.props.className).toContain("rounded-full");
+    expect(parts[0]?.children.map((child) => child.props.className)).toEqual([
+      "bg-success rounded-full",
+    ]);
+  });
+
   it("fills a scalar gauge from the range origin", () => {
     const gauge = Gauge({ value: 50, min: 0, max: 100, width: 10, columns: 80 });
     expect(textOf(gauge)).toBe("#####..... 50");
@@ -130,7 +152,7 @@ describe("Progress and Gauge primitives", () => {
       noColor: true,
       tone: "danger",
     });
-    const progress = Progress({ value: 50, width: 20, columns: 20 });
+    const progress = Progress({ value: 50, width: 20, columns: 20, noColor: true });
 
     expect(textOf(gauge)).toHaveLength(20);
     expect(textOf(progress)).toHaveLength(20);

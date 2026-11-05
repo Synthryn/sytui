@@ -98,11 +98,13 @@ describe("headless component part contracts", () => {
     const tabList = getElementByRole(tabs, "tablist");
     const selectedTab = getElementByRole(tabs, "tab", "Logs");
     const panel = getElementByRole(tabs, "tabpanel", "Logs");
-    expect(classTokens(tabs)).toEqual(expect.arrayContaining(["border-danger", "bg-surface"]));
-    expect(classTokens(tabList)).toEqual(expect.arrayContaining(["bg-surface", "border-border"]));
-    expect(classTokens(selectedTab)).toContain("bold");
-    expect(classTokens(getElementByRole(tabs, "tab", "Overview"))).toContain("bold");
-    expect(classTokens(panel)).toEqual(expect.arrayContaining(["p-2", "bg-surface"]));
+    expect(classTokens(tabs)).toEqual(expect.arrayContaining(["border-danger", "col"]));
+    expect(classTokens(tabList)).toContain("row");
+    expect(classTokens(selectedTab)).toEqual(
+      expect.arrayContaining(["border-b", "selected:border-accent", "selected:bold"]),
+    );
+    expect(classTokens(getElementByRole(tabs, "tab", "Overview"))).toContain("selected:bold");
+    expect(classTokens(panel)).toEqual(expect.arrayContaining(["p-2", "pt-1"]));
     expect(selectedTab.props.semantics).toMatchObject({
       role: "tab",
       state: { selected: true, disabled: false },

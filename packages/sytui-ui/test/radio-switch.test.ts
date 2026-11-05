@@ -83,6 +83,7 @@ describe("@sytui/ui radio and switch", () => {
       label: "Notifications",
       checked: true,
       loading: true,
+      forceCell: true,
       bindings: [
         {
           commandId: "notifications.toggle",
@@ -121,6 +122,7 @@ describe("@sytui/ui radio and switch", () => {
       checked: false,
       error: "the subscription could not be refreshed",
       columns: 20,
+      forceCell: true,
     });
 
     expect(switchControl).toMatchObject({
@@ -149,7 +151,7 @@ describe("@sytui/ui radio and switch", () => {
       columns: 20,
       partStyles: { track: { className: "bold" }, thumb: { className: "fg-accent" } },
     });
-    const track = on.children[1];
+    const track = on.children[0];
 
     expect(off.props).toMatchObject({
       semantics: { role: "switch", value: "off", state: { checked: false, disabled: false } },
@@ -161,15 +163,15 @@ describe("@sytui/ui radio and switch", () => {
       props: {
         id: "power-on:track",
         label: "Power track",
-        className: "bold",
+        className: "rounded-full bold",
         style: {
-          layout: { direction: "row", width: { kind: "cells", value: 4 } },
+          layout: { direction: "row", width: { kind: "cells", value: 5 } },
           interaction: { disabled: true, focusable: false, pointerEvents: "none" },
         },
       },
     });
     const thumb = track?.children.find((child) => child.props.id === "power-on:thumb");
-    expect(thumb).toMatchObject({ props: { className: "fg-accent" } });
+    expect(thumb).toMatchObject({ props: { className: "rounded-full fg-accent" } });
 
     const registry = createActionRegistry();
     expect(registry.register("switch.toggle", () => undefined)).toMatchObject({ ok: true });
@@ -211,8 +213,8 @@ describe("@sytui/ui radio and switch", () => {
       value: "on",
       state: { checked: true, disabled: false },
     });
-    expect(switchControl.children[1]?.props.style).toMatchObject({
-      layout: { width: { kind: "cells", value: 4 }, height: { kind: "cells", value: 1 } },
+    expect(switchControl.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 5 }, height: { kind: "cells", value: 1 } },
     });
   });
 });

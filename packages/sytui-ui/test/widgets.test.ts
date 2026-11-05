@@ -178,7 +178,7 @@ describe("@sytui/ui data widgets", () => {
       ],
     });
     const tab = childAt(childAt(tabs, 0), 0);
-    const tabText = childAt(tab, 1);
+    const tabText = childAt(tab, 0);
 
     expect(tab.props).toMatchObject({
       label: "Overview",
@@ -432,12 +432,10 @@ describe("@sytui/ui data widgets", () => {
       text: UI_THEME_GLYPHS.border.unicode,
       glyph: "border",
     });
-    expect(childAt(childAt(tabs, 0), 1).children[0]?.props.glyph).toBe("selection");
+    expect(JSON.stringify(tabs)).not.toContain('"glyph":"selection"');
     expect(childAt(list, 1).children[0]?.children[0]?.props.glyph).toBe("selection");
-    expect(tableRowAt(table, 1).children[0]?.children[0]?.props.glyph).toBe("selection");
-    expect(childAt(childAt(tabs, 0), 0).children[0]?.props).not.toHaveProperty("glyph");
+    expect(JSON.stringify(table)).not.toContain('"glyph":"selection"');
     expect(childAt(list, 0).children[0]?.props).not.toHaveProperty("glyph");
-    expect(tableRowAt(table, 0).children[0]?.props).not.toHaveProperty("glyph");
 
     const serialized = JSON.stringify([...surfaces, borderRun]);
     expect(serialized).toContain('"glyph":"border"');

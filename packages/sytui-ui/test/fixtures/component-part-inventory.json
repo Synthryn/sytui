@@ -383,8 +383,8 @@
   "Select": {
     "root": "view:region",
     "trigger": "view:button",
-    "triggerContent": "text",
-    "content": "text",
+    "triggerContent": "text,view:region",
+    "content": "text,view:region",
     "clear": "view:button",
     "popover": "overlay:menu",
     "panel": "overlay:region",

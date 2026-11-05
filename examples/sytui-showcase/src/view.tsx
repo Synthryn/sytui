@@ -141,7 +141,7 @@ function ShowcaseNavbar({ columns }: { readonly columns: number }): ReactElement
           },
         ]}
         variant="ghost"
-        className="px-1 py-0 border-0 rounded-md bg-selection"
+        className="p-0 px-1 border-0 rounded-md bg-selection"
         style={{
           layout: {
             height: { kind: "cells", value: 1 },

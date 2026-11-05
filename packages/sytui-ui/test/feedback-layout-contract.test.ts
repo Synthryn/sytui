@@ -80,7 +80,10 @@ describe("@sytui/ui feedback and layout contracts", () => {
       "border-accent",
     );
     expect(ConfirmDialog({ open: true, className: "p-2" }).props.className).toContain("p-2");
-    expect(Progress({ value: 25, className: "bold" }).props.className).toContain("bg-surface");
+    expect(Progress({ value: 25, className: "bold" }).props.className).toBe("col fg-text bold");
+    expect(Progress({ value: 25, className: "bold", noColor: true }).props.className).toContain(
+      "p-1",
+    );
     expect(
       SplitPane({ panes: [Text({ text: "a" }), Text({ text: "b" })] }).props.className,
     ).toContain("bg-surface");

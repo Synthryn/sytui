@@ -28,6 +28,8 @@ interface PilotFamily {
   readonly parts: readonly string[];
   /** Background token of the first-party root paint; null when it paints none. */
   readonly defaultBackground: string | null;
+  /** True when a part, not the root recipe, draws its own rule glyphs. */
+  readonly ownsPartRule?: true;
   /** A child part, and the text it paints, for the root/part isolation case. */
   readonly part: string;
   readonly partText: string;
@@ -154,7 +156,10 @@ const TABS: PilotFamily = {
   name: "Tabs",
   recipe: "ui-surface",
   parts: ["root", "tablist", "tab", "tabpanel"],
-  defaultBackground: "surface",
+  // The root is unpainted; the underline rule belongs to the tab part, which the
+  // all-parts "bare" tests below replace independently.
+  defaultBackground: null,
+  ownsPartRule: true,
   part: "tabpanel",
   partText: "pa",
   structure: ["A", "B", "pa"],
@@ -282,13 +287,25 @@ describe.each(FAMILIES)("$name replacement presentation", (family) => {
     });
     expect(family.rootCell(replaced.grid).background).toBe(backgroundOfToken("success"));
     expect(family.rootCell(firstParty.grid).background).not.toBe(backgroundOfToken("success"));
-    const glyphs = (render: PilotRender) =>
-      familyCells(render)
-        .map((cell) => cell.text)
-        .join("");
-    expect(glyphs(replaced)).not.toMatch(/[─│╭╮╰╯]/u);
   });
 });
+
+describe.each(FAMILIES.filter((family) => family.ownsPartRule !== true))(
+  "$name replaced root recipe",
+  (family) => {
+    it("draws no first-party rule glyphs", () => {
+      const replaced = renderPilot(family.build({ style: { recipe: family.recipe } }), {
+        theme: pilotTheme({
+          [family.recipe]: { base: { paint: { background: "success", foreground: "warning" } } },
+        }),
+      });
+      const glyphs = familyCells(replaced)
+        .map((cell) => cell.text)
+        .join("");
+      expect(glyphs).not.toMatch(/[─│╭╮╰╯]/u);
+    });
+  },
+);
 
 const DISABLED: PilotExtra = { style: { interaction: { disabled: true } } };
 
@@ -329,10 +346,14 @@ describe("Input invalid under a replaced recipe", () => {
   });
 });
 
-/** The behavior a user or test can observe on the scene, without any paint. */
+/**
+ * The behavior a user or test can observe on the scene, without any paint.
+ * A decorative icon is paint (a replaced recipe draws the text marker instead).
+ */
 function behaviorOf(scene: SceneSnapshot): readonly string[] {
   return scene.nodes
     .filter((node) => node.semantics !== null && node.semantics !== undefined)
+    .filter((node) => node.semantics?.description !== "icon")
     .map((node) =>
       [
         node.semantics?.role,

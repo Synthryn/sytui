@@ -175,12 +175,12 @@ describe("@sytui/ui composite focus contracts", () => {
 
     const element = Tabs({ controller, items, columns: 20 });
     const tabList = childAt(element, 0);
-    expect(tabList.props.offsetColumn).toBe(23);
+    expect(tabList.props.offsetColumn).toBe(25);
     expect(tabList.children[0]?.props.style).toMatchObject({
-      layout: { width: { kind: "cells", value: 9 } },
+      layout: { width: { kind: "cells", value: 10 } },
     });
     expect(tabList.children[1]?.props.style).toMatchObject({
-      layout: { width: { kind: "cells", value: 6 } },
+      layout: { width: { kind: "cells", value: 8 } },
     });
 
     const rendered = renderNative(element, {

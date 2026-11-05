@@ -1,4 +1,5 @@
 import {
+  descendants,
   dispatchPair,
   getElementByText,
   nodeForCommand,
@@ -32,13 +33,17 @@ function requireCheckboxTarget(
   );
 }
 
+function iconOf(element: ReturnType<typeof Checkbox>) {
+  return descendants(element).find((node) => node.props["icon.name"] !== undefined);
+}
+
 function fail(message: string): never {
   throw new Error(message);
 }
 
 describe("@sytui/ui checkbox", () => {
   it("renders checked state and pairs keyboard and pointer activation", async () => {
-    const checkbox = Checkbox({ label: "Use cache", checked: true });
+    const checkbox = Checkbox({ label: "Use cache", checked: true, noColor: true });
 
     expect(checkbox).toMatchObject({
       props: {
@@ -81,6 +86,7 @@ describe("@sytui/ui checkbox", () => {
       label: "Settings",
       loading: true,
       error: "unable to load",
+      noColor: true,
       bindings,
     });
 
@@ -132,12 +138,13 @@ describe("@sytui/ui checkbox", () => {
   it("projects controlled, default, and indeterminate checked states", () => {
     const unchecked = Checkbox({ label: "default", columns: 20 });
     const defaultChecked = Checkbox({ label: "initial", defaultChecked: true, columns: 20 });
-    const checked = Checkbox({ label: "checked", checked: true, columns: 20 });
+    const checked = Checkbox({ label: "checked", checked: true, columns: 20, noColor: true });
     const indeterminate = Checkbox({
       label: "mixed",
       checked: true,
       indeterminate: true,
       columns: 20,
+      noColor: true,
     });
 
     expect(unchecked.props).toMatchObject({
@@ -151,6 +158,19 @@ describe("@sytui/ui checkbox", () => {
     expect(getElementByText(indeterminate, "[-] mixed").props).toMatchObject({
       text: "[-] mixed",
     });
+  });
+
+  it("draws a rounded box with a check icon when colour is available", () => {
+    const checked = Checkbox({ label: "Use cache", checked: true });
+    const mixed = Checkbox({ label: "mixed", indeterminate: true });
+    const empty = Checkbox({ label: "empty" });
+
+    expect(requireText(checked.children[1]?.props.text)).toBe("Use cache");
+    expect(checked.children[0]?.props.className).toContain("rounded-md bg-accent");
+    expect(iconOf(checked)?.props["icon.name"]).toBe("check");
+    expect(iconOf(mixed)?.props["icon.name"]).toBe("minus");
+    expect(empty.children[0]?.props.className).toContain("bg-border");
+    expect(iconOf(empty)).toBeUndefined();
   });
 
   it("keeps a non-colour marker and applies root/content part styles", () => {
@@ -233,7 +253,7 @@ describe("@sytui/ui checkbox", () => {
 
   it.each(["界", "a\u0301", "👩‍💻", "क्ष", "กำ"])("keeps %s atomic in the text fallback", (sample) => {
     for (let columns = 1; columns <= 20; columns += 1) {
-      const checkbox = Checkbox({ label: `${sample} long label`, columns });
+      const checkbox = Checkbox({ label: `${sample} long label`, columns, noColor: true });
       const text = requireText(checkbox.children[0]?.props.text);
       expect(
         graphemeSegments(text)

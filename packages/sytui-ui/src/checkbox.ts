@@ -85,15 +85,16 @@ function renderCheckbox(props: CheckboxProps & { readonly columns: number }): UI
   const unavailable = checkboxUnavailable(disabled, loading, rootStyle, rest.semantics);
   const checkedState = checkboxCheckedState(checked, defaultChecked, indeterminate);
   const marker = checkboxMarker(checkedState, loading);
-  // The box carries the state; the `[x]` text form stays for no-colour.
+  // The painted box carries the state; no-colour and a caller-replaced recipe keep the `[x]` text form.
+  const textForm = checkboxTextForm(noColor, rootStyle);
   const text = fitColumns(
-    `${noColor ? `${marker} ` : ""}${label}${checkboxSuffix(loading, error)}`,
+    `${textForm ? `${marker} ` : ""}${label}${checkboxSuffix(loading, error)}`,
     boundedColumns(columns),
     unicodeProfile,
   );
   const description = descriptionFor(rest.semantics?.description, indeterminate, loading, error);
   const content = applyPartStyle(Text({ text }), partStyles?.content);
-  const box = noColor ? undefined : checkboxBox(checkedState, loading);
+  const box = textForm ? undefined : checkboxBox(checkedState, loading);
 
   return NativeView(
     cleanProps({
@@ -200,6 +201,10 @@ function checkboxChildren(
   if (children === undefined) return own;
   const styled = applyPartStyleToChild(children, part);
   return styled === undefined ? own : [...own, styled];
+}
+
+function checkboxTextForm(noColor: boolean, style: UICommonProps["style"]): boolean {
+  return noColor || style?.recipe !== undefined;
 }
 
 /** A rounded two-cell box; checked fills it with the accent and draws a vector check. */

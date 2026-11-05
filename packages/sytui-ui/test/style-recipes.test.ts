@@ -144,11 +144,11 @@ describe("@sytui/ui semantic visual recipes", () => {
     expect(list.props.className).toContain("bold");
     expect(list.children[0]?.props.className).toContain("bg-surface");
     expect(list.children[0]?.props.className).toContain("underline");
-    expect(tabs.props.className).toContain("bg-surface");
+    expect(tabs.props.className).toBe("col");
     expect(tabs.children[0]?.props.className).toContain("gap-2");
     expect(tabs.children[1]?.props.className).toContain("p-0");
     expect(table.props.className).toContain("fg-text");
-    expect(table.children[1]?.children[1]?.props.className).toContain("bg-surface");
+    expect(table.children[1]?.children[1]?.props.className).toContain("px-1 fg-text");
     expect(table.children[1]?.children[1]?.props.className).toContain("selected:bg-selection");
 
     for (const presetName of UI_THEME_PRESET_NAMES) {

@@ -77,7 +77,8 @@ describe("@sytui/ui select", () => {
         },
       ],
     });
-    expect(textOf(trigger)).toBe("select an option");
+    expect(textOf(trigger)).toBe("select an option▾");
+    expect(JSON.stringify(trigger)).toContain("chevron-down");
     expect(getElementById(select, "view:popover").props).toMatchObject({
       style: { interaction: { disabled: true } },
     });
