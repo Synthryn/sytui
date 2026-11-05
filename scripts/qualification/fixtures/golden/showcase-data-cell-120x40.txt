@@ -1,0 +1,40 @@
+◆ SyTUI showcase  Search everything…   Ctrl K                 120 columns · sample data
+
+ Overview                Data display
+
+  Dashboard              Cards, tabs, tables and progress.
+
+                         ╭─────────────────────────────────────────╮ ╭──────────────────────────────────────────────╮
+ Components              │                                         │ │                                              │
+                         │ Tabs                                    │ │ Progress                                     │
+  Actions                │ Arrow keys move between sections.       │ │ Determinate, with a value readout.           │
+                         │ Overview      Activity     Tokens       │ │                                68%           │
+                         │ ─────────────────────────────────────── │ │                                              │
+  Forms                  │ Three jobs are green and one is queued. │ │                                100%          │
+                         │                                         │ │                                              │
+                         │                                         │ │                                indeterminate │
+  Data display           │                                         │ │                                              │
+                         ╰─────────────────────────────────────────╯ ╰──────────────────────────────────────────────╯
+
+  Code                   ╭────────────────────────────────────────╮ ╭───────────────────────────────────────────────────
+                         │                                        │ │
+                         │ Table                                  │ │ Card
+  Feedback               │ Select a row with keys or the pointer. │ │ Radius and elevation steps; cells keep square bord
+                         │ job           state       age          │ │ ╭───────────╮ ╭────────────╮
+                         │ compile       ready       12s          │ │ │           │ │            │
+ Guides                  │ tests         running     8s           │ │ │ radius sm │ │ radius 2xl │
+                         │ lint          ready       4s           │ │ │           │ │            │
+  Customization          │ release       queued      --           │ │ ╰───────────╯ ╰────────────╯
+                         │                                        │ │
+                         ╰────────────────────────────────────────╯ ╰───────────────────────────────────────────────────
+
+
+
+
+
+
+
+
+
+
+state: ready | progress: 68% | page: data | size: 120 columns

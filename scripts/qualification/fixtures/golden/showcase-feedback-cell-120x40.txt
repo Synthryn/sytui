@@ -1,0 +1,40 @@
+◆ SyTUI showcase  Search everything…   Ctrl K                 120 columns · sample data
+
+ Overview                Feedback
+
+  Dashboard              Alerts, toasts and the overlays that interrupt.
+
+                         ╭────────────────────────────────╮ ╭──────────────────────────────────╮
+ Components              │                                │ │                                  │
+                         │ Alert                          │ │ Overlays                         │
+  Actions                │ Inline messages in four tones. │ │ Open each one; Escape closes it. │
+                         │ ╭────────────────────────────╮ │ │ ╭───────╮ ╭─────────╮ ╭────────╮ │
+                         │ │Heads up                    │ │ │ │Toast  │ │Dialog   │ │Drawer  │ │
+  Forms                  │ │a new release is available  │ │ │ ╰───────╯ ╰─────────╯ ╰────────╯ │
+                         │ ╰────────────────────────────╯ │ │                                  │
+                         │                                │ │ ╭──────────────╮ ╭─────────────╮ │
+  Data display           │ ╭────────────────────────────╮ │ │ │Popover       │ │Confirm      │ │
+                         │ │Saved                       │ │ │ ╰──────────────╯ ╰─────────────╯ │
+                         │ │preferences updated         │ │ │                                  │
+  Code                   │ ╰────────────────────────────╯ │ │                                  │
+                         │                                │ │                                  │
+                         │ ╭────────────────────────────╮ │ │                                  │
+  Feedback               │ │Slow                        │ │ │                                  │
+                         │ │the build took 4 minutes    │ │ │                                  │
+                         │ ╰────────────────────────────╯ │ │                                  │
+ Guides                  │                                │ │                                  │
+                         ╰────────────────────────────────╯ ╰──────────────────────────────────╯
+  Customization
+
+
+
+
+
+
+
+
+
+
+
+
+state: ready | progress: 68% | page: feedback | size: 120 columns

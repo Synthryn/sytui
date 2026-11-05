@@ -97,22 +97,22 @@ export function runInPty(command, options = {}) {
 // Observable readiness of the app under test, read from its output so that no
 // step races a loaded machine. A content upload is a Kitty transmit whose image
 // is larger than the 1x1 capability proof; cells are ready once the screen is cleared.
-const CONTENT_UPLOAD =
+export const CONTENT_UPLOAD =
   "\u001b_G(?=(?:[^;\u001b]*,)?a=[tT][,;\u001b])(?!(?:[^;\u001b]*,)?s=1[,;\u001b])";
-const CELLS_PAINTED = "\u001b\\[2J";
+export const CELLS_PAINTED = "\u001b\\[2J";
 // A step still runs after this long without its condition, so a scenario that
 // never reaches the expected state fails its own assertions instead of hanging.
 const READINESS_LIMIT_SECONDS = 40;
 // Silence that separates one drawn frame from the next (it must exceed
 // FRAME_GAP_MS), and the settle time before the run is ended.
 const FRAME_QUIET_SECONDS = 0.2;
-const SETTLED_QUIET_SECONDS = 0.6;
+export const SETTLED_QUIET_SECONDS = 0.6;
 const SCENARIO_TIMEOUT_SECONDS = 90;
 // Output stalls shorter than this stay inside one frame even when the machine is loaded.
 const FRAME_GAP_MS = 50;
 
 /** Run once the app has drawn its first frame, then after each frame it drew. */
-const afterDrawn = (step, ready, quiet) => ({
+export const afterDrawn = (step, ready, quiet) => ({
   at: 0,
   ...step,
   when: ready,

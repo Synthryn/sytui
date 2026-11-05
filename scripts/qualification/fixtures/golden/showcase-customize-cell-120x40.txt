@@ -1,0 +1,40 @@
+◆ SyTUI showcase  Search everything…   Ctrl K                 120 columns · sample data
+
+ Overview                Customization
+
+  Dashboard              Restyle with className, override parts and recipes, or build from primitives.
+
+                         ╭────────────────────────────────────────────────╮ ╭───────────────────────────────────────────
+ Components              │                                                │ │
+                         │ className                                      │ │ Recipes and parts
+  Actions                │ One component, restyled with utilities.        │ │ Name a part, or reuse a theme recipe.
+                         │ ╭────────────────────────────────────────────╮ │ │ ╭─╮      ╭─╮
+                         │ │primary│success│danger                      │ │ │ │−│  14  │+│ callout recipe
+  Forms                  │ ╰────────────────────────────────────────────╯ │ │ ╰─╯      ╰─╯
+                         │                                                │ │
+                         │ ╭─────────────────────╮ ╭────────────────────╮ │ │ ╭─────────────────────────────────────────
+  Data display           │ │Restyled button      │ │Restyled toggle     │ │ │ │◉ Midnight partStyles.title recolors only
+                         │ ╰─────────────────────╯ ╰────────────────────╯ │ │ ╰─────────────────────────────────────────
+                         │                                                │ │
+  Code                   │ <Button className="bg-brand rounded-lg" />     │ │ <Stepper partStyles={{
+                         │ <Button className="bg-success rounded-full" /> │ │   root: { className: "border-focus" },
+                         │ <Button className="border-danger fg-danger" /> │ │   value: { className: "fg-accent" },
+  Feedback               │                                                │ │ }} />
+                         │                                                │ │ <Box style={{ recipe: "callout" }} />
+                         │                                                │ │
+ Guides                  ╰────────────────────────────────────────────────╯ ╰───────────────────────────────────────────
+
+  Customization          ╭────────────────────────────────────────────────────────────────────────────────────────────╮
+                         │                                                                                            │
+                         │ From primitives                                                                            │
+                         │ A rating built from Row, Button and Text only.                                             │
+                         │                    <Row className="row gap-0">                                             │
+                         │ ╭─╮╭─╮╭─╮╭─╮╭─╮      {[1, 2, 3, 4, 5].map((n) => (                                         │
+                         │ │★││★││★││☆││☆│        <Button key={n} variant="ghost"                                     │
+                         │ ╰─╯╰─╯╰─╯╰─╯╰─╯          commandId={`rating.${n}`}>                                        │
+                         │                          <Text text={n <= value ? "★" : "☆"} />                            │
+                         │ 3 of 5                 </Button>))}                                                        │
+                         │                    </Row>                                                                  │
+                         ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+
+state: ready | progress: 68% | page: customize | size: 120 columns

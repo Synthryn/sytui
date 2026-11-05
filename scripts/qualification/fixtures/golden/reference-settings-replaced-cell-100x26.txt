@@ -3,7 +3,7 @@ Settings
 Notifications
 Billing               Ada Lovelace
 
-                      [on] Dark mode
+                           Dark mode
 
                       [x] Email me about releases
 

@@ -1,0 +1,40 @@
+◆ SyTUI showcase  Search everything…   Ctrl K                 120 columns · sample data
+
+ Overview                Forms
+
+  Dashboard              Inputs and choices; the caller owns every value.
+
+                         ╭─────────────────────────────────────────╮ ╭───────────────────────────────────────────╮
+ Components              │                                         │ │                                           │
+                         │ Input                                   │ │ Select                                    │
+  Actions                │ Text, placeholder and an invalid state. │ │ A themed dropdown over a list controller. │
+                         │ ╭─────────────────────────────────────╮ │ │ ╭───────────────────────────────────────╮ │
+                         │ │showcase                             │ │ │ │dark▾                                  │ │
+  Forms                  │ ╰─────────────────────────────────────╯ │ │ ╰───────────────────────────────────────╯ │
+                         │                                         │ │                                           │
+                         │ ╭─────────────────────────────────────╮ │ │                                           │
+  Data display           │ │you@example.com                      │ │ │                                           │
+                         │ ╰─────────────────────────────────────╯ │ │                                           │
+                         │                                         │ │                                           │
+  Code                   ╰─────────────────────────────────────────╯ ╰───────────────────────────────────────────╯
+
+                         ╭────────────────────────────────────────╮ ╭────────────────────────────────────╮
+  Feedback               │                                        │ │                                    │
+                         │ Switch, checkbox and segmented control │ │ Stepper and swatches               │
+                         │       live updates                     │ │ Number steppers and color tiles.   │
+ Guides                  │                                        │ │ ╭─╮      ╭─╮                       │
+                         │  ✓ include diagnostics                 │ │ │−│  14  │+│ px                    │
+  Customization          │                                        │ │ ╰─╯      ╰─╯                       │
+                         │ ╭────────────────────────────────────╮ │ │                                    │
+                         │ │compact│comfortable│spacious        │ │ │ ╭────╮ ╭────╮ ╭────╮ ╭────╮ ╭────╮ │
+                         │ ╰────────────────────────────────────╯ │ │ │✓   │ │    │ │    │ │    │ │+   │ │
+                         │                                        │ │ ╰────╯ ╰────╯ ╰────╯ ╰────╯ ╰────╯ │
+                         │                                        │ │                                    │
+                         ╰────────────────────────────────────────╯ ╰────────────────────────────────────╯
+
+                         ╭────────────────────────────────────────────────────────────────────────────────────────────╮
+                         │                                                                                            │
+                         │ RadioCard                                                                                  │
+                         ╰─Whole-card options; each carries a preview.────────────────────────────────────────────────╯
+
+state: ready | progress: 68% | page: forms | size: 120 columns

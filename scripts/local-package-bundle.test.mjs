@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { promisify } from "node:util";
-import test from "node:test";
+import test, { before } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   parseArguments,
@@ -40,9 +40,31 @@ const securePublisherManifest = join(
   "Cargo.toml",
 );
 
+// Publishing runs `cargo run` for the secure publisher under a 120 s command
+// timeout. On a cold or busy machine that window is spent compiling, so build it
+// once here, without a timeout, and the publishing tests only start the binary.
+before(() => {
+  if (existsSync(securePublisherManifest)) {
+    execFileSync(
+      "cargo",
+      [
+        "build",
+        "--quiet",
+        "--locked",
+        "--offline",
+        "--manifest-path",
+        securePublisherManifest,
+      ],
+      { cwd: repositoryRoot, stdio: "inherit" },
+    );
+  }
+});
+
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "sytui-local-package-bundle-test-"));
-  const outputRoot = mkdtempSync(join(tmpdir(), "sytui-local-package-bundle-output-"));
+  const outputRoot = mkdtempSync(
+    join(tmpdir(), "sytui-local-package-bundle-output-"),
+  );
   const entries = new Map();
   const manifests = {
     "@sytui/host-node": {
@@ -57,7 +79,10 @@ function fixture() {
     },
   };
   for (const [name, manifest] of Object.entries(manifests)) {
-    const directory = join(root, name === "sytui" ? "sytui" : "sytui-host-node");
+    const directory = join(
+      root,
+      name === "sytui" ? "sytui" : "sytui-host-node",
+    );
     mkdirSync(directory, { recursive: true });
     const path = join(directory, "package.json");
     writeFileSync(path, `${JSON.stringify(manifest)}\n`);
@@ -78,7 +103,9 @@ function options(fixtureValue, outputDirectory, overrides = {}) {
     assertBuilt: () => {},
     pack(entry, destination) {
       const filename =
-        entry.manifest.name === "sytui" ? "sytui-0.0.0.tgz" : "sytui-host-node-0.0.0.tgz";
+        entry.manifest.name === "sytui"
+          ? "sytui-0.0.0.tgz"
+          : "sytui-host-node-0.0.0.tgz";
       const archive = join(destination, filename);
       writeFileSync(archive, entry.manifest.name);
       return archive;
@@ -96,11 +123,20 @@ function options(fixtureValue, outputDirectory, overrides = {}) {
 
 function smokeFixture() {
   const root = mkdtempSync(join(tmpdir(), "sytui-local-package-smoke-test-"));
-  const outputRoot = mkdtempSync(join(tmpdir(), "sytui-local-package-smoke-output-"));
-  const names = ["@sytui/host-node", "@sytui/react", "@sytui/testing", "@sytui/ui", "sytui"];
+  const outputRoot = mkdtempSync(
+    join(tmpdir(), "sytui-local-package-smoke-output-"),
+  );
+  const names = [
+    "@sytui/host-node",
+    "@sytui/react",
+    "@sytui/testing",
+    "@sytui/ui",
+    "sytui",
+  ];
   const entries = new Map();
   for (const name of names) {
-    const directoryName = name === "sytui" ? "sytui" : `sytui-${name.slice("@sytui/".length)}`;
+    const directoryName =
+      name === "sytui" ? "sytui" : `sytui-${name.slice("@sytui/".length)}`;
     const directory = join(root, directoryName);
     const path = join(directory, "package.json");
     const exports =
@@ -132,11 +168,20 @@ function smokeFixture() {
     };
     mkdirSync(join(directory, "dist"), { recursive: true });
     writeFileSync(path, `${JSON.stringify(manifest)}\n`);
-    writeFileSync(join(directory, "dist/index.js"), "export const ready = true;\n");
-    writeFileSync(join(directory, "dist/index.d.ts"), "export declare const ready: true;\n");
+    writeFileSync(
+      join(directory, "dist/index.js"),
+      "export const ready = true;\n",
+    );
+    writeFileSync(
+      join(directory, "dist/index.d.ts"),
+      "export declare const ready: true;\n",
+    );
     if (name === "sytui") {
       writeFileSync(join(directory, "dist/ui.js"), "export const ui = true;\n");
-      writeFileSync(join(directory, "dist/ui.d.ts"), "export declare const ui: true;\n");
+      writeFileSync(
+        join(directory, "dist/ui.d.ts"),
+        "export declare const ui: true;\n",
+      );
     }
     entries.set(name, { directory, path, manifest });
   }
@@ -191,7 +236,10 @@ void test("materializes an exact version-consistent bundle without touching pack
       "sytui-0.0.0.tgz",
       "sytui-host-node-0.0.0.tgz",
     ]);
-    assert.equal(JSON.parse(readFileSync(join(output, "manifest.json"))).packages.length, 2);
+    assert.equal(
+      JSON.parse(readFileSync(join(output, "manifest.json"))).packages.length,
+      2,
+    );
     assert.equal(readdirSync(value.entries.get("sytui").directory).length, 1);
   } finally {
     rmSync(value.root, { force: true, recursive: true });
@@ -210,7 +258,10 @@ void test("accepts the production packageEntries shape without a path field", ()
   const output = join(value.outputRoot, "bundle");
   try {
     runLocalPackageBundle(options(value, output, { entries }));
-    assert.equal(JSON.parse(readFileSync(join(output, "manifest.json"))).packages.length, 2);
+    assert.equal(
+      JSON.parse(readFileSync(join(output, "manifest.json"))).packages.length,
+      2,
+    );
   } finally {
     rmSync(value.root, { force: true, recursive: true });
     rmSync(value.outputRoot, { force: true, recursive: true });
@@ -222,7 +273,8 @@ async function settleBundleChildren(children) {
   const failures = outcomes.flatMap((outcome) =>
     outcome.status === "rejected" ? [outcome.reason] : [],
   );
-  if (failures.length > 0) throw new AggregateError(failures, "Concurrent bundle children failed");
+  if (failures.length > 0)
+    throw new AggregateError(failures, "Concurrent bundle children failed");
 }
 
 void test("failed bundle children cannot release roots owned by a pending sibling", async () => {
@@ -232,7 +284,10 @@ void test("failed bundle children cannot release roots owned by a pending siblin
     release = resolve;
   });
   const failure = new Error("controlled child failure");
-  const operation = settleBundleChildren([Promise.reject(failure), pending]).finally(() => {
+  const operation = settleBundleChildren([
+    Promise.reject(failure),
+    pending,
+  ]).finally(() => {
     rmSync(value.root, { recursive: true, force: true });
     rmSync(value.outputRoot, { recursive: true, force: true });
   });
@@ -256,14 +311,23 @@ void test("failed bundle children cannot release roots owned by a pending siblin
 
 void test("isolates concurrent bundle destinations", async () => {
   const value = fixture();
-  const moduleUrl = pathToFileURL(join(repositoryRoot, "scripts/local-package-bundle.mjs")).href;
-  const outputs = [join(value.outputRoot, "bundle-one"), join(value.outputRoot, "bundle-two")];
+  const moduleUrl = pathToFileURL(
+    join(repositoryRoot, "scripts/local-package-bundle.mjs"),
+  ).href;
+  const outputs = [
+    join(value.outputRoot, "bundle-one"),
+    join(value.outputRoot, "bundle-two"),
+  ];
   try {
     await settleBundleChildren(
       outputs.map(async (output) => {
         await execFileAsync(
           process.execPath,
-          ["--input-type=module", "-e", childBundleSource(moduleUrl, value.root, output)],
+          [
+            "--input-type=module",
+            "-e",
+            childBundleSource(moduleUrl, value.root, output),
+          ],
           { cwd: repositoryRoot },
         );
       }),
@@ -303,7 +367,9 @@ void test("runs a hermetic Node 22 consumer against the packed archives", () => 
       smoke: runConsumerSmoke,
     });
     assert.ok(existsSync(join(output, "manifest.json")));
-    const manifest = JSON.parse(readFileSync(join(output, "manifest.json"), "utf8"));
+    const manifest = JSON.parse(
+      readFileSync(join(output, "manifest.json"), "utf8"),
+    );
     assert.deepEqual(Object.keys(manifest).toSorted(), [
       "examples",
       "packages",
@@ -331,11 +397,16 @@ void test(
         publish: publishBundle,
       });
       assert.equal(
-        readFileSync(join(output, "packages/sytui-host-node-0.0.0.tgz"), "utf8"),
+        readFileSync(
+          join(output, "packages/sytui-host-node-0.0.0.tgz"),
+          "utf8",
+        ),
         "@sytui/host-node",
       );
       assert.equal(
-        readdirSync(value.outputRoot).some((name) => name.startsWith(".descriptor-bundle.tmp-")),
+        readdirSync(value.outputRoot).some((name) =>
+          name.startsWith(".descriptor-bundle.tmp-"),
+        ),
         true,
       );
       assert.ok(existsSync(result.stagingRetained));
@@ -459,7 +530,8 @@ void test("does not replace an empty destination created during publish", () => 
 for (const { name, mutate } of [
   {
     name: "bytes",
-    mutate: (staging) => writeFileSync(join(staging, "manifest.json"), "changed\n"),
+    mutate: (staging) =>
+      writeFileSync(join(staging, "manifest.json"), "changed\n"),
   },
   {
     name: "symlinks",
@@ -469,7 +541,10 @@ for (const { name, mutate } of [
       symlinkSync(join(staging, "outside"), join(staging, "manifest.json"));
     },
   },
-  { name: "additions", mutate: (staging) => writeFileSync(join(staging, "added.txt"), "added\n") },
+  {
+    name: "additions",
+    mutate: (staging) => writeFileSync(join(staging, "added.txt"), "added\n"),
+  },
 ]) {
   void test(`rejects ${name} replacement after validation`, () => {
     const value = fixture();
@@ -505,15 +580,24 @@ void test("uses one locked cargo invocation without helper self-reporting", () =
   try {
     runSecurePublisher(staging, output, {
       root: repositoryRoot,
-      stagingIdentity: { device: 9_007_199_254_740_993n, inode: 9_007_199_254_740_997n },
-      outputParentIdentity: { device: 9_007_199_254_740_999n, inode: 9_007_199_254_741_001n },
+      stagingIdentity: {
+        device: 9_007_199_254_740_993n,
+        inode: 9_007_199_254_740_997n,
+      },
+      outputParentIdentity: {
+        device: 9_007_199_254_740_999n,
+        inode: 9_007_199_254_741_001n,
+      },
       execute(command, args) {
         calls.push({ command, args });
         return "";
       },
     });
     assert.equal(calls.length, 1);
-    assert.equal(calls[0]?.command, process.platform === "win32" ? "cargo.exe" : "cargo");
+    assert.equal(
+      calls[0]?.command,
+      process.platform === "win32" ? "cargo.exe" : "cargo",
+    );
     assert.deepEqual(calls[0]?.args.slice(0, 6), [
       "run",
       "--quiet",
@@ -544,7 +628,9 @@ void test("reports a stable offline cache remedy", () => {
         runSecurePublisher(staging, output, {
           root: repositoryRoot,
           execute() {
-            throw new Error("cargo offline: no matching package named missing-cache");
+            throw new Error(
+              "cargo offline: no matching package named missing-cache",
+            );
           },
         }),
       /secure publisher cache is unavailable; run `cargo fetch --locked`/u,
@@ -577,7 +663,10 @@ void test("retains the validated staging directory when it is replaced", () => {
         ),
       /staging was replaced after validation/u,
     );
-    assert.equal(readFileSync(join(replacementStaging, "evil.txt"), "utf8"), "evil");
+    assert.equal(
+      readFileSync(join(replacementStaging, "evil.txt"), "utf8"),
+      "evil",
+    );
     assert.ok(existsSync(originalStaging));
   } finally {
     rmSync(value.root, { force: true, recursive: true });
@@ -619,7 +708,10 @@ void test("binds the inventory snapshot across closure validation", () => {
         runLocalPackageBundle(
           options(value, output, {
             validateClosure(staging) {
-              writeFileSync(join(staging, "validated-after-snapshot.txt"), "unexpected\n");
+              writeFileSync(
+                join(staging, "validated-after-snapshot.txt"),
+                "unexpected\n",
+              );
             },
             publish: publishBundle,
           }),
@@ -637,7 +729,10 @@ void test("rejects a valid-byte archive ABA during semantic validation before pu
   const value = smokeFixture();
   // Keep this archive cold so tar remains the semantic-validation mutation barrier.
   writeFileSync(
-    join(value.entries.get("@sytui/host-node").directory, "dist/mutation-boundary.json"),
+    join(
+      value.entries.get("@sytui/host-node").directory,
+      "dist/mutation-boundary.json",
+    ),
     JSON.stringify({ boundary: "archive-aba" }),
   );
   const output = join(value.outputRoot, "aba-bundle");
@@ -683,7 +778,8 @@ exit "$status"
           validateClosure(staging, optionsValue) {
             const archiveEntry = optionsValue.expectedInventory.entries.find(
               (entry) =>
-                entry.kind === "file" && entry.path === "packages/sytui-host-node-0.0.0.tgz",
+                entry.kind === "file" &&
+                entry.path === "packages/sytui-host-node-0.0.0.tgz",
             );
             assert.ok(archiveEntry);
             const archive = join(staging, archiveEntry.path);
@@ -697,9 +793,11 @@ exit "$status"
                 expectedInventory: optionsValue.expectedInventory,
               });
             } finally {
-              if (previousArchive === undefined) delete process.env.SYTUI_TEST_TAR_ARCHIVE;
+              if (previousArchive === undefined)
+                delete process.env.SYTUI_TEST_TAR_ARCHIVE;
               else process.env.SYTUI_TEST_TAR_ARCHIVE = previousArchive;
-              if (previousMarker === undefined) delete process.env.SYTUI_TEST_TAR_MARKER;
+              if (previousMarker === undefined)
+                delete process.env.SYTUI_TEST_TAR_MARKER;
               else process.env.SYTUI_TEST_TAR_MARKER = previousMarker;
             }
           },
@@ -722,7 +820,10 @@ function assertSemanticMutationRejected(target) {
   const value = smokeFixture();
   // Each fault needs a cold digest, independent of earlier validations in this process.
   writeFileSync(
-    join(value.entries.get("@sytui/host-node").directory, "dist/mutation-boundary.json"),
+    join(
+      value.entries.get("@sytui/host-node").directory,
+      "dist/mutation-boundary.json",
+    ),
     JSON.stringify({ boundary: target }),
   );
   const output = join(value.outputRoot, `same-inode-${target}`);
@@ -767,7 +868,8 @@ exit "$status"
           validateClosure(staging, optionsValue) {
             const archive = optionsValue.expectedInventory.entries.find(
               (entry) =>
-                entry.kind === "file" && entry.path === "packages/sytui-host-node-0.0.0.tgz",
+                entry.kind === "file" &&
+                entry.path === "packages/sytui-host-node-0.0.0.tgz",
             );
             assert.ok(archive);
             const targetPath = target === "archive" ? archive.path : target;
@@ -781,9 +883,11 @@ exit "$status"
                 expectedInventory: optionsValue.expectedInventory,
               });
             } finally {
-              if (previousTarget === undefined) delete process.env.SYTUI_TEST_TAR_TARGET;
+              if (previousTarget === undefined)
+                delete process.env.SYTUI_TEST_TAR_TARGET;
               else process.env.SYTUI_TEST_TAR_TARGET = previousTarget;
-              if (previousMarker === undefined) delete process.env.SYTUI_TEST_TAR_MARKER;
+              if (previousMarker === undefined)
+                delete process.env.SYTUI_TEST_TAR_MARKER;
               else process.env.SYTUI_TEST_TAR_MARKER = previousMarker;
             }
           },
@@ -809,13 +913,23 @@ for (const target of ["manifest.json", "manifest.json.sha256", "archive"]) {
 }
 
 void test("parses one explicit output and documents the command", () => {
-  assert.deepEqual(parseArguments(["--", "./bundle"]), { outputDirectory: "./bundle" });
+  assert.deepEqual(parseArguments(["--", "./bundle"]), {
+    outputDirectory: "./bundle",
+  });
   assert.deepEqual(parseArguments(["--help"]), { help: true });
-  assert.throws(() => parseArguments([]), /local package bundle requires one output directory/u);
+  assert.throws(
+    () => parseArguments([]),
+    /local package bundle requires one output directory/u,
+  );
   assert.throws(
     () => parseArguments(["./one", "./two"]),
     /local package bundle requires one output directory/u,
   );
-  const packageManifest = JSON.parse(readFileSync(join(repositoryRoot, "package.json"), "utf8"));
-  assert.equal(packageManifest.scripts["bundle:local"], "node scripts/local-package-bundle.mjs");
+  const packageManifest = JSON.parse(
+    readFileSync(join(repositoryRoot, "package.json"), "utf8"),
+  );
+  assert.equal(
+    packageManifest.scripts["bundle:local"],
+    "node scripts/local-package-bundle.mjs",
+  );
 });
