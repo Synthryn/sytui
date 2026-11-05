@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { Canvas, Icon, Image, Text } from "sytui/ui";
 import { caption, column, row } from "./util.mjs";
 
-const HORIZON = new URL("../../../../examples/sytui-showcase/assets/horizon.png", import.meta.url);
+const HORIZON = new URL("./horizon.png", import.meta.url);
 const source = {
   mimeType: "image/png",
   data: readFileSync(HORIZON).toString("base64"),
