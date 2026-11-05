@@ -102,18 +102,23 @@ export class NodeTerminalHostLifecycle {
     const runtime = this.#runtime;
     const operation = this.readNow();
     runtime.primedReads.push(operation);
-    operation.then(
-      () => {
-        if (
-          runtime.state === "active" &&
-          runtime.primedReads.length < MAXIMUM_PRIMED_READS &&
-          runtime.primedReads.includes(operation)
-        ) {
-          this.queuePrimedRead();
-        }
-      },
-      () => undefined,
-    );
+    void this.continuePrimedRead(operation);
+  }
+
+  private async continuePrimedRead(operation: Promise<NodeHostReadReceipt>): Promise<void> {
+    const runtime = this.#runtime;
+    try {
+      await operation;
+    } catch {
+      return;
+    }
+    if (
+      runtime.state === "active" &&
+      runtime.primedReads.length < MAXIMUM_PRIMED_READS &&
+      runtime.primedReads.includes(operation)
+    ) {
+      this.queuePrimedRead();
+    }
   }
 
   private async readNow(): Promise<NodeHostReadReceipt> {
