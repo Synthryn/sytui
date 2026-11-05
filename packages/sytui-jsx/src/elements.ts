@@ -4,6 +4,7 @@ import { copyElementActionResolver } from "./element-actions.ts";
 import { copyElementLifecycleMetadata, copyElementUnmountMetadata } from "./element-lifecycle.ts";
 import { copyInputControllerMetadata } from "./input-controller.ts";
 import { copyOverlayInvokerMetadata } from "./overlay-invoker-metadata.ts";
+import { narrowRenderContext } from "./native-admission.ts";
 import type {
   UIChild,
   UIComponent,
@@ -120,7 +121,55 @@ export function resolveViewportElement(element: UIElement, context: RenderContex
 
 /** Resolve every viewport factory once so discovery and projection share one live tree. */
 export function resolveViewportTree(element: UIElement, context: RenderContext): UIElement {
-  return resolveViewportTreeAt(element, context, new Set<UIElement>(), 0);
+  return resolveViewportTreeAt(element, context, new Set<UIElement>(), 0, null, "0");
+}
+
+/**
+ * Reads the content width, in cells, that the renderer's layout placed for each of `targets`,
+ * elements of the resolved `tree`. Elements the layout did not place are absent.
+ */
+export type ViewportLayoutMeasure = (
+  tree: UIElement,
+  targets: readonly UIElement[],
+) => ReadonlyMap<UIElement, number>;
+
+/** Re-resolutions after the first: widths of nested factories settle one container level per pass. */
+const MAX_LAYOUT_SETTLE_PASSES = 2;
+
+interface ViewportPass {
+  /** Placed width by tree path; factories at that path resolve at it instead of the frame width. */
+  readonly widths: ReadonlyMap<string, number>;
+  readonly records: { path: string; columns: number; element: UIElement }[];
+}
+
+/**
+ * Resolve viewport factories at the frame width, let the renderer's layout place the result, and
+ * resolve each factory again at the width layout gave its element, until widths stop changing
+ * or the pass cap is reached. Layout stays with the renderer; this only feeds its answer back.
+ */
+export function resolveViewportTreeSettled(
+  element: UIElement,
+  context: RenderContext,
+  measure: ViewportLayoutMeasure,
+): UIElement {
+  const widths = new Map<string, number>();
+  for (let pass = 0; ; pass += 1) {
+    const records: ViewportPass["records"] = [];
+    const tree = resolveViewportTreeAt(element, context, new Set<UIElement>(), 0, { widths, records }, "0");
+    if (records.length === 0 || pass > MAX_LAYOUT_SETTLE_PASSES - 1) return tree;
+    const placed = measure(
+      tree,
+      records.map((record) => record.element),
+    );
+    let changed = false;
+    for (const record of records) {
+      const columns = Math.min(placed.get(record.element) ?? 0, context.viewport.columns);
+      if (columns < 1 || columns === record.columns) continue;
+      widths.set(record.path, columns);
+      changed = true;
+    }
+    if (!changed) return tree;
+  }
 }
 
 function resolveViewportTreeAt(
@@ -128,28 +177,38 @@ function resolveViewportTreeAt(
   context: RenderContext,
   active: Set<UIElement>,
   depth: number,
+  pass: ViewportPass | null,
+  path: string,
 ): UIElement {
   if (depth > 256 || active.has(source)) return source;
   active.add(source);
   try {
-    const resolved = resolveViewportElement(source, context);
+    const width = pass?.widths.get(path);
+    const own = width === undefined ? context : narrowRenderContext(context, width);
+    const resolved = resolveViewportElement(source, own);
     let childrenChanged = false;
-    const children = resolved.children.map((child) => {
-      const next = resolveViewportTreeAt(child, context, active, depth + 1);
+    const children = resolved.children.map((child, index) => {
+      const next = resolveViewportTreeAt(child, own, active, depth + 1, pass, `${path}.${String(index)}`);
       childrenChanged ||= next !== child;
       return next;
     });
-    if (!childrenChanged) return resolved;
-    const projected = Object.freeze({ ...resolved, children: Object.freeze(children) });
-    if (hostBoundaries.has(resolved)) hostBoundaries.add(projected);
-    const component = componentIdentities.get(resolved);
-    if (component !== undefined) componentIdentities.set(projected, component);
-    copyElementActionResolver(resolved, projected);
-    copyDefaultTextSelection(resolved, projected);
-    copyInputControllerMetadata(resolved, projected);
-    copyOverlayInvokerMetadata(resolved, projected);
-    copyElementLifecycleMetadata(resolved, projected);
-    return copyElementUnmountMetadata(resolved, projected);
+    let result = resolved;
+    if (childrenChanged) {
+      const projected = Object.freeze({ ...resolved, children: Object.freeze(children) });
+      if (hostBoundaries.has(resolved)) hostBoundaries.add(projected);
+      const component = componentIdentities.get(resolved);
+      if (component !== undefined) componentIdentities.set(projected, component);
+      copyElementActionResolver(resolved, projected);
+      copyDefaultTextSelection(resolved, projected);
+      copyInputControllerMetadata(resolved, projected);
+      copyOverlayInvokerMetadata(resolved, projected);
+      copyElementLifecycleMetadata(resolved, projected);
+      result = copyElementUnmountMetadata(resolved, projected);
+    }
+    if (pass !== null && viewportFactories.has(source)) {
+      pass.records.push({ path, columns: own.viewport.columns, element: result });
+    }
+    return result;
   } finally {
     active.delete(source);
   }

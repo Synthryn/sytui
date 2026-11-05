@@ -113,6 +113,8 @@ export interface SemanticProjection {
   readonly scene: SceneSnapshot;
   readonly inputSelections: ReadonlyMap<string, InputSelection>;
   readonly inputNodeIds: ReadonlyMap<UIElement, string>;
+  /** Resolved element to its retained host identity, for reading native layout back onto elements. */
+  readonly hostIdentities: ReadonlyMap<UIElement, string>;
   /** Native reconciliation consumes the same viewport/state-resolved tree. */
   readonly nativeRoot: UIElement;
   /** Scene node ID to deterministic retained host identity. */
@@ -315,6 +317,7 @@ export function lowerSemanticTreeWithMetadata(
       Object.freeze({
         inputSelections: state.inputSelections,
         inputNodeIds: inputNodeIdsFor(state.drafts),
+        hostIdentities: new Map(state.drafts.map((draft) => [draft.element, draft.hostIdentity])),
         nativeRoot: nativeElementForHostIdentity("root", state.draftsByHostIdentity),
         scene,
         styleLayoutApproximations: state.styleLayoutApproximations,

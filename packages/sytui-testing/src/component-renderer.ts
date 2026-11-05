@@ -1,5 +1,6 @@
 import { prepareWithPredictedFocus } from "./component-renderer-prediction.ts";
 import {
+  NativeLayoutProbe,
   type InputInteractionReceipt,
   type InputModifier,
   type InputMouseButton,
@@ -88,9 +89,19 @@ export class ComponentTestRenderer<State = unknown> {
   #constructing = true;
   readonly #semanticTrace = new ComponentTestSemanticTrace();
   #native: NativeComponentRenderer | null = null;
+  readonly #layoutProbe = new NativeLayoutProbe();
   readonly #scroll = new MeasuredScrollContext(
     (viewport) => !this.#disposed && this.#viewport === viewport,
     () => this.#native?.customSurfaceAdmission,
+    () => ({
+      probe: this.#layoutProbe,
+      style: {
+        theme: this.#options.theme,
+        styleEnvironment: this.#options.styleEnvironment,
+        styleState: this.#options.styleState,
+        unicodeProfile: this.#options.unicodeProfile,
+      },
+    }),
   );
   readonly #inputBindingManager: ComponentTestInputBindingManager;
   #inputBindings: readonly ComponentTestInputBinding[];
@@ -309,6 +320,7 @@ export class ComponentTestRenderer<State = unknown> {
     const causes = this.#disposeSubscriptions();
     causes.push(...(this.#interaction?.disposeSubscriptions() ?? []));
     try {
+      this.#layoutProbe.dispose();
       this.#native?.dispose();
     } catch (cause: unknown) {
       causes.push(cause);
@@ -605,6 +617,7 @@ export class ComponentTestRenderer<State = unknown> {
     const causes = this.#disposeSubscriptions();
     causes.push(...(this.#interaction?.disposeSubscriptions() ?? []));
     try {
+      this.#layoutProbe.dispose();
       this.#native?.dispose();
     } catch (cause: unknown) {
       causes.push(cause);

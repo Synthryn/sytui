@@ -6,7 +6,7 @@ import type {
 import type { UIElement } from "@sytui/jsx";
 import type { NativeSurfaceAdmission } from "@sytui/jsx/_internal/semantic-projection";
 
-import { resolveElementTree } from "./component-renderer-commit.ts";
+import { resolveElementTree, type ComponentLayoutProbe } from "./component-renderer-commit.ts";
 import type { ComponentTestSource, ComponentTestViewport } from "./component-renderer-types.ts";
 
 export interface ComponentTestMeasuredScroll {
@@ -23,13 +23,16 @@ export class MeasuredScrollContext {
   #artifacts: InputInteractionArtifactSnapshot | null = null;
   readonly #isCurrent: (viewport: ComponentTestViewport) => boolean;
   readonly #admission: () => NativeSurfaceAdmission | undefined;
+  readonly #layout: () => ComponentLayoutProbe;
 
   constructor(
     isCurrent: (viewport: ComponentTestViewport) => boolean,
     admission: () => NativeSurfaceAdmission | undefined,
+    layout: () => ComponentLayoutProbe,
   ) {
     this.#isCurrent = isCurrent;
     this.#admission = admission;
+    this.#layout = layout;
   }
 
   record(commit: NativeAppliedCommit, artifacts: InputInteractionArtifactSnapshot): void {
@@ -44,7 +47,7 @@ export class MeasuredScrollContext {
   ): UIElement {
     if (source === null) {
       if (element === null) throw new Error("component test root is missing");
-      return resolveElementTree(element, viewport, this.#admission());
+      return resolveElementTree(element, viewport, this.#admission(), this.#layout());
     }
     const context = Object.freeze({
       viewport,
@@ -56,6 +59,7 @@ export class MeasuredScrollContext {
       source.render(source.getSnapshot(), context),
       viewport,
       this.#admission(),
+      this.#layout(),
     );
   }
 

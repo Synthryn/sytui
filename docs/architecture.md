@@ -291,6 +291,29 @@ column) instead of opening a blank row. A text over 65,536 UTF-8 bytes is
 refused, never truncated. Parity for the C,
 Go and Python bindings is not implied by the Node-API surface.
 
+#### Viewport factories resolve at their placed width
+
+A viewport factory (`createViewportElement`: Markdown, `RichTextBlocks`,
+`Responsive`-style components, `Grid`, `Table`, ...) receives
+`RenderContext.viewport.columns` equal to the **content width Rust layout
+placed for its element**, not the frame width. TypeScript never estimates that
+width, so `className` widths, borders, padding, margins and flex shrink all
+count:
+
+1. The renderer resolves every factory at the frame width.
+2. A headless native layout probe (`NativeLayoutProbe`, `@sytui/host-node`)
+   commits the resolved tree to its own session and returns each factory
+   element's `content_rect.width` from the applied geometry.
+3. Each factory whose width differs is resolved again at that width; factories
+   nested in its output inherit it until their own placement is known.
+
+The passes stop when no width changes or after two re-resolutions, and a tree
+without viewport factories never reaches the probe. Contract change: a
+factory in a container narrower than the frame (for example a `Responsive`
+pane in a sidebar) now sees the container's columns and picks its narrow
+layout accordingly; `viewport.rows` stays the frame height. Primitive
+`responsive` props and the scene surface still use the frame width.
+
 ### Why Kitty builds pixel paint and cell paint
 
 The graphics route retains device-pixel paint for raster planning. On a

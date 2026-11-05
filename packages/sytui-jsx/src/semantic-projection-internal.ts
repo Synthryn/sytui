@@ -1,6 +1,6 @@
 import type { ContractResult } from "@sytui/spec";
 
-import { resolveViewportElement } from "./elements.ts";
+import { resolveViewportTree, resolveViewportTreeSettled, type ViewportLayoutMeasure } from "./elements.ts";
 
 import {
   createRenderContext,
@@ -15,7 +15,8 @@ import {
 import type { TextWrapProvider } from "./text-wrap.ts";
 import type { UIElement, UIViewport } from "./types.ts";
 
-export { resolveViewportTree } from "./elements.ts";
+export { resolveViewportTree, resolveViewportTreeSettled } from "./elements.ts";
+export type { ViewportLayoutMeasure } from "./elements.ts";
 export { collectSceneNodeIds } from "./semantic-identifiers.ts";
 
 export {
@@ -43,13 +44,21 @@ export function projectSemanticWithNativeAdmission(
   return lowerSemanticTreeWithMetadata(element, withNativeAdmission(options, admission));
 }
 
-export function resolveViewportElementWithNativeAdmission(
+/**
+ * Resolve every viewport factory as a frame would. With `measure`, factories lay out at the width
+ * the renderer's layout placed for them rather than at the frame width.
+ */
+export function resolveViewportTreeWithNativeAdmission(
   element: UIElement,
   viewport: UIViewport,
   admission: NativeSurfaceAdmission | undefined,
   textWrap?: TextWrapProvider,
+  measure?: ViewportLayoutMeasure,
 ): UIElement {
-  return resolveViewportElement(element, createRenderContext(viewport, admission, textWrap));
+  const context = createRenderContext(viewport, admission, textWrap);
+  return measure === undefined
+    ? resolveViewportTree(element, context)
+    : resolveViewportTreeSettled(element, context, measure);
 }
 
 export { retainDefaultTextSelection, copyDefaultTextSelection } from "./text-selection-intent.ts";

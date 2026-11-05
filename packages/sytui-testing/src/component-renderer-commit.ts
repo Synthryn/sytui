@@ -11,19 +11,20 @@ import {
   loadNativeTextWrap,
   type InputInteractionArtifactSnapshot,
   type InputInteractionArtifactSource,
+  type NativeLayoutProbe,
+  type NativeLayoutProbeStyle,
 } from "@sytui/host-node";
 import {
   semanticArtifactsForScene,
   copyElementLifecycleMetadata,
   type InputSelection,
-  type TextWrapProvider,
   type UIElement,
   type UIPropValue,
 } from "@sytui/jsx";
 import {
   copyDefaultTextSelection,
   projectSemanticWithNativeAdmission,
-  resolveViewportElementWithNativeAdmission,
+  resolveViewportTreeWithNativeAdmission,
   copyOverlayInvokerMetadata,
   type NativeSurfaceAdmission,
 } from "@sytui/jsx/_internal/semantic-projection";
@@ -170,41 +171,44 @@ export function prepareComponentRender(
   };
 }
 
-/** Resolve every viewport element in `element` for `viewport`, as a frame would. */
+/** Native layout the renderer asks for the placed width of each viewport factory's element. */
+export interface ComponentLayoutProbe {
+  readonly probe: NativeLayoutProbe;
+  readonly style: NativeLayoutProbeStyle;
+}
+
+/**
+ * Resolve every viewport element in `element` for `viewport`, as a frame would. With a `layout`
+ * probe, each factory resolves at the width Rust layout placed it, not the frame width.
+ */
 export function resolveElementTree(
   element: UIElement,
   viewport: ComponentTestViewport,
   nativeAdmission: NativeSurfaceAdmission | undefined,
+  layout?: ComponentLayoutProbe,
 ): UIElement {
-  return resolveElementTreeAt(element, viewport, nativeAdmission, loadNativeTextWrap());
-}
-
-function resolveElementTreeAt(
-  source: UIElement,
-  viewport: ComponentTestViewport,
-  nativeAdmission: NativeSurfaceAdmission | undefined,
-  textWrap: TextWrapProvider | undefined,
-): UIElement {
-  const resolved = resolveViewportElementWithNativeAdmission(
-    source,
+  const resolved = resolveViewportTreeWithNativeAdmission(
+    element,
     viewport,
     nativeAdmission,
-    textWrap,
+    loadNativeTextWrap(),
+    layout === undefined
+      ? undefined
+      : (tree, targets) => layout.probe.measure(tree, targets, viewport, layout.style),
   );
-  const props = resolvedProps(resolved, viewport.columns);
-  const children = resolved.children.map((child) =>
-    resolveElementTreeAt(child, viewport, nativeAdmission, textWrap),
-  );
-  if (
-    props === resolved.props &&
-    children.every((child, index) => child === resolved.children[index])
-  ) {
-    return resolved;
+  return withResponsiveProps(resolved, viewport.columns);
+}
+
+function withResponsiveProps(source: UIElement, columns: number): UIElement {
+  const props = resolvedProps(source, columns);
+  const children = source.children.map((child) => withResponsiveProps(child, columns));
+  if (props === source.props && children.every((child, index) => child === source.children[index])) {
+    return source;
   }
-  const projected = Object.freeze({ ...resolved, children: Object.freeze(children), props });
-  copyDefaultTextSelection(resolved, projected);
-  copyOverlayInvokerMetadata(resolved, projected);
-  return copyElementLifecycleMetadata(resolved, projected);
+  const projected = Object.freeze({ ...source, children: Object.freeze(children), props });
+  copyDefaultTextSelection(source, projected);
+  copyOverlayInvokerMetadata(source, projected);
+  return copyElementLifecycleMetadata(source, projected);
 }
 
 function resolvedProps(element: UIElement, columns: number): UIElement["props"] {
