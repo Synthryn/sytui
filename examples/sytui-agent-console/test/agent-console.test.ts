@@ -684,11 +684,13 @@ describe("agent console consumer", () => {
       ),
       "tests job row was not hit-testable",
     );
-    const beforeRowSelect = captureFrameText(renderer.frame);
+    expect(rowNode.node.state.selected).toBe(false);
     expect((await renderer.user.click(row.rect.column, row.rect.row)).ok).toBe(true);
     await renderer.user.idle();
     expect(model.store.getState().selectedActivity).toBe(102);
-    expect(captureFrameText(renderer.frame)).not.toBe(beforeRowSelect);
+    // The selected row is a filled pill, so the selection shows in paint and
+    // semantic state rather than in the frame text.
+    expect(renderer.screen.getByRole("row", { name: "row 102" }).node.state.selected).toBe(true);
 
     const editorNode = renderer.screen.getByRole("textbox", { name: "run note" });
     const editorNodeId = BigInt(
