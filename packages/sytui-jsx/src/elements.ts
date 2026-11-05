@@ -144,6 +144,8 @@ interface ViewportPass {
   readonly records: { path: string; columns: number; element: UIElement }[] | null;
   /** Stand an empty box with the factory's own layout props in for its output. */
   readonly box: boolean;
+  /** Resolution of each factory source by width: a factory runs once per width, not once per walk. */
+  readonly resolved: Map<UIElement, Map<number, UIElement>>;
 }
 
 /**
@@ -160,8 +162,16 @@ function settleViewportTree(
   measure: ViewportLayoutMeasure,
 ): UIElement {
   const widths = new Map<string, number>();
+  const resolved = new Map<UIElement, Map<number, UIElement>>();
   const walk = (box: boolean, records: ViewportPass["records"]): UIElement =>
-    resolveViewportTreeAt(element, context, new Set<UIElement>(), 0, { widths, records, box }, "0");
+    resolveViewportTreeAt(
+      element,
+      context,
+      new Set<UIElement>(),
+      0,
+      { widths, records, box, resolved },
+      "0",
+    );
   for (let pass = 0; ; pass += 1) {
     const full: NonNullable<ViewportPass["records"]> = [];
     const content = walk(false, full);
@@ -196,6 +206,18 @@ function settleViewportTree(
   }
 }
 
+/** Within one settle a factory resolves once per width; later walks reuse that resolution. */
+function resolveOnce(source: UIElement, own: RenderContext, pass: ViewportPass | null): UIElement {
+  if (pass === null || !viewportFactories.has(source)) return resolveViewportElement(source, own);
+  const byWidth = pass.resolved.get(source) ?? new Map<number, UIElement>();
+  pass.resolved.set(source, byWidth);
+  const cached = byWidth.get(own.viewport.columns);
+  if (cached !== undefined) return cached;
+  const fresh = resolveViewportElement(source, own);
+  byWidth.set(own.viewport.columns, fresh);
+  return fresh;
+}
+
 function resolveViewportTreeAt(
   source: UIElement,
   context: RenderContext,
@@ -209,7 +231,7 @@ function resolveViewportTreeAt(
   try {
     const width = pass?.widths.get(path);
     const own = width === undefined ? context : narrowRenderContext(context, width);
-    const resolved = resolveViewportElement(source, own);
+    const resolved = resolveOnce(source, own, pass);
     if (pass?.box === true && viewportFactories.has(source)) {
       const box = layoutBox(resolved);
       pass.records?.push({ path, columns: own.viewport.columns, element: box });
