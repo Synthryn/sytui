@@ -30,25 +30,12 @@ import { decodeRgbaUploads, replayGraphics } from "./kitty-model.mjs";
 import { renderCells } from "./screen-model.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
-const SHOWCASE_MAIN = join(
-  REPOSITORY_ROOT,
-  "examples",
-  "sytui-showcase",
-  "dist",
-  "main.js",
-);
+const SHOWCASE_MAIN = join(REPOSITORY_ROOT, "examples", "sytui-showcase", "dist", "main.js");
 const golden = (page, columns) =>
-  join(
-    HERE,
-    "fixtures",
-    "golden",
-    `showcase-${page}-cell-${columns}x${ROWS}.txt`,
-  );
+  join(HERE, "fixtures", "golden", `showcase-${page}-cell-${columns}x${ROWS}.txt`);
 const skip =
   ptyUnavailableReason() ??
-  (existsSync(SHOWCASE_MAIN)
-    ? false
-    : "build examples/sytui-showcase first (npm run build)");
+  (existsSync(SHOWCASE_MAIN) ? false : "build examples/sytui-showcase first (npm run build)");
 
 const ROWS = 40;
 const ALT_SCREEN_EXIT = "\u001b[?1049l";
@@ -126,9 +113,7 @@ function showcase(page, columns, cell) {
         cols: columns,
         rows: ROWS,
         term: cell ? "xterm-256color" : "xterm-kitty",
-        env: cell
-          ? { SYTUI_RENDERER: "cell", COLORTERM: "truecolor" }
-          : { COLORTERM: "truecolor" },
+        env: cell ? { SYTUI_RENDERER: "cell", COLORTERM: "truecolor" } : { COLORTERM: "truecolor" },
         steps,
         timeoutSeconds: READY_LIMIT_SECONDS,
         gapMs: 50,
@@ -153,9 +138,7 @@ function pageUploads(run) {
 }
 
 function countColor(uploads, hex) {
-  const target = [1, 3, 5].map((at) =>
-    Number.parseInt(hex.slice(at, at + 2), 16),
-  );
+  const target = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
   let count = 0;
   for (const { rgba } of uploads.values()) {
     for (let at = 0; at < rgba.length; at += 4) {
@@ -179,11 +162,7 @@ for (const { page, columns: widths = [120], anchors, colors } of PAGES) {
     void test(`${name}: Kitty route uploads clean graphics`, { skip }, () => {
       const run = showcase(page, columns, false);
       assert.equal(run.exit, 0);
-      const replay = replayGraphics(
-        run.transcript,
-        viewport(columns),
-        run.frameBoundaries,
-      );
+      const replay = replayGraphics(run.transcript, viewport(columns), run.frameBoundaries);
       assert.deepEqual(replay.violations, []);
       assert.deepEqual(replay.unmodelled, []);
       assert.deepEqual(
@@ -194,40 +173,23 @@ for (const { page, columns: widths = [120], anchors, colors } of PAGES) {
       assert.ok(run.transcript.toString("latin1").endsWith(ALT_SCREEN_EXIT));
       const surfaces = replay.placementHistory.filter((spec) => spec.content);
       for (const spec of surfaces) {
-        assert.ok(
-          spec.z < 0,
-          `surface ${spec.id} sits below text (z=${spec.z})`,
-        );
-        assert.ok(
-          spec.row + spec.r - 1 <= ROWS && spec.col + spec.c - 1 <= columns,
-        );
+        assert.ok(spec.z < 0, `surface ${spec.id} sits below text (z=${spec.z})`);
+        assert.ok(spec.row + spec.r - 1 <= ROWS && spec.col + spec.c - 1 <= columns);
       }
       // A page that fell back to cells uploads nothing of its own.
-      assert.ok(
-        pageUploads(run).size >= 2,
-        `the page uploaded its surfaces (${surfaces.length})`,
-      );
+      assert.ok(pageUploads(run).size >= 2, `the page uploaded its surfaces (${surfaces.length})`);
     });
 
     void test(`${name}: pixels carry the theme colours`, { skip }, () => {
       const uploads = pageUploads(showcase(page, columns, false));
       for (const color of colors) {
-        assert.ok(
-          countColor(uploads, color) > 50,
-          `${color} is in the uploaded pixels`,
-        );
+        assert.ok(countColor(uploads, color) > 50, `${color} is in the uploaded pixels`);
       }
     });
 
     void test(`${name}: routes keep identical structure`, { skip }, () => {
-      const kitty = renderCells(
-        showcase(page, columns, false).transcript,
-        viewport(columns),
-      );
-      const cell = renderCells(
-        showcase(page, columns, true).transcript,
-        viewport(columns),
-      );
+      const kitty = renderCells(showcase(page, columns, false).transcript, viewport(columns));
+      const cell = renderCells(showcase(page, columns, true).transcript, viewport(columns));
       for (const anchor of anchors) {
         assert.deepEqual(
           locate(kitty, anchor),
@@ -241,8 +203,7 @@ for (const { page, columns: widths = [120], anchors, colors } of PAGES) {
       const run = showcase(page, columns, true);
       assert.equal(run.exit, 0);
       assert.equal(
-        replayGraphics(run.transcript, viewport(columns), run.frameBoundaries)
-          .commands.length,
+        replayGraphics(run.transcript, viewport(columns), run.frameBoundaries).commands.length,
         0,
         "SYTUI_RENDERER=cell sends no graphics bytes",
       );
@@ -252,10 +213,7 @@ for (const { page, columns: widths = [120], anchors, colors } of PAGES) {
       }
       assert.equal(rows, readFileSync(golden(page, columns), "utf8"));
       for (const anchor of anchors) {
-        assert.ok(
-          rows.includes(anchor),
-          `${anchor} is readable on the cell route`,
-        );
+        assert.ok(rows.includes(anchor), `${anchor} is readable on the cell route`);
       }
     });
   }

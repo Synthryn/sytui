@@ -1,4 +1,8 @@
-/** @jsxImportSource @sytui/react */
+/** @jsxRuntime classic */
+/** @jsx React.createElement */
+// Classic runtime: the module graph must not link react/jsx-runtime before the
+// public entrypoint has checked the installed React version.
+import * as React from "react";
 import type { ReactElement } from "react";
 import { cx } from "@sytui/ui";
 import { Button, Row, Text } from "../catalogue.ts";

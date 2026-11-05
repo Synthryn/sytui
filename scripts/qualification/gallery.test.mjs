@@ -69,17 +69,14 @@ for (const [index, title] of PAGE_TITLES.entries()) {
     `gallery page ${String(index + 1)} (${title}) renders on the Kitty route`,
     { skip },
     () => {
-      const run = runInPty(
-        [appNode() ?? "node", GALLERY, "--page", String(index + 1)],
-        {
-          cols: COLUMNS,
-          rows: ROWS,
-          term: "xterm-kitty",
-          env: { COLORTERM: "truecolor" },
-          steps: [{ at: SETTLE_SECONDS, send: "\u0003" }],
-          timeoutSeconds: SETTLE_SECONDS + 15,
-        },
-      );
+      const run = runInPty([appNode() ?? "node", GALLERY, "--page", String(index + 1)], {
+        cols: COLUMNS,
+        rows: ROWS,
+        term: "xterm-kitty",
+        env: { COLORTERM: "truecolor" },
+        steps: [{ at: SETTLE_SECONDS, send: "\u0003" }],
+        timeoutSeconds: SETTLE_SECONDS + 15,
+      });
       assert.equal(run.exit, 0, "the page exits cleanly on Ctrl-C");
       const screen = renderCells(run.transcript, {
         columns: COLUMNS,
@@ -92,23 +89,14 @@ for (const [index, title] of PAGE_TITLES.entries()) {
         run.frameBoundaries,
       );
       assert.deepEqual(replay.violations, []);
-      assert.deepEqual(
-        [replay.leftoverImages, replay.leftoverPlacements],
-        [[], []],
-      );
+      assert.deepEqual([replay.leftoverImages, replay.leftoverPlacements], [[], []]);
       const pixels = PIXELS[index + 1];
       if (pixels) {
         const counts = colorCounts(decodeRgbaUploads(run.transcript));
         for (const [color, minimum] of Object.entries(pixels.colors)) {
-          assert.ok(
-            (counts.get(color) ?? 0) >= minimum,
-            `${pixels.what}: ${color} pixels`,
-          );
+          assert.ok((counts.get(color) ?? 0) >= minimum, `${pixels.what}: ${color} pixels`);
         }
-        assert.ok(
-          counts.size >= (pixels.distinct ?? 0),
-          `${pixels.what}: ${counts.size} colours`,
-        );
+        assert.ok(counts.size >= (pixels.distinct ?? 0), `${pixels.what}: ${counts.size} colours`);
       }
     },
   );
