@@ -54,15 +54,25 @@ test(
 );
 
 test(
-  "unchanged and moved frames upload nothing; one changed surface uploads once",
+  "an unchanged frame uploads nothing; a clearing move uploads each surface again; one changed surface uploads once",
   testOptions,
   async () => {
     const run = await runAgainstKitty({}, { child: PHASES_CHILD, until: "end" });
     const phase = (name) => phaseOf(run, name);
     assert.ok(frameUploads(phase("start")).length > 0, run.summary());
-    assert.deepEqual(frameUploads(phase("unchanged")), [], "an unchanged repaint uploads nothing");
+    assert.equal(
+      frameUploads(phase("unchanged")).length,
+      0,
+      "an unchanged repaint uploads nothing",
+    );
     assert.equal(phase("unchanged").placements.length, 0, "an unchanged repaint re-places nothing");
-    assert.deepEqual(frameUploads(phase("moved")), [], "a move re-places without uploading");
+    // The move repaints with a screen erase, which frees every Kitty image: each
+    // surface uploads again, then is placed again.
+    assert.equal(
+      frameUploads(phase("moved")).length,
+      frameUploads(phase("start")).length,
+      "a clearing move uploads each surface again",
+    );
     assert.ok(phase("moved").placements.length > 0, "moved surfaces are placed again");
     assert.equal(frameUploads(phase("changed")).length, 1, "only the changed surface uploads");
   },
