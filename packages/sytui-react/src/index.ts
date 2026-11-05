@@ -183,4 +183,5 @@ export {
   type TreeItem,
   type TreeProps,
 } from "./catalogue-collections.ts";
+export * from "./kit/index.ts";
 export const useSyncExternalStore: typeof React.useSyncExternalStore = React.useSyncExternalStore;
