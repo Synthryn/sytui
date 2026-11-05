@@ -651,17 +651,15 @@ fn preflight_raster_work(
             })?,
             crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
         )?;
-        work = checked_graphics_add(
-            work,
-            context_pixels.checked_mul(context.source_orders().len().max(1)).ok_or_else(|| {
-                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
-                    crate::GraphicsBudgetError::ArithmeticOverflow {
-                        operation: crate::GraphicsBudgetArithmetic::Count,
-                    },
-                ))
-            })?,
-            crate::GraphicsBudgetArithmetic::Count,
+        let context_work = surface_work(
+            context_pixels,
+            order
+                .entries()
+                .iter()
+                .filter(|entry| context.source_orders().contains(&entry.source_order))
+                .map(|entry| entry.node),
         )?;
+        work = checked_graphics_add(work, context_work, crate::GraphicsBudgetArithmetic::Count)?;
     }
     for group in direct_groups {
         let bounds = align_to_cells(group.bounds, cell)?;
@@ -682,17 +680,8 @@ fn preflight_raster_work(
             })?,
             crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
         )?;
-        work = checked_graphics_add(
-            work,
-            entry_pixels.checked_mul(group.entries.len().max(1)).ok_or_else(|| {
-                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
-                    crate::GraphicsBudgetError::ArithmeticOverflow {
-                        operation: crate::GraphicsBudgetArithmetic::Count,
-                    },
-                ))
-            })?,
-            crate::GraphicsBudgetArithmetic::Count,
-        )?;
+        let group_work = surface_work(entry_pixels, group.entries.iter().map(|entry| entry.node))?;
+        work = checked_graphics_add(work, group_work, crate::GraphicsBudgetArithmetic::Count)?;
         for entry in &group.entries {
             if context_clip_until(order, entry.context, Some(group.context))?.is_none() {
                 continue;
@@ -751,6 +740,29 @@ fn preflight_raster_work(
         )));
     }
     Ok(())
+}
+
+/// Work to raster one surface: clearing it once plus each node's own area.
+/// Nodes rasterize within their own bounds, so a surface spanning the screen
+/// must not cost its full area per node.
+fn surface_work<'a>(
+    surface_pixels: usize,
+    nodes: impl Iterator<Item = &'a PaintNode>,
+) -> Result<usize, FramePipelineError> {
+    let mut work = surface_pixels;
+    for node in nodes {
+        let Some(own) = graphics_node_bounds(node)? else { continue };
+        let own_pixels =
+            (own.width as usize).checked_mul(own.height as usize).ok_or_else(|| {
+                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+                    crate::GraphicsBudgetError::ArithmeticOverflow {
+                        operation: crate::GraphicsBudgetArithmetic::Count,
+                    },
+                ))
+            })?;
+        work = checked_graphics_add(work, own_pixels, crate::GraphicsBudgetArithmetic::Count)?;
+    }
+    Ok(work)
 }
 
 fn checked_graphics_add(
