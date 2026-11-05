@@ -10,6 +10,8 @@ export interface SwatchItem {
   /** Any colour the style system accepts, for example `#e8603c`. */
   readonly color: string;
   readonly label: string;
+  /** Overrides the group's `commandId` for this swatch. */
+  readonly commandId?: string;
 }
 
 /** Default utilities of a swatch group's parts. */
@@ -30,7 +32,7 @@ export interface SwatchGroupProps extends KitSurfaceProps {
   readonly items: readonly SwatchItem[];
   readonly selectedId?: string;
   readonly disabled?: boolean;
-  /** Command run when a swatch is chosen; the item id is the action target. */
+  /** Command run when a swatch without its own `commandId` is chosen. */
   readonly commandId?: string;
   /** Show a trailing `+` tile that runs this command, for a custom colour. */
   readonly customCommandId?: string;
@@ -62,7 +64,7 @@ export function SwatchGroup({
             label={item.label}
             role="radio"
             variant="ghost"
-            commandId={commandId}
+            commandId={item.commandId ?? commandId}
             disabled={disabled}
             semantics={{ role: "radio", state: { checked: selected, selected } }}
             className={swatch.className}
