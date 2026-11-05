@@ -723,3 +723,64 @@ fn newer_resource_generation_frees_the_old_terminal_image_before_replacement() {
     assert!(envelope.as_bytes().windows(3).any(|window| window == b"d=I"));
     assert!(envelope.as_bytes().windows(4).any(|window| window == b"a=t,"));
 }
+
+fn screen_plan(width: u32, height: u32) -> KittyFramePlan {
+    let destination = ClipRect::new(0, 0, width, height);
+    let mut plan = bridge_plan(destination, Some(destination));
+    plan.geometry.window_width = width;
+    plan.geometry.window_height = height;
+    plan.geometry.columns = u16::try_from(width / 8).expect("columns");
+    plan.geometry.rows = u16::try_from(height / 16).expect("rows");
+    plan.resources[0].width = width;
+    plan.resources[0].height = height;
+    plan.resources[0].rgba = vec![255; width as usize * height as usize * 4];
+    plan
+}
+
+#[test]
+fn a_screen_sized_surface_is_split_into_bands_the_terminal_accepts() {
+    let (_, graphics) = proof();
+    let mut text = TerminalTextGeometryCapabilities::new(7);
+    text.observe_cell_dimensions(crate::CellDimensions::new(8, 16));
+    text.observe_window_pixels(crate::WindowPixels::new(1200, 880));
+    let _ = text.reconcile_with_size(crate::TerminalSize::new(150, 55));
+    // 1200x880 RGBA is 4_224_000 bytes, over the 4 MiB single-image bound.
+    let mut plan = screen_plan(1200, 880);
+    let unsplit = plan.clone();
+    plan.split_oversized_resources();
+
+    assert!(plan.resources.len() > 1);
+    let mut rows = 0;
+    for (resource, placement) in plan.resources.iter().zip(&plan.placements) {
+        assert!(resource.rgba.len() <= crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES / 4);
+        assert_eq!(placement.resource_id, resource.id);
+        assert_eq!(placement.destination, ClipRect::new(0, rows, 1200, resource.height));
+        assert_eq!(placement.visible_destination, Some(placement.destination));
+        assert_eq!(placement.engine_source_order(), unsplit.placements[0].source_order);
+        assert_eq!(resource.height % 16, 0, "bands break on cell rows");
+        rows += i32::try_from(resource.height).expect("height");
+    }
+    assert_eq!(rows, 880);
+    assert_eq!(plan.resources.iter().map(|r| r.rgba.len()).sum::<usize>(), 4_224_000);
+    assert_eq!(
+        plan.resources.iter().map(|r| r.id).collect::<BTreeSet<_>>().len(),
+        plan.resources.len()
+    );
+    assert_eq!(
+        plan.placements.iter().map(|p| p.id).collect::<BTreeSet<_>>().len(),
+        plan.placements.len()
+    );
+
+    // The whole image cannot upload in one frame, but the bands that fit do.
+    let bridge = KittyFrameBridge::new();
+    assert_eq!(bridge.deferred_source_orders(&plan), BTreeSet::from([0]));
+    let (_, frame) =
+        bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("banded frame");
+    assert!(frame.has_graphics());
+
+    // The same image unsplit is a limit the commit degrades on, not a malformed plan.
+    let error = KittyFrameBridge::new()
+        .prepare(b"cells", &unsplit, Some(&text), Some(&graphics))
+        .expect_err("single image over the payload bound");
+    assert_eq!(error.kind(), KittyFramePlanErrorKind::LimitExceeded);
+}

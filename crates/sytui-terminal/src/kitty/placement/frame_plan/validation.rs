@@ -120,13 +120,19 @@ pub(super) fn validate_plan(plan: &KittyFramePlan) -> Result<(), KittyFramePlanE
             })?;
         if resource.width == 0
             || resource.height == 0
-            || pixels
-                > u64::try_from(crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES).unwrap_or(u64::MAX)
             || pixels != u64::try_from(resource.rgba.len()).unwrap_or(u64::MAX)
         {
             return Err(KittyFramePlanError::new(
                 KittyFramePlanErrorKind::InvalidInput,
                 "Kitty frame resource RGBA bytes do not match its dimensions",
+            ));
+        }
+        // A well-formed image the terminal cannot take is a limit, not a
+        // malformed plan: the commit degrades to cells instead of failing.
+        if pixels > u64::try_from(crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES).unwrap_or(u64::MAX) {
+            return Err(KittyFramePlanError::new(
+                KittyFramePlanErrorKind::LimitExceeded,
+                "Kitty frame resource exceeds the single-image payload bound",
             ));
         }
         resource_bytes = resource_bytes.checked_add(resource.rgba.len()).ok_or_else(|| {

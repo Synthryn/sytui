@@ -89,9 +89,6 @@ const PAGES = [
     page: "data",
     anchors: ["Tabs", "Table", "Progress", "Card"],
     colors: BASE,
-    // The small Card's shadow makes the native layer drop every graphics surface of
-    // this page and draw it as plain cells; shadowFix owns the engine fix.
-    todo: "Data page: a shadowed Card (elevation md) drops the whole frame to cells on the Kitty route",
   },
   { page: "code", anchors: ["CodeBlock", "Diff"], colors: CORE },
   {
@@ -175,60 +172,52 @@ function countColor(uploads, hex) {
   return count;
 }
 
-for (const { page, columns: widths = [120], anchors, colors, todo } of PAGES) {
+for (const { page, columns: widths = [120], anchors, colors } of PAGES) {
   for (const columns of widths) {
     const name = `showcase ${page} at ${columns} columns`;
 
-    void test(
-      `${name}: Kitty route uploads clean graphics`,
-      { skip, todo: columns === 120 && todo },
-      () => {
-        const run = showcase(page, columns, false);
-        assert.equal(run.exit, 0);
-        const replay = replayGraphics(
-          run.transcript,
-          viewport(columns),
-          run.frameBoundaries,
-        );
-        assert.deepEqual(replay.violations, []);
-        assert.deepEqual(replay.unmodelled, []);
-        assert.deepEqual(
-          [replay.leftoverImages, replay.leftoverPlacements],
-          [[], []],
-          "exit retires every image",
-        );
-        assert.ok(run.transcript.toString("latin1").endsWith(ALT_SCREEN_EXIT));
-        const surfaces = replay.placementHistory.filter((spec) => spec.content);
-        for (const spec of surfaces) {
-          assert.ok(
-            spec.z < 0,
-            `surface ${spec.id} sits below text (z=${spec.z})`,
-          );
-          assert.ok(
-            spec.row + spec.r - 1 <= ROWS && spec.col + spec.c - 1 <= columns,
-          );
-        }
-        // A page that fell back to cells uploads nothing of its own.
+    void test(`${name}: Kitty route uploads clean graphics`, { skip }, () => {
+      const run = showcase(page, columns, false);
+      assert.equal(run.exit, 0);
+      const replay = replayGraphics(
+        run.transcript,
+        viewport(columns),
+        run.frameBoundaries,
+      );
+      assert.deepEqual(replay.violations, []);
+      assert.deepEqual(replay.unmodelled, []);
+      assert.deepEqual(
+        [replay.leftoverImages, replay.leftoverPlacements],
+        [[], []],
+        "exit retires every image",
+      );
+      assert.ok(run.transcript.toString("latin1").endsWith(ALT_SCREEN_EXIT));
+      const surfaces = replay.placementHistory.filter((spec) => spec.content);
+      for (const spec of surfaces) {
         assert.ok(
-          pageUploads(run).size >= 2,
-          `the page uploaded its surfaces (${surfaces.length})`,
+          spec.z < 0,
+          `surface ${spec.id} sits below text (z=${spec.z})`,
         );
-      },
-    );
+        assert.ok(
+          spec.row + spec.r - 1 <= ROWS && spec.col + spec.c - 1 <= columns,
+        );
+      }
+      // A page that fell back to cells uploads nothing of its own.
+      assert.ok(
+        pageUploads(run).size >= 2,
+        `the page uploaded its surfaces (${surfaces.length})`,
+      );
+    });
 
-    void test(
-      `${name}: pixels carry the theme colours`,
-      { skip, todo: columns === 120 && todo },
-      () => {
-        const uploads = pageUploads(showcase(page, columns, false));
-        for (const color of colors) {
-          assert.ok(
-            countColor(uploads, color) > 50,
-            `${color} is in the uploaded pixels`,
-          );
-        }
-      },
-    );
+    void test(`${name}: pixels carry the theme colours`, { skip }, () => {
+      const uploads = pageUploads(showcase(page, columns, false));
+      for (const color of colors) {
+        assert.ok(
+          countColor(uploads, color) > 50,
+          `${color} is in the uploaded pixels`,
+        );
+      }
+    });
 
     void test(`${name}: routes keep identical structure`, { skip }, () => {
       const kitty = renderCells(

@@ -61,8 +61,7 @@ pub(crate) fn worker_loop(
                         CursorGate::Run => guard.work.pop_front(),
                         CursorGate::Prefer(index) => guard.work.remove(index),
                         CursorGate::Wait => {
-                            let Ok((next_guard, _)) =
-                                signal.wait_timeout(guard, CURSOR_WAIT_SLICE)
+                            let Ok((next_guard, _)) = signal.wait_timeout(guard, CURSOR_WAIT_SLICE)
                             else {
                                 return;
                             };

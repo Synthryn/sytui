@@ -107,4 +107,114 @@ impl KittyFramePlan {
     pub fn resident_resource_keys(&self) -> BTreeSet<(u64, u64)> {
         super::validation::resident_resource_keys(self)
     }
+
+    /// Replace each image over the single-image payload bound with horizontal
+    /// cell-row bands that fit it, so a screen-sized surface can reach the
+    /// terminal in pieces the upload budget admits one frame at a time.
+    ///
+    /// Only images drawn 1:1 and uncropped are split: a band is then the same
+    /// rows of the destination. Band 0 keeps the original identities and the
+    /// others derive theirs (see [`KittyFramePlacement::engine_source_order`]),
+    /// so ids stay stable from frame to frame. Anything
+    /// else is left for validation to reject as a limit.
+    pub fn split_oversized_resources(&mut self) {
+        let band_budget = crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES / 4;
+        let cell_height = self.geometry.cell_height.max(1) as usize;
+        let mut resource_ids =
+            self.resources.iter().map(|resource| resource.id).collect::<BTreeSet<_>>();
+        let mut placement_ids =
+            self.placements.iter().map(|placement| placement.id).collect::<BTreeSet<_>>();
+        let mut resources = Vec::with_capacity(self.resources.len());
+        let mut bands = std::collections::BTreeMap::new();
+        for resource in std::mem::take(&mut self.resources) {
+            let row_bytes = (resource.width as usize).saturating_mul(4);
+            let rows = (band_budget / row_bytes.max(1)) / cell_height * cell_height;
+            let splittable = resource.rgba.len() > crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES
+                && rows > 0
+                && resource.rgba.len() == row_bytes * resource.height as usize
+                && self.placements.iter().filter(|p| p.resource_id == resource.id).all(|p| {
+                    p.crop.is_none()
+                        && p.destination.width == resource.width
+                        && p.destination.height == resource.height
+                });
+            if !splittable {
+                resources.push(resource);
+                continue;
+            }
+            let mut ids = Vec::new();
+            for (band, chunk) in resource.rgba.chunks(rows * row_bytes).enumerate() {
+                let id = if band == 0 {
+                    resource.id
+                } else {
+                    unused_id(resource.id, band, &mut resource_ids)
+                };
+                ids.push(id);
+                resources.push(KittyFrameResource {
+                    id,
+                    generation: resource.generation,
+                    width: resource.width,
+                    height: u32::try_from(chunk.len() / row_bytes).unwrap_or(u32::MAX),
+                    rgba: chunk.to_vec(),
+                });
+            }
+            bands.insert(resource.id, (u32::try_from(rows).unwrap_or(u32::MAX), ids));
+        }
+        self.resources = resources;
+        let mut placements = Vec::with_capacity(self.placements.len());
+        for placement in std::mem::take(&mut self.placements) {
+            let Some((rows, ids)) = bands.get(&placement.resource_id) else {
+                placements.push(placement);
+                continue;
+            };
+            let total = placement.destination.height;
+            for (band, resource_id) in ids.iter().enumerate() {
+                let top = rows.saturating_mul(u32::try_from(band).unwrap_or(u32::MAX));
+                let destination = ClipRect::new(
+                    placement.destination.x,
+                    placement.destination.y.saturating_add_unsigned(top),
+                    placement.destination.width,
+                    (total - top).min(*rows),
+                );
+                placements.push(KittyFramePlacement {
+                    id: if band == 0 {
+                        placement.id
+                    } else {
+                        unused_id(placement.id, band, &mut placement_ids)
+                    },
+                    resource_id: *resource_id,
+                    source_order: placement.source_order
+                        | (u64::try_from(band).unwrap_or(u64::MAX) << BAND_SOURCE_ORDER_SHIFT),
+                    destination,
+                    visible_destination: placement
+                        .visible_destination
+                        .and_then(|visible| visible.intersect(destination)),
+                    ..placement
+                });
+            }
+        }
+        self.placements = placements;
+    }
+}
+
+/// Bands of one image keep its source order in the low bits and take their
+/// index above them, so stacking sees distinct orders.
+const BAND_SOURCE_ORDER_SHIFT: u32 = 32;
+
+impl KittyFramePlacement {
+    /// The source order the plan was built with, before band splitting.
+    #[must_use]
+    pub const fn engine_source_order(&self) -> u64 {
+        self.source_order & ((1 << BAND_SOURCE_ORDER_SHIFT) - 1)
+    }
+}
+
+/// A non-zero identity derived from `base` and `band` that is not in `taken`.
+fn unused_id(base: u64, band: usize, taken: &mut BTreeSet<u64>) -> u64 {
+    let mut id = base;
+    loop {
+        id = id.wrapping_add((band as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)).max(1);
+        if taken.insert(id) {
+            return id;
+        }
+    }
 }

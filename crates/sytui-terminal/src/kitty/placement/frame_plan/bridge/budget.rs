@@ -3,7 +3,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
 };
 
-use super::super::model::KittyFramePlan;
+use super::super::model::{KittyFramePlacement, KittyFramePlan};
 use super::KittyFrameBridge;
 
 const MAX_FRAME_UPLOAD_BYTES: usize = crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES;
@@ -87,7 +87,7 @@ impl KittyFrameBridge {
             .filter(|placement| {
                 !admitted.contains(&(placement.resource_id, placement.resource_generation))
             })
-            .map(|placement| placement.source_order)
+            .map(KittyFramePlacement::engine_source_order)
             .collect()
     }
 }

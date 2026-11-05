@@ -104,6 +104,7 @@ impl NativeTerminal {
         // The bridge measures the exact compressed upload against the output
         // limit; resident images are not re-sent, so no estimate is made here.
         plan.resources = resident_graphics_resources(graphics, &plan);
+        plan.split_oversized_resources();
         Some(plan)
     }
 

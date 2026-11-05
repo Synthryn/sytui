@@ -358,11 +358,17 @@ pub(crate) fn execute_commit(
             cursor_requires_physical_proof,
         },
     );
-    let output = if let Ok(output) = output_result {
-        output
-    } else {
-        release_reserved_completed_event(state, signal, reserved_bytes);
-        return;
+    let output = match output_result {
+        Ok(output) => output,
+        Err(error) => {
+            release_reserved_completed_event(state, signal, reserved_bytes);
+            // The commit failure is already published; tell the waiting
+            // presentation too so it reports it rather than a disposal.
+            if let Some(PresentationDecision { completion, .. }) = presentation {
+                let _ = completion.send(Err(error));
+            }
+            return;
+        }
     };
     if let Some(trace) = completion.as_mut() {
         trace.enter(FramePhase::Scheduling);
@@ -723,7 +729,7 @@ pub(crate) fn write_commit_output(
     frame: &sytui_engine::CommittedFrame,
     cancel: &Arc<AtomicBool>,
     context: CommitOutputContext,
-) -> Result<Vec<u8>, ()> {
+) -> Result<Vec<u8>, BindingError> {
     #[cfg(test)]
     let force_failure = runtime.should_fail_output();
     #[cfg(not(test))]
@@ -766,13 +772,13 @@ pub(crate) fn write_commit_output(
                 signal,
                 notifier,
                 WorkerOutcome::Commit {
-                    error,
+                    error: error.clone(),
                     transaction: context.transaction,
                     full_frame: context.full_frame,
                     resident_bytes: context.resident_bytes,
                 },
             );
-            return Err(());
+            return Err(error);
         }
         Err(CommittedFrameError::Output(error)) => {
             let _ = runtime.terminal.take_output(usize::MAX);
@@ -780,26 +786,27 @@ pub(crate) fn write_commit_output(
                 state,
                 signal,
                 notifier,
-                error,
+                error.clone(),
                 context.full_frame,
                 context.transaction,
                 context.resident_bytes,
             );
-            return Err(());
+            return Err(error);
         }
     };
     if expected_bytes.is_some_and(|expected| receipt.bytes != expected) {
         let _ = runtime.terminal.take_output(usize::MAX);
+        let error = BindingError::invalid_state("native terminal output made partial progress");
         publish_output_failure(
             state,
             signal,
             notifier,
-            BindingError::invalid_state("native terminal output made partial progress"),
+            error.clone(),
             context.full_frame,
             context.transaction,
             context.resident_bytes,
         );
-        return Err(());
+        return Err(error);
     }
     match runtime.terminal.take_output(usize::MAX) {
         Ok(output) => {
@@ -816,12 +823,12 @@ pub(crate) fn write_commit_output(
                 state,
                 signal,
                 notifier,
-                error,
+                error.clone(),
                 context.full_frame,
                 context.transaction,
                 context.resident_bytes,
             );
-            Err(())
+            Err(error)
         }
     }
 }

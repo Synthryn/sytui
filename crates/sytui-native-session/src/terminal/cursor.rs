@@ -120,9 +120,7 @@ impl NativeTerminal {
     /// Whether a cursor challenge is unsettled: awaiting its reply, or armed
     /// (route rebind, resize) and about to be written.
     pub(crate) fn cursor_probe_in_flight(&self) -> bool {
-        self.cursor_probe
-            .as_ref()
-            .is_some_and(|probe| probe.is_active() || probe.is_pending())
+        self.cursor_probe.as_ref().is_some_and(|probe| probe.is_active() || probe.is_pending())
     }
 
     fn has_current_cursor_proof(&self) -> bool {

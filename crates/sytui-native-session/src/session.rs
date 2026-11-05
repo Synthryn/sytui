@@ -1080,7 +1080,14 @@ mod viewport_tests {
             .expect("replacement");
         assert!(session.wait_for_commit_handle("2").expect("replacement prepared"));
         session.drain_events_handle(1).expect("replacement witness");
-        assert!(session.present_commit_handle("2", false).expect("present").wait_handle().is_err());
+        // The waiting presentation reports the output failure itself, not a
+        // worker disposal.
+        let error = session
+            .present_commit_handle("2", false)
+            .expect("present")
+            .wait_handle()
+            .expect_err("output failure");
+        assert_eq!(error.message(), "native terminal output made partial progress");
         assert!(!failure.armed.load(Ordering::Acquire), "presentation crosses native output");
         session.dispose_handle().expect("dispose");
     }

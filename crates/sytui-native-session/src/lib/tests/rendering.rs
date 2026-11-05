@@ -909,7 +909,8 @@ fn projected_visible_anchor_uses_presented_geometry_and_retained_target_identity
 
 #[test]
 fn native_hit_receipt_routes_decorative_overlap_and_gates_selection_start() {
-    let text = |value: &str| BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("bounded text");
+    let text =
+        |value: &str| BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("bounded text");
     let style = |node: u64, name: &str, value: PropertyValue| Mutation::SetStyle {
         handle: handle(node),
         name: text(name),
