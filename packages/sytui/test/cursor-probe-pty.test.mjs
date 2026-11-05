@@ -73,6 +73,21 @@ test(
   },
 );
 
+test(
+  "a host without cursor authority commits once a late cursor report arrives",
+  testOptions,
+  async () => {
+    const run = await runChild({ answer: "tracked-late", authority: "unknown" });
+    assert.deepEqual(
+      run.markerNames(),
+      ["settled", "updated-a", "updated-b", "closed"],
+      run.summary(),
+    );
+    assert.ok(run.before("settled").includes("stable-header"), "the first frame is written");
+    assert.ok(run.between("updated-a", "updated-b").includes("bbbbbb"), run.summary());
+  },
+);
+
 for (const { route, environment } of [
   { route: "multiplexer", environment: { TMUX: "/tmp/tmux,1,0" } },
   { route: "dumb", environment: { TERM: "dumb" } },
@@ -86,7 +101,7 @@ for (const { route, environment } of [
 /**
  * Run the child in a PTY whose peer tracks the cursor through DECSC, DECRC and
  * CUP and answers `CSI 6n` according to `answer`: `tracked` reports the
- * tracked position, `ignores-cup` reports home, `silent` stays quiet.
+ * tracked position, `tracked-late` reports it after 400 ms, `ignores-cup` reports home, `silent` stays quiet.
  */
 async function runChild({ answer, authority = "configured", environment = {} }) {
   assert.ok(nodePty, "node-pty is required");
@@ -161,7 +176,10 @@ async function runChild({ answer, authority = "configured", environment = {} }) 
           restored: null,
         });
         if (answer === "tracked") terminal.write(`\u001b[${cursor.row};${cursor.column}R`);
-        else if (answer === "ignores-cup") terminal.write("\u001b[1;1R");
+        else if (answer === "tracked-late") {
+          const report = `\u001b[${cursor.row};${cursor.column}R`;
+          setTimeout(() => terminal.write(report), 400);
+        } else if (answer === "ignores-cup") terminal.write("\u001b[1;1R");
       } else {
         cursor.row = Number(row || "1");
         cursor.column = Number(column || "1");

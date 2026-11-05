@@ -77,6 +77,11 @@ export class NodeTerminalHost {
     return this.#capabilities.attachNativeInputIngress(ingress);
   }
 
+  /** Begin the next input read so replies arriving before the first `read()` are ingested. */
+  primeInputRead(): void {
+    this.#lifecycle.primeRead();
+  }
+
   inputArrivalWatermark(): bigint | null {
     return this.#runtime.handle.inputArrivalWatermark?.() ?? null;
   }

@@ -40,6 +40,9 @@ import type { ProbeBrokerSnapshot } from "./probe.ts";
 import type { SessionCloseReport } from "./session.ts";
 import { nativeOutputCloseError } from "./native-output.ts";
 
+/** Reads begun ahead of the consumer stop here; the consumer's own reads continue the stream. */
+const MAXIMUM_PRIMED_READS = 8;
+
 /** Owns host open/read/close sequencing and bounded teardown. */
 export class NodeTerminalHostLifecycle {
   readonly #runtime: NodeTerminalHostRuntime;
@@ -78,6 +81,42 @@ export class NodeTerminalHostLifecycle {
   }
 
   async read(): Promise<NodeHostReadReceipt> {
+    const runtime = this.#runtime;
+    const primed = runtime.primedReads.shift();
+    if (primed !== undefined) return primed;
+    return this.readNow();
+  }
+
+  /**
+   * Start reading now and keep reading until the caller takes over, so input
+   * that arrives before the first `read()` call, such as probe replies during
+   * the first commit, reaches the attached ingress.
+   */
+  primeRead(): void {
+    const runtime = this.#runtime;
+    if (runtime.primedReads.length > 0 || runtime.state !== "active") return;
+    this.queuePrimedRead();
+  }
+
+  private queuePrimedRead(): void {
+    const runtime = this.#runtime;
+    const operation = this.readNow();
+    runtime.primedReads.push(operation);
+    operation.then(
+      () => {
+        if (
+          runtime.state === "active" &&
+          runtime.primedReads.length < MAXIMUM_PRIMED_READS &&
+          runtime.primedReads.includes(operation)
+        ) {
+          this.queuePrimedRead();
+        }
+      },
+      () => undefined,
+    );
+  }
+
+  private async readNow(): Promise<NodeHostReadReceipt> {
     const runtime = this.#runtime;
     assertActiveHost(runtime.state);
     const operation = runtime.readTail.then(() => runtime.reader.read());

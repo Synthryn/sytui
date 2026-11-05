@@ -4,6 +4,7 @@ import {
   NodeTerminalHostError,
   type NodeHostClock,
   type NodeHostCloseReport,
+  type NodeHostReadReceipt,
   type NodeHostTeardownIssue,
   type NodeHostTeardownScheduler,
   type NodeTerminalHandle,
@@ -51,6 +52,8 @@ export class NodeTerminalHostRuntime {
   readonly readCancellation: Promise<void>;
   readCancellationResolve: (() => void) | null = null;
   readTail: Promise<void> = Promise.resolve();
+  /** Reads begun ahead of the first `read()` call, oldest first; later calls consume them in order. */
+  readonly primedReads: Promise<NodeHostReadReceipt>[] = [];
   nativeInputIngress: NodeTerminalNativeInputIngress | null = null;
   sessionCloseOperation: Promise<SessionCloseReport> | null = null;
   sessionOpenAttempt: Promise<ObservedOperation<TerminalSessionSnapshot>> | null = null;

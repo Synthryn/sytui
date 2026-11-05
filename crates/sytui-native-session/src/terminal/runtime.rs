@@ -59,6 +59,9 @@ pub(super) struct RuntimeKittyClock {
     started: Instant,
     #[cfg(test)]
     injected_ms: Arc<AtomicU64>,
+    /// A PTY child process measures real time; in-process tests inject it.
+    #[cfg(test)]
+    real_time: bool,
 }
 
 impl RuntimeKittyClock {
@@ -71,12 +74,16 @@ impl RuntimeKittyClock {
             started: Instant::now(),
             #[cfg(test)]
             injected_ms: Arc::new(AtomicU64::new(0)),
+            #[cfg(test)]
+            real_time: std::env::var_os("SYTUI_CURSOR_CHILD").is_some(),
         }
     }
 
     #[cfg(test)]
     pub(crate) fn now_ms(&self) -> u64 {
-        let _ = &self.started;
+        if self.real_time {
+            return u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        }
         self.injected_ms.load(Ordering::Acquire)
     }
 

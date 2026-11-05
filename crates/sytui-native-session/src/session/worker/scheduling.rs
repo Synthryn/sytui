@@ -11,6 +11,7 @@ use super::super::types::{
     InFlightInputIdentity, InFlightWork, NativeTerminalControl, PendingWork, SessionState,
 };
 use super::commit::execute_commit;
+use super::cursor_wait::{CURSOR_WAIT_SLICE, CursorGate, gate_commit_on_cursor_proof};
 use super::dispatch::WakeNotifier;
 use super::input::{
     execute_input, execute_resize, publish_terminal_observation, refresh_native_graphics_evidence,
@@ -56,7 +57,26 @@ pub(crate) fn worker_loop(
                         })
                         .and_then(|index| guard.work.remove(index))
                 } else {
-                    guard.work.pop_front()
+                    match gate_commit_on_cursor_proof(&guard.work, &runtime.terminal) {
+                        CursorGate::Run => guard.work.pop_front(),
+                        CursorGate::Prefer(index) => guard.work.remove(index),
+                        CursorGate::Wait => {
+                            let Ok((next_guard, _)) =
+                                signal.wait_timeout(guard, CURSOR_WAIT_SLICE)
+                            else {
+                                return;
+                            };
+                            drop(next_guard);
+                            if runtime.terminal.poll_probe_deadlines().is_err() {
+                                runtime.terminal.disable_graphics_probes();
+                            }
+                            guard = match state.lock() {
+                                Ok(guard) => guard,
+                                Err(_) => return,
+                            };
+                            continue;
+                        }
+                    }
                 };
                 if let Some(work) = work {
                     guard.in_flight_work = Some(match &work {

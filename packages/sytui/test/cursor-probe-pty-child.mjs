@@ -46,8 +46,6 @@ const running = app.run().then(
   () => null,
   (cause) => cause,
 );
-// Terminal input is read only once the first frame is out; the cursor report
-// is processed in this window.
 await sleep(2_000);
 try {
   if (app.lastError !== undefined && app.lastError !== null) throw app.lastError;

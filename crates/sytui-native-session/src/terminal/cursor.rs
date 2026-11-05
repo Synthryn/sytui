@@ -102,7 +102,7 @@ impl NativeTerminal {
     }
 
     /// Expire probe deadlines without an input record.
-    fn poll_probe_deadlines(&mut self) -> BindingResult<()> {
+    pub(crate) fn poll_probe_deadlines(&mut self) -> BindingResult<()> {
         let at_ms = self.runtime_kitty_clock.now_ms();
         let NativeTerminalBackend::Physical { session, .. } = &mut self.backend else {
             return Ok(());
@@ -115,6 +115,14 @@ impl NativeTerminal {
         }
         self.update_trusted_graphics();
         self.start_next_graphics_probe()
+    }
+
+    /// Whether a cursor challenge is unsettled: awaiting its reply, or armed
+    /// (route rebind, resize) and about to be written.
+    pub(crate) fn cursor_probe_in_flight(&self) -> bool {
+        self.cursor_probe
+            .as_ref()
+            .is_some_and(|probe| probe.is_active() || probe.is_pending())
     }
 
     fn has_current_cursor_proof(&self) -> bool {

@@ -462,8 +462,9 @@ function attachNativeInputIngress<State>(
   inputCapabilities: ReturnType<typeof nativeSessionOptionalInputCapabilities>,
   arrivalGate?: PointerArrivalGate,
 ): void {
+  const host = context.inputIngressHost;
   context.setRemoveInputIngress(
-    context.inputIngressHost?.attachNativeInputIngress({
+    host?.attachNativeInputIngress({
       feedInput: (bytes, ranges) => {
         arrivalGate?.record(bytes, ranges);
         return context.nativeInputCallbacks.feedNativeInput(bytes);
@@ -486,6 +487,8 @@ function attachNativeInputIngress<State>(
         : { composition: context.nativeInputCallbacks.compositionNativeInput }),
     }) ?? null,
   );
+  // A terminal answers probes during the first commit; read before it so those replies are not left unread.
+  host?.primeInputRead?.();
 }
 
 function createNativeFacadeStartOrchestrator<State>(

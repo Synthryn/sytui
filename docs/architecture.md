@@ -436,9 +436,10 @@ other probes by at most its 1.5 s deadline. Proof is bound to the route
 generation: a host route rebind discards it and a resize keeps it. The
 first commit after a proof transition is a complete repaint and later commits
 are incremental. Multiplexer, Mosh, `SYTUI_RENDERER=cell`, `TERM=dumb`, and
-headless routes are never probed. Terminal input is read only after the first
-frame, so a host that declares no cursor authority still fails that first
-commit closed; the probe cannot rescue it.
+headless routes are never probed. The host requests terminal input before the
+first frame and the worker holds a commit that lacks cursor authority until the
+in-flight challenge settles, so a late report admits the first commit; an
+unanswered challenge expires at its deadline and the commit fails closed.
 
 ### Stalled terminals
 
