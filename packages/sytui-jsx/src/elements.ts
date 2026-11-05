@@ -140,14 +140,19 @@ const MAX_LAYOUT_SETTLE_PASSES = 2;
 interface ViewportPass {
   /** Placed width by tree path; factories at that path resolve at it instead of the frame width. */
   readonly widths: ReadonlyMap<string, number>;
-  /** Measuring walks stand in an empty box for each factory's output and record where it went. */
+  /** Where each factory's element went; null when the walk only resolves. */
   readonly records: { path: string; columns: number; element: UIElement }[] | null;
+  /** Stand an empty box with the factory's own layout props in for its output. */
+  readonly box: boolean;
 }
 
 /**
- * Settling lays the tree out once per pass with every factory's output replaced by an empty box
- * that keeps only its own layout props. The factory's text then cannot decide the width it is
- * about to be given, while siblings keep their real content.
+ * Settling asks layout twice per pass: with each factory's real output, and with that output
+ * replaced by an empty box that keeps only its own `style` and `className`. Content can only
+ * widen a placement, never narrow it, so the larger answer is the width the factory's container
+ * really gives it: the box answer frees a factory from the width its own text asks for, the
+ * content answer keeps a content-sized container from collapsing around an empty box. A box
+ * that gets no width at all is sized by its content alone, so the factory keeps its width.
  */
 function settleViewportTree(
   element: UIElement,
@@ -155,25 +160,32 @@ function settleViewportTree(
   measure: ViewportLayoutMeasure,
 ): UIElement {
   const widths = new Map<string, number>();
+  const walk = (box: boolean, records: ViewportPass["records"]): UIElement =>
+    resolveViewportTreeAt(element, context, new Set<UIElement>(), 0, { widths, records, box }, "0");
   for (let pass = 0; ; pass += 1) {
-    const records: NonNullable<ViewportPass["records"]> = [];
-    const probe = resolveViewportTreeAt(element, context, new Set<UIElement>(), 0, { widths, records }, "0");
-    if (records.length === 0) return probe;
+    const full: NonNullable<ViewportPass["records"]> = [];
+    const content = walk(false, full);
+    if (full.length === 0) return content;
     if (pass < MAX_LAYOUT_SETTLE_PASSES) {
-      const placed = measure(
-        probe,
-        records.map((record) => record.element),
-      );
+      const boxed: NonNullable<ViewportPass["records"]> = [];
+      const empty = walk(true, boxed);
+      const withContent = measure(content, full.map((record) => record.element));
+      const withBox = measure(empty, boxed.map((record) => record.element));
       let changed = false;
-      for (const record of records) {
-        const columns = Math.min(placed.get(record.element) ?? 0, context.viewport.columns);
-        if (columns < 1 || columns === record.columns) continue;
+      const boxedAt = new Map(boxed.map((record) => [record.path, record.element]));
+      full.forEach((record) => {
+        const boxElement = boxedAt.get(record.path);
+        const emptyWidth = boxElement === undefined ? 0 : (withBox.get(boxElement) ?? 0);
+        // An empty box layout gives no width is sized by its content alone: nothing to feed back.
+        const placed = emptyWidth < 1 ? 0 : Math.max(withContent.get(record.element) ?? 0, emptyWidth);
+        const columns = Math.min(placed, context.viewport.columns);
+        if (columns < 1 || columns === record.columns) return;
         widths.set(record.path, columns);
         changed = true;
-      }
+      });
       if (changed) continue;
     }
-    return resolveViewportTreeAt(element, context, new Set<UIElement>(), 0, { widths, records: null }, "0");
+    return content;
   }
 }
 
@@ -191,9 +203,9 @@ function resolveViewportTreeAt(
     const width = pass?.widths.get(path);
     const own = width === undefined ? context : narrowRenderContext(context, width);
     const resolved = resolveViewportElement(source, own);
-    if (pass?.records != null && viewportFactories.has(source)) {
+    if (pass?.box === true && viewportFactories.has(source)) {
       const box = layoutBox(resolved);
-      pass.records.push({ path, columns: own.viewport.columns, element: box });
+      pass.records?.push({ path, columns: own.viewport.columns, element: box });
       return box;
     }
     let childrenChanged = false;
@@ -214,6 +226,9 @@ function resolveViewportTreeAt(
       copyOverlayInvokerMetadata(resolved, projected);
       copyElementLifecycleMetadata(resolved, projected);
       result = copyElementUnmountMetadata(resolved, projected);
+    }
+    if (pass?.box === false && viewportFactories.has(source)) {
+      pass.records?.push({ path, columns: own.viewport.columns, element: result });
     }
     return result;
   } finally {

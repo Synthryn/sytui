@@ -184,7 +184,11 @@ describe("public Markdown rendered-row windows", () => {
     expect(window.start).toBe(500);
     const rendered = frameText(window, columns);
     // Painting asks Rust for the visible rows plus 32 rows of overscan, never the whole paragraph.
-    expect(requested).toEqual([{ firstRow: 468, rowLimit: 88 }]);
+    // Layout settling resolves the factory more than once; every request is the same window.
+    expect(requested.length).toBeGreaterThan(0);
+    expect(new Set(requested.map((request) => JSON.stringify(request)))).toEqual(
+      new Set([JSON.stringify({ firstRow: 468, rowLimit: 88 })]),
+    );
     const expected = nativeTextWrap
       .window({ text: source, columns, firstRow: 500, rowLimit: 24 })
       .rows.map((row) => row.text)

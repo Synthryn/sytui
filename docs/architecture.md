@@ -318,14 +318,17 @@ The hosts opt in by setting `RenderContext.measureLayout`: `sytui` injects it
 into every frame context and into its render root, and `@sytui/testing` passes
 it when resolving. `resolveViewportTree` settles whenever it is present.
 
-Settling lays the tree out with each factory's output replaced by an empty box
-that keeps only its own `style` and `className`, so a factory's text cannot
-decide the width it is about to be given; siblings keep their real content.
-Factories nested inside a factory's output inherit its width. A box Rust
-places with zero width (an `auto`-width item in a row, which Rust sizes to its
-content) reports nothing, and the factory keeps the frame width. Give such a
-container a percent or fraction width (`w-full`, `fraction(1)`) so layout has
-a width to report.
+Each pass asks layout twice: with every factory's real output, and with that
+output replaced by an empty box that keeps only its own `style` and
+`className`. Content can only widen a placement, so the larger answer is used:
+the box answer frees a factory from the width its own text asks for, and the
+content answer keeps a content-sized container from collapsing around an empty
+box. Factories nested inside a factory's output inherit its width. An
+`auto`-width flex item that Rust sizes to its content (for example `grow` on an
+auto-basis item) reports its content width, so the factory keeps the frame
+width and may clip; give the container a percent or fraction width (`w-full`,
+`fraction(1)`) so layout has a width to report. A factory may be resolved
+several times per frame.
 
 ### Why Kitty builds pixel paint and cell paint
 
