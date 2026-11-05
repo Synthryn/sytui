@@ -25,7 +25,7 @@ describe("@sytui/ui segmented control", () => {
       text: "│",
       semantics: { role: "separator", name: "view separator" },
     });
-    expect(String(selected.props.className)).toContain("px-2");
+    expect(selected.props["className"]).toEqual(expect.stringContaining("px-2") as unknown);
 
     expect(control.props).toMatchObject({
       semantics: { role: "tablist", name: "view", value: "Logs" },
