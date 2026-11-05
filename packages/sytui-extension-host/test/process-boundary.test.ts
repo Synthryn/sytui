@@ -1242,6 +1242,8 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         const anchor = join(runtimeRoot, String(anchorName));
         renameSync(anchor, join(runtimeRoot, "saved-anchor"));
         mkdirSync(anchor, 0o700);
+        // The generation token is keyed by name; a genuinely new directory has no token.
+        rmSync(join(runtimeRoot, `.sytui-generation-${String(anchorName)}`));
         createPartitionedRuntimeDirectories(runtimeRoot, 1, 0, 2);
 
         const replaced = await runConcurrentWorkerProbe(source, {
@@ -1250,7 +1252,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         });
         expect(replaced.status).toBe(0);
         expect(replaced.stderr).toBe("");
-        expect(parseBoundedScavengingResult(replaced.stdout).remaining).toBeLessThanOrEqual(
+        expect(parseBoundedScavengingResult(replaced.stdout).remaining).toBe(
           directories.length + 1,
         );
 
