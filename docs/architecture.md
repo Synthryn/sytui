@@ -328,7 +328,7 @@ box. Factories nested inside a factory's output inherit its width. An
 auto-basis item) reports its content width, so the factory keeps the frame
 width and may clip; give the container a percent or fraction width (`w-full`,
 `fraction(1)`) so layout has a width to report. A factory may be resolved
-several times per frame, but at most once per distinct width: a factory whose
+several times per frame (once per settle pass); a factory whose
 placed width equals the frame width runs once.
 
 ### Why Kitty builds pixel paint and cell paint

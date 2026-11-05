@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createViewportElement, resolveViewportTree, Text, View } from "../src/elements.ts";
-import type { ViewportLayoutMeasure } from "../src/types-element.ts";
+import type { UIElement, ViewportLayoutMeasure } from "../src/types-element.ts";
 
 /** Layout that places every target at `columns`. */
 function placeAt(columns: number): ViewportLayoutMeasure {
@@ -10,7 +10,7 @@ function placeAt(columns: number): ViewportLayoutMeasure {
 
 describe("viewport factory settling", () => {
   it("runs a factory once while layout keeps placing it at the frame width", () => {
-    const factory = vi.fn(() => Text({ text: "x" }));
+    const factory = vi.fn<() => UIElement>(() => Text({ text: "x" }));
     resolveViewportTree(View({ children: [createViewportElement(factory)] }), {
       viewport: { columns: 20, rows: 4 },
       measureLayout: placeAt(20),
