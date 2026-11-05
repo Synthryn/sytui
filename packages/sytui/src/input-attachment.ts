@@ -9,6 +9,7 @@ import {
   copyOverlayInvokerMetadata,
 } from "@sytui/jsx/_internal/semantic-projection";
 import type { FrameSource } from "./host-source.ts";
+import type { LayoutMeasure } from "./layout-measure.ts";
 import type { SytuiSourceChange, SytuiSourceChangeKind, UIElement } from "./public-types.ts";
 import type { SytuiMeasuredScrollLookup } from "./public-types-source.ts";
 import {
@@ -675,6 +676,7 @@ export function createInputAwareSource<State>(
     readonly rows: number;
   }) => SytuiMeasuredScrollLookup,
   requestFocus?: (nodeId: bigint) => void,
+  measureLayout?: LayoutMeasure,
 ): FrameSource<State> {
   let disposed = false;
   const listeners = new Set<() => void>();
@@ -708,6 +710,12 @@ export function createInputAwareSource<State>(
             ? {}
             : { measuredScrollFor: measuredScrollFor(context.viewport) }),
           ...(requestFocus === undefined ? {} : { requestFocus }),
+          ...(measureLayout === undefined
+            ? {}
+            : {
+                measureLayout: (tree: UIElement, targets: readonly UIElement[]) =>
+                  measureLayout(tree, targets, context.viewport),
+              }),
         }),
       );
     },

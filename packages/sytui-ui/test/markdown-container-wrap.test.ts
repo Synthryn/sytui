@@ -70,16 +70,16 @@ describe("viewport factories inside a container narrower than the frame", () => 
     expectWrappedWithin(spans, COLUMNS - SIDEBAR);
   });
 
-  it("wraps Markdown at the width Rust gives className padding, border and flex", () => {
+  it("wraps Markdown at the width Rust gives className padding, border and percent width", () => {
     const spans = frameSpans(
       View({
-        className: "flex-row",
+        className: "flex-row w-full",
         children: [
           View({
-            className: "flex-1 p-1 border",
+            className: "w-full p-1 border",
             children: [Markdown({ source: WORDS.join(" ") })],
           }),
-          View({ className: "w-[22]", children: [Markdown({ source: "side" })] }),
+          View({ className: "w-[22c]", children: [Markdown({ source: "side" })] }),
         ],
       }),
     );
@@ -93,13 +93,13 @@ describe("viewport factories inside a container narrower than the frame", () => 
     );
     const spans = frameSpans(
       View({
-        className: "flex-row",
+        className: "flex-row w-full",
         children: [
-          View({ className: "w-[30] border", children: [probe] }),
-          View({ className: "flex-1", children: [Text({ text: "rest" })] }),
+          View({ className: "w-[30c] border", children: [probe] }),
+          View({ className: "grow", children: [Text({ text: "rest" })] }),
         ],
       }),
     );
-    expect(spans.map((span) => span.text).join("\n")).toContain("columns:28");
+    expect(paintedWords(spans, COLUMNS).words).toContain("columns:28");
   });
 });

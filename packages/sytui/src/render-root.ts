@@ -10,6 +10,7 @@ import { synchronizeBoundInputFocus, validateInputBindings } from "./input-bindi
 import type { SytuiInputAttachmentManager } from "./input-attachment.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
 import type { SytuiMeasuredScrollLookup } from "./public-types-source.ts";
+import type { LayoutMeasure } from "./layout-measure.ts";
 
 export function createApplicationRenderRoot(
   canonicalRenderRoot: SytuiRenderRoot,
@@ -19,6 +20,7 @@ export function createApplicationRenderRoot(
   _previousArtifacts: () => InputInteractionArtifactSnapshot | null,
   recordArtifacts: (artifacts: InputInteractionArtifactSnapshot | null) => void,
   measuredScrollFor?: (viewport: PublicTypes.UIViewport | null) => SytuiMeasuredScrollLookup,
+  measureLayout?: LayoutMeasure,
 ): SytuiRenderRoot {
   let textWrap: ReturnType<typeof loadNativeTextWrap>;
   let textWrapLoaded = false;
@@ -27,9 +29,13 @@ export function createApplicationRenderRoot(
       textWrap = loadNativeTextWrap();
       textWrapLoaded = true;
     }
+    const viewport = context.interaction.viewport ?? DEFAULT_TERMINAL_DIMENSIONS;
     const liveRoot = resolveViewportTree(root, {
-      viewport: context.interaction.viewport ?? DEFAULT_TERMINAL_DIMENSIONS,
+      viewport,
       ...(textWrap === undefined ? {} : { textWrap }),
+      ...(measureLayout === undefined
+        ? {}
+        : { measureLayout: (tree, targets) => measureLayout(tree, targets, viewport) }),
     });
     const attachedRoot = inputAttachmentManager.discover(liveRoot);
     const renderContext =

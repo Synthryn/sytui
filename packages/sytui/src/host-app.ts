@@ -36,6 +36,7 @@ import {
 import type { FrameSource, SourceAppOptions } from "./host-source.ts";
 import { adaptPublicApp, adaptPublicFailure } from "./error-boundary.ts";
 import { SytuiAppError } from "./errors.ts";
+import { createLayoutMeasure, type LayoutMeasure } from "./layout-measure.ts";
 import { createMissingThemeTokensError } from "./theme-diagnostics.ts";
 import {
   type SytuiApp,
@@ -82,6 +83,7 @@ function trackedApplicationRoot<State>(
   configuredKeymap: Parameters<typeof createApplicationRenderRoot>[2],
   interactionState: FacadeState<State>,
   measured: ReturnType<typeof createNativeMeasuredScrollContext>,
+  measureLayout: LayoutMeasure,
 ): ReturnType<typeof trackNativeRoot> {
   return trackNativeRoot(
     createApplicationRenderRoot(
@@ -92,6 +94,7 @@ function trackedApplicationRoot<State>(
       () => interactionState.current?.artifacts ?? measured.artifacts,
       measured.recordArtifacts,
       measured.forViewport,
+      measureLayout,
     ),
   );
 }
@@ -214,11 +217,18 @@ function hostFrameSource<State>(
   attachments: ReturnType<typeof createInputAttachmentManager>,
   measured: ReturnType<typeof createNativeMeasuredScrollContext>,
   interactionState: FacadeState<State>,
+  measureLayout: LayoutMeasure,
 ): FrameSource<State> {
-  const source = createInputAwareSource(configured, attachments, measured.forViewport, (nodeId) => {
-    interactionState.app?.interaction.focusOnPublish(nodeId);
-    source.invalidate?.("controller");
-  });
+  const source = createInputAwareSource(
+    configured,
+    attachments,
+    measured.forViewport,
+    (nodeId) => {
+      interactionState.app?.interaction.focusOnPublish(nodeId);
+      source.invalidate?.("controller");
+    },
+    measureLayout,
+  );
   return source;
 }
 
@@ -233,6 +243,7 @@ function createSourceAppInternal<State>(
   const interactionState: FacadeState<State> = { app: null };
   const ownsTextSelection = options.textSelection === undefined;
   const textSelection = options.textSelection ?? new TextSelectionController();
+  let layout: ReturnType<typeof createLayoutMeasure> | null = null;
   try {
     const configuredKeymap = resolveConfiguredKeymap(options.keymap, options.keymapOptions);
     const {
@@ -253,7 +264,29 @@ function createSourceAppInternal<State>(
     const explicitInputBindings = normalizeInputBindings(inputBinding, configuredInputBindings);
     const measured = createNativeMeasuredScrollContext();
     const inputAttachments = createInputAttachmentManager(explicitInputBindings);
-    const source = hostFrameSource(configuredSource, inputAttachments, measured, interactionState);
+    // Presentation inputs resolve lazily: the render options and assembled app follow the source.
+    layout = createLayoutMeasure(() => ({
+      theme: canonicalRenderOptions.theme,
+      styleEnvironment: assemblyState.assembled?.app.styleEnvironment,
+    }));
+    const hosted = hostFrameSource(
+      configuredSource,
+      inputAttachments,
+      measured,
+      interactionState,
+      layout.measure,
+    );
+    const ownedLayout = layout;
+    const source: typeof hosted = Object.freeze({
+      ...hosted,
+      dispose: (): void => {
+        try {
+          hosted.dispose();
+        } finally {
+          ownedLayout.dispose();
+        }
+      },
+    });
     const interactionLifecycle = createSytuiInteractionLifecycle();
     const { canonicalRenderOptions, styledMouseEnvironment } = preparePublicRenderOptions(
       render,
@@ -275,6 +308,7 @@ function createSourceAppInternal<State>(
       configuredKeymap,
       interactionState,
       measured,
+      layout.measure,
     );
     const { dimensions, terminalDimensions } = preparePublicViewport(options, render);
     let nativeResize: NativeResize | null = null,
@@ -336,6 +370,7 @@ function createSourceAppInternal<State>(
     return (lifecycle.attach(() => attachedApp.close()), adaptPublicApp(attachedApp));
   } catch (cause: unknown) {
     if (ownsTextSelection) textSelection.dispose();
+    layout?.dispose();
     void (interactionState.app?.dispose() ?? assemblyState.assembled?.app.close())?.catch(
       () => undefined,
     );

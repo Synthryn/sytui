@@ -24,6 +24,7 @@ import type {
   OverlayProps,
   CustomSurfaceProps,
   RenderContext,
+  ViewportLayoutMeasure,
 } from "./types.ts";
 
 type RawProps = Readonly<object>;
@@ -119,19 +120,19 @@ export function resolveViewportElement(element: UIElement, context: RenderContex
   throw new UIInputError("viewport element nesting exceeds the supported limit");
 }
 
-/** Resolve every viewport factory once so discovery and projection share one live tree. */
-export function resolveViewportTree(element: UIElement, context: RenderContext): UIElement {
-  return resolveViewportTreeAt(element, context, new Set<UIElement>(), 0, null, "0");
-}
-
 /**
- * Reads the content width, in cells, that the renderer's layout placed for each of `targets`,
- * elements of the resolved `tree`. Elements the layout did not place are absent.
+ * Resolve every viewport factory so discovery and projection share one live tree. With
+ * `context.measureLayout`, the renderer's layout places the result and each factory resolves
+ * again at the width layout gave its element, until widths stop changing or the pass cap is
+ * reached. Layout stays with the renderer; this only feeds its answer back.
  */
-export type ViewportLayoutMeasure = (
-  tree: UIElement,
-  targets: readonly UIElement[],
-) => ReadonlyMap<UIElement, number>;
+export function resolveViewportTree(element: UIElement, context: RenderContext): UIElement {
+  const measure = context.measureLayout;
+  if (measure === undefined) {
+    return resolveViewportTreeAt(element, context, new Set<UIElement>(), 0, null, "0");
+  }
+  return settleViewportTree(element, context, measure);
+}
 
 /** Re-resolutions after the first: widths of nested factories settle one container level per pass. */
 const MAX_LAYOUT_SETTLE_PASSES = 2;
@@ -139,36 +140,40 @@ const MAX_LAYOUT_SETTLE_PASSES = 2;
 interface ViewportPass {
   /** Placed width by tree path; factories at that path resolve at it instead of the frame width. */
   readonly widths: ReadonlyMap<string, number>;
-  readonly records: { path: string; columns: number; element: UIElement }[];
+  /** Measuring walks stand in an empty box for each factory's output and record where it went. */
+  readonly records: { path: string; columns: number; element: UIElement }[] | null;
 }
 
 /**
- * Resolve viewport factories at the frame width, let the renderer's layout place the result, and
- * resolve each factory again at the width layout gave its element, until widths stop changing
- * or the pass cap is reached. Layout stays with the renderer; this only feeds its answer back.
+ * Settling lays the tree out once per pass with every factory's output replaced by an empty box
+ * that keeps only its own layout props. The factory's text then cannot decide the width it is
+ * about to be given, while siblings keep their real content.
  */
-export function resolveViewportTreeSettled(
+function settleViewportTree(
   element: UIElement,
   context: RenderContext,
   measure: ViewportLayoutMeasure,
 ): UIElement {
   const widths = new Map<string, number>();
   for (let pass = 0; ; pass += 1) {
-    const records: ViewportPass["records"] = [];
-    const tree = resolveViewportTreeAt(element, context, new Set<UIElement>(), 0, { widths, records }, "0");
-    if (records.length === 0 || pass > MAX_LAYOUT_SETTLE_PASSES - 1) return tree;
-    const placed = measure(
-      tree,
-      records.map((record) => record.element),
-    );
-    let changed = false;
-    for (const record of records) {
-      const columns = Math.min(placed.get(record.element) ?? 0, context.viewport.columns);
-      if (columns < 1 || columns === record.columns) continue;
-      widths.set(record.path, columns);
-      changed = true;
+    const records: NonNullable<ViewportPass["records"]> = [];
+    const probe = resolveViewportTreeAt(element, context, new Set<UIElement>(), 0, { widths, records }, "0");
+    if (records.length === 0) return probe;
+    if (pass < MAX_LAYOUT_SETTLE_PASSES) {
+      const placed = measure(
+        probe,
+        records.map((record) => record.element),
+      );
+      let changed = false;
+      for (const record of records) {
+        const columns = Math.min(placed.get(record.element) ?? 0, context.viewport.columns);
+        if (columns < 1 || columns === record.columns) continue;
+        widths.set(record.path, columns);
+        changed = true;
+      }
+      if (changed) continue;
     }
-    if (!changed) return tree;
+    return resolveViewportTreeAt(element, context, new Set<UIElement>(), 0, { widths, records: null }, "0");
   }
 }
 
@@ -186,6 +191,11 @@ function resolveViewportTreeAt(
     const width = pass?.widths.get(path);
     const own = width === undefined ? context : narrowRenderContext(context, width);
     const resolved = resolveViewportElement(source, own);
+    if (pass?.records != null && viewportFactories.has(source)) {
+      const box = layoutBox(resolved);
+      pass.records.push({ path, columns: own.viewport.columns, element: box });
+      return box;
+    }
     let childrenChanged = false;
     const children = resolved.children.map((child, index) => {
       const next = resolveViewportTreeAt(child, own, active, depth + 1, pass, `${path}.${String(index)}`);
@@ -205,13 +215,18 @@ function resolveViewportTreeAt(
       copyElementLifecycleMetadata(resolved, projected);
       result = copyElementUnmountMetadata(resolved, projected);
     }
-    if (pass !== null && viewportFactories.has(source)) {
-      pass.records.push({ path, columns: own.viewport.columns, element: result });
-    }
     return result;
   } finally {
     active.delete(source);
   }
+}
+
+function layoutBox(resolved: UIElement): UIElement {
+  const { style, className } = resolved.props;
+  return View({
+    ...(style === undefined ? {} : { style }),
+    ...(className === undefined ? {} : { className }),
+  } as ViewProps);
 }
 
 function resolveViewportResult(source: UIElement, result: UIElement): UIElement {

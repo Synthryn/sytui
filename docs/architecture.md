@@ -294,25 +294,38 @@ Go and Python bindings is not implied by the Node-API surface.
 #### Viewport factories resolve at their placed width
 
 A viewport factory (`createViewportElement`: Markdown, `RichTextBlocks`,
-`Responsive`-style components, `Grid`, `Table`, ...) receives
+`Grid`, `Table`, ...) receives
 `RenderContext.viewport.columns` equal to the **content width Rust layout
 placed for its element**, not the frame width. TypeScript never estimates that
 width, so `className` widths, borders, padding, margins and flex shrink all
 count:
 
-1. The renderer resolves every factory at the frame width.
+1. The renderer resolves every factory at the frame width (or its last placed width).
 2. A headless native layout probe (`NativeLayoutProbe`, `@sytui/host-node`)
-   commits the resolved tree to its own session and returns each factory
+   commits the tree to its own session and returns each factory
    element's `content_rect.width` from the applied geometry.
 3. Each factory whose width differs is resolved again at that width; factories
-   nested in its output inherit it until their own placement is known.
+   nested in its output inherit it.
 
 The passes stop when no width changes or after two re-resolutions, and a tree
 without viewport factories never reaches the probe. Contract change: a
-factory in a container narrower than the frame (for example a `Responsive`
-pane in a sidebar) now sees the container's columns and picks its narrow
-layout accordingly; `viewport.rows` stays the frame height. Primitive
+factory in a container narrower than the frame (a Markdown pane beside a
+sidebar) now sees the container's columns, so any responsive threshold it
+applies uses that width; `viewport.rows` stays the frame height. Primitive
 `responsive` props and the scene surface still use the frame width.
+
+The hosts opt in by setting `RenderContext.measureLayout`: `sytui` injects it
+into every frame context and into its render root, and `@sytui/testing` passes
+it when resolving. `resolveViewportTree` settles whenever it is present.
+
+Settling lays the tree out with each factory's output replaced by an empty box
+that keeps only its own `style` and `className`, so a factory's text cannot
+decide the width it is about to be given; siblings keep their real content.
+Factories nested inside a factory's output inherit its width. A box Rust
+places with zero width (an `auto`-width item in a row, which Rust sizes to its
+content) reports nothing, and the factory keeps the frame width. Give such a
+container a percent or fraction width (`w-full`, `fraction(1)`) so layout has
+a width to report.
 
 ### Why Kitty builds pixel paint and cell paint
 

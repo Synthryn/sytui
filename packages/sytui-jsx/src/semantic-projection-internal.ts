@@ -1,6 +1,6 @@
 import type { ContractResult } from "@sytui/spec";
 
-import { resolveViewportTree, resolveViewportTreeSettled, type ViewportLayoutMeasure } from "./elements.ts";
+import { resolveViewportTree } from "./elements.ts";
 
 import {
   createRenderContext,
@@ -13,10 +13,9 @@ import {
   type SemanticProjectionOptions,
 } from "./semantic.ts";
 import type { TextWrapProvider } from "./text-wrap.ts";
-import type { UIElement, UIViewport } from "./types.ts";
+import type { UIElement, UIViewport, ViewportLayoutMeasure } from "./types.ts";
 
-export { resolveViewportTree, resolveViewportTreeSettled } from "./elements.ts";
-export type { ViewportLayoutMeasure } from "./elements.ts";
+export { resolveViewportTree } from "./elements.ts";
 export { collectSceneNodeIds } from "./semantic-identifiers.ts";
 
 export {
@@ -55,10 +54,7 @@ export function resolveViewportTreeWithNativeAdmission(
   textWrap?: TextWrapProvider,
   measure?: ViewportLayoutMeasure,
 ): UIElement {
-  const context = createRenderContext(viewport, admission, textWrap);
-  return measure === undefined
-    ? resolveViewportTree(element, context)
-    : resolveViewportTreeSettled(element, context, measure);
+  return resolveViewportTree(element, createRenderContext(viewport, admission, textWrap, measure));
 }
 
 export { retainDefaultTextSelection, copyDefaultTextSelection } from "./text-selection-intent.ts";

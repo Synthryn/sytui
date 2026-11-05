@@ -2,7 +2,7 @@ import type { CustomSurfaceRenderDescriptor, CustomSurfaceSnapshot } from "@sytu
 import type { ContractResult } from "@sytui/spec";
 
 import type { TextWrapProvider } from "./text-wrap.ts";
-import type { RenderContext, UIViewport } from "./types.ts";
+import type { RenderContext, UIViewport, ViewportLayoutMeasure } from "./types.ts";
 
 export type NativeSurfaceAdmission = (
   descriptor: CustomSurfaceRenderDescriptor,
@@ -14,8 +14,13 @@ export function createRenderContext(
   viewport: UIViewport,
   admission?: NativeSurfaceAdmission,
   textWrap?: TextWrapProvider,
+  measureLayout?: ViewportLayoutMeasure,
 ): RenderContext {
-  const context = Object.freeze({ viewport, ...(textWrap === undefined ? {} : { textWrap }) });
+  const context = Object.freeze({
+    viewport,
+    ...(textWrap === undefined ? {} : { textWrap }),
+    ...(measureLayout === undefined ? {} : { measureLayout }),
+  });
   attach(context, admission);
   return context;
 }
