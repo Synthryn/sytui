@@ -1231,6 +1231,59 @@ fn utility_execution_transfers_values_into_shared_cascade() {
 }
 
 #[test]
+fn axis_padding_utilities_beat_the_shorthand_in_either_class_order() {
+    use super::{colors::Colors, layer::Layer};
+    use crate::{
+        LayoutLength, RichStyleBudget, StyleCacheContext, StyleCascade, StyleCascadeInput,
+        StyleCascadeLayer, StyleColorDepth, StyleValue,
+    };
+    let theme_bytes = theme_packet(vec![]);
+    let theme_source = decode_style_authoring(&theme_bytes).expect("theme packet");
+    let theme = super::theme::Theme::read(&theme_source).expect("theme");
+    let catalog = crate::canonical_style_catalog().expect("catalogue");
+    let property =
+        |name| catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, name).expect("property").id();
+    for classes in ["col p-1 py-0", "py-0 col p-1", "py-0 px-3 p-1"] {
+        let bytes = root_packet(1, record(vec![("classUtilities", text(classes))]));
+        let source = decode_style_authoring(&bytes).expect("node packet");
+        let node = super::node::Node::read(&source).expect("node");
+        let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
+        let mut parent = Some(&mut quota as &mut dyn RichStyleBudget);
+        let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+        let prepared = super::utility::prepare(
+            &node,
+            &theme,
+            catalog,
+            StyleCacheContext::new(),
+            &mut scope,
+        )
+        .expect("prepared");
+        let mut colors = Colors::new(&theme, false, StyleColorDepth::TrueColor);
+        let mut layer = Layer::new(catalog, StyleCascadeLayer::Class);
+        super::utility_emit::apply(prepared, catalog, &mut colors, &mut layer, &mut scope)
+            .expect("executed");
+        let mut input = StyleCascadeInput::new();
+        layer.append_to(&mut input, &mut scope).expect("class layer");
+        let computed = StyleCascade::new(catalog)
+            .resolve_with_budget(&input, &[], &mut scope)
+            .expect("cascade");
+        let left = if classes.contains("px-3") { 3 } else { 1 };
+        for (name, value) in [
+            ("padding-top", 0),
+            ("padding-bottom", 0),
+            ("padding-left", left),
+            ("padding-right", left),
+        ] {
+            assert_eq!(
+                computed.value(property(name)),
+                Some(&StyleValue::Length(LayoutLength::Fixed(value))),
+                "{classes}: {name}"
+            );
+        }
+    }
+}
+
+#[test]
 fn utility_execution_refuses_invalid_inactive_values_and_output_quota_exhaustion() {
     use super::{colors::Colors, layer::Layer};
     use crate::{RichStyleBudget, StyleCacheContext, StyleCascadeLayer, StyleColorDepth};

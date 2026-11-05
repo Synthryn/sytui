@@ -16,8 +16,16 @@ describe("@sytui/ui segmented control", () => {
         { id: "disabled", label: "Disabled", disabled: true },
       ],
     });
-    const selected = childAt(control, 1);
-    const disabled = childAt(control, 2);
+    const selected = childAt(control, 2);
+    const disabled = childAt(control, 4);
+    const separator = childAt(control, 1);
+
+    expect(control.children).toHaveLength(5);
+    expect(separator.props).toMatchObject({
+      text: "│",
+      semantics: { role: "separator", name: "view separator" },
+    });
+    expect(selected.props).toMatchObject({ className: expect.stringContaining("px-2") });
 
     expect(control.props).toMatchObject({
       semantics: { role: "tablist", name: "view", value: "Logs" },

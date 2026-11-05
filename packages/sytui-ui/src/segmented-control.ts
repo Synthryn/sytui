@@ -25,7 +25,7 @@ import type {
 
 /** A bordered track; the selected segment is a filled, rounded pill inside it. */
 const SEGMENTED_CLASS_NAME = "bg-raised border border-border rounded-lg";
-const SEGMENT_CLASS_NAME = "px-1 rounded-md fg-muted hover:fg-heading focus:border-focus";
+const SEGMENT_CLASS_NAME = "px-2 rounded-md fg-muted hover:fg-heading focus:border-focus";
 const SELECTED_SEGMENT_CLASS_NAME = `${SEGMENT_CLASS_NAME} bg-selection fg-heading bold`;
 
 /** A bounded, controlled tab-like control for choosing one segment. */
@@ -86,8 +86,21 @@ export const SegmentedControl: CatalogueComponent<SegmentedControlProps> = (
       index,
     );
   });
+  // A muted rule between neighbours keeps unselected labels from reading as one word.
+  const separated = segmentChildren.flatMap((segment, index) =>
+    index === 0
+      ? [segment]
+      : [
+          Text({
+            text: orientation === "vertical" ? "─" : "│",
+            tone: "muted",
+            semantics: { role: "separator", name: `${label} separator` },
+          }),
+          segment,
+        ],
+  );
   const visibleChildren =
-    segmentChildren.length === 0 ? [Text({ text: emptyLabel, tone: "muted" })] : segmentChildren;
+    separated.length === 0 ? [Text({ text: emptyLabel, tone: "muted" })] : separated;
 
   return NativeView(
     cleanProps({
