@@ -118,6 +118,8 @@ export const Progress: CatalogueComponent<ProgressProps> = (props: ProgressProps
   const compact = responsiveMode(safeColumns) === "narrow";
   const trackWidthValue = trackWidth(safeColumns, width, compact, showValue);
   const valueLabel = indeterminate ? "indeterminate" : `${String(Math.round(range.ratio * 100))}%`;
+  // Only the text form survives without colour and in a vertical track.
+  const visualBar = !noColor && orientation === "horizontal";
   const track = progressTrack({
     animated: animated && !reducedMotion && !noMotion,
     compact,
@@ -129,14 +131,26 @@ export const Progress: CatalogueComponent<ProgressProps> = (props: ProgressProps
     valueLabel,
     width: trackWidthValue,
   });
-  const content = progressContent(track, orientation, children);
+  const content = visualBar
+    ? progressBarContent({
+        animated: animated && !reducedMotion && !noMotion,
+        children,
+        frame,
+        indeterminate,
+        ratio: range.ratio,
+        showValue: showValue && !compact,
+        sourceClassName,
+        valueLabel,
+        width: trackWidthValue,
+      })
+    : progressContent(track, orientation, children);
   const semanticDescription = progressDescription(description, indeterminate, label, range);
   const motionReduced = reducedMotion || noMotion;
   return NativeView(
     cleanProps({
       ...rest,
       children: content,
-      className: progressClassName(sourceClassName, rest.style, noColor),
+      className: progressClassName(sourceClassName, rest.style, noColor, visualBar),
       label,
       style: mergeLayout(
         rest.style,
@@ -251,10 +265,59 @@ function progressClassName(
   source: UICommonProps["className"],
   style: UICommonProps["style"] | undefined,
   noColor: boolean,
+  visualBar: boolean,
 ): string | undefined {
   if (style?.recipe !== undefined) return source;
   if (noColor) return mergeUIClassName("col gap-1 p-1 bold", source);
+  if (visualBar) return mergeUIClassName("col fg-text", source);
   return mergeUIClassName(UI_THEME_CLASS_NAMES["ui-status"], source);
+}
+
+function barPart(length: number, className: string): UIElement {
+  return NativeView({
+    className,
+    style: { layout: { width: cells(length), height: cells(1), overflow: "clip" } },
+  });
+}
+
+/** A filled pill: graphics terminals round it, cells paint it as solid blocks. */
+function progressBarContent(options: {
+  readonly animated: boolean;
+  readonly children: UICommonProps["children"];
+  readonly frame: number;
+  readonly indeterminate: boolean;
+  readonly ratio: number;
+  readonly showValue: boolean;
+  readonly sourceClassName: UICommonProps["className"];
+  readonly valueLabel: string;
+  readonly width: number;
+}): UICommonProps["children"] {
+  const { width } = options;
+  const segment = options.indeterminate
+    ? Math.max(1, Math.round(width / 4))
+    : Math.round(options.ratio * width);
+  const offset =
+    options.indeterminate && options.animated && Number.isSafeInteger(options.frame)
+      ? Math.abs(options.frame) % (width - segment + 1)
+      : 0;
+  const tone = /(?:^|\s)fg-([a-z][\w-]*)/u.exec(options.sourceClassName ?? "")?.[1] ?? "accent";
+  const track = NativeView({
+    className: "row bg-raised rounded-full",
+    label: "progress track",
+    style: {
+      layout: { direction: "row", width: cells(width), height: cells(1), overflow: "clip" },
+    },
+    children: [
+      ...(offset > 0 ? [barPart(offset, "")] : []),
+      ...(segment > 0 ? [barPart(segment, `bg-${tone} rounded-full`)] : []),
+    ],
+  });
+  const line = NativeView({
+    className: "row gap-1",
+    style: { layout: { direction: "row", overflow: "clip" } },
+    children: options.showValue ? [track, Text({ text: options.valueLabel })] : [track],
+  });
+  return options.children === undefined ? line : [line, options.children];
 }
 
 function safeOrientation(value: ProgressOrientation | undefined): ProgressOrientation {

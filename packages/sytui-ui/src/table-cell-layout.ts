@@ -23,7 +23,7 @@ import {
 import { dataGridCellText } from "./data-grid-helpers.ts";
 import { Text } from "./controls.ts";
 import { Spacer } from "./layout-primitives.ts";
-import { selectionCell, selectionMarker } from "./selection.ts";
+import { selectionMarker } from "./selection.ts";
 import type { TableCell, TablePartStyles, TableProps, TableRichCell } from "./component-types.ts";
 import type { TableSelectionSnapshot } from "./table-selection-types.ts";
 import type { TableColumnEntry } from "./table-layout-types.ts";
@@ -49,7 +49,6 @@ export function tableRowCell(
   columnIndex: number,
   compact: boolean,
   compactWidth: number,
-  rowSelected: boolean,
   ids: readonly (UIKey | undefined)[],
   rowNodeId: UIKey | undefined,
   cellPartStyle: TablePartStyles["cell"],
@@ -83,16 +82,6 @@ export function tableRowCell(
         bindings,
         cellDisabled,
       ),
-      cellPartStyle,
-    );
-  }
-  if (
-    rowSelected &&
-    columnIndex === 0 &&
-    (selection === undefined || selection.cursorType === "row")
-  ) {
-    return applyTableCellStyle(
-      legacySelectedCell(row, entry, compact, compactWidth, id, rowNodeId, text, label, style),
       cellPartStyle,
     );
   }
@@ -165,41 +154,6 @@ function tableCellBindings(
       rowIndex ?? 0,
     ),
   );
-}
-
-function legacySelectedCell(
-  row: TableProps["rows"][number],
-  entry: TableColumnEntry,
-  compact: boolean,
-  compactWidth: number,
-  id: UIKey | undefined,
-  rowNodeId: UIKey | undefined,
-  text: string,
-  label: string,
-  style: ReturnType<typeof cellLayout>,
-): UIElement {
-  const value = row.cells[entry.sourceIndex];
-  return entry.layout.align === "left" && !isRichTableCell(value)
-    ? compact
-      ? responsiveSelectionCell(
-          text,
-          label,
-          style,
-          compactWidth,
-          id,
-          rowNodeId === undefined ? [] : [rowNodeId],
-        )
-      : selectionCell(text, label, style, id, rowNodeId === undefined ? [] : [rowNodeId])
-    : tableSelectionCell(
-        tableCellChild(value, text),
-        isRichTableCell(value) ? tableCellText(value) : text,
-        label,
-        style,
-        compact ? compactWidth : entry.layout.resolvedWidth,
-        id,
-        rowNodeId === undefined ? [] : [rowNodeId],
-        entry.layout.align,
-      );
 }
 
 function plainTableCell(

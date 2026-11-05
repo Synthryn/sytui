@@ -23,6 +23,7 @@ import {
 } from "./component-helpers.ts";
 import { actionBindings, applyPartStyle, cleanProps } from "./component-utils.ts";
 import { Button, Text } from "./controls.ts";
+import { Icon } from "./icon.ts";
 import { List, type ListProps } from "./list.ts";
 import { Menu } from "./menu.ts";
 import { Popover } from "./overlays.ts";
@@ -402,7 +403,14 @@ function renderTrigger(
       model.partStyles?.triggerContent === undefined && model.partStyles?.content === undefined
         ? undefined
         : { content: model.partStyles?.triggerContent ?? model.partStyles?.content },
-    children: Text({ text: model.triggerValue }),
+    children: [
+      Text({ text: model.triggerValue, className: "grow" }),
+      Icon({
+        name: model.expanded ? "chevron-up" : "chevron-down",
+        className: "fg-muted",
+        cellFallback: Text({ text: model.expanded ? "▴" : "▾" }),
+      }),
+    ],
   });
 }
 

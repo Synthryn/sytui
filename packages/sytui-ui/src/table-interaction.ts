@@ -20,7 +20,7 @@ import {
 } from "./component-utils.ts";
 import type { CompositeWindowRange } from "./composite-window.ts";
 import type { TablePartStyles, TableProps } from "./component-types.ts";
-import { mergeUIClassName, uiThemePaintClassName } from "./theme.ts";
+import { mergeUIClassName } from "./theme.ts";
 import { tableRowCell } from "./table-cell-layout.ts";
 import {
   stickyRowChildren,
@@ -50,6 +50,10 @@ interface TableRowsOptions {
   readonly stickyRegions: TableStickyRegions;
   readonly offsetColumn: number;
 }
+
+/** A quiet row: no border of its own, the selected row is a filled pill. */
+const TABLE_ROW_CLASS_NAME =
+  "px-1 fg-text rounded-md hover:bg-raised selected:bg-selection selected:fg-heading focus:bg-selection active:bg-selection";
 
 export function tableRows(options: TableRowsOptions): readonly UIElement[] {
   const {
@@ -92,7 +96,6 @@ export function tableRows(options: TableRowsOptions): readonly UIElement[] {
         columnIndex,
         compact,
         viewportWidth,
-        selected,
         rowCellIds,
         rowNodeId,
         partStyles?.cell,
@@ -119,9 +122,7 @@ export function tableRows(options: TableRowsOptions): readonly UIElement[] {
         label: `row ${String(row.id)}`,
         children: rowContent,
         className: mergeUIClassName(
-          partStyles?.row?.style?.recipe === undefined
-            ? uiThemePaintClassName("ui-table")
-            : undefined,
+          partStyles?.row?.style?.recipe === undefined ? TABLE_ROW_CLASS_NAME : undefined,
           partStyles?.row?.className,
         ),
         style: mergeInteraction(rowStyle, {

@@ -7,6 +7,7 @@ import {
   mergeInteraction,
   mergeLayout,
   mergeUIStyle,
+  cells,
   withRole,
 } from "./component-helpers.ts";
 import {
@@ -16,6 +17,7 @@ import {
   cleanProps,
 } from "./component-utils.ts";
 import { Text } from "./controls.ts";
+import { Icon } from "./icon.ts";
 import { mergeUIClassName, UI_THEME_CLASS_NAMES } from "./theme.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 import { boundedText } from "./catalogue-phase2-shared.ts";
@@ -83,13 +85,15 @@ function renderCheckbox(props: CheckboxProps & { readonly columns: number }): UI
   const unavailable = checkboxUnavailable(disabled, loading, rootStyle, rest.semantics);
   const checkedState = checkboxCheckedState(checked, defaultChecked, indeterminate);
   const marker = checkboxMarker(checkedState, loading);
+  // The box carries the state; the `[x]` text form stays for no-colour.
   const text = fitColumns(
-    `${marker} ${label}${checkboxSuffix(loading, error)}`,
+    `${noColor ? `${marker} ` : ""}${label}${checkboxSuffix(loading, error)}`,
     boundedColumns(columns),
     unicodeProfile,
   );
   const description = descriptionFor(rest.semantics?.description, indeterminate, loading, error);
   const content = applyPartStyle(Text({ text }), partStyles?.content);
+  const box = noColor ? undefined : checkboxBox(checkedState, loading);
 
   return NativeView(
     cleanProps({
@@ -102,7 +106,11 @@ function renderCheckbox(props: CheckboxProps & { readonly columns: number }): UI
         noColor,
       ),
       label,
-      children: checkboxChildren(content, children, partStyles?.content),
+      children: checkboxChildren(
+        box === undefined ? [content] : [box, content],
+        children,
+        partStyles?.content,
+      ),
       style: mergeInteraction(
         mergeLayout(rootStyle, {
           direction: rootStyle?.layout?.direction ?? "row",
@@ -184,13 +192,39 @@ function noColorClassName(style: UICommonProps["style"]): string | undefined {
 }
 
 function checkboxChildren(
-  content: UIElement,
+  content: readonly UIElement[],
   children: UICommonProps["children"],
   part: CheckboxPartStyles["content"],
 ): UIChild[] {
-  if (children === undefined) return [content];
+  const own: UIChild[] = [...content];
+  if (children === undefined) return own;
   const styled = applyPartStyleToChild(children, part);
-  return styled === undefined ? [content] : [content, styled];
+  return styled === undefined ? own : [...own, styled];
+}
+
+/** A rounded two-cell box; checked fills it with the accent and draws a vector check. */
+function checkboxBox(state: boolean | null, loading: boolean): UIElement {
+  const mark = loading
+    ? { text: "…" }
+    : state === null
+      ? { icon: "minus", text: "–" }
+      : state
+        ? { icon: "check", text: "✓" }
+        : undefined;
+  const cellText = Text({ text: ` ${mark?.text ?? ""}` });
+  return NativeView({
+    className: `row rounded-md ${state === false || loading ? "bg-border fg-muted" : "bg-accent fg-heading"}`,
+    style: {
+      layout: { direction: "row", width: cells(2), height: cells(1), overflow: "clip" },
+      interaction: { disabled: true, focusable: false, pointerEvents: "none" },
+    },
+    children:
+      mark === undefined
+        ? []
+        : mark.icon === undefined
+          ? [cellText]
+          : [Icon({ name: mark.icon, cellFallback: cellText })],
+  });
 }
 
 function checkboxBindings(

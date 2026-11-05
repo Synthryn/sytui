@@ -26,8 +26,7 @@ import {
   scopedNodeId,
 } from "./component-utils.ts";
 import { Text } from "./controls.ts";
-import { selectionMarker } from "./selection.ts";
-import { mergeUIClassName, uiThemePaintClassName, uiThemeStateClassName } from "./theme.ts";
+import { mergeUIClassName } from "./theme.ts";
 import type { CatalogueComponent, TabItem, TabsProps } from "./component-types.ts";
 import { boundedColumns, suffixedId } from "./catalogue/shell-policy.ts";
 import { withResponsiveColumns } from "./responsive.ts";
@@ -112,7 +111,7 @@ export const Tabs: CatalogueComponent<TabsProps> = (props: TabsProps): UIElement
       children: [tabList, panel],
       label,
       className: mergeUIClassName(
-        rootStyle?.recipe === undefined ? uiThemePaintClassName("ui-surface") : undefined,
+        rootStyle?.recipe === undefined ? "col" : undefined,
         mergeUIClassName(sourceClassName, partStyles?.root?.className),
       ),
       style: mergeInteraction(
@@ -214,18 +213,11 @@ function renderTabList(options: TabListRenderOptions): UIElement {
   return NativeScrollArea(
     cleanProps({
       id: options.id,
-      offsetColumn: tabStripOffset(
-        options.items,
-        options.activeIndex,
-        options.focusIndex,
-        options.columns,
-      ),
+      offsetColumn: tabStripOffset(options.items, options.focusIndex, options.columns),
       label: `${options.label} list`,
       children: options.tabChildren,
       className: mergeUIClassName(
-        options.partStyle?.style?.recipe === undefined
-          ? mergeUIClassName("border-border", uiThemeStateClassName("ui-menu"))
-          : undefined,
+        options.partStyle?.style?.recipe === undefined ? "row" : undefined,
         options.partStyle?.className,
       ),
       style: mergeInteraction(
@@ -233,7 +225,7 @@ function renderTabList(options: TabListRenderOptions): UIElement {
           mergeLayout(undefined, {
             direction: "row",
             width: fraction(1),
-            gap: 1,
+            gap: 0,
             overflow: "scroll",
             flexShrink: 0,
           }),
@@ -257,29 +249,20 @@ function renderTabList(options: TabListRenderOptions): UIElement {
 }
 
 /** Keep the focused tab visible when labels overflow the strip. */
-function tabStripOffset(
-  items: readonly TabItem[],
-  activeIndex: number,
-  focusIndex: number,
-  columns: number,
-): number {
+function tabStripOffset(items: readonly TabItem[], focusIndex: number, columns: number): number {
   if (focusIndex <= 0 || items.length <= 1) return 0;
-  const contentWidth = items.reduce(
-    (total, item, index) => total + tabLabelWidth(item, index === activeIndex),
-    Math.max(0, items.length - 1),
-  );
+  const contentWidth = items.reduce((total, item) => total + tabLabelWidth(item), 0);
   if (contentWidth <= boundedColumns(columns)) return 0;
-  return items
-    .slice(0, focusIndex)
-    .reduce((total, item, index) => total + tabLabelWidth(item, index === activeIndex) + 1, 0);
+  return items.slice(0, focusIndex).reduce((total, item) => total + tabLabelWidth(item), 0);
 }
 
-function tabLabelWidth(item: TabItem, selected: boolean): number {
+/** The label plus the one-cell padding on each side. */
+function tabLabelWidth(item: TabItem): number {
   const width = graphemeMetrics(item.displayLabel ?? item.label).widths.reduce(
     (total, current) => total + current,
     0,
   );
-  return Math.max(1, width + (selected ? 1 : 0));
+  return Math.max(1, width) + 2;
 }
 
 interface TabPanelRenderOptions {
@@ -303,9 +286,7 @@ function renderTabPanel(options: TabPanelRenderOptions): UIElement {
         options.children ??
         Text({ text: options.emptyLabel, tone: "muted" }),
       className: mergeUIClassName(
-        options.partStyle?.style?.recipe === undefined
-          ? uiThemePaintClassName("ui-panel")
-          : undefined,
+        options.partStyle?.style?.recipe === undefined ? "pt-1" : undefined,
         options.partStyle?.className,
       ),
       style: mergeInteraction(
@@ -354,11 +335,11 @@ interface TabRenderOptions {
 }
 
 /**
- * The selected tab already paints `inverse`, and the button recipe's focus cue
- * is `inverse` too, so focus on the selected tab (or a focused unselected one)
- * would be indistinguishable from selection. Underline is the extra cue.
+ * An underline tab: a rule under every tab, drawn in the accent under the
+ * selected one. Focus adds an underlined label as the extra cue.
  */
-const TAB_PAINT_CLASS_NAME = `${uiThemePaintClassName("ui-button") ?? ""} focus:underline`.trim();
+const TAB_PAINT_CLASS_NAME =
+  "px-1 border-b border-border fg-muted hover:fg-heading focus:underline selected:border-accent selected:fg-heading selected:bold";
 
 function renderTabChildren(options: TabRenderOptions): readonly UIElement[] {
   const narrow = boundedColumns(options.columns) < 40;
@@ -382,7 +363,7 @@ function renderTabChildren(options: TabRenderOptions): readonly UIElement[] {
           ),
         ],
         label: item.label,
-        children: selected ? [selectionMarker(), tabLabel] : tabLabel,
+        children: tabLabel,
         className: mergeUIClassName(
           options.partStyles?.tab?.style?.recipe === undefined ? TAB_PAINT_CLASS_NAME : undefined,
           options.partStyles?.tab?.className,
@@ -391,7 +372,7 @@ function renderTabChildren(options: TabRenderOptions): readonly UIElement[] {
           mergeUIStyle(
             mergeLayout(undefined, {
               direction: "row",
-              width: narrow ? { kind: "cells", value: tabLabelWidth(item, selected) } : fraction(1),
+              width: narrow ? { kind: "cells", value: tabLabelWidth(item) } : fraction(1),
               overflow: "clip",
             }),
             options.partStyles?.tab?.style,

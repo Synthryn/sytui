@@ -69,7 +69,7 @@ export function CustomizePage({ state, columns }: CustomizeProps): ReactElement 
           <SegmentedControl
             label="tone"
             activeId={state.tone}
-            items={TONES.map((id) => ({ id, label: ` ${id} `, commandId: `showcase.tone.${id}` }))}
+            items={TONES.map((id) => ({ id, label: id, commandId: `showcase.tone.${id}` }))}
           />
           <Line>
             <Button

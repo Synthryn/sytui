@@ -16,12 +16,17 @@ import {
 } from "./component-utils.ts";
 import { createActionBinding } from "./actions.ts";
 import { Text } from "./controls.ts";
-import { selectionMarker } from "./selection.ts";
+import { mergeUIClassName } from "./theme.ts";
 import type {
   CatalogueComponent,
   SegmentedControlItem,
   SegmentedControlProps,
 } from "./component-types.ts";
+
+/** A bordered track; the selected segment is a filled, rounded pill inside it. */
+const SEGMENTED_CLASS_NAME = "bg-raised border border-border rounded-lg";
+const SEGMENT_CLASS_NAME = "px-1 rounded-md fg-muted hover:fg-heading focus:border-focus";
+const SELECTED_SEGMENT_CLASS_NAME = `${SEGMENT_CLASS_NAME} bg-selection fg-heading bold`;
 
 /** A bounded, controlled tab-like control for choosing one segment. */
 export const SegmentedControl: CatalogueComponent<SegmentedControlProps> = (
@@ -49,10 +54,8 @@ export const SegmentedControl: CatalogueComponent<SegmentedControlProps> = (
     return scopedView(
       cleanProps({
         label: item.label,
-        children: [
-          ...(selected ? [selectionMarker()] : []),
-          Text({ text: item.displayLabel ?? item.label }),
-        ],
+        className: selected ? SELECTED_SEGMENT_CLASS_NAME : SEGMENT_CLASS_NAME,
+        children: Text({ text: item.displayLabel ?? item.label }),
         style: mergeInteraction(
           mergeLayout(undefined, {
             direction: "row",
@@ -90,6 +93,10 @@ export const SegmentedControl: CatalogueComponent<SegmentedControlProps> = (
     cleanProps({
       ...rest,
       label,
+      className: mergeUIClassName(
+        rest.style?.recipe === undefined ? SEGMENTED_CLASS_NAME : undefined,
+        rest.className,
+      ),
       children: [...visibleChildren, ...(children === undefined ? [] : [children])],
       style: mergeInteraction(
         mergeLayout(rest.style, {

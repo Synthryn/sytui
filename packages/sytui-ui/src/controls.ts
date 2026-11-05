@@ -508,9 +508,11 @@ function renderSwitch(props: SwitchProps & { readonly columns: number }): UIElem
   const visualClassName = switchVisualClassName(rootStyle, noColor, unavailable);
   const state = switchState(checkedState, loading);
   const description = descriptionFor(rest.semantics?.description, loading, error);
-  const text = switchText(state, safeLabel, error, loading, columns, unicodeProfile);
+  // The pill carries the state; the `[on]` text form stays for forced cells and no-colour.
+  const textForm = forceCell || noColor;
+  const text = switchText(state, safeLabel, error, loading, columns, unicodeProfile, textForm);
   const fallback = applyPartStyle(Text({ text }), partStyles?.label);
-  const track = forceCell
+  const track = textForm
     ? undefined
     : switchTrack({
         checked: checkedState,
@@ -582,9 +584,11 @@ function switchText(
   loading: boolean,
   columns: number,
   unicodeProfile: UnicodeProfileId | undefined,
+  textForm: boolean,
 ): string {
   const suffix = loading ? "" : error === undefined ? "" : ` error: ${error}`;
-  return fitColumns(`[${state}] ${label}${suffix}`, boundedColumns(columns), unicodeProfile);
+  const head = textForm ? `[${state}] ` : "";
+  return fitColumns(`${head}${label}${suffix}`, boundedColumns(columns), unicodeProfile);
 }
 
 function switchSemantics(options: {
@@ -641,8 +645,7 @@ function switchChildren(
   track: UIElement | undefined,
   children: UIChild | undefined,
 ): UIChild[] {
-  const content: UIChild[] = [fallback];
-  if (track !== undefined) content.push(track);
+  const content: UIChild[] = track === undefined ? [fallback] : [track, fallback];
   if (children !== undefined) content.push(children);
   return content;
 }
@@ -669,11 +672,11 @@ function switchTrack(options: {
   const trackStyle =
     mergeUIStyle(
       {
-        layout: { direction: "row", width: cells(4), height: cells(1), overflow: "clip" },
+        layout: { direction: "row", width: cells(5), height: cells(1), overflow: "clip" },
         interaction: { disabled: true, focusable: false, pointerEvents: "none" },
         ...(options.noColor || options.partStyles?.track?.style?.recipe !== undefined
           ? {}
-          : { paint: { background: "border", foreground: "border" } }),
+          : { paint: { background: options.checked ? "accent" : "border" } }),
       },
       options.partStyles?.track?.style,
     ) ?? {};
@@ -681,7 +684,7 @@ function switchTrack(options: {
     cleanProps({
       id: childId(baseId, "track"),
       label: `${options.label} track`,
-      className: options.partStyles?.track?.className,
+      className: mergeUIClassName("rounded-full", options.partStyles?.track?.className),
       children: [before, thumb, after].filter((child): child is UIElement => child !== undefined),
       style: {
         ...trackStyle,
@@ -703,11 +706,11 @@ function switchThumb(options: {
   readonly noColor: boolean;
   readonly partStyle: SwitchPartStyles["thumb"];
 }): UIElement {
-  const foreground = options.loading ? "warning" : options.checked ? "success" : "text";
+  const foreground = options.loading ? "warning" : options.checked ? "heading" : "muted";
   const style =
     mergeUIStyle(
       {
-        layout: { width: cells(1), height: cells(1), overflow: "clip" },
+        layout: { width: cells(2), height: cells(1), overflow: "clip" },
         interaction: { disabled: true, focusable: false, pointerEvents: "none" },
         ...(options.noColor || options.partStyle?.style?.recipe !== undefined
           ? {}
@@ -718,7 +721,7 @@ function switchThumb(options: {
   return NativeView(
     cleanProps({
       id: options.id,
-      className: options.partStyle?.className,
+      className: mergeUIClassName("rounded-full", options.partStyle?.className),
       style: {
         ...style,
         interaction: {

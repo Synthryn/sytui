@@ -20,7 +20,7 @@ import { boundedRows, suffixedId } from "./catalogue/shell-policy.ts";
 import type { CompositeWindowRange } from "./composite-window.ts";
 import type { TablePartStyles, TableProps } from "./component-types.ts";
 import { Text } from "./controls.ts";
-import { mergeUIClassName, uiThemePaintClassName } from "./theme.ts";
+import { mergeUIClassName } from "./theme.ts";
 import {
   boundedTableOffset,
   tableActiveScrollOffset,
@@ -226,8 +226,8 @@ export function tableHeader(options: TableHeaderOptions): UIElement {
     cleanProps({
       ...(headerId === undefined ? {} : { id: headerId }),
       label: `${label} ${compact ? "records" : "columns"}`,
-      // Column headings stand apart from the rows under them.
-      className: mergeUIClassName("fg-heading bold", partStyles?.header?.className),
+      // Column headings are quiet and bold, apart from the rows under them.
+      className: mergeUIClassName("px-1 fg-muted bold", partStyles?.header?.className),
       children:
         compact || (stickyRegions.left.length === 0 && stickyRegions.right.length === 0)
           ? headerChildren
@@ -396,9 +396,7 @@ function tableClassName(
 ): TableProps["className"] {
   const rootStyle = mergeUIStyle(sourceStyle, partStyles?.root?.style);
   return mergeUIClassName(
-    rootStyle?.recipe === undefined
-      ? uiThemePaintClassName("ui-table", { background: false })
-      : undefined,
+    rootStyle?.recipe === undefined ? "fg-text" : undefined,
     mergeUIClassName(sourceClassName, partStyles?.root?.className),
   );
 }

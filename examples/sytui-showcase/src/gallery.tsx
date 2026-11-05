@@ -205,7 +205,7 @@ export function FormsPage({ state, controllers, columns }: PageProps): ReactElem
             activeId={state.density}
             items={DENSITIES.map((id) => ({
               id,
-              label: ` ${id} `,
+              label: id,
               commandId: `showcase.density.${id}`,
             }))}
           />
@@ -261,7 +261,6 @@ export function DataPage({ state, controllers, columns }: PageProps): ReactEleme
             }))}
             activeId={activeTab ?? "overview"}
             controller={controllers.tabs}
-            className="row gap-1 selected:bg-selection"
           />
         </Demo>
         <Demo title="Progress" description="Determinate, with a value readout.">
@@ -280,7 +279,6 @@ export function DataPage({ state, controllers, columns }: PageProps): ReactEleme
             controller={controllers.jobs}
             viewportColumns={Math.max(64, Math.floor((columns - 27) / (columns >= 96 ? 2 : 1)) - 6)}
             navigation
-            className="col gap-1"
           />
         </Demo>
         <Demo title="Card" description="Radius and elevation steps; cells keep square borders.">
