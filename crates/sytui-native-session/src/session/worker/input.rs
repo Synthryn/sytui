@@ -21,10 +21,13 @@ pub(crate) fn execute_input(
     mut pending: PendingInput,
 ) {
     let rendered_kitty = runtime.terminal.renders_kitty_graphics();
+    let reuploads = runtime.terminal.graphics_reupload_generation();
     if runtime.terminal.observe_probe_record(&pending.record).is_err() {
         runtime.terminal.disable_graphics_probes();
     }
-    if runtime.terminal.renders_kitty_graphics() != rendered_kitty {
+    if runtime.terminal.renders_kitty_graphics() != rendered_kitty
+        || runtime.terminal.graphics_reupload_generation() != reuploads
+    {
         publish_terminal_observation(state, runtime);
     }
     refresh_native_graphics_evidence(state, runtime);

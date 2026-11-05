@@ -222,6 +222,7 @@ impl NativeTerminal {
         // again with the next frame, once. A repeat rejection degrades to cells.
         if placement && payload.starts_with("ENOENT") && !self.kitty_enoent_retried {
             self.kitty_enoent_retried = true;
+            self.graphics_reupload_generation += 1;
             let frames =
                 self.runtime_kitty_frames.iter().skip(frame_index).cloned().collect::<Vec<_>>();
             let (trusted, committed) =

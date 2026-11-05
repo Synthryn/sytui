@@ -54,6 +54,7 @@ const terminalObservation = Object.freeze({
   nativeSessionGeneration: "8",
   nativeRouteGeneration: "native-graphics-1",
   resizeGeneration: "3",
+  graphicsReuploadGeneration: "0",
   renderBackend: "kitty",
 });
 
@@ -256,6 +257,7 @@ describe("native terminal observation adapter", () => {
       nativeSessionGeneration: "0",
       nativeRouteGeneration: "0",
       resizeGeneration: "0",
+      graphicsReuploadGeneration: "0",
       renderBackend: "cell",
     });
     const session = loadedSession({ terminalObservation: () => observation });

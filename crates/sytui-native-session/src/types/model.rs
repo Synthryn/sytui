@@ -19,6 +19,9 @@ pub struct NativeTerminalObservation {
     pub native_session_generation: String,
     pub native_route_generation: String,
     pub resize_generation: String,
+    /// Counts images the terminal freed that the session uploads again; a change
+    /// asks the host for a repaint even when the backend is unchanged.
+    pub graphics_reupload_generation: String,
     /// Renderer selected for the current proof: `kitty` or `cell`.
     pub render_backend: String,
 }

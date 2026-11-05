@@ -621,6 +621,7 @@ fn kitty_enoent_placement_reuploads_once_then_downgrades() {
         .expect("first ENOENT is retried, not an error");
     assert!(terminal.trusted_graphics.is_some());
     assert!(terminal.graphics_cleanup.is_some());
+    assert_eq!(terminal.observation().graphics_reupload_generation, "1");
 
     terminal
         .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))

@@ -92,6 +92,10 @@ impl NativeTerminal {
             && profile.supports(KittyStaticFeature::TextCoexistence, &graphics.generation)
     }
 
+    pub(crate) fn graphics_reupload_generation(&self) -> u64 {
+        self.graphics_reupload_generation
+    }
+
     pub(crate) fn trusted_graphics_geometry(&self) -> Option<KittyFrameGeometry> {
         let evidence = self.trusted_graphics_evidence()?;
         let generation = self.probe_generation();

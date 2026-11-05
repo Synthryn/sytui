@@ -49,6 +49,7 @@ export const CONSERVATIVE_NATIVE_OBSERVATION: NativeTerminalObservation = Object
   nativeSessionGeneration: "0",
   nativeRouteGeneration: "unknown",
   resizeGeneration: "0",
+  graphicsReuploadGeneration: "0",
   renderBackend: "cell",
 });
 
@@ -190,6 +191,7 @@ function nativeObservation(session: NativeSessionHandle): NativeTerminalObservat
       nativeSessionGeneration: "0",
       nativeRouteGeneration: "unknown",
       resizeGeneration: "0",
+      graphicsReuploadGeneration: "0",
       renderBackend: "cell",
     });
   }
@@ -581,18 +583,23 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
   );
   const pendingRefreshes = new Map<string, Promise<void>>();
   let renderedBackend: NativeRenderBackend | null = null;
+  let renderedReuploads: string | null = null;
   let backendRepaint: Promise<void> | null = null;
   const repaintForRenderBackend = (): void => {
     const session = bridge.session;
     if (bridge.disposed || session === null || options.assembled.app.snapshot.state !== "active")
       return;
-    const backend = session.terminalObservation?.call(session)?.renderBackend ?? null;
-    if (backend === null || backend === renderedBackend) return;
+    const observed = session.terminalObservation?.call(session) ?? null;
+    const backend = observed?.renderBackend ?? null;
+    const reuploads = observed?.graphicsReuploadGeneration ?? null;
+    if (backend === null || (backend === renderedBackend && reuploads === renderedReuploads))
+      return;
     const first = renderedBackend === null;
     renderedBackend = backend;
+    renderedReuploads = reuploads;
     // The first frame already used the backend proved at startup; later proof
-    // changes (probe completion, resize, runtime rejection) need a full repaint
-    // because no source state changed.
+    // changes (probe completion, resize, runtime rejection, images freed and
+    // uploaded again) need a full repaint because no source state changed.
     if (first && backend === "cell") return;
     if (backendRepaint !== null) return;
     backendRepaint = bridge

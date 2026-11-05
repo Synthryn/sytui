@@ -65,6 +65,7 @@ const physicalObservation: NativeTerminalObservation = {
   nativeSessionGeneration: "1",
   nativeRouteGeneration: "direct",
   resizeGeneration: "0",
+  graphicsReuploadGeneration: "0",
   renderBackend: "cell",
 };
 

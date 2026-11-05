@@ -135,6 +135,7 @@ impl NativeTerminal {
             kitty_probe: None,
             kitty_static_probe: None,
             resize_generation: 0,
+            graphics_reupload_generation: 0,
             graphics_evidence_closed: false,
             #[cfg(test)]
             test_graphics: false,
@@ -183,6 +184,7 @@ impl NativeTerminal {
             kitty_probe: None,
             kitty_static_probe: None,
             resize_generation: 0,
+            graphics_reupload_generation: 0,
             graphics_evidence_closed: false,
             #[cfg(test)]
             test_graphics: false,
@@ -665,6 +667,7 @@ impl NativeTerminal {
             native_session_generation: generation.session().to_string(),
             native_route_generation: generation.route().to_owned(),
             resize_generation: self.resize_generation.to_string(),
+            graphics_reupload_generation: self.graphics_reupload_generation.to_string(),
             render_backend: String::from(if self.renders_kitty_graphics() {
                 "kitty"
             } else {

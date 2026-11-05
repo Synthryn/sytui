@@ -56,6 +56,8 @@ export interface NativeTerminalObservation {
   readonly nativeSessionGeneration: string;
   readonly nativeRouteGeneration: string;
   readonly resizeGeneration: string;
+  /** Counts images the terminal freed that were uploaded again; a change asks the host to repaint. */
+  readonly graphicsReuploadGeneration: string;
   /** Renderer the native session selected from its current terminal proof. */
   readonly renderBackend: NativeRenderBackend;
 }

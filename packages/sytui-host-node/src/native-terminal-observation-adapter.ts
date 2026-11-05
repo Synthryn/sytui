@@ -29,6 +29,7 @@ export function nativeTerminalObservation(
     "nativeSessionGeneration",
     "nativeRouteGeneration",
     "resizeGeneration",
+    "graphicsReuploadGeneration",
     "renderBackend",
   ];
   const nullableKeys = ["colorDepth", "hostRoute", "hostRouteGeneration", "hostRouteEpoch"];
@@ -49,6 +50,7 @@ export function nativeTerminalObservation(
   const nativeSessionGeneration = value.nativeSessionGeneration;
   const nativeRouteGeneration = value.nativeRouteGeneration;
   const resizeGeneration = value.resizeGeneration;
+  const graphicsReuploadGeneration = value.graphicsReuploadGeneration;
   const renderBackend = value.renderBackend;
   const hostRouteStamp = normalizeHostRouteStamp([hostRoute, hostRouteGeneration, hostRouteEpoch]);
   if (
@@ -68,6 +70,7 @@ export function nativeTerminalObservation(
     !isCanonicalUint64(nativeSessionGeneration) ||
     !isNativeField(nativeRouteGeneration) ||
     !isCanonicalUint64(resizeGeneration) ||
+    !isCanonicalUint64(graphicsReuploadGeneration) ||
     (renderBackend !== "kitty" && renderBackend !== "cell")
   ) {
     throw invalidArtifact(
@@ -89,6 +92,7 @@ export function nativeTerminalObservation(
     nativeSessionGeneration,
     nativeRouteGeneration,
     resizeGeneration,
+    graphicsReuploadGeneration,
     renderBackend,
   });
 }
