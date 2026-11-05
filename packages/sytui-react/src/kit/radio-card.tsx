@@ -1,3 +1,4 @@
+/** @jsxImportSource @sytui/react */
 import type { ReactElement, ReactNode } from "react";
 import { cx } from "@sytui/ui";
 import { Button, Column, Row, Text } from "../catalogue.ts";
@@ -62,7 +63,10 @@ export function RadioCard({
       style={root.style}
     >
       <Row className="gap-1">
-        <Text text={selected ? "◉" : "○"} {...partProps(partStyles, "indicator", variants.indicator)} />
+        <Text
+          text={selected ? "◉" : "○"}
+          {...partProps(partStyles, "indicator", variants.indicator)}
+        />
         <Text text={label} {...partProps(partStyles, "title", variants.title)} />
       </Row>
       {description === undefined ? null : (

@@ -1,3 +1,4 @@
+/** @jsxImportSource @sytui/react */
 import type { ReactElement } from "react";
 import { cx } from "@sytui/ui";
 import { Row, Text } from "../catalogue.ts";
@@ -8,7 +9,10 @@ export type KbdPart = "root" | "key";
 
 /** Default utilities of a keycap's parts; build a keycap from your own primitives with them. */
 export function kbdVariants(size: KbdSize = "md"): Readonly<Record<KbdPart, string>> {
-  return { root: "row gap-1", key: cx("bg-raised fg-muted rounded", size === "sm" ? "px-0" : "px-1") };
+  return {
+    root: "row gap-1",
+    key: cx("bg-raised fg-muted rounded", size === "sm" ? "px-0" : "px-1"),
+  };
 }
 
 export interface KbdProps extends KitSurfaceProps {
@@ -19,7 +23,14 @@ export interface KbdProps extends KitSurfaceProps {
 }
 
 /** Keyboard keycaps, quiet by default so they sit beside labels and buttons. */
-export function Kbd({ keys, size = "md", partStyles, id, className, style }: KbdProps): ReactElement {
+export function Kbd({
+  keys,
+  size = "md",
+  partStyles,
+  id,
+  className,
+  style,
+}: KbdProps): ReactElement {
   const variants = kbdVariants(size);
   const root = partProps(partStyles, "root", cx(variants.root, className), style);
   return (

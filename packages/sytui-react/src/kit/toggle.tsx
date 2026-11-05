@@ -1,3 +1,4 @@
+/** @jsxImportSource @sytui/react */
 import type { ReactElement, ReactNode } from "react";
 import { cx } from "@sytui/ui";
 import { Button, Text } from "../catalogue.ts";
@@ -46,7 +47,12 @@ export function Toggle({
   className,
   style,
 }: ToggleProps): ReactElement {
-  const root = partProps(partStyles, "root", cx(toggleVariants({ variant, pressed }), className), style);
+  const root = partProps(
+    partStyles,
+    "root",
+    cx(toggleVariants({ variant, pressed }), className),
+    style,
+  );
   return (
     <Button
       id={id}

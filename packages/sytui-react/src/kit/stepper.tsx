@@ -1,3 +1,4 @@
+/** @jsxImportSource @sytui/react */
 import type { ReactElement } from "react";
 import { cx } from "@sytui/ui";
 import { Button, Row, Text } from "../catalogue.ts";

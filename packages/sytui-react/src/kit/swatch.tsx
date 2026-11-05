@@ -1,3 +1,4 @@
+/** @jsxImportSource @sytui/react */
 import type { ReactElement } from "react";
 import { cx } from "@sytui/ui";
 import { Button, Row, Text } from "../catalogue.ts";
@@ -20,10 +21,7 @@ export function swatchVariants(
 ): Readonly<Record<SwatchGroupPart, string>> {
   return {
     root: "row gap-1",
-    swatch: cx(
-      "w-6 h-3 rounded-md",
-      options.selected === true ? "border-focus" : "border-surface",
-    ),
+    swatch: cx("w-6 h-3 rounded-md", options.selected === true ? "border-focus" : "border-surface"),
     custom: "w-6 h-3 rounded-md border-border bg-transparent fg-muted",
   };
 }
