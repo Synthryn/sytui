@@ -168,6 +168,8 @@ pub struct IntrinsicMeasurementCache {
     entries: BTreeMap<IntrinsicMeasurementKey, IntrinsicCacheEntry>,
     // Keep the common non-evicting path map-only; materialize the index on the first bound hit.
     eviction_order: Option<BTreeSet<(u64, IntrinsicMeasurementKey)>>,
+    // Keys per node id, so invalidating one node costs its own entries, not the whole cache.
+    by_node: BTreeMap<u64, BTreeSet<IntrinsicMeasurementKey>>,
     weight: usize,
     tick: u64,
     hits: usize,
@@ -183,6 +185,7 @@ impl IntrinsicMeasurementCache {
             limits: IntrinsicMeasurementLimits::default(),
             entries: BTreeMap::new(),
             eviction_order: None,
+            by_node: BTreeMap::new(),
             weight: 0,
             tick: 0,
             hits: 0,
@@ -207,6 +210,7 @@ impl IntrinsicMeasurementCache {
             limits,
             entries: BTreeMap::new(),
             eviction_order: None,
+            by_node: BTreeMap::new(),
             weight: 0,
             tick: 0,
             hits: 0,
@@ -237,52 +241,47 @@ impl IntrinsicMeasurementCache {
     pub fn clear(&mut self) {
         self.entries.clear();
         self.eviction_order = None;
+        self.by_node.clear();
         self.weight = 0;
     }
 
     /// Invalidate every generation of one stable node identity.
     pub fn invalidate_identity(&mut self, node_id: u64) {
-        self.retain_keys(|key| key.node_id != node_id);
+        let Some(keys) = self.by_node.remove(&node_id) else { return };
+        for key in &keys {
+            self.remove_indexed(key);
+        }
     }
 
     /// Invalidate one generation-checked node identity.
     pub fn invalidate_node(&mut self, node_id: u64, generation: u64) {
-        self.retain_keys(|key| key.node_id != node_id || key.generation != generation);
+        let Some(keys) = self.by_node.get(&node_id) else { return };
+        let doomed: Vec<_> =
+            keys.iter().filter(|key| key.generation == generation).copied().collect();
+        for key in &doomed {
+            self.remove_entry(key);
+        }
     }
 
-    fn retain_keys(&mut self, keep: impl Fn(&IntrinsicMeasurementKey) -> bool) {
-        if self.eviction_order.is_none() {
-            let mut removed_weight = 0_usize;
-            self.entries.retain(|key, entry| {
-                if keep(key) {
-                    true
-                } else {
-                    removed_weight = removed_weight.saturating_add(entry.weight);
-                    false
-                }
-            });
-            self.weight = self.weight.saturating_sub(removed_weight);
-            return;
+    /// Remove an entry whose `by_node` slot the caller already took.
+    fn remove_indexed(&mut self, key: &IntrinsicMeasurementKey) {
+        let Some(entry) = self.entries.remove(key) else { return };
+        if let Some(eviction_order) = self.eviction_order.as_mut() {
+            eviction_order.remove(&(entry.last_used, *key));
         }
-        let Some(mut eviction_order) = self.eviction_order.take() else { return };
-        let mut removed_weight = 0_usize;
-        self.entries.retain(|key, entry| {
-            if keep(key) {
-                true
-            } else {
-                eviction_order.remove(&(entry.last_used, *key));
-                removed_weight = removed_weight.saturating_add(entry.weight);
-                false
-            }
-        });
-        self.eviction_order = Some(eviction_order);
-        self.weight = self.weight.saturating_sub(removed_weight);
+        self.weight = self.weight.saturating_sub(entry.weight);
     }
 
     fn remove_entry(&mut self, key: &IntrinsicMeasurementKey) -> Option<IntrinsicCacheEntry> {
         let entry = self.entries.remove(key)?;
         if let Some(eviction_order) = self.eviction_order.as_mut() {
             eviction_order.remove(&(entry.last_used, *key));
+        }
+        if let Some(keys) = self.by_node.get_mut(&key.node_id) {
+            keys.remove(key);
+            if keys.is_empty() {
+                self.by_node.remove(&key.node_id);
+            }
         }
         self.weight = self.weight.saturating_sub(entry.weight);
         Some(entry)
@@ -348,6 +347,7 @@ impl IntrinsicMeasurementCache {
         if let Some(eviction_order) = self.eviction_order.as_mut() {
             eviction_order.insert((last_used, *key));
         }
+        self.by_node.entry(key.node_id).or_default().insert(*key);
         self.weight = self.weight.saturating_add(weight);
     }
 }
