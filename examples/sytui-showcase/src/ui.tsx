@@ -27,20 +27,22 @@ interface DemoProps {
   readonly description?: string;
   readonly children: ReactNode;
   readonly className?: string;
+  /** Drops the vertical padding and gaps so a tall page still fits a short terminal. */
+  readonly dense?: boolean;
 }
 
 /** One bordered preview card: title, optional hint and the live component. */
-export function Demo({ title, description, children, className }: DemoProps): ReactElement {
+export function Demo({ title, description, children, className, dense }: DemoProps): ReactElement {
   return (
     <Card
       label={title}
       radius="lg"
       elevation="none"
-      className={cx("col gap-0 p-1 bg-surface border-border grow", className)}
+      className={cx("col gap-0 bg-surface border-border grow", dense ? "px-1 py-0" : "p-1", className)}
     >
       <Text text={title} weight="semibold" className="fg-heading" />
       {description === undefined ? null : <Text text={description} className="fg-muted" />}
-      <Column className="col gap-1 pt-1">{children}</Column>
+      <Column className={dense ? "col gap-0 pt-1" : "col gap-1 pt-1"}>{children}</Column>
     </Card>
   );
 }

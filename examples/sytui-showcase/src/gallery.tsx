@@ -156,7 +156,7 @@ export function FormsPage({ state, controllers, columns }: PageProps): ReactElem
   return (
     <Page title="Forms" description="Inputs and choices; the caller owns every value.">
       <Split columns={columns}>
-        <Demo title="Input" description="Text, placeholder and an invalid state.">
+        <Demo dense title="Input" description="Text, placeholder and an invalid state.">
           <Input
             id="showcase.name"
             controller={controllers.displayName}
@@ -171,7 +171,7 @@ export function FormsPage({ state, controllers, columns }: PageProps): ReactElem
             error="enter a valid address"
           />
         </Demo>
-        <Demo title="Select" description="A themed dropdown over a list controller.">
+        <Demo dense title="Select" description="A themed dropdown over a list controller.">
           <Select
             id="showcase.select"
             label="theme select"
@@ -193,7 +193,7 @@ export function FormsPage({ state, controllers, columns }: PageProps): ReactElem
         </Demo>
       </Split>
       <Split columns={columns}>
-        <Demo title="Switch, checkbox and segmented control">
+        <Demo dense title="Switch, checkbox and segmented control">
           <Switch
             label="live updates"
             checked={state.switchOn}
@@ -210,7 +210,7 @@ export function FormsPage({ state, controllers, columns }: PageProps): ReactElem
             }))}
           />
         </Demo>
-        <Demo title="Stepper and swatches" description="Number steppers and color tiles.">
+        <Demo dense title="Stepper and swatches" description="Number steppers and color tiles.">
           <Line>
             <Stepper
               label="font size"
@@ -230,7 +230,7 @@ export function FormsPage({ state, controllers, columns }: PageProps): ReactElem
           />
         </Demo>
       </Split>
-      <Demo title="RadioCard" description="Whole-card options; each carries a preview.">
+      <Demo dense title="RadioCard" description="Whole-card options; each carries a preview.">
         <Split columns={columns}>
           {THEME_CARDS.map((id) => (
             <RadioCard
