@@ -1,7 +1,7 @@
-◆ SyTUI showcase  Search everything…   Ctrl K                 120 columns · sample data
+ ◆ SyTUI showcase   Search everything…   Ctrl K                120 columns · sample data
 
  Overview                ╭──────────────────────────╮ YOU
-                         │+ New session Ctrl N      │
+                         │   + New session Ctrl N   │
   Dashboard              ╰──────────────────────────╯ Keep unsaved edits when I switch profiles.
 
                          Sessions 6                   SYPI
@@ -9,18 +9,18 @@
                          Review changes               Drafts are kept per profile and restored.
   Actions                Fix test failure
                          Update docs                  ╭─────────────────────────────────────────────────────────────╮
-                         ▸Profile switching           │✓ Read 2 files · Updated profile state                       │
+                         ▸Profile switching           │ ✓ Read 2 files · Updated profile state                      │
   Forms                  Refactor importer            ╰─────────────────────────────────────────────────────────────╯
                          Improve error handling
                                                       ╭─────────────────────────────────────────────────────────────╮
-  Data display                                        │profiles.ts +3 -1                                            │
-                                                      │  1  function switchProfile(next: Profile) {                 │
-                                                      │  2    const draft = getCurrentDraft();                      │
-  Code                                                │  3 -  clearDraft();                                         │
-                                                      │  3 +  drafts.set(activeProfile.id, draft);                  │
-                                                      │  4 +  restoreDraft(next.id);                                │
-  Feedback                                            │  5    setActiveProfile(next);                               │
-                                                      │  6  }                                                       │
+  Data display                                        │  profiles.ts +3 -1                                          │
+                                                      │   1  function switchProfile(next: Profile) {                │
+                                                      │   2    const draft = getCurrentDraft();                     │
+  Code                                                │   3 -  clearDraft();                                        │
+                                                      │   3 +  drafts.set(activeProfile.id, draft);                 │
+                                                      │   4 +  restoreDraft(next.id);                               │
+  Feedback                                            │   5    setActiveProfile(next);                              │
+                                                      │   6  }                                                      │
                                                       ╰─────────────────────────────────────────────────────────────╯
  Guides
                                                       ╭─────────────────────────────────────────────────────────────╮
@@ -31,9 +31,9 @@
                                                       │ │Ask SyPi…                                                │ │
                                                       │ ╰─────────────────────────────────────────────────────────╯ │
                                                       │                                                             │
-                                                      │ ╭─────────╮ ╭────────────╮ ╭──────────────────────────────╮ │
-                                                      │ │+ Context│ │GPT-6 Luna ▾│ │Send                          │ │
-                                                      │ ╰─────────╯ ╰────────────╯ ╰──────────────────────────────╯ │
+                                                      │ ╭───────────╮ ╭──────────────╮ ╭──────────────────────────╮ │
+                                                      │ │ + Context │ │ GPT-6 Luna ▾ │ │           Send           │ │
+                                                      │ ╰───────────╯ ╰──────────────╯ ╰──────────────────────────╯ │
                                                       │                                                             │
                                                       ╰─────────────────────────────────────────────────────────────╯
 

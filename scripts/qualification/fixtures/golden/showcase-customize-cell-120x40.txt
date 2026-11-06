@@ -1,4 +1,4 @@
-◆ SyTUI showcase  Search everything…   Ctrl K                 120 columns · sample data
+ ◆ SyTUI showcase   Search everything…   Ctrl K                120 columns · sample data
 
  Overview                Customization
 
@@ -8,33 +8,33 @@
  Components              │                                                │ │
                          │ className                                      │ │ Recipes and parts
   Actions                │ One component, restyled with utilities.        │ │ Name a part, or reuse a theme recipe.
+                         │                                                │ │
                          │ ╭────────────────────────────────────────────╮ │ │ ╭─╮      ╭─╮
-                         │ │primary│success│danger                      │ │ │ │−│  14  │+│ callout recipe
-  Forms                  │ ╰────────────────────────────────────────────╯ │ │ ╰─╯      ╰─╯
+  Forms                  │ │  primary  │  success  │  danger            │ │ │ │−│  14  │+│ │callout recipe│
+                         │ ╰────────────────────────────────────────────╯ │ │ ╰─╯      ╰─╯
                          │                                                │ │
-                         │ ╭─────────────────────╮ ╭────────────────────╮ │ │ ╭─────────────────────────────────────────
-  Data display           │ │Restyled button      │ │Restyled toggle     │ │ │ │◉ Midnight partStyles.title recolors only
+  Data display           │ ╭─────────────────────╮ ╭────────────────────╮ │ │ ╭─────────────────────────────────────────
+                         │ │   Restyled button   │ │  Restyled toggle   │ │ │ │ ◉ Midnight partStyles.title recolors onl
                          │ ╰─────────────────────╯ ╰────────────────────╯ │ │ ╰─────────────────────────────────────────
-                         │                                                │ │
-  Code                   │ <Button className="bg-brand rounded-lg" />     │ │ <Stepper partStyles={{
+  Code                   │                                                │ │
+                         │ <Button className="bg-brand rounded-lg" />     │ │ <Stepper partStyles={{
                          │ <Button className="bg-success rounded-full" /> │ │   root: { className: "border-focus" },
-                         │ <Button className="border-danger fg-danger" /> │ │   value: { className: "fg-accent" },
-  Feedback               │                                                │ │ }} />
+  Feedback               │ <Button className="border-danger fg-danger" /> │ │   value: { className: "fg-accent" },
+                         │                                                │ │ }} />
                          │                                                │ │ <Box style={{ recipe: "callout" }} />
-                         │                                                │ │
- Guides                  ╰────────────────────────────────────────────────╯ ╰───────────────────────────────────────────
-
-  Customization          ╭────────────────────────────────────────────────────────────────────────────────────────────╮
+ Guides                  │                                                │ │
+                         ╰────────────────────────────────────────────────╯ ╰───────────────────────────────────────────
+  Customization
+                         ╭────────────────────────────────────────────────────────────────────────────────────────────╮
                          │                                                                                            │
                          │ From primitives                                                                            │
                          │ A rating built from Row, Button and Text only.                                             │
-                         │                    <Row className="row gap-0">                                             │
-                         │ ╭─╮╭─╮╭─╮╭─╮╭─╮      {[1, 2, 3, 4, 5].map((n) => (                                         │
-                         │ │★││★││★││☆││☆│        <Button key={n} variant="ghost"                                     │
-                         │ ╰─╯╰─╯╰─╯╰─╯╰─╯          commandId={`rating.${n}`}>                                        │
-                         │                          <Text text={n <= value ? "★" : "☆"} />                            │
-                         │ 3 of 5                 </Button>))}                                                        │
-                         │                    </Row>                                                                  │
-                         ╰────────────────────────────────────────────────────────────────────────────────────────────╯
+                         │                                                                                            │
+                         │           <Row className="row gap-0">                                                      │
+                         │ ──────      {[1, 2, 3, 4, 5].map((n) => (                                                  │
+                         │ ★★ ★☆☆        <Button key={n} variant="ghost"                                              │
+                         │ ──────          commandId={`rating.${n}`}>                                                 │
+                         │                 <Text text={n <= value ? "★" : "☆"} />                                     │
+                         ╰─3 of 5────    </Button>))}─────────────────────────────────────────────────────────────────╯
 
 state: ready | progress: 68% | page: customize | size: 120 columns

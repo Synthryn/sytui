@@ -1,34 +1,34 @@
-◆ SyTUI showcase  Search everything…   Ctrl K                 120 columns · sample data
+ ◆ SyTUI showcase   Search everything…   Ctrl K                120 columns · sample data
 
  Overview                Actions
 
   Dashboard              Buttons, toggles, badges and keycaps for every command.
 
-                         ╭────────────────────────────────────────╮ ╭───────────────────────────────────────────────╮
- Components              │                                        │ │                                               │
-                         │ Button                                 │ │ Toggle                                        │
-  Actions                │ Primary, secondary, ghost and danger.  │ │ A pressed state you own; default and outline. │
-                         │ ╭──────╮ ╭──────╮ ╭──────╮ ╭─────────╮ │ │ ╭───────────╮ ╭─────────────╮ ╭─────────────╮ │
-                         │ │Deploy│ │Review│ │Snooze│ │Roll back│ │ │ │Bold       │ │Italic       │ │Locked       │ │
-  Forms                  │ ╰──────╯ ╰──────╯ ╰──────╯ ╰─────────╯ │ │ ╰───────────╯ ╰─────────────╯ ╰─────────────╯ │
-                         │                                        │ │                                               │
-                         │ ╭──────────────╮ ╭───────────────────╮ │ │ bold on · italic off                          │
-  Data display           │ │Disabled      │ │Search Ctrl K      │ │ │                                               │
-                         │ ╰──────────────╯ ╰───────────────────╯ │ │                                               │
-                         │                                        │ │                                               │
-  Code                   ╰────────────────────────────────────────╯ ╰───────────────────────────────────────────────╯
+                         ╭────────────────────────────────────────────────╮ ╭───────────────────────────────────────────
+ Components              │                                                │ │
+                         │ Button                                         │ │ Toggle
+  Actions                │ Primary, secondary, ghost and danger.          │ │ A pressed state you own; default and outli
+                         │                                                │ │
+                         │ ╭────────╮ ╭────────╮ ╭────────╮ ╭───────────╮ │ │ ╭───────────╮ ╭─────────────╮ ╭───────────
+  Forms                  │ │ Deploy │ │ Review │ │ Snooze │ │ Roll back │ │ │ │    Bold   │ │    Italic   │ │    Locked
+                         │ ╰────────╯ ╰────────╯ ╰────────╯ ╰───────────╯ │ │ ╰───────────╯ ╰─────────────╯ ╰───────────
+                         │                                                │ │
+  Data display           │ ╭──────────────────╮ ╭───────────────────────╮ │ │ bold on · italic off
+                         │ │     Disabled     │ │     Search Ctrl K     │ │ │
+                         │ ╰──────────────────╯ ╰───────────────────────╯ │ │
+  Code                   │                                                │ │
+                         ╰────────────────────────────────────────────────╯ ╰───────────────────────────────────────────
 
-                         ╭─────────────────────────────────────────────────────────────────╮ ╭──────────────────────────
-  Feedback               │                                                                 │ │
-                         │ Badge and chip                                                  │ │ Kbd
-                         │ Tones, counts and a removable chip.                             │ │ Keycaps sit quietly besid
- Guides                  │  default   [i] accent   [+] success   [!] warning   [x] danger  │ │ Ctrl K open the palette
+  Feedback               ╭─────────────────────────────────────────────────────────────────╮ ╭──────────────────────────
                          │                                                                 │ │
-  Customization          │  inbox (7)   alerts (99+)   profiles.ts [x]                     │ │ Ctrl Shift P small keycap
+                         │ Badge and chip                                                  │ │ Kbd
+ Guides                  │ Tones, counts and a removable chip.                             │ │ Keycaps sit quietly besid
+                         │                                                                 │ │
+  Customization          │  default   [i] accent   [+] success   [!] warning   [x] danger  │ │  Ctrl   K  open the palet
+                         │                                                                 │ │
+                         │  inbox (7)   alerts (99+)   profiles.ts [x]                     │ │ Ctrl Shift P small keycap
                          │                                                                 │ │
                          ╰─────────────────────────────────────────────────────────────────╯ ╰──────────────────────────
-
-
 
 
 

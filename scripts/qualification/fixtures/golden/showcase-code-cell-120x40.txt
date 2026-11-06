@@ -1,4 +1,4 @@
-◆ SyTUI showcase  Search everything…   Ctrl K                 120 columns · sample data
+ ◆ SyTUI showcase   Search everything…   Ctrl K                120 columns · sample data
 
  Overview                Code
 
@@ -8,16 +8,16 @@
  Components              │                                            │ │                                              │
                          │ CodeBlock                                  │ │ Diff                                         │
   Actions                │ typescript, line numbers on.               │ │ Removed and added rows with numbers.         │
-                         │ 42 function switchProfile(next: Profile) { │ │   1  function switchProfile(next: Profile) { │
-                         │ 43   const draft = getCurrentDraft();      │ │   2    const draft = getCurrentDraft();      │
-  Forms                  │ 44   drafts.set(activeProfile.id, draft);  │ │   3 -  clearDraft();                         │
-                         │ 45   restoreDraft(next.id);                │ │   3 +  drafts.set(activeProfile.id, draft);  │
-                         │ 46   setActiveProfile(next);               │ │   4 +  restoreDraft(next.id);                │
-  Data display           │ 47 }                                       │ │   5    setActiveProfile(next);               │
-                         │                                            │ │   6  }                                       │
                          │                                            │ │                                              │
-  Code                   ╰────────────────────────────────────────────╯ ╰──────────────────────────────────────────────╯
-
+                         │ 42 function switchProfile(next: Profile) { │ │   1  function switchProfile(next: Profile) { │
+  Forms                  │ 43   const draft = getCurrentDraft();      │ │   2    const draft = getCurrentDraft();      │
+                         │ 44   drafts.set(activeProfile.id, draft);  │ │   3 -  clearDraft();                         │
+                         │ 45   restoreDraft(next.id);                │ │   3 +  drafts.set(activeProfile.id, draft);  │
+  Data display           │ 46   setActiveProfile(next);               │ │   4 +  restoreDraft(next.id);                │
+                         │ 47 }                                       │ │   5    setActiveProfile(next);               │
+                         │                                            │ │   6  }                                       │
+  Code                   │                                            │ │                                              │
+                         ╰────────────────────────────────────────────╯ ╰──────────────────────────────────────────────╯
 
   Feedback
 

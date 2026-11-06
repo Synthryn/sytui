@@ -141,7 +141,7 @@ function ShowcaseNavbar({ columns }: { readonly columns: number }): ReactElement
           },
         ]}
         variant="ghost"
-        className="p-0 px-1 border-0 rounded-md bg-selection"
+        className="p-0 px-1 border-0 rounded-md bg-selection justify-start"
         style={{
           layout: {
             height: { kind: "cells", value: 1 },
@@ -176,7 +176,7 @@ function ShowcaseSidebar({ page }: { readonly page: ShowcasePage }): ReactElemen
               commandId={`showcase.page.${id}`}
               semantics={{ role: "button", state: { selected: page === id } }}
               className={cx(
-                "row px-1 border-0 rounded-md hover:fg-heading focus:border-focus",
+                "row px-1 border-0 rounded-md justify-start hover:fg-heading focus:border-focus",
                 page === id ? "bg-selection fg-heading" : "bg-transparent fg-text",
               )}
             >

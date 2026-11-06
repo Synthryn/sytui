@@ -1,4 +1,4 @@
-◆ SyTUI showcase  Search everything…   Ctrl K                 120 columns · sample data
+ ◆ SyTUI showcase   Search everything…   Ctrl K                120 columns · sample data
 
  Overview                Data display
 
@@ -8,27 +8,27 @@
  Components              │                                         │ │                                              │
                          │ Tabs                                    │ │ Progress                                     │
   Actions                │ Arrow keys move between sections.       │ │ Determinate, with a value readout.           │
-                         │ Overview      Activity     Tokens       │ │                                68%           │
-                         │ ─────────────────────────────────────── │ │                                              │
-  Forms                  │ Three jobs are green and one is queued. │ │                                100%          │
                          │                                         │ │                                              │
-                         │                                         │ │                                indeterminate │
-  Data display           │                                         │ │                                              │
+                         │  Overview      Activity     Tokens      │ │                                68%           │
+  Forms                  │ ─────────────────────────────────────── │ │                                              │
+                         │                                         │ │                                100%          │
+                         │ Three jobs are green and one is queued. │ │                                              │
+  Data display           │                                         │ │                                indeterminate │
+                         │                                         │ │                                              │
                          ╰─────────────────────────────────────────╯ ╰──────────────────────────────────────────────╯
-
-  Code                   ╭────────────────────────────────────────╮ ╭───────────────────────────────────────────────────
+  Code
+                         ╭────────────────────────────────────────╮ ╭───────────────────────────────────────────────────
                          │                                        │ │
-                         │ Table                                  │ │ Card
-  Feedback               │ Select a row with keys or the pointer. │ │ Radius and elevation steps; cells keep square bord
-                         │ job           state       age          │ │ ╭───────────╮ ╭────────────╮
-                         │ compile       ready       12s          │ │ │           │ │            │
- Guides                  │ tests         running     8s           │ │ │ radius sm │ │ radius 2xl │
-                         │ lint          ready       4s           │ │ │           │ │            │
-  Customization          │ release       queued      --           │ │ ╰───────────╯ ╰────────────╯
+  Feedback               │ Table                                  │ │ Card
+                         │ Select a row with keys or the pointer. │ │ Radius and elevation steps; cells keep square bord
+                         │                                        │ │
+ Guides                  │  job           state       age         │ │ ╭───────────╮ ╭────────────╮
+                         │  compile       ready       12s         │ │ │           │ │            │
+  Customization          │  tests         running     8s          │ │ │ radius sm │ │ radius 2xl │
+                         │  lint          ready       4s          │ │ │           │ │            │
+                         │  release       queued      --          │ │ ╰───────────╯ ╰────────────╯
                          │                                        │ │
                          ╰────────────────────────────────────────╯ ╰───────────────────────────────────────────────────
-
-
 
 
 
