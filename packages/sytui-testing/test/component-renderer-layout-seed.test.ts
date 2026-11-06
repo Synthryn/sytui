@@ -31,4 +31,21 @@ describe("renderer layout probe", () => {
     expect(widths).toEqual([10]);
     expect(measure).toHaveBeenCalledTimes(2);
   });
+
+  it("measures each role of one pass under its own name", () => {
+    const roles: unknown[] = [];
+    const measure = vi.fn((_tree: unknown, targets: readonly object[], ...rest: unknown[]) => {
+      const role = rest.at(-1);
+      roles.push(role);
+      return new Map(targets.map((target) => [target, 10]));
+    });
+    const layout = { probe: { measure } as unknown as NativeLayoutProbe, style: {} };
+    resolveElementTree(
+      View({ children: [createViewportElement(() => Text({ text: "x" }))] }),
+      { columns: 20, rows: 4 },
+      undefined,
+      layout,
+    );
+    expect(roles.slice(0, 2)).toEqual(["content", "box"]);
+  });
 });

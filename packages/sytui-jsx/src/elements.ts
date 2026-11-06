@@ -208,10 +208,12 @@ function settleViewportTree(
       const withContent = measure(
         content,
         full.map((record) => record.element),
+        "content",
       );
       const withBox = measure(
         empty,
         boxed.map((record) => record.element),
+        "box",
       );
       let changed = false;
       const boxedAt = new Map(boxed.map((record) => [record.path, record.element]));

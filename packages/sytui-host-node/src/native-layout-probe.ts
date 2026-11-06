@@ -7,6 +7,7 @@ import {
 } from "@sytui/core";
 import {
   createComponentReconciler,
+  type ComponentReconciler,
   lowerSemanticTreeWithMetadata,
   projectNativeTree,
   type UIElement,
@@ -29,16 +30,27 @@ export interface NativeLayoutProbeStyle {
 }
 
 /**
+ * Which tree a measurement asks about. Settling measures a viewport tree and the same tree with
+ * each factory's output swapped for an empty box; each role keeps its own reconciler and native
+ * session, so a repeated tree of one role diffs against its predecessor, not the other role's.
+ */
+export type NativeLayoutProbeRole = "content" | "box";
+
+interface ProbeLane {
+  readonly reconciler: ComponentReconciler;
+  readonly session: NativeSessionHandle;
+  revision: bigint;
+}
+
+/**
  * Asks the Rust layout solver where it places the elements of a resolved tree.
  *
- * The probe commits the tree to its own headless native session, which shares no state with the
+ * The probe commits the tree to its own headless native sessions, which share no state with the
  * presenting session, and reads each element's placed content width from the applied geometry.
  * It exists so TypeScript never estimates layout: widths come from the same solver that paints.
  */
 export class NativeLayoutProbe {
-  readonly #reconciler = createComponentReconciler({ session: NATIVE_PROBE_HOST_SESSION });
-  #session: NativeSessionHandle | null = null;
-  #revision = 0n;
+  readonly #lanes = new Map<NativeLayoutProbeRole, ProbeLane>();
   #disposed = false;
 
   /** Placed content width, in cells, of each of `targets` inside `tree`; unplaced elements are absent. */
@@ -47,11 +59,13 @@ export class NativeLayoutProbe {
     targets: readonly UIElement[],
     viewport: UIViewport,
     style: NativeLayoutProbeStyle = {},
+    role: NativeLayoutProbeRole = "content",
   ): ReadonlyMap<UIElement, number> {
     if (this.#disposed) throw new Error("native layout probe is disposed");
+    const lane = this.#lane(role);
     const projected = lowerSemanticTreeWithMetadata(tree, {
-      baseRevision: this.#revision === 0n ? null : this.#revision,
-      revision: this.#revision + 1n,
+      baseRevision: lane.revision === 0n ? null : lane.revision,
+      revision: lane.revision + 1n,
       sessionGeneration: 1n,
       viewport,
       theme: style.theme,
@@ -62,15 +76,15 @@ export class NativeLayoutProbe {
     if (!projected.ok) return new Map();
     const environment = resolveStyleEnvironment(style.styleEnvironment, style.theme?.colorDepth);
     if (!environment.ok) return new Map();
-    const reconciled = this.#reconciler.reconcile(
+    const reconciled = lane.reconciler.reconcile(
       projectNativeTree(projected.value.nativeRoot, style.theme, style.styleEnvironment, viewport),
     );
-    const session = this.#nativeSession();
+    const session = lane.session;
     const commit = session.commitWithContext;
     if (commit === undefined || session.waitForCommit === undefined) {
       throw new Error("native layout probe requires contextual synchronous native commits");
     }
-    const revision = String(this.#revision + 1n);
+    const revision = String(lane.revision + 1n);
     const acknowledgement = commit.call(session, new Uint8Array(reconciled.encoded), {
       sessionGeneration: "1",
       sceneRevision: revision,
@@ -96,7 +110,7 @@ export class NativeLayoutProbe {
     if (applied?.geometry === undefined) {
       throw new Error("native layout probe commit produced no geometry");
     }
-    this.#revision += 1n;
+    lane.revision += 1n;
     const widths = new Map<string, number>();
     for (const placement of applied.geometry.placements) {
       widths.set(placement.nativeNode, placement.contentRect.width);
@@ -114,13 +128,23 @@ export class NativeLayoutProbe {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
-    this.#reconciler.dispose();
-    this.#session?.dispose();
-    this.#session = null;
+    for (const lane of this.#lanes.values()) {
+      lane.reconciler.dispose();
+      lane.session.dispose();
+    }
+    this.#lanes.clear();
   }
 
-  #nativeSession(): NativeSessionHandle {
-    this.#session ??= createNativeSession({ headless: true });
-    return this.#session;
+  #lane(role: NativeLayoutProbeRole): ProbeLane {
+    let lane = this.#lanes.get(role);
+    if (lane === undefined) {
+      lane = {
+        reconciler: createComponentReconciler({ session: NATIVE_PROBE_HOST_SESSION }),
+        session: createNativeSession({ headless: true }),
+        revision: 0n,
+      };
+      this.#lanes.set(role, lane);
+    }
+    return lane;
   }
 }

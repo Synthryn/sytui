@@ -77,16 +77,19 @@ export interface UIMeasuredScroll {
 /** Resolve measured scroll geometry for one canonical public decimal node id. */
 export type UIMeasuredScrollLookup = (publicNodeId: string) => UIMeasuredScroll | null;
 
-/** Context for source renders: the viewport plus fields the host supplies per frame. */
 /**
  * Reads the content width, in cells, that the renderer's layout placed for each of `targets`,
- * elements of the resolved `tree`. Elements the layout did not place are absent.
+ * elements of the resolved `tree`. Elements the layout did not place are absent. `role` says
+ * whether `tree` carries the factories' real output or empty boxes in its place, so a layout can
+ * keep one incremental state per role; the answer never depends on it.
  */
 export type ViewportLayoutMeasure = (
   tree: UIElement,
   targets: readonly UIElement[],
+  role?: "content" | "box",
 ) => ReadonlyMap<UIElement, number>;
 
+/** Context for source renders: the viewport plus fields the host supplies per frame. */
 export interface RenderContext {
   readonly viewport: UIViewport;
   /**

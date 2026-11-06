@@ -1,4 +1,8 @@
-import { NativeLayoutProbe, type NativeLayoutProbeStyle } from "@sytui/host-node";
+import {
+  NativeLayoutProbe,
+  type NativeLayoutProbeRole,
+  type NativeLayoutProbeStyle,
+} from "@sytui/host-node";
 import type { UIElement, UIViewport } from "./public-types.ts";
 
 /** Native layout's placed content width of each of `targets` in `tree`, laid out in `viewport`. */
@@ -6,11 +10,13 @@ export type LayoutMeasure = (
   tree: UIElement,
   targets: readonly UIElement[],
   viewport: UIViewport,
+  role?: NativeLayoutProbeRole,
 ) => ReadonlyMap<UIElement, number>;
 
 type BoundMeasure = (
   tree: UIElement,
   targets: readonly UIElement[],
+  role?: NativeLayoutProbeRole,
 ) => ReadonlyMap<UIElement, number>;
 const bound = new WeakMap<LayoutMeasure, Map<string, BoundMeasure>>();
 
@@ -24,7 +30,7 @@ export function bindLayoutMeasure(measure: LayoutMeasure, viewport: UIViewport):
   if (sizes === undefined) bound.set(measure, (sizes = new Map<string, BoundMeasure>()));
   let fn = sizes.get(key);
   if (fn === undefined) {
-    fn = (tree, targets) => measure(tree, targets, viewport);
+    fn = (tree, targets, role) => measure(tree, targets, viewport, role);
     sizes.set(key, fn);
   }
   return fn;
@@ -37,7 +43,8 @@ export function createLayoutMeasure(style: () => NativeLayoutProbeStyle): {
 } {
   const probe = new NativeLayoutProbe();
   return Object.freeze({
-    measure: (tree, targets, viewport) => probe.measure(tree, targets, viewport, style()),
+    measure: (tree, targets, viewport, role) =>
+      probe.measure(tree, targets, viewport, style(), role),
     dispose: () => probe.dispose(),
   });
 }

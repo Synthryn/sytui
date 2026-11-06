@@ -201,8 +201,8 @@ function stableMeasure(
     const created: ProbeMeasure = {
       viewport,
       style: layout.style,
-      measure: (tree, targets) =>
-        layout.probe.measure(tree, targets, created.viewport, created.style),
+      measure: (tree, targets, role) =>
+        layout.probe.measure(tree, targets, created.viewport, created.style, role),
     };
     entry = created;
     probeMeasures.set(layout.probe, entry);
