@@ -149,6 +149,16 @@ interface ViewportPass {
 }
 
 /**
+ * Last settled widths per measure owner and viewport size. A seed that no longer fits only costs
+ * a pass: every pass still compares each placed width with the one the factory resolved at.
+ */
+const settledWidths = new WeakMap<
+  ViewportLayoutMeasure,
+  Map<string, ReadonlyMap<string, number>>
+>();
+const MAX_SEEDED_VIEWPORTS = 4;
+
+/**
  * Settling asks layout twice per pass: with each factory's real output, and with that output
  * replaced by an empty box that keeps only its own `style` and `className`. Content can only
  * widen a placement, never narrow it, so the larger answer is the width the factory's container
@@ -161,7 +171,20 @@ function settleViewportTree(
   context: RenderContext,
   measure: ViewportLayoutMeasure,
 ): UIElement {
-  const widths = new Map<string, number>();
+  const seedKey = `${String(context.viewport.columns)}x${String(context.viewport.rows)}`;
+  let seeds = settledWidths.get(measure);
+  if (seeds === undefined) {
+    seeds = new Map();
+    settledWidths.set(measure, seeds);
+  }
+  const widths = new Map<string, number>(seeds.get(seedKey));
+  const settle = (tree: UIElement): UIElement => {
+    // Re-insert so the Map's order tracks recency; evict the least recently used size.
+    seeds.delete(seedKey);
+    seeds.set(seedKey, new Map(widths));
+    if (seeds.size > MAX_SEEDED_VIEWPORTS) seeds.delete(seeds.keys().next().value as string);
+    return tree;
+  };
   const resolved = new Map<string, { source: UIElement; element: UIElement }>();
   const walk = (box: boolean, records: ViewportPass["records"]): UIElement =>
     resolveViewportTreeAt(
@@ -175,7 +198,7 @@ function settleViewportTree(
   for (let pass = 0; ; pass += 1) {
     const full: NonNullable<ViewportPass["records"]> = [];
     const content = walk(false, full);
-    if (full.length === 0) return content;
+    if (full.length === 0) return settle(content);
     if (pass < MAX_LAYOUT_SETTLE_PASSES) {
       const boxed: NonNullable<ViewportPass["records"]> = [];
       const empty = walk(true, boxed);
@@ -202,7 +225,7 @@ function settleViewportTree(
       });
       if (changed) continue;
     }
-    return content;
+    return settle(content);
   }
 }
 
@@ -256,7 +279,10 @@ function resolveViewportTreeAt(
     });
     let result = resolved;
     if (childrenChanged) {
-      const projected = Object.freeze({ ...resolved, children: Object.freeze(children) });
+      const projected = Object.freeze({
+        ...resolved,
+        children: Object.freeze(children),
+      });
       if (hostBoundaries.has(resolved)) hostBoundaries.add(projected);
       const component = componentIdentities.get(resolved);
       if (component !== undefined) componentIdentities.set(projected, component);
@@ -268,7 +294,11 @@ function resolveViewportTreeAt(
       result = copyElementUnmountMetadata(resolved, projected);
     }
     if (pass?.box === false && viewportFactories.has(source)) {
-      pass.records?.push({ path, columns: own.viewport.columns, element: result });
+      pass.records?.push({
+        path,
+        columns: own.viewport.columns,
+        element: result,
+      });
     }
     return result;
   } finally {

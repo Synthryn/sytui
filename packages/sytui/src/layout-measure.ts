@@ -8,6 +8,28 @@ export type LayoutMeasure = (
   viewport: UIViewport,
 ) => ReadonlyMap<UIElement, number>;
 
+type BoundMeasure = (
+  tree: UIElement,
+  targets: readonly UIElement[],
+) => ReadonlyMap<UIElement, number>;
+const bound = new WeakMap<LayoutMeasure, Map<string, BoundMeasure>>();
+
+/**
+ * `measure` fixed to `viewport`. The same function comes back for the same measure and viewport
+ * size, because the viewport settle cache is keyed by the function's identity.
+ */
+export function bindLayoutMeasure(measure: LayoutMeasure, viewport: UIViewport): BoundMeasure {
+  const key = `${String(viewport.columns)}x${String(viewport.rows)}`;
+  let sizes = bound.get(measure);
+  if (sizes === undefined) bound.set(measure, (sizes = new Map()));
+  let fn = sizes.get(key);
+  if (fn === undefined) {
+    fn = (tree, targets) => measure(tree, targets, viewport);
+    sizes.set(key, fn);
+  }
+  return fn;
+}
+
 /** One headless native session that answers `LayoutMeasure` with the app's own presentation inputs. */
 export function createLayoutMeasure(style: () => NativeLayoutProbeStyle): {
   readonly measure: LayoutMeasure;

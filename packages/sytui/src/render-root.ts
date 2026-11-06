@@ -10,7 +10,7 @@ import { synchronizeBoundInputFocus, validateInputBindings } from "./input-bindi
 import type { SytuiInputAttachmentManager } from "./input-attachment.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
 import type { SytuiMeasuredScrollLookup } from "./public-types-source.ts";
-import type { LayoutMeasure } from "./layout-measure.ts";
+import { bindLayoutMeasure, type LayoutMeasure } from "./layout-measure.ts";
 
 export function createApplicationRenderRoot(
   canonicalRenderRoot: SytuiRenderRoot,
@@ -35,7 +35,7 @@ export function createApplicationRenderRoot(
       ...(textWrap === undefined ? {} : { textWrap }),
       ...(measureLayout === undefined
         ? {}
-        : { measureLayout: (tree, targets) => measureLayout(tree, targets, viewport) }),
+        : { measureLayout: bindLayoutMeasure(measureLayout, viewport) }),
     });
     const attachedRoot = inputAttachmentManager.discover(liveRoot);
     const renderContext =
