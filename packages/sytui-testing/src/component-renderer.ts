@@ -373,17 +373,22 @@ export class ComponentTestRenderer<State = unknown> {
         this.#revision === 0n
           ? this.#options.focusedNodeId
           : this.#interaction.host.snapshot.focusedNodeId;
-      const canonicalInputNodeIds = canonicalInputNodeIdsFor(
-        sourceElement,
-        {
-          baseRevision: this.#output === null ? null : this.#revision,
-          focusedNodeId: requestedFocusedNodeId,
-          revision: this.#revision + 1n,
-          sessionGeneration: this.#options.sessionGeneration ?? 1n,
-          viewport: this.#viewport,
-        },
-        this.#native?.customSurfaceAdmission,
-      );
+      // Later commits request the host's published focus, already an attachment ID; only the
+      // caller-supplied first-render focus can name an element by its canonical ID.
+      const canonicalInputNodeIds = () =>
+        this.#revision !== 0n
+          ? new Map<UIElement, string>()
+          : canonicalInputNodeIdsFor(
+              sourceElement,
+              {
+                baseRevision: this.#output === null ? null : this.#revision,
+                focusedNodeId: requestedFocusedNodeId,
+                revision: this.#revision + 1n,
+                sessionGeneration: this.#options.sessionGeneration ?? 1n,
+                viewport: this.#viewport,
+              },
+              this.#native?.customSurfaceAdmission,
+            );
       const element = this.#inputBindingManager.discover(sourceElement);
       this.#inputBindings = this.#inputBindingManager.bindings();
       this.#interaction?.setInputBindings(this.#inputBindings);

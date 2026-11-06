@@ -31,7 +31,7 @@ export interface ComponentTestInputBindingManager {
   readonly discover: (root: UIElement) => UIElement;
   readonly resolveNodeId: (
     requested: bigint | null | undefined,
-    canonicalInputNodeIds: ReadonlyMap<UIElement, string>,
+    canonicalInputNodeIds: () => ReadonlyMap<UIElement, string>,
   ) => bigint | null | undefined;
   readonly dispose: () => void;
 }
@@ -42,6 +42,7 @@ export function createComponentTestInputBindingManager(
 ): ComponentTestInputBindingManager {
   let currentBindings = explicitBindings;
   let disposed = false;
+  let hasDiscoveredInputs = false;
   const attachments = new WeakMap<object, AutomaticInputAttachment>();
   const allocateNodeId = createNodeIdAllocator();
 
@@ -64,6 +65,7 @@ export function createComponentTestInputBindingManager(
         allocateNodeId,
       );
       const discovered = discoverInputs(materialized);
+      hasDiscoveredInputs = discovered.length > 0;
       const seenControllers = new Set<object>(explicitControllers);
       const discoveredBindings: ComponentTestInputBinding[] = [];
       for (const { attachment, element } of discovered) {
@@ -85,7 +87,9 @@ export function createComponentTestInputBindingManager(
     resolveNodeId: (requested, canonicalInputNodeIds): bigint | null | undefined => {
       if (requested === undefined || requested === null) return requested;
       if (currentBindings.some((binding) => binding.nodeId === requested)) return requested;
-      for (const [element, canonicalNodeId] of canonicalInputNodeIds) {
+      // Only a controller-bearing element maps a canonical id to an attachment; skip the lowering otherwise.
+      if (!hasDiscoveredInputs) return requested;
+      for (const [element, canonicalNodeId] of canonicalInputNodeIds()) {
         if (canonicalNodeId !== String(requested)) continue;
         const metadata = inputControllerMetadataFor(element);
         if (metadata === undefined) continue;
