@@ -1,3 +1,4 @@
+import { disposeNativeSessionWithRetry } from "@sytui/host-node";
 import { nativeError } from "./native-output-boundary.ts";
 import { nativeFailure } from "./native-safe.ts";
 
@@ -399,7 +400,7 @@ export function disposeNativeFacadeSession(
   }
   if (disposed) return true;
   try {
-    session.dispose();
+    disposeNativeSessionWithRetry(session);
   } catch (error: unknown) {
     reportNativeFacadeError(onError, error, "native facade session disposal failed");
     try {

@@ -15,6 +15,7 @@ import {
 } from "@sytui/jsx";
 
 import { createNativeSession } from "./native-loader.ts";
+import { disposeNativeSessionWithRetry } from "./native-session-dispose.ts";
 import type { NativeSessionHandle } from "./native-public-types.ts";
 
 const NATIVE_PROBE_HOST_SESSION = 1n;
@@ -128,11 +129,23 @@ export class NativeLayoutProbe {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    const failures: unknown[] = [];
     for (const lane of this.#lanes.values()) {
-      lane.reconciler.dispose();
-      lane.session.dispose();
+      for (const dispose of [
+        () => lane.reconciler.dispose(),
+        () => disposeNativeSessionWithRetry(lane.session),
+      ]) {
+        try {
+          dispose();
+        } catch (cause: unknown) {
+          failures.push(cause);
+        }
+      }
     }
     this.#lanes.clear();
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1)
+      throw new AggregateError(failures, "native layout probe disposal failed");
   }
 
   #lane(role: NativeLayoutProbeRole): ProbeLane {

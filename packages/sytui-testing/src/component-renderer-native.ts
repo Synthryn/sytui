@@ -1,5 +1,6 @@
 import {
   createNativeSession,
+  disposeNativeSessionWithRetry,
   type InputInteractionArtifactSnapshot,
   type NativeAppliedCommit,
   type NativeCommitAcknowledgement,
@@ -116,7 +117,7 @@ export class NativeComponentRenderer {
       // Keep native handle identity separate from semantic generations.
       this.#reconciler = createComponentReconciler({ session: NATIVE_HOST_SESSION });
     } catch (cause: unknown) {
-      session.dispose();
+      disposeNativeSessionWithRetry(session);
       throw cause;
     }
   }
@@ -398,7 +399,7 @@ export class NativeComponentRenderer {
       failures.push(cause);
     }
     try {
-      this.#session.dispose();
+      disposeNativeSessionWithRetry(this.#session);
     } catch (cause: unknown) {
       failures.push(cause);
     }
@@ -426,7 +427,7 @@ export class NativeComponentRenderer {
       failures.push(cause);
     }
     try {
-      this.#session.dispose();
+      disposeNativeSessionWithRetry(this.#session);
     } catch (cause: unknown) {
       failures.push(cause);
     }

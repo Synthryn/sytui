@@ -14,6 +14,7 @@ import {
   type NodeTerminalApp,
   type NodeTerminalOutputOwnership,
   type TerminalDimensions,
+  disposeNativeSessionWithRetry,
 } from "@sytui/host-node";
 import {
   attachNativeFacade,
@@ -111,7 +112,7 @@ export function withDefaultNativeSession(
     return advanced;
   }
   if (session.headless !== false) {
-    session.dispose();
+    disposeNativeSessionWithRetry(session);
     return advanced;
   }
   return { ...advanced, nativeSession: () => session };
@@ -165,7 +166,7 @@ export function resolvePublicNativeSession(injection: unknown): PublicNativeSess
     terminalOwnership: "native" as const,
     disposeIfUnstarted: () => {
       if (handedOff || disposed || session === null) return;
-      session.dispose();
+      disposeNativeSessionWithRetry(session);
       disposed = true;
     },
     markHandedOff: () => {

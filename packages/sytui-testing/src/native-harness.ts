@@ -1,5 +1,6 @@
 import {
   createNativeSession,
+  disposeNativeSessionWithRetry,
   decodeSemanticEventBatch,
   type NativeAppliedCommit,
   type NativeCommitAcknowledgement,
@@ -457,7 +458,7 @@ class NativeTestHarnessImpl implements NativeTestHarness {
       );
       if (options.viewport !== undefined) this.terminal.resize(viewport.columns, viewport.rows);
     } catch (cause: unknown) {
-      session.dispose();
+      disposeNativeSessionWithRetry(session);
       throw cause;
     }
   }
@@ -565,7 +566,7 @@ class NativeTestHarnessImpl implements NativeTestHarness {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
-    this.session.dispose();
+    disposeNativeSessionWithRetry(this.session);
   }
 
   private inject(bytes: Uint8Array, kind: NativeTestInputReceipt["kind"]): NativeTestInputReceipt {

@@ -1,3 +1,4 @@
+import { disposeNativeSessionWithRetry } from "./native-session-dispose.ts";
 import type { NativeSliceDrainReport } from "./native-scheduler-validation.ts";
 import type { NativeSessionHandle } from "./native.ts";
 import { isNativeError, nativeFailure } from "./native-safe.ts";
@@ -34,7 +35,7 @@ export function disposeNativeSliceSession(
     // binding cannot report its current state.
   }
   try {
-    session.dispose();
+    disposeNativeSessionWithRetry(session);
     let disposed: boolean | null = null;
     try {
       disposed = session.isDisposed();

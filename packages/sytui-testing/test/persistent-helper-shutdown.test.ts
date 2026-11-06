@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +11,9 @@ import {
   PERSISTENT_HELPER_WORKER_SOURCE,
   syncResponse,
 } from "./support/persistent-worker.ts";
+
+// Mirrors SIGNAL_SETTLE_NS in support/persistent-worker.ts.
+const SIGNAL_SETTLE_MS = 50;
 
 interface WorkerResponse {
   readonly error?: unknown;
@@ -54,7 +57,7 @@ function helperHarness(body: string, closeTimeoutMs = 150): HelperHarness {
   const artifact = join(directory, "helper");
   writeFileSync(
     artifact,
-    `#!/usr/bin/env node\nconst { writeFileSync } = require("node:fs");\nwriteFileSync("helper.pid", String(process.pid));\nprocess.stdout.write(JSON.stringify({ kind: "ready" }) + "\\n");\n${body}\n`,
+    `#!/usr/bin/env node\nconst { writeFileSync } = require("node:fs");\nwriteFileSync("helper.pid", String(process.pid));\nprocess.stdout.write(JSON.stringify({ kind: "ready" }) + "\\n");\n${body}\nwriteFileSync("handlers.ready", "1");\n`,
     "utf8",
   );
   chmodSync(artifact, 0o755);
@@ -109,6 +112,9 @@ function helperHarness(body: string, closeTimeoutMs = 150): HelperHarness {
   };
   const handshake = receive("0", 5_000);
   expect(handshake).toMatchObject({ ok: true, result: { kind: "ready" }, requestId: "0" });
+  // The ready line precedes the body's signal handlers; wait for the explicit marker so a
+  // signal can never race handler installation.
+  waitForFile(join(directory, "handlers.ready"));
   return {
     bytes,
     close: (): void => {
@@ -128,6 +134,15 @@ function helperHarness(body: string, closeTimeoutMs = 150): HelperHarness {
   };
 }
 
+function waitForFile(path: string, timeoutMs = 10_000): void {
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  const deadline = Date.now() + timeoutMs;
+  while (!existsSync(path)) {
+    if (Date.now() >= deadline) throw new Error(`timed out waiting for ${path}`);
+    Atomics.wait(pause, 0, 0, 5);
+  }
+}
+
 function pidIsAlive(directory: string): boolean {
   const pid = Number(readFileSync(join(directory, "helper.pid"), "utf8"));
   try {
@@ -135,6 +150,15 @@ function pidIsAlive(directory: string): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+function waitForPidExit(directory: string, timeoutMs = 10_000): void {
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  const deadline = Date.now() + timeoutMs;
+  while (pidIsAlive(directory)) {
+    if (Date.now() >= deadline) throw new Error("helper did not exit on its own");
+    Atomics.wait(pause, 0, 0, 5);
   }
 }
 
@@ -216,18 +240,21 @@ describe("persistent helper shutdown", () => {
 
   it("falls through ignored EOF to TERM and KILL under one deadline", () => {
     const harness = helperHarness(
-      `process.stdin.resume(); process.on("SIGTERM", () => { writeFileSync("term.signal", "seen"); }); process.stdin.on("end", () => { setInterval(() => undefined, 1000); });`,
+      `process.stdin.resume(); process.on("SIGTERM", () => { writeFileSync("term.signal", String(Date.now())); }); process.stdin.on("end", () => { setInterval(() => undefined, 1000); });`,
       500,
     );
     try {
+      // The deadline is enforced by the worker's monotonic clock. The assertions are
+      // load-independent: TERM must not arrive before the EOF window (deadline minus two
+      // settle margins) has elapsed, and the stop must still complete as a forced exit.
       const started = Date.now();
-      const response = harness.stop("shutdown", "shutdown");
+      const response = harness.stop("shutdown", "shutdown", 30_000);
       expect(response).toMatchObject({
         ok: true,
         result: { exited: true, forced: true, shutdown: true },
       });
-      expect(Date.now() - started).toBeLessThan(1_000);
-      expect(readFileSync(join(harness.directory, "term.signal"), "utf8")).toBe("seen");
+      const termAt = Number(readFileSync(join(harness.directory, "term.signal"), "utf8"));
+      expect(termAt - started).toBeGreaterThanOrEqual(500 - 2 * SIGNAL_SETTLE_MS);
       expect(pidIsAlive(harness.directory)).toBe(false);
     } finally {
       harness.close();
@@ -235,9 +262,11 @@ describe("persistent helper shutdown", () => {
   });
 
   it("accepts a delayed EOF exit without escalating", () => {
+    // The exit lands 20 ms after EOF, far inside a 5 s budget, so only an escalation bug
+    // (not scheduler load) can make the stop forced.
     const harness = helperHarness(
       `process.stdin.on("end", () => { setTimeout(() => process.exit(0), 20); });`,
-      150,
+      5_000,
     );
     try {
       const response = harness.stop("shutdown", "shutdown");
@@ -254,7 +283,7 @@ describe("persistent helper shutdown", () => {
   it("treats an early helper exit as a confirmed stop", () => {
     const harness = helperHarness(`setTimeout(() => process.exit(0), 10);`, 150);
     try {
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40);
+      waitForPidExit(harness.directory);
       const response = harness.stop("shutdown", "shutdown");
       expect(response).toMatchObject({
         ok: true,

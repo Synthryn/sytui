@@ -560,6 +560,10 @@ export class ComponentTestRenderer<State = unknown> {
     causes.push(...(this.#interaction?.disposeSubscriptions() ?? []));
     try {
       this.#layoutProbe.dispose();
+    } catch (cause: unknown) {
+      causes.push(cause);
+    }
+    try {
       this.#native?.dispose();
     } catch (cause: unknown) {
       causes.push(cause);
