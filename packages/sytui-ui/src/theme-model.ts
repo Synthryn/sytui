@@ -104,7 +104,7 @@ export const UI_THEME_CLASS_NAMES: Readonly<Record<UIThemeRecipeName, string>> =
     "col p-1 bg-surface fg-accent border-accent rounded-lg dim disabled:dim disabled:inverse disabled:fg-muted",
   "ui-disabled": "dim fg-muted",
   "ui-button":
-    "row p-1 fg-text bg-surface border-border rounded-md focus:border-focus focus:inverse selected:bg-selection selected:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
+    "row justify-center p-1 fg-text bg-surface border-border rounded-md focus:border-focus focus:inverse selected:bg-selection selected:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
   "ui-input":
     "p-1 fg-text bg-surface border-border rounded-md focus:border-focus focus:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
   "ui-radio":
@@ -302,7 +302,7 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
   },
   "ui-button": {
     base: {
-      layout: { direction: "row", padding: 1 },
+      layout: { direction: "row", justify: "center", padding: 1 },
       paint: { foreground: "text", background: "surface", border: "border", radius: 6 },
     },
     variants: [

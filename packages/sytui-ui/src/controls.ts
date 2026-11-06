@@ -73,9 +73,18 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
   const variantClassName = unavailable
     ? BUTTON_DISABLED_VARIANT_CLASS_NAMES[variant]
     : BUTTON_VARIANT_CLASS_NAMES[variant];
+  // shadcn buttons pad the label horizontally; a caller's own padding utility replaces the default.
+  const callerClassName = mergeUIClassName(sourceClassName, partStyles?.root?.className);
+  const defaultPadding =
+    callerClassName !== undefined && /(?:^|\s)(?:[\w-]+:)*-?p[xylrse]?-/u.test(callerClassName)
+      ? undefined
+      : "px-2";
   const visualClassName = mergeUIClassName(
     rootStyle?.recipe === undefined
-      ? mergeUIClassName(buttonBaseClassName(variant, unavailable), variantClassName)
+      ? mergeUIClassName(
+          mergeUIClassName(buttonBaseClassName(variant, unavailable), defaultPadding),
+          variantClassName,
+        )
       : undefined,
     unavailable && rootStyle?.recipe === undefined ? UNAVAILABLE_CLASS_NAME : undefined,
   );

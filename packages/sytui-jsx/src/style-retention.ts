@@ -232,6 +232,15 @@ function stylePropertyMap(
   styles.set("height", lengthValue(layout.height));
   styles.set("gap", integerValue(layout.gap));
   styles.set("padding", integerValue(layout.padding));
+  for (const [name, edge] of [
+    ["paddingTop", layout.paddingTop],
+    ["paddingRight", layout.paddingRight],
+    ["paddingBottom", layout.paddingBottom],
+    ["paddingLeft", layout.paddingLeft],
+  ] as const) {
+    // `padding` already carries an edge that matches it; only a differing edge needs its own key.
+    if (edge !== layout.padding) styles.set(name, integerValue(edge));
+  }
   styles.set("justify", textValue(layout.justify));
   styles.set("align", textValue(layout.align));
   styles.set("textAlign", textValue(layout.textAlign));
