@@ -49,7 +49,12 @@ describe("padding utilities and style props", () => {
 describe("Button label", () => {
   it("pads and centres the label inside its filled pill", () => {
     const rendered = render(
-      Button({ label: "Go", variant: "primary", className: "w-12", children: Text({ text: "Go" }) }),
+      Button({
+        label: "Go",
+        variant: "primary",
+        className: "w-12",
+        children: Text({ text: "Go" }),
+      }),
       20,
       3,
     );

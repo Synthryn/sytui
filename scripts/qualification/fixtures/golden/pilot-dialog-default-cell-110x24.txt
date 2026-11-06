@@ -6,9 +6,9 @@ Page content behind the dialog
             ╭──────────────────────────────────╮
             │Rename project                    │
             │Choose a new name for this project│
-            │╭──────╮  ╭────╮                  │
-            ││Cancel│  │Save│                  │
-            │╰──────╯  ╰────╯                  │
+            │╭────────╮  ╭──────╮              │
+            ││ Cancel │  │ Save │              │
+            │╰────────╯  ╰──────╯              │
             ╰──────────────────────────────────╯
 
 

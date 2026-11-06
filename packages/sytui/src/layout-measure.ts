@@ -21,7 +21,7 @@ const bound = new WeakMap<LayoutMeasure, Map<string, BoundMeasure>>();
 export function bindLayoutMeasure(measure: LayoutMeasure, viewport: UIViewport): BoundMeasure {
   const key = `${String(viewport.columns)}x${String(viewport.rows)}`;
   let sizes = bound.get(measure);
-  if (sizes === undefined) bound.set(measure, (sizes = new Map()));
+  if (sizes === undefined) bound.set(measure, (sizes = new Map<string, BoundMeasure>()));
   let fn = sizes.get(key);
   if (fn === undefined) {
     fn = (tree, targets) => measure(tree, targets, viewport);

@@ -2,22 +2,22 @@ Baseline: custom
 
 Button
 
-╭───────╮  ╭─────────╮  ╭─────╮  ╭──────╮  ╭────────╮
-│Primary│  │Secondary│  │Ghost│  │Danger│  │Disabled│
-╰───────╯  ╰─────────╯  ╰─────╯  ╰──────╯  ╰────────╯
+╭─────────╮  ╭───────────╮  ╭───────╮  ╭────────╮  ╭──────────╮
+│ Primary │  │ Secondary │  │ Ghost │  │ Danger │  │ Disabled │
+╰─────────╯  ╰───────────╯  ╰───────╯  ╰────────╯  ╰──────────╯
 
 Input, Checkbox
 
-╭─────────────────────╮  ╭────────────╮   ✓ Notify me
-│Ada Lovelace         │  │bad         │     Unchecked
-╰─────────────────────╯  ╰────────────╯     Disabled
+╭──────────────────────────╮  ╭─────────────────╮   ✓ Notify me
+│Ada Lovelace              │  │bad              │     Unchecked
+╰──────────────────────────╯  ╰─────────────────╯     Disabled
 
 List, Tabs
 
-alpha             Overview    Activity   Settings
-◆beta             ───────────────────────────────────
-gamma             Overview panel
-
+alpha                Overview      Activity       Settings
+◆beta               ───────────────────────────────────────────
+gamma
+                    Overview panel
 
 
 

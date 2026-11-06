@@ -8,6 +8,23 @@ function placeAt(columns: number): ViewportLayoutMeasure {
   return (_tree, targets) => new Map(targets.map((target) => [target, columns]));
 }
 
+const countingPlace = (columns: number | (() => number)) => {
+  const measure = vi.fn<ViewportLayoutMeasure>((_tree, targets) => {
+    const placed = typeof columns === "number" ? columns : columns();
+    return new Map(targets.map((target) => [target, placed]));
+  });
+  return measure;
+};
+const tree = (widths: number[]) =>
+  View({
+    children: [
+      createViewportElement(({ viewport }) => {
+        widths.push(viewport.columns);
+        return Text({ text: "x" });
+      }),
+    ],
+  });
+
 describe("viewport factory settling", () => {
   it("runs a factory once while layout keeps placing it at the frame width", () => {
     const factory = vi.fn<() => UIElement>(() => Text({ text: "x" }));
@@ -35,23 +52,6 @@ describe("viewport factory settling", () => {
   });
 
   describe("settled widths across commits", () => {
-    const countingPlace = (columns: number | (() => number)) => {
-      const measure = vi.fn<ViewportLayoutMeasure>((_tree, targets) => {
-        const placed = typeof columns === "number" ? columns : columns();
-        return new Map(targets.map((target) => [target, placed]));
-      });
-      return measure;
-    };
-    const tree = (widths: number[]) =>
-      View({
-        children: [
-          createViewportElement(({ viewport }) => {
-            widths.push(viewport.columns);
-            return Text({ text: "x" });
-          }),
-        ],
-      });
-
     it("starts the next commit from the settled widths: 2 measures, not 4", () => {
       const measure = countingPlace(10);
       const widths: number[] = [];

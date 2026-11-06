@@ -13,7 +13,11 @@ function styleIds(element: UIElement): readonly string[] {
       viewport: { columns: 12, rows: 3 },
     }),
   );
-  return rendered.cellFrame.cells.map((cell) => cell.styleId);
+  const { cells, spans } = rendered.cellFrame;
+  const spanStyles = new Map(spans.map((span) => [span.id, span.styleId] as const));
+  return cells.map((cell) =>
+    cell.kind === "empty" ? cell.styleId : (spanStyles.get(cell.spanId) ?? ""),
+  );
 }
 
 describe("root canvas background", () => {

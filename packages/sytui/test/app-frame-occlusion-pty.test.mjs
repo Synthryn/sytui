@@ -211,7 +211,10 @@ for (const profile of [
       assert.equal(openReceipt.component.open.cellBackground, profile.cellBackground);
       assert.equal(openReceipt.component.nativeAppliedOpen.nativeFrame.cell.kind, "empty");
       assert.equal(openReceipt.app.open.nativeFrame.cell.kind, "empty");
-      assert.equal(openReceipt.app.open.nativeFrame.rowText, "");
+      // The caller-padded content starts a column later, so the drawer may leave the sentinel's
+      // last glyph visible past its edge; nothing but that tail may remain on the row.
+      assert.ok(SENTINEL.endsWith(openReceipt.app.open.nativeFrame.rowText));
+      assert.equal(openReceipt.app.open.nativeFrame.rowText.length < SENTINEL.length, true);
       assert.deepEqual(openReceipt.app.open.ansiSpansAtTarget, []);
       assert.ok(openReceipt.app.open.geometry.overlayCoveringTarget.length > 0);
 

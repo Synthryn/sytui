@@ -4896,14 +4896,14 @@ mod retained_hybrid_scene_tests {
             .last_graphics_plan_for_test()
             .expect("reflow graphics plan")
             .expect("reflow plan");
-        // The modal's one-pixel shadow extends the root surface by one more
-        // whole cell on each axis.
-        assert_eq!(reflow_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 88, 96)]);
+        // The root canvas paints the whole 12x6-cell viewport, so the surface is the viewport
+        // size (96x96 px) rather than the root box plus the modal's shadow.
+        assert_eq!(reflow_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 96, 96)]);
         let mut expected_reflow =
             vec![b"\x1b_Ga=d,i=3,p=3,d=i\x1b\\".to_vec(), b"\x1b_Ga=d,i=3,d=I\x1b\\".to_vec()];
         expected_reflow.extend(expected_transfer_chunks(&reflow_plan, &[1]));
         expected_reflow
-            .push(b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=88,h=96,c=11,r=6,C=1,z=-1\x1b\\".to_vec());
+            .push(b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=96,h=96,c=12,r=6,C=1,z=-1\x1b\\".to_vec());
         assert_eq!(reflow_graphics, expected_reflow);
 
         session
@@ -4924,11 +4924,14 @@ mod retained_hybrid_scene_tests {
             forced_graphics,
             vec![b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\".to_vec(), b"\x1b_Ga=d,i=1,d=I\x1b\\".to_vec(),]
         );
-        assert_eq!(forced_cells, b"SCROLLABLE\n          \n          \nMODAL     \n          ");
+        assert_eq!(
+            forced_cells,
+            b"SCROLLABLE  \n            \n            \nMODAL       \n            \n            "
+        );
         assert!(forced_plan.resources().is_empty());
         assert!(forced_plan.placements().is_empty());
-        // Clearing the previous cell-aligned root surface damages its full extent.
-        assert_eq!(forced_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 88, 96)]);
+        // Clearing the previous viewport-sized root surface damages its full extent.
+        assert_eq!(forced_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 96, 96)]);
 
         let failure_hook = std::sync::Arc::new(OutputFailureHook { armed: AtomicBool::new(true) });
         let failed = NativeSession::with_event_limit_and_trusted_graphics_and_output_failure_hook(

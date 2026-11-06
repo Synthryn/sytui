@@ -182,7 +182,10 @@ function settleViewportTree(
     // Re-insert so the Map's order tracks recency; evict the least recently used size.
     seeds.delete(seedKey);
     seeds.set(seedKey, new Map(widths));
-    if (seeds.size > MAX_SEEDED_VIEWPORTS) seeds.delete(seeds.keys().next().value as string);
+    if (seeds.size > MAX_SEEDED_VIEWPORTS) {
+      const oldest = seeds.keys().next();
+      if (!oldest.done) seeds.delete(oldest.value);
+    }
     return tree;
   };
   const resolved = new Map<string, { source: UIElement; element: UIElement }>();
