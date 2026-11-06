@@ -187,6 +187,13 @@ impl StyleValueCompiler<'_> {
             StyleValueType::SemanticColor => {
                 if value.eq_ignore_ascii_case("default") {
                     StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault)
+                } else if entry.name() == "background-color"
+                    && value.eq_ignore_ascii_case("inherit")
+                {
+                    // CSS `inherit` resolves against the parent at paint time, not a theme token.
+                    StyleValue::SemanticColor(StyleSemanticColor::Token(
+                        crate::retained_render::CSS_INHERIT_BACKGROUND.to_owned(),
+                    ))
                 } else if let Some(identity) = crate::style_registry::terminal_color_identity(value)
                 {
                     StyleValue::SemanticColor(identity)
