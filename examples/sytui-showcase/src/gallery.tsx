@@ -446,11 +446,7 @@ export function NavigationPage({ state, columns }: PageProps): ReactElement {
             commandId="showcase.palette.open"
           />
         </Demo>
-        <Demo
-          dense
-          title="StatusLine"
-          description="Low priority truncates first."
-        >
+        <Demo dense title="StatusLine" description="Low priority truncates first.">
           <StatusLine
             columns={Math.max(24, Math.floor(columns * 0.35))}
             left={["SyTUI", { content: "context 90%", priority: 10, minWidth: 11 }]}

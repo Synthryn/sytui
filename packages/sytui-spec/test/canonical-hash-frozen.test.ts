@@ -14,7 +14,9 @@ describe("canonical hash of frozen leaf objects", () => {
   it("keeps rejecting a frozen leaf that is not canonical after it was cached", () => {
     const leaf = Object.freeze({ id: "a" });
     sha256CanonicalJson(leaf);
-    expect(() => sha256CanonicalJson({ nested: Object.freeze({ id: "\ud800" }) })).toThrow();
+    expect(() => sha256CanonicalJson({ nested: Object.freeze({ id: "\ud800" }) })).toThrow(
+      "unpaired surrogate",
+    );
   });
 
   it("still counts cached leaves against the node limit", () => {

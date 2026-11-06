@@ -7,8 +7,8 @@ import {
   type UIChild,
   type UICommonProps,
   type UIElement,
-  type UIStyle,
 } from "@sytui/jsx";
+import { buttonDefaultPadding, labelsHitThrough } from "./button-helpers.ts";
 import type { UnicodeProfileId } from "@sytui/core";
 import { boundedGraphemePrefix } from "@sytui/controllers";
 import {
@@ -50,17 +50,6 @@ const MAX_CONTROL_ERROR_LENGTH = 4_096;
 /** Unavailable-state paint of the first-party recipes; a replacement recipe paints its own. */
 const UNAVAILABLE_CLASS_NAME = "dim fg-muted";
 
-/** A button's text label is not a target of its own: a click on it resolves to the button. Shortcut: only direct Text children, not text nested in a wrapper. */
-const LABEL_HIT_THROUGH: UIStyle = { interaction: { pointerEvents: "none" } };
-
-function labelsHitThrough(child: UIChild | undefined): UIChild | undefined {
-  if (Array.isArray(child)) return Object.freeze(child.map((item) => labelsHitThrough(item) ?? item));
-  if (typeof child !== "object" || child === null || !("kind" in child) || child.kind !== "text") {
-    return child;
-  }
-  return applyPartStyle(child, { style: LABEL_HIT_THROUGH });
-}
-
 export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIElement => {
   const {
     children,
@@ -85,12 +74,8 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
   const variantClassName = unavailable
     ? BUTTON_DISABLED_VARIANT_CLASS_NAMES[variant]
     : BUTTON_VARIANT_CLASS_NAMES[variant];
-  // shadcn buttons pad the label horizontally; a caller's own padding utility replaces the default.
   const callerClassName = mergeUIClassName(sourceClassName, partStyles?.root?.className);
-  const defaultPadding =
-    callerClassName !== undefined && /(?:^|\s)(?:[\w-]+:)*-?p[xylrse]?-/u.test(callerClassName)
-      ? undefined
-      : "px-2";
+  const defaultPadding = buttonDefaultPadding(callerClassName);
   const visualClassName = mergeUIClassName(
     rootStyle?.recipe === undefined
       ? mergeUIClassName(

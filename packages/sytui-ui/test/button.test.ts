@@ -78,7 +78,7 @@ async function clickCentreHit(
       region.rect.row + Math.floor(region.rect.height / 2),
     );
     if (!result.ok) throw new Error("click was not handled");
-    return { hit: String(result.value.targetId), button: String(node.id) };
+    return { hit: String(result.value.targetId), button: node.id };
   } finally {
     expect(renderer.dispose().ok).toBe(true);
   }

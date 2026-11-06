@@ -25,6 +25,13 @@ const tree = (widths: number[]) =>
     ],
   });
 
+/** Layout that gives boxes `box` columns and real content `content`, per role. */
+const byRole = (box: () => number, content: () => number) =>
+  vi.fn<ViewportLayoutMeasure>((_tree, targets, role) => {
+    const placed = role === "box" ? box() : content();
+    return new Map(targets.map((target) => [target, placed]));
+  });
+
 describe("viewport factory settling", () => {
   it("runs a factory once while layout keeps placing it at the frame width", () => {
     const factory = vi.fn<() => UIElement>(() => Text({ text: "x" }));
@@ -118,13 +125,6 @@ describe("viewport factory settling", () => {
   });
 
   describe("content probe", () => {
-    /** Layout that gives boxes `box` columns and real content `content`, per role. */
-    const byRole = (box: () => number, content: () => number) =>
-      vi.fn<ViewportLayoutMeasure>((_tree, targets, role) => {
-        const placed = role === "box" ? box() : content();
-        return new Map(targets.map((target) => [target, placed]));
-      });
-
     it("is skipped when every empty box gets no width, and the factory keeps the frame width", () => {
       const measure = byRole(
         () => 0,

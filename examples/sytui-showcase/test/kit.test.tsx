@@ -254,7 +254,10 @@ describe("kit components", () => {
       <StatusLine
         columns={columns}
         left={["SyP", "Wor", { content: "context 90%", priority: 10, minWidth: 11 }]}
-        right={[{ content: usage, priority: 1 }, { content: "esc interrupt", priority: 5 }]}
+        right={[
+          { content: usage, priority: 1 },
+          { content: "esc interrupt", priority: 5 },
+        ]}
       />
     );
     const frameAt = (columns: number): string => {

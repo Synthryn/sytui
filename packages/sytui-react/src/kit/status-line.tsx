@@ -62,6 +62,11 @@ function fit(text: string, width: number, ascii: boolean): string {
   return width <= 1 ? mark.repeat(Math.max(width, 0)) : `${text.slice(0, width - 1)}${mark}`;
 }
 
+// Least important first; on a tie the left side and later segments give way first.
+const weakest = (a: Planned, b: Planned) =>
+  (a.segment.priority ?? 0) - (b.segment.priority ?? 0) ||
+  (a.side === b.side ? b.order - a.order : a.side === "left" ? -1 : 1);
+
 /**
  * Chooses a width for each segment so the line fits `columns`: the lowest
  * priority truncates to its minimum first, then drops, lowest priority first.
@@ -87,24 +92,22 @@ function plan(
     return { side, order, segment, natural, min, width: natural };
   });
   const total = (list: readonly Planned[]) => {
-    const sides = (["left", "right"] as const).map((side) => {
+    const sideWidth = (side: Planned["side"]) => {
       const own = list.filter((entry) => entry.side === side);
       return own.reduce((sum, entry) => sum + entry.width, 0) + GAP * Math.max(own.length - 1, 0);
-    });
-    return sides[0]! + sides[1]! + (sides[0]! > 0 && sides[1]! > 0 ? GAP : 0);
+    };
+    const leftWidth = sideWidth("left");
+    const rightWidth = sideWidth("right");
+    return leftWidth + rightWidth + (leftWidth > 0 && rightWidth > 0 ? GAP : 0);
   };
-  // Least important first; on a tie the left side and later segments give way first.
-  const weakest = (a: Planned, b: Planned) =>
-    (a.segment.priority ?? 0) - (b.segment.priority ?? 0) ||
-    (a.side === b.side ? b.order - a.order : a.side === "left" ? -1 : 1);
   let kept = items;
-  for (const entry of [...items].sort(weakest)) {
+  for (const entry of items.toSorted(weakest)) {
     const excess = total(kept) - columns;
     if (excess <= 0) break;
     entry.width -= Math.min(excess, entry.width - entry.min);
   }
   while (kept.length > 1 && total(kept) > columns) {
-    const drop = [...kept].sort(weakest)[0]!;
+    const [drop] = kept.toSorted(weakest);
     kept = kept.filter((entry) => entry !== drop);
   }
   return kept;
