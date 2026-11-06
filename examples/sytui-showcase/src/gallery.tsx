@@ -1,6 +1,8 @@
 import type { ReactElement } from "react";
 import {
+  ActionBar,
   Alert,
+  Chip,
   CommandPalette,
   Badge,
   Button,
@@ -11,14 +13,19 @@ import {
   Dialog,
   Diff,
   Drawer,
+  GlyphIcon,
   Input,
   Kbd,
+  NavList,
   Popover,
   Progress,
   RadioCard,
+  SearchField,
   SegmentedControl,
   Select,
+  StatusLine,
   Stepper,
+  Steps,
   Switch,
   SwatchGroup,
   Table,
@@ -35,8 +42,10 @@ import {
   FONT_SIZE_RANGE,
   JOB_COLUMNS,
   JOB_ROWS,
+  NAV_ITEMS,
   PALETTE_ITEMS,
   SNIPPET_CODE,
+  STEPS,
   TAB_ITEMS,
   TAB_PANELS,
   THEME_CARDS,
@@ -112,7 +121,7 @@ export function ActionsPage({ state, columns }: PageProps): ReactElement {
         </Demo>
       </Split>
       <Split columns={columns}>
-        <Demo title="Badge and chip" description="Tones, counts and a removable chip.">
+        <Demo title="Badge and chip" description="Engine badges, then kit chips by tone and size.">
           <Line>
             <Badge label="default" />
             <Badge label="accent" tone="accent" />
@@ -124,9 +133,10 @@ export function ActionsPage({ state, columns }: PageProps): ReactElement {
             <Badge label="inbox" count={7} variant="count" />
             <Badge label="alerts" count={240} variant="count" maxCount={99} />
             {state.chipOpen ? (
-              <Badge
+              <Chip
                 label="profiles.ts"
-                removable
+                tone="accent"
+                icon={<GlyphIcon name="file" fallback="f" />}
                 removeLabel="remove profiles.ts"
                 removeCommandId="showcase.chip.remove"
               />
@@ -135,6 +145,12 @@ export function ActionsPage({ state, columns }: PageProps): ReactElement {
                 <Text text="+ restore chip" />
               </Button>
             )}
+          </Line>
+          <Line>
+            <Chip label="default" />
+            <Chip label="success" tone="success" />
+            <Chip label="warning" tone="warning" size="sm" />
+            <Chip label="danger" tone="danger" size="sm" />
           </Line>
         </Demo>
         <Demo title="Kbd" description="Keycaps sit quietly beside labels.">
@@ -377,6 +393,82 @@ export function FeedbackPage({ columns }: PageProps): ReactElement {
             >
               <Text text="Confirm" />
             </Button>
+          </Line>
+        </Demo>
+      </Split>
+    </Page>
+  );
+}
+
+export function NavigationPage({ state, columns }: PageProps): ReactElement {
+  return (
+    <Page title="Navigation" description="Sidebar rows, progress steps, search and footers.">
+      <Split columns={columns}>
+        <Demo dense title="NavList" description="Icon, label, count and a selected row.">
+          <NavList
+            label="sample navigation"
+            items={NAV_ITEMS.map((item) => ({
+              ...item,
+              ...(item.id === "files"
+                ? { badge: <Chip label="new" tone="accent" size="sm" /> }
+                : {}),
+            }))}
+            selectedId={state.nav}
+          />
+        </Demo>
+        <Demo title="Steps" description="Done, current and upcoming.">
+          <Steps steps={STEPS} current={state.step} />
+          <Line>
+            <Button
+              label="previous step"
+              variant="ghost"
+              commandId="showcase.step.previous"
+              disabled={state.step <= 0}
+            >
+              <Text text="Back" />
+            </Button>
+            <Button
+              label="next step"
+              variant="secondary"
+              commandId="showcase.step.next"
+              disabled={state.step >= STEPS.length}
+            >
+              <Text text="Next" />
+            </Button>
+          </Line>
+        </Demo>
+      </Split>
+      <Split columns={columns}>
+        <Demo dense title="SearchField" description="A button that opens search.">
+          <SearchField
+            placeholder="Search everything…"
+            keys={["Ctrl", "K"]}
+            commandId="showcase.palette.open"
+          />
+        </Demo>
+        <Demo dense title="StatusLine" description="Segments split by •; the left truncates.">
+          <StatusLine left={["SyTUI", "midnight", "ready"]} right={["12 files", "utf-8"]} />
+        </Demo>
+      </Split>
+      <Split columns={columns}>
+        <Demo dense title="ActionBar" description="Content left; ghost, secondary, primary right.">
+          <ActionBar
+            columns={Math.max(24, Math.floor(columns * 0.65) - 6)}
+            start={<Text text="2 unsaved changes" className="fg-muted" />}
+            actions={[
+              { id: "reset", label: "Reset", variant: "ghost", commandId: "showcase.progress" },
+              { id: "cancel", label: "Cancel", commandId: "showcase.toast.open" },
+              { id: "save", label: "Save", variant: "primary", commandId: "showcase.form.submit" },
+            ]}
+          />
+        </Demo>
+        <Demo dense title="GlyphIcon" description="Vector icon; text on cells.">
+          <Line>
+            <GlyphIcon name="search" fallback="/" className="fg-accent" />
+            <GlyphIcon name="settings" fallback="*" />
+            <GlyphIcon name="folder" fallback="#" className="fg-warning" />
+            <GlyphIcon name="play" fallback=">" className="fg-success" />
+            <GlyphIcon name="check" fallback="v" label="done ✓" className="fg-success" />
           </Line>
         </Demo>
       </Split>

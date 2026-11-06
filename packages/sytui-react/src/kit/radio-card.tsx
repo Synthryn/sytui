@@ -32,6 +32,8 @@ export interface RadioCardProps extends KitSurfaceProps {
   readonly description?: string;
   readonly selected?: boolean;
   readonly disabled?: boolean;
+  /** Draw `(*)` and `( )` instead of `◉` and `○`. */
+  readonly ascii?: boolean;
   /** Command run when the card is chosen by keyboard or pointer. */
   readonly commandId?: string;
   /** A preview or any richer content shown under the title. */
@@ -45,6 +47,7 @@ export function RadioCard({
   description,
   selected = false,
   disabled,
+  ascii = false,
   commandId = "radio-card.select",
   children,
   partStyles,
@@ -68,7 +71,7 @@ export function RadioCard({
     >
       <Row className="gap-1">
         <Text
-          text={selected ? "◉" : "○"}
+          text={selected ? (ascii ? "(*)" : "◉") : ascii ? "( )" : "○"}
           {...partProps(partStyles, "indicator", variants.indicator)}
         />
         <Text text={label} {...partProps(partStyles, "title", variants.title)} />

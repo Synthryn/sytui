@@ -16,7 +16,15 @@ import type { ShowcaseControllers, ShowcaseState } from "./index.tsx";
 import type { ShowcaseStore } from "./store.ts";
 import { DashboardPage } from "./dashboard.tsx";
 import { CustomizePage } from "./customize.tsx";
-import { ActionsPage, CodePage, DataPage, FeedbackPage, FormsPage, Overlays } from "./gallery.tsx";
+import {
+  ActionsPage,
+  CodePage,
+  DataPage,
+  FeedbackPage,
+  FormsPage,
+  NavigationPage,
+  Overlays,
+} from "./gallery.tsx";
 
 export const PAGES = Object.freeze([
   "dashboard",
@@ -25,6 +33,7 @@ export const PAGES = Object.freeze([
   "data",
   "code",
   "feedback",
+  "navigation",
   "customize",
 ] as const);
 export type ShowcasePage = (typeof PAGES)[number];
@@ -42,6 +51,7 @@ const NAV: readonly {
       ["data", "Data display"],
       ["code", "Code"],
       ["feedback", "Feedback"],
+      ["navigation", "Navigation"],
     ],
   },
   { heading: "Guides", pages: [["customize", "Customization"]] },
@@ -108,6 +118,8 @@ function ShowcasePageView(props: PageViewProps): ReactElement {
       return <CodePage {...props} />;
     case "feedback":
       return <FeedbackPage {...props} />;
+    case "navigation":
+      return <NavigationPage {...props} />;
     case "customize":
       return <CustomizePage state={props.state} columns={props.columns} />;
   }

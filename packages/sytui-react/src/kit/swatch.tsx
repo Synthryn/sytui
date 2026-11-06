@@ -34,6 +34,8 @@ export interface SwatchGroupProps extends KitSurfaceProps {
   readonly items: readonly SwatchItem[];
   readonly selectedId?: string;
   readonly disabled?: boolean;
+  /** Draw `x` on the selected swatch instead of `✓`. */
+  readonly ascii?: boolean;
   /** Command run when a swatch without its own `commandId` is chosen. */
   readonly commandId?: string;
   /** Show a trailing `+` tile that runs this command, for a custom colour. */
@@ -46,6 +48,7 @@ export function SwatchGroup({
   items,
   selectedId,
   disabled,
+  ascii = false,
   commandId = "swatch.select",
   customCommandId,
   partStyles,
@@ -75,7 +78,7 @@ export function SwatchGroup({
               paint: { ...swatch.style?.paint, background: item.color },
             }}
           >
-            <Text text={selected ? "✓" : " "} className="fg-heading" />
+            <Text text={selected ? (ascii ? "x" : "✓") : " "} className="fg-heading" />
           </Button>
         );
       })}

@@ -48,7 +48,8 @@ const SIDEBAR_ROW = {
   data: 16,
   code: 19,
   feedback: 22,
-  customize: 27,
+  navigation: 25,
+  customize: 30,
 };
 
 // Theme tokens of examples/sytui-showcase/src/themes.ts that each page's Kitty
@@ -82,6 +83,11 @@ const PAGES = [
     page: "feedback",
     anchors: ["Alert", "Overlays", "Heads up"],
     colors: [...CORE, "#e8603c", "#34d399", "#f5a524", "#f0566f"],
+  },
+  {
+    page: "navigation",
+    anchors: ["NavList", "Steps", "SearchField", "StatusLine", "ActionBar", "GlyphIcon"],
+    colors: [...CORE, "#e8603c", "#8b7cf6"],
   },
   {
     page: "customize",

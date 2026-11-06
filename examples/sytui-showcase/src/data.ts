@@ -79,3 +79,41 @@ export const SWATCHES = Object.freeze(["orange", "violet", "emerald", "sky"] as 
 export const THEME_CARDS = Object.freeze(["midnight", "paper", "mono"] as const);
 export const DENSITIES = Object.freeze(["compact", "comfortable", "spacious"] as const);
 export const TONES = Object.freeze(["primary", "success", "danger"] as const);
+export const NAV_ITEMS = Object.freeze([
+  {
+    id: "inbox",
+    commandId: "showcase.navlist.inbox",
+    label: "Inbox",
+    icon: "folder",
+    iconFallback: "#",
+    count: 12,
+  },
+  {
+    id: "sessions",
+    commandId: "showcase.navlist.sessions",
+    label: "Sessions",
+    icon: "play",
+    iconFallback: ">",
+    count: 3,
+  },
+  {
+    id: "files",
+    commandId: "showcase.navlist.files",
+    label: "Files",
+    icon: "file",
+    iconFallback: "f",
+  },
+  {
+    id: "settings",
+    commandId: "showcase.navlist.settings",
+    label: "Settings",
+    icon: "settings",
+    iconFallback: "*",
+  },
+] as const);
+export const NAV_IDS = Object.freeze(NAV_ITEMS.map((item) => item.id));
+export const STEPS = Object.freeze([
+  { id: "profile", label: "Profile" },
+  { id: "model", label: "Model" },
+  { id: "review", label: "Review" },
+] as const);

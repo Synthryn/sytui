@@ -38,7 +38,11 @@ export function Demo({ title, description, children, className, dense }: DemoPro
       label={title}
       radius="lg"
       elevation="none"
-      className={cx("col gap-0 bg-surface border-border grow", dense ? "px-1 py-0" : "p-1", className)}
+      className={cx(
+        "col gap-0 bg-surface border-border grow",
+        dense ? "px-1 py-0" : "p-1",
+        className,
+      )}
     >
       <Text text={title} weight="semibold" className="fg-heading" />
       {description === undefined ? null : <Text text={description} className="fg-muted" />}

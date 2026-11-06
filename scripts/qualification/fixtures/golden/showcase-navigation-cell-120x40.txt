@@ -1,0 +1,40 @@
+ ◆ SyTUI showcase   Search everything…   Ctrl K                120 columns · sample data
+
+ Overview                Navigation
+
+  Dashboard              Sidebar rows, progress steps, search and footers.
+
+                         ╭────────────────────────────────────────╮ ╭────────────────────────────────────╮
+ Components              │ NavList                                │ │                                    │
+                         │ Icon, label, count and a selected row. │ │ Steps                              │
+  Actions                │                                        │ │ Done, current and upcoming.        │
+                         │ ▸ #  Inbox 12                          │ │                                    │
+                         │   >  Sessions 3                        │ │  ✓ Profile   02 Model   03 Review  │
+  Forms                  │   f  Files new                         │ │                                    │
+                         │   *  Settings                          │ │ ╭───────────────╮ ╭──────────────╮ │
+                         │                                        │ │ │     Back      │ │     Next     │ │
+  Data display           │                                        │ │ ╰───────────────╯ ╰──────────────╯ │
+                         │                                        │ │                                    │
+                         ╰────────────────────────────────────────╯ ╰────────────────────────────────────╯
+  Code
+                         ╭────────────────────────────────────╮ ╭─────────────────────────────────────────────╮
+                         │ SearchField                        │ │ StatusLine                                  │
+  Feedback               │ A button that opens search.        │ │ Segments split by •; the left truncates.    │
+                         │                                    │ │                                             │
+                         │ ╭────────────────────────────────╮ │ │ SyTUI • midnight • ready   12 files • utf-8 │
+  Navigation             │ │  /  Search everything… Ctrl K  │ │ │                                             │
+                         │ ╰────────────────────────────────╯ │ │                                             │
+                         ╰────────────────────────────────────╯ ╰─────────────────────────────────────────────╯
+ Guides
+                         ╭─────────────────────────────────────────────────────────╮ ╭─────────────────────────────╮
+  Customization          │ ActionBar                                               │ │ GlyphIcon                   │
+                         │ Content left; ghost, secondary, primary right.          │ │ Vector icon; text on cells. │
+                         │                                                         │ │                             │
+                         │ ─────────────────────────────────────────────────────── │ │ /  *  #  >  v               │
+                         │                          ╭───────╮ ╭────────╮ ╭──────╮  │ │                             │
+                         │  2 unsaved changes       │ Reset │ │ Cancel │ │ Save │  │ │                             │
+                         │                          ╰───────╯ ╰────────╯ ╰──────╯  │ │                             │
+                         ╰─────────────────────────────────────────────────────────╯ ╰─────────────────────────────╯
+
+
+state: ready | progress: 68% | page: navigation | size: 120 columns

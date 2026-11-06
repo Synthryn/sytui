@@ -24,8 +24,10 @@ import {
   DENSITIES,
   FONT_SIZE_RANGE,
   JOB_ROWS,
+  NAV_IDS,
   PALETTE_ITEMS,
   SESSIONS,
+  STEPS,
   SWATCHES,
   TAB_ITEMS,
   THEME_CARDS,
@@ -64,6 +66,10 @@ export interface ShowcaseState {
   readonly theme: "midnight" | "paper" | "mono";
   readonly swatch: string;
   readonly chipOpen: boolean;
+  /** Selected row of the navigation page's NavList. */
+  readonly nav: string;
+  /** Zero-based current step of the navigation page's Steps. */
+  readonly step: number;
   /** Stars chosen in the primitives-built rating on the customization page. */
   readonly rating: number;
   /** Variant picked in the className demo on the customization page. */
@@ -125,6 +131,8 @@ export function createShowcaseModel(): ShowcaseModel {
     theme: "midnight",
     swatch: "orange",
     chipOpen: true,
+    nav: "inbox",
+    step: 1,
     rating: 3,
     tone: "primary",
   });
@@ -215,6 +223,11 @@ function createActions(controllers: ShowcaseControllers, update: Update): SytuiA
     ...keyed("showcase.density", DENSITIES, (density) => pick("density", density)()),
     ...keyed("showcase.theme-card", THEME_CARDS, (theme) => pick("theme", theme)()),
     ...keyed("showcase.swatch", SWATCHES, (swatch) => pick("swatch", swatch)()),
+    ...keyed("showcase.navlist", NAV_IDS, (nav) => pick("nav", nav)()),
+    "showcase.step.next": () =>
+      update((state) => ({ ...state, step: Math.min(STEPS.length, state.step + 1) })),
+    "showcase.step.previous": () =>
+      update((state) => ({ ...state, step: Math.max(0, state.step - 1) })),
     ...keyed("showcase.tone", TONES, (tone) => pick("tone", tone)()),
     ...keyed("showcase.rating", ["1", "2", "3", "4", "5"] as const, (value) =>
       pick("rating", Number(value))(),

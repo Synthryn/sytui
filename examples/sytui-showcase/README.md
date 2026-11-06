@@ -12,12 +12,15 @@ command palette (`Ctrl K`).
 - **Dashboard**: a composed workspace in the style of the SyPi dark UI (session
   list, conversation with a diff, composer, inspector). Sessions appear from 80
   page columns and the inspector from 112.
-- **Actions**: `Button` variants, `Toggle`, `Badge`/chip and `Kbd`.
+- **Actions**: `Button` variants, `Toggle`, `Badge`, the kit `Chip` (tone, size,
+  removable) and `Kbd`.
 - **Forms**: `Input`, `Select`, `Switch`, `Checkbox`, `SegmentedControl`,
   `Stepper`, `SwatchGroup` and `RadioCard`.
 - **Data display**: `Tabs`, `Table`, `Progress` and `Card`.
 - **Code**: `CodeBlock` with line numbers and `Diff`.
 - **Feedback**: `Alert`, `Toast`, `Dialog`, `Drawer` and `Popover`.
+- **Navigation**: `NavList`/`NavItem`, `Steps`, `SearchField`, `StatusLine`,
+  `ActionBar` and `GlyphIcon` (vector icon with a text cell fallback).
 - **Customization**: restyling with `className`, `partStyles` and theme recipes,
   and a rating control built from `Row`, `Button` and `Text` only.
 

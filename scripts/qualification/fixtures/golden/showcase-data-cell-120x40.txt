@@ -22,12 +22,12 @@
   Feedback               │ Table                                  │ │ Card
                          │ Select a row with keys or the pointer. │ │ Radius and elevation steps; cells keep square bord
                          │                                        │ │
- Guides                  │  job           state       age         │ │ ╭───────────╮ ╭────────────╮
+  Navigation             │  job           state       age         │ │ ╭───────────╮ ╭────────────╮
                          │  compile       ready       12s         │ │ │           │ │            │
-  Customization          │  tests         running     8s          │ │ │ radius sm │ │ radius 2xl │
-                         │  lint          ready       4s          │ │ │           │ │            │
+                         │  tests         running     8s          │ │ │ radius sm │ │ radius 2xl │
+ Guides                  │  lint          ready       4s          │ │ │           │ │            │
                          │  release       queued      --          │ │ ╰───────────╯ ╰────────────╯
-                         │                                        │ │
+  Customization          │                                        │ │
                          ╰────────────────────────────────────────╯ ╰───────────────────────────────────────────────────
 
 

@@ -22,15 +22,15 @@
   Feedback               ╭─────────────────────────────────────────────────────────────────╮ ╭──────────────────────────
                          │                                                                 │ │
                          │ Badge and chip                                                  │ │ Kbd
- Guides                  │ Tones, counts and a removable chip.                             │ │ Keycaps sit quietly besid
+  Navigation             │ Engine badges, then kit chips by tone and size.                 │ │ Keycaps sit quietly besid
                          │                                                                 │ │
-  Customization          │  default   [i] accent   [+] success   [!] warning   [x] danger  │ │  Ctrl   K  open the palet
-                         │                                                                 │ │
-                         │  inbox (7)   alerts (99+)   profiles.ts [x]                     │ │ Ctrl Shift P small keycap
+                         │  default   [i] accent   [+] success   [!] warning   [x] danger  │ │  Ctrl   K  open the palet
+ Guides                  │                                                                 │ │
+                         │  inbox (7)   alerts (99+)   f  profiles.ts ×                    │ │ Ctrl Shift P small keycap
+  Customization          │                                                                 │ │
+                         │  default   success  warning danger                              │ │
                          │                                                                 │ │
                          ╰─────────────────────────────────────────────────────────────────╯ ╰──────────────────────────
-
-
 
 
 
