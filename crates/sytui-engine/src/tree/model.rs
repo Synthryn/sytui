@@ -124,7 +124,6 @@ impl EngineState {
             render_cache: RenderCache::default(),
             last_composite: None,
             last_graphics: None,
-            last_paint: None,
             native_text_sources: super::native_text_cache::NativeTextSourceCache::default(),
             decoded_images: crate::retained_render::image_producer::ImageCache::default(),
             last_transaction: None,

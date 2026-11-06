@@ -33,7 +33,7 @@ pub use types::{
     NativeTerminalControlCompletion, NativeVectorGraphicsEvidence,
 };
 #[cfg(all(feature = "napi", test))]
-pub(super) use types::{DEFAULT_PENDING_WORK_BYTES, PendingWork};
+pub(super) use types::{DEFAULT_PENDING_WORK_BYTES, DEFAULT_RESIDENT_WORK_BYTES, PendingWork};
 #[cfg(all(test, feature = "napi"))]
 pub(crate) use types::{WorkerPanicHook, WorkerPanicPoint};
 pub(super) use worker::{NativeInputDispatcher, WakeNotifier, WorkerHandle};

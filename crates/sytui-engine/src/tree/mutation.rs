@@ -48,6 +48,21 @@ impl Engine {
         })
     }
 
+    /// Apply to this engine without the atomic candidate clone.
+    ///
+    /// A failure can leave the engine partly mutated, so call this only on an
+    /// engine the caller drops on error, such as a worker's own candidate clone.
+    ///
+    /// # Errors
+    /// Refuses invalid mutations or insufficient rich residency.
+    pub fn apply_batch_in_place_with_rich_budget(
+        &mut self,
+        batch: &MutationBatch,
+        budget: &mut dyn RichStyleBudget,
+    ) -> EngineResult<()> {
+        self.update_rich_in_place(budget, |state, budget| state.apply_batch(batch, budget))
+    }
+
     /// Alias for [`Self::apply_batch`].
     ///
     /// # Errors
@@ -100,6 +115,19 @@ impl Engine {
         self.update_rich_candidate(Some(budget), |candidate, _| {
             candidate.replace_style_state_evidence(evidence)
         })
+    }
+
+    /// Replace evidence on this engine without the atomic candidate clone; see
+    /// [`Self::apply_batch_in_place_with_rich_budget`] for the failure contract.
+    ///
+    /// # Errors
+    /// Refuses malformed evidence or insufficient rich residency.
+    pub fn set_style_state_evidence_in_place_with_rich_budget(
+        &mut self,
+        evidence: &[(StyleCacheNodeIdentity, StyleLocalVariantContext)],
+        budget: &mut dyn RichStyleBudget,
+    ) -> EngineResult<()> {
+        self.update_rich_in_place(budget, |state, _| state.replace_style_state_evidence(evidence))
     }
 
     /// Configure runtime style evidence while constructing an engine.

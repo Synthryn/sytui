@@ -54,6 +54,7 @@ pub(crate) struct SessionState {
     pub(crate) output_capacity_waiting: bool,
     pub(crate) completed_event_bytes: usize,
     pub(crate) maximum_pending_work_bytes: usize,
+    pub(crate) maximum_resident_work_bytes: usize,
     pub(crate) pending_work_bytes: usize,
     pub(crate) rich_queued_bytes: usize,
     pub(crate) rich_presented_bytes: usize,
@@ -119,6 +120,7 @@ impl SessionState {
             output_capacity_waiting: false,
             completed_event_bytes: 0,
             maximum_pending_work_bytes: DEFAULT_PENDING_WORK_BYTES,
+            maximum_resident_work_bytes: DEFAULT_RESIDENT_WORK_BYTES,
             pending_work_bytes: 0,
             rich_queued_bytes: 0,
             rich_presented_bytes: 0,
@@ -284,27 +286,44 @@ impl SessionState {
         let queued = self.rich_queued_bytes.checked_add(rich).ok_or_else(|| {
             BindingError::internal("native rich queued-byte accounting overflowed")
         })?;
+        self.ensure_queue_residency(pending, queued)?;
         self.ensure_pending_residency(pending, queued, self.rich_execution_bytes)?;
         Ok((pending, queued))
     }
 
+    /// The queue stays within `maximum_pending_work_bytes`; the engines the
+    /// worker keeps beside it share the larger `maximum_resident_work_bytes`.
     fn ensure_pending_residency(
         &self,
         pending: usize,
         queued: usize,
         execution: usize,
     ) -> BindingResult<()> {
+        let overflow = || {
+            BindingError::internal("native shared resident-byte accounting overflowed")
+        };
         let total = pending
             .checked_add(queued)
             .and_then(|bytes| bytes.checked_add(self.rich_presented_bytes))
             .and_then(|bytes| bytes.checked_add(self.rich_discarded_bytes))
             .and_then(|bytes| bytes.checked_add(execution))
-            .ok_or_else(|| {
-                BindingError::internal("native shared resident-byte accounting overflowed")
-            })?;
-        if total > self.maximum_pending_work_bytes {
+            .ok_or_else(overflow)?;
+        if total > self.maximum_resident_work_bytes {
             return Err(BindingError::invalid_state(format!(
                 "native pending work exceeds resident byte limit ({total} > {})",
+                self.maximum_resident_work_bytes
+            )));
+        }
+        Ok(())
+    }
+
+    fn ensure_queue_residency(&self, pending: usize, queued: usize) -> BindingResult<()> {
+        let queue = pending.checked_add(queued).ok_or_else(|| {
+            BindingError::internal("native shared resident-byte accounting overflowed")
+        })?;
+        if queue > self.maximum_pending_work_bytes {
+            return Err(BindingError::invalid_state(format!(
+                "native pending work exceeds resident byte limit ({queue} > {})",
                 self.maximum_pending_work_bytes
             )));
         }
@@ -355,6 +374,7 @@ impl SessionState {
         let next = without_previous.checked_add(next_bytes).ok_or_else(|| {
             BindingError::internal("native pending work resident-byte accounting overflowed")
         })?;
+        self.ensure_queue_residency(next, self.rich_queued_bytes)?;
         self.ensure_pending_residency(next, self.rich_queued_bytes, self.rich_execution_bytes)?;
         self.pending_work_bytes = next;
         Ok(())
@@ -570,9 +590,11 @@ mod pending_work_accounting_tests {
         assert_eq!(pending.context.frame, previous_context.frame);
     }
     #[test]
-    fn rich_owners_share_the_existing_four_mib_admission_limit() {
+    fn rich_owners_share_the_resident_ceiling_and_the_queue_keeps_its_own_bound() {
         let mut state = SessionState::default();
         let quarter = 1024 * 1024;
+        assert_eq!(state.maximum_resident_work_bytes, 4 * state.maximum_pending_work_bytes);
+        state.maximum_resident_work_bytes = 4 * quarter;
         state.pending_work_bytes = quarter - 1;
         state.rich_queued_bytes = quarter;
         state.rich_presented_bytes = quarter;
@@ -586,5 +608,13 @@ mod pending_work_accounting_tests {
         assert_eq!(state.pending_work_bytes, quarter - 1);
         state.release_rich_execution(1).expect("dropped execution");
         assert_eq!(state.checked_pending_work_total(1).expect("reusable capacity"), quarter);
+
+        // Presented engines above the queue bound do not refuse admission, but queued
+        // work above it still does.
+        let mut state = SessionState::default();
+        state.rich_presented_bytes = 2 * state.maximum_pending_work_bytes;
+        state.checked_pending_work_total(1).expect("presented state is not queue growth");
+        state.pending_work_bytes = state.maximum_pending_work_bytes;
+        assert!(state.checked_pending_work_total(1).is_err());
     }
 }

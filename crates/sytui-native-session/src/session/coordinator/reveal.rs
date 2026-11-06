@@ -56,7 +56,7 @@ pub(super) fn reveal_focused_node(
             break;
         }
         let batch = reveal_batch(candidate, &layout, &adjustments, transaction)?;
-        candidate.apply_batch_with_rich_budget(&batch, rich_budget).map_err(|error| {
+        candidate.apply_batch_in_place_with_rich_budget(&batch, rich_budget).map_err(|error| {
             BindingError::invalid_input(format!("native focus reveal was rejected: {error}"))
         })?;
         layout = solve_layout(candidate, pending)?;

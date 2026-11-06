@@ -49,12 +49,6 @@ fn map_charge(stops: usize) -> usize {
         + stops * core::mem::size_of::<StyleGradientStop>())
 }
 
-/// The retained paint list owns a root vector grown to four nodes plus the gradient stops.
-fn paint_charge(stops: usize) -> usize {
-    4 * core::mem::size_of::<sytui_engine::PaintNode>()
-        + stops * core::mem::size_of::<sytui_engine::GradientStop>()
-}
-
 pub(super) fn settled(session: &NativeSession) {
     let completed = crate::test_wait::wait_until(|| {
         let state = session.state.lock().assert_value("state");
@@ -71,7 +65,7 @@ fn rendered_rich_owners_retire_on_none_removal_and_disposal() {
     settled(&session);
     assert_eq!(
         session.state.lock().assert_value("state").rich_presented_bytes,
-        map_charge(2) + paint_charge(2)
+        map_charge(2)
     );
     session
         .commit_handle(&wire(2, vec![style(handle(1), "gradient", PropertyValue::Gradient(None))]))
@@ -95,7 +89,7 @@ fn rendered_rich_owners_retire_on_none_removal_and_disposal() {
 }
 
 #[test]
-fn live_presented_and_internal_clone_overlap_refuses_without_replacing_state() {
+fn live_presented_and_internal_clone_overlap_refuses_then_fits_under_the_default_limit() {
     let session = NativeSession::with_event_limit(4);
     let mut operations = vec![Mutation::CreateRoot { handle: handle(1) }];
     for node in 2..=301 {
@@ -107,6 +101,9 @@ fn live_presented_and_internal_clone_overlap_refuses_without_replacing_state() {
     settled(&session);
     let expected = 300 * map_charge(256);
     assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, expected);
+    // The shared limit is tightened to the presented state plus half again, so the
+    // candidate clone cannot coexist with it.
+    session.state.lock().assert_value("state").maximum_resident_work_bytes = expected + expected / 2;
     session.commit_handle(&batch(2)).assert_value("queue admission fits");
     wait_for_ready_events(&session);
     let error = session
@@ -121,8 +118,48 @@ fn live_presented_and_internal_clone_overlap_refuses_without_replacing_state() {
     assert_eq!(state.rich_execution_bytes, 0);
     assert_eq!(state.rich_queued_bytes, 0);
     drop(state);
+    session.state.lock().assert_value("state").maximum_resident_work_bytes =
+        crate::session::DEFAULT_RESIDENT_WORK_BYTES;
+    session.commit_handle(&batch(3)).assert_value("default limit admits the overlap");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "3");
+    settled(&session);
     session.dispose_handle().assert_value("dispose");
     assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, 0);
+}
+
+#[test]
+fn many_rounded_gradient_nodes_commit_across_the_queue_bound_without_failure() {
+    let session = NativeSession::with_event_limit_and_trusted_graphics(4);
+    let mut transaction = 0;
+    let mut nodes = 1;
+    for batch_index in 0..7_u32 {
+        let mut operations = Vec::new();
+        if batch_index == 0 {
+            operations.push(Mutation::CreateRoot { handle: handle(1) });
+        }
+        for _ in 0..100 {
+            nodes += 1;
+            let node = handle(nodes);
+            operations.push(Mutation::CreateView { handle: node, parent: handle(1) });
+            operations.push(style(node, "width", PropertyValue::Integer(6)));
+            operations.push(style(node, "height", PropertyValue::Integer(3)));
+            operations.push(style(node, "radius", PropertyValue::Integer(1)));
+            operations.push(style(node, "gradient", gradient(2)));
+        }
+        transaction += 1;
+        session.commit_handle(&wire(transaction, operations)).assert_value("commit admitted");
+        let events = drain_ready_events(&session, 1);
+        assert_eq!(events[0].transaction, transaction.to_string());
+        settled(&session);
+    }
+    let state = session.state.lock().assert_value("state");
+    assert!(state.worker_failure.is_none());
+    assert!(
+        state.rich_presented_bytes > state.maximum_pending_work_bytes / 4,
+        "the scene must be large enough to pressure the shared limit"
+    );
+    drop(state);
+    session.dispose_handle().assert_value("dispose");
 }
 
 #[test]
@@ -136,7 +173,7 @@ fn rich_conversion_quota_refusal_is_not_a_successful_cell_fallback() {
         - 10
         + 2 * core::mem::size_of::<StyleGradientStop>();
     let conversion = 2 * core::mem::size_of::<sytui_engine::GradientStop>();
-    session.state.lock().assert_value("state").maximum_pending_work_bytes =
+    session.state.lock().assert_value("state").maximum_resident_work_bytes =
         queued + map_charge(2) + conversion - 1;
     session.commit_handle(&bytes).assert_value("wire and retained maps fit");
     wait_for_ready_events(&session);
@@ -164,10 +201,10 @@ fn discarded_rich_candidates_coexist_with_presented_ownership_until_replaced() {
     settled(&session);
     assert_eq!(
         session.state.lock().assert_value("state").rich_presented_bytes,
-        map_charge(2) + paint_charge(2)
+        map_charge(2)
     );
     for (transaction, value, expected) in [
-        (2, gradient(1), map_charge(1) + paint_charge(1)),
+        (2, gradient(1), map_charge(1)),
         (3, PropertyValue::Gradient(None), map_charge(0)),
     ] {
         session
@@ -181,7 +218,7 @@ fn discarded_rich_candidates_coexist_with_presented_ownership_until_replaced() {
             .assert_value("discarded");
         settled(&session);
         let state = session.state.lock().assert_value("state");
-        assert_eq!(state.rich_presented_bytes, map_charge(2) + paint_charge(2));
+        assert_eq!(state.rich_presented_bytes, map_charge(2));
         assert_eq!(state.rich_discarded_bytes, expected);
     }
     session
@@ -207,7 +244,7 @@ fn discarded_rich_candidates_coexist_with_presented_ownership_until_replaced() {
 }
 
 #[test]
-fn rounded_shadow_and_gradient_residency_includes_owned_clip_arrays() {
+fn rounded_shadow_and_gradient_residency_charges_only_the_style_maps() {
     let session = NativeSession::with_event_limit_and_trusted_graphics(4);
     let bytes = wire(
         1,
@@ -231,15 +268,10 @@ fn rounded_shadow_and_gradient_residency_includes_owned_clip_arrays() {
     assert_eq!(drain_ready_events(&session, 1)[0].transaction, "1");
     settled(&session);
     let shadow_maps = 2 * (1024 + core::mem::size_of::<(String, PropertyValue)>() + 6);
-    // Viewport clip, rounded clip chain, shadow and gradient; the retained paint list owns
-    // its grown node vectors (root plus nested clip children).
-    let cached = 12 * core::mem::size_of::<sytui_engine::PaintNode>()
-        + 2 * core::mem::size_of::<sytui_engine::GradientStop>()
-        + core::mem::size_of::<sytui_engine::PaintClip>()
-        + core::mem::size_of::<Option<sytui_engine::PaintRect>>();
+    // Frame paint is no longer retained, so only the style maps are resident.
     assert_eq!(
         session.state.lock().assert_value("state").rich_presented_bytes,
-        map_charge(2) + shadow_maps + cached
+        map_charge(2) + shadow_maps
     );
     session.dispose_handle().assert_value("dispose");
     let state = session.state.lock().assert_value("state");
@@ -288,7 +320,7 @@ fn disposal_keeps_live_worker_owners_charged_until_the_worker_drops() {
     let result = disposer.join().assert_value("disposer");
     assert_eq!(
         during,
-        Some((map_charge(2) + paint_charge(2), core::mem::size_of::<StyleGradientStop>(), 0))
+        Some((map_charge(2), core::mem::size_of::<StyleGradientStop>(), 0))
     );
     result.assert_value("disposed after worker quiescence");
     let state = session.state.lock().assert_value("state");
@@ -367,7 +399,7 @@ fn failed_output_preserves_presented_rich_ownership_until_recovery() {
     assert!(session.failed_commit_requires_recovery_handle().assert_value("recovery fence"));
     assert_eq!(
         session.state.lock().assert_value("state").rich_presented_bytes,
-        map_charge(2) + paint_charge(2)
+        map_charge(2)
     );
     let context = full_frame_context("3", "0", 80, 24);
     session
@@ -389,7 +421,7 @@ fn failed_output_preserves_presented_rich_ownership_until_recovery() {
     settled(&session);
     assert_eq!(
         session.state.lock().assert_value("state").rich_presented_bytes,
-        map_charge(1) + paint_charge(1)
+        map_charge(1)
     );
     session.dispose_handle().assert_value("dispose");
     assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, 0);
@@ -455,7 +487,7 @@ fn canonical_class_cache_stays_charged_after_class_removal_and_refuses_clone_ove
         + successor.len();
     {
         let mut state = session.state.lock().assert_value("state");
-        state.maximum_pending_work_bytes = state.pending_work_bytes + cached + queued;
+        state.maximum_resident_work_bytes = state.pending_work_bytes + cached + queued;
     }
     session.commit_handle(&successor).assert_value("ordinary queue fits exactly");
     wait_for_ready_events(&session);

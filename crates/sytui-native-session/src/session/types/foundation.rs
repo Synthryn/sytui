@@ -104,6 +104,12 @@ pub(crate) const MAX_COMPLETION_RECEIPTS: usize = 256;
 /// pending work on the same bounded native-memory scale without changing the
 /// protocol's count limits.
 pub(crate) const DEFAULT_PENDING_WORK_BYTES: usize = DEFAULT_OUTPUT_BYTES;
+/// Hard ceiling on everything one session keeps resident for pending commits:
+/// queued payloads plus presented, discarded and in-flight engine clones.
+///
+/// A commit transiently holds the presented state and its candidate clone, so a
+/// rich scene needs headroom beyond the queue bound to commit at all.
+pub(crate) const DEFAULT_RESIDENT_WORK_BYTES: usize = 4 * DEFAULT_PENDING_WORK_BYTES;
 /// Maximum owned text retained by one native authority snapshot.
 pub(crate) const MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES: usize = DEFAULT_OUTPUT_BYTES;
 pub(crate) const MAX_TARGET_BINDINGS: usize = 65_536;

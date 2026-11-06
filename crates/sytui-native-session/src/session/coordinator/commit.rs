@@ -180,13 +180,13 @@ pub(in crate::session) fn apply_pending_commit(
     candidate.set_phase_trace(completion.take());
     candidate.set_style_cache_context(style_cache_context(terminal, pending));
     candidate
-        .set_style_state_evidence_with_rich_budget(&pending.context.style_states, rich_budget)
+        .set_style_state_evidence_in_place_with_rich_budget(&pending.context.style_states, rich_budget)
         .map_err(|error| {
             BindingError::invalid_input(format!(
                 "native style state evidence was rejected: {error}"
             ))
         })?;
-    candidate.apply_batch_with_rich_budget(&pending.batch, rich_budget).map_err(|error| {
+    candidate.apply_batch_in_place_with_rich_budget(&pending.batch, rich_budget).map_err(|error| {
         BindingError::invalid_input(format!("mutation batch rejected during execution: {error}"))
     })?;
     let mut layout = solve_layout(candidate, pending)?;

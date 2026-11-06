@@ -2648,6 +2648,7 @@ fn removing_rounded_rich_paint_reserves_previous_clip_validation_scratch() {
             .expect("exact scratch headroom");
         assert_eq!(frame.revision(), 2);
         assert_eq!(budget.used, engine.rich_style_resident_bytes().expect("resident"));
-        assert!(budget.used < baseline, "old rich paint retires after successful replacement");
+        // Frame paint is not retained by the engine, so nothing beyond the baseline stays charged.
+        assert_eq!(budget.used, baseline, "replacement leaves no retained paint charge");
     }
 }

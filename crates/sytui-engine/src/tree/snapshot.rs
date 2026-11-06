@@ -18,7 +18,6 @@ fn retained_paint_bytes(frame: &CommittedFrame) -> Result<usize, FramePipelineEr
     frame
         .paint_snapshot()
         .rich_style_bytes()
-        .and_then(|bytes| bytes.checked_mul(2))
         .ok_or_else(paint_storage_overflow)
 }
 
@@ -353,7 +352,6 @@ impl Engine {
         options: &FramePipelineOptions,
         mut rich_budget: Option<&mut dyn crate::RichStyleBudget>,
     ) -> Result<CommittedFrame, FramePipelineError> {
-        let previous = self.previous_paint_bytes(rich_budget.is_some())?;
         let result = if rich_budget.is_some() {
             let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut rich_budget);
             let result = self.build_cell_frame(options, &mut Some(&mut scope));
@@ -370,9 +368,6 @@ impl Engine {
         self.observe_frame(&frame, options.columns);
         self.state.last_composite = Some(frame.composite().clone());
         self.state.last_graphics = None;
-        self.state.last_paint = Some(frame.paint_snapshot().clone());
-        crate::rich_style_budget::release_rich(&mut rich_budget, previous)
-            .map_err(FramePipelineError::Engine)?;
         Ok(frame)
     }
 
@@ -527,7 +522,6 @@ impl Engine {
         mut rich_budget: Option<&mut dyn crate::RichStyleBudget>,
         deferral: &dyn crate::GraphicsDeferral,
     ) -> Result<CommittedFrame, FramePipelineError> {
-        let previous = self.previous_paint_bytes(rich_budget.is_some())?;
         let result = if rich_budget.is_some() {
             let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut rich_budget);
             let result = self.build_graphics_frame(
@@ -550,9 +544,6 @@ impl Engine {
         self.observe_frame(&frame, options.columns);
         self.state.last_composite = Some(frame.composite().clone());
         self.state.last_graphics = Some(cached);
-        self.state.last_paint = Some(frame.paint_snapshot().clone());
-        crate::rich_style_budget::release_rich(&mut rich_budget, previous)
-            .map_err(FramePipelineError::Engine)?;
         Ok(frame)
     }
 
@@ -683,17 +674,6 @@ impl Engine {
         reserve_paint_cache(&frame, rich_budget)?;
         let cached = frame.graphics().clone();
         Ok((frame, cached))
-    }
-
-    fn previous_paint_bytes(&self, budgeted: bool) -> Result<usize, FramePipelineError> {
-        if !budgeted {
-            return Ok(0);
-        }
-        self.state
-            .last_paint
-            .as_ref()
-            .map_or(Some(0), |paint| paint.rich_style_bytes())
-            .ok_or_else(paint_storage_overflow)
     }
 
     /// Return raster-cache counters and current bounded residency.

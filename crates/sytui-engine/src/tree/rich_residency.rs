@@ -52,6 +52,26 @@ impl Engine {
         release_rich(&mut budget, previous_bytes)
     }
 
+    /// Mutate this engine directly. A failed operation may leave it partly
+    /// applied, so only an engine its caller discards on error may use this;
+    /// it spares the second full clone `update_rich_candidate` would hold.
+    pub(super) fn update_rich_in_place(
+        &mut self,
+        budget: &mut dyn RichStyleBudget,
+        operation: impl for<'scope> FnOnce(
+            &mut EngineState,
+            &mut Option<&'scope mut dyn RichStyleBudget>,
+        ) -> EngineResult<()>,
+    ) -> EngineResult<()> {
+        let mut budget = Some(budget);
+        let owned = self.rich_style_resident_bytes()?;
+        let mut scope = crate::rich_style_budget::RichStyleScope::with_existing(&mut budget, owned);
+        let result = operation(&mut self.state, &mut Some(&mut scope));
+        let retained = self.state.rich_style_bytes(RichStyleMeasure::Resident)?;
+        scope.finish(retained)?;
+        result
+    }
+
     /// Measure owned rich values without encoding or copying them.
     ///
     /// # Errors
@@ -118,11 +138,6 @@ impl EngineState {
                     })
                     .ok_or_else(overflow)?;
             }
-        }
-        if let Some(paint) = &self.last_paint {
-            total = total
-                .checked_add(paint.rich_style_bytes().ok_or_else(overflow)?)
-                .ok_or_else(overflow)?;
         }
         Ok(total)
     }
