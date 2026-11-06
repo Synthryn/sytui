@@ -14,7 +14,7 @@
                          │ ╰────────────────────────────────────────────╯ │ │ ╰─╯      ╰─╯
                          │                                                │ │
   Data display           │ ╭─────────────────────╮ ╭────────────────────╮ │ │ ╭─────────────────────────────────────────
-                         │ │   Restyled button   │ │  Restyled toggle   │ │ │ │ ◉ Midnight partStyles.title recolors onl
+                         │ │   Restyled button   │ │  Restyled toggle   │ │ │ │◉ Midnight partStyles.title recolors only
                          │ ╰─────────────────────╯ ╰────────────────────╯ │ │ ╰─────────────────────────────────────────
   Code                   │                                                │ │
                          │ <Button className="bg-brand rounded-lg" />     │ │ <Stepper partStyles={{
