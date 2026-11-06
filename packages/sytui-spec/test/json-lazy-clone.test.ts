@@ -8,6 +8,11 @@ function normalized(value: unknown): unknown {
   return result.value;
 }
 
+function record(value: unknown): Record<string, unknown> {
+  if (typeof value !== "object" || value === null) throw new Error("expected an object");
+  return Object.fromEntries(Object.entries(value));
+}
+
 describe("normalizeJsonValue clones only when a child differs", () => {
   it("returns a frozen container itself when every child is already normal", () => {
     const tree = Object.freeze({ a: Object.freeze([1, "x", null]), b: Object.freeze({ c: true }) });
@@ -25,7 +30,7 @@ describe("normalizeJsonValue clones only when a child differs", () => {
       expect(output).toEqual(input);
       expect(Object.isFrozen(output)).toBe(true);
     }
-    const objectOutput = normalized(object) as Record<string, unknown>;
+    const objectOutput = record(normalized(object));
     expect(objectOutput.first).toBe(inner);
     expect(Object.keys(objectOutput)).toEqual(["first", "second", "third"]);
     expect(Object.isFrozen(objectOutput.third)).toBe(true);
@@ -35,7 +40,9 @@ describe("normalizeJsonValue clones only when a child differs", () => {
   it("clones an unfrozen container and a frozen null-prototype object", () => {
     const unfrozen = { a: Object.freeze([1]) };
     expect(normalized(unfrozen)).not.toBe(unfrozen);
-    const bare = Object.freeze(Object.assign(Object.create(null) as object, { a: 1 }));
+    const bare = { a: 1 };
+    Object.setPrototypeOf(bare, null);
+    Object.freeze(bare);
     const output = normalized(bare);
     expect(output).not.toBe(bare);
     expect(output).toEqual({ a: 1 });

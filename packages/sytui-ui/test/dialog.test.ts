@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 import { DialogController } from "@sytui/controllers";
 import { createComponentTestRenderer } from "@sytui/testing";
@@ -208,12 +208,12 @@ describe("@sytui/ui Dialog", () => {
       const region = renderer.output.interaction.hitRegions.find(
         (candidate) => candidate.targetId === BigInt(close.id),
       );
-      if (region === undefined) throw new Error("Close has no hit region");
+      assert(region !== undefined, "Close has no hit region");
       const result = await renderer.user.click(
         region.rect.column + Math.floor(region.rect.width / 2),
         region.rect.row + Math.floor(region.rect.height / 2),
       );
-      if (!result.ok) throw new Error("click was not handled");
+      assert(result.ok, "click was not handled");
       expect(String(result.value.targetId)).toBe(close.id);
     } finally {
       expect(renderer.dispose().ok).toBe(true);

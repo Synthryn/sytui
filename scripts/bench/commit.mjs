@@ -33,10 +33,10 @@ const { createShowcaseModel, SHOWCASE_THEME } = await import(
 );
 
 let probes = 0;
-const measure = NativeLayoutProbe.prototype.measure;
+const measure = Reflect.get(NativeLayoutProbe.prototype, "measure");
 NativeLayoutProbe.prototype.measure = function (...args) {
   probes += 1;
-  return measure.apply(this, args);
+  return Reflect.apply(measure, this, args);
 };
 
 const WORDS =
@@ -62,7 +62,7 @@ async function run(name, renderer, step) {
       probed += probes - before;
     }
   }
-  const sorted = [...times].sort((a, b) => a - b);
+  const sorted = times.toSorted((a, b) => a - b);
   return {
     scenario: name,
     commits: times.length,
