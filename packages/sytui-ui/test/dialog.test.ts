@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { DialogController } from "@sytui/controllers";
+import { createComponentTestRenderer } from "@sytui/testing";
 import { Button, createActionRegistry, Dialog, Stack, Text } from "../src/index.ts";
 import {
   descendants,
   getElementByRole,
   getElementByText,
+  nodeForCommand,
   isBackdrop,
   projectUi,
   queryElements,
@@ -189,5 +191,32 @@ describe("@sytui/ui Dialog", () => {
         },
       },
     });
+  });
+
+  it("targets the close button, not its label, when the centre of Close is clicked", async () => {
+    const renderer = createComponentTestRenderer(
+      Dialog({
+        label: "Models",
+        closeLabel: "Close",
+        closeCommandId: "models.close",
+        children: Text({ text: "Body" }),
+      }),
+      { actions: { "models.close": () => undefined }, viewport: { columns: 40, rows: 12 } },
+    );
+    try {
+      const close = nodeForCommand(renderer.scene, "models.close");
+      const region = renderer.output.interaction.hitRegions.find(
+        (candidate) => candidate.targetId === BigInt(close.id),
+      );
+      expect(region).toBeDefined();
+      if (region === undefined) return;
+      const result = await renderer.user.click(
+        region.rect.column + Math.floor(region.rect.width / 2),
+        region.rect.row + Math.floor(region.rect.height / 2),
+      );
+      expect(result.ok && String(result.value.targetId)).toBe(String(close.id));
+    } finally {
+      expect(renderer.dispose().ok).toBe(true);
+    }
   });
 });

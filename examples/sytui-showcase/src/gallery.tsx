@@ -446,8 +446,19 @@ export function NavigationPage({ state, columns }: PageProps): ReactElement {
             commandId="showcase.palette.open"
           />
         </Demo>
-        <Demo dense title="StatusLine" description="Segments split by •; the left truncates.">
-          <StatusLine left={["SyTUI", "midnight", "ready"]} right={["12 files", "utf-8"]} />
+        <Demo
+          dense
+          title="StatusLine"
+          description="Low priority truncates first."
+        >
+          <StatusLine
+            columns={Math.max(24, Math.floor(columns * 0.35))}
+            left={["SyTUI", { content: "context 90%", priority: 10, minWidth: 11 }]}
+            right={[
+              { content: "Usage unavailable", priority: 1 },
+              { content: "esc", priority: 5 },
+            ]}
+          />
         </Demo>
       </Split>
       <Split columns={columns}>

@@ -40,8 +40,10 @@ export {
 export {
   StatusLine,
   statusLineVariants,
+  type StatusLineItem,
   type StatusLinePart,
   type StatusLineProps,
+  type StatusLineSegment,
 } from "./status-line.tsx";
 export {
   Steps,

@@ -247,4 +247,63 @@ describe("kit components", () => {
     expect(captureFrameText(cramped.frame)).toContain("usage");
     cramped.dispose();
   });
+
+  describe("StatusLine priorities", () => {
+    const usage = "Usage unavailable · unsupported peer";
+    const line = (columns: number) => (
+      <StatusLine
+        columns={columns}
+        left={["SyP", "Wor", { content: "context 90%", priority: 10, minWidth: 11 }]}
+        right={[{ content: usage, priority: 1 }, { content: "esc interrupt", priority: 5 }]}
+      />
+    );
+    const frameAt = (columns: number): string => {
+      const root = createRoot();
+      root.render(line(columns));
+      const r = testRender(root, { viewport: { columns, rows: 2 }, theme: SHOWCASE_THEME });
+      const text = captureFrameText(r.frame);
+      r.dispose();
+      return text;
+    };
+
+    it("shows everything when it fits", () => {
+      const frame = frameAt(80);
+      expect(frame).toContain("SyP • Wor • context 90%");
+      expect(frame).toContain(`${usage} • esc interrupt`);
+    });
+
+    it("truncates the lowest priority with an ellipsis before touching the rest", () => {
+      const frame = frameAt(60);
+      expect(frame).toContain("SyP • Wor • context 90%");
+      expect(frame).toContain("esc interrupt");
+      expect(frame).toContain("Usage unavailable…");
+      expect(frame).not.toContain(usage);
+    });
+
+    it("keeps context 90% and drops the weakest segments when narrow", () => {
+      const mid = frameAt(40);
+      expect(mid).toContain("context 90%");
+      expect(mid).toContain("Usa… • esc");
+      const tight = frameAt(20);
+      expect(tight).toContain("context 90%");
+      expect(tight).not.toContain("Usage");
+      expect(tight).not.toContain("Wor");
+    });
+
+    it("honours minWidth and shrink: false", () => {
+      const root = createRoot();
+      root.render(
+        <StatusLine
+          columns={26}
+          left={[{ content: "workspace-name", minWidth: 10 }]}
+          right={[{ content: "esc interrupt", shrink: false, priority: 5 }]}
+        />,
+      );
+      const r = testRender(root, { viewport: { columns: 26, rows: 2 }, theme: SHOWCASE_THEME });
+      const frame = captureFrameText(r.frame);
+      expect(frame).toContain("esc interrupt");
+      expect(frame).toContain("workspace…");
+      r.dispose();
+    });
+  });
 });

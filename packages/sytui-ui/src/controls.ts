@@ -7,6 +7,7 @@ import {
   type UIChild,
   type UICommonProps,
   type UIElement,
+  type UIStyle,
 } from "@sytui/jsx";
 import type { UnicodeProfileId } from "@sytui/core";
 import { boundedGraphemePrefix } from "@sytui/controllers";
@@ -48,6 +49,17 @@ const MAX_CONTROL_ERROR_LENGTH = 4_096;
 
 /** Unavailable-state paint of the first-party recipes; a replacement recipe paints its own. */
 const UNAVAILABLE_CLASS_NAME = "dim fg-muted";
+
+/** A button's text label is not a target of its own: a click on it resolves to the button. Shortcut: only direct Text children, not text nested in a wrapper. */
+const LABEL_HIT_THROUGH: UIStyle = { interaction: { pointerEvents: "none" } };
+
+function labelsHitThrough(child: UIChild | undefined): UIChild | undefined {
+  if (Array.isArray(child)) return Object.freeze(child.map((item) => labelsHitThrough(item) ?? item));
+  if (typeof child !== "object" || child === null || !("kind" in child) || child.kind !== "text") {
+    return child;
+  }
+  return applyPartStyle(child, { style: LABEL_HIT_THROUGH });
+}
 
 export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIElement => {
   const {
@@ -91,7 +103,7 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
   return NativeView(
     cleanProps({
       ...rest,
-      children: applyPartStyleToChild(children, partStyles?.content),
+      children: labelsHitThrough(applyPartStyleToChild(children, partStyles?.content)),
       className: mergeUIClassName(
         mergeUIClassName(visualClassName, sourceClassName),
         partStyles?.root?.className,

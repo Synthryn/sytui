@@ -58,6 +58,32 @@ function unfocused(button: UIElement): NativeRendered {
   );
 }
 
+async function clickCentreHit(
+  element: UIElement,
+  commandId: string,
+  viewport: { columns: number; rows: number },
+): Promise<{ hit: unknown; button: unknown }> {
+  const renderer = createComponentTestRenderer(element, {
+    actions: { [commandId]: () => undefined },
+    viewport,
+  });
+  try {
+    const node = nodeForCommand(renderer.scene, commandId);
+    const region = renderer.output.interaction.hitRegions.find(
+      (candidate) => candidate.targetId === BigInt(node.id),
+    );
+    if (region === undefined) throw new Error("button has no hit region");
+    const result = await renderer.user.click(
+      region.rect.column + Math.floor(region.rect.width / 2),
+      region.rect.row + Math.floor(region.rect.height / 2),
+    );
+    if (!result.ok) throw new Error("click was not handled");
+    return { hit: String(result.value.targetId), button: String(node.id) };
+  } finally {
+    expect(renderer.dispose().ok).toBe(true);
+  }
+}
+
 describe("@sytui/ui Button", () => {
   // Default theme: surface is black, accent cyan, danger red.
   it.each([
@@ -553,5 +579,18 @@ describe("@sytui/ui Button", () => {
     expect(rendered.cellFrame.columns).toBe(columns);
     expect(rendered.cellFrame.cells).toHaveLength(columns * 2);
     assertBounded(rendered, columns);
+  });
+
+  it("targets the button when its centre lands on the Text label child", async () => {
+    const { hit, button } = await clickCentreHit(
+      Button({
+        label: "Save",
+        commandId: "document.save",
+        children: Text({ text: "Save" }),
+      }),
+      "document.save",
+      { columns: 20, rows: 3 },
+    );
+    expect(hit).toBe(button);
   });
 });
