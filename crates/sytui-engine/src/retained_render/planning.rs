@@ -9,8 +9,8 @@ use super::lowering::{
     effective_context_opacity, opacity_owner_context,
 };
 use super::model::{
-    DirectRasterGroup, LengthScale, PlacementPaint, RasterizedContext, intersect_rect, paint_rect,
-    union_rect,
+    DirectRasterGroup, LengthScale, PlacementPaint, RasterizedContext, contains_rect,
+    intersect_rect, paint_rect, union_rect,
 };
 use super::raster_cache::RasterOutput;
 use super::raster_key::raster_key;
@@ -347,6 +347,29 @@ pub(crate) fn build_retained_paint(
         }
     }
     let mut paint_nodes = RichPaintNodes::new();
+    // CSS canvas propagation: the root element's background paints every
+    // viewport cell that no element paints, beneath all other content.
+    if let Some(root) = records.iter().find(|record| {
+        !record.placement.is_overlay
+            && state.nodes.get(&record.node_id).is_some_and(|node| node.parent.is_none())
+    }) {
+        let background = root.style.paint().background();
+        let viewport = geometry.map_or_else(
+            || PaintRect::new(0, 0, layout.viewport.columns, layout.viewport.rows),
+            |geometry| paint_rect(geometry.device_bounds()),
+        );
+        // A root that already covers the viewport has nothing left to fill.
+        if background.alpha != 0 && !contains_rect(root.bounds, viewport) {
+            paint_nodes.push(
+                PaintNode::rect(viewport, background).with_stacking(crate::StackingMetadata::new(
+                    i32::MIN,
+                    u64::MAX,
+                    false,
+                )),
+                rich_budget,
+            )?;
+        }
+    }
     for (index, record) in records.iter().enumerate() {
         let is_child =
             record.placement.owner_id.is_some_and(|owner_id| normal_ids.contains(&owner_id));
