@@ -312,11 +312,12 @@ def assert_coordinate_witness(coordinates):
     assert isinstance(publication["frameId"], str) and publication["frameId"]
     assert publication["accessibilityRevision"] == revision
     assert coordinates["state"]["sceneRevision"] == revision
-    for item_id, owner_id in (("alpha", "21"), ("beta", "22")):
+    for item_id, button_id in (("alpha", "21"), ("beta", "22")):
         point = coordinates[item_id]
         region = point["region"]
         assert region["sceneRevision"] == revision
-        assert region["ownerId"] == owner_id
+        # The button is the hit target; its task-list container (node 20) owns the region.
+        assert region["targetId"] == button_id and region["ownerId"] == "20", region
         assert rectangle_contains(point, region["rect"])
         assert rectangle_contains(point, region["clipRect"])
         assert isinstance(region["targetId"], str) and region["targetId"]
