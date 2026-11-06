@@ -391,6 +391,8 @@ function nativeCanonicalObject(
 }
 
 function isNativeJsonIntegerKey(key: string): boolean {
+  const first = key.charCodeAt(0);
+  if (first < 48 || first > 57) return false;
   if (!/^(0|[1-9][0-9]*)$/u.test(key)) return false;
   const value = Number(key);
   return Number.isSafeInteger(value) && value >= 0 && value < 4_294_967_295;

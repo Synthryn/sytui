@@ -108,18 +108,19 @@ export function nativeCellFrame(
     if (sourceOwner !== null) sourceOwnersBySpan.set(span.id, sourceOwner);
     const linkId = linkProjection.ids.get(semanticOwner) ?? null;
     if (linkId !== null) usedLinkIds.add(linkId);
+    // Keys are in canonical (UTF-16) order so hashing the frame can use the object as is.
     return Object.freeze({
-      id: span.id,
-      row: span.row,
-      startColumn: span.column,
-      width: span.width,
-      text: span.text,
-      styleId,
-      linkId,
-      semanticOwner,
       hitOwner: hitOwnerForSpan(span, geometry),
-      sourceStart: sourceOwner === semanticOwner ? span.sourceStart : null,
+      id: span.id,
+      linkId,
+      row: span.row,
+      semanticOwner,
       sourceEnd: sourceOwner === semanticOwner ? span.sourceEnd : null,
+      sourceStart: sourceOwner === semanticOwner ? span.sourceStart : null,
+      startColumn: span.column,
+      styleId,
+      text: span.text,
+      width: span.width,
     });
   });
   const cells: FrameCell[] = native.cells.map((cell) => {
