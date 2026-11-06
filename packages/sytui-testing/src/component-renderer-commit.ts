@@ -177,6 +177,41 @@ export interface ComponentLayoutProbe {
   readonly style: NativeLayoutProbeStyle;
 }
 
+type MeasureLayout = NonNullable<Parameters<typeof resolveViewportTreeWithNativeAdmission>[4]>;
+
+interface ProbeMeasure {
+  viewport: ComponentTestViewport;
+  style: NativeLayoutProbeStyle;
+  readonly measure: MeasureLayout;
+}
+
+/**
+ * One measure function per probe: `settleViewportTree` keeps its settled-width seeds by the
+ * function's identity, so a fresh closure per commit would discard them. Each commit refreshes
+ * the viewport and style the function reads, and commits never overlap.
+ */
+const probeMeasures = new WeakMap<NativeLayoutProbe, ProbeMeasure>();
+
+function stableMeasure(
+  layout: ComponentLayoutProbe,
+  viewport: ComponentTestViewport,
+): MeasureLayout {
+  let entry = probeMeasures.get(layout.probe);
+  if (entry === undefined) {
+    const created: ProbeMeasure = {
+      viewport,
+      style: layout.style,
+      measure: (tree, targets) =>
+        layout.probe.measure(tree, targets, created.viewport, created.style),
+    };
+    entry = created;
+    probeMeasures.set(layout.probe, entry);
+  }
+  entry.viewport = viewport;
+  entry.style = layout.style;
+  return entry.measure;
+}
+
 /**
  * Resolve every viewport element in `element` for `viewport`, as a frame would. With a `layout`
  * probe, each factory resolves at the width Rust layout placed it, not the frame width.
@@ -192,9 +227,7 @@ export function resolveElementTree(
     viewport,
     nativeAdmission,
     loadNativeTextWrap(),
-    layout === undefined
-      ? undefined
-      : (tree, targets) => layout.probe.measure(tree, targets, viewport, layout.style),
+    layout === undefined ? undefined : stableMeasure(layout, viewport),
   );
   return withResponsiveProps(resolved, viewport.columns);
 }
