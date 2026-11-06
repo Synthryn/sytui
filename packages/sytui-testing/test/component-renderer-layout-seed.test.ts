@@ -46,6 +46,6 @@ describe("renderer layout probe", () => {
       undefined,
       layout,
     );
-    expect(roles.slice(0, 2)).toEqual(["content", "box"]);
+    expect(roles.slice(0, 2)).toEqual(["box", "content"]);
   });
 });

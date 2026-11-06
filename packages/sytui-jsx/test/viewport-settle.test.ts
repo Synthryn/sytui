@@ -116,4 +116,68 @@ describe("viewport factory settling", () => {
       expect(widths).toEqual([20, 10]);
     });
   });
+
+  describe("content probe", () => {
+    /** Layout that gives boxes `box` columns and real content `content`, per role. */
+    const byRole = (box: () => number, content: () => number) =>
+      vi.fn<ViewportLayoutMeasure>((_tree, targets, role) => {
+        const placed = role === "box" ? box() : content();
+        return new Map(targets.map((target) => [target, placed]));
+      });
+
+    it("is skipped when every empty box gets no width, and the factory keeps the frame width", () => {
+      const measure = byRole(
+        () => 0,
+        () => 7,
+      );
+      const widths: number[] = [];
+      const context = { viewport: { columns: 20, rows: 4 }, measureLayout: measure };
+      resolveViewportTree(tree(widths), context);
+      resolveViewportTree(tree(widths), context);
+      expect(widths).toEqual([20, 20]);
+      expect(measure.mock.calls.map((call) => call[2])).toEqual(["box", "box"]);
+    });
+
+    it("is asked after the box probe when some box got a width", () => {
+      const measure = byRole(
+        () => 10,
+        () => 12,
+      );
+      const widths: number[] = [];
+      resolveViewportTree(tree(widths), {
+        viewport: { columns: 20, rows: 4 },
+        measureLayout: measure,
+      });
+      expect(widths).toEqual([20, 12]);
+      expect(measure.mock.calls.slice(0, 2).map((call) => call[2])).toEqual(["box", "content"]);
+    });
+
+    it("follows a resize and a content change through the seeds", () => {
+      let box = 10;
+      let content = 10;
+      const measure = byRole(
+        () => box,
+        () => content,
+      );
+      const widths: number[] = [];
+      const at = (columns: number) => ({
+        viewport: { columns, rows: 4 },
+        measureLayout: measure,
+      });
+      resolveViewportTree(tree(widths), at(20));
+      expect(widths).toEqual([20, 10]);
+      widths.length = 0;
+      // Content grows: the container now gives the factory more.
+      box = 16;
+      content = 16;
+      resolveViewportTree(tree(widths), at(20));
+      expect(widths).toEqual([10, 16]);
+      widths.length = 0;
+      // Resize: a different size has its own seed.
+      box = 30;
+      content = 30;
+      resolveViewportTree(tree(widths), at(40));
+      expect(widths).toEqual([40, 30]);
+    });
+  });
 });

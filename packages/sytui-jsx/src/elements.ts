@@ -159,8 +159,9 @@ const settledWidths = new WeakMap<
 const MAX_SEEDED_VIEWPORTS = 4;
 
 /**
- * Settling asks layout twice per pass: with each factory's real output, and with that output
- * replaced by an empty box that keeps only its own `style` and `className`. Content can only
+ * Settling asks layout up to twice per pass: with each factory's output replaced by an empty box
+ * that keeps only its own `style` and `className`, and (only when some box got a width) with each
+ * factory's real output. Content can only
  * widen a placement, never narrow it, so the larger answer is the width the factory's container
  * really gives it: the box answer frees a factory from the width its own text asks for, the
  * content answer keeps a content-sized container from collapsing around an empty box. A box
@@ -205,21 +206,28 @@ function settleViewportTree(
     if (pass < MAX_LAYOUT_SETTLE_PASSES) {
       const boxed: NonNullable<ViewportPass["records"]> = [];
       const empty = walk(true, boxed);
-      const withContent = measure(
-        content,
-        full.map((record) => record.element),
-        "content",
-      );
       const withBox = measure(
         empty,
         boxed.map((record) => record.element),
         "box",
       );
-      let changed = false;
+      // Content only matters where the box got a width, so a tree whose boxes all get none
+      // skips the (larger) content probe.
       const boxedAt = new Map(boxed.map((record) => [record.path, record.element]));
-      full.forEach((record) => {
+      const boxWidths = full.map((record) => {
         const boxElement = boxedAt.get(record.path);
-        const emptyWidth = boxElement === undefined ? 0 : (withBox.get(boxElement) ?? 0);
+        return boxElement === undefined ? 0 : (withBox.get(boxElement) ?? 0);
+      });
+      const withContent = boxWidths.some((width) => width >= 1)
+        ? measure(
+            content,
+            full.map((record) => record.element),
+            "content",
+          )
+        : new Map<UIElement, number>();
+      let changed = false;
+      full.forEach((record, index) => {
+        const emptyWidth = boxWidths[index] ?? 0;
         // An empty box layout gives no width is sized by its content alone: nothing to feed back.
         const placed =
           emptyWidth < 1 ? 0 : Math.max(withContent.get(record.element) ?? 0, emptyWidth);
