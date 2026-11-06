@@ -190,7 +190,62 @@ function writeCanonicalArray(
   writer.write("]");
 }
 
+/** Canonical text of a frozen object whose values are all primitives; such an object never changes. */
+interface FrozenLeafText {
+  readonly text: string;
+  readonly nodes: number;
+}
+
+/** Forwards text and keeps a copy only while it stays small enough to cache. */
+class CapturedText implements CanonicalHashSink {
+  text: string | null = "";
+  readonly #inner: CanonicalHashSink;
+
+  constructor(inner: CanonicalHashSink) {
+    this.#inner = inner;
+  }
+
+  write(value: string): void {
+    this.#inner.write(value);
+    if (this.text === null) return;
+    this.text += value;
+    if (this.text.length > MAX_NATIVE_CANONICAL_STRING_LENGTH) this.text = null;
+  }
+}
+
+const frozenLeafTexts = new WeakMap<object, FrozenLeafText>();
+
+// Interned frame cells repeat thousands of times per frame; replaying their text skips key and descriptor checks.
 function writeCanonicalObject(
+  value: object,
+  writer: CanonicalHashSink,
+  active: Set<object>,
+  depth: number,
+  budget: CanonicalHashBudget,
+  stringCache: Map<string, string>,
+): void {
+  if (!Object.isFrozen(value)) {
+    writeUncachedCanonicalObject(value, writer, active, depth, budget, stringCache);
+    return;
+  }
+  const known = frozenLeafTexts.get(value);
+  if (known !== undefined) {
+    if (budget.remainingNodes < known.nodes) {
+      throw canonicalHashValidationError("JSON value exceeds the canonical hash limit");
+    }
+    budget.remainingNodes -= known.nodes;
+    writer.write(known.text);
+    return;
+  }
+  const nodesBefore = budget.remainingNodes;
+  const capture = new CapturedText(writer);
+  writeUncachedCanonicalObject(value, capture, active, depth, budget, stringCache);
+  if (capture.text !== null && Object.values(value).every(isCanonicalPrimitive)) {
+    frozenLeafTexts.set(value, { text: capture.text, nodes: nodesBefore - budget.remainingNodes });
+  }
+}
+
+function writeUncachedCanonicalObject(
   value: object,
   writer: CanonicalHashSink,
   active: Set<object>,

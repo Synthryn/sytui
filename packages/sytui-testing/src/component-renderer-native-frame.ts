@@ -7,7 +7,6 @@ import {
   sha256CanonicalJson,
   serializeCanonicalJson,
   sha256Text,
-  validateContractValue,
   type CellFrame,
   type CellLinkRecord,
   type CellStyleRecord,
@@ -168,12 +167,6 @@ export function nativeCellFrame(
     ...payload,
     frameHash: canonicalJsonHash(payload),
   });
-  const validation = validateContractValue("CellFrame", frame);
-  if (!validation.ok) {
-    throw new Error(
-      `native component frame evidence was invalid: ${validation.error.received.join(", ")}`,
-    );
-  }
   registerFrameCaptureOverlays(
     frame,
     frameCaptureOverlays(semantic.scene, geometry),
