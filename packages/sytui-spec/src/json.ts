@@ -474,14 +474,21 @@ function normalizeValue(
   }
   active.add(value);
   try {
-    const shape = { entries: 0, height: 0, identical: Object.isFrozen(value) };
-    const result: JsonObject | readonly JsonValue[] = arrayValue
+    const frozen = Object.isFrozen(value);
+    const shape: ContainerShape = {
+      entries: 0,
+      height: 0,
+      identical: frozen,
+      lazy: frozen && isJsonContainer(value),
+    };
+    const result = arrayValue
       ? normalizeArray(value, active, path, depth, budget, shape)
       : normalizeObject(value, active, path, depth, budget, shape);
     // A frozen input whose children all normalized to themselves already is the
     // normal form; returning it keeps its identity so later passes can skip it.
     const returnsInput = shape.identical && isJsonContainer(value);
-    const output: JsonObject | readonly JsonValue[] = returnsInput ? value : result;
+    const output: JsonObject | readonly JsonValue[] | undefined = returnsInput ? value : result;
+    if (output === undefined) throw new Error("normalized JSON container was not built");
     // A fresh clone is reachable only through its root, and the root is
     // registered, so nested clones need no entry of their own.
     if (returnsInput || depth === 0) {
@@ -508,6 +515,8 @@ interface ContainerShape {
   entries: number;
   height: number;
   identical: boolean;
+  /** Build the clone only when a child differs; set for frozen plain containers. */
+  readonly lazy: boolean;
 }
 
 /** Reuse the verdict for a registered immutable graph when it fits this call's limits. */
@@ -549,15 +558,17 @@ function normalizeObject(
   depth: number,
   budget: TraversalBudget,
   shape: ContainerShape,
-): JsonObject {
+): JsonObject | undefined {
   const keys = Reflect.ownKeys(value);
   if (keys.length > budget.maxObjectEntries) {
     return containerLimit(path, "object", budget.maxObjectEntries);
   }
   shape.entries = keys.length;
   consumeSerializedBytes(keys.length === 0 ? 2 : keys.length * 2 + 1, budget, path);
-  const output: { [key: string]: JsonValue } = {};
-  for (const key of keys) {
+  let output: { [key: string]: JsonValue } | undefined = shape.lazy ? undefined : {};
+  for (let at = 0; at < keys.length; at += 1) {
+    const key = keys[at];
+    if (key === undefined) return malformedValue(path);
     if (typeof key !== "string") return malformedValue(path);
     consumeJsonStringBytes(key, budget, path);
     assertValidUnicode(key, { parent: path, segment: ".<key>", literal: true });
@@ -575,14 +586,27 @@ function normalizeObject(
     const child: unknown = descriptor.value;
     const normalized = normalizeValue(child, active, childPath, depth + 1, budget);
     noteChild(shape, child, normalized, budget);
-    Object.defineProperty(output, key, {
-      configurable: false,
-      enumerable: true,
-      value: normalized,
-      writable: false,
-    });
+    if (output === undefined && normalized !== child) {
+      // Earlier children were identical, so their input values are the output values.
+      output = {};
+      for (let earlier = 0; earlier < at; earlier += 1) {
+        const earlierKey = keys[earlier];
+        if (typeof earlierKey === "string")
+          defineFrozenField(output, earlierKey, Reflect.get(value, earlierKey));
+      }
+    }
+    if (output !== undefined) defineFrozenField(output, key, normalized);
   }
-  return Object.freeze(output);
+  return output === undefined ? undefined : Object.freeze(output);
+}
+
+function defineFrozenField(output: object, key: string, value: unknown): void {
+  Object.defineProperty(output, key, {
+    configurable: false,
+    enumerable: true,
+    value,
+    writable: false,
+  });
 }
 
 function normalizeArray(
@@ -592,7 +616,7 @@ function normalizeArray(
   depth: number,
   budget: TraversalBudget,
   shape: ContainerShape,
-): readonly JsonValue[] {
+): readonly JsonValue[] | undefined {
   const lengthDescriptor = Object.getOwnPropertyDescriptor(value, "length");
   if (
     lengthDescriptor === undefined ||
@@ -615,8 +639,8 @@ function normalizeArray(
       return malformedValue(path);
     }
   }
-  const output: JsonValue[] = [];
-  output.length = length;
+  let output: JsonValue[] | undefined = shape.lazy ? undefined : [];
+  if (output !== undefined) output.length = length;
   for (let index = 0; index < length; index += 1) {
     const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
     const childPath: JsonPath = { parent: path, segment: index };
@@ -632,14 +656,17 @@ function normalizeArray(
     const child: unknown = descriptor.value;
     const normalized = normalizeValue(child, active, childPath, depth + 1, budget);
     noteChild(shape, child, normalized, budget);
-    Object.defineProperty(output, String(index), {
-      configurable: false,
-      enumerable: true,
-      value: normalized,
-      writable: false,
-    });
+    if (output === undefined && normalized !== child) {
+      // Earlier children were identical, so their input values are the output values.
+      output = [];
+      output.length = length;
+      for (let earlier = 0; earlier < index; earlier += 1) {
+        defineFrozenField(output, String(earlier), Reflect.get(value, String(earlier)));
+      }
+    }
+    if (output !== undefined) defineFrozenField(output, String(index), normalized);
   }
-  return Object.freeze(output);
+  return output === undefined ? undefined : Object.freeze(output);
 }
 
 function consumeTraversalBudget(budget: TraversalBudget, path: JsonPath): void {
