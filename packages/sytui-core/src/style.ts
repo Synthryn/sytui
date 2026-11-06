@@ -561,7 +561,10 @@ export class StyleCompiler {
   readonly #maxCacheEntries: number;
   readonly #defaultTheme: StyleTheme;
   readonly #motionAuthoring: StyleCompilerOptions["motionAuthoring"];
-  readonly #cache = new Map<string, StyleCompilation>();
+  // One bucket per theme key: the theme's serialized key can be large, and hashing it again for
+  // every lookup (as part of one combined key string) dominated cached compiles.
+  readonly #cache = new Map<string, Map<string, StyleCompilation>>();
+  #cacheSize = 0;
 
   constructor(options: StyleCompilerOptions = {}) {
     const maxCacheEntries = options.maxCacheEntries ?? MAX_CACHE_ENTRIES;
@@ -582,19 +585,23 @@ export class StyleCompiler {
       // make a custom theme appear nondeterministic.  Deeply frozen themes
       // cannot change, so their serialized key is computed once.
       const { theme: inputTheme, ...inputWithoutTheme } = input;
-      const key = `${themeCacheKey(inputTheme ?? this.#defaultTheme)}|${styleCacheKey(inputWithoutTheme)}`;
-      const cached = this.#cache.get(key);
+      const themeKey = themeCacheKey(inputTheme ?? this.#defaultTheme);
+      const key = styleCacheKey(inputWithoutTheme);
+      const cached = this.#cache.get(themeKey)?.get(key);
       if (cached !== undefined) return contractSuccess(cached);
       const result = compileUncached(
         { ...input, theme: input.theme ?? this.#defaultTheme },
         this.#motionAuthoring,
       );
       if (!result.ok) return result;
-      if (this.#cache.size >= this.#maxCacheEntries) {
-        const first = this.#cache.keys().next().value;
-        if (first !== undefined) this.#cache.delete(first);
+      if (this.#cacheSize >= this.#maxCacheEntries) this.#evictOldest();
+      let bucket = this.#cache.get(themeKey);
+      if (bucket === undefined) {
+        bucket = new Map();
+        this.#cache.set(themeKey, bucket);
       }
-      this.#cache.set(key, result.value);
+      bucket.set(key, result.value);
+      this.#cacheSize += 1;
       return result;
     } catch (cause: unknown) {
       return styleDiagnosticFailureFromError(cause);
@@ -602,11 +609,24 @@ export class StyleCompiler {
   }
 
   get cacheSize(): number {
-    return this.#cache.size;
+    return this.#cacheSize;
   }
 
   clear(): void {
     this.#cache.clear();
+    this.#cacheSize = 0;
+  }
+
+  #evictOldest(): void {
+    const first = this.#cache.entries().next();
+    if (first.done) return;
+    const [themeKey, bucket] = first.value;
+    const oldest = bucket.keys().next();
+    if (!oldest.done) {
+      bucket.delete(oldest.value);
+      this.#cacheSize -= 1;
+    }
+    if (bucket.size === 0) this.#cache.delete(themeKey);
   }
 }
 
