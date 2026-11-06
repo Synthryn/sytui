@@ -46,7 +46,6 @@
     "sytui-native-test": ["sytui-native-session", "sytui-protocol"],
     "sytui-pyo3": ["sytui-engine", "sytui-protocol"],
     "sytui-protocol": [],
-    "sytui-ratatui": ["sytui-engine", "sytui-protocol"],
     "sytui-runner": ["sytui-engine", "sytui-frontend", "sytui-protocol", "sytui-terminal"],
     "sytui-secure-publish": [],
     "sytui-terminal": ["sytui-engine", "sytui-protocol"]

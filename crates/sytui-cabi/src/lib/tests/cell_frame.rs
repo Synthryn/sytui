@@ -216,7 +216,7 @@ fn assert_rejected_cell_frame_preserves_receipt_and_transaction(frame: &[u8]) {
 }
 
 #[test]
-fn cell_frame_profile_widths_match_ratatui_capture_fixtures() {
+fn cell_frame_profile_widths_match_capture_fixtures() {
     let cases = [
         ("·", 1, DEFAULT_UNICODE_PROFILE.hash.as_bytes(), true),
         ("·", 2, CJK_WIDE_UNICODE_PROFILE.hash.as_bytes(), true),
