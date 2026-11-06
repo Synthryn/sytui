@@ -1,6 +1,8 @@
 //! Shared native boundary records and frame projections.
 
 mod frame_inspection;
+#[cfg(feature = "napi")]
+mod frame_napi;
 mod inspection;
 mod model;
 mod options;

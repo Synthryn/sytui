@@ -300,7 +300,7 @@ pub struct NativeFrameCursor {
 
 /// Content-bound visual evidence captured from one applied native frame.
 #[derive(Debug, Clone)]
-#[cfg_attr(feature = "napi", napi(object))]
+#[cfg_attr(feature = "napi", napi(object, object_to_js = false))]
 pub struct NativeFrameSnapshot {
     pub frame_hash: String,
     /// Canonical Unicode profile that produced all span widths in this frame.

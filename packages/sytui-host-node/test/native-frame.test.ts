@@ -24,7 +24,7 @@ describe("native frame validation", () => {
   it("validates ambiguous glyph widths against the producing profile", () => {
     const narrow = validFrame();
     spans(narrow)[0] = { ...spans(narrow)[0], width: 1, text: "·" };
-    cells(narrow)[1] = { kind: "empty", span_id: null, head_offset: null, style_id: "0" };
+    narrow.empty_runs = [{ start: 1, count: 2, style_id: "0" }];
     expect(nativeFrameSnapshot(narrow, ARTIFACT_PATH)?.spans[0].width).toBe(1);
 
     const wide = validFrame();
@@ -42,7 +42,7 @@ describe("native frame validation", () => {
 
       const wrongWidth = validFrame();
       spans(wrongWidth)[0].width = 1;
-      cells(wrongWidth)[1] = { kind: "empty", span_id: null, head_offset: null, style_id: "0" };
+      wrongWidth.empty_runs = [{ start: 1, count: 2, style_id: "0" }];
       expect(() => nativeFrameSnapshot(wrongWidth, ARTIFACT_PATH)).toThrow(/grapheme-width/);
     }
 
@@ -77,12 +77,7 @@ describe("native frame validation", () => {
     const value = validFrame();
     value.columns = 32_768;
     value.rows = 3;
-    value.cells = Array.from({ length: 32_768 * 3 }, () => ({
-      kind: "empty",
-      span_id: null,
-      head_offset: null,
-      style_id: "0",
-    }));
+    value.empty_runs = [];
     value.spans = Array.from({ length: 65_537 }, (_, index) => ({
       id: String(index + 1),
       row: Math.floor(index / 32_768),
@@ -94,33 +89,44 @@ describe("native frame validation", () => {
     expect(() => nativeFrameSnapshot(value, ARTIFACT_PATH)).toThrow(/aggregate UTF-8/);
   });
 
-  it("rejects cells that do not match span boundaries or empty positions", () => {
-    const mutations: readonly ((value: Record<string, unknown>) => void)[] = [
-      (value) => {
-        cells(value)[0].kind = "continuation";
-        cells(value)[0].head_offset = 1;
-      },
-      (value) => {
-        cells(value)[2] = {
-          kind: "continuation",
-          span_id: "1",
-          head_offset: 1,
-          style_id: "0",
-        };
-      },
-      (value) => (cells(value)[1].head_offset = 2),
-      (value) => {
-        spans(value)[0].width = 1;
-      },
+  it("rejects empty runs that overlap spans, leave cells uncovered, or leave the viewport", () => {
+    const mutations: readonly [(value: Record<string, unknown>) => void, RegExp][] = [
+      [(value) => (emptyRuns(value)[0].start = 1), /cell 1 claims a used span position/],
+      [(value) => (emptyRuns(value)[0].count = 2), /outside the frame viewport/],
+      [(value) => (emptyRuns(value)[0].start = 3), /outside the frame viewport/],
+      [(value) => (emptyRuns(value)[0].count = 0), /outside the frame viewport/],
+      [(value) => (emptyRuns(value)[0].start = -1), /outside the frame viewport/],
+      [(value) => emptyRuns(value).pop(), /cell 2 is missing/],
+      [(value) => (value.empty_runs = [1]), /empty run 0 is not an object/],
+      [(value) => delete value.empty_runs, /incomplete native frame tables/],
+      [(value) => (spans(value)[0].width = 1), /profile-aware grapheme-width/],
     ];
 
-    for (const mutate of mutations) {
+    for (const [mutate, message] of mutations) {
       const value = validFrame();
       mutate(value);
-      expect(() => nativeFrameSnapshot(value, ARTIFACT_PATH)).toThrowError(
-        /native frame (?:cell .* (?:does not match its span boundary|claims an unused span position)|span .* profile-aware grapheme-width)/,
-      );
+      expect(() => nativeFrameSnapshot(value, ARTIFACT_PATH)).toThrowError(message);
     }
+  });
+
+  it("covers each cell exactly once across several empty runs", () => {
+    const value = validFrame();
+    value.columns = 6;
+    value.empty_runs = [
+      { start: 2, count: 1, style_id: "0" },
+      { start: 3, count: 2, style_id: "7" },
+      { start: 5, count: 1, style_id: "0" },
+    ];
+
+    const cells = nativeFrameSnapshot(value, ARTIFACT_PATH)?.cells;
+    expect(cells?.map((cell) => [cell.kind, cell.styleId])).toEqual([
+      ["head", "0"],
+      ["continuation", "0"],
+      ["empty", "0"],
+      ["empty", "7"],
+      ["empty", "7"],
+      ["empty", "0"],
+    ]);
   });
 
   it("rejects overlapping spans even when each cell is otherwise well-formed", () => {
@@ -158,27 +164,25 @@ describe("native frame validation", () => {
     expect(nativeFrameSnapshot(value, ARTIFACT_PATH)?.spans[0].sourceNode).toBe("42");
   });
 
-  it("preserves selectable and selected grapheme metadata across the cell bijection", () => {
+  it("derives selectable and selected grapheme metadata onto every cell of the span", () => {
     const value = validFrame();
     spans(value)[0].selectable = true;
     spans(value)[0].selected = true;
     spans(value)[0].renderer_selected = true;
-    cells(value)[0].selectable = true;
-    cells(value)[0].selected = true;
-    cells(value)[0].renderer_selected = true;
-    cells(value)[1].selectable = true;
-    cells(value)[1].selected = true;
-    cells(value)[1].renderer_selected = true;
 
-    expect(nativeFrameSnapshot(value, ARTIFACT_PATH)?.spans[0]).toMatchObject({
+    const snapshot = nativeFrameSnapshot(value, ARTIFACT_PATH);
+    expect(snapshot?.spans[0]).toMatchObject({
       selectable: true,
       selected: true,
       rendererSelected: true,
     });
-    expect(nativeFrameSnapshot(value, ARTIFACT_PATH)?.cells[1]).toMatchObject({
-      selectable: true,
-      selected: true,
-      rendererSelected: true,
+    for (const cell of [snapshot?.cells[0], snapshot?.cells[1]]) {
+      expect(cell).toMatchObject({ selectable: true, selected: true, rendererSelected: true });
+    }
+    expect(snapshot?.cells[2]).toMatchObject({
+      selectable: false,
+      selected: false,
+      rendererSelected: false,
     });
   });
 
@@ -221,11 +225,7 @@ function validFrame(): Record<string, unknown> {
     columns: 3,
     rows: 1,
     spans: [{ id: "1", row: 0, column: 0, width: 2, text: "ab", style_id: "0" }],
-    cells: [
-      { kind: "head", span_id: "1", head_offset: null, style_id: "0" },
-      { kind: "continuation", span_id: "1", head_offset: 1, style_id: "0" },
-      { kind: "empty", span_id: null, head_offset: null, style_id: "0" },
-    ],
+    empty_runs: [{ start: 2, count: 1, style_id: "0" }],
     cursor: null,
   };
 }
@@ -234,8 +234,8 @@ function spans(value: Record<string, unknown>): Record<string, unknown>[] {
   return records(value.spans, "spans");
 }
 
-function cells(value: Record<string, unknown>): Record<string, unknown>[] {
-  return records(value.cells, "cells");
+function emptyRuns(value: Record<string, unknown>): Record<string, unknown>[] {
+  return records(value.empty_runs, "empty_runs");
 }
 
 function records(value: unknown, label: string): Record<string, unknown>[] {
