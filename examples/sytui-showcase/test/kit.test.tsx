@@ -82,6 +82,13 @@ describe("kit components", () => {
     r.dispose();
   });
 
+  it("RadioCard without a description renders as an unchecked radio", () => {
+    const r = mount(<RadioCard label="Paper" selected={false} />);
+    expect(r.screen.getByRole("radio", { name: "Paper" })).toBeDefined();
+    expect(captureFrameText(r.frame)).toContain("Paper");
+    r.dispose();
+  });
+
   it("SwatchGroup marks the selected swatch and Kbd renders each key", () => {
     const r = mount(
       <>

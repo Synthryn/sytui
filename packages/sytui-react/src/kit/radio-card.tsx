@@ -65,7 +65,11 @@ export function RadioCard({
       variant="ghost"
       commandId={commandId}
       disabled={disabled}
-      semantics={{ role: "radio", state: { checked: selected, selected }, description }}
+      semantics={{
+        role: "radio",
+        state: { checked: selected, selected },
+        ...(description === undefined ? {} : { description }),
+      }}
       className={root.className}
       style={root.style}
     >
