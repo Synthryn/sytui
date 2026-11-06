@@ -207,7 +207,7 @@ function nativeFrameCells(
   artifactPath: string,
 ): readonly NativeFrameCell[] {
   const cellCount = columns * rows;
-  const cells = new Array<NativeFrameCell | undefined>(cellCount);
+  const cells = Array.from<NativeFrameCell | undefined>({ length: cellCount });
   for (const span of spans) {
     for (let offset = 0; offset < span.width; offset += 1) {
       const index = span.row * columns + span.column + offset;
@@ -269,16 +269,19 @@ function nativeFrameCells(
       cells[index] = empty;
     }
   });
+  const complete: NativeFrameCell[] = [];
   for (let index = 0; index < cellCount; index += 1) {
-    if (cells[index] === undefined) {
+    const cell = cells[index];
+    if (cell === undefined) {
       throw new NativeLoaderError(
         "SYTUI_NATIVE_ARTIFACT_INVALID",
         `native frame cell ${index} is missing`,
         artifactPath,
       );
     }
+    complete.push(cell);
   }
-  return Object.freeze(cells as NativeFrameCell[]);
+  return Object.freeze(complete);
 }
 
 function nativeFrameSpan(
