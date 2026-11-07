@@ -61,16 +61,27 @@ const MAX_NATIVE_INPUT_OFFSET = (1n << 64n) - 1n;
 
 interface PointerArrivalGate {
   readonly record: (bytes: Uint8Array, ranges: readonly InputArrivalRange[] | undefined) => void;
+  /** Open the gate to bytes that arrive after `watermark`, once the mouse lease is held. */
+  readonly acknowledge: (watermark: bigint | null) => void;
   readonly admit: (offset: string | null | undefined) => boolean;
 }
 
-function createPointerArrivalGate(watermark: bigint | null): PointerArrivalGate {
-  const acknowledgedArrival = watermark ?? -1n;
+/**
+ * Counts every byte fed to the native input stream from the start, so record
+ * offsets stay aligned, but admits pointer records only from bytes that
+ * arrived after the mouse lease acknowledgement.
+ */
+function createPointerArrivalGate(): PointerArrivalGate {
+  let acknowledgedArrival: bigint | null = null;
   let nextOffset = 0n;
   let firstAllowedOffset: bigint | null = null;
   let lastArrival = 0n;
-  let unknown = acknowledgedArrival < 0n;
+  let unknown = false;
   return {
+    acknowledge: (watermark) => {
+      if (watermark === null) unknown = true;
+      else acknowledgedArrival = watermark;
+    },
     record: (bytes, ranges) => {
       if (bytes.byteLength === 0 || unknown) return;
       let end = 0;
@@ -82,12 +93,18 @@ function createPointerArrivalGate(watermark: bigint | null): PointerArrivalGate 
           range.end > bytes.byteLength ||
           range.sequenceStartArrival < lastArrival ||
           range.sequenceStartArrival <= 0n ||
-          (firstAllowedOffset !== null && range.sequenceStartArrival <= acknowledgedArrival)
+          (firstAllowedOffset !== null &&
+            acknowledgedArrival !== null &&
+            range.sequenceStartArrival <= acknowledgedArrival)
         ) {
           unknown = true;
           return;
         }
-        if (firstAllowedOffset === null && range.sequenceStartArrival > acknowledgedArrival) {
+        if (
+          firstAllowedOffset === null &&
+          acknowledgedArrival !== null &&
+          range.sequenceStartArrival > acknowledgedArrival
+        ) {
           firstAllowedOffset = nextOffset + BigInt(range.start);
         }
         lastArrival = range.sequenceStartArrival;
@@ -277,8 +294,11 @@ export async function startNativeFacade<State>(
     const hasMouseModeLease = mouseModeLease.kind === "required";
     setNativePointerAdmissionForLease(context, mouseModeLease);
     if (hasMouseModeLease) context.nativeInputCallbacks.setPointerRecordAdmission(() => false);
-    if (mouseModeLease.kind === "not-required") {
-      attachNativeInputIngress(context, inputCapabilities);
+    // Probe replies must be read before the first commit so graphics proof can settle;
+    // pointer records stay fenced until the lease is acknowledged.
+    const arrivalGate = hasMouseModeLease ? createPointerArrivalGate() : undefined;
+    if (mouseModeLease.kind !== "unavailable") {
+      attachNativeInputIngress(context, inputCapabilities, arrivalGate);
     }
     // `unavailable` leaves ingress detached while native output continues.
     if (context.isDisposed() || (hasMouseModeLease && context.disposeRequested())) {
@@ -298,12 +318,11 @@ export async function startNativeFacade<State>(
       if (context.isDisposed() || context.disposeRequested()) {
         throw new Error("native facade bridge was disposed during startup");
       }
-      const arrivalGate = createPointerArrivalGate(
-        context.inputIngressHost?.inputArrivalWatermark?.() ?? null,
-      );
-      context.nativeInputCallbacks.setPointerRecordAdmission(arrivalGate.admit);
+      arrivalGate?.acknowledge(context.inputIngressHost?.inputArrivalWatermark?.() ?? null);
+      if (arrivalGate !== undefined) {
+        context.nativeInputCallbacks.setPointerRecordAdmission(arrivalGate.admit);
+      }
       context.setNativePointerInputAdmission(true, false);
-      attachNativeInputIngress(context, inputCapabilities, arrivalGate);
     }
     context.onNativeOutputReady?.();
     if (context.isDisposed() || (hasMouseModeLease && context.disposeRequested())) {

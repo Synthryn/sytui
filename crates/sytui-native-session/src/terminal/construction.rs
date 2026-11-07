@@ -303,6 +303,14 @@ impl NativeTerminal {
         if self.start_cursor_probe(at_ms)? {
             return Ok(());
         }
+        // A deadline poll can run while a geometry query awaits its reply; that
+        // reply, not the poll, admits the next query.
+        if self.geometry_probe.as_ref().is_some_and(|probe| {
+            probe.is_active(GeometryProbeKind::CellDimensions)
+                || probe.is_active(GeometryProbeKind::WindowPixels)
+        }) {
+            return Ok(());
+        }
         if let Some(submission) = self
             .geometry_probe
             .as_ref()
@@ -552,6 +560,21 @@ impl NativeTerminal {
         self.arm_cursor_probe(&generation);
         self.release_static_probe();
         self.start_next_graphics_probe()
+    }
+
+    /// Keep the first layout on hold while startup can still prove the pixel route.
+    pub(crate) fn graphics_probe_in_flight(&self) -> bool {
+        !self.renders_kitty_graphics()
+            && (self.cursor_probe_in_flight()
+                || self.geometry_probe.as_ref().is_some_and(|probe| {
+                    probe.has_pending_queries()
+                        || probe.is_active(GeometryProbeKind::CellDimensions)
+                        || probe.is_active(GeometryProbeKind::WindowPixels)
+                })
+                || self.kitty_probe.as_ref().is_some_and(|probe| {
+                    matches!(probe.status(), sytui_terminal::KittyProbeStatus::Pending)
+                })
+                || self.kitty_static_probe.as_ref().is_some_and(|probe| !probe.is_finished()))
     }
 
     pub(crate) fn update_trusted_graphics(&mut self) {

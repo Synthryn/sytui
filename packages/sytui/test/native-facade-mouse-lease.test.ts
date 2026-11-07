@@ -316,7 +316,11 @@ describe("native facade mouse mode lease", () => {
     });
     const starting = fixture.bridge.start();
     await acquired.promise;
-    expect(fixture.ingress.current).toBeNull();
+    const early = new TextEncoder().encode("\u001b[<0;4;5M");
+    await requireNativeIngress(fixture.ingress.current).feedInput(early, [
+      { start: 0, end: early.byteLength, sequenceStartArrival: 1n },
+    ]);
+    expect(dispatched).toEqual([]);
     acknowledge.resolve();
     await starting;
     const ingress = requireNativeIngress(fixture.ingress.current);
@@ -341,7 +345,7 @@ describe("native facade mouse mode lease", () => {
     expect(requests.map((request) => request.operation)).toEqual(["acquire", "release"]);
   });
 
-  it("waits for the flushed worker lease before input ingress and releases once", async () => {
+  it("reads probe input before the flushed worker lease and releases once", async () => {
     const acquired = Promise.withResolvers<void>();
     const acknowledgeAcquire = Promise.withResolvers<void>();
     const requests: NativeMouseModeLeaseRequest[] = [];
@@ -358,8 +362,10 @@ describe("native facade mouse mode lease", () => {
     const starting = fixture.bridge.start();
     await acquired.promise;
     expect(flushed).toEqual({ commits: 1, pendingOutput: 0 });
-    expect(fixture.events).toEqual([]);
-    expect(fixture.ingress.current).toBeNull();
+    expect(fixture.events).toEqual(["attach"]);
+    const earlyIngress = requireNativeIngress(fixture.ingress.current);
+    await earlyIngress.feedInput(Uint8Array.of(65));
+    expect(session.fedInput).toEqual([Uint8Array.of(65)]);
 
     acknowledgeAcquire.resolve();
     await starting;
@@ -368,7 +374,7 @@ describe("native facade mouse mode lease", () => {
 
     const ingress = requireNativeIngress(fixture.ingress.current);
     await ingress.feedInput(Uint8Array.of(65));
-    expect(session.fedInput).toEqual([Uint8Array.of(65)]);
+    expect(session.fedInput).toEqual([Uint8Array.of(65), Uint8Array.of(65)]);
 
     fixture.bridge.resize(90, 30);
     await fixture.bridge.flush();

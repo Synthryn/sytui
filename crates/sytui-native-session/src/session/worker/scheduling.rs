@@ -2,6 +2,7 @@ use std::sync::{
     Arc, Condvar, Mutex,
     atomic::{AtomicBool, Ordering},
 };
+use std::time::{Duration, Instant};
 
 #[cfg(test)]
 use super::super::types::WorkerOperationKind;
@@ -35,6 +36,8 @@ pub(crate) fn worker_loop(
     mut runtime: WorkerRuntime,
     cancel: &Arc<AtomicBool>,
 ) {
+    let mut first_commit = true;
+    let mut first_probe_deadline = None;
     loop {
         let work = {
             let Ok(mut guard) = state.lock() else { return };
@@ -58,7 +61,18 @@ pub(crate) fn worker_loop(
                         })
                         .and_then(|index| guard.work.remove(index))
                 } else {
-                    match gate_commit_on_cursor_proof(&guard.work, &runtime.terminal) {
+                    let wait_for_graphics = first_commit
+                        && matches!(guard.work.front(), Some(PendingWork::Commit(_)))
+                        && runtime.terminal.graphics_probe_in_flight()
+                        && Instant::now()
+                            < *first_probe_deadline.get_or_insert_with(|| {
+                                Instant::now() + Duration::from_millis(1_500)
+                            });
+                    match gate_commit_on_cursor_proof(
+                        &guard.work,
+                        &runtime.terminal,
+                        wait_for_graphics,
+                    ) {
                         CursorGate::Run => guard.work.pop_front(),
                         CursorGate::Prefer(index) => guard.work.remove(index),
                         CursorGate::Wait => {
@@ -105,6 +119,7 @@ pub(crate) fn worker_loop(
                     guard.in_flight = guard.in_flight.saturating_add(1);
                     match work {
                         PendingWork::Commit(_) => {
+                            first_commit = false;
                             guard.in_flight_commits = guard.in_flight_commits.saturating_add(1);
                         }
                         PendingWork::Input(_) | PendingWork::Resize { .. } => {

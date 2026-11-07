@@ -29,10 +29,12 @@ pub(super) enum CursorGate {
 pub(super) fn gate_commit_on_cursor_proof(
     work: &VecDeque<PendingWork>,
     terminal: &NativeTerminal,
+    wait_for_graphics: bool,
 ) -> CursorGate {
     let Some(PendingWork::Commit(pending)) = work.front() else { return CursorGate::Run };
-    if !terminal.cursor_probe_in_flight()
-        || !cursor_admission_waits_for_proof(terminal, &pending.context)
+    if !wait_for_graphics
+        && (!terminal.cursor_probe_in_flight()
+            || !cursor_admission_waits_for_proof(terminal, &pending.context))
     {
         return CursorGate::Run;
     }
@@ -41,7 +43,8 @@ pub(super) fn gate_commit_on_cursor_proof(
             PendingWork::Resize { .. } | PendingWork::HostRouteBinding { .. } => true,
             PendingWork::Input(input) => matches!(
                 &input.record.event,
-                InputEvent::Reply { kind: InputReplyKind::Csi, command, .. } if command == "R"
+                InputEvent::Reply { kind, command, .. }
+                    if wait_for_graphics || (*kind == InputReplyKind::Csi && command == "R")
             ),
             PendingWork::Commit(_) | PendingWork::TerminalControl { .. } => false,
         })

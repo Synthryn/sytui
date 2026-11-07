@@ -34,7 +34,7 @@ function scenario(name, options = {}) {
 }
 
 void test(
-  "startup with graphics proof uploads card surfaces after the first cell frame",
+  "startup with graphics proof selects graphics before the first cell layer",
   { skip },
   () => {
     const run = scenario("cards");
@@ -45,10 +45,7 @@ void test(
     assert.ok(replay.contentUploads >= 1, "rich card surfaces must reach the terminal as images");
     const firstApc = text(run).indexOf("\u001b_G");
     const firstCells = text(run).indexOf("\u001b[2J");
-    assert.ok(
-      firstCells >= 0 && firstCells < firstApc,
-      "cells paint before graphics proof completes",
-    );
+    assert.ok(firstApc >= 0 && firstCells > firstApc, "graphics proof precedes the first layout");
     assert.deepEqual(replay.negativeProbes.length, 1, "exactly one ENOENT placement probe");
     const cards = replay.placementHistory.filter((spec) => spec.content);
     assert.ok(cards.length >= 1);
@@ -88,6 +85,32 @@ void test(
     assert.deepEqual(replay.leftoverImages, []);
   },
 );
+
+void test("the first graphics frame never exposes the media fallback layout", { skip }, () => {
+  const run = scenario("media");
+  assert.equal(run.exit, 0);
+  const output = text(run);
+  const first = output.indexOf("\u001b[2J");
+  assert.ok(first >= 0, "a visible frame is rendered");
+  const next = output.indexOf("\u001b[2J", first + 4);
+  const firstFrame = run.transcript.subarray(0, next < 0 ? run.stepOffsets.at(-1).offset : next);
+  const rows = renderCells(firstFrame, VIEWPORT).join("\n");
+  assert.ok(
+    rows.includes("<-image") && rows.includes("<-canvas"),
+    "first cell layer has media labels",
+  );
+  assert.doesNotMatch(rows, /FALLIMG|ALTIMG|FALLCANVAS|ALTCANVAS/u);
+  assert.ok(analyze(run).contentUploads > 0, "the Kitty model receives real graphics");
+});
+
+void test("an unanswered startup probe still renders the media fallback", { skip }, () => {
+  const run = scenario("media", { silent: true });
+  assert.equal(run.exit, 0);
+  assert.equal(analyze(run).contentUploads, 0);
+  const rows = renderCells(run.transcript, VIEWPORT).join("\n");
+  assert.match(rows, /FALLIMG/u);
+  assert.match(rows, /FALLCANVAS/u);
+});
 
 void test("resize invalidates graphics laid out for the old geometry", { skip }, () => {
   const run = scenario("cards", { steps: [{ at: 1.8, resize: [70, 20] }] });

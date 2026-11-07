@@ -48,6 +48,7 @@ rerender }`.
 
 ### Fixed
 
+- The first physical frame waits at most 1.5 seconds for startup graphics proof instead of flashing a cell fallback before Kitty graphics appear. Input is read before the first commit (pointer records stay fenced until the mouse lease), and a deadline poll no longer disables probes while a geometry query awaits its reply. Silent terminals still render cells.
 - Extension-host environment probes start their TypeScript loader in owned temporary
   directories; suite teardown rejects checkout-local tsx caches.
 - The packed extension-host primordial probe allows a loaded gate's worker cold start
