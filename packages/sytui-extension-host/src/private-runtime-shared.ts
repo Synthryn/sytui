@@ -14,25 +14,18 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, normalize } from "node:path";
 import { decodeUtf8 } from "./trusted-bytes.ts";
 
-const TEST_PRIVATE_RUNTIME_ROOT = process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT;
 const RUNTIME_USER_ID = typeof process.getuid === "function" ? process.getuid() : null;
 const CONFIGURED_PRIVATE_RUNTIME_ROOT =
-  process.env.NODE_ENV === "test"
-    ? (TEST_PRIVATE_RUNTIME_ROOT ?? "/tmp")
-    : RUNTIME_USER_ID === null
-      ? tmpdir()
-      : join(tmpdir(), `sytui-private-runtime-${String(RUNTIME_USER_ID)}`);
-const CANONICAL_PRIVATE_RUNTIME_ROOT =
-  process.env.NODE_ENV === "test"
-    ? null
-    : canonicalPrivateRuntimeRootPath(CONFIGURED_PRIVATE_RUNTIME_ROOT);
+  RUNTIME_USER_ID === null
+    ? tmpdir()
+    : join(tmpdir(), `sytui-private-runtime-${String(RUNTIME_USER_ID)}`);
+const CANONICAL_PRIVATE_RUNTIME_ROOT = canonicalPrivateRuntimeRootPath(
+  CONFIGURED_PRIVATE_RUNTIME_ROOT,
+);
 
 export const PRIVATE_RUNTIME_ROOT =
   CANONICAL_PRIVATE_RUNTIME_ROOT ?? CONFIGURED_PRIVATE_RUNTIME_ROOT;
-export const PRIVATE_RUNTIME_LEGACY_ROOT =
-  process.env.NODE_ENV === "test"
-    ? PRIVATE_RUNTIME_ROOT
-    : (canonicalPrivateRuntimeRoot(tmpdir()) ?? tmpdir());
+export const PRIVATE_RUNTIME_LEGACY_ROOT = canonicalPrivateRuntimeRoot(tmpdir()) ?? tmpdir();
 export const PRIVATE_RUNTIME_CURSOR_DIRECTORY = ".sytui" as const;
 export const PRIVATE_RUNTIME_PREFIX = "sytui-node-worker-" as const;
 export const PRIVATE_RUNTIME_QUARANTINE_PREFIX = "sytui-node-worker-quarantine-" as const;
@@ -214,7 +207,7 @@ export function openPrivateRuntimeRoot(): {
   readonly descriptor: number;
   readonly identity: PrivateRuntimeRootIdentity;
 } | null {
-  if (process.env.NODE_ENV !== "test" && CANONICAL_PRIVATE_RUNTIME_ROOT === null) return null;
+  if (CANONICAL_PRIVATE_RUNTIME_ROOT === null) return null;
   let descriptor: number | null = null;
   try {
     descriptor = openSync(
@@ -247,7 +240,7 @@ export function matchesPrivateRuntimeRoot(
   descriptor: number,
   identity: PrivateRuntimeRootIdentity,
 ): boolean {
-  if (process.env.NODE_ENV !== "test" && CANONICAL_PRIVATE_RUNTIME_ROOT === null) return false;
+  if (CANONICAL_PRIVATE_RUNTIME_ROOT === null) return false;
   try {
     const descriptorStats = fstatSync(descriptor, { bigint: false });
     const pathStats = lstatSync(PRIVATE_RUNTIME_ROOT);
@@ -267,7 +260,7 @@ export function matchesPrivateRuntimeRoot(
 /** Atomically create and attest the current user's private runtime root. */
 export function ensurePrivateRuntimeRoot(): boolean {
   if (currentUserId() === null) return false;
-  if (process.env.NODE_ENV !== "test" && CANONICAL_PRIVATE_RUNTIME_ROOT === null) return false;
+  if (CANONICAL_PRIVATE_RUNTIME_ROOT === null) return false;
   let parentDescriptor: number | null = null;
   try {
     const parentPath = canonicalPrivateRuntimePath(dirname(PRIVATE_RUNTIME_ROOT));
@@ -437,7 +430,7 @@ export function canonicalPrivateRuntimePath(path: string): string {
 
 /** Validate the configured runtime root without following a final symlink. */
 export function isPrivateRuntimeRootAttested(): boolean {
-  if (process.env.NODE_ENV !== "test" && CANONICAL_PRIVATE_RUNTIME_ROOT === null) return false;
+  if (CANONICAL_PRIVATE_RUNTIME_ROOT === null) return false;
   try {
     const stats = lstatSync(PRIVATE_RUNTIME_ROOT);
     return isPrivateRuntimeUserRootStats(stats);

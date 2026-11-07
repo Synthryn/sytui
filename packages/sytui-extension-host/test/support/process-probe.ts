@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
+import { privateRuntimeTestEnvironment } from "./private-runtime-environment.ts";
 
 export const PROCESS_PROBE_TIMEOUT_MS = 30_000;
 export const PROCESS_PROBE_REAP_TIMEOUT_MS = 5_000;
@@ -70,7 +71,7 @@ function startConcurrentWorkerProbe(
   const child = registerTestOwnedProbe(
     spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", childSource], {
       cwd: fileURLToPath(new URL("../../../..", import.meta.url)),
-      env: { ...environment, NODE_OPTIONS: "" },
+      env: { ...privateRuntimeTestEnvironment(environment), NODE_OPTIONS: "" },
       stdio: [waitForRelease ? "pipe" : "ignore", "pipe", "pipe"],
     }),
   );

@@ -43,8 +43,9 @@ export function writeScavengerCursorAtPartition(root: string, partition: number)
   ) {
     throw new RangeError("scavenger cursor partition is invalid");
   }
+  mkdirSync(join(root, "..", ".sytui"), { mode: 0o700, recursive: true });
   writeFileSync(
-    join(root, PRIVATE_RUNTIME_CURSOR_FILE),
+    join(root, "..", ".sytui", PRIVATE_RUNTIME_CURSOR_FILE),
     [PRIVATE_RUNTIME_CURSOR_HEADER, `partition=${String(partition)}`, "start", ""].join("\n"),
     { mode: 0o600 },
   );

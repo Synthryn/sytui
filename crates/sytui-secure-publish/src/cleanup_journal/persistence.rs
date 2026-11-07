@@ -288,23 +288,6 @@ pub fn private_runtime_journal_root() -> Result<PathBuf, CleanupJournalOutcome> 
     }
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the private Node test root is an explicit test-only filesystem boundary"
-        )]
-        if std::env::var_os("NODE_ENV").as_deref() == Some(std::ffi::OsStr::new("test")) {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "the private Node test root is an explicit test-only filesystem boundary"
-            )]
-            if let Some(root) = std::env::var_os("SYTUI_TEST_PRIVATE_RUNTIME_ROOT") {
-                let root = PathBuf::from(root);
-                if absolute_normal_path(&root).is_some() {
-                    return Ok(root);
-                }
-                return Err(CleanupJournalOutcome::Unsupported);
-            }
-        }
         let parent =
             fs::canonicalize(std::env::temp_dir()).map_err(|_| CleanupJournalOutcome::Unknown)?;
         let uid = geteuid().as_raw();
@@ -358,19 +341,6 @@ pub fn begin_scavenge_cursor_cleanup_journal(
 }
 
 fn scavenge_cursor_journal_root() -> Result<PathBuf, CleanupJournalOutcome> {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the cursor shares the existing private Node test-root boundary"
-    )]
-    if std::env::var_os("NODE_ENV").as_deref() == Some(std::ffi::OsStr::new("test")) {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the cursor shares the existing private Node test-root boundary"
-        )]
-        if std::env::var_os("SYTUI_TEST_PRIVATE_RUNTIME_ROOT").is_some() {
-            return private_runtime_journal_root();
-        }
-    }
     #[expect(
         clippy::disallowed_methods,
         reason = "HOME selects the same fixed .sytui coordination root as the host cursor"

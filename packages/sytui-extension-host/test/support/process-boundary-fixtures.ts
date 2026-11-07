@@ -6,6 +6,7 @@ import {
   existsSync,
   fstatSync,
   lstatSync,
+  mkdirSync,
   mkdtempSync,
   openSync,
   readdirSync,
@@ -17,6 +18,7 @@ import { tmpdir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { afterAll } from "vitest";
 import {
   cleanupTestOwnedProbes,
   PROCESS_PROBE_REAP_TIMEOUT_MS,
@@ -34,12 +36,26 @@ const CLEANUP_SCRIPT = fileURLToPath(
 const TEST_ROOT_OPEN_FLAGS =
   constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0);
 const testOwnedRoots = new Map<string, TestOwnedRootIdentity>();
+const temporaryParents = new Set<string>();
+afterAll(() => {
+  for (const parent of temporaryParents) rmSync(parent, { recursive: true, force: true });
+  temporaryParents.clear();
+});
+
 export function createCanonicalTemporaryDirectory(prefix: string): string {
   return realpathSync(mkdtempSync(join(tmpdir(), prefix)));
 }
 
+export function createPrivateRuntimeTestRoot(prefix: string): string {
+  const parent = createCanonicalTemporaryDirectory(prefix);
+  temporaryParents.add(parent);
+  const root = join(parent, `sytui-private-runtime-${String(process.getuid?.())}`);
+  mkdirSync(root, { mode: 0o700 });
+  return root;
+}
+
 export function createTestOwnedRoot(prefix: string): string {
-  const root = createCanonicalTemporaryDirectory(prefix);
+  const root = createPrivateRuntimeTestRoot(prefix);
   const stats = lstatSync(root);
   testOwnedRoots.set(root, { device: stats.dev, inode: stats.ino });
   return root;

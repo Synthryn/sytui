@@ -1,3 +1,4 @@
+import { privateRuntimeTestEnvironment } from "./support/private-runtime-environment.ts";
 import { deepStrictEqual, notStrictEqual } from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -815,7 +816,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         'import { join } from "node:path";',
         `const root = ${JSON.stringify(runtimeRoot)};`,
         "const victim = join(root, 'cursor-victim');",
-        "const cursor = join(root, '.sytui-scavenge-cursor');",
+        "const cursor = join(root, '..', '.sytui', '.sytui-scavenge-cursor');",
         "writeFileSync(victim, 'cursor-victim-data');",
         "chmodSync(victim, 0o600);",
         "linkSync(victim, cursor);",
@@ -829,7 +830,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         "let result;",
         "try {",
         "initializePrivateRuntime();",
-        "const temporary = readdirSync(root).some((name) => name.startsWith('.sytui-scavenge-cursor-'));",
+        "const temporary = readdirSync(join(root, '..', '.sytui')).some((name) => name.startsWith('.sytui-scavenge-cursor-'));",
         "const victimAfter = statSync(victim); const cursorAfter = statSync(cursor); result = { orphan: existsSync(orphan), victim: readFileSync(victim, 'utf8'), cursor: readFileSync(cursor, 'utf8'), victimIdentityUnchanged: victimAfter.dev === victimBefore.dev && victimAfter.ino === victimBefore.ino, cursorIdentityUnchanged: cursorAfter.dev === cursorBefore.dev && cursorAfter.ino === cursorBefore.ino, links: victimAfter.nlink, temporary };",
         "} finally {",
         "process.hrtime.bigint = originalClock;",
@@ -874,7 +875,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
       ).href;
       const source = [
         'import { chmodSync, closeSync, constants, existsSync, fstatSync, linkSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"; import { createRequire, syncBuiltinESMExports } from "node:module"; import { join } from "node:path";',
-        `const root = ${JSON.stringify(runtimeRoot)}; const victim = join(root, 'cursor-victim'); const cursor = join(root, '.sytui-scavenge-cursor');`,
+        `const root = ${JSON.stringify(runtimeRoot)}; const victim = join(root, 'cursor-victim'); const cursor = join(root, '..', '.sytui', '.sytui-scavenge-cursor');`,
         "writeFileSync(victim, 'cursor-victim-data'); chmodSync(victim, 0o600); linkSync(victim, cursor);",
         "const orphan = mkdtempSync(join(root, 'sytui-node-worker-2000000000-')); const owner = join(orphan, '.sytui-owner');",
         "writeFileSync(owner, 'sytui-node-worker-owner-v1\\npid=2000000000\\nstart=dead\\n'); chmodSync(owner, 0o600);",
@@ -891,7 +892,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         `  const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
         "  initializePrivateRuntime();",
         "  const victimAfter = statSync(victim); const cursorAfter = statSync(cursor);",
-        "  result = { orphan: existsSync(orphan), victim: readFileSync(victim, 'utf8'), cursor: readFileSync(cursor, 'utf8'), victimIdentityUnchanged: victimAfter.dev === victimBefore.dev && victimAfter.ino === victimBefore.ino, cursorIdentityUnchanged: cursorAfter.dev === cursorBefore.dev && cursorAfter.ino === cursorBefore.ino, links: victimAfter.nlink, cursorLinks: cursorAfter.nlink, temporary: readdirSync(root).some((name) => name.startsWith('.sytui-scavenge-cursor-')), injectionCount };",
+        "  result = { orphan: existsSync(orphan), victim: readFileSync(victim, 'utf8'), cursor: readFileSync(cursor, 'utf8'), victimIdentityUnchanged: victimAfter.dev === victimBefore.dev && victimAfter.ino === victimBefore.ino, cursorIdentityUnchanged: cursorAfter.dev === cursorBefore.dev && cursorAfter.ino === cursorBefore.ino, links: victimAfter.nlink, cursorLinks: cursorAfter.nlink, temporary: readdirSync(join(root, '..', '.sytui')).some((name) => name.startsWith('.sytui-scavenge-cursor-')), injectionCount };",
         "} finally {",
         "  process.hrtime.bigint = originalClock; fs.openSync = originalOpenSync; fs.fsyncSync = originalFsyncSync; syncBuiltinESMExports(); closeSync(victimDescriptor); rmSync(root, { recursive: true, force: true });",
         "}",
@@ -1101,8 +1102,8 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
       ).href;
       const source = [
-        'import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";',
-        "const runtimeRoot = mkdtempSync(`${process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? process.cwd()}/sytui-live-pid-token-`); process.env.NODE_ENV = 'test'; process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT = runtimeRoot; process.env.TMPDIR = runtimeRoot;",
+        'import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";',
+        "const parent = mkdtempSync(`${process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? process.cwd()}/sytui-live-pid-token-`); const runtimeRoot = `${parent}/sytui-private-runtime-${String(process.getuid())}`; mkdirSync(runtimeRoot, 0o700); process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT = runtimeRoot; process.env.TMPDIR = parent; process.env.HOME = parent;",
         "const directory = mkdtempSync(`${runtimeRoot}/sytui-node-worker-${String(process.pid)}-`);",
         "writeFileSync(`${directory}/.sytui-owner`, `sytui-node-worker-owner-v1\\npid=${String(process.pid)}\\nstart=reused-pid-token\\n`);",
         "chmodSync(`${directory}/.sytui-owner`, 0o600);",
@@ -1222,7 +1223,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         "const remove = process.env.SYTUI_SCAVENGE_REMOVE === '1';",
         "scavengePrivateRuntimeDirectories((directory) => { if (remove) rmSync(directory, { recursive: true, force: true }); }, (directory) => { if (remove) rmSync(directory, { recursive: true, force: true }); });",
         "const remaining = readdirSync(root).filter((name) => /^sytui-node-worker-\\d+-[A-Za-z0-9]+$/u.test(name)).length;",
-        "process.stdout.write(JSON.stringify({ remaining, cursor: existsSync(`${root}/.sytui-scavenge-cursor`) }));",
+        "process.stdout.write(JSON.stringify({ remaining, cursor: existsSync(`${root}/../.sytui/.sytui-scavenge-cursor`) }));",
       ].join("\n");
       try {
         const directories = createPartitionedRuntimeDirectories(
@@ -1235,7 +1236,10 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         expect(initial.stderr).toBe("");
         const initialState = parseBoundedScavengingResult(initial.stdout);
         expect(initialState.remaining).toBe(directories.length);
-        const cursor = readFileSync(join(runtimeRoot, ".sytui-scavenge-cursor"), "utf8");
+        const cursor = readFileSync(
+          join(runtimeRoot, "..", ".sytui", ".sytui-scavenge-cursor"),
+          "utf8",
+        );
         const anchorName =
           /^sytui-scavenge-cursor-v3\npartition=\d+\nname=([A-Za-z0-9._-]+)\n/u.exec(cursor)?.[1];
         expect(anchorName).toBeDefined();
@@ -1256,7 +1260,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
           directories.length + 1,
         );
 
-        writeFileSync(join(runtimeRoot, ".sytui-scavenge-cursor"), "corrupted\n");
+        writeFileSync(join(runtimeRoot, "..", ".sytui", ".sytui-scavenge-cursor"), "corrupted\n");
         const launch = async (): Promise<number> => {
           const result = await runConcurrentWorkerProbe(source, {
             ...probeEnvironment,
@@ -1579,7 +1583,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
       const orphan = registerTestOwnedProbe(
         spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", orphanSource], {
           cwd: fileURLToPath(new URL("../../..", import.meta.url)),
-          env: { ...probeEnvironment, NODE_OPTIONS: "" },
+          env: { ...privateRuntimeTestEnvironment(probeEnvironment), NODE_OPTIONS: "" },
           stdio: ["ignore", "pipe", "pipe"],
         }),
       );
@@ -1590,7 +1594,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         live = registerTestOwnedProbe(
           spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", orphanSource], {
             cwd: fileURLToPath(new URL("../../..", import.meta.url)),
-            env: { ...probeEnvironment, NODE_OPTIONS: "" },
+            env: { ...privateRuntimeTestEnvironment(probeEnvironment), NODE_OPTIONS: "" },
             stdio: ["ignore", "pipe", "pipe"],
           }),
         );
@@ -1704,7 +1708,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
               ["--import", "tsx", "--input-type=module", "-e", orphanSource],
               {
                 cwd: fileURLToPath(new URL("../../..", import.meta.url)),
-                env: { ...probeEnvironment, NODE_OPTIONS: "" },
+                env: { ...privateRuntimeTestEnvironment(probeEnvironment), NODE_OPTIONS: "" },
                 stdio: ["ignore", "pipe", "pipe"],
               },
             ),
@@ -1737,7 +1741,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
                 ["--import", "tsx", "--input-type=module", "-e", laterSource],
                 {
                   cwd: fileURLToPath(new URL("../../..", import.meta.url)),
-                  env: { ...probeEnvironment, NODE_OPTIONS: "" },
+                  env: { ...privateRuntimeTestEnvironment(probeEnvironment), NODE_OPTIONS: "" },
                   stdio: ["ignore", "pipe", "pipe"],
                 },
               ),
@@ -1854,7 +1858,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
           const host = registerTestOwnedProbe(
             spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", source], {
               cwd: fileURLToPath(new URL("../../..", import.meta.url)),
-              env: { ...probeEnvironment, NODE_OPTIONS: "" },
+              env: { ...privateRuntimeTestEnvironment(probeEnvironment), NODE_OPTIONS: "" },
               stdio: ["ignore", "pipe", "pipe"],
             }),
           );

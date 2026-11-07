@@ -20,6 +20,7 @@ use rustix::process::geteuid;
 use sha2::{Digest, Sha256};
 
 use super::{encoding::*, model::*, persistence::*, validation::*};
+use crate::ExpectedIdentity;
 
 static CASE: AtomicUsize = AtomicUsize::new(0);
 static TEST_MUTEX: Mutex<()> = Mutex::new(());
@@ -356,6 +357,54 @@ fn case_creation_preserves_an_existing_directory() {
 
     assert!(refused, "case creation accepted an existing directory");
     assert!(preserved, "case creation removed the existing directory");
+}
+
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the subprocess isolates hostile environment values without mutating parallel tests"
+)]
+fn production_roots_ignore_node_env_test() {
+    const PROBE: &str = "SYTUI_CLEANUP_ENVIRONMENT_PROBE";
+    if let Some(parent) = std::env::var_os(PROBE) {
+        let parent = PathBuf::from(parent);
+        assert_eq!(
+            private_runtime_journal_root().expect("production runtime root"),
+            fs::canonicalize(&parent)
+                .expect("canonical temporary parent")
+                .join(format!("sytui-private-runtime-{}", geteuid().as_raw()))
+        );
+        let cursor = parent.join(".sytui");
+        let identity = fs::metadata(&cursor).expect("cursor identity");
+        let transaction = begin_scavenge_cursor_cleanup_journal(ExpectedIdentity {
+            device: identity.dev(),
+            inode: identity.ino(),
+        })
+        .expect("production cursor transaction");
+        assert_eq!(transaction.root(), cursor);
+        return;
+    }
+    let case = Case::new("hostile-node-env");
+    fs::create_dir(case.root.join(".sytui")).expect("create cursor directory");
+    fs::set_permissions(case.root.join(".sytui"), fs::Permissions::from_mode(0o700))
+        .expect("secure cursor mode");
+    for mode in ["production", "test"] {
+        let output = Command::new(std::env::current_exe().expect("test binary"))
+            .args(["--exact", "cleanup_journal::tests::production_roots_ignore_node_env_test"])
+            .env(PROBE, &case.root)
+            .env("HOME", &case.root)
+            .env("TMPDIR", &case.root)
+            .env("NODE_ENV", mode)
+            .env("SYTUI_TEST_PRIVATE_RUNTIME_ROOT", case.root.join("attacker-selected"))
+            .output()
+            .expect("run isolated production-root probe");
+        assert!(
+            output.status.success(),
+            "root probe failed for {mode}: {}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
 }
 
 #[test]

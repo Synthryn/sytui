@@ -10,7 +10,10 @@ import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-c
 import { createCleanupBudget } from "../src/private-runtime-cleanup.ts";
 import { privateRuntimeProcessStartToken } from "../src/private-runtime-process.ts";
 import { ownerlessProcessStatus } from "../src/private-runtime.ts";
-import { createCanonicalTemporaryDirectory } from "./support/process-boundary-fixtures.ts";
+import {
+  createCanonicalTemporaryDirectory,
+  createPrivateRuntimeTestRoot,
+} from "./support/process-boundary-fixtures.ts";
 import { FREEZE_CLEANUP_CLOCK_SOURCE } from "./support/private-runtime-scavenge.ts";
 
 import {
@@ -34,7 +37,7 @@ function requireProcessStartToken(): string {
 function rootAttestationProbeSource(sharedUrl: string, before = false): string {
   return [
     'import { lstatSync } from "node:fs";',
-    `const { ensurePrivateRuntimeRoot, isPrivateRuntimeRootAttested } = await import(${JSON.stringify(sharedUrl)});`,
+    `import { ensurePrivateRuntimeRoot, isPrivateRuntimeRootAttested } from ${JSON.stringify(sharedUrl)};`,
     `const before = ${String(before)};`,
     "let result = false; try { result = ensurePrivateRuntimeRoot(); } catch {}",
     "let mode = null; let symbolic = false; try { const stats = lstatSync(process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? ''); symbolic = stats.isSymbolicLink(); mode = symbolic ? null : stats.mode & 0o7777; } catch {}",
@@ -47,7 +50,11 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   afterEach(cleanupTestOwnedProbes);
   it("creates an absent explicit root below the approved /tmp alias", async () => {
     const parent = mkdtempSync(join("/tmp", "sytui-root-parent-"));
-    const root = join("/tmp", basename(parent), "runtime");
+    const root = join(
+      "/tmp",
+      basename(parent),
+      `sytui-private-runtime-${String(process.getuid?.())}`,
+    );
     const sharedUrl = pathToFileURL(
       fileURLToPath(new URL("../src/private-runtime-shared.ts", import.meta.url)),
     ).href;
@@ -76,7 +83,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   });
 
   it("rejects an explicit root with the wrong mode", async () => {
-    const root = mkdtempSync(join("/tmp", "sytui-root-mode-"));
+    const root = createPrivateRuntimeTestRoot("sytui-root-mode-");
     const sharedUrl = pathToFileURL(
       fileURLToPath(new URL("../src/private-runtime-shared.ts", import.meta.url)),
     ).href;
@@ -105,7 +112,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   });
 
   it("rejects an explicit root with the wrong owner", async () => {
-    const root = mkdtempSync(join("/tmp", "sytui-root-owner-"));
+    const root = createPrivateRuntimeTestRoot("sytui-root-owner-");
     const sharedUrl = pathToFileURL(
       fileURLToPath(new URL("../src/private-runtime-shared.ts", import.meta.url)),
     ).href;
@@ -139,7 +146,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it("rejects a final root symlink without touching its target", async () => {
     const parent = createCanonicalTemporaryDirectory("sytui-root-symlink-");
     const target = mkdtempSync(join(parent, "target-"));
-    const root = join(parent, "runtime");
+    const root = join(parent, `sytui-private-runtime-${String(process.getuid?.())}`);
     const sharedUrl = pathToFileURL(
       fileURLToPath(new URL("../src/private-runtime-shared.ts", import.meta.url)),
     ).href;
@@ -171,7 +178,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(!supportedNodeWorkerRuntime)(
     "publishes the source receipt before the first payload move",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-source-receipt-publish-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-source-receipt-publish-");
       const cleanupUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
       ).href;
@@ -230,7 +237,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(!supportedNodeWorkerRuntime)(
     "decodes a legacy v1 source receipt without a type field",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-source-receipt-legacy-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-source-receipt-legacy-");
       const sourceUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-source.ts", import.meta.url)),
       ).href;
@@ -307,7 +314,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(!supportedNodeWorkerRuntime)(
     "keeps an attested runtime through resumed beforeExit work and launches again",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-before-exit-resume-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-before-exit-resume-");
       const processPermissionUrl = pathToFileURL(
         fileURLToPath(new URL("../src/process-permission.ts", import.meta.url)),
       ).href;
@@ -347,7 +354,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(!supportedLinuxNodeWorkerRuntime)(
     "creates a sealed worker image with all mutation seals",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-sealed-image-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-sealed-image-");
       const processPermissionUrl = pathToFileURL(
         fileURLToPath(new URL("../src/process-permission.ts", import.meta.url)),
       ).href;
@@ -357,7 +364,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
         `const root = ${JSON.stringify(runtimeRoot)};`,
         `process.env.NODE_ENV = "test";`,
         `process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT = ${JSON.stringify(runtimeRoot)};`,
-        `process.env.TMPDIR = ${JSON.stringify(runtimeRoot)};`,
+        `process.env.TMPDIR = ${JSON.stringify(join(runtimeRoot, ".."))};`,
         'const { createLinuxSealedExecutable } = await import("@sytui/host-node");',
         'import { syncBuiltinESMExports } from "node:module";',
         "syncBuiltinESMExports();",
@@ -402,7 +409,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(!supportedLinuxNodeWorkerRuntime)(
     "executes through a sealed descriptor after a pathname mutation attempt",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-exec-substitution-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-exec-substitution-");
       const processPermissionUrl = pathToFileURL(
         fileURLToPath(new URL("../src/process-permission.ts", import.meta.url)),
       ).href;
@@ -418,7 +425,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
         "childProcess.spawnSync = (executable, argumentsList, options) => { if (!swapped && typeof executable === 'string' && argumentsList?.[0] === '--version') { swapped = true; observedExecutable = executable; try { writeFileSync(executable, 'replacement'); } catch { mutationDenied = true; } return originalSpawnSync(executable, argumentsList, options); } return originalSpawnSync(executable, argumentsList, options); };",
         'process.env.NODE_ENV = "test";',
         `process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT = ${JSON.stringify(runtimeRoot)};`,
-        `process.env.TMPDIR = ${JSON.stringify(runtimeRoot)};`,
+        `process.env.TMPDIR = ${JSON.stringify(join(runtimeRoot, ".."))};`,
         'const { syncBuiltinESMExports } = await import("node:module");',
         "syncBuiltinESMExports();",
         `const { resolveTrustedNodeWorkerRuntime } = await import(${JSON.stringify(processPermissionUrl)});`,
@@ -453,7 +460,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(process.platform !== "darwin")(
     "preserves absent trash authority across reopen without touching a replacement",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-absent-trash-race-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-absent-trash-race-");
       const cleanupUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
       ).href;
@@ -526,7 +533,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(process.platform !== "darwin")(
     "completes attested missing trash and rejects a mismatched replacement",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-missing-trash-completion-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-missing-trash-completion-");
       const cleanupUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
       ).href;
@@ -619,7 +626,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(process.platform !== "darwin")(
     "preserves a receipt swapped after descriptor attestation",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-receipt-retirement-race-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-receipt-retirement-race-");
       const cleanupUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
       ).href;
@@ -698,7 +705,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
         fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
       ).href;
       for (const interruption of ["temporary", "published"] as const) {
-        const runtimeRoot = createCanonicalTemporaryDirectory(`sytui-receipt-${interruption}-`);
+        const runtimeRoot = createPrivateRuntimeTestRoot(`sytui-receipt-${interruption}-`);
         const source = [
           'import fs, { openSync, linkSync, writeSync } from "node:fs";',
           'import { syncBuiltinESMExports } from "node:module";',
@@ -755,7 +762,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(!supportedNodeWorkerRuntime)(
     "rolls back receipt initialization under bounded work budgets",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-receipt-budget-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-receipt-budget-");
       const trashUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-quarantine-trash.ts", import.meta.url)),
       ).href;
@@ -820,7 +827,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(process.platform !== "darwin")(
     "does not migrate a nonempty pre-receipt trash tree",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-pre-receipt-trash-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-pre-receipt-trash-");
       const cleanupUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
       ).href;
@@ -884,7 +891,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(process.platform !== "linux")(
     "fails closed when ownerless removal races a foreign replacement",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-ownerless-race-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-ownerless-race-");
       const cleanupUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
       ).href;
@@ -945,7 +952,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(!supportedLinuxNodeWorkerRuntime)(
     "uses the reserved rollback budget after a post-retirement failure",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-post-retirement-budget-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-post-retirement-budget-");
       const cleanupUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
       ).href;
@@ -993,7 +1000,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(process.platform !== "darwin")(
     "reclaims an empty ownerless directory without creating a stage on macOS",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-ownerless-darwin-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-ownerless-darwin-");
       const cleanupUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
       ).href;
@@ -1028,7 +1035,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(process.platform !== "darwin")(
     "stages an attested macOS removal before invoking rmdir",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-ownerless-darwin-race-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-ownerless-darwin-race-");
       const cleanupUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
       ).href;
@@ -1126,7 +1133,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(process.platform !== "linux")(
     "recovers an interrupted ownerless cleanup stage",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-ownerless-stage-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-ownerless-stage-");
       const cleanupUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
       ).href;
@@ -1174,7 +1181,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(process.platform !== "linux")(
     "recovers a sibling removal stage after the ownerless directory slot is retired",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-ownerless-sibling-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-ownerless-sibling-");
       const cleanupUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
       ).href;
@@ -1234,7 +1241,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(process.platform !== "linux")(
     "reports removal success while retaining a durable stage after finalization failure",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-removal-finalization-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-removal-finalization-");
       const sourceDirectory = join(runtimeRoot, "empty");
       const cleanupUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
@@ -1283,7 +1290,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
       it.skipIf(!supportedNodeWorkerRuntime)(
         `preserves a ${replacement} replacement raced into owner-backup ${phase} retirement`,
         async () => {
-          const runtimeRoot = createCanonicalTemporaryDirectory(
+          const runtimeRoot = createPrivateRuntimeTestRoot(
             `sytui-owner-backup-${phase}-${replacement}-`,
           );
           const runtimeUrl = pathToFileURL(
@@ -1369,7 +1376,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
       it.skipIf(!supportedNodeWorkerRuntime)(
         `preserves a ${replacement} stage-entry replacement before native owner-backup removal during ${phase}`,
         async () => {
-          const runtimeRoot = createCanonicalTemporaryDirectory(
+          const runtimeRoot = createPrivateRuntimeTestRoot(
             `sytui-owner-backup-stage-${phase}-${replacement}-`,
           );
           const runtimeUrl = pathToFileURL(
@@ -1451,7 +1458,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(!supportedNodeWorkerRuntime)(
     "keeps a journaled owner-backup stage pending when POSIX cannot safely unlink it",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-owner-backup-retirement-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-owner-backup-retirement-");
       const runtimeUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
       ).href;
@@ -1536,7 +1543,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(process.platform !== "linux")(
     "retains an attested owner backup when no-replace restoration becomes uncertain",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-owner-restore-race-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-owner-restore-race-");
       const runtimeUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
       ).href;
@@ -1596,7 +1603,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(process.platform !== "linux")(
     "preserves a stage replaced after its scan identity",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-ownerless-stage-race-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-ownerless-stage-race-");
       const cleanupUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
       ).href;
@@ -1649,7 +1656,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
   it.skipIf(process.platform !== "linux")(
     "fails closed when the final stage component changes during removal",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-ownerless-final-race-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-ownerless-final-race-");
       const cleanupUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
       ).href;

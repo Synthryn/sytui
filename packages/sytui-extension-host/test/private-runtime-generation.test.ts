@@ -18,6 +18,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type * as Fs from "node:fs";
+import type * as SharedRuntime from "../src/private-runtime-shared.ts";
 import {
   createPrivateRuntimeLease,
   initializePrivateRuntime,
@@ -48,8 +49,13 @@ const harness = vi.hoisted(() => {
     published: [] as { name: string; tokenAtPublication: string | null }[],
     forcedIdentity: null as { dev: number; ino: number } | null,
     failPublish: false,
+    cursorRoot: "",
   };
 });
+vi.mock("../src/private-runtime-shared.ts", async (original) => ({
+  ...(await original<typeof SharedRuntime>()),
+  privateRuntimeCursorDirectory: () => harness.cursorRoot,
+}));
 vi.mock("node:fs", async (original) => {
   const actual = await original<typeof Fs>();
   return {
@@ -126,6 +132,7 @@ const scratch: string[] = [];
 function scavengeRoot(): string {
   const root = mkdtempSync(join(tmpdir(), "sytui-generation-"));
   scratch.push(root);
+  harness.cursorRoot = root;
   return root;
 }
 

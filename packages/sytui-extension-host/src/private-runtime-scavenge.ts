@@ -674,7 +674,7 @@ function openScavengeParent(runtimeRoot: string): ScavengeParent | null {
       descriptor,
       device: stats.dev,
       inode: stats.ino,
-      cursor: openScavengeCursorLocation({ path, descriptor, stats }),
+      cursor: openScavengeCursorLocation(),
     };
   } catch {
     if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
@@ -686,24 +686,7 @@ function isPrivateRuntimeScavengeParent(stats: Stats): boolean {
   return isPrivateRuntimeRootStats(stats);
 }
 
-function openScavengeCursorLocation(parent: {
-  readonly path: string;
-  readonly descriptor: number;
-  readonly stats: Stats;
-}): ScavengeCursorLocation | null {
-  const testRoot =
-    process.env.NODE_ENV === "test" ? process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT : undefined;
-  if (testRoot !== undefined) {
-    return isPrivateRuntimeCursorDirectoryStats(parent.stats)
-      ? {
-          path: parent.path,
-          descriptor: parent.descriptor,
-          device: parent.stats.dev,
-          inode: parent.stats.ino,
-          ownsDescriptor: false,
-        }
-      : null;
-  }
+function openScavengeCursorLocation(): ScavengeCursorLocation | null {
   const configured = privateRuntimeCursorDirectory();
   if (configured === null || !ensurePrivateRuntimeCursorDirectory(configured)) return null;
   let descriptor: number | null = null;

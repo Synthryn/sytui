@@ -11,9 +11,13 @@ import {
   PRIVATE_RUNTIME_CURSOR_PARTITIONS,
   partitionForName,
 } from "../src/private-runtime-scavenge-cursor.ts";
-import { createCanonicalTemporaryDirectory } from "./support/process-boundary-fixtures.ts";
+import {
+  createCanonicalTemporaryDirectory,
+  createPrivateRuntimeTestRoot,
+} from "./support/process-boundary-fixtures.ts";
 import { COLD_START_TEST_TIMEOUT_MS } from "./support/process-probe.ts";
 import { FREEZE_CLEANUP_CLOCK_SOURCE } from "./support/private-runtime-scavenge.ts";
+import { privateRuntimeTestEnvironment } from "./support/private-runtime-environment.ts";
 
 interface ChildResult {
   readonly status: number | null;
@@ -33,7 +37,7 @@ function runProbe(source: string, environment: NodeJS.ProcessEnv): Promise<Child
       ["--import", "tsx", "--input-type=module", "-e", source],
       {
         cwd: fileURLToPath(new URL("../../..", import.meta.url)),
-        env: { ...environment, NODE_OPTIONS: "" },
+        env: { ...privateRuntimeTestEnvironment(environment), NODE_OPTIONS: "" },
         stdio: ["ignore", "pipe", "pipe"],
       },
     );
@@ -84,7 +88,7 @@ describe("private runtime scavenger progress", { timeout: COLD_START_TEST_TIMEOU
   it.skipIf(!supportedRuntime)(
     "retries a partition-63 survivor instead of retaining a skipped anchor",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-partition-63-retry-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-partition-63-retry-");
       const scavengeUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-scavenge.ts", import.meta.url)),
       ).href;
@@ -101,10 +105,10 @@ describe("private runtime scavenger progress", { timeout: COLD_START_TEST_TIMEOU
         "let candidate = null; for (let index = 0; index < 100_000; index += 1) { const name = `sytui-node-worker-2000000000-tail${String(index)}`; if (partitionForName(name) === 63) { candidate = name; break; } }",
         "if (candidate === null) process.exit(71);",
         "const candidatePath = join(root, candidate); mkdirSync(candidatePath, 0o700);",
-        "const stats = lstatSync(candidatePath); const cursorPath = join(root, '.sytui-scavenge-cursor'); writeFileSync(cursorPath, `sytui-scavenge-cursor-v3\\npartition=63\\nstart\\n`); chmodSync(cursorPath, 0o600);",
+        "const stats = lstatSync(candidatePath); const cursorPath = join(root, '..', '.sytui', '.sytui-scavenge-cursor'); writeFileSync(cursorPath, `sytui-scavenge-cursor-v3\\npartition=63\\nstart\\n`); chmodSync(cursorPath, 0o600);",
         "let remove = false; const { scavengePrivateRuntimeDirectories } = await import(scavengeUrl); const run = () => scavengePrivateRuntimeDirectories((directory) => { if (remove && directory.endsWith(candidate)) rmSync(directory, { recursive: true, force: true }); }, () => {}); run();",
-        "const firstCursor = readFileSync(join(root, '.sytui-scavenge-cursor'), 'utf8'); remove = true; run();",
-        "process.stdout.write(JSON.stringify({ candidate, stats: stats.ino > 0, firstRetry: firstCursor.includes('restarts=1'), removed: !existsSync(candidatePath), cursor: existsSync(join(root, '.sytui-scavenge-cursor')) }));",
+        "const firstCursor = readFileSync(join(root, '..', '.sytui', '.sytui-scavenge-cursor'), 'utf8'); remove = true; run();",
+        "process.stdout.write(JSON.stringify({ candidate, stats: stats.ino > 0, firstRetry: firstCursor.includes('restarts=1'), removed: !existsSync(candidatePath), cursor: existsSync(join(root, '..', '.sytui', '.sytui-scavenge-cursor')) }));",
       ].join("\n");
       try {
         const result = await runProbe(source, testEnvironment(runtimeRoot));
@@ -122,7 +126,7 @@ describe("private runtime scavenger progress", { timeout: COLD_START_TEST_TIMEOU
   it.skipIf(!supportedRuntime)(
     "publishes v3 before an EOF removal failure migrates v2",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-cursor-v2-eof-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-cursor-v2-eof-");
       const scavengeUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-scavenge.ts", import.meta.url)),
       ).href;
@@ -136,7 +140,7 @@ describe("private runtime scavenger progress", { timeout: COLD_START_TEST_TIMEOU
         "const anchor = join(root, anchorName);",
         "mkdirSync(anchor, 0o700);",
         "const stats = lstatSync(anchor);",
-        "const cursorPath = join(realpathSync(root), '.sytui-scavenge-cursor');",
+        "const cursorPath = join(realpathSync(root), '..', '.sytui', '.sytui-scavenge-cursor');",
         "writeFileSync(cursorPath, `sytui-scavenge-cursor-v2\\nname=${anchorName}\\ndev=${String(stats.dev)}\\nino=${String(stats.ino)}\\n`);",
         "rmSync(anchor, { recursive: true, force: true });",
         "chmodSync(cursorPath, 0o600);",
@@ -165,7 +169,7 @@ describe("private runtime scavenger progress", { timeout: COLD_START_TEST_TIMEOU
   it.skipIf(!supportedRuntime)(
     "bounds cross-partition priority work before scanning the active partition",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-priority-scavenger-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-priority-scavenger-");
       const scavengeUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-scavenge.ts", import.meta.url)),
       ).href;
@@ -209,7 +213,7 @@ describe("private runtime scavenger progress", { timeout: COLD_START_TEST_TIMEOU
   it.skipIf(!supportedRuntime)(
     "keeps active partition progress when a priority retry consumes its budget",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-priority-budget-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-priority-budget-");
       const scavengeUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-scavenge.ts", import.meta.url)),
       ).href;
@@ -250,7 +254,7 @@ describe("private runtime scavenger progress", { timeout: COLD_START_TEST_TIMEOU
   it.skipIf(!supportedRuntime)(
     "continues a root-specific legacy scan past more than 64 noise entries",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-legacy-noise-root-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-legacy-noise-root-");
       const home = createCanonicalTemporaryDirectory("sytui-legacy-noise-home-");
       const scavengeUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-scavenge.ts", import.meta.url)),
@@ -295,7 +299,7 @@ describe("private runtime scavenger progress", { timeout: COLD_START_TEST_TIMEOU
   it.skipIf(!supportedRuntime)(
     "recovers cursor retirement stages from the distinct cursor directory",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-cursor-runtime-root-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-cursor-runtime-root-");
       const home = createCanonicalTemporaryDirectory("sytui-cursor-home-");
       const scavengeUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-scavenge.ts", import.meta.url)),
@@ -346,7 +350,7 @@ describe("private runtime scavenger progress", { timeout: COLD_START_TEST_TIMEOU
   );
 
   it.skipIf(!supportedRuntime)("recovers an empty cursor retirement stage", async () => {
-    const runtimeRoot = createCanonicalTemporaryDirectory("sytui-empty-cursor-runtime-root-");
+    const runtimeRoot = createPrivateRuntimeTestRoot("sytui-empty-cursor-runtime-root-");
     const home = createCanonicalTemporaryDirectory("sytui-empty-cursor-home-");
     const scavengeUrl = pathToFileURL(
       fileURLToPath(new URL("../src/private-runtime-scavenge.ts", import.meta.url)),
@@ -390,7 +394,7 @@ describe("private runtime scavenger progress", { timeout: COLD_START_TEST_TIMEOU
   it.skipIf(!supportedRuntime)(
     "preserves quarantine authority across a forced resumed failure and retry",
     async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-quarantine-retry-");
+      const runtimeRoot = createPrivateRuntimeTestRoot("sytui-quarantine-retry-");
       const runtimeUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
       ).href;

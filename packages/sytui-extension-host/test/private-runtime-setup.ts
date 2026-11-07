@@ -38,8 +38,16 @@ if (registerCleanup) {
   });
 }
 
-process.env.NODE_ENV = "test";
-process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT = runtimeRoot.path;
+const priorEnvironment = { TMPDIR: process.env.TMPDIR, HOME: process.env.HOME };
+const testRuntimePath = join(
+  runtimeRoot.path,
+  `sytui-private-runtime-${String(process.getuid?.())}`,
+);
+fs.mkdirSync(testRuntimePath, { mode: 0o700, recursive: true });
+fs.mkdirSync(join(runtimeRoot.path, ".sytui"), { mode: 0o700, recursive: true });
+process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT = testRuntimePath;
+process.env.TMPDIR = runtimeRoot.path;
+process.env.HOME = runtimeRoot.path;
 
 const { cleanupPrivateRuntime } = await import("../src/private-runtime.ts");
 
@@ -69,8 +77,13 @@ if (registerCleanup) {
     runtimeRoot.removed = true;
     fs.closeSync(runtimeRoot.rootDescriptor);
     fs.closeSync(runtimeRoot.parentDescriptor);
-    if (process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT === runtimeRoot.path)
+    if (process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT === testRuntimePath)
       process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT = "";
+    for (const [key, value] of Object.entries(priorEnvironment)) {
+      if (process.env[key] !== runtimeRoot.path) continue;
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   };
   afterAll(teardown);
   process.once("exit", teardown);
