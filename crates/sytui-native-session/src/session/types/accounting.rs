@@ -204,6 +204,8 @@ pub(crate) fn pending_input_resident_bytes_for(
     )
 }
 
+// Recomputing from a stored (cloned) context can differ from what admission charged; only tests use it.
+#[cfg(test)]
 pub(crate) fn pending_input_resident_bytes(pending: &PendingInput) -> BindingResult<usize> {
     pending_input_resident_bytes_for(
         pending.protocol_event.as_ref(),
