@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { createStyleStateSnapshot } from "@sytui/core";
-import { createActionRegistry, View, type UIElement } from "@sytui/jsx";
+import { createActionRegistry, View, type UIChild, type UIElement } from "@sytui/jsx";
 import { createComponentTestRenderer } from "@sytui/testing";
-import { Button, Text } from "../src/index.ts";
+import { Button, Icon, Row, Text } from "../src/index.ts";
 import {
   dispatchPair,
   getElementByText,
@@ -581,16 +581,33 @@ describe("@sytui/ui Button", () => {
     assertBounded(rendered, columns);
   });
 
-  it("targets the button when its centre lands on the Text label child", async () => {
+  it.each<readonly [string, () => UIChild]>([
+    ["a plain string", () => "Save"],
+    ["a Row of Text", () => Row({ children: Text({ text: "Save" }) })],
+    [
+      "an Icon and Text",
+      () => Row({ children: [Icon({ name: "check", label: "ok" }), Text({ text: "Save" })] }),
+    ],
+  ])("targets the button when its centre lands on %s", async (_name, label) => {
     const { hit, button } = await clickCentreHit(
-      Button({
-        label: "Save",
-        commandId: "document.save",
-        children: Text({ text: "Save" }),
-      }),
+      Button({ label: "Save", commandId: "document.save", children: label() }),
       "document.save",
       { columns: 20, rows: 3 },
     );
     expect(hit).toBe(button);
+  });
+
+  it("keeps an authored pointerEvents on a label child", () => {
+    const authored = Text({ text: "Save", style: { interaction: { pointerEvents: "auto" } } });
+    const plain = Text({ text: "Plain" });
+    const button = Button({
+      label: "Save",
+      commandId: "document.save",
+      children: [authored, plain],
+    });
+    expect(button.children.map((child) => child.props.style)).toMatchObject([
+      { interaction: { pointerEvents: "auto" } },
+      { interaction: { pointerEvents: "none" } },
+    ]);
   });
 });

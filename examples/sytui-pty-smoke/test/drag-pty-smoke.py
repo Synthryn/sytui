@@ -316,7 +316,12 @@ def assert_coordinate_witness(coordinates):
         point = coordinates[item_id]
         region = point["region"]
         assert region["sceneRevision"] == revision
-        # The button is the hit target; its task-list container (node 20) owns the region.
+        # ownerId is the target's layout parent (native placement owner: it supplies the
+        # owner span that clips the region), not the node that carries the binding. Button
+        # labels pass hits through, so the button itself is the target and its parent
+        # container (the task list, node 20) is the owner; the drag route is resolved from
+        # the target, which is why the drag below still works. Before label hit-through the
+        # Text label was the target and the button (21/22) the owner.
         assert region["targetId"] == button_id and region["ownerId"] == "20", region
         assert rectangle_contains(point, region["rect"])
         assert rectangle_contains(point, region["clipRect"])
