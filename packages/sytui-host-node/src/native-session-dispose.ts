@@ -1,5 +1,6 @@
-/** Message of the retryable native error raised when the session worker misses its shutdown deadline. */
-const INCOMPLETE_DISPOSAL = "native session worker did not quiesce before the shutdown deadline";
+/** Message of the retryable native error raised when the session worker misses its shutdown deadline; pinned to the Rust constant by a test. */
+export const INCOMPLETE_DISPOSAL =
+  "native session worker did not quiesce before the shutdown deadline";
 const DISPOSE_RETRY_WINDOW_MS = 5_000;
 const DISPOSE_RETRY_PAUSE_MS = 10;
 

@@ -222,7 +222,7 @@ fn a_dialog_that_stays_open_uploads_nothing() {
 }
 
 #[test]
-fn card_text_stays_above_its_card_and_below_the_dialog() {
+fn card_surfaces_stack_below_the_scrim_and_the_scrim_below_the_dialog() {
     let mut engine = scene();
     let open = frame(&mut engine, overlays());
     let placements = open.graphics().placements();
@@ -230,8 +230,8 @@ fn card_text_stays_above_its_card_and_below_the_dialog() {
         .iter()
         .find(|placement| placement.destination().width == 240)
         .expect("dialog surface");
-    // Each card surface owns its text, so the one-stack-order rule holds
-    // between surfaces: cards, then the scrim, then the dialog.
+    // Surface-level z-order only: cards, then the scrim, then the dialog. Text inside a card is
+    // drawn into that card's own surface, which this test does not inspect.
     // The scrim is a 1x1 resource scaled over the whole screen, so its
     // placement destination is still the full screen.
     let scrim = placements

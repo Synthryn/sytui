@@ -113,15 +113,25 @@ void test("decodeRgbaUploads joins chunks and inflates o=z uploads", () => {
   assert.equal(uploads.get("1").rgba.length, 4);
 });
 
-void test("a 1x1 image scaled over several cells is content, not a capability probe", () => {
-  const scrim = replayGraphics(
-    apc("a=t,f=32,s=1,v=1,i=3", "AAAA") + apc("a=p,i=3,p=1,c=80,r=24,z=-1") + frameEnd,
-  );
-  assert.equal(scrim.contentUploads, 1);
-  assert.deepEqual(scrim.frames[0].uploadSizes, ["1x1"]);
-  assert.equal(scrim.frames[0].uploadBytes, 4);
-  assert.equal(scrim.livePlacements[0].content, true);
-  const probe = replayGraphics(apc("a=T,i=9,p=1,s=1,v=1,c=1,r=1", "AAAA") + frameEnd);
+void test("a 1x1 a=t upload is content whatever its footprint; only a=T 1x1 is a probe", () => {
+  const upload = (footprint) =>
+    replayGraphics(
+      apc("a=t,f=32,s=1,v=1,i=3", "AAAA") + apc(`a=p,i=3,p=1,${footprint},z=-1`) + frameEnd,
+    );
+  for (const footprint of ["c=80,r=24", "c=1,r=1"]) {
+    const scrim = upload(footprint);
+    assert.equal(scrim.contentUploads, 1, footprint);
+    assert.deepEqual(scrim.frames[0].uploadSizes, ["1x1"]);
+    assert.equal(scrim.frames[0].uploadBytes, 4);
+    assert.equal(scrim.livePlacements[0].content, true);
+  }
+  // Placed over several cells, an a=T 1x1 is still a probe: the action says so, not the footprint.
+  const probe = replayGraphics(apc("a=T,i=9,p=1,s=1,v=1,c=3,r=2", "AAAA") + frameEnd);
   assert.equal(probe.contentUploads, 0);
   assert.equal(probe.livePlacements[0].content, false);
+  // An a=q query stores nothing, so it is neither an upload nor content.
+  const query = replayGraphics(apc("a=q,i=31,s=1,v=1,t=d,f=24", "AAAA") + frameEnd);
+  assert.equal(query.uploads, 0);
+  assert.equal(query.contentUploads, 0);
+  assert.deepEqual(query.unmodelled, []);
 });

@@ -20,9 +20,13 @@ type BoundMeasure = (
 ) => ReadonlyMap<UIElement, number>;
 const bound = new WeakMap<LayoutMeasure, Map<string, BoundMeasure>>();
 
+/** Viewport sizes kept bound per measure; the settle cache evicts the same number of sizes. */
+export const MAX_BOUND_VIEWPORTS = 4;
+
 /**
  * `measure` fixed to `viewport`. The same function comes back for the same measure and viewport
- * size, because the viewport settle cache is keyed by the function's identity.
+ * size, because the viewport settle cache is keyed by the function's identity. Only the
+ * `MAX_BOUND_VIEWPORTS` most recently used sizes per measure are kept.
  */
 export function bindLayoutMeasure(measure: LayoutMeasure, viewport: UIViewport): BoundMeasure {
   const key = `${String(viewport.columns)}x${String(viewport.rows)}`;
@@ -31,8 +35,14 @@ export function bindLayoutMeasure(measure: LayoutMeasure, viewport: UIViewport):
   let fn = sizes.get(key);
   if (fn === undefined) {
     fn = (tree, targets, role) => measure(tree, targets, viewport, role);
-    sizes.set(key, fn);
+    if (sizes.size >= MAX_BOUND_VIEWPORTS) {
+      const oldest = sizes.keys().next();
+      if (!oldest.done) sizes.delete(oldest.value);
+    }
+  } else {
+    sizes.delete(key);
   }
+  sizes.set(key, fn);
   return fn;
 }
 

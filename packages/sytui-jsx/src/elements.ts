@@ -150,7 +150,9 @@ interface ViewportPass {
 
 /**
  * Last settled widths per measure owner and viewport size. A seed that no longer fits only costs
- * a pass: every pass still compares each placed width with the one the factory resolved at.
+ * a pass: every pass still compares each placed width with the one the factory resolved at. A seed
+ * whose settle hits the pass cap is dropped and the tree settles again without it, so a stale seed
+ * never decides the layout.
  */
 const settledWidths = new WeakMap<
   ViewportLayoutMeasure,
@@ -178,17 +180,30 @@ function settleViewportTree(
     seeds = new Map();
     settledWidths.set(measure, seeds);
   }
-  const widths = new Map<string, number>(seeds.get(seedKey));
-  const settle = (tree: UIElement): UIElement => {
-    // Re-insert so the Map's order tracks recency; evict the least recently used size.
-    seeds.delete(seedKey);
-    seeds.set(seedKey, new Map(widths));
-    if (seeds.size > MAX_SEEDED_VIEWPORTS) {
-      const oldest = seeds.keys().next();
-      if (!oldest.done) seeds.delete(oldest.value);
-    }
-    return tree;
-  };
+  const seed = seeds.get(seedKey);
+  let settled = settlePasses(element, context, measure, seed);
+  // A seed that does not settle inside the pass cap must not decide the layout: history would.
+  if (!settled.converged && seed !== undefined) {
+    settled = settlePasses(element, context, measure, undefined);
+  }
+  // Re-insert so the Map's order tracks recency; evict the least recently used size.
+  seeds.delete(seedKey);
+  if (settled.converged) seeds.set(seedKey, settled.widths);
+  if (seeds.size > MAX_SEEDED_VIEWPORTS) {
+    const oldest = seeds.keys().next();
+    if (!oldest.done) seeds.delete(oldest.value);
+  }
+  return settled.tree;
+}
+
+function settlePasses(
+  element: UIElement,
+  context: RenderContext,
+  measure: ViewportLayoutMeasure,
+  seed: ReadonlyMap<string, number> | undefined,
+): { tree: UIElement; widths: ReadonlyMap<string, number>; converged: boolean } {
+  const widths = new Map<string, number>(seed);
+  const done = (tree: UIElement, converged: boolean) => ({ tree, widths, converged });
   const resolved = new Map<string, { source: UIElement; element: UIElement }>();
   const walk = (box: boolean, records: ViewportPass["records"]): UIElement =>
     resolveViewportTreeAt(
@@ -202,7 +217,7 @@ function settleViewportTree(
   for (let pass = 0; ; pass += 1) {
     const full: NonNullable<ViewportPass["records"]> = [];
     const content = walk(false, full);
-    if (full.length === 0) return settle(content);
+    if (full.length === 0) return done(content, true);
     if (pass < MAX_LAYOUT_SETTLE_PASSES) {
       const boxed: NonNullable<ViewportPass["records"]> = [];
       const empty = walk(true, boxed);
@@ -237,8 +252,9 @@ function settleViewportTree(
         changed = true;
       });
       if (changed) continue;
+      return done(content, true);
     }
-    return settle(content);
+    return done(content, false);
   }
 }
 

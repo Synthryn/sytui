@@ -146,10 +146,14 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
   const finishUpload = (command, keys) => {
     const id = keys.i ?? command.imageId;
     const replacing = images.has(id);
-    images.set(id, { format: keys.f ?? "32", width: keys.s, height: keys.v });
+    // A capability probe transmits its 1x1 image with a=T; every content upload, including a
+    // uniform 1x1 surface that the placement footprint scales (a scrim), transmits with a=t.
+    // (The a=q queries never reach the store.) The protocol action decides, not the size.
+    const probe = command.action === "T" && keys.s === "1" && keys.v === "1";
+    images.set(id, { format: keys.f ?? "32", width: keys.s, height: keys.v, probe });
     frames[command.frame].uploads += 1;
     uploadedTotal += 1;
-    if (keys.s !== "1" || keys.v !== "1") {
+    if (!probe) {
       contentUploads += 1;
       frames[command.frame].uploadSizes.push(`${keys.s}x${keys.v}`);
       frames[command.frame].uploadBytes +=
@@ -177,22 +181,10 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
     placedImages.add(id);
     frames[command.frame].placements += 1;
     const image = images.get(id);
-    // A uniform surface (a scrim) uploads as 1x1 and is scaled by the placement
-    // footprint, so a 1x1 image placed over more than one cell is content.
-    const scaled =
-      image.width === "1" &&
-      image.height === "1" &&
-      Number(command.keys.c ?? 0) * Number(command.keys.r ?? 0) > 1;
-    if (scaled && !image.countedAsContent) {
-      image.countedAsContent = true;
-      contentUploads += 1;
-      frames[command.frame].uploadSizes.push("1x1");
-      frames[command.frame].uploadBytes += image.format === "24" ? 3 : 4;
-    }
     const key = `${id}/${command.placementId ?? "0"}`;
     const spec = {
       offset: command.offset,
-      content: image.width !== "1" || scaled,
+      content: !image.probe,
       id,
       row: command.row,
       col: command.col,

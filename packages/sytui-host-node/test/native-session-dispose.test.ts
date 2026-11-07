@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { disposeNativeSessionWithRetry } from "../src/native-session-dispose.ts";
+import { readFileSync } from "node:fs";
 
-const INCOMPLETE =
-  "SYTUI_NAPI_INTERNAL: native session worker did not quiesce before the shutdown deadline";
+import {
+  INCOMPLETE_DISPOSAL,
+  disposeNativeSessionWithRetry,
+} from "../src/native-session-dispose.ts";
+
+const INCOMPLETE = `SYTUI_NAPI_INTERNAL: ${INCOMPLETE_DISPOSAL}`;
 
 function flakySession(failures: number, message = INCOMPLETE): { calls: number; dispose(): void } {
   return {
@@ -16,6 +20,17 @@ function flakySession(failures: number, message = INCOMPLETE): { calls: number; 
 }
 
 describe("disposeNativeSessionWithRetry", () => {
+  it("matches the message the Rust worker raises", () => {
+    const lifecycle = readFileSync(
+      new URL(
+        "../../../crates/sytui-native-session/src/session/worker/lifecycle.rs",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    expect(lifecycle).toContain(`"${INCOMPLETE_DISPOSAL}"`);
+  });
+
   it("retries the incomplete-shutdown error until disposal completes", () => {
     const session = flakySession(3);
     disposeNativeSessionWithRetry(session);

@@ -41,6 +41,7 @@ interface ProbeLane {
   readonly reconciler: ComponentReconciler;
   readonly session: NativeSessionHandle;
   revision: bigint;
+  reconcilerDisposed: boolean;
 }
 
 /**
@@ -126,23 +127,29 @@ export class NativeLayoutProbe {
     return placed;
   }
 
+  /**
+   * Disposes every lane. A lane whose native session fails to quiesce stays registered, so a later
+   * `dispose()` retries it; Rust `Drop` only cancels the worker and is no substitute.
+   */
   dispose(): void {
-    if (this.#disposed) return;
     this.#disposed = true;
     const failures: unknown[] = [];
-    for (const lane of this.#lanes.values()) {
-      for (const dispose of [
-        () => lane.reconciler.dispose(),
-        () => disposeNativeSessionWithRetry(lane.session),
-      ]) {
-        try {
-          dispose();
-        } catch (cause: unknown) {
-          failures.push(cause);
+    for (const [role, lane] of this.#lanes) {
+      try {
+        if (!lane.reconcilerDisposed) {
+          lane.reconcilerDisposed = true;
+          lane.reconciler.dispose();
         }
+      } catch (cause: unknown) {
+        failures.push(cause);
+      }
+      try {
+        disposeNativeSessionWithRetry(lane.session);
+        this.#lanes.delete(role);
+      } catch (cause: unknown) {
+        failures.push(cause);
       }
     }
-    this.#lanes.clear();
     if (failures.length === 1) throw failures[0];
     if (failures.length > 1)
       throw new AggregateError(failures, "native layout probe disposal failed");
@@ -155,6 +162,7 @@ export class NativeLayoutProbe {
         reconciler: createComponentReconciler({ session: NATIVE_PROBE_HOST_SESSION }),
         session: createNativeSession({ headless: true }),
         revision: 0n,
+        reconcilerDisposed: false,
       };
       this.#lanes.set(role, lane);
     }

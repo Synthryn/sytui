@@ -70,3 +70,63 @@ impl ToNapiValue for NativeFrameSnapshot {
         unsafe { Object::to_napi_value(env, object) }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cell(kind: &str, style: &str) -> NativeFrameCell {
+        NativeFrameCell {
+            kind: kind.to_owned(),
+            span_id: None,
+            head_offset: None,
+            style_id: style.to_owned(),
+            selectable: false,
+            selected: false,
+            renderer_selected: false,
+        }
+    }
+
+    fn run(start: u32, count: u32, style: &str) -> NativeFrameEmptyRun {
+        NativeFrameEmptyRun { start, count, style_id: style.to_owned() }
+    }
+
+    #[test]
+    fn adjacent_empty_cells_of_one_style_merge() {
+        let cells = [cell("empty", "a"), cell("empty", "a"), cell("empty", "a")];
+        assert_eq!(empty_runs(&cells).expect("runs"), [run(0, 3, "a")]);
+    }
+
+    #[test]
+    fn a_style_change_splits_a_run() {
+        let cells = [cell("empty", "a"), cell("empty", "b"), cell("empty", "b")];
+        assert_eq!(empty_runs(&cells).expect("runs"), [run(0, 1, "a"), run(1, 2, "b")]);
+    }
+
+    #[test]
+    fn a_non_empty_cell_gaps_a_run_even_in_the_same_style() {
+        let cells = [cell("empty", "a"), cell("head", "a"), cell("empty", "a")];
+        assert_eq!(empty_runs(&cells).expect("runs"), [run(0, 1, "a"), run(2, 1, "a")]);
+    }
+
+    #[test]
+    fn a_frame_without_empty_cells_has_no_runs() {
+        assert!(empty_runs(&[cell("head", "a")]).expect("runs").is_empty());
+    }
+
+    #[test]
+    fn an_empty_cell_with_flags_or_span_metadata_is_an_error() {
+        let flagged: [fn(&mut NativeFrameCell); 5] = [
+            |c| c.span_id = Some("s".to_owned()),
+            |c| c.head_offset = Some(0),
+            |c| c.selectable = true,
+            |c| c.selected = true,
+            |c| c.renderer_selected = true,
+        ];
+        for flag in flagged {
+            let mut bad = cell("empty", "a");
+            flag(&mut bad);
+            assert!(empty_runs(&[cell("empty", "a"), bad]).is_err());
+        }
+    }
+}

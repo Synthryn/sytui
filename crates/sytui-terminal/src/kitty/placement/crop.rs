@@ -554,6 +554,27 @@ mod tests {
     }
 
     #[test]
+    fn one_pixel_source_stays_whole_under_any_clipped_visible_destination() {
+        // A uniform 1x1 surface (a scrim) scaled over a large destination: every visible
+        // sub-rectangle touches the single source pixel, so the crop is always (0, 0, 1, 1).
+        let one = crate::GraphicsDimensions { width: 1, height: 1 };
+        let destination = KittyPixelRect::new(0, 0, 480, 192);
+        for clip in [
+            KittyPixelRect::new(100, 40, 8, 16),
+            KittyPixelRect::new(0, 0, 1, 1),
+            KittyPixelRect::new(479, 191, 1, 1),
+            KittyPixelRect::new(0, 100, 480, 92),
+        ] {
+            let geometry = geometry(destination).with_clip(clip).expect("clip");
+            assert_eq!(
+                resolve_source_crop(one, None, &geometry),
+                Ok(Some(CropRect::new(0, 0, 1, 1))),
+                "{clip:?}"
+            );
+        }
+    }
+
+    #[test]
     fn resolved_wire_visibility_is_consumed_without_recomputing_a_clip_chain() {
         let geometry = geometry(KittyPixelRect::new(0, 0, 16, 16))
             .with_resolved_visibility(Some(ClipRect::new(4, 4, 8, 8)))

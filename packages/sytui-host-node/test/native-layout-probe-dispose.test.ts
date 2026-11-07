@@ -2,9 +2,9 @@ import { createElement } from "@sytui/jsx";
 import { describe, expect, it, vi } from "vitest";
 
 import { NativeLayoutProbe } from "../src/native-layout-probe.ts";
+import { INCOMPLETE_DISPOSAL } from "../src/native-session-dispose.ts";
 
-const INCOMPLETE =
-  "SYTUI_NAPI_INTERNAL: native session worker did not quiesce before the shutdown deadline";
+const INCOMPLETE = `SYTUI_NAPI_INTERNAL: ${INCOMPLETE_DISPOSAL}`;
 
 interface FakeSession {
   calls: number;
@@ -32,9 +32,9 @@ vi.mock("../src/native-loader.ts", () => ({
   },
 }));
 
-function failFirst(times: number): (session: FakeSession) => void {
+function failFirst(times: number, message = INCOMPLETE): (session: FakeSession) => void {
   return (session) => {
-    if (session.calls <= times) throw new Error(INCOMPLETE);
+    if (session.calls <= times) throw new Error(message);
   };
 }
 
@@ -63,16 +63,16 @@ describe("NativeLayoutProbe.dispose", () => {
   });
 
   it("disposes the other lanes when one lane fails permanently, then throws", () => {
-    const probe = probeWithLanes([
-      () => {
-        throw new Error("lane failed");
-      },
-    ]);
+    const probe = probeWithLanes([failFirst(1, "lane failed")]);
     expect(() => probe.dispose()).toThrow("lane failed");
     expect(sessions[0]?.calls).toBe(1);
     expect(sessions[1]?.disposed).toBe(true);
-    // Lanes are cleared: disposal is not repeated.
+    // The failed lane stays registered, so a later dispose retries it; the disposed lane is not repeated.
     expect(() => probe.dispose()).not.toThrow();
+    expect(sessions[0]?.calls).toBe(2);
+    expect(sessions[0]?.disposed).toBe(true);
     expect(sessions[1]?.calls).toBe(1);
+    expect(() => probe.dispose()).not.toThrow();
+    expect(sessions[0]?.calls).toBe(2);
   });
 });

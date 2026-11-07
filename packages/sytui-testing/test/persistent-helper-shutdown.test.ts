@@ -248,16 +248,19 @@ describe("persistent helper shutdown", () => {
     );
     try {
       // The deadline is enforced by the worker's monotonic clock. The assertions are
-      // load-independent: TERM must not arrive before the EOF window (deadline minus two
-      // settle margins) has elapsed, and the stop must still complete as a forced exit.
+      // load-tolerant: TERM must not arrive before the EOF window (deadline minus two
+      // settle margins) has elapsed, and TERM-to-forced-exit must stay within a generous
+      // bound, so a stalled escalation cannot pass.
       const started = Date.now();
       const response = harness.stop("shutdown", "shutdown", 30_000);
+      const finished = Date.now();
       expect(response).toMatchObject({
         ok: true,
         result: { exited: true, forced: true, shutdown: true },
       });
       const termAt = Number(readFileSync(join(harness.directory, "term.signal"), "utf8"));
       expect(termAt - started).toBeGreaterThanOrEqual(500 - 2 * SIGNAL_SETTLE_MS);
+      expect(finished - termAt).toBeLessThan(10_000);
       expect(pidIsAlive(harness.directory)).toBe(false);
     } finally {
       harness.close();
