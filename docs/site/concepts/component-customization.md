@@ -33,6 +33,16 @@ A part override reaches only its own surface. Styling `content`, `input`,
 `item`, `title` or `tabpanel` does not repaint the root, and styling the root
 does not repaint the child parts.
 
+## Kit components
+
+The [kit components](../reference/kit.md) in `@sytui/react` (`GlyphIcon`, `Chip`,
+`NavItem`/`NavList`, `SearchField`, `ActionBar`, `Steps`, `StatusLine`, `Kbd`,
+`Stepper`, `SwatchGroup`, `RadioCard`, `Toggle`) follow the same layers through
+`className`, `style` and a typed `partStyles` whose keys are that component's part
+names. Each also exports a `…Variants` function returning the default utilities
+per part, so a replacement built from primitives starts from the same defaults.
+Behavior (commands, roles, selected state) does not depend on the presentation.
+
 ## Replacing a recipe
 
 - **Per instance.** `style: { recipe: "name" }` on the root, or

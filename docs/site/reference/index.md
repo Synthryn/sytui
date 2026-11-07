@@ -10,6 +10,7 @@ for details.
 | ------------------------------------------------------ | ----------------------------------------------------------- | ------------------------------------------------------------------- |
 | Start, run, or embed an app                            | [`sytui` facade](facade.md)                                 | [Lifecycle and ownership](../concepts/lifecycle.md)                 |
 | Choose a terminal component                            | [`sytui/ui` catalogue](ui.md)                               | [Local component recipes](../guides/index.md)                       |
+| Compose navigation, search, status and stepper chrome  | [Kit components](kit.md)                                    | [Component customization](../concepts/component-customization.md)   |
 | Add retained keyboard, pointer, or editor state        | [Controllers](controllers.md)                               | [Forms and editor](../guides/forms-editor.md)                       |
 | Write deterministic component or native tests          | [Testing](testing.md)                                       | [Testing guide](../guides/testing.md)                               |
 | Keep auth, settings, tools, or extensions caller-owned | [Adapters](adapters.md)                                     | [Adapter ownership rules](adapters.md)                              |

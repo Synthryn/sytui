@@ -1,0 +1,64 @@
+# Changelog
+
+All notable changes to SyTUI are recorded here. Every package is a private
+`0.0.0` incubation alpha; nothing is published to a public registry.
+
+## Alpha (unreleased)
+
+### Added
+
+- `run(<App />)` from `sytui` is the single application entry point. It owns one
+  React root and the process boundary and returns `{ exit, waitUntilExit,
+rerender }`.
+- `useApp`, `useClipboard`, `useCapabilities` and `useAction` in `@sytui/react`.
+- Kit components in `@sytui/react`: `GlyphIcon`, `Chip`, `NavItem`/`NavList`,
+  `SearchField`, `ActionBar`, `Steps`, `StatusLine`, `Kbd`, `Stepper`,
+  `SwatchGroup`, `RadioCard` and `Toggle`, each with `className`, `style`, typed
+  `partStyles` and a `…Variants` function. `SwatchGroup` items can carry a command
+  id. See `docs/site/reference/kit.md`.
+- Pill progress, switch and checkbox forms and underline tabs in `@sytui/ui`.
+- Showcase rebuilt as a docs-style gallery; per-page qualification checks and an
+  `x11-shot.sh` pixel screenshot helper.
+- Root background propagates to the whole canvas on the pixel route.
+
+### Changed
+
+- **Breaking:** `createReactApp` and `runReactApp` are removed in favour of `run`.
+  The generated starter is one React component using `run`.
+- Kitty-first rendering with a cell fallback: screen-sized Kitty surfaces are
+  split into bands under the per-image bound, commit failures are reported to the
+  waiting presentation, motion and fence admissions back-pressure, and the
+  pending-work queue back-pressures instead of failing.
+- Native frames send spans plus empty-cell runs; the host rebuilds cells from
+  them. Native session dispose retries and every probe is disposed.
+- Performance: style compile cache bucketed by theme, empty-box probing in the
+  JSX lowering, lazy clone of frozen JSON, per-probe layout measures, node-id
+  indexed intrinsic measurement cache.
+- Kit components render through the classic JSX runtime so the React version check
+  runs first. Button labels pass hits to the button.
+- Padding edge utilities: axis utilities beat the shorthand; Button labels centre
+  with `px-2`.
+
+### Removed
+
+- The unused `sytui-ratatui` adapter crate.
+- Unused exports and dead helpers across the TypeScript packages (non-public
+  module internals only; package entry points are unchanged) and unused imports
+  and test helpers in the Rust crates.
+
+### Fixed
+
+- Kitty images are repainted after upload; a clearing move re-uploads Kitty
+  surfaces.
+- Large rich scenes commit instead of failing; intrinsic cost of a raster
+  surface uses the nodes' own area; `bg-inherit` lowers to the CSS-inherit paint.
+- RadioCard omits an undefined description from semantics.
+
+### Known limitations
+
+- A Kitty surface deferred by the per-frame upload budget (including bands of a
+  screen-sized surface) is painted by cells until a later commit uploads it; no
+  frame is scheduled on its own, so a fully static screen can stay on the cell
+  fallback until the next revision.
+- Private incubation: no registry publication, no release-qualified terminal
+  matrix.

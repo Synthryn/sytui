@@ -44,6 +44,7 @@ nav = [
     "reference/index.md",
     "reference/facade.md",
     "reference/ui.md",
+    "reference/kit.md",
     # BEGIN GENERATED COMPONENT CATALOGUE NAV
     { "Components" = [
       "reference/components/index.md",

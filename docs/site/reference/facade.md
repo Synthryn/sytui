@@ -11,7 +11,7 @@ integrations, not as the entry point for new applications.
 | Surface                                                                    | What it covers                                                  | Status                      |
 | -------------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------- |
 | `sytui`                                                                    | `run`, actions, themes, input, render options, and public types | Supported (incubation)      |
-| `@sytui/react`                                                             | React 19 catalogue bindings and hooks                           | Supported (incubation)      |
+| `@sytui/react`                                                             | React 19 catalogue bindings, kit components and hooks           | Supported (incubation)      |
 | `sytui/ui`                                                                 | Standard component catalogue; see the [catalogue index](ui.md)  | Supported (incubation)      |
 | `sytui/starter`                                                            | Deterministic starter generator for a new empty directory       | Private incubation aid      |
 | `@sytui/host-node`, `@sytui/jsx`, `@sytui/ui`, and implementation subpaths | Lower-level host or implementation packages                     | Not an application contract |
@@ -42,6 +42,7 @@ in-repo harness (`sytui/_internal/host`); the `run` handle does not expose them.
 
 | Group                       | Start with                                                  | Canonical detail                                                                                                  |
 | --------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Application chrome          | Kit: `NavList`, `SearchField`, `ActionBar`, `StatusLine`    | [Kit components](kit.md)                                                                                          |
 | App lifecycle               | `run`, `useApp`                                             | [Lifecycle and ownership](../concepts/lifecycle.md) and [getting started](../getting-started/index.md)            |
 | Keymaps and interaction     | `compileKeymap`, `defineKeymap`, `app.interaction`          | [Common workflows](../guides/common-workflows.md) and [navigation and overlays](../guides/navigation-overlays.md) |
 | Themes and terminal styling | `defineTheme`, `createThemeProvider`, `cx`                  | [Themes and utilities](../guides/themes-utilities.md) and [terminal model](../concepts/terminal-model.md)         |

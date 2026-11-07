@@ -108,6 +108,21 @@ terminal clipboard (`write(text)`) and the live capability evidence
 - `actions`, `actionRegistry` and `registerAction` support application-owned
   stable command handlers without `onAction`. Exact leases prevent an old
   owner from unregistering a newer owner's handler.
+- `useApp().exit()`, `useClipboard().write(text)` and `useCapabilities()` reach
+  the running terminal application and require a root started by `run`; they
+  throw a `TypeError` in any other root. `useAction(commandId, handler)` binds a
+  command to the component that owns it and retires it on unmount.
+- Kit components compose catalogue primitives into application chrome:
+  `GlyphIcon`, `Chip`, `NavItem`, `NavList`, `SearchField`, `ActionBar`, `Steps`,
+  `StatusLine`, `Kbd`, `Stepper`, `SwatchGroup`, `RadioCard` and `Toggle`. Each
+  accepts `id`, `className` and `style` for its root and a typed `partStyles`
+  keyed by its own part names (`KitPartStyles<Part>`), and exports a
+  `…Variants` function with the default utilities per part. They are controlled
+  and command-driven: selection and values come from props, interaction runs a
+  `commandId`. Icons paint as vectors on Kitty graphics routes and draw their
+  text fallback on cell routes. The kit is built on the classic JSX runtime so
+  the React version check runs before any JSX runtime loads. See the
+  [kit reference](../../docs/site/reference/kit.md).
 
 ## Catalogue migration slice
 

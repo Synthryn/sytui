@@ -94,6 +94,34 @@ await run(<Text text="hello" />).waitUntilExit();
 components leave through `useApp().exit()` from `@sytui/react`. See
 `packages/sytui/docs/quickstart.md` and the package README for the stateful form.
 
+### Authoring model
+
+- **One entry point.** `run(<App />)` owns the single React root and the process
+  boundary (signals, fatal-failure cleanup, terminal restoration); there is no
+  separate root, source or action-registry wiring.
+- **Hooks.** From `@sytui/react`: `useApp().exit()` leaves the app,
+  `useClipboard().write(text)` writes through the terminal (OSC 52, wrapped for
+  tmux), `useCapabilities()` reads live, route-scoped terminal evidence, and
+  `useAction(commandId, handler)` binds a command to the component that owns it.
+- **Kit components.** `@sytui/react` ships composed chrome built from catalogue
+  primitives: `GlyphIcon`, `Chip`, `NavItem`/`NavList`, `SearchField`,
+  `ActionBar`, `Steps`, `StatusLine`, `Kbd`, `Stepper`, `SwatchGroup`, `RadioCard`
+  and `Toggle`. Each takes `className`, `style` and a typed `partStyles` keyed by
+  its parts, and exports a `…Variants` function with its default utilities. See
+  [Kit components](docs/site/reference/kit.md).
+- **Kitty first, cells always.** Rich paint (rounded corners, gradients, shadows,
+  translucency, vector icons) renders through the Kitty graphics protocol when the
+  native session proves support on the current terminal route. Without proof, or
+  inside `tmux`, `zellij`, `screen` or Mosh, the same layout renders through the
+  cell backend with documented degradation, never a blank region. Set
+  `SYTUI_RENDERER=cell` to force cells. See the
+  [terminal model](docs/site/concepts/terminal-model.md#graphics-renderer).
+- **SSH.** Probing and graphics work over SSH; delayed bytes are quarantined by
+  route generation. `@sytui/host-node` admits caller-authenticated SSH channels
+  into isolated sessions (`createSshSessionServer`). See the
+  [SSH route](docs/site/support/terminal-routes.md#ssh-route) and
+  [lifecycle](docs/site/concepts/lifecycle.md).
+
 ## Local React SDK bundle
 
 All release packages remain private `0.0.0` on the `incubation-alpha` channel.
