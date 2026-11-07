@@ -9,7 +9,15 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { appNode, ptyUnavailableReason, runInPty } from "./harness.mjs";
+import {
+  afterDrawn,
+  appNode,
+  CELLS_PAINTED,
+  CONTENT_UPLOAD,
+  ptyUnavailableReason,
+  runInPty,
+  SETTLED_QUIET_SECONDS,
+} from "./harness.mjs";
 import { decodeRgbaUploads, replayGraphics } from "./kitty-model.mjs";
 import { renderCells } from "./screen-model.mjs";
 
@@ -20,6 +28,13 @@ const skip = ptyUnavailableReason() ?? false;
 const COLUMNS = 120;
 const ROWS = 40;
 const SETTLE_SECONDS = 5;
+// Imports and initial layout can outlast the settle time on a loaded machine.
+const quit = () =>
+  afterDrawn(
+    { at: SETTLE_SECONDS, send: "\u0003" },
+    `${CONTENT_UPLOAD}|${CELLS_PAINTED}`,
+    SETTLED_QUIET_SECONDS,
+  );
 const PAGE_TITLES = [
   "1 Buttons",
   "2 EmptyState",
@@ -74,8 +89,8 @@ for (const [index, title] of PAGE_TITLES.entries()) {
         rows: ROWS,
         term: "xterm-kitty",
         env: { COLORTERM: "truecolor" },
-        steps: [{ at: SETTLE_SECONDS, send: "\u0003" }],
-        timeoutSeconds: SETTLE_SECONDS + 15,
+        steps: [quit()],
+        timeoutSeconds: 90,
       });
       assert.equal(run.exit, 0, "the page exits cleanly on Ctrl-C");
       const screen = renderCells(run.transcript, {
@@ -101,3 +116,29 @@ for (const [index, title] of PAGE_TITLES.entries()) {
     },
   );
 }
+
+void test("gallery Ctrl-C waits for rendering after slow startup", { skip }, () => {
+  const run = runInPty(
+    [
+      appNode() ?? "node",
+      "--input-type=module",
+      "--eval",
+      `await new Promise(resolve => setTimeout(resolve, ${(SETTLE_SECONDS + 1) * 1000}));
+       await import(${JSON.stringify(GALLERY)});`,
+    ],
+    {
+      cols: COLUMNS,
+      rows: ROWS,
+      term: "xterm-kitty",
+      env: { COLORTERM: "truecolor", SYTUI_GALLERY_PAGE: "1" },
+      steps: [quit()],
+      timeoutSeconds: 90,
+    },
+  );
+  assert.equal(run.timedOut, false);
+  assert.equal(run.signal, null);
+  assert.equal(run.exit, 0, "the rendered page exits cleanly on Ctrl-C");
+  assert.ok(
+    renderCells(run.transcript, { columns: COLUMNS, rows: ROWS }).join("\n").includes("1 Buttons"),
+  );
+});
