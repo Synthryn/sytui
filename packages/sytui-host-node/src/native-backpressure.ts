@@ -61,3 +61,27 @@ async function retryAfterYield<Value>(
   }
   throw refusal;
 }
+
+/** Thrown by an admission attempt to ask `admitWithBackpressure` for another try. */
+export class NativeBackpressureRetry extends Error {}
+
+/**
+ * Runs `attempt` until it stops asking for a retry. `attempt` receives whether
+ * a refusal may still be deferred and throws `NativeBackpressureRetry` to defer.
+ */
+export async function admitWithBackpressure(
+  attempt: (deferOnBackpressure: boolean) => void,
+  isClosed: () => boolean,
+): Promise<void> {
+  const backpressure = nativeBackpressureWait();
+  while (true) {
+    try {
+      attempt(!backpressure.expired());
+      return;
+    } catch (error: unknown) {
+      if (!(error instanceof NativeBackpressureRetry)) throw error;
+    }
+    await backpressure.wait();
+    if (isClosed()) return;
+  }
+}

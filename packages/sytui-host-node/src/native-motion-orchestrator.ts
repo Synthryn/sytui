@@ -11,6 +11,7 @@ import type {
   NativeCommitSubmission,
   NativeSessionHandle,
 } from "./native.ts";
+import { isNativeBackpressure, nativeBackpressureWait } from "./native-backpressure.ts";
 import { nativeMotionSession, type NativeMotionFrame } from "./native-motion-session.ts";
 import { snapshotNativeCommitSubmission } from "./native-recovery-snapshot.ts";
 import {
@@ -26,6 +27,7 @@ import type {
 
 const DEFAULT_FRAME_DRAIN = 32;
 const DEFAULT_WAKE_MS = 16;
+const MOTION_BACKPRESSURE_RETRY_MS = 4;
 const MOTION_REASON: NativeOrchestratorReconcileReason = Object.freeze({
   kind: "native",
   events: Object.freeze([]),
@@ -83,6 +85,7 @@ export class NativeMotionOrchestrator {
   readonly #owners = new Map<string, MotionOwner>();
   readonly #frames = new Map<string, MotionFrameAdmission>();
   readonly #ownerTransactions = new Map<string, Set<string>>();
+  readonly #retries = new Set<() => void>();
 
   constructor(options: NativeMotionOrchestratorOptions) {
     this.#adapter = nativeMotionSession(options.session);
@@ -168,6 +171,8 @@ export class NativeMotionOrchestrator {
   cancelAll(): void {
     this.#wake?.();
     this.#wake = null;
+    for (const cancel of this.#retries) cancel();
+    this.#retries.clear();
     for (const [transaction, frame] of this.#frames) {
       this.#frames.delete(transaction);
       this.#cancelFrame(frame);
@@ -241,48 +246,80 @@ export class NativeMotionOrchestrator {
               bytes: transaction.encoded,
               context: motionCommitContext(context),
             }).submission;
-      const acknowledgement = this.#commit(submission);
-      if (!acknowledgement.accepted || acknowledgement.transaction !== transaction.transaction) {
-        transaction.rejected();
-        throw new Error("native motion frame admission was rejected");
-      }
-      this.#recordAdmission(acknowledgement, MOTION_REASON, submission, "motion");
-      if (this.#isClosed()) {
-        this.#frames.delete(transaction.transaction);
-        transaction.cancel();
-        return;
-      }
-      const settled = transaction.accepted();
-      if (settled.kind !== "accepted")
-        throw new Error("native motion frame did not settle as accepted");
-      if (settled.acknowledgement.active) this.#armWake(this.#adapter.nextWakeDelay());
-      else {
-        this.#removeOwner(owner);
-        this.#armWake(this.#adapter.nextWakeDelay());
-        if (owner.lifecycle !== null) {
-          try {
-            this.#onSettled?.({
-              identity: owner.identity,
-              handle: owner.handle,
-              lifecycle: owner.lifecycle,
-            });
-          } catch (error: unknown) {
-            this.#onError(error);
-          }
-        }
-      }
+      this.#admitFrame(transaction, submission, owner, nativeBackpressureWait());
     } catch (error: unknown) {
-      if (transaction !== undefined) {
-        this.#frames.delete(transaction.transaction);
-        try {
-          transaction.cancel();
-        } catch (cancelError: unknown) {
-          this.#onError(cancelError);
-        }
-      } else {
-        this.#cancelNative(owner.identity, owner.generation);
-      }
+      this.#abandonFrame(transaction, owner);
       throw error;
+    }
+  }
+
+  #abandonFrame(transaction: NativeMotionFrameTransaction | undefined, owner: MotionOwner): void {
+    if (transaction === undefined) {
+      this.#cancelNative(owner.identity, owner.generation);
+      return;
+    }
+    this.#frames.delete(transaction.transaction);
+    try {
+      transaction.cancel();
+    } catch (cancelError: unknown) {
+      this.#onError(cancelError);
+    }
+  }
+
+  /** Commits a motion frame; a full native queue defers it to a later wake instead of failing. */
+  #admitFrame(
+    transaction: NativeMotionFrameTransaction,
+    submission: NativeCommitSubmission | Uint8Array,
+    owner: MotionOwner,
+    backpressure: ReturnType<typeof nativeBackpressureWait>,
+  ): void {
+    if (this.#adapter === undefined) return;
+    let acknowledgement: NativeCommitAcknowledgement;
+    try {
+      acknowledgement = this.#commit(submission);
+    } catch (error: unknown) {
+      if (!isNativeBackpressure(error) || backpressure.expired()) throw error;
+      const cancel = this.#scheduleWake(MOTION_BACKPRESSURE_RETRY_MS, () => {
+        this.#retries.delete(cancel);
+        if (this.#isClosed() || !this.#frames.has(transaction.transaction)) return;
+        try {
+          this.#admitFrame(transaction, submission, owner, backpressure);
+        } catch (retryError: unknown) {
+          this.#abandonFrame(transaction, owner);
+          this.#onFatal(retryError);
+        }
+      });
+      this.#retries.add(cancel);
+      return;
+    }
+    if (!acknowledgement.accepted || acknowledgement.transaction !== transaction.transaction) {
+      transaction.rejected();
+      throw new Error("native motion frame admission was rejected");
+    }
+    this.#recordAdmission(acknowledgement, MOTION_REASON, submission, "motion");
+    if (this.#isClosed()) {
+      this.#frames.delete(transaction.transaction);
+      transaction.cancel();
+      return;
+    }
+    const settled = transaction.accepted();
+    if (settled.kind !== "accepted")
+      throw new Error("native motion frame did not settle as accepted");
+    if (settled.acknowledgement.active) this.#armWake(this.#adapter.nextWakeDelay());
+    else {
+      this.#removeOwner(owner);
+      this.#armWake(this.#adapter.nextWakeDelay());
+      if (owner.lifecycle !== null) {
+        try {
+          this.#onSettled?.({
+            identity: owner.identity,
+            handle: owner.handle,
+            lifecycle: owner.lifecycle,
+          });
+        } catch (error: unknown) {
+          this.#onError(error);
+        }
+      }
     }
   }
 

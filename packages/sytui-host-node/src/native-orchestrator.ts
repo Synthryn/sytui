@@ -37,8 +37,16 @@ import {
   snapshotNativeCommitSubmission,
 } from "./native-recovery-snapshot.ts";
 import { cloneNativeReconcileReason } from "./native-orchestrator-reason.ts";
-import { isNativeBackpressure, nativeBackpressureWait } from "./native-backpressure.ts";
-import { isNativeError, isNativeUint8Array, nativeFailure } from "./native-safe.ts";
+import {
+  admitWithBackpressure,
+  isNativeBackpressure,
+  NativeBackpressureRetry,
+} from "./native-backpressure.ts";
+import {
+  commitNativeSubmission,
+  isNativePreAdmissionDesyncRejection,
+} from "./native-commit-dispatch.ts";
+import { isNativeUint8Array, nativeFailure } from "./native-safe.ts";
 import {
   aggregateDisposeFailures,
   disposeNativeOrchestratorRemaining,
@@ -50,7 +58,9 @@ import {
 import { NativeMutationTransactionAllocator } from "./native-motion-transaction.ts";
 import {
   normalizeNativeOrchestratorReconcileResult,
+  bounded,
   type NativeCommitAdmissionKind,
+  type NativeOrchestratorPendingResize,
   type NativeOrchestratorReconcileContext,
   type NativeOrchestratorOptions,
   type NativeOrchestratorReconcileReason,
@@ -62,37 +72,9 @@ import {
 } from "./native-orchestrator-contract.ts";
 type MutationTransactionAllocator = NativeOrchestratorReconcileContext["transactionAllocator"];
 const DEFAULT_MAX_PENDING = 64;
-const NATIVE_OUTPUT_DESYNCHRONIZED_REJECTION =
-  "SYTUI_NAPI_INVALID_STATE: native terminal output is desynchronized; submit a full-frame recovery commit";
 const INITIAL_REASON: NativeOrchestratorReconcileReason = Object.freeze({ kind: "initial" });
-interface NativeOrchestratorPendingResize {
-  readonly columns: number;
-  readonly rows: number;
-  readonly origin: NativeOrchestratorResizeOrigin;
-}
-function bounded(value: number | undefined, fallback: number, name: string): number {
-  const candidate = value ?? fallback;
-  if (!Number.isSafeInteger(candidate) || candidate < 1) {
-    throw new RangeError(`${name} must be a positive safe integer`);
-  }
-  return candidate;
-}
 function nativeOrchestratorError(error: unknown): Error {
   return nativeFailure(error, "native orchestrator failed");
-}
-class NativeBackpressureRetry extends Error {}
-type NativePreAdmissionDesyncRejection = Error & {
-  readonly message: typeof NATIVE_OUTPUT_DESYNCHRONIZED_REJECTION;
-};
-function isNativePreAdmissionDesyncRejection(
-  error: unknown,
-): error is NativePreAdmissionDesyncRejection {
-  if (!isNativeError(error)) return false;
-  try {
-    return error.message === NATIVE_OUTPUT_DESYNCHRONIZED_REJECTION;
-  } catch {
-    return false;
-  }
 }
 /** Owns the source-to-native commit loop without depending on JSX. */
 export class NativeOrchestrator implements NativeOrchestratorScheduler {
@@ -156,7 +138,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       maxDrain: options.maxDrain,
       scheduleWake: options.scheduleMotionWake,
       isClosed: () => this.#closed,
-      commit: (submission) => this.#commit(submission),
+      commit: (submission) => commitNativeSubmission(this.#session, submission),
       getCommitContext: () => this.#commitContext,
       recordAdmission: (acknowledgement, reason, submission, kind) =>
         this.#recordCommitAdmission(acknowledgement, reason, submission, undefined, kind),
@@ -188,7 +170,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       isClosed: () => this.#closed,
       snapshotReason: cloneNativeReconcileReason,
       admitSubmission: (submission, reason, motionIntents) =>
-        this.#admitReconciliation(submission, reason, motionIntents),
+        this.#admitWithBackpressure(submission, reason, motionIntents),
       deliverBatch: (batch, admissions) => {
         this.#callbackRegistry?.enqueue(batch);
         return this.#onInput?.(batch, admissions);
@@ -581,7 +563,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     ).submission;
     let acknowledgement: NativeCommitAcknowledgement;
     try {
-      acknowledgement = this.#commit(nativeSubmission);
+      acknowledgement = commitNativeSubmission(this.#session, nativeSubmission);
     } catch (error: unknown) {
       // The native queue is full, not broken: the caller waits for the worker and retries.
       if (deferOnBackpressure && isNativeBackpressure(error)) throw new NativeBackpressureRetry();
@@ -612,22 +594,15 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       : privateSnapshot.submission.context;
     this.#motion.settleIntents(acknowledgement.transaction, motionIntents);
   }
-  async #admitWithBackpressure(
+  #admitWithBackpressure(
     submission: NativeCommitSubmission | Uint8Array,
     reason: NativeOrchestratorReconcileReason,
-    motionIntents: readonly NativeMotionIntent[],
+    motionIntents: readonly NativeMotionIntent[] = [],
   ): Promise<void> {
-    const backpressure = nativeBackpressureWait();
-    while (true) {
-      try {
-        this.#admitReconciliation(submission, reason, motionIntents, !backpressure.expired());
-        return;
-      } catch (error: unknown) {
-        if (!(error instanceof NativeBackpressureRetry)) throw error;
-      }
-      await backpressure.wait();
-      if (this.#closed) return;
-    }
+    return admitWithBackpressure(
+      (defer) => this.#admitReconciliation(submission, reason, motionIntents, defer),
+      () => this.#closed,
+    );
   }
   #queueRejectedRecoverySubmission(
     submission: NativeCommitSubmission | Uint8Array,
@@ -763,17 +738,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     if (this.#terminalFailure !== null) {
       throw nativeOrchestratorError(this.#terminalFailure);
     }
-  }
-  #commit(submission: NativeCommitSubmission | Uint8Array): NativeCommitAcknowledgement {
-    if (isNativeUint8Array(submission)) return this.#session.commit(submission);
-    if (submission.context !== undefined) {
-      const commitWithContext = this.#session.commitWithContext;
-      if (commitWithContext === undefined) {
-        throw new Error("native session cannot admit a context-bearing commit");
-      }
-      return commitWithContext.call(this.#session, submission.bytes, submission.context);
-    }
-    return this.#session.commit(submission.bytes);
   }
   #recordCommitAdmission(
     acknowledgement: NativeCommitAcknowledgement,

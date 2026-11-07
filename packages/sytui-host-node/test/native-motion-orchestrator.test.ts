@@ -231,4 +231,49 @@ describe("native lifecycle motion ownership", () => {
     ]);
     expect(cancellations).toEqual(["2:1"]);
   });
+
+  it("defers a motion frame refused for native queue room instead of failing", () => {
+    const refusal = new Error(
+      "SYTUI_NAPI_INVALID_STATE: native pending work exceeds resident byte limit (5 > 4)",
+    );
+    const wakes: Array<() => void> = [];
+    const fatal: unknown[] = [];
+    const admissions: NativeCommitAdmissionKind[] = [];
+    let attempts = 0;
+    let transaction = 0n;
+    const commits = [
+      (): never => {
+        throw refusal;
+      },
+      () => ({ accepted: true, transaction: "1", queued: 1, woke: true }),
+    ];
+    const orchestrator = new NativeMotionOrchestrator({
+      session: motionSession([]),
+      allocator: { allocate: () => ++transaction },
+      scheduleWake: (_delayMs, task) => {
+        wakes.push(task);
+        return () => undefined;
+      },
+      isClosed: () => false,
+      commit: () => {
+        attempts += 1;
+        return commits[attempts - 1]();
+      },
+      recordAdmission: (_acknowledgement, _reason, _submission, kind) => {
+        admissions.push(kind);
+      },
+      assertCapacity: () => undefined,
+      onError: (error) => fatal.push(error),
+      onFatal: (error) => fatal.push(error),
+    });
+
+    orchestrator.settleIntents("1", [lifecycleStart(oldHandle)]);
+    expect(admissions).toEqual([]);
+    expect(wakes).toHaveLength(1);
+    wakes[0]?.();
+
+    expect(attempts).toBe(2);
+    expect(admissions).toEqual(["motion"]);
+    expect(fatal).toEqual([]);
+  });
 });

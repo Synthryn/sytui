@@ -197,3 +197,18 @@ function snapshotReconcileSubmission(
 ): NativeOrchestratorReconcileSubmission | null {
   return submission === null ? null : snapshotNativeCommitSubmission(submission).submission;
 }
+
+/** Validates an optional positive-integer option, falling back to its default. */
+export function bounded(value: number | undefined, fallback: number, name: string): number {
+  const candidate = value ?? fallback;
+  if (!Number.isSafeInteger(candidate) || candidate < 1) {
+    throw new RangeError(`${name} must be a positive safe integer`);
+  }
+  return candidate;
+}
+
+export interface NativeOrchestratorPendingResize {
+  readonly columns: number;
+  readonly rows: number;
+  readonly origin: NativeOrchestratorResizeOrigin;
+}

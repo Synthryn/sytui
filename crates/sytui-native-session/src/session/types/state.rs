@@ -2,6 +2,9 @@ use super::super::*;
 use super::*;
 use sytui_engine::BTREE_NODE_ALLOCATION_FLOOR;
 
+/// Prefix shared by every refusal of work that does not fit the resident limits.
+pub(crate) const PENDING_WORK_REFUSAL: &str = "native pending work exceeds resident byte limit";
+
 #[expect(
     clippy::struct_excessive_bools,
     reason = "Session admission and lifecycle gates are independent state bits."
@@ -52,6 +55,11 @@ pub(crate) struct SessionState {
     pub(crate) maximum_output_records: usize,
     #[cfg(test)]
     pub(crate) output_capacity_waiting: bool,
+    /// Rich reservations the worker has requested, and the one call to refuse once.
+    #[cfg(test)]
+    pub(crate) rich_reserve_calls: usize,
+    #[cfg(test)]
+    pub(crate) refuse_rich_reserve_call: Option<usize>,
     pub(crate) completed_event_bytes: usize,
     pub(crate) maximum_pending_work_bytes: usize,
     pub(crate) maximum_resident_work_bytes: usize,
@@ -118,6 +126,10 @@ impl SessionState {
             maximum_output_records: MAX_PENDING_OUTPUT_RECORDS,
             #[cfg(test)]
             output_capacity_waiting: false,
+            #[cfg(test)]
+            rich_reserve_calls: 0,
+            #[cfg(test)]
+            refuse_rich_reserve_call: None,
             completed_event_bytes: 0,
             maximum_pending_work_bytes: DEFAULT_PENDING_WORK_BYTES,
             maximum_resident_work_bytes: DEFAULT_RESIDENT_WORK_BYTES,
@@ -299,9 +311,8 @@ impl SessionState {
         queued: usize,
         execution: usize,
     ) -> BindingResult<()> {
-        let overflow = || {
-            BindingError::internal("native shared resident-byte accounting overflowed")
-        };
+        let overflow =
+            || BindingError::internal("native shared resident-byte accounting overflowed");
         let total = pending
             .checked_add(queued)
             .and_then(|bytes| bytes.checked_add(self.rich_presented_bytes))
@@ -310,7 +321,7 @@ impl SessionState {
             .ok_or_else(overflow)?;
         if total > self.maximum_resident_work_bytes {
             return Err(BindingError::invalid_state(format!(
-                "native pending work exceeds resident byte limit ({total} > {})",
+                "{PENDING_WORK_REFUSAL} ({total} > {})",
                 self.maximum_resident_work_bytes
             )));
         }
@@ -328,7 +339,7 @@ impl SessionState {
         let admitted = self.pending_work_bytes.saturating_add(self.rich_queued_bytes);
         if queue > self.maximum_pending_work_bytes && admitted > 0 {
             return Err(BindingError::invalid_state(format!(
-                "native pending work exceeds resident byte limit ({queue} > {})",
+                "{PENDING_WORK_REFUSAL} ({queue} > {})",
                 self.maximum_pending_work_bytes
             )));
         }
@@ -336,6 +347,16 @@ impl SessionState {
     }
 
     pub(crate) fn reserve_rich_execution(&mut self, bytes: usize) -> BindingResult<()> {
+        #[cfg(test)]
+        {
+            let call = self.rich_reserve_calls;
+            self.rich_reserve_calls += 1;
+            if self.refuse_rich_reserve_call == Some(call) {
+                return Err(BindingError::invalid_state(format!(
+                    "{PENDING_WORK_REFUSAL} (injected at reservation {call})"
+                )));
+            }
+        }
         let execution = self.rich_execution_bytes.checked_add(bytes).ok_or_else(|| {
             BindingError::internal("native rich execution-byte accounting overflowed")
         })?;

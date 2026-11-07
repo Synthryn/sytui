@@ -52,7 +52,7 @@ function isWorkerResponse(value: unknown): value is WorkerResponse {
   return isRecord(value) && typeof value.requestId === "string" && typeof value.ok === "boolean";
 }
 
-function helperHarness(body: string, closeTimeoutMs = 150): HelperHarness {
+function helperHarness(body: string, closeTimeoutMs = 150, signalSettleMs?: number): HelperHarness {
   const directory = mkdtempSync(join(tmpdir(), "sytui-native-helper-"));
   const artifact = join(directory, "helper");
   writeFileSync(
@@ -66,7 +66,7 @@ function helperHarness(body: string, closeTimeoutMs = 150): HelperHarness {
   const bytes = new Uint8Array(sharedBuffer, 8);
   const worker = new Worker(PERSISTENT_HELPER_WORKER_SOURCE, {
     eval: true,
-    workerData: { artifact, closeTimeoutMs, cwd: directory, sharedBuffer },
+    workerData: { artifact, closeTimeoutMs, cwd: directory, sharedBuffer, signalSettleMs },
   });
   worker.on("error", () => undefined);
   const send = (message: Readonly<Record<string, unknown>>): void => {
@@ -210,10 +210,13 @@ describe("persistent helper shutdown", () => {
   it("serializes concurrent stop requests and preserves exact response IDs", () => {
     const harness = helperHarness(
       `process.stdin.resume(); process.on("SIGTERM", () => { writeFileSync("term.signal", "seen"); }); process.stdin.on("end", () => { setInterval(() => undefined, 1000); });`,
-      500,
+      1500,
+      // TERM and KILL each get a wide confirmation window so scheduler load cannot turn a
+      // slow exit into a failed stop; only the serialization contract is under test.
+      400,
     );
     try {
-      const deadlineNs = process.hrtime.bigint() + 500000000n;
+      const deadlineNs = process.hrtime.bigint() + 1500000000n;
       sendWorkerMessage(harness.worker, {
         deadlineNs: deadlineNs.toString(10),
         requestId: "shutdown-1",

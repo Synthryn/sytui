@@ -465,6 +465,50 @@ describe("native recovery fence", () => {
     expect(admitted).toEqual([length, length]);
   });
 
+  it("waits for an asynchronous admission before replaying the next submission", async () => {
+    const order: string[] = [];
+    const releases: Array<() => void> = [];
+    const gates = [
+      () =>
+        new Promise<void>((resolve) => {
+          releases.push(() => {
+            order.push("end 1");
+            resolve();
+          });
+        }),
+    ];
+    const fence = new NativeRecoveryFence<RecoveryReason>({
+      maxPending: 8,
+      isClosed: () => false,
+      snapshotReason: cloneReason,
+      admitSubmission: (submission) => {
+        const length = committedSubmissionBytes(submission).byteLength;
+        order.push(`start ${String(length)}`);
+        return gates[length - 1]?.();
+      },
+      deliverBatch: () => undefined,
+      deliverRecords: () => undefined,
+      replayResize: () => Promise.resolve(),
+      onReplayError: (error) => {
+        throw error;
+      },
+      onReleased: () => undefined,
+    });
+    const reason = { label: "replay", metadata: { value: "retained" } };
+    const token = requireValue(fence.begin("failed", new Error("output failed")));
+    expect(fence.setRecoveryTransaction("failed", "recovery")).toBe(true);
+    expect(fence.queueSubmission(new Uint8Array(1), reason)).toBe(true);
+    expect(fence.queueSubmission(new Uint8Array(2), reason)).toBe(true);
+
+    const resumed = fence.resume(token);
+    await new Promise<void>((resolve) => setTimeout(resolve, 5));
+    expect(order).toEqual(["start 1"]);
+    releases[0]?.();
+    await resumed;
+
+    expect(order).toEqual(["start 1", "end 1", "start 2"]);
+  });
+
   it("charges recovery inputs against the shared byte budget and releases replayed work", async () => {
     const { fence } = fenceFixture(cloneReason);
     const reason = { label: "input", metadata: { value: "retained" } };

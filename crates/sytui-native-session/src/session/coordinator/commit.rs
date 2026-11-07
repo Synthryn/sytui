@@ -1,3 +1,4 @@
+use super::super::types::PENDING_WORK_REFUSAL;
 use super::super::{
     AnsiColorDepth, BTreeSet, BindingError, BindingResult, CommitContext, Engine, HitTestIndex,
     HostHandle, Mutation, MutationBatch, NativeAuthoritySnapshot, NativeEvent, NativeFrameSnapshot,
@@ -180,15 +181,22 @@ pub(in crate::session) fn apply_pending_commit(
     candidate.set_phase_trace(completion.take());
     candidate.set_style_cache_context(style_cache_context(terminal, pending));
     candidate
-        .set_style_state_evidence_in_place_with_rich_budget(&pending.context.style_states, rich_budget)
+        .set_style_state_evidence_in_place_with_rich_budget(
+            &pending.context.style_states,
+            rich_budget,
+        )
         .map_err(|error| {
             BindingError::invalid_input(format!(
                 "native style state evidence was rejected: {error}"
             ))
         })?;
-    candidate.apply_batch_in_place_with_rich_budget(&pending.batch, rich_budget).map_err(|error| {
-        BindingError::invalid_input(format!("mutation batch rejected during execution: {error}"))
-    })?;
+    candidate.apply_batch_in_place_with_rich_budget(&pending.batch, rich_budget).map_err(
+        |error| {
+            BindingError::invalid_input(format!(
+                "mutation batch rejected during execution: {error}"
+            ))
+        },
+    )?;
     let mut layout = solve_layout(candidate, pending)?;
     if pending.context.reveal_focus {
         layout = reveal_focused_node(candidate, pending, transaction, layout, rich_budget)?;
@@ -225,11 +233,24 @@ pub(in crate::session) fn apply_pending_commit(
     let pixel_geometry = terminal
         .trusted_graphics_geometry()
         .and_then(|trusted| pixel_geometry_from_trusted(&layout, &trusted).ok().flatten());
-    let frame = candidate
-        .commit_frame_with_rich_budget(options, pixel_geometry.as_ref(), rich_budget, terminal)
-        .map_err(|error| {
-            BindingError::invalid_input(format!("native frame assembly failed: {error}"))
-        })?;
+    // Graphics degrade, never crash: a frame whose graphics planning does not fit the
+    // resident limit is shed to cells, which need none of that planning storage.
+    let frame = match candidate.commit_frame_with_rich_budget(
+        options.clone(),
+        pixel_geometry.as_ref(),
+        rich_budget,
+        terminal,
+    ) {
+        Err(error)
+            if pixel_geometry.is_some() && error.to_string().contains(PENDING_WORK_REFUSAL) =>
+        {
+            candidate.commit_frame_with_rich_budget(options, None, rich_budget, terminal)
+        }
+        result => result,
+    }
+    .map_err(|error| {
+        BindingError::invalid_input(format!("native frame assembly failed: {error}"))
+    })?;
     candidate.enter_frame_phase(FramePhase::Receipt);
     let native_frame =
         NativeFrameSnapshot::from_committed(&frame, pending.context.unicode_profile)?;

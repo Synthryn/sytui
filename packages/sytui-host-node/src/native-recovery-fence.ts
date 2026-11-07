@@ -83,7 +83,7 @@ interface NativeRecoveryFenceOptions<TReason> {
     submission: NativeCommitSubmission | Uint8Array,
     reason: TReason,
     motionIntents?: readonly NativeMotionIntent[],
-  ) => void;
+  ) => void | Promise<void>;
   readonly deliverBatch: (
     batch: SemanticEventBatch,
     admissions: readonly NativeInputAdmission[] | undefined,
@@ -686,7 +686,11 @@ export class NativeRecoveryFence<TReason> {
           // Keep the reason graph charged while admission can enqueue more
           // work reentrantly; it remains live for the duration of this call.
           this.#retainReplayCopy(token, replay.byteLength, queued.retainedGraphBytes);
-          this.#options.admitSubmission(replay.submission, queued.reason, queued.motionIntents);
+          await this.#options.admitSubmission(
+            replay.submission,
+            queued.reason,
+            queued.motionIntents,
+          );
         } catch (error: unknown) {
           restored = true;
           this.#restoreSubmission(token, queued, !queuedReleased);

@@ -65,7 +65,7 @@ let terminalStopChild = null;
 let terminalStopCloseScheduled = false;
 let publishTail = Promise.resolve();
 let buffer = Buffer.alloc(0);
-const SIGNAL_SETTLE_NS = 50000000n;
+const SIGNAL_SETTLE_NS = BigInt(workerData.signalSettleMs ?? 50) * 1000000n;
 function publish(value) {
   const responseRequestId =
     value !== null && typeof value === "object" && value.requestId !== undefined

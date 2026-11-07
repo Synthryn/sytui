@@ -63,10 +63,7 @@ fn rendered_rich_owners_retire_on_none_removal_and_disposal() {
     session.commit_handle(&root_gradient()).assert_value("admit");
     assert_eq!(drain_ready_events(&session, 1)[0].transaction, "1");
     settled(&session);
-    assert_eq!(
-        session.state.lock().assert_value("state").rich_presented_bytes,
-        map_charge(2)
-    );
+    assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, map_charge(2));
     session
         .commit_handle(&wire(2, vec![style(handle(1), "gradient", PropertyValue::Gradient(None))]))
         .assert_value("none");
@@ -103,7 +100,8 @@ fn live_presented_and_internal_clone_overlap_refuses_then_fits_under_the_default
     assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, expected);
     // The shared limit is tightened to the presented state plus half again, so the
     // candidate clone cannot coexist with it.
-    session.state.lock().assert_value("state").maximum_resident_work_bytes = expected + expected / 2;
+    session.state.lock().assert_value("state").maximum_resident_work_bytes =
+        expected + expected / 2;
     session.commit_handle(&batch(2)).assert_value("queue admission fits");
     wait_for_ready_events(&session);
     let error = session
@@ -187,6 +185,62 @@ fn rich_conversion_quota_refusal_is_not_a_successful_cell_fallback() {
     session.dispose_handle().assert_value("dispose");
 }
 
+/// Rounded RGB gradient card that uploads and places Kitty graphics.
+fn rounded_gradient_card() -> Vec<u8> {
+    let rgb = |red, green, blue| StylePaintColor::Rgba { red, green, blue, alpha: 255 };
+    wire(
+        1,
+        vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            Mutation::CreateView { handle: handle(2), parent: handle(1) },
+            style(handle(2), "width", PropertyValue::Integer(6)),
+            style(handle(2), "height", PropertyValue::Integer(3)),
+            style(handle(2), "radius", PropertyValue::Integer(1)),
+            style(
+                handle(2),
+                "gradient",
+                PropertyValue::Gradient(Some(
+                    StyleGradientValue::new(vec![
+                        StyleGradientStop::new(0, rgb(30, 60, 200)).assert_value("start"),
+                        StyleGradientStop::new(10_000, rgb(200, 40, 120)).assert_value("end"),
+                    ])
+                    .assert_value("gradient"),
+                )),
+            ),
+        ],
+    )
+}
+
+/// Commits the card, refusing rich reservation number `refused` (if any) once, and returns
+/// the number of reservations requested with the terminal output.
+fn card_output_refusing(refused: Option<usize>) -> (usize, String) {
+    let session = NativeSession::with_event_limit_and_trusted_graphics(4);
+    session.state.lock().assert_value("state").refuse_rich_reserve_call = refused;
+    session.commit_handle(&rounded_gradient_card()).assert_value("admit");
+    wait_for_ready_events(&session);
+    session.drain_events_handle(1).assert_value("a refused graphics frame is shed, not failed");
+    let output = session.drain_output_handle(u32::MAX).assert_value("output");
+    settled(&session);
+    let state = session.state.lock().assert_value("state");
+    assert!(state.worker_failure.is_none());
+    let calls = state.rich_reserve_calls;
+    drop(state);
+    session.dispose_handle().assert_value("dispose");
+    (calls, String::from_utf8_lossy(&output).into_owned())
+}
+
+#[test]
+fn resident_limit_refusal_sheds_graphics_to_cells_instead_of_failing_the_frame() {
+    let (calls, graphics) = card_output_refusing(None);
+    assert!(graphics.contains("\x1b_G"), "the unrefused frame must keep graphics");
+    // The last reservation belongs to the frame's graphics assembly; refusing it makes the
+    // graphics attempt hit the resident limit while the cell retry fits.
+    let (shed_calls, shed) = card_output_refusing(Some(calls - 1));
+    assert!(shed_calls > calls, "the cell retry must have run after the refusal");
+    assert!(!shed.contains("\x1b_G"), "the shed frame still uploaded graphics: {shed:?}");
+    assert!(!shed.is_empty(), "the shed frame must still paint its cells");
+}
+
 #[test]
 fn discarded_rich_candidates_coexist_with_presented_ownership_until_replaced() {
     let session = NativeSession::with_event_limit(4);
@@ -199,14 +253,10 @@ fn discarded_rich_candidates_coexist_with_presented_ownership_until_replaced() {
         .wait_handle()
         .assert_value("presented");
     settled(&session);
-    assert_eq!(
-        session.state.lock().assert_value("state").rich_presented_bytes,
-        map_charge(2)
-    );
-    for (transaction, value, expected) in [
-        (2, gradient(1), map_charge(1)),
-        (3, PropertyValue::Gradient(None), map_charge(0)),
-    ] {
+    assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, map_charge(2));
+    for (transaction, value, expected) in
+        [(2, gradient(1), map_charge(1)), (3, PropertyValue::Gradient(None), map_charge(0))]
+    {
         session
             .commit_handle(&wire(transaction, vec![style(handle(1), "gradient", value)]))
             .assert_value("update");
@@ -318,10 +368,7 @@ fn disposal_keeps_live_worker_owners_charged_until_the_worker_drops() {
     });
     hook.release.wait();
     let result = disposer.join().assert_value("disposer");
-    assert_eq!(
-        during,
-        Some((map_charge(2), core::mem::size_of::<StyleGradientStop>(), 0))
-    );
+    assert_eq!(during, Some((map_charge(2), core::mem::size_of::<StyleGradientStop>(), 0)));
     result.assert_value("disposed after worker quiescence");
     let state = session.state.lock().assert_value("state");
     assert_eq!(
@@ -397,10 +444,7 @@ fn failed_output_preserves_presented_rich_ownership_until_recovery() {
     session.drain_events_handle(1).expect_err("output failure");
     settled(&session);
     assert!(session.failed_commit_requires_recovery_handle().assert_value("recovery fence"));
-    assert_eq!(
-        session.state.lock().assert_value("state").rich_presented_bytes,
-        map_charge(2)
-    );
+    assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, map_charge(2));
     let context = full_frame_context("3", "0", 80, 24);
     session
         .commit_with_context_handle(
@@ -419,10 +463,7 @@ fn failed_output_preserves_presented_rich_ownership_until_recovery() {
         .assert_value("recovery admission");
     assert_eq!(drain_ready_events(&session, 1)[0].transaction, "3");
     settled(&session);
-    assert_eq!(
-        session.state.lock().assert_value("state").rich_presented_bytes,
-        map_charge(1)
-    );
+    assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, map_charge(1));
     session.dispose_handle().assert_value("dispose");
     assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, 0);
 }

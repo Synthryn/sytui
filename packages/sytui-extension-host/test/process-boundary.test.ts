@@ -1296,6 +1296,9 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
       ).href;
       const source = [
         'import { existsSync } from "node:fs";',
+        // The contract is explicit cleanup, not the 250ms wall-clock cleanup budget, which a
+        // loaded parallel gate can legitimately exhaust before the lease is released.
+        FREEZE_CLEANUP_CLOCK_SOURCE,
         "let applicationSignalCalls = 0; const applicationSignalListener = () => { applicationSignalCalls += 1; }; process.on('SIGTERM', applicationSignalListener);",
         'const signalListenersBefore = process.listenerCount("SIGTERM");',
         `const { cleanupPrivateRuntime, createPrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
