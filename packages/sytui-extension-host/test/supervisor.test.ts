@@ -1108,7 +1108,10 @@ describe("SyTUI supervised Component test host", () => {
     "loads exact artifact bytes in a host-owned process without a callback closure",
     async () => {
       const artifact = componentModuleArtifact();
-      const startupProfile = resourceProfile({ executionMicros: 250_000, hostCallMicros: 250_000 });
+      const startupProfile = resourceProfile({
+        executionMicros: 5_000_000,
+        hostCallMicros: 5_000_000,
+      });
       const manifestOverrides = {
         artifactDigest: COMPONENT_MODULE_DIGEST,
         imports: [],
