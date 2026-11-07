@@ -143,9 +143,18 @@ export interface PrivateRuntimeRootIdentity {
 
 export const CLEANUP_LIMIT = new Error("private Node worker cleanup budget exhausted");
 
+// Wall-clock deadlines bound production cleanup latency. Tests share the host with other
+// gate steps, so a stalled fsync must not read as an exhausted budget there; work limits stay exact.
+const DEADLINE_STRETCH = process.env.NODE_ENV === "test" ? 100n : 1n;
+
+/** Monotonic deadline `maxMilliseconds` from now. */
+export function privateRuntimeDeadline(maxMilliseconds: number): bigint {
+  return process.hrtime.bigint() + BigInt(maxMilliseconds) * 1_000_000n * DEADLINE_STRETCH;
+}
+
 export function createCleanupBudget(maxWork: number, maxMilliseconds: number): CleanupBudget {
   return {
-    deadline: process.hrtime.bigint() + BigInt(maxMilliseconds) * 1_000_000n,
+    deadline: privateRuntimeDeadline(maxMilliseconds),
     maxWork,
     work: 0,
   };

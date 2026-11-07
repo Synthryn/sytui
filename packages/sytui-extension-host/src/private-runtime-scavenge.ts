@@ -37,6 +37,7 @@ import {
   currentUserId,
   isPrivateRuntimeRootStats,
   privateRuntimeCursorDirectory,
+  privateRuntimeDeadline,
 } from "./private-runtime-shared.ts";
 import {
   defaultScavengeRuntimeRoot,
@@ -620,8 +621,7 @@ function runScavengeDirectory(
     0,
     parent.maxWork - parent.work - PRIVATE_RUNTIME_CURSOR_RESERVE_WORK,
   );
-  const directoryDeadline =
-    process.hrtime.bigint() + BigInt(PRIVATE_RUNTIME_DIRECTORY_MAX_MS) * 1_000_000n;
+  const directoryDeadline = privateRuntimeDeadline(PRIVATE_RUNTIME_DIRECTORY_MAX_MS);
   const scanDeadline =
     parent.deadline > PRIVATE_RUNTIME_CURSOR_RESERVE_NS
       ? parent.deadline - PRIVATE_RUNTIME_CURSOR_RESERVE_NS

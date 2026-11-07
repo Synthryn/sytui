@@ -190,6 +190,29 @@ function motionSession(
   return session;
 }
 
+function commitContext(revision: string): NativeCommitContext {
+  return {
+    sessionGeneration: "1",
+    sceneRevision: revision,
+    rootEpoch: revision,
+    columns: 80,
+    rows: 40,
+    frame: `root-frame-${revision}`,
+    targetBindings: [],
+  };
+}
+
+/** Collect only wakes scheduled with `delay`; all others are never fired. */
+function retryWakeScheduler(
+  delay: number,
+  retries: Array<() => void>,
+): (wakeDelay: number, task: () => void) => () => void {
+  return (wakeDelay, task) => {
+    if (wakeDelay === delay) retries.push(task);
+    return () => undefined;
+  };
+}
+
 describe("native orchestrator motion commit context", () => {
   it("refreshes semantic context after reconciliation and strips one-shot flags", async () => {
     const initialContext: NativeCommitContext = {
@@ -254,26 +277,14 @@ describe("native orchestrator motion commit context", () => {
     const source = new MotionSource();
     const commitLog: string[] = [];
     const retries: Array<() => void> = [];
-    const context = (revision: string): NativeCommitContext => ({
-      sessionGeneration: "1",
-      sceneRevision: revision,
-      rootEpoch: revision,
-      columns: 80,
-      rows: 40,
-      frame: `root-frame-${revision}`,
-      targetBindings: [],
-    });
-    const contextQueue = [context("3"), context("4")];
+    const contextQueue = [commitContext("3"), commitContext("4")];
     const intentQueue = [[motionIntent()], [] as NativeMotionStartIntent[]];
     const byteQueue = [Uint8Array.of(7), Uint8Array.of(8)];
     const orchestrator = createNativeOrchestrator({
       source,
       // Call 0 is the first reconcile commit, call 1 its motion start frame.
       session: motionSession([], commitLog, (call) => call === 1),
-      scheduleMotionWake: (delay, task) => {
-        if (delay === 4) retries.push(task);
-        return () => undefined;
-      },
+      scheduleMotionWake: retryWakeScheduler(4, retries),
       reconciler: {
         reconcile: () => ({
           submission: {

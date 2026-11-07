@@ -3,6 +3,8 @@
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
+  copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -76,17 +78,9 @@ export function runRustStyleScan({
   blocklist = [],
   sourceProfile = GENERIC_PROFILE,
 }) {
-  runCargo(
+  runStyleBundle(
     cargoRoot,
     [
-      "run",
-      "--quiet",
-      "--locked",
-      "--package",
-      "sytui-engine",
-      "--bin",
-      "style-bundle",
-      "--",
       "--root",
       root,
       "--scan-manifest",
@@ -116,17 +110,9 @@ export function runRustStyleBundle({
   blocklist = [],
   sourceProfile = GENERIC_PROFILE,
 }) {
-  runCargo(
+  runStyleBundle(
     root,
     [
-      "run",
-      "--quiet",
-      "--locked",
-      "--package",
-      "sytui-engine",
-      "--bin",
-      "style-bundle",
-      "--",
       "--root",
       root,
       "--output",
@@ -143,47 +129,87 @@ export function runRustStyleBundle({
 
 /** Validate one bundle through Rust's bounded decoder and catalog admission. */
 export function runRustStyleBundleValidator({ root, artifact, metadata }) {
-  runCargo(
+  runStyleBundle(
     root,
+    ["--validate", artifact, "--metadata", metadata],
+    "Rust style bundle validation",
+  );
+  return readJson(metadata, "validated style bundle metadata");
+}
+
+/**
+ * Build `style-bundle` once, then run a private copy. The scanner hashes its own
+ * executable, and concurrent Cargo invocations sharing a target directory relink
+ * `target/<profile>/style-bundle` in place, which must not race a running scan.
+ */
+function runStyleBundle(root, argumentsList, label) {
+  const offline = process.env.SYTUI_STYLE_CARGO_OFFLINE;
+  if (offline !== undefined && offline !== "0" && offline !== "1") {
+    throw new Error("SYTUI_STYLE_CARGO_OFFLINE must be 0 or 1 when set");
+  }
+  const environment = styleCargoEnvironment(root);
+  const env = rustDevEnvironment(
+    process.env.SYTUI_LOCAL_VALIDATION_LIMITS === "1"
+      ? { ...environment, CARGO_BUILD_JOBS: "1" }
+      : environment,
+  );
+  const build = spawnSync(
+    process.platform === "win32" ? "cargo.exe" : "cargo",
     [
-      "run",
+      ...(offline === "1" ? ["--offline"] : []),
+      "build",
       "--quiet",
       "--locked",
       "--package",
       "sytui-engine",
       "--bin",
       "style-bundle",
-      "--",
-      "--validate",
-      artifact,
-      "--metadata",
-      metadata,
+      "--message-format=json-render-diagnostics",
     ],
-    "Rust style bundle validation",
+    {
+      cwd: root,
+      env,
+      maxBuffer: 64 * 1024 * 1024,
+      shell: false,
+      stdio: ["inherit", "pipe", "inherit"],
+      windowsHide: true,
+    },
   );
-  return readJson(metadata, "validated style bundle metadata");
-}
-
-function runCargo(root, argumentsList, label) {
-  const offline = process.env.SYTUI_STYLE_CARGO_OFFLINE;
-  if (offline !== undefined && offline !== "0" && offline !== "1") {
-    throw new Error("SYTUI_STYLE_CARGO_OFFLINE must be 0 or 1 when set");
+  if (build.error !== undefined) throw build.error;
+  if (build.status !== 0) throw new Error(`${label} failed (${build.status ?? 1})`);
+  const executable = String(build.stdout)
+    .split("\n")
+    .flatMap((line) => {
+      try {
+        const message = JSON.parse(line);
+        return message.reason === "compiler-artifact" &&
+          message.target?.name === "style-bundle" &&
+          typeof message.executable === "string"
+          ? [message.executable]
+          : [];
+      } catch {
+        return [];
+      }
+    })
+    .at(-1);
+  if (executable === undefined) throw new Error(`${label} failed (no style-bundle executable)`);
+  const directory = mkdtempSync(join(tmpdir(), "sytui-style-bin-"));
+  try {
+    const copy = join(directory, basename(executable));
+    copyFileSync(executable, copy);
+    chmodSync(copy, 0o755);
+    const result = spawnSync(copy, argumentsList, {
+      cwd: root,
+      env,
+      shell: false,
+      stdio: "inherit",
+      windowsHide: true,
+    });
+    if (result.error !== undefined) throw result.error;
+    if (result.status !== 0) throw new Error(`${label} failed (${result.status ?? 1})`);
+  } finally {
+    rmSync(directory, { force: true, recursive: true });
   }
-  const cargoArguments = offline === "1" ? ["--offline", ...argumentsList] : argumentsList;
-  const environment = styleCargoEnvironment(root);
-  const result = spawnSync(process.platform === "win32" ? "cargo.exe" : "cargo", cargoArguments, {
-    cwd: root,
-    env: rustDevEnvironment(
-      process.env.SYTUI_LOCAL_VALIDATION_LIMITS === "1"
-        ? { ...environment, CARGO_BUILD_JOBS: "1" }
-        : environment,
-    ),
-    shell: false,
-    stdio: "inherit",
-    windowsHide: true,
-  });
-  if (result.error !== undefined) throw result.error;
-  if (result.status !== 0) throw new Error(`${label} failed (${result.status ?? 1})`);
 }
 
 function scannerArguments(sourceGlobs, ignoreGlobs, safelist, blocklist, sourceProfile) {

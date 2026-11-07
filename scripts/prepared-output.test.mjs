@@ -163,7 +163,7 @@ void test(
       writeFileSync(
         join(root, "cargo"),
         `#!${process.execPath}
-import("./style-cargo.mjs");
+import(${JSON.stringify(pathToFileURL(join(root, "style-cargo.mjs")).href)});
 `,
         { mode: 0o755 },
       );
@@ -171,6 +171,10 @@ import("./style-cargo.mjs");
         join(root, "style-cargo.mjs"),
         `import { appendFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
+if (args.includes("--message-format=json-render-diagnostics")) {
+  console.log(JSON.stringify({ reason: "compiler-artifact", target: { name: "style-bundle" }, executable: ${JSON.stringify(join(root, "cargo"))} }));
+  process.exit(0);
+}
 appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");
 if (process.env.SYTUI_TEST_CARGO_FAIL === "1") process.exit(17);
 writeFileSync(args[args.indexOf("--scan-manifest") + 1], ${JSON.stringify(JSON.stringify(scan))});
@@ -197,12 +201,7 @@ writeFileSync(args[args.indexOf("--scan-manifest") + 1], ${JSON.stringify(JSON.s
       assert.equal(recorded.inputsSha256, captured.inputsSha256);
       assert.equal(calls().length, 5);
       assert.ok(
-        calls().every(
-          (args) =>
-            args[0] === "--offline" &&
-            args.includes("--locked") &&
-            args.includes("--scan-manifest"),
-        ),
+        calls().every((args) => args.includes("--root") && args.includes("--scan-manifest")),
       );
       assert.equal(process.env.SYTUI_STYLE_CARGO_OFFLINE, "1");
       assert.equal(process.env.CARGO_NET_OFFLINE, previous.CARGO_NET_OFFLINE);
@@ -734,14 +733,22 @@ void test(
         };
       };
       write(root, "snapshot.json", JSON.stringify(snapshot()));
-      writeFileSync(join(root, "cargo"), `#!${process.execPath}\nimport("./style-cargo.mjs");\n`, {
-        mode: 0o755,
-      });
+      writeFileSync(
+        join(root, "cargo"),
+        `#!${process.execPath}\nimport(${JSON.stringify(pathToFileURL(join(root, "style-cargo.mjs")).href)});\n`,
+        {
+          mode: 0o755,
+        },
+      );
       write(
         root,
         "style-cargo.mjs",
         `import { readFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
+if (args.includes("--message-format=json-render-diagnostics")) {
+  console.log(JSON.stringify({ reason: "compiler-artifact", target: { name: "style-bundle" }, executable: ${JSON.stringify(join(root, "cargo"))} }));
+  process.exit(0);
+}
 const snapshot = JSON.parse(readFileSync(${JSON.stringify(join(root, "snapshot.json"))}, "utf8"));
 const profile = args.indexOf("--source-profile");
 if ((snapshot.version === 3) !== (profile !== -1 && args[profile + 1] === "sdk-style-v1")) throw new Error("profile transport mismatch");

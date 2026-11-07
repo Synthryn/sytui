@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { createHash } from "node:crypto";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -13,7 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   buildStyleBundle,
   runRustStyleBundle,
@@ -83,11 +84,23 @@ function defaultRootFlags(root) {
     : remap;
 }
 
+const buildArguments = [
+  "build",
+  "--quiet",
+  "--locked",
+  "--package",
+  "sytui-engine",
+  "--bin",
+  "style-bundle",
+  "--message-format=json-render-diagnostics",
+];
+
 function createStyleCargoFixture() {
   const root = mkdtempSync(join(tmpdir(), "sytui-style-offline-"));
   const cargoRoot = join(root, "workspace with spaces");
   const log = join(root, "cargo.jsonl");
   const environmentLog = join(root, "environment.jsonl");
+  const buildLog = join(root, "cargo-build.jsonl");
   mkdirSync(cargoRoot);
   const options = {
     root: cargoRoot,
@@ -99,7 +112,7 @@ function createStyleCargoFixture() {
   writeFileSync(
     join(root, "cargo"),
     `#!${process.execPath}
-import("./cargo.mjs");
+import(${JSON.stringify(pathToFileURL(join(root, "cargo.mjs")).href)});
 `,
     { mode: 0o755 },
   );
@@ -107,6 +120,11 @@ import("./cargo.mjs");
     join(root, "cargo.mjs"),
     `import { appendFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
+if (args.includes("--message-format=json-render-diagnostics")) {
+  appendFileSync(${JSON.stringify(buildLog)}, JSON.stringify(args) + "\\n");
+  console.log(JSON.stringify({ reason: "compiler-artifact", target: { name: "style-bundle" }, executable: ${JSON.stringify(join(root, "cargo"))} }));
+  process.exit(0);
+}
 appendFileSync(${JSON.stringify(environmentLog)}, JSON.stringify({
   debug: process.env.CARGO_PROFILE_DEV_DEBUG,
   incremental: process.env.CARGO_PROFILE_DEV_INCREMENTAL,
@@ -138,6 +156,7 @@ if (metadata !== -1) writeFileSync(args[metadata + 1], ${JSON.stringify(JSON.str
     cargoHome: join(root, "cargo-home"),
     remapFlag: `--remap-path-prefix=${realpathSync.native(cargoRoot)}=/sytui`,
     calls: () => readJsonLines(log),
+    buildCalls: () => (existsSync(buildLog) ? readJsonLines(buildLog) : []),
     childEnvironments: () => readJsonLines(environmentLog),
     cleanup: () => rmSync(root, { force: true, recursive: true }),
   };
@@ -155,7 +174,8 @@ void test(
   { skip: process.platform === "win32" },
   () => {
     const fixture = createStyleCargoFixture();
-    const { root, cargoRoot, options, calls, childEnvironments, cargoHome, cleanup } = fixture;
+    const { root, cargoRoot, options, calls, buildCalls, childEnvironments, cargoHome, cleanup } =
+      fixture;
     const previous = { ...process.env };
     const invoke = () => {
       runRustStyleScan(options);
@@ -187,19 +207,12 @@ void test(
         ],
       );
       assert.equal(process.env.CARGO_ENCODED_RUSTFLAGS, undefined);
-      const prefix = [
-        "run",
-        "--quiet",
-        "--locked",
-        "--package",
-        "sytui-engine",
-        "--bin",
-        "style-bundle",
-        "--",
-      ];
+      assert.deepEqual(
+        buildCalls(),
+        Array.from({ length: 3 }, () => buildArguments),
+      );
       assert.deepEqual(baseline, [
         [
-          ...prefix,
           "--root",
           cargoRoot,
           "--scan-manifest",
@@ -210,7 +223,6 @@ void test(
           "source with spaces.ts",
         ],
         [
-          ...prefix,
           "--root",
           cargoRoot,
           "--output",
@@ -224,7 +236,7 @@ void test(
           "--source-glob",
           "source with spaces.ts",
         ],
-        [...prefix, "--validate", options.output, "--metadata", options.metadata],
+        ["--validate", options.output, "--metadata", options.metadata],
       ]);
       assert.deepEqual(baseline[0].slice(-4), [
         "--source-glob",
@@ -239,9 +251,10 @@ void test(
       process.env.SYTUI_STYLE_CARGO_OFFLINE = "1";
       const beforeOffline = calls().length;
       invoke();
+      assert.deepEqual(calls().slice(beforeOffline), baseline);
       assert.deepEqual(
-        calls().slice(beforeOffline),
-        baseline.map((args) => ["--offline", ...args]),
+        buildCalls().slice(-3),
+        Array.from({ length: 3 }, () => ["--offline", ...buildArguments]),
       );
       assert.equal(process.env.CARGO_NET_OFFLINE, previous.CARGO_NET_OFFLINE);
       assert.equal(process.env.SYTUI_STYLE_CARGO_OFFLINE, "1");
@@ -282,14 +295,14 @@ void test(
         sourceMap: join(root, "map.json"),
         cacheDirectory: join(root, "cache"),
       };
-      const beforeBuild = calls().length;
+      const beforeBuild = buildCalls().length;
       assert.equal(buildStyleBundle(buildOptions).rebuilt, true);
       const beforeReuse = calls().length;
       assert.equal(buildStyleBundle(buildOptions).rebuilt, false);
       const reusedCalls = calls().slice(beforeReuse);
       assert.ok(reusedCalls.some((args) => args.includes("--validate")));
       assert.ok(
-        calls()
+        buildCalls()
           .slice(beforeBuild)
           .every((args) => args[0] === "--offline"),
       );

@@ -886,7 +886,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         "try {",
         "  process.hrtime.bigint = () => monotonicTime;",
         "  fs.openSync = function (filePath, ...args) { const descriptor = originalOpenSync.call(fs, filePath, ...args); if (typeof filePath === 'string' && filePath.includes('.sytui-source-receipt-init-')) sourceReceiptDescriptors.add(descriptor); return descriptor; };",
-        "  fs.fsyncSync = function (descriptor) { const synced = originalFsyncSync.call(fs, descriptor); if (sourceReceiptDescriptors.delete(descriptor) && injectionCount === 0) { injectionCount += 1; monotonicTime += 25_000_000n; } return synced; };",
+        "  fs.fsyncSync = function (descriptor) { const synced = originalFsyncSync.call(fs, descriptor); if (sourceReceiptDescriptors.delete(descriptor) && injectionCount === 0) { injectionCount += 1; monotonicTime += 3_600_000_000_000n; } return synced; };",
         "  syncBuiltinESMExports();",
         `  const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
         "  initializePrivateRuntime();",

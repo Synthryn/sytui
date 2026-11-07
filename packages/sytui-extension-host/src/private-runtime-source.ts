@@ -24,6 +24,7 @@ import {
   writePrivateRuntimeBytes,
   type CleanupBudget,
   type PrivateRuntimeSourceIdentity,
+  privateRuntimeDeadline,
 } from "./private-runtime-shared.ts";
 import {
   closePrivateRuntimeCleanupStage,
@@ -266,7 +267,7 @@ function removeSourceReceiptTemporary(
 
 function createSourceReceiptBudget(): CleanupBudget {
   return {
-    deadline: process.hrtime.bigint() + BigInt(SOURCE_RECEIPT_MAX_MS) * 1_000_000n,
+    deadline: privateRuntimeDeadline(SOURCE_RECEIPT_MAX_MS),
     maxWork: SOURCE_RECEIPT_MAX_WORK,
     work: 0,
   };

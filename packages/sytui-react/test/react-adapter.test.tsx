@@ -73,8 +73,8 @@ function runViewTransitionChild(mode: "development" | "production"): string {
       if (String(chunk).trim() !== "") failures.push("stderr:" + String(chunk).trim());
       return true;
     };
-    process.on("uncaughtException", () => failures.push("uncaughtException"));
-    process.on("unhandledRejection", () => failures.push("unhandledRejection"));
+    process.on("uncaughtException", (cause) => failures.push("uncaughtException:" + cause));
+    process.on("unhandledRejection", (cause) => failures.push("unhandledRejection:" + cause));
     let update;
     function App() {
       const [value, setValue] = useState("before");
@@ -89,18 +89,25 @@ function runViewTransitionChild(mode: "development" | "production"): string {
       if (node.kind === "text") return typeof node.props.text === "string" ? node.props.text : "";
       return node.children.map(text).join("");
     }
-    const root = createRoot();
-    root.render(React.createElement(App));
-    if (text(root.snapshot.element) !== "before") throw new Error("initial transition render failed");
-    startTransition(() => update?.("after"));
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    root.flush();
-    if (text(root.snapshot.element) !== "after") throw new Error("transition update failed");
-    root.unmount();
-    const next = createRoot();
-    next.render(React.createElement("view", { id: 2n }, "next"));
-    if (text(next.snapshot.element) !== "next") throw new Error("next root failed");
-    next.unmount();
+    try {
+      const root = createRoot();
+      root.render(React.createElement(App));
+      if (text(root.snapshot.element) !== "before") throw new Error("initial transition render failed");
+      startTransition(() => update?.("after"));
+      // The scheduler commits the transition on its own turn; wait for it instead of a fixed delay.
+      for (let turn = 0; turn < 2000 && text(root.snapshot.element) !== "after"; turn += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        root.flush();
+      }
+      if (text(root.snapshot.element) !== "after") throw new Error("transition update failed");
+      root.unmount();
+      const next = createRoot();
+      next.render(React.createElement("view", { id: 2n }, "next"));
+      if (text(next.snapshot.element) !== "next") throw new Error("next root failed");
+      next.unmount();
+    } catch (cause) {
+      failures.push(String(cause));
+    }
     await new Promise((resolve) => setTimeout(resolve, 25));
     if (failures.length !== 0) throw new Error(failures.join(","));
     console.log("ok");
