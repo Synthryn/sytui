@@ -975,7 +975,7 @@ export function runPackCheck(
             TMPDIR: extensionHostRuntimeRoot.parentPath,
             HOME: extensionHostRuntimeRoot.parentPath,
           };
-    let installEnvironment = { ...environment, ...extensionHostRuntimeEnvironment };
+    let installEnvironment = { ...environment };
     let installArgs = [
       "install",
       "--ignore-scripts",
@@ -991,7 +991,6 @@ export function runPackCheck(
       installArgs = ["install", "--offline", ...installArgs.slice(1)];
       installEnvironment = {
         ...environment,
-        ...extensionHostRuntimeEnvironment,
         npm_config_offline: "true",
         npm_config_registry: "http://127.0.0.1:9/",
       };
@@ -1022,7 +1021,6 @@ export function runPackCheck(
       registryServer = launchLocalRegistry(registry);
       installEnvironment = {
         ...environment,
-        ...extensionHostRuntimeEnvironment,
         npm_config_offline: "false",
         npm_config_registry: registryServer.url,
       };
@@ -1049,8 +1047,11 @@ export function runPackCheck(
       buildOrder,
       packedManifests,
     );
+    // npm keeps the real HOME (its cache and pinned toolchain); only the packed runtime gets the
+    // isolated TMPDIR/HOME, plus the retired NODE_ENV and root switches it must ignore.
     const consumerEnvironment = {
       ...installEnvironment,
+      ...extensionHostRuntimeEnvironment,
       // The packed consumer must not inherit the coordinator's terminal hints:
       // COLORTERM adds an unsupported field to the closed platform witness and
       // NO_COLOR changes the style witness used by this explicit TTY fixture.
