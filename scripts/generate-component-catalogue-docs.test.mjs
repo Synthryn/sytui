@@ -382,7 +382,7 @@ void test("publishes focused public examples with styling and cookbook recipes",
   assert.ok(imagePage, "Image reference is missing");
   assert.match(
     imagePage,
-    /\[Media source and lease handoff cookbook\]\(\.\.\/\.\.\/guides\/opentui-migration\.md#host-owned-media-handoff\)/u,
+    /\[Retained image routing recipe\]\(\.\.\/\.\.\/guides\/opentui-migration\.md#retained-image-routing\)/u,
   );
 });
 
@@ -397,7 +397,7 @@ void test("compiles every manifest example against its public component", () => 
         const fixture = join(scratch, `${slugFor(component.name)}-${slugFor(example.id)}.tsx`);
         writeFileSync(
           fixture,
-          `import { ${[...new Set([component.name, "Text"])].join(", ")} } from "sytui/ui";\n\n${example.source}\n`,
+          `import { ${[...new Set([component.name, "Text"])].join(", ")} } from "@sytui/react";\n\n${example.source}\n`,
           "utf8",
         );
         fixtures.push(fixture);
@@ -419,7 +419,7 @@ void test("compiles every manifest example against its public component", () => 
         "--jsx",
         "react-jsx",
         "--jsxImportSource",
-        "sytui",
+        "@sytui/react",
         "--types",
         "node",
         "--skipLibCheck",

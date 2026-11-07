@@ -91,8 +91,8 @@ and a matching active host lease, this renders bounded, sanitized fallback
 text. `forceCell` or `profile="cell"` selects cells even with a lease.
 `loading` and `error` use their corresponding placeholder labels. The UI
 component neither decodes image files nor emits terminal protocol bytes.
-Use the [host-owned source and lease handoff recipe](opentui-migration.md#host-owned-media-handoff)
-for admission and resource lifetime. `fit` and `crop` carry intent to the host;
+Use the [retained image routing recipe](opentui-migration.md#retained-image-routing)
+for source admission and cell fallback. `fit` and `crop` carry intent to the host;
 they are not a browser image decoder.
 
 [`Avatar`](../reference/components/avatar.md) delegates its image route to

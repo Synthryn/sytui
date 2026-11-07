@@ -169,8 +169,10 @@ void test(
       };
       commitFixture("dependency gate fixture");
 
-      const npmCliPath = process.env.npm_execpath;
-      assert.ok(npmCliPath);
+      // `node --test` does not set npm_execpath; fall back to the npm bundled with this Node.
+      const npmCliPath =
+        process.env.npm_execpath ??
+        join(dirname(process.execPath), "../lib/node_modules/npm/bin/npm-cli.js");
       const executeDependencyGate = (command, args, commandRoot, label, environment) => {
         labels.push(label);
         if (label !== "check:dependencies") return;

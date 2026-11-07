@@ -73,7 +73,7 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## Cookbook
 
-See the [Media source and lease handoff cookbook](../../guides/opentui-migration.md#host-owned-media-handoff) for a complete public recipe.
+See the [Retained image routing recipe](../../guides/opentui-migration.md#retained-image-routing) for a complete public recipe.
 
 ## Examples
 

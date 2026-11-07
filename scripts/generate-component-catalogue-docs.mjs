@@ -54,8 +54,8 @@ const COOKBOOK_LINKS = Object.freeze({
     path: "../../guides/forms-editor.md",
   }),
   Image: Object.freeze({
-    label: "Media source and lease handoff cookbook",
-    path: "../../guides/opentui-migration.md#host-owned-media-handoff",
+    label: "Retained image routing recipe",
+    path: "../../guides/opentui-migration.md#retained-image-routing",
   }),
   Panel: Object.freeze({
     label: "Keyboard, pointer, and responsive styling cookbook",
