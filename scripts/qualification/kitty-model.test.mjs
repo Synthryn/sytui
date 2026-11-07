@@ -112,3 +112,16 @@ void test("decodeRgbaUploads joins chunks and inflates o=z uploads", () => {
   assert.deepEqual(uploads.get("9"), { width: 2, height: 1, rgba });
   assert.equal(uploads.get("1").rgba.length, 4);
 });
+
+void test("a 1x1 image scaled over several cells is content, not a capability probe", () => {
+  const scrim = replayGraphics(
+    apc("a=t,f=32,s=1,v=1,i=3", "AAAA") + apc("a=p,i=3,p=1,c=80,r=24,z=-1") + frameEnd,
+  );
+  assert.equal(scrim.contentUploads, 1);
+  assert.deepEqual(scrim.frames[0].uploadSizes, ["1x1"]);
+  assert.equal(scrim.frames[0].uploadBytes, 4);
+  assert.equal(scrim.livePlacements[0].content, true);
+  const probe = replayGraphics(apc("a=T,i=9,p=1,s=1,v=1,c=1,r=1", "AAAA") + frameEnd);
+  assert.equal(probe.contentUploads, 0);
+  assert.equal(probe.livePlacements[0].content, false);
+});

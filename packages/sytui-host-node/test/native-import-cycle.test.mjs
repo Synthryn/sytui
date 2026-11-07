@@ -100,7 +100,9 @@ void test("native facade, loader, and binding import without cycle failures", as
     import("../dist/native-loader-error.js"),
   ]);
   assert.equal(native.loadNativeBinding, loader.loadNativeBinding);
-  assert.equal(native.asNativeBinding, binding.asNativeBinding);
+  // The facade no longer re-exports `asNativeBinding` (938af36d); the binding
+  // module owns it and the loader consumes it directly.
+  assert.equal(typeof binding.asNativeBinding, "function");
   assert.equal(native.nativeSessionHandle, runtime.nativeSessionHandle);
   assert.equal(native.NativeLoaderError, errors.NativeLoaderError);
   assert.equal(

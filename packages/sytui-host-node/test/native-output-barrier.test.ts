@@ -44,4 +44,29 @@ describe("NativeOutputBarrierQueue", () => {
     });
     await expect(later).resolves.toBeUndefined();
   });
+
+  it("tolerates a follow-up record that reuses the last commit's watermark", async () => {
+    const queue = new NativeOutputBarrierQueue();
+    queue.register("commit", "commit-frame", "1");
+    const commit = queue.wait("commit");
+    const watermark = { transaction: "commit", frame: "commit-frame", rootEpoch: "1" };
+    queue.complete(watermark);
+    await expect(commit).resolves.toBeUndefined();
+
+    // A deferred-upload follow-up carries the same watermark again, with and
+    // without a later barrier in flight; it must not settle or reject it.
+    queue.complete(watermark);
+    queue.register("next", "next-frame", "1");
+    const next = queue.wait("next");
+    queue.complete(watermark);
+    let settled = false;
+    void next.then(() => {
+      settled = true;
+      return undefined;
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    queue.complete({ transaction: "next", frame: "next-frame", rootEpoch: "1" });
+    await expect(next).resolves.toBeUndefined();
+  });
 });

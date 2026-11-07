@@ -176,10 +176,23 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
     }
     placedImages.add(id);
     frames[command.frame].placements += 1;
+    const image = images.get(id);
+    // A uniform surface (a scrim) uploads as 1x1 and is scaled by the placement
+    // footprint, so a 1x1 image placed over more than one cell is content.
+    const scaled =
+      image.width === "1" &&
+      image.height === "1" &&
+      Number(command.keys.c ?? 0) * Number(command.keys.r ?? 0) > 1;
+    if (scaled && !image.countedAsContent) {
+      image.countedAsContent = true;
+      contentUploads += 1;
+      frames[command.frame].uploadSizes.push("1x1");
+      frames[command.frame].uploadBytes += image.format === "24" ? 3 : 4;
+    }
     const key = `${id}/${command.placementId ?? "0"}`;
     const spec = {
       offset: command.offset,
-      content: images.get(id).width !== "1",
+      content: image.width !== "1" || scaled,
       id,
       row: command.row,
       col: command.col,

@@ -143,6 +143,13 @@ function pageUploads(run) {
   return decodeRgbaUploads(run.transcript.subarray(click));
 }
 
+/**
+ * Every surface the run uploaded. A surface that survives the sidebar click
+ * (a retained card, the selected row) is not uploaded again, so the colours a
+ * page shows come from the whole run, not only from what follows the click.
+ */
+const runUploads = (run) => decodeRgbaUploads(run.transcript);
+
 function countColor(uploads, hex) {
   const target = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
   let count = 0;
@@ -187,7 +194,7 @@ for (const { page, columns: widths = [120], anchors, colors } of PAGES) {
     });
 
     void test(`${name}: pixels carry the theme colours`, { skip }, () => {
-      const uploads = pageUploads(showcase(page, columns, false));
+      const uploads = runUploads(showcase(page, columns, false));
       for (const color of colors) {
         assert.ok(countColor(uploads, color) > 50, `${color} is in the uploaded pixels`);
       }

@@ -181,6 +181,17 @@ void test("modal overlap adds and retires its own surface without leaking", { sk
   assert.deepEqual(replay.leftoverPlacements, []);
 });
 
+// Kitty frees every image on CSI 2J, so opening or closing the dialog must not
+// clear the screen: only the startup paint does.
+void test("modal open and close emit no CSI 2J", { skip }, () => {
+  const baseline = analyze(scenario("cards"));
+  const run = scenario("modal");
+  const replay = analyze(run);
+  assert.equal(run.exit, 0);
+  assert.ok(replay.frames.length > baseline.frames.length, "the modal changes the screen");
+  assert.equal(replay.clears.length, baseline.clears.length, "no clear beyond the startup paint");
+});
+
 // The dialog card is the topmost content image, and every image it overlaps
 // (cards, shadows) stacks below it.
 void test("a modal surface stacks above every content image it overlaps", { skip }, () => {
