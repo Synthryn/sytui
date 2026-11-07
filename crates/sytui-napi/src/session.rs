@@ -12,8 +12,7 @@ use super::{
     NativeMotionFrame, NativeMotionStart, NativeMotionStartRequest, NativeOutputChunk,
     NativeOutputProfile, NativeOverlay, NativeResizeAck, NativeStyleStateEvidence,
     NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation, NativeTextSelection,
-    NativeWrapRowCountRequest, NativeWrapWindowOutput, NativeWrapWindowRequest, core,
-    native_input_deadline, native_output_chunk,
+    core, native_input_deadline, native_output_chunk,
 };
 
 /// Host-selected route identity bound to one native graphics probe.

@@ -38,10 +38,6 @@ fn style(handle: HostHandle, name: &str, value: PropertyValue) -> Mutation {
     }
 }
 
-fn text(value: &str) -> PropertyValue {
-    PropertyValue::Text(BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text"))
-}
-
 #[test]
 fn a_screen_wide_group_of_small_shapes_keeps_graphics() {
     let root = handle(1);

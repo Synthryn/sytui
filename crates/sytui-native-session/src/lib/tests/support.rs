@@ -61,8 +61,6 @@ pub(super) fn batch(transaction: u64) -> Vec<u8> {
     .assert_value("encoded batch")
 }
 
-pub(super) const MAX_WORKER_YIELDS: usize = 100_000;
-
 /// Wall-clock bound for the worker to publish an observable state under load.
 ///
 /// Instrumented builds (AddressSanitizer) run the worker several times slower
