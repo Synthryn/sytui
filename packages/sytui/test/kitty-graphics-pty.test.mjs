@@ -54,7 +54,7 @@ test(
 );
 
 test(
-  "an unchanged frame uploads nothing; a clearing move uploads each surface again; one changed surface uploads once",
+  "an unchanged frame uploads nothing; a move re-places resident surfaces without uploading; one changed surface uploads once",
   testOptions,
   async () => {
     const run = await runAgainstKitty({}, { child: PHASES_CHILD, until: "end" });
@@ -66,14 +66,20 @@ test(
       "an unchanged repaint uploads nothing",
     );
     assert.equal(phase("unchanged").placements.length, 0, "an unchanged repaint re-places nothing");
-    // The move repaints with a screen erase, which frees every Kitty image: each
-    // surface uploads again, then is placed again.
+    // The move is a diff against the presented frame, not a screen erase, so the
+    // terminal keeps every image: surfaces are placed again, never uploaded again.
+    // The peer answers a placement of a freed image with ENOENT and records none,
+    // so each recorded placement proves its image was still resident.
     assert.equal(
       frameUploads(phase("moved")).length,
-      frameUploads(phase("start")).length,
-      "a clearing move uploads each surface again",
+      0,
+      "a move keeps the resident images and uploads nothing",
     );
+    const resident = new Set(frameUploads(phase("start")).map((image) => image.id));
     assert.ok(phase("moved").placements.length > 0, "moved surfaces are placed again");
+    for (const placement of phase("moved").placements) {
+      assert.ok(resident.has(placement.id), `placement ${placement.id} reuses a resident image`);
+    }
     assert.equal(frameUploads(phase("changed")).length, 1, "only the changed surface uploads");
   },
 );

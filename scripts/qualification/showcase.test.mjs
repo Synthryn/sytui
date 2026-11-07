@@ -144,11 +144,21 @@ function pageUploads(run) {
 }
 
 /**
- * Every surface the run uploaded. A surface that survives the sidebar click
- * (a retained card, the selected row) is not uploaded again, so the colours a
- * page shows come from the whole run, not only from what follows the click.
+ * The surfaces resident when the page was last drawn, before the quit key: what the
+ * page uploaded after its sidebar click plus the ones it retained across the click
+ * (a retained card, the selected row), which are not uploaded again. Images the click
+ * deleted are not resident, so a page that stops painting its own colours still fails.
  */
-const runUploads = (run) => decodeRgbaUploads(run.transcript);
+function residentUploads(run, columns) {
+  const quit = run.stepOffsets.at(-1).offset;
+  const replay = replayGraphics(
+    run.transcript.subarray(0, quit),
+    viewport(columns),
+    run.frameBoundaries.filter((boundary) => boundary < quit),
+  );
+  const resident = new Set(replay.leftoverImages);
+  return new Map([...decodeRgbaUploads(run.transcript)].filter(([id]) => resident.has(id)));
+}
 
 function countColor(uploads, hex) {
   const target = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
@@ -194,7 +204,7 @@ for (const { page, columns: widths = [120], anchors, colors } of PAGES) {
     });
 
     void test(`${name}: pixels carry the theme colours`, { skip }, () => {
-      const uploads = runUploads(showcase(page, columns, false));
+      const uploads = residentUploads(showcase(page, columns, false), columns);
       for (const color of colors) {
         assert.ok(countColor(uploads, color) > 50, `${color} is in the uploaded pixels`);
       }
