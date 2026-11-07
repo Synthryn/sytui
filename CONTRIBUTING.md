@@ -41,6 +41,25 @@ routes rather than duplicating the manifest:
   master uses the aggregate-candidate contract there instead of duplicating it
   in the artifact producer. The `check` job runs `check:serial`, one gate at a
   time, because the runner has three CPUs.
+  Scheduler, graph, and parallel-runner regression tests still run through
+  `test:release` in both gates; CI does not need to run the resource-hungry
+  parallel gate on this constrained runner to exercise scheduler contracts.
+  Lifecycle PTY suites use the shared `pty` lock and reserve all but two CPU
+  slots (at least two), like the other terminal suites.
+
+  Test-file reachability audit: workspace Vitest configurations select the
+  TypeScript suites; `@sytui/testing` also includes its `.test.mjs` public-import
+  contract in Vitest. Package scripts select the remaining Node suites.
+  Root `test:release` includes the scheduler and benchmark driver unit tests (not
+  performance campaigns). Some Node suites register tests
+  indirectly: `prepared-output` registers `build-packages`, `build-style-bundle`
+  registers `style-source-scan-contract`, `check-rust` imports
+  `generate-linebreak-tables`, `release-check-plan` imports
+  `github-packages-publish`, `release-toolchain` imports
+  `release-toolchain-retained` and `local-ci-contract`, and `native-provenance`
+  imports its drift and inventory suites. `ci-tier` invokes the Python cgroup
+  delegation tests. Qualification selects `scripts/qualification/*.test.mjs`;
+  conformance-only adapter tests remain in the dedicated CI conformance jobs.
   The delegated runtime step exports the configured Node executable as
   `npm_node_execpath`, which Bun packed checks use to authenticate Node workers.
   Packed AppShell occlusion PTY checks run their `node:test`/`node-pty` harness
@@ -54,6 +73,7 @@ routes rather than duplicating the manifest:
   is removed on success and failure. Packed-removal inventory uses the shared
   plain-ustar text reader rather than decompressing an archive for every source
   file; unsupported headers retain the per-member tar fallback.
+
 - Focused gates include `npm run typecheck`, `npm run lint`,
   `npm run format:check`, `npm run check:dependencies`,
   `npm run check:removal`, and `npm run check:retained-host-removal`.

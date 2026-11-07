@@ -53,12 +53,11 @@ rerender }`.
 - Large rich scenes commit instead of failing; intrinsic cost of a raster
   surface uses the nodes' own area; `bg-inherit` lowers to the CSS-inherit paint.
 - RadioCard omits an undefined description from semantics.
+- Deferred Kitty uploads receive bounded 16 ms follow-up frames until the pending
+  surfaces (including bands of a screen-sized surface) are uploaded, even on a
+  static screen; cells remain the fallback while an upload is pending.
 
 ### Known limitations
 
-- A Kitty surface deferred by the per-frame upload budget (including bands of a
-  screen-sized surface) is painted by cells until a later commit uploads it; no
-  frame is scheduled on its own, so a fully static screen can stay on the cell
-  fallback until the next revision.
 - Private incubation: no registry publication, no release-qualified terminal
   matrix.

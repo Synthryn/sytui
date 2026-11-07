@@ -300,3 +300,26 @@ void test("cargo steps share a lock and the packed starter install takes the who
   const starter = tasks.find((task) => task.command.includes("starter-import.test.mjs"));
   assert.equal(starter?.cpu, 8);
 });
+
+void test("previously orphaned suites are gated with terminal resource isolation", () => {
+  const { named } = graphOf(ROOT);
+  for (const file of [
+    "cursor-probe-pty",
+    "run-exit-pty",
+    "native-mouse-restore-pty",
+    "stalled-output-pty",
+  ]) {
+    const task = named(`test/${file}.test.mjs`);
+    assert.ok(task.locks.includes("pty"), file);
+    assert.equal(task.cpu, 6, file);
+  }
+  for (const file of [
+    "scripts/check-graph.test.mjs",
+    "scripts/check-parallel.test.mjs",
+    "scripts/check-scheduler.test.mjs",
+    "scripts/bench/run.test.mjs",
+    "scripts/bench/completion.test.mjs",
+  ]) {
+    assert.ok(named(file), file);
+  }
+});
