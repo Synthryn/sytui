@@ -4692,6 +4692,35 @@ mod retained_hybrid_scene_tests {
             .collect()
     }
 
+    /// Input admitted under a committed context must release exactly the bytes
+    /// it was charged, or the queue never drains and later commits back-pressure forever.
+    #[test]
+    fn drained_pointer_input_releases_every_admitted_pending_work_byte() {
+        let session = NativeSession::with_event_limit_and_trusted_graphics(32);
+        session.resize_handle(INITIAL_COLUMNS, INITIAL_ROWS).expect("initial resize");
+        wait_for_ready_input(&session);
+        session
+            .commit_with_context_handle(
+                &initial_scene(1),
+                context(1, 8, (INITIAL_COLUMNS, INITIAL_ROWS), (false, 2), false, None),
+            )
+            .expect("initial commit admission");
+        let _ = wait_for_ready_commit(&session);
+        for _ in 0..4 {
+            pointer_target(&session, 3, 4);
+        }
+        assert!(
+            crate::test_wait::wait_until(|| {
+                let state = session.state.lock().expect("session state");
+                state.work.is_empty() && state.in_flight == 0
+            }),
+            "native worker did not go idle"
+        );
+        let state = session.state.lock().expect("session state");
+        assert!(state.completed_input.is_empty());
+        assert_eq!(state.pending_work_bytes, 0, "an idle queue holds no admitted bytes");
+    }
+
     #[test]
     #[expect(
         clippy::too_many_lines,

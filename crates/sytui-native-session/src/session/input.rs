@@ -109,6 +109,7 @@ impl NativeSession {
                 admission_id.unwrap_or(0),
                 applied_transaction,
                 applied_context,
+                context_allocated_bytes,
             )?;
             let was_empty = !state.has_pending_work();
             state.input_parser = parser;
@@ -413,6 +414,7 @@ impl NativeSession {
                 admission_id.unwrap_or(0),
                 applied_transaction,
                 applied_context,
+                context_allocated_bytes,
             )?;
             let was_empty = !state.has_pending_work();
             state.input_parser = parser;

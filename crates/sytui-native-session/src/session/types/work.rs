@@ -112,6 +112,7 @@ pub(crate) fn pending_inputs_from_records(
     admission_id: u64,
     transaction: u64,
     context: &CommitContext,
+    context_allocated_bytes: usize,
 ) -> BindingResult<Vec<PendingInput>> {
     let mut pending = Vec::with_capacity(records.len());
     for record in records {
@@ -127,7 +128,13 @@ pub(crate) fn pending_inputs_from_records(
             context: context.clone(),
             resident_bytes: 0,
         };
-        let resident_bytes = pending_input_resident_bytes(&item)?;
+        // Charge exactly what the admission reserved: the clone's own capacity
+        // differs from `context`'s, and a mismatch leaks queue bytes on release.
+        let resident_bytes = pending_input_resident_bytes_with_context_allocated_bytes(
+            item.protocol_event.as_ref(),
+            &item.record,
+            context_allocated_bytes,
+        )?;
         pending.push(PendingInput { resident_bytes, ..item });
     }
     Ok(pending)
