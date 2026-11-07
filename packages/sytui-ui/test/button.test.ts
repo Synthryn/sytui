@@ -4,11 +4,11 @@ import { createStyleStateSnapshot } from "@sytui/core";
 import {
   createActionRegistry,
   createViewportElement,
-  resolveViewportTree,
   View,
   type UIChild,
   type UIElement,
 } from "@sytui/jsx";
+import { resolveViewportTree } from "@sytui/jsx/_internal/semantic-projection";
 import { createComponentTestRenderer } from "@sytui/testing";
 import { Button, Icon, Row, Text } from "../src/index.ts";
 import {
