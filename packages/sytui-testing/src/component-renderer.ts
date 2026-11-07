@@ -554,13 +554,24 @@ export class ComponentTestRenderer<State = unknown> {
 
   #teardown(operation: string, retrying: string): ComponentTestError | null {
     const causes: unknown[] = [];
-    if (!this.#disposed) {
+    const disposing = !this.#disposed;
+    if (disposing) {
       this.#disposed = true;
       this.#selectionPaint.clear();
       this.#status = "disposed";
       this.#dirty = false;
       causes.push(...this.#disposeSubscriptions());
       causes.push(...(this.#interaction?.disposeSubscriptions() ?? []));
+    }
+    if (!this.#layoutProbeDisposed) {
+      try {
+        this.#layoutProbe.dispose();
+        this.#layoutProbeDisposed = true;
+      } catch (cause: unknown) {
+        causes.push(cause);
+      }
+    }
+    if (disposing) {
       try {
         this.#native?.dispose();
       } catch (cause: unknown) {
@@ -572,14 +583,6 @@ export class ComponentTestRenderer<State = unknown> {
       this.#inputBindingManager.dispose();
       try {
         this.#source?.dispose();
-      } catch (cause: unknown) {
-        causes.push(cause);
-      }
-    }
-    if (!this.#layoutProbeDisposed) {
-      try {
-        this.#layoutProbe.dispose();
-        this.#layoutProbeDisposed = true;
       } catch (cause: unknown) {
         causes.push(cause);
       }
