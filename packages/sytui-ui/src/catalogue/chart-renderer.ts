@@ -26,7 +26,12 @@ export type ChartPartStyles = UIPartStyles<
  */
 export type ChartProfile = ChartUnicodeProfile | "cell" | "paint" | "auto";
 
-export type { ChartCellFrame, ChartCellMode, ChartUnicodeProfile } from "./chart-cell-renderer.ts";
+export type {
+  ChartCellFrame,
+  ChartCellMode,
+  ChartCellRenderOptions,
+  ChartUnicodeProfile,
+} from "./chart-cell-renderer.ts";
 
 export {
   boundChartModel,

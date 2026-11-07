@@ -13,6 +13,7 @@ import {
 import { applyPartStyleToChild, cleanProps } from "./component-utils.ts";
 import type {
   CatalogueComponent,
+  ButtonProps,
   CardProps,
   FocusableProps,
   NavbarProps,
@@ -146,4 +147,12 @@ export const Focusable: CatalogueComponent<FocusableProps> = (props: FocusablePr
   );
 };
 
-export type { CardProps, FocusableProps, NavbarProps, PanelProps, SidebarProps, StackProps };
+export type {
+  ButtonProps,
+  CardProps,
+  FocusableProps,
+  NavbarProps,
+  PanelProps,
+  SidebarProps,
+  StackProps,
+};

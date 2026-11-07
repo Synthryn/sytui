@@ -212,21 +212,20 @@ for (const profile of [
       assert.equal(openReceipt.component.nativeAppliedOpen.nativeFrame.cell.kind, "empty");
       assert.equal(openReceipt.app.open.nativeFrame.cell.kind, "empty");
       // The drawer must cover the target cell: no span of the row may touch the target or any
-      // column under an overlay that covers it. Only a sentinel tail past the overlay's right
-      // edge may remain (caller padding shifts the content one column).
+      // column under the drawer (the narrowest overlay covering it; the full-viewport backdrop is a
+      // scrim). Only a sentinel tail past the drawer's right edge may remain (caller padding
+      // shifts the content one column).
       const open = openReceipt.app.open;
       assert.ok(SENTINEL.endsWith(open.nativeFrame.rowText));
-      const covering = open.geometry.overlayCoveringTarget.map(
-        ({ rect, clippedRect }) => clippedRect ?? rect,
+      const drawerRight = Math.min(
+        ...open.geometry.overlayCoveringTarget.map(({ rect }) => rect.column + rect.width),
       );
-      assert.ok(covering.length > 0);
-      for (const span of open.nativeFrame.rowSpans) {
-        assert.ok(
-          span.column > TARGET.column &&
-            covering.every((rect) => span.column >= rect.column + rect.width),
-          `sentinel span "${span.text}" at column ${span.column} is not occluded`,
-        );
-      }
+      assert.ok(open.geometry.overlayCoveringTarget.length > 0);
+      assert.deepEqual(
+        open.nativeFrame.rowSpans.filter((span) => span.column < drawerRight),
+        [],
+        "no sentinel span may remain under the drawer",
+      );
       assert.deepEqual(openReceipt.app.open.ansiSpansAtTarget, []);
       assert.ok(openReceipt.app.open.geometry.overlayCoveringTarget.length > 0);
 

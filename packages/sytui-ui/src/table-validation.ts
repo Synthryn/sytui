@@ -2,7 +2,7 @@ import type { TableProps } from "./component-types.ts";
 import type { TableColumnEntry } from "./table-layout-types.ts";
 
 /** Keep a hostile column declaration below the shared mutation budget. */
-const MAX_TABLE_COLUMNS = 128;
+export const MAX_TABLE_COLUMNS = 128;
 
 export function uniqueTableColumns(columns: TableProps["columns"]): readonly TableColumnEntry[] {
   const seen = new Set<string>();
