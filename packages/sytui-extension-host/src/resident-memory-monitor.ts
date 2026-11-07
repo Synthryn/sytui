@@ -136,7 +136,8 @@ class SharedResidentMemoryMonitor {
   }
 }
 
-const SHARED_RESIDENT_MEMORY_MONITOR = new SharedResidentMemoryMonitor();
+/** @public Probed by the packed-consumer check (pack-extension-host-check.mjs). */
+export const SHARED_RESIDENT_MEMORY_MONITOR = new SharedResidentMemoryMonitor();
 
 const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
 const REFLECT_APPLY = Reflect.apply;
