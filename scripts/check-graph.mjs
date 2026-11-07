@@ -21,6 +21,11 @@ const COMPOUND_SHELL = /\|\||[;|`]|\$\(/u;
 const PREPARED_RUNNER = /^node (?:\.\.\/)*scripts\/run-prepared-package-tests\.mjs$/u;
 const NODE_TEST = /^node --test((?: --\S+)*) (\S.*)$/u;
 const PTY_TEST = /pty/iu;
+// Steps that run cargo against the shared target directory. Cargo serialises them on its
+// build-directory lock, so a step that waits there burns its own wall-clock timeout.
+const CARGO_STEP =
+  /build-native\.mjs|check-protocol-spec\.mjs|build-style-bundle\.test\.mjs|local-package-bundle\.test\.mjs/u;
+const PACKED_INSTALL_TEST = /starter-import\.test\.mjs/u;
 const TEST_FILE = /\.test\.m?[jt]s$/u;
 
 function readJson(path) {
@@ -57,6 +62,8 @@ function classify(command, { vitestWorkers, nativeJobs, cpus }) {
   if (/(?:^|\s)tsc\b|build:typescript/u.test(command)) {
     return { cpu: 2, memoryMb: 1500 };
   }
+  // Packs and installs real archives under per-phase timeouts, so it takes the whole machine.
+  if (PACKED_INSTALL_TEST.test(command)) return { cpu: cpus, memoryMb: 1000 };
   if (/pack-check|packed-install|packaged-closure/u.test(command))
     return { cpu: 2, memoryMb: 1000 };
   // Terminal suites assert on wall-clock readiness windows, so they wait for a mostly idle machine.
@@ -119,6 +126,7 @@ class Graph {
     // Terminal-driving suites are timing sensitive (resize and job-control races), so
     // they never overlap each other.
     if (PTY_TEST.test(command)) locks = [...locks, "pty"];
+    if (CARGO_STEP.test(command)) locks = [...locks, "cargo"];
     return this.add({
       id,
       command,

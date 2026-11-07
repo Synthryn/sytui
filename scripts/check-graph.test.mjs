@@ -284,3 +284,19 @@ void test("the repository gate expands into an acyclic graph that plans every wo
     ),
   );
 });
+
+void test("cargo steps share a lock and the packed starter install takes the whole CPU budget", () => {
+  const tasks = buildCheckGraph({ root: ROOT, cpus: 8, env: { PATH: process.env.PATH ?? "" } });
+  const locked = tasks
+    .filter((task) => task.locks.includes("cargo"))
+    .map((task) => task.command)
+    .toSorted();
+  assert.deepEqual(locked, [
+    "node --test scripts/build-style-bundle.test.mjs",
+    "node --test scripts/local-package-bundle.test.mjs",
+    "node scripts/build-native.mjs --cargo-jobs 4",
+    "tsx scripts/check-protocol-spec.mjs",
+  ]);
+  const starter = tasks.find((task) => task.command.includes("starter-import.test.mjs"));
+  assert.equal(starter?.cpu, 8);
+});

@@ -150,7 +150,8 @@ export async function main(
   if (options.skip !== undefined) tasks = skipTasks(tasks, options.skip);
   if (options.list) {
     for (const task of tasks) {
-      stdout.write(`${task.id}  [cpu ${task.cpu}, deps ${task.deps.length}]\n`);
+      const locks = task.locks.length === 0 ? "" : `, locks ${task.locks.join("+")}`;
+      stdout.write(`${task.id}  [cpu ${task.cpu}, deps ${task.deps.length}${locks}]\n`);
     }
     return 0;
   }
