@@ -143,7 +143,7 @@ export const Tabs: CatalogueComponent<TabsProps> = (props: TabsProps): UIElement
   );
 };
 
-export type { TabItem, TabsProps };
+export type { TabsProps };
 
 function tabsSelection(
   controller: TabsProps["controller"],

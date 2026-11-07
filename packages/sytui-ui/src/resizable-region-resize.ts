@@ -117,7 +117,7 @@ function TextMarker(text: string): UIElement {
   return Text({ text, tone: "muted" });
 }
 
-export function resizeBindings(options: {
+function resizeBindings(options: {
   readonly label: string;
   readonly axis: ResizableRegionAxis;
   readonly resizeCommandId: string;
@@ -180,13 +180,13 @@ export function resizeBindings(options: {
   ]);
 }
 
-export function axisDescription(axis: ResizableRegionAxis): string {
+function axisDescription(axis: ResizableRegionAxis): string {
   if (axis === "horizontal") return "left and right";
   if (axis === "vertical") return "up and down";
   return "left, right, up, and down";
 }
 
-export function handleValue(options: {
+function handleValue(options: {
   readonly axis: ResizableRegionAxis;
   readonly edge: ResizableRegionEdge;
   readonly corner: boolean;

@@ -32,38 +32,6 @@ export type {
 export { serializeReplayArtifact } from "./diagnostics-artifact.ts";
 export { formatReplayDiff } from "./diagnostics-diff.ts";
 export {
-  assertCaptureEvidence,
-  assertCaptureProvenance,
-  CAPTURE_EVIDENCE_SCHEMA,
-  CAPTURE_PROVENANCE_SCHEMA,
-  CaptureEvidenceValidationError,
-  CaptureProvenanceValidationError,
-  createKittyPayloadMarkers,
-  createSyntheticCaptureProvenance,
-  hashCaptureBytes,
-  validateCaptureEvidence,
-  validateCaptureProvenance,
-} from "./capture-provenance.ts";
-export type {
-  CaptureCellGeometry,
-  CaptureEnvironment,
-  CaptureEvidence,
-  CaptureFontGeometry,
-  CaptureGraphicsWitness,
-  CaptureKittyPayloadMarkers,
-  CaptureLiveness,
-  CaptureMux,
-  CaptureMuxName,
-  CapturePixelGeometry,
-  CaptureProvenance,
-  CaptureRenderRoute,
-  CaptureScreenshot,
-  CaptureScreenshotKind,
-  CaptureSgrDepth,
-  SyntheticCaptureProvenance,
-  CaptureTerminal,
-} from "./capture-provenance.ts";
-export {
   createRenderDiagnostic,
   RENDER_DIAGNOSTIC_SCHEMA,
   serializeRenderDiagnostic,

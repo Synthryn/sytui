@@ -25,7 +25,6 @@ import type { ScenarioRunnerResult } from "./types.ts";
 import {
   VISUAL_INSPECTOR_SCHEMA,
   type ReadOnlyVisualInspector,
-  type VisualInspectorColorDepth,
   type VisualInspectorFocus,
   type VisualInspectorFocusScope,
   type VisualInspectorHit,
@@ -43,12 +42,9 @@ import {
   type VisualInspectorRevisions,
   type VisualInspectorScene,
   type VisualInspectorSceneNode,
-  type VisualInspectorSceneRoot,
-  type VisualInspectorSceneSurface,
   type VisualInspectorSnapshot,
   type VisualInspectorTarget,
   type VisualInspectorWarning,
-  type VisualPngCapture,
 } from "./diagnostics-visual-types.ts";
 import { createCaptureBudget } from "./diagnostic-capture-bounds.ts";
 import {
@@ -673,30 +669,4 @@ function parentMap(interaction: SceneRenderInteraction): ReadonlyMap<string, str
   return parents;
 }
 
-export type {
-  ReadOnlyVisualInspector,
-  VisualInspectorColorDepth,
-  VisualInspectorFocus,
-  VisualInspectorFocusScope,
-  VisualInspectorHit,
-  VisualInspectorHitRegion,
-  VisualInspectorLayout,
-  VisualInspectorLayoutDiagnostic,
-  VisualInspectorLayoutPlacement,
-  VisualInspectorOptions,
-  VisualInspectorPaint,
-  VisualInspectorPaintSpan,
-  VisualInspectorPaintStyle,
-  VisualInspectorQueue,
-  VisualInspectorQueueInput,
-  VisualInspectorRect,
-  VisualInspectorRevisions,
-  VisualInspectorScene,
-  VisualInspectorSceneNode,
-  VisualInspectorSceneRoot,
-  VisualInspectorSceneSurface,
-  VisualInspectorSnapshot,
-  VisualInspectorTarget,
-  VisualInspectorWarning,
-  VisualPngCapture,
-};
+export type { ReadOnlyVisualInspector, VisualInspectorOptions };

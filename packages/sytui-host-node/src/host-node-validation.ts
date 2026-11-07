@@ -51,8 +51,6 @@ import {
   isRecord,
 } from "./host-node-validation-primitives.ts";
 
-export { hasExactOwnDataProperties, isPromiseLike, isRecord };
-
 export function assertActiveHost(state: NodeTerminalHostState): void {
   if (state !== "active") {
     throw new NodeTerminalHostError(
@@ -263,7 +261,7 @@ function validateSessionCloseReport(value: unknown): SessionCloseReportValidatio
   });
 }
 
-export function isProbeBrokerSnapshot(value: unknown): value is ProbeBrokerSnapshot {
+function isProbeBrokerSnapshot(value: unknown): value is ProbeBrokerSnapshot {
   return (
     isRecord(value) &&
     hasExactOwnDataProperties(value, [
@@ -428,7 +426,7 @@ function isWriterState(value: unknown): value is SessionCloseReport["writer"]["s
   );
 }
 
-export function hostRouteIsCurrent(
+function hostRouteIsCurrent(
   accepted: PlatformAdapterAccepted,
   session: TerminalSessionSnapshot,
   capabilities: CapabilityLedgerSnapshot,
@@ -472,7 +470,7 @@ export function validateHostRoute(
   return accepted;
 }
 
-export function sameRouteEvidence(left: RouteEvidence, right: RouteEvidence): boolean {
+function sameRouteEvidence(left: RouteEvidence, right: RouteEvidence): boolean {
   return (
     left.routeId === right.routeId &&
     left.routeGeneration === right.routeGeneration &&
@@ -491,10 +489,7 @@ export function sameRouteEvidence(left: RouteEvidence, right: RouteEvidence): bo
   );
 }
 
-export function sameCapabilitySnapshot(
-  left: CapabilitySnapshot,
-  right: CapabilitySnapshot,
-): boolean {
+function sameCapabilitySnapshot(left: CapabilitySnapshot, right: CapabilitySnapshot): boolean {
   return (
     left.routeGeneration === right.routeGeneration &&
     left.evidence.length === right.evidence.length &&

@@ -19,18 +19,11 @@ export interface BorderUtilityTheme {
   readonly tokenAliases?: Readonly<Record<string, string>>;
 }
 
-export const BORDER_LINE_STYLES = [
-  "solid",
-  "dashed",
-  "dotted",
-  "double",
-  "rounded",
-  "none",
-] as const;
-export type BorderLineStyle = (typeof BORDER_LINE_STYLES)[number];
+const BORDER_LINE_STYLES = ["solid", "dashed", "dotted", "double", "rounded", "none"] as const;
+type BorderLineStyle = (typeof BORDER_LINE_STYLES)[number];
 
 /** Border geometry retained in terminal-cell units. */
-export interface BorderUtilityWidths {
+interface BorderUtilityWidths {
   borderWidth: number;
   borderTopWidth: number;
   borderRightWidth: number;

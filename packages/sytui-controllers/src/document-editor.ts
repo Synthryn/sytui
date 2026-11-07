@@ -9,8 +9,6 @@ import {
   failure,
   success,
   type DocumentError,
-  type DocumentErrorCode,
-  type DocumentLine,
   type DocumentLineRange,
   type DocumentLineWindow,
   type DocumentReadOptions,
@@ -18,7 +16,6 @@ import {
   type DocumentRangeWindow,
   type DocumentResult,
   type DocumentSourceInput,
-  type DocumentSourceOptions,
   type DocumentVersion,
 } from "./document-source.ts";
 import {
@@ -782,15 +779,11 @@ function isNonNegativeBigint(value: bigint): boolean {
 
 export type {
   DocumentExpectation,
-  DocumentError,
-  DocumentErrorCode,
-  DocumentLine,
   DocumentLineRange,
   DocumentLineWindow,
   DocumentRange,
   DocumentRangeWindow,
   DocumentResult,
   DocumentSourceInput,
-  DocumentSourceOptions,
   DocumentVersion,
 };

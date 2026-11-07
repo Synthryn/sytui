@@ -28,7 +28,7 @@ export function validateOptions(
   return { maxLeases, maxSurfaceEntries };
 }
 
-export function closedModeError(received: string): ModeLeaseError {
+function closedModeError(received: string): ModeLeaseError {
   return new ModeLeaseError(
     "SYTUI_MODE_CLOSED",
     "an open mode manager",
@@ -37,7 +37,7 @@ export function closedModeError(received: string): ModeLeaseError {
   );
 }
 
-export function pendingModeOperationError(): ModeLeaseError {
+function pendingModeOperationError(): ModeLeaseError {
   return new ModeLeaseError(
     "SYTUI_MODE_CONTROLLER_FAILURE",
     "an idle mode manager",

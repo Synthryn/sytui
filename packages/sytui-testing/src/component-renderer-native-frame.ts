@@ -53,7 +53,7 @@ export interface NativeLayoutPlacement {
   readonly sourceOrder: number;
 }
 
-export interface NativeLayoutDiagnostic {
+interface NativeLayoutDiagnostic {
   readonly code: string;
   readonly nodeId: string;
   readonly axis: string | null;

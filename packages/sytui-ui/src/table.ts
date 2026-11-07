@@ -3,7 +3,7 @@ import { disableBindings, mergeUIStyle } from "./component-helpers.ts";
 import { activeTabIndex } from "./component-utils.ts";
 import { boundedTableCount, compositeWindowRange } from "./composite-window.ts";
 import { boundedColumns, DEFAULT_ROWS, suffixedId } from "./catalogue/shell-policy.ts";
-import type { CatalogueComponent, TablePartStyles, TableProps } from "./component-types.ts";
+import type { CatalogueComponent, TableProps } from "./component-types.ts";
 import {
   boundedTableOffset,
   fixedCellHeight,
@@ -29,8 +29,6 @@ import {
   uniqueTableColumns,
   uniqueTableRows,
 } from "./table-validation.ts";
-
-export { MAX_TABLE_COLUMNS } from "./table-validation.ts";
 
 /** A responsive table; caller bindings follow its single active row. */
 export const Table: CatalogueComponent<TableProps> = (props: TableProps): UIElement => {
@@ -195,4 +193,4 @@ function renderTableInput(
   });
 }
 
-export type { TablePartStyles, TableProps };
+export type { TableProps };

@@ -281,7 +281,7 @@ function invalidNativeSession(reason: string): SytuiAppError {
   });
 }
 
-export function createPublicNativeBridge<State>(
+function createPublicNativeBridge<State>(
   source: FrameSource<State>,
   dimensions: TerminalDimensions,
   trackedRoot: ReturnType<typeof trackNativeRoot>,

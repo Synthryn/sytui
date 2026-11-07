@@ -472,7 +472,7 @@ function prepareNativeInputRecordAuthority(
   });
 }
 
-export function prepareNativeInputRecord(
+function prepareNativeInputRecord(
   context: NativeInputRecordRouteContext,
   record: NativeInputRecord,
   admission?: NativeInputAdmission,
@@ -612,7 +612,7 @@ export function dispatchNativeInputRecordConsumed(
   return success(null);
 }
 
-export function nativeInputRecordRouteFailure(cause: unknown): InteractionResult<never> {
+function nativeInputRecordRouteFailure(cause: unknown): InteractionResult<never> {
   return failure(
     routeError(
       "interaction-event-failed",

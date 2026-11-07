@@ -106,7 +106,7 @@ function nodeWorkerMetadata(value: NodeWorkerIdentity | Stats): Omit<NodeWorkerI
   };
 }
 
-export function detachNodeWorkerIdentity(identity: NodeWorkerIdentity): NodeWorkerIdentity {
+function detachNodeWorkerIdentity(identity: NodeWorkerIdentity): NodeWorkerIdentity {
   return {
     device: identity.device,
     inode: identity.inode,

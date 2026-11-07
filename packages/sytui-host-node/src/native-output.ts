@@ -529,10 +529,7 @@ export function nativeOutputCloseError(): NodeTerminalHostError {
   );
 }
 
-export function nativeOutputAbortError(
-  targetFrameId: string,
-  rootEpoch: string,
-): NodeTerminalHostError {
+function nativeOutputAbortError(targetFrameId: string, rootEpoch: string): NodeTerminalHostError {
   return new NodeTerminalHostError(
     "SYTUI_HOST_TRANSACTION_INVALID",
     "output from a committed native root",

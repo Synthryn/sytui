@@ -31,8 +31,6 @@ const MAX_ERROR_LENGTH = 4_096;
 const MAX_MASK_LENGTH = 1;
 
 export const MAX_SECRET_INPUT_LENGTH = MAX_SECRET_LENGTH;
-export const MAX_SECRET_INPUT_LABEL_LENGTH = MAX_LABEL_LENGTH;
-export const MAX_SECRET_INPUT_ERROR_LENGTH = MAX_ERROR_LENGTH;
 
 /**
  * `toggle` is the fail-closed default. `hold` remains a source-compatible

@@ -55,7 +55,7 @@ export interface JsonPreflightLimits {
   readonly maxWork: number;
 }
 
-export const DEFAULT_JSON_PREFLIGHT_LIMITS: JsonPreflightLimits = Object.freeze({
+const DEFAULT_JSON_PREFLIGHT_LIMITS: JsonPreflightLimits = Object.freeze({
   maxDepth: MAX_JSON_DEPTH,
   maxContainerEntries: MAX_JSON_CONTAINER_ENTRIES,
   maxNodes: MAX_JSON_TRAVERSAL_NODES,
@@ -114,32 +114,6 @@ export function detachJsonValue(
     };
   } catch {
     return { ok: false };
-  }
-}
-
-/** Inspect an untrusted value without allocating its detached clone. */
-export function preflightJsonValue(
-  value: unknown,
-  limits: JsonPreflightLimits = DEFAULT_JSON_PREFLIGHT_LIMITS,
-): boolean {
-  if (!validLimits(limits)) return false;
-  try {
-    inspectValue(
-      value,
-      new WEAK_SET_CONSTRUCTOR(),
-      0,
-      {
-        remainingNodes: limits.maxNodes,
-        remainingKeys: limits.maxKeys,
-        remainingStringCodeUnits: limits.maxStringCodeUnits,
-        remainingStringBytes: limits.maxStringBytes,
-        remainingWork: limits.maxWork,
-      },
-      limits,
-    );
-    return true;
-  } catch {
-    return false;
   }
 }
 

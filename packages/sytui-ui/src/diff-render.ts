@@ -34,7 +34,7 @@ function spanClassName(kind: DiffSpanKind): StyleClassName {
   return DIFF_SPAN_CLASS_NAMES[kind];
 }
 
-export function unifiedRows(rows: readonly NormalizedDiffLine[]): readonly DiffDisplayRow[] {
+function unifiedRows(rows: readonly NormalizedDiffLine[]): readonly DiffDisplayRow[] {
   return Object.freeze(rows.map((row) => ({ id: row.id, left: row })));
 }
 
@@ -54,7 +54,7 @@ export function renderDiffRows(
 }
 
 /** Pair adjacent replacement rows so each changed line has an old and new cell. */
-export function sideBySideRows(rows: readonly NormalizedDiffLine[]): readonly DiffDisplayRow[] {
+function sideBySideRows(rows: readonly NormalizedDiffLine[]): readonly DiffDisplayRow[] {
   const result: DiffDisplayRow[] = [];
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index];
@@ -113,7 +113,7 @@ function sideBySidePrefix(
   return `${formatLineNumber(line, mode === "standard" ? 4 : 5)} ${rowMarker(row.kind)} `;
 }
 
-export function diffRow(
+function diffRow(
   row: DiffDisplayRow,
   mode: DiffWidthMode,
   showLineNumbers: boolean,

@@ -15,7 +15,7 @@ import type { UIElement } from "./public-types.ts";
 import { isCtrlCInterruptKey } from "./interrupt-key.ts";
 import { routeNativeInputRecordsInOrder } from "./native-facade-input-records.ts";
 
-export interface NativeInputAdmissionContext {
+interface NativeInputAdmissionContext {
   readonly transaction: string;
   readonly sceneRevision: string;
   readonly rootEpoch: string;
@@ -597,10 +597,7 @@ function pendingEntryBelongsToRead(
   return entry.admissionId === pending.admissionId;
 }
 
-export function nativeReadEvent(
-  event: SemanticEvent,
-  routeGeneration: string,
-): InputParserEvent | null {
+function nativeReadEvent(event: SemanticEvent, routeGeneration: string): InputParserEvent | null {
   switch (event.kind) {
     case "key": {
       const key = nativeKeyParts(event);
@@ -662,11 +659,11 @@ export function nativeReadEvent(
   }
 }
 
-export function isNativeInterrupt(event: SemanticEvent): boolean {
+function isNativeInterrupt(event: SemanticEvent): boolean {
   return event.kind === "key" && isCtrlCInterruptKey(event);
 }
 
-export function nativeInputBelongsToRead(
+function nativeInputBelongsToRead(
   admissionContext: NativeInputAdmissionContext | null,
   admission: NativeInputAdmission | undefined,
   expectedAdmissionId: string | null = null,

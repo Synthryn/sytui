@@ -20,8 +20,6 @@ export type {
   MarkdownBlock,
   MarkdownControllerMetrics,
   MarkdownControllerSnapshot,
-  MarkdownListItem,
-  MarkdownTableRow,
 } from "./markdown-stream.ts";
 export {
   DEFAULT_MARKDOWN_RENDERED_ROWS,
@@ -37,7 +35,7 @@ export type {
   MarkdownRenderedRowRange,
   MarkdownRenderedRowWindowOptions,
 } from "./markdown-window.ts";
-export { CODE_TRUNCATION_MARKER, CodeBlock, MAX_CODE_BLOCK_LINES } from "./code-block.ts";
+export { CODE_TRUNCATION_MARKER, CodeBlock } from "./code-block.ts";
 export type {
   MarkdownHighlighter,
   MarkdownPartStyles,

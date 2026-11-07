@@ -239,7 +239,7 @@ function tableCellLabel(value: TableCell, fallback: string): string {
   return isTableRichCell(value) && value.label !== undefined ? value.label : fallback;
 }
 
-export function isRichTableCell(value: TableCell): boolean {
+function isRichTableCell(value: TableCell): boolean {
   return (
     (typeof value === "object" && value !== null && !Array.isArray(value) && "kind" in value) ||
     Array.isArray(value) ||
@@ -263,7 +263,7 @@ function isTableRichCell(value: TableCell): value is TableRichCell {
   );
 }
 
-export function tableCellChild(value: TableCell, fallback: string): UIChild {
+function tableCellChild(value: TableCell, fallback: string): UIChild {
   if (!isRichTableCell(value)) return Text({ text: fallback, selectable: true });
   if (isTableRichCell(value)) {
     const content = value.content;
@@ -341,39 +341,6 @@ function tableSelectionCell(
               selected,
               disabled,
             ),
-        "cell",
-        label,
-      ),
-    }),
-  );
-}
-
-export function responsiveSelectionCell(
-  text: string,
-  label: string,
-  style: ReturnType<typeof cellLayout>,
-  compactWidth: number,
-  id: UIKey | undefined,
-  relationships: readonly UIKey[],
-): UIElement {
-  return NativeView(
-    cleanProps({
-      ...(id === undefined ? {} : { id }),
-      children: [
-        selectionMarker(),
-        Text({
-          text,
-          selectable: true,
-          label,
-          style: mergeLayout(undefined, {
-            ...style,
-            width: { kind: "cells", value: Math.max(1, compactWidth - 1) },
-          }),
-        }),
-      ],
-      style: mergeLayout(undefined, { ...style, direction: "row", height: cells(1) }),
-      semantics: withRole(
-        withRelationships(undefined, id === undefined ? [] : relationships),
         "cell",
         label,
       ),

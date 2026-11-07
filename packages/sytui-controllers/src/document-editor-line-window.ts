@@ -106,7 +106,7 @@ export function readEditedLineWindow(options: {
   return read;
 }
 
-export function readEditedLinesFromSource(
+function readEditedLinesFromSource(
   source: DocumentSource,
   pieces: readonly DocumentPiece[],
   range: DocumentLineRange,

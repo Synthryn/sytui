@@ -148,7 +148,7 @@ export function assertScreenFocus(source: ScreenQuerySource, expected: ScreenFoc
   if (actual !== expected) throw assertionMismatch("focused node ID", expected, actual);
 }
 
-export function getByText(
+function getByText(
   source: ScreenQuerySource,
   text: ComponentTestTextMatcher,
   options: ScreenQueryTextOptions = {},
@@ -158,7 +158,7 @@ export function getByText(
   throw new Error(`screen: text ${matcherDescription(text)} not found`);
 }
 
-export function queryByText(
+function queryByText(
   source: ScreenQuerySource,
   text: ComponentTestTextMatcher,
   options: ScreenQueryTextOptions = {},
@@ -186,7 +186,7 @@ export function queryByText(
   return visibleLine === undefined ? null : screenMatch(null, visibleLine);
 }
 
-export function getByRole(
+function getByRole(
   source: ScreenQuerySource,
   role: AccessibilityNode["role"],
   options: ScreenQueryRoleOptions = {},
@@ -198,7 +198,7 @@ export function getByRole(
   );
 }
 
-export function queryByRole(
+function queryByRole(
   source: ScreenQuerySource,
   role: AccessibilityNode["role"],
   options: ScreenQueryRoleOptions = {},

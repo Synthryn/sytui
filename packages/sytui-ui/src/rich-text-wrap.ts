@@ -31,7 +31,7 @@ export interface WrappedRichText {
  * and cell widths belong to the Rust engine behind `provider`; this module only
  * projects its original-source row ranges back onto styled spans.
  */
-export function wrapColumns(width: number): number {
+function wrapColumns(width: number): number {
   return Math.max(
     1,
     Math.min(TEXT_WRAP_MAX_COLUMNS, Number.isFinite(width) ? Math.floor(width) : 1),

@@ -4,7 +4,7 @@ export type SlicePaintColor =
   | Readonly<{ kind: "default" }>
   | Readonly<{ kind: "ansi16" | "ansi256"; index: number }>
   | Readonly<{ kind: "rgba"; red: number; green: number; blue: number; alpha: number }>;
-export interface SliceGradientStop {
+interface SliceGradientStop {
   readonly position: number;
   readonly color: SlicePaintColor;
 }

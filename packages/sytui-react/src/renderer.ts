@@ -49,7 +49,6 @@ import type {
 } from "./host-types.ts";
 export type {
   ReactPrimitiveType,
-  ReactActionResolver,
   ReactPrimitiveHandle,
   ReactHostRootController,
   ReactHostFrameGate,

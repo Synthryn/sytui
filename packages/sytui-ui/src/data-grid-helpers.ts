@@ -11,7 +11,7 @@ import type { UIElement } from "@sytui/jsx";
 import { tableCell } from "./component-utils.ts";
 
 /** Eager queries must stay inside the same bound as a source-owned window. */
-export const MAX_DATA_GRID_EAGER_ROWS = MAX_DATA_GRID_QUERY_ROWS;
+const MAX_DATA_GRID_EAGER_ROWS = MAX_DATA_GRID_QUERY_ROWS;
 const MAX_DATA_GRID_COLUMN_WIDTH = 512;
 const MAX_DATA_GRID_FILTER_LENGTH = 4_096;
 const MAX_DATA_GRID_COMPARE_LENGTH = 4_096;

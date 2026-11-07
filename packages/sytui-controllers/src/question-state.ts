@@ -1,6 +1,6 @@
 import type { TextInputController } from "./text-input.ts";
 
-export interface QuestionCustomInputState {
+interface QuestionCustomInputState {
   readonly controller: TextInputController;
   readonly unsubscribe: () => void;
 }

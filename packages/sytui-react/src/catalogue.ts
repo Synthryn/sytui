@@ -24,7 +24,7 @@ export type ReactCatalogueComponent<Props extends object> = <
 ) => ReactElement;
 
 /** Erase only the registry transport type; public bindings retain native props. */
-export function nativeBinding<Props extends object>(
+function nativeBinding<Props extends object>(
   factory: (props: Props) => UIElement,
 ): (props: UICommonProps & Partial<Props>) => UIElement {
   return (props) => factory(props as Props);

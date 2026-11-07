@@ -7,7 +7,7 @@ import {
 import { assertMarkdownChunk } from "./markdown-stream-validation.ts";
 
 /** Bound authentication work even when callers provide pathological chunk lists. */
-export const MAX_CHUNK_CURSOR_WORK = MAX_MARKDOWN_SOURCE_LENGTH;
+const MAX_CHUNK_CURSOR_WORK = MAX_MARKDOWN_SOURCE_LENGTH;
 
 export interface ChunkBoundary {
   readonly index: number;

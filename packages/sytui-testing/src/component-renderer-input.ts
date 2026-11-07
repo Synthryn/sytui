@@ -5,7 +5,7 @@ import type { TextInputController } from "@sytui/controllers";
 import type { ComponentTestPointerInput, ComponentTestResult } from "./component-renderer-types.ts";
 import { failure, inputError, success } from "./component-renderer-errors.ts";
 
-export const MAX_COMPONENT_TEST_TEXT_LENGTH = 65_536;
+const MAX_COMPONENT_TEST_TEXT_LENGTH = 65_536;
 const MAX_COMPONENT_TEST_KEY_LENGTH = 64;
 const MAX_COMPONENT_TEST_KEY_SOURCE_LENGTH = 256;
 

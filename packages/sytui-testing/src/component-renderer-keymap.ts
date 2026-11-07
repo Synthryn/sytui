@@ -21,7 +21,7 @@ type KeymapResolution =
     }>
   | Readonly<{ readonly ok: false; readonly error: InteractionError }>;
 
-export function resolveComponentTestKeymap(
+function resolveComponentTestKeymap(
   input: ComponentTestKeymapInput | undefined,
   options: ComponentTestKeymapCompileOptions | undefined,
 ): KeymapResolution {

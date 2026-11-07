@@ -69,10 +69,6 @@ export class CommandRegistry {
     return this.#model.unregister(commandId);
   }
 
-  private commit(commandId: string, command: StoredCommand): void {
-    this.#model.commit(commandId, command);
-  }
-
   /**
    * Validate and atomically replace the command routes for a rendered scene.
    * The candidate registry is built off to the side, so a malformed route or
@@ -283,35 +279,5 @@ export class CommandRegistry {
     }
     if (input.kind === "pointer") return stored.pointer.includes(pointerSignature(input));
     return stored.definition.id === input.commandId;
-  }
-
-  private totalBindingCount(): number {
-    return this.#model.totalBindingCount();
-  }
-
-  private conflict(
-    input: "keyboard" | "pointer",
-    signature: string,
-    existing: CommandDefinition,
-    incoming: CommandDefinition,
-  ): CommandConflictDiagnostic {
-    return this.#model.conflict(input, signature, existing, incoming);
-  }
-
-  private prefixConflict(
-    signature: string,
-    conflictingSignature: string,
-    existing: CommandDefinition,
-    incoming: CommandDefinition,
-  ): CommandConflictDiagnostic {
-    return this.#model.prefixConflict(signature, conflictingSignature, existing, incoming);
-  }
-
-  private keyboardPrefixConflicts(
-    existing: CommandDefinition,
-    incoming: CommandDefinition,
-    incomingKeyboard: readonly string[],
-  ): readonly CommandConflictDiagnostic[] {
-    return this.#model.keyboardPrefixConflicts(existing, incoming, incomingKeyboard);
   }
 }

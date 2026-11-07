@@ -18,9 +18,9 @@ const NPM_NODE_EXECUTABLE_ENV = "npm_node_execpath";
 // shim to become the process boundary.
 export const HOST_IS_BUN = typeof process.versions.bun === "string";
 const HOST_EXECUTABLE = process.execPath;
-export const HOST_NODE_WORKER_EXECUTABLE = process.env[NODE_WORKER_EXECUTABLE_ENV];
+const HOST_NODE_WORKER_EXECUTABLE = process.env[NODE_WORKER_EXECUTABLE_ENV];
 export const HOST_NODE_WORKER_DIGEST = process.env[NODE_WORKER_DIGEST_ENV];
-export const HOST_NPM_NODE_EXECUTABLE = process.env[NPM_NODE_EXECUTABLE_ENV];
+const HOST_NPM_NODE_EXECUTABLE = process.env[NPM_NODE_EXECUTABLE_ENV];
 export const NODE_WORKER_ENV = {
   NODE_NO_WARNINGS: "1",
   NODE_OPTIONS: "",

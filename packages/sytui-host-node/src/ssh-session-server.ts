@@ -1,5 +1,3 @@
-import type { RouteEvidence } from "@sytui/spec";
-
 import { createSshRemoteSession, type SshRemoteSession } from "./ssh-session.ts";
 import type { SshRemoteSessionOptions, SshRemoteSessionSnapshot } from "./ssh-session-types.ts";
 import {
@@ -237,5 +235,3 @@ function isEnvironmentAllowlist(value: readonly string[]): value is readonly str
   const allowed = new Set<string>(SSH_SESSION_ENVIRONMENT_ALLOWLIST);
   return value.every((name) => typeof name === "string" && allowed.has(name));
 }
-
-export type { RouteEvidence, SshDuplexStream };

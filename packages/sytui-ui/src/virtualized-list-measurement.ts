@@ -61,7 +61,7 @@ export function resolveWindowGeometry(
   };
 }
 
-export function checkedCellExtent(rowCount: number, rowHeight: number, label: string): number {
+function checkedCellExtent(rowCount: number, rowHeight: number, label: string): number {
   const extent = rowCount * rowHeight;
   if (!Number.isSafeInteger(extent) || extent < 0) {
     throw new Error(`${label} exceeds the supported cell range`);

@@ -141,7 +141,7 @@ function boundedMaterializationEnd(
 }
 
 /** Count rows using the Rust wrap provider that also paints RichTextBlocks. */
-export function markdownRows(
+function markdownRows(
   blocks: readonly MarkdownBlock[],
   columns: number,
   includeLinkUrl: boolean,

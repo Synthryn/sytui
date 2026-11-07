@@ -2,8 +2,8 @@ import type { TextInputViewport } from "./text-input-viewport.ts";
 import type { TextInputComposition } from "./text-input-composition.ts";
 import { ControllerInputError, isFiniteInteger, success, type ControllerResult } from "./shared.ts";
 
-export const MAX_TEXT_INPUT_HISTORY = 512;
-export const MAX_TEXT_INPUT_HISTORY_BYTES = 16 * 1024 * 1024;
+const MAX_TEXT_INPUT_HISTORY = 512;
+const MAX_TEXT_INPUT_HISTORY_BYTES = 16 * 1024 * 1024;
 
 export interface TextHistory {
   readonly value: string;

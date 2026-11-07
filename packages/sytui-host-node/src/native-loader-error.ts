@@ -21,7 +21,7 @@ export class NativeLoaderError extends Error {
   }
 }
 
-export function markNativeLoaderError(error: NativeLoaderError): void {
+function markNativeLoaderError(error: NativeLoaderError): void {
   OWNED_NATIVE_LOADER_ERRORS.add(error);
 }
 

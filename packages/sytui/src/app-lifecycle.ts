@@ -298,7 +298,7 @@ function createInteractionDispatchQueue(
   return queue;
 }
 
-export function createInterruptCloser(close: () => Promise<unknown> | undefined): () => void {
+function createInterruptCloser(close: () => Promise<unknown> | undefined): () => void {
   let closeOperation: Promise<unknown> | null = null;
   return (): void => {
     if (closeOperation !== null) return;
@@ -309,9 +309,7 @@ export function createInterruptCloser(close: () => Promise<unknown> | undefined)
   };
 }
 
-export function interruptSignal(
-  events: readonly InternalInputParserEvent[],
-): SytuiRunSignal | null {
+function interruptSignal(events: readonly InternalInputParserEvent[]): SytuiRunSignal | null {
   for (const event of events) {
     if (event.type === "key" && isCtrlCInterruptKey(event)) {
       return "interrupt";
@@ -504,7 +502,7 @@ export function createSytuiInteractionSurface(
   });
 }
 
-export function resolveProcessHooks(options: SytuiInterruptOptions | undefined): SytuiProcessHooks {
+function resolveProcessHooks(options: SytuiInterruptOptions | undefined): SytuiProcessHooks {
   return options?.process ?? defaultProcessHooks();
 }
 
@@ -561,7 +559,7 @@ export function escalateProcessSignal(
 }
 
 /** Validate the capabilities that the owned runner must use after cleanup. */
-export function requireOwnedProcessHooks(processHooks: SytuiProcessHooks): SytuiOwnedProcessHooks {
+function requireOwnedProcessHooks(processHooks: SytuiProcessHooks): SytuiOwnedProcessHooks {
   if (isOwnedProcessHooks(processHooks)) return processHooks;
   throw new TerminalAppError(
     "SYTUI_APP_INVALID_STATE",
@@ -571,7 +569,7 @@ export function requireOwnedProcessHooks(processHooks: SytuiProcessHooks): Sytui
   );
 }
 
-export function exposeLifecycle<State>(
+function exposeLifecycle<State>(
   facade: {
     readonly app: {
       step(): Promise<TerminalAppStepReceipt>;
@@ -646,7 +644,7 @@ export function exposeLifecycle<State>(
   });
 }
 
-export function createSytuiRunReceipt(
+function createSytuiRunReceipt(
   receipt: TerminalAppRunReceipt,
   signal: SytuiRunSignal | null,
 ): SytuiRunReceipt {
@@ -734,7 +732,7 @@ function assertFacadeHealthy(facade: { readonly lastError: unknown }): void {
   );
 }
 
-export function removeInterruptHandlers(
+function removeInterruptHandlers(
   processHooks: SytuiProcessHooks,
   listeners: readonly (readonly [SytuiProcessSignal, () => void])[],
 ): void {

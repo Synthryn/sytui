@@ -79,7 +79,7 @@ export function wouldStartNumber(source: string, start: number): boolean {
   return /[0-9]/u.test(first ?? "") || (first === "." && /[0-9]/u.test(second ?? ""));
 }
 
-export function consumeNumberEnd(source: string, start: number): number {
+function consumeNumberEnd(source: string, start: number): number {
   let index = start;
   if (source[index] === "+" || source[index] === "-") index += 1;
   while (/[0-9]/u.test(source[index] ?? "")) index += 1;

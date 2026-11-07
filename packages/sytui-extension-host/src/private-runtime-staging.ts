@@ -53,7 +53,6 @@ import {
 } from "./private-runtime-cleanup-journal.ts";
 
 export {
-  openPrivateRuntimeDirectoryForRemoval,
   PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX,
   removePrivateRuntimeDirectoryEntry,
   removePrivateRuntimeDirectoryEntryAttested,

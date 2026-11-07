@@ -1,23 +1,5 @@
 import { boundedGraphemePrefix } from "@sytui/controllers";
 
-export function badgeClassName(
-  tone: "default" | "accent" | "success" | "warning" | "danger" | undefined,
-): string {
-  switch (tone) {
-    case "accent":
-      return "row p-0 fg-accent border-accent";
-    case "success":
-      return "row p-0 fg-success border-success";
-    case "warning":
-      return "row p-0 fg-warning border-warning";
-    case "danger":
-      return "row p-0 fg-danger border-danger";
-    case "default":
-    case undefined:
-      return "row p-0 fg-text border-border";
-  }
-}
-
 export function boundedCount(value: number, maximum: number): number {
   return Number.isSafeInteger(value) ? Math.max(1, Math.min(maximum, value)) : 1;
 }

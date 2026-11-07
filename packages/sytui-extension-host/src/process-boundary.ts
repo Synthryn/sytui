@@ -55,16 +55,8 @@ export type ProcessBoundaryAvailability =
   | Readonly<{ readonly ok: false; readonly reason: string }>;
 
 export { darwinProcessEnvironment, darwinSandboxProfile } from "./darwin-process-boundary.ts";
-export {
-  nodePermissionArguments,
-  nodePermissionArgumentsFor,
-  resolveNodeWorkerRuntime,
-} from "./process-permission.ts";
-export type {
-  NodePermissionOptions,
-  NodeWorkerIdentity,
-  NodeWorkerRuntime,
-} from "./process-permission.ts";
+export { nodePermissionArguments } from "./process-permission.ts";
+export type { NodeWorkerIdentity } from "./process-permission.ts";
 
 export interface LinuxProcessCgroup {
   readonly path: string;

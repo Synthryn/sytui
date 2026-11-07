@@ -70,7 +70,7 @@ export interface TailwindCompatibilityDiagnosticRecord {
   readonly remedy: string;
 }
 
-export interface TailwindCompatibilityTokenMapping {
+interface TailwindCompatibilityTokenMapping {
   readonly tokenIndex: number;
   readonly property: string;
   readonly classification: TailwindCompatibilityClassification;

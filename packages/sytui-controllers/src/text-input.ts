@@ -171,8 +171,6 @@ function isTextInputCompositionCommand(
   );
 }
 
-export { MAX_TEXT_INPUT_HISTORY, MAX_TEXT_INPUT_HISTORY_BYTES } from "./text-input-history.ts";
-
 export class TextInputController extends ControllerBase<TextInputSnapshot> {
   #metrics: TextInputMetricsCache;
   #navigation: TextInputNavigationCache;

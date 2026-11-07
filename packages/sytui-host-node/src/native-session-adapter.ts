@@ -700,7 +700,7 @@ function nativeOptionalAppliedCommit(
   };
 }
 
-export function guardedNativeMethod<Arguments extends readonly unknown[], Result>(
+function guardedNativeMethod<Arguments extends readonly unknown[], Result>(
   receiverGuard: NativeSessionReceiverGuard,
   operation: (...args: Arguments) => Result,
 ): (this: unknown, ...args: Arguments) => Result {

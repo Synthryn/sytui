@@ -9,7 +9,7 @@ const MAX_ITEMS = 512;
 const MAX_TEXT = 1_048_576;
 const MODIFIERS = ["alt", "control", "meta", "shift"] as const;
 
-export function adaptKeySequenceProgress(value: unknown): SytuiKeySequenceProgress {
+function adaptKeySequenceProgress(value: unknown): SytuiKeySequenceProgress {
   const record = readRecord(value, "key sequence progress");
   return Object.freeze({
     pending: adaptArray(field(record, "pending"), adaptStroke, "pending key sequence"),

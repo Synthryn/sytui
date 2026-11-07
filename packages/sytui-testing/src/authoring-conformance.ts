@@ -64,7 +64,7 @@ export interface AdapterConformanceAdapter {
   readonly run: (fixture: AdapterFixture) => AdapterConformanceOutput;
 }
 
-export interface AdapterFixtureResult {
+interface AdapterFixtureResult {
   readonly fixtureId: string;
   readonly replay: ReplayResult;
   readonly adapters: readonly AdapterFixtureAdapterResult[];

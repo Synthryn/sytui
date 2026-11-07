@@ -9,7 +9,7 @@ import type { NativeSurfaceAdmission } from "@sytui/jsx/_internal/semantic-proje
 import { resolveElementTree, type ComponentLayoutProbe } from "./component-renderer-commit.ts";
 import type { ComponentTestSource, ComponentTestViewport } from "./component-renderer-types.ts";
 
-export interface ComponentTestMeasuredScroll {
+interface ComponentTestMeasuredScroll {
   readonly commit: NativeAppliedCommit;
   readonly target: NativeGeometryTarget;
 }

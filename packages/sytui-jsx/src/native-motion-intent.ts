@@ -176,7 +176,7 @@ function cancelIntent(identity: string, handle: SliceHandle): NativeMotionCancel
   return Object.freeze({ kind: "cancel" as const, identity, handle });
 }
 
-export function sameStyleMap(
+function sameStyleMap(
   first: ReadonlyMap<string, SlicePropertyValue>,
   second: ReadonlyMap<string, SlicePropertyValue>,
 ): boolean {

@@ -282,19 +282,6 @@ export function compileUIStyle(
   return compileUIStyleCompilation(value, compiler, environment, state, classNameValue)?.style;
 }
 
-export type UIStyleAuthoringInput = Pick<
-  StyleCompileInput,
-  "recipe" | "componentVariant" | "classUtilities" | "utilities" | "conditions" | "style"
->;
-
-/** Validate raw authoring channels without evaluating their style semantics. */
-export function uiStyleAuthoringInput(
-  value: UIPropValue | undefined,
-  classNameValue?: UIPropValue,
-): UIStyleAuthoringInput | undefined {
-  return validatedStyleInput(value, classNameValue);
-}
-
 function validatedStyleInput(
   value: UIPropValue | undefined,
   classNameValue?: UIPropValue,

@@ -18,7 +18,7 @@ import {
 
 export const MAX_PROCESS_SESSION_LISTENERS = 1_024;
 
-export interface ProcessSessionQueuedOutput {
+interface ProcessSessionQueuedOutput {
   readonly generation: bigint;
   readonly stream: ProcessSessionOutputStream;
   readonly bytes: Uint8Array;
@@ -36,7 +36,7 @@ export interface ProcessSessionRegistration {
   readonly listener: ProcessSessionListener;
 }
 
-export interface ProcessSessionDeferred<Value> {
+interface ProcessSessionDeferred<Value> {
   readonly promise: Promise<Value>;
   resolve(value: Value): void;
 }

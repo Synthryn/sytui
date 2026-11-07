@@ -32,9 +32,9 @@ export const DEFAULT_MENU_SUBMENU_DELAY_MS = 150;
 export type MenuSchedulerTimer = InteractionTimer;
 export type MenuScheduler = InteractionScheduler;
 
-export const defaultMenuScheduler: MenuScheduler = defaultInteractionScheduler;
+const defaultMenuScheduler: MenuScheduler = defaultInteractionScheduler;
 
-export function menuDelay(value: number | undefined, fallback: number): number {
+function menuDelay(value: number | undefined, fallback: number): number {
   if (value === undefined) return fallback;
   if (
     !Number.isFinite(value) ||
@@ -47,7 +47,7 @@ export function menuDelay(value: number | undefined, fallback: number): number {
   return Math.floor(value);
 }
 
-export function menuSubmenuCommand(input: ControllerInput): "open" | "close" | undefined {
+function menuSubmenuCommand(input: ControllerInput): "open" | "close" | undefined {
   const commandId =
     input.kind === "command" || input.kind === "pointer" ? input.commandId : undefined;
   if (commandId === "menu.submenu.open") return "open";
@@ -55,10 +55,7 @@ export function menuSubmenuCommand(input: ControllerInput): "open" | "close" | u
   return undefined;
 }
 
-export function menuTargetId(
-  snapshot: SelectionSnapshot,
-  input: ControllerInput,
-): string | undefined {
+function menuTargetId(snapshot: SelectionSnapshot, input: ControllerInput): string | undefined {
   const target = input.kind === "pointer" || input.kind === "command" ? input.itemId : undefined;
   if (target !== undefined) return target;
   const index = input.kind === "pointer" || input.kind === "command" ? input.index : undefined;
@@ -366,12 +363,12 @@ interface MenuDispatchOwner {
   focus(itemId: string): ControllerResult<SelectionSnapshot>;
 }
 
-export interface MenuDispatchResult {
+interface MenuDispatchResult {
   readonly query: string;
   readonly result: ControllerResult<SelectionDispatch>;
 }
 
-export function dispatchMenuInput(
+function dispatchMenuInput(
   owner: MenuDispatchOwner,
   input: ControllerInput,
   query: string,

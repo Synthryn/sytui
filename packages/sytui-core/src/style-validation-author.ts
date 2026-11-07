@@ -65,7 +65,7 @@ function isStringArray(value: unknown): value is readonly string[] {
   return Array.isArray(value) && value.every((entry: unknown) => typeof entry === "string");
 }
 
-export function validateState(state: Partial<StyleState>): void {
+function validateState(state: Partial<StyleState>): void {
   for (const key of [
     "focus",
     "focusWithin",

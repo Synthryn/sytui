@@ -36,16 +36,12 @@ export function actionableItems(items: readonly MenuItem[]): readonly MenuItem[]
   return result;
 }
 
-export function actionIndexBefore(items: readonly MenuItem[], index: number): number {
-  return actionableItems(items.slice(0, index)).length;
-}
-
 export function itemLabel(item: MenuItem | undefined, fallback = "menu item"): string {
   const label = item?.label;
   return label === undefined || label.trim().length === 0 ? String(item?.id ?? fallback) : label;
 }
 
-export function menuItemsDisabled(items: readonly MenuItem[]): boolean {
+function menuItemsDisabled(items: readonly MenuItem[]): boolean {
   const actionable = actionableItems(items);
   return actionable.every((item) => item.disabled === true);
 }

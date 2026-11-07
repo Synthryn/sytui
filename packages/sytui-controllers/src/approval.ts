@@ -58,7 +58,7 @@ export interface ApprovalQueueSnapshot extends ControllerSnapshot {
   readonly maxHistory: number;
 }
 
-export interface ApprovalAction {
+interface ApprovalAction {
   readonly id: string;
   readonly instanceToken: string;
   readonly decision: ApprovalDecision;

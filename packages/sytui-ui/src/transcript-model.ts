@@ -21,7 +21,7 @@ export type TranscriptAttachment = Omit<ImageProps, "children" | "id"> & {
   readonly label?: string;
 };
 
-export type TranscriptRecordStatus = string;
+type TranscriptRecordStatus = string;
 
 export interface TranscriptRecord {
   readonly id?: TranscriptKey;
@@ -114,7 +114,7 @@ export interface BoundedTranscriptRecords {
   readonly overflowed: boolean;
 }
 
-export const MAX_TRANSCRIPT_SEARCH_LENGTH = 4_096;
+const MAX_TRANSCRIPT_SEARCH_LENGTH = 4_096;
 export const MAX_TRANSCRIPT_SURFACE_BYTES = 16 * 1024 * 1024;
 
 export function toLegacyRecord(entry: TranscriptEntry): TranscriptRecord {

@@ -242,7 +242,7 @@ export function drainProcessSessionOutput(
   return Object.freeze(drained);
 }
 
-export function enqueueLifecycle<Value>(
+function enqueueLifecycle<Value>(
   runtime: ProcessSessionRuntime,
   operation: () => Promise<Value>,
 ): Promise<Value> {

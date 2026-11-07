@@ -3,7 +3,7 @@ import { Card, Column, Row, Text } from "@sytui/react";
 import { cx } from "sytui/ui";
 
 /** Content width from which demo cards sit side by side. */
-export const WIDE_COLUMNS = 96;
+const WIDE_COLUMNS = 96;
 
 interface PageProps {
   readonly title: string;

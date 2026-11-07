@@ -19,7 +19,7 @@ export type StyleSourceValue =
   | Readonly<{ kind: "text"; value: string; bytes: number; size: number }>
   | Readonly<{ kind: "list"; items: readonly StyleSourceValue[]; size: number }>
   | StyleSourceRecord;
-export interface StyleSourceEntry {
+interface StyleSourceEntry {
   readonly key: string;
   readonly bytes: number;
   readonly value: StyleSourceValue;

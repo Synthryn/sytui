@@ -1,6 +1,6 @@
 import type { ControllerDispatch, ControllerItem, ControllerSnapshot } from "./shared.ts";
 
-export type TableSelectionMode = "single" | "multiple";
+type TableSelectionMode = "single" | "multiple";
 
 interface TableSelectionStateBase {
   readonly activeId?: string | null;
@@ -135,7 +135,7 @@ export interface TableDispatch extends ControllerDispatch<TableSnapshot> {
   readonly event?: TableEvent;
 }
 
-export interface TableSelectOptions {
+interface TableSelectOptions {
   readonly toggle?: boolean;
   readonly extend?: boolean;
 }

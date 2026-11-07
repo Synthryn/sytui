@@ -24,7 +24,7 @@ export type BoundedOperation<Value> =
   | ObservedOperation<Value>
   | Readonly<{ readonly kind: "timed-out" }>;
 
-export type TeardownDeadlineResult =
+type TeardownDeadlineResult =
   | Readonly<{ readonly kind: "deadline-expired" }>
   | Readonly<{ readonly kind: "deadline-failed"; readonly cause: unknown }>;
 

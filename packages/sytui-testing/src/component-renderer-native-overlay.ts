@@ -6,7 +6,6 @@ export type {
   NativeOverlayAdmission,
   NativeOverlayNaturalCommit,
   NativeOverlayPlan,
-  NativeOverlayRequest,
 } from "@sytui/jsx";
 
 /** Preserve the renderer's applied-commit shape while sharing overlay mapping. */

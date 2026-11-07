@@ -2,7 +2,7 @@ const SAFE_ARRAY_IS_ARRAY = Array.isArray;
 const SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
 const SAFE_REFLECT_OWN_KEYS = Reflect.ownKeys;
 
-export const MAX_DATA_GRID_PROPERTY_KEY_LENGTH = 256;
+const MAX_DATA_GRID_PROPERTY_KEY_LENGTH = 256;
 
 export type DataGridPropertyEntry = readonly [string, unknown];
 

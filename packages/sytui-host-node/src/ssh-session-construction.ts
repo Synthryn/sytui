@@ -36,7 +36,7 @@ import {
 } from "./ssh-session-validation.ts";
 import { SerializedWriter, type WriterSink } from "./writer.ts";
 
-export interface StreamDrainWaiter {
+interface StreamDrainWaiter {
   readonly resolve: () => void;
   readonly reject: (cause: unknown) => void;
 }

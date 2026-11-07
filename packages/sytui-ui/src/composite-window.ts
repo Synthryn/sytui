@@ -4,8 +4,8 @@ import { SLICE_MAX_RECORDS } from "@sytui/jsx";
  * Composite rows are lowered into the shared mutation budget. Keep the
  * caller's window request bounded before a row renderer can exhaust it.
  */
-export const MAX_COMPOSITE_VISIBLE_ITEMS = 64;
-export const DEFAULT_COMPOSITE_VISIBLE_ITEMS = 16;
+const MAX_COMPOSITE_VISIBLE_ITEMS = 64;
+const DEFAULT_COMPOSITE_VISIBLE_ITEMS = 16;
 const MAX_MUTATION_OPERATIONS = SLICE_MAX_RECORDS;
 const TABLE_FIRST_ROW_OPERATIONS = 78;
 const TABLE_COLUMN_OPERATIONS = 31;

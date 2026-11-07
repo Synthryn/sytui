@@ -35,11 +35,7 @@ export type {
   CatalogueManifest,
 } from "./registry-types.ts";
 
-export {
-  CATALOGUE_RECIPE_PRECEDENCE,
-  createCatalogueContract,
-  registerCatalogueComponents,
-} from "./registry-support.ts";
+export { CATALOGUE_RECIPE_PRECEDENCE, createCatalogueContract } from "./registry-support.ts";
 
 function canonicalDefinition(definition: CatalogueDefinition): Readonly<Record<string, unknown>> {
   const contract =

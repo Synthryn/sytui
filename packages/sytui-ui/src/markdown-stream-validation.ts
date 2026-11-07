@@ -33,7 +33,7 @@ export function fenceLanguage(line: string): string | null {
   return boundedText(trimmed.slice(3).trim(), MAX_MARKDOWN_LABEL_LENGTH);
 }
 
-export function boundedText(value: string, maximum: number): string {
+function boundedText(value: string, maximum: number): string {
   if (value.length <= maximum) return value;
   const result = value.slice(0, maximum);
   const final = result.charCodeAt(result.length - 1);

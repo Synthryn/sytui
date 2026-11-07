@@ -98,7 +98,7 @@ export function renderMarkdownRowWindow(
 }
 
 /** Rows kept above and below the visible window when a long paragraph is materialized. */
-export const MARKDOWN_PARAGRAPH_OVERSCAN_ROWS = 32;
+const MARKDOWN_PARAGRAPH_OVERSCAN_ROWS = 32;
 
 /**
  * The part of a paragraph worth materializing for one rendered row window:

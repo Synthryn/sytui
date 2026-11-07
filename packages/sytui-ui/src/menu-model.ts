@@ -79,7 +79,7 @@ function selectedMenuItem(item: MenuItem, options: MenuRenderOptions): boolean {
     : sameKey(item.id, options.selectedId);
 }
 
-export function menuItemOpen(item: MenuItem, openSubmenuId: MenuItem["id"] | null): boolean {
+function menuItemOpen(item: MenuItem, openSubmenuId: MenuItem["id"] | null): boolean {
   return item.submenuOpen ?? item.expanded ?? item.open ?? sameKey(item.id, openSubmenuId ?? "");
 }
 
@@ -87,7 +87,7 @@ export function submenuNodeId(itemNodeId: MenuProps["id"]): string {
   return boundedComponentId(`${String(itemNodeId)}:submenu`);
 }
 
-export function menuEntryNodeId(
+function menuEntryNodeId(
   ownerId: MenuProps["id"],
   item: MenuItem,
   itemKey: MenuItem["id"] | undefined,

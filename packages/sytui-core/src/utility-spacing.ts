@@ -12,9 +12,9 @@ import type { ResolvedTheme } from "./style.ts";
  */
 
 export const MAX_SPACING_TOKEN_BYTES = 128;
-export const MAX_SPACING_VALUE_BYTES = 256;
-export const MAX_SPACING_THEME_DEPTH = 8;
-export const MAX_SPACING_DIMENSION = 32_768;
+const MAX_SPACING_VALUE_BYTES = 256;
+const MAX_SPACING_THEME_DEPTH = 8;
+const MAX_SPACING_DIMENSION = 32_768;
 
 const TEXT_ENCODER = new TextEncoder();
 const INTEGER_PATTERN = /^(?:0|[1-9]\d*)$/u;
@@ -24,11 +24,11 @@ const PIXEL_PATTERN = /^(?:0|[1-9]\d*)px$/iu;
 const FRACTION_PATTERN = /^(?:0|[1-9]\d*)\/(?:[1-9]\d*)$/u;
 const CSS_VALUE_PATTERN = /^[A-Za-z0-9_./%+\-()[\],# ]+$/u;
 
-export type SpacingSupport = "exact-cell" | "approximated-cell-fallback" | "unsupported";
+type SpacingSupport = "exact-cell" | "approximated-cell-fallback" | "unsupported";
 
-export type SpacingKind = "margin" | "padding" | "space" | "divide" | "gap";
+type SpacingKind = "margin" | "padding" | "space" | "divide" | "gap";
 
-export type SpacingAxis =
+type SpacingAxis =
   | "all"
   | "inline"
   | "block"
@@ -43,7 +43,7 @@ export type SpacingAxis =
   | "x"
   | "y";
 
-export type SpacingProperty =
+type SpacingProperty =
   | "margin"
   | "margin-inline"
   | "margin-block"
@@ -77,7 +77,7 @@ export type SpacingProperty =
   | "divide-opacity"
   | "divide-style";
 
-export type SpacingValue =
+type SpacingValue =
   | Readonly<{ readonly kind: "cells"; readonly value: number }>
   | Readonly<{ readonly kind: "percent"; readonly basisPoints: number }>
   | Readonly<{
@@ -88,7 +88,7 @@ export type SpacingValue =
   | Readonly<{ readonly kind: "theme"; readonly name: string; readonly value: string }>
   | Readonly<{ readonly kind: "auto" }>;
 
-export interface SpacingTheme {
+interface SpacingTheme {
   readonly spacing?: Readonly<Record<string, string | number>>;
   readonly margin?: Readonly<Record<string, string | number>>;
   readonly padding?: Readonly<Record<string, string | number>>;

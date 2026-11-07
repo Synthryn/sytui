@@ -15,15 +15,6 @@ import { composerState } from "./composer-state.ts";
 import { cleanProps } from "./component-utils.ts";
 import { boundedText } from "./composer-validation.ts";
 import { withResponsiveColumns } from "./responsive.ts";
-
-export {
-  DEFAULT_COMPOSER_COLUMNS,
-  DEFAULT_COMPOSER_HEIGHT,
-  MAX_COMPOSER_LABEL_LENGTH,
-  MAX_COMPOSER_MESSAGE_LENGTH,
-  MAX_COMPOSER_TOOL_DETAIL_LENGTH,
-  MAX_COMPOSER_TOOLS,
-} from "./composer-model.ts";
 export type {
   ComposerProps,
   ComposerStatus,

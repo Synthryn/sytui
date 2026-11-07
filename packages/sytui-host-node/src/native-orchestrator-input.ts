@@ -86,7 +86,7 @@ class NativeInputPump {
   }
 }
 
-export function routeNativeOrchestratorBatch<TReason>(
+function routeNativeOrchestratorBatch<TReason>(
   fence: NativeRecoveryFence<TReason>,
   maxPending: number,
   batch: SemanticEventBatch,
@@ -101,7 +101,7 @@ export function routeNativeOrchestratorBatch<TReason>(
   return routed;
 }
 
-export function routeNativeOrchestratorRecords<TReason>(
+function routeNativeOrchestratorRecords<TReason>(
   fence: NativeRecoveryFence<TReason>,
   maxPending: number,
   records: readonly NativeInputRecord[],

@@ -14,8 +14,8 @@ import type {
   TextSelectionPoint,
 } from "./text-selection-snapshot.ts";
 
-export const DEFAULT_TEXT_SELECTION_GRANULARITY: TextSelectionGranularity = "cell";
-export const DEFAULT_TEXT_SELECTION_WORD_POLICY: TextInputWordPolicy = "unicode";
+const DEFAULT_TEXT_SELECTION_GRANULARITY: TextSelectionGranularity = "cell";
+const DEFAULT_TEXT_SELECTION_WORD_POLICY: TextInputWordPolicy = "unicode";
 
 export interface TextSelectionRuntime {
   readonly wordPolicy: TextInputWordPolicy;

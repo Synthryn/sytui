@@ -77,7 +77,7 @@ export function validateOwner(owner: string): void {
   }
 }
 
-export function validOwner(owner: string): boolean {
+function validOwner(owner: string): boolean {
   return typeof owner === "string" && owner.length > 0 && owner.length <= MAX_OUTLINE_OWNER_LENGTH;
 }
 
@@ -85,13 +85,6 @@ export function validateMutationOwner(owner: string, operation: string): Control
   return validOwner(owner)
     ? success(owner)
     : failure(invalidInput(operation, "invalid owner", "a bounded history owner"));
-}
-
-export function requireItemId(input: {
-  readonly itemId?: string;
-  readonly targetId?: string;
-}): string {
-  return input.itemId ?? input.targetId ?? "";
 }
 
 export function revisionConflict(

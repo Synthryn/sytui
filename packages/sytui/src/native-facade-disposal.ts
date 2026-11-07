@@ -204,7 +204,7 @@ async function awaitNativeFacadeRoutePhase(
   return completed;
 }
 
-export async function observeNativeFacadeCleanup(
+async function observeNativeFacadeCleanup(
   operation: () => Promise<void>,
   failures: unknown[],
   onError: (error: unknown) => void,
@@ -349,7 +349,7 @@ function reportNativeFacadeError(
   }
 }
 
-export function throwNativeFacadeDisposalFailures(failures: readonly unknown[]): void {
+function throwNativeFacadeDisposalFailures(failures: readonly unknown[]): void {
   if (failures.length === 1) throw nativeError(failures[0]);
   if (failures.length > 1) throw new AggregateError(failures, "native facade disposal failed");
 }

@@ -87,7 +87,7 @@ export function controlsView(options: {
   );
 }
 
-export function applyControlPart(
+function applyControlPart(
   element: UIElement,
   parts: ProcessViewPartStyles | undefined,
   name: "cancel" | "restart",
@@ -95,7 +95,7 @@ export function applyControlPart(
   return applyPartStyle(applyPartStyle(element, parts?.control), parts?.[name]);
 }
 
-export function controlBindings(
+function controlBindings(
   commandId: string,
   title: string,
   disabled: boolean,

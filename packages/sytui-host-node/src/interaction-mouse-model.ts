@@ -19,13 +19,13 @@ import type { ActivePointerState, dispatchPointerLifecycle } from "./interaction
 export const LEGACY_POINTER_ID = 0;
 
 export type InputMouseHandlerResult = boolean | void;
-export type InputMouseHandler = (event: InputMouseEvent) => InputMouseHandlerResult;
+type InputMouseHandler = (event: InputMouseEvent) => InputMouseHandlerResult;
 export type InputAsyncMouseHandler = (
   event: InputMouseEvent,
   context?: { readonly signal: AbortSignal },
 ) => InputMouseHandlerResult | Promise<InputMouseHandlerResult>;
-export type InputCommandHandler = (invocation: CommandInvocation) => undefined;
-export type InputAsyncCommandHandler = (
+type InputCommandHandler = (invocation: CommandInvocation) => undefined;
+type InputAsyncCommandHandler = (
   invocation: CommandInvocation,
   context?: { readonly signal: AbortSignal },
 ) => void | Promise<void>;
@@ -67,7 +67,7 @@ export interface PreparedMouseEvent {
   readonly pointer: PointerEventMetadata;
 }
 
-export interface PendingHoverMotion {
+interface PendingHoverMotion {
   readonly event: InputMouseEvent;
   readonly handler: InputAsyncMouseHandler;
   readonly lifecycle: InputInteractionLifecycle | undefined;

@@ -50,7 +50,7 @@ export function selectionCallbacks(
   };
 }
 
-export function selectionRequest(
+function selectionRequest(
   controller: TextSelectionController,
 ): Readonly<{ readonly selection?: NativeTextSelection }> {
   const selection = controller.snapshot.selection;

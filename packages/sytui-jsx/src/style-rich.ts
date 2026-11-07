@@ -96,7 +96,7 @@ export function authorPaint(
   };
 }
 
-export function authorGradient(value: UIPropValue, label: string): StyleGradient {
+function authorGradient(value: UIPropValue, label: string): StyleGradient {
   const source = recordValue(value);
   if (source === null) throw styleValueError(label, value, "a bounded gradient object");
   assertKeys(source, ["direction", "shape", "stops"], label);
@@ -151,7 +151,7 @@ function authorCornerRadii(
 
 const CORNERS = ["topLeft", "topRight", "bottomRight", "bottomLeft"] as const;
 
-export function authorShadow(value: UIPropValue, label: string): StyleShadow {
+function authorShadow(value: UIPropValue, label: string): StyleShadow {
   const source = recordValue(value);
   if (source === null) throw styleValueError(label, value, "a bounded shadow object");
   assertKeys(source, ["blurRadius", "color", "inset", "offset", "spread"], label);
@@ -173,7 +173,7 @@ export function authorShadow(value: UIPropValue, label: string): StyleShadow {
   };
 }
 
-export function requiredOpacity(value: UIPropValue | undefined, label: string): number {
+function requiredOpacity(value: UIPropValue | undefined, label: string): number {
   if (
     typeof value !== "number" ||
     !Number.isFinite(value) ||

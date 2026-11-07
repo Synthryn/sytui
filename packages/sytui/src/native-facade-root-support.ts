@@ -36,14 +36,6 @@ export function clearNativeTracking(
   abortedRecoveryTransactions.clear();
 }
 
-export function clearNativePending(
-  pendingCommits: Map<string, NativeFacadePendingCommit>,
-  nativeRecoveryTransactions: Set<string>,
-): void {
-  pendingCommits.clear();
-  nativeRecoveryTransactions.clear();
-}
-
 export function rememberAbortedRootEpoch(abortedRootEpochs: Set<string>, epoch: bigint): void {
   const rootEpoch = String(epoch);
   abortedRootEpochs.delete(rootEpoch);

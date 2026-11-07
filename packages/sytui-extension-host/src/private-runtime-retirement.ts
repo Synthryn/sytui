@@ -192,7 +192,3 @@ function authorityPath(authority: Authority): string {
     ? `/proc/self/fd/${String(authority.descriptor)}`
     : canonicalPrivateRuntimePath(authority.path);
 }
-
-export function isRetired(result: PrivateRuntimeRetirement): boolean {
-  return result.outcome === "retired" || result.outcome === "missing";
-}

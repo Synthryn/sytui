@@ -6,7 +6,7 @@ import type {
 } from "@sytui/host-node";
 
 /** Rebase final cleanup after native recovery or overlay commits overtook JSX allocation. */
-export function disposalBytes(
+function disposalBytes(
   disposal: HostIdentityResult,
   session: NativeSessionHandle,
   fallbackTransaction: string | null,

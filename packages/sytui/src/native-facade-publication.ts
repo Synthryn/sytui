@@ -398,15 +398,6 @@ function discardSupersededNativePublications(
   }
 }
 
-export function discardPendingNativePublicationsForRoot(
-  pendingPublications: NativeFacadePendingPublication[],
-  rootEpoch: string,
-): void {
-  for (let index = pendingPublications.length - 1; index >= 0; index -= 1) {
-    if (pendingPublications[index]?.rootEpoch === rootEpoch) pendingPublications.splice(index, 1);
-  }
-}
-
 export function flushPendingNativePublications(
   options: NativeEvidencePublisherOptions,
   rootEpoch: string,

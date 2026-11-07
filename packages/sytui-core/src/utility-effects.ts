@@ -146,7 +146,7 @@ function shadowPresetValue(utility: string): StyleShadow | null | undefined {
   return SHADOW_PRESET_VALUES[utility];
 }
 
-export type EffectsUnsupportedFamily =
+type EffectsUnsupportedFamily =
   | "blend"
   | "filter"
   | "backdrop-filter"

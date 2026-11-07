@@ -1,11 +1,11 @@
-export const MAX_PUBLIC_RECEIPT_ITEMS = 65_536;
+const MAX_PUBLIC_RECEIPT_ITEMS = 65_536;
 export const MAX_PUBLIC_ARGUMENTS = 1_024;
 export const MAX_PUBLIC_STRING_LENGTH = 1_048_576;
 export const MAX_PUBLIC_ERROR_ITEMS = 256;
 export const MAX_PUBLIC_SEQUENCE_ITEMS = 512;
-export const MAX_PUBLIC_PATH_ITEMS = 256;
-export const MAX_PUBLIC_MODIFIERS = 4;
-export const MAX_PUBLIC_POINTER_COORDINATE = 1_000_000;
+const MAX_PUBLIC_PATH_ITEMS = 256;
+const MAX_PUBLIC_MODIFIERS = 4;
+const MAX_PUBLIC_POINTER_COORDINATE = 1_000_000;
 
 export function adaptPublicArray<Value>(
   value: unknown,
@@ -137,7 +137,7 @@ export function nullableNodeId(value: unknown, label: string): bigint | null {
   return value === null ? null : requiredNodeId(value, label);
 }
 
-export function safeInteger(value: unknown, label: string): number {
+function safeInteger(value: unknown, label: string): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value))
     throw new TypeError(`invalid ${label}`);
   return value;

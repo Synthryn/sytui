@@ -137,6 +137,6 @@ export function isBoundedIndex(value: number | undefined, length: number): value
   return value !== undefined && Number.isSafeInteger(value) && value >= 0 && value < length;
 }
 
-export function isResolution(value: string): value is QuestionResolution {
+function isResolution(value: string): value is QuestionResolution {
   return value === "replied" || value === "cancelled" || value === "expired";
 }

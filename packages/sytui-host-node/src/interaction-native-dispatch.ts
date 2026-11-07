@@ -6,7 +6,7 @@ import type { InputParserEvent } from "./input-parser-types.ts";
 const guards = new WeakMap<object, () => InteractionResult<boolean>>();
 const preparations = new WeakMap<object, NativeDispatchPreparation>();
 
-export interface NativeDispatchPreparationContext {
+interface NativeDispatchPreparationContext {
   readonly focusNode: (nodeId: bigint | null) => InteractionResult<bigint | null>;
 }
 

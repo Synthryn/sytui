@@ -134,7 +134,7 @@ export interface SnapshotBudget {
   bytes: number;
 }
 
-export interface SnapshotJsonArray {
+interface SnapshotJsonArray {
   readonly length: number;
   readonly [index: number]: SnapshotJsonValue;
 }

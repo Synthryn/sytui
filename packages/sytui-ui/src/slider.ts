@@ -24,10 +24,10 @@ import { withResponsiveColumns } from "./responsive.ts";
 import { mergeUIClassName, UI_THEME_CLASS_NAMES } from "./theme.ts";
 import { Text } from "./controls.ts";
 
-export const DEFAULT_SLIDER_WIDTH = 24;
-export const MAX_SLIDER_WIDTH = 128;
-export const MAX_SLIDER_LABEL_LENGTH = 4_096;
-export const MAX_SLIDER_ERROR_LENGTH = 4_096;
+const DEFAULT_SLIDER_WIDTH = 24;
+const MAX_SLIDER_WIDTH = 128;
+const MAX_SLIDER_LABEL_LENGTH = 4_096;
+const MAX_SLIDER_ERROR_LENGTH = 4_096;
 
 export type SliderPartStyles = UIPartStyles<"root" | "track" | "fill" | "thumb" | "value">;
 

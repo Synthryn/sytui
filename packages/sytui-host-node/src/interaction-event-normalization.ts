@@ -76,7 +76,7 @@ export function pointerInput(
       };
 }
 
-export function normalizedPointerGesture(
+function normalizedPointerGesture(
   event: InputMouseEvent,
   button = normalizedInputButton(event),
 ): "activate" | "context" | "drag" {

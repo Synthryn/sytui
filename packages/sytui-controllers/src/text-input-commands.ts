@@ -26,12 +26,6 @@ export type DeleteKind =
   | "delete-line-backward"
   | "delete-line-forward";
 
-export type CompositionKind =
-  | "composition-start"
-  | "composition-update"
-  | "composition-end"
-  | "composition-cancel";
-
 export type TextCommand =
   | Readonly<{
       readonly kind: "focus" | "blur" | "undo" | "redo" | "select-all" | "clear-selection";

@@ -92,17 +92,3 @@ export function VirtualizedList<Item>(options: VirtualizedListOptions<Item>): UI
     return failureSurface(options, cause);
   }
 }
-
-export type {
-  VirtualListDataSource,
-  VirtualListResult,
-  VirtualListRow,
-  VirtualListViewport,
-  VirtualListWindow,
-};
-export type {
-  VirtualizedListController,
-  VirtualizedListKey,
-  VirtualizedListPartStyles,
-  VirtualizedListSelectionState,
-} from "./virtualized-list-selection.ts";

@@ -55,7 +55,6 @@ export type {
   LocalizationEvidence,
   LocalizationEvidenceStatus,
   LocalizationLayer,
-  LocalizationMutationBoundary,
   LocalizationNativeEvidence,
   LocalizationObservation,
   LocalizationPipelineOptions,

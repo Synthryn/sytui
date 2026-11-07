@@ -25,7 +25,7 @@ export interface MarkdownProps extends UICommonProps {
   readonly codeBlockIndent?: string;
 }
 
-export type MarkdownRestProps = Omit<
+type MarkdownRestProps = Omit<
   MarkdownProps,
   | "children"
   | "source"

@@ -1,7 +1,7 @@
 import type { UIKey } from "@sytui/jsx";
 
 /** Keep collection identities bounded before they reach the retained scene. */
-export const MAX_DATA_GRID_IDENTITY_LENGTH = 256;
+const MAX_DATA_GRID_IDENTITY_LENGTH = 256;
 
 const MAX_DATA_GRID_BIGINT_IDENTITY = 10n ** BigInt(MAX_DATA_GRID_IDENTITY_LENGTH) - 1n;
 

@@ -37,23 +37,9 @@ import type {
   TableColumnLayout,
   TableColumnSizing,
 } from "./table-layout-types.ts";
-export { normalizeTableProps } from "./table-model.ts";
 export type { NormalizedTableProps } from "./table-model.ts";
 
-export {
-  isRichTableCell,
-  responsiveSelectionCell,
-  tableCellChild,
-  tableCellText,
-  tableColumnStyle,
-  tableRowCell,
-} from "./table-cell-layout.ts";
-
-export type {
-  TableColumnEntry,
-  TableColumnLayout,
-  TableColumnSizing,
-} from "./table-layout-types.ts";
+export type { TableColumnEntry } from "./table-layout-types.ts";
 
 export interface TableStickyRegions {
   readonly left: readonly number[];

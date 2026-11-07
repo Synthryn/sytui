@@ -3,11 +3,11 @@ import { isSytuiError, type SytuiError } from "./errors.ts";
 /** Keep local failure reports useful without turning them into stack traces. */
 export const MAX_LOCAL_FAILURE_DIAGNOSTIC_BYTES = 1_024;
 export const MAX_LOCAL_FAILURE_DIAGNOSTIC_DEPTH = 8;
-export const MAX_LOCAL_FAILURE_DIAGNOSTIC_TEXT_BYTES = 256;
+const MAX_LOCAL_FAILURE_DIAGNOSTIC_TEXT_BYTES = 256;
 
-export type SytuiFailureDiagnosticStage = "input" | "render";
+type SytuiFailureDiagnosticStage = "input" | "render";
 
-export type SytuiFailureDiagnosticCategory =
+type SytuiFailureDiagnosticCategory =
   | "component"
   | "input"
   | "renderer"

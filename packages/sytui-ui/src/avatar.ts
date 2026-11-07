@@ -8,7 +8,7 @@ import { Image, type ImageCrop, type ImageFit, type MediaSource } from "./media.
 import { Text } from "./controls.ts";
 import { mergeUIClassName } from "./theme.ts";
 
-export const DEFAULT_AVATAR_SIZE = 2;
+const DEFAULT_AVATAR_SIZE = 2;
 /**
  * A cell is about twice as tall as it is wide, so `size` rows need `size * 2`
  * columns to paint a circle or a square instead of a tall ellipse.
@@ -16,8 +16,8 @@ export const DEFAULT_AVATAR_SIZE = 2;
 const AVATAR_CELL_ASPECT = 2;
 const MIN_ROUND_AVATAR_SIZE = 3;
 export const MAX_AVATAR_SIZE = 256;
-export const MAX_AVATAR_FALLBACK_LENGTH = 2;
-export const MAX_AVATAR_LABEL_LENGTH = 4_096;
+const MAX_AVATAR_FALLBACK_LENGTH = 2;
+const MAX_AVATAR_LABEL_LENGTH = 4_096;
 
 /** Identity-oriented status values stay independent from any user model. */
 export type AvatarStatus =

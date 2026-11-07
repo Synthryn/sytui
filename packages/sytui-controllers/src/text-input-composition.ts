@@ -9,7 +9,7 @@ import {
 } from "./shared.ts";
 
 /** Bounded composing text keeps IME previews from becoming an untracked buffer. */
-export const MAX_TEXT_INPUT_COMPOSITION_LENGTH = 16_384;
+const MAX_TEXT_INPUT_COMPOSITION_LENGTH = 16_384;
 
 export interface TextInputComposition {
   /** UTF-16 range currently owned by the composing text. */

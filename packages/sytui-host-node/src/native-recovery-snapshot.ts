@@ -217,7 +217,7 @@ export function snapshotNativeCommitSubmission(
 }
 
 /** Test whether a submission was detached by this module. */
-export function isNativeCommitSubmissionSnapshot(value: unknown): boolean {
+function isNativeCommitSubmissionSnapshot(value: unknown): boolean {
   return (
     typeof value === "object" && value !== null && NATIVE_COMMIT_SUBMISSION_SNAPSHOTS.has(value)
   );
@@ -231,7 +231,7 @@ export function cloneNativeCommitSubmission(
 }
 
 /** Clone a pristine submission and report the cost of that detached copy. */
-export function cloneNativeCommitSubmissionWithSize(
+function cloneNativeCommitSubmissionWithSize(
   submission: NativeCommitSubmission | Uint8Array,
 ): NativeCommitSubmissionSnapshot {
   const metadata = getNativeCommitSubmissionMetadata(submission);
@@ -291,13 +291,6 @@ function cloneNativeCommitContextWithSize(
 export function cloneNativeSnapshot<Value>(value: Value): Value;
 export function cloneNativeSnapshot(value: unknown): unknown;
 export function cloneNativeSnapshot(value: unknown): unknown {
-  return cloneNativeSnapshotWithSize(value).value;
-}
-
-/** Deeply clone generic recovery evidence with bounded traversal. */
-export function cloneNativeRecoveryValue<Value>(value: Value): Value;
-export function cloneNativeRecoveryValue(value: unknown): unknown;
-export function cloneNativeRecoveryValue(value: unknown): unknown {
   return cloneNativeSnapshotWithSize(value).value;
 }
 

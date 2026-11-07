@@ -44,7 +44,6 @@ export type {
   CompositeKeyContractInspection,
   CompositeKeyDiagnostics,
   CompositeKeyInspection,
-  CompositeKeyProgress,
   CompositeKeyResolution,
   CompositeKeyRouterOptions,
 } from "./interaction-composite.ts";

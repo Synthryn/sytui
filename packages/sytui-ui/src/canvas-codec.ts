@@ -39,7 +39,7 @@ export interface CanvasShape {
   readonly miterLimit?: number;
 }
 
-export const MAX_CANVAS_SHAPES = 256;
+const MAX_CANVAS_SHAPES = 256;
 export const MAX_CANVAS_COMMANDS = 4096;
 /** Payload cap: one binary media property carries at most the media property limit. */
 export const MAX_CANVAS_PAYLOAD_BYTES = MAX_MEDIA_PAYLOAD_BYTES;

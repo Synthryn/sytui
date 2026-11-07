@@ -6,7 +6,3 @@ export type NativeStyleRegistryRegistrationInput = StyleRegistryRegistrationInpu
 export interface NativeStyleRegistryHandle {
   readonly register: (registration: NativeStyleRegistryRegistrationInput) => unknown;
 }
-
-export interface NativeStyleRegistryConstructor {
-  new (): unknown;
-}

@@ -5,7 +5,7 @@ import {
   type NativeFacadeDisposalStatus,
 } from "./native-facade-disposal.ts";
 
-export interface NativeFacadeDetachedDisposalOptions {
+interface NativeFacadeDetachedDisposalOptions {
   readonly routeBridge: NativeInteractionRouteBridge;
   readonly disposeOrchestrator?: () => Promise<void>;
   readonly disposeSource: () => void;
@@ -85,7 +85,7 @@ export function detachNativeFacadeBridgeResources(
   });
 }
 
-export function detachNativeFacadeResourcesWithStatus(
+function detachNativeFacadeResourcesWithStatus(
   options: NativeFacadeDetachedDisposalOptions,
 ): Promise<void> {
   let routeSettled = false;

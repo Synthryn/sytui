@@ -95,7 +95,7 @@ export function classNameSource(value: unknown): string | null {
   return value.length === 0 ? null : value;
 }
 
-export function rustClassNameSource(value: string | null, style?: unknown): string | null {
+function rustClassNameSource(value: string | null, style?: unknown): string | null {
   if (value === null || value.split(/\s+/u).some((token) => !rustClassTokenSupported(token))) {
     return null;
   }

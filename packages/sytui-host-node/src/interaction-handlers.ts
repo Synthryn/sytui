@@ -343,7 +343,7 @@ export interface InputInteractionLifecycle {
   readonly joinCallbacks?: () => Promise<void>;
 }
 
-export type InputInteractionAsyncHandler<Event, Result = boolean | void> = (
+type InputInteractionAsyncHandler<Event, Result = boolean | void> = (
   event: Event,
   context?: InputInteractionCallbackContext,
 ) => Result | Promise<Result>;

@@ -16,18 +16,18 @@ export interface TableSelectionSnapshot extends SelectionSnapshot {
   readonly visibleColumnIndices: readonly number[];
 }
 
-export interface TableSelectionColumn {
+interface TableSelectionColumn {
   readonly id: string;
   readonly label?: string;
   readonly disabled?: boolean;
 }
 
-export interface TableSelectionCell {
+interface TableSelectionCell {
   readonly rowId: string;
   readonly columnId: string;
 }
 
-export interface TableSelectionViewport {
+interface TableSelectionViewport {
   readonly rowOffset: number;
   readonly columnOffset: number;
   readonly rowCount: number;

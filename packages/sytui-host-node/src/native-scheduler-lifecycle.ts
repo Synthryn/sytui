@@ -17,7 +17,7 @@ export interface NativeSliceDisposalContext {
   readonly resolveIdleIfReady: (disposed?: boolean) => void;
 }
 
-export function disposeNativeSliceSession(
+function disposeNativeSliceSession(
   session: NativeSessionHandle,
   sessionDisposed: boolean,
   markSessionDisposed: () => void,
@@ -75,7 +75,7 @@ export function disposeNativeSliceSession(
   return failures;
 }
 
-export async function finishNativeSliceDispose(
+async function finishNativeSliceDispose(
   active: Promise<NativeSliceDrainReport>,
   failures: readonly unknown[],
   context: NativeSliceDisposalContext,
@@ -110,7 +110,7 @@ export async function finishNativeSliceDispose(
   context.resolveIdleIfReady(true);
 }
 
-export async function finishImmediateNativeSliceDispose(
+async function finishImmediateNativeSliceDispose(
   failures: readonly unknown[],
   context: NativeSliceDisposalContext,
 ): Promise<void> {
@@ -132,7 +132,7 @@ export async function finishImmediateNativeSliceDispose(
   context.resolveIdleIfReady(true);
 }
 
-export function observeNativeSliceDispose(
+function observeNativeSliceDispose(
   operation: Promise<void>,
   context: NativeSliceDisposalContext,
 ): void {
@@ -154,7 +154,7 @@ export function observeNativeSliceDispose(
   );
 }
 
-export function aggregateNativeSliceDisposeFailures(failures: readonly unknown[]): Error | null {
+function aggregateNativeSliceDisposeFailures(failures: readonly unknown[]): Error | null {
   if (failures.length === 0) return null;
   if (failures.length === 1) {
     const [failure] = failures;
@@ -165,7 +165,7 @@ export function aggregateNativeSliceDisposeFailures(failures: readonly unknown[]
   return new AggregateError(failures, "native slice scheduler disposal failed");
 }
 
-export function uniqueNativeSliceFailures(failures: readonly unknown[]): unknown[] {
+function uniqueNativeSliceFailures(failures: readonly unknown[]): unknown[] {
   const unique: unknown[] = [];
   for (const failure of failures) if (!unique.includes(failure)) unique.push(failure);
   return unique;

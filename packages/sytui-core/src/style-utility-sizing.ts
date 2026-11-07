@@ -4,7 +4,7 @@ import type { MutableStyle } from "./style-utilities.ts";
 import { cloneLength, invalid, validateLength, validateUtilityToken } from "./style-validation.ts";
 
 /** Length properties understood by the sizing utility family. */
-export type SizingProperty =
+type SizingProperty =
   | "width"
   | "height"
   | "min-width"
@@ -36,7 +36,7 @@ export interface SizingTheme {
   readonly variables?: Readonly<Record<string, SizingThemeValue>>;
 }
 
-export type SizingThemeValue = LengthValue | number | string;
+type SizingThemeValue = LengthValue | number | string;
 
 export interface SizingDiagnostic {
   readonly code: SizingDiagnosticCode;
@@ -47,7 +47,7 @@ export interface SizingDiagnostic {
   readonly requested: string;
 }
 
-export interface SizingDeclaration {
+interface SizingDeclaration {
   readonly property: PhysicalSizingProperty;
   readonly value: LengthValue;
 }
@@ -87,7 +87,7 @@ type LengthResolution =
       readonly approximation?: undefined;
     };
 
-export const SIZING_UNSUPPORTED_REMEDY =
+const SIZING_UNSUPPORTED_REMEDY =
   "replace the sizing value with a supported terminal-cell length or handle the diagnostic explicitly";
 
 const SIZING_PREFIXES: readonly [string, PhysicalSizingProperty | "size"][] = [
@@ -187,12 +187,6 @@ export function resolveSizingUtility(utility: string, theme?: SizingTheme): Sizi
     diagnostic: value.diagnostic,
     ...(value.approximation === undefined ? {} : { approximation: value.approximation }),
   };
-}
-
-/** Validate whether a token belongs to this family, including explicit diagnostics. */
-export function validateSizingUtility(utility: string, theme?: SizingTheme): boolean {
-  const result = resolveSizingUtility(utility, theme);
-  return result.kind !== "unrecognized";
 }
 
 /** Apply the exact subset representable by today's mutable StyleIR. */

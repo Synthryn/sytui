@@ -839,17 +839,6 @@ export class InputInteractionHost {
     return this.admissionFailure() ?? this.#operations.cancelPointerAsync(dispatchGeneration);
   }
 
-  private synchronizeRoute(routeGeneration: string): InteractionResult<boolean> {
-    return this.#operations.synchronizeRoute(routeGeneration);
-  }
-
-  private synchronizeRouteAsync(
-    routeGeneration: string,
-    dispatchGeneration = this.#dispatchGeneration,
-  ): Promise<InteractionResult<boolean>> {
-    return this.#operations.synchronizeRouteAsync(routeGeneration, dispatchGeneration);
-  }
-
   replaceArtifacts(
     artifacts: InputInteractionArtifacts | InputInteractionArtifactSnapshot,
   ): InteractionResult<boolean> {

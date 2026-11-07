@@ -136,7 +136,7 @@ class SharedResidentMemoryMonitor {
   }
 }
 
-export const SHARED_RESIDENT_MEMORY_MONITOR = new SharedResidentMemoryMonitor();
+const SHARED_RESIDENT_MEMORY_MONITOR = new SharedResidentMemoryMonitor();
 
 const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
 const REFLECT_APPLY = Reflect.apply;

@@ -85,7 +85,6 @@ export type {
 } from "./native-artifact.ts";
 export type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
 export { NATIVE_BUILD_CONFIGURATION } from "./native-artifact.ts";
-export { asNativeBinding } from "./native-binding.ts";
 export {
   createNativeSession,
   loadNativeBinding,

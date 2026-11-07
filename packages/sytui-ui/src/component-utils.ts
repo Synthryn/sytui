@@ -14,7 +14,7 @@ import { fraction, mergeUIStyle } from "./component-helpers.ts";
 import type { UIPartStyle } from "./component-types.ts";
 import { mergeUIClassName } from "./theme.ts";
 
-export const MAX_COMPONENT_ID_LENGTH = 128;
+const MAX_COMPONENT_ID_LENGTH = 128;
 const MAX_INTERNAL_SYMBOL_PROPS = 1;
 const INPUT_ATTACHMENT_PROVENANCE = Symbol.for("sytui.inputAttachment.provenance");
 

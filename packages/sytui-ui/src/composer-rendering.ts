@@ -22,7 +22,7 @@ import {
 import { boundedOptional, boundedText } from "./composer-validation.ts";
 import type { ComposerState } from "./composer-state.ts";
 
-export function renderStatus(
+function renderStatus(
   status: ComposerStatus,
   statusMessage: string | undefined,
   error: string | undefined,
@@ -54,7 +54,7 @@ export function renderStatus(
   return applyPartStyle(surface, partStyle);
 }
 
-export function renderAttachments(
+function renderAttachments(
   attachments: UIChild | undefined,
   label: string,
   partStyle: UIPartStyle | undefined,
@@ -84,7 +84,7 @@ export function renderAttachments(
   return applyPartStyle(surface, partStyle);
 }
 
-export function renderTools(
+function renderTools(
   tools: readonly ComposerTool[],
   label: string,
   columns: number,
@@ -422,7 +422,7 @@ export function composerContent(options: {
   return content;
 }
 
-export function flattenChildren(children: UIChild): UIChild[] {
+function flattenChildren(children: UIChild): UIChild[] {
   if (isUIChildArray(children)) return children.flatMap((child) => flattenChildren(child));
   if (children === null || typeof children === "boolean") return [];
   return [children];

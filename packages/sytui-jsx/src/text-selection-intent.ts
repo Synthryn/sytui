@@ -21,7 +21,7 @@ export function copyDefaultTextSelection(
   return target;
 }
 
-export function effectiveTextSelection(
+function effectiveTextSelection(
   element: UIElement,
   primaryScope: boolean,
   selectable: boolean,
@@ -29,7 +29,7 @@ export function effectiveTextSelection(
   return defaultTextSelection.has(element) && primaryScope ? false : selectable;
 }
 
-export function primaryTextSelectionScope(
+function primaryTextSelectionScope(
   element: UIElement,
   input: boolean,
   inherited: boolean,

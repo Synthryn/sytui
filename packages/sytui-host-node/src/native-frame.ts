@@ -5,8 +5,6 @@ import {
   type UnicodeProfileId,
 } from "@sytui/core";
 
-export type NativeFrameFailure = (message: string, artifactPath: string) => Error;
-
 export interface NativeFrameSpan {
   readonly id: string;
   readonly row: number;

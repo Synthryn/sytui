@@ -35,8 +35,6 @@ import type {
   SshResizeReceipt,
 } from "./ssh-transport.ts";
 import type { SerializedWriter, WriterSnapshot } from "./writer.ts";
-
-export type { SshRemoteSessionErrorCode } from "./ssh-session-validation.ts";
 export { SshRemoteSessionError } from "./ssh-session-validation.ts";
 
 /**

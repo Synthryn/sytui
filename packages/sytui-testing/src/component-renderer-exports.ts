@@ -7,7 +7,6 @@ import { ComponentTestRendererException } from "./component-renderer-errors.ts";
 import { createUserEvent, userEvent } from "./component-renderer-user-event.ts";
 
 export { ComponentTestRendererException, createUserEvent, userEvent };
-export { getByRole, getByText, queryByRole, queryByText } from "./component-renderer-screen.ts";
 
 export function renderComponent<State = unknown>(
   input: ComponentTestInput<State>,

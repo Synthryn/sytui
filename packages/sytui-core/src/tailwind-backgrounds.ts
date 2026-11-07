@@ -9,11 +9,11 @@ import {
 /** Maximum source retained while parsing one background utility. */
 export const MAX_TAILWIND_BACKGROUND_LENGTH = 1_024;
 /** Maximum color stops admitted by one background gradient. */
-export const MAX_TAILWIND_BACKGROUND_STOPS = 16;
+const MAX_TAILWIND_BACKGROUND_STOPS = 16;
 
 const UNSUPPORTED_PROPERTY = "SYTUI_STYLE_UNSUPPORTED_PROPERTY" as const;
 
-export type TailwindBackgroundUnsupportedFeature =
+type TailwindBackgroundUnsupportedFeature =
   | "attachment"
   | "blend"
   | "clip"
@@ -42,7 +42,7 @@ export interface TailwindBackgroundDiagnostic {
   readonly remedy: "Replace the property with a supported terminal utility or handle the diagnostic explicitly.";
 }
 
-export type TailwindBackgroundGradientKind = "linear" | "radial";
+type TailwindBackgroundGradientKind = "linear" | "radial";
 
 export interface TailwindBackgroundGradientStop {
   readonly role: "from" | "via" | "to" | "arbitrary";
@@ -51,7 +51,7 @@ export interface TailwindBackgroundGradientStop {
   readonly position: number;
 }
 
-export interface TailwindBackgroundColor {
+interface TailwindBackgroundColor {
   readonly kind: "color";
   readonly color: TailwindColorIntent;
 }
@@ -82,14 +82,14 @@ export type TailwindBackgroundParseResult =
       readonly remedy: "forward the utility to its owning family";
     }>;
 
-export interface TailwindBackgroundCellFallback {
+interface TailwindBackgroundCellFallback {
   readonly kind: "none" | "solid";
   readonly color?: string;
   readonly approximate?: boolean;
   readonly reason?: string;
 }
 
-export interface TailwindBackgroundRichPaint {
+interface TailwindBackgroundRichPaint {
   readonly kind: "solid" | "linear-gradient" | "radial-gradient";
   readonly color?: TailwindColorIntent;
   readonly direction?: string;

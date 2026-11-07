@@ -19,7 +19,7 @@ import type { NativeRootCommit } from "./native-root.ts";
 import type { UIViewport } from "./public-types.ts";
 import type { SytuiMeasuredScroll, SytuiMeasuredScrollLookup } from "./public-types-source.ts";
 
-export interface NativeFacadeMeasuredScrollIndex {
+interface NativeFacadeMeasuredScrollIndex {
   readonly commit: NativeAppliedCommit;
   readonly targets: ReadonlyMap<string, SytuiMeasuredScroll>;
 }
@@ -34,7 +34,7 @@ export interface NativeFacadeMeasuredScrollContext {
   }>;
 }
 
-export function nativeFacadeMeasuredScrollIndex(
+function nativeFacadeMeasuredScrollIndex(
   commit: NativeAppliedCommit | null,
 ): NativeFacadeMeasuredScrollIndex | null {
   const geometry = commit?.geometry;
@@ -81,7 +81,7 @@ export function nativeFacadeMeasuredScrollIndex(
  * viewport of the render asking. Any mismatch (another session, scene revision
  * or viewport size) yields `null`, never geometry for a different scene.
  */
-export function nativeFacadeMeasuredScrollFor(
+function nativeFacadeMeasuredScrollFor(
   index: NativeFacadeMeasuredScrollIndex | null,
   artifacts: InputInteractionArtifactSnapshot | null,
   publicTargetIds: ReadonlySet<string>,

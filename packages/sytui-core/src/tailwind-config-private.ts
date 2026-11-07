@@ -130,7 +130,6 @@ export const PLUGIN_KEYS = new Set(["id", "name", "handler", "options", "utiliti
 
 export { MAX_BLOCKLIST_ENTRIES, MAX_CONFIG_DEPTH, MAX_CONTENT_PATH_LENGTH, MAX_CONTENT_PATHS };
 export {
-  MAX_DATA_STRING_LENGTH,
   MAX_UTILITY_NAME_LENGTH,
   MAX_OBJECT_KEYS,
   MAX_PLUGINS,

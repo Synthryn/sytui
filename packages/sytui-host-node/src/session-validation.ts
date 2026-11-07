@@ -80,7 +80,7 @@ export function validateOutput(output: unknown): asserts output is SessionOutput
   }
 }
 
-export function malformedOutputError(): TerminalSessionError {
+function malformedOutputError(): TerminalSessionError {
   return new TerminalSessionError(
     "SYTUI_SESSION_WRITE_FAILURE",
     "a typed terminal output payload",
@@ -89,7 +89,7 @@ export function malformedOutputError(): TerminalSessionError {
   );
 }
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 

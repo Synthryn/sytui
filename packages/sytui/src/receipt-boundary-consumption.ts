@@ -58,7 +58,7 @@ export function adaptInteractionReceipt(value: unknown): SytuiInteractionReceipt
   });
 }
 
-export function adaptKeyboardOutcome(value: unknown): PublicKeyboardOutcome {
+function adaptKeyboardOutcome(value: unknown): PublicKeyboardOutcome {
   const outcome = readRecord(value, "keyboard outcome");
   return Object.freeze({
     targetId: nullableNodeId(requiredField(outcome, "targetId"), "keyboard target id"),
@@ -69,7 +69,7 @@ export function adaptKeyboardOutcome(value: unknown): PublicKeyboardOutcome {
   });
 }
 
-export function adaptPointerOutcome(value: unknown): PublicPointerOutcome {
+function adaptPointerOutcome(value: unknown): PublicPointerOutcome {
   const outcome = readRecord(value, "pointer outcome");
   return Object.freeze({
     targetId: nullableNodeId(requiredField(outcome, "targetId"), "pointer target id"),

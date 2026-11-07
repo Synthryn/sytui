@@ -30,7 +30,7 @@ export interface SessionScreenSnapshot {
   readonly geometry: TerminalScreenGeometry;
 }
 
-export function createSessionScreen(
+function createSessionScreen(
   screenMode: unknown,
   footerHeight: unknown,
   externalOutputMode: unknown,
@@ -77,7 +77,7 @@ export function assertInitialScreenMode(
   }
 }
 
-export function mapScreenResizeEvents(
+function mapScreenResizeEvents(
   events: readonly InputParserEvent[],
   screen: ScreenMode,
   geometry: TerminalScreenGeometry,
@@ -100,7 +100,7 @@ export function resizeSessionScreen(
   return mapScreenResizeEvents(events, screen.options.screenMode, screen.geometry);
 }
 
-export type { ExternalOutputMode, ScreenMode, TerminalScreenGeometry, TerminalScreenOptions };
+export type { TerminalScreenGeometry, TerminalScreenOptions };
 
 function positiveDimensions(value: TerminalDimensions): boolean {
   return (

@@ -39,7 +39,7 @@ export function chartDatumActionKey(datumId: string, index: number): string {
   return scopedNodeKey("chart-point-action", datumId, index);
 }
 
-export function isChartInteractionSnapshot(
+function isChartInteractionSnapshot(
   snapshot: ControllerSnapshot,
 ): snapshot is ChartInteractionSnapshot {
   if (

@@ -17,7 +17,7 @@ import type { DataGridSource } from "./data-grid-source.ts";
 import type { VirtualizedListSelectionState } from "./virtualized-list-selection.ts";
 
 /** The two directions understood by both eager and source-backed grids. */
-export type DataGridSortDirection = "ascending" | "descending";
+type DataGridSortDirection = "ascending" | "descending";
 
 /** A stable column-keyed ordering choice. */
 export interface DataGridSortDescriptor {

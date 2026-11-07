@@ -347,7 +347,7 @@ export function documentInputFloorBoundary(
   );
 }
 
-export interface DocumentInputEditHistory {
+interface DocumentInputEditHistory {
   readonly beforeRange: DocumentRange;
   readonly beforeText: string;
   readonly afterRange: DocumentRange;

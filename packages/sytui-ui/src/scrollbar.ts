@@ -29,8 +29,6 @@ import {
 } from "./scroll-area.ts";
 import { mergeUIClassName } from "./theme.ts";
 
-export type { ScrollBarVisibility } from "./scroll-area.ts";
-
 export type ScrollBarOrientation = "horizontal" | "vertical";
 
 /** Caller-owned styles for the scrollbar surface and its cell-only parts. */

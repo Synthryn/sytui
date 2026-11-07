@@ -232,26 +232,6 @@ function validOptionalDelay(value: number | undefined): boolean {
   );
 }
 
-export function initialIndex(
-  items: readonly ControllerItem[],
-  selectedIndex: number | undefined,
-): number {
-  if (items.length === 0) return -1;
-  if (
-    selectedIndex !== undefined &&
-    (!isFiniteInteger(selectedIndex) || selectedIndex < 0 || selectedIndex >= items.length)
-  ) {
-    throw new ControllerInputError("selectedIndex must identify an existing item");
-  }
-  const requested = selectedIndex ?? 0;
-  if (items[requested]?.disabled !== true) return requested;
-  return items.findIndex((item) => item.disabled !== true);
-}
-
-export function selectedIndexList(index: number): readonly number[] {
-  return index < 0 ? Object.freeze([]) : Object.freeze([index]);
-}
-
 export abstract class ControllerBase<
   State extends ControllerSnapshot,
 > implements Controller<State> {

@@ -35,7 +35,7 @@ export function suspendSync(owner: ModeLeaseOwnership): ModeRestoreReport {
   return suspendExclusiveSync(owner);
 }
 
-export async function suspendExclusive(owner: ModeLeaseOwnership): Promise<ModeRestoreReport> {
+async function suspendExclusive(owner: ModeLeaseOwnership): Promise<ModeRestoreReport> {
   if (!hasUnsuspendedLeases(owner)) return Object.freeze({ restored: [], errors: [] });
   const restored: ModeLeaseRecord[] = [];
   const errors: ModeLeaseError[] = [];
@@ -69,7 +69,7 @@ export async function suspendExclusive(owner: ModeLeaseOwnership): Promise<ModeR
   return Object.freeze({ restored: Object.freeze(restored), errors: Object.freeze(errors) });
 }
 
-export function suspendExclusiveSync(owner: ModeLeaseOwnership): ModeRestoreReport {
+function suspendExclusiveSync(owner: ModeLeaseOwnership): ModeRestoreReport {
   if (!hasUnsuspendedLeases(owner)) return Object.freeze({ restored: [], errors: [] });
   const restored: ModeLeaseRecord[] = [];
   const errors: ModeLeaseError[] = [];

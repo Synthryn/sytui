@@ -54,19 +54,13 @@ export const MOTION_CANONICAL_TOKENS = Object.freeze([
 ] as const);
 
 export type MotionPolicy = "full" | "reduced" | "disabled";
-export type MotionProperty =
+type MotionProperty =
   | "transition-property"
   | "transition-duration"
   | "transition-delay"
   | "transition-timing-function"
   | "transition-behavior"
   | "animation";
-
-export interface MotionUtilityIntent {
-  readonly property: MotionProperty;
-  readonly utility: string;
-  readonly value: string | null;
-}
 
 export interface MotionUtilityDiagnostic {
   readonly code: typeof MOTION_UNSUPPORTED_PROPERTY_CODE;

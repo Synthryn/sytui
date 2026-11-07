@@ -1,7 +1,7 @@
 import type { InputMouseEvent, InputParserEvent } from "./input-parser-types.ts";
 import type { InteractionResult } from "@sytui/core";
 
-export const MAX_COALESCED_WHEEL_EVENTS = 64;
+const MAX_COALESCED_WHEEL_EVENTS = 64;
 
 export interface WheelAuthorization {
   readonly targetId: bigint;
@@ -9,7 +9,7 @@ export interface WheelAuthorization {
 }
 
 /** Axis represented by the normalized terminal wheel reports we can coalesce. */
-export type WheelAxis = "both" | "horizontal" | "vertical";
+type WheelAxis = "both" | "horizontal" | "vertical";
 
 export interface WheelBurst {
   readonly events: readonly InputMouseEvent[];
@@ -102,7 +102,7 @@ export function createWheelBurst(
     : null;
 }
 
-export function expandWheelResult<Receipt>(
+function expandWheelResult<Receipt>(
   burst: WheelBurst,
   result: InteractionResult<Receipt>,
   repeat: (event: InputMouseEvent, result: Receipt) => InteractionResult<Receipt>,

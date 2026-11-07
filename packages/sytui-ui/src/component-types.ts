@@ -144,7 +144,7 @@ export interface ButtonProps extends FocusableProps {
   readonly partStyles?: ButtonPartStyles;
 }
 
-export type TextWeight =
+type TextWeight =
   | 100
   | 200
   | 300
@@ -164,7 +164,7 @@ export type TextWeight =
   | "extrabold"
   | "black";
 
-export type TextSize =
+type TextSize =
   | "xs"
   | "sm"
   | "base"

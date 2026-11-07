@@ -232,7 +232,7 @@ export function nativeInputSegmentGraphBytes(
   return graphBytes;
 }
 
-export function nativeInputPublicationWatermark(
+function nativeInputPublicationWatermark(
   admissions: readonly NativeInputAdmission[] | undefined,
 ): NativeInputPublicationWatermark | null {
   const first = admissions?.[0];

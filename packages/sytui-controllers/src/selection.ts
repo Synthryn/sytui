@@ -396,20 +396,4 @@ export type { MenuControllerOptions, MenuSnapshot } from "./menu-controller.ts";
 
 export { SelectionController };
 export { TableController } from "./table.ts";
-export type {
-  TableCellAddress,
-  TableColumnItem,
-  TableControllerOptions,
-  TableCursorType,
-  TableDispatch,
-  TableEvent,
-  TableOperation,
-  TableSelectOptions,
-  TableSelectionAction,
-  TableSelectionMode,
-  TableSelectionState,
-  TableSnapshot,
-  TableRowItem,
-  TableViewport,
-  TableViewportInput,
-} from "./table-types.ts";
+export type { TableSnapshot } from "./table-types.ts";

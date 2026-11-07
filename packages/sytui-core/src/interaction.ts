@@ -46,7 +46,6 @@ export type {
   InteractionError,
   InteractionErrorCode,
   InteractionResult,
-  KeyboardUnhandledReason,
   KeyBinding,
   KeyModifier,
   KeyStroke,

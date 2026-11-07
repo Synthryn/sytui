@@ -51,7 +51,6 @@ export {
   flushNativeFacadePublications,
   flushPendingNativePublications,
   flushPendingNativePublicationsForEpoch,
-  publishAcknowledgedNativeCommit,
 } from "./native-facade-publication.ts";
 
 export interface NativeFacadePendingCommit {

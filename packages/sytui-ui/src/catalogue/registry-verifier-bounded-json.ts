@@ -112,7 +112,7 @@ export function readJsonRecord(
   return record;
 }
 
-export function readJsonValue(
+function readJsonValue(
   value: unknown,
   budget: SnapshotBudget,
   depth: number,
@@ -189,7 +189,7 @@ export function safeObject(
   return result;
 }
 
-export function safeJsonObject(
+function safeJsonObject(
   entries: readonly (readonly [string, SnapshotJsonValue])[],
 ): SnapshotJsonObject {
   const result: SnapshotJsonObject = {};

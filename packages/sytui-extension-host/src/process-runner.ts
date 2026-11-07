@@ -56,7 +56,6 @@ import {
 export { observeProcessClose } from "./process-observation.ts";
 
 export { processBoundaryAvailability } from "./process-boundary.ts";
-export type { ProcessBoundaryAvailability } from "./process-boundary.ts";
 
 export interface ProcessRunnerOptions {
   readonly allowedImports: readonly string[];

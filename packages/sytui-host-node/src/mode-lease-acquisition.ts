@@ -38,7 +38,7 @@ export function acquireSync(
   return acquireExclusiveSync(owner, mode, request);
 }
 
-export async function acquireExclusive(
+async function acquireExclusive(
   owner: ModeLeaseOwnership,
   mode: TerminalMode,
   request: ModeLeaseRequest,
@@ -119,7 +119,7 @@ export async function acquireExclusive(
   });
 }
 
-export function acquireExclusiveSync(
+function acquireExclusiveSync(
   owner: ModeLeaseOwnership,
   mode: TerminalMode,
   request: ModeLeaseRequest,

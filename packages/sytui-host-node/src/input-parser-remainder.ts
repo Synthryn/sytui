@@ -1,5 +1,4 @@
 import type {
-  InputParserFeedResult,
   InputParserRemainderChunk,
   InputParserRemainderContinuation,
 } from "./input-parser-types.ts";
@@ -7,14 +6,14 @@ import type {
 const MAX_REMAINDER_BYTES = 4_194_304;
 const TEXT_ENCODER = new TextEncoder();
 
-export interface InputStringRemainder {
+interface InputStringRemainder {
   readonly kind: "string";
   readonly source: string;
   readonly offset: number;
   readonly pendingBytes: Uint8Array;
 }
 
-export interface InputRemainderSequence {
+interface InputRemainderSequence {
   readonly kind: "sequence";
   readonly parts: readonly InputRemainder[];
 }
@@ -22,10 +21,6 @@ export interface InputRemainderSequence {
 export type InputRemainder = Uint8Array | InputStringRemainder | InputRemainderSequence;
 
 export const INPUT_REMAINDER = Symbol("sytui.input-remainder");
-
-export type InputRemainderCarrier = {
-  readonly [INPUT_REMAINDER]?: InputRemainder;
-};
 
 export function toInputRemainder(input: Uint8Array | string): InputRemainder {
   if (input instanceof Uint8Array) return input;
@@ -129,7 +124,7 @@ export function takeInputBytes(
   });
 }
 
-export function createInputRemainderChunk(
+function createInputRemainderChunk(
   input: InputRemainder,
   maxBytes: number,
 ): InputParserRemainderChunk {
@@ -140,7 +135,7 @@ export function createInputRemainderChunk(
   });
 }
 
-export function createInputRemainderContinuation(
+function createInputRemainderContinuation(
   input: InputRemainder,
   maxBytes: number,
 ): InputParserRemainderContinuation | null {
@@ -164,11 +159,6 @@ export function exposeInputRemainder(
 }> {
   const chunk = createInputRemainderChunk(input, maxBytes);
   return Object.freeze({ remainder: chunk.bytes, continuation: chunk.continuation });
-}
-
-export function inputRemainderOf(result: InputParserFeedResult): InputRemainder {
-  const carrier = result as InputParserFeedResult & InputRemainderCarrier;
-  return carrier[INPUT_REMAINDER] ?? result.remainder;
 }
 
 function stringRemainder(

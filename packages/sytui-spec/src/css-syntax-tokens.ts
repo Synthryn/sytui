@@ -69,13 +69,13 @@ export interface CssStringToken extends CssTokenLocation {
   readonly value: string;
 }
 
-export interface CssNumberToken extends CssTokenLocation {
+interface CssNumberToken extends CssTokenLocation {
   readonly kind: "number";
   readonly value: number;
   readonly representation: string;
 }
 
-export interface CssPercentageToken extends CssTokenLocation {
+interface CssPercentageToken extends CssTokenLocation {
   readonly kind: "percentage";
   readonly value: number;
   readonly representation: string;
@@ -167,12 +167,12 @@ export type SimpleTokenKind =
   | "close-brace"
   | "delim";
 
-export interface ScanSuccess<Value> {
+interface ScanSuccess<Value> {
   readonly ok: true;
   readonly value: Value;
 }
 
-export interface ScanFailure {
+interface ScanFailure {
   readonly ok: false;
   readonly error: CssParseError;
 }

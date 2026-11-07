@@ -4,10 +4,10 @@ import { boundedComponentId } from "../component-utils.ts";
 /** Shared UI-owned breakpoint and bounds for catalogue and responsive shells. */
 export const NARROW_COLUMNS = 40;
 export const DEFAULT_COLUMNS = 80;
-export const MAX_COLUMNS = 32_768;
+const MAX_COLUMNS = 32_768;
 export const DEFAULT_ROWS = 24;
-export const MAX_ROWS = 32_768;
-export const COMPACT_ROW_LIMIT = 6;
+const MAX_ROWS = 32_768;
+const COMPACT_ROW_LIMIT = 6;
 
 export type ResponsiveMode = "wide" | "narrow";
 export type ResponsiveColumns = number | "auto" | undefined;

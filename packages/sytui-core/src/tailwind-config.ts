@@ -58,13 +58,7 @@ import {
   uniqueStrings,
 } from "./tailwind-config-private.ts";
 
-export {
-  MAX_TAILWIND_PRESET_DEPTH,
-  MAX_TAILWIND_PRESET_EDGES,
-  MAX_TAILWIND_PRESET_LAYERS,
-  MAX_TAILWIND_PRESET_NODES,
-  TailwindConfigInputError,
-} from "./tailwind-config-private.ts";
+export { TailwindConfigInputError } from "./tailwind-config-private.ts";
 export type {
   TailwindConfig,
   TailwindConfigFailureCode,

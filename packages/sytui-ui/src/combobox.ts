@@ -250,7 +250,7 @@ function comboboxModel(props: ComboboxProps): ComboboxModel {
   };
 }
 
-export type { ComboboxPartStyles, ComboboxProps };
+export type { ComboboxProps };
 
 function renderInput(options: {
   readonly className: StyleClassName | undefined;

@@ -407,11 +407,7 @@ export {
   createPlatformRouteEvidence,
   isEncoderProfileCompatibleWithSelection,
 };
-export type {
-  EncoderProfile,
-  PlatformEncoderColorDepth,
-  PlatformEncoderProfile,
-} from "./platform-profile.ts";
+export type { PlatformEncoderProfile } from "./platform-profile.ts";
 
 function validatePlainRoute(configuration: unknown): PlatformAdapterValidation {
   const parsed = parsePlainRoute(configuration);

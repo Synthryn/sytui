@@ -91,10 +91,7 @@ export interface RootPublicationContext {
   readonly fact: NativeFacadeAppliedPublication;
 }
 
-export function attemptMatchesRoot(
-  attempt: RenderPublicationAttempt,
-  root: NativeRootCommit,
-): boolean {
+function attemptMatchesRoot(attempt: RenderPublicationAttempt, root: NativeRootCommit): boolean {
   return (
     root.artifacts !== undefined &&
     root.viewport !== null &&
@@ -171,7 +168,7 @@ export function recordAppliedRootPublication(
   return true;
 }
 
-export function isAcceptedPublicationRoot(
+function isAcceptedPublicationRoot(
   root: NativeRootCommit,
   join: RootPublicationJoin | null,
   accepted: RootPublicationContext | null,
@@ -182,7 +179,7 @@ export function isAcceptedPublicationRoot(
   );
 }
 
-export function isAcceptedPublicationContext(
+function isAcceptedPublicationContext(
   context: NativeCommitContext | undefined,
   join: RootPublicationJoin | null,
   accepted: RootPublicationContext | null,

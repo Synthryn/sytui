@@ -21,8 +21,8 @@ import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
 import { RichTextBlocks } from "./rich-text-blocks.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 
-export const DEFAULT_STRUCTURED_TOOL_PART_MATERIALIZED = 128;
-export const MAX_STRUCTURED_TOOL_PART_RENDER_LENGTH = 16_384;
+const DEFAULT_STRUCTURED_TOOL_PART_MATERIALIZED = 128;
+const MAX_STRUCTURED_TOOL_PART_RENDER_LENGTH = 16_384;
 const MAX_STRUCTURED_TOOL_PART_PREVIEW_LENGTH = 512;
 
 export interface StructuredToolPartsProps extends UICommonProps {

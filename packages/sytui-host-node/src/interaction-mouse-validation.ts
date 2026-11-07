@@ -39,14 +39,11 @@ export function validateMouseEvent(
   return { kind: "dispatch" };
 }
 
-export function isIgnoredMove(
-  activePointer: ActivePointerState | null,
-  event: InputMouseEvent,
-): boolean {
+function isIgnoredMove(activePointer: ActivePointerState | null, event: InputMouseEvent): boolean {
   return event.action === "move" && !hasActivePointerForRoute(activePointer, event);
 }
 
-export function isMismatchedActiveLifecycle(
+function isMismatchedActiveLifecycle(
   activePointer: ActivePointerState | null,
   event: InputMouseEvent,
 ): boolean {

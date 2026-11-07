@@ -11,7 +11,7 @@ export interface ValidationIssue {
 
 export const UINT64_MAX = 18_446_744_073_709_551_615n;
 export const MAX_SCHEMA_DEPTH = 512;
-export const MAX_GRAPH_DEPTH = 4096;
+const MAX_GRAPH_DEPTH = 4096;
 
 export function detectGraphCycle(
   childrenByNode: ReadonlyMap<string, readonly JsonValue[]>,

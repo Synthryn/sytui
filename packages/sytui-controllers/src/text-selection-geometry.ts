@@ -7,7 +7,7 @@ import type {
   TextSelectionRange,
 } from "./text-selection-snapshot.ts";
 
-export interface SelectionUnit {
+interface SelectionUnit {
   readonly row: number;
   readonly column: number;
   readonly width: number;
@@ -163,7 +163,7 @@ function orderedPoint(left: TextSelectionPoint, right: TextSelectionPoint): Text
   return comparePoint(left, right) <= 0 ? left : right;
 }
 
-export function comparePoint(left: TextSelectionPoint, right: TextSelectionPoint): number {
+function comparePoint(left: TextSelectionPoint, right: TextSelectionPoint): number {
   return left.row - right.row || left.column - right.column;
 }
 

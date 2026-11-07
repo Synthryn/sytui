@@ -52,18 +52,14 @@ export {
   MAX_MARKDOWN_SOURCE_LENGTH,
   MAX_MARKDOWN_BLOCKS,
   MAX_MARKDOWN_INLINE_NODES,
-  MAX_CODE_BLOCK_LINES,
   MAX_MARKDOWN_LABEL_LENGTH,
   MARKDOWN_TRUNCATION_MARKER,
 } from "./markdown-parser.ts";
-export type { MarkdownBlock, MarkdownListItem, MarkdownTableRow } from "./markdown-parser.ts";
+export type { MarkdownBlock } from "./markdown-parser.ts";
 export type {
   MarkdownControllerMetrics,
   MarkdownControllerSnapshot,
 } from "./markdown-stream-state.ts";
-export { withTruncationNotice } from "./markdown-stream-rendering.ts";
-
-export const CODE_TRUNCATION_MARKER = "code: content truncated";
 
 /** Incremental, bounded Markdown ingestion with lazy snapshot materialization. */
 export class MarkdownController {

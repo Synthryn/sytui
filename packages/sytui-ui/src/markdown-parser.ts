@@ -43,12 +43,12 @@ export type MarkdownBlock =
   | Readonly<{ readonly kind: "thematic" }>
   | Readonly<{ readonly kind: "notice"; readonly source: string }>;
 
-export interface MarkdownListItem {
+interface MarkdownListItem {
   readonly source: string;
   readonly checked?: boolean;
 }
 
-export interface MarkdownTableRow {
+interface MarkdownTableRow {
   readonly cells: readonly string[];
 }
 

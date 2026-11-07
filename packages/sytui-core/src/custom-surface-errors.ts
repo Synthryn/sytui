@@ -5,13 +5,13 @@ import {
   type ContractResult,
 } from "@sytui/spec";
 
-export type CustomSurfaceFailureCode =
+type CustomSurfaceFailureCode =
   | "SYTUI_BOUNDARY_INVALID_UNICODE"
   | "SYTUI_BOUNDARY_LIMIT_EXCEEDED"
   | "SYTUI_BOUNDARY_MALFORMED_VALUE"
   | "SYTUI_BOUNDARY_UNSAFE_NUMBER";
 
-export class CustomSurfaceInputError extends Error {
+class CustomSurfaceInputError extends Error {
   readonly code: CustomSurfaceFailureCode;
   readonly expected: string;
   readonly received: string;

@@ -1,9 +1,9 @@
-export interface NativeCustomSurfacePoint {
+interface NativeCustomSurfacePoint {
   readonly column: number;
   readonly row: number;
 }
 
-export interface NativeCustomSurfaceRect {
+interface NativeCustomSurfaceRect {
   readonly column: number;
   readonly row: number;
   readonly width: number;
@@ -39,7 +39,7 @@ export interface NativeCustomSurfaceRun {
   readonly hitOwner?: string | null;
 }
 
-export interface NativeCustomSurfaceLimits {
+interface NativeCustomSurfaceLimits {
   readonly maxCells: number;
   readonly maxOutputSpans: number;
   readonly maxRuns: number;

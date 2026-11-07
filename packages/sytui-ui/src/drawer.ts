@@ -315,5 +315,3 @@ function uiPropRecord(
 ): value is Readonly<Record<string, UIPropValue>> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
-
-export type { DialogPartStyles };

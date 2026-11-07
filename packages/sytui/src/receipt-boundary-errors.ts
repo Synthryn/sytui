@@ -73,7 +73,7 @@ function canonicalErrorCode(value: unknown): string {
       }).code;
 }
 
-export function canonicalErrorText(value: unknown, fallback: string, label: string): string {
+function canonicalErrorText(value: unknown, fallback: string, label: string): string {
   const error = new SytuiAppError({
     code: PUBLIC_ERROR_CODE_FALLBACK,
     message: typeof value === "string" ? value : "",

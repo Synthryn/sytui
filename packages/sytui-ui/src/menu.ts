@@ -2,7 +2,7 @@ import { View as NativeView, type UIElement } from "@sytui/jsx";
 
 import { disableBindings, mergeUIStyle } from "./component-helpers.ts";
 import { cleanProps, collectionItemKeys } from "./component-utils.ts";
-import type { CatalogueComponent, MenuItem, MenuPartStyles, MenuProps } from "./component-types.ts";
+import type { CatalogueComponent, MenuItem, MenuProps } from "./component-types.ts";
 import { DEFAULT_COLUMNS } from "./catalogue/shell-policy.ts";
 import {
   menuSurfaceClassName,
@@ -127,4 +127,4 @@ function renderMenu(props: MenuProps & { readonly columns: number }): UIElement 
   );
 }
 
-export type { MenuItem, MenuPartStyles, MenuProps };
+export type { MenuItem, MenuProps };

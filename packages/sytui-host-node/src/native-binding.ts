@@ -29,12 +29,8 @@ import {
   type NativeMotionAuthoringHandle,
 } from "./native-motion-private.ts";
 import { nativeTextWrapProvider } from "./native-text-wrap.ts";
-import { loadedNativeEntryRemoval, loadedNativeRetirement } from "./native-retirement.ts";
-import type {
-  NativeEntryRemovalRequest,
-  NativeRetirementRequest,
-  NativeRetirementResult,
-} from "./native-retirement-types.ts";
+import { loadedNativeRetirement } from "./native-retirement.ts";
+import type { NativeRetirementRequest, NativeRetirementResult } from "./native-retirement-types.ts";
 import {
   loadedNativeCleanupJournal,
   loadedNativeScavengeCursorCleanupJournal,
@@ -268,7 +264,7 @@ export function loadedNativeSession(
 }
 
 /** Guard and isolate the mutable native declarative style registry instance. */
-export function loadedNativeStyleRegistry(
+function loadedNativeStyleRegistry(
   nativeRegistryConstructor: new () => unknown,
   artifactPath: string,
 ): new () => NativeStyleRegistryHandle {
@@ -308,7 +304,7 @@ export function loadedNativeStyleRegistry(
   return LoadedNativeStyleRegistry;
 }
 
-export function loadedNativeStyleRegistryBinding(
+function loadedNativeStyleRegistryBinding(
   nativeRegistryConstructor: (new () => unknown) | undefined,
   artifactPath: string,
 ): { readonly NativeStyleRegistry?: new () => NativeStyleRegistryHandle } {
@@ -317,7 +313,7 @@ export function loadedNativeStyleRegistryBinding(
     : {};
 }
 
-export function loadedNativeRetirementBinding(
+function loadedNativeRetirementBinding(
   nativeRetireEntry: ((...args: readonly unknown[]) => unknown) | undefined,
   artifactPath: string,
 ): {
@@ -326,17 +322,6 @@ export function loadedNativeRetirementBinding(
   return nativeRetireEntry === undefined
     ? {}
     : { retireEntry: loadedNativeRetirement(nativeRetireEntry, artifactPath) };
-}
-
-export function loadedNativeEntryRemovalBinding(
-  nativeRemoveEntry: ((...args: readonly unknown[]) => unknown) | undefined,
-  artifactPath: string,
-): {
-  readonly removeEntry?: (request: NativeEntryRemovalRequest) => NativeRetirementResult;
-} {
-  return nativeRemoveEntry === undefined
-    ? {}
-    : { removeEntry: loadedNativeEntryRemoval(nativeRemoveEntry, artifactPath) };
 }
 
 export function loadedNativeCleanupJournalBinding(
@@ -365,7 +350,7 @@ export function loadedNativeCleanupJournalBinding(
 }
 
 /** Guard and isolate the stateless native motion authoring handle. */
-export function loadedNativeMotionAuthoring(
+function loadedNativeMotionAuthoring(
   nativeConstructor: new () => unknown,
   artifactPath: string,
 ): new () => NativeMotionAuthoringHandle {

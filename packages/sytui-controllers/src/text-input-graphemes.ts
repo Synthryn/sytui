@@ -130,7 +130,7 @@ export function spliceIndependentMetrics(
   });
 }
 
-export function spliceIndependentBoundaries(
+function spliceIndependentBoundaries(
   boundaries: readonly number[],
   start: number,
   end: number,
@@ -154,22 +154,6 @@ export function spliceIndependentBoundaries(
     next[oldIndex + delta] = boundaries[oldIndex] + delta;
   }
   return Object.freeze(next);
-}
-
-export function incrementalGraphemeBoundaries(
-  previous: readonly number[],
-  nextValue: string,
-  start: number,
-  end: number,
-  insertedLength: number,
-): readonly number[] {
-  return incrementalGraphemeMetrics(
-    { boundaries: previous, widths: previous.slice(0, -1).map(() => 1) },
-    nextValue,
-    start,
-    end,
-    insertedLength,
-  ).boundaries;
 }
 
 export function incrementalGraphemeMetrics(

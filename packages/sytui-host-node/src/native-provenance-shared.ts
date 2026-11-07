@@ -12,7 +12,7 @@ import {
 import { NATIVE_PROVENANCE_SCHEMA } from "./native-provenance-schema.ts";
 import type { ProvenanceRecord } from "./native-provenance-types.ts";
 
-export const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
+const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 export const SOURCE_REVISION_PATTERN = /^[a-f0-9]{40}$/u;
 export const NATIVE_SYMBOL = NATIVE_PROVENANCE_SCHEMA.nativeSymbol;
 export const NATIVE_INSTALL_POLICY = NATIVE_PROVENANCE_SCHEMA.install;

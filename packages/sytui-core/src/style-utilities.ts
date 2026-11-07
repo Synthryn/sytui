@@ -86,8 +86,6 @@ import {
 import { applyArbitraryUtility, validateArbitraryUtility } from "./style-utility-arbitrary.ts";
 import { MAX_ALIAS_DEPTH } from "./style-utility-values.ts";
 
-export { resolveColorName } from "./style-theme.ts";
-
 export { applyAuthorStyle } from "./style-author.ts";
 
 const MAX_UTILITY_COUNT = 256;
@@ -481,26 +479,6 @@ export function validateUtilitySources(
   }
 }
 
-export function expandUtilities(
-  utilities: string | readonly string[] | undefined,
-  theme: ResolvedTheme,
-): readonly string[] {
-  if (utilities === undefined) return Object.freeze([]);
-  return Object.freeze(expandUtilityGroups([utilities], theme).map(({ utility }) => utility));
-}
-
-export function expandUtilityGroups(
-  groups: readonly (string | readonly string[])[],
-  theme: ResolvedTheme,
-  allowMotion = false,
-): readonly { readonly utility: string; readonly group: number }[] {
-  return Object.freeze(
-    expandValidatedUtilityGroups(groups, theme, allowMotion).map(({ utility, group }) =>
-      Object.freeze({ utility, group }),
-    ),
-  );
-}
-
 type ValidatedUtilityLeaf = Readonly<{
   utility: string;
   group: number;
@@ -576,28 +554,6 @@ function expandUtility(
       parsed.prefixes.length === 0 ? aliasPart : `${parsed.prefixes.join(":")}:${aliasPart}`;
     expandUtility(prefixed, aliases, [...stack, parsed.utility], output, group);
   }
-}
-
-export function applyUtility(
-  target: MutableStyle,
-  token: string,
-  state: StyleState,
-  capabilities: StyleCapabilities,
-  conditions: ReadonlySet<string>,
-  theme: ResolvedTheme,
-  variantContext?: StyleVariantContext,
-  allowMotion = false,
-): void {
-  validateUtilityToken(token);
-  applyUtilityWithValidatedLeaf(
-    target,
-    { utility: token, theme, allowMotion },
-    state,
-    capabilities,
-    conditions,
-    variantContext,
-    false,
-  );
 }
 
 function applyUtilityWithValidatedLeaf(

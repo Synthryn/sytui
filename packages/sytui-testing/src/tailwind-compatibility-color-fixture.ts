@@ -1,6 +1,6 @@
 import type { TailwindCompatibilityProfile } from "./tailwind-compatibility.ts";
 
-export type TailwindCompatibilityColorRole = "color" | "background-color" | "border-color";
+type TailwindCompatibilityColorRole = "color" | "background-color" | "border-color";
 
 export interface TailwindCompatibilityColorWitness {
   readonly token: string;

@@ -110,7 +110,7 @@ export function controllerInputTarget(
   };
 }
 
-export function treeIndexForAction(
+function treeIndexForAction(
   snapshot: TreeSnapshot | OutlineSnapshot,
   actionId: UIKey,
   nodeId: UIKey | undefined,
@@ -121,7 +121,7 @@ export function treeIndexForAction(
   return index < 0 ? undefined : index;
 }
 
-export function treeItemIdForAction(
+function treeItemIdForAction(
   snapshot: TreeSnapshot | OutlineSnapshot,
   actionId: UIKey,
   nodeId: UIKey | undefined,

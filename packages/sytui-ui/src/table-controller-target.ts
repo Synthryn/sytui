@@ -3,7 +3,7 @@ import type { UIActionContext, UIKey } from "@sytui/jsx";
 import { collectionActionMatches } from "./collection-action-matching.ts";
 import { isTableSelectionSnapshot, type TableSelectionSnapshot } from "./table-selection-types.ts";
 
-export interface TableActionTarget {
+interface TableActionTarget {
   readonly rowIndex?: number;
   readonly rowId?: string;
   readonly columnIndex?: number;
@@ -11,11 +11,11 @@ export interface TableActionTarget {
   readonly cellColumnIndex?: number;
 }
 
-export function isTableSnapshot(snapshot: ControllerSnapshot): snapshot is TableSelectionSnapshot {
+function isTableSnapshot(snapshot: ControllerSnapshot): snapshot is TableSelectionSnapshot {
   return isSelectionSnapshot(snapshot) && isTableSelectionSnapshot(snapshot);
 }
 
-export function tableTargetForAction(
+function tableTargetForAction(
   snapshot: TableSelectionSnapshot,
   actionId: UIKey,
   nodeId: UIKey,

@@ -219,8 +219,6 @@ function renderSplitPane(props: SplitPaneProps): UIElement {
   );
 }
 
-export type { UIChild };
-
 interface PaneDimensions {
   readonly primary: number;
   readonly secondary: number;

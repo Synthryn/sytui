@@ -104,7 +104,7 @@ export function shorterPrefix(left: string, right: string): string | null {
   return null;
 }
 
-export function compareStableText(left: string, right: string): number {
+function compareStableText(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 

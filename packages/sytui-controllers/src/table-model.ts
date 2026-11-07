@@ -238,7 +238,7 @@ export function initialSelectedColumns(
   return cursorType === "column" && activeCell !== null ? [activeCell.columnId] : Object.freeze([]);
 }
 
-export function requireInitialCell(
+function requireInitialCell(
   cell: TableCellAddress,
   items: readonly ControllerItem[],
   columns: readonly TableColumnItem[],
@@ -252,7 +252,7 @@ export function requireInitialCell(
   return Object.freeze({ rowId: cell.rowId, columnId: cell.columnId });
 }
 
-export function normalizeInitialCells(
+function normalizeInitialCells(
   cells: readonly TableCellAddress[],
   items: readonly ControllerItem[],
   columns: readonly TableColumnItem[],
@@ -274,7 +274,7 @@ export function normalizeInitialCells(
   return Object.freeze(result);
 }
 
-export function normalizeInitialColumnIds(
+function normalizeInitialColumnIds(
   ids: readonly string[],
   columns: readonly TableColumnItem[],
 ): readonly string[] {
@@ -363,7 +363,7 @@ export function makeTableSnapshot(
   });
 }
 
-export function range(offset: number, count: number, total: number): readonly number[] {
+function range(offset: number, count: number, total: number): readonly number[] {
   const values: number[] = [];
   for (let index = offset; index < Math.min(total, offset + count); index += 1) values.push(index);
   return values;
@@ -396,19 +396,19 @@ export function normalizeTableViewport(
   });
 }
 
-export function viewportSize(value: number, label: string): number {
+function viewportSize(value: number, label: string): number {
   if (!isFiniteInteger(value) || value < 1 || value > MAX_CONTROLLER_ITEMS)
     throw new ControllerInputError(`${label} must be a bounded positive integer`);
   return value;
 }
 
-export function viewportOffset(value: number, label: string): number {
+function viewportOffset(value: number, label: string): number {
   if (!isFiniteInteger(value) || value < 0 || value > MAX_CONTROLLER_ITEMS)
     throw new ControllerInputError(`${label} must be a bounded non-negative integer`);
   return value;
 }
 
-export function clampOffset(offset: number, total: number, size: number): number {
+function clampOffset(offset: number, total: number, size: number): number {
   return Math.min(Math.max(0, offset), Math.max(0, total - size));
 }
 
@@ -429,7 +429,7 @@ export function revealTableViewport(
   });
 }
 
-export function revealOffset(index: number, offset: number, size: number, total: number): number {
+function revealOffset(index: number, offset: number, size: number, total: number): number {
   if (index < offset) return index;
   return index >= offset + size ? Math.min(Math.max(0, total - size), index - size + 1) : offset;
 }
@@ -477,7 +477,7 @@ export function requireCell(
   return value;
 }
 
-export function isTableCellAddress(value: unknown): value is TableCellAddress {
+function isTableCellAddress(value: unknown): value is TableCellAddress {
   if (!isRecord(value)) return false;
   const rowId = value.rowId;
   const columnId = value.columnId;
@@ -495,7 +495,7 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function cellKey(cell: TableCellAddress): string {
+function cellKey(cell: TableCellAddress): string {
   return JSON.stringify([cell.rowId, cell.columnId]);
 }
 
@@ -715,12 +715,10 @@ export function rowIds(cells: readonly TableCellAddress[]): readonly string[] {
   return Object.freeze(result);
 }
 
-export function firstEnabledRowItem(items: readonly ControllerItem[]): ControllerItem | undefined {
+function firstEnabledRowItem(items: readonly ControllerItem[]): ControllerItem | undefined {
   return items.find((item) => item.disabled !== true);
 }
 
-export function firstEnabledColumnItem(
-  columns: readonly TableColumnItem[],
-): TableColumnItem | undefined {
+function firstEnabledColumnItem(columns: readonly TableColumnItem[]): TableColumnItem | undefined {
   return columns.find((column) => column.disabled !== true);
 }

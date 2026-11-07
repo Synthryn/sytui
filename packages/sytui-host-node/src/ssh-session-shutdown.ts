@@ -101,7 +101,7 @@ export function whenSshSessionClosed(
   });
 }
 
-export function abortSshResizeOperations(context: SshRemoteSessionContext): void {
+function abortSshResizeOperations(context: SshRemoteSessionContext): void {
   for (const controller of context.resizeAbortControllers) controller.abort();
   context.resizeAbortControllers.clear();
 }

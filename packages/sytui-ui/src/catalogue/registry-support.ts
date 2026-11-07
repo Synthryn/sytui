@@ -183,7 +183,7 @@ export function deferredComponent(name: string): CatalogueImplementation {
   };
 }
 
-export function asComponent(value: unknown): CatalogueImplementation {
+function asComponent(value: unknown): CatalogueImplementation {
   if (typeof value !== "function") throw new Error("catalogue component must be callable");
   return (props: unknown): UIElement => {
     const result: unknown = Reflect.apply(value, undefined, [props]);

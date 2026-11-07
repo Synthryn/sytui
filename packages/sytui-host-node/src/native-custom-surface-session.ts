@@ -88,7 +88,7 @@ function takeNativeCustomSurfaceReceipt(
   return record.output;
 }
 
-export function nativeCustomSurfaceSessionAdapter(
+function nativeCustomSurfaceSessionAdapter(
   renderCustomSurface: unknown,
   value: NativeSessionValue,
   artifactPath: string,

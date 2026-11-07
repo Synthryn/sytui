@@ -33,11 +33,9 @@ import type { CatalogueComponent } from "./component-types.ts";
 import { FailureState, LoadingState, EmptyState } from "./states.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 
-export const DEFAULT_QUESTION_QUEUE_COLUMNS = 80;
-export const MAX_QUESTION_QUEUE_COLUMNS = 32_768;
-export const MAX_QUESTION_QUEUE_VISIBLE = 256;
-export const MAX_QUESTION_QUEUE_HISTORY = 256;
-export const MAX_QUESTION_QUEUE_TEXT_LENGTH = 8_192;
+const MAX_QUESTION_QUEUE_VISIBLE = 256;
+const MAX_QUESTION_QUEUE_HISTORY = 256;
+const MAX_QUESTION_QUEUE_TEXT_LENGTH = 8_192;
 
 export interface QuestionQueueProps extends UICommonProps {
   readonly controller?: QuestionQueueController;

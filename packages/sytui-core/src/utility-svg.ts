@@ -32,7 +32,7 @@ export const SVG_UTILITY_PROPERTIES = Object.freeze([
   "vector-effect",
 ] as const);
 
-export type SvgUtilityProperty = (typeof SVG_UTILITY_PROPERTIES)[number];
+type SvgUtilityProperty = (typeof SVG_UTILITY_PROPERTIES)[number];
 
 /**
  * Keep this reason stable so unsupported family diagnostics can be consumed by
@@ -45,9 +45,9 @@ export const SVG_UNSUPPORTED_REMEDY =
 export const SVG_UNSUPPORTED_CODE = "SYTUI_STYLE_UNSUPPORTED_PROPERTY" as const;
 
 /** Arbitrary Tailwind values are source data, not browser CSS declarations. */
-export const MAX_SVG_ARBITRARY_VALUE_BYTES = 96;
+const MAX_SVG_ARBITRARY_VALUE_BYTES = 96;
 
-export type SvgUtilityValue =
+type SvgUtilityValue =
   | Readonly<{ readonly kind: "none" }>
   | Readonly<{ readonly kind: "current-color" }>
   | Readonly<{
@@ -91,14 +91,6 @@ export function parseSvgUtility(
   if (matched === null) return null;
   const value = parseValue(matched.property, matched.value, theme, token);
   return Object.freeze({ property: matched.property, utility: parsed, value });
-}
-
-/** Compatibility spelling for family dispatchers that call every parser a validator. */
-export function validateSvgUtility(
-  token: string,
-  theme: ResolvedTheme = defaultResolvedTheme(),
-): boolean {
-  return parseSvgUtility(token, theme) !== null;
 }
 
 /**

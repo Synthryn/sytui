@@ -86,7 +86,7 @@ export function openSshSession(
   return operation;
 }
 
-export function attachSshStream(context: SshRemoteSessionContext): void {
+function attachSshStream(context: SshRemoteSessionContext): void {
   if (context.streamBindings !== null) return;
   const token = ++context.bindingToken;
   const bindings: SshStreamBindings = {

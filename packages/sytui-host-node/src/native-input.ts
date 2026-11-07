@@ -38,7 +38,7 @@ function nativeBytes(
   return new Uint8Array(value);
 }
 
-export function nativeInputAdmission(
+function nativeInputAdmission(
   value: unknown,
   artifactPath: string,
   invalid: NativeArtifactInvalid,

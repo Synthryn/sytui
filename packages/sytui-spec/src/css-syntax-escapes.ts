@@ -136,7 +136,7 @@ export function wouldStartIdentifier(source: string, start: number): boolean {
   return isNameStart(source.codePointAt(start) ?? 0);
 }
 
-export function isNameStart(codePoint: number): boolean {
+function isNameStart(codePoint: number): boolean {
   return (
     (codePoint >= 0x41 && codePoint <= 0x5a) ||
     (codePoint >= 0x61 && codePoint <= 0x7a) ||

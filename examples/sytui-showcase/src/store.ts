@@ -1,5 +1,5 @@
 /** One immutable view of the showcase: its state plus a revision that moves on any change. */
-export interface ShowcaseSnapshot<State> {
+interface ShowcaseSnapshot<State> {
   readonly state: State;
   /** Increments for state updates and for notifications from external controllers. */
   readonly revision: number;

@@ -21,9 +21,9 @@ import {
 } from "./input-parser-remainder.ts";
 import type { ModeLeaseError, ModeRestoreReport } from "./mode-lease.ts";
 
-export const MAX_INPUT_CHUNK_BYTES = 65_536;
+const MAX_INPUT_CHUNK_BYTES = 65_536;
 export const MAX_QUEUED_INPUT_BYTES = 4_194_304;
-export const MAX_CLEANUP_REASON_LENGTH = 512;
+const MAX_CLEANUP_REASON_LENGTH = 512;
 
 /** A parser uses the range containing a sequence's first byte as its arrival witness. */
 const INPUT_ARRIVAL_RANGES = Symbol("sytui.input-arrival-ranges");

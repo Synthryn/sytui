@@ -9,7 +9,7 @@ type NativeOutputMethods = Pick<
   "peekOutputWithProvenance" | "drainOutputWithProvenance"
 >;
 
-export function nativeOutputChunk(
+function nativeOutputChunk(
   value: unknown,
   artifactPath: string,
   invalidArtifact: NativeArtifactError,

@@ -21,7 +21,7 @@ import {
   type LocalizationStage,
 } from "./localization-types.ts";
 
-export interface AuthoredLocalizationMutation {
+interface AuthoredLocalizationMutation {
   readonly boundary: "authored";
   readonly field: string;
   readonly authored: UIElement;
@@ -562,7 +562,7 @@ function recordEntries(value: object): Readonly<Record<string, unknown>> {
   );
 }
 
-export const FIELD_NAMES: Readonly<Record<LocalizationLayer, readonly string[]>> = Object.freeze({
+const FIELD_NAMES: Readonly<Record<LocalizationLayer, readonly string[]>> = Object.freeze({
   semantic: Object.freeze([
     "revision",
     "focusNode",
@@ -695,10 +695,7 @@ export function countLayer(cases: readonly LocalizationCase[], layer: Localizati
   return cases.filter((candidate) => candidate.layer === layer).length;
 }
 
-export function evidenceStatusFor(
-  layer: LocalizationLayer,
-  field: string,
-): LocalizationEvidenceStatus {
+function evidenceStatusFor(layer: LocalizationLayer, field: string): LocalizationEvidenceStatus {
   return FIELD_EVIDENCE_STATUS[layer][field] ?? "unavailable";
 }
 

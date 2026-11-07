@@ -9,22 +9,13 @@ import {
 
 export {
   INPUT_REMAINDER,
-  createInputRemainderChunk,
-  createInputRemainderContinuation,
-  exposeInputRemainder,
   inputRemainderByteLength,
-  inputRemainderOf,
   isInputRemainderEmpty,
   prependInputBytes,
   takeInputBytes,
   toInputRemainder,
 } from "./input-parser-remainder.ts";
-export type {
-  InputRemainder,
-  InputRemainderCarrier,
-  InputRemainderSequence,
-  InputStringRemainder,
-} from "./input-parser-remainder.ts";
+export type { InputRemainder } from "./input-parser-remainder.ts";
 
 export type CsiParameter = readonly (number | null)[];
 
@@ -57,7 +48,7 @@ export interface ParsedCsiModifiers {
 
 type MutableLimits = { -readonly [Key in keyof InputParserLimits]: InputParserLimits[Key] };
 
-export const ESC = 0x1b;
+const ESC = 0x1b;
 const CSI = 0x5b;
 const MAX_ROUTE_GENERATION_LENGTH = 64;
 const MAX_COORDINATE = 1_000_000;
@@ -686,14 +677,7 @@ export function tildeKey(value: number | null): string | null {
   }
 }
 
-export function modifiersFromCsi(
-  parameters: readonly (number | null)[],
-  subparameters?: readonly CsiParameter[],
-): readonly InputModifier[] {
-  return csiModifiers(parameters, subparameters)?.modifiers ?? Object.freeze([]);
-}
-
-export function modifiersFromCode(code: number | null): readonly InputModifier[] {
+function modifiersFromCode(code: number | null): readonly InputModifier[] {
   if (code === null || code <= 1) return Object.freeze([]);
   const mask = code - 1;
   const modifiers: InputModifier[] = [];

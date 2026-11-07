@@ -38,7 +38,7 @@ class OwnedNativeCursorCapabilityError extends Error implements NativeCursorCapa
 }
 
 /** Map the stable engine marker only at the loaded Node-API call boundary. */
-export function nativeCellOpacityError(value: unknown): NativeCellOpacityError | null {
+function nativeCellOpacityError(value: unknown): NativeCellOpacityError | null {
   const message = ownMessage(value);
   return message?.includes(NATIVE_CELL_OPACITY_MARKER) === true
     ? new OwnedNativeCellOpacityError(Symbol())

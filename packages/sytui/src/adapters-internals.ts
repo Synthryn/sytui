@@ -1,4 +1,4 @@
-import { SytuiAppError, isSytuiError, type SytuiError } from "./errors.ts";
+import { SytuiAppError, type SytuiError } from "./errors.ts";
 import type {
   SytuiAdapterResult,
   SytuiExternalEditorCompletion,
@@ -8,7 +8,7 @@ import type {
 } from "./adapters.ts";
 
 const MAX_ADAPTER_ID_LENGTH = 128;
-export const MAX_ADAPTER_LABEL_LENGTH = 256;
+const MAX_ADAPTER_LABEL_LENGTH = 256;
 const MAX_EDITOR_CONTENT_BYTES = 4 * 1024 * 1024;
 const DEFAULT_EDITOR_CONTENT_BYTES = 1024 * 1024;
 export const DEFAULT_EDITOR_TIMEOUT_MS = 120_000;
@@ -151,41 +151,6 @@ export function isAbortSignal(value: unknown): value is AbortSignal {
   }
 }
 
-/** Normalize a caller-provided adapter result before its value crosses a boundary. */
-export function readAdapterResult<Value>(
-  value: SytuiAdapterResult<Value>,
-  subject: string,
-): SytuiAdapterResult<Value>;
-export function readAdapterResult(value: unknown, subject: string): SytuiAdapterResult<unknown>;
-export function readAdapterResult(value: unknown, subject: string): SytuiAdapterResult<unknown> {
-  try {
-    if (!isRecord(value)) return invalidAdapterResult(subject);
-    if (value.ok === true && Object.hasOwn(value, "value")) return success(value.value);
-    if (value.ok !== false) return invalidAdapterResult(subject);
-    const error = readPublicError(value.error);
-    return error.ok
-      ? Object.freeze({ ok: false as const, error: error.value })
-      : adapterFailure(
-          "SYTUI_ADAPTER_RESULT_INVALID",
-          `sytui ${subject} returned an invalid error`,
-          `return a complete redacted error from the ${subject}`,
-        );
-  } catch {
-    return invalidAdapterResult(subject, true);
-  }
-}
-
-function invalidAdapterResult<Value>(
-  subject: string,
-  unreadable = false,
-): SytuiAdapterResult<Value> {
-  return adapterFailure(
-    "SYTUI_ADAPTER_RESULT_INVALID",
-    `sytui ${subject} returned an ${unreadable ? "unreadable" : "invalid"} result`,
-    `return a complete bounded result from the ${subject}`,
-  );
-}
-
 export function readAbortSignalOption(
   value: unknown,
   subject: string,
@@ -267,23 +232,6 @@ function readEditorCompletion(
   }
 }
 
-export function readPublicError(value: unknown): SytuiAdapterResult<SytuiError> {
-  try {
-    if (!isSytuiError(value) || !isRecord(value)) return malformed("public error");
-    return success(
-      Object.freeze({
-        code: value.code,
-        message: value.message,
-        remedy: value.remedy,
-        ...(value.cause === undefined ? {} : { cause: value.cause }),
-        redacted: true as const,
-      }),
-    );
-  } catch {
-    return malformed("public error");
-  }
-}
-
 export function toPublicError(
   code: string,
   message: string,
@@ -307,7 +255,7 @@ export function adapterFailure<Value = never>(
   return Object.freeze({ ok: false as const, error: toPublicError(code, message, remedy, cause) });
 }
 
-export function malformed<Value>(subject: string): SytuiAdapterResult<Value> {
+function malformed<Value>(subject: string): SytuiAdapterResult<Value> {
   return adapterFailure(
     "SYTUI_ADAPTER_INPUT_INVALID",
     `sytui ${subject} is malformed`,
@@ -319,7 +267,7 @@ export function success<Value>(value: Value): SytuiAdapterResult<Value> {
   return Object.freeze({ ok: true as const, value });
 }
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
@@ -332,7 +280,7 @@ export function isSafeIdentifier(value: unknown): value is string {
   );
 }
 
-export function isBoundedText(
+function isBoundedText(
   value: unknown,
   maxLength: number,
   allowWhitespace: boolean,

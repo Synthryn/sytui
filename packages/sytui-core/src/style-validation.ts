@@ -1,8 +1,4 @@
-export {
-  validateAuthorStyle,
-  validateCompileInput,
-  validateState,
-} from "./style-validation-author.ts";
+export { validateAuthorStyle, validateCompileInput } from "./style-validation-author.ts";
 export {
   validateEnvironment,
   validateGlyph,
@@ -22,20 +18,14 @@ export {
   unavailable,
   unsafe,
   unsupportedProperty,
-  validateAttributes,
   validateBound,
   validateCapabilities,
   validateColorReference,
   validateIdentifier,
   validateFlexBasis,
   validateLength,
-  validateStyleConditionName,
   validateThemeTokenName,
   validateThemeTokenReference,
   validateUtilityToken,
 } from "./style-validation-primitives.ts";
-export type {
-  Ansi16ColorName,
-  ParsedTerminalColor,
-  StyleFailureCode,
-} from "./style-validation-primitives.ts";
+export type { Ansi16ColorName, ParsedTerminalColor } from "./style-validation-primitives.ts";

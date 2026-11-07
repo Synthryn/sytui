@@ -77,21 +77,6 @@ export {
   MAX_CHART_SEMANTIC_VALUE_LENGTH,
 } from "./chart-semantic.ts";
 export { chartTabularFallback, chartTabularRows } from "./chart-model.ts";
-export type { ChartTabularOptions } from "./chart-model.ts";
-export {
-  boundChartModel,
-  padChartText,
-  renderChartCells,
-  truncateChartText,
-} from "./chart-renderer.ts";
-export { chartCanvas, DEFAULT_CHART_PAINT_PALETTE } from "./chart-canvas.ts";
-export type { ChartCanvas, ChartCanvasOptions, ChartPaintPalette } from "./chart-canvas.ts";
-export type {
-  ChartCellFrame,
-  ChartCellRenderOptions,
-  ChartProfile,
-  ChartUnicodeProfile,
-} from "./chart-renderer.ts";
 export type ChartInteractionPartStyles = UIPartStyles<"target" | "focus" | "selection" | "tooltip">;
 export type ChartPartStyles = ChartRendererPartStyles & ChartInteractionPartStyles;
 

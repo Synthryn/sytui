@@ -192,7 +192,7 @@ export function codeBlockFor(
   });
 }
 
-export function withTruncationNotice(
+function withTruncationNotice(
   blocks: readonly MarkdownBlock[],
   truncated: boolean,
 ): readonly MarkdownBlock[] {

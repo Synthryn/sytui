@@ -13,13 +13,13 @@ import { mergeLayout } from "./component-helpers.ts";
 import { cleanProps } from "./component-utils.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 
-export const DEFAULT_KEYBOARD_LEGEND_COLUMNS = 80;
-export const MAX_KEYBOARD_LEGEND_COLUMNS = 32_768;
-export const MAX_KEYBOARD_LEGEND_ITEMS = 512;
-export const MAX_KEYBOARD_LEGEND_ROUTES = 16;
-export const MAX_KEYBOARD_LEGEND_LABEL_LENGTH = 4_096;
-export const MAX_KEYBOARD_LEGEND_KEY_LENGTH = 512;
-export const MAX_KEYBOARD_LEGEND_DESCRIPTION_LENGTH = 4_096;
+const DEFAULT_KEYBOARD_LEGEND_COLUMNS = 80;
+const MAX_KEYBOARD_LEGEND_COLUMNS = 32_768;
+const MAX_KEYBOARD_LEGEND_ITEMS = 512;
+const MAX_KEYBOARD_LEGEND_ROUTES = 16;
+const MAX_KEYBOARD_LEGEND_LABEL_LENGTH = 4_096;
+const MAX_KEYBOARD_LEGEND_KEY_LENGTH = 512;
+const MAX_KEYBOARD_LEGEND_DESCRIPTION_LENGTH = 4_096;
 
 /** The inspectable keymap shape accepted by {@link KeyboardLegend}. */
 export type KeyboardLegendInspection = Pick<CommandKeymapInspection, "legend" | "truncated"> &

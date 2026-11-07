@@ -170,7 +170,7 @@ function isUIStyle(value: unknown): value is UIStyle {
   );
 }
 
-export function anchoredChartRowChildren(
+function anchoredChartRowChildren(
   text: string,
   datum: ChartInteractionDatum | undefined,
   ownerId: UIKey | undefined,
@@ -198,7 +198,7 @@ export function anchoredChartRowChildren(
   ]);
 }
 
-export function chartTooltipAnchorId(
+function chartTooltipAnchorId(
   ownerId: UIKey | undefined,
   datum: ChartInteractionDatum | undefined,
 ): UIKey | undefined {
@@ -207,7 +207,7 @@ export function chartTooltipAnchorId(
     : scopedNodeId(ownerId, "chart-tooltip-anchor", datum.id, datum.index);
 }
 
-export function chartTooltipAnchorKey(
+function chartTooltipAnchorKey(
   datum: ChartInteractionDatum | undefined,
   legacy: boolean,
 ): UIKey | undefined {
@@ -216,7 +216,7 @@ export function chartTooltipAnchorKey(
     : scopedNodeKey(legacy ? "chart-point" : "chart-tooltip-anchor", datum.id, datum.index);
 }
 
-export function chartDatumNodeId(
+function chartDatumNodeId(
   ownerId: UIKey | undefined,
   datum: ChartInteractionDatum | undefined,
 ): UIKey | undefined {

@@ -129,7 +129,7 @@ export function createScreen(renderer: ComponentTestRenderer): ComponentTestScre
   return Object.freeze(screen);
 }
 
-export function assertFocus(renderer: ComponentTestRenderer, expected: string | null): void {
+function assertFocus(renderer: ComponentTestRenderer, expected: string | null): void {
   if (expected !== null && expected.length > 4_194_304) {
     throw new RangeError("screen: focused node ID exceeds 4194304 characters");
   }
@@ -145,7 +145,7 @@ function describeFocus(value: string | null): string {
   return value === null ? "null" : JSON.stringify(value);
 }
 
-export function getByText(
+function getByText(
   renderer: ComponentTestRenderer,
   text: ComponentTestTextMatcher,
   options: ComponentTestTextQueryOptions = {},
@@ -304,7 +304,7 @@ export function getByRole(
   );
 }
 
-export function queryByRole(
+function queryByRole(
   renderer: ComponentTestRenderer,
   role: AccessibilityNode["role"],
   options: ComponentTestRoleQueryOptions = {},
@@ -334,7 +334,7 @@ function roleNameDescription(name: ComponentTestTextMatcher | undefined): string
   return name === undefined ? "" : ` named ${matcherDescription(name)}`;
 }
 
-export function matcherDescription(value: ComponentTestTextMatcher): string {
+function matcherDescription(value: ComponentTestTextMatcher): string {
   return typeof value === "string" ? JSON.stringify(value) : value.toString();
 }
 

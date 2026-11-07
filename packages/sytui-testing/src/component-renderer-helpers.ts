@@ -144,7 +144,7 @@ export function elementFromInput<State>(
   return input;
 }
 
-export function isTestSource<State>(
+function isTestSource<State>(
   input: ComponentTestInput<State>,
 ): input is ComponentTestSource<State> {
   return typeof input === "object" && input !== null && "getSnapshot" in input && "render" in input;

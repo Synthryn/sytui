@@ -10,7 +10,7 @@ import {
 import { SliceMutationError } from "./mutation-slice-error.ts";
 import { NATIVE_WIRE_LIMITS } from "@sytui/spec";
 
-export const SLICE_MAX_PROPERTY_BYTES = NATIVE_WIRE_LIMITS.maxTextBytes;
+const SLICE_MAX_PROPERTY_BYTES = NATIVE_WIRE_LIMITS.maxTextBytes;
 /** Maximum bytes in one binary media property value, budgeted apart from text. */
 export const SLICE_MAX_MEDIA_BYTES = NATIVE_WIRE_LIMITS.maxMediaBytes;
 

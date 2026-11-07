@@ -28,7 +28,6 @@ export type {
   QuestionCommandId,
   QuestionCommandInput,
   QuestionControllerInput,
-  QuestionDraft,
   QuestionHistoryEntry,
   QuestionOption,
   QuestionPrompt,

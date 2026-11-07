@@ -255,7 +255,7 @@ export function rowInput(
   return commandId === undefined ? success(input) : success({ ...input, commandId });
 }
 
-export function rowTarget(
+function rowTarget(
   input: Extract<ControllerInput, { readonly kind: "command" | "pointer" }>,
   snapshot: TableSnapshot,
 ): ControllerResult<TableTarget> {
@@ -292,7 +292,7 @@ export function operationForInput(
   return commandOperation(input, snapshot);
 }
 
-export function keyboardOperation(
+function keyboardOperation(
   input: Extract<ControllerInput, { readonly kind: "keyboard" }>,
   snapshot: TableSnapshot,
 ): ControllerResult<TableOperation> {
@@ -402,7 +402,7 @@ export function keyboardOperation(
   }
 }
 
-export function pointerOperation(
+function pointerOperation(
   input: Extract<ControllerInput, { readonly kind: "pointer" }>,
   snapshot: TableSnapshot,
 ): ControllerResult<TableOperation> {
@@ -427,7 +427,7 @@ export function pointerOperation(
   });
 }
 
-export function commandOperation(
+function commandOperation(
   input: Extract<ControllerInput, { readonly kind: "command" }>,
   snapshot: TableSnapshot,
 ): ControllerResult<TableOperation> {
@@ -573,7 +573,7 @@ function selectionCommand(
   });
 }
 
-export function moveCommand(
+function moveCommand(
   rowDelta: number | undefined,
   columnDelta: number | undefined,
   commandId: string,
@@ -586,7 +586,7 @@ export function moveCommand(
     : success({ kind: "move", rowDelta: row, columnDelta: column, extend, wrap: false, commandId });
 }
 
-export function tableTargetForCommand(
+function tableTargetForCommand(
   input: Extract<ControllerInput, { readonly kind: "command" }>,
   snapshot: TableSnapshot,
 ): TableTarget {
@@ -612,7 +612,7 @@ export function tableTargetForCommand(
   };
 }
 
-export function tableTarget(
+function tableTarget(
   input: Extract<ControllerInput, { readonly kind: "command" | "pointer" }>,
   snapshot: TableSnapshot,
   coordinates: boolean,

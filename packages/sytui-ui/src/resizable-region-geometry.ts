@@ -81,7 +81,7 @@ export function regionGeometry(options: NormalizedRegion): RegionGeometry {
   });
 }
 
-export function boundedRegionSize(
+function boundedRegionSize(
   viewport: number,
   requested: number | undefined,
   initial: number | undefined,

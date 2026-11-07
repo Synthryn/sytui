@@ -8,7 +8,7 @@ export const TAILWIND_COLOR_SHADES = Object.freeze([
   50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950,
 ] as const);
 
-export type TailwindColorShade = (typeof TAILWIND_COLOR_SHADES)[number];
+type TailwindColorShade = (typeof TAILWIND_COLOR_SHADES)[number];
 
 export const TAILWIND_COLOR_NAMES = Object.freeze([
   "red",
@@ -40,7 +40,7 @@ export const TAILWIND_COLOR_NAMES = Object.freeze([
 ] as const);
 
 export type TailwindColorName = (typeof TAILWIND_COLOR_NAMES)[number];
-export type TailwindColorKeyword = "inherit" | "current" | "transparent" | "black" | "white";
+type TailwindColorKeyword = "inherit" | "current" | "transparent" | "black" | "white";
 
 export type TailwindPalette = Readonly<Record<TailwindColorShade, string>>;
 
@@ -148,19 +148,19 @@ export const TAILWIND_COLOR_VARIABLES: Readonly<Record<string, string>> = Object
   ]),
 );
 
-export interface TailwindColorTerminalMetadata {
+interface TailwindColorTerminalMetadata {
   readonly colorDepth: "truecolor" | "deferred";
   readonly richAlpha: boolean;
   readonly alpha: number | null;
 }
 
-export type CssColorChannel =
+type CssColorChannel =
   | Readonly<{ readonly kind: "number"; readonly value: number }>
   | Readonly<{ readonly kind: "percentage"; readonly value: number }>
   | Readonly<{ readonly kind: "angle"; readonly value: number; readonly unit: CssAngleUnit }>
   | Readonly<{ readonly kind: "none" }>;
 
-export type CssAngleUnit = "deg" | "grad" | "rad" | "turn";
+type CssAngleUnit = "deg" | "grad" | "rad" | "turn";
 
 export type TailwindColorIntent =
   | Readonly<{

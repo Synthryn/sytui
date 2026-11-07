@@ -176,7 +176,7 @@ export function validateOptionalTargetId(
   return id;
 }
 
-export function inputTarget(
+function inputTarget(
   input: Extract<ControllerInput, { readonly kind: "command" | "pointer" }>,
 ): SelectionTarget {
   const itemId = input.itemId ?? input.sourceId;
@@ -308,7 +308,7 @@ export function declaredSelectedIds(items: readonly ControllerItem[]): readonly 
   );
 }
 
-export function firstEnabled(items: readonly ControllerItem[]): ControllerItem | undefined {
+function firstEnabled(items: readonly ControllerItem[]): ControllerItem | undefined {
   return items.find((item) => item.disabled !== true);
 }
 
@@ -325,7 +325,7 @@ export function enabledIds(items: readonly ControllerItem[]): readonly string[] 
   return Object.freeze(items.filter((item) => item.disabled !== true).map((item) => item.id));
 }
 
-export function enabledIndices(items: readonly ControllerItem[]): readonly number[] {
+function enabledIndices(items: readonly ControllerItem[]): readonly number[] {
   const indices: number[] = [];
   for (let index = 0; index < items.length; index += 1) {
     if (items[index]?.disabled !== true) indices.push(index);
@@ -333,7 +333,7 @@ export function enabledIndices(items: readonly ControllerItem[]): readonly numbe
   return indices;
 }
 
-export function hasModifier(
+function hasModifier(
   modifiers: readonly ("alt" | "control" | "meta" | "shift")[] | undefined,
   modifier: "alt" | "control" | "meta" | "shift",
 ): boolean {
@@ -357,10 +357,7 @@ export function sameIds(left: readonly string[], right: readonly string[]): bool
   return left.length === right.length && left.every((id, index) => id === right[index]);
 }
 
-export function sameItems(
-  left: readonly ControllerItem[],
-  right: readonly ControllerItem[],
-): boolean {
+function sameItems(left: readonly ControllerItem[], right: readonly ControllerItem[]): boolean {
   if (left.length !== right.length) return false;
   return left.every(
     (item, index) =>
@@ -373,7 +370,7 @@ export function sameItems(
   );
 }
 
-export function selectionEvent(
+function selectionEvent(
   kind: SelectionEventKind,
   itemId: string | null,
   snapshot: SelectionSnapshot,

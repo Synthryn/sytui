@@ -92,7 +92,7 @@ export async function launchProcessSession(
   return createProcessSessionSnapshot(runtime);
 }
 
-export function assertNotAborted(runtime: ProcessSessionRuntime, operation: string): void {
+function assertNotAborted(runtime: ProcessSessionRuntime, operation: string): void {
   if (runtime.aborted) {
     throw processSessionError("aborted", operation, "the session abort signal is latched");
   }
@@ -470,10 +470,7 @@ export function register(
   return registration;
 }
 
-export function detach(
-  runtime: ProcessSessionRuntime,
-  registration: ProcessSessionRegistration,
-): void {
+function detach(runtime: ProcessSessionRuntime, registration: ProcessSessionRegistration): void {
   const index = runtime.registrations.indexOf(registration);
   if (index < 0) return;
   runtime.registrations.splice(index, 1);

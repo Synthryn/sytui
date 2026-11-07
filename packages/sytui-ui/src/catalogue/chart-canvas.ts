@@ -18,11 +18,11 @@ import {
 } from "./chart-model.ts";
 
 /** Logical pixels per terminal cell column and row on the retained canvas. */
-export const CHART_CELL_WIDTH_PX = 8;
-export const CHART_CELL_HEIGHT_PX = 16;
+const CHART_CELL_WIDTH_PX = 8;
+const CHART_CELL_HEIGHT_PX = 16;
 
 /** Resolved RGBA overrides for the vector chart layers. */
-export interface ChartPaintPalette {
+interface ChartPaintPalette {
   readonly plot?: CanvasColorObject;
   readonly axes?: CanvasColorObject;
   readonly ticks?: CanvasColorObject;
@@ -35,7 +35,7 @@ const FREEZE = Object.freeze;
 const rgb = (red: number, green: number, blue: number): CanvasColorObject =>
   FREEZE({ alpha: 255, blue, green, red });
 
-export const DEFAULT_CHART_PAINT_PALETTE: Required<ChartPaintPalette> = FREEZE({
+const DEFAULT_CHART_PAINT_PALETTE: Required<ChartPaintPalette> = FREEZE({
   area: rgb(96, 96, 96),
   axes: rgb(170, 170, 170),
   bar: rgb(80, 160, 220),

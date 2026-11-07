@@ -12,15 +12,15 @@ import {
 } from "./capability.ts";
 import type { InputReplyEvent } from "./index.ts";
 
-export const DEFAULT_TIMEOUT_MS = 250;
-export const DEFAULT_MAX_REPLIES = 8;
+const DEFAULT_TIMEOUT_MS = 250;
+const DEFAULT_MAX_REPLIES = 8;
 export const MAX_PROBE_TIMEOUT_MS = 5_000;
 export const DEFAULT_LIFECYCLE_TIMEOUT_MS = 250;
 export const MAX_LIFECYCLE_TIMEOUT_MS = 5_000;
-export const MAX_REPLIES = 64;
-export const MAX_QUERY_PARAMETERS = 32;
-export const MAX_QUERY_PARAMETER_LENGTH = 128;
-export const UINT64_MAX = 18_446_744_073_709_551_615n;
+const MAX_REPLIES = 64;
+const MAX_QUERY_PARAMETERS = 32;
+const MAX_QUERY_PARAMETER_LENGTH = 128;
+const UINT64_MAX = 18_446_744_073_709_551_615n;
 const SENSITIVE_DIAGNOSTIC_PATTERN =
   /\b(?:gh[oprsu]|github_pat|glpat|npm|pk|rk|sk|xox[baprs])[-_][A-Za-z0-9_-]{4,}\b|\bAKIA[0-9A-Z]{16}\b|\bBearer\s+[A-Za-z0-9._~+/=-]{4,}|\b(?:access[_-]?token|api[_-]?key|auth[_-]?token|credential|passwd|password|secret)\b\s*[:=]\s*[^\s,;]+|-----BEGIN\s+(?:EC\s+|OPENSSH\s+|RSA\s+)?PRIVATE\s+KEY-----/iu;
 

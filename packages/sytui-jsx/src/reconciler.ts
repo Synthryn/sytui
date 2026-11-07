@@ -1,7 +1,6 @@
 import {
   HostIdentityError,
   HostIdentityReconciler,
-  type HostIdentityLifecycle,
   type HostIdentityOptions,
   type HostIdentityResult,
   type HostIdentityStats,
@@ -175,5 +174,3 @@ function describeCause(cause: unknown): string {
   if (cause instanceof Error) return `${cause.name}:${cause.message.length}`;
   return typeof cause;
 }
-
-export type { HostIdentityLifecycle };

@@ -110,7 +110,7 @@ export function validateTerminalTransaction(value: JsonValue): ValidationIssue |
   return null;
 }
 
-export function validateTransactionState(
+function validateTransactionState(
   transaction: JsonObject,
   accepted: number,
   byteLength: number,
@@ -154,7 +154,7 @@ export function validateTransactionState(
   return null;
 }
 
-export function transactionStateExpectation(
+function transactionStateExpectation(
   writerState: string,
 ): Readonly<{ outcome: string; recovery: string; allowsRestored?: true }> | null {
   switch (writerState) {

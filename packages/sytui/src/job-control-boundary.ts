@@ -11,7 +11,7 @@ export interface JobControlOptions {
   readonly stop?: () => void;
 }
 
-export function createJobControlSignalSource(
+function createJobControlSignalSource(
   jobControlHooks: SytuiJobControlHooks | undefined,
   useDefaultProcess: boolean,
 ): StdioJobControlSignalSource | undefined {
@@ -31,7 +31,7 @@ export function createJobControlSignalSource(
   });
 }
 
-export function defaultJobControlStop(): void {
+function defaultJobControlStop(): void {
   if (process.platform === "win32") return;
   process.kill(process.pid, "SIGSTOP");
 }

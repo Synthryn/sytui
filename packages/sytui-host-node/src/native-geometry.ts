@@ -91,7 +91,7 @@ export interface NativeGeometryHitRegion {
   readonly roundedMask?: NativeGeometryMask | null;
 }
 
-export interface NativeGeometryMask {
+interface NativeGeometryMask {
   readonly bounds: NativeGeometryRect;
   readonly depth: number;
   readonly shapeGeneration: string;

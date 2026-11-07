@@ -218,7 +218,7 @@ function receiptChanged(receipt: OutlineReceipt, previousRevision: bigint | unde
   return "revision" in receipt && receipt.revision !== previousRevision;
 }
 
-export function dispatchSnapshot(
+function dispatchSnapshot(
   host: Pick<OutlineCommandHost, "snapshot">,
   commandId: string,
   result: ControllerResult<OutlineSnapshot>,
@@ -238,9 +238,6 @@ export function dispatchSnapshot(
   );
 }
 
-export function invalidDispatch(
-  commandId: string,
-  expected: string,
-): ControllerResult<OutlineDispatch> {
+function invalidDispatch(commandId: string, expected: string): ControllerResult<OutlineDispatch> {
   return failure(invalidInput("outline.dispatch", commandId, expected));
 }

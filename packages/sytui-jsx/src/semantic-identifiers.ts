@@ -11,7 +11,7 @@ export interface NodeIdentityInput {
   readonly props: Readonly<{ readonly id?: UIPropValue }>;
 }
 
-export function nodeIdFor(
+function nodeIdFor(
   element: NodeIdentityInput,
   path: string,
   parentScope: string,
@@ -45,7 +45,7 @@ export function identifierValue(value: UIPropValue, label: string, used?: Set<st
   return normalized;
 }
 
-export function nodeIdFromSeed(seed: string, used: Set<string>): string {
+function nodeIdFromSeed(seed: string, used: Set<string>): string {
   let value = hashIdentifier(seed);
   for (let attempt = 0; attempt < 32; attempt += 1) {
     if (!used.has(value)) {

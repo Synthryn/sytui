@@ -18,7 +18,7 @@ import type { TextInputMetricsCache } from "./text-input-metrics.ts";
 import type { TextInputSnapshot } from "./text-input.ts";
 
 /** Cell-relative pointer coordinates accepted by a text input controller. */
-export interface TextInputPointerPosition {
+interface TextInputPointerPosition {
   readonly column: number;
   readonly row: number;
 }
@@ -212,7 +212,7 @@ function pointerOffset(
  * Coordinates are relative to the input viewport; callers own hit-region
  * validation, while this helper keeps wide clusters and scrolled lines safe.
  */
-export function textInputOffsetAt(
+function textInputOffsetAt(
   position: TextInputPointerPosition,
   viewport: Readonly<{
     readonly topLine: number;

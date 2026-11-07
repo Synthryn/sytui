@@ -149,7 +149,7 @@ export function nativeFacadeCommitAuthority(options: {
   });
 }
 
-export function shouldAdmitNativeFacadeCommit(options: {
+function shouldAdmitNativeFacadeCommit(options: {
   readonly submission: NativeCommitSubmission | Uint8Array;
   readonly abortedRootEpochs: ReadonlySet<string>;
   readonly pendingCommitQueue: NativeFacadePendingCommit[];

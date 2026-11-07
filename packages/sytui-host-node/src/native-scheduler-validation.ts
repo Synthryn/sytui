@@ -94,7 +94,7 @@ export interface NativeSliceDrainReport {
   readonly cancelled: boolean;
 }
 
-export const DEFAULT_MAX_DRAIN = 32;
+const DEFAULT_MAX_DRAIN = 32;
 
 export const DEFAULT_MACROTASK_SCHEDULER: NativeSliceMacrotaskScheduler = (task) => {
   setTimeout(task, 0);
@@ -125,9 +125,7 @@ export class NativeSliceAdmissionCollisionError extends Error {
   }
 }
 
-export function isNativeSliceCommitSubmission(
-  value: unknown,
-): value is NativeSliceCommitSubmission {
+function isNativeSliceCommitSubmission(value: unknown): value is NativeSliceCommitSubmission {
   try {
     if (isNativeUint8Array(value)) return true;
     if (typeof value !== "object" || value === null || !("bytes" in value)) return false;
@@ -137,7 +135,7 @@ export function isNativeSliceCommitSubmission(
   }
 }
 
-export function isNativeSliceRecoveryEnvelope(value: NativeSliceCommitRecovery): value is Readonly<{
+function isNativeSliceRecoveryEnvelope(value: NativeSliceCommitRecovery): value is Readonly<{
   readonly submission: NativeSliceCommitSubmission;
   readonly recoveryFor: string;
 }> {

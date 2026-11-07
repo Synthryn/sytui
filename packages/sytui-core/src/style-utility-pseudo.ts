@@ -21,7 +21,7 @@ export const PSEUDO_UTILITY_PROPERTIES = Object.freeze([
   "selection",
 ] as const);
 
-export type PseudoUtilityProperty = (typeof PSEUDO_UTILITY_PROPERTIES)[number];
+type PseudoUtilityProperty = (typeof PSEUDO_UTILITY_PROPERTIES)[number];
 
 export interface ParsedPseudoUtility {
   readonly property: PseudoUtilityProperty;

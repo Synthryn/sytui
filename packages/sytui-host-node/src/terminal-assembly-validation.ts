@@ -372,7 +372,7 @@ function routeEvidenceMatchesSelection(
   return topology.some((hop) => hop.kind === routeKind);
 }
 
-export function validateProfileForSelection(
+function validateProfileForSelection(
   profile: PlatformEncoderProfile,
   selection: PlatformProfileSelection,
 ): void {
@@ -469,7 +469,7 @@ export function validateFactoryOptions<State, Root>(
   return options;
 }
 
-export function validateEncoderProfile(profile: PlatformEncoderProfile): void {
+function validateEncoderProfile(profile: PlatformEncoderProfile): void {
   if (!isRecord(profile) || typeof profile.kind !== "string") {
     throw factoryError("a plain, ANSI, or terminfo encoder profile", "an invalid profile");
   }

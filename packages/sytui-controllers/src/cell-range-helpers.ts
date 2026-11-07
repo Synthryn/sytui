@@ -251,7 +251,7 @@ export function initialSelection(
   return null;
 }
 
-export function selectionCellDisabled(
+function selectionCellDisabled(
   cell: CellRangeAddress,
   rows: readonly CellRangeRow[],
   columns: readonly CellRangeColumn[],
@@ -351,7 +351,7 @@ export function ensureVisible(
   return Object.freeze({ ...viewport, rowOffset, columnOffset });
 }
 
-export function revealOffset(index: number, offset: number, size: number, total: number): number {
+function revealOffset(index: number, offset: number, size: number, total: number): number {
   if (index < offset) return index;
   if (index >= offset + size) return Math.min(Math.max(0, total - size), index - size + 1);
   return offset;
@@ -361,14 +361,14 @@ export function safeOffset(value: number, maximum: number): number {
   return Math.max(0, Math.min(Math.max(0, maximum), value));
 }
 
-export function positiveBounded(value: number, name: string): number {
+function positiveBounded(value: number, name: string): number {
   if (!isFiniteInteger(value) || value < 1 || value > MAX_CELL_RANGE_AXIS_ITEMS) {
     throw new ControllerInputError(`${name} must be a positive bounded integer`);
   }
   return value;
 }
 
-export function nonNegativeInteger(value: number, name: string): number {
+function nonNegativeInteger(value: number, name: string): number {
   if (!isFiniteInteger(value) || value < 0 || value > MAX_CELL_RANGE_AXIS_ITEMS) {
     throw new ControllerInputError(`${name} must be a bounded non-negative integer`);
   }
@@ -404,7 +404,7 @@ export function validValue(value: string): boolean {
   return typeof value === "string" && value.length <= MAX_CELL_RANGE_VALUE_LENGTH;
 }
 
-export function utf8Bytes(value: string): number {
+function utf8Bytes(value: string): number {
   return new TextEncoder().encode(value).byteLength;
 }
 
@@ -592,7 +592,7 @@ export function operationForControllerInput(
   return commandOperation(input.commandId, input.index, input.amount, input.text, snapshot);
 }
 
-export function keyboardOperation(
+function keyboardOperation(
   key: string,
   modifiers: readonly string[] | undefined,
   snapshot: CellRangeSnapshot,
@@ -656,7 +656,7 @@ export function keyboardOperation(
   return failure(invalidInput("cell-range.keyboard", key, "a supported cell-range key"));
 }
 
-export function commandOperation(
+function commandOperation(
   commandId: string,
   index: number | undefined,
   amount: number | undefined,

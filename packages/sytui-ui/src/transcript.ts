@@ -61,28 +61,17 @@ import {
 } from "./transcript-model.ts";
 
 export const DEFAULT_TRANSCRIPT_MATERIALIZED = 128;
-export const MAX_TRANSCRIPT_LABEL_LENGTH = 4_096;
+const MAX_TRANSCRIPT_LABEL_LENGTH = 4_096;
 export const MAX_TRANSCRIPT_SEMANTIC_PREVIEW_LENGTH = 4_096;
 export const TRANSCRIPT_TRUNCATION_MARKER = "transcript: older entries omitted";
 const TRANSCRIPT_ENTRY_TRUNCATION_MARKER = "transcript: entry content truncated";
-export const MAX_TRANSCRIPT_RENDERED_RECORDS = 512;
+const MAX_TRANSCRIPT_RENDERED_RECORDS = 512;
 const MAX_TRANSCRIPT_TIMESTAMP_LENGTH = 256;
 const MAX_TRANSCRIPT_STATUS_LENGTH = 256;
-export { MAX_TRANSCRIPT_SEARCH_LENGTH } from "./transcript-model.ts";
 
 export type TranscriptStatus = "error" | "loading" | "ready";
 
-export type {
-  TranscriptAttachment,
-  TranscriptAttachmentRenderer,
-  TranscriptAuthor,
-  TranscriptGroupBy,
-  TranscriptRecord,
-  TranscriptRecordRenderContext,
-  TranscriptRecordRenderer,
-  TranscriptRecordStatus,
-  TranscriptSelection,
-} from "./transcript-model.ts";
+export type { TranscriptRecord, TranscriptSelection } from "./transcript-model.ts";
 
 export interface TranscriptProps extends UICommonProps {
   readonly entries?: readonly TranscriptEntry[];

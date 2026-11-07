@@ -1,7 +1,7 @@
 import type { MediaBounds, ImageProps } from "../media.ts";
 import type { VirtualizedListOptions } from "../virtualized-list.ts";
 
-export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -17,7 +17,7 @@ export function isVirtualizedListOptions(value: unknown): value is VirtualizedLi
   );
 }
 
-export function isMediaBounds(value: unknown): value is MediaBounds {
+function isMediaBounds(value: unknown): value is MediaBounds {
   return isRecord(value) && typeof value.columns === "number" && typeof value.rows === "number";
 }
 

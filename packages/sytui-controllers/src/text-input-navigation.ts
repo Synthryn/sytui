@@ -34,10 +34,6 @@ export type TextInputWordPolicy = "unicode" | "whitespace";
 
 export const DEFAULT_TEXT_INPUT_WORD_POLICY: TextInputWordPolicy = "unicode";
 
-export function isTextInputWordPolicy(value: unknown): value is TextInputWordPolicy {
-  return value === "unicode" || value === "whitespace";
-}
-
 export class TextInputNavigationCache {
   #value: string | undefined;
   #lines: readonly TextLineRange[] | undefined;
@@ -68,7 +64,7 @@ export interface VerticalCursor {
 }
 
 /** Matches the tab stop used by the default native Unicode profile. */
-export const TEXT_INPUT_TAB_SIZE = 4;
+const TEXT_INPUT_TAB_SIZE = 4;
 
 const wordSegmenter = new Intl.Segmenter(undefined, { granularity: "word" });
 const punctuation = /[(){}[\]<>.,;:'"!?+\-=*/\\|&%^$#@~`]/u;
@@ -158,7 +154,7 @@ export function lineCellColumn(
   return column;
 }
 
-export function cursorAtColumn(
+function cursorAtColumn(
   boundaries: readonly number[],
   line: TextLineRange,
   column: number,

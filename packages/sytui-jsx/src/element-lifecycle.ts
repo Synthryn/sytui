@@ -205,7 +205,7 @@ function composeElementUnmountMetadata(
 }
 
 /** Invoke an element cleanup callback retained by a component adapter. */
-export function unmountElement(element: UIElement): void {
+function unmountElement(element: UIElement): void {
   metadataByElement.get(element)?.invoke();
 }
 

@@ -32,7 +32,7 @@ export type CompositionEndCommand = Readonly<{
   readonly compositionSelectionEnd?: number;
 }>;
 
-export type CompositionCancelCommand = Readonly<{
+type CompositionCancelCommand = Readonly<{
   readonly kind: "composition-cancel";
   readonly commandId: string;
 }>;

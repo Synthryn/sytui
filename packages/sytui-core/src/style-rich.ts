@@ -164,7 +164,7 @@ export function cloneGradient(value: StyleGradient): StyleGradient {
 }
 
 /** The gradient's direction and shape as spreadable fields, absent when unset. */
-export function gradientGeometry(value: StyleGradient): Readonly<{
+function gradientGeometry(value: StyleGradient): Readonly<{
   direction?: NonNullable<StyleGradient["direction"]>;
   shape?: NonNullable<StyleGradient["shape"]>;
 }> {

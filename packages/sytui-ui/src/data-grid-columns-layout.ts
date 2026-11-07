@@ -213,7 +213,7 @@ export function columnMaximum(column: DataGridColumnDefinition, minimum: number)
   return Math.max(minimum, boundedWidth(column.maxWidth, MAX_DATA_GRID_COLUMN_WIDTH));
 }
 
-export function boundedWidth(value: number | undefined, fallback: number): number {
+function boundedWidth(value: number | undefined, fallback: number): number {
   if (value === undefined || !Number.isFinite(value)) return fallback;
   return Math.min(MAX_DATA_GRID_COLUMN_WIDTH, Math.max(1, Math.floor(value)));
 }

@@ -6,7 +6,7 @@ export function recordValue(
   return value !== undefined && isRecord(value) ? value : null;
 }
 
-export function isRecord(value: UIPropValue): value is Readonly<Record<string, UIPropValue>> {
+function isRecord(value: UIPropValue): value is Readonly<Record<string, UIPropValue>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
