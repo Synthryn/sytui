@@ -17,6 +17,7 @@ use super::super::{
     compact_native_applied_resident_bytes, compact_native_event_resident_bytes,
 };
 use super::clocks::{NativeReadyPublicationClock, NativeWorkerCompletionReceipt};
+use super::deferred_uploads::DeferredUploads;
 use super::dispatch::WakeNotifier;
 use super::input::refresh_native_graphics_evidence;
 use super::outcome::{
@@ -41,6 +42,7 @@ pub(crate) fn execute_commit(
 ) {
     let mut rich_budget = RichExecutionBudget::new(state, pending.rich_resident_bytes);
     let mut pending = pending;
+    runtime.deferred_uploads = None;
     if runtime.terminal.needs_positioned_repaint() {
         pending.context.full_frame = true;
     }
@@ -321,7 +323,10 @@ pub(crate) fn execute_commit(
         Err(()) => return,
     };
     if let Some(PresentationDecision { discard: true, completion }) = presentation {
-        candidate.reset_frame_baseline();
+        // The probe was never written: the terminal still shows the presented frame.
+        candidate.restore_frame_baseline(
+            runtime.pending_engine.as_ref().unwrap_or(&runtime.engine).frame_baseline(),
+        );
         let result = match state.lock() {
             Ok(mut guard) if !guard.disposed => {
                 rich_budget.retain_candidate(
@@ -344,6 +349,8 @@ pub(crate) fn execute_commit(
     if let Some(trace) = completion.as_mut() {
         trace.enter(FramePhase::Output);
     }
+    // The verdict the frame was composed under, read before the write records its uploads.
+    let deferred_cells = runtime.terminal.deferred_upload_count(frame.graphics());
     let output_result = write_commit_output(
         state,
         signal,
@@ -390,6 +397,12 @@ pub(crate) fn execute_commit(
         |frame| frame,
     );
     let output_root_epoch = pending.context.root_epoch;
+    let deferred_uploads = DeferredUploads::after_commit(
+        deferred_cells,
+        &pending,
+        &output_frame,
+        cursor_requires_physical_proof,
+    );
     let mut output = Some(output);
     loop {
         let output_available = {
@@ -578,6 +591,7 @@ pub(crate) fn execute_commit(
             guard.completed_input.push_back(CompletedInput::Error(error));
         }
         rich_budget.retain_candidate(&mut guard, runtime, candidate, candidate_charge, false);
+        runtime.deferred_uploads = deferred_uploads;
         runtime.input_dispatcher = input_dispatcher;
         runtime.focused_node = focused_node;
         finish_in_flight(&mut guard, true, pending_resident_bytes, false);

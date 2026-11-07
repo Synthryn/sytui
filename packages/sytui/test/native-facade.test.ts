@@ -615,7 +615,7 @@ describe("native public facade bridge", () => {
     expect(pendingCommits).toEqual(new Map([["1", pending]]));
   });
 
-  it("repaints an admitted overlay follow-up from a full native frame baseline", async () => {
+  it("diffs an admitted overlay follow-up against the presented frame", async () => {
     const renderRoot = createSytuiRenderRoot({
       defaultViewport: { columns: 20, rows: 4 },
     });
@@ -653,7 +653,7 @@ describe("native public facade bridge", () => {
 
     expect(session.contexts).toHaveLength(2);
     expect(session.contexts[0]?.fullFrame).not.toBe(true);
-    expect(session.contexts[1]?.fullFrame).toBe(true);
+    expect(session.contexts[1]?.fullFrame).not.toBe(true);
     expect(writes).toHaveLength(1);
     await bridge.dispose();
   });
@@ -702,7 +702,7 @@ describe("native public facade bridge", () => {
 
     expect(session.contexts).toHaveLength(3);
     expect(session.contexts[0]?.fullFrame).not.toBe(true);
-    expect(session.contexts[1]?.fullFrame).toBe(true);
+    expect(session.contexts[1]?.fullFrame).not.toBe(true);
     expect(session.contexts[2]?.fullFrame).not.toBe(true);
     expect(session.contexts[2]?.overlays).toEqual(session.contexts[1]?.overlays);
     expect(session.commits[2]).not.toEqual(session.commits[1]);
@@ -710,7 +710,7 @@ describe("native public facade bridge", () => {
     await bridge.dispose();
   });
 
-  it("repaints from an empty baseline when a scene removes retained nodes", async () => {
+  it("diffs a scene that removes retained nodes against the presented frame", async () => {
     const renderRoot = createSytuiRenderRoot({ defaultViewport: { columns: 20, rows: 8 } });
     const tracked = trackNativeRoot(renderRoot);
     const context = {
@@ -745,7 +745,7 @@ describe("native public facade bridge", () => {
 
     expect(session.contexts).toHaveLength(2);
     expect(session.contexts[0]?.fullFrame).not.toBe(true);
-    expect(session.contexts[1]?.fullFrame).toBe(true);
+    expect(session.contexts[1]?.fullFrame).not.toBe(true);
     await bridge.dispose();
   });
 

@@ -9,6 +9,7 @@ use sytui_protocol::{
     PropertyValue, TransactionId,
 };
 
+use super::super::types::ViewportSnapshot;
 use super::super::{
     BindingError, BindingResult, CommitContext, PendingCommit, collect_scene_handles,
 };
@@ -17,15 +18,16 @@ const OFFSET_COLUMN: &str = "offsetColumn";
 const OFFSET_ROW: &str = "offsetRow";
 
 /// Solve layout for the pending commit's viewport and overlays.
-pub(super) fn solve_layout(
+pub(in crate::session) fn solve_layout(
     engine: &mut Engine,
-    pending: &PendingCommit,
+    viewport: ViewportSnapshot,
+    context: &CommitContext,
 ) -> BindingResult<LayoutResult> {
-    let viewport: LayoutViewport = pending.viewport.layout();
-    if pending.context.overlays.is_empty() {
+    let viewport: LayoutViewport = viewport.layout();
+    if context.overlays.is_empty() {
         engine.layout(viewport)
     } else {
-        engine.layout_with_overlays(viewport, pending.context.overlays.clone())
+        engine.layout_with_overlays(viewport, context.overlays.clone())
     }
     .map_err(|error| BindingError::invalid_input(format!("native layout assembly failed: {error}")))
 }
@@ -59,7 +61,7 @@ pub(super) fn reveal_focused_node(
         candidate.apply_batch_in_place_with_rich_budget(&batch, rich_budget).map_err(|error| {
             BindingError::invalid_input(format!("native focus reveal was rejected: {error}"))
         })?;
-        layout = solve_layout(candidate, pending)?;
+        layout = solve_layout(candidate, pending.viewport, &pending.context)?;
     }
     Ok(layout)
 }

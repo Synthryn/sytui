@@ -10,6 +10,7 @@ use super::super::{
     MAX_PENDING_COMMITS, MAX_TEXT_BYTES,
 };
 use super::clocks::NativeReadyPublicationClock;
+use super::deferred_uploads::DeferredUploads;
 use super::dispatch::NativeInputDispatcher;
 #[cfg(test)]
 use super::lifecycle::{OutputFailureHook, RenderDelayHook};
@@ -32,6 +33,8 @@ pub(crate) struct WorkerRuntime {
     /// The last focus target admitted by the native interaction authority.
     /// Focus is explicit; an eligible node is never selected implicitly.
     pub(crate) focused_node: Option<HostHandle>,
+    /// Follow-up frames still owed to image uploads the last commit deferred.
+    pub(crate) deferred_uploads: Option<DeferredUploads>,
     pub(crate) ready_publication_clock: Arc<Mutex<Option<NativeReadyPublicationClock>>>,
     #[cfg(test)]
     pub(crate) render_delay_hook: Option<Arc<RenderDelayHook>>,
@@ -105,6 +108,7 @@ impl WorkerRuntime {
             frame_columns: DEFAULT_COLUMNS,
             frame_rows: DEFAULT_ROWS,
             focused_node: None,
+            deferred_uploads: None,
             ready_publication_clock,
             #[cfg(test)]
             render_delay_hook,

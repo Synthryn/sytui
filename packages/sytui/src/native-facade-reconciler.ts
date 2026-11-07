@@ -232,13 +232,7 @@ function reconcileNativeFacade<State>(
     options.unicodeProfile,
     takeFocusReveal(options.interaction, artifacts),
   );
-  // A removed retained node can leave a larger previous paint footprint than
-  // the next scene. Start that commit from an empty terminal baseline so the
-  // terminal clears the old cells before painting the shorter scene.
-  const contextWithBaseline = nativeContextWithBaseline(
-    context,
-    selection.fullFrame || hasRemovedNativeNodes(result.batch),
-  );
+  const contextWithBaseline = nativeContextWithBaseline(context, selection.fullFrame);
   const contextWithOverlay = selectionPaintContext(paint, contextWithBaseline, reusedPlan);
   const nativeOverlayFollowup = createNativeOverlayFollowupIfNeeded({
     artifacts,
@@ -371,12 +365,6 @@ function selectNativeOverlayReconciliation<State>(
     plan,
     root: projectedRoot,
   });
-}
-
-function hasRemovedNativeNodes(batch: {
-  readonly operations: readonly { readonly kind: string }[];
-}): boolean {
-  return batch.operations.some((operation) => operation.kind === "delete");
 }
 
 function takeNativeOverlayFollowup<State>(
@@ -638,11 +626,6 @@ function createNativeOverlayFollowup(options: {
         ...options.context,
         ...(targetBindings === undefined ? {} : { targetBindings }),
         overlays: plan.overlays,
-        // The natural overlay probe was intentionally discarded before this
-        // commit was admitted. Repaint from an empty native output baseline so
-        // simultaneous background changes cannot be omitted from the physical
-        // frame.
-        fullFrame: true,
       }),
       ...(options.artifacts === undefined || options.artifacts === null
         ? {}

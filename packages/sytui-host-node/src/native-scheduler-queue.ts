@@ -62,6 +62,9 @@ export class NativeSliceSchedulerQueue {
     }
     if (pending.commits === 0 && pending.input === 0) {
       this.#state.wakePending = false;
+      if (this.#state.onOutputPending !== undefined && this.#state.session.pendingOutput() > 0) {
+        await this.#state.onOutputPending();
+      }
       return this.report(
         commitDrained,
         inputDrained,

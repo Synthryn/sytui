@@ -12,6 +12,7 @@ use super::super::types::{
 };
 use super::commit::execute_commit;
 use super::cursor_wait::{CURSOR_WAIT_SLICE, CursorGate, gate_commit_on_cursor_proof};
+use super::deferred_uploads::{DeferredUploads, execute_deferred_uploads};
 use super::dispatch::WakeNotifier;
 use super::input::{
     execute_input, execute_resize, publish_terminal_observation, refresh_native_graphics_evidence,
@@ -114,23 +115,30 @@ pub(crate) fn worker_loop(
                     }
                     break work;
                 }
-                if let Some(deadline) = runtime.terminal.next_runtime_kitty_reply_deadline() {
-                    let Ok((next_guard, wait_result)) = signal.wait_timeout(guard, deadline) else {
+                let reply_deadline = runtime.terminal.next_runtime_kitty_reply_deadline();
+                let deferred_wait = runtime.deferred_uploads.as_ref().map(DeferredUploads::wait);
+                if let Some(wait) = reply_deadline.into_iter().chain(deferred_wait).min() {
+                    let Ok((next_guard, wait_result)) = signal.wait_timeout(guard, wait) else {
                         return;
                     };
                     guard = next_guard;
                     if wait_result.timed_out() {
                         drop(guard);
-                        if let Err(error) = runtime.terminal.poll_runtime_kitty_replies_now() {
-                            publish_worker_outcome(
-                                state,
-                                signal,
-                                notifier,
-                                WorkerOutcome::Startup { error },
-                            );
-                            return;
+                        if reply_deadline == Some(wait) {
+                            if let Err(error) = runtime.terminal.poll_runtime_kitty_replies_now() {
+                                publish_worker_outcome(
+                                    state,
+                                    signal,
+                                    notifier,
+                                    WorkerOutcome::Startup { error },
+                                );
+                                return;
+                            }
+                            refresh_native_graphics_evidence(state, &runtime);
                         }
-                        refresh_native_graphics_evidence(state, &runtime);
+                        if deferred_wait == Some(wait) {
+                            execute_deferred_uploads(state, signal, notifier, &mut runtime, cancel);
+                        }
                         guard = match state.lock() {
                             Ok(guard) => guard,
                             Err(_) => return,
@@ -180,6 +188,7 @@ pub(crate) fn worker_loop(
                 execute_input(state, signal, notifier, &mut runtime, pending);
             }
             PendingWork::Resize { pending, columns, rows } => {
+                runtime.deferred_uploads = None;
                 execute_resize(state, signal, notifier, &mut runtime, pending, columns, rows);
             }
             PendingWork::HostRouteBinding { witness, generation, .. } => {

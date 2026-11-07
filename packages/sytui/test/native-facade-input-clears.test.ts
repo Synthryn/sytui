@@ -169,7 +169,7 @@ describe("native facade input overlay clearing", () => {
     await bridge.whenIdle();
 
     expect(session.contexts).toHaveLength(3);
-    expect(session.contexts[1]?.fullFrame).toBe(true);
+    expect(session.contexts[1]?.fullFrame).not.toBe(true);
     expect(session.contexts[2]?.fullFrame).not.toBe(true);
     expect(session.contexts[2]?.overlays).toEqual(session.contexts[1]?.overlays);
     expect(session.commits).toHaveLength(3);
@@ -237,7 +237,7 @@ describe("native facade input overlay clearing", () => {
     await bridge.whenIdle();
 
     expect(session.contexts).toHaveLength(3);
-    expect(session.contexts[1]?.fullFrame).toBe(true);
+    expect(session.contexts[1]?.fullFrame).not.toBe(true);
     expect(session.contexts[2]?.fullFrame).not.toBe(true);
     expect(session.contexts[2]?.overlays).toEqual(session.contexts[1]?.overlays);
     const updateBatch = decodeSliceMutationBatch(session.commits[2]);

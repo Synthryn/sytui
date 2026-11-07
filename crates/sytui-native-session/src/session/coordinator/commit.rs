@@ -1,13 +1,13 @@
 use super::super::types::PENDING_WORK_REFUSAL;
 use super::super::{
     AnsiColorDepth, BTreeSet, BindingError, BindingResult, CommitContext, Engine, HitTestIndex,
-    HostHandle, Mutation, MutationBatch, NativeAuthoritySnapshot, NativeEvent, NativeFrameSnapshot,
-    NativeInputDispatcher, NativeInteractionGeometry, NativeTerminal, PendingCommit, SemanticEvent,
-    StyleCacheContext, StyleCacheNodeIdentity, StyleCapabilityEvidence, StyleCapabilityTier,
-    StyleColorDepth, StyleEnvironment, StyleEnvironmentGenerations, StyleLocalStateKey,
-    StyleLocalVariantContext, StyleMotionEvidence, StyleMotionPreference, StyleRouteEvidence,
-    StyleRouteKind, authority_snapshot, capability_observed_value, collect_scene_handles,
-    semantic_focusable_node,
+    HostHandle, LayoutResult, Mutation, MutationBatch, NativeAuthoritySnapshot, NativeEvent,
+    NativeFrameSnapshot, NativeInputDispatcher, NativeInteractionGeometry, NativeTerminal,
+    PendingCommit, SemanticEvent, StyleCacheContext, StyleCacheNodeIdentity,
+    StyleCapabilityEvidence, StyleCapabilityTier, StyleColorDepth, StyleEnvironment,
+    StyleEnvironmentGenerations, StyleLocalStateKey, StyleLocalVariantContext, StyleMotionEvidence,
+    StyleMotionPreference, StyleRouteEvidence, StyleRouteKind, authority_snapshot,
+    capability_observed_value, collect_scene_handles, semantic_focusable_node,
 };
 use sytui_engine::{FramePhase, FramePhaseTrace};
 
@@ -197,7 +197,7 @@ pub(in crate::session) fn apply_pending_commit(
             ))
         },
     )?;
-    let mut layout = solve_layout(candidate, pending)?;
+    let mut layout = solve_layout(candidate, pending.viewport, &pending.context)?;
     if pending.context.reveal_focus {
         layout = reveal_focused_node(candidate, pending, transaction, layout, rich_budget)?;
     }
@@ -222,35 +222,14 @@ pub(in crate::session) fn apply_pending_commit(
     candidate.replace_hit_regions(&hit_regions).map_err(|error| {
         BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))
     })?;
-    let options = frame_options(terminal, pending.viewport.columns, &pending.context)?;
-    let snapshot_cursor = snapshot_cursor_for_current_route(terminal, &pending.context);
-    let cursor_requires_physical_proof = requires_physical_cursor_proof(
-        options.ansi.capabilities.cursor,
-        terminal.capabilities().cursor,
-        terminal.has_current_physical_cursor_proof(),
-        snapshot_cursor,
-    );
-    let pixel_geometry = terminal
-        .trusted_graphics_geometry()
-        .and_then(|trusted| pixel_geometry_from_trusted(&layout, &trusted).ok().flatten());
-    // Graphics degrade, never crash: a frame whose graphics planning does not fit the
-    // resident limit is shed to cells, which need none of that planning storage.
-    let frame = match candidate.commit_frame_with_rich_budget(
-        options.clone(),
-        pixel_geometry.as_ref(),
-        rich_budget,
+    let (frame, cursor_requires_physical_proof) = commit_frame_for(
+        candidate,
         terminal,
-    ) {
-        Err(error)
-            if pixel_geometry.is_some() && error.to_string().contains(PENDING_WORK_REFUSAL) =>
-        {
-            candidate.commit_frame_with_rich_budget(options, None, rich_budget, terminal)
-        }
-        result => result,
-    }
-    .map_err(|error| {
-        BindingError::invalid_input(format!("native frame assembly failed: {error}"))
-    })?;
+        pending.viewport.columns,
+        &pending.context,
+        &layout,
+        rich_budget,
+    )?;
     candidate.enter_frame_phase(FramePhase::Receipt);
     let native_frame =
         NativeFrameSnapshot::from_committed(&frame, pending.context.unicode_profile)?;
@@ -278,6 +257,49 @@ pub(in crate::session) fn apply_pending_commit(
         focused_node,
         cursor_requires_physical_proof,
     ))
+}
+
+/// Assemble the next frame of a laid-out candidate. A graphics-only follow-up
+/// reuses this with the context of the commit it continues. The flag reports
+/// whether the output needs a physical cursor proof before it is written.
+pub(in crate::session) fn commit_frame_for(
+    candidate: &mut Engine,
+    terminal: &NativeTerminal,
+    columns: u16,
+    context: &CommitContext,
+    layout: &LayoutResult,
+    rich_budget: &mut dyn sytui_engine::RichStyleBudget,
+) -> BindingResult<(sytui_engine::CommittedFrame, bool)> {
+    let options = frame_options(terminal, columns, context)?;
+    let snapshot_cursor = snapshot_cursor_for_current_route(terminal, context);
+    let cursor_requires_physical_proof = requires_physical_cursor_proof(
+        options.ansi.capabilities.cursor,
+        terminal.capabilities().cursor,
+        terminal.has_current_physical_cursor_proof(),
+        snapshot_cursor,
+    );
+    let pixel_geometry = terminal
+        .trusted_graphics_geometry()
+        .and_then(|trusted| pixel_geometry_from_trusted(layout, &trusted).ok().flatten());
+    // Graphics degrade, never crash: a frame whose graphics planning does not fit the
+    // resident limit is shed to cells, which need none of that planning storage.
+    let frame = match candidate.commit_frame_with_rich_budget(
+        options.clone(),
+        pixel_geometry.as_ref(),
+        rich_budget,
+        terminal,
+    ) {
+        Err(error)
+            if pixel_geometry.is_some() && error.to_string().contains(PENDING_WORK_REFUSAL) =>
+        {
+            candidate.commit_frame_with_rich_budget(options, None, rich_budget, terminal)
+        }
+        result => result,
+    }
+    .map_err(|error| {
+        BindingError::invalid_input(format!("native frame assembly failed: {error}"))
+    })?;
+    Ok((frame, cursor_requires_physical_proof))
 }
 
 pub(in crate::session) fn committed_focus(

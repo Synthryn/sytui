@@ -151,6 +151,8 @@ export interface NativeOrchestratorOptions {
   readonly beforeSessionDispose?: () => void | Promise<void>;
   /** Reports a terminal native failure before orchestrator disposal begins. */
   readonly onTerminalFailure?: (error: unknown) => void;
+  /** Drains native output produced without a commit event, such as deferred upload frames. */
+  readonly onOutputPending?: () => void | Promise<void>;
   readonly signal?: AbortSignal;
   readonly columns?: number;
   readonly rows?: number;

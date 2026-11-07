@@ -1,6 +1,7 @@
 mod clocks;
 mod commit;
 mod cursor_wait;
+mod deferred_uploads;
 mod dispatch;
 mod input;
 mod lifecycle;

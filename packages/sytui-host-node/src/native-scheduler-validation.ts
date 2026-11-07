@@ -66,6 +66,12 @@ export interface NativeSliceSchedulerOptions {
   ) => NativeSliceCommitRecovery | null | undefined | void;
   /** Reports a terminal recovery failure before scheduler disposal begins. */
   readonly onTerminalFailure?: (error: unknown) => void;
+  /**
+   * Drains native output the worker produced without a commit event, such as a
+   * follow-up frame for deferred image uploads. Called when a wake finds no
+   * queued event and output is still pending.
+   */
+  readonly onOutputPending?: () => void | Promise<void>;
   /** Routes token-bearing input to callbacks owned by the host registry. */
   readonly callbackRegistry?: NativeCallbackRegistry;
   /** Initial source preference when both native queues have work. */

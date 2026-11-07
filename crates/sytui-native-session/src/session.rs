@@ -114,8 +114,8 @@ use coordinator::{WakeHandlerReleaseError, release_wake_handler};
 #[cfg(all(test, feature = "napi"))]
 use coordinator::{ansi_color_depth, effective_color_depth, style_cache_color_depth};
 use coordinator::{
-    apply_pending_commit, assemble_input, ensure_hit_witness, native_geometry_handle,
-    native_rounded_mask, same_geometry_target,
+    apply_pending_commit, assemble_input, commit_frame_for, ensure_hit_witness,
+    native_geometry_handle, native_rounded_mask, same_geometry_target, solve_layout,
 };
 
 #[cfg(feature = "napi")]

@@ -544,6 +544,7 @@ function createNativeFacadeStartOrchestrator<State>(
         }
       }
     },
+    onOutputPending: () => context.output.queueAndSettle(),
     onTerminalFailure: (error) => {
       const startup = context.isStarting();
       if (startup) context.markTerminalDisposalPending();

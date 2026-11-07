@@ -25,6 +25,7 @@ export class NativeSliceSchedulerState {
   readonly onCommitAdmitted: NativeSliceSchedulerOptions["onCommitAdmitted"];
   readonly onCommitFailure: NativeSliceSchedulerOptions["onCommitFailure"];
   readonly onTerminalFailure: NativeSliceSchedulerOptions["onTerminalFailure"];
+  readonly onOutputPending: NativeSliceSchedulerOptions["onOutputPending"];
   readonly callbackRegistry: NativeSliceSchedulerOptions["callbackRegistry"];
   readonly onError: NativeSliceSchedulerOptions["onError"];
   readonly onDrainError: NativeSliceSchedulerOptions["onDrainError"];
@@ -74,6 +75,7 @@ export class NativeSliceSchedulerState {
     this.onCommitAdmitted = options.onCommitAdmitted;
     this.onCommitFailure = options.onCommitFailure;
     this.onTerminalFailure = options.onTerminalFailure;
+    this.onOutputPending = options.onOutputPending;
     this.callbackRegistry = options.callbackRegistry;
     this.onError = options.onError;
     this.onDrainError = options.onDrainError;

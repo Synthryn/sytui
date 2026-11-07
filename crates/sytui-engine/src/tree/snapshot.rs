@@ -10,15 +10,19 @@ use super::{
     RenderCacheStats,
 };
 
+/// The retained record of a presented frame, see [`Engine::frame_baseline`].
+#[derive(Clone, Debug)]
+pub struct FrameBaseline {
+    composite: Option<crate::CompositeFrame>,
+    graphics: Option<GraphicsFramePlan>,
+}
+
 fn paint_storage_overflow() -> FramePipelineError {
     FramePipelineError::Engine(EngineError::invalid_input("rich frame storage overflowed"))
 }
 
 fn retained_paint_bytes(frame: &CommittedFrame) -> Result<usize, FramePipelineError> {
-    frame
-        .paint_snapshot()
-        .rich_style_bytes()
-        .ok_or_else(paint_storage_overflow)
+    frame.paint_snapshot().rich_style_bytes().ok_or_else(paint_storage_overflow)
 }
 
 fn reserve_paint_cache(
@@ -697,6 +701,22 @@ impl Engine {
     /// complete repaint.
     pub fn reset_frame_baseline(&mut self) {
         self.state.last_composite = None;
+    }
+
+    /// The record of the last presented frame that the next frame diffs against.
+    #[must_use]
+    pub fn frame_baseline(&self) -> FrameBaseline {
+        FrameBaseline {
+            composite: self.state.last_composite.clone(),
+            graphics: self.state.last_graphics.clone(),
+        }
+    }
+
+    /// Diff the next frame against `baseline` instead of the last frame this
+    /// engine built, for an engine whose frames were never presented.
+    pub fn restore_frame_baseline(&mut self, baseline: FrameBaseline) {
+        self.state.last_composite = baseline.composite;
+        self.state.last_graphics = baseline.graphics;
     }
 
     /// Atomically replaces the retained pointer hit map.
