@@ -1,13 +1,16 @@
 import { nativeFailureMessage } from "./native-safe.ts";
 
-const PENDING_WORK_REFUSAL = "native pending work exceeds resident byte limit";
+const QUEUE_FULL_REFUSAL = "native pending work queue is full";
 const BACKPRESSURE_WAIT_LIMIT_MS = 10_000;
 const BACKPRESSURE_FIRST_DELAY_MS = 1;
 const BACKPRESSURE_MAX_DELAY_MS = 25;
 
-/** The native admission queue is full; the worker frees room as it drains. */
+/**
+ * The native admission queue is full; the worker frees room as it drains. The permanent
+ * resident-limit refusal is deliberately not backpressure: no wait can admit that work.
+ */
 export function isNativeBackpressure(error: unknown): boolean {
-  return nativeFailureMessage(error, "").includes(PENDING_WORK_REFUSAL);
+  return nativeFailureMessage(error, "").includes(QUEUE_FULL_REFUSAL);
 }
 
 /**

@@ -81,7 +81,14 @@ function motionIntent(): NativeMotionStartIntent {
   };
 }
 
-function motionSession(contexts: NativeCommitContext[]): NativeSessionHandle {
+const QUEUE_FULL = "native pending work queue is full";
+
+function motionSession(
+  contexts: NativeCommitContext[],
+  commitLog: string[] = [],
+  refuseCall: (call: number) => boolean = () => false,
+): NativeSessionHandle {
+  let calls = 0;
   const transactions = ["10", "1", "11", "2"];
   const events: Array<{
     readonly kind: "commit";
@@ -101,7 +108,12 @@ function motionSession(contexts: NativeCommitContext[]): NativeSessionHandle {
     },
     isDisposed: () => disposed,
     commit: () => {
+      if (refuseCall(calls++)) {
+        commitLog.push("refused");
+        throw new Error(`SYTUI_NAPI_INVALID_STATE: ${QUEUE_FULL} (5 > 4)`);
+      }
       const transaction = required(transactions.shift(), "native transaction");
+      commitLog.push(transaction);
       events.push({ kind: "commit", transaction, nodeCount: 0 });
       wakeHandler?.();
       return { accepted: true, transaction, queued: 1, woke: true };
@@ -235,6 +247,56 @@ describe("native orchestrator motion commit context", () => {
     expect(contexts.map(({ sceneRevision }) => sceneRevision)).toEqual(["3", "3", "4", "4"]);
     expect(contexts[1]).not.toHaveProperty("fullFrame");
     expect(contexts[1]).not.toHaveProperty("recoveryOfTransaction");
+    await orchestrator.disposeAsync();
+  });
+
+  it("holds a reconcile commit until a deferred motion frame is admitted", async () => {
+    const source = new MotionSource();
+    const commitLog: string[] = [];
+    const retries: Array<() => void> = [];
+    const context = (revision: string): NativeCommitContext => ({
+      sessionGeneration: "1",
+      sceneRevision: revision,
+      rootEpoch: revision,
+      columns: 80,
+      rows: 40,
+      frame: `root-frame-${revision}`,
+      targetBindings: [],
+    });
+    const contextQueue = [context("3"), context("4")];
+    const intentQueue = [[motionIntent()], [] as NativeMotionStartIntent[]];
+    const byteQueue = [Uint8Array.of(7), Uint8Array.of(8)];
+    const orchestrator = createNativeOrchestrator({
+      source,
+      // Call 0 is the first reconcile commit, call 1 its motion start frame.
+      session: motionSession([], commitLog, (call) => call === 1),
+      scheduleMotionWake: (delay, task) => {
+        if (delay === 4) retries.push(task);
+        return () => undefined;
+      },
+      reconciler: {
+        reconcile: () => ({
+          submission: {
+            bytes: required(byteQueue.shift(), "reconciliation bytes"),
+            context: required(contextQueue.shift(), "reconciliation context"),
+          },
+          motionIntents: required(intentQueue.shift(), "motion intents"),
+        }),
+        dispose: () => undefined,
+      },
+    });
+
+    await orchestrator.flush();
+    expect(commitLog).toEqual(["10", "refused"]);
+    source.emit();
+    // Real timers: the reconcile backpressure wait is a platform timer, and no event
+    // signals "deferred again"; a fixed wait spans several of its retry rounds.
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(commitLog).toEqual(["10", "refused"]);
+
+    required(retries.shift(), "motion retry")();
+    await orchestrator.flush();
+    expect(commitLog).toEqual(["10", "refused", "1", "11"]);
     await orchestrator.disposeAsync();
   });
 });

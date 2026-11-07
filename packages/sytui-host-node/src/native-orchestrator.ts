@@ -558,6 +558,9 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       this.#cancelMotionIntents(motionIntents);
       throw error;
     }
+    if (deferOnBackpressure && this.#motion.hasDeferredFrames) {
+      throw new NativeBackpressureRetry();
+    }
     const nativeSubmission = snapshotNativeCommitSubmission(
       cloneNativeCommitSubmission(privateSnapshot.submission),
     ).submission;

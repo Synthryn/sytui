@@ -327,6 +327,72 @@ fn pending_work_byte_budget_rejects_oversized_commit_context_without_admission()
 }
 
 #[test]
+fn a_lone_oversized_commit_is_admitted_and_drains_to_zero() {
+    let session = NativeSession::new_headless_handle();
+    let bytes = root_batch(1);
+    let mut context = crate::NativeCommitContext {
+        session_generation: String::from("1"),
+        scene_revision: String::from("1"),
+        root_epoch: String::from("1"),
+        columns: 80,
+        rows: 24,
+        frame: None,
+        target_bindings: None,
+        overlays: None,
+        color_depth: None,
+        no_color: None,
+        profile: None,
+        unicode_profile: None,
+        capability_snapshot: None,
+        style_states: None,
+        selection: None,
+        reduced_motion: None,
+        modes: None,
+        full_frame: None,
+        recovery_of_transaction: None,
+        reveal_focus: None,
+    };
+    context.frame = Some("x".repeat(crate::session::DEFAULT_PENDING_WORK_BYTES + 1));
+
+    session.commit_with_context_handle(&bytes, context).expect("a lone oversized item is admitted");
+    wait_for_ready_events(&session);
+    let _ = session.drain_events_handle(1);
+    assert!(
+        crate::test_wait::wait_until(|| {
+            let state = session.state.lock().assert_value("state");
+            state.work.is_empty() && state.in_flight == 0 && state.pending_work_bytes == 0
+        }),
+        "the oversized commit must release every admitted byte once drained"
+    );
+}
+
+#[test]
+fn permanent_resident_refusal_is_distinct_from_the_drainable_queue_refusal() {
+    let session = NativeSession::new_headless_handle();
+    {
+        let mut state = session.state.lock().assert_value("state");
+        state.rich_presented_bytes = state.maximum_resident_work_bytes;
+    }
+    // Input that can never fit is refused at once, and says the limit is resident, not a
+    // queue that a drain would empty: hosts retry the latter and fail fast on the former.
+    let error = session.feed_input_handle(b"x").expect_err("resident limit refuses input");
+    assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+    assert!(error.message().contains("exceeds shared resident limit"), "{}", error.message());
+    assert!(!error.message().contains("queue is full"));
+    assert_eq!(session.pending_input_events_handle().expect("nothing admitted"), 0);
+
+    {
+        let mut state = session.state.lock().assert_value("state");
+        state.rich_presented_bytes = 0;
+        state.pending_work_bytes = state.maximum_pending_work_bytes;
+    }
+    let error = session.feed_input_handle(b"x").expect_err("full queue refuses input");
+    session.state.lock().assert_value("state").pending_work_bytes = 0;
+    assert!(error.message().contains("queue is full"), "{}", error.message());
+    assert!(!error.message().contains("resident limit"));
+}
+
+#[test]
 fn pending_work_byte_budget_rejects_many_sparse_style_state_maps() {
     let session = NativeSession::new_headless_handle();
     let style_states = (1..=8_192)

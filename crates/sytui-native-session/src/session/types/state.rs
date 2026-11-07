@@ -2,8 +2,12 @@ use super::super::*;
 use super::*;
 use sytui_engine::BTREE_NODE_ALLOCATION_FLOOR;
 
-/// Prefix shared by every refusal of work that does not fit the resident limits.
-pub(crate) const PENDING_WORK_REFUSAL: &str = "native pending work exceeds resident byte limit";
+/// Drainable refusal: the admission queue is full and the worker frees room as it drains.
+/// Hosts retry it; keep it distinct from `RESIDENT_LIMIT_REFUSAL`.
+pub(crate) const QUEUE_FULL_REFUSAL: &str = "native pending work queue is full";
+/// Permanent refusal: the shared resident limit cannot admit the work, and no queue drain
+/// frees what it counts (presented and executing rich bytes). Hosts must not retry it.
+pub(crate) const RESIDENT_LIMIT_REFUSAL: &str = "native pending work exceeds shared resident limit";
 
 #[expect(
     clippy::struct_excessive_bools,
@@ -321,7 +325,7 @@ impl SessionState {
             .ok_or_else(overflow)?;
         if total > self.maximum_resident_work_bytes {
             return Err(BindingError::invalid_state(format!(
-                "{PENDING_WORK_REFUSAL} ({total} > {})",
+                "{RESIDENT_LIMIT_REFUSAL} ({total} > {})",
                 self.maximum_resident_work_bytes
             )));
         }
@@ -339,7 +343,7 @@ impl SessionState {
         let admitted = self.pending_work_bytes.saturating_add(self.rich_queued_bytes);
         if queue > self.maximum_pending_work_bytes && admitted > 0 {
             return Err(BindingError::invalid_state(format!(
-                "{PENDING_WORK_REFUSAL} ({queue} > {})",
+                "{QUEUE_FULL_REFUSAL} ({queue} > {})",
                 self.maximum_pending_work_bytes
             )));
         }
@@ -353,7 +357,7 @@ impl SessionState {
             self.rich_reserve_calls += 1;
             if self.refuse_rich_reserve_call == Some(call) {
                 return Err(BindingError::invalid_state(format!(
-                    "{PENDING_WORK_REFUSAL} (injected at reservation {call})"
+                    "{RESIDENT_LIMIT_REFUSAL} (injected at reservation {call})"
                 )));
             }
         }
@@ -571,8 +575,8 @@ impl SessionState {
 mod pending_work_accounting_tests {
     use super::super::super::worker::replace_pending_input_context;
     use super::{
-        CommitContext, DEFAULT_PENDING_WORK_BYTES, InputEvent, PendingInput, SessionState,
-        TerminalInputEvent, pending_input_resident_bytes,
+        CommitContext, DEFAULT_PENDING_WORK_BYTES, InputEvent, PendingInput, QUEUE_FULL_REFUSAL,
+        RESIDENT_LIMIT_REFUSAL, SessionState, TerminalInputEvent, pending_input_resident_bytes,
     };
 
     fn pending_input(context: CommitContext) -> PendingInput {
@@ -613,7 +617,8 @@ mod pending_work_accounting_tests {
         let error = replace_pending_input_context(&mut state, &mut pending, &oversized)
             .expect_err("replacement must fail before admission");
 
-        assert!(error.message().contains("pending work"));
+        assert!(error.message().contains(RESIDENT_LIMIT_REFUSAL));
+        assert!(!error.message().contains(QUEUE_FULL_REFUSAL), "the resident limit never drains");
         assert_eq!(state.pending_work_bytes, previous_bytes);
         assert_eq!(pending.resident_bytes, previous_bytes);
         assert_eq!(pending.context.frame, previous_context.frame);
@@ -624,6 +629,18 @@ mod pending_work_accounting_tests {
         replace_pending_input_context(&mut state, &mut pending, &oversized)
             .expect("an admitted input follows a larger commit context");
         assert_eq!(pending.context.frame, oversized.frame);
+        assert_eq!(state.pending_work_bytes, pending.resident_bytes);
+        // The re-witnessed charge is the one the drain releases: the queue empties to zero.
+        state.release_pending_work(pending.resident_bytes).expect("drain releases the charge");
+        assert_eq!(state.pending_work_bytes, 0);
+
+        // Re-witnessing against a smaller context shrinks the charge by the same amount.
+        let mut shrinking = pending_input(oversized.clone());
+        state.pending_work_bytes = shrinking.resident_bytes;
+        replace_pending_input_context(&mut state, &mut shrinking, &CommitContext::default())
+            .expect("shrinking re-witness");
+        state.release_pending_work(shrinking.resident_bytes).expect("drain releases the charge");
+        assert_eq!(state.pending_work_bytes, 0);
     }
     #[test]
     fn rich_owners_share_the_resident_ceiling_and_the_queue_keeps_its_own_bound() {
@@ -660,5 +677,25 @@ mod pending_work_accounting_tests {
         state.checked_pending_work_total(oversized).expect("lone oversized item");
         state.pending_work_bytes = 1;
         assert!(state.checked_pending_work_total(oversized).is_err());
+    }
+
+    #[test]
+    fn queue_full_and_resident_limit_refusals_are_distinguishable() {
+        // Drainable: the queue holds work and the new item does not fit beside it.
+        let mut state = SessionState::default();
+        state.pending_work_bytes = state.maximum_pending_work_bytes;
+        let queue_full = state.checked_pending_work_total(1).expect_err("queue is full");
+        assert!(queue_full.message().contains(QUEUE_FULL_REFUSAL));
+        assert!(!queue_full.message().contains(RESIDENT_LIMIT_REFUSAL));
+
+        // Permanent: an empty queue, but the presented engines already fill the resident
+        // limit, so no drain frees room. A lone item is admitted only inside that limit.
+        let mut state = SessionState::default();
+        state.rich_presented_bytes = state.maximum_resident_work_bytes;
+        let resident = state.checked_pending_work_total(1).expect_err("resident limit");
+        assert!(resident.message().contains(RESIDENT_LIMIT_REFUSAL));
+        assert!(!resident.message().contains(QUEUE_FULL_REFUSAL));
+        let reserve = state.reserve_rich_execution(1).expect_err("resident limit");
+        assert!(reserve.message().contains(RESIDENT_LIMIT_REFUSAL));
     }
 }

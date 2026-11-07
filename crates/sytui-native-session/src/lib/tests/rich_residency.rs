@@ -107,7 +107,7 @@ fn live_presented_and_internal_clone_overlap_refuses_then_fits_under_the_default
     let error = session
         .drain_events_handle(1)
         .expect_err("simultaneous internal clone exceeds shared limit");
-    assert!(error.message().contains("resident byte limit"));
+    assert!(error.message().contains("shared resident limit"));
     settled(&session);
     assert_eq!(session.last_frame_revision_handle().assert_value("revision"), Some(1));
     let state = session.state.lock().assert_value("state");
@@ -177,7 +177,7 @@ fn rich_conversion_quota_refusal_is_not_a_successful_cell_fallback() {
     wait_for_ready_events(&session);
     let error = session.drain_events_handle(1).expect_err("conversion refuses before allocation");
     assert!(error.message().contains("native frame assembly failed"));
-    assert!(error.message().contains("resident byte limit"));
+    assert!(error.message().contains("shared resident limit"));
     settled(&session);
     assert_eq!(session.last_frame_revision_handle().assert_value("revision"), None);
     assert_eq!(session.pending_output_handle().assert_value("output"), 0);
@@ -534,7 +534,7 @@ fn canonical_class_cache_stays_charged_after_class_removal_and_refuses_clone_ove
     wait_for_ready_events(&session);
     let error =
         session.drain_events_handle(1).assert_error("canonical cache clone must be admitted");
-    assert!(error.message().contains("resident byte limit"));
+    assert!(error.message().contains("shared resident limit"));
     settled(&session);
     assert_eq!(session.last_frame_revision_handle().assert_value("revision"), Some(2));
     assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, cached);

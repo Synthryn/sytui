@@ -234,7 +234,7 @@ describe("native lifecycle motion ownership", () => {
 
   it("defers a motion frame refused for native queue room instead of failing", () => {
     const refusal = new Error(
-      "SYTUI_NAPI_INVALID_STATE: native pending work exceeds resident byte limit (5 > 4)",
+      "SYTUI_NAPI_INVALID_STATE: native pending work queue is full (5 > 4)",
     );
     const wakes: Array<() => void> = [];
     const fatal: unknown[] = [];

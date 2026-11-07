@@ -266,6 +266,14 @@ export class NativeMotionOrchestrator {
     }
   }
 
+  /**
+   * A deferred frame holds a transaction older than any commit admitted meanwhile, and the
+   * worker drops an older transaction as stale; reconciliation waits until it is admitted.
+   */
+  get hasDeferredFrames(): boolean {
+    return this.#retries.size > 0;
+  }
+
   /** Commits a motion frame; a full native queue defers it to a later wake instead of failing. */
   #admitFrame(
     transaction: NativeMotionFrameTransaction,

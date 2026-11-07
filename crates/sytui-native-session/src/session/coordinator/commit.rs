@@ -1,4 +1,4 @@
-use super::super::types::PENDING_WORK_REFUSAL;
+use super::super::types::RESIDENT_LIMIT_REFUSAL;
 use super::super::{
     AnsiColorDepth, BTreeSet, BindingError, BindingResult, CommitContext, Engine, HitTestIndex,
     HostHandle, LayoutResult, Mutation, MutationBatch, NativeAuthoritySnapshot, NativeEvent,
@@ -290,7 +290,7 @@ pub(in crate::session) fn commit_frame_for(
         terminal,
     ) {
         Err(error)
-            if pixel_geometry.is_some() && error.to_string().contains(PENDING_WORK_REFUSAL) =>
+            if pixel_geometry.is_some() && error.to_string().contains(RESIDENT_LIMIT_REFUSAL) =>
         {
             candidate.commit_frame_with_rich_budget(options, None, rich_budget, terminal)
         }

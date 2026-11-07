@@ -4721,6 +4721,56 @@ mod retained_hybrid_scene_tests {
         assert_eq!(state.pending_work_bytes, 0, "an idle queue holds no admitted bytes");
     }
 
+    /// `advance_input`, `signal` and `eof` admit through `admit_parser_operation`, which
+    /// charges its own pending-work bytes; each must drain back to zero as well.
+    #[test]
+    fn drained_parser_operations_release_every_admitted_pending_work_byte() {
+        let session = NativeSession::with_event_limit_and_trusted_graphics(32);
+        session.resize_handle(INITIAL_COLUMNS, INITIAL_ROWS).expect("initial resize");
+        wait_for_ready_input(&session);
+        session
+            .commit_with_context_handle(
+                &initial_scene(1),
+                context(1, 8, (INITIAL_COLUMNS, INITIAL_ROWS), (false, 2), false, None),
+            )
+            .expect("initial commit admission");
+        let _ = wait_for_ready_commit(&session);
+        let assert_drained = |session: &NativeSession, operation: &str| {
+            assert!(
+                crate::test_wait::wait_until(|| {
+                    session.pending_ready_input_events_handle().expect("ready input query") > 0
+                }),
+                "{operation} did not publish a completion"
+            );
+            let _ = session
+                .drain_input_events_with_provenance_handle(u32::MAX)
+                .expect("input drain");
+            assert!(
+                crate::test_wait::wait_until(|| {
+                    let state = session.state.lock().expect("session state");
+                    state.work.is_empty() && state.in_flight == 0
+                }),
+                "{operation}: native worker did not go idle"
+            );
+            let state = session.state.lock().expect("session state");
+            assert_eq!(state.pending_work_bytes, 0, "{operation} left admitted bytes behind");
+        };
+
+        assert_eq!(session.feed_input_handle(b"\x1b").expect("pending escape"), 0);
+        let generation = session.pending_input_deadline_handle().expect("deadline").generation;
+        let ack = session.advance_input_handle(&generation.to_string()).expect("advance admission");
+        assert!(ack.count > 0, "the elapsed escape deadline must admit an input");
+        assert_drained(&session, "advance_input");
+
+        let ack = session.signal_handle("interrupt").expect("signal admission");
+        assert!(ack.count > 0);
+        assert_drained(&session, "signal");
+
+        let ack = session.eof_handle().expect("eof admission");
+        assert!(ack.count > 0);
+        assert_drained(&session, "eof");
+    }
+
     #[test]
     #[expect(
         clippy::too_many_lines,
