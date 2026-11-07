@@ -11,9 +11,6 @@ const COLUMNS = 40;
 const ROWS = 14;
 const CELL = Object.freeze({ width: 10, height: 20 });
 const TIMEOUT_MS = 15_000;
-// After the child's first output, give the first frame, the probes and the
-// repaint that follows proof time to land before judging the route.
-const SETTLE_MS = 3_000;
 const CHILD = fileURLToPath(new URL("./kitty-graphics-pty-child.mjs", import.meta.url));
 const MEDIA_CHILD = fileURLToPath(new URL("./kitty-graphics-media-child.mjs", import.meta.url));
 const CHARTS_CHILD = fileURLToPath(new URL("./kitty-graphics-charts-child.mjs", import.meta.url));
@@ -88,7 +85,7 @@ test(
   "an unanswered cursor challenge only delays graphics until its deadline",
   testOptions,
   async () => {
-    const run = await runAgainstKitty({}, { answerCursor: false });
+    const run = await runAgainstKitty({}, { answerCursor: false, waitForGraphics: true });
     assert.ok(frameUploads(run).length > 0, `graphics never started: ${run.summary()}`);
   },
 );
@@ -164,7 +161,7 @@ test("Chart and Sparkline keep their cell plots on the cell route", testOptions,
  */
 async function runAgainstKitty(
   environment,
-  { child = CHILD, until = null, answerCursor = true } = {},
+  { child = CHILD, until = "ready", answerCursor = true, waitForGraphics = false } = {},
 ) {
   assert.ok(nodePty, "node-pty is required");
   // NO_COLOR deliberately selects the cell route; the qualification must not
@@ -267,7 +264,6 @@ async function runAgainstKitty(
     for (const name of phaseMarkers(text)) {
       current = { uploads: [], placements: [] };
       run.phases.set(name, current);
-      if (name === until) finish?.();
     }
     for (const { prefix, params, dollar, final } of csiSequences(text)) {
       if (final === "t" && params === "14") {
@@ -303,11 +299,8 @@ async function runAgainstKitty(
     }
   };
 
-  let finish = null;
   await new Promise((resolve, reject) => {
-    let settleTimer = null;
-    finish = () => {
-      clearTimeout(settleTimer);
+    const finish = () => {
       clearTimeout(deadline);
       terminal.kill();
       resolve();
@@ -337,19 +330,13 @@ async function runAgainstKitty(
         graphics(buffer.slice(start + 3, end));
         buffer = buffer.slice(end + 2);
       }
-      if (settleTimer === null && until === null) {
-        settleTimer = setTimeout(() => {
-          clearTimeout(deadline);
-          terminal.kill();
-          resolve();
-        }, SETTLE_MS);
+      if (run.phases.has(until) && (!waitForGraphics || frameUploads(run).length > 0)) {
+        finish();
       }
     });
     terminal.onExit(() => {
-      if (settleTimer === null && until === null) {
-        clearTimeout(deadline);
-        reject(new Error(`child exited before any output: ${run.summary()}`));
-      }
+      clearTimeout(deadline);
+      reject(new Error(`child exited before ${until}: ${run.summary()}`));
     });
   });
   return run;

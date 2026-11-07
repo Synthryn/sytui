@@ -359,14 +359,20 @@ describe("native facade mouse mode lease", () => {
     const acknowledge = Promise.withResolvers<void>();
     const failure = new Error("mouse lease acknowledgement failed");
     const requests: NativeMouseModeLeaseRequest[] = [];
-    const session = Object.assign(new ScriptedInputSession(), {
-      terminalObservation: () => physicalObservation,
-      setMouseModeLease: (request: NativeMouseModeLeaseRequest) => {
+    const setMouseModeLease = vi
+      .fn<(request: NativeMouseModeLeaseRequest) => Promise<void>>()
+      .mockImplementationOnce((request) => {
         requests.push(request);
-        if (request.operation === "release") return Promise.resolve();
         acquired.resolve();
         return acknowledge.promise;
-      },
+      })
+      .mockImplementation((request) => {
+        requests.push(request);
+        return Promise.resolve();
+      });
+    const session = Object.assign(new ScriptedInputSession(), {
+      terminalObservation: () => physicalObservation,
+      setMouseModeLease,
       mouseModeRestoreStatus: () => "Unknown" as const,
     });
     const interaction = interactionHost();

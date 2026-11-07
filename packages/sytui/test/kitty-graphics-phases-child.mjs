@@ -49,8 +49,7 @@ const update = async (next) => {
   await app.whenIdle();
 };
 
-// Let the graphics proof land and its repaint finish.
-await sleep(2_000);
+await app.start();
 await app.whenIdle();
 marker("unchanged");
 await app.invalidate();

@@ -25,7 +25,7 @@ const testOptions = Object.freeze({
 });
 
 test(
-  "a proven terminal gets one full repaint and then incremental updates",
+  "a terminal proven before its first frame paints fully once, then updates incrementally",
   testOptions,
   async () => {
     const run = await runChild({ answer: "tracked" });
@@ -37,9 +37,11 @@ test(
       assert.deepEqual(probe.restored, probe.saved, run.summary());
     }
     assert.deepEqual(run.markerNames(), ["settled", "updated-a", "updated-b", "closed"]);
+    const firstFrame = run.before("settled");
+    assert.equal(firstFrame.split("stable-header").length - 1, 1, "one complete first frame");
     const transition = run.between("settled", "updated-a");
     assert.ok(transition.includes("aaaaaa"), run.summary());
-    assert.ok(transition.includes("stable-header"), "the proof transition repaints completely");
+    assert.ok(!transition.includes("stable-header"), "proof preceded the first frame");
     const incremental = run.between("updated-a", "updated-b");
     assert.ok(incremental.includes("bbbbbb"), run.summary());
     assert.ok(!incremental.includes("stable-header"), "later updates repaint only what changed");

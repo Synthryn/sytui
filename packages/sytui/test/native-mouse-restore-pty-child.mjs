@@ -77,16 +77,14 @@ const running = app.run().then(
 let outcome = "closed";
 try {
   if (mode === "close") {
-    await sleep(500);
-    if (app.lastError !== undefined && app.lastError !== null) throw app.lastError;
+    await app.start();
     marker("ready");
     // The parent sends one SGR press/release; wait until the app has read it.
     while (!readEvents().includes("pointer-read")) await sleep(20);
     marker("pointer");
     await app.close();
   } else if (mode === "handoff") {
-    await sleep(500);
-    if (app.lastError !== undefined && app.lastError !== null) throw app.lastError;
+    await app.start();
     marker("ready");
     // Route handoff: the capability ledger starts a new route generation mid-run
     // while the host still holds the route it accepted at open. The next native

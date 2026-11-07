@@ -46,6 +46,7 @@ const stopped = () => !working;
 
 const loop = (async () => {
   if (mode === "idle") {
+    await app.start();
     await app.whenIdle();
     record("ready");
     const fillRequest = `${sidecar}.fill`;

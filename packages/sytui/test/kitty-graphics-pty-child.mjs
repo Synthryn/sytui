@@ -42,4 +42,6 @@ const app = createHostedApp({
     }),
   ),
 });
+await app.start();
+process.stdout.write("\u001b]9;sytui-phase:ready\u0007");
 await app.run();

@@ -301,17 +301,11 @@ export async function startNativeFacade<State>(
       attachNativeInputIngress(context, inputCapabilities, arrivalGate);
     }
     // `unavailable` leaves ingress detached while native output continues.
-    if (context.isDisposed() || (hasMouseModeLease && context.disposeRequested())) {
-      throw new Error("native facade bridge was disposed during startup");
-    }
+    assertNativeFacadeStarting(context, hasMouseModeLease);
     await orchestrator.flush();
-    if (context.isDisposed() || (hasMouseModeLease && context.disposeRequested())) {
-      throw new Error("native facade bridge was disposed during startup");
-    }
+    assertNativeFacadeStarting(context, hasMouseModeLease);
     await context.output.queueAndSettle();
-    if (context.isDisposed() || (hasMouseModeLease && context.disposeRequested())) {
-      throw new Error("native facade bridge was disposed during startup");
-    }
+    assertNativeFacadeStarting(context, hasMouseModeLease);
     if (mouseModeLease.kind === "required") {
       context.setNativeMouseModeLeaseRelease(mouseModeLease.release);
       await mouseModeLease.acquire();
@@ -325,9 +319,7 @@ export async function startNativeFacade<State>(
       context.setNativePointerInputAdmission(true, false);
     }
     context.onNativeOutputReady?.();
-    if (context.isDisposed() || (hasMouseModeLease && context.disposeRequested())) {
-      throw new Error("native facade bridge was disposed during startup");
-    }
+    assertNativeFacadeStarting(context, hasMouseModeLease);
     assertNativeFacadeHealthy(context.getFailure(), orchestrator.lastError);
     context.setStarted(true);
   } catch (error: unknown) {
@@ -341,6 +333,15 @@ export async function startNativeFacade<State>(
       });
     }
     throw nativeError(error);
+  }
+}
+
+function assertNativeFacadeStarting<State>(
+  context: NativeFacadeStartContext<State>,
+  hasMouseModeLease: boolean,
+): void {
+  if (context.isDisposed() || (hasMouseModeLease && context.disposeRequested())) {
+    throw new Error("native facade bridge was disposed during startup");
   }
 }
 
