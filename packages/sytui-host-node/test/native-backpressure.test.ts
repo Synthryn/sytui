@@ -1,6 +1,14 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { describe, expect, it, vi } from "vitest";
 
-import { isNativeBackpressure, retryWhileNativeBackpressured } from "../src/native-backpressure.ts";
+import {
+  isNativeBackpressure,
+  QUEUE_FULL_REFUSAL,
+  retryWhileNativeBackpressured,
+} from "../src/native-backpressure.ts";
 
 const QUEUE_FULL = new Error("SYTUI_NAPI_INVALID_STATE: native pending work queue is full (5 > 4)");
 const RESIDENT_LIMIT = new Error(
@@ -37,5 +45,21 @@ describe("native backpressure classification", () => {
       }),
     ).toThrow(RESIDENT_LIMIT);
     expect(attempts).toBe(1);
+  });
+});
+
+describe("native refusal text", () => {
+  it("matches the Rust constants the host classifies", () => {
+    const source = readFileSync(
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        "../../../crates/sytui-native-session/src/session/types/state.rs",
+      ),
+      "utf8",
+    );
+    const constant = (name: string): string | undefined =>
+      new RegExp(`const ${name}: &str = "([^"]+)";`).exec(source)?.[1];
+    expect(constant("QUEUE_FULL_REFUSAL")).toBe(QUEUE_FULL_REFUSAL);
+    expect(isNativeBackpressure(new Error(String(constant("RESIDENT_LIMIT_REFUSAL"))))).toBe(false);
   });
 });

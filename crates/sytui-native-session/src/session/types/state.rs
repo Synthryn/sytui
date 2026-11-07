@@ -5,8 +5,11 @@ use sytui_engine::BTREE_NODE_ALLOCATION_FLOOR;
 /// Drainable refusal: the admission queue is full and the worker frees room as it drains.
 /// Hosts retry it; keep it distinct from `RESIDENT_LIMIT_REFUSAL`.
 pub(crate) const QUEUE_FULL_REFUSAL: &str = "native pending work queue is full";
-/// Permanent refusal: the shared resident limit cannot admit the work, and no queue drain
-/// frees what it counts (presented and executing rich bytes). Hosts must not retry it.
+/// Permanent refusal: the shared resident limit cannot admit the work and nothing could free
+/// room. Admission reports it only when no pending, queued or executing work exists, so a
+/// drain frees nothing (only presented and discarded bytes remain). Otherwise a refusal is
+/// `QUEUE_FULL_REFUSAL`. Re-witnessing and worker reservations always report it: they cannot
+/// be retried. Hosts must not retry it.
 pub(crate) const RESIDENT_LIMIT_REFUSAL: &str = "native pending work exceeds shared resident limit";
 
 #[expect(
@@ -303,7 +306,14 @@ impl SessionState {
             BindingError::internal("native rich queued-byte accounting overflowed")
         })?;
         self.ensure_queue_residency(pending, queued)?;
-        self.ensure_pending_residency(pending, queued, self.rich_execution_bytes)?;
+        // Queued and executing work drains and releases its bytes, so only an otherwise
+        // idle session reports the limit as permanent.
+        let drainable = self
+            .pending_work_bytes
+            .saturating_add(self.rich_queued_bytes)
+            .saturating_add(self.rich_execution_bytes)
+            > 0;
+        self.ensure_pending_residency(pending, queued, self.rich_execution_bytes, drainable)?;
         Ok((pending, queued))
     }
 
@@ -314,6 +324,7 @@ impl SessionState {
         pending: usize,
         queued: usize,
         execution: usize,
+        drainable: bool,
     ) -> BindingResult<()> {
         let overflow =
             || BindingError::internal("native shared resident-byte accounting overflowed");
@@ -324,8 +335,9 @@ impl SessionState {
             .and_then(|bytes| bytes.checked_add(execution))
             .ok_or_else(overflow)?;
         if total > self.maximum_resident_work_bytes {
+            let refusal = if drainable { QUEUE_FULL_REFUSAL } else { RESIDENT_LIMIT_REFUSAL };
             return Err(BindingError::invalid_state(format!(
-                "{RESIDENT_LIMIT_REFUSAL} ({total} > {})",
+                "{refusal} ({total} > {})",
                 self.maximum_resident_work_bytes
             )));
         }
@@ -364,7 +376,12 @@ impl SessionState {
         let execution = self.rich_execution_bytes.checked_add(bytes).ok_or_else(|| {
             BindingError::internal("native rich execution-byte accounting overflowed")
         })?;
-        self.ensure_pending_residency(self.pending_work_bytes, self.rich_queued_bytes, execution)?;
+        self.ensure_pending_residency(
+            self.pending_work_bytes,
+            self.rich_queued_bytes,
+            execution,
+            false,
+        )?;
         self.rich_execution_bytes = execution;
         Ok(())
     }
@@ -406,7 +423,12 @@ impl SessionState {
         })?;
         // Already admitted work is re-witnessed against a newer commit context;
         // only the shared resident limit applies, never the admission bound.
-        self.ensure_pending_residency(next, self.rich_queued_bytes, self.rich_execution_bytes)?;
+        self.ensure_pending_residency(
+            next,
+            self.rich_queued_bytes,
+            self.rich_execution_bytes,
+            false,
+        )?;
         self.pending_work_bytes = next;
         Ok(())
     }
@@ -697,5 +719,20 @@ mod pending_work_accounting_tests {
         assert!(!resident.message().contains(QUEUE_FULL_REFUSAL));
         let reserve = state.reserve_rich_execution(1).expect_err("resident limit");
         assert!(reserve.message().contains(RESIDENT_LIMIT_REFUSAL));
+
+        // Drainable: executing or queued rich bytes release room, so the same overflow is
+        // reported as queue-full, never as the permanent limit.
+        let mut state = SessionState::default();
+        state.rich_presented_bytes = state.maximum_resident_work_bytes;
+        state.rich_execution_bytes = 1;
+        let executing = state.checked_pending_work_total(1).expect_err("executing rich bytes");
+        assert!(executing.message().contains(QUEUE_FULL_REFUSAL));
+        assert!(!executing.message().contains(RESIDENT_LIMIT_REFUSAL));
+        let mut state = SessionState::default();
+        state.rich_presented_bytes = state.maximum_resident_work_bytes;
+        state.rich_queued_bytes = 1;
+        let queued = state.checked_pending_work_with_rich(1, 0).expect_err("queued rich bytes");
+        assert!(queued.message().contains(QUEUE_FULL_REFUSAL));
+        assert!(!queued.message().contains(RESIDENT_LIMIT_REFUSAL));
     }
 }

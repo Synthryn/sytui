@@ -139,10 +139,7 @@ fn follow_up_frame(
         Ok(guard) => guard.maximum_output,
         Err(_) => return Step::End,
     };
-    // The write below records its uploads in the terminal model, so a frame the
-    // session could not queue would leave the model ahead of the screen. This
-    // best-effort frame never fails the session: end before writing instead.
-    if runtime.terminal.maximum_output().map_or(true, |limit| limit > maximum_output) {
+    if !terminal_output_fits_session(runtime.terminal.maximum_output().ok(), maximum_output) {
         return Step::End;
     }
     let mut rich_budget = RichExecutionBudget::new(state, 0);
@@ -222,6 +219,15 @@ fn follow_up_frame(
     Step::Wrote(composed_deferred)
 }
 
+/// The write below records its uploads in the terminal model, so a frame the session could
+/// not queue would leave the model ahead of the screen. The terminal never writes more than
+/// its own cap, so the frame always queues when that cap fits the session's output limit
+/// (both are `DEFAULT_OUTPUT_BYTES` in production; see `WorkerRuntime`). This best-effort
+/// frame never fails the session: when the cap is unknown or larger, end before writing.
+fn terminal_output_fits_session(terminal_limit: Option<usize>, session_limit: usize) -> bool {
+    terminal_limit.is_some_and(|limit| limit <= session_limit)
+}
+
 fn fail_closed(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
@@ -254,6 +260,14 @@ mod tests {
             remaining,
             due: Instant::now(),
         }
+    }
+
+    #[test]
+    fn a_terminal_cap_above_the_session_limit_ends_the_follow_up() {
+        assert!(terminal_output_fits_session(Some(DEFAULT_OUTPUT_BYTES), DEFAULT_OUTPUT_BYTES));
+        assert!(terminal_output_fits_session(Some(1), 2));
+        assert!(!terminal_output_fits_session(Some(3), 2));
+        assert!(!terminal_output_fits_session(None, 2), "an unknown cap is not trusted");
     }
 
     #[test]

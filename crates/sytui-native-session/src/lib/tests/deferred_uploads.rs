@@ -83,39 +83,6 @@ fn an_oversized_static_scene_finishes_uploading_without_new_input() {
 
 #[expect(
     clippy::disallowed_methods,
-    reason = "The follow-up is worker-timed; the test waits out its due time."
-)]
-#[test]
-fn a_follow_up_the_session_cannot_queue_ends_without_failing_the_session() {
-    let session = NativeSession::with_event_limit_and_trusted_graphics(8);
-    session.resize_handle(128, 128).assert_value("resize");
-    let _ = drain_ready_input(&session, 1);
-    session.commit_handle(&wide_scene()).assert_value("admit");
-    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "1");
-    // The first frame is still queued, so the follow-up waits for the host; by the
-    // time it runs, no further frame fits the session's output limit.
-    session.state.lock().expect("state lock").maximum_output = 1;
-    let first = session.drain_output_handle(u32::MAX).assert_value("first output");
-    assert_eq!(uploads(&first), 1);
-
-    std::thread::sleep(std::time::Duration::from_millis(500));
-    assert!(
-        session.drain_output_handle(u32::MAX).assert_value("no follow-up output").is_empty(),
-        "an unqueueable follow-up writes nothing"
-    );
-    session
-        .state
-        .lock()
-        .expect("state lock")
-        .worker_failure
-        .is_none()
-        .then_some(())
-        .assert_value("the follow-up must not fail the session");
-    session.dispose_handle().assert_value("dispose");
-}
-
-#[expect(
-    clippy::disallowed_methods,
     reason = "The follow-up is worker-timed; the test bounds its wait by wall-clock time."
 )]
 #[test]

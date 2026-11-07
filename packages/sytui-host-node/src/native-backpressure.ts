@@ -1,6 +1,7 @@
 import { nativeFailureMessage } from "./native-safe.ts";
 
-const QUEUE_FULL_REFUSAL = "native pending work queue is full";
+/** Mirrors `QUEUE_FULL_REFUSAL` in `sytui-native-session` `types/state.rs`; a test pins them. */
+export const QUEUE_FULL_REFUSAL = "native pending work queue is full";
 const BACKPRESSURE_WAIT_LIMIT_MS = 10_000;
 const BACKPRESSURE_FIRST_DELAY_MS = 1;
 const BACKPRESSURE_MAX_DELAY_MS = 25;
