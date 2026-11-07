@@ -111,8 +111,10 @@ describe("viewport factory settling", () => {
 
     it.each([0, undefined])("drops a stale seed when the next measured width is %s", (missing) => {
       let placed: number | undefined = 10;
-      const measure: ViewportLayoutMeasure = (_tree, targets) =>
-        new Map(placed === undefined ? [] : targets.map((target) => [target, placed]));
+      const measure: ViewportLayoutMeasure = (_tree, targets) => {
+        const width = placed;
+        return new Map(width === undefined ? [] : targets.map((target) => [target, width]));
+      };
       const widths: number[] = [];
       const context = { viewport: { columns: 20, rows: 4 }, measureLayout: measure };
       const element = tree(widths);

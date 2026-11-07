@@ -87,6 +87,7 @@ export class ComponentTestRenderer<State = unknown> {
   #scheduled: Promise<void> | null = null;
   #sourceUnsubscribers: (() => void)[] = [];
   #disposed = false;
+  #layoutProbeDisposed = false;
   #constructing = true;
   readonly #semanticTrace = new ComponentTestSemanticTrace();
   #native: NativeComponentRenderer | null = null;
@@ -277,7 +278,7 @@ export class ComponentTestRenderer<State = unknown> {
   }
 
   dispose(): ComponentTestResult<null> {
-    if (this.#disposed) return success(null);
+    if (this.#disposed && this.#layoutProbeDisposed) return success(null);
     const error = this.#teardown("render.dispose", "disposing the renderer");
     return error === null ? success(null) : failure(error);
   }
@@ -552,30 +553,36 @@ export class ComponentTestRenderer<State = unknown> {
   }
 
   #teardown(operation: string, retrying: string): ComponentTestError | null {
-    this.#disposed = true;
-    this.#selectionPaint.clear();
-    this.#status = "disposed";
-    this.#dirty = false;
-    const causes = this.#disposeSubscriptions();
-    causes.push(...(this.#interaction?.disposeSubscriptions() ?? []));
-    try {
-      this.#layoutProbe.dispose();
-    } catch (cause: unknown) {
-      causes.push(cause);
+    const causes: unknown[] = [];
+    if (!this.#disposed) {
+      this.#disposed = true;
+      this.#selectionPaint.clear();
+      this.#status = "disposed";
+      this.#dirty = false;
+      causes.push(...this.#disposeSubscriptions());
+      causes.push(...(this.#interaction?.disposeSubscriptions() ?? []));
+      try {
+        this.#native?.dispose();
+      } catch (cause: unknown) {
+        causes.push(cause);
+      }
+      if (this.#options.textSelection === undefined) this.textSelection.dispose();
+      this.#options.performanceObserver?.dispose();
+      this.#native = null;
+      this.#inputBindingManager.dispose();
+      try {
+        this.#source?.dispose();
+      } catch (cause: unknown) {
+        causes.push(cause);
+      }
     }
-    try {
-      this.#native?.dispose();
-    } catch (cause: unknown) {
-      causes.push(cause);
-    }
-    if (this.#options.textSelection === undefined) this.textSelection.dispose();
-    this.#options.performanceObserver?.dispose();
-    this.#native = null;
-    this.#inputBindingManager.dispose();
-    try {
-      this.#source?.dispose();
-    } catch (cause: unknown) {
-      causes.push(cause);
+    if (!this.#layoutProbeDisposed) {
+      try {
+        this.#layoutProbe.dispose();
+        this.#layoutProbeDisposed = true;
+      } catch (cause: unknown) {
+        causes.push(cause);
+      }
     }
     if (causes.length === 0) return null;
     const cause = causes.length === 1 ? causes[0] : new AggregateError(causes);

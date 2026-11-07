@@ -48,6 +48,9 @@ rerender }`.
 
 ### Fixed
 
+- Viewport factories discard stale widths when layout stops measuring their boxes.
+- Button labels preserve authored interaction and bindings from viewport factories.
+- Component test renderer disposal retries unfinished native layout probe cleanup.
 - Kitty images are repainted after upload; a clearing move re-uploads Kitty
   surfaces.
 - Large rich scenes commit instead of failing; intrinsic cost of a raster

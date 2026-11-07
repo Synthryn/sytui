@@ -167,7 +167,7 @@ const MAX_SEEDED_VIEWPORTS = 4;
  * widen a placement, never narrow it, so the larger answer is the width the factory's container
  * really gives it: the box answer frees a factory from the width its own text asks for, the
  * content answer keeps a content-sized container from collapsing around an empty box. A box
- * that gets no width at all is sized by its content alone, so the factory keeps its width.
+ * that gets no width at all is sized by its content alone, so it falls back to its enclosing width.
  */
 function settleViewportTree(
   element: UIElement,
@@ -243,11 +243,15 @@ function settlePasses(
       let changed = false;
       full.forEach((record, index) => {
         const emptyWidth = boxWidths[index] ?? 0;
-        // An empty box layout gives no width is sized by its content alone: nothing to feed back.
+        // A content-sized box cannot confirm a cached placement; fall back to its enclosing width.
         const placed =
           emptyWidth < 1 ? 0 : Math.max(withContent.get(record.element) ?? 0, emptyWidth);
         const columns = Math.min(placed, context.viewport.columns);
-        if (columns < 1 || columns === record.columns) return;
+        if (columns < 1) {
+          changed = widths.delete(record.path) || changed;
+          return;
+        }
+        if (columns === record.columns) return;
         widths.set(record.path, columns);
         changed = true;
       });

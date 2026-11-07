@@ -28,14 +28,11 @@ function hitThrough(element: UIElement): UIElement {
 
 function passThrough(element: UIElement): UIElement {
   const styled = applyPartStyle(element, { style: LABEL_HIT_THROUGH });
-  if (element.children.length === 0) return styled;
-  const next = createElement(
-    styled.kind,
-    styled.props,
-    element.children.map(hitThrough),
-    styled.key,
-  );
-  return copyElementMetadata(styled, next, passThrough);
+  const next =
+    element.children.length === 0
+      ? styled
+      : createElement(styled.kind, styled.props, element.children.map(hitThrough), styled.key);
+  return copyElementMetadata(element, next, hitThrough);
 }
 
 /** shadcn buttons pad the label horizontally; a caller's own padding utility replaces the default. */
