@@ -1,0 +1,114 @@
+//! Startup probe chain on a terminal that never answers.
+
+use std::time::Duration;
+
+use sytui_terminal::{GeometryProbeKind, InputEvent, InputReplyKind, TerminalInputEvent};
+
+use super::super::NativeTerminal;
+
+fn geometry_active(terminal: &NativeTerminal, kind: GeometryProbeKind) -> bool {
+    terminal.geometry_probe.as_ref().is_some_and(|probe| probe.is_active(kind))
+}
+
+fn kitty_in_flight(terminal: &NativeTerminal) -> bool {
+    terminal.kitty_probe.as_ref().is_some_and(|probe| probe.token().is_some())
+}
+
+/// Advance the fake clock to the armed deadline and poll it, as the idle worker does.
+fn expire_armed_probe(terminal: &mut NativeTerminal) {
+    let wait = terminal.next_probe_deadline().expect("an in-flight probe arms a deadline");
+    let now = terminal.runtime_kitty_clock.now_ms();
+    terminal.set_runtime_kitty_time_for_test(now + u64::try_from(wait.as_millis()).expect("ms"));
+    terminal.poll_overdue_probe_deadline();
+}
+
+fn device_attributes(terminal: &NativeTerminal) -> TerminalInputEvent {
+    csi_reply(terminal, "c", "62;22")
+}
+
+fn csi_reply(terminal: &NativeTerminal, command: &str, payload: &str) -> TerminalInputEvent {
+    let generation = terminal.probe_generation();
+    TerminalInputEvent {
+        session_generation: generation.session(),
+        route_generation: generation.route().to_owned(),
+        event: InputEvent::Reply {
+            kind: InputReplyKind::Csi,
+            command: command.to_owned(),
+            payload: payload.to_owned(),
+        },
+    }
+}
+
+#[test]
+fn silent_probe_expires_and_the_next_stage_starts_or_the_chain_ends() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    assert!(terminal.cursor_probe_in_flight());
+
+    expire_armed_probe(&mut terminal);
+    assert!(!terminal.cursor_probe_in_flight());
+    assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
+    // The regression: without an armed deadline the idle worker never polled again.
+    assert!(terminal.next_probe_deadline().is_some());
+
+    terminal.observe_probe_record(&csi_reply(&terminal, "t", "4;480;640")).expect("14t reply");
+    assert!(geometry_active(&terminal, GeometryProbeKind::CellDimensions));
+    assert!(!kitty_in_flight(&terminal));
+    assert!(terminal.next_probe_deadline().is_some());
+
+    // The 16t query never answers: its deadline expires it. The 10 s startup budget cannot
+    // fund the Kitty query after that, so the chain ends instead of waiting on a dead probe.
+    expire_armed_probe(&mut terminal);
+    assert!(terminal.geometry_probe.is_none());
+    assert!(terminal.kitty_probe.is_none());
+    assert!(terminal.next_probe_deadline().is_none());
+    assert!(!terminal.graphics_probe_in_flight());
+}
+
+#[test]
+fn silent_terminal_ends_its_startup_probes_cleanly() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    expire_armed_probe(&mut terminal);
+    assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
+
+    // Nothing answers 14t: the startup budget cannot fund another 5 s query.
+    expire_armed_probe(&mut terminal);
+    assert!(terminal.geometry_probe.is_none());
+    assert!(terminal.kitty_probe.is_none());
+    assert!(terminal.next_probe_deadline().is_none());
+    assert!(!terminal.graphics_probe_in_flight());
+}
+
+#[test]
+fn next_probe_waits_while_a_geometry_query_awaits_its_reply() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    expire_armed_probe(&mut terminal);
+    assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
+    terminal.take_output(1 << 20).expect("query written");
+
+    terminal.start_next_graphics_probe().expect("guarded start");
+    terminal.start_next_graphics_probe().expect("guarded start again");
+
+    assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
+    assert!(!geometry_active(&terminal, GeometryProbeKind::CellDimensions));
+    assert!(!kitty_in_flight(&terminal));
+    assert!(terminal.take_output(1 << 20).expect("no second query").is_empty());
+}
+
+#[test]
+fn trailing_device_attributes_settle_the_first_kitty_query_as_negative() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    // A DA1 outside the Kitty query cannot settle anything.
+    terminal.observe_probe_record(&device_attributes(&terminal)).expect("early DA1");
+    assert!(terminal.graphics_probe_in_flight());
+
+    expire_armed_probe(&mut terminal);
+    terminal.observe_probe_record(&csi_reply(&terminal, "t", "4;480;640")).expect("14t reply");
+    terminal.observe_probe_record(&csi_reply(&terminal, "t", "6;16;8")).expect("16t reply");
+    assert!(kitty_in_flight(&terminal));
+    assert!(terminal.graphics_probe_in_flight());
+
+    terminal.observe_probe_record(&device_attributes(&terminal)).expect("kitty DA1");
+    assert!(!terminal.graphics_probe_in_flight());
+    // The probe itself still runs to its deadline; only the first-layout hold ends.
+    assert!(kitty_in_flight(&terminal));
+}

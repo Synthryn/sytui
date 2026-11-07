@@ -192,7 +192,7 @@ pub(super) struct NativeTerminal {
     geometry_probe: Option<GeometryProbe>,
     cursor_probe: Option<sytui_terminal::CursorPositionProbe>,
     cursor_proof: Option<sytui_terminal::ProbeGeneration>,
-    cursor_probe_due_ms: Option<u64>,
+    probe_due_ms: Option<u64>,
     kitty_probe: Option<KittyGraphicsProbe>,
     kitty_static_probe: Option<sytui_terminal::KittyStaticProbe>,
     resize_generation: u64,
@@ -204,6 +204,9 @@ pub(super) struct NativeTerminal {
     cleanup_preparation_failure_hook: Option<Arc<AtomicBool>>,
     #[cfg(test)]
     fail_mouse_mode_release_once: bool,
+    /// Lets the injected route run the startup probe chain.
+    #[cfg(test)]
+    test_probe_session: bool,
 }
 
 /// Failure while assembling or publishing one committed cell/graphics frame.

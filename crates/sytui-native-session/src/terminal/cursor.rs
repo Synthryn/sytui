@@ -7,16 +7,14 @@
 
 use std::time::Duration;
 
-use sytui_terminal::{
-    CURSOR_POSITION_PROBE_DEADLINE_MS, CursorPositionProbe, ProbeEvent, ProbeGeneration,
-};
+use sytui_terminal::{CursorPositionProbe, ProbeEvent, ProbeGeneration};
 
 use super::{NativeTerminal, NativeTerminalBackend};
 use crate::{BindingError, BindingResult};
 
 impl NativeTerminal {
     fn cursor_probe_route_allowed(&self) -> bool {
-        matches!(self.backend, NativeTerminalBackend::Physical { .. })
+        self.runs_probe_chain()
             && self.vt_controls_allowed
             && self.graphics_route.allows_graphics_probe()
     }
@@ -42,7 +40,7 @@ impl NativeTerminal {
     pub(super) fn clear_cursor_probe(&mut self) {
         self.cursor_probe = None;
         self.cursor_proof = None;
-        self.cursor_probe_due_ms = None;
+        self.probe_due_ms = None;
     }
 
     /// Admit and write the pending probe query. Returns whether a cursor probe
@@ -68,7 +66,6 @@ impl NativeTerminal {
         if let Some(probe) = self.cursor_probe.as_mut() {
             probe.track_start(&start);
         }
-        self.cursor_probe_due_ms = Some(at_ms.saturating_add(CURSOR_POSITION_PROBE_DEADLINE_MS));
         self.write_probe_query(&start)?;
         Ok(true)
     }
@@ -78,25 +75,28 @@ impl NativeTerminal {
         if !probe.apply_event(event) {
             return;
         }
-        self.cursor_probe_due_ms = None;
         if probe.is_proven() {
             self.cursor_proof = Some(probe.generation().clone());
         }
     }
 
-    /// Time until an in-flight cursor challenge expires. Terminal input is the
-    /// only other wake-up, and a terminal that never answers sends none, so the
-    /// worker waits on this deadline to let the probe chain move on.
-    pub(crate) fn next_cursor_probe_deadline(&self) -> Option<Duration> {
-        let due = self.cursor_probe_due_ms?;
+    /// Time until the in-flight startup probe (cursor, geometry or Kitty) expires.
+    /// Terminal input is the only other wake-up, and a terminal that never answers
+    /// sends none, so the worker waits on this deadline to let the probe chain move on.
+    pub(crate) fn next_probe_deadline(&self) -> Option<Duration> {
+        let due = self.probe_due_ms?;
         Some(Duration::from_millis(due.saturating_sub(self.runtime_kitty_clock.now_ms())))
     }
 
-    /// Expire an overdue cursor challenge so the next probe can start.
-    pub(crate) fn poll_cursor_probe_deadline(&mut self) {
-        let overdue =
-            self.cursor_probe_due_ms.is_some_and(|due| self.runtime_kitty_clock.now_ms() >= due);
-        if overdue && self.poll_probe_deadlines().is_err() {
+    /// Expire an overdue startup probe so the next probe can start.
+    pub(crate) fn poll_overdue_probe_deadline(&mut self) {
+        let overdue = self.probe_due_ms.is_some_and(|due| self.runtime_kitty_clock.now_ms() >= due);
+        if !overdue {
+            return;
+        }
+        // The next admitted probe re-arms the deadline; never leave an expired one behind.
+        self.probe_due_ms = None;
+        if self.poll_probe_deadlines().is_err() {
             self.disable_graphics_probes();
         }
     }
@@ -104,10 +104,17 @@ impl NativeTerminal {
     /// Expire probe deadlines without an input record.
     pub(crate) fn poll_probe_deadlines(&mut self) -> BindingResult<()> {
         let at_ms = self.runtime_kitty_clock.now_ms();
-        let NativeTerminalBackend::Physical { session, .. } = &mut self.backend else {
-            return Ok(());
-        };
-        let events = session.poll_async_probes(Vec::new(), at_ms).map_err(|error| {
+        let events = match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => {
+                session.poll_async_probes(Vec::new(), at_ms)
+            }
+            #[cfg(test)]
+            NativeTerminalBackend::Injected { session, .. } if self.test_probe_session => {
+                session.poll_async_probes(Vec::new(), at_ms)
+            }
+            NativeTerminalBackend::Injected { .. } => return Ok(()),
+        }
+        .map_err(|error| {
             BindingError::invalid_state(format!("native graphics probe polling failed: {error}"))
         })?;
         for event in &events {

@@ -12,7 +12,9 @@ use super::super::types::{
     InFlightInputIdentity, InFlightWork, NativeTerminalControl, PendingWork, SessionState,
 };
 use super::commit::execute_commit;
-use super::cursor_wait::{CURSOR_WAIT_SLICE, CursorGate, gate_commit_on_cursor_proof};
+use super::cursor_wait::{
+    CURSOR_WAIT_SLICE, CursorGate, first_commit_waits_for_graphics, gate_commit_on_cursor_proof,
+};
 use super::deferred_uploads::{DeferredUploads, execute_deferred_uploads};
 use super::dispatch::WakeNotifier;
 use super::input::{
@@ -63,11 +65,11 @@ pub(crate) fn worker_loop(
                 } else {
                     let wait_for_graphics = first_commit
                         && matches!(guard.work.front(), Some(PendingWork::Commit(_)))
-                        && runtime.terminal.graphics_probe_in_flight()
-                        && Instant::now()
-                            < *first_probe_deadline.get_or_insert_with(|| {
-                                Instant::now() + Duration::from_millis(1_500)
-                            });
+                        && first_commit_waits_for_graphics(
+                            &runtime.terminal,
+                            &mut first_probe_deadline,
+                            Instant::now(),
+                        );
                     match gate_commit_on_cursor_proof(
                         &guard.work,
                         &runtime.terminal,

@@ -131,7 +131,7 @@ impl NativeTerminal {
             geometry_probe: None,
             cursor_probe: None,
             cursor_proof: None,
-            cursor_probe_due_ms: None,
+            probe_due_ms: None,
             kitty_probe: None,
             kitty_static_probe: None,
             resize_generation: 0,
@@ -143,6 +143,8 @@ impl NativeTerminal {
             cleanup_preparation_failure_hook: None,
             #[cfg(test)]
             fail_mouse_mode_release_once: false,
+            #[cfg(test)]
+            test_probe_session: false,
         };
         if terminal.start_real_graphics_probes().is_err() {
             terminal.disable_graphics_probes();
@@ -180,7 +182,7 @@ impl NativeTerminal {
             geometry_probe: None,
             cursor_probe: None,
             cursor_proof: None,
-            cursor_probe_due_ms: None,
+            probe_due_ms: None,
             kitty_probe: None,
             kitty_static_probe: None,
             resize_generation: 0,
@@ -192,11 +194,34 @@ impl NativeTerminal {
             cleanup_preparation_failure_hook: None,
             #[cfg(test)]
             fail_mouse_mode_release_once: false,
+            #[cfg(test)]
+            test_probe_session: false,
         })
     }
 
+    /// An injected terminal that runs the startup probe chain on a direct route.
+    #[cfg(test)]
+    pub(crate) fn new_probing_for_test() -> Self {
+        let mut terminal = Self::new_injected(80, 24, 4 * 1024 * 1024).expect("injected terminal");
+        terminal.test_probe_session = true;
+        terminal.vt_controls_allowed = true;
+        terminal.graphics_route = NativeGraphicsRoute::Direct;
+        terminal.start_real_graphics_probes().expect("startup probes");
+        terminal
+    }
+
+    /// Whether this route can run the startup probe chain: the physical terminal,
+    /// or an injected one a test opted in.
+    pub(super) fn runs_probe_chain(&self) -> bool {
+        #[cfg(test)]
+        if self.test_probe_session {
+            return true;
+        }
+        matches!(self.backend, NativeTerminalBackend::Physical { .. })
+    }
+
     pub(crate) fn start_real_graphics_probes(&mut self) -> BindingResult<()> {
-        if !matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
+        if !self.runs_probe_chain() {
             return Ok(());
         }
         if !self.vt_controls_allowed || !self.graphics_route.allows_graphics_probe() {
@@ -451,8 +476,13 @@ impl NativeTerminal {
         submission: ProbeSubmission,
         at_ms: u64,
     ) -> BindingResult<ProbeStart> {
+        let deadline_ms = submission.spec.request.deadline_ms;
         let result = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
+                session.start_async_probe(submission.spec, &submission.query, at_ms)
+            }
+            #[cfg(test)]
+            NativeTerminalBackend::Injected { session, .. } if self.test_probe_session => {
                 session.start_async_probe(submission.spec, &submission.query, at_ms)
             }
             NativeTerminalBackend::Injected { .. } => {
@@ -461,9 +491,13 @@ impl NativeTerminal {
                 ));
             }
         };
-        result.map_err(|error| {
+        let start = result.map_err(|error| {
             BindingError::invalid_state(format!("native graphics probe admission failed: {error}"))
-        })
+        })?;
+        // One probe is in flight at a time; its deadline wakes an otherwise silent worker.
+        // The coordinator expires a probe strictly after its deadline, so wake on the next tick.
+        self.probe_due_ms = Some(at_ms.saturating_add(deadline_ms).saturating_add(1));
+        Ok(start)
     }
 
     pub(crate) fn write_probe_query(&mut self, start: &ProbeStart) -> BindingResult<()> {
@@ -496,8 +530,17 @@ impl NativeTerminal {
         {
             return runtime_error.map_or(Ok(()), Err);
         }
+        // Kitty answers the graphics query before the trailing DA1, so a DA1 with no
+        // graphics reply is a negative answer, not a slow one.
+        if let Some(probe) = self.kitty_probe.as_mut() {
+            let _ = probe.observe_record(record);
+        }
         let events = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
+                session.poll_async_probes([record.clone()], at_ms)
+            }
+            #[cfg(test)]
+            NativeTerminalBackend::Injected { session, .. } if self.test_probe_session => {
                 session.poll_async_probes([record.clone()], at_ms)
             }
             NativeTerminalBackend::Injected { .. } => return Ok(()),
@@ -518,6 +561,15 @@ impl NativeTerminal {
     }
 
     pub(super) fn apply_probe_event(&mut self, event: &sytui_terminal::ProbeEvent) {
+        if matches!(
+            event,
+            sytui_terminal::ProbeEvent::Completed { .. }
+                | sytui_terminal::ProbeEvent::TimedOut { .. }
+                | sytui_terminal::ProbeEvent::Cancelled { .. }
+                | sytui_terminal::ProbeEvent::Closed { .. }
+        ) {
+            self.probe_due_ms = None;
+        }
         self.apply_cursor_probe_event(event);
         if let Some(probe) = self.geometry_probe.as_mut() {
             probe.probe_event(event);
@@ -573,6 +625,9 @@ impl NativeTerminal {
                 })
                 || self.kitty_probe.as_ref().is_some_and(|probe| {
                     matches!(probe.status(), sytui_terminal::KittyProbeStatus::Pending)
+                        // Only the first query: a late DA1 for it must not settle the RGBA one.
+                        && !(probe.encoding() == GraphicsEncoding::RawRgb
+                            && probe.saw_device_attributes())
                 })
                 || self.kitty_static_probe.as_ref().is_some_and(|probe| !probe.is_finished()))
     }

@@ -154,14 +154,14 @@ impl NativeTerminal {
             })
             .min_by_key(|(_, due)| *due)
             .map(|(_, due)| Duration::from_millis(due.saturating_sub(now)));
-        match (kitty, self.next_cursor_probe_deadline()) {
+        match (kitty, self.next_probe_deadline()) {
             (Some(kitty), Some(cursor)) => Some(kitty.min(cursor)),
             (kitty, cursor) => kitty.or(cursor),
         }
     }
 
     pub(crate) fn poll_runtime_kitty_replies_now(&mut self) -> BindingResult<()> {
-        self.poll_cursor_probe_deadline();
+        self.poll_overdue_probe_deadline();
         let _ = self.poll_runtime_kitty_replies()?;
         Ok(())
     }

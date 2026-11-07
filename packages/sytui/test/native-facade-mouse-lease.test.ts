@@ -106,6 +106,8 @@ function inputRecord(
 }
 
 class ScriptedInputSession extends FakeNativeSession {
+  /** Pointer records the native session produced, before the facade's admission gate. */
+  offeredMouse = 0;
   readonly #drains: Array<{
     readonly events: readonly NativeInputRecord[];
     readonly admissions: readonly NativeInputAdmission[];
@@ -114,16 +116,18 @@ class ScriptedInputSession extends FakeNativeSession {
     const index = this.fedInput.length;
     this.fedInput.push(new Uint8Array(bytes));
     const records =
+      // Offsets follow the bytes the lease test feeds: 9, 7, 3, 3, 3, 6, then 9 bytes.
       [
-        [],
         [inputRecord("1", "0", "mouse")],
         [],
         [inputRecord("2", "9", "mouse")],
-        [inputRecord("3", "15", "key"), inputRecord("4", "18", "focus")],
-        [inputRecord("5", "21", "mouse")],
+        [],
+        [inputRecord("3", "19", "mouse")],
+        [inputRecord("4", "25", "key"), inputRecord("5", "28", "focus")],
         [inputRecord("6", "31", "mouse")],
       ][index] ?? [];
     if (records.length === 0) return { count: 0, admissionId: null };
+    this.offeredMouse += records.filter((record) => record.event.type === "mouse").length;
     const admissionId = `read-${index}`;
     const commit = this.lastAppliedCommit();
     if (commit === null) throw new Error("native commit missing");
@@ -316,10 +320,12 @@ describe("native facade mouse mode lease", () => {
     });
     const starting = fixture.bridge.start();
     await acquired.promise;
-    const early = new TextEncoder().encode("\u001b[<0;4;5M");
-    await requireNativeIngress(fixture.ingress.current).feedInput(early, [
-      { start: 0, end: early.byteLength, sequenceStartArrival: 1n },
+    // The early bytes are a complete SGR press, so the session produces a real pointer record.
+    const pressBytes = new TextEncoder().encode("\u001b[<0;4;5M");
+    await requireNativeIngress(fixture.ingress.current).feedInput(pressBytes, [
+      { start: 0, end: pressBytes.byteLength, sequenceStartArrival: 1n },
     ]);
+    expect(session.offeredMouse).toBe(1);
     expect(dispatched).toEqual([]);
     acknowledge.resolve();
     await starting;
@@ -334,15 +340,61 @@ describe("native facade mouse mode lease", () => {
     await feed(new TextEncoder().encode("\u001b[M"), 3n);
     await feed(Uint8Array.of(96, 33, 34), 4n);
     await feed(new TextEncoder().encode("\u001b[A\u001b[O"), 4n);
+    expect(session.offeredMouse).toBe(3);
     expect(dispatched).toEqual(["key", "focus"]);
     expect(interaction.snapshot.terminalFocused).toBe(false);
 
-    await feed(new TextEncoder().encode("\u001b[<0;4;5M"), 5n);
+    // The same press bytes arriving after the acknowledgement are dispatched.
+    await feed(pressBytes, 5n);
+    expect(session.offeredMouse).toBe(4);
     expect(dispatched).toEqual(["key", "focus", "mouse"]);
-    await ingress.feedInput(new TextEncoder().encode("\u001b[<0;4;5M"));
+    await ingress.feedInput(pressBytes);
     expect(dispatched).toEqual(["key", "focus", "mouse"]);
     await fixture.bridge.dispose();
     expect(requests.map((request) => request.operation)).toEqual(["acquire", "release"]);
+  });
+
+  it("never dispatches an early pointer record when the lease is rejected", async () => {
+    const acquired = Promise.withResolvers<void>();
+    const acknowledge = Promise.withResolvers<void>();
+    const failure = new Error("mouse lease acknowledgement failed");
+    const requests: NativeMouseModeLeaseRequest[] = [];
+    const session = Object.assign(new ScriptedInputSession(), {
+      terminalObservation: () => physicalObservation,
+      setMouseModeLease: (request: NativeMouseModeLeaseRequest) => {
+        requests.push(request);
+        if (request.operation === "release") return Promise.resolve();
+        acquired.resolve();
+        return acknowledge.promise;
+      },
+      mouseModeRestoreStatus: () => "Unknown" as const,
+    });
+    const interaction = interactionHost();
+    const dispatched: string[] = [];
+    const originalDispatch = interaction.dispatchAsync.bind(interaction);
+    interaction.dispatchAsync = (event) => {
+      dispatched.push(event.type);
+      return originalDispatch(event);
+    };
+    const fixture = createBridge(session, { interaction, arrivalWatermark: () => 4n });
+    const starting = fixture.bridge.start();
+    const outcome = starting.then(
+      () => null,
+      (error: unknown) => error,
+    );
+    await acquired.promise;
+    const pressBytes = new TextEncoder().encode("\u001b[<0;4;5M");
+    await requireNativeIngress(fixture.ingress.current).feedInput(pressBytes, [
+      { start: 0, end: pressBytes.byteLength, sequenceStartArrival: 1n },
+    ]);
+    expect(session.offeredMouse).toBe(1);
+
+    acknowledge.reject(failure);
+    expect(await outcome).toBeInstanceOf(Error);
+    expect(requests.map((request) => request.operation)).toEqual(["acquire", "release"]);
+    expect(dispatched).toEqual([]);
+    expect(fixture.ingress.current).toBeNull();
+    expect(session.isDisposed()).toBe(true);
   });
 
   it("reads probe input before the flushed worker lease and releases once", async () => {
