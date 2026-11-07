@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { fixtureNativeMessages } from "./native-messages-fixture.ts";
 import { asNativeBinding } from "../src/native-binding.ts";
 import {
   NativeFrameInspectionUnavailableError,
@@ -98,6 +99,7 @@ function session(
           Object.assign(this, this.#methods);
         }
       },
+      nativeMessages: fixtureNativeMessages,
       create: () => base,
     },
     `native-frame-inspection-${Math.random().toString(16).slice(2)}`,

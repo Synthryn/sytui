@@ -8,6 +8,7 @@ import {
   type NativeOrchestratorSourceCommit,
   type NativeSessionHandle,
 } from "../src/index.ts";
+import { loadNativeBinding } from "../src/native-loader.ts";
 import type { NativeMotionStartIntent } from "@sytui/jsx";
 
 class MotionSource implements NativeOrchestratorSource {
@@ -81,7 +82,7 @@ function motionIntent(): NativeMotionStartIntent {
   };
 }
 
-const QUEUE_FULL = "native pending work queue is full";
+const QUEUE_FULL = loadNativeBinding().messages.queueFull;
 
 function motionSession(
   contexts: NativeCommitContext[],

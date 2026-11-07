@@ -1,5 +1,6 @@
 import type { TextWrapProvider } from "@sytui/jsx";
 import type { NativeSessionHandle } from "./native-public-types.ts";
+import type { NativeMessages } from "./native-messages.ts";
 import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
 import type { NativeStyleBundleMetadata } from "./native-style-bundle.ts";
 import type { NativeStyleRegistryHandle } from "./native-style-registry-private.ts";
@@ -53,6 +54,8 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly wrap_row_count?: (...args: readonly unknown[]) => unknown;
   readonly wrapRowCount?: (...args: readonly unknown[]) => unknown;
   readonly NativeCleanupJournalTransaction?: NativeCleanupJournalConstructor;
+  readonly native_messages?: (...args: readonly unknown[]) => unknown;
+  readonly nativeMessages?: (...args: readonly unknown[]) => unknown;
 }
 
 export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
@@ -166,6 +169,8 @@ export interface NativeBinding {
   readonly removeEntry?: (request: NativeEntryRemovalRequest) => NativeRetirementResult;
   /** Rust-canonical text wrapping, absent when the artifact predates it. */
   readonly textWrap?: TextWrapProvider;
+  /** Messages the Rust core owns and the host classifies native errors by. */
+  readonly messages: NativeMessages;
   readonly createCleanupJournal?: () => NativeCleanupJournalHandle;
   readonly createScavengeCursorCleanupJournal?: (
     location: NativeScavengeCursorJournalLocation,

@@ -16,13 +16,11 @@ use super::dispatch::WakeNotifier;
 use super::outcome::{WorkerOutcome, publish_worker_outcome, publish_worker_panic};
 use super::runtime::WorkerRuntime;
 use super::scheduling::worker_loop;
+use crate::messages::INCOMPLETE_DISPOSAL;
 use crate::terminal::{NativeTerminal, NativeTerminalMode};
 use crate::{BindingError, BindingResult};
 use sytui_terminal::InputParser;
 
-/// Retryable disposal error; host-node `native-session-dispose.ts` matches this text (pinned by its test).
-const INCOMPLETE_DISPOSAL_MESSAGE: &str =
-    "native session worker did not quiesce before the shutdown deadline";
 const WORKER_PANIC_MESSAGE: &str = "native session worker panicked";
 const WORKER_SPAWN_FAILURE_MESSAGE: &str = "native session worker could not start";
 
@@ -197,7 +195,7 @@ impl WorkerHandle {
             }
             let remaining = remaining_shutdown_time(deadline);
             if remaining.is_zero() {
-                return Err(BindingError::internal(INCOMPLETE_DISPOSAL_MESSAGE));
+                return Err(BindingError::internal(INCOMPLETE_DISPOSAL));
             }
             let (next_finished, wait_result) =
                 self.finished.1.wait_timeout(finished, remaining).map_err(|_| {
@@ -205,7 +203,7 @@ impl WorkerHandle {
                 })?;
             finished = next_finished;
             if wait_result.timed_out() && !*finished {
-                return Err(BindingError::internal(INCOMPLETE_DISPOSAL_MESSAGE));
+                return Err(BindingError::internal(INCOMPLETE_DISPOSAL));
             }
         }
         drop(finished);

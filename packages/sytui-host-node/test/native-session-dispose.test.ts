@@ -1,13 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { readFileSync } from "node:fs";
+import { loadNativeBinding } from "../src/native-loader.ts";
+import { disposeNativeSessionWithRetry } from "../src/native-session-dispose.ts";
 
-import {
-  INCOMPLETE_DISPOSAL,
-  disposeNativeSessionWithRetry,
-} from "../src/native-session-dispose.ts";
-
-const INCOMPLETE = `SYTUI_NAPI_INTERNAL: ${INCOMPLETE_DISPOSAL}`;
+// The real artifact's own message, as the Rust worker raises it.
+const INCOMPLETE = `SYTUI_NAPI_INTERNAL: ${loadNativeBinding().messages.incompleteDisposal}`;
 
 function flakySession(failures: number, message = INCOMPLETE): { calls: number; dispose(): void } {
   return {
@@ -20,17 +17,6 @@ function flakySession(failures: number, message = INCOMPLETE): { calls: number; 
 }
 
 describe("disposeNativeSessionWithRetry", () => {
-  it("matches the message the Rust worker raises", () => {
-    const lifecycle = readFileSync(
-      new URL(
-        "../../../crates/sytui-native-session/src/session/worker/lifecycle.rs",
-        import.meta.url,
-      ),
-      "utf8",
-    );
-    expect(lifecycle).toContain(`"${INCOMPLETE_DISPOSAL}"`);
-  });
-
   it("retries the incomplete-shutdown error until disposal completes", () => {
     const session = flakySession(3);
     disposeNativeSessionWithRetry(session);

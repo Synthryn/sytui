@@ -81,6 +81,27 @@ pub fn wrap_row_count(request: NativeWrapRowCountRequest) -> napi::Result<u32> {
     core::native_wrap_row_count(request).map_err(Into::into)
 }
 
+/// Refusal and disposal messages the host classifies by text, owned by the Rust core.
+#[napi(object)]
+pub struct NativeMessages {
+    /// Drainable admission refusal; hosts retry it.
+    pub queue_full: String,
+    /// Permanent admission refusal; hosts never retry it.
+    pub resident_limit: String,
+    /// Retryable disposal error; a later `dispose()` completes the shutdown.
+    pub incomplete_disposal: String,
+}
+
+/// Returns the messages the host matches against native errors.
+#[napi]
+pub fn native_messages() -> NativeMessages {
+    NativeMessages {
+        queue_full: core::messages::QUEUE_FULL_REFUSAL.to_owned(),
+        resident_limit: core::messages::RESIDENT_LIMIT_REFUSAL.to_owned(),
+        incomplete_disposal: core::messages::INCOMPLETE_DISPOSAL.to_owned(),
+    }
+}
+
 #[napi]
 pub struct NativeMotionAuthoring {
     inner: core::NativeMotionAuthoring,

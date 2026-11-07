@@ -1,16 +1,7 @@
 use super::super::*;
 use super::*;
+use crate::messages::{QUEUE_FULL_REFUSAL, RESIDENT_LIMIT_REFUSAL};
 use sytui_engine::BTREE_NODE_ALLOCATION_FLOOR;
-
-/// Drainable refusal: the admission queue is full and the worker frees room as it drains.
-/// Hosts retry it; keep it distinct from `RESIDENT_LIMIT_REFUSAL`.
-pub(crate) const QUEUE_FULL_REFUSAL: &str = "native pending work queue is full";
-/// Permanent refusal: the shared resident limit cannot admit the work and nothing could free
-/// room. Admission reports it only when no pending, queued or executing work exists, so a
-/// drain frees nothing (only presented and discarded bytes remain). Otherwise a refusal is
-/// `QUEUE_FULL_REFUSAL`. Re-witnessing and worker reservations always report it: they cannot
-/// be retried. Hosts must not retry it.
-pub(crate) const RESIDENT_LIMIT_REFUSAL: &str = "native pending work exceeds shared resident limit";
 
 #[expect(
     clippy::struct_excessive_bools,

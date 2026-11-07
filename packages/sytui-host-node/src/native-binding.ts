@@ -28,6 +28,7 @@ import {
   isNativeMotionAuthoring,
   type NativeMotionAuthoringHandle,
 } from "./native-motion-private.ts";
+import { admitNativeMessages } from "./native-messages.ts";
 import { nativeTextWrapProvider } from "./native-text-wrap.ts";
 import { loadedNativeRetirement } from "./native-retirement.ts";
 import type { NativeRetirementRequest, NativeRetirementResult } from "./native-retirement-types.ts";
@@ -426,6 +427,11 @@ export function asNativeBinding(
   const nativeRetireEntry = candidate.retire_entry ?? candidate.retireEntry;
   const nativeWrapWindow = candidate.wrap_window ?? candidate.wrapWindow;
   const nativeWrapRowCount = candidate.wrap_row_count ?? candidate.wrapRowCount;
+  const nativeMessages = candidate.native_messages ?? candidate.nativeMessages;
+  if (typeof nativeMessages !== "function") {
+    throw invalidNativeArtifact("the artifact did not expose native messages", artifactPath);
+  }
+  const messages = admitNativeMessages(Reflect.apply(nativeMessages, undefined, []), artifactPath);
   let binding: NativeBinding | undefined;
   const receiverGuard: NativeSessionReceiverGuard = (receiver: unknown): void => {
     if (receiver !== binding) {
@@ -433,6 +439,7 @@ export function asNativeBinding(
     }
   };
   const createdBinding: NativeBinding = {
+    messages,
     NativeSession: loadedNativeSession(nativeSessionConstructor, artifactPath, artifactIdentity),
     ...loadedNativeStyleRegistryBinding(
       candidate.NativeStyleRegistry ?? candidate.StyleRegistry,

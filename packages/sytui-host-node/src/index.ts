@@ -345,6 +345,7 @@ export type {
   StagedNativeMotionIntents,
 } from "./native-motion-transaction.ts";
 export { isOwnedNativeLoaderError } from "./native-loader-error.ts";
+export type { NativeMessages } from "./native-messages.ts";
 export type {
   NativeBinding,
   NativeArtifactIdentity,

@@ -8,6 +8,7 @@ import type {
   NativeSessionHandle,
 } from "../src/index.ts";
 import type { NativeMotionCancelIntent, NativeMotionStartIntent, SliceHandle } from "@sytui/jsx";
+import { loadNativeBinding } from "../src/native-loader.ts";
 import { NativeMotionOrchestrator } from "../src/native-motion-orchestrator.ts";
 
 const oldHandle: SliceHandle = Object.freeze({ session: 7n, node: 2n, generation: 1n });
@@ -234,7 +235,7 @@ describe("native lifecycle motion ownership", () => {
 
   it("defers a motion frame refused for native queue room instead of failing", () => {
     const refusal = new Error(
-      "SYTUI_NAPI_INVALID_STATE: native pending work queue is full (5 > 4)",
+      `SYTUI_NAPI_INVALID_STATE: ${loadNativeBinding().messages.queueFull} (5 > 4)`,
     );
     const wakes: Array<() => void> = [];
     const fatal: unknown[] = [];

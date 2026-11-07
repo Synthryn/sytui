@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { fixtureNativeMessages } from "./native-messages-fixture.ts";
 import { asNativeBinding, loadedNativeSession } from "../src/native-binding.ts";
 import type {
   NativeHitTestReceipt,
@@ -95,6 +96,7 @@ describe("native input caret adapter", () => {
     const binding = asNativeBinding(
       {
         NativeSession: loadedConstructor(),
+        nativeMessages: fixtureNativeMessages,
         create: () =>
           nativeSessionValue((...args) => {
             calls.push(args[0]);
@@ -124,6 +126,7 @@ describe("native input caret adapter", () => {
     const malformedBinding = asNativeBinding(
       {
         NativeSession: loadedConstructor(),
+        nativeMessages: fixtureNativeMessages,
         create: () => nativeSessionValue(() => ({ ...candidate, sourceOffsetUtf16: -1 })),
       },
       "native-input-caret-malformed-test",
@@ -137,6 +140,7 @@ describe("native input caret adapter", () => {
     const zeroNodeBinding = asNativeBinding(
       {
         NativeSession: loadedConstructor(),
+        nativeMessages: fixtureNativeMessages,
         create: () =>
           nativeSessionValue(() => ({
             ...candidate,
@@ -193,7 +197,11 @@ describe("native input caret adapter", () => {
     zeroNodeSession.dispose();
 
     const oldCreateBinding = asNativeBinding(
-      { NativeSession: loadedConstructor(), create: () => nativeSessionValue() },
+      {
+        NativeSession: loadedConstructor(),
+        nativeMessages: fixtureNativeMessages,
+        create: () => nativeSessionValue(),
+      },
       "native-input-caret-old-create-test",
     );
     const OldSession = loadedNativeSession(

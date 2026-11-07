@@ -1,10 +1,12 @@
 import { createElement } from "@sytui/jsx";
 import { describe, expect, it, vi } from "vitest";
 
+import type * as NativeLoader from "../src/native-loader.ts";
 import { NativeLayoutProbe } from "../src/native-layout-probe.ts";
-import { INCOMPLETE_DISPOSAL } from "../src/native-session-dispose.ts";
 
-const INCOMPLETE = `SYTUI_NAPI_INTERNAL: ${INCOMPLETE_DISPOSAL}`;
+// The loader is mocked below; the real artifact still owns the message the worker raises.
+const { loadNativeBinding } = await vi.importActual<typeof NativeLoader>("../src/native-loader.ts");
+const INCOMPLETE = `SYTUI_NAPI_INTERNAL: ${loadNativeBinding().messages.incompleteDisposal}`;
 
 interface FakeSession {
   calls: number;

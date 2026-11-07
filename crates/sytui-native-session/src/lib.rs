@@ -19,6 +19,7 @@ pub mod wrap_window;
 
 #[path = "lib/events.rs"]
 mod events;
+pub mod messages;
 #[path = "lib/style_bundle.rs"]
 mod style_bundle;
 

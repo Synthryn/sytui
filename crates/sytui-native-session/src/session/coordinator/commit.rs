@@ -1,4 +1,3 @@
-use super::super::types::RESIDENT_LIMIT_REFUSAL;
 use super::super::{
     AnsiColorDepth, BTreeSet, BindingError, BindingResult, CommitContext, Engine, HitTestIndex,
     HostHandle, LayoutResult, Mutation, MutationBatch, NativeAuthoritySnapshot, NativeEvent,
@@ -9,6 +8,7 @@ use super::super::{
     StyleMotionPreference, StyleRouteEvidence, StyleRouteKind, authority_snapshot,
     capability_observed_value, collect_scene_handles, semantic_focusable_node,
 };
+use crate::messages::RESIDENT_LIMIT_REFUSAL;
 use sytui_engine::{FramePhase, FramePhaseTrace};
 
 use super::output::{
