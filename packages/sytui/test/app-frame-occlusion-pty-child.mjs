@@ -597,6 +597,10 @@ function compactAppliedCommit(applied, target = TARGET) {
             .toSorted((left, right) => left.column - right.column)
             .map((span) => span.text)
             .join(""),
+          rowSpans: frame.spans
+            .filter((span) => span.row === target.row)
+            .toSorted((left, right) => left.column - right.column)
+            .map((span) => ({ column: span.column, width: span.width, text: span.text })),
           text: frame.spans.map((span) => span.text).join(""),
         }
       : null,

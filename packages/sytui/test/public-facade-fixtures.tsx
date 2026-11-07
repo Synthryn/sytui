@@ -473,7 +473,6 @@ const Badge: UIComponent<BadgeProps> = ({ children, label }) => (
 );
 
 export {
-  ANSI_CSI,
   ESC,
   appOptions,
   assertNoInternalFacadeFields,
@@ -510,8 +509,6 @@ export {
 
 export type {
   BadgeProps,
-  FlatHostOptionKey,
-  NodeAssemblyOptionKey,
   PublicAppAssemblyLeak,
   PublicFacadeAssemblyLeak,
   PublicFacadeFlatHostLeak,
