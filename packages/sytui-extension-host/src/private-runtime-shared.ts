@@ -66,6 +66,10 @@ export const PRIVATE_RUNTIME_CLEANUP_MAX_WORK = 4_096;
 export const PRIVATE_RUNTIME_CLEANUP_MAX_MS = 250;
 export const PRIVATE_RUNTIME_SCAVENGE_MAX_WORK = 8_192;
 export const PRIVATE_RUNTIME_SCAVENGE_MAX_ENTRIES = PRIVATE_RUNTIME_SCAVENGE_MAX_WORK;
+// Receipt publication is bounded by its work limit; the wall-clock cap only stops a stalled
+// filesystem. It must tolerate a loaded host's fsync stalls, because an expired receipt budget
+// fails quarantine creation (safe, but the private runtime is then unavailable until a retry).
+export const PRIVATE_RUNTIME_RECEIPT_MAX_MS = 2_000;
 export const PRIVATE_RUNTIME_SCAVENGE_MAX_MS = process.platform === "darwin" ? 2_000 : 250;
 
 const PRIVATE_RUNTIME_OWNER_RECORD_PATTERN = new RegExp(
@@ -143,13 +147,9 @@ export interface PrivateRuntimeRootIdentity {
 
 export const CLEANUP_LIMIT = new Error("private Node worker cleanup budget exhausted");
 
-// Wall-clock deadlines bound production cleanup latency. Tests share the host with other
-// gate steps, so a stalled fsync must not read as an exhausted budget there; work limits stay exact.
-const DEADLINE_STRETCH = process.env.NODE_ENV === "test" ? 100n : 1n;
-
 /** Monotonic deadline `maxMilliseconds` from now. */
 export function privateRuntimeDeadline(maxMilliseconds: number): bigint {
-  return process.hrtime.bigint() + BigInt(maxMilliseconds) * 1_000_000n * DEADLINE_STRETCH;
+  return process.hrtime.bigint() + BigInt(maxMilliseconds) * 1_000_000n;
 }
 
 export function createCleanupBudget(maxWork: number, maxMilliseconds: number): CleanupBudget {

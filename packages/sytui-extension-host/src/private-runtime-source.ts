@@ -24,6 +24,7 @@ import {
   writePrivateRuntimeBytes,
   type CleanupBudget,
   type PrivateRuntimeSourceIdentity,
+  PRIVATE_RUNTIME_RECEIPT_MAX_MS,
   privateRuntimeDeadline,
 } from "./private-runtime-shared.ts";
 import {
@@ -36,7 +37,6 @@ import { decodeUtf8, encodeUtf8 } from "./trusted-bytes.ts";
 
 const SOURCE_RECEIPT_BYTES = 256;
 const SOURCE_RECEIPT_MAX_WORK = 64;
-const SOURCE_RECEIPT_MAX_MS = 25;
 const SOURCE_RECEIPT_TEMP_LIMIT = 16;
 const SOURCE_RECEIPT_TEMP_PATTERN = new RegExp(
   `^${PRIVATE_RUNTIME_SOURCE_RECEIPT_TEMP_PREFIX}(\\d+)-(\\d+)$`,
@@ -267,7 +267,7 @@ function removeSourceReceiptTemporary(
 
 function createSourceReceiptBudget(): CleanupBudget {
   return {
-    deadline: privateRuntimeDeadline(SOURCE_RECEIPT_MAX_MS),
+    deadline: privateRuntimeDeadline(PRIVATE_RUNTIME_RECEIPT_MAX_MS),
     maxWork: SOURCE_RECEIPT_MAX_WORK,
     work: 0,
   };

@@ -32,6 +32,7 @@ import {
   type CleanupBudget,
   type PrivateRuntimeQuarantine,
   type PrivateRuntimeTrashState,
+  PRIVATE_RUNTIME_RECEIPT_MAX_MS,
   privateRuntimeDeadline,
 } from "./private-runtime-shared.ts";
 import { decodeUtf8, encodeUtf8 } from "./trusted-bytes.ts";
@@ -588,7 +589,7 @@ function rollbackReceiptStage(
 }
 
 function createReceiptBudget(): CleanupBudget {
-  return { deadline: privateRuntimeDeadline(25), maxWork: 64, work: 0 };
+  return { deadline: privateRuntimeDeadline(PRIVATE_RUNTIME_RECEIPT_MAX_MS), maxWork: 64, work: 0 };
 }
 
 function unlinkAuthorizedStage(
