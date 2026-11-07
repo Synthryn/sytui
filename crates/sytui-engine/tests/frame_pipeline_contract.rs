@@ -2311,8 +2311,10 @@ fn nested_opacity_group_composites_overlapping_children_once() {
         .commit_frame_with_pixel_geometry(FramePipelineOptions::new(2), geometry)
         .expect("overlap frame");
     let resource = frame.graphics().resources().first().expect("overlap resource");
-    let index = (8 * usize::try_from(resource.width()).expect("width") + 8) * 4;
-    assert_eq!(&resource.rgba()[index..index + 4], [0, 0, 255, 128]);
+    // The group is one uniform colour, so it is retained as a 1x1 resource the
+    // terminal scales over the group; the colour is the overlap composited once.
+    assert_eq!((resource.width(), resource.height()), (1, 1));
+    assert_eq!(resource.rgba(), [0, 0, 255, 128]);
 }
 
 #[test]

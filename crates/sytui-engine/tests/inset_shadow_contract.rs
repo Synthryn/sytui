@@ -93,12 +93,20 @@ fn render(offset_x: i32, spread: u32, alpha: u8, blur_radius: u32) -> (u32, Vec<
         .expect("graphics frame");
     assert_eq!(frame.graphics().resources().len(), 1, "one surface");
     let resource = frame.graphics().resources().first().expect("resource");
-    assert_eq!((resource.width(), resource.height()), (16, 16), "the shadow stays in its box");
+    // A uniform surface (a collapsed hole) is retained as one 1x1 pixel the
+    // terminal scales over the box.
+    assert!(
+        matches!((resource.width(), resource.height()), (16, 16) | (1, 1)),
+        "the shadow stays in its box"
+    );
     (resource.width(), resource.rgba().to_vec())
 }
 
 fn pixel(surface: &(u32, Vec<u8>), x: u32, y: u32) -> [u8; 4] {
     let (width, rgba) = surface;
+    if rgba.len() == 4 {
+        return rgba[..].try_into().expect("uniform pixel");
+    }
     let index = usize::try_from((y * width + x) * 4).expect("index");
     rgba[index..index + 4].try_into().expect("pixel")
 }
