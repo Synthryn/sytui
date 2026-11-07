@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement, Text, View } from "@sytui/jsx";
+import { NativeLayoutProbe } from "@sytui/host-node";
 
 import {
   ComponentTestRendererException,
@@ -277,6 +278,43 @@ describe("component test renderer", () => {
     expect(() => renderComponent(source)).toThrowError(ComponentTestRendererException);
     expect(unsubscribed).toBe(1);
     expect(disposed).toBe(1);
+  });
+
+  it("retries unfinished native probe cleanup without repeating source cleanup", async () => {
+    const disposeSource = vi.fn();
+    const renderer = renderComponent({
+      dispose: disposeSource,
+      getSnapshot: () => null,
+      render: () => Text({ text: "ok" }),
+      subscribe: () => () => undefined,
+    });
+    const original = NativeLayoutProbe.prototype.dispose;
+    const disposeProbe = vi
+      .spyOn(NativeLayoutProbe.prototype, "dispose")
+      .mockImplementationOnce(() => {
+        throw new Error("native cleanup pending");
+      })
+      .mockImplementationOnce(() => {
+        throw new Error("native cleanup pending");
+      })
+      .mockImplementation(original);
+    try {
+      expect(renderer.dispose()).toMatchObject({ ok: false });
+      expect(renderer.dispose()).toMatchObject({ ok: false });
+      expect(disposeProbe).toHaveBeenCalledTimes(2);
+      expect(renderer.snapshot.status).toBe("disposed");
+      await expect(renderer.user.flush()).resolves.toMatchObject({
+        ok: false,
+        error: { code: "component-test-disposed" },
+      });
+      expect(renderer.dispose()).toMatchObject({ ok: true });
+      expect(renderer.dispose()).toMatchObject({ ok: true });
+      expect(disposeProbe).toHaveBeenCalledTimes(3);
+      expect(disposeSource).toHaveBeenCalledTimes(1);
+    } finally {
+      disposeProbe.mockRestore();
+      renderer.dispose();
+    }
   });
 
   it("attempts all disposal callbacks and stays disposed after a cleanup failure", async () => {

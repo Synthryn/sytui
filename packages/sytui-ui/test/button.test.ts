@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { createStyleStateSnapshot } from "@sytui/core";
-import { createActionRegistry, View, type UIChild, type UIElement } from "@sytui/jsx";
+import {
+  createActionRegistry,
+  createViewportElement,
+  resolveViewportTree,
+  View,
+  type UIChild,
+  type UIElement,
+} from "@sytui/jsx";
 import { createComponentTestRenderer } from "@sytui/testing";
 import { Button, Icon, Row, Text } from "../src/index.ts";
 import {
@@ -595,6 +602,42 @@ describe("@sytui/ui Button", () => {
       { columns: 20, rows: 3 },
     );
     expect(hit).toBe(button);
+  });
+
+  it.each([false, true])("preserves factory label interaction with children=%s", (nested) => {
+    const interactive = [
+      Text({ text: "Pointer", style: { interaction: { pointerEvents: "auto" } } }),
+      Text({ text: "Bound", bindings: [{ commandId: "label.activate" }] }),
+    ];
+    const plain = Text({ text: "Plain" });
+    const labels = [...interactive, plain].map((resolved) =>
+      createViewportElement(
+        () => (nested ? View({ ...resolved.props, children: plain }) : resolved),
+        undefined,
+        undefined,
+        nested ? View({ children: plain }) : Text({ text: "Fallback" }),
+      ),
+    );
+    const button = resolveViewportTree(Button({ label: "Save", children: labels }), {
+      viewport: { columns: 20, rows: 4 },
+    });
+    expect(button.children[0]?.props.style).toMatchObject({
+      interaction: { pointerEvents: "auto" },
+    });
+    expect(button.children[1]?.props.bindings).toEqual(interactive[1]?.props.bindings);
+    expect(button.children[1]?.props.style).not.toMatchObject({
+      interaction: { pointerEvents: "none" },
+    });
+    expect(button.children[2]?.props.style).toMatchObject({
+      interaction: { pointerEvents: "none" },
+    });
+    if (nested) {
+      expect(button.children[0]?.children[0]?.props).toEqual(plain.props);
+      expect(button.children[1]?.children[0]?.props).toEqual(plain.props);
+      expect(button.children[2]?.children[0]?.props.style).toMatchObject({
+        interaction: { pointerEvents: "none" },
+      });
+    }
   });
 
   it("keeps an authored pointerEvents on a label child", () => {

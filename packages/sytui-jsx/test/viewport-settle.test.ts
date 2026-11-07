@@ -109,6 +109,24 @@ describe("viewport factory settling", () => {
       expect(widths).toEqual([6, 20]);
     });
 
+    it.each([0, undefined])("drops a stale seed when the next measured width is %s", (missing) => {
+      let placed: number | undefined = 10;
+      const measure: ViewportLayoutMeasure = (_tree, targets) =>
+        new Map(placed === undefined ? [] : targets.map((target) => [target, placed]));
+      const widths: number[] = [];
+      const context = { viewport: { columns: 20, rows: 4 }, measureLayout: measure };
+      const element = tree(widths);
+      resolveViewportTree(element, context);
+      expect(widths).toEqual([20, 10]);
+      placed = missing;
+      widths.length = 0;
+      resolveViewportTree(element, context);
+      expect(widths).toEqual([10, 20]);
+      widths.length = 0;
+      resolveViewportTree(element, context);
+      expect(widths).toEqual([20]);
+    });
+
     it("keeps the four most recent viewport sizes and forgets the oldest", () => {
       const measure = countingPlace(10);
       const settle = (columns: number): number[] => {
