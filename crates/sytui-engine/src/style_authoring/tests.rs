@@ -1250,9 +1250,14 @@ fn axis_padding_utilities_beat_the_shorthand_in_either_class_order() {
         let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
         let mut parent = Some(&mut quota as &mut dyn RichStyleBudget);
         let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
-        let prepared =
-            super::utility::prepare(&node, &theme, catalog, StyleCacheContext::new(), &mut scope)
-                .expect("prepared");
+        let prepared = super::utility::prepare(
+            &node,
+            &theme,
+            catalog,
+            StyleCacheContext::new(),
+            &mut scope,
+        )
+        .expect("prepared");
         let mut colors = Colors::new(&theme, false, StyleColorDepth::TrueColor);
         let mut layer = Layer::new(catalog, StyleCascadeLayer::Class);
         super::utility_emit::apply(prepared, catalog, &mut colors, &mut layer, &mut scope)

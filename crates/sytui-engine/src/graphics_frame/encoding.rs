@@ -174,14 +174,18 @@ impl GraphicsFrameResource {
     }
 
     /// Consume one bounded engine surface under explicit graphics bounds.
+    ///
+    /// A surface of one uniform colour (a translucent scrim) is retained as a
+    /// 1x1 resource: the terminal scales it over the placement's destination,
+    /// so a full-screen dim uploads 4 bytes instead of the whole screen.
     pub(crate) fn from_surface_owned_with_budget(
         resource: PaintResourceRef,
         surface: RgbaSurface,
         budget: GraphicsBudget,
     ) -> Result<Self, GraphicsFramePlanError> {
         budget.validate().map_err(GraphicsFramePlanError::budget)?;
-        let width = surface.width();
-        let height = surface.height();
+        let mut width = surface.width();
+        let mut height = surface.height();
         let byte_len = surface.data().len();
         let pixels =
             budget.check_dimensions(width, height).map_err(GraphicsFramePlanError::budget)?;
@@ -199,7 +203,17 @@ impl GraphicsFrameResource {
                 "graphics frame resources require an image paint reference",
             ));
         }
-        Ok(Self { resource, width, height, rgba: Arc::from(surface.into_data()) })
+        let mut rgba = surface.into_data();
+        let uniform = rgba.len() > crate::RGBA_BYTES_PER_PIXEL
+            && rgba
+                .chunks_exact(crate::RGBA_BYTES_PER_PIXEL)
+                .all(|pixel| pixel == &rgba[..crate::RGBA_BYTES_PER_PIXEL]);
+        if uniform {
+            rgba.truncate(crate::RGBA_BYTES_PER_PIXEL);
+            width = 1;
+            height = 1;
+        }
+        Ok(Self { resource, width, height, rgba: Arc::from(rgba) })
     }
 
     /// Return the renderer-neutral paint resource identity.

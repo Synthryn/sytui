@@ -198,9 +198,10 @@ fn opening_a_dialog_uploads_only_the_dialog_and_scrim() {
     let closed = frame(&mut engine, Vec::new());
     let open = frame(&mut engine, overlays());
     let (count, bytes) = uploads(&closed, &open);
-    let scrim = surface_bytes(&open, 480, 192);
+    let scrim = surface_bytes(&open, 1, 1);
     let dialog = surface_bytes(&open, 240, 96);
-    assert_eq!(scrim, 480 * 192 * 4, "the scrim is one full-screen surface");
+    assert_eq!(scrim, 4, "the uniform scrim is one 1x1 resource the terminal scales");
+    assert_eq!(surface_bytes(&open, 480, 192), 0, "no full-screen scrim pixels are retained");
     assert_eq!(dialog, 240 * 96 * 4, "the dialog is one card surface");
     assert_eq!((count, bytes), (2, scrim + dialog));
     for resource in closed.graphics().resources() {
@@ -231,6 +232,8 @@ fn card_text_stays_above_its_card_and_below_the_dialog() {
         .expect("dialog surface");
     // Each card surface owns its text, so the one-stack-order rule holds
     // between surfaces: cards, then the scrim, then the dialog.
+    // The scrim is a 1x1 resource scaled over the whole screen, so its
+    // placement destination is still the full screen.
     let scrim = placements
         .iter()
         .find(|placement| placement.destination().width == 480)
