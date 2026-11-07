@@ -615,3 +615,50 @@ fn repeated_plans_are_deterministic() {
         plan_raster_promotions(&paint).expect("second")
     );
 }
+
+fn rounded_card(nodes: Vec<PaintNode>) -> PaintNode {
+    let chain = crate::PaintClipChain::from_clip(crate::PaintClip::rounded_rect(bounds(), 1))
+        .expect("clip");
+    PaintNode::clip_chain(chain, nodes)
+}
+
+fn unproven_rounded_clip() -> RasterPromotionProfile {
+    RasterPromotionProfile::conservative()
+        .with_rounded_clipping(RasterPromotionCapability::Unsupported)
+}
+
+#[test]
+fn graphics_the_promoted_surface_owns_do_not_widen_it() {
+    // A promoted card holds its own image under its text; a dialog image
+    // paints later. The card surface already orders its image below its text
+    // and the dialog stacks above the whole surface.
+    let paint = PaintIR::from_nodes(vec![
+        rounded_card(vec![PaintNode::image(image_resource(60), bounds()), text(61, bounds())]),
+        PaintNode::image(image_resource(62), bounds()),
+    ])
+    .expect("paint");
+    let plan = plan_raster_promotions_with_profile(&paint, unproven_rounded_clip()).expect("plan");
+    assert_eq!(plan.promotions().len(), 1);
+    let promotion = &plan.promotions()[0];
+    assert_eq!(promotion.kind(), PaintStackingContextKind::ClipChain);
+    assert_eq!(promotion.reasons().reasons(), &[RasterPromotionReason::Clipping]);
+    assert_eq!(promotion.source_orders(), &[1, 2]);
+}
+
+#[test]
+fn graphics_on_both_sides_of_promoted_text_do_not_widen_its_surface() {
+    // The promoted card is an image: it stacks between the images before and
+    // after it by painter order, so only cell text needs a shared surface.
+    let paint = PaintIR::from_nodes(vec![
+        PaintNode::image(image_resource(63), bounds()),
+        rounded_card(vec![text(64, bounds())]),
+        PaintNode::image(image_resource(65), bounds()),
+    ])
+    .expect("paint");
+    let plan = plan_raster_promotions_with_profile(&paint, unproven_rounded_clip()).expect("plan");
+    assert_eq!(plan.promotions().len(), 1);
+    let promotion = &plan.promotions()[0];
+    assert_eq!(promotion.kind(), PaintStackingContextKind::ClipChain);
+    assert_eq!(promotion.reasons().reasons(), &[RasterPromotionReason::Clipping]);
+    assert_eq!(promotion.source_orders(), &[2]);
+}

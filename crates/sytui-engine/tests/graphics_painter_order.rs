@@ -158,20 +158,19 @@ fn an_overlay_surface_stacks_above_every_surface_it_overlaps() {
 }
 
 #[test]
-fn a_surface_that_owns_an_overlay_is_not_repeated_by_a_nested_one() {
+fn captioned_cards_and_an_overlay_each_own_one_surface_in_stacking_order() {
     let (mut engine, dialog) = scene([Some("left card"), Some("right card"), Some("confirm")]);
     let frame = frame(&mut engine, vec![covering_overlay(dialog)]);
-    let placements = frame.graphics().placements();
+    let mut placements: Vec<_> = frame.graphics().placements().iter().collect();
 
-    let overlay_area = placements
-        .iter()
-        .find(|placement| placement.destination().x == 0)
-        .expect("a surface covering the scene");
-    let repeats: Vec<_> = placements
-        .iter()
-        .filter(|other| other.id() != overlay_area.id() && overlaps(overlay_area, other))
-        .collect();
-    assert!(repeats.is_empty(), "paint the enclosing surface owns is drawn once: {repeats:?}");
+    // A caption stays in its own card's surface, so no surface is widened to
+    // the scene: the two cards and the dialog's in-flow sliver come first and
+    // the overlay paints last.
+    placements.sort_by_key(|placement| key(placement));
+    assert_eq!(placements.len(), 4, "{placements:?}");
+    assert!(placements.iter().all(|placement| placement.destination().width <= 112));
+    let last = placements.last().expect("overlay").destination();
+    assert_eq!((last.x, last.width), (OVERLAY_LEFT_PX, 112), "{placements:?}");
 }
 
 /// Three equal shadowed cards in a row; the middle one is translucent, so it

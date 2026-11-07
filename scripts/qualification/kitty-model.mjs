@@ -125,6 +125,10 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
   const frames = Array.from({ length: parsed.frameCount }, (_, index) => ({
     index,
     uploads: 0,
+    /** Decoded pixel bytes of the uploads other than the 1x1 capability probes. */
+    uploadBytes: 0,
+    /** Pixel size of each of those uploads, as `WxH`. */
+    uploadSizes: [],
     replacements: 0,
     placements: 0,
     deletes: 0,
@@ -147,6 +151,9 @@ export function replayGraphics(bytes, viewport, extraBoundaries = []) {
     uploadedTotal += 1;
     if (keys.s !== "1" || keys.v !== "1") {
       contentUploads += 1;
+      frames[command.frame].uploadSizes.push(`${keys.s}x${keys.v}`);
+      frames[command.frame].uploadBytes +=
+        Number(keys.s) * Number(keys.v) * (keys.f === "24" ? 3 : 4);
     }
     if (replacing) {
       frames[command.frame].replacements += 1;

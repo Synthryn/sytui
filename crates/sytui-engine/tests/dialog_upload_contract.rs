@@ -1,0 +1,245 @@
+#![expect(
+    clippy::expect_used,
+    reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
+)]
+
+//! Opening a modal dialog over a busy screen uploads only what changed: the
+//! dialog surface and its scrim, never the cards and captions underneath.
+
+use std::collections::BTreeSet;
+
+use sytui_engine::{
+    CommittedFrame, Engine, FramePipelineOptions, LayoutOverlay, LayoutRect, LayoutViewport,
+    PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
+    PixelGeometryWitness, RasterPromotionProfile,
+};
+use sytui_protocol::{
+    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
+    NodeGeneration, NodeId, PropertyValue, SessionId, StyleGradientStop, StyleGradientValue,
+    StylePaintColor, StyleShadowValue, TransactionId,
+};
+
+const CELL: (u32, u32) = (8, 16);
+const COLUMNS: u16 = 60;
+const ROWS: u16 = 12;
+const CARDS: u64 = 4;
+/// Pixel width of one card surface: 13 cells.
+const CARD_PX: u32 = 104;
+const SCRIM: u64 = 10;
+const DIALOG: u64 = 11;
+
+fn handle(node: u64) -> HostHandle {
+    HostHandle::new(
+        SessionId::new(1).expect("session"),
+        NodeId::new(node).expect("node"),
+        NodeGeneration::new(1).expect("generation"),
+    )
+}
+
+fn text(value: &str) -> PropertyValue {
+    PropertyValue::Text(BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text"))
+}
+
+fn style(handle: HostHandle, name: &str, value: PropertyValue) -> Mutation {
+    Mutation::SetStyle {
+        handle,
+        name: BoundedText::try_from_str(name, MAX_TEXT_BYTES).expect("name"),
+        value,
+    }
+}
+
+fn label(handle: HostHandle, value: &str) -> Mutation {
+    Mutation::SetProperty {
+        handle,
+        name: BoundedText::try_from_str("text", MAX_TEXT_BYTES).expect("name"),
+        value: text(value),
+    }
+}
+
+fn size(node: HostHandle, width: i64, height: i64) -> [Mutation; 2] {
+    [
+        style(node, "width", PropertyValue::Integer(width)),
+        style(node, "height", PropertyValue::Integer(height)),
+    ]
+}
+
+/// Four rounded, captioned cards in a row, a translucent scrim and a dialog
+/// card. The scrim and dialog only paint once an overlay places them.
+fn scene() -> Engine {
+    let root = handle(1);
+    let colors = ["blue", "green", "red", "magenta"];
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: root },
+        style(root, "direction", text("row")),
+        style(root, "gap", PropertyValue::Integer(2)),
+    ];
+    mutations.extend(size(root, i64::from(COLUMNS), i64::from(ROWS)));
+    for index in 0..CARDS {
+        let card = handle(index + 2);
+        mutations.push(Mutation::CreateView { handle: card, parent: root });
+        mutations.extend(size(card, 13, 4));
+        mutations.push(style(card, "radius", PropertyValue::Integer(8)));
+        mutations.push(style(card, "background", text(colors[index as usize])));
+        let shadow = StyleShadowValue::new(
+            1,
+            1,
+            4,
+            0,
+            StylePaintColor::Rgba { red: 0, green: 0, blue: 0, alpha: 255 },
+        )
+        .expect("shadow");
+        mutations.push(style(card, "shadow", PropertyValue::Shadow(Some(shadow))));
+        mutations.push(label(card, &format!("card {index}")));
+        mutations.push(Mutation::Append { parent: root, child: card });
+    }
+    let scrim = handle(SCRIM);
+    let black = StylePaintColor::Rgba { red: 0, green: 0, blue: 0, alpha: 128 };
+    let stops =
+        [0, 10_000].map(|position| StyleGradientStop::new(position, black).expect("stop")).to_vec();
+    mutations.push(Mutation::CreateView { handle: scrim, parent: root });
+    mutations.extend(size(scrim, 1, 1));
+    mutations.push(style(
+        scrim,
+        "gradient",
+        PropertyValue::Gradient(Some(StyleGradientValue::new(stops).expect("gradient"))),
+    ));
+    let dialog = handle(DIALOG);
+    mutations.push(Mutation::CreateView { handle: dialog, parent: root });
+    mutations.extend(size(dialog, 1, 1));
+    mutations.push(style(dialog, "radius", PropertyValue::Integer(8)));
+    mutations.push(style(dialog, "background", text("white")));
+    mutations.push(label(dialog, "dialog"));
+    for child in [scrim, dialog] {
+        mutations.push(Mutation::Append { parent: root, child });
+    }
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    engine
+}
+
+fn overlays() -> Vec<LayoutOverlay> {
+    let full = LayoutRect { x: 0, y: 0, width: u32::from(COLUMNS), height: u32::from(ROWS) };
+    vec![
+        LayoutOverlay::rectangle(90, SCRIM, full, 1, false),
+        LayoutOverlay::rectangle(
+            91,
+            DIALOG,
+            LayoutRect { x: 15, y: 3, width: 30, height: 6 },
+            2,
+            false,
+        ),
+    ]
+}
+
+fn frame(engine: &mut Engine, overlays: Vec<LayoutOverlay>) -> CommittedFrame {
+    let viewport = LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) };
+    let layout = engine.layout_with_overlays(viewport, overlays).expect("layout");
+    let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
+    let observed = |width, height| {
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(width, height).expect("dimensions"),
+            generation.clone(),
+        )
+    };
+    let witness = PixelGeometryWitness::try_new(
+        layout.viewport,
+        generation.clone(),
+        observed(CELL.0, CELL.1),
+        observed(u32::from(COLUMNS) * CELL.0, u32::from(ROWS) * CELL.1),
+    )
+    .expect("witness");
+    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+        .expect("geometry")
+        .expect("observed geometry");
+    engine
+        .commit_frame_with_pixel_geometry_profile(
+            FramePipelineOptions::new(COLUMNS),
+            geometry,
+            RasterPromotionProfile::conservative(),
+        )
+        .expect("graphics frame")
+}
+
+/// Resources `next` must upload because `previous` did not hold them: (count, bytes).
+fn uploads(previous: &CommittedFrame, next: &CommittedFrame) -> (usize, usize) {
+    let held: BTreeSet<_> =
+        previous.graphics().resources().iter().map(|resource| resource.resource()).collect();
+    let fresh: BTreeSet<_> = next
+        .graphics()
+        .resources()
+        .iter()
+        .filter(|resource| !held.contains(&resource.resource()))
+        .map(|resource| (resource.resource(), resource.rgba().len()))
+        .collect();
+    (fresh.len(), fresh.iter().map(|(_, bytes)| bytes).sum())
+}
+
+fn surface_bytes(frame: &CommittedFrame, width: u32, height: u32) -> usize {
+    frame
+        .graphics()
+        .resources()
+        .iter()
+        .filter(|resource| (resource.width(), resource.height()) == (width, height))
+        .map(|resource| resource.rgba().len())
+        .sum()
+}
+
+/// Card text used to count as interleaved with the shadow under its card and
+/// the scrim and dialog over it, so opening the dialog rasterized the whole
+/// 480x192 screen as one surface (one upload, 368 640 bytes) and every card
+/// with it. Text promoted into its card surface stacks among the other images
+/// by painter order, so the card, shadow and text surfaces keep their identity
+/// and only the scrim and the dialog card are new.
+#[test]
+fn opening_a_dialog_uploads_only_the_dialog_and_scrim() {
+    let mut engine = scene();
+    let closed = frame(&mut engine, Vec::new());
+    let open = frame(&mut engine, overlays());
+    let (count, bytes) = uploads(&closed, &open);
+    let scrim = surface_bytes(&open, 480, 192);
+    let dialog = surface_bytes(&open, 240, 96);
+    assert_eq!(scrim, 480 * 192 * 4, "the scrim is one full-screen surface");
+    assert_eq!(dialog, 240 * 96 * 4, "the dialog is one card surface");
+    assert_eq!((count, bytes), (2, scrim + dialog));
+    for resource in closed.graphics().resources() {
+        assert!(
+            open.graphics().resources().iter().any(|kept| kept.resource() == resource.resource()),
+            "a card surface under the dialog stays uploaded"
+        );
+    }
+}
+
+#[test]
+fn a_dialog_that_stays_open_uploads_nothing() {
+    let mut engine = scene();
+    frame(&mut engine, Vec::new());
+    let open = frame(&mut engine, overlays());
+    let again = frame(&mut engine, overlays());
+    assert_eq!(uploads(&open, &again), (0, 0));
+}
+
+#[test]
+fn card_text_stays_above_its_card_and_below_the_dialog() {
+    let mut engine = scene();
+    let open = frame(&mut engine, overlays());
+    let placements = open.graphics().placements();
+    let overlay = placements
+        .iter()
+        .find(|placement| placement.destination().width == 240)
+        .expect("dialog surface");
+    // Each card surface owns its text, so the one-stack-order rule holds
+    // between surfaces: cards, then the scrim, then the dialog.
+    let scrim = placements
+        .iter()
+        .find(|placement| placement.destination().width == 480)
+        .expect("scrim surface");
+    let cards: Vec<_> =
+        placements.iter().filter(|placement| placement.destination().width == CARD_PX).collect();
+    assert_eq!(cards.len(), usize::try_from(CARDS).expect("cards"));
+    for card in cards {
+        assert!(card.z_index() < scrim.z_index(), "{card:?} below {scrim:?}");
+    }
+    assert!(scrim.z_index() < overlay.z_index(), "{scrim:?} below {overlay:?}");
+}

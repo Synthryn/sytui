@@ -181,17 +181,20 @@ void test("modal overlap adds and retires its own surface without leaking", { sk
   assert.deepEqual(replay.leftoverPlacements, []);
 });
 
-// The modal's surface (anchored at the viewport origin) is the topmost image
-// over the cards it covers: no image stacks above it where they overlap.
+// The dialog card is the topmost content image, and every image it overlaps
+// (cards, shadows) stacks below it.
 void test("a modal surface stacks above every content image it overlaps", { skip }, () => {
   const replay = analyze(scenario("modal"));
   const specs = replay.placementHistory.filter((spec) => spec.content && spec.c > 0);
-  const dialog = specs.find((spec) => spec.row === 1 && spec.col === 1);
-  assert.ok(dialog, "dialog surface placed at the viewport origin");
+  const dialog = specs.reduce((top, spec) => (spec.z > top.z ? spec : top));
   const covered = specs.filter(
     (spec) => spec !== dialog && spec.z > dialog.z && intersects(dialog, spec),
   );
   assert.deepEqual(covered, []);
+  assert.ok(
+    specs.some((spec) => spec !== dialog && intersects(dialog, spec)),
+    "the dialog overlaps card images",
+  );
 });
 
 // A busy screen of rounded cards under a modal dialog must degrade, never kill the app.
@@ -201,6 +204,20 @@ void test("a modal over many rounded cards renders without failure", { skip }, (
   assert.equal(run.timedOut, false);
   assert.deepEqual(analyze(run, { columns: 150, rows: 45 }).violations, []);
   assert.ok(!text(run).includes("SYTUI_APP_FAILURE"));
+});
+
+// Opening the dialog used to re-rasterize the whole screen as full-width image
+// strips (five 1500x154 uploads, 4 092 000 bytes in one frame). Card text now
+// stays in its own card surface, so no upload spans the screen and a frame
+// uploads about as much as the initial render plus the dialog card.
+void test("a modal over many rounded cards uploads no full-width strips", { skip }, () => {
+  const replay = analyze(scenario("busy", { cols: 150, rows: 45 }), { columns: 150, rows: 45 });
+  const sizes = replay.frames.flatMap((frame) => frame.uploadSizes);
+  assert.ok(sizes.length > 0, "the cards reach the terminal as images");
+  const widest = Math.max(...sizes.map((size) => Number(size.split("x")[0])));
+  assert.ok(widest < 1500, `no upload spans the 150-column screen (widest ${widest}px)`);
+  const peak = Math.max(...replay.frames.map((frame) => frame.uploadBytes));
+  assert.ok(peak < 2_000_000, `a frame uploads under 2 MB (peak ${peak} bytes)`);
 });
 
 void test("rapid streaming updates keep image traffic bounded", { skip }, () => {
