@@ -463,8 +463,10 @@ try {
     revision: "0.1",
     memoryBytes: 64 * 1024 * 1024,
     stackBytes: 1024 * 1024,
-    executionMicros: 250_000,
-    hostCallMicros: 250_000,
+    // Real worker spawn and private-runtime materialisation are wall-clock bound; this probe
+    // asserts the primordial boundary, not startup latency, so it must survive a loaded gate.
+    executionMicros: 5_000_000,
+    hostCallMicros: 5_000_000,
     messageBytes: 4096,
     sceneNodes: 8,
     sceneDepth: 8,
@@ -536,7 +538,20 @@ try {
   const legitimateHost = legitimateResult.value;
   observeForgedBoundaryCopies();
   const legitimateStart = await legitimateHost.start();
-  assert.equal(legitimateStart.ok, true, "packed legitimate primordial start failed");
+  assert.equal(
+    legitimateStart.ok,
+    true,
+    legitimateStart.ok
+      ? "packed legitimate primordial start unexpectedly succeeded"
+      : "packed legitimate primordial start failed: " +
+        serializeCanonicalJson({
+          code: legitimateStart.error.code,
+          operation: legitimateStart.error.operation,
+          expected: legitimateStart.error.expected,
+          received: legitimateStart.error.received,
+          remedy: legitimateStart.error.remedy,
+        }),
+  );
   const legitimateTurn = await legitimateHost.dispatch(
     serializeCanonicalJson({
       instanceId: "packed.primordial.instance",

@@ -48,6 +48,10 @@ rerender }`.
 
 ### Fixed
 
+- Extension-host environment probes start their TypeScript loader in owned temporary
+  directories; suite teardown rejects checkout-local tsx caches.
+- The packed extension-host primordial probe allows a loaded gate's worker cold start
+  and reports the start failure code instead of a bare assertion.
 - Packed extension-host checks isolate runtime state through the same temporary and
   home directories used by the runtime.
 - Release validation keeps scheduler and benchmark regression tests in its canonical gate.

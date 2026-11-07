@@ -8,6 +8,7 @@ import { afterAll } from "vitest";
 const PRIVATE_RUNTIME_ROOT_KEY = "__sytuiExtensionHostTestPrivateRuntimeRoot";
 const SETUP_ROOT_FLAGS =
   constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0);
+const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 const cleanupScript = fileURLToPath(new URL("./private-runtime-test-cleanup.py", import.meta.url));
 
 interface OwnedTestRoot {
@@ -87,6 +88,9 @@ if (registerCleanup) {
       if (priorEnvironment.HOME === undefined) delete process.env.HOME;
       else process.env.HOME = priorEnvironment.HOME;
     }
+    const leaked = fs.readdirSync(packageRoot).filter((name) => name.startsWith("tsx-"));
+    if (leaked.length > 0)
+      throw new Error(`tsx caches must stay outside the checkout: ${leaked.join(", ")}`);
   };
   afterAll(teardown);
   process.once("exit", teardown);

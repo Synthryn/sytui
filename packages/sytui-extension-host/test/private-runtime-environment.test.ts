@@ -84,14 +84,9 @@ describe("production private runtime environment", () => {
         delete environment.SYTUI_TEST_PRIVATE_RUNTIME_ROOT;
         const result = spawnSync(
           process.execPath,
-          [
-            "--import",
-            "tsx",
-            "--input-type=module",
-            "-e",
-            `process.chdir(${JSON.stringify(parent)});\n${source}`,
-          ],
-          { encoding: "utf8", env: environment, timeout: 30_000 },
+          ["--import", import.meta.resolve("tsx"), "--input-type=module", "-e", source],
+          // tsx reads TMPDIR before the script runs, so even its loader must start outside the checkout.
+          { cwd: parent, encoding: "utf8", env: environment, timeout: 30_000 },
         );
         expect(result.error).toBeUndefined();
         expect(result.status, result.stderr).toBe(0);
