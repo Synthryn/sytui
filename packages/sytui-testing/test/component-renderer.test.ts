@@ -282,29 +282,23 @@ describe("component test renderer", () => {
   });
 
   it("retries unfinished native probe cleanup without repeating source cleanup", async () => {
-    const disposeSource = vi.fn();
+    const disposeSource = vi.fn<() => void>();
     const renderer = renderComponent({
       dispose: disposeSource,
       getSnapshot: () => null,
       render: () => createViewportElement(() => Text({ text: "ok" })),
       subscribe: () => () => undefined,
     });
-    const original = NativeLayoutProbe.prototype.dispose;
     const disposeSession = vi.spyOn(nativeDisposal, "disposeNativeSessionWithRetry");
-    let attempts = 0;
-    const disposeProbe = vi
-      .spyOn(NativeLayoutProbe.prototype, "dispose")
-      .mockImplementation(function (this: NativeLayoutProbe) {
-        attempts += 1;
-        if (attempts <= 2) {
-          disposeSession.mockImplementationOnce(() => {
-            throw new Error("native cleanup pending");
-          });
-        }
-        original.call(this);
-      });
+    const disposeProbe = vi.spyOn(NativeLayoutProbe.prototype, "dispose");
     try {
+      disposeSession.mockImplementationOnce(() => {
+        throw new Error("native cleanup pending");
+      });
       expect(renderer.dispose()).toMatchObject({ ok: false });
+      disposeSession.mockImplementationOnce(() => {
+        throw new Error("native cleanup pending");
+      });
       expect(renderer.dispose()).toMatchObject({ ok: false });
       expect(disposeProbe).toHaveBeenCalledTimes(2);
       expect(renderer.snapshot.status).toBe("disposed");

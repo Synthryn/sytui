@@ -972,6 +972,8 @@ export function runPackCheck(
         : {
             NODE_ENV: "test",
             SYTUI_TEST_PRIVATE_RUNTIME_ROOT: extensionHostRuntimeRoot.path,
+            TMPDIR: extensionHostRuntimeRoot.parentPath,
+            HOME: extensionHostRuntimeRoot.parentPath,
           };
     let installEnvironment = { ...environment, ...extensionHostRuntimeEnvironment };
     let installArgs = [
@@ -1089,7 +1091,8 @@ function createExtensionHostRuntimeRoot(temporaryDirectory) {
     throw new Error("packed extension-host runtime fixture requires directory-safe descriptors");
   }
   const parentPath = realpathSync(temporaryDirectory);
-  const path = mkdtempSync(join(parentPath, "sytui-extension-host-runtime-"));
+  const path = join(parentPath, `sytui-private-runtime-${String(process.getuid?.())}`);
+  mkdirSync(path, { mode: 0o700 });
   const flags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
   let parentDescriptor;
   let rootDescriptor;

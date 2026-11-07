@@ -48,6 +48,8 @@ rerender }`.
 
 ### Fixed
 
+- Packed extension-host checks isolate runtime state through the same temporary and
+  home directories used by the runtime.
 - Release validation keeps scheduler and benchmark regression tests in its canonical gate.
 - Gallery qualification waits for rendered output before Ctrl-C, including slow startup.
 - Viewport factories discard stale widths when layout stops measuring their boxes.

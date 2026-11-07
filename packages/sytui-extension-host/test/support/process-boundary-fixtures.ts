@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { afterAll } from "vitest";
+import { onTestFinished } from "vitest";
 import {
   cleanupTestOwnedProbes,
   PROCESS_PROBE_REAP_TIMEOUT_MS,
@@ -36,11 +36,6 @@ const CLEANUP_SCRIPT = fileURLToPath(
 const TEST_ROOT_OPEN_FLAGS =
   constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0);
 const testOwnedRoots = new Map<string, TestOwnedRootIdentity>();
-const temporaryParents = new Set<string>();
-afterAll(() => {
-  for (const parent of temporaryParents) rmSync(parent, { recursive: true, force: true });
-  temporaryParents.clear();
-});
 
 export function createCanonicalTemporaryDirectory(prefix: string): string {
   return realpathSync(mkdtempSync(join(tmpdir(), prefix)));
@@ -48,7 +43,7 @@ export function createCanonicalTemporaryDirectory(prefix: string): string {
 
 export function createPrivateRuntimeTestRoot(prefix: string): string {
   const parent = createCanonicalTemporaryDirectory(prefix);
-  temporaryParents.add(parent);
+  onTestFinished(() => rmSync(parent, { recursive: true, force: true }));
   const root = join(parent, `sytui-private-runtime-${String(process.getuid?.())}`);
   mkdirSync(root, { mode: 0o700 });
   return root;

@@ -79,10 +79,13 @@ if (registerCleanup) {
     fs.closeSync(runtimeRoot.parentDescriptor);
     if (process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT === testRuntimePath)
       process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT = "";
-    for (const [key, value] of Object.entries(priorEnvironment)) {
-      if (process.env[key] !== runtimeRoot.path) continue;
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
+    if (process.env.TMPDIR === runtimeRoot.path) {
+      if (priorEnvironment.TMPDIR === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = priorEnvironment.TMPDIR;
+    }
+    if (process.env.HOME === runtimeRoot.path) {
+      if (priorEnvironment.HOME === undefined) delete process.env.HOME;
+      else process.env.HOME = priorEnvironment.HOME;
     }
   };
   afterAll(teardown);

@@ -109,18 +109,17 @@ describe("viewport factory settling", () => {
       expect(widths).toEqual([6, 20]);
     });
 
-    it.each([0, undefined])("drops a stale seed when the next measured width is %s", (missing) => {
-      let placed: number | undefined = 10;
-      const measure: ViewportLayoutMeasure = (_tree, targets) => {
-        const width = placed;
-        return new Map(width === undefined ? [] : targets.map((target) => [target, width]));
-      };
+    it.each([
+      { missing: 0, measureMissing: placeAt(0) },
+      { missing: undefined, measureMissing: () => new Map() },
+    ])("drops a stale seed when the next measured width is $missing", ({ measureMissing }) => {
+      const measure = vi.fn<ViewportLayoutMeasure>(placeAt(10));
       const widths: number[] = [];
       const context = { viewport: { columns: 20, rows: 4 }, measureLayout: measure };
       const element = tree(widths);
       resolveViewportTree(element, context);
       expect(widths).toEqual([20, 10]);
-      placed = missing;
+      measure.mockImplementation(measureMissing);
       widths.length = 0;
       resolveViewportTree(element, context);
       expect(widths).toEqual([10, 20]);

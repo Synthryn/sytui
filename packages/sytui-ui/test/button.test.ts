@@ -604,7 +604,31 @@ describe("@sytui/ui Button", () => {
     expect(hit).toBe(button);
   });
 
-  it.each([false, true])("preserves factory label interaction with children=%s", (nested) => {
+  it("preserves factory label interaction without nested children", () => {
+    const interactive = [
+      Text({ text: "Pointer", style: { interaction: { pointerEvents: "auto" } } }),
+      Text({ text: "Bound", bindings: [{ commandId: "label.activate" }] }),
+    ];
+    const plain = Text({ text: "Plain" });
+    const labels = [...interactive, plain].map((resolved) =>
+      createViewportElement(() => resolved, undefined, undefined, Text({ text: "Fallback" })),
+    );
+    const button = resolveViewportTree(Button({ label: "Save", children: labels }), {
+      viewport: { columns: 20, rows: 4 },
+    });
+    expect(button.children[0]?.props.style).toMatchObject({
+      interaction: { pointerEvents: "auto" },
+    });
+    expect(button.children[1]?.props.bindings).toEqual(interactive[1]?.props.bindings);
+    expect(button.children[1]?.props.style).not.toMatchObject({
+      interaction: { pointerEvents: "none" },
+    });
+    expect(button.children[2]?.props.style).toMatchObject({
+      interaction: { pointerEvents: "none" },
+    });
+  });
+
+  it("preserves factory label interaction with nested children", () => {
     const interactive = [
       Text({ text: "Pointer", style: { interaction: { pointerEvents: "auto" } } }),
       Text({ text: "Bound", bindings: [{ commandId: "label.activate" }] }),
@@ -612,10 +636,10 @@ describe("@sytui/ui Button", () => {
     const plain = Text({ text: "Plain" });
     const labels = [...interactive, plain].map((resolved) =>
       createViewportElement(
-        () => (nested ? View({ ...resolved.props, children: plain }) : resolved),
+        () => View({ ...resolved.props, children: plain }),
         undefined,
         undefined,
-        nested ? View({ children: plain }) : Text({ text: "Fallback" }),
+        View({ children: plain }),
       ),
     );
     const button = resolveViewportTree(Button({ label: "Save", children: labels }), {
@@ -631,13 +655,11 @@ describe("@sytui/ui Button", () => {
     expect(button.children[2]?.props.style).toMatchObject({
       interaction: { pointerEvents: "none" },
     });
-    if (nested) {
-      expect(button.children[0]?.children[0]?.props).toEqual(plain.props);
-      expect(button.children[1]?.children[0]?.props).toEqual(plain.props);
-      expect(button.children[2]?.children[0]?.props.style).toMatchObject({
-        interaction: { pointerEvents: "none" },
-      });
-    }
+    expect(button.children[0]?.children[0]?.props).toEqual(plain.props);
+    expect(button.children[1]?.children[0]?.props).toEqual(plain.props);
+    expect(button.children[2]?.children[0]?.props.style).toMatchObject({
+      interaction: { pointerEvents: "none" },
+    });
   });
 
   it("keeps an authored pointerEvents on a label child", () => {
