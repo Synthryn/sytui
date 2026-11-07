@@ -250,6 +250,20 @@ function view(state) {
       const index = state.offset + row;
       children.push(card(row, `Session ${index}`, `row ${index} of 40`, radius));
     }
+  } else if (scenario === "busy") {
+    // A busy settings-style screen: a grid of rounded, shadowed gradient cards.
+    for (let line = 0; line < 24; line += 1) {
+      children.push(
+        Stack({
+          direction: "row",
+          gap: 2,
+          className: "row gap-2",
+          children: [0, 1, 2, 3, 4].map((column) =>
+            card(line * 5 + column, `Card ${line * 5 + column}`, "rounded gradient shadow", radius),
+          ),
+        }),
+      );
+    }
   } else if (scenario === "stream") {
     // The counter keeps every token visible: the clipped body hides some appends.
     children.push(card(0, `Transcript ${state.tokens}`, state.text, radius));
@@ -306,6 +320,10 @@ const ACTIONS = {
         text: `${s.text}token${index + 1} `.slice(-90),
       })),
   ),
+  busy: [
+    () => source.updateState((s) => ({ ...s, modal: true })),
+    () => source.updateState((s) => ({ ...s, modal: false })),
+  ],
   modal: [
     () => source.updateState((s) => ({ ...s, modal: true })),
     () => source.updateState((s) => ({ ...s, modal: false })),

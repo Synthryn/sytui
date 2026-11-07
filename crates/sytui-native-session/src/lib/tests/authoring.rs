@@ -134,7 +134,9 @@ fn source_backing_is_admitted_with_the_queue_before_owned_decode() {
     );
     session.state.lock().assert_value("state").maximum_pending_work_bytes =
         core::mem::size_of::<crate::session::PendingCommit>() + scan.legacy_queue_bytes();
+    session.state.lock().assert_value("state").pending_work_bytes = 1;
     session.commit_handle(&bytes).assert_error("wire proxy alone cannot admit source backing");
+    session.state.lock().assert_value("state").pending_work_bytes = 0;
     assert_eq!(session.last_frame_revision_handle().assert_value("revision"), None);
     assert_eq!(session.pending_events_handle().assert_value("pending"), 0);
     assert_retired(&session);

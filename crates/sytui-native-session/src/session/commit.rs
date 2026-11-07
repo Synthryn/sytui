@@ -363,7 +363,12 @@ mod admission_tests {
         .encode()
         .expect("wire");
         let charge = size_of::<PendingCommit>() + size_of::<Mutation>() + 19;
-        session.state.lock().expect("state").maximum_pending_work_bytes = charge - 1;
+        {
+            // A lone oversized item is admitted, so refusal needs other queued work.
+            let mut state = session.state.lock().expect("state");
+            state.maximum_pending_work_bytes = charge - 1;
+            state.pending_work_bytes = 1;
+        }
         let decoded = Cell::new(false);
         let scan = MutationBatch::scan_with_limits(&bytes, Limits::default()).expect("scan");
         let error = session
@@ -376,8 +381,9 @@ mod admission_tests {
         assert!(!decoded.get(), "denied storage must not be constructed");
         {
             let mut state = session.state.lock().expect("state");
-            assert_eq!(state.pending_work_bytes, 0);
+            assert_eq!(state.pending_work_bytes, 1);
             assert!(!state.has_pending_work());
+            state.pending_work_bytes = 0;
             state.maximum_pending_work_bytes = charge;
         }
         let scan = MutationBatch::scan_with_limits(&bytes, Limits::default()).expect("scan");

@@ -194,6 +194,15 @@ void test("a modal surface stacks above every content image it overlaps", { skip
   assert.deepEqual(covered, []);
 });
 
+// A busy screen of rounded cards under a modal dialog must degrade, never kill the app.
+void test("a modal over many rounded cards renders without failure", { skip }, () => {
+  const run = scenario("busy", { cols: 150, rows: 45 });
+  assert.equal(run.exit, 0);
+  assert.equal(run.timedOut, false);
+  assert.deepEqual(analyze(run, { columns: 150, rows: 45 }).violations, []);
+  assert.ok(!text(run).includes("SYTUI_APP_FAILURE"));
+});
+
 void test("rapid streaming updates keep image traffic bounded", { skip }, () => {
   const baseline = analyze(scenario("cards"));
   const replay = analyze(scenario("stream"));

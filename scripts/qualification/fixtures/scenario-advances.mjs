@@ -4,6 +4,7 @@ export const SCENARIO_ADVANCES = Object.freeze({
   scroll: 6,
   stream: 40,
   modal: 2,
+  busy: 2,
   replace: 1,
   crash: 1,
 });

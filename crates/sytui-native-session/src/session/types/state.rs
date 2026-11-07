@@ -317,11 +317,16 @@ impl SessionState {
         Ok(())
     }
 
+    /// The bound applies to admission only: a lone item larger than the bound is
+    /// admitted once the queue is empty (it cannot wait for room that never
+    /// comes), and the shared resident limit still caps it. Callers retry a
+    /// refusal once the worker has drained.
     fn ensure_queue_residency(&self, pending: usize, queued: usize) -> BindingResult<()> {
         let queue = pending.checked_add(queued).ok_or_else(|| {
             BindingError::internal("native shared resident-byte accounting overflowed")
         })?;
-        if queue > self.maximum_pending_work_bytes {
+        let admitted = self.pending_work_bytes.saturating_add(self.rich_queued_bytes);
+        if queue > self.maximum_pending_work_bytes && admitted > 0 {
             return Err(BindingError::invalid_state(format!(
                 "native pending work exceeds resident byte limit ({queue} > {})",
                 self.maximum_pending_work_bytes
@@ -374,7 +379,8 @@ impl SessionState {
         let next = without_previous.checked_add(next_bytes).ok_or_else(|| {
             BindingError::internal("native pending work resident-byte accounting overflowed")
         })?;
-        self.ensure_queue_residency(next, self.rich_queued_bytes)?;
+        // Already admitted work is re-witnessed against a newer commit context;
+        // only the shared resident limit applies, never the admission bound.
         self.ensure_pending_residency(next, self.rich_queued_bytes, self.rich_execution_bytes)?;
         self.pending_work_bytes = next;
         Ok(())
@@ -580,6 +586,8 @@ mod pending_work_accounting_tests {
             frame: Some("x".repeat(DEFAULT_PENDING_WORK_BYTES + 1)),
             ..CommitContext::default()
         };
+        // Re-witnessing admitted work is bounded by the shared resident limit.
+        state.maximum_resident_work_bytes = DEFAULT_PENDING_WORK_BYTES;
 
         let error = replace_pending_input_context(&mut state, &mut pending, &oversized)
             .expect_err("replacement must fail before admission");
@@ -588,6 +596,13 @@ mod pending_work_accounting_tests {
         assert_eq!(state.pending_work_bytes, previous_bytes);
         assert_eq!(pending.resident_bytes, previous_bytes);
         assert_eq!(pending.context.frame, previous_context.frame);
+
+        // Under the default resident limit the same replacement is not refused
+        // for exceeding the admission bound: the input was already admitted.
+        state.maximum_resident_work_bytes = super::DEFAULT_RESIDENT_WORK_BYTES;
+        replace_pending_input_context(&mut state, &mut pending, &oversized)
+            .expect("an admitted input follows a larger commit context");
+        assert_eq!(pending.context.frame, oversized.frame);
     }
     #[test]
     fn rich_owners_share_the_resident_ceiling_and_the_queue_keeps_its_own_bound() {
@@ -616,5 +631,13 @@ mod pending_work_accounting_tests {
         state.checked_pending_work_total(1).expect("presented state is not queue growth");
         state.pending_work_bytes = state.maximum_pending_work_bytes;
         assert!(state.checked_pending_work_total(1).is_err());
+
+        // A lone item above the bound is admitted when nothing is queued, since
+        // no drain could ever make room, but not beside other queued work.
+        let mut state = SessionState::default();
+        let oversized = state.maximum_pending_work_bytes + 1;
+        state.checked_pending_work_total(oversized).expect("lone oversized item");
+        state.pending_work_bytes = 1;
+        assert!(state.checked_pending_work_total(oversized).is_err());
     }
 }

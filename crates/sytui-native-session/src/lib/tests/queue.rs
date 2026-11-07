@@ -315,9 +315,12 @@ fn pending_work_byte_budget_rejects_oversized_commit_context_without_admission()
         reveal_focus: None,
     };
 
+    // A non-empty queue: a lone oversized item is admitted, so refusal needs queued work.
+    session.state.lock().assert_value("state").pending_work_bytes = 1;
     let error = session
         .commit_with_context_handle(&batch(1), context)
         .expect_err("oversized context must fail closed");
+    session.state.lock().assert_value("state").pending_work_bytes = 0;
     assert_eq!(error.kind(), BindingErrorKind::InvalidState);
     assert!(error.message().contains("pending work"));
     assert_eq!(session.pending_events_handle().expect("no context admission"), 0);
@@ -368,9 +371,11 @@ fn pending_work_byte_budget_rejects_many_sparse_style_state_maps() {
         reveal_focus: None,
     };
 
+    session.state.lock().assert_value("state").pending_work_bytes = 1;
     let error = session
         .commit_with_context_handle(&batch(1), context)
         .expect_err("sparse style-state maps must fail closed before admission");
+    session.state.lock().assert_value("state").pending_work_bytes = 0;
     assert_eq!(error.kind(), BindingErrorKind::InvalidState);
     assert!(error.message().contains("pending work"));
     assert_eq!(session.pending_events_handle().expect("no style-state admission"), 0);

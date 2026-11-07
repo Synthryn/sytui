@@ -37,6 +37,7 @@ import {
   snapshotNativeCommitSubmission,
 } from "./native-recovery-snapshot.ts";
 import { cloneNativeReconcileReason } from "./native-orchestrator-reason.ts";
+import { isNativeBackpressure, nativeBackpressureWait } from "./native-backpressure.ts";
 import { isNativeError, isNativeUint8Array, nativeFailure } from "./native-safe.ts";
 import {
   aggregateDisposeFailures,
@@ -79,6 +80,7 @@ function bounded(value: number | undefined, fallback: number, name: string): num
 function nativeOrchestratorError(error: unknown): Error {
   return nativeFailure(error, "native orchestrator failed");
 }
+class NativeBackpressureRetry extends Error {}
 type NativePreAdmissionDesyncRejection = Error & {
   readonly message: typeof NATIVE_OUTPUT_DESYNCHRONIZED_REJECTION;
 };
@@ -497,7 +499,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
           // Recheck recovery because the native worker can fail while reconciliation awaits.
           if (this.#isRecoveryPaused())
             this.#queueReconciliation(submission, reason, result.motionIntents);
-          else this.#admitReconciliation(submission, reason, result.motionIntents);
+          else await this.#admitWithBackpressure(submission, reason, result.motionIntents);
           submitted = true;
         }
         // Preserve no-byte invalidations so recovery can rebuild their scenes.
@@ -542,6 +544,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     submission: NativeCommitSubmission | Uint8Array,
     reason: NativeOrchestratorReconcileReason,
     motionIntents: readonly NativeMotionIntent[] = [],
+    deferOnBackpressure = false,
   ): void {
     if (this.#closed) return;
     const privateSnapshot = snapshotNativeCommitSubmission(submission);
@@ -580,6 +583,8 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     try {
       acknowledgement = this.#commit(nativeSubmission);
     } catch (error: unknown) {
+      // The native queue is full, not broken: the caller waits for the worker and retries.
+      if (deferOnBackpressure && isNativeBackpressure(error)) throw new NativeBackpressureRetry();
       if (isNativePreAdmissionDesyncRejection(error)) {
         try {
           if (
@@ -606,6 +611,23 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       ? undefined
       : privateSnapshot.submission.context;
     this.#motion.settleIntents(acknowledgement.transaction, motionIntents);
+  }
+  async #admitWithBackpressure(
+    submission: NativeCommitSubmission | Uint8Array,
+    reason: NativeOrchestratorReconcileReason,
+    motionIntents: readonly NativeMotionIntent[],
+  ): Promise<void> {
+    const backpressure = nativeBackpressureWait();
+    while (true) {
+      try {
+        this.#admitReconciliation(submission, reason, motionIntents, !backpressure.expired());
+        return;
+      } catch (error: unknown) {
+        if (!(error instanceof NativeBackpressureRetry)) throw error;
+      }
+      await backpressure.wait();
+      if (this.#closed) return;
+    }
   }
   #queueRejectedRecoverySubmission(
     submission: NativeCommitSubmission | Uint8Array,
