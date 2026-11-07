@@ -30,7 +30,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "tailwind:property-order:check": "node scripts/generate-tailwind-property-order.mjs --check",
   "tailwind:property-order:validate": "node scripts/tailwind-property-order-validate.mjs",
   "test:release":
-    "node --test scripts/ci-tier.test.mjs scripts/ci-stage-receipt.test.mjs scripts/plan-validator.test.mjs scripts/plan-validator-census.test.mjs scripts/release-check.test.mjs scripts/release-check-plan.test.mjs scripts/release-contract.test.mjs scripts/tailwind-compat.test.mjs scripts/tailwind-compatibility-contract.test.mjs scripts/tailwind-property-order.test.mjs scripts/validate-tailwind-terminal-mapping.test.mjs scripts/cross-language-benchmark.test.mjs scripts/release-native-aggregate.test.mjs scripts/release-ci-environment.test.mjs scripts/release-toolchain.test.mjs scripts/check-removal.test.mjs scripts/build-style-bundle.test.mjs scripts/prepared-output.test.mjs scripts/packaged-closure.test.mjs scripts/clean.test.mjs scripts/local-package-bundle.test.mjs scripts/checkout-bootstrap.test.mjs scripts/check-rust.test.mjs scripts/check-affected.test.mjs scripts/lint-tests.test.mjs",
+    "node --test scripts/check-graph.test.mjs scripts/check-parallel.test.mjs scripts/check-scheduler.test.mjs scripts/bench/run.test.mjs scripts/bench/completion.test.mjs scripts/ci-tier.test.mjs scripts/ci-stage-receipt.test.mjs scripts/plan-validator.test.mjs scripts/plan-validator-census.test.mjs scripts/release-check.test.mjs scripts/release-check-plan.test.mjs scripts/release-contract.test.mjs scripts/tailwind-compat.test.mjs scripts/tailwind-compatibility-contract.test.mjs scripts/tailwind-property-order.test.mjs scripts/validate-tailwind-terminal-mapping.test.mjs scripts/cross-language-benchmark.test.mjs scripts/release-native-aggregate.test.mjs scripts/release-ci-environment.test.mjs scripts/release-toolchain.test.mjs scripts/check-removal.test.mjs scripts/build-style-bundle.test.mjs scripts/prepared-output.test.mjs scripts/packaged-closure.test.mjs scripts/clean.test.mjs scripts/local-package-bundle.test.mjs scripts/checkout-bootstrap.test.mjs scripts/check-rust.test.mjs scripts/check-affected.test.mjs scripts/lint-tests.test.mjs",
   lint: "oxlint --type-aware --deny-warnings .",
   "lint:tests": "node scripts/lint-tests.mjs",
   "format:check": "oxfmt --check .",
@@ -119,7 +119,9 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     lint: "oxlint --type-aware --deny-warnings src test scripts",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test scripts",
     "metadata:check": "node --test test/package-metadata.test.mjs",
-    test: "node ../../scripts/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/docs-contract.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs test/public-cell-frame-projection.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs && npm run test:native-selection:pty && npm run test:terminal:pty",
+    test: "node ../../scripts/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/docs-contract.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs test/public-cell-frame-projection.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs && npm run test:native-selection:pty && npm run test:terminal:pty && npm run test:lifecycle:pty",
+    "test:lifecycle:pty":
+      "node --test --test-concurrency=1 test/cursor-probe-pty.test.mjs test/run-exit-pty.test.mjs test/native-mouse-restore-pty.test.mjs test/stalled-output-pty.test.mjs",
     "pack:check": "npm run metadata:check && node scripts/pack-check.mjs",
   }),
 });

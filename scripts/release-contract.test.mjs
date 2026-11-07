@@ -148,6 +148,44 @@ void test("keeps checkout bootstrap regressions in the canonical root test chain
   }
 });
 
+void test("keeps scheduler and benchmark regressions in the canonical release script", () => {
+  const root = join(import.meta.dirname, "..");
+  const rootManifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const workspaceEntries = releaseWorkspaceEntries(root);
+  assert.doesNotThrow(() => assertReleaseScriptComposition(rootManifest, workspaceEntries));
+  const original = rootManifest.scripts["test:release"];
+  for (const path of [
+    "scripts/check-graph.test.mjs",
+    "scripts/check-parallel.test.mjs",
+    "scripts/check-scheduler.test.mjs",
+    "scripts/bench/run.test.mjs",
+    "scripts/bench/completion.test.mjs",
+  ]) {
+    const drift = original.replace(` ${path}`, "");
+    assert.notEqual(drift, original);
+    rootManifest.scripts["test:release"] = drift;
+    assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {
+      message: "release root script test:release is not the canonical validator",
+    });
+  }
+});
+
+void test("keeps lifecycle PTY regressions in the canonical package test chain", () => {
+  const root = join(import.meta.dirname, "..");
+  const rootManifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const workspaceEntries = releaseWorkspaceEntries(root);
+  assert.doesNotThrow(() => assertReleaseScriptComposition(rootManifest, workspaceEntries));
+  const facade = workspaceEntries.find(({ manifest }) => manifest.name === "sytui");
+  assert.ok(facade);
+  facade.manifest.scripts.test = facade.manifest.scripts.test.replace(
+    " && npm run test:lifecycle:pty",
+    "",
+  );
+  assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {
+    message: "release sytui script test is not the canonical validator",
+  });
+});
+
 void test("keeps the host-node native import-cycle test in the canonical release script", () => {
   const root = join(import.meta.dirname, "..");
   const rootManifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
