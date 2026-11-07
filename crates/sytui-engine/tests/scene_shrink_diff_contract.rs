@@ -41,9 +41,13 @@ fn batch(transaction: u64, mut operations: Vec<Mutation>) -> MutationBatch {
 }
 
 fn frame(engine: &mut Engine) -> sytui_engine::CommittedFrame {
+    frame_with_cursor(engine, true)
+}
+
+fn frame_with_cursor(engine: &mut Engine, cursor: bool) -> sytui_engine::CommittedFrame {
     engine.layout(LayoutViewport { columns: u32::from(COLUMNS), rows: ROWS }).expect("layout");
     let mut options = FramePipelineOptions::new(COLUMNS);
-    options.ansi.capabilities.cursor = true;
+    options.ansi.capabilities.cursor = cursor;
     engine.commit_frame_with_options(options).expect("frame")
 }
 
@@ -82,4 +86,32 @@ fn removed_rows_are_cleared_by_a_sparse_diff_without_a_screen_clear() {
         })
         .collect::<std::collections::BTreeSet<_>>();
     assert!(cleared_rows.contains(&1) && cleared_rows.contains(&2), "{cleared_rows:?}");
+}
+
+#[test]
+fn a_cursorless_route_still_blanks_the_removed_rows_without_a_screen_clear() {
+    let mut engine = Engine::new();
+    let mut operations = vec![Mutation::CreateRoot { handle: handle(1) }];
+    for (node, text) in [(2, "alpha"), (3, "bravo"), (4, "charlie")] {
+        operations.extend(row(node, text));
+    }
+    engine.apply_batch(&batch(1, operations)).expect("scene");
+    let first = frame_with_cursor(&mut engine, false);
+    assert_eq!(first.screen().text_at(2, 0), Some("c"));
+
+    engine
+        .apply_batch(&batch(
+            2,
+            vec![Mutation::Delete { handle: handle(3) }, Mutation::Delete { handle: handle(4) }],
+        ))
+        .expect("shrink");
+    let second = frame_with_cursor(&mut engine, false);
+
+    assert_eq!(second.screen().cell(1, 0).expect("cell").role(), CellRole::Empty);
+    let ansi = String::from_utf8_lossy(second.ansi().bytes()).into_owned();
+    assert!(!ansi.contains("\x1b[2J"), "a shrink never clears the screen: {ansi:?}");
+    assert!(
+        !second.ansi().bytes().is_empty() && !ansi.contains("charlie") && !ansi.contains("bravo"),
+        "the removed rows are repainted blank on a cursorless route: {ansi:?}"
+    );
 }

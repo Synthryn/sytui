@@ -241,6 +241,50 @@ fn resident_limit_refusal_sheds_graphics_to_cells_instead_of_failing_the_frame()
     assert!(!shed.is_empty(), "the shed frame must still paint its cells");
 }
 
+/// Commits the card, then widens it (a fresh graphics frame), refusing rich reservation
+/// number `refused` (if any) once. Returns the reservation count and the second frame's output.
+fn widened_card_output_refusing(refused: Option<usize>) -> (usize, String) {
+    let session = NativeSession::with_event_limit_and_trusted_graphics(4);
+    session.state.lock().assert_value("state").refuse_rich_reserve_call = refused;
+    session.commit_handle(&rounded_gradient_card()).assert_value("admit");
+    wait_for_ready_events(&session);
+    session.drain_events_handle(1).assert_value("first frame");
+    let first =
+        String::from_utf8_lossy(&session.drain_output_handle(u32::MAX).assert_value("first"))
+            .into_owned();
+    assert!(first.contains("\x1b_G"), "the card must be placed before it is shed: {first:?}");
+    settled(&session);
+    session
+        .commit_handle(&wire(2, vec![style(handle(2), "width", PropertyValue::Integer(8))]))
+        .assert_value("widen");
+    wait_for_ready_events(&session);
+    session.drain_events_handle(1).assert_value("a refused graphics frame is shed, not failed");
+    let output = session.drain_output_handle(u32::MAX).assert_value("output");
+    settled(&session);
+    let state = session.state.lock().assert_value("state");
+    assert!(state.worker_failure.is_none());
+    let calls = state.rich_reserve_calls;
+    drop(state);
+    session.dispose_handle().assert_value("dispose");
+    (calls, String::from_utf8_lossy(&output).into_owned())
+}
+
+#[test]
+fn shedding_graphics_after_a_graphics_frame_deletes_the_previous_placements() {
+    let (calls, graphics) = widened_card_output_refusing(None);
+    assert!(
+        graphics.contains("a=t") && graphics.contains("a=p"),
+        "positive control: the unrefused second frame uploads and places graphics: {graphics:?}"
+    );
+    let (shed_calls, shed) = widened_card_output_refusing(Some(calls - 1));
+    assert!(shed_calls > calls, "the cell retry must have run after the refusal");
+    assert!(shed.contains("a=d"), "the shed frame must delete the earlier placements: {shed:?}");
+    assert!(
+        !shed.contains("a=t") && !shed.contains("a=p"),
+        "nothing is uploaded or placed: {shed:?}"
+    );
+}
+
 #[test]
 fn discarded_rich_candidates_coexist_with_presented_ownership_until_replaced() {
     let session = NativeSession::with_event_limit(4);

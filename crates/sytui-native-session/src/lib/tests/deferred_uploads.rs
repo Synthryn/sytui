@@ -80,3 +80,78 @@ fn an_oversized_static_scene_finishes_uploading_without_new_input() {
     assert_eq!(session.pending_ready_events_handle().assert_value("events"), 0);
     session.dispose_handle().assert_value("dispose");
 }
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The follow-up is worker-timed; the test waits out its due time."
+)]
+#[test]
+fn a_follow_up_the_session_cannot_queue_ends_without_failing_the_session() {
+    let session = NativeSession::with_event_limit_and_trusted_graphics(8);
+    session.resize_handle(128, 128).assert_value("resize");
+    let _ = drain_ready_input(&session, 1);
+    session.commit_handle(&wide_scene()).assert_value("admit");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "1");
+    // The first frame is still queued, so the follow-up waits for the host; by the
+    // time it runs, no further frame fits the session's output limit.
+    session.state.lock().expect("state lock").maximum_output = 1;
+    let first = session.drain_output_handle(u32::MAX).assert_value("first output");
+    assert_eq!(uploads(&first), 1);
+
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert!(
+        session.drain_output_handle(u32::MAX).assert_value("no follow-up output").is_empty(),
+        "an unqueueable follow-up writes nothing"
+    );
+    session
+        .state
+        .lock()
+        .expect("state lock")
+        .worker_failure
+        .is_none()
+        .then_some(())
+        .assert_value("the follow-up must not fail the session");
+    session.dispose_handle().assert_value("dispose");
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The follow-up is worker-timed; the test bounds its wait by wall-clock time."
+)]
+#[test]
+fn removing_every_image_node_clears_its_cells_and_deletes_the_placements() {
+    let session = NativeSession::with_event_limit_and_trusted_graphics(8);
+    session.resize_handle(128, 128).assert_value("resize");
+    let _ = drain_ready_input(&session, 1);
+    session.commit_handle(&wide_scene()).assert_value("admit");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "1");
+    let mut output = session.drain_output_handle(u32::MAX).assert_value("first output");
+    assert!(!String::from_utf8_lossy(&output).contains("a=d"), "nothing is deleted yet");
+    // Let the follow-up place the second panel too.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while uploads(&output) < 2 {
+        assert!(std::time::Instant::now() < deadline, "the deferred panel never uploaded");
+        output.extend(session.drain_output_handle(u32::MAX).assert_value("follow-up output"));
+        std::thread::yield_now();
+    }
+
+    let remove = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::Delete { handle: handle(10) },
+            Mutation::Delete { handle: handle(11) },
+            Mutation::Commit { transaction: TransactionId::new(2).assert_value("tx") },
+        ],
+    )
+    .assert_value("batch")
+    .encode()
+    .assert_value("wire");
+    session.commit_handle(&remove).assert_value("remove");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "2");
+    let shrink =
+        String::from_utf8_lossy(&session.drain_output_handle(u32::MAX).assert_value("shrink"))
+            .into_owned();
+    assert!(shrink.contains("a=d"), "the removed nodes' placements are deleted: {shrink:?}");
+    assert!(!shrink.contains("\x1b_Ga=T"), "nothing is placed again: {shrink:?}");
+    session.dispose_handle().assert_value("dispose");
+}

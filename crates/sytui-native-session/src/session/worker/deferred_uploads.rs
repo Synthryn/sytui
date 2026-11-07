@@ -71,11 +71,45 @@ impl DeferredUploads {
     }
 }
 
+/// How one follow-up attempt ended.
+#[derive(Debug, PartialEq, Eq)]
+enum Step {
+    /// The session is gone or the frame cannot ever be sent: the follow-up ends.
+    End,
+    /// The host has not drained the previous frame: look again a frame later.
+    Wait,
+    /// A transient condition wrote nothing: try again a frame later, bounded.
+    Retry,
+    /// A frame went out leaving this many visible surfaces on cells.
+    Wrote(usize),
+}
+
+impl DeferredUploads {
+    /// The follow-up that continues after `step`, if any is still owed.
+    fn next(mut self, step: Step) -> Option<Self> {
+        match step {
+            Step::End => return None,
+            Step::Wait => {}
+            Step::Retry if self.remaining > 1 => self.remaining -= 1,
+            Step::Retry => return None,
+            // Stop when a frame admitted nothing new: what remains cannot fit this terminal.
+            Step::Wrote(left) if left > 0 && left < self.deferred && self.remaining > 1 => {
+                self.deferred = left;
+                self.remaining -= 1;
+            }
+            Step::Wrote(_) => return None,
+        }
+        self.due = Instant::now() + DEFERRED_UPLOAD_DELAY;
+        Some(self)
+    }
+}
+
 /// Render and publish one follow-up frame of the presented scene.
 ///
 /// A frame that cannot be assembled or prepared wrote nothing, so the cell
-/// layer already on screen stays correct and the follow-up ends. A frame that
-/// fails while writing leaves the terminal uncertain and fails the session.
+/// layer already on screen stays correct and the attempt is retried a frame
+/// later, within the bounded budget. A frame that fails while writing leaves
+/// the terminal uncertain and fails the session.
 pub(crate) fn execute_deferred_uploads(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
@@ -83,25 +117,40 @@ pub(crate) fn execute_deferred_uploads(
     runtime: &mut WorkerRuntime,
     cancel: &Arc<AtomicBool>,
 ) {
-    let Some(mut deferred) = runtime.deferred_uploads.take() else { return };
+    let Some(deferred) = runtime.deferred_uploads.take() else { return };
+    let step = follow_up_frame(state, signal, notifier, runtime, cancel, &deferred);
+    runtime.deferred_uploads = deferred.next(step);
+}
+
+fn follow_up_frame(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    runtime: &mut WorkerRuntime,
+    cancel: &Arc<AtomicBool>,
+    deferred: &DeferredUploads,
+) -> Step {
     if runtime.pending_engine.is_some() || runtime.terminal.needs_positioned_repaint() {
-        return;
+        return Step::Retry;
     }
-    match state.lock() {
-        Ok(guard) if guard.output_desynchronized || guard.disposed => return,
-        // The host has not drained the previous frame: look again a frame later.
-        Ok(guard) if !guard.output.is_empty() => {
-            deferred.due = Instant::now() + DEFERRED_UPLOAD_DELAY;
-            runtime.deferred_uploads = Some(deferred);
-            return;
-        }
-        Ok(_) => {}
-        Err(_) => return,
+    let maximum_output = match state.lock() {
+        Ok(guard) if guard.output_desynchronized || guard.disposed => return Step::End,
+        Ok(guard) if !guard.output.is_empty() => return Step::Wait,
+        Ok(guard) => guard.maximum_output,
+        Err(_) => return Step::End,
+    };
+    // The write below records its uploads in the terminal model, so a frame the
+    // session could not queue would leave the model ahead of the screen. This
+    // best-effort frame never fails the session: end before writing instead.
+    if runtime.terminal.maximum_output().map_or(true, |limit| limit > maximum_output) {
+        return Step::End;
     }
     let mut rich_budget = RichExecutionBudget::new(state, 0);
-    let Ok(mut candidate) = runtime.engine.try_clone_rich(&mut rich_budget) else { return };
+    let Ok(mut candidate) = runtime.engine.try_clone_rich(&mut rich_budget) else {
+        return Step::Retry;
+    };
     let Ok(layout) = solve_layout(&mut candidate, deferred.viewport, &deferred.context) else {
-        return;
+        return Step::Retry;
     };
     let Ok((frame, _)) = commit_frame_for(
         &mut candidate,
@@ -111,14 +160,14 @@ pub(crate) fn execute_deferred_uploads(
         &layout,
         &mut rich_budget,
     ) else {
-        return;
+        return Step::Retry;
     };
     let Ok(charge) = state
         .lock()
         .map_err(|_| BindingError::internal("native session state lock is poisoned"))
         .and_then(|guard| rich_budget.prepare_candidate(&guard, &candidate))
     else {
-        return;
+        return Step::Retry;
     };
     // The verdict this frame was composed under: surfaces still on cells need another frame.
     let composed_deferred = runtime.terminal.deferred_upload_count(frame.graphics());
@@ -132,33 +181,25 @@ pub(crate) fn execute_deferred_uploads(
     refresh_native_graphics_evidence(state, runtime);
     match written {
         Ok(_) => {}
-        Err(CommittedFrameError::Preparation(_)) => return,
+        Err(CommittedFrameError::Preparation(_)) => return Step::Retry,
         Err(CommittedFrameError::Output(error)) => {
             let _ = runtime.terminal.take_output(usize::MAX);
             fail_closed(state, signal, notifier, error);
-            return;
+            return Step::End;
         }
     }
     let output = match runtime.terminal.take_output(usize::MAX) {
         Ok(output) => output,
         Err(error) => {
             fail_closed(state, signal, notifier, error);
-            return;
+            return Step::End;
         }
     };
 
-    let Ok(_dispatch) = notifier.dispatch.lock() else { return };
-    let Ok(mut guard) = state.lock() else { return };
+    let Ok(_dispatch) = notifier.dispatch.lock() else { return Step::End };
+    let Ok(mut guard) = state.lock() else { return Step::End };
     if guard.disposed {
-        return;
-    }
-    if output.len() > guard.maximum_output {
-        drop(guard);
-        let error = BindingError::invalid_state(
-            "native deferred upload frame exceeds the resident output byte limit",
-        );
-        fail_closed_held(state, signal, notifier, error);
-        return;
+        return Step::End;
     }
     if !output.is_empty() {
         guard.output.push_back(OutputRecord {
@@ -175,16 +216,10 @@ pub(crate) fn execute_deferred_uploads(
         guard.last_graphics = Some(frame.graphics().clone());
     }
     rich_budget.retain_candidate(&mut guard, runtime, candidate, charge, false);
-    // Stop when a frame admitted nothing new: what remains cannot fit this terminal.
-    if composed_deferred > 0 && composed_deferred < deferred.deferred && deferred.remaining > 1 {
-        deferred.deferred = composed_deferred;
-        deferred.remaining -= 1;
-        deferred.due = Instant::now() + DEFERRED_UPLOAD_DELAY;
-        runtime.deferred_uploads = Some(deferred);
-    }
     drop(guard);
     signal.notify_all();
     let _ = notifier.dispatch_held();
+    Step::Wrote(composed_deferred)
 }
 
 fn fail_closed(
@@ -194,15 +229,6 @@ fn fail_closed(
     error: BindingError,
 ) {
     let Ok(_dispatch) = notifier.dispatch.lock() else { return };
-    fail_closed_held(state, signal, notifier, error);
-}
-
-fn fail_closed_held(
-    state: &Arc<Mutex<SessionState>>,
-    signal: &Arc<Condvar>,
-    notifier: &WakeNotifier,
-    error: BindingError,
-) {
     if let Ok(mut guard) = state.lock() {
         if !guard.disposed {
             guard.worker_failure.get_or_insert(error);
@@ -210,4 +236,43 @@ fn fail_closed_held(
     }
     signal.notify_all();
     let _ = notifier.dispatch_held();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn owed(remaining: u32, deferred: usize) -> DeferredUploads {
+        DeferredUploads {
+            context: CommitContext::default(),
+            viewport: ViewportSnapshot { columns: 1, rows: 1 },
+            transaction: 1,
+            frame: String::new(),
+            root_epoch: 1,
+            cursor_requires_physical_proof: false,
+            deferred,
+            remaining,
+            due: Instant::now(),
+        }
+    }
+
+    #[test]
+    fn transient_early_exits_rearm_the_follow_up_within_its_bound() {
+        let retried = owed(3, 2).next(Step::Retry).expect("a transient exit re-arms");
+        assert_eq!(retried.remaining, 2);
+        assert_eq!(retried.deferred, 2, "a retry admitted nothing");
+        let waiting =
+            owed(1, 2).next(Step::Wait).expect("an undrained frame never spends the bound");
+        assert_eq!(waiting.remaining, 1);
+        assert!(owed(1, 2).next(Step::Retry).is_none(), "retries are bounded");
+    }
+
+    #[test]
+    fn a_frame_ends_the_follow_up_once_nothing_is_owed_or_nothing_progressed() {
+        assert!(owed(5, 2).next(Step::End).is_none());
+        assert!(owed(5, 2).next(Step::Wrote(0)).is_none(), "every surface is resident");
+        assert!(owed(5, 2).next(Step::Wrote(2)).is_none(), "no progress: the rest cannot fit");
+        let progressed = owed(5, 2).next(Step::Wrote(1)).expect("progress continues");
+        assert_eq!((progressed.deferred, progressed.remaining), (1, 4));
+    }
 }
