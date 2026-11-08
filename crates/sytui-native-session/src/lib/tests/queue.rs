@@ -393,6 +393,26 @@ fn permanent_resident_refusal_is_distinct_from_the_drainable_queue_refusal() {
 }
 
 #[test]
+fn control_signals_are_admitted_past_the_queue_byte_bound() {
+    let session = NativeSession::new_headless_handle();
+    {
+        let mut state = session.state.lock().assert_value("state");
+        state.pending_work_bytes = state.maximum_pending_work_bytes + 1;
+    }
+    let error = session.signal_handle("suspend").expect_err("ordinary input is refused");
+    assert!(error.message().contains("queue is full"), "{}", error.message());
+    for signal in ["interrupt", "terminate", "quit", "hangup"] {
+        assert_eq!(session.signal_handle(signal).expect("control signal admitted").count, 1);
+    }
+    assert!(
+        crate::test_wait::wait_until(|| session
+            .pending_input_events_handle()
+            .is_ok_and(|n| n == 4)),
+        "admitted control signals must reach the input queue"
+    );
+}
+
+#[test]
 fn pending_work_byte_budget_rejects_many_sparse_style_state_maps() {
     let session = NativeSession::new_headless_handle();
     let style_states = (1..=8_192)

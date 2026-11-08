@@ -6,7 +6,10 @@ import {
   type UIViewport,
 } from "@sytui/jsx";
 import { SytuiAppError } from "./errors.ts";
-import type { SytuiInteractionReceipt, SytuiRenderContext } from "./facade-types.ts";
+import type {
+  SytuiInteractionReceipt,
+  SytuiRenderContext,
+} from "./facade-types.ts";
 import type * as PublicTypes from "./public-types.ts";
 
 type LoweringOptions = Readonly<{
@@ -43,7 +46,9 @@ export function projectRenderTree(
     theme: options.theme,
     styleEnvironment: options.styleEnvironment,
     viewport: options.viewport,
-    ...(options.strictUtilities === undefined ? {} : { strictUtilities: options.strictUtilities }),
+    ...(options.strictUtilities === undefined
+      ? {}
+      : { strictUtilities: options.strictUtilities }),
     ...(options.onUtilityWarning === undefined
       ? {}
       : { onUtilityWarning: options.onUtilityWarning }),
@@ -52,7 +57,7 @@ export function projectRenderTree(
   if (!projected.ok) {
     throw new SytuiAppError({
       code: "SYTUI_APP_RENDER_FAILURE",
-      message: `${projected.error.code}: ${projected.error.received.join(", ")}`,
+      message: `${projected.error.code}: expected ${projected.error.expected.join(", ")}; received ${projected.error.received.join(", ")}`,
       remedy: projected.error.remedy,
     });
   }
@@ -84,10 +89,14 @@ function committedStyleState(
   hoveredNodeId: bigint | null,
 ): ReturnType<typeof createStyleStateSnapshot> | undefined {
   if (artifacts === null) return undefined;
-  const targetIds = new Set<string>(artifacts.targets.map((target) => target.nodeId.toString(10)));
+  const targetIds = new Set<string>(
+    artifacts.targets.map((target) => target.nodeId.toString(10)),
+  );
   const focusedNodeId = context.interaction.focusedNodeId;
   const committedFocus =
-    focusedNodeId !== null && targetIds.has(focusedNodeId.toString(10)) ? focusedNodeId : null;
+    focusedNodeId !== null && targetIds.has(focusedNodeId.toString(10))
+      ? focusedNodeId
+      : null;
   const semanticState = committedSemanticState(artifacts, targetIds);
   const activeNodeIds = activeStyleNodeIds(context.events, targetIds);
   return createStyleStateSnapshot({

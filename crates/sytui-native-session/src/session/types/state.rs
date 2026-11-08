@@ -292,6 +292,22 @@ impl SessionState {
         self.checked_pending_work_with_rich(additional, 0).map(|(pending, _)| pending)
     }
 
+    /// Control-plane admission (terminate, interrupt, hangup, quit): exempt from the queue
+    /// byte bound so shutdown is never refused behind an oversized queued commit. The
+    /// event-count bound and the shared resident limit still apply.
+    pub(crate) fn checked_control_work_total(&self, additional: usize) -> BindingResult<usize> {
+        let pending = self.pending_work_bytes.checked_add(additional).ok_or_else(|| {
+            BindingError::internal("native pending work resident-byte accounting overflowed")
+        })?;
+        self.ensure_pending_residency(
+            pending,
+            self.rich_queued_bytes,
+            self.rich_execution_bytes,
+            true,
+        )?;
+        Ok(pending)
+    }
+
     pub(crate) fn checked_pending_work_with_rich(
         &self,
         additional: usize,

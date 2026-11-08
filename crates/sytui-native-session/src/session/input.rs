@@ -169,7 +169,7 @@ impl NativeSession {
 
     pub fn advance_input_handle(&self, generation: &str) -> BindingResult<InputFeedAck> {
         let expected = parse_binding_id(generation, "input deadline generation", true)?;
-        self.admit_parser_operation_for_generation(Some(expected), |parser, timestamp| {
+        self.admit_parser_operation_for_generation(Some(expected), false, |parser, timestamp| {
             let deadline = parser.pending_deadline_at_ms().unwrap_or(timestamp);
             parser.advance_with_offsets(deadline)
         })
@@ -308,7 +308,16 @@ impl NativeSession {
                 ));
             }
         };
-        self.admit_parser_operation(move |parser, timestamp| parser.signal(signal, timestamp))
+        self.admit_parser_operation_with(
+            matches!(
+                signal,
+                TerminalSignal::Interrupt
+                    | TerminalSignal::Terminate
+                    | TerminalSignal::Quit
+                    | TerminalSignal::Hangup
+            ),
+            move |parser, timestamp| parser.signal(signal, timestamp),
+        )
     }
 
     pub fn composition_handle(
@@ -341,7 +350,18 @@ impl NativeSession {
     where
         Operation: FnOnce(&mut InputParser, u64) -> Vec<TerminalInputEvent>,
     {
-        self.admit_parser_operation_for_generation(None, |parser, timestamp| {
+        self.admit_parser_operation_with(false, operation)
+    }
+
+    fn admit_parser_operation_with<Operation>(
+        &self,
+        control_plane: bool,
+        operation: Operation,
+    ) -> BindingResult<InputFeedAck>
+    where
+        Operation: FnOnce(&mut InputParser, u64) -> Vec<TerminalInputEvent>,
+    {
+        self.admit_parser_operation_for_generation(None, control_plane, |parser, timestamp| {
             let records = operation(parser, timestamp);
             let offsets = vec![None; records.len()];
             (records, offsets)
@@ -351,6 +371,7 @@ impl NativeSession {
     fn admit_parser_operation_for_generation<Operation>(
         &self,
         expected_generation: Option<u64>,
+        control_plane: bool,
         operation: Operation,
     ) -> BindingResult<InputFeedAck>
     where
@@ -399,7 +420,11 @@ impl NativeSession {
             let context_allocated_bytes = commit_context_allocated_bytes(applied_context)?;
             let pending_bytes =
                 pending_input_records_resident_bytes(&events, context_allocated_bytes)?;
-            let next_pending_work_bytes = state.checked_pending_work_total(pending_bytes)?;
+            let next_pending_work_bytes = if control_plane {
+                state.checked_control_work_total(pending_bytes)?
+            } else {
+                state.checked_pending_work_total(pending_bytes)?
+            };
             let (admission_id, next_admission) = if events.is_empty() {
                 (None, None)
             } else {
