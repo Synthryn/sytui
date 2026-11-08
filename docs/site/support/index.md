@@ -88,7 +88,7 @@ malformed evidence fails closed to plain output.
 
 ## Accessibility boundary
 
-The Rust-owned `accessibility:0.5` contract carries roles, names,
+The Rust-owned `accessibility:0.6` contract carries roles, names,
 descriptions, values, checked/disabled/expanded/selected state, relationships,
 and live-region policy. Every interactive surface needs a stable accessible
 name and a keyboard route; add pointer activation when the selected route

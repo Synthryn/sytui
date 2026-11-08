@@ -6,7 +6,7 @@
 
 Read a long conversation or event history from a bounded, controller-managed window.
 
-- **Catalogue revision:** `0.52`
+- **Catalogue revision:** `0.53`
 - **Group:** `content`
 
 ## Aliases

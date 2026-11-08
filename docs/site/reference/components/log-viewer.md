@@ -6,7 +6,7 @@
 
 Inspect a bounded, searchable stream of log entries with filters, selection, and tail following.
 
-- **Catalogue revision:** `0.52`
+- **Catalogue revision:** `0.53`
 - **Group:** `content`
 
 ## Aliases

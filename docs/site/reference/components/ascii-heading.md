@@ -6,7 +6,7 @@
 
 Give a section a prominent text heading using terminal-safe block lettering.
 
-- **Catalogue revision:** `0.52`
+- **Catalogue revision:** `0.53`
 - **Group:** `content`
 
 ## Aliases

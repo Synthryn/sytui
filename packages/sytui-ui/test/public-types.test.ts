@@ -188,7 +188,7 @@ describe("@sytui/ui public authoring types", () => {
       value: { className: "fg-muted" },
     };
     const sliderControl: SliderProps = { label: "Volume", value: 50, partStyles };
-    expect(Slider(sliderControl).props.semantics).toMatchObject({ role: "region" });
+    expect(Slider(sliderControl).props.semantics).toMatchObject({ role: "slider" });
   });
 
   it("exposes caller-owned process and terminal surface props", () => {

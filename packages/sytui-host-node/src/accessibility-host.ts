@@ -21,37 +21,18 @@ import {
   type ContractCauseMetadata,
   type ContractResult,
 } from "@sytui/spec";
+import {
+  ACCESSIBILITY_REVISION_02_ROLES,
+  ACCESSIBILITY_REVISION_04_ROLE_SET,
+} from "./accessibility-legacy-roles.ts";
 
 export type AccessibilityNativeHostContractRevision =
   | "0.2"
   | "0.3"
   | "0.4"
+  | "0.5"
   | typeof ACCESSIBILITY_REVISION;
 
-const ACCESSIBILITY_REVISION_02_ROLES = [
-  "application",
-  "button",
-  "chart",
-  "dialog",
-  "document",
-  "grid",
-  "heading",
-  "link",
-  "list",
-  "listitem",
-  "log",
-  "menu",
-  "menuitem",
-  "progressbar",
-  "region",
-  "status",
-  "tab",
-  "tablist",
-  "tabpanel",
-  "textbox",
-  "tree",
-  "treeitem",
-] as const satisfies readonly AccessibilitySnapshot["nodes"][number]["role"][];
 type AccessibilityNativeHostRevision02Role = (typeof ACCESSIBILITY_REVISION_02_ROLES)[number];
 type AccessibilityNativeHostRevision03Role = AccessibilityNativeHostRevision02Role | "checkbox";
 
@@ -78,7 +59,10 @@ type AccessibilityNativeHostRevision03Snapshot = Omit<AccessibilitySnapshot, "no
   }>;
 type AccessibilityNativeHostRevision04Snapshot = Omit<AccessibilitySnapshot, "spec"> &
   Readonly<{
-    readonly spec: Readonly<{ readonly contractId: "accessibility"; readonly revision: "0.4" }>;
+    readonly spec: Readonly<{
+      readonly contractId: "accessibility";
+      readonly revision: "0.4" | "0.5";
+    }>;
   }>;
 
 export type AccessibilityNativeHostSnapshotMessage = Omit<
@@ -131,7 +115,7 @@ const ACCESSIBILITY_HOST_ERROR_SUMMARIES = Object.freeze({
   SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED: Object.freeze({
     expected: "the current bridge revision and a representable accessibility projection",
     received: "optional accessibility host revision or projection vocabulary is incompatible",
-    remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract ${ACCESSIBILITY_REVISION}, 0.4, 0.3, or 0.2, or remove unsupported semantic roles`,
+    remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract ${ACCESSIBILITY_REVISION}, 0.5, 0.4, 0.3, or 0.2, or remove unsupported semantic roles`,
   }),
   SYTUI_ACCESSIBILITY_HOST_LINE_LIMIT: Object.freeze({
     expected: "a bounded UTF-8 accessibility protocol line",
@@ -470,8 +454,8 @@ function makeSnapshotMessage(
   const snapshot =
     contractRevision === ACCESSIBILITY_REVISION
       ? contractSuccess(projection.snapshot)
-      : contractRevision === "0.4"
-        ? downgradeAccessibilitySnapshot04(projection.snapshot)
+      : contractRevision === "0.4" || contractRevision === "0.5"
+        ? downgradeAccessibilitySnapshot04(projection.snapshot, contractRevision)
         : contractRevision === "0.3"
           ? downgradeAccessibilitySnapshot03(projection.snapshot)
           : downgradeAccessibilitySnapshot02(projection.snapshot);
@@ -489,11 +473,15 @@ function makeSnapshotMessage(
 
 function downgradeAccessibilitySnapshot04(
   snapshot: AccessibilitySnapshot,
+  revision: "0.4" | "0.5",
 ): ContractResult<AccessibilityNativeHostRevision04Snapshot> {
-  // Revision 0.4 changed only identity and Uint64 bounds; current validation is stricter.
+  for (const node of snapshot.nodes) {
+    if (!ACCESSIBILITY_REVISION_04_ROLE_SET.has(node.role))
+      return unsupportedRole(revision, node.role);
+  }
   return contractSuccess(
     Object.freeze({
-      spec: Object.freeze({ contractId: "accessibility" as const, revision: "0.4" as const }),
+      spec: Object.freeze({ contractId: "accessibility" as const, revision }),
       sessionGeneration: snapshot.sessionGeneration,
       revision: snapshot.revision,
       focusedNodeId: snapshot.focusedNodeId,
@@ -542,7 +530,7 @@ function downgradeAccessibilitySnapshot03(
 }
 
 function unsupportedRole<Value>(
-  contractRevision: "0.2" | "0.3",
+  contractRevision: "0.2" | "0.3" | "0.4" | "0.5",
   role: AccessibilitySnapshot["nodes"][number]["role"],
 ): ContractResult<Value> {
   return contractFailure({
@@ -808,7 +796,13 @@ function invalidTransport(
 function isAccessibilityContractRevision(
   value: unknown,
 ): value is AccessibilityNativeHostContractRevision {
-  return value === "0.2" || value === "0.3" || value === "0.4" || value === ACCESSIBILITY_REVISION;
+  return (
+    value === "0.2" ||
+    value === "0.3" ||
+    value === "0.4" ||
+    value === "0.5" ||
+    value === ACCESSIBILITY_REVISION
+  );
 }
 
 function invokeTransportMethod(

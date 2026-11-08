@@ -404,7 +404,7 @@
     "content": "metadata-only"
   },
   "Slider": {
-    "root": "view:region",
+    "root": "view:slider",
     "track": "view:separator",
     "fill": "unproven-in-example-state",
     "thumb": "view:separator",

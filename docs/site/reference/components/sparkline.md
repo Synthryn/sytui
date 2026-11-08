@@ -6,7 +6,7 @@
 
 Summarize a numeric series as a compact trend that fits beside related data.
 
-- **Catalogue revision:** `0.52`
+- **Catalogue revision:** `0.53`
 - **Group:** `content`
 
 ## Aliases

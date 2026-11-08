@@ -23,7 +23,7 @@ function frame(
   styles: readonly unknown[] = [DEFAULT_STYLE],
 ): Record<string, unknown> {
   return {
-    spec: { contractId: "CellFrame", revision: "0.3" },
+    spec: { contractId: "CellFrame", revision: "0.4" },
     frameId: "1",
     sceneRevision: "1",
     columns: cells.length,

@@ -47,6 +47,27 @@ describe("semantic role policy", () => {
     });
   });
 
+  it("publishes the complete core 0.13 widget role extension", () => {
+    for (const role of ["slider", "spinbutton", "group", "radiogroup", "searchbox"] as const) {
+      expect(SEMANTIC_ROLE_VALUES).toContain(role);
+      expect(semanticRoleSemantics(role)).toMatchObject({
+        role,
+        primaryState: null,
+        state: { checked: "unsupported", disabled: "optional" },
+        defaultLive: "off",
+      });
+    }
+    for (const role of ["tooltip", "meter"] as const) {
+      expect(SEMANTIC_ROLE_VALUES).toContain(role);
+      expect(semanticRoleSemantics(role).state.disabled).toBe("unsupported");
+    }
+    expect(SEMANTIC_ROLE_VALUES).toContain("gridcell");
+    expect(semanticRoleSemantics("gridcell")).toMatchObject({
+      primaryState: "selected",
+      state: { selected: "optional" },
+    });
+  });
+
   it("gives live regions safe defaults and keeps non-live roles quiet", () => {
     expect(semanticRoleSemantics("alert").defaultLive).toBe("assertive");
     expect(semanticRoleSemantics("status").defaultLive).toBe("polite");

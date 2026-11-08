@@ -45,6 +45,14 @@ const ROLE_NAMES = Object.freeze([
   "toolbar",
   "tree",
   "treeitem",
+  "slider",
+  "spinbutton",
+  "group",
+  "radiogroup",
+  "tooltip",
+  "meter",
+  "searchbox",
+  "gridcell",
 ] as const);
 const TRACE_KINDS = Object.freeze([
   "action",

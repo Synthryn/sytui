@@ -96,7 +96,7 @@ describe("optional native accessibility host seam", () => {
       reason: "bridge-revision-unsupported",
       error: {
         code: "SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED",
-        remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract ${ACCESSIBILITY_REVISION}, 0.4, 0.3, or 0.2, or remove unsupported semantic roles`,
+        remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract ${ACCESSIBILITY_REVISION}, 0.5, 0.4, 0.3, or 0.2, or remove unsupported semantic roles`,
       },
     });
   });
@@ -220,14 +220,59 @@ describe("optional native accessibility host seam", () => {
       ok: false,
       error: {
         code: "SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED",
-        remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract ${ACCESSIBILITY_REVISION}, 0.4, 0.3, or 0.2, or remove unsupported semantic roles`,
+        remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract ${ACCESSIBILITY_REVISION}, 0.5, 0.4, 0.3, or 0.2, or remove unsupported semantic roles`,
       },
     });
     expect(sent).toHaveLength(1);
     await legacyHost.close();
   });
 
-  it("emits and accepts the exact negotiated current 0.5 revision", async () => {
+  it.each(["0.4", "0.5"] as const)("refuses new roles when downgrading to %s", async (revision) => {
+    const sent: unknown[] = [];
+    const host = requireAvailable(
+      createOptionalAccessibilityHost({
+        sessionGeneration: 7n,
+        transport: {
+          bridgeRevision: ACCESSIBILITY_BRIDGE_REVISION,
+          accessibilityContractRevision: revision,
+          send: (value) => {
+            sent.push(value);
+          },
+        },
+      }),
+    );
+    expect(await host.publish(input)).toMatchObject({ ok: true });
+    expect(sent[0]).toMatchObject({ snapshot: { spec: { revision } } });
+    for (const role of [
+      "slider",
+      "spinbutton",
+      "group",
+      "radiogroup",
+      "tooltip",
+      "meter",
+      "searchbox",
+      "gridcell",
+    ] as const) {
+      expect(
+        await host.publish({
+          ...input,
+          nodes: input.nodes.map((node) => ({
+            ...node,
+            role,
+            state,
+            actions: [],
+          })),
+        }),
+      ).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED" },
+      });
+    }
+    expect(sent).toHaveLength(1);
+    await host.close();
+  });
+
+  it("emits and accepts the exact negotiated current 0.6 revision", async () => {
     const sent: unknown[] = [];
     const actions: BridgeAction[] = [];
     const host = requireAvailable(
@@ -251,7 +296,7 @@ describe("optional native accessibility host seam", () => {
 
     expect(published).toMatchObject({
       ok: true,
-      value: { snapshot: { spec: { revision: "0.5" } } },
+      value: { snapshot: { spec: { revision: "0.6" } } },
     });
     expect(sent[0]).toMatchObject({ snapshot: { spec: { revision: ACCESSIBILITY_REVISION } } });
     expect(accepted).toMatchObject({ ok: true, value: { kind: "action-accepted" } });
@@ -270,7 +315,7 @@ describe("optional native accessibility host seam", () => {
     Object.defineProperty(transport, "accessibilityContractRevision", {
       configurable: true,
       enumerable: true,
-      value: "0.6",
+      value: "0.7",
     });
 
     const result = createOptionalAccessibilityHost({ sessionGeneration: 7n, transport });
@@ -280,7 +325,7 @@ describe("optional native accessibility host seam", () => {
       reason: "bridge-revision-unsupported",
       error: {
         code: "SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED",
-        remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract ${ACCESSIBILITY_REVISION}, 0.4, 0.3, or 0.2, or remove unsupported semantic roles`,
+        remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract ${ACCESSIBILITY_REVISION}, 0.5, 0.4, 0.3, or 0.2, or remove unsupported semantic roles`,
       },
     });
   });
@@ -341,7 +386,7 @@ describe("optional native accessibility host seam", () => {
         }),
       ),
     );
-    const unsupported = await host.receive(message(host, actionForRevision("0.6")));
+    const unsupported = await host.receive(message(host, actionForRevision("0.7")));
 
     expect(published).toMatchObject({ ok: true });
     expect(sent[0]).toMatchObject({
@@ -389,7 +434,7 @@ describe("optional native accessibility host seam", () => {
       error: {
         code: "SYTUI_CONTRACT_REVISION_UNSUPPORTED",
         class: "contract-mismatch",
-        remedy: "send accessibility contract 0.5 or a supported legacy revision",
+        remedy: "send accessibility contract 0.6 or a supported legacy revision",
       },
     });
     await host.close();

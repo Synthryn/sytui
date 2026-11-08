@@ -6,7 +6,7 @@
 
 Turn a setting on or off when the change takes effect immediately.
 
-- **Catalogue revision:** `0.52`
+- **Catalogue revision:** `0.53`
 - **Group:** `forms`
 
 ## Aliases

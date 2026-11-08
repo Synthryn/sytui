@@ -6,7 +6,7 @@
 
 Review changes between two versions of text in a compact, line-oriented view.
 
-- **Catalogue revision:** `0.52`
+- **Catalogue revision:** `0.53`
 - **Group:** `content`
 
 ## Aliases

@@ -6,7 +6,7 @@
 
 Add a compact count, status, or label beside the item it describes.
 
-- **Catalogue revision:** `0.52`
+- **Catalogue revision:** `0.53`
 - **Group:** `feedback`
 
 ## Aliases

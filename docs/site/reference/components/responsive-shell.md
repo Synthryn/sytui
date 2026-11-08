@@ -6,7 +6,7 @@
 
 Keep navigation and page content usable by switching layout when terminal width is tight.
 
-- **Catalogue revision:** `0.52`
+- **Catalogue revision:** `0.53`
 - **Group:** `layout`
 
 ## Aliases

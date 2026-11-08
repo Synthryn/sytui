@@ -11,7 +11,7 @@ redacted error and leaves the previous state and invalidation epoch unchanged.
 Native hosts own retained tree state, rendering, terminal output, and recovery.
 
 `AccessibilityBridge` is an optional, versioned projection of the Rust-owned
-`accessibility:0.5` semantic contract. It validates fresh actions and resync
+`accessibility:0.6` semantic contract. It validates fresh actions and resync
 messages without owning input, rendering, scheduling, PTY, SSH, or a native
 accessibility API. Its role/name/state metadata is useful to cooperating hosts
 and textual tests; it is not a UIAutomation, AT-SPI, AccessKit, or screen-reader

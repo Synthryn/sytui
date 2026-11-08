@@ -80,12 +80,12 @@ function isDeepRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export const COMPONENT_CATALOGUE_METADATA_CONTRACT_ID = "sytui.component-catalogue" as const;
-export const COMPONENT_CATALOGUE_METADATA_REVISION = "0.52" as const;
+export const COMPONENT_CATALOGUE_METADATA_REVISION = "0.53" as const;
 export const COMPONENT_CATALOGUE_METADATA_HASH_ALGORITHM = "sha256" as const;
 export const COMPONENT_CATALOGUE_METADATA_DIGEST_SCOPE =
   "canonical-json-with-hash-omitted" as const;
 export const COMPONENT_CATALOGUE_METADATA_HASH =
-  "00d174a062d39f1cd9323a0a063ab6eae214c196acdac15c4cc0e2a1a444919e" as const;
+  "b0cbac97b480529ad015482cddfd68240e5afbad647d94780d4d2e0fab212500" as const;
 // oxfmt-ignore
 const COMPONENT_CATALOGUE_METADATA_VALUES = [
   Object.freeze({"name":"Accordion","aliases":[],"group":"feedback","description":"Let readers expand only the sections they need from a compact set of content.","props":["items","expandedIds"],"states":["default","selected","empty"],"parts":["root","item"],"dataAttributes":["data-part","data-state","data-selected","data-empty"],"events":["select"],"semantics":["region","button"],"recipes":{"default":null,"precedence":["defaultRecipe","className","style","partStyles"]},"examples":[{"id":"default","props":{"items":[]},"source":"<Accordion items={[]} />","title":"Accordion"}]} as const),

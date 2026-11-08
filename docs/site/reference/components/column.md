@@ -6,7 +6,7 @@
 
 Arrange child content vertically with a consistent gap between items.
 
-- **Catalogue revision:** `0.52`
+- **Catalogue revision:** `0.53`
 - **Group:** `layout`
 
 ## Aliases

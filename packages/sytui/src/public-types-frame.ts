@@ -40,7 +40,15 @@ export interface SytuiAccessibilityNode {
     | "textbox"
     | "toolbar"
     | "tree"
-    | "treeitem";
+    | "treeitem"
+    | "slider"
+    | "spinbutton"
+    | "group"
+    | "radiogroup"
+    | "tooltip"
+    | "meter"
+    | "searchbox"
+    | "gridcell";
   readonly name: string;
   readonly description: string | null;
   readonly value: string | null;

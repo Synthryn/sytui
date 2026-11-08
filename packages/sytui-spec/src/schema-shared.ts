@@ -145,6 +145,7 @@ export const CONTRACT_REVISION_RECORD = object({
     "0.10",
     "0.11",
     "0.12",
+    "0.13",
   ),
   semanticHash: reference("Sha256"),
   schemaHash: reference("Sha256"),
@@ -168,7 +169,7 @@ export const CONTRACT_ARTIFACT_DIGESTS = object({
 
 export const CONTRACT_MANIFEST = object({
   contractId: literal("sytui.core"),
-  revision: literal("0.12"),
+  revision: literal("0.13"),
   hashAlgorithm: literal("sha256"),
   semanticHash: reference("Sha256"),
   schemaHashes: object({

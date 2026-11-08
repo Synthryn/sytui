@@ -29,7 +29,7 @@ const HASH = "a".repeat(64);
 
 function frame(): CellFrame {
   return {
-    spec: { contractId: "CellFrame", revision: "0.3" },
+    spec: { contractId: "CellFrame", revision: "0.4" },
     frameId: "1",
     sceneRevision: "1",
     columns: 1,

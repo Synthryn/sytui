@@ -109,7 +109,7 @@ describe("native component frame source ownership", () => {
     );
     const { frameHash, ...payload } = frame;
 
-    expect(frame.spec).toEqual({ contractId: "CellFrame", revision: "0.3" });
+    expect(frame.spec).toEqual({ contractId: "CellFrame", revision: "0.4" });
     expect(Object.keys(frame).toSorted()).toEqual([
       "cells",
       "columns",

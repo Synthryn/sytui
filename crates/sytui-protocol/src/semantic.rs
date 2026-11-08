@@ -123,11 +123,19 @@ pub enum SemanticRole {
     Toolbar,
     Tree,
     TreeItem,
+    Slider,
+    Spinbutton,
+    Group,
+    Radiogroup,
+    Tooltip,
+    Meter,
+    Searchbox,
+    Gridcell,
 }
 
 impl SemanticRole {
     /// Every admitted role in canonical artifact order.
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 43] = [
         Self::Application,
         Self::Alert,
         Self::Button,
@@ -163,6 +171,14 @@ impl SemanticRole {
         Self::Toolbar,
         Self::Tree,
         Self::TreeItem,
+        Self::Slider,
+        Self::Spinbutton,
+        Self::Group,
+        Self::Radiogroup,
+        Self::Tooltip,
+        Self::Meter,
+        Self::Searchbox,
+        Self::Gridcell,
     ];
 
     /// Return the stable role spelling.
@@ -204,6 +220,14 @@ impl SemanticRole {
             Self::Toolbar => "toolbar",
             Self::Tree => "tree",
             Self::TreeItem => "treeitem",
+            Self::Slider => "slider",
+            Self::Spinbutton => "spinbutton",
+            Self::Group => "group",
+            Self::Radiogroup => "radiogroup",
+            Self::Tooltip => "tooltip",
+            Self::Meter => "meter",
+            Self::Searchbox => "searchbox",
+            Self::Gridcell => "gridcell",
         }
     }
 
@@ -246,6 +270,14 @@ impl SemanticRole {
             "toolbar" => Self::Toolbar,
             "tree" => Self::Tree,
             "treeitem" => Self::TreeItem,
+            "slider" => Self::Slider,
+            "spinbutton" => Self::Spinbutton,
+            "group" => Self::Group,
+            "radiogroup" => Self::Radiogroup,
+            "tooltip" => Self::Tooltip,
+            "meter" => Self::Meter,
+            "searchbox" => Self::Searchbox,
+            "gridcell" => Self::Gridcell,
             _ => return None,
         })
     }
@@ -280,7 +312,9 @@ impl SemanticRole {
             | Self::Tablist
             | Self::Tabpanel
             | Self::Toolbar
-            | Self::Tree => base_policy(self, SemanticLive::Off),
+            | Self::Tree
+            | Self::Tooltip
+            | Self::Meter => base_policy(self, SemanticLive::Off),
             Self::Button | Self::MenuItem => {
                 state_policy(self, None, unsupported, optional, optional, optional)
             }
@@ -293,7 +327,7 @@ impl SemanticRole {
                 unsupported,
                 SemanticLive::Off,
             ),
-            Self::Cell => SemanticRolePolicy::new(
+            Self::Cell | Self::Gridcell => SemanticRolePolicy::new(
                 self,
                 Some(SemanticStateKey::Selected),
                 unsupported,
@@ -354,7 +388,12 @@ impl SemanticRole {
                 optional,
                 optional,
             ),
-            Self::Textbox => {
+            Self::Textbox
+            | Self::Searchbox
+            | Self::Slider
+            | Self::Spinbutton
+            | Self::Group
+            | Self::Radiogroup => {
                 state_policy(self, None, unsupported, optional, unsupported, unsupported)
             }
         }
@@ -549,6 +588,25 @@ mod tests {
         assert_eq!(SemanticRole::Combobox.policy().expanded(), SemanticStateSupport::Required);
         assert_eq!(SemanticRole::Alert.policy().default_live(), SemanticLive::Assertive);
         assert_eq!(SemanticRole::Status.policy().default_live(), SemanticLive::Polite);
+    }
+
+    #[test]
+    fn widget_roles_carry_their_documented_state_policy() {
+        for role in [
+            SemanticRole::Slider,
+            SemanticRole::Spinbutton,
+            SemanticRole::Group,
+            SemanticRole::Radiogroup,
+            SemanticRole::Searchbox,
+        ] {
+            assert_eq!(role.policy().disabled(), SemanticStateSupport::Optional);
+            assert_eq!(role.policy().checked(), SemanticStateSupport::Unsupported);
+        }
+        for role in [SemanticRole::Tooltip, SemanticRole::Meter] {
+            assert_eq!(role.policy().disabled(), SemanticStateSupport::Unsupported);
+        }
+        assert_eq!(SemanticRole::Gridcell.policy().primary_state(), Some(SemanticStateKey::Selected));
+        assert_eq!(SemanticRole::Gridcell.policy().selected(), SemanticStateSupport::Optional);
     }
 
     #[test]

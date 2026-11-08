@@ -295,7 +295,7 @@ function sliderView(options: NormalizedSlider): UIElement {
           ),
           state: { ...options.rest.semantics?.state, disabled: options.disabled },
         },
-        "region",
+        "slider",
         options.label,
       ),
       bindings: sliderKeyboardBindings({

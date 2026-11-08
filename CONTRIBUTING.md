@@ -612,8 +612,9 @@ orientation. Caller variants and part styles retain their existing precedence.
 Do not globally reclassify `mergeLayout` patches: controlled geometry and
 interaction constraints are not presentation defaults.
 
-Native slice 0.13 adds original-source transactions at mutation revision 0.7;
-the unchanged core scene contract remains 0.12. `SetStyleAuthoring` owns a node's
+Native slice 0.13 added original-source transactions at mutation revision 0.7
+and core scene revision 0.12. Native slice 0.15 now binds core 0.13's expanded
+semantic role vocabulary without changing mutation revision 0.7. `SetStyleAuthoring` owns a node's
 original packet, while `SetStyleAuthoringTheme` owns the session theme and
 explicit light/ASCII preferences. Use budgeted engine or native-session commits.
 Compilation observes the prospective tree, theme and generation-bearing native

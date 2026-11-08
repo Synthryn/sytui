@@ -301,7 +301,7 @@ describe("@sytui/ui slider", () => {
     });
     expect(slider.props).toMatchObject({
       semantics: {
-        role: "region",
+        role: "slider",
         name: "Volume",
         value: "35",
         state: { disabled: false },

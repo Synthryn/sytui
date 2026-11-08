@@ -209,7 +209,7 @@ for the error-code remedies.
 
 ## Accessibility stays semantic
 
-The Rust-owned `accessibility:0.5` contract carries role, accessible name,
+The Rust-owned `accessibility:0.6` contract carries role, accessible name,
 description, value, checked/disabled/expanded/selected state, relationships,
 and live-region policy. Give every interactive surface a stable accessible
 name and a keyboard route; use pointer input as a second route when the

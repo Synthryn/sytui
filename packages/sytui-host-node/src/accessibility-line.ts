@@ -776,5 +776,11 @@ function hostFailure<Value>(
 function isAccessibilityContractRevision(
   value: unknown,
 ): value is AccessibilityNativeHostContractRevision {
-  return value === "0.2" || value === "0.3" || value === "0.4" || value === ACCESSIBILITY_REVISION;
+  return (
+    value === "0.2" ||
+    value === "0.3" ||
+    value === "0.4" ||
+    value === "0.5" ||
+    value === ACCESSIBILITY_REVISION
+  );
 }

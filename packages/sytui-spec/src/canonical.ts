@@ -83,7 +83,19 @@ function canonicalizeValidated(
 
 function schemaRevision(
   schemaId: ContractSchemaId,
-): "0.2" | "0.3" | "0.4" | "0.5" | "0.6" | "0.7" | "0.8" | "0.9" | "0.10" | "0.11" | "0.12" {
+):
+  | "0.2"
+  | "0.3"
+  | "0.4"
+  | "0.5"
+  | "0.6"
+  | "0.7"
+  | "0.8"
+  | "0.9"
+  | "0.10"
+  | "0.11"
+  | "0.12"
+  | "0.13" {
   if (
     [
       "CapabilityRequest",
@@ -98,11 +110,11 @@ function schemaRevision(
       "TaskOutcome",
     ].some((coreId) => coreId === schemaId)
   ) {
-    return "0.12";
+    return "0.13";
   }
   if (schemaId === "SemanticSnapshot") {
-    return "0.6";
+    return "0.7";
   }
-  if (schemaId === "AccessibilitySnapshot" || schemaId === "BridgeAction") return "0.5";
-  return "0.3";
+  if (schemaId === "AccessibilitySnapshot" || schemaId === "BridgeAction") return "0.6";
+  return "0.4";
 }

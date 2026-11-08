@@ -21,7 +21,7 @@ import { createAccessibilitySnapshot, type AccessibilityProjectionInput } from "
 
 const UINT64_MAX = 18_446_744_073_709_551_615n;
 const ACCESSIBILITY_CONTRACT_REVISION = ACCESSIBILITY_REVISION;
-const LEGACY_ACCESSIBILITY_CONTRACT_REVISIONS = ["0.2", "0.3", "0.4"] as const;
+const LEGACY_ACCESSIBILITY_CONTRACT_REVISIONS = ["0.2", "0.3", "0.4", "0.5"] as const;
 
 type LegacyAccessibilityContractRevision = (typeof LEGACY_ACCESSIBILITY_CONTRACT_REVISIONS)[number];
 
@@ -65,6 +65,7 @@ const ACCESSIBILITY_ROLES_BY_LEGACY_REVISION: Readonly<
   "0.2": ACCESSIBILITY_ROLES_02,
   "0.3": ACCESSIBILITY_ROLES_03,
   "0.4": ACCESSIBILITY_ROLES_04,
+  "0.5": ACCESSIBILITY_ROLES_04,
 });
 
 const SUPPORTED_ACCESSIBILITY_CONTRACT_REVISIONS = Object.freeze([
@@ -611,7 +612,7 @@ function upgradeAccessibilityContractRevision(
 function isLegacyAccessibilityContractRevision(
   value: JsonValue,
 ): value is LegacyAccessibilityContractRevision {
-  return value === "0.2" || value === "0.3" || value === "0.4";
+  return value === "0.2" || value === "0.3" || value === "0.4" || value === "0.5";
 }
 
 function unsupportedAccessibilityRevision(value: JsonValue): ContractResult<never> | null {

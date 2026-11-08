@@ -391,6 +391,94 @@
         "selected": "optional"
       },
       "defaultLive": "off"
+    },
+    {
+      "role": "slider",
+      "primaryState": null,
+      "state": {
+        "checked": "unsupported",
+        "disabled": "optional",
+        "expanded": "unsupported",
+        "selected": "unsupported"
+      },
+      "defaultLive": "off"
+    },
+    {
+      "role": "spinbutton",
+      "primaryState": null,
+      "state": {
+        "checked": "unsupported",
+        "disabled": "optional",
+        "expanded": "unsupported",
+        "selected": "unsupported"
+      },
+      "defaultLive": "off"
+    },
+    {
+      "role": "group",
+      "primaryState": null,
+      "state": {
+        "checked": "unsupported",
+        "disabled": "optional",
+        "expanded": "unsupported",
+        "selected": "unsupported"
+      },
+      "defaultLive": "off"
+    },
+    {
+      "role": "radiogroup",
+      "primaryState": null,
+      "state": {
+        "checked": "unsupported",
+        "disabled": "optional",
+        "expanded": "unsupported",
+        "selected": "unsupported"
+      },
+      "defaultLive": "off"
+    },
+    {
+      "role": "tooltip",
+      "primaryState": null,
+      "state": {
+        "checked": "unsupported",
+        "disabled": "unsupported",
+        "expanded": "unsupported",
+        "selected": "unsupported"
+      },
+      "defaultLive": "off"
+    },
+    {
+      "role": "meter",
+      "primaryState": null,
+      "state": {
+        "checked": "unsupported",
+        "disabled": "unsupported",
+        "expanded": "unsupported",
+        "selected": "unsupported"
+      },
+      "defaultLive": "off"
+    },
+    {
+      "role": "searchbox",
+      "primaryState": null,
+      "state": {
+        "checked": "unsupported",
+        "disabled": "optional",
+        "expanded": "unsupported",
+        "selected": "unsupported"
+      },
+      "defaultLive": "off"
+    },
+    {
+      "role": "gridcell",
+      "primaryState": "selected",
+      "state": {
+        "checked": "unsupported",
+        "disabled": "optional",
+        "expanded": "unsupported",
+        "selected": "optional"
+      },
+      "defaultLive": "off"
     }
   ],
   "fixtures": [

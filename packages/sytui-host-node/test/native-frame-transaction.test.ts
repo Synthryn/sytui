@@ -42,7 +42,7 @@ const ROUTE: RouteEvidence = {
 const CAPABILITY_SNAPSHOT = { routeGeneration: "1", evidence: [] } as const;
 
 const FRAME: CellFrame = {
-  spec: { contractId: "CellFrame", revision: "0.3" },
+  spec: { contractId: "CellFrame", revision: "0.4" },
   frameId: "1",
   sceneRevision: "1",
   columns: 1,
@@ -83,7 +83,7 @@ describe("native frame transaction", () => {
     });
 
     expect(validateContractValue("TerminalTransaction", transaction).ok).toBe(true);
-    expect(transaction.spec.revision).toBe("0.3");
+    expect(transaction.spec.revision).toBe("0.4");
     expect(transaction.encodedBase64).toBe("");
     expect(transaction.operations).toEqual([]);
     expect(transaction.writeBoundaries).toEqual([]);
@@ -108,7 +108,7 @@ describe("native frame transaction", () => {
     });
 
     expect(validateContractValue("TerminalTransaction", transaction).ok).toBe(true);
-    expect(transaction.spec.revision).toBe("0.3");
+    expect(transaction.spec.revision).toBe("0.4");
     expect(transaction.encodedBase64).toBe("");
     expect(transaction.operations).toEqual([]);
     expect(transaction.writeBoundaries).toEqual([]);

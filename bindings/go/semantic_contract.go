@@ -40,6 +40,14 @@ const (
 	SemanticRoleToolbar      SemanticRole = "toolbar"
 	SemanticRoleTree         SemanticRole = "tree"
 	SemanticRoleTreeItem     SemanticRole = "treeitem"
+	SemanticRoleSlider       SemanticRole = "slider"
+	SemanticRoleSpinbutton   SemanticRole = "spinbutton"
+	SemanticRoleGroup        SemanticRole = "group"
+	SemanticRoleRadiogroup   SemanticRole = "radiogroup"
+	SemanticRoleTooltip      SemanticRole = "tooltip"
+	SemanticRoleMeter        SemanticRole = "meter"
+	SemanticRoleSearchbox    SemanticRole = "searchbox"
+	SemanticRoleGridcell     SemanticRole = "gridcell"
 )
 
 // SemanticStateKey identifies one shared semantic state field.
@@ -79,7 +87,7 @@ type SemanticRolePolicy struct {
 }
 
 // SemanticRoleValues is the canonical role order.
-var SemanticRoleValues = []SemanticRole{SemanticRoleApplication, SemanticRoleAlert, SemanticRoleButton, SemanticRoleCheckbox, SemanticRoleChart, SemanticRoleCell, SemanticRoleColumnHeader, SemanticRoleCombobox, SemanticRoleDialog, SemanticRoleDocument, SemanticRoleForm, SemanticRoleGrid, SemanticRoleHeading, SemanticRoleLink, SemanticRoleListbox, SemanticRoleList, SemanticRoleListItem, SemanticRoleLog, SemanticRoleMenu, SemanticRoleMenuItem, SemanticRoleOption, SemanticRoleProgressbar, SemanticRoleRadio, SemanticRoleRegion, SemanticRoleRow, SemanticRoleSeparator, SemanticRoleStatus, SemanticRoleSwitch, SemanticRoleTab, SemanticRoleTablist, SemanticRoleTabpanel, SemanticRoleTextbox, SemanticRoleToolbar, SemanticRoleTree, SemanticRoleTreeItem}
+var SemanticRoleValues = []SemanticRole{SemanticRoleApplication, SemanticRoleAlert, SemanticRoleButton, SemanticRoleCheckbox, SemanticRoleChart, SemanticRoleCell, SemanticRoleColumnHeader, SemanticRoleCombobox, SemanticRoleDialog, SemanticRoleDocument, SemanticRoleForm, SemanticRoleGrid, SemanticRoleHeading, SemanticRoleLink, SemanticRoleListbox, SemanticRoleList, SemanticRoleListItem, SemanticRoleLog, SemanticRoleMenu, SemanticRoleMenuItem, SemanticRoleOption, SemanticRoleProgressbar, SemanticRoleRadio, SemanticRoleRegion, SemanticRoleRow, SemanticRoleSeparator, SemanticRoleStatus, SemanticRoleSwitch, SemanticRoleTab, SemanticRoleTablist, SemanticRoleTabpanel, SemanticRoleTextbox, SemanticRoleToolbar, SemanticRoleTree, SemanticRoleTreeItem, SemanticRoleSlider, SemanticRoleSpinbutton, SemanticRoleGroup, SemanticRoleRadiogroup, SemanticRoleTooltip, SemanticRoleMeter, SemanticRoleSearchbox, SemanticRoleGridcell}
 
 // SemanticRolePolicies contains the canonical policy for every role.
 var SemanticRolePolicies = map[SemanticRole]SemanticRolePolicy{
@@ -291,6 +299,54 @@ var SemanticRolePolicies = map[SemanticRole]SemanticRolePolicy{
 		Role:         SemanticRoleTreeItem,
 		PrimaryState: semanticStateKey("selected"),
 		State:        map[SemanticStateKey]SemanticStateSupport{SemanticStateKeyChecked: SemanticStateSupportUnsupported, SemanticStateKeyDisabled: SemanticStateSupportOptional, SemanticStateKeyExpanded: SemanticStateSupportOptional, SemanticStateKeySelected: SemanticStateSupportOptional},
+		DefaultLive:  SemanticLiveOff,
+	},
+	SemanticRoleSlider: {
+		Role:         SemanticRoleSlider,
+		PrimaryState: nil,
+		State:        map[SemanticStateKey]SemanticStateSupport{SemanticStateKeyChecked: SemanticStateSupportUnsupported, SemanticStateKeyDisabled: SemanticStateSupportOptional, SemanticStateKeyExpanded: SemanticStateSupportUnsupported, SemanticStateKeySelected: SemanticStateSupportUnsupported},
+		DefaultLive:  SemanticLiveOff,
+	},
+	SemanticRoleSpinbutton: {
+		Role:         SemanticRoleSpinbutton,
+		PrimaryState: nil,
+		State:        map[SemanticStateKey]SemanticStateSupport{SemanticStateKeyChecked: SemanticStateSupportUnsupported, SemanticStateKeyDisabled: SemanticStateSupportOptional, SemanticStateKeyExpanded: SemanticStateSupportUnsupported, SemanticStateKeySelected: SemanticStateSupportUnsupported},
+		DefaultLive:  SemanticLiveOff,
+	},
+	SemanticRoleGroup: {
+		Role:         SemanticRoleGroup,
+		PrimaryState: nil,
+		State:        map[SemanticStateKey]SemanticStateSupport{SemanticStateKeyChecked: SemanticStateSupportUnsupported, SemanticStateKeyDisabled: SemanticStateSupportOptional, SemanticStateKeyExpanded: SemanticStateSupportUnsupported, SemanticStateKeySelected: SemanticStateSupportUnsupported},
+		DefaultLive:  SemanticLiveOff,
+	},
+	SemanticRoleRadiogroup: {
+		Role:         SemanticRoleRadiogroup,
+		PrimaryState: nil,
+		State:        map[SemanticStateKey]SemanticStateSupport{SemanticStateKeyChecked: SemanticStateSupportUnsupported, SemanticStateKeyDisabled: SemanticStateSupportOptional, SemanticStateKeyExpanded: SemanticStateSupportUnsupported, SemanticStateKeySelected: SemanticStateSupportUnsupported},
+		DefaultLive:  SemanticLiveOff,
+	},
+	SemanticRoleTooltip: {
+		Role:         SemanticRoleTooltip,
+		PrimaryState: nil,
+		State:        map[SemanticStateKey]SemanticStateSupport{SemanticStateKeyChecked: SemanticStateSupportUnsupported, SemanticStateKeyDisabled: SemanticStateSupportUnsupported, SemanticStateKeyExpanded: SemanticStateSupportUnsupported, SemanticStateKeySelected: SemanticStateSupportUnsupported},
+		DefaultLive:  SemanticLiveOff,
+	},
+	SemanticRoleMeter: {
+		Role:         SemanticRoleMeter,
+		PrimaryState: nil,
+		State:        map[SemanticStateKey]SemanticStateSupport{SemanticStateKeyChecked: SemanticStateSupportUnsupported, SemanticStateKeyDisabled: SemanticStateSupportUnsupported, SemanticStateKeyExpanded: SemanticStateSupportUnsupported, SemanticStateKeySelected: SemanticStateSupportUnsupported},
+		DefaultLive:  SemanticLiveOff,
+	},
+	SemanticRoleSearchbox: {
+		Role:         SemanticRoleSearchbox,
+		PrimaryState: nil,
+		State:        map[SemanticStateKey]SemanticStateSupport{SemanticStateKeyChecked: SemanticStateSupportUnsupported, SemanticStateKeyDisabled: SemanticStateSupportOptional, SemanticStateKeyExpanded: SemanticStateSupportUnsupported, SemanticStateKeySelected: SemanticStateSupportUnsupported},
+		DefaultLive:  SemanticLiveOff,
+	},
+	SemanticRoleGridcell: {
+		Role:         SemanticRoleGridcell,
+		PrimaryState: semanticStateKey("selected"),
+		State:        map[SemanticStateKey]SemanticStateSupport{SemanticStateKeyChecked: SemanticStateSupportUnsupported, SemanticStateKeyDisabled: SemanticStateSupportOptional, SemanticStateKeyExpanded: SemanticStateSupportUnsupported, SemanticStateKeySelected: SemanticStateSupportOptional},
 		DefaultLive:  SemanticLiveOff,
 	},
 }

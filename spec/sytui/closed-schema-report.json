@@ -1,63 +1,63 @@
 {
-  "reportRevision": "0.12",
-  "contractRevision": "sytui.core:0.12",
+  "reportRevision": "0.13",
+  "contractRevision": "sytui.core:0.13",
   "schemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "canonicalization": "RFC8785",
   "closure": "additionalProperties-false-on-every-object-schema",
-  "manifestDigest": "180d3d02870cfebcb4144eb1a42aa0df2ad52f53be1475f6f6c847ba4382cbe9",
+  "manifestDigest": "e9615dc63f892e6c0d784b329dd3f0cfeacf438b76d2fda4dc878848db786702",
   "identityDecision": {
     "kind": "new-minor-revision",
-    "from": "sytui.core:0.11",
-    "to": "sytui.core:0.12",
-    "previousManifestDigest": "465ed3d9077c40e4af5e7af336927b901b75d8b873ad7f9ca4b7528f43245287",
-    "reason": "Bound canonical decimal Uint64 values to the unsigned 64-bit range"
+    "from": "sytui.core:0.12",
+    "to": "sytui.core:0.13",
+    "previousManifestDigest": "180d3d02870cfebcb4144eb1a42aa0df2ad52f53be1475f6f6c847ba4382cbe9",
+    "reason": "Extend the closed semantic role vocabulary with slider, spinbutton, group, radiogroup, tooltip, meter, searchbox, and gridcell"
   },
   "documents": [
     {
       "contractId": "CellFrame",
-      "revision": "0.3",
+      "revision": "0.4",
       "path": "schemas/cell-frame.schema.json",
-      "canonicalSha256": "378111cbacb99442c61d5da18bcf6040fcbbfee9dada5abf34d057a2bf8d3171",
+      "canonicalSha256": "06af725aada649aad97a01842e83c7f5ff1b26145060cb688d6fb8ee3242458f",
       "closedObjectSchemas": 11,
       "entrypoints": ["CellFrame"]
     },
     {
       "contractId": "TerminalTransaction",
-      "revision": "0.3",
+      "revision": "0.4",
       "path": "schemas/terminal-transaction.schema.json",
-      "canonicalSha256": "857ced87f351720a5d45c0db3bbd8e6cec40e13ab751457fc87465878894100d",
+      "canonicalSha256": "dc58cd513068c5c6c426f4d4f09e22010016589ae264c980435dfb967cca904d",
       "closedObjectSchemas": 16,
       "entrypoints": ["CapabilitySnapshot", "ModeLease", "RouteEvidence", "TerminalTransaction"]
     },
     {
       "contractId": "accessibility",
-      "revision": "0.5",
+      "revision": "0.6",
       "path": "schemas/accessibility.schema.json",
-      "canonicalSha256": "047dc0db8963ecf7d7d664d1bd0dc49ffc45392ad0c8c4a8312c80701549c678",
+      "canonicalSha256": "ffe7fbfdadb2ab07a503bdfbd8b60f94a4a59035fdd9cbc18c29b4ca7d249500",
       "closedObjectSchemas": 11,
       "entrypoints": ["AccessibilitySnapshot", "BridgeAction"]
     },
     {
       "contractId": "events",
-      "revision": "0.6",
+      "revision": "0.7",
       "path": "schemas/events.schema.json",
-      "canonicalSha256": "ca11c967cf5d3a4cbb0ede620d9f1e94efd0ff59b3a446601c9b6609c6e250d4",
+      "canonicalSha256": "97a378c814d570f7a6e1da8f6f8c442bf94343cc62e3388480de135377e79799",
       "closedObjectSchemas": 12,
       "entrypoints": ["SemanticSnapshot"]
     },
     {
       "contractId": "scenarios",
-      "revision": "0.3",
+      "revision": "0.4",
       "path": "schemas/scenarios.schema.json",
-      "canonicalSha256": "b69b15382d5fb24003b8fc7b20ff57acd8753fe39635c54e96c915dc0e4b0e83",
+      "canonicalSha256": "24cb864a86844864a45e883e4435c1d9cb1368b2a74cae93dd0004d374b71b6d",
       "closedObjectSchemas": 14,
       "entrypoints": ["Scenario"]
     },
     {
       "contractId": "sytui.core",
-      "revision": "0.12",
+      "revision": "0.13",
       "path": "schemas/sytui.core.schema.json",
-      "canonicalSha256": "46943262be37b28adfeeb77fe7c78c6d4f0897066be73fa71cfe63b6c659b1e5",
+      "canonicalSha256": "00f377300221ef9ff15656742d665578d0ccda12ae76f9826ec09b7f3241b792",
       "closedObjectSchemas": 42,
       "entrypoints": [
         "CapabilityRequest",
@@ -74,12 +74,12 @@
     },
     {
       "contractId": "traces",
-      "revision": "0.3",
+      "revision": "0.4",
       "path": "schemas/traces.schema.json",
-      "canonicalSha256": "e480d1a21b3b62a18db8a01ff784ba9d60bb2dd19851e964a856ae491b395643",
+      "canonicalSha256": "f6874481bfe480bb84ceb87ca389fa60ee4bf75547778c6e4b5fc1c014886c57",
       "closedObjectSchemas": 7,
       "entrypoints": ["BenchmarkEnvironment", "BenchmarkResult", "TraceGap", "TraceRecord"]
     }
   ],
-  "catalogDigest": "d35301fb0d56d3367c2748d2463578019466f6d1842c8e93c9805c3f9ecd77ac"
+  "catalogDigest": "28052ac9cbe3edf66bd6ec232e26918beb2ea919a45ba1db672b1e1ee8829577"
 }

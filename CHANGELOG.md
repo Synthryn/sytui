@@ -23,6 +23,10 @@ rerender }`.
 
 ### Changed
 
+- Core contract 0.13 adds `slider`, `spinbutton`, `group`, `radiogroup`,
+  `tooltip`, `meter`, `searchbox` and `gridcell` roles. Accessibility 0.6
+  preserves legacy 0.5 vocabulary checks; catalogue 0.53 gives Slider its
+  `slider` role.
 - **Breaking:** `createReactApp` and `runReactApp` are removed in favour of `run`.
   The generated starter is one React component using `run`.
 - Kitty-first rendering with a cell fallback: screen-sized Kitty surfaces are

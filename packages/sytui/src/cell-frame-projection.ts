@@ -52,7 +52,7 @@ const MAX_SPATIAL_INDEX_ENTRIES = 1_000_000;
 const SPATIAL_BUCKET_SIZE = 16;
 const LINK_HASH_OFFSET = 14_695_981_039_346_656_037n;
 const LINK_HASH_PRIME = 1_099_511_628_211n;
-const CELL_FRAME_REVISION: CellFrame["spec"]["revision"] = "0.3";
+const CELL_FRAME_REVISION: CellFrame["spec"]["revision"] = "0.4";
 
 interface ProjectionDependencies {
   readonly createRenderRoot: (options: SytuiRenderOptions) => SytuiRenderRoot;

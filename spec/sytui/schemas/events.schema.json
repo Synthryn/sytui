@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://sytui.dev/spec/0.6/events.schema.json",
+  "$id": "https://sytui.dev/spec/0.7/events.schema.json",
   "title": "SyTUI semantic event contract",
   "$ref": "#/$defs/SemanticSnapshot",
   "$defs": {
@@ -125,7 +125,15 @@
             "textbox",
             "toolbar",
             "tree",
-            "treeitem"
+            "treeitem",
+            "slider",
+            "spinbutton",
+            "group",
+            "radiogroup",
+            "tooltip",
+            "meter",
+            "searchbox",
+            "gridcell"
           ]
         },
         "name": {
@@ -196,7 +204,7 @@
           "const": "events"
         },
         "revision": {
-          "const": "0.6"
+          "const": "0.7"
         }
       },
       "required": ["contractId", "revision"],

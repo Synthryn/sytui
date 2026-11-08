@@ -6,7 +6,7 @@
 
 Embed a terminal session with its live frame, scrollback, and exit or error state.
 
-- **Catalogue revision:** `0.52`
+- **Catalogue revision:** `0.53`
 - **Group:** `content`
 
 ## Aliases

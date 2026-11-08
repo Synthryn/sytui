@@ -132,15 +132,15 @@ export const NATIVE_WIRE_METADATA = Object.freeze({
     core: Object.freeze({
       contractId: "sytui.core",
       hashAlgorithm: "sha256",
-      manifestDigest: "180d3d02870cfebcb4144eb1a42aa0df2ad52f53be1475f6f6c847ba4382cbe9",
-      revision: "0.12",
+      manifestDigest: "e9615dc63f892e6c0d784b329dd3f0cfeacf438b76d2fda4dc878848db786702",
+      revision: "0.13",
     } as const),
     native: Object.freeze({
       contractId: "sytui.native.slice",
       hashAlgorithm: "sha256",
-      manifestDigest: "5116fb247859d5f2efcd84de9a6862957185619ac59df4ac2f244f785fcbb433",
-      revision: "0.14",
-      specRevision: "0.12",
+      manifestDigest: "bd7b63fc2e155213ff849a9117209da269ebaec1c221e84f335d9b4113eaf646",
+      revision: "0.15",
+      specRevision: "0.13",
     } as const),
   } as const),
 } as const);

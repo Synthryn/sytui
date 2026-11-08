@@ -121,9 +121,9 @@ describe("native slice manifest", () => {
     const verified = requireVerifiedManifest(verifyNativeSliceManifest(readManifest()));
 
     expect(verified.manifestDigest).toBe(
-      "5116fb247859d5f2efcd84de9a6862957185619ac59df4ac2f244f785fcbb433",
+      "bd7b63fc2e155213ff849a9117209da269ebaec1c221e84f335d9b4113eaf646",
     );
-    expect(verified.revision).toBe("0.14");
+    expect(verified.revision).toBe("0.15");
     expect(verified.inputDeadlineContract).toEqual({
       standaloneEscapeTimeoutMs: { default: 50, minimum: 1, maximum: 4294967295 },
       pendingInputDeadline: {
@@ -227,7 +227,7 @@ describe("native slice manifest", () => {
       maxDiagnosticBytes: 16_384,
       maxPendingCommits: 256,
     });
-    expect(manifestDigest).toBe("5116fb247859d5f2efcd84de9a6862957185619ac59df4ac2f244f785fcbb433");
+    expect(manifestDigest).toBe("bd7b63fc2e155213ff849a9117209da269ebaec1c221e84f335d9b4113eaf646");
     expect(sha256Text(serializeCanonicalJson(payload))).toBe(manifestDigest);
     const preservedVectors = [
       {

@@ -462,7 +462,7 @@ physical PTY test.
 
 ## Accessibility
 
-Accessibility semantics use the Rust-owned `accessibility:0.5` contract and
+Accessibility semantics use the Rust-owned `accessibility:0.6` contract and
 its generated TypeScript, Python, and Go projections. Frontends author the
 component tree and state; the shared projection carries the role, accessible
 name, description, value, checked/disabled/expanded/selected state,

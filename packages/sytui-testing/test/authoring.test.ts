@@ -130,7 +130,7 @@ describe("SyTUI author and adapter test kit", () => {
       },
     });
     const scenario = requireFixtureScenario();
-    expect(scenario.spec).toEqual({ contractId: "scenarios", revision: "0.3" });
+    expect(scenario.spec).toEqual({ contractId: "scenarios", revision: "0.4" });
     expect(validateContractValue("Scenario", scenario).ok).toBe(true);
     const serializedScenario = requireSerializedScenario(serializeScenario(scenario));
     expect(Object.keys(serializedScenario).toSorted()).toEqual(["canonicalJson", "scenarioHash"]);
