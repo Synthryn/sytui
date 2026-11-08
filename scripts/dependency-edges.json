@@ -14,7 +14,7 @@
     "@sytui/extension-sdk": ["@sytui/spec"],
     "@sytui/host-node": ["@sytui/core", "@sytui/jsx", "@sytui/spec"],
     "@sytui/jsx": ["@sytui/core", "@sytui/spec"],
-    "@sytui/react": ["@sytui/jsx", "@sytui/ui"],
+    "@sytui/react": ["@sytui/core", "@sytui/jsx", "@sytui/ui"],
     "@sytui/spec": [],
     "@sytui/testing": [
       "@sytui/controllers",
