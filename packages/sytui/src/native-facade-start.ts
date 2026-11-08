@@ -240,7 +240,9 @@ export async function startNativeFacade<State>(
     if (context.nativeOutputAuthority)
       assertNativeOutputAuthority(session, context.onOutput, context.nativeOutputOwnership);
     prepareNativePresentation(session);
-    const transactionAllocator = new NativeMutationTransactionAllocator();
+    // A direct React source already stamped its mutation transactions from this allocator.
+    const transactionAllocator =
+      context.source.direct?.transactionAllocator ?? new NativeMutationTransactionAllocator();
     const motionAuthoring = context.outputContext.motionAuthoring ?? createNativeMotionAuthoring();
     const componentReconciler = createComponentReconciler({
       theme: context.theme,

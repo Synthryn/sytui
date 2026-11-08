@@ -14,6 +14,7 @@ import {
   type InputInteractionHostOptions,
   type createFacadeInteractionHost,
   type InputInteractionArtifactSnapshot,
+  type NativeAppliedCommit,
   type NodeTerminalApp,
   predictedInitialFocus,
 } from "@sytui/host-node";
@@ -33,7 +34,7 @@ import {
   escalateProcessSignal,
   resolveRunProcessBoundary,
 } from "./app-lifecycle.ts";
-import type { FrameSource, SourceAppOptions } from "./host-source.ts";
+import type { DirectFrameHost, FrameSource, SourceAppOptions } from "./host-source.ts";
 import { adaptPublicApp, adaptPublicFailure } from "./error-boundary.ts";
 import { SytuiAppError } from "./errors.ts";
 import { createLayoutMeasure, type LayoutMeasure } from "./layout-measure.ts";
@@ -222,6 +223,38 @@ export function createSourceApp<State>(options: SourceAppOptions<State>): SytuiA
   return createSourceAppInternal(options, false);
 }
 
+/** Tells the direct React source about the running host: its focus, `ref.focus()` and presentation inputs. */
+function bindDirectHost<State>(
+  direct: DirectFrameHost | undefined,
+  interactionState: FacadeState<State>,
+  assemblyState: AssemblyState<State>,
+  theme: PublicTypes.SytuiTheme | undefined,
+): void {
+  direct?.bind({
+    focusedNode: () => interactionState.current?.snapshot.focusedNodeId ?? null,
+    focus: (node) => {
+      const result = interactionState.app?.interaction.focus(node);
+      if (result === undefined) throw new TypeError("the application has not started");
+      if (!result.ok) throw new TypeError(`focus refused: ${result.error.code}`);
+    },
+    style: () => ({ theme, styleEnvironment: assemblyState.assembled?.app.styleEnvironment }),
+  });
+}
+
+/** An accepted commit is also a publication: focus moves it made reach `onFocus`/`onBlur`. */
+function directAcceptedCommit(
+  direct: DirectFrameHost | undefined,
+  measured: ReturnType<typeof createNativeMeasuredScrollContext>,
+): { readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void } {
+  if (direct === undefined) return {};
+  return {
+    onAcceptedAppliedCommit: (commit) => {
+      measured.acceptedCommitCallbacks.onAcceptedAppliedCommit(commit);
+      direct.events.syncFocus();
+    },
+  };
+}
+
 /** Focus requests wait for the next publication; the invalidation makes the host render one. */
 function hostFrameSource<State>(
   configured: FrameSource<State>,
@@ -358,21 +391,24 @@ function createSourceAppInternal<State>(
       options.styleEnvironment,
       advanced,
     );
+    const direct = source.direct;
     const trackedRoot = trackedApplicationRoot(
-      createSytuiRenderRootWithProvider(
-        {
-          ...canonicalRenderOptions,
-          predictInitialFocus: true,
-          defaultFocusTarget: options.interactionOptions?.defaultFocusTarget,
-        },
-        () => assemblyState.assembled?.app.styleEnvironment,
-      ),
+      direct?.renderRoot ??
+        createSytuiRenderRootWithProvider(
+          {
+            ...canonicalRenderOptions,
+            predictInitialFocus: true,
+            defaultFocusTarget: options.interactionOptions?.defaultFocusTarget,
+          },
+          () => assemblyState.assembled?.app.styleEnvironment,
+        ),
       inputAttachments,
       configuredKeymap,
       interactionState,
       measured,
       layout.measure,
     );
+    bindDirectHost(direct, interactionState, assemblyState, canonicalRenderOptions.theme);
     const { dimensions, terminalDimensions } = preparePublicViewport(options, render);
     let nativeResize: NativeResize | null = null,
       lifecycle = createInterruptLifecycle(advanced?.interrupts?.enabled !== false);
@@ -413,6 +449,8 @@ function createSourceAppInternal<State>(
         interactionState.app = app;
       },
       ...measured.acceptedCommitCallbacks,
+      ...directAcceptedCommit(direct, measured),
+
       onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, lifecycle.requestClose),
       parserLimits: transportParserLimits(configuredKeymap),
       renderRoot: trackedRoot.renderRoot,

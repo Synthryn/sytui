@@ -37,6 +37,7 @@ export function createNativeRootLifecycleOutput(
           : { frameId: output.nativeFrameId }
         : { frameId: output.frame.frameId }),
       ...(output.nativeRoot === undefined ? {} : { nativeRoot: output.nativeRoot }),
+      ...(output.direct === undefined ? {} : { direct: output.direct }),
       ...nativeRootCommitMetadata(output),
       root,
       ...(output.targetIdentities === undefined

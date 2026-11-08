@@ -227,6 +227,11 @@ export class DirectSink {
     this.#moved += 1;
   }
 
+  /** Lowers `wrapper` again on the next take, for state the subtree reads from the host (focus). */
+  invalidateBridge(wrapper: DirectInstance): void {
+    if (wrapper.kind === "bridge" && wrapper.emitted) this.#dirty.add(wrapper);
+  }
+
   /** The commit for everything since the last take, or null when nothing changed. */
   take(context: { viewport: UIViewport; focusedNode?: bigint | null }): DirectCommit | null {
     if (!this.pending || this.#disposed) return null;

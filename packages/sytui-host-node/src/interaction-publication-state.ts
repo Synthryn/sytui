@@ -35,6 +35,7 @@ export class InputInteractionPublicationState {
   #generation = 0;
   readonly #leases = new InputInteractionPublicationLeaseManager();
   readonly #preparations = new WeakSet<InputInteractionArtifactPreparation>();
+  readonly #unchanged = new WeakSet<InputInteractionArtifactPreparation>();
   #focusRequest: FocusRequest | null = null;
   #fallbackFocus: bigint | null = null;
   #revealedFocus: bigint | null = null;
@@ -109,6 +110,13 @@ export class InputInteractionPublicationState {
   ): InteractionResult<InputInteractionArtifactPreparation> {
     const leaseCheck = this.#leases.check(lease?.token, "prepare");
     if (!leaseCheck.ok) return leaseCheck;
+    const restamped = this.#restamped(artifacts);
+    if (restamped !== null) {
+      const preparation = createArtifactPreparation(restamped, this.#generation, lease?.token);
+      this.#unchanged.add(preparation);
+      this.#preparations.add(preparation);
+      return success(preparation);
+    }
     let frozen: InputInteractionArtifactSnapshot;
     try {
       frozen = freezeArtifactSnapshot(artifacts);
@@ -128,6 +136,18 @@ export class InputInteractionPublicationState {
     const preparation = createArtifactPreparation(frozen, this.#generation, lease?.token);
     this.#preparations.add(preparation);
     return success(preparation);
+  }
+
+  /** The committed snapshot at the revision an `unchanged` publication names, or null when it cannot stand in. */
+  #restamped(artifacts: InputInteractionArtifactSnapshot): InputInteractionArtifactSnapshot | null {
+    const base = this.#snapshot;
+    if (artifacts.unchanged !== true || base === null) return null;
+    if (artifacts.accessibility.revision !== artifacts.sceneRevision) return null;
+    return Object.freeze({
+      ...base,
+      sceneRevision: artifacts.sceneRevision,
+      accessibility: Object.freeze({ ...base.accessibility, revision: artifacts.sceneRevision }),
+    });
   }
 
   checkArtifactPreparation(
@@ -152,6 +172,12 @@ export class InputInteractionPublicationState {
   commitArtifacts(preparation: InputInteractionArtifactPreparation): InteractionResult<boolean> {
     const preparationCheck = this.checkArtifactPreparation(preparation);
     if (!preparationCheck.ok) return preparationCheck;
+    if (this.#unchanged.has(preparation) && this.#focusRequest === null) {
+      // The registries already hold exactly this publication; only its revision moves.
+      this.#snapshot = preparation.artifacts;
+      this.#generation += 1;
+      return success(true);
+    }
     const previous = this.#snapshot;
     const outcome: PublicationFocusOutcome = { genericFallback: null };
     const requested = this.#currentFocusRequest();

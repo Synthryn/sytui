@@ -47,8 +47,11 @@ export interface BridgeMounterOptions {
   /** Registers catalogue actions (`useAction` command ids) with the host. */
   readonly resolveAction: ReactActionResolver;
   readonly lower: BridgeLower;
-  /** Passed to each wrapper's reconciler (theme, style environment, motion authoring, style runtime). */
-  readonly reconciler?: HostIdentityOptions;
+  /**
+   * Passed to each wrapper's reconciler (theme, style environment, motion authoring, style runtime);
+   * a function is read when a wrapper first mounts, for options the host knows only once running.
+   */
+  readonly reconciler?: HostIdentityOptions | (() => HostIdentityOptions);
   readonly legacyUsage?: LegacyUsage;
 }
 
@@ -74,7 +77,9 @@ export function createBridgeMounter(options: BridgeMounterOptions): BridgeMounte
       if (state === undefined) {
         state = {
           reconciler: new HostIdentityReconciler({
-            ...options.reconciler,
+            ...(typeof options.reconciler === "function"
+              ? options.reconciler()
+              : options.reconciler),
             mount: { parent: wrapper.handle },
             nodeAllocator: options.nodeAllocator,
             ...(options.transactionAllocator === undefined

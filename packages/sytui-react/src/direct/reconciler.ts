@@ -98,6 +98,8 @@ export interface DirectRoot extends DirectCommitSource {
   setInputValue(instance: DirectInstance, value: string): void;
   /** Bridge instances currently attached, for the bridge slice to mount. */
   readonly bridges: ReadonlySet<DirectInstance>;
+  /** Lowers a bridge wrapper again on the next `take`, for host state its subtree reads (focus). */
+  invalidateBridge(wrapper: DirectInstance): void;
 }
 
 interface OpaqueRoot {
@@ -290,6 +292,7 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
 
   return Object.freeze({
     bridges: sink.bridges,
+    invalidateBridge: (wrapper: DirectInstance): void => sink.invalidateBridge(wrapper),
     render(element: ReactNode): void {
       reconciler.updateContainerSync(element, root, null);
       settle();

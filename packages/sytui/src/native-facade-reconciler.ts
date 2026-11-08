@@ -29,7 +29,7 @@ import type { NativeFacadePendingCommit } from "./native-facade-commit.ts";
 import { nativeTargetBindings } from "./native-output-boundary.ts";
 import { projectNativeRoot } from "./native-facade-theme.ts";
 import type { UIElement } from "./public-types.ts";
-import type { FrameSource } from "./host-source.ts";
+import type { DirectFrameHost, FrameSource } from "./host-source.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 
 export interface NativeFacadeReconcilerOptions<State> {
@@ -187,6 +187,9 @@ function reconcileNativeFacade<State>(
   const followup = takeNativeOverlayFollowup(options, overlayFollowups, markFullFrame);
   if (followup !== undefined) return followup;
   if (skipNativeSelectionReconciliation(options, paint)) return null;
+  if (options.source.direct !== undefined) {
+    return reconcileDirectFrame(options, options.source.direct, consumeFullFrame, paint);
+  }
   const preparedRoot = options.preparedRootCommit() ?? options.committedRootCommit();
   const viewport =
     preparedRoot?.viewport ??
@@ -263,6 +266,62 @@ function reconcileNativeFacade<State>(
       context: contextWithOverlay,
     }),
     motionIntents: result.motionIntents,
+  });
+}
+
+/**
+ * The direct React root already produced the frame's SYC1 mutations and complete interaction
+ * artifacts, so nothing is lowered or diffed here: the commit context is synthesized from the
+ * artifacts, with the identity binding between public and native node ids.
+ */
+function reconcileDirectFrame<State>(
+  options: NativeFacadeReconcilerOptions<State>,
+  host: DirectFrameHost,
+  consumeFullFrame: () => boolean,
+  paint?: NativeSelectionPaintTicket,
+): ReturnType<NativeOrchestratorReconciler["reconcile"]> {
+  const preparedRoot = options.preparedRootCommit() ?? options.committedRootCommit();
+  const frame = preparedRoot?.direct;
+  const artifacts = preparedRoot?.artifacts;
+  if (preparedRoot === null || frame === undefined || artifacts === undefined) return null;
+  const viewport = preparedRoot.viewport ?? options.committedViewport;
+  const bytes = frame.submitted ? host.emptyCommit() : frame.encoded;
+  frame.submitted = true;
+  const targetBindings = Object.freeze(
+    artifacts.targets.map((target) => {
+      const node = target.nodeId.toString(10);
+      return Object.freeze({ publicNode: node, nativeNode: node, generation: "1" });
+    }),
+  );
+  const context = nativeContextWithBaseline(
+    nativeCommitContext(
+      artifacts,
+      preparedRoot,
+      options.rootEpoch(),
+      viewport,
+      targetBindings,
+      options.styleEnvironment,
+      options.profile,
+      options.capabilitySnapshot?.(),
+      options.modes,
+      options.selection?.(),
+      options.unicodeProfile,
+      takeFocusReveal(options.interaction, artifacts),
+    ),
+    consumeFullFrame(),
+  );
+  const submitted = selectionPaintContext(paint, context, null);
+  options.pendingCommitQueue.push(
+    withSelectionPaintTicket(
+      nativeFacadePendingCommit(bytes, submitted, undefined, artifacts, undefined, null),
+      paint,
+    ),
+  );
+  options.setNativeRootEpoch(preparedRoot.epoch);
+  options.setNativeViewportEpoch(options.committedViewportEpoch());
+  return Object.freeze({
+    submission: Object.freeze({ bytes: new Uint8Array(bytes), context: submitted }),
+    motionIntents: Object.freeze([]),
   });
 }
 

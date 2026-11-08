@@ -200,6 +200,7 @@ export class NativeFacadeRuntime<State> {
       suppressNativeResize: this.suppressNativeResize,
       disposed: () => this.disposed,
       disposing: () => this.disposing,
+      directEvents: this.source.direct?.events,
     });
     this.resizeNativeInput = createNativeFacadeResizeHandler({
       committedViewport: this.committedViewport,

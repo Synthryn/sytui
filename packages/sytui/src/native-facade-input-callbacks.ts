@@ -1,3 +1,4 @@
+import type { DirectInputHooks } from "./direct-events.ts";
 import {
   type InputCompositionPhase,
   type InputParserSignal,
@@ -37,6 +38,7 @@ export interface NativeFacadeInputCallbackState {
   readonly suppressNativeResize: ((operation: () => Promise<void>) => Promise<void>) | undefined;
   readonly disposed: () => boolean;
   readonly disposing: () => boolean;
+  readonly directEvents?: DirectInputHooks;
 }
 
 export interface NativeFacadeInputCallbacks {
@@ -227,6 +229,7 @@ function nativeInputRouteState(
     consumeInterrupts: state.consumeInterrupts,
     suppressNativeResize: state.suppressNativeResize,
     setPending: state.setPending,
+    ...(state.directEvents === undefined ? {} : { directEvents: state.directEvents }),
   };
 }
 

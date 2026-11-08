@@ -716,6 +716,7 @@ export function createInputAwareSource<State>(
         }),
       );
     },
+    ...(source.direct === undefined ? {} : { direct: source.direct }),
     whenIdle: (): Promise<void> => source.whenIdle?.call(source) ?? Promise.resolve(),
     invalidate: (change?: SytuiSourceChange | SytuiSourceChangeKind): void => {
       if (disposed) return;

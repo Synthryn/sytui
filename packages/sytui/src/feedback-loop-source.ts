@@ -22,6 +22,7 @@ export function observeRenderFeedback<State>(
         detector.sourceChanged();
         listener();
       }),
+    ...(source.direct === undefined ? {} : { direct: source.direct }),
     ...(source.invalidate === undefined ? {} : { invalidate: source.invalidate.bind(source) }),
     ...(source.whenIdle === undefined ? {} : { whenIdle: source.whenIdle.bind(source) }),
     dispose: (): void => source.dispose(),

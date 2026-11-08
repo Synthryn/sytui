@@ -1,3 +1,4 @@
+import type { DirectFramePayload } from "./host-source.ts";
 import type * as PublicTypes from "./public-types.ts";
 import type { SceneSnapshot } from "@sytui/spec";
 import type { NativeSessionHandle } from "@sytui/host-node";
@@ -488,6 +489,8 @@ export interface SytuiRenderContext {
 interface SytuiRenderOutputLifecycle {
   readonly artifacts?: SytuiInteractionArtifacts;
   readonly reuseArtifacts?: true;
+  /** Internal: the frame's native mutations from a direct React root, instead of a lowered `nativeRoot`. */
+  readonly direct?: DirectFramePayload;
   /** Internal semantic projection consumed by the native retained reconciler. */
   readonly nativeRoot?: PublicTypes.UIElement;
   /** Internal semantic node ID to retained host identity mapping. */

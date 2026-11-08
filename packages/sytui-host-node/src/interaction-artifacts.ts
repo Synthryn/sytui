@@ -75,6 +75,12 @@ export interface InputInteractionArtifactSnapshot extends InputInteractionArtifa
   /** The terminal UI session generation that owns this publication. */
   readonly sessionGeneration: Uint64String;
   readonly targets: readonly InteractionTarget[];
+  /**
+   * Internal: this publication changes nothing but the revision, so the host re-stamps the
+   * snapshot it has committed instead of freezing, validating and reapplying a copy. Only
+   * `sceneRevision` and `accessibility.revision` are read from it.
+   */
+  readonly unchanged?: true;
 }
 
 /**
