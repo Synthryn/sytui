@@ -25,6 +25,22 @@ export type {
   ReactRootStatus,
 } from "./root.ts";
 export type { ReactPrimitiveHandle, ReactPrimitiveType } from "./renderer.ts";
+export { createDirectRoot } from "./direct/reconciler.ts";
+export type { DirectRoot, DirectRootOptions } from "./direct/reconciler.ts";
+export type {
+  ClassContext,
+  ClassPolicy,
+  DirectCommit,
+  DirectCommitSource,
+  DirectInstance,
+  DirectKind,
+  InteractionDelta,
+  InteractionGraph,
+  LegacyUsage,
+  LegacyUsageSnapshot,
+  NodeAllocator,
+  TransactionAllocator,
+} from "./direct/contract.ts";
 export type { JSX } from "./jsx-runtime.ts";
 export type { ReactIntrinsicProps } from "./jsx-runtime.ts";
 export type { UIActionContext, UIActionHandler } from "@sytui/jsx";

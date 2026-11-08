@@ -1,0 +1,107 @@
+import type { ReactPrimitiveHandle, ReactPrimitiveType } from "../host-types.ts";
+import { idKey } from "./props.ts";
+import type { DirectInstance } from "./contract.ts";
+import type { DirectSink } from "./sink.ts";
+
+type Props = Readonly<Record<string, unknown>>;
+export type DirectHostContext = Readonly<{ renderer: "sytui" }>;
+
+const HOST_CONTEXT: DirectHostContext = Object.freeze({ renderer: "sytui" });
+const PUBLIC_TYPES: ReadonlySet<string> = new Set([
+  "custom-surface",
+  "input",
+  "overlay",
+  "portal",
+  "scroll-area",
+  "text",
+  "view",
+]);
+
+/**
+ * The tree half of React's host config. Instances are created and linked
+ * detached; the sink emits native mutations only when a subtree attaches to an
+ * emitted parent, so a mount costs one pass over the new subtree.
+ */
+export function createDirectHostMethods(sink: DirectSink) {
+  const place = (
+    parent: DirectInstance,
+    child: DirectInstance,
+    before: DirectInstance | null,
+  ): void => sink.attach(parent, child, before);
+  const hide = (instance: DirectInstance): void => sink.hide(instance);
+  return {
+    createInstance(type: string, props: Props): DirectInstance {
+      return sink.create(type, props);
+    },
+    createTextInstance(text: string): DirectInstance {
+      return sink.createText(text);
+    },
+    appendInitialChild(parent: DirectInstance, child: DirectInstance): void {
+      sink.appendInitial(parent, child);
+    },
+    finalizeInitialChildren(): boolean {
+      return false;
+    },
+    shouldSetTextContent(type: string, props: Props): boolean {
+      return sink.ownsText(type, props);
+    },
+    getRootHostContext(): DirectHostContext {
+      return HOST_CONTEXT;
+    },
+    getChildHostContext(parent: DirectHostContext | undefined): DirectHostContext {
+      return parent ?? HOST_CONTEXT;
+    },
+    getPublicInstance(instance: DirectInstance): ReactPrimitiveHandle {
+      const kind =
+        instance.type === "#text"
+          ? "text"
+          : PUBLIC_TYPES.has(instance.type)
+            ? instance.type
+            : "view";
+      return Object.freeze({
+        kind: kind as ReactPrimitiveType | "text",
+        id: idKey(instance.props.id),
+      });
+    },
+    appendChild(parent: DirectInstance, child: DirectInstance): void {
+      place(parent, child, null);
+    },
+    appendChildToContainer(container: DirectInstance, child: DirectInstance): void {
+      place(container, child, null);
+    },
+    insertBefore(parent: DirectInstance, child: DirectInstance, before: DirectInstance): void {
+      place(parent, child, before);
+    },
+    insertInContainerBefore(
+      container: DirectInstance,
+      child: DirectInstance,
+      before: DirectInstance,
+    ): void {
+      place(container, child, before);
+    },
+    removeChild(parent: DirectInstance, child: DirectInstance): void {
+      sink.remove(parent, child);
+    },
+    removeChildFromContainer(container: DirectInstance, child: DirectInstance): void {
+      sink.remove(container, child);
+    },
+    clearContainer(container: DirectInstance): void {
+      for (const child of container.children.slice()) sink.remove(container, child);
+    },
+    commitTextUpdate(instance: DirectInstance, _previous: string, next: string): void {
+      sink.updateText(instance, next);
+    },
+    commitUpdate(instance: DirectInstance, _type: string, previous: Props, next: Props): void {
+      sink.update(instance, previous, next);
+    },
+    hideInstance: hide,
+    hideTextInstance: hide,
+    unhideInstance(instance: DirectInstance): void {
+      sink.unhide(instance);
+    },
+    unhideTextInstance(instance: DirectInstance, text: string): void {
+      sink.updateText(instance, text);
+      sink.unhide(instance);
+    },
+  };
+}

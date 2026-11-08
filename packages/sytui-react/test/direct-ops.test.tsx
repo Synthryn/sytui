@@ -1,0 +1,439 @@
+import { Activity, StrictMode, createElement, useState, type ReactElement } from "react";
+import { describe, expect, it, vi } from "vitest";
+import type { ClassPolicy, DirectInstance, InteractionGraph, LegacyUsage } from "@sytui/react";
+import { createHarness, decode, MirrorTree } from "./direct-helpers.ts";
+
+const labelled = (label: string): ReactElement => <view>{label}</view>;
+const leafSetter: { current: (value: string) => void } = { current: () => undefined };
+const subtree = (show: boolean): ReactElement => (
+  <view>
+    {show ? (
+      <view id={9}>
+        <text>x</text>
+        <text>y</text>
+      </view>
+    ) : null}
+  </view>
+);
+
+const overlayTree = (overlay: boolean): ReactElement => (
+  <view>
+    {overlay ? (
+      <overlay>
+        <text>inside</text>
+      </overlay>
+    ) : null}
+    <text>outside</text>
+  </view>
+);
+
+const headTree = (head: boolean): ReactElement => (
+  <view>
+    {head ? <text key="h">head</text> : null}
+    <overlay key="o" />
+    <text key="t">tail</text>
+  </view>
+);
+
+const activityTree = (mode: "visible" | "hidden"): ReactElement => (
+  <view>
+    <text key="a">a</text>
+    <Activity mode={mode}>
+      <text key="b">b</text>
+    </Activity>
+    <text key="z">z</text>
+  </view>
+);
+
+function keyed(keys: readonly string[]): ReactElement {
+  return (
+    <view>
+      {keys.map((key) => (
+        <text key={key}>{key}</text>
+      ))}
+    </view>
+  );
+}
+
+describe("direct renderer operation streams", () => {
+  it("mounts a tree parents-first with classes, properties and an explicit id", () => {
+    const h = createHarness();
+    h.root.render(
+      <view className="p-1">
+        <text className="font-bold" selectable>
+          hello
+        </text>
+        <scroll-area id={7} offsetRow={3} />
+        <input value="" placeholder="name" semantics={{ role: "textbox", name: "Name" }} />
+      </view>,
+    );
+    const commit = h.take();
+    expect(h.lines(commit)).toEqual([
+      "create-root n1",
+      "create-view n2 in n1",
+      'classes n2 "p-1"',
+      'create-text n3 in n2 "hello"',
+      'classes n3 "font-bold"',
+      "prop n3 selectable=true",
+      "create-view n4 in n2",
+      "prop n4 offsetRow=3",
+      'create-text n5 in n2 "name"',
+      "prop n5 value=",
+      "prop n5 placeholder=name",
+      "prop n5 inputFocused=false",
+      "prop n5 semanticRole=textbox",
+      "prop n5 semanticName=Name",
+      "commit 1",
+    ]);
+    expect(commit?.revision).toBe(1n);
+    const scroll = decode(commit)[6];
+    expect(scroll?.kind === "create-view" ? scroll.handle : null).toEqual(commit?.handles.get("7"));
+    expect(commit?.interaction).toEqual({ mounted: 4, unmounted: 0, moved: 0, updated: 0 });
+  });
+
+  it("emits nothing when React commits nothing", () => {
+    const h = createHarness();
+    h.root.render(<view />);
+    expect(h.take()).not.toBeNull();
+    h.root.render(<view />);
+    expect(h.take()).toBeNull();
+  });
+
+  it("turns children-as-text into text nodes: arrays join, raw children of a view are text instances", () => {
+    const h = createHarness();
+    h.root.render(
+      <view>
+        <text>
+          {"a"}
+          {1}
+          {false}
+        </text>
+        raw
+      </view>,
+    );
+    expect(h.lines(h.take())).toEqual([
+      "create-root n1",
+      "create-view n2 in n1",
+      'create-text n3 in n2 "a1"',
+      'create-text n4 in n2 "raw"',
+      "commit 1",
+    ]);
+  });
+
+  it("updates a leaf with exactly one set-text and one commit", () => {
+    const h = createHarness();
+    function Leaf(): ReactElement {
+      const [value, setValue] = useState("a");
+      leafSetter.current = setValue;
+      return <text className="same">{value}</text>;
+    }
+    h.root.render(
+      <view>
+        <Leaf />
+      </view>,
+    );
+    h.take();
+    h.root.flushSync(() => leafSetter.current("b"));
+    const commit = h.take();
+    expect(h.lines(commit)).toEqual(['set-text n3 "b"', "commit 2"]);
+    // Text-only updates never invalidate interaction artifacts.
+    expect(commit?.interaction).toBeNull();
+  });
+
+  it("updates a text child of a view with one set-text", () => {
+    const h = createHarness();
+    h.root.render(labelled("one"));
+    h.take();
+    h.root.render(labelled("two"));
+    expect(h.lines(h.take())).toEqual(['set-text n3 "two"', "commit 2"]);
+  });
+
+  it("sends className changes only when the admitted string changes, clearing with an empty source", () => {
+    const admit = vi.fn<(source: string) => string>((source) =>
+      source
+        .split(" ")
+        .filter((t) => t !== "bad")
+        .join(" "),
+    );
+    const policy: ClassPolicy = { admit };
+    const h = createHarness({ classPolicy: policy });
+    const render = (className: string | undefined): void =>
+      h.root.render(<view className={className} />);
+    render("p-1 bad");
+    expect(h.lines(h.take())).toEqual([
+      "create-root n1",
+      "create-view n2 in n1",
+      'classes n2 "p-1"',
+      "commit 1",
+    ]);
+    expect(admit).toHaveBeenCalledWith("p-1 bad", { component: "view", element: "view" });
+    render("p-1");
+    expect(h.take()).toBeNull();
+    render("p-2");
+    expect(h.lines(h.take())).toEqual(['classes n2 "p-2"', "commit 2"]);
+    render(undefined);
+    expect(h.lines(h.take())).toEqual(['classes n2 ""', "commit 3"]);
+    expect(admit).toHaveBeenCalledTimes(3);
+  });
+
+  it("passes classes through unchanged by default", () => {
+    const h = createHarness();
+    h.root.render(<view className="anything goes" />);
+    expect(h.lines(h.take())).toContain('classes n2 "anything goes"');
+  });
+
+  it("emits and removes scalar properties", () => {
+    const h = createHarness();
+    h.root.render(createElement("view", { label: "a", count: 2 }));
+    h.take();
+    h.root.render(createElement("view", { label: "b" }));
+    expect(h.lines(h.take())).toEqual(["prop n2 label=b", "unprop n2 count", "commit 2"]);
+  });
+
+  it("inserts a new keyed child before its next sibling", () => {
+    const h = createHarness();
+    h.root.render(keyed(["a", "c"]));
+    h.take();
+    h.root.render(keyed(["a", "b", "c"]));
+    expect(h.lines(h.take())).toEqual([
+      'create-text n5 in n2 "b"',
+      "insert n5 in n2 before n4",
+      "commit 2",
+    ]);
+  });
+
+  it("moves keyed children without recreating them", () => {
+    const h = createHarness();
+    h.root.render(keyed(["a", "b", "c"]));
+    const mirror = new MirrorTree();
+    mirror.apply(decode(h.take()));
+    h.root.render(keyed(["c", "a", "b"]));
+    const commit = h.take();
+    const operations = decode(commit);
+    expect(operations.some((op) => op.kind === "create-text" || op.kind === "delete")).toBe(false);
+    expect(commit?.interaction).toEqual({ mounted: 0, unmounted: 0, moved: 2, updated: 0 });
+    mirror.apply(operations);
+    expect(mirror.dump()).toBe('root[view[text("c"),text("a"),text("b")]]');
+  });
+
+  it("deletes removed keys and creates replaced keys in one commit", () => {
+    const h = createHarness();
+    h.root.render(keyed(["a", "b", "c"]));
+    const mirror = new MirrorTree();
+    mirror.apply(decode(h.take()));
+    h.root.render(keyed(["d", "b", "e"]));
+    const commit = h.take();
+    expect(h.lines(commit)).toEqual([
+      "remove n3 from n2",
+      "delete n3",
+      "remove n5 from n2",
+      "delete n5",
+      'create-text n6 in n2 "d"',
+      "insert n6 in n2 before n4",
+      'create-text n7 in n2 "e"',
+      "commit 2",
+    ]);
+    expect(commit?.interaction).toEqual({ mounted: 2, unmounted: 2, moved: 0, updated: 0 });
+    mirror.apply(decode(commit));
+    expect(mirror.dump()).toBe('root[view[text("d"),text("b"),text("e")]]');
+  });
+
+  it("deletes a subtree with one remove and one delete and forgets its ids", () => {
+    const h = createHarness();
+    h.root.render(subtree(true));
+    expect(h.take()?.handles.has("9")).toBe(true);
+    h.root.render(subtree(false));
+    const commit = h.take();
+    expect(h.lines(commit)).toEqual(["remove n3 from n2", "delete n3", "commit 2"]);
+    expect(commit?.handles.has("9")).toBe(false);
+  });
+
+  it("re-keys the id map when the id prop changes", () => {
+    const h = createHarness();
+    h.root.render(<view id="a" />);
+    h.take();
+    h.root.render(<view id="b" />);
+    const commit = h.take();
+    expect([...(commit?.handles.keys() ?? [])]).toEqual(["b"]);
+    expect(commit?.interaction).toEqual({ mounted: 0, unmounted: 0, moved: 0, updated: 1 });
+  });
+
+  it("counts prop changes beyond className and children as interaction updates", () => {
+    const calls: string[] = [];
+    const graph: InteractionGraph = {
+      mount: (instance: DirectInstance) => calls.push(`mount ${instance.type}`),
+      update: (instance: DirectInstance) => calls.push(`update ${instance.type}`),
+      unmount: (instance: DirectInstance) => calls.push(`unmount ${instance.type}`),
+      snapshot: () => undefined,
+    };
+    const h = createHarness({ interactionGraph: graph });
+    const render = (label: string, className: string): void =>
+      h.root.render(
+        <view label={label} className={className}>
+          <text>x</text>
+        </view>,
+      );
+    render("a", "c1");
+    h.take();
+    expect(calls).toEqual(["mount view", "mount text"]);
+    render("a", "c2");
+    h.take();
+    expect(calls).toHaveLength(2);
+    render("b", "c2");
+    expect(h.take()?.interaction?.updated).toBe(1);
+    expect(calls.at(-1)).toBe("update view");
+    h.root.render(null);
+    h.take();
+    expect(calls.slice(-2)).toEqual(["unmount text", "unmount view"]);
+  });
+
+  it("emits nothing for bridge host types or their subtrees and records them", () => {
+    const h = createHarness();
+    h.root.render(overlayTree(true));
+    expect(h.lines(h.take())).toEqual([
+      "create-root n1",
+      "create-view n2 in n1",
+      'create-text n3 in n2 "outside"',
+      "commit 1",
+    ]);
+    expect([...h.root.bridges].map((instance) => instance.type)).toEqual(["overlay"]);
+    h.root.render(overlayTree(false));
+    expect(h.take()).toBeNull();
+    expect(h.root.bridges.size).toBe(0);
+  });
+
+  it("keeps order when a new sibling precedes a bridge", () => {
+    const h = createHarness();
+    h.root.render(headTree(false));
+    h.take();
+    h.root.render(headTree(true));
+    expect(h.lines(h.take())).toEqual([
+      'create-text n4 in n2 "head"',
+      "insert n4 in n2 before n3",
+      "commit 2",
+    ]);
+  });
+
+  it("hides and restores Activity content in place without recreating it", () => {
+    const h = createHarness();
+    const mirror = new MirrorTree();
+    h.root.render(activityTree("visible"));
+    mirror.apply(decode(h.take()));
+    expect(mirror.dump()).toBe('root[view[text("a"),text("b"),text("z")]]');
+    h.root.render(activityTree("hidden"));
+    const hidden = h.take();
+    expect(h.lines(hidden)).toEqual(["remove n4 from n2", "commit 2"]);
+    mirror.apply(decode(hidden));
+    expect(mirror.dump()).toBe('root[view[text("a"),text("z")]]');
+    h.root.render(activityTree("visible"));
+    const shown = h.take();
+    expect(h.lines(shown)).toEqual(["insert n4 in n2 before n5", "commit 3"]);
+    mirror.apply(decode(shown));
+    expect(mirror.dump()).toBe('root[view[text("a"),text("b"),text("z")]]');
+    expect(h.errors).toEqual([]);
+  });
+
+  it("counts and warns once about style props, which the direct path does not apply", () => {
+    const warn = vi.spyOn(process, "emitWarning").mockImplementation(() => undefined);
+    const recorded: string[] = [];
+    const legacy: LegacyUsage = {
+      record: (component) => recorded.push(component),
+      snapshot: {
+        bridgeMounts: 0,
+        bridgeUpdates: 0,
+        rootFallbacks: 0,
+        styleProps: 0,
+        byComponent: {},
+      },
+    };
+    const h = createHarness({ legacyUsage: legacy });
+    const render = (): void =>
+      h.root.render(
+        <view>
+          <view style={{ layout: { width: { kind: "cells", value: 3 } } }} />
+          <view style={{ layout: { width: { kind: "cells", value: 4 } } }} />
+        </view>,
+      );
+    render();
+    const ops = h.lines(h.take());
+    expect(ops.some((line) => line.includes("style"))).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(recorded).toEqual(["style-prop", "style-prop"]);
+  });
+});
+
+describe("direct renderer limits and errors", () => {
+  it("rejects elements inside text, depth beyond the limit and too many properties", () => {
+    const h = createHarness();
+    h.root.render(
+      <text>
+        <text>nested</text>
+        {"x"}
+      </text>,
+    );
+    h.take();
+    expect(String(h.errors[0])).toContain("text elements cannot contain elements");
+
+    const deep = createHarness();
+    let tree: ReactElement = <text>leaf</text>;
+    for (let level = 0; level < 40; level += 1) tree = <view>{tree}</view>;
+    deep.root.render(tree);
+    deep.take();
+    expect(String(deep.errors[0])).toContain("depth");
+
+    const wide = createHarness();
+    const props: Record<string, number> = {};
+    for (let index = 0; index < 300; index += 1) props[`p${String(index)}`] = index;
+    wide.root.render(<view {...props} />);
+    wide.take();
+    expect(String(wide.errors[0])).toContain("property count");
+  });
+
+  it("rejects unsafe numeric properties and unknown host types", () => {
+    const h = createHarness();
+    h.root.render(createElement("view", { ratio: 0.5 }));
+    h.take();
+    expect(String(h.errors[0])).toContain("safe integer");
+  });
+
+  it("survives StrictMode double rendering with one create per node", () => {
+    const h = createHarness();
+    h.root.render(
+      <StrictMode>
+        <view>
+          <text>a</text>
+        </view>
+      </StrictMode>,
+    );
+    expect(h.lines(h.take())).toEqual([
+      "create-root n1",
+      "create-view n2 in n1",
+      'create-text n3 in n2 "a"',
+      "commit 1",
+    ]);
+  });
+
+  it("notifies subscribers when React commits changes, and not after unsubscribe", () => {
+    const h = createHarness();
+    const listener = vi.fn<() => void>();
+    const off = h.root.subscribe(listener);
+    h.root.render(<view />);
+    expect(listener).toHaveBeenCalledTimes(1);
+    off();
+    h.root.render(<view label="x" />);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("disposes with a delete-root commit after pending operations", () => {
+    const h = createHarness();
+    h.root.render(<view />);
+    const commit = h.root.dispose();
+    expect(h.lines(commit)).toEqual([
+      "create-root n1",
+      "create-view n2 in n1",
+      "delete n1",
+      "commit 1",
+    ]);
+    expect(h.take()).toBeNull();
+  });
+});

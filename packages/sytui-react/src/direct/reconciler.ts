@@ -1,0 +1,310 @@
+import { createContext, type ReactNode } from "react";
+import ReactReconciler from "react-reconciler";
+import {
+  ConcurrentRoot,
+  DefaultEventPriority,
+  DiscreteEventPriority,
+} from "react-reconciler/constants.js";
+import { assertReactCompatibility } from "../compatibility.ts";
+import { ReactHostError } from "../host-props.ts";
+import type { ReactHostFrameGate, ReactPrimitiveHandle } from "../host-types.ts";
+import type {
+  ClassPolicy,
+  DirectCommitSource,
+  DirectInstance,
+  InteractionGraph,
+  LegacyUsage,
+  NodeAllocator,
+  TransactionAllocator,
+} from "./contract.ts";
+import { createDirectHostMethods, type DirectHostContext } from "./host-config.ts";
+import { DirectSink } from "./sink.ts";
+
+assertReactCompatibility();
+
+type Props = Readonly<Record<string, unknown>>;
+type DirectHostConfig = ReactReconciler.HostConfig<
+  string,
+  Props,
+  DirectInstance,
+  DirectInstance,
+  DirectInstance,
+  never,
+  never,
+  never,
+  ReactPrimitiveHandle,
+  DirectHostContext,
+  never,
+  ReturnType<typeof setTimeout>,
+  null,
+  null
+> & {
+  readonly rendererPackageName: string;
+  readonly rendererVersion: string;
+  readonly maySuspendCommitInSyncRender: () => boolean;
+  readonly maySuspendCommitOnUpdate: () => boolean;
+  readonly suspendOnActiveViewTransition: () => void;
+  readonly getSuspendedCommitReason: () => null;
+  readonly bindToConsole: () => () => void;
+  readonly applyViewTransitionName: () => void;
+  readonly restoreViewTransitionName: () => void;
+  readonly cancelViewTransitionName: () => void;
+  readonly cancelRootViewTransitionName: () => void;
+  readonly restoreRootViewTransitionName: () => void;
+  readonly measureInstance: () => null;
+  readonly measureClonedInstance: () => null;
+  readonly wasInstanceInViewport: () => false;
+  readonly hasInstanceChanged: () => false;
+  readonly hasInstanceAffectedParent: () => false;
+  readonly startViewTransition: (...args: readonly unknown[]) => null;
+  readonly stopViewTransition: () => void;
+  readonly addViewTransitionFinishedListener: (...args: readonly unknown[]) => void;
+  readonly createViewTransitionInstance: (name: unknown) => {
+    readonly name: string;
+    readonly paired: false;
+  };
+};
+
+export interface DirectRootOptions {
+  readonly nodeAllocator: NodeAllocator;
+  readonly transactionAllocator: TransactionAllocator;
+  /** Defaults to passing class strings through unchanged. */
+  readonly classPolicy?: ClassPolicy;
+  readonly interactionGraph?: InteractionGraph;
+  readonly legacyUsage?: LegacyUsage;
+  /**
+   * Holds React's scheduled work until the host renders a frame; the host
+   * config's `requestFrame` must make the host call `take`. Defaults to
+   * microtask scheduling.
+   */
+  readonly gate?: ReactHostFrameGate;
+  /** React's uncaught, caught and recoverable error callbacks. Defaults to rethrowing on a microtask. */
+  readonly onError?: (error: unknown) => void;
+}
+
+export interface DirectRoot extends DirectCommitSource {
+  render(element: ReactNode): void;
+  flush(): void;
+  flushSync(action: () => void): void;
+  /** Unmounts the React tree, emitting its removals. `dispose` is the terminal path. */
+  unmount(): void;
+  /** Bridge instances currently attached, for the bridge slice to mount. */
+  readonly bridges: ReadonlySet<DirectInstance>;
+}
+
+interface OpaqueRoot {
+  readonly current: unknown;
+}
+
+const PASS_THROUGH: ClassPolicy = Object.freeze({ admit: (source: string): string => source });
+const INACTIVE_GATE: ReactHostFrameGate = Object.freeze({
+  active: (): boolean => false,
+  requestFrame: (): void => undefined,
+});
+/** Bound on settle passes, so a component that always re-renders cannot hang a frame. */
+const MAX_SETTLE_PASSES = 32;
+let currentUpdatePriority = DefaultEventPriority;
+const hostTransitionContext = createContext<null>(
+  null,
+) as unknown as DirectHostConfig["HostTransitionContext"];
+
+function isOpaqueRoot(value: unknown): value is OpaqueRoot {
+  return typeof value === "object" && value !== null && "current" in value;
+}
+
+function noop(): void {
+  return undefined;
+}
+
+function invokeCallback(value: unknown): void {
+  if (typeof value === "function") Reflect.apply(value, undefined, []);
+}
+
+function rethrowLater(error: unknown): void {
+  queueMicrotask(() => {
+    throw error;
+  });
+}
+
+function createHostConfig(
+  sink: DirectSink,
+  gate: ReactHostFrameGate,
+  deferred: Array<() => void>,
+  onCommit: () => void,
+): DirectHostConfig {
+  return {
+    ...createDirectHostMethods(sink),
+    rendererPackageName: "@sytui/react",
+    rendererVersion: "0.0.0",
+    supportsMutation: true,
+    supportsPersistence: false,
+    supportsHydration: false,
+    isPrimaryRenderer: false,
+    warnsIfNotActing: false,
+    supportsMicrotasks: true,
+    noTimeout: null,
+    NotPendingTransition: null,
+    HostTransitionContext: hostTransitionContext,
+    prepareForCommit: () => null,
+    resetAfterCommit: onCommit,
+    preparePortalMount: noop,
+    detachDeletedInstance: noop,
+    resetTextContent: noop,
+    setCurrentUpdatePriority(priority) {
+      currentUpdatePriority = priority;
+    },
+    getCurrentUpdatePriority: () => currentUpdatePriority,
+    resolveUpdatePriority() {
+      // Updates of a frame-gated root use the synchronous lane so the frame,
+      // not React's own scheduler task, renders them.
+      return gate.active() && currentUpdatePriority === DefaultEventPriority
+        ? DiscreteEventPriority
+        : currentUpdatePriority;
+    },
+    resetFormInstance: noop,
+    requestPostPaintCallback(callback) {
+      queueMicrotask(() => callback(-1));
+    },
+    shouldAttemptEagerTransition: () => false,
+    trackSchedulerEvent: noop,
+    resolveEventType: () => null,
+    resolveEventTimeStamp: () => -1,
+    maySuspendCommit: () => false,
+    maySuspendCommitOnUpdate: () => false,
+    maySuspendCommitInSyncRender: () => false,
+    suspendOnActiveViewTransition: noop,
+    getSuspendedCommitReason: () => null,
+    preloadInstance: () => false,
+    startSuspendingCommit: noop,
+    suspendInstance: noop,
+    waitForCommitToBeReady: () => null,
+    bindToConsole: () => noop,
+    applyViewTransitionName: noop,
+    restoreViewTransitionName: noop,
+    cancelViewTransitionName: noop,
+    cancelRootViewTransitionName: noop,
+    restoreRootViewTransitionName: noop,
+    measureInstance: () => null,
+    measureClonedInstance: () => null,
+    wasInstanceInViewport: () => false,
+    hasInstanceChanged: () => false,
+    hasInstanceAffectedParent: () => false,
+    startViewTransition(...args: readonly unknown[]) {
+      // Match the reconciler's synchronous fallback when the host cannot animate.
+      invokeCallback(args[3]);
+      invokeCallback(args[4]);
+      invokeCallback(args[10]);
+      invokeCallback(args[6]);
+      return null;
+    },
+    stopViewTransition: noop,
+    addViewTransitionFinishedListener(...args: readonly unknown[]) {
+      invokeCallback(args[1]);
+    },
+    createViewTransitionInstance: (name) => ({
+      name: typeof name === "string" ? name : "",
+      paired: false,
+    }),
+    scheduleTimeout: (fn, delay) => setTimeout(fn, delay),
+    cancelTimeout: (id) => clearTimeout(id),
+    scheduleMicrotask(fn) {
+      if (!gate.active()) {
+        queueMicrotask(fn);
+        return;
+      }
+      deferred.push(fn);
+      gate.requestFrame();
+    },
+    getInstanceFromNode: () => null,
+    beforeActiveInstanceBlur: noop,
+    afterActiveInstanceBlur: noop,
+    prepareScopeUpdate: noop,
+    getInstanceFromScope: () => null,
+  };
+}
+
+/**
+ * One React root that emits native mutations straight from its commits.
+ * React runs its own scheduling inside the host's frame when a `gate` is given
+ * (the frame source calls `take`, which settles React first).
+ */
+export function createDirectRoot(options: DirectRootOptions): DirectRoot {
+  const gate = options.gate ?? INACTIVE_GATE;
+  const onError = options.onError ?? rethrowLater;
+  const sink = new DirectSink({
+    nodeAllocator: options.nodeAllocator,
+    transactionAllocator: options.transactionAllocator,
+    classPolicy: options.classPolicy ?? PASS_THROUGH,
+    interactionGraph: options.interactionGraph,
+    legacyUsage: options.legacyUsage,
+  });
+  const listeners = new Set<() => void>();
+  const deferred: Array<() => void> = [];
+  const reconciler = ReactReconciler(
+    createHostConfig(sink, gate, deferred, () => {
+      if (!sink.pending) return;
+      for (const listener of listeners) listener();
+    }),
+  );
+  const candidate: unknown = reconciler.createContainer(
+    sink.root,
+    ConcurrentRoot,
+    null,
+    false,
+    null,
+    "sytui-react-",
+    onError,
+    onError,
+    onError,
+    noop,
+  );
+  if (!isOpaqueRoot(candidate)) throw new ReactHostError("react host root is unavailable");
+  const root = candidate;
+
+  /**
+   * Run React's deferred tasks and trailing passes until neither queues more.
+   * The passes (passive effects, sync work) schedule a task of their own, and a
+   * task left queued stops React from scheduling work, and so from asking the
+   * host for a frame, until something else runs it.
+   */
+  function settle(): void {
+    for (let pass = 0; pass < MAX_SETTLE_PASSES; pass += 1) {
+      for (const task of deferred.splice(0)) task();
+      reconciler.flushSyncWork();
+      reconciler.flushPassiveEffects();
+      reconciler.flushSyncWork();
+      if (deferred.length === 0) return;
+    }
+    // Work that outlasts the passes runs in a frame of its own.
+    gate.requestFrame();
+  }
+
+  return Object.freeze({
+    bridges: sink.bridges,
+    render(element: ReactNode): void {
+      reconciler.updateContainerSync(element, root, null);
+      settle();
+    },
+    flush: settle,
+    flushSync(action: () => void): void {
+      reconciler.flushSyncFromReconciler(action);
+      settle();
+    },
+    unmount(): void {
+      reconciler.updateContainerSync(null, root, null);
+      settle();
+    },
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    take() {
+      settle();
+      return sink.take();
+    },
+    dispose() {
+      listeners.clear();
+      return sink.dispose();
+    },
+  });
+}
