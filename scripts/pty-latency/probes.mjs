@@ -13,7 +13,7 @@ const SAVE = /\x1b([78])/gu;
  * It tracks the cursor through DECSC/DECRC/CUP so `CSI 6n` is answered with the
  * position the app moved to.
  */
-export function createProbeResponder({ cols, rows, cellWidth, cellHeight }) {
+export function createProbeResponder({ cols, rows, cellPixelWidth, cellPixelHeight }) {
   const images = new Set();
   let pending = "";
   let cursor = [1, 1];
@@ -62,9 +62,9 @@ export function createProbeResponder({ cols, rows, cellWidth, cellHeight }) {
       const [row, column] = params.split(";");
       cursor = [Number(row || 1), Number(column || 1)];
     } else if (final === "t" && params === "14") {
-      replies.push(`\x1b[4;${rows * cellHeight};${cols * cellWidth}t`);
+      replies.push(`\x1b[4;${rows * cellPixelHeight};${cols * cellPixelWidth}t`);
     } else if (final === "t" && params === "16") {
-      replies.push(`\x1b[6;${cellHeight};${cellWidth}t`);
+      replies.push(`\x1b[6;${cellPixelHeight};${cellPixelWidth}t`);
     } else if (final === "c" && prefix === "" && (params === "" || params === "0")) {
       replies.push("\x1b[?62;22c");
     } else if (final === "p" && dollar === "$" && prefix === "?") {

@@ -3,13 +3,13 @@ import { test } from "node:test";
 import { createProbeResponder } from "./probes.mjs";
 import { checkBudget, measureBursts, parseBudget, summarize } from "./stats.mjs";
 
-test("summarize reports n, p50, p95 and max over unsorted input", () => {
+void test("summarize reports n, p50, p95 and max over unsorted input", () => {
   const values = Array.from({ length: 21 }, (_, index) => (20 - index) * 10);
   assert.deepEqual(summarize(values), { n: 21, p50: 100, p95: 190, max: 200 });
   assert.equal(summarize([]), null);
 });
 
-test("measureBursts owns chunks up to the next send and ends a burst at a 50 ms gap", () => {
+void test("measureBursts owns chunks up to the next send and ends a burst at a 50 ms gap", () => {
   const chunks = [
     { ms: 105, bytes: 10 },
     { ms: 130, bytes: 5 },
@@ -23,7 +23,7 @@ test("measureBursts owns chunks up to the next send and ends a burst at a 50 ms 
   assert.deepEqual(measureBursts([], [100]), [{ firstMs: null, burstEndMs: null, bytes: 0 }]);
 });
 
-test("parseBudget accepts bare and metric-qualified limits and rejects the rest", () => {
+void test("parseBudget accepts bare and metric-qualified limits and rejects the rest", () => {
   assert.deepEqual(parseBudget("p50=33,burstEnd.p95=80.5"), [
     { metric: "firstByte", limit: "p50", max: 33 },
     { metric: "burstEnd", limit: "p95", max: 80.5 },
@@ -33,7 +33,7 @@ test("parseBudget accepts bare and metric-qualified limits and rejects the rest"
   }
 });
 
-test("checkBudget flags exceeded and unmeasured limits only", () => {
+void test("checkBudget flags exceeded and unmeasured limits only", () => {
   const report = { firstByte: { p50: 33, p95: 51 }, burstEnd: null };
   assert.deepEqual(checkBudget(report, parseBudget("p50=33,p95=50,burstEnd.max=1")), [
     "firstByte.p95: 51 ms > 50 ms",
@@ -41,8 +41,13 @@ test("checkBudget flags exceeded and unmeasured limits only", () => {
   ]);
 });
 
-test("the probe responder answers DA1, size, DECRQM, CPR and Kitty queries in stream order", () => {
-  const responder = createProbeResponder({ cols: 10, rows: 4, cellWidth: 9, cellHeight: 19 });
+void test("the probe responder answers DA1, size, DECRQM, CPR and Kitty queries in stream order", () => {
+  const responder = createProbeResponder({
+    cols: 10,
+    rows: 4,
+    cellPixelWidth: 9,
+    cellPixelHeight: 19,
+  });
   assert.equal(
     responder.feed(
       "\x1b[c\x1b[14t\x1b[16t\x1b[?2026$p\x1b[3;7H\x1b[6n\x1b_Gi=31,a=q,s=1;AAAA\x1b\\",

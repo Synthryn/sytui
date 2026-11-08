@@ -122,7 +122,15 @@ async function runSteps({ terminal, steps, silent, geometry }) {
   return { chunks: nodePtyChunks, sends, cleanExit: exited };
 }
 
-export async function measure({ scenarioName, route, keys, cols, rows, cellWidth, cellHeight }) {
+export async function measure({
+  scenarioName,
+  route,
+  keys,
+  cols,
+  rows,
+  cellPixelWidth,
+  cellPixelHeight,
+}) {
   const scenario = SCENARIOS[scenarioName];
   if (scenario === undefined) throw new Error(`unknown scenario: ${scenarioName}`);
   if (route !== "cell" && route !== "kitty") throw new Error(`unknown route: ${route}`);
@@ -138,7 +146,7 @@ export async function measure({ scenarioName, route, keys, cols, rows, cellWidth
     terminal,
     steps: buildSteps(scenario, keys),
     silent: route === "cell",
-    geometry: { cols, rows, cellWidth, cellHeight },
+    geometry: { cols, rows, cellPixelWidth, cellPixelHeight },
   });
   const samples = measureBursts(chunks, sends, BURST_GAP_MS);
   const column = (name) => samples.map((sample) => sample[name]).filter((value) => value !== null);
@@ -173,8 +181,8 @@ async function main() {
     keys: Number(values.keys),
     cols: Number(values.cols),
     rows: Number(values.rows),
-    cellWidth: 9,
-    cellHeight: 19,
+    cellPixelWidth: 9,
+    cellPixelHeight: 19,
   });
   const violations = checkBudget(report, budget);
   process.stdout.write(
