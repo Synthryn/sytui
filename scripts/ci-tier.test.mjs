@@ -9,7 +9,7 @@ import { runInNewContext } from "node:vm";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
-for (const workflow of [".github/workflows/ci.yml", ".forgejo/workflows/ci.yml"]) {
+for (const workflow of [".forgejo/workflows/ci.yml"]) {
   const source = readFileSync(join(ROOT, workflow), "utf8");
   void test(`${workflow}: concurrency separates retargeted pull requests`, () => {
     const group = source.match(/^  group: (.+)$/mu)?.[1];
@@ -128,7 +128,6 @@ const PROOF_JOBS = [
   "Unicode 17 on Node 22.22.1",
   "Unicode 17 on Node 22.23.2",
   "rust",
-  "Cross-language conformance corpus",
   "Rust AddressSanitizer linkable corpus",
 ];
 

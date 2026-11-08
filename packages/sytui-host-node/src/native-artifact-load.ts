@@ -18,8 +18,4 @@ export {
   NativeArtifactLoadError,
   readVerifiedNativeArtifact,
 } from "./native-artifact-load-validation.ts";
-export {
-  loadVerifiedNativeArtifact,
-  reclaimStaleWindowsSnapshots,
-  type NativeArtifactLoadOptions,
-} from "./native-artifact-load-loading.ts";
+export { loadVerifiedNativeArtifact } from "./native-artifact-load-loading.ts";

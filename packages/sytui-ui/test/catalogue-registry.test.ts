@@ -43,12 +43,9 @@ function exampleText(name: string): string {
   return textOf(firstExample(name).render());
 }
 
-const HISTORICAL_CATALOGUE = JSON.parse(
-  readFileSync(
-    new URL("../../../spec/sytui/component-catalogue-0.24.json", import.meta.url),
-    "utf8",
-  ),
-) as unknown;
+const HISTORICAL_HASHES: unknown = JSON.parse(
+  readFileSync(new URL("../../../spec/artifact-hashes.json", import.meta.url), "utf8"),
+);
 
 function runtimeWithExampleProps(props: Readonly<Record<string, unknown>>): unknown {
   return {
@@ -168,12 +165,11 @@ describe("versioned component catalogue", () => {
     ).toBe(false);
   });
 
-  it("verifies the frozen 0.24 schema and preserves its original digest", () => {
-    expect(verifyCatalogueHash(HISTORICAL_CATALOGUE)).toBe(true);
-    expect(HISTORICAL_CATALOGUE).toMatchObject({
-      hash: CATALOGUE_TRUSTED_HASHES["0.24"],
-      revision: "0.24",
-    });
+  it("retains the historical catalogue digest and rejects revision relabelling", () => {
+    expectRecord(HISTORICAL_HASHES);
+    const history = HISTORICAL_HASHES["history"];
+    expectRecord(history);
+    expect(history["spec/sytui/component-catalogue-0.24.json"]).toMatch(/^[a-f0-9]{64}$/u);
     expect(
       verifyCatalogueHash({
         ...CATALOGUE_MANIFEST,

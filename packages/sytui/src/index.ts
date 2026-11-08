@@ -13,7 +13,6 @@ import { createSytuiRenderRootWithProvider } from "./host-app.ts";
 export type * from "./public-types.ts";
 export type * from "./capabilities.ts";
 export * from "./adapters.ts";
-export * from "./extension-adapter.ts";
 
 export {
   compileKeymap,

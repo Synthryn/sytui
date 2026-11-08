@@ -33,13 +33,13 @@ pub use core::{
     NativeOutputProfile, NativeOverlay, NativeResizeAck, NativeSceneNodeSnapshot,
     NativeSceneSnapshot, NativeSemanticLiveUpdate, NativeSemanticNodeSnapshot,
     NativeSemanticSnapshot, NativeSemanticStateSnapshot, NativeSemanticTextProjection,
-    NativeSemanticTextRange, NativeSessionOptions, NativeStyleBundleMetadata, NativeStyleColor,
-    NativeStyleDataState, NativeStyleExtensionRange, NativeStyleInitialValue,
-    NativeStyleLengthValue, NativeStyleProperty, NativeStylePropertyReference,
-    NativeStyleRegistryProvenance, NativeStyleRegistrySnapshot, NativeStyleSemanticColor,
-    NativeStyleStateEvidence, NativeStyleUtility, NativeStyleValueType, NativeStyleVariant,
-    NativeStyleVariantSource, NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation,
-    NativeTextSelection, NativeTextSelectionPoint,
+    NativeSemanticTextRange, NativeSessionOptions, NativeStyleColor, NativeStyleDataState,
+    NativeStyleExtensionRange, NativeStyleInitialValue, NativeStyleLengthValue,
+    NativeStyleProperty, NativeStylePropertyReference, NativeStyleRegistryProvenance,
+    NativeStyleRegistrySnapshot, NativeStyleSemanticColor, NativeStyleStateEvidence,
+    NativeStyleUtility, NativeStyleValueType, NativeStyleVariant, NativeStyleVariantSource,
+    NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation, NativeTextSelection,
+    NativeTextSelectionPoint,
 };
 pub use core::{NativeFrameInspectionQuery, NativeFrameInspectionRead};
 pub use core::{NativeInputCaretCandidate, NativeInputCaretQuery};
@@ -206,17 +206,4 @@ pub fn create(options: Option<NativeSessionOptions>) -> napi::Result<NativeSessi
         inner.set_standalone_escape_timeout_handle(timeout_ms)?;
     }
     Ok(NativeSession { inner })
-}
-
-/// Validates one embedded style bundle through the canonical Rust decoder and
-/// the current runtime catalog before a host admits it.
-///
-/// # Errors
-///
-/// Returns a binding error when the bytes exceed the bundle bound, fail
-/// structural decoding, or do not match the current style catalog.
-#[napi]
-pub fn validate_style_bundle(bytes: Buffer) -> napi::Result<NativeStyleBundleMetadata> {
-    let bytes: Vec<u8> = bytes.into();
-    core::validate_style_bundle_bytes(&bytes).map_err(Into::into)
 }

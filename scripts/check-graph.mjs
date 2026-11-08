@@ -23,8 +23,7 @@ const NODE_TEST = /^node --test((?: --\S+)*) (\S.*)$/u;
 const PTY_TEST = /pty/iu;
 // Steps that run cargo against the shared target directory. Cargo serialises them on its
 // build-directory lock, so a step that waits there burns its own wall-clock timeout.
-const CARGO_STEP =
-  /build-native\.mjs|check-protocol-spec\.mjs|build-style-bundle\.test\.mjs|local-package-bundle\.test\.mjs/u;
+const CARGO_STEP = /build-native\.mjs|check-protocol-spec\.mjs|local-package-bundle\.test\.mjs/u;
 const PACKED_INSTALL_TEST = /starter-import\.test\.mjs/u;
 const TEST_FILE = /\.test\.m?[jt]s$/u;
 
@@ -157,6 +156,22 @@ class Graph {
   }
 
   expandCommand(location, command, options) {
+    const selectedRun = /^npm run (\S+) ((?:--workspace=\S+ )+)--if-present$/u.exec(command);
+    if (selectedRun !== null) {
+      return selectedRun[2]
+        .trim()
+        .split(/\s+/u)
+        .flatMap((flag) => {
+          const name = flag.slice("--workspace=".length);
+          const workspace = this.workspaces.find(
+            (entry) => entry.manifest.name === name || entry.rel === name,
+          );
+          if (workspace === undefined) throw new Error(`check graph: unknown workspace ${name}`);
+          return typeof workspace.manifest.scripts?.[selectedRun[1]] === "string"
+            ? this.expandScript(workspace, selectedRun[1], options)
+            : [];
+        });
+    }
     const workspaceRun = /^npm run (\S+) --workspace=(\S+)$/u.exec(command);
     if (workspaceRun !== null) {
       return this.expandScript(this.workspaceNamed(workspaceRun[2]), workspaceRun[1], options);

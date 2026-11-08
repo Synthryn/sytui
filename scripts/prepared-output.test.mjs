@@ -23,8 +23,6 @@ import {
   capturePreparedInputs,
   recordPreparedOutputs,
 } from "./prepared-output.mjs";
-import { scanStyleBundleInputs } from "./build-style-bundle.mjs";
-import { selectedScan } from "./style-source-scan-contract.test.mjs";
 import { registerBuildPackageTests } from "./build-packages.test.mjs";
 
 registerBuildPackageTests();
@@ -143,81 +141,6 @@ void test("fixture dependency copies do not retain source symlinks", () => {
   }
 });
 
-void test(
-  "prepared capture and recording use offline style Cargo and fail closed",
-  { skip: process.platform === "win32" },
-  () => {
-    const root = fixture();
-    const previous = { ...process.env };
-    const log = join(root, "style-cargo.jsonl");
-    const scan = {
-      format: "sytui.style-scan",
-      version: 1,
-      inputIdentity: "0102030405060708",
-      dependencyIdentity: "1112131415161718",
-      files: [],
-      candidates: 0,
-      diagnostics: 0,
-    };
-    try {
-      writeFileSync(
-        join(root, "cargo"),
-        `#!${process.execPath}
-import(${JSON.stringify(pathToFileURL(join(root, "style-cargo.mjs")).href)});
-`,
-        { mode: 0o755 },
-      );
-      writeFileSync(
-        join(root, "style-cargo.mjs"),
-        `import { appendFileSync, writeFileSync } from "node:fs";
-const args = process.argv.slice(2);
-if (args.includes("--message-format=json-render-diagnostics")) {
-  console.log(JSON.stringify({ reason: "compiler-artifact", target: { name: "style-bundle" }, executable: ${JSON.stringify(join(root, "cargo"))} }));
-  process.exit(0);
-}
-appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");
-if (process.env.SYTUI_TEST_CARGO_FAIL === "1") process.exit(17);
-writeFileSync(args[args.indexOf("--scan-manifest") + 1], ${JSON.stringify(JSON.stringify(scan))});
-`,
-      );
-      process.env.PATH = `${root}:${previous.PATH ?? ""}`;
-      process.env.SYTUI_STYLE_CARGO_OFFLINE = "1";
-      delete process.env.SYTUI_TEST_CARGO_FAIL;
-      const calls = () =>
-        readFileSync(log, "utf8")
-          .trim()
-          .split("\n")
-          .map((line) => JSON.parse(line));
-      const captured = capturePreparedInputs(root);
-      assert.equal(calls().length, 1);
-      process.env.SYTUI_TEST_CARGO_FAIL = "1";
-      assert.throws(() => capturePreparedInputs(root), /Rust style scan failed \(17\)/u);
-      assert.equal(calls().length, 2);
-      assert.throws(() => recordPreparedOutputs(root, captured), /Rust style scan failed \(17\)/u);
-      assert.equal(calls().length, 3);
-      assert.throws(() => assertPreparedOutputs(root));
-      delete process.env.SYTUI_TEST_CARGO_FAIL;
-      const recorded = recordPreparedOutputs(root, captured);
-      assert.equal(recorded.inputsSha256, captured.inputsSha256);
-      assert.equal(calls().length, 5);
-      assert.ok(
-        calls().every((args) => args.includes("--root") && args.includes("--scan-manifest")),
-      );
-      assert.equal(process.env.SYTUI_STYLE_CARGO_OFFLINE, "1");
-      assert.equal(process.env.CARGO_NET_OFFLINE, previous.CARGO_NET_OFFLINE);
-    } finally {
-      if (previous.PATH === undefined) delete process.env.PATH;
-      else process.env.PATH = previous.PATH;
-      if (previous.SYTUI_STYLE_CARGO_OFFLINE === undefined)
-        delete process.env.SYTUI_STYLE_CARGO_OFFLINE;
-      else process.env.SYTUI_STYLE_CARGO_OFFLINE = previous.SYTUI_STYLE_CARGO_OFFLINE;
-      if (previous.SYTUI_TEST_CARGO_FAIL === undefined) delete process.env.SYTUI_TEST_CARGO_FAIL;
-      else process.env.SYTUI_TEST_CARGO_FAIL = previous.SYTUI_TEST_CARGO_FAIL;
-      rmSync(root, { force: true, recursive: true });
-    }
-  },
-);
-
 void test("prepared outputs bind build inputs, toolchain, and emitted package artifacts", () => {
   const root = fixture();
   try {
@@ -313,30 +236,6 @@ void test("prepared outputs ignore npm workspace invocation flags but bind npm f
     else process.env.npm_execpath = previousExec;
     if (previousAgent === undefined) delete process.env.npm_config_user_agent;
     else process.env.npm_config_user_agent = previousAgent;
-    rmSync(root, { force: true, recursive: true });
-  }
-});
-
-void test("prepared outputs bind real showcase style sources outside package build roots", () => {
-  const root = fixture();
-  const path = "examples/sytui-showcase/src/themes.ts";
-  try {
-    write(root, path, readFileSync(join(REPOSITORY_ROOT, path)));
-    const bundlePath = "packages/sytui-host-node/dist/style-bundle.bin";
-    const nativePath = "packages/sytui-host-node/dist/native/sytui-napi.node";
-    write(root, bundlePath, "existing bundle\n");
-    const native = readFileSync(join(root, nativePath));
-    assert.ok(scanStyleBundleInputs(root).files.some((file) => file.path === path));
-    assert.equal(readFileSync(join(root, bundlePath), "utf8"), "existing bundle\n");
-    assert.deepEqual(readFileSync(join(root, nativePath)), native);
-    recordPreparedOutputs(root, capturePreparedInputs(root));
-    write(
-      root,
-      path,
-      `${readFileSync(join(root, path), "utf8")}\nexport const extraStyle = "bg-red-500";\n`,
-    );
-    assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u);
-  } finally {
     rmSync(root, { force: true, recursive: true });
   }
 });
@@ -485,23 +384,6 @@ void test("unsupported or ambiguous workspace exports fail input enumeration exp
   }
 });
 
-void test("prepared outputs bind canonical scanner inputs on addition and deletion", () => {
-  const root = fixture();
-  try {
-    for (const path of ["docs/guide.md", "bindings/python/view.py", "README.md"]) {
-      recordPreparedOutputs(root, capturePreparedInputs(root));
-      write(root, path, '"bg-red-500"\n');
-      assert.ok(scanStyleBundleInputs(root).files.some((file) => file.path === path));
-      assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u);
-      recordPreparedOutputs(root, capturePreparedInputs(root));
-      rmSync(join(root, path));
-      assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u);
-    }
-  } finally {
-    rmSync(root, { force: true, recursive: true });
-  }
-});
-
 void test("prepared outputs bind compiler-included ignored basenames on change, addition, and deletion", () => {
   const root = fixture();
   try {
@@ -629,10 +511,9 @@ void test("root builds fingerprint inputs before building and record outputs aft
   const source = readFileSync(join(REPOSITORY_ROOT, "scripts/build-packages.mjs"), "utf8");
   const capture = source.indexOf("const preparedInputs = capturePreparedInputs(ROOT)");
   const packages = source.indexOf("buildPackages();", capture);
-  const styles = source.indexOf("buildStyleBundle();", packages);
-  const record = source.indexOf("recordPreparedOutputs(ROOT, preparedInputs)", styles);
+  const record = source.indexOf("recordPreparedOutputs(ROOT, preparedInputs)", packages);
   assert.ok(capture >= 0 && capture < packages);
-  assert.ok(packages < styles && styles < record);
+  assert.ok(packages < record);
 });
 
 void test("root prepared tests verify package identity before and after the assertions", () => {
@@ -675,124 +556,3 @@ void test("standalone package tests keep running their package build", () => {
     rmSync(packageRoot, { force: true, recursive: true });
   }
 });
-
-void test(
-  "prepared selected styles bind mode-only and zero-style source changes",
-  { skip: process.platform === "win32" },
-  async () => {
-    const root = fixture();
-    const previous = { ...process.env };
-    try {
-      for (const path of [
-        "scripts/prepared-output.mjs",
-        "scripts/build-style-bundle.mjs",
-        "scripts/style-cargo-environment.mjs",
-        "scripts/cargo-dev.mjs",
-        "scripts/style-source-scan.mjs",
-        "spec/sytui/style-source-scan.json",
-      ]) {
-        write(root, path, readFileSync(join(REPOSITORY_ROOT, path)));
-      }
-      const sourcePath = "examples/style/src/zero.ts";
-      write(root, sourcePath, "const value = 1;\n");
-      const profile = { sourceProfile: "sdk-style-v1", sourceGlobs: ["examples/*/src/**"] };
-      write(root, "style-bundle.config.json", JSON.stringify(profile));
-      let reportingRevision = selectedScan().contractRevision;
-      let ordinaryRejections = [];
-      let constructedRecords = [];
-      const snapshot = () => {
-        const bytes = readFileSync(join(root, sourcePath));
-        const files = [
-          {
-            path: sourcePath,
-            bytes: bytes.length,
-            digest: createHash("sha256").update(bytes).digest("hex").slice(0, 16),
-          },
-        ];
-        if (profile.sourceProfile === "sdk-style-v1")
-          return selectedScan({
-            files,
-            contractRevision: reportingRevision,
-            constructedRecords,
-            coverage: { complete: true, files: 1, sourceBytes: bytes.length },
-            work: {
-              admissionAttempts: ordinaryRejections.length,
-              admissionBytes: ordinaryRejections.length,
-              rejected: ordinaryRejections.length,
-              ordinaryRejections,
-            },
-          });
-        return {
-          format: "sytui.style-scan",
-          version: 1,
-          inputIdentity: "2122232425262728",
-          dependencyIdentity: "3132333435363738",
-          files,
-          candidates: 0,
-          diagnostics: 0,
-        };
-      };
-      write(root, "snapshot.json", JSON.stringify(snapshot()));
-      writeFileSync(
-        join(root, "cargo"),
-        `#!${process.execPath}\nimport(${JSON.stringify(pathToFileURL(join(root, "style-cargo.mjs")).href)});\n`,
-        {
-          mode: 0o755,
-        },
-      );
-      write(
-        root,
-        "style-cargo.mjs",
-        `import { readFileSync, writeFileSync } from "node:fs";
-const args = process.argv.slice(2);
-if (args.includes("--message-format=json-render-diagnostics")) {
-  console.log(JSON.stringify({ reason: "compiler-artifact", target: { name: "style-bundle" }, executable: ${JSON.stringify(join(root, "cargo"))} }));
-  process.exit(0);
-}
-const snapshot = JSON.parse(readFileSync(${JSON.stringify(join(root, "snapshot.json"))}, "utf8"));
-const profile = args.indexOf("--source-profile");
-if ((snapshot.version === 3) !== (profile !== -1 && args[profile + 1] === "sdk-style-v1")) throw new Error("profile transport mismatch");
-writeFileSync(args[args.indexOf("--scan-manifest") + 1], JSON.stringify(snapshot));
-`,
-      );
-      process.env.PATH = `${root}:${previous.PATH ?? ""}`;
-      const copied = await import(pathToFileURL(join(root, "scripts/prepared-output.mjs")).href);
-      const selected = copied.capturePreparedInputs(root);
-      constructedRecords = [{ file: sourcePath, span: [0, 2] }];
-      write(root, "snapshot.json", JSON.stringify(snapshot()));
-      const traced = copied.capturePreparedInputs(root);
-      assert.notEqual(traced.inputsSha256, selected.inputsSha256);
-      constructedRecords.push({ file: sourcePath, span: [0, 2] });
-      write(root, "snapshot.json", JSON.stringify(snapshot()));
-      assert.notEqual(copied.capturePreparedInputs(root).inputsSha256, traced.inputsSha256);
-      reportingRevision = "0.1";
-      write(root, "snapshot.json", JSON.stringify(snapshot()));
-      assert.throws(
-        () => copied.capturePreparedInputs(root),
-        /selected style scan contract is incompatible/u,
-      );
-      reportingRevision = "0.3";
-      write(root, "snapshot.json", JSON.stringify(snapshot()));
-      const beforeRejections = copied.capturePreparedInputs(root);
-      ordinaryRejections = [
-        { stage: "tokenizer", code: "ControlCharacter", count: 1, overlongCount: 0 },
-      ];
-      write(root, "snapshot.json", JSON.stringify(snapshot()));
-      assert.notEqual(
-        copied.capturePreparedInputs(root).inputsSha256,
-        beforeRejections.inputsSha256,
-      );
-      profile.sourceProfile = "lexical-v1";
-      write(root, "style-bundle.config.json", JSON.stringify(profile));
-      write(root, "snapshot.json", JSON.stringify(snapshot()));
-      const generic = copied.capturePreparedInputs(root);
-      assert.notEqual(generic.inputsSha256, selected.inputsSha256);
-      write(root, sourcePath, "const value = 2;\n");
-      write(root, "snapshot.json", JSON.stringify(snapshot()));
-      assert.notEqual(copied.capturePreparedInputs(root).inputsSha256, generic.inputsSha256);
-    } finally {
-      process.env = previous;
-      rmSync(root, { recursive: true, force: true });
-    }
-  },
-);

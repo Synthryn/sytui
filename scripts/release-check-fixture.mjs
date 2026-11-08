@@ -14,7 +14,6 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import nativeProvenanceSchema from "../packages/sytui-host-node/native-provenance-schema.json" with { type: "json" };
-import { CANONICAL_FINDING_ROWS, RELEASE_TASK_IDS } from "./plan-validator.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const EXTENSION_API_SOURCE = "packages/sytui-extension-sdk/src/extension-api.ts";
@@ -124,99 +123,6 @@ function fixtureToolchainTreeSha256(directory, components, target) {
   return hash.digest("hex");
 }
 
-function writeMinimalPlan(fixture) {
-  const tasks = RELEASE_TASK_IDS.map((id, index) => {
-    return `### [${id}] Fixture task ${String(index + 1)}\n\n- **Status:** Complete\n- **Depends on:** None\n- **Owner:** fixture\n`;
-  });
-  const findings = [
-    "| Findings | Final disposition | Owning tasks |",
-    "| --- | --- | --- |",
-    ...CANONICAL_FINDING_ROWS.map((row) => `| ${row.join(" | ")} |`),
-  ];
-  writeFileSync(join(fixture, "PLAN.md"), `${tasks.join("\n")}\n${findings.join("\n")}\n`);
-}
-
-const TAILWIND_FIXTURE_ARTIFACTS = [
-  "tailwind-compat.json",
-  "tailwind-compat-0.5.json",
-  "tailwind-compat-0.6.json",
-  "tailwind-compat.schema.json",
-  "tailwind-compat.schema-0.6.json",
-  "tailwind-compatibility-contract.json",
-  "tailwind-compatibility-contract-0.5.json",
-  "tailwind-compatibility-contract-0.6.json",
-  "tailwind-compatibility-contract-0.7.json",
-  "tailwind-compatibility-contract-0.8.json",
-  "tailwind-compatibility-contract-0.9.json",
-  "tailwind-compatibility-contract-0.10.json",
-  "tailwind-compatibility-contract-0.11.json",
-  "tailwind-compatibility-contract-0.12.json",
-  "tailwind-compatibility-contract-0.13.json",
-  "tailwind-compatibility-contract-0.14.json",
-  "tailwind-compatibility-contract-0.15.json",
-  "tailwind-compatibility-contract-0.16.json",
-  "tailwind-compatibility-contract-0.17.json",
-  "tailwind-compatibility-contract-0.18.json",
-  "tailwind-compatibility-contract-0.19.json",
-  "tailwind-compatibility-contract-0.20.json",
-  "tailwind-compatibility-contract-0.21.json",
-  "tailwind-compatibility-contract-0.22.json",
-  "tailwind-compatibility-contract-0.23.json",
-  "tailwind-compatibility-contract-0.24.json",
-  "tailwind-compatibility-contract-0.25.json",
-  "tailwind-compatibility-contract-0.26.json",
-  "tailwind-compatibility-contract-0.27.json",
-  "tailwind-compatibility-contract-0.28.json",
-  "tailwind-compatibility-contract-0.29.json",
-  "tailwind-compatibility-contract-0.30.json",
-  "tailwind-compatibility-contract-0.31.json",
-  "tailwind-compatibility-contract-0.32.json",
-  "tailwind-compatibility-contract-0.33.json",
-  "tailwind-compatibility-contract-0.34.json",
-  "tailwind-compatibility-contract-0.35.json",
-  "tailwind-compatibility-revision-ledger.json",
-  "tailwind-property-order.json",
-  "tailwind-terminal-mapping.json",
-  "tailwind-terminal-mapping-0.5.json",
-  "tailwind-terminal-mapping-0.6.json",
-  "tailwind-terminal-mapping-0.7.json",
-  "tailwind-terminal-mapping-0.8.json",
-  "tailwind-terminal-mapping-0.9.json",
-  "tailwind-terminal-mapping-0.10.json",
-  "tailwind-terminal-mapping-0.11.json",
-  "tailwind-terminal-mapping-0.12.json",
-  "tailwind-terminal-mapping-0.13.json",
-  "tailwind-terminal-mapping-0.14.json",
-  "tailwind-terminal-mapping-0.15.json",
-  "tailwind-terminal-mapping-0.17.json",
-  "tailwind-terminal-mapping-0.18.json",
-  "tailwind-terminal-mapping-0.19.json",
-  "tailwind-terminal-mapping-0.20.json",
-  "tailwind-terminal-mapping-0.21.json",
-  "tailwind-terminal-mapping-0.22.json",
-  "tailwind-terminal-mapping-0.24.json",
-  "tailwind-terminal-mapping-0.25.json",
-  "tailwind-terminal-mapping-0.26.json",
-  "tailwind-terminal-mapping-0.27.json",
-  "tailwind-terminal-mapping-0.28.json",
-  "tailwind-terminal-mapping-0.29.json",
-  "tailwind-terminal-mapping-0.30.json",
-  "tailwind-terminal-mapping-0.31.json",
-  "tailwind-terminal-mapping-0.32.json",
-  "tailwind-terminal-mapping-0.33.json",
-  "tailwind-terminal-mapping-0.34.json",
-  "tailwind-terminal-mapping-0.35.json",
-  "tailwind-compat-tailwind-build.html",
-  "tailwind-compat-tailwind-docs.html",
-  "tailwind-compat-tailwind-responsive.html",
-  "tailwind-compat-tailwind-states.html",
-  "tailwind-compat-tailwind-theme.css",
-  "tailwind-compat-tailwind-utilities.ts",
-  "tailwind-compat-tailwind-variants.ts",
-  "tailwind-property-order-0.1.json",
-  "tailwind-property-order-revision-ledger.json",
-];
-
 export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
   const fixture = mkdtempSync(join(tmpdir(), "sytui-release-check-"));
   mkdirSync(join(fixture, "packages"), { recursive: true });
@@ -224,7 +130,6 @@ export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
   cpSync(join(ROOT, "package.json"), join(fixture, "package.json"));
   cpSync(join(ROOT, "package-lock.json"), join(fixture, "package-lock.json"));
   cpSync(join(ROOT, ".gitignore"), join(fixture, ".gitignore"));
-  cpSync(join(ROOT, "release-plan-public-key.pem"), join(fixture, "release-plan-public-key.pem"));
   for (const file of ["LICENSE", "THIRD-PARTY-NOTICES"]) {
     cpSync(join(ROOT, file), join(fixture, file));
   }
@@ -255,64 +160,13 @@ export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
     join(ROOT, "packages/sytui/release-metadata.json"),
     join(fixture, "packages/sytui/release-metadata.json"),
   );
-  mkdirSync(join(fixture, "spec/sytui"), { recursive: true });
-  const unicodeData = join(fixture, "spec/sytui/unicode");
-  mkdirSync(unicodeData, { recursive: true });
-  for (const file of ["LineBreak-17.0.0.txt", "UNICODE-LICENSE.txt"]) {
-    cpSync(join(ROOT, "spec/sytui/unicode", file), join(unicodeData, file));
-  }
+  cpSync(join(ROOT, "spec"), join(fixture, "spec"), { recursive: true });
   const fontData = join(fixture, "crates/sytui-engine/assets/fonts");
   mkdirSync(fontData, { recursive: true });
   for (const file of readdirSync(join(ROOT, "crates/sytui-engine/assets/fonts"))) {
     if (file.startsWith("LICENSE-") && file.endsWith(".txt")) {
       cpSync(join(ROOT, "crates/sytui-engine/assets/fonts", file), join(fontData, file));
     }
-  }
-  for (const file of TAILWIND_FIXTURE_ARTIFACTS) {
-    const target = join(fixture, "spec", file);
-    mkdirSync(join(target, ".."), { recursive: true });
-    cpSync(join(ROOT, "spec", file), target);
-  }
-  cpSync(
-    join(ROOT, "spec/sytui/styleir-layout-catalog.json"),
-    join(fixture, "spec/sytui/styleir-layout-catalog.json"),
-  );
-  for (const file of [
-    "manifest.json",
-    "manifest-0.1.json",
-    "manifest-0.2.json",
-    "manifest-0.3.json",
-    "manifest-0.4.json",
-    "manifest-0.5.json",
-    "manifest-0.6.json",
-    "manifest-0.7.json",
-    "manifest-0.8.json",
-    "manifest-0.9.json",
-    "manifest-0.10.json",
-    "manifest-0.11.json",
-    "manifest-0.12.json",
-    "manifest-0.13.json",
-    "revision-ledger.json",
-    "native-slice-manifest.json",
-    "native-slice-manifest-0.1.json",
-    "native-slice-manifest-0.2.json",
-    "native-slice-manifest-0.3.json",
-    "native-slice-manifest-0.4.json",
-    "native-slice-manifest-0.5.json",
-    "native-slice-manifest-0.6.json",
-    "native-slice-manifest-0.7.json",
-    "native-slice-manifest-0.8.json",
-    "native-slice-manifest-0.9.json",
-    "native-slice-manifest-0.10.json",
-    "native-slice-manifest-0.11.json",
-    "native-slice-manifest-0.12.json",
-    "native-slice-manifest-0.13.json",
-    "native-slice-manifest-0.14.json",
-    "native-slice-manifest-0.15.json",
-    "native-revision-ledger.json",
-    "child-vt-surface-manifest.json",
-  ]) {
-    cpSync(join(ROOT, `spec/sytui/${file}`), join(fixture, `spec/sytui/${file}`));
   }
   mkdirSync(join(fixture, "packages/sytui-extension-sdk/src"), { recursive: true });
   cpSync(
@@ -367,7 +221,6 @@ export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
     };
   }
   writeFileSync(fixtureProvenanceSchemaPath, `${JSON.stringify(fixtureProvenanceSchema)}\n`);
-  writeMinimalPlan(fixture);
   for (const entry of Object.values(readPackageDirectories())) {
     const target = join(fixture, "packages", entry.directoryName);
     mkdirSync(target, { recursive: true });

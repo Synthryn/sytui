@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
@@ -11,7 +10,6 @@ import {
   parseRevision,
   sha256Text,
   TRUSTED_REVISION_LEDGER,
-  validateContractValue,
   verifyManifest,
   type CanonicalJsonValue,
   type CompatibilityRequest,
@@ -25,10 +23,6 @@ import {
 import { parseJsonStrict, serializeCanonicalJson, type JsonValue } from "../src/json.ts";
 
 const manifestUrl = new URL("../../../spec/sytui/manifest.json", import.meta.url);
-const legacyManifestUrl = new URL("../../../spec/sytui/manifest-0.1.json", import.meta.url);
-const previousManifestUrl = new URL("../../../spec/sytui/manifest-0.2.json", import.meta.url);
-const immutableManifestUrl = new URL("../../../spec/sytui/manifest-0.3.json", import.meta.url);
-const roleManifestUrl = new URL("../../../spec/sytui/manifest-0.4.json", import.meta.url);
 const vectorsUrl = new URL("../../../spec/sytui/revision-vectors.json", import.meta.url);
 const matrixUrl = new URL("../../../spec/sytui/compatibility-matrix.json", import.meta.url);
 const invalidFixturesUrl = new URL("../../../spec/sytui/invalid-fixtures.md", import.meta.url);
@@ -63,8 +57,6 @@ const IMMUTABLE_HISTORICAL_MANIFEST_BYTES_SHA256 = Object.freeze({
 });
 const IMMUTABLE_0_4_MANIFEST_DIGEST =
   "87741508fa9f2e3ed4c759bafc1366e3afe6e5235ba8f262ef3c1f33c38f8781";
-const MUTATED_0_2_MANIFEST_BYTES_SHA256 =
-  "b2ce2cce587418e222947d7dcc6f6521716f98d3b0f025b79980c50cad2f9516";
 const HISTORICAL_0_1_CONTRACT_IDS = [
   "sytui.core",
   "events",
@@ -623,105 +615,35 @@ describe("SyTUI contract manifest", () => {
     }
   });
 
-  it("pins the immutable 0.2 manifest bytes and recorded identities", () => {
-    const previousBytes = readFileSync(previousManifestUrl, "utf8");
-    const previousValue = readJson(previousManifestUrl);
-
-    expect(sha256Text(previousBytes)).toBe(IMMUTABLE_0_2_MANIFEST_BYTES_SHA256);
-    expect(previousValue).toMatchObject({
-      contractId: "sytui.core",
-      revision: "0.2",
-      semanticHash: "181dd5aee83d75b6c36b63d25e9ac338220f7262b02f6d31e8b591826e2fed26",
-      schemaHashes: {
-        "sytui.core": "afe5ef8870fdb74ef35aabda8429fad8d0937b444c8256f63a1a6175e46dc585",
-      },
-      vectorSetDigest: "7039b54040c95db1117ff149e26b2793812e147df533f6a65333a97ea74095b7",
-      manifestDigest: IMMUTABLE_0_2_MANIFEST_DIGEST,
-      artifactDigests: {
-        canonicalValues: "5934593313a5324be1505a1e267584f6880561fe49b0d9df7adcd46de03cbefc",
-        compatibilityMatrix: "3b05866d8af1ff924f2def8e8a6ff4baba30b876114035257804b282d1e2b6f1",
-        invalidFixtures: "e19ba8bcd3cdd5064756d66da874f364294775e1a84282bde981d4bb91350897",
-      },
-    });
-  });
-
-  it("binds immutable 0.2, 0.3, and 0.4 bytes to the ledger and revision report", () => {
-    const previousBytes = readFileSync(previousManifestUrl);
-    const byteDigest = createHash("sha256").update(previousBytes).digest("hex");
-    expect(byteDigest).toBe(IMMUTABLE_0_2_MANIFEST_BYTES_SHA256);
-    expect(byteDigest).not.toBe(MUTATED_0_2_MANIFEST_BYTES_SHA256);
-
-    const previousEntry = findLedgerEntry(readJson(ledgerUrl), "0.2");
-    expect(previousEntry.manifestDigest).toBe(IMMUTABLE_0_2_MANIFEST_DIGEST);
-    const immutableBytes = readFileSync(immutableManifestUrl);
-    const immutableDigest = createHash("sha256").update(immutableBytes).digest("hex");
-    expect(immutableDigest).toBe(IMMUTABLE_0_3_MANIFEST_BYTES_SHA256);
-    expect(immutableDigest).not.toBe(MUTATED_0_2_MANIFEST_BYTES_SHA256);
-    const immutableEntry = findLedgerEntry(readJson(ledgerUrl), "0.3");
-    expect(immutableEntry.manifestDigest).toBe(IMMUTABLE_0_3_MANIFEST_DIGEST);
-    const roleBytes = readFileSync(roleManifestUrl);
-    const roleDigest = createHash("sha256").update(roleBytes).digest("hex");
-    expect(roleDigest).toBe(IMMUTABLE_0_4_MANIFEST_BYTES_SHA256);
-    const roleEntry = findLedgerEntry(readJson(ledgerUrl), "0.4");
-    expect(roleEntry.manifestDigest).toBe(IMMUTABLE_0_4_MANIFEST_DIGEST);
+  it("retains immutable manifest identities in the revision ledger", () => {
+    expect(findLedgerEntry(readJson(ledgerUrl), "0.2").manifestDigest).toBe(
+      IMMUTABLE_0_2_MANIFEST_DIGEST,
+    );
+    expect(findLedgerEntry(readJson(ledgerUrl), "0.3").manifestDigest).toBe(
+      IMMUTABLE_0_3_MANIFEST_DIGEST,
+    );
+    expect(findLedgerEntry(readJson(ledgerUrl), "0.4").manifestDigest).toBe(
+      IMMUTABLE_0_4_MANIFEST_DIGEST,
+    );
     expect(reportPreviousManifestDigest(readJson(closedSchemaReportUrl))).toBe(
       "180d3d02870cfebcb4144eb1a42aa0df2ad52f53be1475f6f6c847ba4382cbe9",
     );
   });
 
-  it("preserves every historical manifest byte stream", () => {
+  it("preserves every historical manifest byte digest without keeping archive copies", () => {
+    const ledger = requireUnknownObject(
+      readJson(new URL("../../../spec/artifact-hashes.json", import.meta.url)),
+      "artifact hash ledger is malformed",
+    );
+    const history = requireUnknownObject(ledger.history, "historical hashes are malformed");
     for (const [revision, expectedDigest] of Object.entries(
       IMMUTABLE_HISTORICAL_MANIFEST_BYTES_SHA256,
     )) {
-      const url = new URL(`../../../spec/sytui/manifest-${revision}.json`, import.meta.url);
-      const bytes = readFileSync(url);
-      expect(createHash("sha256").update(bytes).digest("hex")).toBe(expectedDigest);
-      const entry = findLedgerEntry(readJson(ledgerUrl), revision);
-      const manifest = requireUnknownObject(readJson(url), `manifest ${revision} is malformed`);
-      expect(entry.manifestDigest).toBe(manifest.manifestDigest);
+      expect(history[`spec/sytui/manifest-${revision}.json`]).toBe(expectedDigest);
     }
   });
 
-  it("preserves and refuses historical 0.1 through immutable 0.4 manifests", () => {
-    const legacyValue = readJson(legacyManifestUrl);
-    const legacy = verifyManifest(legacyValue);
-    expect(requireFailureCode(legacy)).toBe("SYTUI_MANIFEST_MALFORMED");
-    expect(requireFailureCode(validateContractValue("ContractManifest", legacyValue))).toBe(
-      "SYTUI_SCHEMA_VALIDATION_FAILED",
-    );
-    const previousValue = readJson(previousManifestUrl);
-    expect(isUnknownObject(previousValue)).toBe(true);
-    expect(previousValue).toMatchObject({
-      contractId: "sytui.core",
-      revision: "0.2",
-      manifestDigest: IMMUTABLE_0_2_MANIFEST_DIGEST,
-    });
-    expect(requireFailureCode(verifyManifest(previousValue))).toBe("SYTUI_MANIFEST_MALFORMED");
-    expect(requireFailureCode(validateContractValue("ContractManifest", previousValue))).toBe(
-      "SYTUI_SCHEMA_VALIDATION_FAILED",
-    );
-    const immutableValue = readJson(immutableManifestUrl);
-    expect(isUnknownObject(immutableValue)).toBe(true);
-    expect(immutableValue).toMatchObject({
-      contractId: "sytui.core",
-      revision: "0.3",
-      manifestDigest: IMMUTABLE_0_3_MANIFEST_DIGEST,
-    });
-    expect(requireFailureCode(verifyManifest(immutableValue))).toBe("SYTUI_MANIFEST_MALFORMED");
-    expect(requireFailureCode(validateContractValue("ContractManifest", immutableValue))).toBe(
-      "SYTUI_SCHEMA_VALIDATION_FAILED",
-    );
-    const roleValue = readJson(roleManifestUrl);
-    expect(isUnknownObject(roleValue)).toBe(true);
-    expect(roleValue).toMatchObject({
-      contractId: "sytui.core",
-      revision: "0.4",
-      manifestDigest: IMMUTABLE_0_4_MANIFEST_DIGEST,
-    });
-    expect(requireFailureCode(verifyManifest(roleValue))).toBe("SYTUI_MANIFEST_MALFORMED");
-    expect(requireFailureCode(validateContractValue("ContractManifest", roleValue))).toBe(
-      "SYTUI_SCHEMA_VALIDATION_FAILED",
-    );
+  it("preserves historical schema and manifest identity records", () => {
     const historicalSchemas = loadIdentityRecords(
       revisionVectors.historicalSchemaArtifactUrl,
       "schema",
@@ -907,7 +829,7 @@ describe("SyTUI compatibility negotiation", () => {
   it("rejects a historical caller manifest before negotiation", () => {
     const manifest = loadManifest();
     const result = negotiateCompatibility(
-      readJson(legacyManifestUrl),
+      { contractId: "sytui.core", revision: "0.1" },
       support(),
       request(manifest),
     );

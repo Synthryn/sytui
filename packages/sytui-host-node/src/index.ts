@@ -292,28 +292,8 @@ export { disposeNativeSessionWithRetry } from "./native-session-dispose.ts";
 export { NativeLayoutProbe } from "./native-layout-probe.ts";
 export type { NativeLayoutProbeRole, NativeLayoutProbeStyle } from "./native-layout-probe.ts";
 export { createLinuxSealedExecutable } from "./sealed-executable.ts";
-export { EmbeddedStyleBundleError, loadEmbeddedStyleBundle } from "./style-bundle.ts";
-export type {
-  EmbeddedStyleBundleErrorCode,
-  EmbeddedStyleBundleLoadOptions,
-} from "./style-bundle.ts";
-export type { NativeStyleBundleMetadata } from "./native-style-bundle.ts";
 export type { NativeStyleDataState, NativeStyleStateEvidence } from "./native-context.ts";
 export type { NativeSessionOwnership } from "./native-session-types.ts";
-export { createStyleBundleWatcher } from "./style-bundle-watcher.ts";
-export type {
-  StyleBundleDecoder,
-  StyleBundlePublication,
-  StyleBundlePublisher,
-  StyleBundleReloadContext,
-  StyleBundleReloadDiagnostic,
-  StyleBundleReloadPhase,
-  StyleBundleWatch,
-  StyleBundleWatcherHandle,
-  StyleBundleWatcher,
-  StyleBundleWatcherOptions,
-  StyleBundleWatcherSnapshot,
-} from "./style-bundle-watcher.ts";
 export { createNativeStyleRegistry, nativeStyleRegistry } from "./style-registry.ts";
 export type { NativeStyleRegistryOptions } from "./style-registry.ts";
 export { createNativeMotionAuthoring, nativeMotionAuthoring } from "./motion.ts";

@@ -82,4 +82,3 @@ pub use receipts::NativeInputEvent;
 pub use receipts::NativeInputFeedAck;
 pub use receipts::NativeOutputChunk;
 pub use receipts::NativeResizeAck;
-pub use receipts::NativeStyleBundleMetadata;

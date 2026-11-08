@@ -502,49 +502,15 @@ function assertManifestLedger(root, manifest, ledgerPath, label, history, entryK
       assertRevision(entry.specRevision, `${label} revision ledger entry spec`);
       assertExactKeys(entry.protocolRevision, ["major", "minor"], `${label} protocol revision`);
     }
-    const historical = readJson(
-      join(root, expected.manifest),
-      `${label} historical manifest`,
-      root,
-    );
-    if (
-      !isRecord(historical) ||
-      historical.contractId !== entry.contractId ||
-      historical.revision !== entry.revision ||
-      historical.manifestDigest !== entry.manifestDigest ||
-      manifestDigest(historical) !== entry.manifestDigest
-    ) {
-      throw new Error(`release ${label} manifest is not in the trusted revision ledger`);
-    }
   }
   const specDirectory = join(root, "spec/sytui");
-  const expectedFiles = new Set(history.map((entry) => entry.manifest.split("/").at(-1)));
+  const expectedFiles = new Set([history.at(-1)?.manifest.split("/").at(-1)]);
   const filePrefix = label === "core" ? "manifest" : "native-slice-manifest";
   const actualFiles = readdirSync(specDirectory).filter(
     (name) => name.startsWith(filePrefix) && name.endsWith(".json"),
   );
-  const current = history.at(-1);
-  const currentAlias =
-    current === undefined
-      ? undefined
-      : `${label === "core" ? "manifest" : "native-slice-manifest"}-${current.revision}.json`;
-  const unexpectedFiles = actualFiles.filter((name) => !expectedFiles.has(name));
-  if (
-    actualFiles.length !== expectedFiles.size + unexpectedFiles.length ||
-    unexpectedFiles.length > 1 ||
-    unexpectedFiles.some((name) => name !== currentAlias)
-  ) {
+  if (actualFiles.length !== 1 || !expectedFiles.has(actualFiles[0])) {
     throw new Error(`release ${label} revision ledger does not close manifest history`);
-  }
-  if (unexpectedFiles.length === 1 && currentAlias !== undefined) {
-    const aliasPath = join(specDirectory, currentAlias);
-    const aliasMetadata = lstatSync(aliasPath);
-    if (aliasMetadata.isSymbolicLink() || !aliasMetadata.isFile() || aliasMetadata.size === 0) {
-      throw new Error(`release ${label} current manifest alias is not a regular file`);
-    }
-    if (!readFileSync(aliasPath).equals(readFileSync(join(root, current.manifest)))) {
-      throw new Error(`release ${label} current manifest alias is not byte-identical`);
-    }
   }
   if (
     manifest.revision !== history.at(-1)?.revision ||

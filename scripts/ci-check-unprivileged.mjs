@@ -15,7 +15,7 @@ const checks = spawnSync("bash", ["-euc", scripts["check:serial"].slice(0, -pack
 if (checks.error !== undefined) throw checks.error;
 if (checks.status !== 0) process.exit(checks.status ?? 1);
 // These contracts run once per runtime with memory delegation on homelab-isolation.
-const isolationConsumers = new Set(["sytui", "@sytui/extension-host"]);
+const isolationConsumers = new Set(["sytui", "@sytui/extension-host", "@sytui/extension-sdk"]);
 const selected = globSync(
   workspaces.map((workspace) => `${workspace}/package.json`),
   { cwd: root },

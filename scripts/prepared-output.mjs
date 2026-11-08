@@ -13,7 +13,6 @@ import {
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { scanStyleBundleInputs } from "./build-style-bundle.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SCHEMA_VERSION = 1;
@@ -95,7 +94,12 @@ function treeDigest(root, directory, label) {
 
 function packageDirectories(root) {
   return readdirSync(join(root, "packages"), { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
+    .filter(
+      (entry) =>
+        entry.isDirectory() &&
+        entry.name !== "sytui-extension-host" &&
+        entry.name !== "sytui-extension-sdk",
+    )
     .map((entry) => join(root, "packages", entry.name))
     .filter((directory) => existsSync(join(directory, "package.json")))
     .toSorted();
@@ -299,7 +303,6 @@ function inputDigest(root, compilerPath) {
 
   const hash = createHash("sha256");
   const compiler = compilerInputs(root, compilerPath);
-  const styles = scanStyleBundleInputs(root);
   for (const file of compiler.files) {
     entries.push([
       "file",
@@ -307,16 +310,7 @@ function inputDigest(root, compilerPath) {
       digestFile(file, "TypeScript input"),
     ]);
   }
-  for (const file of styles.files) {
-    const path = resolve(root, file.path);
-    const fromRoot = relative(root, path);
-    if (isAbsolute(fromRoot) || fromRoot === ".." || fromRoot.startsWith(`..${sep}`)) {
-      throw new Error("prepared output style input path is invalid");
-    }
-    entries.push(["file", fromRoot.split(sep).join("/"), digestFile(path, "style input")]);
-  }
   hash.update(JSON.stringify(compiler.configurations));
-  hash.update(JSON.stringify(styles));
   for (const entry of entries.toSorted((left, right) => {
     const leftPath = left[1];
     const rightPath = right[1];

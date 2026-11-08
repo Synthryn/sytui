@@ -279,10 +279,6 @@ describe("native slice manifest", () => {
         hex: "5359544d000006000200110100000000000000020000000000000000000000000000000603c8070100000000000000",
       },
     ];
-    const historical = readManifest(
-      new URL("../../../spec/sytui/native-slice-manifest-0.12.json", import.meta.url),
-    );
-    expect(historical["vectors"]).toEqual(preservedVectors);
     const currentVectors = requireVerifiedManifest(verifyNativeSliceManifest(manifest)).vectors;
     for (const expected of preservedVectors) {
       const current = currentVectors.find((vector) => vector.id === expected.id);

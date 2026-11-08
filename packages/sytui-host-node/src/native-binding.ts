@@ -4,7 +4,6 @@ import {
 } from "./native-artifact-identity.ts";
 import { bindingCandidate } from "./native-session-adapter.ts";
 import { sealedExecutableFactory } from "./native-sealed-executable.ts";
-import { styleBundleValidator } from "./native-style-bundle.ts";
 import type { NativeBinding, NativeSessionOptions } from "./native-session-types.ts";
 import {
   bindNativeCustomSurfaceSession,
@@ -491,7 +490,6 @@ export function asNativeBinding(
         options?.headless,
       );
     },
-    ...styleBundleValidator(candidate, artifactPath, receiverGuard, invalidNativeArtifact),
     ...sealedExecutableFactory(candidate, artifactPath, receiverGuard, invalidNativeArtifact),
   };
   binding = freezeNativeArtifactValue(createdBinding, artifactIdentity, receiverGuard);

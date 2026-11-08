@@ -813,32 +813,3 @@ fn regenerate_registry_artifacts() {
     std::fs::write(constants, source.replace(STYLE_REGISTRY_MANIFEST_DIGEST, &digest))
         .expect("digest write");
 }
-
-#[test]
-fn revision_four_registry_and_frontend_artifacts_remain_byte_identical() {
-    let historical =
-        JsonParser::new(include_str!("../../../../../spec/sytui/styleir-registry-0.4.json"))
-            .parse()
-            .expect("historical manifest");
-    let root = object(&historical, "historical registry");
-    assert_eq!(
-        string_field(root, "manifestDigest"),
-        "de6d4cf8c2c0ca3ba1aaac1862becf7e7f709180e2f0452fb764d5c9b0ec2d4e"
-    );
-    assert_eq!(
-        sha256_hex(canonical_json(&without_manifest_digest(&historical)).as_bytes()),
-        string_field(root, "manifestDigest")
-    );
-    let vectors = root["vectors"].as_array().expect("vectors");
-    assert_eq!(vectors.len(), 1);
-    for value in vectors {
-        let vector = object(value, "vector");
-        let bytes = decode_hex(string_field(vector, "canonicalBytesHex"));
-        let registry = StyleRegistry::from_bytes(&bytes).expect("old decode");
-        assert_eq!(registry.canonical_bytes().expect("old encode"), bytes);
-        assert_eq!(
-            registry.frontend_metadata().expect("old frontend").as_bytes(),
-            decode_hex(string_field(vector, "frontendMetadataUtf8Hex"))
-        );
-    }
-}

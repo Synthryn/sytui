@@ -20,7 +20,6 @@ import { pathToFileURL } from "node:url";
 import { buildPackages, packageBuildOrder } from "./build-packages.mjs";
 import {
   assertReleaseContract,
-  assertPlan,
   assertCleanReleaseSource,
   assertNativeAggregateCandidate,
   assertSupportedReleaseHost,
@@ -813,41 +812,6 @@ void test("dry-run executes validation gates and never a publish command", () =>
   } finally {
     rmSync(fixture, { force: true, recursive: true });
     rmSync(temporaryRoot, { force: true, recursive: true });
-  }
-});
-
-void test("rejects an invalid plan before starting release child gates", () => {
-  const fixture = writeMinimalReleaseFixture();
-  try {
-    const planPath = join(fixture, "PLAN.md");
-    const plan = readFileSync(planPath, "utf8")
-      .replace(
-        "### [TASK-001] Fixture task 1\n\n- **Status:** Complete",
-        "### [TASK-001] Fixture task 1\n\n- **Status:** Pending",
-      )
-      .replace(
-        "### [TASK-002] Fixture task 2\n\n- **Status:** Complete\n- **Depends on:** None",
-        "### [TASK-002] Fixture task 2\n\n- **Status:** Complete\n- **Depends on:** TASK-001",
-      );
-    writeFileSync(planPath, plan);
-    assert.throws(
-      () => assertPlan(fixture, { mode: "progress" }),
-      /plan task TASK-002 is Complete but dependency TASK-001 is Pending/u,
-    );
-    let childCalls = 0;
-    assert.throws(
-      () =>
-        runReleaseCheck({
-          root: fixture,
-          execute() {
-            childCalls += 1;
-          },
-        }),
-      /plan release task TASK-001 must be Complete/u,
-    );
-    assert.equal(childCalls, 0);
-  } finally {
-    rmSync(fixture, { force: true, recursive: true });
   }
 });
 

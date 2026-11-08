@@ -33,15 +33,6 @@ pub struct NativeFrameWarning {
     pub message: String,
 }
 
-/// Authoritative metadata returned after an embedded StyleBundle is admitted.
-#[derive(Debug)]
-#[cfg_attr(feature = "napi", napi(object))]
-pub struct NativeStyleBundleMetadata {
-    pub revision: String,
-    pub bytes: u32,
-    pub input_identity: String,
-}
-
 /// Receipt returned by the Rust-owned retained hit-test index.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]

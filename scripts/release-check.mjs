@@ -17,7 +17,6 @@ import {
   createReleaseEnvironment,
   isAuthenticatedReleaseRustExecution,
 } from "./release-environment.mjs";
-import { assertPlan } from "./plan-validator.mjs";
 import { assertExtensionApiContract, assertReleaseSpecContracts } from "./release-contract.mjs";
 import {
   assertPackageLock,
@@ -34,8 +33,9 @@ import {
   nativeConfig,
 } from "./release-native-aggregate.mjs";
 import { assertRustLegalAssets } from "./release-rust-legal.mjs";
+import { assertSpecHashes } from "./spec-hashes.mjs";
 
-export { assertPlan, assertSupportedReleaseHost, createReleaseEnvironment };
+export { assertSupportedReleaseHost, createReleaseEnvironment };
 export { assertNativeAggregateCandidate };
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const NATIVE_PACKAGE_NAME = "@sytui/host-node";
@@ -48,7 +48,6 @@ const FORBIDDEN_RELEASE_SWITCHES = Object.freeze([
 ]);
 const SOURCE_REVISION_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 const SOURCE_OBJECT_PATTERN = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
-const PLAN_DIGEST_PATTERN = /^[a-f0-9]{64}$/u;
 const GENERATED_OUTPUT_PATHS = Object.freeze([
   "node_modules/",
   "target/",
@@ -535,7 +534,6 @@ export function parseArguments(argumentsList) {
 export function releaseHelp() {
   return [
     "Usage:",
-    "  npm run plan:check         Validate PLAN task dependencies and statuses",
     "  npm run release:check       Validate an existing aggregate release candidate",
     "  npm run publish:dry-run     Run the same gate without publishing",
     "  npm run release:check -- --help",
@@ -925,22 +923,20 @@ const GATE_STEPS = Object.freeze([
 export function runReleaseCheck({
   root = ROOT,
   publishDryRun = false,
-  expectedPlanDigest,
   execute = runCommand,
   temporaryRoot,
 } = {}) {
   const source = assertCleanReleaseSource(root);
-  const plan = assertExpectedReleasePlan(root, expectedPlanDigest);
   const execution = createReleaseEnvironment(process.env, root, { temporaryRoot });
   try {
     const contract = assertReleaseContract(root, { rustExecution: execution });
+    assertSpecHashes(root);
     const aggregate = assertNativeAggregateCandidate(root);
     const candidateSnapshot = aggregateFileSnapshot(aggregate.directory, root);
     assertCleanReleaseSource(root, source);
     process.stdout.write(
-      `release: ${String(plan.tasks.length)} plan tasks, ${String(contract.packageNames.length)} private packages, ${String(aggregate.cells)} native cells\n`,
+      `release: ${String(contract.packageNames.length)} private packages, ${String(aggregate.cells)} native cells\n`,
     );
-    process.stdout.write(`release: plan sha256 ${plan.digest}\n`);
     process.stdout.write("release: native provenance\n");
     execute(
       process.execPath,
@@ -950,13 +946,11 @@ export function runReleaseCheck({
       execution.environment,
     );
     assertCleanReleaseSource(root, source);
-    assertExpectedReleasePlan(root, expectedPlanDigest, plan);
     assertAggregateSnapshot(candidateSnapshot, aggregate.directory, root);
     for (const step of GATE_STEPS) {
       process.stdout.write(`release: ${step.label}\n`);
       execute(NPM_COMMAND, step.args, root, step.label, execution.environment);
       assertCleanReleaseSource(root, source);
-      assertExpectedReleasePlan(root, expectedPlanDigest, plan);
       assertAggregateSnapshot(candidateSnapshot, aggregate.directory, root);
     }
     assertNativeAggregateCandidate(root);
@@ -969,7 +963,6 @@ export function runReleaseCheck({
       execution.environment,
     );
     assertCleanReleaseSource(root, source);
-    assertExpectedReleasePlan(root, expectedPlanDigest, plan);
     assertNativeAggregateCandidate(root);
     assertAggregateSnapshot(candidateSnapshot, aggregate.directory, root);
     if (publishDryRun) {
@@ -985,17 +978,6 @@ export function runReleaseCheck({
   }
 }
 
-function assertExpectedReleasePlan(root, expectedDigest, expected) {
-  if (expectedDigest !== undefined && !PLAN_DIGEST_PATTERN.test(expectedDigest)) {
-    throw new Error("release authorized plan SHA-256 is invalid");
-  }
-  const plan = assertPlan(root, { mode: "release", expected });
-  if (expectedDigest !== undefined && plan.digest !== expectedDigest) {
-    throw new Error("release plan SHA-256 does not match the authorized digest");
-  }
-  return plan;
-}
-
 const invokedPath =
   process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1])).href;
 if (invokedPath === import.meta.url) {
@@ -1004,10 +986,7 @@ if (invokedPath === import.meta.url) {
     if (options.help) {
       process.stdout.write(`${releaseHelp()}\n`);
     } else {
-      runReleaseCheck({
-        ...options,
-        expectedPlanDigest: process.env.SYTUI_RELEASE_PLAN_SHA256,
-      });
+      runReleaseCheck(options);
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

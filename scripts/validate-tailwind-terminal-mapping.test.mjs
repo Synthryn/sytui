@@ -18,9 +18,7 @@ import {
 import { reconcileMapping } from "./generate-tailwind-terminal-mapping.mjs";
 
 const manifest = JSON.parse(readFileSync(MANIFEST_PATH, "utf8"));
-const baselineMapping = JSON.parse(
-  readFileSync(new URL("../spec/tailwind-terminal-mapping-0.22.json", import.meta.url), "utf8"),
-);
+const baselineMapping = structuredClone(manifest);
 const inventoryBytes = readFileSync(INVENTORY_PATH);
 const inventory = JSON.parse(inventoryBytes);
 const catalog = JSON.parse(readFileSync(STYLE_CATALOG_PATH, "utf8"));

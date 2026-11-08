@@ -19,7 +19,7 @@ pub const MAX_STYLE_INSPECTION_CONTEXTS: usize = crate::MAX_PAINT_CONTEXTS;
 /// Maximum damage regions retained by one inspection category.
 pub const MAX_STYLE_INSPECTION_REGIONS: usize = crate::MAX_GRAPHICS_FRAME_DAMAGE_REGIONS;
 /// Maximum diagnostics retained by one inspection.
-pub const MAX_STYLE_INSPECTION_DIAGNOSTICS: usize = crate::MAX_STYLE_BUNDLE_DIAGNOSTICS;
+pub const MAX_STYLE_INSPECTION_DIAGNOSTICS: usize = 1_024;
 
 /// Stable classification for an inspection projection failure.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

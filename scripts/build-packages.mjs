@@ -4,7 +4,6 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { buildStyleBundle } from "./build-style-bundle.mjs";
 import { capturePreparedInputs, recordPreparedOutputs } from "./prepared-output.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -40,6 +39,7 @@ function readPackages(root) {
     ) {
       throw new Error(`package manifest has an invalid name: ${packageJsonPath}`);
     }
+    if (name === "@sytui/extension-host" || name === "@sytui/extension-sdk") continue;
     if (packages.has(name)) {
       throw new Error(`package manifest name is duplicated: ${name}`);
     }
@@ -275,7 +275,6 @@ if (invokedPath === import.meta.url) {
     if (process.argv.length > 2) throw new Error("package build script does not accept options");
     const preparedInputs = capturePreparedInputs(ROOT);
     buildPackages();
-    buildStyleBundle();
     recordPreparedOutputs(ROOT, preparedInputs);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

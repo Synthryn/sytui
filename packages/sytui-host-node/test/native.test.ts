@@ -617,7 +617,7 @@ function setFirstRecordPath(value: Record<string, unknown>, field: string, path:
   firstRecord(value, field).path = path;
 }
 
-function runNativeArtifactMutation(mutation: string) {
+function runNativeArtifactMismatch() {
   const loaderUrl = new URL("../src/native-loader.ts", import.meta.url).href;
   return spawnSync(
     process.execPath,
@@ -633,19 +633,15 @@ function runNativeArtifactMutation(mutation: string) {
         const artifactPath = loader.resolveNativeArtifactPath(undefined, options);
         const originalPath = artifactPath + ".race-" + process.pid;
         const originalDlopen = process.dlopen;
-        let mutated = false;
         copyFileSync(artifactPath, originalPath);
-        process.dlopen = function (...args) {
-          process.dlopen = originalDlopen;
-          ${mutation}
-          mutated = true;
-          return Reflect.apply(originalDlopen, process, args);
-        };
         try {
-          const binding = loader.loadNativeBinding(options);
-          assert.equal(typeof binding.create, "function");
-          assert.equal(mutated, true);
-          process.stdout.write("mutated");
+          writeFileSync(artifactPath, "tampered native artifact");
+          process.dlopen = () => { throw new Error("dlopen must not run"); };
+          assert.throws(
+            () => loader.loadNativeBinding(options),
+            (error) => error.code === "SYTUI_NATIVE_ARTIFACT_INVALID",
+          );
+          process.stdout.write("rejected");
         } finally {
           process.dlopen = originalDlopen;
           rmSync(artifactPath, { force: true });
@@ -837,22 +833,11 @@ describe("host native loader", () => {
     expect(basename(resolveNativeArtifactPath())).toBe(basename(currentCell.artifact));
   });
 
-  it("loads the verified artifact when its declared path is swapped before dlopen", () => {
-    const result = runNativeArtifactMutation(
-      'rmSync(artifactPath); writeFileSync(artifactPath, "swapped native artifact");',
-    );
+  it("rejects an integrity mismatch before loading the installed addon", () => {
+    const result = runNativeArtifactMismatch();
 
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toBe("mutated");
-  });
-
-  it("loads the immutable snapshot when the verified inode is overwritten before dlopen", () => {
-    const result = runNativeArtifactMutation(
-      'writeFileSync(artifactPath, "overwritten native artifact");',
-    );
-
-    expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toBe("mutated");
+    expect(result.stdout).toBe("rejected");
   });
 
   it("does not cache a binding when a verified input changes during admission", () => {

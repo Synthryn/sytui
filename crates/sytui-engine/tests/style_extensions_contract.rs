@@ -4,11 +4,11 @@
 )]
 
 use sytui_engine::{
-    CURRENT_STYLE_EXTENSION_REVISION, StyleBundle, StyleBundleBuilder, StyleCatalogEntry,
-    StyleExtensionErrorKind, StyleExtensionRange, StyleExtensionRegistry, StyleFallbackCategory,
-    StyleInheritance, StyleInvalidation, StyleProgramError, StylePropertyFamily, StylePropertyId,
-    StyleRegistryEntry, StyleTheme, StyleUtilityDefinition, StyleValue, StyleValueCompileErrorKind,
-    StyleValueType, StyleVariantDefinition, canonical_style_catalog, compile_style_program_source,
+    CURRENT_STYLE_EXTENSION_REVISION, StyleCatalogEntry, StyleExtensionErrorKind,
+    StyleExtensionRange, StyleExtensionRegistry, StyleFallbackCategory, StyleInheritance,
+    StyleInvalidation, StyleProgramError, StylePropertyFamily, StylePropertyId, StyleRegistryEntry,
+    StyleTheme, StyleUtilityDefinition, StyleValue, StyleValueCompileErrorKind, StyleValueType,
+    StyleVariantDefinition, canonical_style_catalog, compile_style_program_source,
     compile_style_program_source_with_extensions, compile_style_source_with_extensions,
 };
 
@@ -171,7 +171,7 @@ fn container_variant_aliases_accept_non_empty_conditions() {
 }
 
 #[test]
-fn extension_identity_is_required_by_programs_and_bundles() {
+fn extension_identity_is_required_by_programs() {
     let extensions = extensions();
     let extension_bytes = extensions.canonical_bytes().expect("extension bytes");
     let decoded_extensions =
@@ -191,26 +191,6 @@ fn extension_identity_is_required_by_programs_and_bundles() {
     )
     .expect_err("extension mismatch");
     assert!(matches!(mismatch, StyleProgramError::ExtensionMismatch { .. }));
-
-    let mut plain_builder = StyleBundleBuilder::new(catalog(), &theme);
-    let plain_error = plain_builder.add_program(program.clone()).expect_err("plain builder");
-    assert_eq!(plain_error.kind(), sytui_engine::StyleBundleErrorKind::CatalogMismatch);
-
-    let bundle =
-        StyleBundle::from_programs_with_extensions(catalog(), &extensions, &theme, [program])
-            .expect("bundle");
-    assert_eq!(bundle.revision(), sytui_engine::CURRENT_STYLE_BUNDLE_REVISION);
-    let bytes = bundle.canonical_bytes().expect("bytes");
-    let decoded = StyleBundle::from_bytes(&bytes).expect("round trip");
-    assert_eq!(decoded, bundle);
-    assert_eq!(decoded.extension_identity(), extensions.identity());
-    decoded.validate_against_extensions(catalog(), &extensions).expect("extension validation");
-    assert!(decoded.validate_against(catalog()).is_err());
-
-    let plain_program =
-        compile_style_program_source_with_extensions(catalog(), &extensions, &theme, "card")
-            .expect("second program");
-    assert!(StyleBundle::from_programs(catalog(), &theme, [plain_program]).is_err());
 }
 
 #[test]

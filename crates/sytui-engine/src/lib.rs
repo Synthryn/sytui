@@ -52,7 +52,6 @@ mod runtime;
 mod screen;
 mod style_authoring;
 mod style_authoring_data;
-mod style_bundle;
 mod style_cache;
 mod style_cascade;
 mod style_catalog;
@@ -64,11 +63,9 @@ mod style_ir;
 mod style_local_variants;
 mod style_parameters;
 mod style_program;
-mod style_provenance;
 mod style_registry;
 mod style_relationship_variants;
 mod style_responsive_threshold;
-mod style_source_scanner;
 mod style_theme;
 mod style_units;
 mod style_utility;
@@ -328,16 +325,6 @@ pub use screen::{
 pub use style_authoring::{
     StyleAuthoringCompilation, StyleAuthoringContext, compile_style_authoring,
 };
-pub use style_bundle::{
-    CURRENT_STYLE_BUNDLE_REVISION, MAX_STYLE_BUNDLE_BYTES, MAX_STYLE_BUNDLE_DIAGNOSTICS,
-    MAX_STYLE_BUNDLE_PROGRAM_PROVENANCE, MAX_STYLE_BUNDLE_PROGRAMS, MAX_STYLE_BUNDLE_PROVENANCE,
-    MAX_STYLE_BUNDLE_SOURCE_BYTES, MAX_STYLE_BUNDLE_SOURCE_SITES, MAX_STYLE_BUNDLE_STRING_BYTES,
-    MAX_STYLE_BUNDLE_THEME_TOKENS, STYLE_BUNDLE_MAGIC, StyleBundle, StyleBundleBuilder,
-    StyleBundleDeclaration, StyleBundleDiagnostic, StyleBundleError, StyleBundleErrorKind,
-    StyleBundleInputIdentity, StyleBundleParameter, StyleBundleParameterId, StyleBundleProgram,
-    StyleBundleProgramId, StyleBundleSourceProvenance, StyleBundleTheme, StyleBundleThemeToken,
-    StyleBundleTokenProvenance, StyleBundleValue,
-};
 pub use style_cache::{
     DEFAULT_STYLE_CACHE_ENTRIES, DEFAULT_STYLE_CACHE_WEIGHT, StyleCache, StyleCacheContext,
     StyleCacheError, StyleCacheErrorKind, StyleCacheGenerations, StyleCacheNodeIdentity,
@@ -405,12 +392,6 @@ pub use style_program::{
     compile_style_program_with_extensions, compile_style_program_with_extensions_and_inspection,
     compile_style_program_with_inspection,
 };
-pub use style_provenance::{
-    MAX_STYLE_PROVENANCE_ENTRIES, MAX_STYLE_PROVENANCE_ID_BYTES, MAX_STYLE_PROVENANCE_SITES,
-    StyleProvenanceError, StyleProvenanceErrorKind, StyleProvenanceMap, StyleProvenanceSite,
-    StyleSourceContribution, StyleSourceProvenance, StyleSourceProvenanceMap, StyleSourceSite,
-    map_candidate,
-};
 pub use style_registry::{
     CURRENT_STYLE_REGISTRY_REVISION, MAX_STYLE_ENUM_BYTES, MAX_STYLE_ENUM_VALUES,
     MAX_STYLE_EXTENSION_RANGES, MAX_STYLE_FRONTEND_METADATA_BYTES, MAX_STYLE_INITIAL_BYTES,
@@ -432,15 +413,6 @@ pub use style_relationship_variants::{
     StyleRelationshipProgram, StyleRelationshipUpdateInvalidation, StyleRelationshipVariant,
     StyleRelationshipVariantCompiler, StyleRelationshipVariantInvalidation,
     compile_style_relationship_variant_source, compile_style_relationship_variants,
-};
-pub use style_source_scanner::{
-    DEFAULT_IGNORE_GLOBS, DEFAULT_MAX_CANDIDATES, DEFAULT_MAX_DIAGNOSTICS,
-    DEFAULT_MAX_DIRECTORY_DEPTH, DEFAULT_MAX_DIRECTORY_ENTRIES, DEFAULT_MAX_DYNAMIC_SLOT_BYTES,
-    DEFAULT_MAX_DYNAMIC_SLOTS, DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_FILES, DEFAULT_MAX_GLOB_BYTES,
-    DEFAULT_MAX_GLOBS, DEFAULT_MAX_PATH_BYTES, DEFAULT_MAX_TOKEN_BYTES, DEFAULT_SOURCE_GLOBS,
-    SourceCandidate, SourceCandidateKind, SourceConstructedFragment, SourceDiagnostic,
-    SourceDiagnosticKind, SourceDynamicSlot, SourceFile, SourceScan, SourceScanResult,
-    SourceScanner, SourceScannerConfig, SourceScannerError, SourceScannerOptions,
 };
 pub use style_theme::{
     ComputedStyle as ThemeComputedStyle, MAX_STYLE_THEME_BYTES_VALUE,

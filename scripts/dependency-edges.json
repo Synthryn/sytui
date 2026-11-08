@@ -28,7 +28,6 @@
     "sytui": [
       "@sytui/controllers",
       "@sytui/core",
-      "@sytui/extension-host",
       "@sytui/host-node",
       "@sytui/jsx",
       "@sytui/react",

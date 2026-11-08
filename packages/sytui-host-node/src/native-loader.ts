@@ -780,7 +780,7 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
   nativeManifestAdmission(PACKAGE_ROOT, nativeArtifactFailure, manifestAdmission.fingerprints);
   const admission = nativeAdmission(PACKAGE_ROOT, artifactPath, selected, nativeArtifactFailure);
   nativeManifestAdmission(PACKAGE_ROOT, nativeArtifactFailure, manifestAdmission.fingerprints);
-  const artifactBytes = readVerifiedNativeArtifact(
+  readVerifiedNativeArtifact(
     artifactPath,
     nativeCell(selection),
     selected,
@@ -797,7 +797,7 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
   const nativeArtifactLoadKey = `${artifactPath}\0${attestation.artifactDigest}`;
   let loaded: unknown;
   try {
-    loaded = loadVerifiedNativeArtifact(nativeArtifactLoadKey, artifactBytes);
+    loaded = loadVerifiedNativeArtifact(nativeArtifactLoadKey, artifactPath);
   } catch (cause: unknown) {
     throw new NativeLoaderError(
       "SYTUI_NATIVE_LOAD_FAILED",

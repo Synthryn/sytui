@@ -2,7 +2,6 @@ import type { TextWrapProvider } from "@sytui/jsx";
 import type { NativeSessionHandle } from "./native-public-types.ts";
 import type { NativeMessages } from "./native-messages.ts";
 import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
-import type { NativeStyleBundleMetadata } from "./native-style-bundle.ts";
 import type { NativeStyleRegistryHandle } from "./native-style-registry-private.ts";
 import type { NativeMotionAuthoringHandle } from "./native-motion-private.ts";
 import type {
@@ -37,8 +36,6 @@ export interface NativeSessionConstructor {
 export interface NativeBindingCandidate extends Readonly<Record<string, unknown>> {
   readonly NativeSession: NativeSessionConstructor;
   readonly create: (...args: readonly unknown[]) => unknown;
-  readonly validate_style_bundle?: (...args: readonly unknown[]) => unknown;
-  readonly validateStyleBundle?: (...args: readonly unknown[]) => unknown;
   readonly create_sealed_executable?: (...args: readonly unknown[]) => unknown;
   readonly createSealedExecutable?: (...args: readonly unknown[]) => unknown;
   readonly NativeStyleRegistry?: new () => unknown;
@@ -161,7 +158,6 @@ export interface NativeBinding {
   readonly artifactIdentity?: NativeArtifactIdentity;
   readonly NativeSession: new () => NativeSessionHandle;
   readonly create: (options?: NativeSessionOptions) => NativeSessionHandle;
-  readonly validateStyleBundle?: (bytes: Uint8Array) => NativeStyleBundleMetadata;
   readonly createSealedExecutable?: (bytes: Uint8Array) => NativeSealedExecutable;
   readonly NativeStyleRegistry?: new () => NativeStyleRegistryHandle;
   readonly NativeMotionAuthoring?: new () => NativeMotionAuthoringHandle;

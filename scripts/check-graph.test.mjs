@@ -292,7 +292,6 @@ void test("cargo steps share a lock and the packed starter install takes the who
     .map((task) => task.command)
     .toSorted((left, right) => left.localeCompare(right));
   assert.deepEqual(locked, [
-    "node --test scripts/build-style-bundle.test.mjs",
     "node --test scripts/local-package-bundle.test.mjs",
     "node scripts/build-native.mjs --cargo-jobs 4",
     "tsx scripts/check-protocol-spec.mjs",

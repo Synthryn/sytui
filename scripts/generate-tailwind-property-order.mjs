@@ -224,21 +224,6 @@ function artifactDigest(artifact) {
   return sha256(Buffer.from(canonicalJson(payload), "utf8"));
 }
 
-function revisionArtifact(root, path, revision) {
-  let artifact;
-  try {
-    artifact = JSON.parse(readFileSync(resolve(root, path), "utf8"));
-  } catch (error) {
-    throw new Error(`tailwind property order: revision ${revision} artifact is invalid`, {
-      cause: error,
-    });
-  }
-  if (artifact?.contractId !== CONTRACT_ID || artifact.revision !== revision) {
-    throw new Error(`tailwind property order: revision ${revision} artifact identity is stale`);
-  }
-  return artifact;
-}
-
 function assertRevisionHistory(root, current) {
   let ledger;
   try {
@@ -274,12 +259,6 @@ function assertRevisionHistory(root, current) {
         SHA256_PATTERN.test(entry.digest),
       "revision artifact is not in the trusted revision ledger",
     );
-    const artifact = revisionArtifact(root, expected.artifact, expected.revision);
-    assert(
-      artifact.digest === expected.digest,
-      "revision artifact is not in the trusted revision ledger",
-    );
-    assert(artifactDigest(artifact) === expected.digest, "revision artifact digest is invalid");
   }
   const latest = TRUSTED_REVISION_HISTORY.at(-1);
   assert(
@@ -288,6 +267,7 @@ function assertRevisionHistory(root, current) {
       current.digest === latest.digest,
     "current artifact is not in the trusted revision ledger",
   );
+  assert(artifactDigest(current) === latest.digest, "revision artifact digest is invalid");
 }
 
 function sourceLine(source, offset) {
