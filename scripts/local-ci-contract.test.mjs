@@ -19,7 +19,7 @@ const ROOT = resolve(import.meta.dirname, "..");
 
 void test("local wrapper admits the dev check without promoting or releasing", () => {
   const localCi = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).scripts["ci:local"];
-  const workflow = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+  const workflow = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
   const condition = workflow.match(/^  check:\n    if: (.+)$/mu)?.[1];
   assert.ok(condition);
   const fixture = mkdtempSync(join(tmpdir(), "sytui-local-admission-"));
@@ -112,7 +112,7 @@ void test("pins local Act to the native ARM64 runner", () => {
 });
 
 void test("keeps Act job temporary roots container-local", () => {
-  const workflow = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+  const workflow = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
   const checkJob = workflow.match(/\n  check:\n([\s\S]*?)(?=\n  docs:\n)/u)?.[1];
   assert.ok(checkJob);
   assert.match(checkJob, /TMP: \/tmp/u);
@@ -242,7 +242,7 @@ function runtimeWorkflowJob(name) {
 const RUNTIME_PARTITIONS = {
   host: ["runtime-host", "runtime-slice"],
   examples: ["runtime-showcase", "runtime-console"],
-  authority: ["runtime-pty", "runtime-authority"],
+  authority: ["runtime-authority"],
 };
 
 void test("runtime matrix executes every required stage once per runtime inside serial partitions", () => {
@@ -265,10 +265,9 @@ void test("runtime matrix executes every required stage once per runtime inside 
     "runtime-slice": "npm --prefix packages/sytui-host-node run runtime:smoke:packed-slice:RUNTIME",
     "runtime-showcase": "npm --prefix examples/sytui-showcase run pack:install:RUNTIME",
     "runtime-console": "npm --prefix examples/sytui-agent-console run pack:install:RUNTIME",
-    "runtime-pty": "npm --prefix examples/sytui-pty-smoke run pack:install:RUNTIME",
     "runtime-authority": "unshare --mount --propagation private \\",
   };
-  assert.equal(stages.length, 6);
+  assert.equal(stages.length, 5);
   for (const runtime of runtimes) {
     for (const partition of partitions) {
       const active = stages.filter((stage) =>
@@ -356,12 +355,12 @@ function verifyRuntimeReceipts(source, root, result = "success") {
   });
 }
 
-void test("runtime aggregate verifies all twelve completed stages, not just matrix success", () => {
+void test("runtime aggregate verifies all ten completed stages, not just matrix success", () => {
   const source = aggregateScript();
   runtimeReceiptFixture((root) => {
     const result = verifyRuntimeReceipts(source, root);
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout), { completedStages: 12, partitions: 6 });
+    assert.deepEqual(JSON.parse(result.stdout), { completedStages: 10, partitions: 6 });
     for (const status of ["failure", "cancelled", "skipped", ""]) {
       const failed = verifyRuntimeReceipts(source, root, status);
       assert.notEqual(failed.status, 0, status);

@@ -639,7 +639,7 @@ function runNativeArtifactMismatch() {
           process.dlopen = () => { throw new Error("dlopen must not run"); };
           assert.throws(
             () => loader.loadNativeBinding(options),
-            (error) => error.code === "SYTUI_NATIVE_ARTIFACT_INVALID",
+            (error) => error.code === "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED",
           );
           process.stdout.write("rejected");
         } finally {

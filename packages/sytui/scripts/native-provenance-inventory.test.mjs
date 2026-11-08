@@ -54,7 +54,7 @@ test("native notices retain the pinned Unicode line-break source and license", (
 
 test("native inventory excludes workspace and producer dev-only feature activation", () => {
   const inventory = JSON.parse(readFileSync(INVENTORY_PATH, "utf8"));
-  assert.equal(inventory.packages.length, 68);
+  assert.equal(inventory.packages.length, 98);
   const rustix = inventory.packages.find((candidate) => candidate.name === "rustix");
   assert.ok(rustix);
   assert.deepEqual(rustix.features, [
@@ -79,6 +79,7 @@ test("native inventory excludes workspace and producer dev-only feature activati
     "Win32_Foundation",
     "Win32_Networking",
     "Win32_Networking_WinSock",
+    "Win32_Security",
     "Win32_Storage",
     "Win32_Storage_FileSystem",
     "Win32_System",

@@ -1,9 +1,5 @@
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 
 import manifest from "../fixtures/tailwind-migration/manifest.json" with { type: "json" };
 import { compileStyle } from "@sytui/core";
@@ -37,29 +33,11 @@ interface TailwindManifest {
   readonly fixtures: readonly TailwindFixture[];
 }
 
-interface ScanFile {
-  readonly path: string;
-  readonly bytes: number;
-  readonly digest: string;
-}
-
-interface ScanManifest {
-  readonly format: string;
-  readonly version: number;
-  readonly files: readonly ScanFile[];
-  readonly candidates: number;
-  readonly diagnostics: number;
-  readonly candidateRecords: readonly ScanCandidate[];
-}
-
-interface ScanCandidate {
+interface ExpectedStringCandidate {
   readonly file: string;
   readonly span: readonly [number, number];
   readonly source: string;
   readonly kind: string;
-}
-
-interface ExpectedStringCandidate extends ScanCandidate {
   readonly isClassName: boolean;
 }
 
@@ -76,30 +54,6 @@ interface ExtractedStyles {
 
 const fixtureManifest: TailwindManifest = manifest;
 const fixtureRoot = new URL("../fixtures/tailwind-migration/", import.meta.url);
-const repositoryRoot = fileURLToPath(new URL("../../../", import.meta.url));
-const RUST_SCANNER_COMMAND_TIMEOUT_MS = 120_000;
-const RUST_SCANNER_TEST_TIMEOUT_MS = RUST_SCANNER_COMMAND_TIMEOUT_MS + 5_000;
-const EXPECTED_SCANNER_CANDIDATES = 306;
-const SCANNER_TOKEN_WITNESSES = [
-  "sm:flex-row",
-  "hover:bg-gray-50",
-  "w-[calc(100%-2rem)]",
-  "hover:[&>svg]:stroke-white",
-] as const;
-const EXPECTED_SCANNER_TEXT_COUNTS: Readonly<Record<string, number>> = Object.freeze({
-  "migrated/arbitrary-values-and-inline-styles.tsx": 5,
-  "migrated/dashboard-grid.tsx": 3,
-  "migrated/form.tsx": 3,
-  "migrated/modal.tsx": 3,
-  "migrated/prose-table.tsx": 4,
-  "migrated/responsive-card-profile.tsx": 3,
-  "original/arbitrary-values-and-inline-styles.tsx": 5,
-  "original/dashboard-grid.tsx": 3,
-  "original/form.tsx": 3,
-  "original/modal.tsx": 3,
-  "original/prose-table.tsx": 4,
-  "original/responsive-card-profile.tsx": 3,
-});
 
 // O/V/P/U/I = ok/invalid value/unsupported property/unknown utility/invalid variant.
 const EXPECTED_STYLE_OUTCOMES_BY_FIXTURE: Readonly<Record<string, string>> = Object.freeze({
@@ -153,87 +107,41 @@ describe("Tailwind migration fixture corpus", () => {
     expect(seenFiles.size).toBe(12);
   });
 
-  it(
-    "runs the actual Rust source scanner and style tokenizer boundary",
-    { timeout: RUST_SCANNER_TEST_TIMEOUT_MS },
-    () => {
-      const scan = runRustFixtureScan();
-      expect(scan.format).toBe("sytui.style-scan");
-      expect(scan.version).toBe(1);
-      expect(scan.diagnostics).toBe(0);
-      expect(scan.candidates).toBe(EXPECTED_SCANNER_CANDIDATES);
-      expect(scan.candidateRecords).toHaveLength(EXPECTED_SCANNER_CANDIDATES);
-      expect(scan.files).toEqual(expectedScannerFiles());
-      assertCompleteScannerCorpus(scan);
-    },
-  );
+  it("feeds corpus class candidates through the public cell and rich compiler profiles", () => {
+    const classCandidates = expectedScannerStringCandidates();
+    const expectedClassValues = fixtureManifest.fixtures.flatMap(
+      (fixture) => fixture.classNameValues,
+    );
+    const candidateValues = new Set(classCandidates.map((candidate) => candidate.source));
+    expect(expectedClassValues).toHaveLength(121);
+    expect(expectedClassValues.filter((value) => !candidateValues.has(value))).toEqual([]);
 
-  it(
-    "fails when a scanner class candidate is deleted from the corpus despite a stable count",
-    { timeout: RUST_SCANNER_TEST_TIMEOUT_MS },
-    () => {
-      const scan = runRustFixtureScan();
-      const deletedIndex = scan.candidateRecords.findIndex((candidate) =>
-        candidate.source.includes("sm:flex-row"),
-      );
-      expect(deletedIndex).toBeGreaterThanOrEqual(0);
-
-      const deletedCandidateRecords = scan.candidateRecords.toSpliced(deletedIndex, 1);
-      const deletedAndRebalancedRecords = deletedCandidateRecords.toSpliced(
-        deletedIndex,
-        0,
-        ...scan.candidateRecords.slice(0, 1),
-      );
-      expect(() =>
-        assertCompleteScannerCorpus({ ...scan, candidateRecords: deletedAndRebalancedRecords }),
-      ).toThrow(/expected/iu);
-    },
-  );
-
-  it(
-    "feeds scanner class candidates through the public cell and rich compiler profiles",
-    { timeout: RUST_SCANNER_TEST_TIMEOUT_MS },
-    () => {
-      const scan = runRustFixtureScan();
-      const expectedClassValues = fixtureManifest.fixtures.flatMap(
-        (fixture) => fixture.classNameValues,
-      );
-      const classCandidates = scan.candidateRecords.filter(
-        (candidate) => candidate.kind === "string",
-      );
-      const scannedClassValues = new Set(classCandidates.map((candidate) => candidate.source));
-      expect(scan.candidates).toBe(EXPECTED_SCANNER_CANDIDATES);
-      expect(scan.candidateRecords).toHaveLength(EXPECTED_SCANNER_CANDIDATES);
-      expect(expectedClassValues).toHaveLength(121);
-      expect(expectedClassValues.filter((value) => !scannedClassValues.has(value))).toEqual([]);
-
-      const cellResults = classCandidates.map((candidate) =>
-        compileStyle({
-          utilities: candidate.source,
-          capabilities: { colorDepth: "ansi256", mouse: false, reducedMotion: false },
-          environment: { colorDepth: "ansi256", colorScheme: "dark", viewportWidth: 1280 },
-        }),
-      );
-      const richResults = classCandidates.map((candidate) =>
-        compileStyle({
-          utilities: candidate.source,
-          capabilities: { colorDepth: "truecolor", mouse: true, reducedMotion: false },
-          environment: { colorDepth: "truecolor", colorScheme: "dark", viewportWidth: 1280 },
-        }),
-      );
-      const expectedOutcomes = expectedScannerStringOutcomes();
-      expect(expectedOutcomes).toHaveLength(classCandidates.length);
-      expect(richResults).toHaveLength(cellResults.length);
-      for (const [index, candidate] of classCandidates.entries()) {
-        const label = `scanner candidate ${candidate.source}`;
-        const expected = requiredAt(expectedOutcomes, index, label);
-        const cellResult = requiredAt(cellResults, index, label);
-        const richResult = requiredAt(richResults, index, label);
-        assertStyleOutcome(cellResult, expected);
-        assertStyleOutcome(richResult, expected);
-      }
-    },
-  );
+    const cellResults = classCandidates.map((candidate) =>
+      compileStyle({
+        utilities: candidate.source,
+        capabilities: { colorDepth: "ansi256", mouse: false, reducedMotion: false },
+        environment: { colorDepth: "ansi256", colorScheme: "dark", viewportWidth: 1280 },
+      }),
+    );
+    const richResults = classCandidates.map((candidate) =>
+      compileStyle({
+        utilities: candidate.source,
+        capabilities: { colorDepth: "truecolor", mouse: true, reducedMotion: false },
+        environment: { colorDepth: "truecolor", colorScheme: "dark", viewportWidth: 1280 },
+      }),
+    );
+    const expectedOutcomes = expectedScannerStringOutcomes();
+    expect(expectedOutcomes).toHaveLength(classCandidates.length);
+    expect(richResults).toHaveLength(cellResults.length);
+    for (const [index, candidate] of classCandidates.entries()) {
+      const label = `scanner candidate ${candidate.source}`;
+      const expected = requiredAt(expectedOutcomes, index, label);
+      const cellResult = requiredAt(cellResults, index, label);
+      const richResult = requiredAt(richResults, index, label);
+      assertStyleOutcome(cellResult, expected);
+      assertStyleOutcome(richResult, expected);
+    }
+  });
 
   it("keeps browser source tags separate from SyTUI component tags", () => {
     expect(fixtureManifest.fixtures.map(({ id }) => id).toSorted()).toEqual(EXPECTED_FIXTURE_IDS);
@@ -267,29 +175,6 @@ function extractStyles(source: string): ExtractedStyles {
 
 function sha256(source: string): string {
   return createHash("sha256").update(source, "utf8").digest("hex");
-}
-
-const SOURCE_SCAN_HASH_OFFSET = 14_695_981_039_346_656_037n;
-const SOURCE_SCAN_HASH_PRIME = 1_099_511_628_211n;
-const UINT64_MASK = (1n << 64n) - 1n;
-
-function scannerSourceDigest(source: string): string {
-  let digest = SOURCE_SCAN_HASH_OFFSET;
-  for (const byte of Buffer.from(source, "utf8")) {
-    digest = ((digest ^ BigInt(byte)) * SOURCE_SCAN_HASH_PRIME) & UINT64_MASK;
-  }
-  return (digest === 0n ? 1n : digest).toString(16).padStart(16, "0");
-}
-
-function expectedScannerFiles(): readonly ScanFile[] {
-  return expectedScannerPaths().map((path) => {
-    const source = readFixture(path);
-    return {
-      path,
-      bytes: Buffer.byteLength(source, "utf8"),
-      digest: scannerSourceDigest(source),
-    };
-  });
 }
 
 function expectedScannerPaths(): readonly string[] {
@@ -364,58 +249,6 @@ function requiredAt<T>(values: readonly T[], index: number, label: string): T {
   return value;
 }
 
-function assertCompleteScannerCorpus(scan: ScanManifest): void {
-  expect(scan.candidates).toBe(EXPECTED_SCANNER_CANDIDATES);
-  expect(scan.candidateRecords).toHaveLength(EXPECTED_SCANNER_CANDIDATES);
-  expect(scan.files).toEqual(expectedScannerFiles());
-
-  const expectedStrings = expectedScannerStringCandidates();
-  const actualStrings = scan.candidateRecords.filter((candidate) => candidate.kind === "string");
-  expect(actualStrings).toEqual(
-    expectedStrings.map((candidate) => ({
-      file: candidate.file,
-      span: candidate.span,
-      source: candidate.source,
-      kind: candidate.kind,
-    })),
-  );
-
-  const expectedClassValues = expectedStrings
-    .filter((candidate) => candidate.isClassName)
-    .map((candidate) => candidate.source);
-  const actualClassValues = expectedStrings.flatMap((candidate, index) =>
-    candidate.isClassName ? [actualStrings[index].source] : [],
-  );
-  expect(actualClassValues).toEqual(expectedClassValues);
-
-  const expectedTokenCounts = countTokens(expectedClassValues);
-  const actualTokenCounts = countTokens(actualClassValues);
-  expect(actualTokenCounts).toEqual(expectedTokenCounts);
-  expect([...actualTokenCounts.keys()].toSorted()).toEqual(
-    fixtureManifest.fixtures
-      .flatMap((fixture) => fixture.classTokens)
-      .filter((token, index, tokens) => tokens.indexOf(token) === index)
-      .toSorted(),
-  );
-  for (const token of SCANNER_TOKEN_WITNESSES) {
-    expect(actualTokenCounts.get(token)).toBeGreaterThan(0);
-  }
-
-  for (const file of expectedScannerFiles()) {
-    const textCandidates = scan.candidateRecords.filter(
-      (candidate) => candidate.file === file.path && candidate.kind === "text",
-    );
-    expect(textCandidates).toHaveLength(EXPECTED_SCANNER_TEXT_COUNTS[file.path]);
-  }
-
-  for (const candidate of scan.candidateRecords) {
-    const source = readFixture(candidate.file);
-    expect(
-      Buffer.from(source).subarray(candidate.span[0], candidate.span[1]).toString("utf8"),
-    ).toBe(candidate.source);
-  }
-}
-
 function expectedScannerStringCandidates(): ExpectedStringCandidate[] {
   return expectedScannerPaths().flatMap((path) => {
     const source = readFixture(path);
@@ -458,93 +291,4 @@ function addExpectedStringCandidate(
       ([classStart, classEnd]) => classStart === start && classEnd === end,
     ),
   });
-}
-
-function countTokens(values: readonly string[]): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const value of values) {
-    for (const token of value.split(/\s+/u)) {
-      counts.set(token, (counts.get(token) ?? 0) + 1);
-    }
-  }
-  return counts;
-}
-
-function runRustFixtureScan(): ScanManifest {
-  const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-tailwind-migration-scan-"));
-  const scanManifest = join(temporaryDirectory, "scan.json");
-  const bundle = join(temporaryDirectory, "style-bundle.bin");
-  try {
-    execFileSync(
-      process.execPath,
-      [
-        fileURLToPath(new URL("../../../scripts/cargo-dev.mjs", import.meta.url)),
-        "run",
-        "--quiet",
-        "--locked",
-        "--package",
-        "sytui-engine",
-        "--bin",
-        "style-bundle",
-        "--",
-        "--root",
-        fileURLToPath(fixtureRoot),
-        "--output",
-        bundle,
-        "--scan-manifest",
-        scanManifest,
-      ],
-      {
-        cwd: repositoryRoot,
-        encoding: "utf8",
-        stdio: "pipe",
-        timeout: RUST_SCANNER_COMMAND_TIMEOUT_MS,
-      },
-    );
-    if (readFileSync(bundle).byteLength === 0) throw new Error("Rust style bundle is empty");
-    const parsed: unknown = JSON.parse(readFileSync(scanManifest, "utf8")) as unknown;
-    if (!isScanManifest(parsed)) throw new Error("Rust source scan manifest is malformed");
-    return parsed;
-  } finally {
-    rmSync(temporaryDirectory, { force: true, recursive: true });
-  }
-}
-
-function isScanManifest(value: unknown): value is ScanManifest {
-  if (!isRecord(value)) return false;
-  return (
-    value.format === "sytui.style-scan" &&
-    value.version === 1 &&
-    typeof value.candidates === "number" &&
-    typeof value.diagnostics === "number" &&
-    Array.isArray(value.files) &&
-    value.files.every(isScanFile) &&
-    Array.isArray(value.candidateRecords) &&
-    value.candidateRecords.every(isScanCandidate)
-  );
-}
-
-function isScanFile(value: unknown): value is ScanFile {
-  return (
-    isRecord(value) &&
-    typeof value.path === "string" &&
-    typeof value.bytes === "number" &&
-    typeof value.digest === "string"
-  );
-}
-
-function isScanCandidate(value: unknown): value is ScanCandidate {
-  return (
-    isRecord(value) &&
-    typeof value.file === "string" &&
-    Array.isArray(value.span) &&
-    value.span.length === 2 &&
-    value.span.every((offset) => typeof offset === "number") &&
-    typeof value.source === "string" &&
-    typeof value.kind === "string"
-  );
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

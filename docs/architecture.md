@@ -570,6 +570,30 @@ stops admission, drains or discards only according to the session contract,
 restores terminal state, removes the wake handler, and releases the worker
 before the public app is considered closed.
 
+### Logical commits and native limits
+
+One logical commit is a `SYC1` envelope of conforming wire batches that share
+one transaction. The native session merges the batches and applies, lays out,
+and presents the result once, so a multi-batch commit never produces an
+intermediate frame. Three ceilings bound a session: at most 65,536 retained
+nodes, a 16 MiB cap on a single envelope, and a 64 MiB native resident ceiling.
+A commit that would exceed a ceiling is rejected with a typed error rather than
+partially applied.
+
+### Direct native load
+
+`@sytui/host-node` loads the packaged `sytui-napi` addon directly. Before the
+loader calls `process.dlopen`, it hashes the artifact with SHA-256 and compares
+the digest with the published checksum; a mismatch throws
+`SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED` and the addon is never loaded.
+
+### Diagnostic logging
+
+Setting `SYTUI_LOG` enables structured logging from the native session. Records
+are written as JSON Lines (one JSON object per line), so they can be filtered
+with ordinary line-oriented tools and never share the physical terminal output
+stream.
+
 ## Adding a change
 
 Start from a clean checkout and inspect the owner row before editing. For work
@@ -626,4 +650,4 @@ git rebase dev && npm run check && npm run check:rust && npm run pack:check --wo
 ```
 
 See [Contributing](../CONTRIBUTING.md) for the short checklist and
-[CI](../.github/workflows/ci.yml) for the machine-run gate definitions.
+[CI](../.forgejo/workflows/ci.yml) for the machine-run gate definitions.

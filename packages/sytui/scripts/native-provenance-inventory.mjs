@@ -727,7 +727,7 @@ export function renderNativeNotice(inventory) {
       "",
     );
   }
-  return `${lines.join("\n").trimEnd()}\n`;
+  return `${lines.join("\n").replaceAll("\r\n", "\n").trimEnd()}\n`;
 }
 
 export { expressionLicenseIds, licenseFileIds, nativeProducerTargets };

@@ -32,7 +32,7 @@ const artifactRoot = new URL("../../../spec/sytui/", import.meta.url);
 const vectorsUrl = new URL("canonical-values.json", artifactRoot);
 const reportUrl = new URL("closed-schema-report.json", artifactRoot);
 const manifestUrl = new URL("manifest.json", artifactRoot);
-const previousManifestUrl = new URL("manifest-0.12.json", artifactRoot);
+const revisionLedgerUrl = new URL("revision-ledger.json", artifactRoot);
 
 interface UnknownObject {
   readonly [key: string]: unknown;
@@ -320,12 +320,17 @@ function requireUnknownObject(value: unknown, message: string): UnknownObject {
   return value;
 }
 
-function requireManifestDigest(value: unknown): string {
-  const manifest = requireUnknownObject(value, "immutable 0.2 manifest is malformed");
-  if (typeof manifest.manifestDigest !== "string") {
-    throw new Error("immutable 0.2 manifest digest is malformed");
+function requireLedgerDigest(value: unknown, revision: string): string {
+  const ledger = requireUnknownObject(value, "revision ledger is malformed");
+  if (!Array.isArray(ledger.entries)) throw new Error("revision ledger entries are malformed");
+  const entries: unknown[] = ledger.entries;
+  const entry = entries
+    .filter(isUnknownObject)
+    .find((candidate) => candidate.revision === revision);
+  if (entry === undefined || typeof entry.manifestDigest !== "string") {
+    throw new Error(`revision ledger entry ${revision} is missing`);
   }
-  return manifest.manifestDigest;
+  return entry.manifestDigest;
 }
 
 function requireValidVector(schemaId: ContractSchemaId): ValidVector {
@@ -480,7 +485,7 @@ describe("SyTUI closed JSON Schema contract", () => {
     );
   });
 
-  it("records the immutable 0.12 to expanded role vocabulary 0.13 identity transition", () => {
+  it("records the 0.12 to expanded role vocabulary 0.13 identity transition against the revision ledger", () => {
     expect(schemaReport.contractRevision).toBe("sytui.core:0.13");
     expect(schemaReport.identityDecision).toEqual({
       kind: "new-minor-revision",
@@ -491,7 +496,7 @@ describe("SyTUI closed JSON Schema contract", () => {
         "Extend the closed semantic role vocabulary with slider, spinbutton, group, radiogroup, tooltip, meter, searchbox, and gridcell",
     });
     expect(schemaReport.identityDecision.previousManifestDigest).toBe(
-      requireManifestDigest(readJson(previousManifestUrl)),
+      requireLedgerDigest(readJson(revisionLedgerUrl), "0.12"),
     );
     expect(vectors.schemaCatalogDigest).toBe(schemaReport.catalogDigest);
   });

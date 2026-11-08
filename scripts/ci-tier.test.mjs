@@ -398,6 +398,7 @@ void test("Forgejo keeps staging qualification and master/native protections whi
     for (const qualification of ["full", "reuse"]) {
       assert.equal(
         runInNewContext(condition, {
+          github: { event_name: "push", event: {} },
           needs: { tier: { outputs: { tier: "master", qualification } } },
         }),
         qualification === "full",
@@ -406,6 +407,7 @@ void test("Forgejo keeps staging qualification and master/native protections whi
     }
     assert.equal(
       runInNewContext(condition, {
+        github: { event_name: "push", event: {} },
         needs: { tier: { outputs: { tier: "staging", qualification: "full" } } },
       }),
       true,

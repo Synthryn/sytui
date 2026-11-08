@@ -791,12 +791,7 @@ void test("authenticates a clean runner toolchain independently of process local
 
 void test("authenticates the preinstalled Linux producer in native-building Forgejo jobs", () => {
   const workflow = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
-  for (const job of [
-    "check",
-    "cross-language-conformance",
-    "native-artifacts",
-    "native-artifact-aggregate",
-  ]) {
+  for (const job of ["check", "docs", "native-artifacts", "native-artifact-aggregate"]) {
     const block = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z][a-z-]+:\\n|$)`, "u").exec(
       workflow,
     )?.[1];
@@ -826,7 +821,7 @@ void test("authenticates the preinstalled Linux producer in native-building Forg
 });
 
 void test("keeps the local ARM64 GNU producer closure offline", () => {
-  const workflow = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+  const workflow = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
   const dockerfile = readFileSync(join(ROOT, "scripts/local-ci-runner.Dockerfile"), "utf8");
   const actrc = readFileSync(join(ROOT, ".actrc"), "utf8");
   const producer =
@@ -852,23 +847,13 @@ void test("keeps the local ARM64 GNU producer closure offline", () => {
   const checkJob = workflow.match(/\n  check:\n([\s\S]*?)(?=\n  docs:\n)/u)?.[1];
   assert.ok(checkJob);
   const checkJobSteps = checkJob.split(/(?=^ {6}- )/mu);
-  const hostedClosureSteps = checkJobSteps.filter((step) =>
-    step.startsWith("      - name: Provision hosted GNU producer closure\n"),
+  assert.equal(
+    checkJobSteps.filter((step) =>
+      step.startsWith("      - name: Authenticate GNU producer closure\n"),
+    ).length,
+    1,
   );
-  assert.equal(hostedClosureSteps.length, 1);
-  assert.match(
-    hostedClosureSteps[0],
-    /^      - name: Provision hosted GNU producer closure\r?\n        if: \$\{\{ env\.ACT != 'true' \}\}/mu,
-  );
-  assert.doesNotMatch(
-    checkJobSteps.filter((step) => step !== hostedClosureSteps[0]).join("\n"),
-    /\bdocker\b/iu,
-  );
-  const localClosureStep = checkJobSteps.find((step) =>
-    step.startsWith("      - name: Verify local GNU producer closure\n"),
-  );
-  assert.ok(localClosureStep);
-  assert.doesNotMatch(localClosureStep, /\bdocker\b/iu);
+  assert.doesNotMatch(checkJob, /\bdocker\b/iu);
   assert.match(actrc, /--container-options --user 1000:1000/u);
   assert.match(actrc, /--container-daemon-socket -/u);
   assert.match(actrc, /--action-offline-mode/u);
@@ -877,7 +862,7 @@ void test("keeps the local ARM64 GNU producer closure offline", () => {
 void test("preserves local Act Git source identity without credentials", () => {
   const packageJson = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   const actrc = readFileSync(join(ROOT, ".actrc"), "utf8");
-  const workflow = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+  const workflow = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
   assert.match(packageJson.scripts?.["ci:local"], /node scripts\/local-ci-git-store\.mjs/u);
   assert.match(packageJson.scripts?.["ci:local"], /docker volume create/u);
   assert.match(packageJson.scripts?.["ci:local"], /docker cp "\$git_store\/\."/u);
@@ -889,11 +874,11 @@ void test("preserves local Act Git source identity without credentials", () => {
   assert.doesNotMatch(actrc, /--bind|--volume/u);
   assert.match(
     workflow,
-    /uses: actions\/checkout@[0-9a-f]{40}(?: # v4\.2\.2)?\n        with:\n          persist-credentials: false/u,
+    /uses: https:\/\/github\.com\/actions\/checkout@[0-9a-f]{40}(?: # v4\.2\.2)?\n        with:\n          persist-credentials: false/u,
   );
   assert.match(workflow, /Restore local isolated Git source identity/u);
   assert.match(workflow, /if \[\[ -e \.git \]\]; then[\s\S]*?rm \.git/u);
-  assert.match(workflow, /if: \$\{\{ env\.ACT == 'true' \}\}/u);
+  assert.match(workflow, /if: \$\{\{ env\.SYTUI_LOCAL_ACT == 'true' \}\}/u);
   assert.match(
     workflow,
     /import \{ verifyLocalActCheckout \} from "\.\/scripts\/local-act-checkout\.mjs"/u,
@@ -1165,7 +1150,7 @@ void test("ships every pinned producer identity in the native provenance schema"
 });
 
 void test("pins CI producer actions, sanitizer, and documentation dependencies", () => {
-  for (const directory of [".forgejo/workflows", ".github/workflows"]) {
+  for (const directory of [".forgejo/workflows"]) {
     const workflowDirectory = join(ROOT, directory);
     const workflowFiles = readdirSync(workflowDirectory).filter((file) => /\.ya?ml$/u.test(file));
     assert.ok(workflowFiles.length > 0);

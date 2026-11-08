@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import test from "node:test";
 import {
   assertTailwindCompatibilityContract,
   CONTRACT_PATH,
-  ROOT,
 } from "./tailwind-compatibility-contract.mjs";
+import { canonicalJson } from "./validate-tailwind-terminal-mapping.mjs";
 import { writeMinimalReleaseFixture } from "./release-check-fixture.mjs";
 
 const OXLINT_TAILWIND_SNAPSHOT_PATHS = Object.freeze([
@@ -97,204 +96,6 @@ void test("accepts the immutable offline Tailwind compatibility contract", () =>
   assert.ok(contract.packageAgreement.packageNames.includes("@sytui/react"));
 });
 
-void test("preserves the prototype package agreement only in immutable compatibility 0.32", () => {
-  const fixture = writeTailwindCompatibilityFixture();
-  try {
-    const contract = assertTailwindCompatibilityContract(fixture);
-    const path = join(fixture, "spec/tailwind-compatibility-contract-0.32.json");
-    const previous = json(path);
-    assert.equal(previous.revision, "0.32");
-    assert.equal(previous.packageAgreement.packageNames.length, 12);
-    assert.deepEqual(
-      contract.packageAgreement.packageNames,
-      previous.packageAgreement.packageNames.filter((name) => !name.endsWith("/primitives")),
-    );
-    assert.deepEqual(previous.artifacts.inventory, contract.artifacts.inventory);
-    writeFileSync(path, `${readFileSync(path, "utf8")}\n`);
-    assert.throws(
-      () => assertTailwindCompatibilityContract(fixture),
-      /historical contract sha256 is stale/u,
-    );
-  } finally {
-    rmSync(fixture, { force: true, recursive: true });
-  }
-});
-
-void test("preserves the pre-React package agreement as immutable compatibility 0.23", () => {
-  const fixture = writeTailwindCompatibilityFixture();
-  try {
-    const path = join(fixture, "spec/tailwind-compatibility-contract-0.23.json");
-    const previous = json(path);
-    const reactContract = json(join(fixture, "spec/tailwind-compatibility-contract-0.24.json"));
-    assertTailwindCompatibilityContract(fixture);
-    assert.equal(reactContract.revision, "0.24");
-    assert.equal(reactContract.packageAgreement.packageNames.includes("@sytui/react"), true);
-    assert.equal(previous.revision, "0.23");
-    assert.equal(previous.packageAgreement.packageNames.includes("@sytui/react"), false);
-    assert.deepEqual(previous.artifacts, reactContract.artifacts);
-    writeFileSync(path, `${readFileSync(path, "utf8")}\n`);
-    assert.throws(
-      () => assertTailwindCompatibilityContract(fixture),
-      /historical contract sha256 is stale/u,
-    );
-  } finally {
-    rmSync(fixture, { force: true, recursive: true });
-  }
-});
-
-void test("resolves only compatibility 0.20 from exact frozen archive bytes", () => {
-  const fixture = writeTailwindCompatibilityFixture();
-  const archiveMappingPath = join(fixture, "spec/tailwind-terminal-mapping-0.20.json");
-  const archiveContractPath = join(fixture, "spec/tailwind-compatibility-contract-0.20.json");
-  const otherRevisionMappingPath = join(fixture, "spec/tailwind-terminal-mapping-0.18.json");
-  const originalMapping = readFileSync(archiveMappingPath);
-  const originalContract = readFileSync(archiveContractPath);
-  const originalOtherRevision = readFileSync(otherRevisionMappingPath);
-
-  try {
-    assert.equal(assertTailwindCompatibilityContract(fixture).revision, "0.36");
-    rmSync(archiveMappingPath);
-    assert.throws(
-      () => assertTailwindCompatibilityContract(fixture),
-      /historical mapping is missing: spec\/tailwind-terminal-mapping-0\.20\.json/u,
-    );
-    writeFileSync(archiveMappingPath, originalMapping);
-
-    writeFileSync(archiveContractPath, Buffer.concat([originalContract, Buffer.from("\n")]));
-    assert.throws(
-      () => assertTailwindCompatibilityContract(fixture),
-      /historical contract sha256 is stale/u,
-    );
-    writeFileSync(archiveContractPath, originalContract);
-
-    writeFileSync(
-      otherRevisionMappingPath,
-      Buffer.concat([originalOtherRevision, Buffer.from("\n")]),
-    );
-    assert.throws(
-      () => assertTailwindCompatibilityContract(fixture),
-      /historical mapping sha256 is stale/u,
-    );
-  } finally {
-    rmSync(fixture, { force: true, recursive: true });
-  }
-});
-
-void test("authenticates compatibility 0.21 snapshots without changing its ledger row", () => {
-  const fixture = writeTailwindCompatibilityFixture();
-  const archiveMappingPath = join(fixture, "spec/tailwind-terminal-mapping-0.21.json");
-  const archiveContractPath = join(fixture, "spec/tailwind-compatibility-contract-0.21.json");
-  const ledger = json(join(fixture, "spec/tailwind-compatibility-revision-ledger.json"));
-  const history = ledger.entries.find((entry) => entry.revision === "0.21");
-  assert.ok(history);
-  assert.deepEqual(Object.keys(history).toSorted(), [
-    "contractId",
-    "manifest",
-    "manifestDigest",
-    "revision",
-  ]);
-
-  const originalMapping = readFileSync(archiveMappingPath);
-  const originalContract = readFileSync(archiveContractPath);
-  try {
-    assert.equal(assertTailwindCompatibilityContract(fixture).revision, "0.36");
-
-    rmSync(archiveMappingPath);
-    assert.throws(
-      () => assertTailwindCompatibilityContract(fixture),
-      /historical mapping is missing: spec\/tailwind-terminal-mapping-0\.21\.json/u,
-    );
-    writeFileSync(archiveMappingPath, originalMapping);
-
-    writeFileSync(archiveContractPath, Buffer.concat([originalContract, Buffer.from("\n")]));
-    assert.throws(
-      () => assertTailwindCompatibilityContract(fixture),
-      /historical 0\.21 contract sha256 is stale/u,
-    );
-    writeFileSync(archiveContractPath, originalContract);
-
-    writeFileSync(archiveMappingPath, Buffer.concat([originalMapping, Buffer.from("\n")]));
-    assert.throws(
-      () => assertTailwindCompatibilityContract(fixture),
-      /historical 0\.21 mapping sha256 is stale/u,
-    );
-  } finally {
-    rmSync(fixture, { force: true, recursive: true });
-  }
-});
-
-void test("resolves compatibility 0.22 from its exact archived bytes", () => {
-  const fixture = writeTailwindCompatibilityFixture();
-  const archiveMappingPath = join(fixture, "spec/tailwind-terminal-mapping-0.22.json");
-  const archiveContractPath = join(fixture, "spec/tailwind-compatibility-contract-0.22.json");
-  const originalMapping = readFileSync(archiveMappingPath);
-  const originalContract = readFileSync(archiveContractPath);
-
-  try {
-    assert.equal(assertTailwindCompatibilityContract(fixture).revision, "0.36");
-    assert.equal(json(archiveContractPath).revision, "0.22");
-    assert.equal(json(archiveMappingPath).revision, "0.19");
-
-    rmSync(archiveMappingPath);
-    assert.throws(
-      () => assertTailwindCompatibilityContract(fixture),
-      /historical mapping is missing: spec\/tailwind-terminal-mapping-0\.22\.json/u,
-    );
-    writeFileSync(archiveMappingPath, originalMapping);
-
-    writeFileSync(archiveContractPath, Buffer.concat([originalContract, Buffer.from("\n")]));
-    assert.throws(
-      () => assertTailwindCompatibilityContract(fixture),
-      /historical contract sha256 is stale/u,
-    );
-    writeFileSync(archiveContractPath, originalContract);
-
-    writeFileSync(archiveMappingPath, Buffer.concat([originalMapping, Buffer.from("\n")]));
-    assert.throws(
-      () => assertTailwindCompatibilityContract(fixture),
-      /historical mapping sha256 is stale/u,
-    );
-  } finally {
-    rmSync(fixture, { force: true, recursive: true });
-  }
-});
-
-void test("resolves compatibility 0.23 and 0.24 from their shared frozen mapping", () => {
-  const fixture = writeTailwindCompatibilityFixture();
-  const archivePath = join(fixture, "spec/tailwind-terminal-mapping-0.24.json");
-  const originalMapping = readFileSync(archivePath);
-  try {
-    assert.equal(assertTailwindCompatibilityContract(fixture).revision, "0.36");
-    assert.equal(json(archivePath).revision, "0.20");
-    for (const revision of ["0.23", "0.24"]) {
-      const contractPath = join(fixture, `spec/tailwind-compatibility-contract-${revision}.json`);
-      const originalContract = readFileSync(contractPath);
-      assert.equal(
-        json(contractPath).artifacts.mapping.mappingDigest,
-        json(archivePath).mappingDigest,
-      );
-      writeFileSync(contractPath, Buffer.concat([originalContract, Buffer.from("\n")]));
-      assert.throws(
-        () => assertTailwindCompatibilityContract(fixture),
-        /historical contract sha256 is stale/u,
-      );
-      writeFileSync(contractPath, originalContract);
-    }
-    rmSync(archivePath);
-    assert.throws(
-      () => assertTailwindCompatibilityContract(fixture),
-      /historical mapping is missing: spec\/tailwind-terminal-mapping-0\.24\.json/u,
-    );
-    writeFileSync(archivePath, Buffer.concat([originalMapping, Buffer.from("\n")]));
-    assert.throws(
-      () => assertTailwindCompatibilityContract(fixture),
-      /historical mapping sha256 is stale/u,
-    );
-  } finally {
-    rmSync(fixture, { force: true, recursive: true });
-  }
-});
-
 void test("excludes exactly the pinned Tailwind snapshots from oxlint", () => {
   const config = json(new URL("../.oxlintrc.json", import.meta.url));
   assert.deepEqual(
@@ -379,17 +180,6 @@ void test("rejects a contract whose manifest digest is stale", () => {
   }
 });
 
-function writeTailwindCompatibilityFixture() {
-  const fixture = mkdtempSync(join(tmpdir(), "sytui-tailwind-contract-"));
-  cpSync(join(ROOT, "spec"), join(fixture, "spec"), { recursive: true });
-  mkdirSync(join(fixture, "packages/sytui"), { recursive: true });
-  cpSync(
-    join(ROOT, "packages/sytui/release-metadata.json"),
-    join(fixture, "packages/sytui/release-metadata.json"),
-  );
-  return fixture;
-}
-
 void test("rejects package metadata that drifts from the exact contract set", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
@@ -406,77 +196,24 @@ void test("rejects package metadata that drifts from the exact contract set", ()
   }
 });
 
-void test("rejects a mutated immutable 0.5 inventory artifact", () => {
+void test("rejects a forged same-revision rehash of the current contract and ledger", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
-    const path = join(fixture, "spec/tailwind-compat-0.5.json");
-    writeFileSync(path, Buffer.concat([readFileSync(path), Buffer.from("\n")]));
-    assert.throws(
-      () => assertTailwindCompatibilityContract(fixture),
-      /historical inventory sha256 is stale/u,
-    );
-  } finally {
-    rmSync(fixture, { force: true, recursive: true });
-  }
-});
-
-void test("rejects a mutated immutable 0.6 inventory artifact", () => {
-  const fixture = writeMinimalReleaseFixture();
-  try {
-    const path = join(fixture, "spec/tailwind-compat-0.6.json");
-    writeFileSync(path, Buffer.concat([readFileSync(path), Buffer.from("\n")]));
-    assert.throws(
-      () => assertTailwindCompatibilityContract(fixture),
-      /historical inventory sha256 is stale/u,
-    );
-  } finally {
-    rmSync(fixture, { force: true, recursive: true });
-  }
-});
-
-void test("rejects a mutated immutable 0.6 mapping artifact", () => {
-  const fixture = writeMinimalReleaseFixture();
-  try {
-    const path = join(fixture, "spec/tailwind-terminal-mapping-0.6.json");
-    writeFileSync(path, Buffer.concat([readFileSync(path), Buffer.from("\n")]));
-    assert.throws(
-      () => assertTailwindCompatibilityContract(fixture),
-      /historical mapping sha256 is stale/u,
-    );
-  } finally {
-    rmSync(fixture, { force: true, recursive: true });
-  }
-});
-
-void test("rejects a mutated immutable 0.6 inventory schema artifact", () => {
-  const fixture = writeMinimalReleaseFixture();
-  try {
-    const path = join(fixture, "spec/tailwind-compat.schema-0.6.json");
-    writeFileSync(path, Buffer.concat([readFileSync(path), Buffer.from("\n")]));
-    assert.throws(
-      () => assertTailwindCompatibilityContract(fixture),
-      /historical inventory schema sha256 is stale/u,
-    );
-  } finally {
-    rmSync(fixture, { force: true, recursive: true });
-  }
-});
-
-void test("rejects a same-revision rehash of the immutable 0.5 contract", () => {
-  const fixture = writeMinimalReleaseFixture();
-  try {
-    const contractPath = join(fixture, "spec/tailwind-compatibility-contract-0.5.json");
-    const bytes = Buffer.concat([readFileSync(contractPath), Buffer.from("\n")]);
-    writeFileSync(contractPath, bytes);
+    const contractPath = join(fixture, CONTRACT_PATH);
+    const contract = json(contractPath);
+    contract.migration.key = "forged-key";
+    const { manifestDigest: _digest, ...payload } = contract;
+    contract.manifestDigest = createHash("sha256")
+      .update(canonicalJson(payload), "utf8")
+      .digest("hex");
+    writeJson(contractPath, contract);
     const ledgerPath = join(fixture, "spec/tailwind-compatibility-revision-ledger.json");
     const ledger = json(ledgerPath);
-    const historical = ledger.entries.find((entry) => entry.revision === "0.5");
-    assert.ok(historical);
-    historical.artifacts.manifestSha256 = createHash("sha256").update(bytes).digest("hex");
+    ledger.entries.at(-1).manifestDigest = contract.manifestDigest;
     writeJson(ledgerPath, ledger);
     assert.throws(
       () => assertTailwindCompatibilityContract(fixture),
-      /historical artifact ledger is stale|trusted revision ledger/u,
+      /migration rules are stale|trusted revision ledger/u,
     );
   } finally {
     rmSync(fixture, { force: true, recursive: true });

@@ -241,18 +241,18 @@ void test("rejects a stale Tailwind property-order source hash", () => {
 void test("rejects a rehashed Tailwind property-order revision", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
-    const path = join(fixture, "spec/tailwind-property-order-0.1.json");
+    const path = join(fixture, "spec/tailwind-property-order.json");
     const artifact = JSON.parse(readFileSync(path, "utf8"));
     const margin = findMarginEntry(artifact.entries);
     assert.ok(margin);
-    margin.support = "unsupported";
+    margin.unsupportedReason = "forged reason";
     const mutated = rehashPropertyOrderArtifact(artifact);
-    assert.equal(mutated.revision, "0.1");
+    assert.equal(mutated.revision, artifact.revision);
     assert.notEqual(mutated.digest, artifact.digest);
     writeFileSync(path, `${JSON.stringify(mutated)}\n`);
     assert.throws(
       () => assertReleaseSpecContracts(fixture, metadata(fixture)),
-      /revision artifact is not in the trusted revision ledger/u,
+      /entries differs from pinned source|revision artifact is not in the trusted revision ledger/u,
     );
   } finally {
     rmSync(fixture, { force: true, recursive: true });
@@ -345,13 +345,6 @@ void test("rejects a rehashed semantic mutation at the same child VT surface rev
 void test("rejects open spec history and forged native revision metadata", () => {
   const cases = [
     {
-      label: "missing core history",
-      mutate(fixture) {
-        rmSync(join(fixture, "spec/sytui/manifest-0.7.json"));
-      },
-      expected: /historical manifest is missing|revision ledger does not close manifest history/u,
-    },
-    {
       label: "unlisted core history",
       mutate(fixture) {
         writeFileSync(
@@ -402,7 +395,7 @@ void test("rejects open spec history and forged native revision metadata", () =>
   }
 });
 
-void test("accepts only byte-identical current manifest aliases", () => {
+void test("rejects every manifest alias beside the single current manifest", () => {
   const root = join(import.meta.dirname, "..");
   assert.doesNotThrow(() => {
     assertReleaseSpecContracts(
@@ -412,13 +405,6 @@ void test("accepts only byte-identical current manifest aliases", () => {
   });
 
   const cases = [
-    {
-      label: "byte-identical aliases",
-      mutate(fixture) {
-        copyCurrentManifestAliases(fixture);
-      },
-      expected: undefined,
-    },
     {
       label: "unknown core alias",
       mutate(fixture) {
@@ -514,7 +500,7 @@ void test("accepts only byte-identical current manifest aliases", () => {
         const path = join(fixture, "spec/sytui/manifest-0.13.json");
         writeFileSync(path, `${readFileSync(path, "utf8")}\n`);
       },
-      expected: /current manifest alias is not byte-identical/u,
+      expected: /revision ledger does not close manifest history/u,
     },
     {
       label: "modified native alias",
@@ -523,33 +509,18 @@ void test("accepts only byte-identical current manifest aliases", () => {
         const path = join(fixture, "spec/sytui/native-slice-manifest-0.15.json");
         writeFileSync(path, `${readFileSync(path, "utf8")}\n`);
       },
-      expected: /current manifest alias is not byte-identical/u,
-    },
-    {
-      label: "missing trusted history with aliases",
-      mutate(fixture) {
-        copyCurrentManifestAliases(fixture);
-        rmSync(join(fixture, "spec/sytui/manifest-0.10.json"));
-      },
-      expected: /historical manifest is missing|revision ledger does not close manifest history/u,
+      expected: /revision ledger does not close manifest history/u,
     },
   ];
   for (const testCase of cases) {
     const fixture = writeMinimalReleaseFixture();
     try {
       testCase.mutate(fixture);
-      if (testCase.expected === undefined) {
-        assert.doesNotThrow(
-          () => assertReleaseSpecContracts(fixture, metadata(fixture)),
-          testCase.label,
-        );
-      } else {
-        assert.throws(
-          () => assertReleaseSpecContracts(fixture, metadata(fixture)),
-          testCase.expected,
-          testCase.label,
-        );
-      }
+      assert.throws(
+        () => assertReleaseSpecContracts(fixture, metadata(fixture)),
+        testCase.expected,
+        testCase.label,
+      );
     } finally {
       rmSync(fixture, { force: true, recursive: true });
     }
@@ -649,8 +620,8 @@ void test("rejects no-op and partial critical release scripts", () => {
       const missingDependencyCheck = canonicalCheck.replace("npm run check:dependencies && ", "");
       const missingCheck = canonicalCheck.replace("npm run catalogue:check && ", "");
       const alteredCheck = canonicalCheck.replace(
-        "npm run python:style-schema:check",
-        "npm run python:style-schema:check --write",
+        "npm run tailwind:property-order:check",
+        "npm run tailwind:property-order:check --write",
       );
       for (const check of [reorderedCheck, missingDependencyCheck, missingCheck, alteredCheck]) {
         rootManifest.scripts["check:serial"] = check;
