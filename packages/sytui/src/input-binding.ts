@@ -250,7 +250,12 @@ export function createActionInteractionOptions(
           kind: "command",
           commandId: "input.focus",
         });
-      } else if (resolvedActionPolicy === "strict" && !pointerHandled) {
+      } else if (
+        resolvedActionPolicy === "strict" &&
+        !pointerHandled &&
+        // An uncontrolled <Input> has no controller to focus; the host already moved focus.
+        !(context.commandId === "input.focus" && binding === undefined)
+      ) {
         throw missingActionHandler(context);
       }
     };

@@ -1419,4 +1419,27 @@ describe("public input keyboard bridge", () => {
       ),
     ).toBeUndefined();
   });
+
+  it("treats input.focus on an uncontrolled input as handled under strict policy", async () => {
+    const options = createActionInteractionOptions(
+      undefined,
+      {},
+      undefined,
+      [],
+      () => null,
+      () => null,
+    );
+    await expect(
+      requireActionCommandHandler(options)({
+        actionId: "10",
+        arguments: {},
+        button: undefined,
+        commandId: "input.focus",
+        gesture: undefined,
+        inputRoute: "pointer" as const,
+        modifiers: [],
+        targetId: 1n,
+      }),
+    ).resolves.toBeUndefined();
+  });
 });
