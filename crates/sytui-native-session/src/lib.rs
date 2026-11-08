@@ -19,8 +19,8 @@ pub mod wrap_window;
 
 #[path = "lib/events.rs"]
 mod events;
-pub mod messages;
 pub mod logging;
+pub mod messages;
 
 #[cfg(feature = "napi")]
 pub use custom_surface::{
