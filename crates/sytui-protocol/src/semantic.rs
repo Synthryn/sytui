@@ -605,7 +605,10 @@ mod tests {
         for role in [SemanticRole::Tooltip, SemanticRole::Meter] {
             assert_eq!(role.policy().disabled(), SemanticStateSupport::Unsupported);
         }
-        assert_eq!(SemanticRole::Gridcell.policy().primary_state(), Some(SemanticStateKey::Selected));
+        assert_eq!(
+            SemanticRole::Gridcell.policy().primary_state(),
+            Some(SemanticStateKey::Selected)
+        );
         assert_eq!(SemanticRole::Gridcell.policy().selected(), SemanticStateSupport::Optional);
     }
 

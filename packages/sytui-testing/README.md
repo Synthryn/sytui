@@ -212,3 +212,14 @@ run. CI builds the C ABI and PyO3 binding, then uses the strict form:
 npm run test:conformance
 npm run test:conformance:strict
 ```
+
+After a native wire or accessibility contract revision, refresh the corpus metadata
+from the generated spec constants (from the repository root):
+
+```sh
+npx tsx packages/sytui-testing/scripts/generate-cross-language-corpus.ts --write
+npx tsx packages/sytui-testing/scripts/generate-cross-language-corpus.ts --check
+```
+
+This preserves the behavioral expected artifacts; it only updates contract identity,
+version, limits, and accessibility revision metadata, then validates the complete corpus.

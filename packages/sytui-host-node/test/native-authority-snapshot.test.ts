@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ACCESSIBILITY_REVISION } from "@sytui/spec";
 
 import { nativeAuthoritySnapshot } from "../src/native-authority-snapshot.ts";
 
@@ -56,7 +57,7 @@ describe("native authority accessibility snapshots", () => {
       textRange: null,
       value: null,
     });
-    expect(parsed?.semanticSnapshot.spec.revision).toBe("0.5");
+    expect(parsed?.semanticSnapshot.spec.revision).toBe(ACCESSIBILITY_REVISION);
     expect(parsed?.semanticSnapshot.textualProjection[0]?.text).toBe("");
     expect(JSON.stringify(parsed?.semanticSnapshot)).not.toContain("secret");
   });

@@ -248,7 +248,7 @@ fn card_surfaces_stack_below_the_scrim_and_the_scrim_below_the_dialog() {
 }
 
 /// Unlike the cards above, page text has no raster surface of its own.
-fn text_under_dialog(gradient: bool, alpha: u8) -> Engine {
+fn text_under_dialog(gradient: bool, alpha: u8, opacity: u8) -> Engine {
     let (root, page, dialog) = (handle(1), handle(2), handle(DIALOG));
     let mut mutations = vec![
         Mutation::CreateRoot { handle: root },
@@ -257,6 +257,7 @@ fn text_under_dialog(gradient: bool, alpha: u8) -> Engine {
         label(page, &"X".repeat(usize::from(COLUMNS) * usize::from(ROWS))),
         style(dialog, "radius", PropertyValue::Integer(8)),
         style(dialog, "background", text("transparent")),
+        style(dialog, "opacity", PropertyValue::Integer(i64::from(opacity))),
         Mutation::Append { parent: root, child: page },
         Mutation::Append { parent: root, child: dialog },
     ];
@@ -302,8 +303,8 @@ fn dialog_overlay() -> Vec<LayoutOverlay> {
 #[test]
 fn opaque_raster_dialogs_clear_page_glyphs_but_translucent_scrims_do_not() {
     for gradient in [false, true] {
-        for alpha in [128, 255] {
-            let mut engine = text_under_dialog(gradient, alpha);
+        for (alpha, opacity) in [(128, 128), (128, 255), (255, 128), (255, 255)] {
+            let mut engine = text_under_dialog(gradient, alpha, opacity);
             let closed = frame(&mut engine, Vec::new());
             assert_eq!(closed.screen().text_at(4, 20), Some("X"), "underlay exists");
             let open = frame(&mut engine, dialog_overlay());
@@ -311,10 +312,10 @@ fn opaque_raster_dialogs_clear_page_glyphs_but_translucent_scrims_do_not() {
             assert_eq!(open.screen().text_at(4, 10), Some("X"), "outside remains visible");
             assert_eq!(
                 open.screen().text_at(4, 20),
-                if alpha == 255 { None } else { Some("X") },
-                "gradient={gradient}, alpha={alpha}"
+                if alpha == 255 && opacity == 255 { None } else { Some("X") },
+                "gradient={gradient}, alpha={alpha}, opacity={opacity}"
             );
-            if alpha == 255 {
+            if alpha == 255 && opacity == 255 {
                 assert_eq!(
                     open.screen().cell(4, 20).expect("cleared cell").style().id(),
                     1 << 63,
@@ -340,7 +341,7 @@ fn opaque_raster_dialogs_clear_page_glyphs_but_translucent_scrims_do_not() {
 #[test]
 fn opaque_dialogs_also_clear_underlay_on_the_cell_only_route() {
     for gradient in [false, true] {
-        let mut engine = text_under_dialog(gradient, 255);
+        let mut engine = text_under_dialog(gradient, 255, 255);
         engine
             .layout_with_overlays(
                 LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) },

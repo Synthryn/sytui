@@ -1,3 +1,4 @@
+import { ACCESSIBILITY_REVISION } from "@sytui/spec";
 import { describe, expect, it } from "vitest";
 import { createAccessibilitySnapshot } from "@sytui/core";
 import { TextInputController } from "@sytui/controllers";
@@ -108,7 +109,7 @@ function pointerInvocation(
 
 function emptyAccessibility(): InputInteractionArtifactSnapshot["accessibility"] {
   return {
-    spec: { contractId: "accessibility", revision: "0.5" },
+    spec: { contractId: "accessibility", revision: ACCESSIBILITY_REVISION },
     sessionGeneration: "0",
     revision: "0",
     focusedNodeId: null,

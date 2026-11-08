@@ -69,7 +69,6 @@ test("keeps JSX project options and removes per-file pragmas", () => {
   const quickstart = readDoc("docs/quickstart.md");
 
   for (const [label, document, runtime] of [
-    ["root README", repositoryReadme, "@sytui/react"],
     ["facade README", readme, "@sytui/react"],
     ["migration guide", migration, "@sytui/react"],
   ]) {
@@ -118,7 +117,7 @@ test("keeps public documentation aligned with the facade contracts", () => {
     /optional for\s+TypeScript-only/iu,
     "the root README must not call the native runtime optional for TypeScript applications",
   );
-  assert.match(repositoryReadme, /native artifact is always required/iu);
+  assert.match(quickstart, /host-native Rust renderer is the required runtime\s+engine/iu);
   assert.match(api, /keymapOptions\.timeoutMs/u);
   assert.match(api, /transportTimeoutMs/u);
   assert.match(api, /interaction\.snapshot\.keySequence/u);
@@ -144,11 +143,11 @@ test("keeps public documentation aligned with the facade contracts", () => {
     assert.match(productGuide, new RegExp(heading.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"), "u"));
   }
 
-  for (const document of [repositoryReadme, contributing, quickstart]) {
+  for (const document of [contributing, quickstart]) {
     assert.match(document, /npm run check:rust/u);
     assert.doesNotMatch(document, /cargo[^\n]*(?:--offline|vendored|vendor\/)/iu);
   }
-  assert.match(repositoryReadme, /Cargo\.lock.*--locked/su);
+  assert.match(quickstart, /Cargo\.lock.*--locked/su);
   assert.match(quickstart, /downloads missing crates from its configured\s+registry/su);
 
   for (const heading of [
@@ -383,10 +382,8 @@ test("keeps architecture ownership links and validation commands executable", ()
   const architecture = readFileSync(ARCHITECTURE_DOCUMENT, "utf8");
   const nativeSessionManifest = readFileSync(NATIVE_SESSION_MANIFEST, "utf8");
   const napiManifest = readFileSync(NAPI_MANIFEST, "utf8");
-  const repositoryReadme = readFileSync(join(REPOSITORY_ROOT, "README.md"), "utf8");
   const contributing = readFileSync(join(REPOSITORY_ROOT, "CONTRIBUTING.md"), "utf8");
 
-  assert.equal(repositoryReadme.includes("[architecture guide](docs/architecture.md)"), true);
   assert.equal(contributing.includes("[architecture guide](docs/architecture.md)"), true);
   assert.equal(contributing.includes("npm --workspace=@sytui/ui run typecheck"), false);
   assert.match(
@@ -496,7 +493,7 @@ test("keeps architecture ownership links and validation commands executable", ()
     .split("](")
     .slice(1)
     .map((suffix) => suffix.split(")", 1)[0].split("#", 1)[0]);
-  assert.ok(links.includes("../README.md"), "architecture package-map link is missing");
+  assert.ok(links.includes("../CONTRIBUTING.md"), "architecture contributor guide link is missing");
   for (const target of links) {
     assert.equal(
       existsSync(join(dirname(ARCHITECTURE_DOCUMENT), target)),

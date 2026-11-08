@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { Button } from "@sytui/ui";
 
+import {
+  createVirtualScreen,
+  type VirtualCell,
+  type VirtualScreenSnapshot,
+} from "../../sytui-host-node/test/virtual-screen.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 import { createSourceApp } from "../src/host-app.ts";
 import type { FrameSource } from "../src/host-source.ts";
@@ -22,9 +27,26 @@ function source(): FrameSource<null> {
 
 function noop(): void {}
 
-/** A label painted with the focus variant's inverse emphasis on the surface background. */
-function inverse(label: string): string {
-  return `\u001b[0;7;38;5;7;48;5;0m${label}`;
+function renderedScreen(output: TestOutput): VirtualScreenSnapshot {
+  const screen = createVirtualScreen(output.columns, output.rows);
+  screen.apply(Uint8Array.from(output.bytes));
+  return screen.snapshot();
+}
+
+function labelCells(screen: VirtualScreenSnapshot, label: string): readonly VirtualCell[] {
+  const row = screen.rows.findIndex((text) => text.includes(label));
+  const column = screen.rows[row]?.indexOf(label);
+  if (column === undefined || column < 0) throw new Error(`missing rendered label: ${label}`);
+  return screen.cells[row].slice(column, column + label.length);
+}
+
+function expectFocus(screen: VirtualScreenSnapshot, focused: string, unfocused: string): void {
+  for (const cell of labelCells(screen, focused)) {
+    expect(cell).toMatchObject({ inverse: true, foreground: 7, background: 0 });
+  }
+  for (const cell of labelCells(screen, unfocused)) {
+    expect(cell).toMatchObject({ inverse: false, foreground: 7, background: 0 });
+  }
 }
 
 describe("initial focus styling", () => {
@@ -36,13 +58,12 @@ describe("initial focus styling", () => {
     try {
       await app.start();
       expect(app.interaction.snapshot.focusedNodeId).toBe(21n);
-      const screen = Buffer.from(output.bytes).toString("utf8");
-      // The Button focus variant draws the border in the theme's focus color (ANSI
-      // yellow) and inverts the focused label; the other button keeps its border
-      // color (ANSI blue) and a plain label.
-      expect(screen).toContain(inverse("alpha"));
-      expect(screen).not.toContain(inverse("beta"));
-      expect(screen).toContain("\u001b[0;38;5;3;48;5;0m╭");
+      const screen = renderedScreen(output);
+      expectFocus(screen, "alpha", "beta");
+      expect(screen.cells.flat().filter((cell) => cell.text === "╭")).toEqual([
+        expect.objectContaining({ foreground: 3, background: 0 }),
+        expect.objectContaining({ foreground: 4, background: 0 }),
+      ]);
     } finally {
       await app.close();
     }
@@ -60,10 +81,7 @@ describe("initial focus styling", () => {
     try {
       await app.start();
       expect(app.interaction.snapshot.focusedNodeId).toBe(22n);
-      const screen = Buffer.from(output.bytes).toString("utf8");
-      // "beta" is inverted; "alpha" never is.
-      expect(screen).toContain(inverse("beta"));
-      expect(screen).not.toContain(inverse("alpha"));
+      expectFocus(renderedScreen(output), "beta", "alpha");
     } finally {
       await app.close();
     }
@@ -88,13 +106,10 @@ describe("initial focus styling", () => {
       await app.start();
       expect(app.interaction.snapshot.focusedNodeId).toBe(21n);
       onRender = () => app.interaction.focusOnPublish(22n);
-      const before = output.bytes.length;
       const frames = app.snapshot.framesWritten;
       await app.invalidate();
       expect(app.interaction.snapshot.focusedNodeId).toBe(22n);
-      // The frame painted before publication moved focus is followed by one that
-      // paints the new focus: "beta" gains the inverted focus label.
-      expect(Buffer.from(output.bytes.slice(before)).toString("utf8")).toContain(inverse("beta"));
+      expectFocus(renderedScreen(output), "beta", "alpha");
       expect(app.snapshot.framesWritten).toBe(frames + 2);
 
       // Focus is now stable: requesting the focused target again repaints once.

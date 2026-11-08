@@ -1,11 +1,12 @@
-import type {
-  CapabilityEvidence,
-  CapabilitySnapshot,
-  JsonObject,
-  RouteEvidence,
-  RouteHop,
-  Scenario,
-  ScenarioEvent,
+import {
+  SCENARIOS_SCHEMA,
+  type CapabilityEvidence,
+  type CapabilitySnapshot,
+  type JsonObject,
+  type RouteEvidence,
+  type RouteHop,
+  type Scenario,
+  type ScenarioEvent,
 } from "@sytui/spec";
 
 const UINT64_PATTERN = /^(0|[1-9][0-9]{0,19})$/u;
@@ -19,7 +20,7 @@ export function isScenario(value: unknown): value is Scenario {
   return (
     isObject(spec) &&
     spec.contractId === "scenarios" &&
-    spec.revision === "0.3" &&
+    spec.revision === SCENARIOS_SCHEMA.$defs.ScenarioIdentity?.properties?.revision?.const &&
     isIdentifier(value.scenarioId) &&
     isSha256(value.contractHash) &&
     isUint64(value.seed) &&

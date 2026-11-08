@@ -1,15 +1,15 @@
 {
   "authority": {
-    "contractId": "sytui.native.slice",
-    "coreRevision": "0.12",
     "language": "rust",
-    "manifestDigest": "5116fb247859d5f2efcd84de9a6862957185619ac59df4ac2f244f785fcbb433",
+    "contractId": "sytui.native.slice",
+    "coreRevision": "0.13",
+    "specRevision": "0.13",
+    "wireRevision": "0.15",
     "protocolRevision": {
       "major": 0,
       "minor": 7
     },
-    "specRevision": "0.12",
-    "wireRevision": "0.14"
+    "manifestDigest": "bd7b63fc2e155213ff849a9117209da269ebaec1c221e84f335d9b4113eaf646"
   },
   "defaults": {
     "cancel": {
@@ -177,7 +177,7 @@
       "sessionGeneration": "1",
       "spec": {
         "contractId": "accessibility",
-        "revision": "0.5"
+        "revision": "0.6"
       },
       "textualProjection": [
         {
@@ -191,12 +191,12 @@
       "classes": ["col", "gap-1", "fg-text", "bg-canvas"]
     },
     "version": {
-      "nativeWire": "0.14",
+      "nativeWire": "0.15",
       "protocol": {
         "major": 0,
         "minor": 7
       },
-      "specRevision": "0.12"
+      "specRevision": "0.13"
     }
   },
   "fixtures": [
@@ -275,7 +275,7 @@
           "sessionGeneration": "1",
           "spec": {
             "contractId": "accessibility",
-            "revision": "0.5"
+            "revision": "0.6"
           },
           "textualProjection": [
             {

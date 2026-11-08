@@ -1,3 +1,4 @@
+import { ACCESSIBILITY_REVISION } from "@sytui/spec";
 import { describe, expect, it } from "vitest";
 import type { HitRegion } from "@sytui/core";
 import {
@@ -53,7 +54,7 @@ function artifacts(
   ];
   return createInputInteractionArtifactSnapshot({
     accessibility: {
-      spec: { contractId: "accessibility", revision: "0.5" },
+      spec: { contractId: "accessibility", revision: ACCESSIBILITY_REVISION },
       sessionGeneration: "1",
       revision: "1",
       focusedNodeId: null,

@@ -197,8 +197,7 @@ async function runChild({ answer, authority = "configured", environment = {} }) 
         });
         if (answer === "tracked" || answer === "tracked-da1") {
           terminal.write(`\u001b[${cursor.row};${cursor.column}R`);
-        }
-        else if (answer === "tracked-late") {
+        } else if (answer === "tracked-late") {
           const report = `\u001b[${cursor.row};${cursor.column}R`;
           setTimeout(() => terminal.write(report), 400);
         } else if (answer === "ignores-cup") terminal.write("\u001b[1;1R");

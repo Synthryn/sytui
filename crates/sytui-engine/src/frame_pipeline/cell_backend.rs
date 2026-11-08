@@ -138,6 +138,8 @@ struct Scope {
     clip: PaintRect,
     /// Product of the enclosing group opacities; `u8::MAX` outside any group.
     alpha: u8,
+    /// Raster fills only occlude ANSI text when every enclosing group is opaque.
+    opaque_groups: bool,
     /// The opaque color behind the outermost enclosing group, taken when the
     /// group opened. Outside any group the backdrop is read per cell from
     /// what the walk has painted there.
@@ -148,7 +150,7 @@ struct Scope {
 
 impl Scope {
     const fn new(clip: PaintRect) -> Self {
-        Self { clip, alpha: u8::MAX, base: None, layer: None }
+        Self { clip, alpha: u8::MAX, opaque_groups: true, base: None, layer: None }
     }
 
     const fn in_group(&self) -> bool {
@@ -337,6 +339,7 @@ impl Lowering<'_> {
             }
             PaintNode::OpacityGroup(group) => {
                 let mut inner = *scope;
+                inner.opaque_groups &= group.opacity == u8::MAX;
                 if group.opacity != u8::MAX {
                     self.note_box(order, group.bounds);
                     // The graphics layer composites the groups it owns.
@@ -497,7 +500,7 @@ impl Lowering<'_> {
         let Some(rect) = intersect(scope.clip, bounds) else { return Ok(()) };
         if self.raster_orders.contains(&order) {
             // Graphics sit below ANSI glyphs, so opaque fills must erase the underlay.
-            if color.alpha == u8::MAX {
+            if scope.opaque_groups && color.alpha == u8::MAX {
                 self.push_background(
                     order,
                     z_index,
@@ -543,7 +546,8 @@ impl Lowering<'_> {
     ) -> Result<(), FramePipelineError> {
         let Some(rect) = intersect(scope.clip, gradient.bounds) else { return Ok(()) };
         if self.raster_orders.contains(&order) {
-            if !gradient.stops.is_empty()
+            if scope.opaque_groups
+                && !gradient.stops.is_empty()
                 && gradient.stops.iter().all(|stop| stop.color.alpha == u8::MAX)
             {
                 self.push_background(

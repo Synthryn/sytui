@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   normalizeJsonValue,
+  SCENARIOS_SCHEMA,
   serializeCanonicalJson,
   SYTUI_CORE_REVISION,
   validateContractValue,
@@ -130,7 +131,10 @@ describe("SyTUI author and adapter test kit", () => {
       },
     });
     const scenario = requireFixtureScenario();
-    expect(scenario.spec).toEqual({ contractId: "scenarios", revision: "0.4" });
+    expect(scenario.spec).toEqual({
+      contractId: "scenarios",
+      revision: SCENARIOS_SCHEMA.$defs.ScenarioIdentity?.properties?.revision?.const,
+    });
     expect(validateContractValue("Scenario", scenario).ok).toBe(true);
     const serializedScenario = requireSerializedScenario(serializeScenario(scenario));
     expect(Object.keys(serializedScenario).toSorted()).toEqual(["canonicalJson", "scenarioHash"]);
@@ -146,9 +150,9 @@ describe("SyTUI author and adapter test kit", () => {
     expect(serializeScenario({ ...scenario, spec: { ...scenario.spec, revision: "0.2" } }).ok).toBe(
       false,
     );
-    expect(serializeScenario({ ...scenario, spec: { ...scenario.spec, revision: "0.4" } }).ok).toBe(
-      false,
-    );
+    expect(
+      serializeScenario({ ...scenario, spec: { ...scenario.spec, revision: "99.0" } }).ok,
+    ).toBe(false);
     const fixtureReport = requireReport(report).fixtures[0];
     expect(fixtureReport?.replay).toMatchObject({ outcome: "closed", outcomeMatches: true });
     expect(fixtureReport?.replay.evidence.find((entry) => entry.class === "adapter")).toMatchObject(

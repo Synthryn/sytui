@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sha256CanonicalJson, validateContractValue } from "@sytui/spec";
+import { CELL_FRAME_SCHEMA, sha256CanonicalJson, validateContractValue } from "@sytui/spec";
 import type {
   NativeFrameSnapshot,
   NativeGeometryPlacement,
@@ -97,7 +97,7 @@ describe("native component frame links", () => {
 });
 
 describe("native component frame source ownership", () => {
-  it("emits a complete canonical CellFrame 0.3 artifact and rejects stale identity", () => {
+  it("emits a complete canonical CellFrame artifact and rejects stale identity", () => {
     const semantic = requiredSemantic(View({ id: 131n, children: Text({ id: 132n, text: "x" }) }));
     const frame = nativeCellFrame(
       semantic,
@@ -109,7 +109,10 @@ describe("native component frame source ownership", () => {
     );
     const { frameHash, ...payload } = frame;
 
-    expect(frame.spec).toEqual({ contractId: "CellFrame", revision: "0.4" });
+    expect(frame.spec).toEqual({
+      contractId: "CellFrame",
+      revision: CELL_FRAME_SCHEMA.$defs.CellFrameIdentity?.properties?.revision?.const,
+    });
     expect(Object.keys(frame).toSorted()).toEqual([
       "cells",
       "columns",
@@ -136,7 +139,7 @@ describe("native component frame source ownership", () => {
     expect(
       validateContractValue("CellFrame", {
         ...frame,
-        spec: { ...frame.spec, revision: "0.4" },
+        spec: { ...frame.spec, revision: "99.0" },
       }).ok,
     ).toBe(false);
   });

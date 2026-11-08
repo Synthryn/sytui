@@ -19,7 +19,20 @@ function fakeSession() {
   const counts = { marshal: 0 };
   let epoch = 1;
   let current = witness("1");
-  const session = {
+  const session: NativeSessionValue = {
+    dispose: () => undefined,
+    isDisposed: () => false,
+    commit: () => ({ accepted: true, transaction: "1", queued: 1, woke: true }),
+    pendingEvents: () => 0,
+    feedInput: () => 0,
+    drainInputEvents: () => new Uint8Array(),
+    pendingInputEvents: () => 0,
+    resize: () => ({ columns: 80, rows: 24, sequence: "1", woke: false }),
+    drainOutput: () => new Uint8Array(),
+    pendingOutput: () => 0,
+    lastFrameRevision: () => null,
+    setWakeHandler: () => undefined,
+    wakeCount: () => 0,
     lastAppliedCommit: () => {
       counts.marshal += 1;
       return { ...current };
@@ -27,11 +40,11 @@ function fakeSession() {
     lastAppliedCommitEpoch: () => epoch,
     lastAppliedCommitTransaction: () => current.transaction,
     drainEvents: () => [{ kind: "commit", transaction: "2", nodeCount: 1, applied: witness("2") }],
-  } as unknown as NativeSessionValue;
+  };
   return {
     counts,
     session,
-    apply(transaction: string) {
+    apply: (transaction: string): void => {
       current = witness(transaction);
       epoch += 1;
     },
@@ -60,7 +73,7 @@ describe("applied witness cache", () => {
       { disposed: false, disposing: false, wakeHandler: null },
       fail,
     );
-    const [event] = required.drainEvents.call(undefined, 1);
+    const [event] = required.drainEvents(1);
     apply("2");
     expect(optional.lastAppliedCommit?.()).toBe(event?.applied);
     expect(counts.marshal).toBe(0);
