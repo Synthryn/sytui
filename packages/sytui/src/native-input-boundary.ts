@@ -174,30 +174,40 @@ function boundGeometryScope(
 }
 
 // Evidence building looks up every node, so index each source array once instead of rescanning it.
-const FIRST_BY_KEY = new WeakMap<object, ReadonlyMap<string, unknown>>();
-
-function firstByKey<Item extends object>(
-  items: readonly Item[],
+function firstByKeyIndex<Item extends object>(
   keyOf: (item: Item) => string,
-): ReadonlyMap<string, Item> {
-  let index = FIRST_BY_KEY.get(items) as Map<string, Item> | undefined;
-  if (index === undefined) {
-    index = new Map();
+): (items: readonly Item[]) => ReadonlyMap<string, Item> {
+  const cache = new WeakMap<readonly Item[], ReadonlyMap<string, Item>>();
+  return (items) => {
+    const cached = cache.get(items);
+    if (cached !== undefined) return cached;
+    const index = new Map<string, Item>();
     for (const item of items) {
       const key = keyOf(item);
       if (!index.has(key)) index.set(key, item);
     }
-    FIRST_BY_KEY.set(items, index);
-  }
-  return index;
+    cache.set(items, index);
+    return index;
+  };
 }
+
+const placementsByNode = firstByKeyIndex(
+  (placement: NativeInteractionGeometry["placements"][number]) => placement.node,
+);
+const hitRegionsByNode = firstByKeyIndex(
+  (candidate: NonNullable<NativeInteractionGeometry["hitRegions"]>[number]) =>
+    candidate.target.node,
+);
+const targetsByNode = firstByKeyIndex(
+  (entry: InputInteractionArtifactSnapshot["targets"][number]) => entry.nodeId.toString(10),
+);
 
 function placementFor(
   geometry: NativeInteractionGeometry | undefined,
   node: bigint,
 ): NativeGeometryPlacement | undefined {
   if (geometry === undefined) return undefined;
-  return firstByKey(geometry.placements, (placement) => placement.node).get(node.toString(10));
+  return placementsByNode(geometry.placements).get(node.toString(10));
 }
 
 function generationFor(
@@ -339,9 +349,7 @@ function nativeHitRegionForArtifact(
   const nativeHitRegion =
     nativeGeometry?.hitRegions === undefined
       ? undefined
-      : firstByKey(nativeGeometry.hitRegions, (candidate) => candidate.target.node).get(
-          region.targetId.toString(10),
-        );
+      : hitRegionsByNode(nativeGeometry.hitRegions).get(region.targetId.toString(10));
   if (nativeGeometry?.hitRegions !== undefined && nativeHitRegion === undefined) {
     throw new Error(
       `native geometry is missing hit region for target ${region.targetId.toString(10)}`,
@@ -403,12 +411,8 @@ function nativeHitRegionForGeometry(
   const ownerId = BigInt(region.owner.node);
   const nativeTarget = target(commit, targetId, nativeGeometry);
   const nativeOwner = target(commit, ownerId, nativeGeometry);
-  const targetArtifact = firstByKey(artifacts.targets, (entry) => entry.nodeId.toString(10)).get(
-    targetId.toString(10),
-  );
-  const owner = firstByKey(artifacts.targets, (entry) => entry.nodeId.toString(10)).get(
-    ownerId.toString(10),
-  );
+  const targetArtifact = targetsByNode(artifacts.targets).get(targetId.toString(10));
+  const owner = targetsByNode(artifacts.targets).get(ownerId.toString(10));
   if (targetArtifact === undefined || owner === undefined) {
     throw new Error("native geometry references a target absent from semantic artifacts");
   }
