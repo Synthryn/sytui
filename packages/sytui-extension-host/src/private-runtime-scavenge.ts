@@ -162,11 +162,8 @@ export function scavengePrivateRuntimeDirectories(
   scavengeRuntimeDirectory: ScavengeAction,
   scavengeRuntimeQuarantine: ScavengeAction,
   runtimeRoot = DEFAULT_SCAVENGE_RUNTIME_ROOT,
+  budget = createCleanupBudget(PRIVATE_RUNTIME_SCAVENGE_MAX_WORK, PRIVATE_RUNTIME_SCAVENGE_MAX_MS),
 ): void {
-  const budget = createCleanupBudget(
-    PRIVATE_RUNTIME_SCAVENGE_MAX_WORK,
-    PRIVATE_RUNTIME_SCAVENGE_MAX_MS,
-  );
   const parent = openScavengeParent(runtimeRoot);
   if (parent === null) return;
   try {
