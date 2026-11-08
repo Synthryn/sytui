@@ -206,6 +206,7 @@ export class NativeFacadeOperations<State> {
     );
     this.retirePublicationObservers();
     const startOperation = runtime.startOperation;
+    if (startOperation !== null) runtime.session?.signal?.("terminate");
     const operation =
       startOperation === null
         ? this.disposeNow()

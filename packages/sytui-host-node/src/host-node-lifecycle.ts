@@ -108,7 +108,21 @@ export class NodeTerminalHostLifecycle {
   private async continuePrimedRead(operation: Promise<NodeHostReadReceipt>): Promise<void> {
     const runtime = this.#runtime;
     try {
-      await operation;
+      const receipt = await operation;
+      // Probe traffic is already admitted to native input; retaining it must
+      // not exhaust the bounded queue before startup proof completes.
+      if (
+        receipt.outcome === "events" &&
+        (receipt.events.length === 0 ||
+          (receipt.nativeRouted === true &&
+            receipt.events.every((event) => event.type === "reply")))
+      ) {
+        const index = runtime.primedReads.indexOf(operation);
+        if (index < 0) return;
+        void runtime.primedReads.splice(index, 1);
+        if (runtime.state === "active") this.queuePrimedRead();
+        return;
+      }
     } catch {
       return;
     }

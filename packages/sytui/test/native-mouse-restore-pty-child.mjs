@@ -5,6 +5,7 @@ import { CapabilityLedger, createNativeSession } from "@sytui/host-node";
 import { createHostedApp } from "sytui/_internal/host";
 import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
 import { Stack, Text } from "sytui/ui";
+import { installInterruptHandlers } from "../dist/app-lifecycle.js";
 
 // Native-owned mouse reporting under four lifecycles. Markers travel in the
 // terminal stream so the parent can order them against the DEC mouse modes;
@@ -51,7 +52,11 @@ const app = createHostedApp({
   advanced: {
     nativeSession: session,
     environment: {
-      dimensions: { columns: process.stdout.columns, rows: process.stdout.rows },
+      ...(mode.startsWith("hold-")
+        ? {}
+        : {
+            dimensions: { columns: process.stdout.columns, rows: process.stdout.rows },
+          }),
       inputIsTTY: true,
       noColor: false,
       outputIsTTY: true,
@@ -68,6 +73,7 @@ const app = createHostedApp({
   },
   element: nativeScreen(source),
 });
+const removeInterrupts = mode.startsWith("hold-") ? installInterruptHandlers(app) : () => undefined;
 process.once("exit", () => record("exit"));
 const running = app.run().then(
   () => null,
@@ -98,6 +104,18 @@ try {
     await sleep(1_500);
     outcome = app.lastError === undefined || app.lastError === null ? "started" : "rejected";
     await app.close().catch(() => undefined);
+  } else if (mode.startsWith("hold-")) {
+    // The peer answers geometry but withholds Kitty proof until the hold expires.
+    if (mode === "hold-resize") {
+      await app.start();
+      const commit = session.lastAppliedCommit();
+      record("first-frame", {
+        observation: session.terminalObservation(),
+        commit: { columns: commit?.columns, rows: commit?.rows },
+      });
+      marker("ready");
+      await app.close();
+    }
   } else {
     // The view repaints until the terminal stops draining; the run then ends
     // on its own and `running` carries the failure.
@@ -115,6 +133,7 @@ try {
   process.exit(3);
 }
 const failure = await running;
+removeInterrupts();
 record(failure === null ? "closed" : "run-error", {
   outcome,
   code: typeof failure?.code === "string" ? failure.code : null,

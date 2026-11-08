@@ -115,16 +115,25 @@ class ScriptedInputSession extends FakeNativeSession {
   override feedInputWithAdmission(bytes: Uint8Array) {
     const index = this.fedInput.length;
     this.fedInput.push(new Uint8Array(bytes));
+    const offset = (feed: number): string =>
+      String(this.fedInput.slice(0, feed).reduce((total, input) => total + input.byteLength, 0));
     const records =
-      // Offsets follow the bytes the lease test feeds: 9, 7, 3, 3, 3, 6, then 9 bytes.
+      // Fragmented records start in the earlier feed that opened the sequence.
       [
-        [inputRecord("1", "0", "mouse")],
+        [inputRecord("1", offset(0), "mouse")],
         [],
-        [inputRecord("2", "9", "mouse")],
+        [inputRecord("2", offset(1), "mouse")],
         [],
-        [inputRecord("3", "19", "mouse")],
-        [inputRecord("4", "25", "key"), inputRecord("5", "28", "focus")],
-        [inputRecord("6", "31", "mouse")],
+        [inputRecord("3", offset(3), "mouse")],
+        [
+          inputRecord("4", offset(5), "key"),
+          inputRecord(
+            "5",
+            String(Number(offset(5)) + new TextEncoder().encode("\u001b[A").byteLength),
+            "focus",
+          ),
+        ],
+        [inputRecord("6", offset(6), "mouse")],
       ][index] ?? [];
     if (records.length === 0) return { count: 0, admissionId: null };
     this.offeredMouse += records.filter((record) => record.event.type === "mouse").length;

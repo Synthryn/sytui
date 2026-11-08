@@ -16,6 +16,7 @@ const CHILD = fileURLToPath(new URL("./native-mouse-restore-pty-child.mjs", impo
 const ENABLE = ["\u001b[?1002h", "\u001b[?1006h"];
 const RESTORE = ["\u001b[?1002l", "\u001b[?1006l"];
 const POINTER = "\u001b[<0;5;5M\u001b[<0;5;5m";
+const ESCAPE = String.fromCharCode(27);
 
 const supported =
   supportsCanonicalNodeVersion(process.versions.node) &&
@@ -147,6 +148,55 @@ test(
   },
 );
 
+for (const { interrupt, send } of [
+  { interrupt: "ctrl-c", send: (run) => run.write("\u0003") },
+  { interrupt: "SIGINT", send: (run) => run.signal("SIGINT") },
+  { interrupt: "SIGTERM", send: (run) => run.signal("SIGTERM") },
+]) {
+  test(
+    `${interrupt} preempts the first-frame hold and restores termios`,
+    testOptions,
+    async (t) => {
+      const run = await startChild(t, `hold-${interrupt}`, 80);
+      await run.until(() => run.output().includes("\u001b_G"), "no Kitty query");
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      assert.ok(!run.output().includes("row 0"), "the first frame is still held");
+      const sentAt = Date.now();
+      send(run);
+      await run.until(
+        () => run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:"),
+        "interrupt did not restore termios promptly",
+        1_000,
+      );
+      assert.ok(Date.now() - sentAt < 1_000, run.summary());
+      assert.ok(run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"), run.summary());
+    },
+  );
+}
+
+test(
+  "resize during the hold settles the first frame at the new viewport",
+  testOptions,
+  async (t) => {
+    const run = await startChild(t, "hold-resize", 80);
+    await run.until(() => run.output().includes("\u001b_G"), "no Kitty query");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.ok(!run.output().includes("row 0"), "the first frame is still held");
+    run.resize(100, 20);
+    await run.until(() => run.has("first-frame"), "no first frame after resize");
+    const frame = run.event("first-frame");
+    assert.equal(frame.observation.columns, 100, run.summary());
+    assert.equal(frame.observation.rows, 20, run.summary());
+    assert.equal(frame.commit.columns, 100, run.summary());
+    assert.equal(frame.commit.rows, 20, run.summary());
+    assert.equal(run.output().split("row 0 tick").length - 1, 1, "no stale first frame");
+    await run.until(
+      () => run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"),
+      "termios not restored",
+    );
+  },
+);
+
 async function startChild(t, mode, columns) {
   assert.ok(nodePty, "node-pty is required");
   const directory = await mkdtemp(join(tmpdir(), "sytui-mouse-restore-"));
@@ -182,8 +232,28 @@ async function startChild(t, mode, columns) {
   });
   let output = "";
   let exited = false;
+  let scanned = 0;
+  const cursor = { row: 1, column: 1 };
+  let savedCursor = { ...cursor };
   terminal.onData((chunk) => {
     output += chunk;
+    if (mode.startsWith("hold-")) {
+      const pattern = new RegExp(
+        String.raw`${ESCAPE}7|${ESCAPE}8|${ESCAPE}\[(\d*);?(\d*)H|${ESCAPE}\[6n|${ESCAPE}\[(14|16)t`,
+        "gu",
+      );
+      pattern.lastIndex = scanned;
+      for (let match = pattern.exec(output); match !== null; match = pattern.exec(output)) {
+        scanned = pattern.lastIndex;
+        const [sequence, row, column, geometry] = match;
+        if (sequence === "\u001b7") savedCursor = { ...cursor };
+        else if (sequence === "\u001b8") Object.assign(cursor, savedCursor);
+        else if (sequence === "\u001b[6n") terminal.write(`\u001b[${cursor.row};${cursor.column}R`);
+        else if (geometry === "14") terminal.write(`\u001b[4;${ROWS * 20};${columns * 10}t`);
+        else if (geometry === "16") terminal.write("\u001b[6;20;10t");
+        else Object.assign(cursor, { row: Number(row || "1"), column: Number(column || "1") });
+      }
+    }
   });
   terminal.onExit(() => {
     exited = true;
@@ -217,6 +287,12 @@ async function startChild(t, mode, columns) {
   });
   const run = {
     output: () => output,
+    signal: (signal) => {
+      const childPid = pid();
+      assert.ok(childPid, "child pid unavailable");
+      process.kill(childPid, signal);
+    },
+    resize: (cols, rows) => terminal.resize(cols, rows),
     alive,
     has: (name) => events().some((event) => event.event === name),
     event: (name) => events().findLast((event) => event.event === name) ?? null,

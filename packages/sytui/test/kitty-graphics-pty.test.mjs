@@ -90,6 +90,20 @@ test(
   },
 );
 
+test(
+  "separately read startup replies prove graphics before the first frame",
+  testOptions,
+  async () => {
+    const run = await runAgainstKitty({}, { splitReplies: true });
+    assert.ok(frameUploads(run).length > 0, run.summary());
+    assert.equal(
+      run.output.split("kitty-qualification").length - 1,
+      1,
+      "one first frame, no cell repaint",
+    );
+  },
+);
+
 test("SYTUI_RENDERER=cell renders cells without probing graphics", testOptions, async () => {
   const run = await runAgainstKitty({ SYTUI_RENDERER: "cell" });
   assert.equal(run.graphicsCommands, 0, run.summary());
@@ -161,7 +175,13 @@ test("Chart and Sparkline keep their cell plots on the cell route", testOptions,
  */
 async function runAgainstKitty(
   environment,
-  { child = CHILD, until = "ready", answerCursor = true, waitForGraphics = false } = {},
+  {
+    child = CHILD,
+    until = "ready",
+    answerCursor = true,
+    waitForGraphics = false,
+    splitReplies = false,
+  } = {},
 ) {
   assert.ok(nodePty, "node-pty is required");
   // NO_COLOR deliberately selects the cell route; the qualification must not
@@ -204,7 +224,19 @@ async function runAgainstKitty(
   let pending = null;
   let buffer = "";
 
-  const reply = (text) => terminal.write(text);
+  let replyTail = Promise.resolve();
+  const reply = (text) => {
+    if (!splitReplies) return terminal.write(text);
+    replyTail = replyTail.then(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(() => {
+            terminal.write(text);
+            resolve();
+          }, 20),
+        ),
+    );
+  };
   const graphics = (body) => {
     run.graphicsCommands += 1;
     const separator = body.indexOf(";");
