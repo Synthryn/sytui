@@ -216,20 +216,38 @@ fn opaque_fill_repaints_after_clearing_an_underlying_glyph() {
 
     let diff = diff_frames(Some(before.screen()), after.screen()).expect("diff");
 
+    // The fill's style run overwrites the old glyph cell, so no separate clear is emitted and
+    // the pieces split around that glyph join into one run.
     assert!(matches!(
         diff.operations(),
-        [
-            DiffOperation::ReplaceStyle(prefix),
-            DiffOperation::ReplaceSpan(clear),
-            DiffOperation::ReplaceStyle(suffix),
-        ] if prefix.column == 0
-            && prefix.width == 2
-            && prefix.style == style
-            && clear.column == 2
-            && clear.old_width == 1
-            && clear.new.is_none()
-            && suffix.column == 2
-            && suffix.width == 2
-            && suffix.style == style
+        [DiffOperation::ReplaceStyle(fill)] if fill.column == 0 && fill.width == 4 && fill.style == style
     ));
+}
+
+#[test]
+fn glyphs_replaced_by_a_styled_fill_are_repainted_once_as_one_run() {
+    let fill = TextStyle::new((1_u64 << 63) | (272 << 33));
+    let before = screen("abcd", 4, 1);
+    let empty = TextRun::new("", TextStyle::default()).expect("empty run");
+    let empty_frame = TextRunBuffer::new(&[empty], default_unicode_profile())
+        .expect("buffer")
+        .layout(1, TextLayoutOptions::default())
+        .expect("frame");
+    let after = compose(
+        4,
+        1,
+        &[PaintSurface::new(empty_frame, VisualLayer::Popover, 0)
+            .with_origin(0, 0)
+            .with_background(LayoutRect { x: 0, y: 0, width: 4, height: 1 }, fill)],
+    )
+    .expect("opaque fill");
+
+    let diff = diff_frames(Some(&before), after.screen()).expect("diff");
+
+    // No clear-then-fill pair per cell, and the per-cell fills (split at each old glyph) join up.
+    assert_eq!(diff.operation_count(), 1, "{:?}", diff.operations());
+    let DiffOperation::ReplaceStyle(run) = &diff.operations()[0] else {
+        panic!("expected one style run, got {:?}", diff.operations());
+    };
+    assert_eq!((run.row, run.column, run.width, run.style), (0, 0, 4, fill));
 }

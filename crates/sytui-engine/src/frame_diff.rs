@@ -164,6 +164,21 @@ pub fn diff_frames(
         if old.as_ref() == new.as_ref() {
             continue;
         }
+        // A cleared span that becomes a styled fill is repainted by the style run, so
+        // clearing it first would only draw every cell twice.
+        if let (Some(old), None) = (old.as_ref(), new.as_ref()) {
+            if !old.cursor
+                && is_covered_by_style_fill(
+                    previous.filter(|_| !resized),
+                    next,
+                    row,
+                    column,
+                    old.width,
+                )
+            {
+                continue;
+            }
+        }
         operations.push(DiffOperation::ReplaceSpan(SpanReplacement {
             row,
             column,
@@ -202,7 +217,29 @@ pub fn diff_frames(
         }
     });
 
+    merge_adjacent_style_runs(&mut operations);
     Ok(FrameDiff { columns, rows, operations })
+}
+
+/// Join style fills that touch on one row with one style; old glyph heads split them
+/// while they were being collected.
+fn merge_adjacent_style_runs(operations: &mut Vec<DiffOperation>) {
+    let mut merged: Vec<DiffOperation> = Vec::with_capacity(operations.len());
+    for operation in operations.drain(..) {
+        if let (Some(DiffOperation::ReplaceStyle(last)), DiffOperation::ReplaceStyle(next)) =
+            (merged.last_mut(), &operation)
+        {
+            if last.row == next.row
+                && last.style == next.style
+                && last.column.saturating_add(last.width) == next.column
+            {
+                last.width = last.width.saturating_add(next.width);
+                continue;
+            }
+        }
+        merged.push(operation);
+    }
+    *operations = merged;
 }
 
 fn collect_style_replacements(
@@ -242,6 +279,21 @@ fn collect_style_replacements(
         }
     }
     Ok(())
+}
+
+/// Whether `width` cells from `column` all become empty cells of one non-default style that
+/// `collect_style_replacements` repaints.
+fn is_covered_by_style_fill(
+    previous: Option<&ScreenBuffer>,
+    next: &ScreenBuffer,
+    row: usize,
+    column: usize,
+    width: usize,
+) -> bool {
+    let Some(style) = changed_empty_style(previous, next, row, column) else { return false };
+    (1..width).all(|offset| {
+        changed_empty_style(previous, next, row, column.saturating_add(offset)) == Some(style)
+    })
 }
 
 fn changed_empty_style(

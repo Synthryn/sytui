@@ -335,10 +335,7 @@ fn opaque_fill_restores_background_after_clearing_underlying_text() {
 
     let output = encode_frame_diff_with_options(&diff, &options).expect("ANSI");
 
-    assert_eq!(
-        output.as_str(),
-        "\x1b[1;1H\x1b[0;39;48;5;255m  \x1b[0m \x1b[?25l\x1b[1;3H\x1b[48;5;255m  \x1b[0m"
-    );
+    assert_eq!(output.as_str(), "\x1b[1;1H\x1b[0;39;48;5;255m    \x1b[0m");
 }
 
 /// A minimal terminal: cursor moves, SGR state and printed glyphs, one entry per head cell.
