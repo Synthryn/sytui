@@ -107,8 +107,7 @@ export function renderCommandPalette(
       : paletteNavigationBindings(
           label,
           visibleItems.find((item) => activeId !== undefined && sameKey(item.id, activeId))
-            ?.commandId ??
-            "command-palette.execute",
+            ?.commandId ?? "command-palette.execute",
           visibleItems.length > 0,
         ),
   );

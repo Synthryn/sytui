@@ -341,13 +341,18 @@ function fileRecords(directory, predicate) {
 }
 
 function crateFiles(directory) {
-  const allLicenseFiles = fileRecords(directory, (name) =>
-    /^(?:licen[cs]e(?:[-_.].*)?|unlicense)$/iu.test(name),
+  // LICENSE-THIRD-PARTY lists bundled third-party notices, not the crate's own license.
+  const allLicenseFiles = fileRecords(
+    directory,
+    (name) => /^(?:licen[cs]e(?:[-_.].*)?|unlicense)$/iu.test(name) && !/third-party/iu.test(name),
   );
   const namedLicenseFiles = allLicenseFiles.filter((file) => file.path.toLowerCase() !== "license");
   const licenseFiles = namedLicenseFiles.length > 0 ? namedLicenseFiles : allLicenseFiles;
-  const copyrightFiles = fileRecords(directory, (name) =>
-    /^(?:copyright|copying|notice)(?:[-_.].*)?$/iu.test(name),
+  const copyrightFiles = fileRecords(
+    directory,
+    (name) =>
+      /^(?:copyright|copying|notice)(?:[-_.].*)?$/iu.test(name) ||
+      /^licen[cs]e-third-party$/iu.test(name),
   );
   return { licenseFiles, copyrightFiles };
 }
@@ -367,9 +372,9 @@ function licenseFileIds(file, expression) {
   if (lower === "license" && expression === "MIT") {
     if (
       !file.text.startsWith("MIT License") &&
-      !file.text.includes(
-        "Permission is hereby granted, free of charge, to any person obtaining a copy",
-      )
+      !file.text
+        .replace(/\s+/gu, " ")
+        .includes("Permission is hereby granted, free of charge, to any person obtaining a copy")
     ) {
       throw new Error("native provenance generic MIT license marker is missing");
     }

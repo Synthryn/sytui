@@ -29,7 +29,7 @@ export function resolveUIThemeGlyph(
 }
 
 /** Return a theme with the UI roles available to core's glyph resolver. */
-export function withUIThemeGlyphs(theme: StyleTheme): StyleTheme {
+export function withUIThemeGlyphs<Theme extends StyleTheme>(theme: Theme): Theme {
   return Object.freeze({
     ...theme,
     glyphs: Object.freeze({ ...UI_THEME_GLYPHS, ...theme.glyphs }),

@@ -84,7 +84,7 @@ describe("@sytui/ui semantic theme glyphs", () => {
     const theme = withUIThemeGlyphs({
       ...DEFAULT_THEME,
       id: "ui-recipe-theme",
-      recipes: { "ui-button": applicationRecipe },
+      recipes: { "ui-button": applicationRecipe } as Readonly<Record<string, StyleRecipe>>,
     });
 
     expect(theme.recipes?.["ui-input"]).toBeDefined();

@@ -365,7 +365,7 @@ export async function runShowcase(options: ShowcaseOptions = {}): Promise<SytuiR
       ...options,
       actions: model.actions,
       keymap: options.keymap ?? SHOWCASE_KEYMAP,
-    theme: options.theme ?? SHOWCASE_THEME,
+      theme: options.theme ?? SHOWCASE_THEME,
     }).waitUntilExit();
   } finally {
     model.dispose();

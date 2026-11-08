@@ -337,7 +337,8 @@ function gitSourceFiles(root) {
   if (output === null) return null;
   return output
     .split("\0")
-    .filter((path) => path.length > 0)
+    // prepared-output.mjs writes short-lived `.prepared-inputs-*` configs while tests run.
+    .filter((path) => path.length > 0 && !basename(path).startsWith(".prepared-inputs-"))
     .map((path) => join(root, path));
 }
 

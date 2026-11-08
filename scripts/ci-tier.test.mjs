@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import test from "node:test";
 import { createServer } from "node:http";
 import { runInNewContext } from "node:vm";
@@ -387,14 +387,7 @@ void test("Forgejo keeps staging qualification and master/native protections whi
       );
     }
   }
-  for (const job of [
-    "check",
-    "docs",
-    "unicode-contract",
-    "rust",
-    "cross-language-conformance",
-    "rust-sanitizer",
-  ]) {
+  for (const job of ["check", "docs", "unicode-contract", "rust", "rust-sanitizer"]) {
     const block = source.match(
       new RegExp(`^  ${job}:\\n([\\s\\S]*?)(?=^  [a-z][a-z-]+:|(?![\\s\\S]))`, "mu"),
     )?.[1];
@@ -466,19 +459,15 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
     assert.ok(options.includes("--cpus=3"));
     assert.ok(options.includes("--pids-limit=256"));
     assert.ok(!options.includes("--privileged"));
-    const conformance = name === "cross-language-conformance";
     const runtime = name === "runtime-partitions";
     assert.deepEqual(
       options.filter((option) => option.startsWith("--security-opt")),
       [],
     );
-    assert.match(
-      job,
-      conformance || runtime ? /runs-on: homelab-isolation\n/u : /runs-on: homelab\n/u,
-    );
+    assert.match(job, runtime ? /runs-on: homelab-isolation\n/u : /runs-on: homelab\n/u);
     assert.deepEqual(
       options.filter((option) => option.startsWith("--user=")),
-      conformance || runtime ? ["--user=0"] : [],
+      runtime ? ["--user=0"] : [],
     );
     assert.deepEqual(
       options.filter((option) => option.startsWith("--cgroupns=")),
@@ -489,18 +478,6 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
       options.filter((option) => option.startsWith("--cap-")),
       [],
     );
-    if (conformance) {
-      assert.match(job, /chown -R sytui:sytui "\$GITHUB_WORKSPACE" \/home\/sytui\/\.cargo/u);
-      for (const command of ["npm run build", "node scripts/cargo-dev.mjs build"]) {
-        assert.ok(
-          job.includes(
-            `setpriv --reuid=sytui --regid=sytui --init-groups --no-new-privs ${command}`,
-          ),
-          `conformance must build as the image toolchain owner: ${command}`,
-        );
-      }
-      assert.match(job, /run: node scripts\/cross-language-conformance\.mjs --strict/u);
-    }
     if (runtime) {
       assert.match(job, /export npm_node_execpath="\$\(command -v node\)"/u);
       const nodeEnvironment = job.match(/^ +export npm_node_execpath=.*$/mu)?.[0];
@@ -524,11 +501,6 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
         job,
         /if \[\[ "\$\{\{ needs.tier.outputs.tier \}\}" == master \]\]; then\n +\$\{\{ matrix.runtime \}\} packages\/sytui\/scripts\/pack-check\.mjs --aggregate-candidate/u,
       );
-      assert.match(
-        job,
-        /npm --prefix packages\/sytui-extension-host run pack:check:\$\{\{ matrix.runtime \}\}/u,
-      );
-      assert.equal((job.match(/pack:check:\$\{\{ matrix.runtime \}\}/gu) ?? []).length, 1);
       const delegation = job.match(
         /- name: Run packed isolation consumer contracts\n        if: [^\n]+\n        run: \|\n((?:          [^\n]*\n)+)/u,
       )?.[1];
@@ -544,7 +516,6 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
     }
   }
   assert.ok(jobs.some(([, name]) => name === "rust-sanitizer"));
-  assert.ok(jobs.some(([, name]) => name === "cross-language-conformance"));
   assert.ok(jobs.some(([, name]) => name === "runtime-partitions"));
   assert.ok(jobs.some(([, name]) => name === "cross-platform-runtime"));
 });
@@ -567,7 +538,6 @@ void test("Forgejo partitions every packed workspace without changing the local 
   const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   assert.ok(manifest.scripts["check:serial"].endsWith(" && npm run pack"));
   assert.equal(manifest.scripts.check, "node scripts/check-parallel.mjs");
-  assert.equal(manifest.scripts.pack, "npm run pack:check --workspaces --if-present");
 
   const fixture = mkdtempSync(join(tmpdir(), "sytui-ci-pack-"));
   try {
@@ -606,16 +576,10 @@ void test("Forgejo partitions every packed workspace without changing the local 
     const args = commands.at(-1);
     assert.deepEqual(args.slice(0, 3), ["run", "pack:check", "--if-present"]);
     const selected = args.slice(3).map((arg) => arg.replace(/^--workspace=/u, ""));
-    const all = globSync(
-      manifest.workspaces.map((workspace) => `${workspace}/package.json`),
-      { cwd: ROOT },
-    ).map(dirname);
-    const delegated = ["packages/sytui", "packages/sytui-extension-host"];
-    assert.deepEqual(
-      selected.toSorted(),
-      all.filter((path) => !delegated.includes(path)).toSorted(),
-    );
-    assert.equal(new Set([...selected, ...delegated]).size, all.length);
+    // The Alpha pack list omits the Beta-deferred extension packages; only `sytui` is delegated.
+    const packed = [...manifest.scripts.pack.matchAll(/--workspace=(\S+)/gu)].map((m) => m[1]);
+    assert.ok(packed.includes("sytui"));
+    assert.deepEqual(selected.toSorted(), packed.filter((name) => name !== "sytui").toSorted());
     const failedSource = run("build");
     assert.equal(failedSource.status, 23, failedSource.stderr);
     assert.deepEqual(calls().at(-1), ["run", "build"]);

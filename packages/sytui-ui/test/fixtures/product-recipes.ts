@@ -96,7 +96,7 @@ import {
 } from "@sytui/ui";
 
 const theme = defineTheme({ ...DEFAULT_THEME, id: "product-recipes" });
-const chartTheme = withUIThemeGlyphs(UI_THEME_PRESETS.dark);
+const chartTheme = theme;
 const provider = createThemeProvider(theme);
 const actions = createActionRegistry();
 actions.register("project.build", ({ inputRoute }) => {

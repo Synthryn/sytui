@@ -657,7 +657,7 @@ function readAggregateMembers(
   }
 }
 
-function readOwnString(value: Record<string, unknown>, key: string): string | null {
+function readOwnString(value: object, key: string): string | null {
   try {
     const descriptor = Object.getOwnPropertyDescriptor(value, key);
     if (descriptor === undefined || !("value" in descriptor)) return null;

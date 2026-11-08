@@ -460,14 +460,13 @@ test("requires both runtimes to consume the verified Linux package closure", () 
   assert.match(runtime, /SYTUI_NATIVE_EXPECTED_CELL: \$\{\{ matrix\.cell \}\}/u);
   assert.match(runtime, /needs: \[tier, native-artifact-aggregate\]/u);
   const commands = workflowRunCommands(runtime).join("\n");
+  // Extension host and the PTY smoke example are deferred to Beta (D-03) and not packed in Alpha CI.
   for (const command of [
     "runtime:smoke:${{ matrix.runtime }}",
     "runtime:smoke:packed-slice:${{ matrix.runtime }}",
     "examples/sytui-showcase run pack:install:${{ matrix.runtime }}",
     "examples/sytui-agent-console run pack:install:${{ matrix.runtime }}",
-    "examples/sytui-pty-smoke run pack:install:${{ matrix.runtime }}",
     "${{ matrix.runtime }} packages/sytui/scripts/pack-check.mjs --aggregate-candidate",
-    "packages/sytui-extension-host run pack:check:${{ matrix.runtime }}",
   ])
     assert.ok(commands.includes(command), `missing packed consumer: ${command}`);
 });
