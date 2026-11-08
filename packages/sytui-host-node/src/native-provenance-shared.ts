@@ -50,9 +50,10 @@ export function isRecord(value: unknown): value is ProvenanceRecord {
 }
 
 export function hasExactKeys(value: ProvenanceRecord, fields: readonly string[]): boolean {
-  const actual = Object.keys(value).toSorted((left, right) => left.localeCompare(right));
-  const expected = [...fields].toSorted((left, right) => left.localeCompare(right));
-  return JSON.stringify(actual) === JSON.stringify(expected);
+  const keys = Object.keys(value);
+  if (keys.length !== fields.length) return false;
+  const expected = new Set(fields);
+  return expected.size === fields.length && keys.every((key) => expected.has(key));
 }
 
 function canonicalValue(value: unknown): unknown {
@@ -60,7 +61,7 @@ function canonicalValue(value: unknown): unknown {
   if (!isRecord(value)) return value;
   return Object.fromEntries(
     Object.entries(value)
-      .toSorted(([left], [right]) => left.localeCompare(right))
+      .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
       .map(([key, entry]) => [key, canonicalValue(entry)]),
   );
 }

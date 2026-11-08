@@ -42,9 +42,12 @@ export function assertGlibcRuntimeSupported(
   provenance: ProvenanceRecord,
   artifactPath: string,
   failure: GlibcFailure,
-  runtimeVersion = runtimeGlibcVersion(),
+  runtimeVersionOverride?: string | null,
 ): void {
   if (cell.libc !== "gnu") return;
+  // The process report costs ~10 ms, so only glibc cells pay for it.
+  const runtimeVersion =
+    runtimeVersionOverride === undefined ? runtimeGlibcVersion() : runtimeVersionOverride;
   const cellId = typeof cell.id === "string" ? cell.id : null;
   const provenanceCell = cellId === null ? null : selectAttestedProvenanceCell(provenance, cellId);
   const glibc = isRecord(provenanceCell?.glibc) ? provenanceCell.glibc : null;

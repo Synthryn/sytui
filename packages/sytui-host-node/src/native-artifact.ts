@@ -225,9 +225,10 @@ function hasExactKeys(
   value: Readonly<Record<string, unknown>>,
   fields: readonly string[],
 ): boolean {
-  const actual = Object.keys(value).toSorted((left, right) => left.localeCompare(right));
-  const expected = [...fields].toSorted((left, right) => left.localeCompare(right));
-  return JSON.stringify(actual) === JSON.stringify(expected);
+  const keys = Object.keys(value);
+  if (keys.length !== fields.length) return false;
+  const expected = new Set(fields);
+  return expected.size === fields.length && keys.every((key) => expected.has(key));
 }
 
 function declaredNativeArtifactCell(
