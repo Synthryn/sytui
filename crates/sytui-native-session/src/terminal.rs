@@ -193,6 +193,9 @@ pub(super) struct NativeTerminal {
     cursor_probe: Option<sytui_terminal::CursorPositionProbe>,
     cursor_proof: Option<sytui_terminal::ProbeGeneration>,
     probe_due_ms: Option<u64>,
+    /// Probes whose query was followed by a DA1, oldest first: terminals answer in order,
+    /// so a DA1 reply for one of these proves its probe will get no answer.
+    unanswered_da1_probes: VecDeque<sytui_terminal::ProbeToken>,
     kitty_probe: Option<KittyGraphicsProbe>,
     kitty_static_probe: Option<sytui_terminal::KittyStaticProbe>,
     resize_generation: u64,

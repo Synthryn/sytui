@@ -45,6 +45,18 @@ where
         self.probes.start(spec, query, at_ms).map_err(SessionError::ProbeCoordination)
     }
 
+    /// Cancels one asynchronous probe that a terminal has shown it will not
+    /// answer, releasing its slot, and returns the cancellation event for the
+    /// probe's owner.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::ProbeCoordination`] when the token is not active.
+    pub fn cancel_async_probe(&mut self, token: ProbeToken) -> Result<ProbeEvent, SessionError> {
+        self.ensure_probe_active()?;
+        self.probes.cancel(token).map_err(SessionError::ProbeCoordination)
+    }
+
     /// Polls deadlines and consumes correlated reply records without waiting.
     ///
     /// # Errors

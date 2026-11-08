@@ -93,18 +93,53 @@ fn next_probe_waits_while_a_geometry_query_awaits_its_reply() {
 }
 
 #[test]
-fn trailing_device_attributes_settle_the_first_kitty_query_as_negative() {
+fn device_attributes_after_each_unanswered_query_end_the_chain_without_a_deadline() {
     let mut terminal = NativeTerminal::new_probing_for_test();
-    // A DA1 outside the Kitty query cannot settle anything.
-    terminal.observe_probe_record(&device_attributes(&terminal)).expect("early DA1");
-    assert!(terminal.graphics_probe_in_flight());
+    assert!(terminal.cursor_probe_in_flight());
 
-    expire_armed_probe(&mut terminal);
-    terminal.observe_probe_record(&csi_reply(&terminal, "t", "4;480;640")).expect("14t reply");
-    terminal.observe_probe_record(&csi_reply(&terminal, "t", "6;16;8")).expect("16t reply");
+    // The CPR query was followed by DA1: the terminal answered DA1 only, so CPR is dead.
+    terminal.observe_probe_record(&device_attributes(&terminal)).expect("cursor DA1");
+    assert!(!terminal.cursor_probe_in_flight());
+    assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
+
+    // Same for 14t, then 16t, then the Kitty query's own DA1.
+    terminal.observe_probe_record(&device_attributes(&terminal)).expect("14t DA1");
+    assert!(geometry_active(&terminal, GeometryProbeKind::CellDimensions));
+    terminal.observe_probe_record(&device_attributes(&terminal)).expect("16t DA1");
     assert!(kitty_in_flight(&terminal));
     assert!(terminal.graphics_probe_in_flight());
+    terminal.observe_probe_record(&device_attributes(&terminal)).expect("kitty DA1");
+    assert!(!terminal.graphics_probe_in_flight());
+}
 
+#[test]
+fn geometry_queries_are_written_with_a_trailing_device_attributes_request() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    terminal.observe_probe_record(&device_attributes(&terminal)).expect("cursor DA1");
+    assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
+    let output = terminal.take_output(1 << 20).expect("queries written");
+    let text = String::from_utf8_lossy(&output).into_owned();
+    assert!(text.contains("\x1b[14t\x1b[c"), "14t is followed by DA1: {text:?}");
+    assert!(text.contains("\x1b[6n\x1b8\x1b[c"), "CPR is followed by DA1: {text:?}");
+}
+
+#[test]
+fn a_late_device_attributes_reply_for_an_answered_query_does_not_settle_the_next_probe() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    terminal.observe_probe_record(&device_attributes(&terminal)).expect("cursor DA1");
+    terminal.observe_probe_record(&csi_reply(&terminal, "t", "4;480;640")).expect("14t reply");
+    assert!(geometry_active(&terminal, GeometryProbeKind::CellDimensions));
+
+    // The DA1 queued behind the answered 14t reply arrives while 16t is in flight.
+    terminal.observe_probe_record(&device_attributes(&terminal)).expect("late 14t DA1");
+    assert!(geometry_active(&terminal, GeometryProbeKind::CellDimensions));
+
+    terminal.observe_probe_record(&csi_reply(&terminal, "t", "6;16;8")).expect("16t reply");
+    assert!(kitty_in_flight(&terminal));
+    // The DA1 behind 16t is not the Kitty query's DA1.
+    terminal.observe_probe_record(&device_attributes(&terminal)).expect("late 16t DA1");
+    assert!(terminal.graphics_probe_in_flight());
+    assert!(kitty_in_flight(&terminal));
     terminal.observe_probe_record(&device_attributes(&terminal)).expect("kitty DA1");
     assert!(!terminal.graphics_probe_in_flight());
     // The probe itself still runs to its deadline; only the first-layout hold ends.

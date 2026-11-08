@@ -5,7 +5,7 @@ use sytui_terminal::{
     CompositionFeature, GeometryProbe, GeometryProbeKind, GraphicsEncoding, KittyFrameBridge,
     KittyFrameEnvelope, KittyGraphicsProbe, PhysicalTerminal, ProbeEventSink, ProbeGeneration,
     ProbeStart, ProbeSubmission, TerminalCapabilities, TerminalInputEvent, TerminalSession,
-    TerminalSize, TransferRouteEvidence,
+    TerminalSize, TransferRouteEvidence, is_device_attributes,
 };
 
 use super::io::{
@@ -18,6 +18,11 @@ use super::{
     RuntimeKittyClock, TrustedGraphicsEvidence,
 };
 use crate::{BindingError, BindingResult, NativeHostRouteWitness, NativeTerminalObservation};
+
+/// DA1 request appended to cursor and geometry queries.
+const DEVICE_ATTRIBUTES_QUERY: &[u8] = b"\x1b[c";
+/// Startup issues a handful of probes; a terminal that never answers DA1 cannot grow the queue.
+const MAX_TRACKED_DA1_PROBES: usize = 16;
 
 #[expect(
     clippy::disallowed_methods,
@@ -132,6 +137,7 @@ impl NativeTerminal {
             cursor_probe: None,
             cursor_proof: None,
             probe_due_ms: None,
+            unanswered_da1_probes: VecDeque::new(),
             kitty_probe: None,
             kitty_static_probe: None,
             resize_generation: 0,
@@ -183,6 +189,7 @@ impl NativeTerminal {
             cursor_probe: None,
             cursor_proof: None,
             probe_due_ms: None,
+            unanswered_da1_probes: VecDeque::new(),
             kitty_probe: None,
             kitty_static_probe: None,
             resize_generation: 0,
@@ -347,7 +354,7 @@ impl NativeTerminal {
             if let Some(probe) = self.geometry_probe.as_mut() {
                 probe.probe_started(&start);
             }
-            return self.write_probe_query(&start);
+            return self.write_probe_query_with_da1(&start);
         }
         let geometry_pending = self.geometry_probe.as_ref().is_some_and(|probe| {
             probe.is_active(GeometryProbeKind::CellDimensions)
@@ -500,6 +507,44 @@ impl NativeTerminal {
         Ok(start)
     }
 
+    /// Write a probe query followed by a DA1 request. Terminals answer in order, so a DA1
+    /// reply that arrives before the probe's own reply proves the probe will go unanswered
+    /// and the startup chain can move on without waiting out its deadline.
+    pub(crate) fn write_probe_query_with_da1(&mut self, start: &ProbeStart) -> BindingResult<()> {
+        let mut query = start.query.clone();
+        query.extend_from_slice(DEVICE_ATTRIBUTES_QUERY);
+        let envelope = KittyFrameEnvelope::new(query);
+        let maximum_writes = envelope.len().max(1);
+        let receipt =
+            self.write_frame_envelope(&envelope, None, maximum_writes, &AtomicBool::new(false))?;
+        if receipt.bytes != envelope.len() {
+            return Err(BindingError::invalid_state(
+                "native graphics probe query made partial progress",
+            ));
+        }
+        if self.unanswered_da1_probes.len() >= MAX_TRACKED_DA1_PROBES {
+            self.unanswered_da1_probes.pop_front();
+        }
+        self.unanswered_da1_probes.push_back(start.token);
+        Ok(())
+    }
+
+    /// A DA1 reply arrived: it answers the oldest DA1-tracked query. When that query's
+    /// probe is still unanswered it never will be, so cancel it.
+    fn settle_probe_before_da1(&mut self, token: sytui_terminal::ProbeToken) {
+        let cancelled = match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => session.cancel_async_probe(token),
+            #[cfg(test)]
+            NativeTerminalBackend::Injected { session, .. } if self.test_probe_session => {
+                session.cancel_async_probe(token)
+            }
+            NativeTerminalBackend::Injected { .. } => return,
+        };
+        if let Ok(event) = cancelled {
+            self.apply_probe_event(&event);
+        }
+    }
+
     pub(crate) fn write_probe_query(&mut self, start: &ProbeStart) -> BindingResult<()> {
         let envelope = KittyFrameEnvelope::new(start.query.clone());
         let maximum_writes = envelope.len().max(1);
@@ -522,6 +567,12 @@ impl NativeTerminal {
         let at_ms = self.runtime_kitty_clock.now_ms();
         let timeout_error = self.poll_runtime_kitty_replies()?;
         let reply_error = self.observe_runtime_kitty_reply(record)?;
+        // A DA1 reply to a cursor or geometry query is not the Kitty query's DA1.
+        let da1_for = if is_device_attributes(record) {
+            self.unanswered_da1_probes.pop_front()
+        } else {
+            None
+        };
         let runtime_error = reply_error.or(timeout_error);
         if self.geometry_probe.is_none()
             && self.cursor_probe.is_none()
@@ -532,8 +583,10 @@ impl NativeTerminal {
         }
         // Kitty answers the graphics query before the trailing DA1, so a DA1 with no
         // graphics reply is a negative answer, not a slow one.
-        if let Some(probe) = self.kitty_probe.as_mut() {
-            let _ = probe.observe_record(record);
+        if da1_for.is_none() {
+            if let Some(probe) = self.kitty_probe.as_mut() {
+                let _ = probe.observe_record(record);
+            }
         }
         let events = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
@@ -550,6 +603,9 @@ impl NativeTerminal {
         })?;
         for event in &events {
             self.apply_probe_event(event);
+        }
+        if let Some(token) = da1_for {
+            self.settle_probe_before_da1(token);
         }
         if matches!(record.event, sytui_terminal::InputEvent::Resize(_)) {
             self.reset_graphics_probes_after_resize()?;

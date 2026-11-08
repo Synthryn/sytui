@@ -11,6 +11,7 @@ const ROWS = 12;
 const TIMEOUT_MS = 20_000;
 const MARKER_PREFIX = "\u001b]9;sytui-cursor-probe:";
 const MARKER_SUFFIX = "\u0007";
+const DEVICE_ATTRIBUTES_REPLY = "\u001b[?62;22c";
 const ESCAPE = "\u001b";
 const CHILD = fileURLToPath(new URL("./cursor-probe-pty-child.mjs", import.meta.url));
 
@@ -45,6 +46,19 @@ test(
     const incremental = run.between("updated-a", "updated-b");
     assert.ok(incremental.includes("bbbbbb"), run.summary());
     assert.ok(!incremental.includes("stable-header"), "later updates repaint only what changed");
+  },
+);
+
+test(
+  "a terminal that answers DA1 but never 14t or 16t paints its first frame without waiting out the probes",
+  testOptions,
+  async () => {
+    const run = await runChild({ answer: "tracked-da1" });
+    assert.deepEqual(run.markerNames(), ["settled", "updated-a", "updated-b", "closed"]);
+    assert.ok(run.headerAt !== null, "the first frame is painted");
+    // The startup hold is 1.5 s; DA1 after each unanswered query settles every probe at once.
+    const waited = run.headerAt - run.firstByteAt;
+    assert.ok(waited < 500, `first frame ${waited} ms after the first byte: ${run.summary()}`);
   },
 );
 
@@ -103,7 +117,7 @@ for (const { route, environment } of [
 /**
  * Run the child in a PTY whose peer tracks the cursor through DECSC, DECRC and
  * CUP and answers `CSI 6n` according to `answer`: `tracked` reports the
- * tracked position, `tracked-late` reports it after 400 ms, `ignores-cup` reports home, `silent` stays quiet.
+ * tracked position, `tracked-da1` also answers every DA1 (and nothing else), `tracked-late` reports it after 400 ms, `ignores-cup` reports home, `silent` stays quiet.
  */
 async function runChild({ answer, authority = "configured", environment = {} }) {
   assert.ok(nodePty, "node-pty is required");
@@ -128,6 +142,8 @@ async function runChild({ answer, authority = "configured", environment = {} }) 
     probes: [],
     rejected: null,
     markers: [],
+    firstByteAt: null,
+    headerAt: null,
     markerNames() {
       return this.markers.map((marker) => marker.name);
     },
@@ -157,7 +173,7 @@ async function runChild({ answer, authority = "configured", environment = {} }) 
 
   const consume = () => {
     const pattern = new RegExp(
-      String.raw`${ESCAPE}7|${ESCAPE}8|${ESCAPE}\[(\d*);?(\d*)H|${ESCAPE}\[6n`,
+      String.raw`${ESCAPE}7|${ESCAPE}8|${ESCAPE}\[(\d*);?(\d*)H|${ESCAPE}\[6n|${ESCAPE}\[c`,
       "gu",
     );
     pattern.lastIndex = scanned;
@@ -171,13 +187,17 @@ async function runChild({ answer, authority = "configured", environment = {} }) 
         Object.assign(cursor, saved);
         const probe = run.probes.at(-1);
         if (probe && probe.restored === null) probe.restored = { ...cursor };
+      } else if (sequence === "\u001b[c") {
+        if (answer === "tracked-da1") terminal.write(DEVICE_ATTRIBUTES_REPLY);
       } else if (sequence === "\u001b[6n") {
         run.probes.push({
           saved: run.pendingSave ?? { ...cursor },
           challenge: { ...cursor },
           restored: null,
         });
-        if (answer === "tracked") terminal.write(`\u001b[${cursor.row};${cursor.column}R`);
+        if (answer === "tracked" || answer === "tracked-da1") {
+          terminal.write(`\u001b[${cursor.row};${cursor.column}R`);
+        }
         else if (answer === "tracked-late") {
           const report = `\u001b[${cursor.row};${cursor.column}R`;
           setTimeout(() => terminal.write(report), 400);
@@ -207,7 +227,11 @@ async function runChild({ answer, authority = "configured", environment = {} }) 
       reject(new Error(`child did not close within ${TIMEOUT_MS}ms: ${run.summary()}`));
     }, TIMEOUT_MS);
     terminal.onData((chunk) => {
+      run.firstByteAt ??= performance.now();
       run.output += chunk;
+      if (run.headerAt === null && run.output.includes("stable-header")) {
+        run.headerAt = performance.now();
+      }
       consume();
       scanMarkers();
       if (run.markers.some((marker) => marker.name === "closed")) {

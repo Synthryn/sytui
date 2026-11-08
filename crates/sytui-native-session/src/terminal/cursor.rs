@@ -66,7 +66,7 @@ impl NativeTerminal {
         if let Some(probe) = self.cursor_probe.as_mut() {
             probe.track_start(&start);
         }
-        self.write_probe_query(&start)?;
+        self.write_probe_query_with_da1(&start)?;
         Ok(true)
     }
 
