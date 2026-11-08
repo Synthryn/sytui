@@ -63,7 +63,8 @@ rerender }`.
 - The Rust style bundle, its source scanner and `style-bundle` binary.
 - The extension adapter in `sytui`; Python, Go and C bindings, the extension
   SDK/host and child-PTY suites are deferred and outside the Alpha gate.
-- GitHub workflows and archived spec revision copies.
+- GitHub workflows and archived spec revision copies; the Go formatting step and
+  Linux extension-host fixture job leave CI with their deferred surfaces.
 - The unused `sytui-ratatui` adapter crate.
 - Unused exports and dead helpers across the TypeScript packages (non-public
   module internals only; package entry points are unchanged) and unused imports
