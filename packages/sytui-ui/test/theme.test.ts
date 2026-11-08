@@ -81,11 +81,8 @@ describe("@sytui/ui semantic theme glyphs", () => {
     const applicationRecipe = {
       base: { paint: { foreground: "success" } },
     };
-    const theme = withUIThemeGlyphs({
-      ...DEFAULT_THEME,
-      id: "ui-recipe-theme",
-      recipes: { "ui-button": applicationRecipe } as Readonly<Record<string, StyleRecipe>>,
-    });
+    const recipes: Readonly<Record<string, StyleRecipe>> = { "ui-button": applicationRecipe };
+    const theme = withUIThemeGlyphs({ ...DEFAULT_THEME, id: "ui-recipe-theme", recipes });
 
     expect(theme.recipes?.["ui-input"]).toBeDefined();
     expect(theme.recipes?.["ui-status-failure"]).toBeDefined();

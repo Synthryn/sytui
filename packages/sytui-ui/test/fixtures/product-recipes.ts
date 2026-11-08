@@ -85,7 +85,6 @@ import {
   createMediaSource,
   createExtensionScope,
   CATALOGUE,
-  UI_THEME_PRESETS,
   verifyCatalogueHash,
   withUIThemeGlyphs,
   type DataGridCellRenderer,

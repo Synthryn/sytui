@@ -7,6 +7,8 @@ import test from "node:test";
 import { createServer } from "node:http";
 import { runInNewContext } from "node:vm";
 
+const byName = (a, b) => a.localeCompare(b);
+
 const ROOT = resolve(import.meta.dirname, "..");
 
 for (const workflow of [".forgejo/workflows/ci.yml"]) {
@@ -579,7 +581,10 @@ void test("Forgejo partitions every packed workspace without changing the local 
     // The Alpha pack list omits the Beta-deferred extension packages; only `sytui` is delegated.
     const packed = [...manifest.scripts.pack.matchAll(/--workspace=(\S+)/gu)].map((m) => m[1]);
     assert.ok(packed.includes("sytui"));
-    assert.deepEqual(selected.toSorted(), packed.filter((name) => name !== "sytui").toSorted());
+    assert.deepEqual(
+      selected.toSorted(byName),
+      packed.filter((name) => name !== "sytui").toSorted(byName),
+    );
     const failedSource = run("build");
     assert.equal(failedSource.status, 23, failedSource.stderr);
     assert.deepEqual(calls().at(-1), ["run", "build"]);

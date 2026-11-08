@@ -255,13 +255,12 @@ function paletteQueryInput(
     dismissible ? dismissBindings(closeCommandId, `close ${label}`) : [],
     navigation,
   );
-  const reconstructed = Object.freeze({
-    ...element,
-    props: Object.freeze({
-      ...element.props,
-      bindings: Object.freeze(nextBindings) as unknown as UIPropValue,
-    }),
-  });
+  const reconstructed = createElement(
+    element.kind,
+    { ...element.props, bindings: nextBindings },
+    element.children,
+    element.key,
+  );
   return copyInputControllerMetadata(element, reconstructed);
 }
 
