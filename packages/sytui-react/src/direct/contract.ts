@@ -36,8 +36,14 @@ export interface DirectInstance {
   text: string | null;
   /** The class string last sent through `set-style-classes` ("" = none). */
   classes: string;
-  /** Native nodes exist for this instance. A bridge instance has its wrapper node only; its descendants are never emitted. */
+  /** Native nodes exist for this instance. A bridge instance has no node of its own; its descendants are never emitted. */
   emitted: boolean;
+  /**
+   * The native node standing for this instance in its parent's child list: its own handle, or for a
+   * bridge instance the root of the lowered subtree (null until mounted), so the subtree lays out
+   * exactly as if its elements were direct children.
+   */
+  native: SliceHandle | null;
   /** Detached from its native parent by a Suspense/offscreen hide; restored on unhide. */
   hidden: boolean;
 }
@@ -63,9 +69,17 @@ export interface DirectCommit {
   readonly bridgeArtifacts: ReadonlyMap<DirectInstance, SemanticArtifacts>;
 }
 
+/** Host state the bridge subtrees read when styled: native node ids of the committed focus, hover owner and pressed node. */
+export interface DirectTakeContext {
+  readonly viewport: UIViewport;
+  readonly focusedNode?: bigint | null;
+  readonly hoveredNode?: bigint | null;
+  readonly activeNode?: bigint | null;
+}
+
 export interface DirectCommitSource {
   subscribe(listener: () => void): () => void;
-  take(context: { viewport: UIViewport; focusedNode?: bigint | null }): DirectCommit | null;
+  take(context: DirectTakeContext): DirectCommit | null;
   /** The delete-root batch. */
   dispose(): DirectCommit;
 }

@@ -1,4 +1,4 @@
-import type { SemanticArtifacts, SliceHandle, SliceMutation, UIViewport } from "@sytui/jsx";
+import type { SemanticArtifacts, SliceHandle, SliceMutation } from "@sytui/jsx";
 import type { BridgeMounter } from "../bridge/contract.ts";
 import { MAX_CHILDREN, MAX_DEPTH, ReactHostError, validateText } from "../host-props.ts";
 import { sealCommit } from "./commit.ts";
@@ -6,6 +6,7 @@ import type {
   ClassPolicy,
   DirectCommit,
   DirectInstance,
+  DirectTakeContext,
   InteractionDelta,
   InteractionGraph,
   LegacyUsage,
@@ -55,6 +56,8 @@ export class DirectSink {
   #moved = 0;
   #updated = 0;
   #warnedStyle = false;
+  /** Focused, hovered and pressed native nodes of the last take. */
+  #styleNodes: readonly (bigint | null)[] = [null, null, null];
   readonly #typed = new WeakMap<DirectInstance, string>();
   #disposed = false;
 
@@ -145,11 +148,12 @@ export class DirectSink {
     if (!child.emitted) this.#touchBridge(parent);
     if (index >= 0) parent.children.splice(index, 1);
     child.parent = null;
-    if (child.emitted) {
+    const native = child.native;
+    if (child.emitted && native !== null) {
       if (!child.hidden) {
-        this.#operations.push({ kind: "remove", parent: parent.handle, child: child.handle });
+        this.#operations.push({ kind: "remove", parent: parent.handle, child: native });
       }
-      this.#operations.push({ kind: "delete", handle: child.handle });
+      this.#operations.push({ kind: "delete", handle: native });
     }
     this.#release(child);
   }
@@ -211,7 +215,10 @@ export class DirectSink {
       this.#touchBridge(instance);
       return;
     }
-    this.#operations.push({ kind: "remove", parent: parent.handle, child: instance.handle });
+    // A bridge wrapper not mounted yet has no node to detach; its mount honours `hidden`.
+    if (instance.native !== null) {
+      this.#operations.push({ kind: "remove", parent: parent.handle, child: instance.native });
+    }
     this.#moved += 1;
   }
 
@@ -233,7 +240,8 @@ export class DirectSink {
   }
 
   /** The commit for everything since the last take, or null when nothing changed. */
-  take(context: { viewport: UIViewport; focusedNode?: bigint | null }): DirectCommit | null {
+  take(context: DirectTakeContext): DirectCommit | null {
+    this.#restyleBridges(context);
     if (!this.pending || this.#disposed) return null;
     const artifacts = this.#mountBridges(context);
     return this.pending ? this.#seal(artifacts) : null;
@@ -253,10 +261,7 @@ export class DirectSink {
   }
 
   /** Lowers every changed bridge subtree and appends its operations before the commit op. */
-  #mountBridges(context: {
-    viewport: UIViewport;
-    focusedNode?: bigint | null;
-  }): Map<DirectInstance, SemanticArtifacts> {
+  #mountBridges(context: DirectTakeContext): Map<DirectInstance, SemanticArtifacts> {
     const artifacts = new Map<DirectInstance, SemanticArtifacts>();
     const mounter = this.#options.bridgeMounter;
     if (mounter === undefined || this.#dirty.size === 0) return artifacts;
@@ -267,13 +272,60 @@ export class DirectSink {
       const result = mounter.mount(wrapper, {
         viewport: context.viewport,
         focusedNode: context.focusedNode ?? null,
+        hoveredNode: context.hoveredNode ?? null,
+        activeNode: context.activeNode ?? null,
       });
       for (const operation of result.mutations) this.#operations.push(operation);
+      this.#placeBridgeRoot(wrapper, result.root);
       if (result.artifacts === null) continue;
       artifacts.set(wrapper, result.artifacts);
       this.#updated += 1;
     }
     return artifacts;
+  }
+
+  /**
+   * Puts a newly created bridge subtree root at the wrapper's position among its siblings. The
+   * mounter created it as the parent's last child (or detached it when the wrapper is hidden).
+   */
+  #placeBridgeRoot(wrapper: DirectInstance, root: SliceHandle): void {
+    const parent = wrapper.parent;
+    if (wrapper.native === root || parent === null) return;
+    wrapper.native = root;
+    if (wrapper.hidden) {
+      this.#operations.push({ kind: "remove", parent: parent.handle, child: root });
+      return;
+    }
+    const before = this.#nextShown(parent, wrapper);
+    if (before === null) return;
+    this.#operations.push({ kind: "insert-before", parent: parent.handle, child: root, before });
+  }
+
+  /** Lowers a bridge again when the focus, hover owner or pressed node moved into or out of it. */
+  #restyleBridges(context: DirectTakeContext): void {
+    const mounter = this.#options.bridgeMounter;
+    const next = [
+      context.focusedNode ?? null,
+      context.hoveredNode ?? null,
+      context.activeNode ?? null,
+    ] as const;
+    const previous = this.#styleNodes;
+    this.#styleNodes = next;
+    if (mounter === undefined) return;
+    for (let index = 0; index < next.length; index += 1) {
+      const was = previous[index] ?? null;
+      const now = next[index] ?? null;
+      if (was === now) continue;
+      for (const wrapper of this.bridges) {
+        if (!wrapper.emitted) continue;
+        if (
+          (was !== null && mounter.owns(wrapper, was)) ||
+          (now !== null && mounter.owns(wrapper, now))
+        ) {
+          this.#dirty.add(wrapper);
+        }
+      }
+    }
   }
 
   /** The outermost bridge instance at or above `instance`, once a mounter owns bridges. */
@@ -328,28 +380,26 @@ export class DirectSink {
     return depth;
   }
 
-  /** The nearest sibling after `child` that exists natively and is shown. */
-  #nextShown(parent: DirectInstance, child: DirectInstance): DirectInstance | null {
+  /** The native node of the nearest sibling after `child` that exists natively and is shown. */
+  #nextShown(parent: DirectInstance, child: DirectInstance): SliceHandle | null {
     const siblings = parent.children;
     for (let index = siblings.indexOf(child) + 1; index < siblings.length; index += 1) {
       const sibling = siblings[index];
-      if (sibling !== undefined && sibling.emitted && !sibling.hidden) return sibling;
+      if (sibling === undefined || sibling.native === null || sibling.hidden) continue;
+      return sibling.native;
     }
     return null;
   }
 
   /** Puts an existing native `child` at its linked position under `parent`. */
   #place(parent: DirectInstance, child: DirectInstance): void {
+    const handle = child.native;
+    if (handle === null) return;
     const before = this.#nextShown(parent, child);
     this.#operations.push(
       before === null
-        ? { kind: "append", parent: parent.handle, child: child.handle }
-        : {
-            kind: "insert-before",
-            parent: parent.handle,
-            child: child.handle,
-            before: before.handle,
-          },
+        ? { kind: "append", parent: parent.handle, child: handle }
+        : { kind: "insert-before", parent: parent.handle, child: handle, before },
     );
   }
 
@@ -364,6 +414,15 @@ export class DirectSink {
     if (depth > MAX_DEPTH) throw new ReactHostError("element tree depth exceeds the limit");
     const { handle, kind } = instance;
     const operations = this.#operations;
+    if (bridge) {
+      // No node of its own: the mounter creates the lowered subtree under `parent` and the root takes this place.
+      instance.emitted = true;
+      this.#dirty.add(instance);
+      this.#mounted += 1;
+      this.#options.interactionGraph?.mount(instance);
+      return;
+    }
+    instance.native = handle;
     if (kind === "text" || kind === "input") {
       operations.push({
         kind: "create-text",
@@ -379,19 +438,17 @@ export class DirectSink {
         kind: "insert-before",
         parent: parent.handle,
         child: handle,
-        before: before.handle,
+        before,
       });
     }
-    if (bridge) this.#dirty.add(instance);
-    else if (instance.type !== "#text") {
+    if (instance.type !== "#text") {
       this.#syncClasses(instance);
       emitCreateProperties(handle, kind, instance.props, operations);
       this.#registerId(instance);
     }
     this.#mounted += 1;
     this.#options.interactionGraph?.mount(instance);
-    // A bridge subtree is lowered by the mounter, never created node by node.
-    if (!bridge) for (const child of instance.children) this.#emit(child, instance, depth + 1);
+    for (const child of instance.children) this.#emit(child, instance, depth + 1);
   }
 
   /** Marks a removed subtree as gone, children first. */
@@ -401,6 +458,7 @@ export class DirectSink {
     this.#dirty.delete(instance);
     if (!instance.emitted) return;
     instance.emitted = false;
+    instance.native = null;
     this.#unmounted += 1;
     this.#unregisterId(instance, instance.props.id);
     this.#options.interactionGraph?.unmount(instance);

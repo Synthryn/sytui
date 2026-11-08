@@ -42,6 +42,7 @@ export function createInstance(
     text,
     classes: "",
     emitted: false,
+    native: null,
     hidden: false,
   };
 }

@@ -1,133 +1,17 @@
 import { useState, type ReactElement } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import {
-  decodeSliceMutationCommit,
-  lowerSemanticTreeWithMetadata,
-  projectNativeTree,
-  semanticArtifactsForScene,
-  type SliceHandle,
-  type SliceMutation,
-} from "@sytui/jsx";
-import {
-  Button,
-  Card,
-  createBridgeMounter,
-  createDirectRoot,
-  createLegacyUsage,
-  type BridgeLower,
-  type DirectCommit,
-  type DirectInstance,
-  type DirectRoot,
-  type LegacyUsage,
-} from "@sytui/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Button, Card, type DirectCommit, type DirectInstance } from "@sytui/react";
 import { createNativeTestHarness, type NativeTestHarness } from "../../sytui-testing/src/index.ts";
+import {
+  COLUMNS,
+  ROWS,
+  VIEWPORT,
+  createBridgeHarness,
+  decode,
+  touched,
+  wrapperOf,
+} from "./bridge-helpers.ts";
 import { MirrorTree } from "./direct-helpers.ts";
-
-const COLUMNS = 40;
-const ROWS = 14;
-const VIEWPORT = { columns: COLUMNS, rows: ROWS };
-
-const lower: BridgeLower = (element, request) => {
-  const projected = lowerSemanticTreeWithMetadata(element, {
-    baseRevision: request.baseRevision,
-    focusedNodeId: request.focusedNodeId,
-    revision: request.revision,
-    sessionGeneration: 1n,
-    viewport: request.viewport,
-  });
-  if (!projected.ok) throw new Error(projected.error.code);
-  const semantic = semanticArtifactsForScene(
-    projected.value.scene,
-    request.focusedNodeId,
-    projected.value.syntheticNodeIds,
-    projected.value.overlayInvokers,
-    projected.value.pointerFocusOptOuts,
-  );
-  if (!semantic.ok) throw new Error(semantic.error.code);
-  return {
-    projection: projected.value,
-    artifacts: semantic.value,
-    nativeRoot: projectNativeTree(projected.value.nativeRoot, undefined, {}, request.viewport),
-  };
-};
-
-interface Harness {
-  readonly root: DirectRoot;
-  readonly usage: LegacyUsage;
-  readonly lowered: Mock<BridgeLower>;
-  take(): DirectCommit | null;
-}
-
-function createBridgeHarness(): Harness {
-  let node = 1n;
-  let transaction = 1n;
-  const nodeAllocator = {
-    next: (): SliceHandle => ({ session: 1n, node: node++, generation: 1n }),
-  };
-  const transactionAllocator = { allocate: (): bigint => transaction++ };
-  const usage = createLegacyUsage();
-  const errors: unknown[] = [];
-  const lowered = vi.fn<BridgeLower>(lower);
-  const commands = new WeakMap<object, string>();
-  const bridgeMounter = createBridgeMounter({
-    nodeAllocator,
-    transactionAllocator,
-    lower: lowered,
-    // One command per action owner, as the host's registry does.
-    resolveAction: (owner) => {
-      let id = commands.get(owner);
-      if (id === undefined) {
-        id = `test/action/${String(transaction++)}`;
-        commands.set(owner, id);
-      }
-      return id;
-    },
-    legacyUsage: usage,
-  });
-  const root = createDirectRoot({
-    nodeAllocator,
-    transactionAllocator,
-    bridgeMounter,
-    legacyUsage: usage,
-    onError: (error) => errors.push(error),
-  });
-  return {
-    root,
-    usage,
-    lowered,
-    take: () => {
-      const commit = root.take({ viewport: VIEWPORT });
-      expect(errors).toEqual([]);
-      return commit;
-    },
-  };
-}
-
-function decode(commit: DirectCommit | null): readonly SliceMutation[] {
-  if (commit === null) throw new Error("expected a commit");
-  return decodeSliceMutationCommit(commit.encoded).operations;
-}
-
-/** Node ids the operations reference, and those they create. */
-function touched(operations: readonly SliceMutation[]): { all: Set<bigint>; created: Set<bigint> } {
-  const all = new Set<bigint>();
-  const created = new Set<bigint>();
-  for (const op of operations) {
-    if ("handle" in op) all.add(op.handle.node);
-    if ("parent" in op) all.add(op.parent.node);
-    if ("child" in op) all.add(op.child.node);
-    if (op.kind === "create-root" || op.kind === "create-view" || op.kind === "create-text") {
-      created.add(op.handle.node);
-    }
-  }
-  return { all, created };
-}
-
-function wrapperOf(harness: Harness, name: string): DirectInstance {
-  const found = [...harness.root.bridges].find((wrapper) => wrapper.props.componentName === name);
-  if (found === undefined) throw new Error(`no ${name} bridge`);
-  return found;
-}
 
 let native: NativeTestHarness;
 let mirror: MirrorTree;
@@ -184,6 +68,12 @@ async function apply(commit: DirectCommit | null): Promise<{
 
 const onGo = vi.fn<() => void>();
 
+/** The native node standing for a mounted bridge wrapper. */
+function nativeOf(wrapper: DirectInstance): bigint {
+  if (wrapper.native === null) throw new Error("the bridge is not mounted");
+  return wrapper.native.node;
+}
+
 const screen = (label: string, withButton = true): ReactElement => (
   <view>
     <text>head</text>
@@ -194,7 +84,7 @@ const screen = (label: string, withButton = true): ReactElement => (
 );
 
 describe("legacy bridge under the direct root", () => {
-  it("mounts catalogue subtrees under wrapper views in one coherent native commit", async () => {
+  it("mounts catalogue subtrees in place in one coherent native commit", async () => {
     const h = createBridgeHarness();
     h.root.render(screen("Go"));
     const commit = h.take();
@@ -225,26 +115,21 @@ describe("legacy bridge under the direct root", () => {
       "text",
     ]);
     const rows = [head, buttonWrapper, cardWrapper, tail].map((instance) =>
-      step.rowOf(instance.handle.node),
+      step.rowOf(nativeOf(instance)),
     );
     expect(rows).toEqual(rows.toSorted((left, right) => left - right));
     expect(new Set(rows).size).toBe(4);
 
-    // The subtrees hang under their wrappers in the shared id space.
+    // A wrapper has no node of its own: each subtree root is a direct child of the wrapper's parent.
     const parents = new Map<bigint, bigint>();
     for (const op of operations) {
       if (op.kind === "create-view" || op.kind === "create-text")
         parents.set(op.handle.node, op.parent.node);
     }
-    const under = (wrapper: DirectInstance): number =>
-      [...created].filter((node) => {
-        for (let at = parents.get(node); at !== undefined; at = parents.get(at)) {
-          if (at === wrapper.handle.node) return true;
-        }
-        return false;
-      }).length;
-    expect(under(buttonWrapper)).toBeGreaterThan(0);
-    expect(under(cardWrapper)).toBeGreaterThan(0);
+    for (const wrapper of [buttonWrapper, cardWrapper]) {
+      expect(created.has(wrapper.handle.node)).toBe(false);
+      expect(parents.get(nativeOf(wrapper))).toBe(wrapper.parent?.handle.node);
+    }
     expect(h.root.bridges.size).toBe(2);
   });
 
@@ -261,6 +146,7 @@ describe("legacy bridge under the direct root", () => {
     if (target === undefined) throw new Error("no command target");
     expect(created.has(target.nodeId)).toBe(true);
     expect(target.nodeId).not.toBe(wrapper.handle.node);
+    expect(created.has(wrapper.handle.node)).toBe(false);
     expect(artifacts.interaction.targets.some((entry) => entry.nodeId === target.nodeId)).toBe(
       true,
     );
@@ -299,10 +185,9 @@ describe("legacy bridge under the direct root", () => {
     }
     for (const node of mounted.created) {
       for (let at: bigint | undefined = node; at !== undefined; at = parents.get(at)) {
-        if (at === button.handle.node) subtree.add(node);
+        if (at === nativeOf(button)) subtree.add(node);
       }
     }
-    subtree.delete(button.handle.node);
     for (const node of all) expect(subtree.has(node) || created.has(node)).toBe(true);
     expect(operations.some((op) => op.kind === "set-text" && op.text === "Run")).toBe(true);
     expect(update?.bridgeArtifacts.size).toBe(1);
@@ -356,7 +241,7 @@ describe("legacy bridge under the direct root", () => {
     expect(update?.bridgeArtifacts.size).toBe(0);
   });
 
-  it("deletes the wrapper's whole native subtree when the catalogue component unmounts", async () => {
+  it("deletes the native subtree when the catalogue component unmounts", async () => {
     const h = createBridgeHarness();
     h.root.render(screen("Go"));
     const mount = h.take();
@@ -364,6 +249,7 @@ describe("legacy bridge under the direct root", () => {
     const { created } = touched(decode(mount));
     const button = wrapperOf(h, "Button");
     const parentNode = button.parent?.handle.node;
+    const buttonRoot = nativeOf(button);
     let subtreeSize = 0;
     const parents = new Map<bigint, bigint>();
     for (const op of decode(mount)) {
@@ -372,7 +258,7 @@ describe("legacy bridge under the direct root", () => {
     }
     for (const node of created) {
       for (let at: bigint | undefined = node; at !== undefined; at = parents.get(at)) {
-        if (at === button.handle.node) {
+        if (at === buttonRoot) {
           subtreeSize += 1;
           break;
         }
@@ -383,14 +269,33 @@ describe("legacy bridge under the direct root", () => {
     const unmount = h.take();
     const operations = decode(unmount);
     expect(operations.map((op) => op.kind)).toEqual(["remove", "delete", "commit"]);
-    expect(operations[1]).toMatchObject({ kind: "delete", handle: button.handle });
+    expect(operations[1]).toMatchObject({ kind: "delete", handle: { node: buttonRoot } });
     expect(operations[0]).toMatchObject({ kind: "remove", parent: { node: parentNode } });
     expect(unmount?.bridgeArtifacts.size).toBe(0);
     expect(h.root.bridges.size).toBe(1);
     const step = await apply(unmount);
     expect(step.nodeCount).toBe(mounted.nodeCount - subtreeSize);
     expect(step.output).not.toContain("Go");
-    expect(subtreeSize).toBeGreaterThan(1);
+    expect(subtreeSize).toBeGreaterThan(0);
+  });
+
+  it("places a catalogue subtree mounted later at its position among the siblings", async () => {
+    const h = createBridgeHarness();
+    h.root.render(screen("Go", false));
+    await apply(h.take());
+    h.root.render(screen("Go"));
+    const step = await apply(h.take());
+    const button = wrapperOf(h, "Button");
+    const card = wrapperOf(h, "Card");
+    const children = button.parent?.children ?? [];
+    expect(children.map((child) => child.type)).toEqual(["text", button.type, card.type, "text"]);
+    const [head, , , tail] = children;
+    if (head === undefined || tail === undefined) throw new Error("missing siblings");
+    const rows = [head.handle.node, nativeOf(button), nativeOf(card), tail.handle.node].map(
+      (node) => step.rowOf(node),
+    );
+    expect(rows).toEqual(rows.toSorted((left, right) => left - right));
+    expect(new Set(rows).size).toBe(4);
   });
 
   it("disposes the whole tree, wrappers included", async () => {
@@ -399,5 +304,61 @@ describe("legacy bridge under the direct root", () => {
     await apply(h.take());
     const step = await apply(h.root.dispose());
     expect(step.nodeCount).toBe(0);
+  });
+
+  it("lowers a catalogue subtree again with its hover, pressed and focus state", async () => {
+    const h = createBridgeHarness();
+    h.root.render(
+      <view>
+        <Card label="a">
+          <view id={9n} style={{ recipe: "stateful", interaction: { focusable: true } }}>
+            <text>hi</text>
+          </view>
+        </Card>
+        <Card label="b">body</Card>
+      </view>,
+    );
+    const first = h.take();
+    await apply(first);
+    const [wrapper, other] = [...h.root.bridges];
+    if (wrapper === undefined || other === undefined) throw new Error("expected two bridges");
+    // The only focusable node of the first card is its stateful view.
+    const target = first?.bridgeArtifacts.get(wrapper)?.interaction.focusOrder[0];
+    if (target === undefined) throw new Error("no focusable target");
+    const stateOf = (): ReturnType<typeof lastRequest>["styleState"] => lastRequest().styleState;
+    const lastRequest = () => {
+      const request = h.lowered.mock.calls.at(-1)?.[1];
+      if (request === undefined) throw new Error("nothing was lowered");
+      return request;
+    };
+    expect(stateOf()).toBeUndefined();
+
+    // Nothing moved: nothing is lowered or sent.
+    const before = h.lowered.mock.calls.length;
+    expect(h.take()).toBeNull();
+    expect(h.lowered.mock.calls.length).toBe(before);
+
+    // Hovering restyles the owning card, and only it.
+    const hover = h.take({ hoveredNode: target });
+    expect(h.lowered.mock.calls.length).toBe(before + 1);
+    expect(lastRequest().wrapper).toBe(wrapper);
+    expect(stateOf()?.states["9"]?.hover).toBe(true);
+    expect(decode(hover).some((op) => op.kind === "set-style")).toBe(true);
+    await apply(hover);
+
+    // Pressing and focusing reach the same subtree.
+    h.take({ hoveredNode: target, activeNode: target });
+    expect(stateOf()?.states["9"]?.active).toBe(true);
+    h.take({ focusedNode: target });
+    expect(stateOf()?.states["9"]?.focus).toBe(true);
+
+    // Leaving restores the base style.
+    const left = h.take({});
+    expect(lastRequest().wrapper).toBe(wrapper);
+    expect(stateOf()?.states["9"]?.focus).toBe(false);
+    expect(decode(left).some((op) => op.kind === "set-style")).toBe(true);
+    expect(h.lowered.mock.calls.slice(before).every((call) => call[1].wrapper === wrapper)).toBe(
+      true,
+    );
   });
 });

@@ -27,6 +27,8 @@ export type {
 export type { ReactPrimitiveHandle, ReactPrimitiveType } from "./renderer.ts";
 export { createDirectRoot } from "./direct/reconciler.ts";
 export { createBridgeMounter } from "./bridge/mounter.ts";
+export { planBridgeOverlays } from "./bridge/overlay.ts";
+export type { BridgeOverlay } from "./bridge/overlay.ts";
 export type {
   BridgeLower,
   BridgeLowerRequest,
