@@ -12,6 +12,8 @@ pub mod motion;
 pub mod sealed_executable;
 pub mod session;
 #[cfg(feature = "napi")]
+pub mod style_classes;
+#[cfg(feature = "napi")]
 pub mod style_registry;
 pub mod terminal;
 #[cfg(feature = "napi")]
@@ -51,6 +53,10 @@ pub use session::{NativeReadyPublicationClock, NativeWorkerCompletionReceipt};
 pub(crate) use session::{
     OutputFailureHook, RenderDelayHook, WakeDispatchHook, WorkerOperationKind, WorkerPanicHook,
     WorkerPanicPoint,
+};
+#[cfg(feature = "napi")]
+pub use style_classes::{
+    NativeStyleClassClassification, NativeUnsupportedStyleClass, native_classify_style_classes,
 };
 #[cfg(feature = "napi")]
 pub use style_registry::{

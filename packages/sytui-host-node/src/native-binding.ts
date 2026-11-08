@@ -29,6 +29,7 @@ import {
 } from "./native-motion-private.ts";
 import { admitNativeMessages } from "./native-messages.ts";
 import { nativeTextWrapProvider } from "./native-text-wrap.ts";
+import { nativeStyleClassClassifier } from "./native-style-classes.ts";
 import { loadedNativeRetirement } from "./native-retirement.ts";
 import type { NativeRetirementRequest, NativeRetirementResult } from "./native-retirement-types.ts";
 import {
@@ -426,6 +427,8 @@ export function asNativeBinding(
   const nativeRetireEntry = candidate.retire_entry ?? candidate.retireEntry;
   const nativeWrapWindow = candidate.wrap_window ?? candidate.wrapWindow;
   const nativeWrapRowCount = candidate.wrap_row_count ?? candidate.wrapRowCount;
+  const nativeClassifyStyleClasses =
+    candidate.classify_style_classes ?? candidate.classifyStyleClasses;
   const nativeMessages = candidate.native_messages ?? candidate.nativeMessages;
   if (typeof nativeMessages !== "function") {
     throw invalidNativeArtifact("the artifact did not expose native messages", artifactPath);
@@ -462,6 +465,9 @@ export function asNativeBinding(
             artifactPath,
           ),
         }
+      : {}),
+    ...(typeof nativeClassifyStyleClasses === "function"
+      ? { styleClasses: nativeStyleClassClassifier(nativeClassifyStyleClasses, artifactPath) }
       : {}),
     ...loadedNativeRetirementBinding(
       typeof nativeRetireEntry === "function" ? nativeRetireEntry : undefined,

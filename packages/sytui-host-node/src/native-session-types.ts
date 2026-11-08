@@ -1,6 +1,7 @@
 import type { TextWrapProvider } from "@sytui/jsx";
 import type { NativeSessionHandle } from "./native-public-types.ts";
 import type { NativeMessages } from "./native-messages.ts";
+import type { NativeStyleClassClassifier } from "./native-style-classes.ts";
 import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
 import type { NativeStyleRegistryHandle } from "./native-style-registry-private.ts";
 import type { NativeMotionAuthoringHandle } from "./native-motion-private.ts";
@@ -50,6 +51,8 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly wrapWindow?: (...args: readonly unknown[]) => unknown;
   readonly wrap_row_count?: (...args: readonly unknown[]) => unknown;
   readonly wrapRowCount?: (...args: readonly unknown[]) => unknown;
+  readonly classify_style_classes?: (...args: readonly unknown[]) => unknown;
+  readonly classifyStyleClasses?: (...args: readonly unknown[]) => unknown;
   readonly NativeCleanupJournalTransaction?: NativeCleanupJournalConstructor;
   readonly native_messages?: (...args: readonly unknown[]) => unknown;
   readonly nativeMessages?: (...args: readonly unknown[]) => unknown;
@@ -165,6 +168,8 @@ export interface NativeBinding {
   readonly removeEntry?: (request: NativeEntryRemovalRequest) => NativeRetirementResult;
   /** Rust-canonical text wrapping, absent when the artifact predates it. */
   readonly textWrap?: TextWrapProvider;
+  /** Per-token class classification, absent when the artifact predates it. */
+  readonly styleClasses?: NativeStyleClassClassifier;
   /** Messages the Rust core owns and the host classifies native errors by. */
   readonly messages: NativeMessages;
   readonly createCleanupJournal?: () => NativeCleanupJournalHandle;

@@ -43,6 +43,7 @@ pub use core::{
 };
 pub use core::{NativeFrameInspectionQuery, NativeFrameInspectionRead};
 pub use core::{NativeInputCaretCandidate, NativeInputCaretQuery};
+pub use core::{NativeStyleClassClassification, NativeUnsupportedStyleClass};
 pub use core::{NativeStyleInspectionQuery, NativeStyleInspectionRead};
 pub use core::{
     NativeWrapRowCountRequest, NativeWrapWindowOutput, NativeWrapWindowRequest, NativeWrapWindowRow,
@@ -69,6 +70,17 @@ use core::NativeSession as CoreNativeSession;
 #[napi]
 pub fn wrap_window(request: NativeWrapWindowRequest) -> napi::Result<NativeWrapWindowOutput> {
     core::native_wrap_window(request).map_err(Into::into)
+}
+
+/// Splits one class list into the tokens `set-style-classes` accepts and the
+/// unsupported rest, each with the compiler's reason.
+///
+/// # Errors
+///
+/// Returns a binding error when the accepted tokens together are rejected.
+#[napi]
+pub fn classify_style_classes(source: String) -> napi::Result<NativeStyleClassClassification> {
+    core::native_classify_style_classes(&source).map_err(Into::into)
 }
 
 /// Counts the physical rows of one wrapped text without materializing rows.

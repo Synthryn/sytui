@@ -134,9 +134,11 @@ mod style_assignment_tests;
 mod style_capture;
 #[cfg(test)]
 mod style_capture_tests;
+mod style_classify;
 mod style_rich;
 mod traversal;
 mod validation;
 
 pub use snapshot::FrameBaseline;
 pub use style_capture::{StyleClassCapture, StyleClassProducer, StyleMergeProducer};
+pub use style_classify::{StyleClassClassification, UnsupportedStyleClass, classify_style_classes};

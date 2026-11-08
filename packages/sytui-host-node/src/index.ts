@@ -288,6 +288,12 @@ export {
 } from "./native.ts";
 export type { NativeRenderBackend, NativeTerminalObservation } from "./native.ts";
 export { loadNativeTextWrap } from "./native-text-wrap-loader.ts";
+export { loadNativeStyleClassClassifier } from "./native-style-classes-loader.ts";
+export type {
+  NativeStyleClassClassification,
+  NativeStyleClassClassifier,
+  NativeUnsupportedStyleClass,
+} from "./native-style-classes.ts";
 export { disposeNativeSessionWithRetry } from "./native-session-dispose.ts";
 export { NativeLayoutProbe } from "./native-layout-probe.ts";
 export type { NativeLayoutProbeRole, NativeLayoutProbeStyle } from "./native-layout-probe.ts";
