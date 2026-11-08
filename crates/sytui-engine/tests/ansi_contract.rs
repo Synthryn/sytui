@@ -208,7 +208,7 @@ fn shifted_wide_composition_ansi_clears_then_redraws() {
 
     assert_eq!(
         frame.as_str(),
-        "\x1b[?2026h\x1b[1;2H\x1b[0m  \x1b[?25l\x1b[1;1H\x1b[0;39;49m界\x1b[0m\x1b[?2026l"
+        "\x1b[?2026h\x1b[1;2H\x1b[0m  \x1b[?25l\x1b[1;1H界\x1b[0m\x1b[?2026l"
     );
 }
 
@@ -337,7 +337,7 @@ fn opaque_fill_restores_background_after_clearing_underlying_text() {
 
     assert_eq!(
         output.as_str(),
-        "\x1b[1;1H\x1b[0;39;48;5;255m  \x1b[0m\x1b[1;3H\x1b[0m \x1b[?25l\x1b[1;3H\x1b[0;39;48;5;255m  \x1b[0m\x1b[0m"
+        "\x1b[1;1H\x1b[0;39;48;5;255m  \x1b[0m \x1b[?25l\x1b[1;3H\x1b[48;5;255m  \x1b[0m"
     );
 }
 
@@ -348,17 +348,16 @@ struct Terminal {
 }
 
 impl Terminal {
-    const PLAIN: &'static str = "0;39;49";
-
     fn feed(&mut self, bytes: &str) {
         let (mut row, mut column) = (0_usize, 0_usize);
-        let mut sgr = String::from(Self::PLAIN);
+        let (mut bold, mut foreground, mut background) = (false, "39".to_owned(), "49".to_owned());
         let mut chars = bytes.chars().peekable();
         while let Some(ch) = chars.next() {
             if ch != '\x1b' {
                 let width = if ch >= '\u{1100}' { 2 } else { 1 };
+                let sgr = format!("0;{}{foreground};{background}", if bold { "1;" } else { "" });
                 self.cells.retain(|&(r, c), _| r != row || c < column || c >= column + width);
-                self.cells.insert((row, column), (ch.to_string(), sgr.clone()));
+                self.cells.insert((row, column), (ch.to_string(), sgr));
                 column += width;
                 continue;
             }
@@ -378,8 +377,18 @@ impl Terminal {
                     row = r.parse::<usize>().expect("row") - 1;
                     column = c.parse::<usize>().expect("column") - 1;
                 }
+                'C' => column += parameters.parse::<usize>().unwrap_or(1),
                 'm' => {
-                    sgr = if parameters == "0" { Self::PLAIN.to_owned() } else { parameters };
+                    for code in parameters.split(';') {
+                        match code.parse::<u8>().unwrap_or(0) {
+                            0 => (bold, foreground, background) = (false, "39".into(), "49".into()),
+                            1 => bold = true,
+                            22 => bold = false,
+                            30..=37 | 39 => foreground = code.to_owned(),
+                            40..=47 | 49 => background = code.to_owned(),
+                            other => panic!("unexpected SGR code {other}"),
+                        }
+                    }
                 }
                 'J' => self.cells.clear(),
                 'h' | 'l' => {}
