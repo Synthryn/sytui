@@ -43,6 +43,22 @@ export {
 } from "./themes.ts";
 export { PAGES, type ShowcasePage } from "./view.tsx";
 
+/** Global shortcuts the showcase advertises with `Kbd` keycaps. */
+export const SHOWCASE_KEYMAP = Object.freeze([
+  Object.freeze({
+    id: "showcase.palette.open",
+    title: "open command palette",
+    source: "application" as const,
+    keys: "ctrl+k",
+  }),
+  Object.freeze({
+    id: "showcase.session.new",
+    title: "new session",
+    source: "application" as const,
+    keys: "ctrl+n",
+  }),
+]);
+
 export interface ShowcaseState {
   readonly page: ShowcasePage;
   readonly paletteOpen: boolean;
@@ -140,7 +156,7 @@ export function createShowcaseModel(): ShowcaseModel {
     controller.subscribe(() => store.touch()),
   );
   const update = (updater: (state: ShowcaseState) => ShowcaseState): void => store.update(updater);
-  const actions = createActions(controllers, update);
+  const actions = createActions(controllers, update, store.getState);
   let disposed = false;
   const dispose = (): void => {
     if (disposed) return;
@@ -186,12 +202,30 @@ function keyed<T extends string>(
   return Object.fromEntries(values.map((value) => [`${prefix}.${value}`, () => handler(value)]));
 }
 
-function createActions(controllers: ShowcaseControllers, update: Update): SytuiActionHandlers {
+function createActions(
+  controllers: ShowcaseControllers,
+  update: Update,
+  getState: () => ShowcaseState,
+): SytuiActionHandlers {
   const select = (
     controller: ListController | TableController | TabsController,
     context: UIActionContext,
   ): void => {
     dispatchOrThrow(dispatchControllerAction(controller, context));
+  };
+  // Every list-like component binds the same `selection.*` commands; the open surface or page owns them.
+  const navigate = (context: UIActionContext): void => {
+    const state = getState();
+    select(
+      state.paletteOpen
+        ? controllers.palette
+        : state.selectOpen
+          ? controllers.select
+          : state.page === "dashboard"
+            ? controllers.sessions
+            : controllers.tabs,
+      context,
+    );
   };
   const pick = <K extends keyof ShowcaseState>(key: K, value: ShowcaseState[K]): (() => void) => {
     return () => update((state) => ({ ...state, [key]: value }));
@@ -213,10 +247,10 @@ function createActions(controllers: ShowcaseControllers, update: Update): SytuiA
     "tabs.select": (context) => select(controllers.tabs, context),
     "sessions.select": (context) => select(controllers.sessions, context),
     "jobs.select": (context) => select(controllers.jobs, context),
-    "selection.previous": (context) => select(controllers.tabs, context),
-    "selection.next": (context) => select(controllers.tabs, context),
-    "selection.first": (context) => select(controllers.tabs, context),
-    "selection.last": (context) => select(controllers.tabs, context),
+    "selection.previous": navigate,
+    "selection.next": navigate,
+    "selection.first": navigate,
+    "selection.last": navigate,
     ...keyed("showcase.page", PAGES, (page) =>
       update((state) => ({ ...state, page, drawerOpen: false })),
     ),
@@ -261,6 +295,7 @@ function createActions(controllers: ShowcaseControllers, update: Update): SytuiA
     },
     "showcase.cancel": () => closeDialog(controllers.dialog, update),
     "showcase.toast.open": pick("toastOpen", true),
+    "showcase.session.new": pick("toastOpen", true),
     "showcase.toast.close": pick("toastOpen", false),
     "showcase.drawer.open": pick("drawerOpen", true),
     "showcase.drawer.close": pick("drawerOpen", false),
@@ -307,6 +342,7 @@ export function createShowcaseApp(options: ShowcaseOptions = {}): ShowcaseApp {
     ...options,
     actions: model.actions,
     element: model.element,
+    keymap: options.keymap ?? SHOWCASE_KEYMAP,
     theme: options.theme ?? SHOWCASE_THEME,
   });
   return Object.freeze({
@@ -328,7 +364,8 @@ export async function runShowcase(options: ShowcaseOptions = {}): Promise<SytuiR
     return await run(model.element, {
       ...options,
       actions: model.actions,
-      theme: options.theme ?? SHOWCASE_THEME,
+      keymap: options.keymap ?? SHOWCASE_KEYMAP,
+    theme: options.theme ?? SHOWCASE_THEME,
     }).waitUntilExit();
   } finally {
     model.dispose();

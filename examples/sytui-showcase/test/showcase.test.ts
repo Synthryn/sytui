@@ -13,6 +13,7 @@ import {
   createShowcaseApp,
   createShowcaseModel,
   PAGES,
+  SHOWCASE_KEYMAP,
   SHOWCASE_LIGHT_THEME,
   SHOWCASE_NO_COLOR_THEME,
   SHOWCASE_THEME,
@@ -234,6 +235,41 @@ describe("SyTUI showcase consumer", () => {
         expect(renderer.dispose().ok).toBe(true);
         model.dispose();
       }
+    }
+  });
+
+  it("drives the open palette from the keyboard: Down moves, Enter runs the active command", async () => {
+    const model = createShowcaseModel();
+    const renderer = renderModel(model, {
+      viewport: { columns: 140, rows: 44 },
+      theme: SHOWCASE_THEME,
+    });
+    try {
+      model.store.update((state) => ({ ...state, paletteOpen: true }));
+      await renderer.user.idle();
+      await renderer.user.keyboard("ArrowDown");
+      await renderer.user.idle();
+      await renderer.user.keyboard("Enter");
+      await renderer.user.idle();
+      expect(model.store.getState()).toMatchObject({ paletteOpen: false, dialogOpen: true });
+    } finally {
+      expect(renderer.dispose().ok).toBe(true);
+      model.dispose();
+    }
+  });
+
+  it("advertises Ctrl+K and Ctrl+N through an application keymap", () => {
+    expect(SHOWCASE_KEYMAP.map((entry) => [entry.id, entry.keys])).toEqual([
+      ["showcase.palette.open", "ctrl+k"],
+      ["showcase.session.new", "ctrl+n"],
+    ]);
+    const model = createShowcaseModel();
+    try {
+      expect(Object.keys(model.actions)).toEqual(
+        expect.arrayContaining(SHOWCASE_KEYMAP.map((entry) => entry.id)),
+      );
+    } finally {
+      model.dispose();
     }
   });
 

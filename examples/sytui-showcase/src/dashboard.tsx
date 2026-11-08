@@ -46,7 +46,7 @@ function SessionsColumn({ controllers }: Pick<DashboardProps, "controllers">): R
   const active = controllers.sessions.snapshot.items[controllers.sessions.snapshot.activeIndex]?.id;
   return (
     <Column label="sessions" className="col gap-1" style={width(SESSIONS_WIDTH)}>
-      <Button label="New session" variant="secondary" commandId="showcase.toast.open">
+      <Button label="New session" variant="secondary" commandId="showcase.session.new">
         <Row className="row gap-1 justify-between">
           <Text text="+ New session" />
           <Kbd keys={["Ctrl", "N"]} size="sm" />

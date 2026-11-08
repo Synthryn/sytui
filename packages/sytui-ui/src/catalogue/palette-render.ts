@@ -2,6 +2,7 @@ import {
   createElement,
   copyInputControllerMetadata,
   retainInputControllerMetadata,
+  type UIActionBinding,
   type UIElement,
   type UIKey,
   type UIPropValue,
@@ -9,6 +10,7 @@ import {
 import { collectSceneNodeIds } from "@sytui/jsx/_internal/semantic-projection";
 import type { ListController, TextInputController } from "@sytui/controllers";
 
+import { createActionBinding } from "../actions.ts";
 import { Input } from "../controls.ts";
 import { EmptyState, FailureState, LoadingState } from "../states.ts";
 import { Stack } from "../layout.ts";
@@ -100,6 +102,15 @@ export function renderCommandPalette(
     closeCommandId,
     label,
     dismissible,
+    controller === undefined || status !== "ready"
+      ? []
+      : paletteNavigationBindings(
+          label,
+          visibleItems.find((item) => activeId !== undefined && sameKey(item.id, activeId))
+            ?.commandId ??
+            "command-palette.execute",
+          visibleItems.length > 0,
+        ),
   );
   const result = paletteResult({
     status,
@@ -228,20 +239,54 @@ function paletteQueryInput(
   closeCommandId: string,
   label: string,
   dismissible: boolean,
+  navigation: readonly UIActionBinding[],
 ): UIElement {
   const bindings = element.props.bindings;
   if (!Array.isArray(bindings)) throw new Error("command palette query input is missing bindings");
-  const nextBindings = bindings.concat(
+  // The query input is already focused; Enter now runs the active result instead of `input.focus`.
+  const kept: readonly UIActionBinding[] =
+    navigation.length === 0
+      ? bindings
+      : bindings.map((binding: UIActionBinding) =>
+          binding.commandId === "input.focus"
+            ? Object.freeze({ ...binding, keyboardRoutes: Object.freeze([]) })
+            : binding,
+        );
+  const nextBindings = kept.concat(
     dismissible ? dismissBindings(closeCommandId, `close ${label}`) : [],
+    navigation,
   );
   const reconstructed = Object.freeze({
     ...element,
     props: Object.freeze({
       ...element.props,
-      bindings: Object.freeze(nextBindings),
+      bindings: Object.freeze(nextBindings) as unknown as UIPropValue,
     }),
   });
   return copyInputControllerMetadata(element, reconstructed);
+}
+
+/** The query input keeps focus, so it drives the result list: arrows move, Enter runs the active command. */
+function paletteNavigationBindings(
+  label: string,
+  activeCommandId: string,
+  hasResults: boolean,
+): readonly UIActionBinding[] {
+  if (!hasResults) return [];
+  return [
+    keyBinding("selection.next", `next ${label} result`, "ArrowDown"),
+    keyBinding("selection.previous", `previous ${label} result`, "ArrowUp"),
+    keyBinding(activeCommandId, `run ${label} result`, "Enter"),
+  ];
+}
+
+function keyBinding(commandId: string, title: string, key: string): UIActionBinding {
+  return createActionBinding({
+    commandId,
+    title,
+    keyboardRoutes: Object.freeze([Object.freeze({ keys: Object.freeze([key]) })]),
+    pointerRoutes: Object.freeze([]),
+  });
 }
 
 function paletteListItems(
