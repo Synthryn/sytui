@@ -165,45 +165,17 @@ try {
       if (noColor && !conditionalPreflight.ok) {
         throw new ProbeError("monochrome semantic preflight rejected the conditional background");
       }
-      if (!noColor && conditionalPreflight.ok) {
-        throw new ProbeError("public semantic preflight disagrees with the conditional profile");
+      if (!noColor && !conditionalPreflight.ok) {
+        throw new ProbeError(
+          "truecolor semantic preflight rejected a tolerated unsupported variant",
+        );
       }
       source.updateState((state) => ({ ...state, open: true }));
       try {
         await app.whenIdle();
       } catch (cause) {
-        if (
-          !noColor &&
-          !conditionalPreflight.ok &&
-          cause instanceof Error &&
-          cause.code === "SYTUI_APP_RENDER_FAILURE"
-        ) {
-          const applied = session.lastAppliedCommit?.() ?? null;
-          rejectedReceipt = {
-            stage: "rejected",
-            operation: "app.whenIdle",
-            probeKind,
-            conditionalUtility,
-            preflight: conditionalPreflight,
-            error: failureSummary(cause),
-            appSnapshot: app.snapshot,
-            nativeDiagnostics: session.diagnostics?.call(session) ?? null,
-            nativeSessionDisposed: session.isDisposed(),
-            beforeUpdateAppliedCommit,
-            appliedCommit:
-              applied === null
-                ? null
-                : {
-                    transaction: applied.transaction,
-                    sceneRevision: applied.sceneRevision,
-                    rootEpoch: applied.rootEpoch,
-                  },
-            sourceState: source.getSnapshot(),
-          };
-        } else {
-          writeFailureReceipt("app.whenIdle", cause);
-          throw cause;
-        }
+        writeFailureReceipt("app.whenIdle", cause);
+        throw cause;
       }
       if (rejectedReceipt === null) {
         const receipt = {

@@ -83,7 +83,9 @@ describe("catalogue ownership boundaries", () => {
             }
           />,
         ),
-      ).toThrow(/react-adapter-render-failed.*ReactHostError/u);
+      ).toThrow(
+        /react-adapter-render-failed: commit rejected a React tree: property is not a bounded terminal value/u,
+      );
     } finally {
       root.unmount();
     }

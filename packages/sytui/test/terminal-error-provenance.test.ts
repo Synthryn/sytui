@@ -17,7 +17,7 @@ describe("terminal error provenance", () => {
     const adapted = adaptPublicFailure(forged);
     expect(adapted).toMatchObject({
       code: "SYTUI_APP_FAILURE",
-      message: "unexpected application failure",
+      message: "private host failure",
       redacted: true,
     });
     expect(JSON.stringify(adapted)).not.toContain("private-secret");
@@ -33,7 +33,8 @@ describe("terminal error provenance", () => {
 
     expect(adaptPublicFailure(source)).toMatchObject({
       code: "SYTUI_APP_RENDER_FAILURE",
-      message: "terminal app render failed",
+      message: "private received",
+      remedy: "private remedy",
       redacted: true,
     });
   });

@@ -38,20 +38,20 @@ describe("honest diagnostics", () => {
       await app.start();
       await app.invalidate();
       const lines = readFileSync(path, "utf8").trim().split("\n");
-      const warnings = lines.map((line): unknown => JSON.parse(line));
+      const warnings = lines
+        .filter((line) => line.includes(`"event":"sytui.style.unsupported"`))
+        .map((line): unknown => JSON.parse(line));
       expect(warnings).toEqual([
         expect.objectContaining({
-          event: "sytui.style.unsupported",
           level: "warn",
           token: "flex",
-          element: "box",
-          code: "SYTUI_STYLE_UNKNOWN_UTILITY",
+          element: "view",
+          code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
         }),
         expect.objectContaining({
-          event: "sytui.style.unsupported",
           level: "warn",
           token: "unknown-class",
-          element: "box",
+          element: "view",
           code: "SYTUI_STYLE_UNKNOWN_UTILITY",
         }),
       ]);

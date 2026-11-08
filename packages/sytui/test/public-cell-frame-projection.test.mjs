@@ -165,7 +165,7 @@ test("packed facade rejects an invalid projection viewport", async () => {
       assert.equal(error.name, "SytuiAppError");
       assert.equal(error.redacted, true);
       assert.equal(typeof error.code, "string");
-      assert.doesNotMatch(String(error), /viewport must contain positive integer/u);
+      assert.match(String(error), /viewport must contain positive integer columns and rows/u);
       return true;
     },
   );

@@ -265,11 +265,11 @@ for (const profile of [
 }
 
 test(
-  "rejects unmatched monochrome overlay backgrounds on the truecolor app path",
+  "drops unmatched monochrome overlay backgrounds on the truecolor app path",
   testOptionsFor("conditional-truecolor"),
   async () => {
     const capture = await runProbe(false, "configured", "conditional-background", "bg-default");
-    assertTruecolorConditionalBackgroundRejected(capture);
+    assertTruecolorConditionalBackgroundDropped(capture);
   },
 );
 
@@ -282,40 +282,22 @@ test(
   },
 );
 
-function assertTruecolorConditionalBackgroundRejected(capture) {
-  const rejection = capture.rejectedReceipt;
-  saveEvidence(capture, "conditional-truecolor-rejected");
+function assertTruecolorConditionalBackgroundDropped(capture) {
+  const receipt = capture.openReceipt;
+  saveEvidence(capture, "conditional-truecolor-dropped");
   assert.equal(capture.exitCode, 0);
   assert.equal(capture.signal, 0);
-  assert.equal(capture.openReceipt, null);
-  assert.ok(rejection !== null, "unsupported truecolor mono class was not rejected");
-  assert.ok(capture.closedReceipt !== null, "render-failure cleanup was not observed");
-  assert.equal(rejection.operation, "app.whenIdle");
-  assert.equal(rejection.preflight.ok, false);
-  assert.equal(rejection.preflight.error.code, "SYTUI_SCHEMA_VALIDATION_FAILED");
-  assert.deepEqual(rejection.preflight.error.expected, ["a bounded terminal primitive tree"]);
-  assert.deepEqual(rejection.preflight.error.received, [
-    "style className received mono: color-depth capability does not match; expected a runtime-supported style variant; remove the unsupported variant or provide its runtime evidence",
-  ]);
-  assert.equal(rejection.error.code, "SYTUI_APP_RENDER_FAILURE");
-  assert.equal(rejection.sourceState.open, true);
-  assert.equal(rejection.beforeUpdateAppliedCommit.transaction, "1");
-  assert.equal(
-    rejection.appliedCommit.transaction,
-    rejection.beforeUpdateAppliedCommit.transaction,
-  );
-  assert.equal(
-    rejection.appliedCommit.sceneRevision,
-    rejection.beforeUpdateAppliedCommit.sceneRevision,
-  );
-  assert.equal(rejection.beforeUpdateAppliedCommit.nativeFrame.rowText.startsWith(SENTINEL), true);
-  assert.equal(rejection.nativeDiagnostics.lastFrameRevision, "1");
-  assert.equal(rejection.appSnapshot.framesWritten, 1);
-  assert.equal(capture.openScreen, null);
-  assert.ok(
-    capture.rawTranscript.includes("\u001b["),
-    "the initial physical frame was not observed",
-  );
+  assert.equal(capture.rejectedReceipt, null);
+  assert.ok(receipt !== null, "tolerated truecolor mono class did not open the app");
+  assert.ok(capture.closedReceipt !== null, "conditional app close receipt was not observed");
+  // D-10: the unsupported capability variant is dropped with a warning, not fatal.
+  assert.equal(receipt.preflight.ok, true);
+  assert.equal(receipt.conditionalBackgroundActive, false);
+  assert.equal(receipt.conditionalUtility, "bg-default");
+  assert.equal(receipt.styleEnvironment.app.noColor, false);
+  assert.equal(receipt.app.initial.nativeFrame.rowText.startsWith(SENTINEL), true);
+  // The dropped class paints no monochrome background, so the underlay stays visible.
+  assert.notEqual(receipt.app.open.nativeFrame.cell.kind, "empty");
   assert.ok(capture.rawTranscript.includes("SYTUI_PTY_TERMIOS_RESTORED:yes"));
   assert.ok(!capture.rawTranscript.includes("SYTUI_PTY_TERMIOS_RESTORED:no"));
   for (const mode of ["?1002", "?1006"]) {

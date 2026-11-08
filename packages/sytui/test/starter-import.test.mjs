@@ -532,12 +532,14 @@ async function expectPackedNativeFacadeFailure(
     const failures = flattenPublicFailures(record.failure);
     assert.ok(failures.length > 0, `${runtimeName} ${record.facade} returned no public failures`);
     for (const failure of failures) {
+      // Framework loader diagnostics now carry their own detail after the stable code prefix.
+      assert.ok(failure.message.startsWith(`${code}: `), failure.message);
       assert.deepEqual(failure, {
         code,
-        message,
+        message: failure.message,
         remedy,
         redacted: true,
-        cause: `expected ${message === "the selected native artifact is missing" ? "a manifest-declared native artifact" : "an authenticated native artifact"}; received ${message}`,
+        cause: `expected ${message === "the selected native artifact is missing" ? "a manifest-declared native artifact" : "an authenticated native artifact"}; received ${failure.message}`,
       });
     }
   }

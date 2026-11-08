@@ -129,7 +129,8 @@ describe("resolved JSX style retention", () => {
     expect(styleValue(retention.resolveForHost(red), "background")).toBe("default");
     expect(styleValue(retention.resolveForHost(arbitraryRed), "background")).toBe("default");
     expect(styleValue(retention.resolveForHost(bold), "background")).toBeUndefined();
-    expect(() => retention.resolveForHost(unsupportedOpacity)).toThrowError(/bg-opacity-50/u);
+    // D-10: unsupported utility tokens are dropped, not fatal, and promote nothing.
+    expect(styleValue(retention.resolveForHost(unsupportedOpacity), "background")).toBeUndefined();
   });
 
   it("retains recipe background provenance without promoting unrelated recipe defaults", () => {

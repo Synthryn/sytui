@@ -12,6 +12,8 @@ import {
   semanticArtifactsForScene,
   UIStyleInputError,
 } from "../src/index.ts";
+import { compileUIStyleCompilation } from "../src/types.ts";
+import type { SemanticProjectionOptions } from "../src/semantic.ts";
 
 function requireScene(result: ReturnType<typeof lowerSemanticTree>) {
   if (!result.ok) throw new Error(result.error.code);
@@ -38,6 +40,19 @@ function requireStyleError(value: unknown): UIStyleInputError {
   if (!(value instanceof UIStyleInputError)) throw new Error("style error type mismatch");
   return value;
 }
+type UtilityWarning = Parameters<NonNullable<SemanticProjectionOptions["onUtilityWarning"]>>[0];
+
+const warningShape = ({ elementId: _elementId, elementKey: _key, ...rest }: UtilityWarning) => rest;
+
+const compile = (strict: boolean) =>
+  compileUIStyleCompilation(
+    { utilities: "not-a-utility" },
+    createStyleCompiler(),
+    undefined,
+    undefined,
+    undefined,
+    { strict },
+  );
 
 const baseOptions = {
   baseRevision: null,
@@ -230,9 +245,32 @@ describe("JSX style authoring integration", () => {
     }
   });
 
-  it("rejects unknown utilities and unknown style keys at the JSX boundary", () => {
-    const unknownUtility = jsx(Text, { text: "bad", style: { utilities: "not-a-utility" } });
-    expect(lowerSemanticTree(unknownUtility, baseOptions)).toMatchObject({
+  it("drops unknown utility tokens with a structured warning and rejects malformed style objects", () => {
+    const unknownUtility = jsx(Text, {
+      id: "unknown-utility",
+      text: "kept",
+      style: { utilities: "row not-a-utility" },
+    });
+    const warnings: UtilityWarning[] = [];
+    const tolerant = lowerSemanticTree(unknownUtility, {
+      ...baseOptions,
+      onUtilityWarning: (diagnostic) => warnings.push(diagnostic),
+    });
+    expect(firstNode(tolerant).style.layout.direction).toBe("row");
+    expect(warnings.map(warningShape)).toEqual([
+      {
+        token: "not-a-utility",
+        element: "text",
+        className: null,
+        code: "SYTUI_STYLE_UNKNOWN_UTILITY",
+        reason: "a recognized SyTUI utility",
+        remedy: "repair the style value and retry",
+      },
+    ]);
+    expect(warnings[0]?.elementId).toBeTypeOf("string");
+    expect(
+      lowerSemanticTree(unknownUtility, { ...baseOptions, strictUtilities: true }),
+    ).toMatchObject({
       ok: false,
       error: { received: [expect.stringContaining("not-a-utility")] },
     });
@@ -256,10 +294,10 @@ describe("JSX style authoring integration", () => {
     });
   });
 
-  it("throws typed style diagnostics with the rejected path and remedy", () => {
+  it("throws typed style diagnostics with the rejected path and remedy in strict mode", () => {
     let thrown: unknown;
     try {
-      compileUIStyle({ utilities: "not-a-utility" }, createStyleCompiler());
+      compile(true);
     } catch (cause: unknown) {
       thrown = cause;
     }
@@ -277,6 +315,8 @@ describe("JSX style authoring integration", () => {
     expect(() => compileUIStyle({ unexpected: true }, createStyleCompiler())).toThrowError(
       UIStyleInputError,
     );
+    // Default mode drops the token instead of throwing.
+    expect(() => compile(false)).not.toThrow();
   });
 
   it("validates className at the same bounded style boundary", () => {
@@ -284,9 +324,29 @@ describe("JSX style authoring integration", () => {
       compileUIStyle(undefined, createStyleCompiler(), undefined, undefined, 42),
     ).toThrowError(UIStyleInputError);
 
+    const warnings: { readonly token: string }[] = [];
+    expect(() =>
+      compileUIStyleCompilation(
+        undefined,
+        createStyleCompiler(),
+        undefined,
+        undefined,
+        "not-a-utility",
+        { warn: (diagnostic) => warnings.push(diagnostic) },
+      ),
+    ).not.toThrow();
+    expect(warnings).toEqual([expect.objectContaining({ token: "not-a-utility" })]);
+
     let thrown: unknown;
     try {
-      compileUIStyle(undefined, createStyleCompiler(), undefined, undefined, "not-a-utility");
+      compileUIStyleCompilation(
+        undefined,
+        createStyleCompiler(),
+        undefined,
+        undefined,
+        "not-a-utility",
+        { strict: true },
+      );
     } catch (cause: unknown) {
       thrown = cause;
     }
@@ -297,13 +357,31 @@ describe("JSX style authoring integration", () => {
     });
   });
 
-  it("validates later conditional tokens and prefixed theme aliases before scene admission", () => {
+  it("drops later conditional tokens that are unknown and strict mode rejects them", () => {
     const unknownConditional = jsx(Text, {
       id: "conditional-unknown",
       text: "bad",
       className: cx("row", "focus:not-a-utility"),
     });
-    expect(lowerSemanticTree(unknownConditional, baseOptions)).toMatchObject({
+    const warnings: UtilityWarning[] = [];
+    const tolerant = lowerSemanticTree(unknownConditional, {
+      ...baseOptions,
+      onUtilityWarning: (diagnostic) => warnings.push(diagnostic),
+    });
+    expect(firstNode(tolerant).style.layout.direction).toBe("row");
+    expect(warnings.map(warningShape)).toEqual([
+      {
+        token: "focus:not-a-utility",
+        element: "text",
+        className: "row focus:not-a-utility",
+        code: "SYTUI_STYLE_UNKNOWN_UTILITY",
+        reason: "a recognized SyTUI utility",
+        remedy: "repair the style value and retry",
+      },
+    ]);
+    expect(
+      lowerSemanticTree(unknownConditional, { ...baseOptions, strictUtilities: true }),
+    ).toMatchObject({
       ok: false,
       error: { received: [expect.stringContaining("not-a-utility")] },
     });

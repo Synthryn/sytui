@@ -117,9 +117,10 @@ describe("public native border presentation", () => {
     expect(styleAt(frame, 0, 0).foreground).toBe("red");
   });
 
-  it("rejects an unsupported border line style explicitly", () => {
-    expect(() => render(card(20, { borderWidth: 1 }, "content", "border-solid"), 20)).toThrow(
-      /SYTUI_SCHEMA_VALIDATION_FAILED/u,
-    );
+  it("drops an unsupported border line style token and keeps the authored inset", () => {
+    const frame = render(card(20, { borderWidth: 1 }, "content", "border-solid"), 20);
+
+    expect(rowsOf(frame)[1]).toBe(` content${" ".repeat(12)}`);
+    expect(frame.spans.some((span) => /[┌┐└┘─│]/u.test(span.text))).toBe(false);
   });
 });

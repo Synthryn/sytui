@@ -274,7 +274,12 @@ async function closeWithBridge<State>(
   ) {
     failures.push(bridge.lastError);
   }
-  if (report === undefined) throw new Error("native facade close completed without a report");
+  if (report === undefined) {
+    // The public close rejected: surface its failures instead of masking them.
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new AggregateError(failures, "native facade close failed");
+    throw new Error("native facade close completed without a report");
+  }
   if (failures.length === 0) return report;
   if (disposalStatus === "uncertain" || disposalStatus === "pending") {
     if (failures.length === 1) throw nativeError(failures[0]);

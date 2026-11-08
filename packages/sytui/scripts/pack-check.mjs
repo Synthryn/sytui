@@ -455,7 +455,21 @@ const theme = defineTheme({
   id: "packed-example",
   mode: "dark",
   colorDepth: "ansi16",
-  tokens: { accent: "cyan" },
+  tokens: {
+    accent: "cyan",
+    border: "gray",
+    canvas: "black",
+    danger: "red",
+    focus: "cyan",
+    heading: "white",
+    muted: "gray",
+    raised: "black",
+    selection: "blue",
+    success: "green",
+    surface: "black",
+    text: "white",
+    warning: "yellow",
+  },
   glyphs: { marker: glyph("◆", "+") },
 });
 const provider = createThemeProvider(theme);

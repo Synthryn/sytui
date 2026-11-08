@@ -1,10 +1,8 @@
 import { resolveTextSelection } from "./text-selection-intent.ts";
 import {
   contractSuccess,
-  semanticRoleSemantics,
   SYTUI_CORE_CONTRACT_ID,
   SYTUI_CORE_REVISION,
-  SEMANTIC_ROLE_VALUES,
   validateContractValue,
   type ActionBinding,
   type ContractResult,
@@ -12,7 +10,6 @@ import {
   type SceneNode,
   type SceneSnapshot,
   type SceneSurface,
-  type SemanticInput,
   type SurfaceRoot,
 } from "@sytui/spec";
 import {
@@ -66,10 +63,9 @@ import {
   pointerFocusOptedOut,
   recordValue,
   layerValue,
-  triState,
-  liveValue,
   stringValue,
 } from "./semantic-values.ts";
+import { semanticInput, semanticStateBoolean } from "./semantic-accessibility.ts";
 import { describeCause, SemanticInputError, semanticFailure } from "./semantic-errors.ts";
 import { pointerRoutesValue } from "./semantic-pointer-routes.ts";
 import { actionIdForKey } from "./action-key.ts";
@@ -735,63 +731,6 @@ function focusedNodeKey(value: bigint | null | undefined): string | null {
   return value === undefined || value === null ? null : value.toString(10);
 }
 
-function semanticInput(element: UIElement): SemanticInput | null {
-  const source = recordValue(element.props.semantics);
-  if (source === null) return null;
-  const role = semanticRole(stringValue(source.role));
-  if (role === null) throw new SemanticInputError("semantics require a supported role");
-  const state = recordValue(source.state);
-  const policy = semanticRoleSemantics(role);
-  return Object.freeze({
-    role,
-    name: stringValue(source.name) ?? labelForElement(element),
-    description: stringValue(source.description),
-    value: stringValue(source.value),
-    state: semanticState(state, policy),
-    relationships: Object.freeze(
-      (arrayValue(source.relationships) ?? []).map((value) =>
-        identifierValue(value, "relationship"),
-      ),
-    ),
-    live: liveValue(source.live, policy.defaultLive),
-    sensitive: booleanValue(source.sensitive) ?? false,
-  });
-}
-function semanticState(
-  source: Readonly<Record<string, UIPropValue>> | null,
-  policy: ReturnType<typeof semanticRoleSemantics>,
-): SemanticInput["state"] {
-  return Object.freeze({
-    checked: semanticStateValue(source, "checked", policy.state.checked === "required"),
-    disabled: booleanValue(source?.disabled) ?? false,
-    expanded: semanticStateValue(source, "expanded", policy.state.expanded === "required"),
-    selected: booleanValue(source?.selected) ?? false,
-  });
-}
-
-function semanticStateValue(
-  source: Readonly<Record<string, UIPropValue>> | null,
-  key: "checked" | "expanded",
-  required: boolean,
-): boolean | null {
-  const value = triState(source?.[key]);
-  if (source !== null && Object.hasOwn(source, key)) return value;
-  return required ? false : null;
-}
-
-/** Raw semantic state consumed by canonical style lowering and eligibility invalidation. */
-export function semanticStyleState(value: UIPropValue | undefined): UIPropValue | undefined {
-  return recordValue(value)?.state;
-}
-
-function semanticStateBoolean(
-  element: UIElement,
-  key: "checked" | "disabled" | "selected",
-): boolean | undefined {
-  const state = recordValue(semanticStyleState(element.props.semantics));
-  return booleanValue(state?.[key]) ?? undefined;
-}
-
 function actionBindings(
   element: UIElement,
   nodeIdentifier: string,
@@ -853,16 +792,9 @@ function routeKeys(
   );
 }
 
-function labelForElement(element: UIElement): string {
-  return stringValue(element.props.label) ?? stringValue(element.props.text) ?? element.kind;
-}
-
 function boundedString(value: UIPropValue, label: string): string {
   const text = stringValue(value);
   if (text === null || text.length === 0 || text.length > MAX_TEXT)
     throw new SemanticInputError(`${label} must be bounded text`);
   return text;
 }
-
-const semanticRole = (value: string | null): SemanticInput["role"] | null =>
-  value === null ? null : (SEMANTIC_ROLE_VALUES.find((candidate) => candidate === value) ?? null);
