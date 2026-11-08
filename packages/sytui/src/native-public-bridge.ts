@@ -566,6 +566,8 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
   readonly requestSelectionPaint: (decision: SelectionInputDecision) => void;
   readonly resize: (columns: number, rows: number) => void;
 }> {
+  let renderedBackend: NativeRenderBackend | null = null;
+  let renderedReuploads: string | null = null;
   const bridge = createPublicNativeBridge(
     options.source,
     options.dimensions,
@@ -579,12 +581,18 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     resolvePublicNativeSession(options.nativeSession),
     options.nativeVectorGraphicsEvidence,
     options.textSelection,
-    options.onAcceptedAppliedCommit,
+    (commit) => {
+      // Seed from the presented startup frame, not its first later input receipt.
+      if (commit !== null && renderedBackend === null) {
+        const observed = bridge.session?.terminalObservation?.() ?? null;
+        renderedBackend = observed?.renderBackend ?? null;
+        renderedReuploads = observed?.graphicsReuploadGeneration ?? null;
+      }
+      options.onAcceptedAppliedCommit?.(commit);
+    },
     options.onAcceptedMotionCommit,
   );
   const pendingRefreshes = new Map<string, Promise<void>>();
-  let renderedBackend: NativeRenderBackend | null = null;
-  let renderedReuploads: string | null = null;
   let backendRepaint: Promise<void> | null = null;
   const repaintForRenderBackend = (): void => {
     const session = bridge.session;
@@ -598,9 +606,6 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     const first = renderedBackend === null;
     renderedBackend = backend;
     renderedReuploads = reuploads;
-    // The first frame already used the backend proved at startup; later proof
-    // changes (probe completion, resize, runtime rejection, images freed and
-    // uploaded again) need a full repaint because no source state changed.
     if (first && backend === "cell") return;
     if (backendRepaint !== null) return;
     backendRepaint = bridge

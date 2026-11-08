@@ -52,6 +52,8 @@ rerender }`.
   cursor migration and work-limit assertions independent of loaded-host deadlines.
 - Startup probe replies no longer exhaust the bounded early-input queue, and
   interrupts and shutdown release the first-frame graphics hold promptly.
+- The backend repaint observer now starts from the presented startup frame, so
+  graphics proved during startup do not trigger redundant surface uploads.
 - PTY checks now wait for completed startup before judging graphics, handing off
   a mouse route, or stalling an idle terminal; cursor proof acquired before the
   first frame requires no redundant full repaint on the next update.

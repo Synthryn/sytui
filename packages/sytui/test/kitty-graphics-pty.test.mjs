@@ -60,7 +60,7 @@ test(
     assert.equal(
       frameUploads(phase("unchanged")).length,
       0,
-      "an unchanged repaint uploads nothing",
+      `an unchanged repaint uploads nothing: ${run.summary()}`,
     );
     assert.equal(phase("unchanged").placements.length, 0, "an unchanged repaint re-places nothing");
     // The move is a diff against the presented frame, not a screen erase, so the
