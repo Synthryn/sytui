@@ -173,6 +173,7 @@ export type {
   HostIdentityResult,
   HostIdentityStats,
   LifecycleMotionSettlement,
+  NodeAllocator,
   ResolvedLifecycleMotion,
   ResolvedLifecycleMotionPhase,
 } from "./host-identity.ts";

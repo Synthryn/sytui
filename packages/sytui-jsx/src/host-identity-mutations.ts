@@ -2,7 +2,8 @@ import type { SliceHandle, SliceMutation } from "./mutation-slice.ts";
 import { hasRemovedAncestor, hasReplacedAncestor } from "./host-identity-tree.ts";
 import { appendStyleClassMutation, emitPropertyMap } from "./mutation-batching.ts";
 import { appendHostOrder, createHostOrderState, insertHostOrderBefore } from "./host-order.ts";
-import type { HostRecord, MutableHostIdentityStats } from "./host-identity.ts";
+import type { HostRecord } from "./host-identity.ts";
+import type { MutableHostIdentityStats } from "./host-identity-stats.ts";
 import { hasEnabledMotion } from "./native-motion-intent.ts";
 
 const ROOT_IDENTITY = "root";
@@ -70,12 +71,13 @@ export function emitCreatesAndUpdates(
   operations: SliceMutation[],
   stats: MutableHostIdentityStats,
   parentHandle: (record: HostRecord) => SliceHandle,
+  mounted = false,
 ): void {
   for (const [identity, next] of nextRecords) {
     const previous = previousRecords.get(identity);
     if (previous === undefined || previous.handle !== next.handle) {
       stats.createdNodes += 1;
-      if (identity === ROOT_IDENTITY) {
+      if (identity === ROOT_IDENTITY && !mounted) {
         operations.push({ kind: "create-root", handle: next.handle });
         if (next.text !== null)
           operations.push({ kind: "set-text", handle: next.handle, text: next.text });

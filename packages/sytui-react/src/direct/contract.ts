@@ -1,4 +1,4 @@
-import type { SliceHandle, UIViewport } from "@sytui/jsx";
+import type { SemanticArtifacts, SliceHandle, UIViewport } from "@sytui/jsx";
 
 /** Hands out native node handles. Session fixed; node ids are monotonic from 1n and never reused (generation 1n). */
 export interface NodeAllocator {
@@ -36,7 +36,7 @@ export interface DirectInstance {
   text: string | null;
   /** The class string last sent through `set-style-classes` ("" = none). */
   classes: string;
-  /** Native nodes exist for this instance. Bridge instances and their descendants are never emitted. */
+  /** Native nodes exist for this instance. A bridge instance has its wrapper node only; its descendants are never emitted. */
   emitted: boolean;
   /** Detached from its native parent by a Suspense/offscreen hide; restored on unhide. */
   hidden: boolean;
@@ -59,11 +59,13 @@ export interface DirectCommit {
   /** Explicit `id` prop (decimal text) to handle. The root's live map, valid until the next `take`. */
   readonly handles: ReadonlyMap<string, SliceHandle>;
   readonly interaction: InteractionDelta | null;
+  /** Remapped artifacts of the bridge subtrees mounted by this commit (only those that changed); empty without bridges. */
+  readonly bridgeArtifacts: ReadonlyMap<DirectInstance, SemanticArtifacts>;
 }
 
 export interface DirectCommitSource {
   subscribe(listener: () => void): () => void;
-  take(context: { viewport: UIViewport }): DirectCommit | null;
+  take(context: { viewport: UIViewport; focusedNode?: bigint | null }): DirectCommit | null;
   /** The delete-root batch. */
   dispose(): DirectCommit;
 }
@@ -88,6 +90,10 @@ export interface LegacyUsageSnapshot {
 }
 
 export interface LegacyUsage {
-  record(component: string): void;
+  /**
+   * Counts one use of legacy machinery. `style-prop` and `root-fallback` have counters of
+   * their own; any other name is a bridge component counted as a mount or, with `update`, an update.
+   */
+  record(component: string, phase?: "mount" | "update"): void;
   readonly snapshot: LegacyUsageSnapshot;
 }

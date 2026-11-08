@@ -26,6 +26,15 @@ export type {
 } from "./root.ts";
 export type { ReactPrimitiveHandle, ReactPrimitiveType } from "./renderer.ts";
 export { createDirectRoot } from "./direct/reconciler.ts";
+export { createBridgeMounter } from "./bridge/mounter.ts";
+export type {
+  BridgeLower,
+  BridgeLowerRequest,
+  BridgeLowering,
+  BridgeMounterOptions,
+} from "./bridge/mounter.ts";
+export type { BridgeMountContext, BridgeMountResult, BridgeMounter } from "./bridge/contract.ts";
+export { createLegacyUsage } from "./legacy-usage.ts";
 export type { DirectRoot, DirectRootOptions } from "./direct/reconciler.ts";
 export type {
   ClassContext,

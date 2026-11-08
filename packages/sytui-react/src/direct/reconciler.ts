@@ -8,6 +8,7 @@ import {
 import { assertReactCompatibility } from "../compatibility.ts";
 import { ReactHostError } from "../host-props.ts";
 import type { ReactHostFrameGate, ReactPrimitiveHandle } from "../host-types.ts";
+import type { BridgeMounter } from "../bridge/contract.ts";
 import type {
   ClassPolicy,
   DirectCommitSource,
@@ -72,6 +73,11 @@ export interface DirectRootOptions {
   readonly classPolicy?: ClassPolicy;
   readonly interactionGraph?: InteractionGraph;
   readonly legacyUsage?: LegacyUsage;
+  /**
+   * Mounts bridge subtrees (catalogue, overlay, portal, custom-surface): each gets a wrapper
+   * view and the mounter's operations. Without one, bridge instances emit nothing.
+   */
+  readonly bridgeMounter?: BridgeMounter;
   /**
    * Holds React's scheduled work until the host renders a frame; the host
    * config's `requestFrame` must make the host call `take`. Defaults to
@@ -237,6 +243,7 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     classPolicy: options.classPolicy ?? PASS_THROUGH,
     interactionGraph: options.interactionGraph,
     legacyUsage: options.legacyUsage,
+    bridgeMounter: options.bridgeMounter,
   });
   const listeners = new Set<() => void>();
   const deferred: Array<() => void> = [];
@@ -298,9 +305,9 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    take() {
+    take(context: Parameters<DirectCommitSource["take"]>[0]) {
       settle();
-      return sink.take();
+      return sink.take(context);
     },
     dispose() {
       listeners.clear();

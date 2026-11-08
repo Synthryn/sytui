@@ -444,7 +444,7 @@ function invokeCallback(value: unknown): void {
   if (typeof value === "function") Reflect.apply(value, undefined, []);
 }
 
-function createHostElement(
+export function createHostElement(
   type: ReactPrimitiveType,
   props: ReactHostProps,
   key: string,
@@ -467,7 +467,7 @@ function createHostElement(
   replaceProps(element, props);
   return element;
 }
-function replaceSlotProps(element: ReactHostElement, props: ReactHostProps): void {
+export function replaceSlotProps(element: ReactHostElement, props: ReactHostProps): void {
   if (typeof props.slotName !== "string") throw new ReactHostError("invalid catalogue slot");
   if (
     props.itemIndex !== undefined &&
@@ -495,7 +495,7 @@ function replaceSlotProps(element: ReactHostElement, props: ReactHostProps): voi
   element.slot = { name: props.slotName, itemIndex: props.itemIndex, path };
 }
 
-function replaceCatalogueProps(element: ReactHostElement, props: ReactHostProps): void {
+export function replaceCatalogueProps(element: ReactHostElement, props: ReactHostProps): void {
   const name = props.componentName;
   if (typeof name !== "string" || !isCatalogueBindingName(name)) {
     throw new ReactHostError("unsupported React catalogue component");
@@ -649,7 +649,10 @@ function replaceCatalogueSlot(
   return replace(props, 0) as Readonly<Record<string, unknown>>;
 }
 
-function hostNodeToElement(node: ReactHostNode, resolveAction: ReactActionResolver): UIElement {
+export function hostNodeToElement(
+  node: ReactHostNode,
+  resolveAction: ReactActionResolver,
+): UIElement {
   return retainElementHostBoundary(hostNodeToNativeElement(node, resolveAction));
 }
 

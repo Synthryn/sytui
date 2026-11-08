@@ -17,6 +17,13 @@ import { childIdentityFor } from "./child-identity.ts";
 import { classNameSource, submittedClassName } from "./class-names.ts";
 import { hostPropertiesFor } from "./host-values.ts";
 import { boundedMutationOperations } from "./mutation-batching.ts";
+import {
+  createStats,
+  emptyStats,
+  freezeStats,
+  type HostIdentityStats,
+  type MutableHostIdentityStats,
+} from "./host-identity-stats.ts";
 import { emitCreatesAndUpdates, emitOrder, emitRemovals } from "./host-identity-mutations.ts";
 import { StyleRetention, type StyleRetentionOptions } from "./style-retention.ts";
 import {
@@ -82,6 +89,11 @@ export interface ResolvedLifecycleMotion {
   readonly exit: ResolvedLifecycleMotionPhase | null;
 }
 
+/** Hands out native node handles shared with another producer of the same native session. */
+export interface NodeAllocator {
+  next(): SliceHandle;
+}
+
 export interface HostIdentityOptions extends StyleRetentionOptions {
   /** Use Rust's complete class-list runtime instead of the compatibility resolver. */
   readonly styleRuntime?: "rust" | "typescript";
@@ -92,6 +104,13 @@ export interface HostIdentityOptions extends StyleRetentionOptions {
   readonly lifecycle?: HostIdentityLifecycle;
   /** Host-owned allocator shared with native motion frame commits. */
   readonly transactionAllocator?: MutationTransactionAllocator;
+  /**
+   * Mount the tree under an existing native node: no `create-root` is emitted
+   * and the root record is parented under `parent`.
+   */
+  readonly mount?: { readonly parent: SliceHandle };
+  /** Hands out native node handles in place of the internal counter; the handle's session replaces `session`. */
+  readonly nodeAllocator?: NodeAllocator;
 }
 
 export type HostIdentityLifecyclePhase = "mount" | "update" | "unmount" | "replace";
@@ -118,17 +137,6 @@ export interface HostIdentityLifecycle {
   readonly onUnmount?: (event: HostIdentityLifecycleEvent) => void;
   readonly onReplace?: (event: HostIdentityLifecycleEvent) => void;
   readonly onError?: (event: HostIdentityErrorEvent) => void;
-}
-
-export interface HostIdentityStats {
-  readonly reconciliations: number;
-  readonly visitedElements: number;
-  readonly reusedElements: number;
-  readonly reusedSubtrees: number;
-  readonly draftLookups: number;
-  readonly createdNodes: number;
-  readonly updatedNodes: number;
-  readonly removedNodes: number;
 }
 
 export type HostIdentityErrorCode =
@@ -160,6 +168,8 @@ export class HostIdentityReconciler {
   readonly #maxDraftLookups: number;
   readonly #lifecycle: HostIdentityLifecycle | undefined;
   readonly #transactionAllocator: MutationTransactionAllocator | undefined;
+  readonly #mount: { readonly parent: SliceHandle } | undefined;
+  readonly #nodeAllocator: NodeAllocator | undefined;
   #nextNode = 1n;
   #nextGeneration = 1n;
   #nextTransaction = 1n;
@@ -177,6 +187,8 @@ export class HostIdentityReconciler {
     this.#session = options.session ?? 1n;
     this.#lifecycle = options.lifecycle;
     this.#transactionAllocator = options.transactionAllocator;
+    this.#mount = options.mount;
+    this.#nodeAllocator = options.nodeAllocator;
     this.#styleRuntime =
       options.styleRuntime === "rust" &&
       options.theme === undefined &&
@@ -261,6 +273,7 @@ export class HostIdentityReconciler {
         operations,
         stats,
         (record) => this.#parentHandle(record, nextRecords),
+        this.#mount !== undefined,
       );
       emitOrder(this.#records, nextRecords, operations);
       operations.push({ kind: "commit", transaction: this.#allocateTransaction(allocation) });
@@ -532,17 +545,18 @@ export class HostIdentityReconciler {
   ): HostRecord {
     const minimumGeneration = previousGeneration === null ? 1n : previousGeneration + 1n;
     const generation = maxBigInt(allocation.nextGeneration, minimumGeneration);
-    const node = allocation.nextNode;
+    const issued = this.#nodeAllocator?.next();
+    const node = issued?.node ?? allocation.nextNode;
     if (node > MAX_U64 || generation > MAX_U64) {
       throw new HostIdentityError(
         "host-identity-invalid",
         "host handle allocation exceeded 64 bits",
       );
     }
-    allocation.nextNode = node + 1n;
+    if (issued === undefined) allocation.nextNode = node + 1n;
     allocation.nextGeneration = generation + 1n;
     const handle: SliceHandle = Object.freeze({
-      session: this.#session,
+      session: issued?.session ?? this.#session,
       node,
       generation,
     });
@@ -738,6 +752,7 @@ export class HostIdentityReconciler {
 
   #parentHandle(record: HostRecord, nextRecords: ReadonlyMap<string, HostRecord>): SliceHandle {
     if (record.parentIdentity === null) {
+      if (this.#mount !== undefined) return this.#mount.parent;
       throw new HostIdentityError("host-identity-invalid", "a non-root host record has no parent");
     }
     const parent = nextRecords.get(record.parentIdentity);
@@ -802,47 +817,6 @@ function assertHostIdentityActive(disposed: boolean): void {
   );
 }
 
-export interface MutableHostIdentityStats {
-  reconciliations: number;
-  visitedElements: number;
-  reusedElements: number;
-  reusedSubtrees: number;
-  draftLookups: number;
-  createdNodes: number;
-  updatedNodes: number;
-  removedNodes: number;
-}
-
-function emptyStats(): HostIdentityStats {
-  return Object.freeze({
-    reconciliations: 0,
-    visitedElements: 0,
-    reusedElements: 0,
-    reusedSubtrees: 0,
-    draftLookups: 0,
-    createdNodes: 0,
-    updatedNodes: 0,
-    removedNodes: 0,
-  });
-}
-
-function createStats(reconciliations: number): MutableHostIdentityStats {
-  return {
-    reconciliations,
-    visitedElements: 0,
-    reusedElements: 0,
-    reusedSubtrees: 0,
-    draftLookups: 0,
-    createdNodes: 0,
-    updatedNodes: 0,
-    removedNodes: 0,
-  };
-}
-
-function freezeStats(stats: MutableHostIdentityStats): HostIdentityStats {
-  return Object.freeze({ ...stats });
-}
-
 function lifecycleEvent(
   phase: HostIdentityLifecyclePhase,
   record: HostRecord,
@@ -863,3 +837,5 @@ function lifecycleEvent(
     component: record.component,
   });
 }
+
+export type { HostIdentityStats, MutableHostIdentityStats };
