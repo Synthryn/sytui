@@ -28,6 +28,7 @@ import {
 } from "@sytui/core";
 
 import type { InputSelection } from "./input-selection.ts";
+import type { UtilityDiagnostic } from "./types-style.ts";
 
 import { resolveElementActions } from "./element-actions.ts";
 import { resolveViewportElement } from "./elements.ts";
@@ -105,6 +106,15 @@ export interface SemanticProjectionOptions {
   readonly styleState?: StyleStateSnapshot;
   /** Rust wrap provider handed to viewport elements resolved during this projection. */
   readonly textWrap?: TextWrapProvider;
+  readonly strictUtilities?: boolean;
+  readonly onUtilityWarning?: (
+    diagnostic: UtilityDiagnostic & {
+      readonly element: string;
+      readonly elementId: string;
+      readonly elementKey: string | null;
+      readonly className: string | null;
+    },
+  ) => void;
 }
 
 type StyleLayoutEvidenceMap = ReadonlyMap<string, readonly StyleLayoutApproximationEvidence[]>;
@@ -668,6 +678,17 @@ function declaredStyle(
       state.options.styleEnvironment,
       styleState,
       styleInputs.className,
+      {
+        strict: state.options.strictUtilities ?? false,
+        warn: (diagnostic) =>
+          state.options.onUtilityWarning?.({
+            ...diagnostic,
+            element: element.kind,
+            elementId: id,
+            elementKey: element.key,
+            className: typeof className === "string" ? className : null,
+          }),
+      },
     );
   const baseline = compile();
   const committed = state.styleState?.states[id];

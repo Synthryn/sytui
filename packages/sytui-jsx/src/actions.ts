@@ -1,4 +1,5 @@
 import {
+  sanitizeSytuiReceiptText,
   MAX_COMPOSITE_KEY_LENGTH,
   isSafeHyperlinkUri,
   normalizeKeyStroke,
@@ -714,6 +715,13 @@ function error(
 }
 
 function describeCause(cause: unknown): string {
+  try {
+    if (cause instanceof Error) {
+      return sanitizeSytuiReceiptText(cause.stack ?? cause.message, 65_536);
+    }
+  } catch {
+    return "<unreadable error>";
+  }
   return `<${safeErrorName(cause)}>`;
 }
 

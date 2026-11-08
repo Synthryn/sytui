@@ -1,3 +1,4 @@
+import { sanitizeSytuiReceiptText } from "@sytui/core";
 // Namespace import: the compatibility check must run before a missing export
 // in an unsupported React could fail module linking.
 import * as React from "react";
@@ -581,19 +582,45 @@ function actionRegistrationError(error: UIActionError): ReactAdapterError {
 }
 
 function adapterError(operation: string, cause: unknown): ReactAdapterError {
-  return new ReactAdapterError(
-    "react-adapter-render-failed",
-    `${operation} rejected a React tree (${safeErrorName(cause)})`,
-    "render only supported SyTUI primitives with terminal-safe props",
+  return withFailureStack(
+    new ReactAdapterError(
+      "react-adapter-render-failed",
+      `${operation} rejected a React tree: ${failureMessage(cause)}`,
+      "render only supported SyTUI primitives with terminal-safe props",
+    ),
+    cause,
   );
 }
 
 function listenerError(cause: unknown): ReactAdapterError {
-  return new ReactAdapterError(
-    "react-adapter-listener-failed",
-    `a root listener failed (${safeErrorName(cause)})`,
-    "repair or remove the listener before subscribing again",
+  return withFailureStack(
+    new ReactAdapterError(
+      "react-adapter-listener-failed",
+      `a root listener failed: ${failureMessage(cause)}`,
+      "repair or remove the listener before subscribing again",
+    ),
+    cause,
   );
+}
+
+function failureMessage(cause: unknown): string {
+  try {
+    if (cause instanceof Error) return sanitizeSytuiReceiptText(cause.message, 256);
+  } catch {
+    return "unreadable error";
+  }
+  return safeErrorName(cause);
+}
+
+function withFailureStack(error: ReactAdapterError, cause: unknown): ReactAdapterError {
+  try {
+    if (cause instanceof Error) {
+      error.stack = `${error.stack ?? error.message}\nCaused by: ${sanitizeSytuiReceiptText(cause.stack ?? cause.message, 65_536)}`;
+    }
+  } catch {
+    error.stack = error.message;
+  }
+  return error;
 }
 
 function describeInput(value: unknown): string {

@@ -84,7 +84,25 @@ export interface SytuiTheme {
   readonly id: string;
   readonly mode: SytuiThemeMode;
   readonly colorDepth: SytuiColorDepth;
-  readonly tokens: Readonly<Record<string, string>>;
+  readonly tokens: Readonly<
+    Record<string, string> &
+      Record<
+        | "canvas"
+        | "surface"
+        | "raised"
+        | "text"
+        | "muted"
+        | "heading"
+        | "accent"
+        | "focus"
+        | "selection"
+        | "border"
+        | "success"
+        | "warning"
+        | "danger",
+        string
+      >
+  >;
   readonly tokenAliases?: Readonly<Record<string, string>>;
   readonly utilityAliases?: Readonly<Record<string, string>>;
   readonly glyphs: Readonly<Record<string, SytuiThemeGlyph>>;

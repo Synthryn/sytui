@@ -33,11 +33,29 @@ const theme = defineTheme({
   id: "public-consumer-theme",
   mode: "dark",
   colorDepth: "ansi16",
-  tokens: { surface: "black", text: "white" },
+  tokens: {
+    surface: "black",
+    text: "white",
+    canvas: "black",
+    raised: "black",
+    muted: "gray",
+    heading: "white",
+    accent: "cyan",
+    focus: "cyan",
+    selection: "cyan",
+    border: "gray",
+    success: "green",
+    warning: "yellow",
+    danger: "red",
+  },
   utilityAliases: { card: "col gap-1 bg-surface" },
   recipes: { card: { base: { layout: { direction: "column" } } } },
   glyphs: {},
 });
+const { accent: omittedAccent, ...incompleteTokens } = theme.tokens;
+void omittedAccent;
+// @ts-expect-error Every public theme must declare the accent semantic token.
+defineTheme({ ...theme, tokens: incompleteTokens });
 const provider = createThemeProvider(theme);
 const strictClassName: SytuiStyleClassName = "col gap-1";
 const arbitraryClassName: SytuiStyleClassName = "col gap-1 not-a-utility";

@@ -28,9 +28,9 @@ describe("sytui public errors", () => {
       code: "SYTUI_APP_FAILURE",
       message: "the source failed to render",
       remedy: "fix the source render callback",
-      cause: "private host details",
       redacted: true,
     });
+    expect(error.cause).toContain("Error: private host details");
     expect(Object.isFrozen(error)).toBe(true);
     expect(Object.hasOwn(error, "cause")).toBe(true);
     expect(isSytuiError(error)).toBe(true);
@@ -40,7 +40,7 @@ describe("sytui public errors", () => {
       code: "SYTUI_APP_FAILURE",
       message: "the source failed to render",
       remedy: "fix the source render callback",
-      cause: "private host details",
+      cause: error.cause,
       redacted: true,
     });
     expect(isSytuiError(serialized)).toBe(true);
@@ -68,11 +68,11 @@ describe("sytui public errors", () => {
       "SYTUI_APP_FAILURE",
       "the source failed to render",
       "repair the source render callback",
-      new Error("x".repeat(1_000)),
+      new Error("x".repeat(70_000)),
     );
     const json = error.toJSON();
 
-    expect(error.cause).toBe("<text:length=1000>");
+    expect(error.cause).toMatch(/^<text:length=\d+>$/u);
     expect(json.cause).toBe(error.cause);
     expect(JSON.parse(JSON.stringify(error))).toEqual(json);
     expect(JSON.stringify(error)).not.toContain("x".repeat(257));
@@ -88,7 +88,7 @@ describe("sytui public errors", () => {
     expect(formatSytuiError(secret)).not.toContain("sk-ant-api-key");
 
     const controls = new SytuiAppError("SYTUI_APP_FAILURE", "line\nnext\u001b[31m");
-    expect(controls.message).toBe("line�next");
+    expect(controls.message).toBe("line next");
 
     const long = new SytuiAppError("SYTUI_APP_FAILURE", "x".repeat(1_000));
     expect(long.message).toBe("<text:length=1000>");
@@ -362,8 +362,8 @@ describe("sytui public errors", () => {
     expect(adapted).not.toBe(source);
     const publicError = requireSytuiError(adapted);
     expect(publicError.code).toBe("SYTUI_APP_FAILURE");
-    expect(publicError.message).toBe("unexpected application failure");
-    expect(publicError.cause).toBeUndefined();
+    expect(publicError.message).toBe("source failed");
+    expect(publicError.cause).toContain("Error: source failed");
     expect(publicError.redacted).toBe(true);
   });
 
@@ -412,7 +412,7 @@ describe("sytui public errors", () => {
     expect(aggregate.errors).not.toContain(source);
     expect(aggregate.errors.every((cause) => isSytuiError(cause))).toBe(true);
     const first = requireSytuiError(aggregate.errors[0]);
-    expect(first.message).toBe("unexpected application failure");
+    expect(first.message).toBe("private details");
     expect(first.message).not.toContain("\u001b");
   });
 
@@ -429,11 +429,11 @@ describe("sytui public errors", () => {
     const publicError = requireSytuiError(adapted);
     expect(publicError).toMatchObject({
       code: "SYTUI_APP_FAILURE",
-      message: "unexpected application failure",
+      message: "private host failure",
       remedy: "review the application error and try again",
       redacted: true,
     });
-    expect(publicError.cause).toBeUndefined();
+    expect(publicError.cause).toContain("private host failure");
     expect(JSON.stringify(publicError)).not.toContain("private-secret");
   });
 
@@ -454,7 +454,7 @@ describe("sytui public errors", () => {
     });
   });
 
-  it("projects trusted terminal failures from a closed safe summary", () => {
+  it("redacts credential values in trusted terminal diagnostics", () => {
     const source = new TerminalAppError(
       "SYTUI_APP_RENDER_FAILURE",
       "password=private-secret",
@@ -466,13 +466,11 @@ describe("sytui public errors", () => {
     const publicError = requireSytuiError(adapted);
     expect(publicError).toMatchObject({
       code: "SYTUI_APP_RENDER_FAILURE",
-      message: "terminal app render failed",
-      remedy: "repair the terminal app boundary and run it again",
+      message: "<redacted>",
+      remedy: "<redacted>",
       redacted: true,
     });
-    expect(publicError.cause).toBe(
-      "expected a valid rendered frame; received terminal app render failed",
-    );
+    expect(publicError.cause).toBe("<redacted>");
     expect(JSON.stringify(publicError)).not.toContain("private-secret");
   });
 

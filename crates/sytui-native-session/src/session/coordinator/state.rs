@@ -146,6 +146,8 @@ impl NativeSession {
         #[cfg(test)] startup_error: Option<BindingError>,
         #[cfg(test)] trusted_graphics: bool,
     ) -> Self {
+        // Diagnostic setup failures remain inspectable without preventing terminal restoration.
+        let _ = crate::logging::initialize();
         let initial_state = SessionState::with_event_limit(event_limit);
         let state = Arc::new(Mutex::new(initial_state));
         let wake_handler = Arc::new(Mutex::new(None));

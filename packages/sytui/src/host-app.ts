@@ -63,6 +63,7 @@ import { observeRenderFeedback } from "./feedback-loop-source.ts";
 import { trackNativeRoot } from "./native-facade.ts";
 import { projectRenderTree } from "./semantic-render-lowering.ts";
 import { createNativeMeasuredScrollContext } from "./native-facade-context.ts";
+import { logEvent } from "./logging.ts";
 
 export type SytuiRenderOptionsInternal = SytuiRenderOptions &
   Readonly<{
@@ -104,6 +105,7 @@ export function createSytuiRenderRootWithProvider(
   styleEnvironment: () => Readonly<PublicTypes.StyleEnvironment> | undefined,
 ): SytuiRenderRoot {
   const defaultViewport = options.defaultViewport ?? DEFAULT_TERMINAL_DIMENSIONS;
+  const warnedUtilities = new Set<string>();
   const sessionGeneration = options.sessionGeneration ?? 1n;
   let revision = 0n;
   let committedRevision = 0n;
@@ -143,6 +145,15 @@ export function createSytuiRenderRootWithProvider(
           styleEnvironment: renderStyleEnvironment,
           theme: options.theme,
           viewport,
+          ...(options.strictUtilities === undefined
+            ? {}
+            : { strictUtilities: options.strictUtilities }),
+          onUtilityWarning: (diagnostic) => {
+            const key = `${diagnostic.elementId}\0${diagnostic.token}`;
+            if (process.env.NODE_ENV === "production" || warnedUtilities.has(key)) return;
+            warnedUtilities.add(key);
+            logEvent("warn", "sytui.style.unsupported", { ...diagnostic });
+          },
         });
       let { projected, semantic } = project(context);
       // Style the target publication will focus in this frame, not the next.

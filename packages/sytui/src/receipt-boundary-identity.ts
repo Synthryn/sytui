@@ -1,7 +1,7 @@
 import type { SytuiInteractionReceipt } from "./index.ts";
 import { pointerAxis } from "./pointer-metadata.ts";
 import { adaptPointerIdentity } from "./receipt-pointer-contract.ts";
-import { sanitizeSytuiReceiptText } from "./errors.ts";
+import { sanitizeSytuiReceiptText } from "@sytui/core";
 import {
   adaptBoundedArray,
   adaptCommandModifiers,

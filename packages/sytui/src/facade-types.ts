@@ -41,6 +41,8 @@ export interface SytuiOutputStream {
 
 export interface SytuiRenderOptions {
   readonly defaultViewport?: SytuiTerminalDimensions;
+  /** Reject unsupported class utilities instead of dropping them. */
+  readonly strictUtilities?: boolean;
   /** Declarative theme and semantic glyph registry used by the canonical renderer. */
   readonly theme?: PublicTypes.SytuiTheme;
   /** Style capabilities and terminal preferences applied to every rendered frame. */

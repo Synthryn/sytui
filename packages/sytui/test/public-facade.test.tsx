@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createCustomSurface, DEFAULT_THEME, type StyleTheme } from "@sytui/core";
+import { createCustomSurface, DEFAULT_THEME } from "@sytui/core";
+import type { SytuiTheme as StyleTheme } from "../src/public-types-style.ts";
 import { TextInputController } from "@sytui/controllers";
 import { Button, Input, mountCustomSurface, Text } from "@sytui/ui";
 import {

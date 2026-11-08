@@ -590,3 +590,4 @@ export type {
   TailwindUtilityDeclaration,
   TailwindVariantDeclaration,
 } from "./tailwind-config.ts";
+export { sanitizeSytuiReceiptText } from "./diagnostic-text.ts";

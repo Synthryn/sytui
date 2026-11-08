@@ -8,6 +8,7 @@ import { run, createSytuiRenderRoot, type SytuiRenderContext } from "../src/inde
 import { createHostedApp } from "../src/react-app.ts";
 import { createSourceApp } from "../src/host-app.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
+import type { SytuiTheme } from "../src/public-types-style.ts";
 
 const renderContext: SytuiRenderContext = {
   events: [],
@@ -20,9 +21,17 @@ const renderContext: SytuiRenderContext = {
   reason: "initial",
 };
 
+function runtimeTheme(theme: StyleTheme): SytuiTheme {
+  const result = { ...theme, tokens: DEFAULT_THEME.tokens };
+  // Exercise the runtime boundary exactly as an untyped JavaScript consumer can.
+  Object.defineProperty(result, "tokens", { value: theme.tokens });
+  return result;
+}
+
 function publicRenderFailure(theme: StyleTheme, root = Text({ text: "ready" })): unknown {
   try {
-    createSytuiRenderRoot({ theme })(root, renderContext);
+    // JavaScript consumers can bypass the public required-token type.
+    createSytuiRenderRoot({ theme: runtimeTheme(theme) })(root, renderContext);
   } catch (cause: unknown) {
     return cause;
   }
@@ -34,7 +43,7 @@ async function startFailure(theme: StyleTheme, render: () => UIElement): Promise
   const app = createSourceApp({
     ...options,
     source: { ...options.source, render },
-    theme,
+    theme: runtimeTheme(theme),
   });
   try {
     await app.start();
@@ -49,7 +58,7 @@ async function startFailure(theme: StyleTheme, render: () => UIElement): Promise
 async function reactFailure(operation: "start" | "run", theme: StyleTheme): Promise<unknown> {
   const options = {
     advanced: appOptions(new TestInput(), new TestOutput()).advanced,
-    theme,
+    theme: runtimeTheme(theme),
   };
   const element = createElement("text", { text: "ready" });
   let failure: unknown = null;
@@ -104,7 +113,7 @@ describe("public theme render errors", () => {
     expect(JSON.stringify(failure)).not.toContain("untrusted-theme-value");
   });
 
-  it("does not expose invalid theme paths in render errors", () => {
+  it("shows invalid style values without hiding their diagnostic", () => {
     const path = "/private/custom-theme.json";
     const failure = publicRenderFailure({ ...DEFAULT_THEME, id: path });
     const styledFailure = publicRenderFailure(
@@ -115,7 +124,7 @@ describe("public theme render errors", () => {
     expect(failure).toMatchObject({ code: "SYTUI_APP_RENDER_FAILURE", redacted: true });
     expect(JSON.stringify(failure)).not.toContain(path);
     expect(styledFailure).toMatchObject({ code: "SYTUI_APP_RENDER_FAILURE", redacted: true });
-    expect(JSON.stringify(styledFailure)).not.toContain(path);
+    expect(JSON.stringify(styledFailure)).toContain(path);
   });
 
   describe("at the public app boundary", () => {
@@ -148,16 +157,16 @@ describe("public theme render errors", () => {
       },
     );
 
-    it("keeps unrelated render failures generic", async () => {
+    it("preserves unrelated render callback messages without misclassifying them as themes", async () => {
       const unrelated = await startFailure(DEFAULT_THEME, () => {
         throw new Error("secret-token missing required semantic tokens: canvas");
       });
       expect(unrelated).toMatchObject({
         code: "SYTUI_APP_RENDER_FAILURE",
-        message: "terminal app render failed",
+        message: "secret-token missing required semantic tokens: canvas",
         redacted: true,
       });
-      expect(JSON.stringify(unrelated)).not.toContain("secret-token");
+      expect(JSON.stringify(unrelated)).toContain("secret-token");
     });
   });
 });

@@ -1,7 +1,8 @@
 import { EventEmitter } from "node:events";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_THEME, type StyleTheme } from "@sytui/core";
+import { DEFAULT_THEME } from "@sytui/core";
+import type { SytuiTheme as StyleTheme } from "../src/public-types-style.ts";
 import type {
   StdioInputStream,
   StdioOutputStream,

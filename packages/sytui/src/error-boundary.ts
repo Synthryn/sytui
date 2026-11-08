@@ -15,6 +15,7 @@ import {
 } from "@sytui/host-node/_private/native-cell-opacity-error";
 import { isOwnedSytuiAppError, SytuiAppError } from "./errors.ts";
 import { readMissingThemeTokensError } from "./theme-diagnostics.ts";
+import { logEvent } from "./logging.ts";
 import {
   adaptAppSnapshot,
   adaptCloseReport,
@@ -157,7 +158,16 @@ export function adaptPublicFailure(value: unknown): SytuiAppError | AggregateErr
     if (state.omitted && isAggregateError(adapted)) {
       return appendAggregateOmission(adapted, state.omittedMembers);
     }
-    return onlyRepeatedCellOpacityError(adapted) ?? adapted;
+    const result = onlyRepeatedCellOpacityError(adapted) ?? adapted;
+    if (result instanceof SytuiAppError) {
+      logEvent("error", "sytui.framework.error", {
+        code: result.code,
+        message: result.message,
+        remedy: result.remedy,
+        cause: result.cause ?? null,
+      });
+    }
+    return result;
   } catch {
     // A hostile error object can throw while exposing a getter or proxy trap.
     // Redaction must fail closed even when inspection itself fails.
@@ -350,7 +360,9 @@ function adaptFailure(
   if (nativeLoader !== null) return adaptInternalTerminalError(nativeLoader);
   const terminal = readInternalTerminalError(value);
   if (terminal !== null) {
-    return readRenderThemeDiagnostic(value, terminal) ?? adaptInternalTerminalError(terminal);
+    return (
+      readRenderThemeDiagnostic(value, terminal) ?? adaptInternalTerminalError(terminal, value)
+    );
   }
   const nativeCursor = readNativeCursorCapabilityError(value);
   if (nativeCursor !== null) return nativeCursor;
@@ -513,13 +525,18 @@ function appendAggregateOmission(error: AggregateError, omittedMembers: number):
   return Object.freeze(sanitized);
 }
 
-function adaptInternalTerminalError(error: InternalTerminalError): SytuiAppError {
-  const cause = `expected ${error.expected}; received ${error.received}`;
+function adaptInternalTerminalError(
+  error: InternalTerminalError,
+  original?: unknown,
+): SytuiAppError {
+  const cause: unknown = isRecord(original)
+    ? Object.getOwnPropertyDescriptor(original, "cause")?.value
+    : undefined;
   return new SytuiAppError({
     code: error.code,
     message: error.received,
     remedy: error.remedy,
-    cause,
+    cause: cause ?? `expected ${error.expected}; received ${error.received}`,
   });
 }
 
@@ -550,18 +567,27 @@ function readInternalTerminalError(value: unknown): InternalTerminalError | null
   if (code === null) return null;
   const summary = TERMINAL_ERROR_SUMMARIES[code];
   if (summary === undefined) return null;
-  return { code, ...summary };
+  return { code, expected: value.expected, received: value.received, remedy: value.remedy };
 }
 
 function readNativeLoaderError(value: unknown): InternalTerminalError | null {
   if (!isTrustedNativeLoaderError(value) || !isRecord(value)) return null;
   const code = readOwnString(value, "code");
   if (code === null || !isNativeLoaderErrorCode(code)) return null;
-  return { code, ...NATIVE_LOADER_ERROR_SUMMARIES[code] };
+  return { code, ...NATIVE_LOADER_ERROR_SUMMARIES[code], received: value.message };
 }
 
-function adaptUnknownFailure(_value: unknown): SytuiAppError {
-  return unknownPublicFailure();
+function adaptUnknownFailure(value: unknown): SytuiAppError {
+  if (!(value instanceof Error) || readOwnString(value, "message") === null)
+    return unknownPublicFailure();
+  // Framework and callback diagnostics are public; only credential-shaped values and
+  // explicitly sensitive terminal input are redacted, never ordinary error messages.
+  return new SytuiAppError({
+    code: PUBLIC_FAILURE_CODE,
+    message: value.message,
+    remedy: PUBLIC_FAILURE_REMEDY,
+    cause: value,
+  });
 }
 
 function unknownPublicFailure(): SytuiAppError {

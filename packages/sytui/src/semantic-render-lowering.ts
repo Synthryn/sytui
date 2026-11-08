@@ -18,6 +18,10 @@ type LoweringOptions = Readonly<{
   styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined;
   theme: StyleTheme | undefined;
   viewport: UIViewport;
+  strictUtilities?: boolean;
+  onUtilityWarning?: NonNullable<
+    Parameters<typeof lowerSemanticTreeWithMetadata>[1]
+  >["onUtilityWarning"];
 }>;
 
 /** Lower one tree for the focus and committed style state `context` describes. */
@@ -39,12 +43,16 @@ export function projectRenderTree(
     theme: options.theme,
     styleEnvironment: options.styleEnvironment,
     viewport: options.viewport,
+    ...(options.strictUtilities === undefined ? {} : { strictUtilities: options.strictUtilities }),
+    ...(options.onUtilityWarning === undefined
+      ? {}
+      : { onUtilityWarning: options.onUtilityWarning }),
     ...(styleState === undefined ? {} : { styleState }),
   });
   if (!projected.ok) {
     throw new SytuiAppError({
       code: "SYTUI_APP_RENDER_FAILURE",
-      message: projected.error.code,
+      message: `${projected.error.code}: ${projected.error.received.join(", ")}`,
       remedy: projected.error.remedy,
     });
   }

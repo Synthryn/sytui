@@ -50,7 +50,8 @@ pub(crate) fn execute_commit(
     let recovery_for = pending.recovery_for;
     let transaction = pending.transaction;
     let pending_resident_bytes = pending.resident_bytes;
-    let receipts_armed = runtime.ready_publication_clock.lock().is_ok_and(|clock| clock.is_some());
+    let receipts_armed = tracing::enabled!(tracing::Level::INFO)
+        || runtime.ready_publication_clock.lock().is_ok_and(|clock| clock.is_some());
     if commit_is_stale(state, transaction, &pending.context) {
         publish_worker_outcome(
             state,
@@ -613,6 +614,18 @@ pub(crate) fn execute_commit(
                 .and_then(|clock| clock.as_ref().map(NativeReadyPublicationClock::now_micros));
             if let Ok(mut guard) = state.lock() {
                 let receipt = NativeWorkerCompletionReceipt::from_nanos(trace.finish());
+                tracing::info!(
+                    event = "sytui.frame.commit",
+                    transaction,
+                    apply_micros = receipt.apply_micros,
+                    style_micros = receipt.style_micros,
+                    layout_micros = receipt.layout_micros,
+                    composition_micros = receipt.composition_micros,
+                    damage_micros = receipt.damage_micros,
+                    output_micros = receipt.output_micros,
+                    receipt_micros = receipt.receipt_micros,
+                    scheduling_micros = receipt.scheduling_micros,
+                );
                 if let Some(state) = guard.worker_completion_receipts.get_mut(&transaction) {
                     state.receipt = receipt;
                     state.ready_signaled = true;

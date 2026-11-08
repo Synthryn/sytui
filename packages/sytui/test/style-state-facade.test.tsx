@@ -1,4 +1,5 @@
-import { DEFAULT_THEME, type StyleTheme } from "@sytui/core";
+import { DEFAULT_THEME } from "@sytui/core";
+import type { SytuiTheme as StyleTheme } from "../src/public-types-style.ts";
 import type { ComponentTestRendererOptions } from "@sytui/testing";
 import type { TerminalAppRenderContext } from "@sytui/host-node";
 import { cx } from "@sytui/jsx";

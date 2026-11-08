@@ -156,14 +156,15 @@ describe("public error boundary", () => {
     expect((await app.invalidate())?.probeError).toBeNull();
   });
 
-  it("bounds non-public failures instead of passing through host errors", async () => {
+  it("preserves non-public error messages and stacks without retaining source objects", async () => {
     const source = new Error("private host failure");
     const adapted = adaptPublicFailure(source);
 
     expect(adapted).not.toBe(source);
     expect(isSytuiError(adapted)).toBe(true);
-    expect(adapted).toMatchObject({ message: "unexpected application failure" });
-    expect(adapted.cause).toBeUndefined();
+    expect(adapted).toMatchObject({ message: "private host failure" });
+    expect(adapted.cause).toContain("Error: private host failure");
+    expect(adapted.stack).toContain("Caused by:");
 
     const app = adaptPublicApp({
       ...createSourceApp(),
@@ -200,11 +201,11 @@ describe("public error boundary", () => {
     const publicError = requirePublicError(adapted);
     expect(publicError).toMatchObject({
       code: "SYTUI_APP_FAILURE",
-      message: "unexpected application failure",
+      message: markerText,
     });
     expect(publicError.code).not.toBe("SYTUI_STYLE_UNSUPPORTED_PROPERTY");
-    expect(publicError.cause).toBeUndefined();
-    expect(JSON.stringify(publicError)).not.toContain(markerText);
+    expect(publicError.cause).toContain(markerText);
+    expect(JSON.stringify(publicError)).toContain(markerText);
   });
 
   it("adapts only a branded native cursor failure with a static write remedy", () => {
@@ -242,7 +243,7 @@ describe("public error boundary", () => {
     });
     expect(requirePublicError(members[1])).toMatchObject({
       code: "SYTUI_APP_FAILURE",
-      message: "unexpected application failure",
+      message: "<redacted>",
     });
     const sanitizedMembers = members.map((member) => ({ ...requirePublicError(member) }));
     expect(JSON.stringify(sanitizedMembers)).not.toContain("aggregate-secret");
@@ -274,11 +275,15 @@ describe("public error boundary", () => {
       },
     );
 
-    for (const source of [forged, accessor, proxy]) {
+    for (const [source, message, cause] of [
+      [forged, "<redacted>", "<redacted>"],
+      [accessor, "unexpected application failure", undefined],
+      [proxy, "unexpected application failure", undefined],
+    ] as const) {
       const adapted = requirePublicError(adaptPublicFailure(source));
       expect(adapted.code).toBe("SYTUI_APP_FAILURE");
-      expect(adapted.message).toBe("unexpected application failure");
-      expect(adapted.cause).toBeUndefined();
+      expect(adapted.message).toBe(message);
+      expect(adapted.cause).toBe(cause);
       expect(JSON.stringify(adapted)).not.toContain("SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED");
       expect(JSON.stringify(adapted)).not.toContain("forged-secret");
     }
@@ -361,13 +366,13 @@ describe("public error boundary", () => {
 
     await expect(app.start()).rejects.toMatchObject({
       code: "SYTUI_APP_FAILURE",
-      message: "unexpected application failure",
+      message: "private synchronous failure",
     });
     await expect(
       app.interaction.dispatchAsync({ type: "key", key: "a", modifiers: [], routeGeneration: "0" }),
     ).rejects.toMatchObject({
       code: "SYTUI_APP_FAILURE",
-      message: "unexpected application failure",
+      message: "private synchronous failure",
     });
   });
 
@@ -431,7 +436,7 @@ describe("public error boundary", () => {
 
     await expect(app.run()).rejects.toMatchObject({
       code: "SYTUI_APP_FAILURE",
-      message: "unexpected application failure",
+      message: "private receipt",
       redacted: true,
     });
     expect(() => app.snapshot).toThrowError(
@@ -520,10 +525,14 @@ describe("public error boundary", () => {
       invalidate: () => Promise.resolve(hostileWrite),
     });
 
-    for (const operation of [app.run(), app.step(), app.invalidate()]) {
-      await expect(operation).rejects.toMatchObject({
+    for (const [operation, message] of [
+      [() => app.run(), "invalid frames written"],
+      [() => app.step(), "missing receipt field routeGeneration"],
+      [() => app.invalidate(), "invalid probe readiness"],
+    ] as const) {
+      await expect(operation()).rejects.toMatchObject({
         code: "SYTUI_APP_FAILURE",
-        message: "unexpected application failure",
+        message,
         redacted: true,
       });
     }

@@ -20,8 +20,7 @@ pub mod wrap_window;
 #[path = "lib/events.rs"]
 mod events;
 pub mod messages;
-#[path = "lib/style_bundle.rs"]
-mod style_bundle;
+pub mod logging;
 
 #[cfg(feature = "napi")]
 pub use custom_surface::{
@@ -73,7 +72,6 @@ pub use wrap_window::{
 #[cfg(test)]
 pub(crate) mod test_wait;
 pub mod types;
-pub use style_bundle::validate_style_bundle_bytes;
 pub use types::*;
 
 #[cfg(all(test, feature = "napi"))]

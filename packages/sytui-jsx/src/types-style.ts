@@ -1,4 +1,10 @@
-import type { ContractError, DeclaredStyle, LengthValue, OverflowValue } from "@sytui/spec";
+import type {
+  ContractError,
+  ContractResult,
+  DeclaredStyle,
+  LengthValue,
+  OverflowValue,
+} from "@sytui/spec";
 import type {
   AuthorStyle,
   StyleGradient,
@@ -312,6 +318,67 @@ function validatedStyleInput(
   };
 }
 
+export interface UtilityDiagnostic {
+  readonly token: string;
+  readonly code: string;
+  readonly reason: string;
+  readonly remedy: string;
+}
+
+export interface UtilityDiagnosticsOptions {
+  readonly strict?: boolean;
+  readonly warn?: (diagnostic: UtilityDiagnostic) => void;
+}
+
+const UNSUPPORTED_UTILITY_CODES: Readonly<Record<string, true>> = {
+  SYTUI_STYLE_UNKNOWN_UTILITY: true,
+  SYTUI_STYLE_UNSUPPORTED_PROPERTY: true,
+  SYTUI_STYLE_UNSUPPORTED_CAPABILITY: true,
+  SYTUI_STYLE_UNSUPPORTED_VARIANT: true,
+};
+
+function tolerantCompilation(
+  input: StyleCompileInput,
+  compiler: StyleCompiler,
+  diagnostics: UtilityDiagnosticsOptions,
+): ContractResult<StyleCompilation> {
+  const result = compiler.compile(input);
+  if (
+    result.ok ||
+    diagnostics.strict ||
+    !Object.hasOwn(UNSUPPORTED_UTILITY_CODES, result.error.code)
+  ) {
+    return result;
+  }
+  const filter = (source: string | readonly string[] | undefined): readonly string[] => {
+    const kept: string[] = [];
+    for (const token of (typeof source === "string" ? [source] : (source ?? [])).flatMap((entry) =>
+      entry.split(/\s+/u).filter(Boolean),
+    )) {
+      const probe = compiler.compile({
+        ...(input.environment === undefined ? {} : { environment: input.environment }),
+        utilities: token,
+      });
+      if (!probe.ok && Object.hasOwn(UNSUPPORTED_UTILITY_CODES, probe.error.code)) {
+        diagnostics.warn?.({
+          token,
+          code: probe.error.code,
+          reason: probe.error.expected.join(" or "),
+          remedy: probe.error.remedy,
+        });
+      } else {
+        kept.push(token);
+      }
+    }
+    return kept;
+  };
+  return compiler.compile({
+    ...input,
+    classUtilities: filter(input.classUtilities),
+    utilities: filter(input.utilities),
+  });
+}
+
 /** Compile JSX style authoring while retaining the renderer-only IR fields. */
 export function compileUIStyleCompilation(
   value: UIPropValue | undefined,
@@ -319,6 +386,7 @@ export function compileUIStyleCompilation(
   environment?: StyleEnvironment,
   state?: StyleState,
   classNameValue?: UIPropValue,
+  diagnostics: UtilityDiagnosticsOptions = {},
 ): StyleCompilation | undefined {
   const input = validatedStyleInput(value, classNameValue, environment, state);
   if (input === undefined) return undefined;
@@ -326,7 +394,7 @@ export function compileUIStyleCompilation(
     input.classUtilities !== undefined && input.utilities === undefined
       ? "className"
       : "style.utilities";
-  const compiled = compiler.compile(input);
+  const compiled = tolerantCompilation(input, compiler, diagnostics);
   if (!compiled.ok) {
     const { error } = compiled;
     const code =

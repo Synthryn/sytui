@@ -10,6 +10,8 @@ import type { SytuiApp, SytuiAppOptions, SytuiRunReceipt } from "./facade-types.
 export interface RunOptions extends SytuiAppOptions {
   /** See `ReactRootOptions.onCommitted`. */
   readonly onCommitted?: ReactRootCommittedObserver;
+  /** Fail on unsupported utility tokens instead of dropping them with a development warning. */
+  readonly strictUtilities?: boolean;
 }
 
 /** The running application, returned synchronously by `run`. */
@@ -30,7 +32,7 @@ interface MountedRoot {
 
 /** Create the root without rendering, so the caller decides when the tree first runs. */
 function createReactRoot(options: RunOptions, app: AppServices | undefined): MountedRoot {
-  const { actions, onCommitted, ...hostOptions } = options;
+  const { actions, onCommitted, strictUtilities, ...hostOptions } = options;
   const rootOptions = {
     ...(actions instanceof UIActionRegistry
       ? { actionRegistry: actions }
@@ -44,6 +46,10 @@ function createReactRoot(options: RunOptions, app: AppServices | undefined): Mou
   return {
     hostOptions: {
       ...hostOptions,
+      render: {
+        ...hostOptions.render,
+        ...(strictUtilities === undefined ? {} : { strictUtilities }),
+      },
       actions: root.actionRegistry,
       source: reactRootFrameSource(root),
     },

@@ -451,7 +451,7 @@ describe("@sytui/react", () => {
     root.render(<text>after</text>);
     await new Promise<void>((resolve) => queueMicrotask(resolve));
     expect(root.snapshot.error).toBeInstanceOf(ReactAdapterError);
-    expect(root.snapshot.error?.message).toMatch(/Error/u);
+    expect(root.snapshot.error?.message).toContain("a root listener failed: listener failed");
     root.unmount();
   });
   it("registers callbacks only for committed trees, not suspended or abandoned work", async () => {

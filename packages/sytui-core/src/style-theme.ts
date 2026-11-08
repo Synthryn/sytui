@@ -25,7 +25,26 @@ import {
 } from "./style-validation.ts";
 import { MAX_ALIAS_DEPTH } from "./style-utility-values.ts";
 
-export const DEFAULT_THEME: StyleTheme = Object.freeze({
+export const DEFAULT_THEME: StyleTheme & {
+  readonly tokens: Readonly<
+    Record<
+      | "canvas"
+      | "surface"
+      | "raised"
+      | "text"
+      | "muted"
+      | "heading"
+      | "accent"
+      | "focus"
+      | "selection"
+      | "border"
+      | "success"
+      | "warning"
+      | "danger",
+      string
+    >
+  >;
+} = Object.freeze({
   id: "adaptive-terminal-default",
   mode: "adaptive",
   colorDepth: "truecolor",
