@@ -5,9 +5,8 @@ plane. The public facade keeps those planes separate: applications describe a
 component tree and handle actions in TypeScript, while `sytui-native-session`
 owns the native session and prepares frames for the Node host to write.
 
-This page records the ownership boundaries that contributors should preserve.
-The [package map](../README.md#package-map) is the short application-facing
-overview; this page includes the native crates and the event handoff.
+This page records the ownership boundaries that contributors should preserve,
+including the native crates and the event handoff.
 
 ## Boundary at a glance
 
