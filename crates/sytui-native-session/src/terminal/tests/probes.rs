@@ -1,7 +1,5 @@
 //! Startup probe chain on a terminal that never answers.
 
-use std::time::Duration;
-
 use sytui_terminal::{GeometryProbeKind, InputEvent, InputReplyKind, TerminalInputEvent};
 
 use super::super::NativeTerminal;

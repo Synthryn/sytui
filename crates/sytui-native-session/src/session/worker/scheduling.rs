@@ -2,7 +2,7 @@ use std::sync::{
     Arc, Condvar, Mutex,
     atomic::{AtomicBool, Ordering},
 };
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 #[cfg(test)]
 use super::super::types::WorkerOperationKind;

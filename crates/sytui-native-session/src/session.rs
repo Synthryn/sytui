@@ -4742,9 +4742,8 @@ mod retained_hybrid_scene_tests {
                 }),
                 "{operation} did not publish a completion"
             );
-            let _ = session
-                .drain_input_events_with_provenance_handle(u32::MAX)
-                .expect("input drain");
+            let _ =
+                session.drain_input_events_with_provenance_handle(u32::MAX).expect("input drain");
             assert!(
                 crate::test_wait::wait_until(|| {
                     let state = session.state.lock().expect("session state");
