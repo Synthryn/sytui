@@ -174,7 +174,7 @@ interface NativeFacadeStartContext<State> {
   readonly onNativeOutputCorrelation: ((watermark: NativeOutputWatermark) => void) | undefined;
   readonly cancelledCorrelations: Set<string>;
   readonly getNativeCommitAuthority: () => NativeFacadeCommitAuthority;
-  readonly abortStaleRoot: (rootEpoch: string) => void;
+  readonly abortStaleRoot: (rootEpoch: string) => boolean;
   readonly resizeNativeInput: (
     columns: number,
     rows: number,
@@ -578,8 +578,13 @@ function createNativeFacadeStartOrchestrator<State>(
       context.getNativeCommitAuthority,
       (rootEpoch) => {
         // Abort the stale root so its output barrier settles and the app rebuilds at the live viewport.
-        context.abortStaleRoot(rootEpoch);
-        context.getNativeReconciler()?.forceNativeFullFrame();
+        // A stale root that is already committed cannot be rebuilt by the reconciler (it reuses the
+        // committed root's viewport), so forcing a frame would resubmit it forever; the source's
+        // next root commit replaces it.
+        const aborted = context.abortStaleRoot(rootEpoch);
+        if (aborted || context.rootCommitSource === undefined) {
+          context.getNativeReconciler()?.forceNativeFullFrame();
+        }
       },
     ),
     onCommitAcknowledged: (acknowledgement, _reason, applied, kind, submission) => {
