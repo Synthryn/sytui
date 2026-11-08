@@ -195,7 +195,8 @@ impl SessionState {
             self.inspection.clear_record();
             return;
         };
-        let available = self.maximum_output.saturating_sub(self.completed_event_bytes);
+        let available =
+            self.maximum_completed_event_bytes.saturating_sub(self.completed_event_bytes);
         match self.build_inspection_record(&capture, witness, available) {
             Some(record) => {
                 self.inspection.bytes = record.resident().unwrap_or(0);
@@ -792,8 +793,8 @@ mod tests {
         engine
     }
 
-    fn selected_state(maximum_output: usize) -> SessionState {
-        let mut state = SessionState { maximum_output, ..SessionState::default() };
+    fn selected_state(maximum_completed_event_bytes: usize) -> SessionState {
+        let mut state = SessionState { maximum_completed_event_bytes, ..SessionState::default() };
         state.inspection.select(Some(Selection { public: (1, 2, 1), native: handle(2) }));
         state
     }
@@ -884,7 +885,7 @@ mod tests {
         state.install_style_inspection(&engine, WITNESS);
         let held = state.inspection.resident_bytes();
         assert!(held > 1_000);
-        state.maximum_output = held + 500;
+        state.maximum_completed_event_bytes = held + 500;
         // 900 fits alone, but not together with the optional record.
         state.reserve_completed_event(900).expect("mandatory reservation");
         assert!(state.inspection.record.is_none());
@@ -901,7 +902,7 @@ mod tests {
         state.install_style_inspection(&engine, WITNESS);
         let first = state.inspection.resident_bytes();
         // A budget that only fits the fixed record still keeps resident components.
-        state.maximum_output = first;
+        state.maximum_completed_event_bytes = first;
         state.install_style_inspection(&engine, InspectionWitness { transaction: 3, ..WITNESS });
         let record = state.inspection.record.as_ref().expect("record");
         assert_eq!(record.witness.transaction, 3);

@@ -236,10 +236,10 @@ pub(crate) fn execute_commit(
             signal.notify_all();
             return;
         }
-        if completed_event_bytes > guard.maximum_output {
+        if completed_event_bytes > guard.maximum_completed_event_bytes {
             let error = BindingError::invalid_state(format!(
                 "native completed frame payload exceeds resident byte limit ({} > {})",
-                completed_event_bytes, guard.maximum_output
+                completed_event_bytes, guard.maximum_completed_event_bytes
             ));
             drop(guard);
             publish_worker_outcome(
@@ -255,7 +255,8 @@ pub(crate) fn execute_commit(
             );
             return;
         }
-        if completed_event_bytes <= guard.maximum_output.saturating_sub(guard.completed_event_bytes)
+        if completed_event_bytes
+            <= guard.maximum_completed_event_bytes.saturating_sub(guard.completed_event_bytes)
         {
             if let Err(error) = guard.reserve_completed_event(completed_event_bytes) {
                 drop(guard);
@@ -287,7 +288,7 @@ pub(crate) fn execute_commit(
                     |required| {
                         BindingError::invalid_state(format!(
                             "native completed frame payload plus retained applied frame exceeds resident byte limit ({} > {})",
-                            required, guard.maximum_output
+                            required, guard.maximum_completed_event_bytes
                         ))
                     },
                 );

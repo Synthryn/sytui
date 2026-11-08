@@ -11,6 +11,8 @@ import type { SemanticEventTarget } from "./event-decoder.ts";
 import type { NativeFrameSnapshot, NativeInteractionGeometry } from "./native.ts";
 import { scrollRevealableNodeIds } from "./native-interaction-reveal.ts";
 import {
+  artifactOwnerMatches,
+  artifactTarget,
   projectNativeModalFocusScopes,
   validateNativeModalGeometry,
 } from "./native-modal-scope.ts";
@@ -271,13 +273,6 @@ function nodeKey(nodeId: bigint): string {
   return nodeId.toString(10);
 }
 
-function matchingArtifactTarget(
-  artifacts: InputInteractionArtifactSnapshot,
-  target: NativeInteractionTarget,
-): InputInteractionArtifactSnapshot["targets"][number] | undefined {
-  return artifacts.targets.find((candidate) => candidate.nodeId === target.node);
-}
-
 function matchingArtifactRegion(
   artifacts: InputInteractionArtifactSnapshot,
   target: NativeInteractionTarget,
@@ -286,26 +281,6 @@ function matchingArtifactRegion(
   return artifacts.hitRegions.find(
     (candidate) => candidate.targetId === target.node && candidate.ownerId === owner.node,
   );
-}
-
-function artifactOwnerMatches(
-  artifacts: InputInteractionArtifactSnapshot,
-  targetId: bigint,
-  ownerId: bigint,
-): boolean {
-  const parents = new Map(
-    artifacts.targets.map((target) => [target.nodeId.toString(10), target.parentId]),
-  );
-  const seen = new Set<string>();
-  let current: bigint | null = targetId;
-  while (current !== null) {
-    if (current === ownerId) return true;
-    const key = current.toString(10);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    current = parents.get(key) ?? null;
-  }
-  return false;
 }
 
 function targetError(
@@ -362,7 +337,7 @@ export function validateNativeTarget(
         identityKey(checked),
       );
     }
-    if (matchingArtifactTarget(artifacts, checked) === undefined) {
+    if (artifactTarget(artifacts, nodeKey(checked.node)) === undefined) {
       return targetError(
         "interaction.native.target",
         "a target from the current TypeScript scene",
@@ -400,7 +375,7 @@ function validateEvidenceTargets(
           checked.session.toString(10),
         );
       }
-      if (matchingArtifactTarget(artifacts, checked) === undefined) {
+      if (artifactTarget(artifacts, nodeKey(checked.node)) === undefined) {
         return targetError(
           "interaction.native.evidence",
           "targets from the current TypeScript scene",
@@ -528,8 +503,8 @@ function validateFocusCandidate(
     if (!target.ok) return target;
     if (source.value === null || target.value === null)
       throw new TypeError("focus candidate identities are required");
-    const sourceArtifact = matchingArtifactTarget(artifacts, source.value);
-    const targetArtifact = matchingArtifactTarget(artifacts, target.value);
+    const sourceArtifact = artifactTarget(artifacts, nodeKey(source.value.node));
+    const targetArtifact = artifactTarget(artifacts, nodeKey(target.value.node));
     if (
       sourceArtifact?.focusable !== true ||
       sourceArtifact.disabled ||

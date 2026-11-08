@@ -78,7 +78,7 @@ impl SessionState {
         let others = self.retained_diagnostic_bytes().saturating_add(self.completed_event_bytes);
         let fits = others
             .checked_add(size_of::<Record>())
-            .is_some_and(|total| total <= self.maximum_output);
+            .is_some_and(|total| total <= self.maximum_completed_event_bytes);
         if fits {
             self.frame_inspection.record = Some((witness, observation));
         } else {

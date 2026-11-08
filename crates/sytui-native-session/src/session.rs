@@ -1506,7 +1506,7 @@ mod viewport_tests {
     #[test]
     fn oversized_completed_frame_fails_before_output_publication() {
         let session = NativeSession::with_event_limit(2);
-        session.state.lock().expect("state lock").maximum_output = 1;
+        session.state.lock().expect("state lock").maximum_completed_event_bytes = 1;
 
         session
             .commit_with_context_handle(&root_batch(1), context(1))
@@ -1524,6 +1524,9 @@ mod viewport_tests {
     #[test]
     fn incompressible_completed_frame_rejects_before_publication() {
         let session = NativeSession::with_event_limit(2);
+        // The dense frame exceeds the terminal-output scale, not the completed-event default.
+        session.state.lock().expect("state lock").maximum_completed_event_bytes =
+            super::DEFAULT_OUTPUT_BYTES;
         session
             .commit_with_context_handle(&root_batch(1), context(1))
             .expect("initial frame admission");
@@ -1612,7 +1615,7 @@ mod viewport_tests {
                 .checked_add(second_event_bytes)
                 .is_some_and(|queued| queued > overlap_limit)
         );
-        session.state.lock().expect("state lock").maximum_output = overlap_limit;
+        session.state.lock().expect("state lock").maximum_completed_event_bytes = overlap_limit;
 
         session
             .commit_with_context_handle(&long_child_batch(2), context(2))
@@ -1873,7 +1876,7 @@ mod viewport_tests {
                 .applied_resident_bytes;
             assert!(bytes < first_event_bytes);
             assert_eq!(state.completed_event_bytes, bytes);
-            state.maximum_output = first_event_bytes;
+            state.maximum_completed_event_bytes = first_event_bytes;
             bytes
         };
 
@@ -1940,7 +1943,7 @@ mod viewport_tests {
         assert!(heavy_bytes > first_bytes);
         let overlap_limit = first_applied_bytes.checked_add(heavy_bytes).expect("overlap limit");
         assert!(first_bytes.checked_add(heavy_bytes).is_some_and(|queued| queued > overlap_limit));
-        session.state.lock().expect("state lock").maximum_output = overlap_limit;
+        session.state.lock().expect("state lock").maximum_completed_event_bytes = overlap_limit;
         session.commit_with_context_handle(&heavy_batch, context(2)).expect("geometry admission");
 
         let first_event_only = crate::test_wait::wait_until(|| {

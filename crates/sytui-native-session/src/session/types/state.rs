@@ -52,6 +52,8 @@ pub(crate) struct SessionState {
     pub(crate) last_failed_commit_requires_recovery: bool,
     pub(crate) output: VecDeque<OutputRecord>,
     pub(crate) maximum_output: usize,
+    /// Resident bound for completed events and the optional records beside them.
+    pub(crate) maximum_completed_event_bytes: usize,
     pub(crate) maximum_output_records: usize,
     #[cfg(test)]
     pub(crate) output_capacity_waiting: bool,
@@ -124,6 +126,7 @@ impl SessionState {
             last_failed_commit_requires_recovery: false,
             output: VecDeque::new(),
             maximum_output: DEFAULT_OUTPUT_BYTES,
+            maximum_completed_event_bytes: DEFAULT_COMPLETED_EVENT_BYTES,
             maximum_output_records: MAX_PENDING_OUTPUT_RECORDS,
             #[cfg(test)]
             output_capacity_waiting: false,
@@ -253,10 +256,10 @@ impl SessionState {
         let next = self.completed_event_bytes.checked_add(resident_bytes).ok_or_else(|| {
             BindingError::internal("native completed event resident-byte accounting overflowed")
         })?;
-        if next > self.maximum_output {
+        if next > self.maximum_completed_event_bytes {
             return Err(BindingError::invalid_state(format!(
                 "native completed frame payload exceeds resident byte limit ({} > {})",
-                next, self.maximum_output
+                next, self.maximum_completed_event_bytes
             )));
         }
         // Optional diagnostic records yield to mandatory publication. The
@@ -266,7 +269,7 @@ impl SessionState {
             .checked_add(self.completion_receipt_resident_bytes()?)
             .and_then(|total| total.checked_add(self.inspection.resident_bytes()))
             .and_then(|total| total.checked_add(self.frame_inspection.resident_bytes()))
-            .is_none_or(|total| total > self.maximum_output)
+            .is_none_or(|total| total > self.maximum_completed_event_bytes)
         {
             self.inspection.yield_to_mandatory();
             self.frame_inspection.yield_to_mandatory();

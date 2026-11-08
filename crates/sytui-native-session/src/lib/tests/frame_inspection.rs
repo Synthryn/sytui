@@ -148,7 +148,7 @@ fn mandatory_publication_evicts_the_optional_record_and_reports_it() {
 
     {
         let mut state = session.state.lock().assert_value("state");
-        let headroom = state.maximum_output - state.completed_event_bytes;
+        let headroom = state.maximum_completed_event_bytes - state.completed_event_bytes;
         // Exactly fills the limit: mandatory bytes fit, optional bytes cannot.
         state.reserve_completed_event(headroom).assert_value("mandatory event fits");
         state.release_completed_event(headroom).assert_value("release");

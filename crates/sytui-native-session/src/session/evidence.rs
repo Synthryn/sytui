@@ -159,7 +159,7 @@ impl NativeSession {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
         let completed_event_bytes = state.completed_event_bytes;
-        let maximum_output = state.maximum_output;
+        let maximum_output = state.maximum_completed_event_bytes;
         let applied_shared_by_completion =
             state.last_applied_commit.as_ref().is_some_and(|applied| {
                 state.completed.iter().any(|completion| {

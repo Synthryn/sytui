@@ -331,21 +331,43 @@ function nativeRegionVisible(region: NativeGeometryHitRegion): boolean {
   return region.visible && region.rect.width > 0 && region.rect.height > 0;
 }
 
-function artifactTarget(
+interface ArtifactTargetIndex {
+  readonly byNode: ReadonlyMap<string, InteractionTarget>;
+  readonly parents: ReadonlyMap<string, bigint | null | undefined>;
+}
+
+// Validation looks up every placement and hit region, so scan the targets once per snapshot.
+const ARTIFACT_TARGET_INDEXES = new WeakMap<object, ArtifactTargetIndex>();
+
+function artifactTargetIndex(artifacts: InputInteractionArtifactSnapshot): ArtifactTargetIndex {
+  let index = ARTIFACT_TARGET_INDEXES.get(artifacts.targets);
+  if (index === undefined) {
+    const byNode = new Map<string, InteractionTarget>();
+    const parents = new Map<string, bigint | null | undefined>();
+    for (const target of artifacts.targets) {
+      const key = target.nodeId.toString(10);
+      if (!byNode.has(key)) byNode.set(key, target);
+      parents.set(key, target.parentId);
+    }
+    index = { byNode, parents };
+    ARTIFACT_TARGET_INDEXES.set(artifacts.targets, index);
+  }
+  return index;
+}
+
+export function artifactTarget(
   artifacts: InputInteractionArtifactSnapshot,
   node: string,
 ): InteractionTarget | undefined {
-  return artifacts.targets.find((target) => target.nodeId.toString(10) === node);
+  return artifactTargetIndex(artifacts).byNode.get(node);
 }
 
-function artifactOwnerMatches(
+export function artifactOwnerMatches(
   artifacts: InputInteractionArtifactSnapshot,
   targetId: bigint,
   ownerId: bigint,
 ): boolean {
-  const parents = new Map(
-    artifacts.targets.map((target) => [target.nodeId.toString(10), target.parentId]),
-  );
+  const { parents } = artifactTargetIndex(artifacts);
   const seen = new Set<string>();
   let current: bigint | null = targetId;
   while (current !== null) {
@@ -363,9 +385,7 @@ function nearestModalScope(
   scopes: ReadonlySet<string>,
   artifacts: InputInteractionArtifactSnapshot,
 ): string | null {
-  const parents = new Map(
-    artifacts.targets.map((target) => [target.nodeId.toString(10), target.parentId]),
-  );
+  const { parents } = artifactTargetIndex(artifacts);
   const seen = new Set<string>();
   let current: string | null = nodeId;
   while (current !== null) {

@@ -41,6 +41,7 @@ import {
   admitWithBackpressure,
   isNativeBackpressure,
   NativeBackpressureRetry,
+  retryWhileNativeBackpressured,
 } from "./native-backpressure.ts";
 import {
   commitNativeSubmission,
@@ -495,7 +496,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         const resize = this.#resizePending;
         this.#resizePending = null;
         try {
-          const acknowledgement = this.#session.resize(resize.columns, resize.rows);
+          const acknowledgement = await retryWhileNativeBackpressured(
+            () => this.#session.resize(resize.columns, resize.rows),
+            () => !this.#closed,
+          );
           await this.#onResizeAcknowledged?.(acknowledgement, resize.origin);
         } catch (error: unknown) {
           this.#recordError(error);
@@ -761,7 +765,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       const resize = this.#resizePending;
       this.#resizeInFlight = resize;
       try {
-        const acknowledgement = this.#session.resize(resize.columns, resize.rows);
+        const acknowledgement = await retryWhileNativeBackpressured(
+          () => this.#session.resize(resize.columns, resize.rows),
+          () => !this.#closed,
+        );
         await this.#onResizeAcknowledged?.(acknowledgement, resize.origin);
         if (this.#resizePending === resize) this.#resizePending = null;
       } finally {

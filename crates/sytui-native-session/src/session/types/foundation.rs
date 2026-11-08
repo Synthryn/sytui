@@ -111,6 +111,11 @@ pub(crate) const DEFAULT_PENDING_WORK_BYTES: usize = DEFAULT_OUTPUT_BYTES;
 /// beside its engine clone: about 5,000 list rows (~20,000 nodes at ~1 KiB of
 /// queued payload) need ~22 MiB queued plus clones, hence 16x the queue bound.
 pub(crate) const DEFAULT_RESIDENT_WORK_BYTES: usize = 16 * DEFAULT_PENDING_WORK_BYTES;
+/// Resident bound for one completed frame event (applied frame plus interaction geometry).
+///
+/// Geometry grows with the retained node count, so a 5,000-row list completes with ~14 MiB
+/// although its terminal output stays within `DEFAULT_OUTPUT_BYTES`.
+pub(crate) const DEFAULT_COMPLETED_EVENT_BYTES: usize = 16 * DEFAULT_OUTPUT_BYTES;
 /// Maximum owned text retained by one native authority snapshot.
 pub(crate) const MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES: usize = DEFAULT_OUTPUT_BYTES;
 pub(crate) const MAX_TARGET_BINDINGS: usize = 65_536;
