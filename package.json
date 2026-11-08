@@ -10,6 +10,8 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build-packages.mjs",
+    "showcase": "npm run build -w examples/sytui-showcase && node examples/sytui-showcase/dist/main.js",
+    "showcase:fresh": "npm run build && npm run showcase",
     "build:typescript": "node scripts/build-typescript-packages.mjs",
     "build:styles": "node scripts/build-style-bundle.mjs",
     "build:styles:watch": "node scripts/build-style-bundle.mjs --watch",
