@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use super::super::coordinator::cursor_admission_waits_for_proof;
 use super::super::types::PendingWork;
 use crate::terminal::NativeTerminal;
-use sytui_terminal::{InputEvent, InputReplyKind};
+use sytui_terminal::{InputEvent, InputReplyKind, Key, TerminalSignal};
 
 pub(super) const CURSOR_WAIT_SLICE: Duration = Duration::from_millis(10);
 
@@ -46,6 +46,22 @@ pub(super) fn gate_commit_on_cursor_proof(
     wait_for_graphics: bool,
 ) -> CursorGate {
     let Some(PendingWork::Commit(pending)) = work.front() else { return CursorGate::Run };
+    // Shutdown must not wait for a terminal that never answers startup probes.
+    // Release the commit in order so its input admission can settle normally.
+    if work.iter().any(|queued| match queued {
+        PendingWork::Input(input) => match &input.record.event {
+            InputEvent::Signal(TerminalSignal::Interrupt | TerminalSignal::Terminate) => true,
+            InputEvent::Key(key) => {
+                key.key == Key::Control('c')
+                    || (key.key == Key::Character('c')
+                        && key.modifiers.bits() & sytui_protocol::Modifiers::CONTROL != 0)
+            }
+            _ => false,
+        },
+        _ => false,
+    }) {
+        return CursorGate::Run;
+    }
     if !wait_for_graphics
         && (!terminal.cursor_probe_in_flight()
             || !cursor_admission_waits_for_proof(terminal, &pending.context))
@@ -185,5 +201,14 @@ mod tests {
             gate_commit_on_cursor_proof(&work, &terminal, true),
             CursorGate::Prefer(2)
         ));
+    }
+
+    #[test]
+    fn shutdown_releases_the_held_commit_without_reordering_input() {
+        let terminal = NativeTerminal::new_probing_for_test();
+        for signal in [TerminalSignal::Interrupt, TerminalSignal::Terminate] {
+            let work = VecDeque::from([commit(), input(InputEvent::Signal(signal))]);
+            assert!(matches!(gate_commit_on_cursor_proof(&work, &terminal, true), CursorGate::Run));
+        }
     }
 }
