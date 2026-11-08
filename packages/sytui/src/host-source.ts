@@ -28,6 +28,8 @@ export interface DirectFrameHost {
   readonly transactionAllocator: NativeMutationTransactionAllocator;
   /** A SYC1 envelope whose only operation is the commit, for a frame with no native changes. */
   emptyCommit(): Uint8Array;
+  /** The native generation of a node the direct root or a bridge subtree created. */
+  generationOf(node: bigint): bigint;
   /** Replaces the semantic render root: yields each frame's artifacts and mutations. */
   readonly renderRoot: SytuiRenderRoot;
   /** Raw key, press, hover and focus handlers around the legacy input route. */

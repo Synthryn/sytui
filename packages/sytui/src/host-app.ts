@@ -1,6 +1,5 @@
 import {
   CommandRegistry,
-  DEFAULT_THEME,
   EventDispatcher,
   FocusManager,
   HitTester,
@@ -38,7 +37,7 @@ import type { DirectFrameHost, FrameSource, SourceAppOptions } from "./host-sour
 import { adaptPublicApp, adaptPublicFailure } from "./error-boundary.ts";
 import { SytuiAppError } from "./errors.ts";
 import { createLayoutMeasure, type LayoutMeasure } from "./layout-measure.ts";
-import { createMissingThemeTokensError } from "./theme-diagnostics.ts";
+import { assertThemeTokens } from "./theme-diagnostics.ts";
 import {
   type SytuiApp,
   type SytuiInteractionOptions,
@@ -123,16 +122,7 @@ export function createSytuiRenderRootWithProvider(
           remedy: themeResult.error.remedy,
         });
       }
-      const missingThemeTokens = Object.keys(DEFAULT_THEME.tokens).filter(
-        (name) =>
-          // `default` is a terminal literal, not a theme token every theme needs to declare.
-          name !== "default" &&
-          !Object.hasOwn(themeResult.value.tokens, name) &&
-          !Object.hasOwn(themeResult.value.tokenAliases, name),
-      );
-      if (missingThemeTokens.length > 0) {
-        throw createMissingThemeTokensError(missingThemeTokens);
-      }
+      assertThemeTokens(themeResult.value);
       const nextRevision = revision + 1n;
       const viewport = context.interaction.viewport ?? defaultViewport;
       const hoveredNodeId = projectedHoverOwner(hoverOwners.ownerId, committedArtifacts, context);

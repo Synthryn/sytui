@@ -374,6 +374,7 @@ describe("direct bridge artifacts", () => {
     const host = defined(fixture.graph.resolve(fixture.node("host")), "host");
     const wrapper: DirectInstance = {
       handle: { session: 1n, node: 900n, generation: 1n },
+      native: null,
       kind: "bridge",
       type: "catalogue",
       parent: host,
@@ -419,8 +420,9 @@ describe("direct bridge artifacts", () => {
     const [before, after] = [fixture.node("before"), fixture.node("after")];
     expect(snapshot.focusOrder).toEqual([before, 901n, after]);
     expect(snapshot.focusScopes).toEqual([{ id: "root", nodeIds: [before, 901n, after] }]);
-    expect(snapshot.parents).toContainEqual({ childId: 901n, parentId: 900n });
-    expect(snapshot.parents).toContainEqual({ childId: 900n, parentId: fixture.node("host") });
+    // The wrapper has no native node: its subtree roots hang from the wrapper's parent.
+    expect(snapshot.parents).toContainEqual({ childId: 901n, parentId: fixture.node("host") });
+    expect(snapshot.parents.some((parent) => parent.childId === 900n)).toBe(false);
     expect(snapshot.accessibility.nodes.map((node) => node.name)).toContain("Legacy");
     expect(fixture.graph.resolve(902n)).toBe(wrapper);
     expect(fixture.host.replaceArtifacts(snapshot)).toMatchObject({ ok: true });

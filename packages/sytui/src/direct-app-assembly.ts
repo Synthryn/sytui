@@ -1,6 +1,11 @@
 import { inspect } from "node:util";
 import type { ReactNode } from "react";
-import { resolveTheme, type StyleEnvironment, type StyleTheme } from "@sytui/core";
+import {
+  createStyleCompiler,
+  resolveTheme,
+  type StyleEnvironment,
+  type StyleTheme,
+} from "@sytui/core";
 import {
   DEFAULT_TERMINAL_DIMENSIONS,
   NativeMutationTransactionAllocator,
@@ -20,6 +25,7 @@ import {
   createLegacyUsage,
   type AppServices,
   type BridgeLower,
+  type BridgeMounter,
   type DirectInstance,
   type DirectRoot,
   type InteractionGraph,
@@ -43,6 +49,7 @@ import type { SytuiRenderRoot } from "./facade-types.ts";
 import type { SytuiActionHandlers } from "./input-binding.ts";
 import type { DirectHostBindings, FrameSource } from "./host-source.ts";
 import { logEvent } from "./logging.ts";
+import { assertThemeTokens } from "./theme-diagnostics.ts";
 import { projectNativeRoot } from "./native-facade-theme.ts";
 import type * as PublicTypes from "./public-types.ts";
 
@@ -265,6 +272,15 @@ function bridgeRefocus(
   };
 }
 
+function assertStyleTheme({
+  theme,
+  styleEnvironment,
+}: ReturnType<DirectHostBindings["style"]>): void {
+  const themed = resolveTheme(theme, styleEnvironment);
+  if (!themed.ok) throw renderFailure(themed.error.code, themed.error.remedy);
+  assertThemeTokens(themed.value);
+}
+
 function createDirectClassPolicy(
   strict: boolean | undefined,
 ): ReturnType<typeof createClassPolicy> {
@@ -272,9 +288,23 @@ function createDirectClassPolicy(
   return createClassPolicy({
     classify: classifier ?? ((source) => ({ accepted: source, unsupported: [] })),
     ...(strict === undefined ? {} : { strict }),
-    log: (event, fields) => logEvent("warn", event, logFields(fields)),
+    log: (event, fields) => {
+      const token = String(fields["token"]);
+      // The legacy compiler names the rejection: the same code, reason and remedy as the legacy warning.
+      const probe = (diagnosticCompiler ??= createStyleCompiler()).compile({ utilities: token });
+      const diagnostic = probe.ok
+        ? {}
+        : {
+            code: probe.error.code,
+            reason: probe.error.expected.join(" or "),
+            remedy: probe.error.remedy,
+          };
+      logEvent("warn", event, logFields({ ...fields, className: null, ...diagnostic }));
+    },
   });
 }
+
+let diagnosticCompiler: ReturnType<typeof createStyleCompiler> | undefined;
 
 function bridgeReconcilerOptions(
   { theme, styleEnvironment }: ReturnType<DirectHostBindings["style"]>,
@@ -291,10 +321,34 @@ function bridgeReconcilerOptions(
 }
 
 /**
+ * Bridge reconcilers issue their own node generations and native checks target bindings
+ * against them, so the facade records each created node's generation from the mutations.
+ * shortcut: nodes a wrapper delete removes implicitly stay recorded until unmount; ids are never reused.
+ */
+function recordingGenerations(
+  mounter: BridgeMounter,
+  generations: Map<bigint, bigint>,
+): BridgeMounter {
+  return {
+    mount: (wrapper, context) => {
+      const result = mounter.mount(wrapper, context);
+      for (const operation of result.mutations) {
+        if (operation.kind === "create-view" || operation.kind === "create-text") {
+          generations.set(operation.handle.node, operation.handle.generation);
+        } else if (operation.kind === "delete") generations.delete(operation.handle.node);
+      }
+      return result;
+    },
+    unmount: (wrapper) => mounter.unmount(wrapper),
+  };
+}
+
+/**
  * One direct React root wired for a running application: shared node and transaction
  * ids, the D-10 class policy, the interaction graph and events, the legacy bridge, and
  * the frame source and render root that carry its commits to the native session.
  */
+// oxlint-disable-next-line max-lines-per-function -- one closure over the root, graph and host link
 export function createDirectAppAssembly(options: DirectAppAssemblyOptions): DirectAppAssembly {
   const sessionGeneration = options.sessionGeneration ?? 1n;
   const transactionAllocator = new NativeMutationTransactionAllocator();
@@ -307,21 +361,31 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   const hostLink = createHostLink();
   const { focusedNode, graph, style } = hostLink;
   const motionAuthoring = createNativeMotionAuthoring();
-  const bridgeMounter = createBridgeMounter({
-    nodeAllocator,
-    transactionAllocator,
-    lower: createBridgeLower(style, options.strictUtilities, sessionGeneration),
-    resolveAction: env.resolveAction,
-    legacyUsage,
-    reconciler: () => bridgeReconcilerOptions(style(), motionAuthoring),
-  });
+  const generations = new Map<bigint, bigint>();
+  const bridgeMounter = recordingGenerations(
+    createBridgeMounter({
+      nodeAllocator,
+      transactionAllocator,
+      lower: createBridgeLower(style, options.strictUtilities, sessionGeneration),
+      resolveAction: env.resolveAction,
+      legacyUsage,
+      reconciler: () => bridgeReconcilerOptions(style(), motionAuthoring),
+    }),
+    generations,
+  );
   const hostListeners = new Set<() => void>();
   let framing = false;
   let wake = false;
   const notify = (): void => {
     for (const listener of hostListeners) listener();
   };
+  // React reports a failed render here; the next frame throws it so the run fails like the legacy path.
+  let failure: { readonly error: unknown } | null = null;
   const root = createDirectRoot({
+    onError: (error) => {
+      failure ??= { error };
+      notify();
+    },
     nodeAllocator,
     transactionAllocator,
     classPolicy: createDirectClassPolicy(options.strictUtilities),
@@ -354,7 +418,10 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
 
   const refocusBridges = bridgeRefocus(graph, root, focusedNode);
 
-  const renderRoot: SytuiRenderRoot = (_element, context) => publisher.publish(context);
+  const renderRoot: SytuiRenderRoot = (_element, context) => {
+    assertStyleTheme(style());
+    return publisher.publish(context);
+  };
 
   const source: FrameSource<null> = Object.freeze({
     getSnapshot: (): null => null,
@@ -379,6 +446,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
           env.store.runRender("frame", () => root.flush());
           if (!wake) break;
         }
+        if (failure !== null) throw failure.error;
         refocusBridges();
         publisher.stage(root.take({ viewport, focusedNode: focusedNode() }));
       } finally {
@@ -391,6 +459,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     direct: Object.freeze({
       transactionAllocator,
       emptyCommit: () => publisher.emptyCommit(),
+      generationOf: (node: bigint) => generations.get(node) ?? 1n,
       renderRoot,
       events,
       bind: hostLink.bind,

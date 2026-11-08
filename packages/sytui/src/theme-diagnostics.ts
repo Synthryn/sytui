@@ -1,3 +1,4 @@
+import { DEFAULT_THEME } from "@sytui/core";
 import { SytuiAppError } from "./errors.ts";
 
 const MISSING_THEME_TOKEN_ERRORS = new WeakMap<object, SytuiAppError>();
@@ -13,6 +14,21 @@ export function createMissingThemeTokensError(names: readonly string[]): SytuiAp
   );
   MISSING_THEME_TOKEN_ERRORS.set(error, error);
   return error;
+}
+
+/** Throws the diagnostic when a resolved theme lacks a semantic token the default vocabulary needs. */
+export function assertThemeTokens(theme: {
+  readonly tokens: object;
+  readonly tokenAliases: object;
+}): void {
+  const missing = Object.keys(DEFAULT_THEME.tokens).filter(
+    (name) =>
+      // `default` is a terminal literal, not a theme token every theme needs to declare.
+      name !== "default" &&
+      !Object.hasOwn(theme.tokens, name) &&
+      !Object.hasOwn(theme.tokenAliases, name),
+  );
+  if (missing.length > 0) throw createMissingThemeTokensError(missing);
 }
 
 /** Preserve only our immutable diagnostic, never caller-authored lookalikes. */

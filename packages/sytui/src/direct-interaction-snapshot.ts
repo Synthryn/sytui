@@ -186,21 +186,20 @@ class SnapshotBuilder {
   }
 
   #bridge(wrapper: DirectInstance, context: Context): void {
+    // The wrapper has no native node: its subtree's roots hang from the wrapper's parent.
     const node = wrapper.handle.node;
-    this.targets.push(plainTarget(node, context.parentId));
-    this.parents.push(Object.freeze({ childId: node, parentId: context.parentId }));
     const artifacts = this.#source.bridges.get(wrapper);
     if (artifacts === null || artifacts === undefined) return;
     const interaction = artifacts.interaction;
     for (const entry of interaction.targets) {
       this.targets.push(
-        entry.parentId === null ? Object.freeze({ ...entry, parentId: node }) : entry,
+        entry.parentId === null ? Object.freeze({ ...entry, parentId: context.parentId }) : entry,
       );
     }
     for (const parent of interaction.parents) {
       this.parents.push(
         parent.parentId === null
-          ? Object.freeze({ childId: parent.childId, parentId: node })
+          ? Object.freeze({ childId: parent.childId, parentId: context.parentId })
           : parent,
       );
     }

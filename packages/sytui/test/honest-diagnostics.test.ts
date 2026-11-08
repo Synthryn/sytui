@@ -31,7 +31,7 @@ describe("honest diagnostics", () => {
       element: createElement(
         "view",
         { className: "flex items-center gap-2 p-1 unknown-class flex" },
-        createElement("text", { text: "still renders" }),
+        createElement("text", null, "still renders"),
       ),
     });
     try {

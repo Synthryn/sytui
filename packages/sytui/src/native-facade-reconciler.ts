@@ -290,7 +290,11 @@ function reconcileDirectFrame<State>(
   const targetBindings = Object.freeze(
     artifacts.targets.map((target) => {
       const node = target.nodeId.toString(10);
-      return Object.freeze({ publicNode: node, nativeNode: node, generation: "1" });
+      return Object.freeze({
+        publicNode: node,
+        nativeNode: node,
+        generation: host.generationOf(target.nodeId).toString(10),
+      });
     }),
   );
   const context = nativeContextWithBaseline(
