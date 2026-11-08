@@ -54,6 +54,30 @@ impl NativeSession {
         state.last_applied_commit.as_ref().map(|applied| applied.applied.to_native()).transpose()
     }
 
+    /// Return the transaction of the retained applied commit without marshalling its frame.
+    pub fn last_applied_commit_transaction_handle(&self) -> BindingResult<Option<String>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state.last_applied_commit.as_ref().map(|applied| applied.applied.transaction.clone()))
+    }
+
+    /// Return a counter that changes whenever the applied commit witness changes.
+    pub fn last_applied_commit_epoch_handle(&self) -> BindingResult<u64> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state.last_applied_commit_epoch)
+    }
+
     pub fn terminal_observation_handle(&self) -> BindingResult<Option<NativeTerminalObservation>> {
         let state = self
             .state
@@ -232,6 +256,8 @@ impl NativeSession {
         applied.hit_test = hit_test;
         applied.applied_resident_bytes = next_applied_bytes;
         state.completed_event_bytes = next_completed_bytes;
+        // The exported witness geometry changed in place, so cached host copies are stale.
+        state.last_applied_commit_epoch = state.last_applied_commit_epoch.wrapping_add(1);
         Ok(true)
     }
 

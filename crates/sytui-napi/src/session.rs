@@ -11,8 +11,8 @@ use super::{
     NativeInputEvent, NativeInputFeedAck, NativeInputTarget, NativeMotionCommitAcknowledgement,
     NativeMotionFrame, NativeMotionStart, NativeMotionStartRequest, NativeOutputChunk,
     NativeOutputProfile, NativeOverlay, NativeResizeAck, NativeStyleStateEvidence,
-    NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation, NativeTextSelection,
-    core, native_input_deadline, native_output_chunk,
+    NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation, NativeTextSelection, core,
+    native_input_deadline, native_output_chunk,
 };
 
 /// Host-selected route identity bound to one native graphics probe.
@@ -897,6 +897,31 @@ impl NativeSession {
     #[napi]
     pub fn last_applied_commit(&self) -> napi::Result<Option<NativeAppliedCommit>> {
         self.inner.last_applied_commit_handle().map_err(Into::into)
+    }
+
+    /// Returns the transaction of the retained applied commit without marshalling its frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session state cannot be read.
+    #[napi]
+    pub fn last_applied_commit_transaction(&self) -> napi::Result<Option<String>> {
+        self.inner.last_applied_commit_transaction_handle().map_err(Into::into)
+    }
+
+    /// Returns a counter that changes whenever the applied commit witness changes.
+    ///
+    /// Hosts compare it to skip re-reading an unchanged (and large) witness.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session state cannot be read.
+    #[napi]
+    pub fn last_applied_commit_epoch(&self) -> napi::Result<i64> {
+        self.inner
+            .last_applied_commit_epoch_handle()
+            .map(|epoch| i64::try_from(epoch).unwrap_or(i64::MAX))
+            .map_err(Into::into)
     }
 
     /// Returns one terminal sample stamped with its current native session, route and resize generations.

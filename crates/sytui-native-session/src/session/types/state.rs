@@ -35,6 +35,8 @@ pub(crate) struct SessionState {
     pub(crate) last_frame_revision: Option<u64>,
     pub(crate) last_frame_warnings: Vec<NativeFrameWarning>,
     pub(crate) last_applied_commit: Option<AppliedCommit>,
+    /// Advances whenever `last_applied_commit` is replaced or cleared, so hosts can cache the witness.
+    pub(crate) last_applied_commit_epoch: u64,
     pub(crate) inspection: crate::session::inspection::InspectionState,
     pub(crate) frame_inspection: crate::session::frame_inspection::FrameInspectionState,
     pub(crate) retained_observable_text_bytes: usize,
@@ -106,6 +108,7 @@ impl SessionState {
             last_frame_revision: None,
             last_frame_warnings: Vec::new(),
             last_applied_commit: None,
+            last_applied_commit_epoch: 0,
             inspection: crate::session::inspection::InspectionState::default(),
             frame_inspection: crate::session::frame_inspection::FrameInspectionState::default(),
             retained_observable_text_bytes: 0,
@@ -156,6 +159,7 @@ impl SessionState {
         self.clear_queued_work()?;
         self.prepared_presentation = None;
         self.last_applied_commit = None;
+        self.last_applied_commit_epoch = self.last_applied_commit_epoch.wrapping_add(1);
         self.inspection.dispose();
         self.frame_inspection.dispose();
         self.retained_observable_text_bytes = 0;
@@ -457,6 +461,7 @@ impl SessionState {
         }
         self.retained_observable_text_bytes = next.observable_text_bytes;
         self.last_applied_commit = Some(next);
+        self.last_applied_commit_epoch = self.last_applied_commit_epoch.wrapping_add(1);
         Ok(())
     }
 

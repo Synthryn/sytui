@@ -1,5 +1,9 @@
 import { nativeAppliedCommit } from "./native-applied-commit.ts";
-import type { NativeResizeAcknowledgement, NativeSemanticEvent } from "./native-public-types.ts";
+import type {
+  NativeAppliedCommit,
+  NativeResizeAcknowledgement,
+  NativeSemanticEvent,
+} from "./native-public-types.ts";
 export { nativeAppliedCommit };
 
 type InvalidArtifact = (message: string, artifactPath: string) => Error;
@@ -8,6 +12,7 @@ export function nativeSemanticEvents(
   value: unknown,
   artifactPath: string,
   invalidArtifact: InvalidArtifact,
+  retainWitness?: (applied: NativeAppliedCommit) => void,
 ): readonly NativeSemanticEvent[] {
   if (!Array.isArray(value)) {
     throw invalidArtifact("the artifact returned a non-array event drain result", artifactPath);
@@ -26,6 +31,7 @@ export function nativeSemanticEvents(
         throw invalidArtifact("the artifact returned a malformed semantic event", artifactPath);
       }
       const applied = nativeAppliedCommit(event.applied, artifactPath, invalidArtifact);
+      if (applied !== null) retainWitness?.(applied);
       return Object.freeze({
         kind: "commit" as const,
         transaction: event.transaction,

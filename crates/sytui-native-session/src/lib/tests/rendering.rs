@@ -997,3 +997,22 @@ fn native_hit_receipt_routes_decorative_overlap_and_gates_selection_start() {
     assert_eq!(plain.target.node, "9004");
     assert!(plain.selection_start_allowed);
 }
+
+#[test]
+fn applied_commit_epoch_and_transaction_follow_the_witness_without_reads_advancing_them() {
+    let session = NativeSession::with_event_limit(2);
+    let before = session.last_applied_commit_epoch_handle().expect("initial epoch");
+    assert_eq!(session.last_applied_commit_transaction_handle().expect("initial tx"), None);
+
+    session.commit_handle(&root_batch(1)).expect("commit accepted");
+    drain_ready_events(&session, 1);
+    let after = session.last_applied_commit_epoch_handle().expect("epoch after commit");
+
+    assert_ne!(before, after, "a new witness must advance the epoch");
+    assert_eq!(
+        session.last_applied_commit_transaction_handle().expect("tx after commit"),
+        Some(String::from("1")),
+    );
+    session.last_applied_commit_handle().expect("witness read");
+    assert_eq!(session.last_applied_commit_epoch_handle().expect("epoch after read"), after);
+}

@@ -1,8 +1,7 @@
 import type { InputCompositionPhase, InputParserSignal } from "./input-parser-types.ts";
 import { nativeTerminalControlPromise } from "./native-terminal-control.ts";
-import { nativeCommitAcknowledgement, nativeAppliedCommit } from "./native-commit.ts";
+import { nativeCommitAcknowledgement } from "./native-commit.ts";
 import type {
-  NativeAppliedCommit,
   NativeAuthoritySnapshot,
   NativeCommitAcknowledgement,
   NativeInputDrain,
@@ -62,7 +61,8 @@ import type {
   NativeSessionValue,
 } from "./native-session-types.ts";
 import { nativeResizeAcknowledgement, nativeSemanticEvents } from "./native-session-witness.ts";
-import { nativeCellOpacityCall, nativeOutputCommitCall } from "./native-cell-opacity-error.ts";
+import { drainedWitnesses, nativeOptionalAppliedCommit } from "./native-applied-witness-reader.ts";
+import { nativeOutputCommitCall } from "./native-cell-opacity-error.ts";
 import { cloneNativeCommitContext } from "./native-recovery-snapshot.ts";
 import { nativeTerminalObservation } from "./native-terminal-observation-adapter.ts";
 
@@ -683,23 +683,6 @@ function nativeOptionalFailedCommitMethods(
   };
 }
 
-function nativeOptionalAppliedCommit(
-  value: unknown,
-  session: NativeSessionValue,
-  artifactPath: string,
-  receiverGuard: NativeSessionReceiverGuard,
-  invalidArtifact: NativeArtifactFailure,
-): Pick<NativeSessionHandle, "lastAppliedCommit"> {
-  if (!isFunction(value)) return {};
-  return {
-    lastAppliedCommit(this: unknown): NativeAppliedCommit | null {
-      receiverGuard(this);
-      const result = nativeCellOpacityCall(() => value.call(session));
-      return nativeAppliedCommit(result, artifactPath, invalidArtifact);
-    },
-  };
-}
-
 function guardedNativeMethod<Arguments extends readonly unknown[], Result>(
   receiverGuard: NativeSessionReceiverGuard,
   operation: (...args: Arguments) => Result,
@@ -768,6 +751,7 @@ export function nativeRequiredSessionMethods(
           nativeOutputCommitCall(() => drainEvents.call(value, maximum)),
           artifactPath,
           invalidArtifact,
+          (applied) => drainedWitnesses.set(value, applied),
         ),
     ),
     pendingEvents: guardedNativeMethod<[], number>(receiverGuard, () =>

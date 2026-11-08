@@ -136,6 +136,28 @@ export class NativeFacadeCapabilities<State> {
   }
 }
 
+/**
+ * Native transaction ids are unique per commit, so the witness identity header proves two
+ * witnesses describe the same applied frame without deep-comparing the whole cell table.
+ */
+function sameAppliedWitness(
+  left: NativeAppliedCommit | null | undefined,
+  right: NativeAppliedCommit | null | undefined,
+): boolean {
+  if (left === right) return true;
+  if (left === null || left === undefined || right === null || right === undefined) return false;
+  return (
+    left.transaction === right.transaction &&
+    left.sessionGeneration === right.sessionGeneration &&
+    left.sceneRevision === right.sceneRevision &&
+    left.rootEpoch === right.rootEpoch &&
+    left.frame === right.frame &&
+    left.columns === right.columns &&
+    left.rows === right.rows &&
+    left.nativeFrame?.frameHash === right.nativeFrame?.frameHash
+  );
+}
+
 interface PaintBaseline<State> {
   readonly root: NativeRootCommit;
   readonly session: NonNullable<NativeFacadeRuntime<State>["session"]>;
@@ -266,7 +288,7 @@ export class SelectionPaintCustody<State> implements RootPublisher {
       root.artifacts !== pending.artifacts ||
       !contextMatchesRoot(pending.context, root) ||
       runtime.nativeRouteBridge !== bridge ||
-      !isDeepStrictEqual(runtime.session?.lastAppliedCommit?.(), applied)
+      !sameAppliedWitness(runtime.session?.lastAppliedCommit?.(), applied)
     )
       return undefined;
     // A foreign/duplicate receipt cannot displace a still useful unmatched projection.
@@ -332,7 +354,7 @@ export class SelectionPaintCustody<State> implements RootPublisher {
       this.unchanged(projection.baseline, projectedFocus) &&
       (projection.receipt === null || projection.receipt.current()) &&
       runtime.nativeRouteBridge === projection.bridge &&
-      isDeepStrictEqual(runtime.session?.lastAppliedCommit?.(), projection.applied) &&
+      sameAppliedWitness(runtime.session?.lastAppliedCommit?.(), projection.applied) &&
       (artifacts === undefined || runtime.interaction?.artifacts === artifacts) &&
       [runtime.preparedRootCommit, runtime.committedRootCommit].some(
         (candidate) =>
