@@ -61,19 +61,18 @@ pub(crate) fn bounded_response(id: &str, result: Value) -> Value {
     reason = "Binding errors are converted at the Result boundary and retained as owned messages."
 )]
 pub(crate) fn map_binding(error: BindingError) -> RequestError {
-    let code = match error.kind() {
-        BindingErrorKind::InvalidInput => ErrorCode::InvalidInput,
-        BindingErrorKind::InvalidState => ErrorCode::InvalidState,
-        BindingErrorKind::Unsupported => ErrorCode::Unsupported,
-        BindingErrorKind::Internal => ErrorCode::Internal,
+    let (code, expected, received) = match error.kind() {
+        BindingErrorKind::InvalidInput => (ErrorCode::InvalidInput, None, None),
+        BindingErrorKind::InvalidState => (ErrorCode::InvalidState, None, None),
+        BindingErrorKind::NodeLimitExceeded { limit, count } => (
+            ErrorCode::InvalidInput,
+            Some(format!("at most {limit} retained nodes")),
+            Some(count.to_string()),
+        ),
+        BindingErrorKind::Unsupported => (ErrorCode::Unsupported, None, None),
+        BindingErrorKind::Internal => (ErrorCode::Internal, None, None),
     };
-    RequestError {
-        code,
-        message: error.message().to_owned(),
-        expected: None,
-        received: None,
-        remedy: None,
-    }
+    RequestError { code, message: error.message().to_owned(), expected, received, remedy: None }
 }
 
 pub(crate) fn feed_ack_json(ack: &sytui_native_session::InputFeedAck) -> Value {

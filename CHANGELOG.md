@@ -20,6 +20,8 @@ rerender }`.
 - Showcase rebuilt as a docs-style gallery; per-page qualification checks and an
   `x11-shot.sh` pixel screenshot helper.
 - Root background propagates to the whole canvas on the pixel route.
+- `SYTUI_LOG` writes structured JSONL logs from the native session and the
+  JavaScript host (level filter, file target).
 
 ### Changed
 
@@ -43,8 +45,25 @@ rerender }`.
 - Padding edge utilities: axis utilities beat the shorthand; Button labels centre
   with `px-2`.
 
+- One logical commit may span several wire batches: the native session joins
+  them in one `SYC1` envelope and applies, lays out and presents it once. Trees
+  of up to 65,536 nodes render through `run()`; larger trees fail with an error
+  naming the limit and the count. Control signals are admitted while a large
+  commit is queued, so `exit()` during a long first commit closes the app.
+- Unsupported utility classes are dropped with one warning per token instead of
+  failing the render; strict mode keeps the typed error. Framework errors are
+  no longer redacted. Theme tokens are typed and `accent` is required.
+- The native addon loads directly from the package after a SHA-256 check
+  instead of from a per-launch copy.
+- CI runs only on Forgejo. The spec directory keeps current revisions plus a
+  hash ledger (`scripts/spec-hashes.mjs`).
+
 ### Removed
 
+- The Rust style bundle, its source scanner and `style-bundle` binary.
+- The extension adapter in `sytui`; Python, Go and C bindings, the extension
+  SDK/host and child-PTY suites are deferred and outside the Alpha gate.
+- GitHub workflows and archived spec revision copies.
 - The unused `sytui-ratatui` adapter crate.
 - Unused exports and dead helpers across the TypeScript packages (non-public
   module internals only; package entry points are unchanged) and unused imports
@@ -52,6 +71,9 @@ rerender }`.
 
 ### Fixed
 
+- Translucent raster groups no longer erase the glyphs beneath them.
+- A rejected `close()`/`dispose()` reports the collected failures instead of a
+  missing-report error.
 - Opaque rounded and gradient dialogs clear underlying ANSI glyphs on the
   graphics route without painting square cell backgrounds; translucent scrims
   leave the page text intact. Unchanged frames reuse the cached cell composition.
