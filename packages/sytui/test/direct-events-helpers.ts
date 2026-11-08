@@ -89,7 +89,11 @@ export function createFixture(): DirectFixture {
       throw error;
     },
   });
-  const events = createDirectEvents({ graph, batch: (run) => root.flushSync(run) });
+  const events = createDirectEvents({
+    graph,
+    batch: (run) => root.flushSync(run),
+    setInputValue: (instance, value) => root.setInputValue(instance, value),
+  });
   const bridge = createNativeInteractionRouteBridge({
     interaction: host,
     sessionGeneration: "1",

@@ -1,0 +1,189 @@
+import { TextInputController } from "@sytui/controllers";
+import type { InputPasteEvent, InputTextEvent } from "@sytui/host-node";
+import type { DirectInstance } from "@sytui/react";
+import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
+import { isDisabled, propFunction } from "./direct-interaction-props.ts";
+import {
+  dispatchInputController,
+  keyboardControllerInput,
+  type SytuiControllerInput,
+} from "./input-binding.ts";
+import { textControllerInput } from "./input-binding-composition.ts";
+import type { SytuiInputKeyEvent, SytuiInputModifier } from "./public-types.ts";
+
+/** A key as the router decoded it; `insertText` says whether `text` is the characters to insert. */
+export interface DirectInputKey {
+  readonly key: string;
+  readonly text: string | null;
+  readonly modifiers: readonly string[];
+  readonly phase: "press" | "repeat" | "release";
+}
+
+/** Caret and selection of a focused input, in the units of the native `input*` properties. */
+export interface DirectInputState {
+  readonly focused: boolean;
+  readonly cursor: number;
+  readonly selectionStart: number;
+  readonly selectionEnd: number;
+}
+
+export interface DirectInputOptions {
+  readonly graph: DirectInteractionGraph;
+  /** Wraps `onChange`, so React applies the state update before the edit is judged. */
+  readonly batch: (run: () => void) => void;
+  /** Applies the edited text of an uncontrolled input (`DirectRoot.setInputValue`). */
+  readonly setValue?: (instance: DirectInstance, value: string) => void;
+}
+
+/**
+ * Editing of focused direct `input` elements. Each input gets a text controller
+ * (the one legacy input bindings drive); React owns the value, so a changed
+ * value goes to `onChange` and the controller is then put back on whatever
+ * `value` the re-render settled on.
+ */
+export interface DirectInput {
+  /** True when the key edited the focused input and legacy routing must skip it. */
+  key(input: DirectInputKey, insertText: boolean): boolean;
+  /** True when the text (or IME composition) event edited the focused input. */
+  text(event: InputTextEvent): boolean;
+  paste(event: InputPasteEvent): boolean;
+  /** The caret state of an input, or null when it was never edited or focused through here. */
+  state(node: bigint): DirectInputState | null;
+  /** Ends any IME composition and drops the focus of the input that lost native focus. */
+  blur(node: bigint): void;
+}
+
+function controlled(instance: DirectInstance): string | null {
+  const value = instance.props.value;
+  return typeof value === "string" ? value : null;
+}
+
+const MODIFIERS: readonly string[] = ["shift", "alt", "ctrl", "meta", "super", "hyper"];
+
+function isModifier(value: string): value is SytuiInputModifier {
+  return MODIFIERS.includes(value);
+}
+
+function keyEvent(input: DirectInputKey): SytuiInputKeyEvent {
+  return {
+    type: "key",
+    routeGeneration: "",
+    key: input.key,
+    modifiers: input.modifiers.filter(isModifier),
+    eventType: input.phase,
+  };
+}
+
+class Input implements DirectInput {
+  readonly #graph: DirectInteractionGraph;
+  readonly #batch: (run: () => void) => void;
+  readonly #setValue: ((instance: DirectInstance, value: string) => void) | undefined;
+  readonly #controllers = new WeakMap<DirectInstance, TextInputController>();
+
+  constructor(options: DirectInputOptions) {
+    this.#graph = options.graph;
+    this.#batch = options.batch;
+    this.#setValue = options.setValue;
+  }
+
+  key(input: DirectInputKey, insertText: boolean): boolean {
+    if (input.phase === "release") return false;
+    const target = this.#target();
+    if (target === null) return false;
+    const text = input.text;
+    let command: SytuiControllerInput | undefined;
+    if (insertText && text !== null && text.length > 0) {
+      if (!input.modifiers.every((modifier) => modifier === "shift")) return false;
+      command = { kind: "command", commandId: "input.insert", text };
+    } else {
+      command = keyboardControllerInput(keyEvent(input), false);
+    }
+    return command !== undefined && this.#edit(target, command);
+  }
+
+  text(event: InputTextEvent): boolean {
+    const target = this.#target();
+    return target !== null && this.#edit(target, textControllerInput(event));
+  }
+
+  paste(event: InputPasteEvent): boolean {
+    const target = this.#target();
+    return (
+      target !== null &&
+      this.#edit(target, { kind: "command", commandId: "input.paste", text: event.text })
+    );
+  }
+
+  state(node: bigint): DirectInputState | null {
+    const snapshot = this.#known(node)?.snapshot;
+    return snapshot === undefined
+      ? null
+      : {
+          focused: snapshot.focused,
+          cursor: snapshot.cursor,
+          selectionStart: snapshot.selectionStart,
+          selectionEnd: snapshot.selectionEnd,
+        };
+  }
+
+  blur(node: bigint): void {
+    const controller = this.#known(node);
+    if (controller?.snapshot.focused === true) {
+      dispatchInputController(controller, { kind: "command", commandId: "input.blur" });
+    }
+  }
+
+  #known(node: bigint): TextInputController | undefined {
+    const instance = this.#graph.resolve(node);
+    return instance === undefined ? undefined : this.#controllers.get(instance);
+  }
+
+  /** The focused enabled input, or null. */
+  #target(): DirectInstance | null {
+    const node = this.#graph.focusedNode();
+    const instance = node === null ? undefined : this.#graph.resolve(node);
+    return instance?.kind === "input" && !isDisabled(instance) ? instance : null;
+  }
+
+  #controller(instance: DirectInstance): TextInputController {
+    let controller = this.#controllers.get(instance);
+    if (controller === undefined) {
+      const initial = controlled(instance) ?? instance.props.defaultValue;
+      controller = new TextInputController({ value: typeof initial === "string" ? initial : "" });
+      this.#controllers.set(instance, controller);
+    }
+    return controller;
+  }
+
+  /** Puts the controller on `value`, keeping the caret where it was when the text allows. */
+  #restore(controller: TextInputController, value: string, cursor: number): void {
+    controller.setValue(value);
+    controller.setCaret(Math.min(cursor, value.length));
+  }
+
+  #edit(instance: DirectInstance, command: SytuiControllerInput): boolean {
+    const controller = this.#controller(instance);
+    if (!controller.snapshot.focused) {
+      dispatchInputController(controller, { kind: "command", commandId: "input.focus" });
+    }
+    const current = controlled(instance);
+    if (current !== null && current !== controller.snapshot.value) {
+      this.#restore(controller, current, controller.snapshot.cursor);
+    }
+    const before = controller.snapshot.value;
+    const cursor = controller.snapshot.cursor;
+    dispatchInputController(controller, command);
+    const after = controller.snapshot.value;
+    if (after === before) return true;
+    const onChange = propFunction(instance, "onChange");
+    if (onChange !== null) this.#batch(() => onChange(after));
+    const settled = controlled(instance);
+    if (settled === null) this.#setValue?.(instance, after);
+    else if (settled !== after) this.#restore(controller, settled, cursor);
+    return true;
+  }
+}
+
+export function createDirectInput(options: DirectInputOptions): DirectInput {
+  return new Input(options);
+}

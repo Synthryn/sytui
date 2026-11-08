@@ -17,6 +17,7 @@ const NOT_PROPERTIES = new Set([
   "documentRevision",
   "documentTotalLines",
   "documentViewport",
+  "defaultValue",
   "id",
   "key",
   "lifecycleMotion",
@@ -71,9 +72,12 @@ export function isTextContent(children: unknown): boolean {
   );
 }
 
-/** The native text of an `input`: its value, or the placeholder while empty. */
-export function inputText(props: Props): string {
-  const value = stringOf(props.value);
+/**
+ * The native text of an `input`: its value, or the placeholder while empty. An uncontrolled
+ * input (no `value`) shows `typed` once the host edited it, else `defaultValue`.
+ */
+export function inputText(props: Props, typed?: string): string {
+  const value = stringOf(props.value ?? typed ?? props.defaultValue);
   return value.length === 0 ? stringOf(props.placeholder) : value;
 }
 

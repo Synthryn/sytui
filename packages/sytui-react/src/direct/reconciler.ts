@@ -94,6 +94,8 @@ export interface DirectRoot extends DirectCommitSource {
   flushSync(action: () => void): void;
   /** Unmounts the React tree, emitting its removals. `dispose` is the terminal path. */
   unmount(): void;
+  /** Sets the text of an uncontrolled `input` (no `value` prop) after a host edit; a controlled input ignores it. */
+  setInputValue(instance: DirectInstance, value: string): void;
   /** Bridge instances currently attached, for the bridge slice to mount. */
   readonly bridges: ReadonlySet<DirectInstance>;
 }
@@ -295,6 +297,10 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     flush: settle,
     flushSync(action: () => void): void {
       reconciler.flushSyncFromReconciler(action);
+      settle();
+    },
+    setInputValue(instance: DirectInstance, value: string): void {
+      sink.setInputValue(instance, value);
       settle();
     },
     unmount(): void {

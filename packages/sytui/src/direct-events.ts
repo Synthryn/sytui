@@ -6,6 +6,7 @@ import type {
 } from "@sytui/host-node";
 import { publicInstanceOf, type DirectHandle, type DirectInstance } from "@sytui/react";
 import type { DirectInteractionGraph, PropagatingEvent } from "./direct-interaction-graph.ts";
+import { createDirectInput, type DirectInput } from "./direct-input.ts";
 import {
   hasHandler,
   isDisabled,
@@ -35,6 +36,8 @@ export interface DirectEventsOptions {
   readonly graph: DirectInteractionGraph;
   /** Wraps every group of callbacks, so React can apply their state updates synchronously (`root.flushSync`). */
   readonly batch?: (run: () => void) => void;
+  /** Applies the edited text of an uncontrolled `input`; `root.setInputValue`. Without it uncontrolled edits do not show. */
+  readonly setInputValue?: (instance: DirectInstance, value: string) => void;
 }
 
 /** The event `onKeyDown`/`onKeyUp` (and their `Capture` variants) receive. */
@@ -176,19 +179,28 @@ class Events implements DirectInputHooks {
   readonly #pressed = new Map<number, DirectInstance>();
   #hovered: readonly DirectInstance[] = [];
   #focused: bigint | null;
+  readonly #input: DirectInput;
 
   constructor(options: DirectEventsOptions) {
     this.#graph = options.graph;
     this.#batch = options.batch ?? ((run: () => void): void => run());
     this.#focused = this.#graph.focusedNode();
+    this.#input = createDirectInput({
+      graph: options.graph,
+      batch: this.#batch,
+      ...(options.setInputValue === undefined ? {} : { setValue: options.setInputValue }),
+    });
   }
 
   preRouteEvent(event: SemanticEvent): boolean {
-    return this.#preRoute(keyOf(event));
+    return this.#preRoute(keyOf(event), true);
   }
 
   preRouteRecord(record: NativeInputRecord): boolean {
-    return this.#preRoute(keyOfRecord(record.event));
+    const event = record.event;
+    if (event.type === "text") return this.#input.text(event);
+    if (event.type === "paste") return this.#input.paste(event);
+    return this.#preRoute(keyOfRecord(event), false);
   }
 
   postRouteEvent(event: SemanticEvent, receipt: InputInteractionReceipt | null): void {
@@ -206,6 +218,7 @@ class Events implements DirectInputHooks {
     if (now === this.#focused) return;
     const before = this.#focused;
     this.#focused = now;
+    if (before !== null) this.#input.blur(before);
     const blurred = before === null ? undefined : this.#graph.resolve(before);
     if (blurred?.handle.node === before) this.#fire(blurred, "onBlur", "blur");
     const focusing = now === null ? undefined : this.#graph.resolve(now);
@@ -233,7 +246,7 @@ class Events implements DirectInputHooks {
     this.#batch(() => handler(event));
   }
 
-  #preRoute(input: NativeKey | null): boolean {
+  #preRoute(input: NativeKey | null, insertText: boolean): boolean {
     if (input === null) return false;
     const node = this.#graph.focusedNode();
     const target = node === null ? undefined : this.#graph.resolve(node);
@@ -241,7 +254,7 @@ class Events implements DirectInputHooks {
     const event = new KeyEvent(input, target);
     const names = input.phase === "release" ? KEY_UP : KEY_DOWN;
     this.#batch(() => this.#graph.dispatch(target.handle.node, names, event));
-    return event.defaultPrevented;
+    return event.defaultPrevented || this.#input.key(input, insertText);
   }
 
   /** The nearest element at or above the native target that has a press callback. */

@@ -511,7 +511,7 @@ function handlePointerInvocation(
   return event === undefined ? false : handleInputPointer(binding, event, artifacts, states);
 }
 
-function keyboardControllerInput(
+export function keyboardControllerInput(
   event: SytuiInputKeyEvent,
   multiline: boolean,
 ): SytuiControllerInput | undefined {

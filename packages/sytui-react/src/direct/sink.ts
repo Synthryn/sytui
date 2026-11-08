@@ -55,6 +55,7 @@ export class DirectSink {
   #moved = 0;
   #updated = 0;
   #warnedStyle = false;
+  readonly #typed = new WeakMap<DirectInstance, string>();
   #disposed = false;
 
   constructor(options: DirectSinkOptions) {
@@ -163,7 +164,9 @@ export class DirectSink {
     this.#noteStyle(next, previous);
     if (instance.kind === "text")
       instance.text = this.#syncText(instance, textOfChildren(next.children));
-    else if (instance.kind === "input") instance.text = this.#syncText(instance, inputText(next));
+    else if (instance.kind === "input") {
+      instance.text = this.#syncText(instance, inputText(next, this.#typed.get(instance)));
+    }
     if (!instance.emitted) {
       this.#touchBridge(instance);
       return;
@@ -184,6 +187,14 @@ export class DirectSink {
       this.#updated += 1;
       this.#options.interactionGraph?.update(instance, previous);
     }
+  }
+
+  /** Records what the host typed into an uncontrolled input (no `value` prop); it outlives re-renders. */
+  setInputValue(instance: DirectInstance, value: string): void {
+    validateText(value);
+    if (instance.kind !== "input" || instance.props.value !== undefined) return;
+    this.#typed.set(instance, value);
+    instance.text = this.#syncText(instance, inputText(instance.props, value));
   }
 
   updateText(instance: DirectInstance, text: string): void {
