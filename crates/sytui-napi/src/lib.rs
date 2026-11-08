@@ -1,7 +1,4 @@
 //! Thin Node-API adapter for the private Rust-owned native session core.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-mod cleanup_journal;
-mod retirement;
 
 use napi::Env;
 use napi::bindgen_prelude::{Buffer, Function, Object};
@@ -47,13 +44,6 @@ pub use core::{NativeStyleClassClassification, NativeUnsupportedStyleClass};
 pub use core::{NativeStyleInspectionQuery, NativeStyleInspectionRead};
 pub use core::{
     NativeWrapRowCountRequest, NativeWrapWindowOutput, NativeWrapWindowRequest, NativeWrapWindowRow,
-};
-
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-pub use cleanup_journal::{NativeCleanupJournalResult, NativeCleanupJournalTransaction};
-pub use retirement::{
-    NativeEntryRemovalRequest, NativeRetirementRequest, NativeRetirementResult, remove_entry,
-    retire_entry,
 };
 
 use core::NativeSession as CoreNativeSession;

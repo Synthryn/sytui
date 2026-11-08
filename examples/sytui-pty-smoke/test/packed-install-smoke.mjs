@@ -44,8 +44,6 @@ const packageDirectories = Object.freeze([
   "packages/sytui-spec",
   "packages/sytui-core",
   "packages/sytui-controllers",
-  "packages/sytui-extension-sdk",
-  "packages/sytui-extension-host",
   "packages/sytui-host-node",
   "packages/sytui-jsx",
   "packages/sytui-testing",

@@ -144,7 +144,7 @@ supported for controlled use versus what is not yet a release promise.
 
 The [product guide](./docs/product-guide.md) lists the complete catalogue and
 tested recipes for DataGrid, document editing, Markdown, media, diagnostics,
-accessibility, and extensions.
+and accessibility.
 
 A component that exits the application:
 
@@ -170,27 +170,11 @@ The package root exports `run`, `RunOptions` and `SytuiHandle` for applications;
 building, run
 `node --test test/public-import.test.mjs` to verify the compiled root import.
 
-Takeover integrations can use `createSytuiExtensionAdapter`,
-`createSytuiExternalEditorAdapter`, and `runSytuiTransaction` for typed
-application-owned extension lifecycle, editor, and rollback receipts. Load a verified extension artifact with
-`loadComponentRunnerHandle`, check its typed result, then pass the resulting
-opaque handle to the extension adapter; the host runs the exact bytes in its
-worker and does not accept a caller-supplied runner closure. Production
-policies bind that artifact through the typed `trustedArtifact` policy field.
-Production admission requires a
-fail-closed OS/process boundary and Node permission checks on a supported
-POSIX runtime; unsupported platforms and runtimes are refused before artifact
-evaluation. Artifact code has no Node built-in imports or filesystem, network,
-child-process, process, or environment authority. That restriction applies to
-artifact code only: the SyTUI host itself opens private runtime paths and
-spawns the isolated worker that executes it; those host operations are not
-authority granted to artifact code. This is a defence-in-depth trust boundary,
-not a formally verified sandbox. The extension bridge admits a
-caller-owned manifest through the supervised host, checks its compatibility
-range and required capabilities, and keeps lifecycle and protocol failures
-redacted. These bridges are inert until the caller invokes them: SyTUI does not
-read application secrets, open application paths, use the network, or install
-signal handlers for them. Invalid or stale data fails closed. See the [adapter
+Takeover integrations can use `createSytuiExternalEditorAdapter` and
+`runSytuiTransaction` for typed application-owned editor and rollback receipts.
+These bridges are inert until the caller invokes them: SyTUI does not read
+application secrets, open application paths, use the network, or install signal
+handlers for them. Invalid or stale data fails closed. See the [adapter
 contracts](./docs/api.md#application-takeover-adapters) for the handoff rules.
 
 `npm run pack:check` builds the local runtime closure, installs its tarballs in

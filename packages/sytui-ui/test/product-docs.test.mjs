@@ -16,8 +16,6 @@ const DOCUMENTS = Object.freeze([
   "packages/sytui-jsx/README.md",
   "packages/sytui-core/README.md",
   "packages/sytui-controllers/README.md",
-  "packages/sytui-extension-sdk/README.md",
-  "packages/sytui-extension-host/README.md",
   "packages/sytui-testing/README.md",
   "packages/sytui-spec/README.md",
   "packages/sytui/docs/product-guide.md",
@@ -236,13 +234,11 @@ async function editableDataGridInteractions() {
 test("keeps editable DataGrid cell selection and edits working at compact and wide widths", () =>
   editableDataGridInteractions());
 
-test("keeps catalogue, accessibility, and extension recipes on public entrypoints", async () => {
-  const [ui, jsx, core, sdk, host, facade, testing] = await Promise.all([
+test("keeps catalogue and accessibility recipes on public entrypoints", async () => {
+  const [ui, jsx, core, facade, testing] = await Promise.all([
     import("@sytui/ui"),
     import("@sytui/jsx"),
     import("@sytui/core"),
-    import("@sytui/extension-sdk"),
-    import("@sytui/extension-host"),
     import("sytui"),
     import("@sytui/testing"),
   ]);
@@ -253,10 +249,6 @@ test("keeps catalogue, accessibility, and extension recipes on public entrypoint
     assert.equal(typeof jsx[name], "function", `missing public JSX recipe export: ${name}`);
   for (const name of ["createAccessibilitySnapshot", "openAccessibilityView"])
     assert.equal(typeof core[name], "function", `missing public accessibility export: ${name}`);
-  for (const name of ["computeDeclarativePackageDigest", "loadDeclarativePackage"])
-    assert.equal(typeof sdk[name], "function", `missing public extension SDK export: ${name}`);
-  for (const name of ["admitComponentHost", "runnerBudget"])
-    assert.equal(typeof host[name], "function", `missing public extension host export: ${name}`);
   for (const name of ["createSytuiExternalEditorAdapter"]) {
     assert.equal(typeof facade[name], "function", `missing public sytui adapter export: ${name}`);
   }

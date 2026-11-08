@@ -29,14 +29,6 @@
       "types": "./dist/custom-surface.d.ts",
       "import": "./dist/custom-surface.js"
     },
-    "./_private/native-retirement": {
-      "types": "./dist/native-retirement-private.d.ts",
-      "import": "./dist/native-retirement-private.js"
-    },
-    "./_private/native-cleanup-journal": {
-      "types": "./dist/native-cleanup-journal-private.d.ts",
-      "import": "./dist/native-cleanup-journal-private.js"
-    },
     "./_private/native-cell-opacity-error": {
       "types": "./dist/native-cell-opacity-error-private.d.ts",
       "import": "./dist/native-cell-opacity-error-private.js"

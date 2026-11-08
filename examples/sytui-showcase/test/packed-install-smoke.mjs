@@ -18,8 +18,6 @@ const packageDirectories = [
   "packages/sytui-jsx",
   "packages/sytui-testing",
   "packages/sytui-ui",
-  "packages/sytui-extension-sdk",
-  "packages/sytui-extension-host",
   "packages/sytui-react",
   "packages/sytui",
   "examples/sytui-showcase",

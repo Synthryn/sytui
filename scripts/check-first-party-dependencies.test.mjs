@@ -112,11 +112,11 @@ void test("Cargo metadata paths identify only direct workspace crate dependencie
 
 void test("synthetic disallowed npm and Rust edges fail without creating cycles", () => {
   const npm = structuredClone(POLICY.npm);
-  npm["@sytui/extension-sdk"].push("@sytui/ui");
+  npm["@sytui/controllers"].push("@sytui/host-node");
   assert.equal(hasCycle(npm), false);
   assert.throws(
     () => assertDependencyEdges("npm", npm, POLICY.npm),
-    /disallowed edge: @sytui\/extension-sdk -> @sytui\/ui/u,
+    /disallowed edge: @sytui\/controllers -> @sytui\/host-node/u,
   );
 
   const rust = structuredClone(POLICY.rust);

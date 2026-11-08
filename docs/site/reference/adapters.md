@@ -8,13 +8,11 @@ install process handlers for these bridges.
 
 ## Handoff map
 
-| Need                           | Public entry point                                        | Ownership and status                                                                      |
-| ------------------------------ | --------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| External editor handoff        | `createSytuiExternalEditorAdapter`                        | Caller supplies the callback; SyTUI never launches an editor; supported incubation facade |
-| Commit and rollback receipts   | `runSytuiTransaction`                                     | Caller supplies commit and optional rollback callbacks; supported incubation facade       |
-| Declarative extension packages | `@sytui/extension-sdk`                                    | Value-only manifests and compatibility checks; supported incubation                       |
-| Supervised component execution | `@sytui/extension-host` via `createSytuiExtensionAdapter` | Host policy, verified artifact, and fail-closed process boundary required; experimental   |
-| Node terminal boundary         | `@sytui/host-node`                                        | Low-level controlled host; ordinary applications should use `sytui`; supported incubation |
+| Need                         | Public entry point                 | Ownership and status                                                                      |
+| ---------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------- |
+| External editor handoff      | `createSytuiExternalEditorAdapter` | Caller supplies the callback; SyTUI never launches an editor; supported incubation facade |
+| Commit and rollback receipts | `runSytuiTransaction`              | Caller supplies commit and optional rollback callbacks; supported incubation facade       |
+| Node terminal boundary       | `@sytui/host-node`                 | Low-level controlled host; ordinary applications should use `sytui`; supported incubation |
 
 ## Safety and compatibility rules
 

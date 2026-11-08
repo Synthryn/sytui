@@ -33,7 +33,7 @@ void test("matches the canonical Node engine boundary", () => {
 });
 
 void test("runs the complete offline checkout bootstrap without a shell", () => {
-  assert.equal(LOCAL_PACKAGE_DIRECTORIES.length, 10);
+  assert.equal(LOCAL_PACKAGE_DIRECTORIES.length, 8);
   const root = fixture();
   const calls = [];
   let packDirectory;
@@ -78,7 +78,7 @@ void test("runs the complete offline checkout bootstrap without a shell", () => 
       "--no-save",
       join(packDirectory, "sytui-spec-0.0.0.tgz"),
     ]);
-    assert.equal(install.args.filter((argument) => argument.endsWith(".tgz")).length, 10);
+    assert.equal(install.args.filter((argument) => argument.endsWith(".tgz")).length, 8);
     assert.equal(calls.at(-1)?.args.join(" "), `--prefix ${appRoot} run check`);
     assert.equal(existsSync(packDirectory), false);
   } finally {

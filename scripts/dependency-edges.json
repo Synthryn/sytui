@@ -5,13 +5,6 @@
     "@example/sytui-showcase": ["@sytui/react", "@sytui/testing", "sytui"],
     "@sytui/controllers": ["@sytui/core"],
     "@sytui/core": ["@sytui/spec"],
-    "@sytui/extension-host": [
-      "@sytui/core",
-      "@sytui/extension-sdk",
-      "@sytui/host-node",
-      "@sytui/spec"
-    ],
-    "@sytui/extension-sdk": ["@sytui/spec"],
     "@sytui/host-node": ["@sytui/core", "@sytui/jsx", "@sytui/spec"],
     "@sytui/jsx": ["@sytui/core", "@sytui/spec"],
     "@sytui/react": ["@sytui/core", "@sytui/jsx", "@sytui/ui"],
@@ -37,15 +30,12 @@
     "sytui-workspace": []
   },
   "rust": {
-    "sytui-cabi": ["sytui-engine", "sytui-frontend", "sytui-protocol"],
     "sytui-engine": ["sytui-protocol"],
     "sytui-frontend": ["sytui-engine", "sytui-protocol"],
-    "sytui-napi": ["sytui-native-session", "sytui-secure-publish"],
+    "sytui-napi": ["sytui-native-session"],
     "sytui-native-session": ["sytui-engine", "sytui-frontend", "sytui-protocol", "sytui-terminal"],
     "sytui-native-test": ["sytui-native-session", "sytui-protocol"],
-    "sytui-pyo3": ["sytui-engine", "sytui-protocol"],
     "sytui-protocol": [],
-    "sytui-runner": ["sytui-engine", "sytui-frontend", "sytui-protocol", "sytui-terminal"],
     "sytui-secure-publish": [],
     "sytui-terminal": ["sytui-engine", "sytui-protocol"]
   }

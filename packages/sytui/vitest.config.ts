@@ -69,12 +69,6 @@ export default defineConfig({
           new URL("../sytui-host-node/src/native-input-publication-private.ts", import.meta.url),
         ),
       },
-      {
-        find: /^@sytui\/extension-host$/u,
-        replacement: fileURLToPath(
-          new URL("../sytui-extension-host/src/index.ts", import.meta.url),
-        ),
-      },
       ...workspaceSourceAliases(),
     ],
   },

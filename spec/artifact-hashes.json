@@ -1,13 +1,11 @@
 {
   "hashAlgorithm": "sha256",
   "current": {
-    "spec/sytui/c-abi-manifest.json": "7fd4c5a8053b6ab1eb68baa2e2f15224aeb0d018ba561a0bbf796b8a55218093",
     "spec/sytui/canonical-values.json": "c4c02c05f7e2e42e812b2fc9bf80ca1b19a95b34261ec83937b4f64abec29342",
     "spec/sytui/child-vt-surface-manifest.json": "94d7cab7a1fc698dc782c9f5f35a8dc8f745fc7455c6262c0e698e05a00a1f95",
     "spec/sytui/closed-schema-report.json": "1999dbf52b4a59f72fb5f43376d901f305eff507e0cce1bc3dba81432ac78ab5",
     "spec/sytui/compatibility-matrix.json": "edfa01c2c4311d34d80ec4926de41e673db2af51eccce0ca917394197eb926fb",
     "spec/sytui/component-catalogue.json": "f00ace95e25aa63af327a1e3cd7f7a5dd3ceb85023fb52a5b8be19197dbdc184",
-    "spec/sytui/cross-language-corpus.json": "15e2ed569ac6903df0b64ecaadba39299d5e5569679ed4a73a25d7714a1195a7",
     "spec/sytui/digest-report.md": "8116a36f1eaed6ee32a91ce3723ef9236cbae1423b6f19985792c29cc497b99a",
     "spec/sytui/invalid-fixtures.md": "f625db821538d685ccef932358383097f3a0166fc9e81e21b6b53b278bbf4694",
     "spec/sytui/manifest.json": "79ebd3bf076a39fbba50f4ae061c7aa885401d70054819f80ef0f1836fdf164b",
@@ -47,8 +45,8 @@
     "spec/tailwind-compat-tailwind-variants.ts": "ecb4c36be2ec4ef2dde54e715cdcd92e3f5b8620a9a08ca9b4e51350db5cbf73",
     "spec/tailwind-compat.json": "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f",
     "spec/tailwind-compat.schema.json": "05c06568d6c6ef3f844fc0e2009bf7a8ff6c5de37cb166ee9e8bb43cf078bdba",
-    "spec/tailwind-compatibility-contract.json": "bec2bc9f3e67eb56916914681ef9c298cf4258d8d2f2f15c399897cffdf63182",
-    "spec/tailwind-compatibility-revision-ledger.json": "d17100a9f7a7fc70a60092aaeabcce3fa9666be8cace605a29ad1e04404c02cf",
+    "spec/tailwind-compatibility-contract.json": "f30fafc7161d8b17de455e49e5275623a9762dc15007ebd68b2843346f9149f8",
+    "spec/tailwind-compatibility-revision-ledger.json": "4fd33f9dedd88dbd0d81af0ec248d0f28df3a4e12d1a960e4c0a819b0368d698",
     "spec/tailwind-property-order-revision-ledger.json": "8c9142b0d0d95155ac505c77d6f8c5f4b84115017c81df80d16656c9802fcb87",
     "spec/tailwind-property-order.json": "1192f1d1b8a53e255fa462132b941e7d53014a117f57eed81ac0675a1be27358",
     "spec/tailwind-terminal-mapping.json": "a5179574a2f1dfd9b6eee8f08b966a3049f8ffacb18f95684d9fd7afe19ffafb"

@@ -306,7 +306,7 @@ void test("recognizes every JavaScript and TypeScript test runner layout", () =>
     "packages/host/test/public-types.d.ts",
     "packages/core/dist/test/index.test.js",
     "crates/engine/tests/layout.rs",
-    "bindings/python/tests/test_app.py",
+    "tools/python/tests/test_app.py",
   ]) {
     assert.equal(isTestFile(path), false, path);
   }

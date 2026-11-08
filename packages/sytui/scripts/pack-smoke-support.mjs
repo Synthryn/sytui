@@ -39,8 +39,6 @@ export const PUBLIC_PACKAGE_NAMES = Object.freeze([
   "@sytui/react",
   "@sytui/host-node",
   "@sytui/ui",
-  "@sytui/extension-sdk",
-  "@sytui/extension-host",
   "@sytui/testing",
   "sytui",
 ]);
@@ -49,8 +47,6 @@ export const CORE_PUBLIC_PACKAGE_NAMES = Object.freeze([
   "@sytui/spec",
   "@sytui/core",
   "@sytui/controllers",
-  "@sytui/extension-sdk",
-  "@sytui/extension-host",
   "@sytui/host-node",
   "@sytui/jsx",
   "@sytui/react",

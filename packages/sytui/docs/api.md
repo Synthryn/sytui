@@ -256,33 +256,11 @@ await run(<Status />).waitUntilExit();
 
 ## Application takeover adapters
 
-Applications can keep ownership of external tools and extension execution while
+Applications can keep ownership of external tools while
 presenting their state through typed SyTUI contracts. The adapters
 are deliberately inert: they do not read credentials, spawn an editor, open a
 path, use the network, or install process handlers.
 
-- `loadComponentRunnerHandle` validates one `ComponentRunnerArtifact` and
-  returns a typed redacted result; its `artifactBytes` must be canonical
-  standard base64 for the complete module bytes, and `artifactDigest` is the
-  lowercase SHA-256 digest of those decoded bytes. The artifact exports a
-  `createComponentRunner` (or default) factory and cannot be replaced with a
-  caller closure. Bind the same record through the host policy's typed
-  `trustedArtifact` field, then pass the successful handle to
-  `createSytuiExtensionAdapter` with an execution gate. The adapter
-  refuses malformed manifests, incompatible extension API ranges, unavailable
-  required capabilities, and invalid host policy before worker startup. It
-  accepts dispatch requests as canonical JSON text and rejects oversized
-  frames before queueing or parsing them. It requires a fail-closed OS/process
-  boundary and Node permission checks on a
-  supported POSIX runtime; unsupported platforms and runtimes are refused
-  before artifact evaluation. Artifact code has no Node built-in imports or
-  filesystem, network, child-process, process, or environment authority. That
-  restriction applies to artifact code only: the SyTUI host itself opens
-  private runtime paths and spawns the isolated worker that executes it; those
-  host operations are not authority granted to artifact code. This is a
-  defence-in-depth trust boundary, not a formally verified sandbox, and it does
-  not grant terminal authority. Manifest imports and scopes do not remove
-  these restrictions.
 - `createSytuiExternalEditorAdapter` validates a bounded UTF-8 request and
   returns a bounded completion receipt. Its required callback is an explicit
   caller-owned handoff; SyTUI never invokes a shell or editor binary.

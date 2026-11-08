@@ -64,9 +64,8 @@ consumer rather than running a normal registry install:
 ```sh
 export PACK_DIR="$(mktemp -d)"
 for package in \
-  sytui-spec sytui-core sytui-controllers sytui-extension-sdk \
-  sytui-extension-host sytui-host-node sytui-jsx \
-  sytui-ui sytui-react sytui-testing sytui; do
+  sytui-spec sytui-core sytui-controllers sytui-host-node \
+  sytui-jsx sytui-ui sytui-react sytui-testing sytui; do
   npm --prefix "$SYTUI_ROOT/packages/$package" run build --silent
   (cd "$SYTUI_ROOT/packages/$package" && npm pack \
     --ignore-scripts --pack-destination "$PACK_DIR" --silent

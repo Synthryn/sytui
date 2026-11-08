@@ -68,18 +68,18 @@ void test("maps every closure package into the repository owner scope", () => {
 });
 
 void test("rewrites only staging metadata and exact internal dependency names", () => {
-  const source = sourceEntries().get("@sytui/extension-host").manifest;
+  const source = sourceEntries().get("@sytui/host-node").manifest;
   const transformed = transformManifest({
     manifest: source,
-    originalName: "@sytui/extension-host",
-    publishedName: "@synthryn/extension-host",
+    originalName: "@sytui/host-node",
+    publishedName: "@synthryn/host-node",
     owner: "Synthryn",
     repository: parseRepository(REPOSITORY),
     version: "0.0.0",
   });
-  assert.equal(source.name, "@sytui/extension-host");
+  assert.equal(source.name, "@sytui/host-node");
   assert.equal(source.private, true);
-  assert.equal(transformed.name, "@synthryn/extension-host");
+  assert.equal(transformed.name, "@synthryn/host-node");
   assert.equal(transformed.private, undefined);
   assert.deepEqual(transformed.repository, {
     type: "git",
@@ -91,8 +91,8 @@ void test("rewrites only staging metadata and exact internal dependency names", 
     () =>
       transformManifest({
         manifest: source,
-        originalName: "@sytui/extension-host",
-        publishedName: "@other/extension-host",
+        originalName: "@sytui/host-node",
+        publishedName: "@other/host-node",
         owner: "other",
         repository: parseRepository(REPOSITORY),
         version: "0.0.0",

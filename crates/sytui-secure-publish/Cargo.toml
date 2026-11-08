@@ -16,7 +16,6 @@ sha2 = { version = "0.10.9", default-features = false, optional = true }
 [features]
 default = ["publisher"]
 publisher = ["dep:serde", "dep:serde_json", "dep:sha2"]
-cleanup-journal = ["dep:serde", "dep:serde_json", "dep:sha2"]
 
 [lints]
 workspace = true

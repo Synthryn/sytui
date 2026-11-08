@@ -20,7 +20,6 @@ const NATIVE_ARTIFACT_MANIFEST = join(
 const ARCHITECTURE_DOCUMENT = join(REPOSITORY_ROOT, "docs/architecture.md");
 const NATIVE_SESSION_MANIFEST = join(REPOSITORY_ROOT, "crates/sytui-native-session/Cargo.toml");
 const NAPI_MANIFEST = join(REPOSITORY_ROOT, "crates/sytui-napi/Cargo.toml");
-const PROCESS_BOUNDARY_PHRASE = /fail-closed\s+OS\/process\s+boundary/u;
 const readDoc = (path) => readFileSync(join(PACKAGE_ROOT, path), "utf8");
 const specManifest = JSON.parse(
   readFileSync(join(PACKAGE_ROOT, "../../spec/sytui/manifest.json"), "utf8"),
@@ -48,17 +47,6 @@ function assertProjectJsxConfiguration(document, label, jsxImportSource = "sytui
     `${label} JSX runtime`,
   );
 }
-
-test("requires the process-boundary phrase across Markdown whitespace", () => {
-  assert.match(
-    "Production admission requires fail-closed OS/process\nboundary.",
-    PROCESS_BOUNDARY_PHRASE,
-  );
-  assert.doesNotMatch(
-    "Production admission requires OS/process boundary.",
-    PROCESS_BOUNDARY_PHRASE,
-  );
-});
 
 test("keeps JSX project options and removes per-file pragmas", () => {
   const repositoryReadme = readFileSync(join(PACKAGE_ROOT, "../../README.md"), "utf8");
@@ -137,7 +125,6 @@ test("keeps public documentation aligned with the facade contracts", () => {
     "## Image and cell fallback",
     "## Diagnostics and visual inspection",
     "## Accessibility",
-    "## Extensions",
     "## Recipes and test expectations",
   ]) {
     assert.match(productGuide, new RegExp(heading.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"), "u"));
@@ -268,27 +255,6 @@ test("keeps public documentation aligned with the facade contracts", () => {
     stability.includes(`current core contract is \`sytui.core:${specManifest.revision}\``),
     true,
   );
-  for (const [label, document] of [
-    ["facade README", readme],
-    ["facade API guide", api],
-    ["product guide", productGuide],
-    ["stability matrix", stability],
-  ]) {
-    assert.match(document, PROCESS_BOUNDARY_PHRASE, `${label} omits the process boundary`);
-    assert.match(document, /Node built-in\s+imports/u, `${label} omits Node import denial`);
-    assert.match(
-      document,
-      /filesystem,\s+network,\s+child-process,\s+process,\s+or environment/u,
-      `${label} omits authority denial`,
-    );
-    assert.match(
-      document,
-      /unsupported platforms and runtimes are refused/iu,
-      `${label} omits unsupported refusal`,
-    );
-    assert.match(document, /not a formally verified sandbox/u, `${label} omits verification scope`);
-  }
-
   const documentedSurfaces = [
     "AppShell",
     "Stack",
@@ -523,16 +489,6 @@ test("keeps architecture ownership links and validation commands executable", ()
     ["npm --workspace=@sytui/spec run test", "packages/sytui-spec/package.json", "test"],
     ["npm --workspace=@sytui/testing run test", "packages/sytui-testing/package.json", "test"],
     ["npm --workspace=@sytui/ui run test", "packages/sytui-ui/package.json", "test"],
-    [
-      "npm --workspace=@sytui/extension-sdk run test",
-      "packages/sytui-extension-sdk/package.json",
-      "test",
-    ],
-    [
-      "npm --workspace=@sytui/extension-host run test",
-      "packages/sytui-extension-host/package.json",
-      "test",
-    ],
     [
       "npm --workspace=@sytui/host-node run runtime:smoke:node",
       "packages/sytui-host-node/package.json",

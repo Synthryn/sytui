@@ -20,32 +20,19 @@ called a stable public release. Every package currently reports version
 
 ## Package status
 
-| Package                 | Level                  | Intended use                                                   | Boundary                                                                                                               |
-| ----------------------- | ---------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `sytui`                 | Supported (incubation) | Preferred application facade                                   | Import the package root; start with `run`.                                                                             |
-| `@sytui/spec`           | Supported (incubation) | Versioned schemas, revisions, and conformance values           | Framework-, terminal-, and runtime-neutral contract.                                                                   |
-| `@sytui/core`           | Supported (incubation) | Scene admission, layout/render values, lifecycle, and recovery | Headless; it does not own a TTY or terminal bytes.                                                                     |
-| `@sytui/controllers`    | Supported (incubation) | Framework-neutral state and interaction controllers            | Headless; keyboard and pointer routes converge on semantic commands.                                                   |
-| `@sytui/jsx`            | Supported (incubation) | Internal JSX runtime used by the facade                        | Use `sytui` and `@sytui/react`; direct imports are not a consumer contract.                                            |
-| `@sytui/ui`             | Supported (incubation) | Internal component catalogue used by the facade                | Use `sytui/ui`; direct imports are not a consumer contract.                                                            |
-| `@sytui/host-node`      | Supported (incubation) | Node input, terminal routing, writer, and teardown host        | Low-level host; ordinary applications should enter through `sytui`.                                                    |
-| `@sytui/testing`        | Supported (incubation) | Deterministic component, frame, and user-event tests           | Development/test dependency; it does not replace a physical PTY test.                                                  |
-| `@sytui/extension-sdk`  | Supported (incubation) | Declarative extension manifests and compatibility checks       | Use through `createSytuiExtensionAdapter`; package values remain bounded and value-only.                               |
-| `@sytui/extension-host` | Experimental           | Supervised extension lifecycle behind the public facade        | Use a host-produced runner handle and execution gate; supported POSIX cells require a fail-closed OS/process boundary. |
+| Package              | Level                  | Intended use                                                   | Boundary                                                                    |
+| -------------------- | ---------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `sytui`              | Supported (incubation) | Preferred application facade                                   | Import the package root; start with `run`.                                  |
+| `@sytui/spec`        | Supported (incubation) | Versioned schemas, revisions, and conformance values           | Framework-, terminal-, and runtime-neutral contract.                        |
+| `@sytui/core`        | Supported (incubation) | Scene admission, layout/render values, lifecycle, and recovery | Headless; it does not own a TTY or terminal bytes.                          |
+| `@sytui/controllers` | Supported (incubation) | Framework-neutral state and interaction controllers            | Headless; keyboard and pointer routes converge on semantic commands.        |
+| `@sytui/jsx`         | Supported (incubation) | Internal JSX runtime used by the facade                        | Use `sytui` and `@sytui/react`; direct imports are not a consumer contract. |
+| `@sytui/ui`          | Supported (incubation) | Internal component catalogue used by the facade                | Use `sytui/ui`; direct imports are not a consumer contract.                 |
+| `@sytui/host-node`   | Supported (incubation) | Node input, terminal routing, writer, and teardown host        | Low-level host; ordinary applications should enter through `sytui`.         |
+| `@sytui/testing`     | Supported (incubation) | Deterministic component, frame, and user-event tests           | Development/test dependency; it does not replace a physical PTY test.       |
 
 The supported list is a controlled-use list, not a claim that the packages
 are semver-stable or ready for an unpinned public install.
-
-Unsupported platforms and runtimes are refused before artifact evaluation. On
-supported POSIX cells, artifact code has no Node built-in
-imports or filesystem, network, child-process, process, or environment
-authority. That restriction applies to artifact code only: the SyTUI host
-itself opens private runtime paths and spawns the isolated worker that executes
-it; those host operations are not authority granted to artifact code.
-Production admission fails closed when the OS/process boundary or Node
-permission checks are unavailable. This is a defence-in-depth trust boundary,
-not a formally verified sandbox, and it does not replace host review of
-extension artifacts and policy.
 
 ## Runtime baseline
 

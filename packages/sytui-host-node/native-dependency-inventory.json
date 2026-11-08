@@ -3,7 +3,7 @@
   "packageName": "@sytui/host-node",
   "crate": "sytui-napi",
   "lockfile": "Cargo.lock",
-  "lockfileSha256": "99e09c7167d1c661a5109b4bb99e398bb19418b61ff46809d44abbdc4283fb54",
+  "lockfileSha256": "99fe0f93466f7a9bfc9ab2ef51965c1c02e0a2bb08dd1631cce75a6c66bf98f9",
   "licenseSourceManifest": {
     "path": "packages/sytui-host-node/native-license-sources.json",
     "sha256": "9869527a1152717766e14eff5c059daa4360eeedc3f671b802b49b626c09adf5",
@@ -1369,7 +1369,7 @@
         "linux-raw-sys@0.12.1",
         "windows-sys@0.61.2"
       ],
-      "features": ["alloc", "fs", "process", "pty", "std", "stdio", "system", "termios", "time"],
+      "features": ["alloc", "fs", "process", "pty", "std", "stdio", "system", "termios"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -1410,7 +1410,7 @@
       ],
       "repository": "https://github.com/serde-rs/serde",
       "dependencies": ["serde_core@1.0.229", "serde_derive@1.0.229"],
-      "features": ["default", "derive", "serde_derive", "std"],
+      "features": ["default", "std"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -1468,7 +1468,7 @@
       ],
       "repository": "https://github.com/serde-rs/serde",
       "dependencies": ["proc-macro2@1.0.107", "quote@1.0.47", "syn@3.0.5"],
-      "features": ["default"],
+      "features": [],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -2488,15 +2488,11 @@
         "default",
         "Win32",
         "Win32_Foundation",
-        "Win32_Networking",
-        "Win32_Networking_WinSock",
         "Win32_Security",
         "Win32_Storage",
         "Win32_Storage_FileSystem",
         "Win32_System",
-        "Win32_System_Console",
-        "Win32_System_Diagnostics",
-        "Win32_System_Diagnostics_Debug"
+        "Win32_System_Console"
       ],
       "licenseFiles": [
         {
@@ -2699,5 +2695,5 @@
       "copyrightFiles": []
     }
   ],
-  "inventorySha256": "db50e7b5fb4870a0f470c8d6b8019f33d4da42be40dcfee17ac323547cf31df5"
+  "inventorySha256": "55e96f222480313f25eea3cc494e27af8f3670daeb23da54e4db947cde840e53"
 }

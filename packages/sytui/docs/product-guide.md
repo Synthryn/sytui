@@ -527,42 +527,6 @@ dialogs use a dialog role and label, and a narrow shell exposes its drawer
 toggle as a button. Test role, name, value, focus, keyboard activation, pointer
 activation, and the 20-column fallback together.
 
-## Extensions
-
-There are two distinct extension seams:
-
-1. The declarative SDK accepts bounded value-only themes, token sets, keymaps,
-   recipes, icon sets, and scene templates. `computeDeclarativePackageDigest`
-   covers the resource bytes; `loadDeclarativePackage` validates the manifest,
-   core contract, extension API range, provenance, capabilities, platform, and
-   resource profile before returning a package. Declarative values do not
-   execute code or gain terminal authority.
-2. The component host supervises a verified artifact through
-   `loadComponentRunnerHandle` and an application-owned execution policy. The
-   loader returns a typed redacted result for malformed input. Supply
-   `artifactBytes` as canonical standard base64 for the complete module bytes,
-   bind the same record through the policy's typed `trustedArtifact` field, and
-   use the lowercase SHA-256 digest of the decoded bytes as `artifactDigest`.
-   The artifact runs in a host-owned worker with bounded JSON frames, lifecycle
-   quotas, capability intersection, restart limits, and an extension API range.
-   A raw caller closure is not an accepted runner. Production admission
-   requires a fail-closed OS/process boundary and Node permission checks on a
-   supported POSIX runtime; unsupported platforms and runtimes are refused
-   before artifact evaluation. Artifact code has no Node built-in imports or
-   filesystem, network, child-process, process, or environment authority. That
-   restriction applies to artifact code only: the SyTUI host itself opens
-   private runtime paths and spawns the isolated worker that executes it; those
-   host operations are not authority granted to artifact code. This is a
-   defence-in-depth trust boundary, not a formally verified sandbox; manifest
-   imports and scopes do not remove these restrictions.
-
-Use `createSytuiExtensionAdapter` only after the caller has an admitted
-manifest and host-produced handle. Missing or incompatible ranges, unavailable
-required capabilities, stale generations, invalid provenance, malformed
-payloads, and resource-limit violations fail closed with a typed remedy.
-Production policies must not rely on the migration-only legacy API window.
-Keep extension state app-local; there is no process-global component registry.
-
 ## Recipes and test expectations
 
 For each product workflow, keep a public-path recipe that checks:
@@ -578,6 +542,6 @@ Use `@sytui/testing` for deterministic component and native-harness tests,
 then add a PTY test when physical terminal ownership, input, resize, or
 restoration is part of the workflow. The repository's product recipe fixture
 compiles public imports and renders every catalogue definition. Its narrow
-capture, accessibility projection, extension admission, media fallback,
+capture, accessibility projection, media fallback,
 diagnostic redaction, and native capture checks are the executable companion
 to this guide.

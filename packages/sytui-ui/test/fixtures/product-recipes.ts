@@ -8,20 +8,7 @@ import {
   openAccessibilityView,
   type AccessibilitySourceNode,
 } from "@sytui/core";
-import {
-  admitComponentHost,
-  runnerBudget,
-  type ComponentHostPolicy,
-  type ComponentManifest,
-} from "@sytui/extension-host";
-import {
-  computeDeclarativePackageDigest,
-  loadDeclarativePackage,
-  parseAppLocalComponentSlotScope,
-  type DeclarativeManifest,
-  type DeclarativePackageResources,
-} from "@sytui/extension-sdk";
-import { SYTUI_CORE_REVISION, type ResourceProfile, type SemanticState } from "@sytui/spec";
+import type { SemanticState } from "@sytui/spec";
 import { jsx, Text as NativeText, View, type UIElement } from "@sytui/jsx";
 import { Chart as ReactChart } from "@sytui/react";
 import { createSytuiExternalEditorAdapter, run } from "sytui";
@@ -320,122 +307,6 @@ const accessibilityView = accessibilitySnapshot.ok
   : accessibilitySnapshot;
 const accessibilityShortcut = accessibility.openView;
 
-const resourceProfile: ResourceProfile = {
-  profileId: "product:0.1",
-  revision: "0.1",
-  memoryBytes: 64 * 1024 * 1024,
-  stackBytes: 1024 * 1024,
-  executionMicros: 1000,
-  hostCallMicros: 500,
-  messageBytes: 4096,
-  sceneNodes: 8,
-  sceneDepth: 8,
-  pendingTasks: 2,
-  eventsPerSecond: 8,
-  outputBytes: 100_000,
-  terminalOperations: 0,
-  writeBoundaries: 0,
-  persistentStateBytes: 0,
-  restartsPerMinute: 2,
-};
-const declarativeResources: DeclarativePackageResources = {
-  themes: [
-    {
-      id: "default",
-      mode: "adaptive",
-      tokenSetId: "base",
-      recipeIds: ["surface"],
-      iconSetId: "icons",
-      keymapId: "keys",
-    },
-  ],
-  tokenSets: [{ id: "base", values: { accent: "accent" }, aliases: {} }],
-  keymaps: [{ id: "keys", bindings: [{ keys: ["ctrl+k"], command: "open", when: null }] }],
-  recipes: [{ id: "surface", base: { background: "surface" }, variants: [] }],
-  iconSets: [{ id: "icons", icons: [{ id: "bullet", unicode: "*", ascii: "*" }] }],
-  sceneTemplates: [
-    {
-      id: "shell",
-      root: {
-        id: "root",
-        kind: "view",
-        text: null,
-        label: "Shell",
-        value: null,
-        recipeId: "surface",
-        children: [],
-      },
-    },
-  ],
-};
-const declarativeManifest: DeclarativeManifest = {
-  manifestRevision: "0.1",
-  packageId: "product.recipes",
-  artifactVersion: "1.0.0",
-  artifactDigest: computeDeclarativePackageDigest(declarativeResources),
-  contractId: "sytui.core",
-  contractRevision: SYTUI_CORE_REVISION,
-  semanticHash: "b".repeat(64),
-  extensionApi: ">=0.4 <0.5",
-  contributionId: "product.theme",
-  displayName: "Product recipes",
-  extensionClass: "declarative",
-  capabilityRequests: [],
-  resourceProfile,
-  stateSchemaRevision: "0",
-  platforms: ["universal"],
-  licenseExpression: "MIT",
-  publisher: { name: "SyTUI", source: "https://example.test/sytui" },
-  provenanceDigest: null,
-};
-const loadedDeclarative = loadDeclarativePackage(
-  { manifest: declarativeManifest, resources: declarativeResources, source: { kind: "bundled" } },
-  {
-    platform: "universal",
-    profile: "product:0.1",
-    expectedSource: { kind: "bundled" },
-    extensionApiVersion: "0.4",
-    supportedContractRange: SYTUI_CORE_REVISION,
-  },
-);
-const slotScope = parseAppLocalComponentSlotScope({
-  slots: [{ componentId: "product", slotId: "status", defaultValue: "ready" }],
-  overrides: [{ componentId: "product", slotId: "status", value: "done" }],
-});
-
-const componentManifest: ComponentManifest = {
-  manifestRevision: "0.1",
-  packageId: "product.component",
-  artifactVersion: "1.0.0",
-  artifactDigest: "a".repeat(64),
-  contractId: "sytui.core",
-  contractRevision: SYTUI_CORE_REVISION,
-  semanticHash: "b".repeat(64),
-  extensionApi: ">=0.4 <0.5",
-  contributionId: "product.component",
-  installationId: "product.install",
-  instanceId: "product.instance",
-  displayName: "Product component",
-  extensionClass: "component",
-  imports: [],
-  capabilityRequests: [],
-  resourceProfile,
-  stateSchemaRevision: "0",
-  platforms: ["universal"],
-  licenseExpression: "MIT",
-  publisher: { name: "SyTUI", source: "https://example.test/sytui" },
-  provenanceDigest: null,
-};
-const hostPolicy: ComponentHostPolicy = {
-  importAllowlist: [],
-  supportedCapabilities: [],
-  applicationCapabilities: [],
-  userCapabilities: [],
-  resourceLimits: resourceProfile,
-};
-const hostAdmission = admitComponentHost(componentManifest, hostPolicy);
-const budget = runnerBudget(resourceProfile);
-
 externalEditorAdapter.dispose();
 testingRenderer.dispose();
 nativeHarness.dispose();
@@ -447,10 +318,6 @@ void [
   renderedProduct,
   accessibilityView,
   accessibilityShortcut,
-  loadedDeclarative,
-  slotScope,
-  hostAdmission,
-  budget,
   externalEditorReceipt,
   renderDiagnostic,
   serializedRenderDiagnostic,

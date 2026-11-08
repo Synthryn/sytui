@@ -25,10 +25,3 @@ callers remain responsible for the code and callbacks they run.
 Dependency advisories can be checked with `npm audit`. A dependency report
 without an exploitable SyTUI impact is still useful, but please identify the
 affected package and reachable code path.
-
-Private Node worker roots and cleanup journals do not use `NODE_ENV` or
-`SYTUI_TEST_PRIVATE_RUNTIME_ROOT`. The runtime always selects the canonical
-temporary parent plus `sytui-private-runtime-<uid>`; the scavenger cursor always
-uses the attested `HOME/.sytui` directory. Tests isolate these same paths with
-owned temporary parents and homes, without relaxing canonicalization,
-ownership, mode, symlink, or retained-identity checks.

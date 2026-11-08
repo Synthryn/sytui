@@ -27,10 +27,6 @@ import {
 import { assertPackagedGnuProducers } from "./gnu-producer-schema.mjs";
 import { assertPackedNativeProvenance, extractPackedFile } from "./pack-native-extraction.mjs";
 import {
-  PACKED_EXTENSION_HOST_CONTRACT,
-  PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
-} from "./pack-extension-host-check.mjs";
-import {
   assertPackedRemoval,
   assertRepositoryRemoval,
   TASK_157_REMOVAL_RULES,
@@ -592,52 +588,6 @@ test("rejects duplicate packed member headers", { skip: process.platform === "wi
   } finally {
     rmSync(temporaryDirectory, { recursive: true, force: true });
   }
-});
-
-test("packed primordial admission does not serialize a successful supervisor", () => {
-  assert.doesNotMatch(
-    PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
-    /JSON\.stringify\(legitimateResult\)/u,
-  );
-  assert.match(
-    PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
-    /if \(!legitimateResult\.ok\) \{\s*assert\.fail\(/u,
-  );
-  assert.match(
-    PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
-    /serializeCanonicalJson\(\{\s*code: legitimateResult\.error\.code,/u,
-  );
-  assert.match(
-    PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
-    /legitimateHost\.dispatch\(\s*serializeCanonicalJson\(\{/u,
-  );
-  assert.match(
-    PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
-    /assert\.equal\(legitimateTurn\.error\.code, "SYTUI_COMPONENT_TRAP"\)/u,
-  );
-  assert.match(
-    PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
-    /assert\.equal\(legitimateHost\.snapshot\.phase, "failed"\)/u,
-  );
-});
-
-test("packed lifecycle contract serializes trapped and restarted turns", () => {
-  assert.match(
-    PACKED_EXTENSION_HOST_CONTRACT,
-    /lifecycleHost\.dispatch\(\s*serializeCanonicalJson\(\{/u,
-  );
-  assert.match(
-    PACKED_EXTENSION_HOST_CONTRACT,
-    /assert\.equal\(lifecycleTurn\.error\.code, "SYTUI_COMPONENT_TRAP"/u,
-  );
-  assert.match(
-    PACKED_EXTENSION_HOST_CONTRACT,
-    /assert\.equal\(lifecycleHost\.snapshot\.phase, "failed"\)/u,
-  );
-  assert.match(
-    PACKED_EXTENSION_HOST_CONTRACT,
-    /const lifecycleSecondTurn = await lifecycleHost\.dispatch\(\s*serializeCanonicalJson\(\{\s*instanceId: "packed\.instance",\s*generation: "2"/u,
-  );
 });
 
 test("command failures retain native exit and signal evidence", () => {

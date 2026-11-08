@@ -22,8 +22,6 @@ const packageNames = Object.freeze([
   "@sytui/spec",
   "@sytui/core",
   "@sytui/controllers",
-  "@sytui/extension-sdk",
-  "@sytui/extension-host",
   "@sytui/host-node",
   "@sytui/jsx",
   "@sytui/testing",

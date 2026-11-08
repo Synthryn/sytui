@@ -17,7 +17,7 @@ import {
   createReleaseEnvironment,
   isAuthenticatedReleaseRustExecution,
 } from "./release-environment.mjs";
-import { assertExtensionApiContract, assertReleaseSpecContracts } from "./release-contract.mjs";
+import { assertReleaseSpecContracts } from "./release-contract.mjs";
 import {
   assertPackageLock,
   assertReleaseScriptComposition,
@@ -443,7 +443,6 @@ export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
     throw new Error("release channel is not fail-closed for publication");
   }
   assertReleaseSpecContracts(root, metadata);
-  assertExtensionApiContract(root);
 
   const entries = packageManifests(root, CANONICAL_RELEASE_PACKAGE_NAMES);
   const packageRoot = resolve(join(root, "packages"));

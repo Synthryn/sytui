@@ -1,18 +1,10 @@
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import {
-  lstatSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { assertExtensionApiContract, assertReleaseSpecContracts } from "./release-contract.mjs";
+import { assertReleaseSpecContracts } from "./release-contract.mjs";
 import { assertReleaseContract, createReleaseEnvironment } from "./release-check.mjs";
 import { writeMinimalReleaseFixture } from "./release-check-fixture.mjs";
 import { assertReleaseScriptComposition } from "./release-package-contract.mjs";
@@ -205,7 +197,7 @@ void test("keeps the host-node native import-cycle test in the canonical release
   }
 });
 
-void test("accepts canonical spec and extension release contracts", () => {
+void test("accepts canonical spec release contracts", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
     const value = metadata(fixture);
@@ -213,7 +205,6 @@ void test("accepts canonical spec and extension release contracts", () => {
     assert.equal(contracts.core.contractId, "sytui.core");
     assert.equal(contracts.native.contractId, "sytui.native.slice");
     assert.equal(contracts.child.contractId, "sytui.child.vt.surface");
-    assert.doesNotThrow(() => assertExtensionApiContract(fixture));
     withRustExecution(fixture, (execution) => {
       assert.doesNotThrow(() => assertReleaseContract(fixture, { rustExecution: execution }));
     });
@@ -527,59 +518,6 @@ void test("rejects every manifest alias beside the single current manifest", () 
   }
 });
 
-void test("rejects extension API drift, alias cycles, and symlinked source", () => {
-  const fixture = writeMinimalReleaseFixture();
-  const sourcePath = join(fixture, "packages/sytui-extension-sdk/src/extension-api.ts");
-  try {
-    const source = readFileSync(sourcePath, "utf8");
-    writeFileSync(sourcePath, source.replace('"0.4" as const', '"0.3" as const'));
-    assert.throws(() => assertExtensionApiContract(fixture), /not canonical/u);
-
-    writeFileSync(
-      sourcePath,
-      [
-        "export const SYTUI_EXTENSION_API_VERSION = EXTENSION_API_VERSION;",
-        "export const SYTUI_EXTENSION_API_RANGE = EXTENSION_API_RANGE;",
-        "export const EXTENSION_API_VERSION = SYTUI_EXTENSION_API_VERSION;",
-        "export const EXTENSION_API_RANGE = SYTUI_EXTENSION_API_RANGE;",
-        "",
-      ].join("\n"),
-    );
-    assert.throws(() => assertExtensionApiContract(fixture), /constant is missing/u);
-
-    const external = mkdtempSync(join(tmpdir(), "sytui-extension-api-external-"));
-    try {
-      const replacement = join(external, "extension-api.ts");
-      writeFileSync(replacement, source);
-      rmSync(sourcePath);
-      symlinkSync(replacement, sourcePath);
-      assert.equal(lstatSync(sourcePath).isSymbolicLink(), true);
-      assert.throws(() => assertExtensionApiContract(fixture), /not a regular file/u);
-    } finally {
-      rmSync(external, { force: true, recursive: true });
-    }
-  } finally {
-    rmSync(fixture, { force: true, recursive: true });
-  }
-});
-
-void test("release contract refuses extension API drift before Rust checks", () => {
-  const fixture = writeMinimalReleaseFixture();
-  try {
-    const sourcePath = join(fixture, "packages/sytui-extension-sdk/src/extension-api.ts");
-    const source = readFileSync(sourcePath, "utf8");
-    writeFileSync(sourcePath, source.replace('"0.4" as const', '"0.3" as const'));
-    withRustExecution(fixture, (execution) => {
-      assert.throws(
-        () => assertReleaseContract(fixture, { rustExecution: execution }),
-        /extension API version or range is not canonical/u,
-      );
-    });
-  } finally {
-    rmSync(fixture, { force: true, recursive: true });
-  }
-});
-
 void test("rejects no-op and partial critical release scripts", () => {
   const fixture = writeMinimalReleaseFixture();
   const rootManifestPath = join(fixture, "package.json");
@@ -596,7 +534,6 @@ void test("rejects no-op and partial critical release scripts", () => {
         "check:rust",
         "check:removal",
         "catalogue:check",
-        "python:style-schema:check",
         "native:authoring-data:check",
         "check",
         "check:serial",

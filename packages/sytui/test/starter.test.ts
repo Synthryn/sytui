@@ -161,8 +161,6 @@ describe("sytui starter", () => {
   it("keeps the quickstart archive closure complete", () => {
     const quickstart = fs.readFileSync(new URL("../docs/quickstart.md", import.meta.url), "utf8");
     expect(quickstart).toContain("sytui-ui sytui-react sytui-testing sytui;");
-    expect(quickstart).toContain("sytui-extension-sdk");
-    expect(quickstart).toContain("sytui-extension-host");
     expect(quickstart).toContain('"$PACK_DIR"/sytui-*.tgz');
     expect(quickstart).toContain('(cd "$SYTUI_ROOT/packages/$package" && npm pack');
     expect(quickstart).not.toContain('npm --prefix "$SYTUI_ROOT/packages/$package" pack');

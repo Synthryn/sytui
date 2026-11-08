@@ -3,8 +3,8 @@ SyTUI source attribution is provided separately in LICENSE; no upstream project 
 
 # Locked native dependency inventory
 
-- Cargo.lock SHA-256: 99e09c7167d1c661a5109b4bb99e398bb19418b61ff46809d44abbdc4283fb54
-- Inventory SHA-256: db50e7b5fb4870a0f470c8d6b8019f33d4da42be40dcfee17ac323547cf31df5
+- Cargo.lock SHA-256: 99fe0f93466f7a9bfc9ab2ef51965c1c02e0a2bb08dd1631cce75a6c66bf98f9
+- Inventory SHA-256: 55e96f222480313f25eea3cc494e27af8f3670daeb23da54e4db947cde840e53
 
 ## adler2 2.0.1
 
@@ -9370,7 +9370,7 @@ DEALINGS IN THE SOFTWARE.
 - Authors: Dan Gohman <dev@sunfishcode.online>, Jakub Konka <kubkon@jakubkonka.com>
 - Repository: https://github.com/bytecodealliance/rustix
 - Dependencies: bitflags@2.13.1, errno@0.3.14, libc@0.2.189, linux-raw-sys@0.12.1, windows-sys@0.61.2
-- Activated features: alloc, fs, process, pty, std, stdio, system, termios, time
+- Activated features: alloc, fs, process, pty, std, stdio, system, termios
 
 ### License files
 
@@ -9868,7 +9868,7 @@ at your option.
 - Authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>
 - Repository: https://github.com/serde-rs/serde
 - Dependencies: serde_core@1.0.229, serde_derive@1.0.229
-- Activated features: default, derive, serde_derive, std
+- Activated features: default, std
 
 ### License files
 
@@ -10302,7 +10302,6 @@ DEALINGS IN THE SOFTWARE.
 - Authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>
 - Repository: https://github.com/serde-rs/serde
 - Dependencies: proc-macro2@1.0.107, quote@1.0.47, syn@3.0.5
-- Activated features: default
 
 ### License files
 
@@ -15839,7 +15838,7 @@ DEALINGS IN THE SOFTWARE.
 - Registry checksum: ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc
 - Repository: https://github.com/microsoft/windows-rs
 - Dependencies: windows-link@0.2.1
-- Activated features: default, Win32, Win32_Foundation, Win32_Networking, Win32_Networking_WinSock, Win32_Security, Win32_Storage, Win32_Storage_FileSystem, Win32_System, Win32_System_Console, Win32_System_Diagnostics, Win32_System_Diagnostics_Debug
+- Activated features: default, Win32, Win32_Foundation, Win32_Security, Win32_Storage, Win32_Storage_FileSystem, Win32_System, Win32_System_Console
 
 ### License files
 

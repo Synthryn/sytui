@@ -94,12 +94,7 @@ function treeDigest(root, directory, label) {
 
 function packageDirectories(root) {
   return readdirSync(join(root, "packages"), { withFileTypes: true })
-    .filter(
-      (entry) =>
-        entry.isDirectory() &&
-        entry.name !== "sytui-extension-host" &&
-        entry.name !== "sytui-extension-sdk",
-    )
+    .filter((entry) => entry.isDirectory())
     .map((entry) => join(root, "packages", entry.name))
     .filter((directory) => existsSync(join(directory, "package.json")))
     .toSorted();

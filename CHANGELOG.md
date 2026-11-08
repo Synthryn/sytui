@@ -61,6 +61,11 @@ rerender }`.
 ### Removed
 
 - The Rust style bundle, its source scanner and `style-bundle` binary.
+- `@sytui/extension-sdk`, `@sytui/extension-host`, the Go, Python (PyO3) and C ABI
+  bindings (`bindings/`, `sytui-pyo3`, `sytui-cabi`), the unused `sytui-runner`
+  crate, the native cleanup-journal and retirement seams, the cross-language
+  corpus, conformance and benchmark scripts, and their CI steps, docs and
+  fixtures. Recoverable from tag `backup-dev-pre-alpha-plan-2026-11-08`.
 - The extension adapter in `sytui`; Python, Go and C bindings, the extension
   SDK/host and child-PTY suites are deferred and outside the Alpha gate.
 - GitHub workflows and archived spec revision copies; the Go formatting step and

@@ -3,13 +3,10 @@ members = [
     "crates/sytui-protocol",
     "crates/sytui-engine",
     "crates/sytui-frontend",
-    "crates/sytui-runner",
     "crates/sytui-terminal",
     "crates/sytui-napi",
     "crates/sytui-native-session",
     "crates/sytui-native-test",
-    "crates/sytui-pyo3",
-    "crates/sytui-cabi",
     "crates/sytui-secure-publish",
 ]
 resolver = "3"
@@ -26,7 +23,6 @@ sytui-protocol = { path = "crates/sytui-protocol", version = "0.0.0", default-fe
 sytui-engine = { path = "crates/sytui-engine", version = "0.0.0", default-features = false }
 sytui-terminal = { path = "crates/sytui-terminal", version = "0.0.0", default-features = false }
 sytui-frontend = { path = "crates/sytui-frontend", version = "0.0.0", default-features = false }
-sytui-secure-publish = { path = "crates/sytui-secure-publish", version = "0.0.0", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

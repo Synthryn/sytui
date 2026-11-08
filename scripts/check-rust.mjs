@@ -17,26 +17,16 @@ const RESOURCE_SAFE_ENVIRONMENT = Object.freeze({
 // instead of holding the whole CI job. The binaries are built before the bound starts.
 const TEST_BINARY_TIMEOUT_MS = 15 * 60 * 1_000;
 
-const DEFERRED_PACKAGES = new Set(["sytui-cabi", "sytui-pyo3"]);
-const ALPHA_EXCLUDES = ["--exclude", "sytui-cabi", "--exclude", "sytui-pyo3"];
 const CHECKS = Object.freeze([
   Object.freeze({ args: ["fmt", "--all", "--", "--check"] }),
   Object.freeze({
-    args: [
-      "check",
-      "--workspace",
-      ...ALPHA_EXCLUDES,
-      "--all-targets",
-      "--all-features",
-      "--locked",
-    ],
+    args: ["check", "--workspace", "--all-targets", "--all-features", "--locked"],
     rustflags: "-D warnings",
   }),
   Object.freeze({
     args: [
       "clippy",
       "--workspace",
-      ...ALPHA_EXCLUDES,
       "--all-targets",
       "--all-features",
       "--locked",
@@ -46,7 +36,7 @@ const CHECKS = Object.freeze([
     ],
   }),
   Object.freeze({
-    args: ["test", "--workspace", ...ALPHA_EXCLUDES, "--all-features", "--locked", "--no-run"],
+    args: ["test", "--workspace", "--all-features", "--locked", "--no-run"],
   }),
   Object.freeze({ bounded: true }),
   Object.freeze({ args: ["metadata", "--no-deps", "--format-version", "1", "--locked"] }),
@@ -95,7 +85,6 @@ export function runRustChecks({
 export function workspaceTestBinaries(metadata) {
   const binaries = [];
   for (const { name: pkg, targets } of metadata.packages) {
-    if (DEFERRED_PACKAGES.has(pkg)) continue;
     for (const target of targets) {
       const [kind] = target.kind;
       if (target.test === false && target.doctest === false) continue;

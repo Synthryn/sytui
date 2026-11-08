@@ -16,7 +16,6 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import nativeProvenanceSchema from "../packages/sytui-host-node/native-provenance-schema.json" with { type: "json" };
 
 const ROOT = resolve(import.meta.dirname, "..");
-const EXTENSION_API_SOURCE = "packages/sytui-extension-sdk/src/extension-api.ts";
 
 function compareOrdinal(left, right) {
   return left < right ? -1 : left > right ? 1 : 0;
@@ -137,23 +136,12 @@ export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
   cpSync(join(ROOT, "release-toolchain.json"), join(fixture, "release-toolchain.json"));
   cpSync(join(ROOT, "Cargo.toml"), join(fixture, "Cargo.toml"));
   cpSync(join(ROOT, "Cargo.lock"), join(fixture, "Cargo.lock"));
-  for (const {
-    directory: relativeDirectory,
-    directoryName,
-    manifestPath,
-  } of rustWorkspaceMembers()) {
+  for (const { directory: relativeDirectory, manifestPath } of rustWorkspaceMembers()) {
     const directory = join(fixture, relativeDirectory);
     mkdirSync(directory, { recursive: true });
     cpSync(manifestPath, join(directory, "Cargo.toml"));
     mkdirSync(join(directory, "src"), { recursive: true });
     writeFileSync(join(directory, "src/lib.rs"), "// fixture\n");
-    if (directoryName === "sytui-pyo3") {
-      mkdirSync(join(directory, "tests"), { recursive: true });
-      cpSync(
-        join(ROOT, "crates/sytui-pyo3/tests/sytui_tests.rs"),
-        join(directory, "tests/sytui_tests.rs"),
-      );
-    }
   }
   const trustedToolchain = writeTrustedRustupFixture(fixture);
   cpSync(
@@ -168,11 +156,6 @@ export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
       cpSync(join(ROOT, "crates/sytui-engine/assets/fonts", file), join(fontData, file));
     }
   }
-  mkdirSync(join(fixture, "packages/sytui-extension-sdk/src"), { recursive: true });
-  cpSync(
-    join(ROOT, "packages/sytui-extension-sdk/src/extension-api.ts"),
-    join(fixture, EXTENSION_API_SOURCE),
-  );
   cpSync(
     join(ROOT, "packages/sytui-host-node/native-artifacts.json"),
     join(fixture, "packages/sytui-host-node/native-artifacts.json"),

@@ -5,16 +5,6 @@ import type { NativeStyleClassClassifier } from "./native-style-classes.ts";
 import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
 import type { NativeStyleRegistryHandle } from "./native-style-registry-private.ts";
 import type { NativeMotionAuthoringHandle } from "./native-motion-private.ts";
-import type {
-  NativeEntryRemovalRequest,
-  NativeRetirementRequest,
-  NativeRetirementResult,
-} from "./native-retirement-types.ts";
-import type {
-  NativeCleanupJournalHandle,
-  NativeCleanupJournalConstructor,
-  NativeScavengeCursorJournalLocation,
-} from "./native-cleanup-journal-types.ts";
 
 export type NativeSessionOwnership = "app" | "caller";
 
@@ -43,17 +33,12 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly StyleRegistry?: new () => unknown;
   readonly NativeMotionAuthoring?: new () => unknown;
   readonly MotionAuthoring?: new () => unknown;
-  readonly retire_entry?: (...args: readonly unknown[]) => unknown;
-  readonly retireEntry?: (...args: readonly unknown[]) => unknown;
-  readonly remove_entry?: (...args: readonly unknown[]) => unknown;
-  readonly removeEntry?: (...args: readonly unknown[]) => unknown;
   readonly wrap_window?: (...args: readonly unknown[]) => unknown;
   readonly wrapWindow?: (...args: readonly unknown[]) => unknown;
   readonly wrap_row_count?: (...args: readonly unknown[]) => unknown;
   readonly wrapRowCount?: (...args: readonly unknown[]) => unknown;
   readonly classify_style_classes?: (...args: readonly unknown[]) => unknown;
   readonly classifyStyleClasses?: (...args: readonly unknown[]) => unknown;
-  readonly NativeCleanupJournalTransaction?: NativeCleanupJournalConstructor;
   readonly native_messages?: (...args: readonly unknown[]) => unknown;
   readonly nativeMessages?: (...args: readonly unknown[]) => unknown;
 }
@@ -164,18 +149,12 @@ export interface NativeBinding {
   readonly createSealedExecutable?: (bytes: Uint8Array) => NativeSealedExecutable;
   readonly NativeStyleRegistry?: new () => NativeStyleRegistryHandle;
   readonly NativeMotionAuthoring?: new () => NativeMotionAuthoringHandle;
-  readonly retireEntry?: (request: NativeRetirementRequest) => NativeRetirementResult;
-  readonly removeEntry?: (request: NativeEntryRemovalRequest) => NativeRetirementResult;
   /** Rust-canonical text wrapping, absent when the artifact predates it. */
   readonly textWrap?: TextWrapProvider;
   /** Per-token class classification, absent when the artifact predates it. */
   readonly styleClasses?: NativeStyleClassClassifier;
   /** Messages the Rust core owns and the host classifies native errors by. */
   readonly messages: NativeMessages;
-  readonly createCleanupJournal?: () => NativeCleanupJournalHandle;
-  readonly createScavengeCursorCleanupJournal?: (
-    location: NativeScavengeCursorJournalLocation,
-  ) => NativeCleanupJournalHandle;
 }
 
 export type NativeOptionalSessionMethods = Pick<

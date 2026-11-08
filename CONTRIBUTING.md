@@ -36,10 +36,9 @@ routes rather than duplicating the manifest:
   one after another.
 - Forgejo's ordinary `check` job runs the canonical source gates and every
   unprivileged workspace's packed contract through `ci-check-unprivileged.mjs`.
-  The `sytui` extension-admission and extension-host primordial-admission packed
-  contracts run only in the Node/Bun runtime matrix on `homelab-isolation`;
-  master uses the aggregate-candidate contract there instead of duplicating it
-  in the artifact producer. The `check` job runs `check:serial`, one gate at a
+  Master uses the aggregate-candidate packed contract in the Node/Bun runtime
+  matrix on `homelab-isolation` instead of duplicating it in the artifact
+  producer. The `check` job runs `check:serial`, one gate at a
   time, because the runner has three CPUs.
   Scheduler, graph, and parallel-runner regression tests still run through
   `test:release` in both gates; CI does not need to run the resource-hungry
@@ -59,7 +58,6 @@ routes rather than duplicating the manifest:
   `release-toolchain-retained` and `local-ci-contract`, and `native-provenance`
   imports its drift and inventory suites. `ci-tier` invokes the Python cgroup
   delegation tests. Qualification selects `scripts/qualification/*.test.mjs`;
-  conformance-only adapter tests remain in the dedicated CI conformance jobs.
   The delegated runtime step exports the configured Node executable as
   `npm_node_execpath`, which Bun packed checks use to authenticate Node workers.
   Packed AppShell occlusion PTY checks run their `node:test`/`node-pty` harness
@@ -103,7 +101,7 @@ routes rather than duplicating the manifest:
   and fails closed on a modified, symlinked or foreign entry; delete it only
   while no build is running.
 - Specialized consumer and release routes include `npm run bundle:local`,
-  `npm run test:conformance`, `npm run release:check`,
+  `npm run release:check`,
   `npm run publish:dry-run`, and `npm run ci:local`. Check the root manifest
   for the exact inputs and effects before using one.
 
@@ -180,16 +178,11 @@ branch pushes (the way to try a workflow or runner change without touching `dev`
 `staging` or `master`) and on manual dispatch. `native-addon` builds the
 `linux-x64-gnu` addon under the authenticated GNU producer closure, runs the CI,
 tier, stage-receipt, GNU producer and GLIBC contract tests, verifies provenance and
-uploads the addon. `linux-fixtures` runs the Linux-only cleanup and process-boundary
-fixtures against that addon: the cleanup fixtures as the unprivileged `sytui` account
-and `process-boundary.test.ts` again with mount and cgroup delegation on
-`homelab-isolation`. `scripts/linux-fixture-receipt.mjs` fails the job when any named
-Linux fixture is skipped, missing, or failed, because Vitest reports a skipped
-platform-gated fixture as success. `kitty-xvfb` installs Xvfb, software OpenGL and
+uploads the addon. `kitty-xvfb` installs Xvfb, software OpenGL and
 ImageMagick with `apt-get` as root, installs a pinned, checksummed Kitty release,
 and runs `scripts/qualification/physical-receipt.mjs --terminal kitty --require-pass`
 under `xvfb-run` as `sytui`. The receipt names the Kitty version, host, route and
-commit and is retained as the `sytui-kitty-xvfb-receipt` artifact. All three jobs
+commit and is retained as the `sytui-kitty-xvfb-receipt` artifact. Both jobs
 keep the 1536 MiB, three-CPU, 256-PID limits.
 
 Superseded Forgejo push and pull-request runs targeting `dev` or `staging` are
@@ -199,7 +192,7 @@ concurrency groups retain the base branch so retargeting cannot cancel qualifica
 for a different target. The local Act full-check opt-in remains unchanged.
 
 Staging pushes retain heavy qualification. A same-repository staging-to-master PR
-may reuse only check, docs, Unicode, Rust, conformance and sanitizer proof from one
+may reuse only check, docs, Unicode, Rust and sanitizer proof from one
 successful staging-push run at its exact checked-out head. The trusted inline router
 requires the current master base to be an ancestor of that head, an unchanged
 workflow blob relative to master, and a still-current PR base/head identity. It does
@@ -265,7 +258,7 @@ comparing builds. None of this changes authenticated native producer policy.
 
 Forgejo sets `SYTUI_CI_RUST_DEV_LIMITS=1` for non-artifact Rust development
 builds: the style scanner (including the Tailwind migration fixture tests),
-protocol checks, Rust checks, native test helper, conformance C ABI library,
+protocol checks, Rust checks, native test helper,
 and ASan corpus. These use one Cargo job, disable
 incremental compilation, and set dev/test debuginfo to 0 and codegen units to 16.
 Other values (including unset) retain local defaults. Direct development Cargo
@@ -286,20 +279,6 @@ the development profile. The nightly-only flags stay in the sanitizer job;
 stable development and authenticated release builds do not use them.
 Doctests receive the sanitizer flags through `RUSTDOCFLAGS` so they link the
 sanitizer runtime when using the instrumented standard library.
-The sanitizer step alone sets `LSAN_OPTIONS` to `.forgejo/lsan.supp`, suppressing
-leak stacks through `libpython3.12.so` while keeping leak detection enabled.
-The embedded PyO3 tests initialize one process-wide interpreter without finalizing
-it. PyO3's `Python::initialize()` does not arrange finalization; its unsafe
-`with_embedded_python_interpreter` alternative permits only one invocation per
-process, forbids later Python calls, and is not thread-safe, so it cannot wrap
-individual tests in the shared parallel Rust harness.
-The Linux report contained 561 allocation stacks (2,571,913 bytes in 2,357
-allocations), all with their first caller after the allocator inside CPython.
-Some stacks also contain Python standard-library extensions and unsymbolized
-executable caller frames; none starts in a SyTUI allocator path.
-This suppression does not disable ASan errors or leaks on Rust-only stacks, but
-can hide leaked Python objects, including references retained by bindings.
-Revisit it when changing the embedded interpreter lifecycle or CI Python version.
 Four codegen units had the lowest peak RSS in a local Darwin ARM64 comparison
 of 4/8/16/32 units when building the all-feature engine library and instrumented
 standard library with the pinned nightly. The Linux staging corpus passed under
@@ -315,37 +294,7 @@ Native artifact workflow checks select the expected filename from the cell in
 release tooling. Only Darwin ARM64 ships the generic compatibility addon and its
 top-level provenance attestation.
 
-The conformance exit-policy integration tests require the real Python wheel in
-the active Python environment, alongside the built Node addon and Go C ABI
-library. They exercise Rust commit receipts, snapshots, and record-count limits;
-a Python session stub cannot substitute for those observations.
-
-The Linux conformance runner requires an enforced network sandbox. It probes
-`bwrap --unshare-net` first, then `unshare --net`; macOS uses `sandbox-exec`.
-There is no unsandboxed CI fallback. The `unshare --net` route requires
-`CAP_SYS_ADMIN` in the current user namespace. Forgejo conformance requests
-container root; the isolation runner must supply the capability. Adding a
-capability to a non-root image user alone does not give its executed processes
-an effective capability.
-
-Conformance builds run through `setpriv` as the image's `sytui` account, with
-privilege escalation disabled. Toolchain provenance resolves the account's
-home from the user database, not `HOME` or `RUSTUP_HOME`; setting those variables
-alone does not let container root use the preinstalled toolchain. The build
-step transfers workspace and Cargo cache ownership before dropping privileges.
-The sandboxed corpus retains root's namespace capability.
-
-The packed extension-host consumer requires more than network isolation. Its
-probe uses `/usr/bin/unshare` with user (root mapping), mount, PID, network, IPC,
-and cgroup namespaces, then bind mounts, tmpfs, procfs and `pivot_root`. It tests
-both authority denial and namespace separation. `bwrap`, `prlimit`, and a V8 heap
-limit are not substitutes for this boundary or its resident-memory accounting.
-The memory probe creates a child of `/sys/fs/cgroup`, writes and reads back
-`memory.max`, reads `memory.current`, and requires `cgroup.kill`. Consequently,
-a read-only cgroup mount or a writable hierarchy without delegated memory
-controllers still fails closed.
-
-Conformance and runtime select the dedicated `homelab-isolation` runner label.
+Runtime partitions select the dedicated `homelab-isolation` runner label.
 Forgejo Runner 13.2.0's
 [`mergeJobOptions`](https://code.forgejo.org/forgejo/runner/src/tag/v13.2.0/act/container/docker/run.go#L436)
 only admits selected workflow container options. It accepts `--user`,
@@ -542,8 +491,7 @@ The private resolved paint encoding is SIR2; geometry belongs to the renderer,
 not the canonical rich payload.
 Regenerate catalog vectors and the manifest digest with
 `node scripts/cargo-dev.mjs test -p sytui-engine --lib regenerate_catalog_artifacts -- --ignored`,
-then run `node scripts/generate-python-style-schema.mjs --write`. The writer
-reuses the manifest conformance serializers; historical manifests stay unchanged.
+The writer reuses the manifest conformance serializers; historical manifests stay unchanged.
 
 Regenerate native authoring palette, variant-order and breakpoint data with
 `node scripts/generate-native-authoring-data.mjs --write` after changing their
@@ -629,9 +577,7 @@ Theme removal with remaining source owners refuses atomically. Original-source
 nodes cannot mix direct `SetStyle`, `RemoveStyle` or `SetStyleClasses` operations;
 remove their source before using retained-style mode. This low-level source
 mode does not add stylesheet matching or replace the retained motion-frame
-transport. Node's wire codec carries the new records. Go/Python component
-builders retain their existing route and reject original-source operations;
-this is not cross-language raw-authoring convenience parity.
+transport. Node's wire codec carries the new records.
 
 From mutation protocol 0.6, typed nullable gradient/shadow values in `SetStyle`
 are used instead of delimiter-encoded text. Preserve default, ANSI16, ANSI256 and RGBA identities

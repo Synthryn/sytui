@@ -4,14 +4,9 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
-  closeSync,
-  constants,
-  fstatSync,
   existsSync,
-  lstatSync,
   mkdtempSync,
   mkdirSync,
-  openSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -43,11 +38,6 @@ import {
   tarballDigests,
 } from "./pack-registry.mjs";
 import {
-  assertPackedExtensionHostEntrypoints,
-  PACKED_EXTENSION_HOST_CONTRACT,
-  PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
-} from "./pack-extension-host-check.mjs";
-import {
   packOfflineExternalPackages,
   printReactArtifacts,
   printReactPeers,
@@ -62,10 +52,6 @@ const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const PACKAGE_ROOT = resolve(import.meta.dirname, "..");
 const PACKAGES_ROOT = resolve(PACKAGE_ROOT, "..");
 const REPOSITORY_ROOT = resolve(PACKAGES_ROOT, "..");
-const EXTENSION_HOST_RUNTIME_CLEANUP_SCRIPT = resolve(
-  PACKAGES_ROOT,
-  "sytui-extension-host/test/private-runtime-test-cleanup.py",
-);
 const TYPESCRIPT_CLI = resolve(REPOSITORY_ROOT, "node_modules/typescript/bin/tsc");
 const LEGAL_ASSETS = Object.freeze([
   Object.freeze({
@@ -301,16 +287,6 @@ export function assertPackedArchive(
   });
   const files = new Set(archive.split(/\r?\n/u).filter(Boolean));
   assertPackedRemoval(name, files, packedTextContents(name, tarball, files, environment));
-  if (name === "@sytui/extension-host") {
-    assertPackedExtensionHostEntrypoints(
-      tarball,
-      files,
-      environment,
-      runCommand,
-      TAR_COMMAND,
-      REPOSITORY_ROOT,
-    );
-  }
   const nativeFiles =
     name === "@sytui/host-node" ? packedNativeAvailableFiles(tarball, environment) : [];
   for (const required of [
@@ -417,9 +393,6 @@ function publicImportEntries(name, manifest) {
 function takeoverContractCheckFor(target) {
   if (target.manifest.name === "sytui") {
     return `${PACKED_TAKEOVER_CONTRACT}\n${PACKED_REACT_ROOT_CONTRACT}`;
-  }
-  if (target.manifest.name === "@sytui/extension-host") {
-    return PACKED_EXTENSION_HOST_CONTRACT;
   }
   return "";
 }
@@ -720,7 +693,6 @@ const consumerRoot = realpathSync(dirname(fileURLToPath(import.meta.url)));
 const nodeModulesRoot = realpathSync(join(consumerRoot, "node_modules"));
 const nodeModulesUrl = new URL("node_modules/", import.meta.url).href;
 const publicImports = ${publicImports};
-${target.manifest.name === "@sytui/extension-host" ? PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT : ""}
 ${PRIVATE_SUBPATH_RESOLUTION_CHECK}
 for (const packageName of packageNames) {
   const module = await import(packageName);
@@ -959,13 +931,7 @@ export function runPackCheck(
       ? undefined
       : packagedClosureArchives(packagedClosureDirectory, buildOrder);
   let registryServer;
-  let extensionHostRuntimeRoot;
-  let extensionHostRuntimeRootSetupStarted = false;
   try {
-    if (target.manifest.name === "@sytui/extension-host" || target.manifest.name === "sytui") {
-      extensionHostRuntimeRootSetupStarted = true;
-      extensionHostRuntimeRoot = createExtensionHostRuntimeRoot(temporaryDirectory);
-    }
     for (const name of buildOrder) {
       const entry = entries.get(name);
       if (entry === undefined) throw new Error(`missing package metadata for ${name}`);
@@ -980,15 +946,6 @@ export function runPackCheck(
       tarballs.set(name, tarball);
       packedManifests.set(name, packedMetadata(tarball, name, environment));
     }
-    const extensionHostRuntimeEnvironment =
-      extensionHostRuntimeRoot === undefined
-        ? {}
-        : {
-            NODE_ENV: "test",
-            SYTUI_TEST_PRIVATE_RUNTIME_ROOT: extensionHostRuntimeRoot.path,
-            TMPDIR: extensionHostRuntimeRoot.parentPath,
-            HOME: extensionHostRuntimeRoot.parentPath,
-          };
     let installEnvironment = { ...environment };
     let installArgs = [
       "install",
@@ -1061,11 +1018,8 @@ export function runPackCheck(
       buildOrder,
       packedManifests,
     );
-    // npm keeps the real HOME (its cache and pinned toolchain); only the packed runtime gets the
-    // isolated TMPDIR/HOME, plus the retired NODE_ENV and root switches it must ignore.
     const consumerEnvironment = {
       ...installEnvironment,
-      ...extensionHostRuntimeEnvironment,
       // The packed consumer must not inherit the coordinator's terminal hints:
       // COLORTERM adds an unsupported field to the closed platform witness and
       // NO_COLOR changes the style witness used by this explicit TTY fixture.
@@ -1092,109 +1046,7 @@ export function runPackCheck(
     }
   } finally {
     registryServer?.stop();
-    if (extensionHostRuntimeRoot !== undefined) {
-      removeExtensionHostRuntimeRoot(extensionHostRuntimeRoot);
-      rmSync(temporaryDirectory, { recursive: true, force: true });
-    } else if (!extensionHostRuntimeRootSetupStarted) {
-      rmSync(temporaryDirectory, { recursive: true, force: true });
-    }
-  }
-}
-
-function createExtensionHostRuntimeRoot(temporaryDirectory) {
-  if (typeof constants.O_DIRECTORY !== "number" || typeof constants.O_NOFOLLOW !== "number") {
-    throw new Error("packed extension-host runtime fixture requires directory-safe descriptors");
-  }
-  const parentPath = realpathSync(temporaryDirectory);
-  const path = join(parentPath, `sytui-private-runtime-${String(process.getuid?.())}`);
-  mkdirSync(path, { mode: 0o700 });
-  const flags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
-  let parentDescriptor;
-  let rootDescriptor;
-  try {
-    parentDescriptor = openSync(parentPath, flags);
-    rootDescriptor = openSync(path, flags);
-    const parent = fstatSync(parentDescriptor);
-    const root = fstatSync(rootDescriptor);
-    const entry = lstatSync(path);
-    if (
-      !parent.isDirectory() ||
-      (process.getuid !== undefined && parent.uid !== process.getuid()) ||
-      (parent.mode & 0o7777) !== 0o700 ||
-      !root.isDirectory() ||
-      entry.isSymbolicLink() ||
-      (process.getuid !== undefined && root.uid !== process.getuid()) ||
-      (root.mode & 0o7777) !== 0o700 ||
-      root.dev !== entry.dev ||
-      root.ino !== entry.ino
-    ) {
-      throw new Error("packed extension-host runtime fixture identity changed during setup");
-    }
-    return {
-      path,
-      name: basename(path),
-      parentPath,
-      parentDevice: parent.dev,
-      parentInode: parent.ino,
-      device: root.dev,
-      inode: root.ino,
-      parentDescriptor,
-      rootDescriptor,
-    };
-  } catch (cause) {
-    if (rootDescriptor !== undefined) closeSync(rootDescriptor);
-    if (parentDescriptor !== undefined) closeSync(parentDescriptor);
-    throw cause;
-  }
-}
-
-function removeExtensionHostRuntimeRoot(root) {
-  try {
-    const parent = fstatSync(root.parentDescriptor);
-    const parentEntry = lstatSync(root.parentPath);
-    if (
-      parent.dev !== root.parentDevice ||
-      parent.ino !== root.parentInode ||
-      parentEntry.isSymbolicLink() ||
-      parentEntry.dev !== root.parentDevice ||
-      parentEntry.ino !== root.parentInode
-    ) {
-      throw new Error("packed extension-host runtime fixture parent identity changed");
-    }
-    const result = spawnSync(
-      "python3",
-      [EXTENSION_HOST_RUNTIME_CLEANUP_SCRIPT, root.name, String(root.device), String(root.inode)],
-      {
-        encoding: "utf8",
-        env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
-        stdio: ["ignore", "ignore", "pipe", root.parentDescriptor, root.rootDescriptor],
-      },
-    );
-    if (result.error !== undefined) throw result.error;
-    if (result.status !== 0) {
-      throw new Error(
-        `packed extension-host runtime fixture cleanup failed: ${result.stderr.trim() || String(result.status)}`,
-      );
-    }
-    const finalParent = fstatSync(root.parentDescriptor);
-    const finalParentEntry = lstatSync(root.parentPath);
-    if (
-      finalParent.dev !== root.parentDevice ||
-      finalParent.ino !== root.parentInode ||
-      finalParentEntry.isSymbolicLink() ||
-      finalParentEntry.dev !== root.parentDevice ||
-      finalParentEntry.ino !== root.parentInode
-    ) {
-      throw new Error(
-        "packed extension-host runtime fixture parent identity changed during cleanup",
-      );
-    }
-    if (existsSync(root.path)) {
-      throw new Error("packed extension-host runtime fixture left residue");
-    }
-  } finally {
-    closeSync(root.rootDescriptor);
-    closeSync(root.parentDescriptor);
+    rmSync(temporaryDirectory, { recursive: true, force: true });
   }
 }
 

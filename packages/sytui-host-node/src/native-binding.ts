@@ -30,17 +30,6 @@ import {
 import { admitNativeMessages } from "./native-messages.ts";
 import { nativeTextWrapProvider } from "./native-text-wrap.ts";
 import { nativeStyleClassClassifier } from "./native-style-classes.ts";
-import { loadedNativeRetirement } from "./native-retirement.ts";
-import type { NativeRetirementRequest, NativeRetirementResult } from "./native-retirement-types.ts";
-import {
-  loadedNativeCleanupJournal,
-  loadedNativeScavengeCursorCleanupJournal,
-} from "./native-cleanup-journal.ts";
-import type {
-  NativeCleanupJournalHandle,
-  NativeCleanupJournalConstructor,
-  NativeScavengeCursorJournalLocation,
-} from "./native-cleanup-journal-types.ts";
 type NativeSessionConstructor = new () => unknown;
 
 const defineProperty = Object.defineProperty;
@@ -314,42 +303,6 @@ function loadedNativeStyleRegistryBinding(
     : {};
 }
 
-function loadedNativeRetirementBinding(
-  nativeRetireEntry: ((...args: readonly unknown[]) => unknown) | undefined,
-  artifactPath: string,
-): {
-  readonly retireEntry?: (request: NativeRetirementRequest) => NativeRetirementResult;
-} {
-  return nativeRetireEntry === undefined
-    ? {}
-    : { retireEntry: loadedNativeRetirement(nativeRetireEntry, artifactPath) };
-}
-
-export function loadedNativeCleanupJournalBinding(
-  NativeTransaction: NativeCleanupJournalConstructor | undefined,
-  artifactPath: string,
-  cursorRetirementAvailable = false,
-): {
-  readonly createCleanupJournal?: () => NativeCleanupJournalHandle;
-  readonly createScavengeCursorCleanupJournal?: (
-    location: NativeScavengeCursorJournalLocation,
-  ) => NativeCleanupJournalHandle;
-} {
-  if (NativeTransaction === undefined) return {};
-  const cursorFactory = NativeTransaction.forScavengeCursor;
-  return {
-    createCleanupJournal: loadedNativeCleanupJournal(NativeTransaction, artifactPath),
-    ...(cursorRetirementAvailable && typeof cursorFactory === "function"
-      ? {
-          createScavengeCursorCleanupJournal: loadedNativeScavengeCursorCleanupJournal(
-            (device, inode) => cursorFactory.call(NativeTransaction, device, inode),
-            artifactPath,
-          ),
-        }
-      : {}),
-  };
-}
-
 /** Guard and isolate the stateless native motion authoring handle. */
 function loadedNativeMotionAuthoring(
   nativeConstructor: new () => unknown,
@@ -424,7 +377,6 @@ export function asNativeBinding(
   const nativeSessionConstructor = candidate.NativeSession;
   const nativeMotionAuthoringConstructor =
     candidate.NativeMotionAuthoring ?? candidate.MotionAuthoring;
-  const nativeRetireEntry = candidate.retire_entry ?? candidate.retireEntry;
   const nativeWrapWindow = candidate.wrap_window ?? candidate.wrapWindow;
   const nativeWrapRowCount = candidate.wrap_row_count ?? candidate.wrapRowCount;
   const nativeClassifyStyleClasses =
@@ -469,17 +421,6 @@ export function asNativeBinding(
     ...(typeof nativeClassifyStyleClasses === "function"
       ? { styleClasses: nativeStyleClassClassifier(nativeClassifyStyleClasses, artifactPath) }
       : {}),
-    ...loadedNativeRetirementBinding(
-      typeof nativeRetireEntry === "function" ? nativeRetireEntry : undefined,
-      artifactPath,
-    ),
-    ...loadedNativeCleanupJournalBinding(
-      typeof candidate.NativeCleanupJournalTransaction === "function"
-        ? candidate.NativeCleanupJournalTransaction
-        : undefined,
-      artifactPath,
-      typeof nativeRetireEntry === "function",
-    ),
     create(this: unknown, options?: NativeSessionOptions): NativeSessionHandle {
       receiverGuard(this);
       const timeoutMs = options?.standaloneEscapeTimeoutMs;

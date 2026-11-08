@@ -25,7 +25,6 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "test:prepared": "node scripts/run-prepared-package-tests.mjs --root",
   "catalogue:check":
     "node scripts/export-component-catalogue.mjs --check && node scripts/generate-component-catalogue.mjs --check && node scripts/check-react-catalogue.mjs && npm run catalogue:test",
-  "python:style-schema:check": "node scripts/generate-python-style-schema.mjs --check",
   "native:authoring-data:check": "node scripts/generate-native-authoring-data.mjs --check",
   "tailwind:property-order:check": "node scripts/generate-tailwind-property-order.mjs --check",
   "tailwind:property-order:validate": "node scripts/tailwind-property-order-validate.mjs",
@@ -54,20 +53,6 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     lint: "oxlint --type-aware --deny-warnings src test",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
     test: "node ../../scripts/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test test/public-import.test.mjs test/retained-host-removal.test.mjs",
-    "pack:check": "node ../sytui/scripts/pack-check.mjs",
-  }),
-  "@sytui/extension-host": Object.freeze({
-    build: "tsc -p tsconfig.build.json",
-    lint: "oxlint --type-aware --deny-warnings src test",
-    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
-    test: "vitest run --config vitest.config.ts",
-    "pack:check": "node ../sytui/scripts/pack-check.mjs",
-  }),
-  "@sytui/extension-sdk": Object.freeze({
-    build: "tsc -p tsconfig.build.json",
-    lint: "oxlint --type-aware --deny-warnings src test",
-    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
-    test: "vitest run --config vitest.config.ts && node --test test/public-import.test.mjs",
     "pack:check": "node ../sytui/scripts/pack-check.mjs",
   }),
   "@sytui/host-node": Object.freeze({

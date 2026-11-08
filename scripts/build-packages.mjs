@@ -39,7 +39,6 @@ function readPackages(root) {
     ) {
       throw new Error(`package manifest has an invalid name: ${packageJsonPath}`);
     }
-    if (name === "@sytui/extension-host" || name === "@sytui/extension-sdk") continue;
     if (packages.has(name)) {
       throw new Error(`package manifest name is duplicated: ${name}`);
     }

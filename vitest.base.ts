@@ -49,12 +49,6 @@ const packagePaths = {
   ui: fileURLToPath(new URL("./packages/sytui-ui/src/index.ts", import.meta.url)),
   hostNode: fileURLToPath(new URL("./packages/sytui-host-node/src/index.ts", import.meta.url)),
   testing: fileURLToPath(new URL("./packages/sytui-testing/src/index.ts", import.meta.url)),
-  extensionSdk: fileURLToPath(
-    new URL("./packages/sytui-extension-sdk/src/index.ts", import.meta.url),
-  ),
-  extensionHost: fileURLToPath(
-    new URL("./packages/sytui-extension-host/src/index.ts", import.meta.url),
-  ),
 } as const;
 
 export function workspaceSourceAliases(): Array<{ find: RegExp; replacement: string }> {
@@ -87,8 +81,6 @@ export function workspaceSourceAliases(): Array<{ find: RegExp; replacement: str
     },
     { find: /^@sytui\/host-node$/u, replacement: packagePaths.hostNode },
     { find: /^@sytui\/testing$/u, replacement: packagePaths.testing },
-    { find: /^@sytui\/extension-sdk$/u, replacement: packagePaths.extensionSdk },
-    { find: /^@sytui\/extension-host$/u, replacement: packagePaths.extensionHost },
   ];
 }
 
