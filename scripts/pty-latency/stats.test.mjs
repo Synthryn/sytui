@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createProbeResponder } from "./probes.mjs";
+import { checkBudget, measureBursts, parseBudget, summarize } from "./stats.mjs";
+
+test("summarize reports n, p50, p95 and max over unsorted input", () => {
+  const values = Array.from({ length: 21 }, (_, index) => (20 - index) * 10);
+  assert.deepEqual(summarize(values), { n: 21, p50: 100, p95: 190, max: 200 });
+  assert.equal(summarize([]), null);
+});
+
+test("measureBursts owns chunks up to the next send and ends a burst at a 50 ms gap", () => {
+  const chunks = [
+    { ms: 105, bytes: 10 },
+    { ms: 130, bytes: 5 },
+    { ms: 200, bytes: 7 },
+    { ms: 520, bytes: 3 },
+  ];
+  assert.deepEqual(measureBursts(chunks, [100, 500]), [
+    { firstMs: 5, burstEndMs: 30, bytes: 15 },
+    { firstMs: 20, burstEndMs: 20, bytes: 3 },
+  ]);
+  assert.deepEqual(measureBursts([], [100]), [{ firstMs: null, burstEndMs: null, bytes: 0 }]);
+});
+
+test("parseBudget accepts bare and metric-qualified limits and rejects the rest", () => {
+  assert.deepEqual(parseBudget("p50=33,burstEnd.p95=80.5"), [
+    { metric: "firstByte", limit: "p50", max: 33 },
+    { metric: "burstEnd", limit: "p95", max: 80.5 },
+  ]);
+  for (const bad of ["p50", "p99=1", "bytes.p50=1", "p50=-1", "p50=1,"]) {
+    assert.throws(() => parseBudget(bad), bad);
+  }
+});
+
+test("checkBudget flags exceeded and unmeasured limits only", () => {
+  const report = { firstByte: { p50: 33, p95: 51 }, burstEnd: null };
+  assert.deepEqual(checkBudget(report, parseBudget("p50=33,p95=50,burstEnd.max=1")), [
+    "firstByte.p95: 51 ms > 50 ms",
+    "burstEnd.max: no samples",
+  ]);
+});
+
+test("the probe responder answers DA1, size, DECRQM, CPR and Kitty queries in stream order", () => {
+  const responder = createProbeResponder({ cols: 10, rows: 4, cellWidth: 9, cellHeight: 19 });
+  assert.equal(
+    responder.feed(
+      "\x1b[c\x1b[14t\x1b[16t\x1b[?2026$p\x1b[3;7H\x1b[6n\x1b_Gi=31,a=q,s=1;AAAA\x1b\\",
+    ),
+    "\x1b[?62;22c\x1b[4;76;90t\x1b[6;19;9t\x1b[?2026;2$y\x1b[3;7R\x1b_Gi=31;OK\x1b\\",
+  );
+  assert.equal(responder.feed("\x1b_Gi=9,a=p;\x1b\\"), "\x1b_Gi=9;ENOENT:Image not found\x1b\\");
+  assert.equal(responder.feed("\x1b_Gi=5,a=q"), "");
+  assert.equal(responder.feed(";x\x1b\\"), "\x1b_Gi=5;OK\x1b\\");
+});
