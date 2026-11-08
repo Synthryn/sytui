@@ -1,0 +1,239 @@
+import { EventDispatcher, type InteractionResult } from "@sytui/core";
+import type { InputInteractionArtifactSnapshot } from "@sytui/host-node";
+import type { SemanticArtifacts } from "@sytui/jsx";
+import { bindInstanceFocus, type DirectInstance, type InteractionGraph } from "@sytui/react";
+import { hasHandler, isDisabled, propFunction } from "./direct-interaction-props.ts";
+import { buildSnapshot, instanceTarget, plainTarget } from "./direct-interaction-snapshot.ts";
+
+const KEY_PROPS: readonly string[] = ["onKeyDown", "onKeyDownCapture", "onKeyUp", "onKeyUpCapture"];
+
+/** The prop names one propagating event reads: `capture` on the way down, `bubble` on the way up. */
+export interface PropagationNames {
+  readonly capture: string;
+  readonly bubble: string;
+}
+
+/** What the graph needs from a user-facing event to run it through capture/target/bubble. */
+export interface PropagatingEvent {
+  readonly propagationStopped: boolean;
+  readonly immediatePropagationStopped: boolean;
+  setCurrentTarget(instance: DirectInstance): void;
+}
+
+export interface DirectInteractionGraphOptions {
+  /** The host's focused native node; read at every snapshot and dispatch. */
+  readonly focusedNode?: () => bigint | null;
+  /** Moves native focus to a node (`host.requestFocus`); `ref.focus()` throws without it. */
+  readonly requestFocus?: (node: bigint) => void;
+  /** Clears native focus (`host.focusNode(null)`); `ref.blur()` only calls it while the element is focused. */
+  readonly releaseFocus?: () => void;
+}
+
+export interface DirectInteractionGraph extends InteractionGraph<InputInteractionArtifactSnapshot> {
+  /**
+   * Merges the legacy-bridge artifacts of one wrapper at its tree position.
+   * `null` keeps the previous artifacts. Node ids are native handle ids.
+   */
+  setBridgeArtifacts(wrapper: DirectInstance, artifacts: SemanticArtifacts | null): void;
+  /** Forgets a wrapper whose bridge subtree is unmounted or whose wrapper left the tree. */
+  removeBridge(wrapper: DirectInstance): void;
+  /** The React-visible instance for a native node; bridge-owned nodes resolve to their wrapper. */
+  resolve(node: bigint): DirectInstance | undefined;
+  focusedNode(): bigint | null;
+  /** Runs `event` capture -> target -> bubble from `node`; rethrows the first error a handler threw. */
+  dispatch(node: bigint, names: PropagationNames, event: PropagatingEvent): void;
+}
+
+interface Active {
+  readonly names: PropagationNames;
+  readonly event: PropagatingEvent;
+  error: { readonly cause: unknown } | null;
+}
+
+function must<Value>(result: InteractionResult<Value>): Value {
+  if (!result.ok) throw new Error(result.error.remedy);
+  return result.value;
+}
+
+class Graph implements DirectInteractionGraph {
+  readonly #options: DirectInteractionGraphOptions;
+  /** Propagation engine over the instance tree; its listeners read props at call time. */
+  readonly #dispatcher = new EventDispatcher();
+  readonly #mounted = new Map<bigint, DirectInstance>();
+  /** Key-handler listener removers per instance that has handlers. */
+  readonly #listening = new Map<DirectInstance, (() => void)[]>();
+  readonly #bridges = new Map<DirectInstance, SemanticArtifacts | null>();
+  /** Every node a bridge owns, and the wrapper itself, to the wrapper. */
+  readonly #bridgeOwners = new Map<bigint, DirectInstance>();
+  readonly #owned = new Map<DirectInstance, bigint[]>();
+  #active: Active | null = null;
+
+  constructor(options: DirectInteractionGraphOptions) {
+    this.#options = options;
+  }
+
+  focusedNode(): bigint | null {
+    return this.#options.focusedNode?.() ?? null;
+  }
+
+  resolve(node: bigint): DirectInstance | undefined {
+    return this.#mounted.get(node) ?? this.#bridgeOwners.get(node);
+  }
+
+  mount(instance: DirectInstance): void {
+    const node = instance.handle.node;
+    if (this.#mounted.has(node)) return;
+    must(
+      this.#dispatcher.registerTarget(instanceTarget(instance, this.#registeredParent(instance))),
+    );
+    this.#mounted.set(node, instance);
+    const { requestFocus, releaseFocus } = this.#options;
+    bindInstanceFocus(instance, {
+      focus: (): void => {
+        if (requestFocus === undefined) {
+          throw new TypeError("this host does not accept focus requests");
+        }
+        requestFocus(node);
+      },
+      blur: (): void => {
+        if (this.focusedNode() === node) releaseFocus?.();
+      },
+    });
+    this.#syncListeners(instance);
+  }
+
+  update(instance: DirectInstance): void {
+    if (this.#mounted.has(instance.handle.node)) this.#syncListeners(instance);
+  }
+
+  unmount(instance: DirectInstance): void {
+    const node = instance.handle.node;
+    if (!this.#mounted.delete(node)) return;
+    this.#listening.delete(instance);
+    this.#dispatcher.unregisterTarget(node);
+  }
+
+  setBridgeArtifacts(wrapper: DirectInstance, artifacts: SemanticArtifacts | null): void {
+    if (!this.#bridges.has(wrapper)) {
+      must(
+        this.#dispatcher.registerTarget(
+          plainTarget(wrapper.handle.node, this.#registeredParent(wrapper)),
+        ),
+      );
+      this.#bridges.set(wrapper, null);
+      this.#bridgeOwners.set(wrapper.handle.node, wrapper);
+    }
+    if (artifacts === null) return;
+    for (const id of this.#owned.get(wrapper) ?? []) this.#bridgeOwners.delete(id);
+    const owned = artifacts.interaction.targets.map((entry) => entry.nodeId);
+    for (const id of owned) this.#bridgeOwners.set(id, wrapper);
+    this.#owned.set(wrapper, owned);
+    this.#bridges.set(wrapper, artifacts);
+  }
+
+  removeBridge(wrapper: DirectInstance): void {
+    if (!this.#bridges.delete(wrapper)) return;
+    for (const id of this.#owned.get(wrapper) ?? []) this.#bridgeOwners.delete(id);
+    this.#owned.delete(wrapper);
+    this.#bridgeOwners.delete(wrapper.handle.node);
+    this.#dispatcher.unregisterTarget(wrapper.handle.node);
+  }
+
+  dispatch(node: bigint, names: PropagationNames, event: PropagatingEvent): void {
+    const target = this.resolve(node);
+    if (target === undefined) return;
+    const previous = this.#active;
+    const current: Active = { names, event, error: null };
+    this.#active = current;
+    try {
+      const result = this.#dispatcher.dispatch(target.handle.node, {
+        kind: "programmatic",
+        commandId: names.bubble,
+      });
+      if (current.error !== null) throw current.error.cause;
+      if (!result.ok && result.error.code !== "interaction-target-invalid") {
+        throw new Error(result.error.remedy);
+      }
+    } finally {
+      this.#active = previous;
+    }
+  }
+
+  snapshot(revision: bigint, sessionGeneration: bigint): InputInteractionArtifactSnapshot {
+    return buildSnapshot(
+      {
+        top: this.#top(),
+        mounted: (instance) => this.#mounted.get(instance.handle.node) === instance,
+        bridges: this.#bridges,
+        focused: this.focusedNode(),
+      },
+      revision,
+      sessionGeneration,
+    );
+  }
+
+  /** The container's children: the topmost ancestor of anything the graph knows. */
+  #top(): readonly DirectInstance[] {
+    const known = this.#mounted.values().next().value ?? this.#bridges.keys().next().value;
+    let at = known;
+    while (at?.parent !== null && at?.parent !== undefined) at = at.parent;
+    return at?.children ?? [];
+  }
+
+  /** The target-path parent of `instance`: its direct parent when the graph knows it. */
+  #registeredParent(instance: DirectInstance): bigint | null {
+    const parent = instance.parent;
+    if (parent === null) return null;
+    const node = parent.handle.node;
+    return this.#mounted.has(node) || this.#bridges.has(parent) ? node : null;
+  }
+
+  #syncListeners(instance: DirectInstance): void {
+    const listening = this.#listening.get(instance);
+    const wants = hasHandler(instance, KEY_PROPS);
+    if (wants && listening === undefined) {
+      const node = instance.handle.node;
+      this.#listening.set(
+        instance,
+        (["capture", "target", "bubble"] as const).map((phase) =>
+          must(
+            this.#dispatcher.addListener(node, phase, (inner) => {
+              this.#run(instance, phase);
+              const event = this.#active?.event;
+              if (event?.immediatePropagationStopped === true) inner.stopImmediatePropagation();
+              else if (event?.propagationStopped === true) inner.stopPropagation();
+            }),
+          ),
+        ),
+      );
+    } else if (!wants && listening !== undefined) {
+      for (const remove of listening) remove();
+      this.#listening.delete(instance);
+    }
+  }
+
+  /** The target phase runs the capture handler, then the bubble handler, of the target itself. */
+  #run(instance: DirectInstance, phase: "capture" | "target" | "bubble"): void {
+    const active = this.#active;
+    if (active === null || isDisabled(instance)) return;
+    const { capture, bubble } = active.names;
+    const names =
+      phase === "capture" ? [capture] : phase === "bubble" ? [bubble] : [capture, bubble];
+    for (const name of names) {
+      const handler = propFunction(instance, name);
+      if (handler === null || active.error !== null || active.event.propagationStopped) continue;
+      active.event.setCurrentTarget(instance);
+      try {
+        handler(active.event);
+      } catch (cause: unknown) {
+        active.error = { cause };
+      }
+    }
+  }
+}
+
+export function createDirectInteractionGraph(
+  options: DirectInteractionGraphOptions = {},
+): DirectInteractionGraph {
+  return new Graph(options);
+}

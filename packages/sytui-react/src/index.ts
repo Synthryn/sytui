@@ -36,6 +36,8 @@ export type {
 export type { BridgeMountContext, BridgeMountResult, BridgeMounter } from "./bridge/contract.ts";
 export { createLegacyUsage } from "./legacy-usage.ts";
 export type { DirectRoot, DirectRootOptions } from "./direct/reconciler.ts";
+export { bindInstanceFocus, publicInstanceOf } from "./direct/public-instance.ts";
+export type { DirectFocusTarget, DirectHandle } from "./direct/public-instance.ts";
 export type {
   ClassContext,
   ClassPolicy,

@@ -20,6 +20,7 @@ export async function routeNativeInputRecordsInOrder(
   admissions: readonly NativeInputAdmission[],
   work: NativeInputRouteWork,
 ): Promise<void> {
+  const hooks = state.directEvents ?? null;
   const routableRecords: NativeInputRecord[] = [];
   const routableAdmissions: NativeInputAdmission[] = [];
   const routableIndexes: number[] = [];
@@ -39,6 +40,12 @@ export async function routeNativeInputRecordsInOrder(
       work.pendingEntries,
       results,
     );
+    if (hooks !== null) {
+      for (const [index, record] of routableRecords.entries()) {
+        const result = results[index];
+        hooks.postRouteRecord(record, result !== undefined && result.ok ? result.value : null);
+      }
+    }
     routableRecords.length = 0;
     routableAdmissions.length = 0;
     routableIndexes.length = 0;
@@ -55,6 +62,14 @@ export async function routeNativeInputRecordsInOrder(
         consumeNativeRecord(routeBridge, record, admission);
         continue;
       }
+      if (hooks !== null) {
+        // Handlers read the focus and hover the previous record left behind.
+        await routeRoutable();
+        if (hooks.preRouteRecord(record)) {
+          consumeNativeRecord(routeBridge, record, admission);
+          continue;
+        }
+      }
       routableRecords.push(record);
       routableAdmissions.push(admission);
       routableIndexes.push(index);
@@ -62,6 +77,7 @@ export async function routeNativeInputRecordsInOrder(
       if (belongsToRead === undefined)
         throw new Error("native input record route work is incomplete");
       routableBelongsToRead.push(belongsToRead);
+      if (hooks !== null) await routeRoutable();
     }
     await routeRoutable();
   };

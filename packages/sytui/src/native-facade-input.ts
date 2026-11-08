@@ -12,6 +12,7 @@ import type {
   SemanticEvent,
 } from "@sytui/host-node";
 import type { UIElement } from "./public-types.ts";
+import type { DirectInputHooks } from "./direct-events.ts";
 import { isCtrlCInterruptKey } from "./interrupt-key.ts";
 import { routeNativeInputRecordsInOrder } from "./native-facade-input-records.ts";
 
@@ -63,6 +64,8 @@ export interface NativeInputRouteState {
   readonly admitPointerRecord?: ((offset: string | null | undefined) => boolean) | null;
   readonly suppressNativeResize: ((operation: () => Promise<void>) => Promise<void>) | undefined;
   readonly setPending: (pending: PendingNativeInput | null) => void;
+  /** The direct React path's event seams; absent (inert) for every other root. */
+  readonly directEvents?: DirectInputHooks | null;
 }
 
 export interface NativeInputFeedState {
@@ -294,6 +297,7 @@ async function routeNativeInputInOrder(
   admissions: readonly NativeInputAdmission[],
   work: NativeInputRouteWork,
 ): Promise<void> {
+  const hooks = state.directEvents ?? null;
   const routableEvents: SemanticEvent[] = [];
   const routableAdmissions: NativeInputAdmission[] = [];
   const routableIndexes: number[] = [];
@@ -318,6 +322,12 @@ async function routeNativeInputInOrder(
       work.pendingEntries,
       results,
     );
+    if (hooks !== null) {
+      for (const [index, event] of routeBatch.events.entries()) {
+        const result = results[index];
+        hooks.postRouteEvent(event, result !== undefined && result.ok ? result.value : null);
+      }
+    }
     routableEvents.length = 0;
     routableAdmissions.length = 0;
     routableIndexes.length = 0;
@@ -334,12 +344,21 @@ async function routeNativeInputInOrder(
         consumeNativeEvent(routeBridge, event, admission);
         continue;
       }
+      if (hooks !== null) {
+        // Handlers read the focus and hover the previous event left behind.
+        await routeRoutable();
+        if (hooks.preRouteEvent(event)) {
+          consumeNativeEvent(routeBridge, event, admission);
+          continue;
+        }
+      }
       routableEvents.push(event);
       routableAdmissions.push(admission);
       routableIndexes.push(index);
       const belongsToRead = work.belongsToRead[index];
       if (belongsToRead === undefined) throw new Error("native input route work is incomplete");
       routableBelongsToRead.push(belongsToRead);
+      if (hooks !== null) await routeRoutable();
     }
     await routeRoutable();
   };

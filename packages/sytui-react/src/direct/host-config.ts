@@ -1,21 +1,11 @@
-import type { ReactPrimitiveHandle, ReactPrimitiveType } from "../host-types.ts";
-import { idKey } from "./props.ts";
 import type { DirectInstance } from "./contract.ts";
+import { publicInstanceOf } from "./public-instance.ts";
 import type { DirectSink } from "./sink.ts";
 
 type Props = Readonly<Record<string, unknown>>;
 export type DirectHostContext = Readonly<{ renderer: "sytui" }>;
 
 const HOST_CONTEXT: DirectHostContext = Object.freeze({ renderer: "sytui" });
-const PUBLIC_TYPES: ReadonlySet<string> = new Set([
-  "custom-surface",
-  "input",
-  "overlay",
-  "portal",
-  "scroll-area",
-  "text",
-  "view",
-]);
 
 /**
  * The tree half of React's host config. Instances are created and linked
@@ -51,18 +41,7 @@ export function createDirectHostMethods(sink: DirectSink) {
     getChildHostContext(parent: DirectHostContext | undefined): DirectHostContext {
       return parent ?? HOST_CONTEXT;
     },
-    getPublicInstance(instance: DirectInstance): ReactPrimitiveHandle {
-      const kind =
-        instance.type === "#text"
-          ? "text"
-          : PUBLIC_TYPES.has(instance.type)
-            ? instance.type
-            : "view";
-      return Object.freeze({
-        kind: kind as ReactPrimitiveType | "text",
-        id: idKey(instance.props.id),
-      });
-    },
+    getPublicInstance: publicInstanceOf,
     appendChild(parent: DirectInstance, child: DirectInstance): void {
       place(parent, child, null);
     },
