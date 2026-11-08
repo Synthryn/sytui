@@ -14,14 +14,6 @@ pub struct StyleCatalogIdentity {
 }
 
 impl StyleCatalogIdentity {
-    pub(crate) const fn from_parts_with_digest(
-        catalog: sytui_protocol::Revision,
-        registry: sytui_protocol::Revision,
-        content_digest: u64,
-    ) -> Self {
-        Self { catalog, registry, content_digest }
-    }
-
     /// Return the catalog revision.
     pub const fn catalog_revision(self) -> sytui_protocol::Revision {
         self.catalog

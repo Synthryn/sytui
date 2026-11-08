@@ -15,10 +15,6 @@ pub struct StyleThemeIdentity {
 }
 
 impl StyleThemeIdentity {
-    pub(crate) const fn from_parts(lineage: u64, content_revision: u64) -> Self {
-        Self { lineage, content_revision }
-    }
-
     /// Return the stable lineage identifier.
     pub const fn lineage(self) -> u64 {
         self.lineage
