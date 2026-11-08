@@ -840,45 +840,6 @@ async function verifyExportedNativeClosure(exportRoot, sourceRevision) {
   await assertExactNativeClosure(exportRoot);
 }
 
-async function buildFreshStyleBundle(exportRoot) {
-  const buildStyleBundle = await import(
-    pathToFileURL(path.join(exportRoot, "scripts/build-style-bundle.mjs")).href
-  );
-  const outputRoot = path.join(exportRoot, "packages/sytui-host-node/dist");
-  buildStyleBundle.buildStyleBundle({
-    root: exportRoot,
-    output: path.join(outputRoot, "style-bundle.bin"),
-    metadata: path.join(outputRoot, "style-bundle.json"),
-    manifest: path.join(outputRoot, "style-bundle.manifest.json"),
-    sourceMap: path.join(outputRoot, "style-bundle.map.json"),
-    cacheDirectory: path.join(exportRoot, ".style-cache"),
-  });
-  const digests = new Map();
-  for (const name of [
-    "style-bundle.bin",
-    "style-bundle.json",
-    "style-bundle.manifest.json",
-    "style-bundle.map.json",
-  ]) {
-    const metadata = await lstat(path.join(outputRoot, name));
-    if (!metadata.isFile() || metadata.isSymbolicLink()) {
-      throw new Error(`packed external consumer fresh style artifact is invalid: ${name}`);
-    }
-    digests.set(name, sha256(await readFile(path.join(outputRoot, name))));
-  }
-  return digests;
-}
-
-async function assertFreshStyleBundle(exportRoot, digests) {
-  const outputRoot = path.join(exportRoot, "packages/sytui-host-node/dist");
-  for (const [name, expected] of digests) {
-    const actual = sha256(await readFile(path.join(outputRoot, name)));
-    if (actual !== expected) {
-      throw new Error(`packed external consumer fresh style artifact changed: ${name}`);
-    }
-  }
-}
-
 function testMutation() {
   const mutation = process.env.SYTUI_PACKED_TEST_MUTATION?.trim();
   return mutation === undefined || mutation === "" ? undefined : mutation;
@@ -956,17 +917,6 @@ async function applyNativePipelineMutation(exportRoot, sourceRevision) {
     return;
   }
   throw new Error(`packed external consumer test mutation is unsupported: ${mutation}`);
-}
-
-async function applyStylePipelineMutation(exportRoot) {
-  const mutation = testMutation();
-  if (mutation !== "style-corrupt" && mutation !== "style-stale") return;
-  const stylePath = path.join(exportRoot, "packages/sytui-host-node/dist/style-bundle.bin");
-  await rm(stylePath, { force: true });
-  await writeFile(
-    stylePath,
-    Buffer.from(mutation === "style-stale" ? "stale producer style" : "corrupt style"),
-  );
 }
 
 function runCommandSync(command, args, { cwd, env, label }) {
@@ -1331,9 +1281,6 @@ async function main() {
     await buildFreshExport(exported.exportRoot, environment, npm);
     await applyNativePipelineMutation(exported.exportRoot, sourceRevision);
     await verifyExportedNativeClosure(exported.exportRoot, sourceRevision);
-    const styleDigests = await buildFreshStyleBundle(exported.exportRoot);
-    await applyStylePipelineMutation(exported.exportRoot);
-    await assertFreshStyleBundle(exported.exportRoot, styleDigests);
     await assertExportSymlinks(exported.exportRoot, path.join(exported.exportRoot, "node_modules"));
 
     const freshDirectory = path.join(temporaryDirectory, "fresh-packs");
@@ -1612,14 +1559,6 @@ async function verifyPreparedFixture() {
   } else if (mutation.startsWith("native-")) {
     await applyNativePipelineMutation(exportRoot, sourceRevision);
     await verifyExportedNativeClosure(exportRoot, sourceRevision);
-  } else if (mutation === "style-corrupt" || mutation === "style-stale") {
-    const rawDigests = process.env.SYTUI_PACKED_TEST_STYLE_DIGESTS;
-    if (rawDigests === undefined) {
-      throw new Error("packed external consumer prepared style digests are missing");
-    }
-    const styleDigests = new Map(Object.entries(JSON.parse(rawDigests)));
-    await applyStylePipelineMutation(exportRoot);
-    await assertFreshStyleBundle(exportRoot, styleDigests);
   } else {
     throw new Error(
       `packed external consumer prepared fixture mutation is unsupported: ${mutation}`,

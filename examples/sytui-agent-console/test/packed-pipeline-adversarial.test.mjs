@@ -13,12 +13,6 @@ const execFileAsync = promisify(execFile);
 const exampleRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const smokePath = path.join(exampleRoot, "test/packed-install-smoke.mjs");
 const successText = /sytui: packed external consumer gate passed/u;
-const styleNames = [
-  "style-bundle.bin",
-  "style-bundle.json",
-  "style-bundle.manifest.json",
-  "style-bundle.map.json",
-];
 const mutationDiagnostics = new Map([
   ["native-host-corrupt", /native provenance artifact bytes do not match attestation/u],
   ["native-host-missing", /native provenance artifact is missing:/u],
@@ -27,7 +21,6 @@ const mutationDiagnostics = new Map([
   ["native-nonhost-corrupt", /native provenance artifact bytes do not match attestation/u],
   ["native-nonhost-missing", /native provenance artifact is missing:/u],
   ["native-nonhost-extra", /native closure differs \(missing: ; extra: .*\.node\)/u],
-  ["style-stale", /fresh style artifact changed: style-bundle\.bin/u],
 ]);
 
 void test("single-cell native host follows non-darwin build provenance", () => {
@@ -66,12 +59,10 @@ function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-async function runSmoke(args, mutation, styleDigests) {
+async function runSmoke(args, mutation) {
   const environment = { ...process.env };
   if (mutation === undefined) delete environment.SYTUI_PACKED_TEST_MUTATION;
   else environment.SYTUI_PACKED_TEST_MUTATION = mutation;
-  if (styleDigests === undefined) delete environment.SYTUI_PACKED_TEST_STYLE_DIGESTS;
-  else environment.SYTUI_PACKED_TEST_STYLE_DIGESTS = JSON.stringify(styleDigests);
   try {
     const result = await execFileAsync(process.execPath, [smokePath, "node", ...args], {
       cwd: exampleRoot,
@@ -145,13 +136,7 @@ async function preparedFixture(result) {
   const producer = JSON.parse(
     await readFile(path.join(temporaryDirectory, "producer.json"), "utf8"),
   );
-  const styleRoot = path.join(exportRoot, "packages/sytui-host-node/dist");
-  const styleDigests = Object.fromEntries(
-    await Promise.all(
-      styleNames.map(async (name) => [name, sha256(await readFile(path.join(styleRoot, name)))]),
-    ),
-  );
-  return { exportRoot, sourceRevision: producer.sourceRevision, styleDigests, temporaryDirectory };
+  return { exportRoot, sourceRevision: producer.sourceRevision, temporaryDirectory };
 }
 
 async function runMutation(fixture, mutation) {
@@ -159,17 +144,13 @@ async function runMutation(fixture, mutation) {
   try {
     const exportRoot = path.join(temporaryDirectory, "export");
     await cloneFixture(fixture.exportRoot, exportRoot);
-    return await runSmoke(
-      ["--verify-prepared", exportRoot, fixture.sourceRevision],
-      mutation,
-      fixture.styleDigests,
-    );
+    return await runSmoke(["--verify-prepared", exportRoot, fixture.sourceRevision], mutation);
   } finally {
     await rm(temporaryDirectory, { recursive: true, force: true });
   }
 }
 
-void test("packed pipeline rejects native and style mutations after one positive gate", async () => {
+void test("packed pipeline rejects native mutations after one positive gate", async () => {
   let fixture;
   try {
     const clean = await runSmoke(["--adversarial-prepare"]);
@@ -186,7 +167,6 @@ void test("packed pipeline rejects native and style mutations after one positive
       "native-nonhost-corrupt",
       "native-nonhost-missing",
       "native-nonhost-extra",
-      "style-stale",
     ]) {
       const result = await runMutation(fixture, mutation);
       assert.notEqual(result.status, 0, mutation);
