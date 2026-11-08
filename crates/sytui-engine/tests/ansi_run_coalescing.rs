@@ -57,7 +57,7 @@ impl Terminal {
                 'm' => pen = apply_sgr(pen, &parameters),
                 'J' => self.cells.clear(),
                 'h' | 'l' => {}
-                other => panic!("unexpected CSI final byte {other}"),
+                other => unreachable!("unexpected CSI final byte {other}"),
             }
         }
     }
@@ -108,7 +108,7 @@ fn apply_sgr(mut pen: AnsiStyle, parameters: &str) -> AnsiStyle {
                     pen.background = color;
                 }
             }
-            other => panic!("unexpected SGR code {other}"),
+            other => unreachable!("unexpected SGR code {other}"),
         }
     }
     pen

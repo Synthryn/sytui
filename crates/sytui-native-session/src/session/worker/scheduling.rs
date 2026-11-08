@@ -28,6 +28,10 @@ use super::runtime::WorkerRuntime;
 use crate::{BindingError, BindingResult};
 
 #[expect(
+    clippy::disallowed_methods,
+    reason = "The worker loop anchors the first-commit graphics hold to a real monotonic instant."
+)]
+#[expect(
     clippy::too_many_lines,
     reason = "Worker scheduling keeps authority, queue selection, and execution ordering together."
 )]

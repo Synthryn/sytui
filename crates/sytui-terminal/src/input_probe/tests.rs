@@ -427,7 +427,7 @@ fn stale_restoration_blocks_new_mouse_probe_until_handed_off() {
     assert_eq!(starts.len(), 1);
     acknowledge(&mut dispatcher, &mut probe, &starts);
     let next = ProbeGeneration::new(1, "route-2").expect("generation");
-    dispatcher.reconnect(next.clone(), 1, &mut [&mut probe]).expect("reconnect");
+    dispatcher.reconnect(next, 1, &mut [&mut probe]).expect("reconnect");
 
     assert!(probe.drain_restoration_queries().is_empty());
     assert!(probe.start(&mut dispatcher, 2).expect("blocked").is_empty());

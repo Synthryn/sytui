@@ -40,6 +40,10 @@ pub(crate) struct DeferredUploads {
 
 impl DeferredUploads {
     /// `Some` when the frame just presented painted `deferred` visible surfaces with cells for want of upload budget.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The deferred-upload follow-up needs a real monotonic deadline for the worker wait."
+    )]
     pub(crate) fn after_commit(
         deferred: usize,
         pending: &PendingCommit,
@@ -66,6 +70,10 @@ impl DeferredUploads {
     }
 
     /// Time left before the follow-up is due.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The deferred-upload follow-up needs a real monotonic deadline for the worker wait."
+    )]
     pub(crate) fn wait(&self) -> Duration {
         self.due.saturating_duration_since(Instant::now())
     }
@@ -86,6 +94,10 @@ enum Step {
 
 impl DeferredUploads {
     /// The follow-up that continues after `step`, if any is still owed.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The deferred-upload follow-up needs a real monotonic deadline for the worker wait."
+    )]
     fn next(mut self, step: Step) -> Option<Self> {
         match step {
             Step::End => return None,
@@ -248,6 +260,10 @@ fn fail_closed(
 mod tests {
     use super::*;
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The test fixture needs a real Instant to build a due follow-up."
+    )]
     fn owed(remaining: u32, deferred: usize) -> DeferredUploads {
         DeferredUploads {
             context: CommitContext::default(),

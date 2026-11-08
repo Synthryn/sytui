@@ -14,6 +14,10 @@ pub fn initialize() -> &'static Result<Option<WorkerGuard>, String> {
     &LOGGER
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "SYTUI_LOG is the opt-in diagnostics boundary, read once before any session or terminal exists."
+)]
 fn create_logger() -> Result<Option<WorkerGuard>, String> {
     let Some(setting) = std::env::var_os("SYTUI_LOG") else { return Ok(None) };
     let setting = setting.to_str().ok_or("SYTUI_LOG must be UTF-8")?;

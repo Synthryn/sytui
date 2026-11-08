@@ -521,6 +521,10 @@ fn comparison_budget_rejects_dense_promotion_analysis() {
     );
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The linearity guard measures real elapsed time against a wall-clock bound."
+)]
 #[test]
 fn dense_images_without_native_cells_lower_in_linear_time() -> Result<(), KittyStackingError> {
     // 61_681 images and 17 text entries admit zero image/native-cell pairs. A

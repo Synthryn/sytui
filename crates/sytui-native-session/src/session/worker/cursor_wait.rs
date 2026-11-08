@@ -138,6 +138,10 @@ mod tests {
         input(InputEvent::Reply { kind, command: command.to_owned(), payload: String::new() })
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The deadline test anchors to a real monotonic instant."
+    )]
     #[test]
     fn first_commit_hold_releases_at_its_deadline_and_stays_released() {
         let terminal = NativeTerminal::new_probing_for_test();
@@ -155,6 +159,10 @@ mod tests {
         assert_eq!(deadline, Some(start + FIRST_COMMIT_GRAPHICS_HOLD));
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The deadline test anchors to a real monotonic instant."
+    )]
     #[test]
     fn first_commit_hold_releases_when_probes_settle_and_never_holds_without_probes() {
         let mut probing = NativeTerminal::new_probing_for_test();

@@ -383,7 +383,7 @@ impl Terminal {
                             22 => bold = false,
                             30..=37 | 39 => foreground = code.to_owned(),
                             40..=47 | 49 => background = code.to_owned(),
-                            other => panic!("unexpected SGR code {other}"),
+                            other => unreachable!("unexpected SGR code {other}"),
                         }
                     }
                 }

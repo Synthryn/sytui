@@ -912,7 +912,7 @@ fn padded_flex_row(count: u64, columns: u32, gap: u32) -> LayoutRequest {
 fn assert_padding_and_gaps_survive(count: u64, columns: u32, gap: u32) {
     let result = LayoutAdapter::new()
         .solve(&padded_flex_row(count, columns, gap))
-        .expect("padded flex row should solve");
+        .unwrap_or_else(|_| unreachable!("padded flex row should solve"));
     let mut previous_end = None;
     let mut total = 0;
     for index in 0..count {
@@ -921,21 +921,23 @@ fn assert_padding_and_gaps_survive(count: u64, columns: u32, gap: u32) {
         let context = format!("{count} children, {columns} columns, gap {gap}, child {index}");
         assert_eq!(label.x, shell.x + 1, "left inset collapsed: {context}");
         assert_eq!(
-            label.x + i32::try_from(label.width).expect("width fits"),
-            shell.x + i32::try_from(shell.width).expect("width fits") - 1,
+            label.x + i32::try_from(label.width).unwrap_or_else(|_| unreachable!("width fits")),
+            shell.x + i32::try_from(shell.width).unwrap_or_else(|_| unreachable!("width fits")) - 1,
             "right inset collapsed: {context}"
         );
         if let Some(end) = previous_end {
             assert_eq!(
                 shell.x,
-                end + i32::try_from(gap).expect("gap fits"),
+                end + i32::try_from(gap).unwrap_or_else(|_| unreachable!("gap fits")),
                 "gap changed: {context}"
             );
         }
-        previous_end = Some(shell.x + i32::try_from(shell.width).expect("width fits"));
+        previous_end = Some(
+            shell.x + i32::try_from(shell.width).unwrap_or_else(|_| unreachable!("width fits")),
+        );
         total += shell.width;
     }
-    let gaps = gap * u32::try_from(count - 1).expect("count fits");
+    let gaps = gap * u32::try_from(count - 1).unwrap_or_else(|_| unreachable!("count fits"));
     assert_eq!(total + gaps, columns, "cells lost or gained: {count} at {columns} gap {gap}");
 }
 
