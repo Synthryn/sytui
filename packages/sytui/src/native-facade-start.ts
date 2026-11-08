@@ -174,6 +174,7 @@ interface NativeFacadeStartContext<State> {
   readonly onNativeOutputCorrelation: ((watermark: NativeOutputWatermark) => void) | undefined;
   readonly cancelledCorrelations: Set<string>;
   readonly getNativeCommitAuthority: () => NativeFacadeCommitAuthority;
+  readonly abortStaleRoot: (rootEpoch: string) => void;
   readonly resizeNativeInput: (
     columns: number,
     rows: number,
@@ -575,7 +576,11 @@ function createNativeFacadeStartOrchestrator<State>(
       context.abortedRootEpochs,
       context.pendingCommitQueue,
       context.getNativeCommitAuthority,
-      () => context.getNativeReconciler()?.forceNativeFullFrame(),
+      (rootEpoch) => {
+        // Abort the stale root so its output barrier settles and the app rebuilds at the live viewport.
+        context.abortStaleRoot(rootEpoch);
+        context.getNativeReconciler()?.forceNativeFullFrame();
+      },
     ),
     onCommitAcknowledged: (acknowledgement, _reason, applied, kind, submission) => {
       context.output.prepare(acknowledgement.transaction);

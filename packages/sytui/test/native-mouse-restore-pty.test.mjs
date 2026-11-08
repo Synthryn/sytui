@@ -207,7 +207,8 @@ async function startChild(t, mode, columns) {
     "stty sane",
     // PENDIN is a kernel retype-pending-input flag that a bounded restoration on
     // a stalled terminal can leave set until the next read; it is not a mode.
-    "snapshot() { stty -a | sed -e 's/-pendin//' -e 's/pendin//'; }",
+    // The window size is not a mode: the resize scenario changes it on purpose.
+    "snapshot() { stty -a | sed -e 's/-pendin//' -e 's/pendin//' -e 's/[0-9]* rows; [0-9]* columns;//' -e 's/rows [0-9]*; columns [0-9]*;//'; }",
     "before=$(snapshot)",
     '"$SYTUI_MOUSE_NODE" "$SYTUI_MOUSE_CHILD"',
     "status=$?",

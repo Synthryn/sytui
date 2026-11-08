@@ -1,5 +1,5 @@
 import { DeferredInputRenderSlot } from "./app-deferred-input-render.ts";
-import { runRenderSeries } from "./app-render-series.ts";
+import { retryAfterNativeAbort, runRenderSeries } from "./app-render-series.ts";
 import {
   registerTerminalPresentationRender,
   shouldRenderTerminalInput,
@@ -284,10 +284,12 @@ export class TerminalApp {
         );
       }
       await this.#beforeInitialRender?.();
-      await this.enqueueRender(() => {
-        this.assertLifecycle(lifecycleGeneration, "start");
-        return this.renderFrame("initial", [], lifecycleGeneration);
-      });
+      await retryAfterNativeAbort(() =>
+        this.enqueueRender(() => {
+          this.assertLifecycle(lifecycleGeneration, "start");
+          return this.renderFrame("initial", [], lifecycleGeneration);
+        }),
+      );
       this.assertLifecycle(lifecycleGeneration, "start");
       this.#state = "active";
       return this.snapshot;

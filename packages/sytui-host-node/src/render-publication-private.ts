@@ -193,12 +193,15 @@ export async function writeTerminalNativeOnly(
     return await host.writeNativeOnly(transaction);
   } catch (cause: unknown) {
     if (isOwnedNativeLoaderError(cause) || isOwnedNativeCursorCapabilityError(cause)) throw cause;
-    throw createError(
+    const error = createError(
       "SYTUI_APP_WRITE_FAILURE",
       "a terminal host that accepts the native output transaction",
       describeCause(cause),
       "repair the native terminal output boundary before writing again",
     );
+    // Startup inspects the cause to rebuild a first frame cancelled by a resize.
+    error.cause = cause;
+    throw error;
   }
 }
 

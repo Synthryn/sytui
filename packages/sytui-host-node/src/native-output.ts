@@ -529,11 +529,28 @@ export function nativeOutputCloseError(): NodeTerminalHostError {
   );
 }
 
+const NATIVE_OUTPUT_ABORT_ERRORS = new WeakSet<object>();
+
+/** Whether a render failed only because its native root was aborted before presentation. */
+export function isNativeOutputAbortCancellation(cause: unknown): boolean {
+  for (
+    let current = cause, depth = 0;
+    depth < 4 && typeof current === "object" && current !== null;
+    depth += 1
+  ) {
+    if (NATIVE_OUTPUT_ABORT_ERRORS.has(current)) return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
 function nativeOutputAbortError(targetFrameId: string, rootEpoch: string): NodeTerminalHostError {
-  return new NodeTerminalHostError(
+  const error = new NodeTerminalHostError(
     "SYTUI_HOST_TRANSACTION_INVALID",
     "output from a committed native root",
     `native output frame ${targetFrameId} at root epoch ${rootEpoch} was aborted`,
     "discard the aborted render and retry from the last committed root",
   );
+  NATIVE_OUTPUT_ABORT_ERRORS.add(error);
+  return error;
 }

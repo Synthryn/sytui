@@ -54,6 +54,9 @@ rerender }`.
   interrupts and shutdown release the first-frame graphics hold promptly.
 - The backend repaint observer now starts from the presented startup frame, so
   graphics proved during startup do not trigger redundant surface uploads.
+- A resize during the first-frame startup hold now cancels the stale first
+  commit and rebuilds it at the live viewport, so the first painted frame uses
+  the latest size.
 - PTY checks now wait for completed startup before judging graphics, handing off
   a mouse route, or stalling an idle terminal; cursor proof acquired before the
   first frame requires no redundant full repaint on the next update.

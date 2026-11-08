@@ -129,7 +129,6 @@ function isNativeAppliedCommitCurrent(
 export function nativeFacadeCommitAuthority(options: {
   readonly artifacts: InputInteractionArtifactSnapshot | null | undefined;
   readonly committedRootCommit: NativeRootCommit | null;
-  readonly committedViewport: { readonly columns: number; readonly rows: number };
   readonly preparedRootCommit: NativeRootCommit | null;
   readonly rootCommitSource: NativeRootCommitSource | undefined;
   readonly viewport: { readonly columns: number; readonly rows: number };
@@ -138,9 +137,7 @@ export function nativeFacadeCommitAuthority(options: {
     options.rootCommitSource === undefined
       ? null
       : (options.preparedRootCommit ?? options.committedRootCommit);
-  const viewport =
-    rootCommit?.viewport ??
-    (options.rootCommitSource === undefined ? options.viewport : options.committedViewport);
+  const viewport = options.viewport;
   return Object.freeze({
     artifacts: options.artifacts,
     rootEpoch: String(rootCommit?.epoch ?? 0n),
@@ -154,7 +151,7 @@ function shouldAdmitNativeFacadeCommit(options: {
   readonly abortedRootEpochs: ReadonlySet<string>;
   readonly pendingCommitQueue: NativeFacadePendingCommit[];
   readonly authority: NativeFacadeCommitAuthority;
-  readonly onStale: () => void;
+  readonly onStale: (rootEpoch: string) => void;
 }): boolean {
   if (
     !shouldAdmitNativeCommit(
@@ -169,7 +166,7 @@ function shouldAdmitNativeFacadeCommit(options: {
   if (isNativeFacadeCommitCurrent({ context: options.submission.context }, options.authority))
     return true;
   discardPendingNativeCommit(options.pendingCommitQueue, options.submission.context.rootEpoch);
-  options.onStale();
+  options.onStale(options.submission.context.rootEpoch);
   return false;
 }
 
@@ -177,7 +174,7 @@ export function createNativeFacadeCommitAdmission(
   abortedRootEpochs: ReadonlySet<string>,
   pendingCommitQueue: NativeFacadePendingCommit[],
   authority: () => NativeFacadeCommitAuthority,
-  onStale: () => void,
+  onStale: (rootEpoch: string) => void,
 ): (submission: NativeCommitSubmission | Uint8Array) => boolean {
   return (submission) =>
     shouldAdmitNativeFacadeCommit({

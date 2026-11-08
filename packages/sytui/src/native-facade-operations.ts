@@ -50,7 +50,7 @@ import {
   assertNativeFacadeHealthy,
   ignoreNativeCommitAdmissionObserverError,
 } from "./native-facade-error.ts";
-import { abortNativeFacadeRootCommit } from "./native-facade-root-abort.ts";
+import { abortNativeFacadeRootCommit, abortNativeRootByEpoch } from "./native-facade-root-abort.ts";
 import {
   queueNativeFacadeRootCommit,
   applyQueuedNativeFacadeRootCommit,
@@ -298,6 +298,8 @@ export class NativeFacadeOperations<State> {
       onAcceptedMotionCommit: runtime.onAcceptedMotionCommit,
       cancelledCorrelations: runtime.cancelledNativeRootCorrelations,
       getNativeCommitAuthority: () => this.#capabilities.nativeCommitAuthority(),
+      abortStaleRoot: (epoch) =>
+        abortNativeRootByEpoch(runtime, epoch, (root) => this.abortRootCommit(root)),
       resizeNativeInput: runtime.resizeNativeInput,
       isStarting: () => runtime.startOperation !== null,
       isDisposed: () => runtime.disposed,

@@ -559,6 +559,13 @@ function setNativePointerAdmissionForCurrentRoute<State>(
   });
 }
 
+function startupBackend(
+  session: NativeSessionHandle | null,
+): [NativeRenderBackend | null, string | null] {
+  const observed = session?.terminalObservation?.call(session) ?? null;
+  return [observed?.renderBackend ?? null, observed?.graphicsReuploadGeneration ?? null];
+}
+
 export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<State>): Readonly<{
   readonly app: SytuiApp<State>;
   readonly forceNativeFullFrameAfterNextRoot: () => void;
@@ -583,11 +590,8 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     options.textSelection,
     (commit) => {
       // Seed from the presented startup frame, not its first later input receipt.
-      if (commit !== null && renderedBackend === null) {
-        const observed = bridge.session?.terminalObservation?.() ?? null;
-        renderedBackend = observed?.renderBackend ?? null;
-        renderedReuploads = observed?.graphicsReuploadGeneration ?? null;
-      }
+      if (commit !== null && renderedBackend === null)
+        [renderedBackend, renderedReuploads] = startupBackend(bridge.session);
       options.onAcceptedAppliedCommit?.(commit);
     },
     options.onAcceptedMotionCommit,

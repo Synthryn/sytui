@@ -23,6 +23,7 @@ import {
   trackInteractionWork,
   retainInteractionWorkFailure,
 } from "./interaction-handlers.ts";
+import { isNativeOutputAbortCancellation } from "./native-output.ts";
 import { getRenderPublicationControl } from "./render-publication-control.ts";
 import {
   type RenderPublicationAttempt,
@@ -371,7 +372,11 @@ async function executeLeasedTerminalRender(
     } catch (cause: unknown) {
       const failures: unknown[] = [];
       // Poison synchronously, before retirement callbacks can attempt more input.
-      const cancelled = candidate.deliveryStarted ? control.quarantine() : null;
+      // An aborted root never reached the terminal, so the interaction host stays usable for a rebuild.
+      const cancelled =
+        candidate.deliveryStarted && !isNativeOutputAbortCancellation(cause)
+          ? control.quarantine()
+          : null;
       try {
         retireRenderCandidate(candidate, options);
       } catch (cleanup: unknown) {

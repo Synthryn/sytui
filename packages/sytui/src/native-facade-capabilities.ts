@@ -109,7 +109,6 @@ export class NativeFacadeCapabilities<State> {
     return nativeFacadeCommitAuthority({
       artifacts: runtime.interaction?.artifacts,
       committedRootCommit: runtime.committedRootCommit,
-      committedViewport: runtime.committedViewport,
       preparedRootCommit: runtime.preparedRootCommit,
       rootCommitSource: runtime.rootCommitSource,
       viewport: runtime.viewport,

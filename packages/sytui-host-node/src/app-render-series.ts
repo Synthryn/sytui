@@ -1,9 +1,27 @@
+import { isNativeOutputAbortCancellation } from "./native-output.ts";
+
 /**
  * Frames one render request series writes before it settles. A source that
  * invalidates itself from every frame keeps a series going forever, and the
  * callers waiting on it (`start`, `whenIdle`) would never resume.
  */
 const MAX_REQUEST_RENDER_SERIES_FRAMES = 8;
+
+/** Bound on first-frame rebuilds when resizes keep cancelling the native root. */
+const MAX_ABORT_RETRIES = 8;
+
+/** Rebuild a render whose native root was aborted by a resize, then settle on the latest. */
+export async function retryAfterNativeAbort<Output>(
+  render: () => Promise<Output>,
+): Promise<Output> {
+  for (let retries = 0; ; retries += 1) {
+    try {
+      return await render();
+    } catch (cause: unknown) {
+      if (retries >= MAX_ABORT_RETRIES || !isNativeOutputAbortCancellation(cause)) throw cause;
+    }
+  }
+}
 
 export interface RenderSeries<Output> {
   readonly render: () => Promise<Output>;

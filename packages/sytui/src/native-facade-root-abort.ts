@@ -217,3 +217,17 @@ export function guardNativeFacadeRootOutput(
     },
   };
 }
+
+/** Abort the prepared or pending root whose epoch matches a stale submission. */
+export function abortNativeRootByEpoch(
+  roots: {
+    readonly preparedRootCommit: NativeRootCommit | null;
+    readonly pendingRootCommit: NativeRootCommit | null;
+  },
+  rootEpoch: string,
+  abort: (root: NativeRootCommit) => void,
+): void {
+  const { preparedRootCommit, pendingRootCommit } = roots;
+  const root = [preparedRootCommit, pendingRootCommit].find((c) => String(c?.epoch) === rootEpoch);
+  if (root !== undefined && root !== null) abort(root);
+}
