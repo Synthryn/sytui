@@ -816,8 +816,8 @@ impl Engine {
 impl EngineState {
     pub(super) fn layout_limits(&self) -> LayoutLimits {
         LayoutLimits {
-            max_nodes: usize::try_from(self.limits.max_records())
-                .unwrap_or(usize::MAX)
+            max_nodes: self
+                .retained_node_limit()
                 .saturating_add(1)
                 .min(crate::layout::MAX_LAYOUT_NODE_CAPACITY),
             max_depth: crate::layout::MAX_LAYOUT_DEPTH,

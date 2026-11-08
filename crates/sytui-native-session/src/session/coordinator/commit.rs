@@ -192,9 +192,13 @@ pub(in crate::session) fn apply_pending_commit(
         })?;
     candidate.apply_batch_in_place_with_rich_budget(&pending.batch, rich_budget).map_err(
         |error| {
-            BindingError::invalid_input(format!(
-                "mutation batch rejected during execution: {error}"
-            ))
+            let kind = match error.kind() {
+                sytui_engine::EngineErrorKind::NodeLimitExceeded { limit, count } => {
+                    crate::BindingErrorKind::NodeLimitExceeded { limit, count }
+                }
+                _ => crate::BindingErrorKind::InvalidInput,
+            };
+            BindingError::new(kind, format!("mutation batch rejected during execution: {error}"))
         },
     )?;
     let mut layout = solve_layout(candidate, pending.viewport, &pending.context)?;

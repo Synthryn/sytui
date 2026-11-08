@@ -16,7 +16,7 @@ import {
 import { NativeRecoveryFence } from "../src/native-recovery-fence.ts";
 import type { SemanticEventBatch } from "../src/event-decoder.ts";
 import {
-  MAX_NATIVE_MUTATION_BATCH_BYTES,
+  MAX_NATIVE_MUTATION_COMMIT_BYTES,
   MAX_NATIVE_RECOVERY_GRAPH_BYTES,
   MAX_NATIVE_RECOVERY_RETAINED_BYTES,
   cloneNativeCommitSubmission,
@@ -243,7 +243,7 @@ describe("native recovery fence", () => {
     expect(token).not.toBeNull();
 
     expect(
-      fence.queueSubmission(new Uint8Array(MAX_NATIVE_MUTATION_BATCH_BYTES + 1), {
+      fence.queueSubmission(new Uint8Array(MAX_NATIVE_MUTATION_COMMIT_BYTES + 1), {
         label: "too-large",
         metadata: { value: "unused" },
       }),
@@ -266,7 +266,7 @@ describe("native recovery fence", () => {
   it("uses intrinsic bytes and keeps the aggregate bound during replay", async () => {
     const firstLength = Math.floor(MAX_NATIVE_RECOVERY_RETAINED_BYTES / 2) + 1;
     const second = new Uint8Array(firstLength);
-    const spoofedOversized = new Uint8Array(MAX_NATIVE_MUTATION_BATCH_BYTES + 1);
+    const spoofedOversized = new Uint8Array(MAX_NATIVE_MUTATION_COMMIT_BYTES + 1);
     Object.defineProperty(spoofedOversized, "byteLength", { value: 1 });
     const admitted: number[] = [];
     let fence: NativeRecoveryFence<RecoveryReason> | undefined;
@@ -842,7 +842,8 @@ describe("native recovery fence", () => {
   it("keeps active snapshots charged until cancelled input callbacks settle", async () => {
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
-    const recordText = "x".repeat(Math.floor(MAX_NATIVE_RECOVERY_GRAPH_BYTES * 0.3));
+    // Each record is just over half the graph budget at the per-string length cap.
+    const recordText = "x".repeat(4_194_304);
     let attempts = 0;
     const fence = new NativeRecoveryFence<string>({
       maxPending: 4,

@@ -7,6 +7,13 @@ pub enum EngineErrorKind {
     InvalidInput,
     /// The operation is not valid for the current engine state.
     InvalidState,
+    /// The retained tree would exceed its configured node capacity.
+    NodeLimitExceeded {
+        /// Maximum retained nodes.
+        limit: usize,
+        /// Observed node count including the rejected node.
+        count: usize,
+    },
     /// The requested operation is not available.
     Unsupported,
     /// The operation failed for an otherwise unspecified internal reason.

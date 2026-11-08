@@ -23,7 +23,7 @@ import {
   cloneNativeCommitSubmission,
   cloneNativeSnapshotWithSize,
   snapshotNativeCommitSubmission,
-  MAX_NATIVE_MUTATION_BATCH_BYTES,
+  MAX_NATIVE_MUTATION_COMMIT_BYTES,
   MAX_NATIVE_RECOVERY_GRAPH_BYTES,
   MAX_NATIVE_RECOVERY_RETAINED_BYTES,
   type NativeCommitSubmissionSnapshot,
@@ -170,7 +170,7 @@ export class NativeRecoveryFence<TReason> {
       const reasonSnapshot = cloneNativeSnapshotWithSize(snapshotReason);
       const retainedGraphBytes = queuedSnapshot.graphBytes + reasonSnapshot.graphBytes;
       if (
-        queuedSnapshot.byteLength > MAX_NATIVE_MUTATION_BATCH_BYTES ||
+        queuedSnapshot.byteLength > MAX_NATIVE_MUTATION_COMMIT_BYTES ||
         this.#queuedSubmissionBytes + this.#replayingSubmissionBytes >
           MAX_NATIVE_RECOVERY_RETAINED_BYTES - queuedSnapshot.byteLength ||
         retainedGraphBytes >

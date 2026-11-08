@@ -1,21 +1,22 @@
 use super::helpers::{
     fingerprint_bool, fingerprint_i32, fingerprint_option_u64, fingerprint_rect, fingerprint_u64,
 };
-use sytui_protocol::{MAX_NESTING_DEPTH, MAX_RECORDS};
+use sytui_protocol::MAX_NESTING_DEPTH;
 
-/// Maximum number of retained layout nodes admitted by the default adapter.
-pub const MAX_LAYOUT_NODES: usize = MAX_RECORDS as usize;
+/// Retained capacity shared with hit geometry: enough for 5,000 four-node rows
+/// plus headroom, without tying retained trees to per-batch wire record limits.
+pub const MAX_LAYOUT_NODES: usize = crate::MAX_HIT_REGIONS;
 /// Maximum total layout nodes admitted by the default adapter, including the
 /// synthetic root used when lowering retained roots.
 pub(crate) const MAX_LAYOUT_TOTAL_NODES: usize = MAX_LAYOUT_NODES.saturating_add(1);
 /// Maximum number of nodes accepted by an explicitly sized layout adapter.
 ///
-/// The wire protocol keeps its default batch bound at [`MAX_RECORDS`], while
+/// The wire protocol keeps its default batch bound at [`sytui_protocol::MAX_RECORDS`], while
 /// native sessions may submit several bounded batches for one larger retained
 /// tree. This total includes one synthetic root, so the retained capacity is
 /// one lower. Keeping this ceiling separate preserves the default contract
 /// without requiring a single oversized wire record.
-pub(crate) const MAX_LAYOUT_NODE_CAPACITY: usize = 65_536 + 1;
+pub(crate) const MAX_LAYOUT_NODE_CAPACITY: usize = MAX_LAYOUT_TOTAL_NODES;
 /// Maximum nesting depth admitted by the default layout adapter.
 pub const MAX_LAYOUT_DEPTH: usize = MAX_NESTING_DEPTH as usize;
 /// Maximum viewport or intrinsic dimension admitted by the default adapter.

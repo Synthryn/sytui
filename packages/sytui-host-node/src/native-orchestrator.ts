@@ -32,7 +32,7 @@ import {
 } from "./native-terminal-failure.ts";
 import {
   cloneNativeCommitSubmission,
-  MAX_NATIVE_MUTATION_BATCH_BYTES,
+  MAX_NATIVE_MUTATION_COMMIT_BYTES,
   nativeCommitSubmissionByteLength,
   snapshotNativeCommitSubmission,
 } from "./native-recovery-snapshot.ts";
@@ -666,10 +666,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     motionIntents: readonly NativeMotionIntent[] = [],
   ): void {
     const byteLength = nativeCommitSubmissionByteLength(submission);
-    if (byteLength === null || byteLength === 0 || byteLength > MAX_NATIVE_MUTATION_BATCH_BYTES) {
+    if (byteLength === null || byteLength === 0 || byteLength > MAX_NATIVE_MUTATION_COMMIT_BYTES) {
       this.#recordError(
         new Error(
-          `native recovery submission exceeds the ${String(MAX_NATIVE_MUTATION_BATCH_BYTES)}-byte mutation batch limit`,
+          `native recovery submission exceeds the ${String(MAX_NATIVE_MUTATION_COMMIT_BYTES)}-byte logical commit limit`,
         ),
       );
       return;

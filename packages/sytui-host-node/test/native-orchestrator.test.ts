@@ -20,7 +20,7 @@ import {
   type NativeSemanticEvent,
 } from "../src/index.ts";
 import type { NativeCommitSubmission } from "../src/native.ts";
-import { MAX_NATIVE_MUTATION_BATCH_BYTES } from "../src/native-recovery-snapshot.ts";
+import { MAX_NATIVE_MUTATION_COMMIT_BYTES } from "../src/native-recovery-snapshot.ts";
 
 const cancelMotionIntent: NativeMotionCancelIntent = Object.freeze({
   kind: "cancel",
@@ -1538,7 +1538,7 @@ describe("native orchestrator", () => {
     const source = new FakeSource();
     const fixture = fakeSession({ appliedCommits: true, delayFirstCommit: true });
     const errors: unknown[] = [];
-    const oversized = new Uint8Array(MAX_NATIVE_MUTATION_BATCH_BYTES + 1);
+    const oversized = new Uint8Array(MAX_NATIVE_MUTATION_COMMIT_BYTES + 1);
     const reconcile = vi
       .fn<() => Uint8Array>()
       .mockReturnValueOnce(Uint8Array.of(1))
@@ -1565,7 +1565,7 @@ describe("native orchestrator", () => {
 
     expect(fixture.commits).toEqual([Uint8Array.of(1), Uint8Array.of(9)]);
     expect(errors).toHaveLength(1);
-    expect(String(errors[0])).toContain("mutation batch limit");
+    expect(String(errors[0])).toContain("logical commit limit");
     expect(orchestrator.closed).toBe(false);
     await orchestrator.disposeAsync();
   });

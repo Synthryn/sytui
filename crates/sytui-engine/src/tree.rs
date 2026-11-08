@@ -84,6 +84,7 @@ pub(crate) fn engine_state_clone_count_for_test() -> usize {
 #[derive(Clone, Debug)]
 pub(crate) struct EngineState {
     limits: Limits,
+    retained_node_limit: usize,
     pub(crate) nodes: BTreeMap<NodeId, std::sync::Arc<RetainedNode>>,
     pub(crate) roots: Vec<NodeId>,
     session: Option<SessionId>,

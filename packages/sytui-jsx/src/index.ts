@@ -98,6 +98,7 @@ export {
   retainInputControllerMetadata,
 } from "./input-controller.ts";
 export type { UIInputControllerMetadata } from "./input-controller.ts";
+export { decodeSliceMutationCommit, encodeSliceMutationCommit } from "./host-identity-commit.ts";
 export {
   decodeSliceMutationBatch,
   encodeSliceMutationBatch,

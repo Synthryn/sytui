@@ -107,14 +107,15 @@ pub(crate) const DEFAULT_PENDING_WORK_BYTES: usize = DEFAULT_OUTPUT_BYTES;
 /// Hard ceiling on everything one session keeps resident for pending commits:
 /// queued payloads plus presented, discarded and in-flight engine clones.
 ///
-/// A commit transiently holds the presented state and its candidate clone, so a
-/// rich scene needs headroom beyond the queue bound to commit at all.
-pub(crate) const DEFAULT_RESIDENT_WORK_BYTES: usize = 4 * DEFAULT_PENDING_WORK_BYTES;
+/// A lone logical commit may exceed the queue bound, but still has to fit here
+/// beside its engine clone: about 5,000 list rows (~20,000 nodes at ~1 KiB of
+/// queued payload) need ~22 MiB queued plus clones, hence 16x the queue bound.
+pub(crate) const DEFAULT_RESIDENT_WORK_BYTES: usize = 16 * DEFAULT_PENDING_WORK_BYTES;
 /// Maximum owned text retained by one native authority snapshot.
 pub(crate) const MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES: usize = DEFAULT_OUTPUT_BYTES;
 pub(crate) const MAX_TARGET_BINDINGS: usize = 65_536;
 pub(crate) const MAX_NATIVE_TEST_HIT_MASK_BYTES: usize = MAX_EVENT_BYTES as usize;
-pub(crate) const NATIVE_ENGINE_MAX_RECORDS: u32 = 8_192;
+pub(crate) const NATIVE_ENGINE_MAX_RECORDS: u32 = sytui_engine::MAX_LAYOUT_NODES as u32;
 pub(crate) const MAX_CAPABILITY_EVIDENCE: usize = 256;
 pub(crate) const MAX_CAPABILITY_FIELD_BYTES: usize = 128;
 pub(crate) const MAX_PROFILE_NAME_BYTES: usize = 128;

@@ -18,6 +18,7 @@ import {
   retainInputControllerMetadata,
 } from "../src/input-controller.ts";
 import { SLICE_MAX_RECORDS, type SliceHandle } from "../src/mutation-slice.ts";
+import { decodeSliceMutationCommit } from "../src/host-identity-commit.ts";
 import type { UIElement } from "../src/types.ts";
 
 function keyedText(key: string, text: string): UIElement {
@@ -1030,16 +1031,15 @@ describe("host identity reconciliation", () => {
     );
   });
 
-  it("rolls back identity allocation when a dense tree remains over the record limit", () => {
+  it("submits a dense tree over the wire record limit as one logical commit", () => {
     const reconciler = new HostIdentityReconciler();
-    const initial = reconciler.reconcile(rootWith([keyedText("stable", "ok")]));
-    const before = reconciler.snapshot();
-
-    expect(() => reconciler.reconcile(denseTree(2_050))).toThrow("commit-invalid");
-    expect(reconciler.snapshot()).toEqual(before);
-
-    const next = reconciler.reconcile(rootWith([keyedText("stable", "updated")]));
-    expect(next.handles.get("root/key:stable")).toEqual(initial.handles.get("root/key:stable"));
+    const result = reconciler.reconcile(denseTree(5_000));
+    expect(result.batch.operations.length).toBeGreaterThan(SLICE_MAX_RECORDS);
+    expect(result.handles).toHaveLength(5_001);
+    expect(decodeSliceMutationCommit(result.encoded)).toEqual(result.batch);
+    const next = reconciler.reconcile(denseTree(5_000));
+    expect(next.handles).toEqual(result.handles);
+    expect(next.batch.operations).toEqual([{ kind: "commit", transaction: 2n }]);
   });
 
   it("emits delete and ordered insertion while preserving keyed handles", () => {

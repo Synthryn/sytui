@@ -1,5 +1,9 @@
 import type { NativeCommitSubmission } from "@sytui/host-node";
-import { decodeSliceMutationBatch, encodeSliceMutationBatch, type SliceMutation } from "@sytui/jsx";
+import {
+  decodeSliceMutationCommit,
+  encodeSliceMutationCommit,
+  type SliceMutation,
+} from "@sytui/jsx";
 
 import type {
   NativeFacadePendingCommit,
@@ -76,7 +80,7 @@ function reencodeRecoveryBatch(
   pendingCommits: ReadonlyMap<string, NativeFacadePendingCommit>,
   pendingCommitQueue: readonly NativeFacadePendingCommit[],
 ): Uint8Array {
-  const batch = decodeSliceMutationBatch(bytes);
+  const batch = decodeSliceMutationCommit(bytes);
   const commitIndex = batch.operations.findIndex((operation) => operation.kind === "commit");
   const commit = batch.operations[commitIndex];
   if (commit === undefined || commit.kind !== "commit") {
@@ -91,7 +95,7 @@ function reencodeRecoveryBatch(
     ...batch.operations.slice(0, commitIndex),
     Object.freeze({ kind: "commit", transaction }),
   ];
-  return encodeSliceMutationBatch(
+  return encodeSliceMutationCommit(
     Object.freeze({ revision: batch.revision, operations: Object.freeze(operations) }),
   );
 }
@@ -107,7 +111,7 @@ function nextRecoveryTransaction(
     if (parsed !== null) occupied.add(parsed);
   }
   for (const pending of pendingCommitQueue) {
-    const queued = decodeSliceMutationBatch(pending.bytes).operations.find(
+    const queued = decodeSliceMutationCommit(pending.bytes).operations.find(
       (operation) => operation.kind === "commit",
     );
     if (queued?.kind === "commit") occupied.add(queued.transaction);

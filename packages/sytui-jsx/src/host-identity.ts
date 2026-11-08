@@ -1,11 +1,11 @@
 import {
-  encodeSliceMutationBatch,
   SLICE_PROTOCOL_REVISION,
   type SliceHandle,
   type SlicePropertyValue,
   type SliceMutation,
   type SliceMutationBatch,
 } from "./mutation-slice.ts";
+import { encodeSliceMutationCommit } from "./host-identity-commit.ts";
 import { componentIdentityFor, type UIComponentIdentity } from "./elements.ts";
 import {
   retryPendingElementUnmounts,
@@ -152,7 +152,7 @@ const MAX_DRAFT_LOOKUPS = 65_536;
 
 /**
  * Maps TypeScript element identity to opaque host handles and emits one
- * transactional mutation batch per render. Component functions and keys are
+ * logical commit per render, split to wire limits. Component functions and keys are
  * retained only in this table; neither is part of the host protocol.
  */
 export class HostIdentityReconciler {
@@ -596,7 +596,7 @@ export class HostIdentityReconciler {
     if (stats.draftLookups > this.#maxDraftLookups) {
       throw new HostIdentityError(
         "host-identity-invalid",
-        `reconciliation draft lookup limit ${this.#maxDraftLookups} was exceeded`,
+        `reconciliation draft lookup limit ${this.#maxDraftLookups} was exceeded: count ${stats.draftLookups}`,
       );
     }
   }
@@ -768,7 +768,7 @@ export class HostIdentityReconciler {
       revision: SLICE_PROTOCOL_REVISION,
       operations: Object.freeze([...boundedMutationOperations(operations)]),
     });
-    const encoded = encodeSliceMutationBatch(batch);
+    const encoded = encodeSliceMutationCommit(batch);
     if (this.#transactionAllocator === undefined) allocation.nextTransaction += 1n;
     return Object.freeze({
       batch,

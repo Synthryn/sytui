@@ -1,13 +1,11 @@
 import { types as nodeTypes } from "node:util";
 
-import { NATIVE_WIRE_LIMITS } from "@sytui/spec";
-
 import type { NativeCommitContext, NativeCommitSubmission } from "./native.ts";
 
-// Mirrors sytui-protocol::MAX_BATCH_BYTES through the generated wire contract.
-export const MAX_NATIVE_MUTATION_BATCH_BYTES = NATIVE_WIRE_LIMITS.maxBatchBytes;
-export const MAX_NATIVE_RECOVERY_RETAINED_BYTES = MAX_NATIVE_MUTATION_BATCH_BYTES;
-/** Bounds detached metadata retained while a recovery barrier is open. */
+// Match the native 16 MiB resident-work ceiling; inner batches retain their wire bounds.
+export const MAX_NATIVE_MUTATION_COMMIT_BYTES = 16 * 1024 * 1024;
+export const MAX_NATIVE_RECOVERY_RETAINED_BYTES = MAX_NATIVE_MUTATION_COMMIT_BYTES;
+/** Bounds detached metadata retained while a recovery barrier is open; commit contexts scale with retained nodes. */
 export const MAX_NATIVE_RECOVERY_GRAPH_BYTES = MAX_NATIVE_RECOVERY_RETAINED_BYTES;
 
 const ARRAY_IS_ARRAY = Array.isArray;
@@ -182,8 +180,8 @@ export function snapshotNativeCommitSubmission(
   const parts = readNativeRecoverySubmission(submission);
   if (parts === null) throw new TypeError("native recovery submission is malformed");
   const byteLength = intrinsicByteLength(parts.bytes);
-  if (byteLength === null || byteLength === 0 || byteLength > MAX_NATIVE_MUTATION_BATCH_BYTES) {
-    throw new RangeError("native recovery submission exceeds its mutation batch limit");
+  if (byteLength === null || byteLength === 0 || byteLength > MAX_NATIVE_MUTATION_COMMIT_BYTES) {
+    throw new RangeError("native recovery submission exceeds its logical commit limit");
   }
   const bytes = new UINT8_ARRAY_CONSTRUCTOR(parts.bytes);
   if (intrinsicByteLength(bytes) !== byteLength) {
@@ -475,7 +473,7 @@ function cloneImmutableValue(
   if (existing !== undefined) return existing;
   if (isIntrinsicUint8Array(value)) {
     const byteLength = intrinsicByteLength(value);
-    if (byteLength === null || byteLength > MAX_NATIVE_MUTATION_BATCH_BYTES) {
+    if (byteLength === null || byteLength > MAX_NATIVE_MUTATION_COMMIT_BYTES) {
       throw new TypeError("native recovery snapshot bytes are invalid");
     }
     chargeSnapshotGraph(budget, byteLength);

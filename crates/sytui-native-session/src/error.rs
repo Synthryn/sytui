@@ -14,6 +14,13 @@ pub enum BindingErrorKind {
     InvalidInput,
     /// The operation is not valid for the handle's lifecycle state.
     InvalidState,
+    /// Retained node capacity was exceeded.
+    NodeLimitExceeded {
+        /// Maximum retained nodes.
+        limit: usize,
+        /// Observed node count including the rejected node.
+        count: usize,
+    },
     /// The requested native capability is not available.
     Unsupported,
     /// The binding encountered an unexpected internal failure.
@@ -25,6 +32,7 @@ impl BindingErrorKind {
         match self {
             Self::InvalidInput => "SYTUI_NAPI_INVALID_INPUT",
             Self::InvalidState => "SYTUI_NAPI_INVALID_STATE",
+            Self::NodeLimitExceeded { .. } => "SYTUI_NAPI_NODE_LIMIT_EXCEEDED",
             Self::Unsupported => "SYTUI_NAPI_UNSUPPORTED",
             Self::Internal => "SYTUI_NAPI_INTERNAL",
         }
@@ -33,7 +41,9 @@ impl BindingErrorKind {
     #[cfg(feature = "napi")]
     const fn status(self) -> Status {
         match self {
-            Self::InvalidInput | Self::InvalidState => Status::InvalidArg,
+            Self::InvalidInput | Self::InvalidState | Self::NodeLimitExceeded { .. } => {
+                Status::InvalidArg
+            }
             Self::Unsupported | Self::Internal => Status::GenericFailure,
         }
     }

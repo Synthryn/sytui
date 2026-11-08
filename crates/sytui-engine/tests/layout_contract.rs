@@ -832,11 +832,12 @@ fn malformed_and_over_limit_requests_fail_before_layout() {
 }
 
 #[test]
-fn public_default_adapter_rejects_4097_ordinary_nodes() {
-    let mut root = root(Vec::new(), 4_097, 1);
-    root.children = (2_u64..=4_097).map(LayoutNode::new).collect();
+fn public_default_adapter_rejects_nodes_above_retained_capacity() {
+    let node_count = sytui_engine::MAX_LAYOUT_NODES as u64 + 1;
+    let mut root = root(Vec::new(), 1, 1);
+    root.children = (2_u64..=node_count).map(LayoutNode::new).collect();
     let error = LayoutAdapter::new()
-        .solve(&LayoutRequest::new(LayoutViewport { columns: 4_097, rows: 1 }, root))
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 1, rows: 1 }, root))
         .expect_err("the public adapter must reserve no synthetic-root slot");
     assert_eq!(error.kind(), LayoutErrorKind::LimitExceeded);
 }

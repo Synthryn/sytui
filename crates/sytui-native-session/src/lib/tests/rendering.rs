@@ -1,6 +1,85 @@
 use super::{prelude::*, support::*};
 
 #[test]
+fn multi_batch_commit_publishes_only_the_complete_frame() {
+    let session = NativeSession::new_headless_handle();
+    let transaction = TransactionId::new(1).expect("transaction");
+    let mut operations = vec![Mutation::CreateRoot { handle: handle(1) }];
+    for node in 2..=5_001 {
+        operations.push(Mutation::CreateView { handle: handle(node), parent: handle(1) });
+        operations.push(Mutation::Append { parent: handle(1), child: handle(node) });
+    }
+    let mut bytes = b"SYC1".to_vec();
+    for chunk in operations.chunks(sytui_protocol::MAX_RECORDS as usize - 1) {
+        let mut records = chunk.to_vec();
+        records.push(Mutation::Commit { transaction });
+        let encoded = MutationBatch::new(CURRENT_PROTOCOL_REVISION, records)
+            .expect("batch")
+            .encode()
+            .expect("bounded batch");
+        bytes.extend_from_slice(&u32::try_from(encoded.len()).expect("length").to_le_bytes());
+        bytes.extend_from_slice(&encoded);
+    }
+    session.commit_handle(&bytes).expect("logical commit accepted");
+    assert!(session.wait_for_commit_handle("1").expect("settled"));
+    let events = session.drain_events_handle(10).expect("complete frame");
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].node_count, 5_001);
+    let applied = events[0].applied.as_ref().expect("frame witness");
+    assert_eq!(applied.geometry.placements.len(), 5_002);
+    assert_eq!(session.pending_events_handle().expect("empty"), 0);
+    session.dispose_handle().expect("dispose");
+}
+
+#[test]
+fn invalid_late_batch_cannot_publish_a_partial_frame() {
+    let session = NativeSession::new_headless_handle();
+    let mut bytes = b"SYC1".to_vec();
+    for encoded in [root_batch(1), invalid_after_root_batch(1)] {
+        bytes.extend_from_slice(&u32::try_from(encoded.len()).expect("length").to_le_bytes());
+        bytes.extend_from_slice(&encoded);
+    }
+    session.commit_handle(&bytes).expect("admitted");
+    let _ = session.wait_for_commit_handle("1");
+    let error = session.drain_events_handle(1).expect_err("candidate rejected");
+    assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
+    assert_eq!(session.pending_output_handle().expect("no output"), 0);
+    session.commit_handle(&root_batch(2)).expect("fresh root still valid");
+    assert_eq!(drain_ready_events(&session, 1)[0].node_count, 1);
+    session.dispose_handle().expect("dispose");
+}
+
+#[test]
+fn native_node_capacity_failure_preserves_typed_limit_and_count() {
+    let session = NativeSession::new_headless_handle();
+    // Isolate retained-node admission from the independent resident-byte ceiling.
+    session.state.lock().expect("state").maximum_resident_work_bytes *= 2;
+    let limit = sytui_engine::MAX_LAYOUT_NODES;
+    let operations: Vec<_> = (1..=limit + 1)
+        .map(|node| Mutation::CreateRoot { handle: handle(u64::try_from(node).expect("node")) })
+        .collect();
+    let mut bytes = b"SYC1".to_vec();
+    for chunk in operations.chunks(sytui_protocol::MAX_RECORDS as usize - 1) {
+        let mut records = chunk.to_vec();
+        records.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+        let encoded = MutationBatch::new(CURRENT_PROTOCOL_REVISION, records)
+            .expect("batch")
+            .encode()
+            .expect("bounded batch");
+        bytes.extend_from_slice(&u32::try_from(encoded.len()).expect("length").to_le_bytes());
+        bytes.extend_from_slice(&encoded);
+    }
+    session.commit_handle(&bytes).expect("admitted");
+    let _ = session.wait_for_commit_handle("1");
+    let error = session.drain_events_handle(1).expect_err("retained node cap");
+    assert_eq!(error.kind(), BindingErrorKind::NodeLimitExceeded { limit, count: limit + 1 });
+    assert_eq!(error.code(), "SYTUI_NAPI_NODE_LIMIT_EXCEEDED");
+    assert!(error.message().contains("node limit 65536 exceeded: count 65537"));
+    assert_eq!(session.pending_output_handle().expect("no partial output"), 0);
+    session.dispose_handle().expect("dispose");
+}
+
+#[test]
 fn admission_ack_does_not_execute_engine_before_drain() {
     let session = NativeSession::with_event_limit(2);
 

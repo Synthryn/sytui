@@ -9,7 +9,20 @@ function Screen() {
     const timer = setTimeout(() => app.exit(), 400);
     return () => clearTimeout(timer);
   }, [app]);
-  return Text({ text: "run-exit-ready" });
+  const rows = Number(process.env.SYTUI_RUN_ROWS ?? "0");
+  if (rows === 0) return Text({ text: "run-exit-ready" });
+  return createElement(
+    "view",
+    null,
+    Array.from({ length: rows }, (_, index) =>
+      createElement(
+        "view",
+        { key: index },
+        createElement(Text, { text: index === 0 ? "large-list-ready" : `Row ${index}` }),
+        createElement(Text, { text: "value" }),
+      ),
+    ),
+  );
 }
 
 const receipt = await run(createElement(Screen)).waitUntilExit();

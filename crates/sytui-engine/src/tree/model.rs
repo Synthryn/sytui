@@ -7,20 +7,24 @@ use super::{
 
 impl Default for EngineState {
     fn default() -> Self {
-        Self::new(Limits::default(), IntrinsicMeasurementLimits::default())
+        Self::new(Limits::default(), IntrinsicMeasurementLimits::default(), crate::MAX_LAYOUT_NODES)
     }
 }
 
 impl Engine {
-    /// Creates an empty engine with the protocol's default bounds.
+    /// Creates an empty engine with the default retained-node policy.
     pub fn new() -> Self {
-        Self::with_limits(Limits::default())
+        Self::default()
     }
 
     /// Creates an empty engine with explicit retained-tree bounds.
     pub fn with_limits(limits: Limits) -> Self {
         Self {
-            state: EngineState::new(limits, IntrinsicMeasurementLimits::default()),
+            state: EngineState::new(
+                limits,
+                IntrinsicMeasurementLimits::default(),
+                limits.max_records() as usize,
+            ),
             text_fonts: crate::retained_render::TextFonts::default(),
             raster_cache: crate::retained_render::RasterCache::default(),
             diagnostics: crate::frame_trace::FrameDiagnostics::default(),
@@ -30,7 +34,7 @@ impl Engine {
     /// Creates an empty engine with explicit intrinsic measurement bounds.
     pub fn with_measurement_limits(measurement_limits: IntrinsicMeasurementLimits) -> Self {
         Self {
-            state: EngineState::new(Limits::default(), measurement_limits),
+            state: EngineState::new(Limits::default(), measurement_limits, crate::MAX_LAYOUT_NODES),
             text_fonts: crate::retained_render::TextFonts::default(),
             raster_cache: crate::retained_render::RasterCache::default(),
             diagnostics: crate::frame_trace::FrameDiagnostics::default(),
@@ -43,7 +47,7 @@ impl Engine {
         measurement_limits: IntrinsicMeasurementLimits,
     ) -> Self {
         Self {
-            state: EngineState::new(limits, measurement_limits),
+            state: EngineState::new(limits, measurement_limits, limits.max_records() as usize),
             text_fonts: crate::retained_render::TextFonts::default(),
             raster_cache: crate::retained_render::RasterCache::default(),
             diagnostics: crate::frame_trace::FrameDiagnostics::default(),
@@ -106,11 +110,15 @@ impl Engine {
 }
 
 impl EngineState {
-    pub(super) fn new(limits: Limits, measurement_limits: IntrinsicMeasurementLimits) -> Self {
-        let max_hit_regions =
-            usize::try_from(limits.max_records()).unwrap_or(MAX_HIT_REGIONS).min(MAX_HIT_REGIONS);
+    pub(super) fn new(
+        limits: Limits,
+        measurement_limits: IntrinsicMeasurementLimits,
+        retained_node_limit: usize,
+    ) -> Self {
+        let max_hit_regions = retained_node_limit.min(MAX_HIT_REGIONS);
         Self {
             limits,
+            retained_node_limit,
             session: None,
             handles: None,
             nodes: BTreeMap::new(),
@@ -143,9 +151,18 @@ impl EngineState {
         }
     }
 
+    pub(super) fn retained_node_limit(&self) -> usize {
+        self.retained_node_limit
+    }
+
     pub(super) fn ensure_capacity(&self) -> EngineResult<()> {
-        if self.nodes.len() >= usize::try_from(self.limits.max_records()).unwrap_or(usize::MAX) {
-            return Err(EngineError::invalid_state("retained tree node limit exceeded"));
+        let limit = self.retained_node_limit();
+        if self.nodes.len() >= limit {
+            let count = self.nodes.len().saturating_add(1);
+            return Err(EngineError::new(
+                crate::EngineErrorKind::NodeLimitExceeded { limit, count },
+                format!("retained tree node limit {limit} exceeded: count {count}"),
+            ));
         }
         Ok(())
     }

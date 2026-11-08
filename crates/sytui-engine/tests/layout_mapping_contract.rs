@@ -941,9 +941,9 @@ fn engine_layout_accepts_the_full_retained_record_limit() {
 }
 
 #[test]
-fn synthetic_layout_capacity_does_not_raise_unrelated_limits() {
-    let retained = sytui_protocol::MAX_RECORDS as usize;
-    assert_eq!(sytui_engine::MAX_LAYOUT_NODES, retained);
+fn retained_layout_capacity_is_independent_of_wire_records() {
+    let retained = sytui_engine::MAX_LAYOUT_NODES;
+    assert_eq!(retained, 65_536);
     assert_eq!(sytui_engine::LayoutLimits::default().max_nodes, retained);
     assert_eq!(sytui_engine::LayoutAdapter::new().limits().max_nodes, retained);
     assert_eq!(sytui_engine::MAX_PAINT_NODES, retained + 1);
@@ -954,4 +954,24 @@ fn synthetic_layout_capacity_does_not_raise_unrelated_limits() {
     assert_eq!(sytui_engine::MAX_RESPONSIVE_VARIANTS, retained);
     assert_eq!(sytui_engine::MAX_STYLE_RELATIONSHIP_NODES, retained);
     assert_eq!(sytui_engine::MAX_PIXEL_GEOMETRY_PLACEMENTS, retained.saturating_add(1));
+}
+
+#[test]
+fn retained_capacity_error_names_the_limit_and_observed_count() {
+    let limits = Limits::new(1, 2, 1, 1, 1, 1, 1).expect("limits");
+    let mut engine = Engine::with_limits(limits);
+    let error = engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            Mutation::CreateRoot { handle: handle(2) },
+            Mutation::CreateRoot { handle: handle(3) },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect_err("node cap");
+    assert_eq!(
+        error.kind(),
+        sytui_engine::EngineErrorKind::NodeLimitExceeded { limit: 2, count: 3 }
+    );
+    assert_eq!(error.message(), "retained tree node limit 2 exceeded: count 3");
+    assert!(engine.is_empty(), "failed candidate is never retained");
 }

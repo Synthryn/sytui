@@ -14,7 +14,12 @@ import type {
   NativeCommitContext,
   NativeCommitSubmission,
 } from "@sytui/host-node";
-import { decodeSliceMutationBatch, encodeSliceMutationBatch } from "@sytui/jsx";
+import {
+  decodeSliceMutationBatch,
+  encodeSliceMutationBatch,
+  decodeSliceMutationCommit,
+  encodeSliceMutationCommit,
+} from "@sytui/jsx";
 
 type NativeFacadeRecovery = NonNullable<ReturnType<typeof handleNativeFacadeCommitFailure>>;
 
@@ -306,50 +311,61 @@ describe("native facade recovery", () => {
     expect(recoverableError).not.toHaveBeenCalled();
   });
 
-  it("re-encodes recovery with a fresh transaction and preserves lineage", () => {
-    const originalBytes = encodeSliceMutationBatch({
-      revision: { major: 0, minor: 1 },
-      operations: [
-        {
-          kind: "create-root",
-          handle: { session: 1n, node: 1n, generation: 1n },
-        },
-        { kind: "commit", transaction: 1n },
-      ],
-    });
-    const pending: NativeFacadePendingCommit = Object.freeze({
-      bytes: originalBytes,
-      context: Object.freeze({
-        sessionGeneration: "1",
-        sceneRevision: "2",
-        rootEpoch: "3",
-        columns: 80,
-        rows: 24,
-      }),
-    });
-    const pendingCommits = new Map<string, NativeFacadePendingCommit>([["1", pending]]);
-    const recovery = handleNativeFacadeCommitFailure({
-      transaction: "1",
-      recoveryRequired: true,
-      error: new Error("native output failed"),
-      pendingCommits,
-      pendingCommitQueue: [],
-      pendingPublications: [],
-      recoveryTransactions: new Set<string>(),
-      onRecoverableError: () => undefined,
-    });
-    assertRecovery(recovery);
-    expect(recovery.recoveryFor).toBe("1");
-    expect(recovery.submission.bytes).not.toEqual(originalBytes);
-    expect(decodeSliceMutationBatch(recovery.submission.bytes).operations.at(-1)).toEqual({
-      kind: "commit",
-      transaction: 2n,
-    });
-    expect(recovery.submission.context).toMatchObject({
-      fullFrame: true,
-      recoveryOfTransaction: "1",
-    });
-  });
+  it.each([0, 5_000])(
+    "re-encodes recovery for %i children with a fresh transaction and preserves lineage",
+    (children) => {
+      const originalBytes = encodeSliceMutationCommit({
+        revision: { major: 0, minor: 1 },
+        operations: [
+          {
+            kind: "create-root",
+            handle: { session: 1n, node: 1n, generation: 1n },
+          },
+          ...Array.from({ length: children }, (_, index) => ({
+            kind: "create-view" as const,
+            handle: { session: 1n, node: BigInt(index + 2), generation: 1n },
+            parent: { session: 1n, node: 1n, generation: 1n },
+          })),
+          { kind: "commit", transaction: 1n },
+        ],
+      });
+      const pending: NativeFacadePendingCommit = Object.freeze({
+        bytes: originalBytes,
+        context: Object.freeze({
+          sessionGeneration: "1",
+          sceneRevision: "2",
+          rootEpoch: "3",
+          columns: 80,
+          rows: 24,
+        }),
+      });
+      const pendingCommits = new Map<string, NativeFacadePendingCommit>([["1", pending]]);
+      const recovery = handleNativeFacadeCommitFailure({
+        transaction: "1",
+        recoveryRequired: true,
+        error: new Error("native output failed"),
+        pendingCommits,
+        pendingCommitQueue: [],
+        pendingPublications: [],
+        recoveryTransactions: new Set<string>(),
+        onRecoverableError: () => undefined,
+      });
+      assertRecovery(recovery);
+      expect(recovery.recoveryFor).toBe("1");
+      expect(recovery.submission.bytes).not.toEqual(originalBytes);
+      expect(decodeSliceMutationCommit(recovery.submission.bytes).operations.slice(0, -1)).toEqual(
+        decodeSliceMutationCommit(originalBytes).operations.slice(0, -1),
+      );
+      expect(decodeSliceMutationCommit(recovery.submission.bytes).operations.at(-1)).toEqual({
+        kind: "commit",
+        transaction: 2n,
+      });
+      expect(recovery.submission.context).toMatchObject({
+        fullFrame: true,
+        recoveryOfTransaction: "1",
+      });
+    },
+  );
   it("skips transactions already retained or queued when allocating recovery", () => {
     const failed = pendingCommit(1n);
     const retained = pendingCommit(2n);

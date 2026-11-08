@@ -95,24 +95,52 @@ impl NativeSession {
         bytes: &[u8],
         context: NativeCommitContext,
     ) -> BindingResult<CommitAck> {
-        let scan = MutationBatch::scan_with_limits(bytes, sytui_protocol::Limits::default())
-            .map_err(|error| {
-                BindingError::invalid_input(format!("invalid mutation batch: {error}"))
-            })?;
+        let chunks = commit_chunks(bytes)?;
+        let scans = chunks
+            .iter()
+            .map(|chunk| {
+                MutationBatch::scan_with_limits(chunk, sytui_protocol::Limits::default()).map_err(
+                    |error| BindingError::invalid_input(format!("invalid mutation batch: {error}")),
+                )
+            })
+            .collect::<BindingResult<Vec<_>>>()?;
+        let transaction = scans
+            .first()
+            .ok_or_else(|| BindingError::invalid_input("commit has no batches"))?
+            .transaction()
+            .get();
+        if scans.iter().any(|scan| scan.transaction().get() != transaction) {
+            return Err(BindingError::invalid_input("commit batch transactions differ"));
+        }
         let context = CommitContext::from_context(context)?;
-        let transaction = scan.transaction().get();
-        let rich_resident_bytes = scan.rich_queue_bytes();
-        let resident_bytes =
-            pending_commit_resident_bytes_for(scan.legacy_queue_bytes(), &context)?;
+        let mut rich_resident_bytes = 0_usize;
+        let mut legacy_bytes = 0_usize;
+        for scan in &scans {
+            rich_resident_bytes = rich_resident_bytes
+                .checked_add(scan.rich_queue_bytes())
+                .ok_or_else(|| BindingError::invalid_input("commit rich bytes overflow"))?;
+            legacy_bytes = legacy_bytes
+                .checked_add(scan.legacy_queue_bytes())
+                .ok_or_else(|| BindingError::invalid_input("commit bytes overflow"))?;
+        }
+        let resident_bytes = pending_commit_resident_bytes_for(legacy_bytes, &context)?;
         self.commit_admitted_with_context_handle(
             transaction,
             resident_bytes,
             rich_resident_bytes,
             context,
             || {
-                scan.decode().map_err(|error| {
-                    BindingError::invalid_input(format!("invalid mutation batch: {error}"))
-                })
+                // Join bounded wire batches into one candidate transaction; layout and presentation run once.
+                let batches = scans
+                    .into_iter()
+                    .map(|scan| {
+                        scan.decode().map_err(|error| {
+                            BindingError::invalid_input(format!("invalid mutation batch: {error}"))
+                        })
+                    })
+                    .collect::<BindingResult<Vec<_>>>()?;
+                MutationBatch::join(batches)
+                    .map_err(|error| BindingError::invalid_input(error.to_string()))
             },
         )
     }
@@ -343,6 +371,38 @@ impl NativeSession {
         }
         Ok(state.recovery_transaction.map(|transaction| transaction.to_string()))
     }
+}
+
+fn commit_chunks(bytes: &[u8]) -> BindingResult<Vec<&[u8]>> {
+    const MAX_COMMIT_BYTES: usize = DEFAULT_RESIDENT_WORK_BYTES;
+    if !bytes.starts_with(b"SYC1") {
+        return Ok(vec![bytes]);
+    }
+    if bytes.len() > MAX_COMMIT_BYTES {
+        return Err(BindingError::invalid_input(format!(
+            "commit bytes {} exceed limit {MAX_COMMIT_BYTES}",
+            bytes.len()
+        )));
+    }
+    let mut chunks = Vec::new();
+    let mut remaining = &bytes[4..];
+    while !remaining.is_empty() {
+        let prefix = remaining
+            .get(..4)
+            .ok_or_else(|| BindingError::invalid_input("commit batch length missing"))?;
+        let length = u32::from_le_bytes([prefix[0], prefix[1], prefix[2], prefix[3]]) as usize;
+        remaining = &remaining[4..];
+        let chunk = remaining
+            .get(..length)
+            .ok_or_else(|| BindingError::invalid_input("commit batch incomplete"))?;
+        // Empty chunks cannot be valid protocol batches.
+        if length < 10 {
+            return Err(BindingError::invalid_input("commit batch header incomplete"));
+        }
+        chunks.push(chunk);
+        remaining = &remaining[length..];
+    }
+    Ok(chunks)
 }
 
 #[cfg(test)]

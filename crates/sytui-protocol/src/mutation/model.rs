@@ -168,4 +168,27 @@ impl MutationBatch {
     pub fn operations(&self) -> &[Mutation] {
         &self.operations
     }
+
+    /// Join independently validated batches into an in-memory logical commit.
+    /// Encoding still enforces wire bounds; callers must bound aggregate residency.
+    ///
+    /// # Errors
+    /// Rejects empty input or batches carrying different transactions or revisions.
+    pub fn join(batches: Vec<Self>) -> Result<Self, crate::ProtocolError> {
+        let mut batches = batches.into_iter();
+        let mut joined = batches.next().ok_or(crate::CodecError::EmptyBatch)?;
+        let commit = joined.operations.pop().ok_or(crate::CodecError::CommitMissing)?;
+        for batch in batches {
+            if batch.revision != joined.revision || batch.operations.last() != Some(&commit) {
+                return Err(
+                    crate::CodecError::MultipleCommits { index: joined.operations.len() }.into()
+                );
+            }
+            let mut operations = batch.operations;
+            operations.pop();
+            joined.operations.extend(operations);
+        }
+        joined.operations.push(commit);
+        Ok(joined)
+    }
 }
