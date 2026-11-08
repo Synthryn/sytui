@@ -246,3 +246,115 @@ fn card_surfaces_stack_below_the_scrim_and_the_scrim_below_the_dialog() {
     }
     assert!(scrim.z_index() < overlay.z_index(), "{scrim:?} below {overlay:?}");
 }
+
+/// Unlike the cards above, page text has no raster surface of its own.
+fn text_under_dialog(gradient: bool, alpha: u8) -> Engine {
+    let (root, page, dialog) = (handle(1), handle(2), handle(DIALOG));
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: root },
+        Mutation::CreateView { handle: page, parent: root },
+        Mutation::CreateView { handle: dialog, parent: root },
+        label(page, &"X".repeat(usize::from(COLUMNS) * usize::from(ROWS))),
+        style(dialog, "radius", PropertyValue::Integer(8)),
+        style(dialog, "background", text("transparent")),
+        Mutation::Append { parent: root, child: page },
+        Mutation::Append { parent: root, child: dialog },
+    ];
+    mutations.extend(size(root, i64::from(COLUMNS), i64::from(ROWS)));
+    mutations.extend(size(page, i64::from(COLUMNS), i64::from(ROWS)));
+    mutations.extend(size(dialog, 1, 1));
+    if gradient {
+        let stops = [0, 10_000]
+            .map(|position| {
+                StyleGradientStop::new(
+                    position,
+                    StylePaintColor::Rgba { red: 30, green: 60, blue: 90, alpha },
+                )
+                .expect("stop")
+            })
+            .to_vec();
+        mutations.push(style(
+            dialog,
+            "gradient",
+            PropertyValue::Gradient(Some(StyleGradientValue::new(stops).expect("gradient"))),
+        ));
+    } else {
+        mutations.push(style(dialog, "background", text(&format!("#1e3c5a{alpha:02x}"))));
+    }
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch"))
+        .expect("scene");
+    engine
+}
+
+fn dialog_overlay() -> Vec<LayoutOverlay> {
+    vec![LayoutOverlay::rectangle(
+        91,
+        DIALOG,
+        LayoutRect { x: 15, y: 3, width: 30, height: 6 },
+        2,
+        false,
+    )]
+}
+
+#[test]
+fn opaque_raster_dialogs_clear_page_glyphs_but_translucent_scrims_do_not() {
+    for gradient in [false, true] {
+        for alpha in [128, 255] {
+            let mut engine = text_under_dialog(gradient, alpha);
+            let closed = frame(&mut engine, Vec::new());
+            assert_eq!(closed.screen().text_at(4, 20), Some("X"), "underlay exists");
+            let open = frame(&mut engine, dialog_overlay());
+            assert!(!open.graphics().placements().is_empty(), "the fill is raster owned");
+            assert_eq!(open.screen().text_at(4, 10), Some("X"), "outside remains visible");
+            assert_eq!(
+                open.screen().text_at(4, 20),
+                if alpha == 255 { None } else { Some("X") },
+                "gradient={gradient}, alpha={alpha}"
+            );
+            if alpha == 255 {
+                assert_eq!(
+                    open.screen().cell(4, 20).expect("cleared cell").style().id(),
+                    1 << 63,
+                    "the raster, not an ANSI color, owns the background"
+                );
+            }
+            let stats = engine.render_cache_stats();
+            let again = engine
+                .commit_frame_with_pixel_geometry(
+                    FramePipelineOptions::new(COLUMNS),
+                    open.graphics().pixel_geometry().expect("geometry").clone(),
+                )
+                .expect("unchanged frame");
+            assert!(again.diff().is_noop());
+            assert!(again.ansi().bytes().is_empty());
+            assert!(again.graphics().damage().is_empty());
+            assert_eq!(engine.render_cache_stats().misses, stats.misses);
+            assert!(engine.render_cache_stats().hits > stats.hits, "cached composition reused");
+        }
+    }
+}
+
+#[test]
+fn opaque_dialogs_also_clear_underlay_on_the_cell_only_route() {
+    for gradient in [false, true] {
+        let mut engine = text_under_dialog(gradient, 255);
+        engine
+            .layout_with_overlays(
+                LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) },
+                dialog_overlay(),
+            )
+            .expect("layout");
+        let open = engine.commit_frame(COLUMNS).expect("cell frame");
+        assert_eq!(open.screen().text_at(4, 20), None);
+        assert_eq!(open.screen().text_at(4, 10), Some("X"));
+        assert_ne!(
+            open.screen().cell(4, 20).expect("dialog background").style().id(),
+            1 << 63,
+            "cell-only fills retain the authored background color"
+        );
+        assert!(open.graphics().placements().is_empty());
+    }
+}

@@ -48,6 +48,9 @@ rerender }`.
 
 ### Fixed
 
+- Opaque rounded and gradient dialogs clear underlying ANSI glyphs on the
+  graphics route without painting square cell backgrounds; translucent scrims
+  leave the page text intact. Unchanged frames reuse the cached cell composition.
 - Private-runtime scavenger progress probes use injected cleanup budgets, keeping
   cursor migration and work-limit assertions independent of loaded-host deadlines.
 - Startup probe replies no longer exhaust the bounded early-input queue, and

@@ -496,6 +496,15 @@ impl Lowering<'_> {
     ) -> Result<(), FramePipelineError> {
         let Some(rect) = intersect(scope.clip, bounds) else { return Ok(()) };
         if self.raster_orders.contains(&order) {
+            // Graphics sit below ANSI glyphs, so opaque fills must erase the underlay.
+            if color.alpha == u8::MAX {
+                self.push_background(
+                    order,
+                    z_index,
+                    rect,
+                    TextStyle::new(crate::render::COMPACT_STYLE_MARKER),
+                );
+            }
             return Ok(());
         }
         if color.alpha == 0 {
@@ -534,6 +543,16 @@ impl Lowering<'_> {
     ) -> Result<(), FramePipelineError> {
         let Some(rect) = intersect(scope.clip, gradient.bounds) else { return Ok(()) };
         if self.raster_orders.contains(&order) {
+            if !gradient.stops.is_empty()
+                && gradient.stops.iter().all(|stop| stop.color.alpha == u8::MAX)
+            {
+                self.push_background(
+                    order,
+                    z_index,
+                    rect,
+                    TextStyle::new(crate::render::COMPACT_STYLE_MARKER),
+                );
+            }
             return Ok(());
         }
         let mut run: Option<(PaintRect, Rgb)> = None;

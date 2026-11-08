@@ -1994,9 +1994,9 @@ fn cell_frame_samples_a_gradient_per_cell() {
 
 #[test]
 fn kitty_cell_layer_leaves_rounded_backgrounds_to_graphics() {
-    // A rounded surface is painted by graphics on the Kitty route; an opaque
-    // cell background underneath would show square corners around it. The
-    // same scene keeps its cell background when cells are the only output.
+    // A rounded surface keeps its color in graphics so ANSI does not square
+    // off the corners, but clears underlying glyphs with a default-style blank.
+    // The same scene keeps its color when cells are the only output.
     let root = handle(1);
     let card = handle(2);
     let batch = MutationBatch::new(
@@ -2024,7 +2024,7 @@ fn kitty_cell_layer_leaves_rounded_backgrounds_to_graphics() {
 
     let frame = commit_kitty_frame(&batch, 4, 2);
     assert_eq!(frame.graphics().resources().len(), 1);
-    assert_eq!(frame.screen().cell(0, 0).expect("corner cell").style().id(), 0);
+    assert_eq!(frame.screen().cell(0, 0).expect("corner cell").style().id(), 1 << 63);
 }
 
 /// Commit `batch` on an observed 8x16-pixel-cell Kitty geometry.
