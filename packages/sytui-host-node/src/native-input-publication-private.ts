@@ -50,3 +50,6 @@ export function getNativeInputPublicationTransport(
 ): NativeInputPublicationTransport | null {
   return orchestrator === null ? null : (transports.get(orchestrator) ?? null);
 }
+
+// Frozen, validated commit contexts are reused by identity across the admission pipeline.
+export { cloneNativeCommitContext } from "./native-recovery-snapshot.ts";

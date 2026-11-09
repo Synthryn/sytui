@@ -1,3 +1,4 @@
+import { cloneNativeCommitContext } from "@sytui/host-node/_private/native-input-publication";
 import type { BridgeOverlay } from "@sytui/react";
 import {
   directOverlayFollowup,
@@ -252,7 +253,9 @@ function reconcileNativeFacade<State>(
     takeFocusReveal(options.interaction, artifacts),
   );
   const contextWithBaseline = nativeContextWithBaseline(context, selection.fullFrame);
-  const contextWithOverlay = selectionPaintContext(paint, contextWithBaseline, reusedPlan);
+  const contextWithOverlay = cloneNativeCommitContext(
+    selectionPaintContext(paint, contextWithBaseline, reusedPlan),
+  );
   const nativeOverlayFollowup = createNativeOverlayFollowupIfNeeded({
     artifacts,
     componentReconciler: options.componentReconciler,
@@ -361,7 +364,7 @@ function reconcileDirectFrame<State>(
           artifacts,
           remember: (reuse) => setReusableOverlay({ ...reuse, rootEpoch: context.rootEpoch }),
         });
-  const submitted = selectionPaintContext(paint, context, reused);
+  const submitted = cloneNativeCommitContext(selectionPaintContext(paint, context, reused));
   options.pendingCommitQueue.push(
     withSelectionPaintTicket(
       nativeFacadePendingCommit(bytes, submitted, undefined, artifacts, followup, reused),

@@ -6,6 +6,7 @@ import type {
   InteractionResult,
   VisualLayer,
 } from "@sytui/core";
+import { sameArtifactData } from "./interaction-artifacts.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
 import type { SemanticEventTarget } from "./event-decoder.ts";
 import type { NativeFrameSnapshot, NativeInteractionGeometry } from "./native.ts";
@@ -716,7 +717,7 @@ export function projectNativeEvidence(
               pointerEvents: targetArtifact.pointerEvents,
               disabled: targetArtifact.disabled,
             });
-          return Object.freeze({
+          const projected = Object.freeze({
             ...derived,
             rect: nativeRect(region.rect, "evidence.hit-region.rect"),
             ...(region.clipRect === undefined
@@ -741,6 +742,10 @@ export function projectNativeEvidence(
             ...(region.paintOrder === undefined ? {} : { paintOrder: region.paintOrder }),
             ...(region.visible === undefined ? {} : { visible: region.visible }),
           });
+          // An unchanged region keeps the published (already frozen) record.
+          return original !== undefined && sameArtifactData(original, projected)
+            ? original
+            : projected;
         });
   const directional = new Map<string, bigint>();
   for (const candidate of evidence.focusCandidates ?? []) {
@@ -775,16 +780,24 @@ export function projectNativeEvidence(
     evidence.commit.geometry === undefined
       ? Object.freeze(projectedFocusScopes)
       : projectNativeModalFocusScopes(projectedFocusScopes, targets, evidence.commit.geometry);
+  // Unchanged parts keep the published objects so a steady scene republishes in O(parts).
   return Object.freeze({
     ...artifacts,
-    targets,
-    focusOrder: Object.freeze(
-      artifacts.focusOrder.filter((nodeId) => enabledTargetIds.has(nodeId.toString(10))),
+    targets: sharedIfSame(targets, artifacts.targets),
+    focusOrder: sharedIfSame(
+      Object.freeze(
+        artifacts.focusOrder.filter((nodeId) => enabledTargetIds.has(nodeId.toString(10))),
+      ),
+      artifacts.focusOrder,
     ),
-    hitRegions: Object.freeze(hitRegions),
-    focusScopes: Object.freeze(focusScopes),
+    hitRegions: sharedIfSame(Object.freeze(hitRegions), artifacts.hitRegions),
+    focusScopes: sharedIfSame(Object.freeze(focusScopes), artifacts.focusScopes),
     sessionGeneration: expectedSession,
   });
+}
+
+function sharedIfSame<Value extends readonly unknown[]>(next: Value, previous: Value): Value {
+  return sameArtifactData(next, previous) ? previous : next;
 }
 
 function projectNativeTargets(
@@ -802,19 +815,18 @@ function projectNativeTargets(
     artifacts.targets.map((target) => {
       const placement = placements.get(target.nodeId.toString(10));
       if (placement === undefined) {
-        return placements.size > 0
+        return placements.size > 0 && (target.focusable || target.visible)
           ? Object.freeze({ ...target, focusable: false, visible: false })
           : target;
       }
       // A node a scroll owner merely clipped stays focusable: focusing it reveals it.
       if (revealable.has(target.nodeId.toString(10))) {
-        return Object.freeze({ ...target, visible: true });
+        return target.visible ? target : Object.freeze({ ...target, visible: true });
       }
-      return Object.freeze({
-        ...target,
-        focusable: target.focusable && placement.visible,
-        visible: placement.visible,
-      });
+      const focusable = target.focusable && placement.visible;
+      return focusable === target.focusable && placement.visible === target.visible
+        ? target
+        : Object.freeze({ ...target, focusable, visible: placement.visible });
     }),
   );
   const enabledTargetIds = new Set(

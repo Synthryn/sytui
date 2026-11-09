@@ -1,6 +1,7 @@
 import type { InteractionResult } from "@sytui/core";
 import {
   artifactError,
+  freezeHitRegions,
   createArtifactPreparation,
   freezeArtifactSnapshot,
   isCompleteArtifactSnapshot,
@@ -233,13 +234,17 @@ export class InputInteractionPublicationState {
       if (!preparation.ok) return preparation;
       return this.commitArtifacts(preparation.value);
     }
-    const replaced = this.#registries.hitTester.replace(artifacts.hitRegions);
+    const base = this.#snapshot;
+    const hitRegions =
+      base === null ? null : freezeHitRegions(artifacts.hitRegions, base.hitRegions);
+    // Identical regions are already in the hit tester: skip its O(regions) validation and rebuild.
+    const replaced =
+      base !== null && hitRegions === base.hitRegions
+        ? success(true)
+        : this.#registries.hitTester.replace(artifacts.hitRegions);
     if (!replaced.ok) return replaced;
-    if (this.#snapshot !== null) {
-      this.#snapshot = freezeArtifactSnapshot({
-        ...this.#snapshot,
-        hitRegions: artifacts.hitRegions,
-      });
+    if (base !== null && hitRegions !== null) {
+      this.#snapshot = Object.freeze({ ...base, hitRegions });
     }
     this.#generation += 1;
     return replaced;

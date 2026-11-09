@@ -111,6 +111,8 @@ interface NativeCommitSubmissionMetadata extends NativeCommitSubmissionSnapshot 
   readonly pristineGraphBytes: number;
 }
 
+const VALID_COMMIT_CONTEXTS = new WEAK_SET_CONSTRUCTOR<object>();
+const FROZEN_SNAPSHOT_ROOTS = new WEAK_MAP_CONSTRUCTOR<object, number>();
 const NATIVE_COMMIT_SUBMISSION_SNAPSHOTS = new WEAK_SET_CONSTRUCTOR<object>();
 const NATIVE_COMMIT_SUBMISSION_METADATA = new WEAK_MAP_CONSTRUCTOR<
   object,
@@ -281,10 +283,14 @@ function cloneNativeCommitContextWithSize(
   context: unknown,
 ): NativeRecoverySnapshotResult<NativeCommitContext> {
   const snapshot = cloneNativeSnapshotWithSize(context);
-  if (!isNativeCommitContext(snapshot.value)) {
-    throw new TypeError("native recovery commit context is malformed");
+  // A frozen snapshot root cannot change, so one validation holds for every later reuse.
+  if (!VALID_COMMIT_CONTEXTS.has(snapshot.value as object)) {
+    if (!isNativeCommitContext(snapshot.value)) {
+      throw new TypeError("native recovery commit context is malformed");
+    }
+    VALID_COMMIT_CONTEXTS.add(snapshot.value);
   }
-  return { value: snapshot.value, graphBytes: snapshot.graphBytes };
+  return { value: snapshot.value as NativeCommitContext, graphBytes: snapshot.graphBytes };
 }
 
 /** Deeply clone immutable host evidence with bounded traversal. */
@@ -300,9 +306,16 @@ export function cloneNativeSnapshotWithSize<Value>(
 ): NativeRecoverySnapshotResult<Value>;
 export function cloneNativeSnapshotWithSize(value: unknown): NativeRecoverySnapshotResult<unknown>;
 export function cloneNativeSnapshotWithSize(value: unknown): NativeRecoverySnapshotResult<unknown> {
+  // Roots produced below are deeply frozen and byte-free, so re-cloning one is an identity
+  // reuse that charges the same graph cost instead of a second O(tree) walk.
+  if (typeof value === "object" && value !== null) {
+    const frozenCost = FROZEN_SNAPSHOT_ROOTS.get(value);
+    if (frozenCost !== undefined) return { value, graphBytes: frozenCost };
+  }
   const budget = {
     remainingNodes: MAX_NATIVE_RECOVERY_SNAPSHOT_NODES,
     graphBytes: 0,
+    hasBytes: false,
   };
   const snapshot = cloneImmutableValue(
     value,
@@ -311,6 +324,9 @@ export function cloneNativeSnapshotWithSize(value: unknown): NativeRecoverySnaps
     budget,
     0,
   );
+  if (typeof snapshot === "object" && snapshot !== null && !budget.hasBytes) {
+    FROZEN_SNAPSHOT_ROOTS.set(snapshot, budget.graphBytes);
+  }
   return { value: snapshot, graphBytes: budget.graphBytes };
 }
 
@@ -478,6 +494,7 @@ function cloneImmutableValue(
     if (byteLength === null || byteLength > MAX_NATIVE_MUTATION_COMMIT_BYTES) {
       throw new TypeError("native recovery snapshot bytes are invalid");
     }
+    budget.hasBytes = true;
     chargeSnapshotGraph(budget, byteLength);
     const clone = new UINT8_ARRAY_CONSTRUCTOR(value);
     seen.set(value, clone);
@@ -499,6 +516,7 @@ function cloneImmutableValue(
 interface NativeRecoverySnapshotBudget {
   remainingNodes: number;
   graphBytes: number;
+  hasBytes: boolean;
 }
 
 function consumeSnapshotNode(budget: NativeRecoverySnapshotBudget, depth: number): void {

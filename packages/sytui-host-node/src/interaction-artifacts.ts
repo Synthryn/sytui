@@ -446,6 +446,33 @@ export function freezeArtifactSnapshot(
   return deepCloneAndFreeze(artifacts, new WeakMap<object, object>(), true);
 }
 
+/** Frozen hit regions for `next`: the already frozen `previous` when nothing moved, else a fresh deep copy. */
+export function freezeHitRegions<Regions extends readonly unknown[]>(
+  next: Regions,
+  previous: Regions,
+): Regions {
+  return sameArtifactData(next, previous)
+    ? previous
+    : deepCloneAndFreeze(next, new WeakMap<object, object>());
+}
+
+export function sameArtifactData(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) {
+    return false;
+  }
+  if (Array.isArray(left) !== Array.isArray(right)) return false;
+  const keys = Object.keys(left);
+  if (keys.length !== Object.keys(right).length) return false;
+  for (const key of keys) {
+    const a = Object.getOwnPropertyDescriptor(left, key);
+    const b = Object.getOwnPropertyDescriptor(right, key);
+    if (a === undefined || b === undefined || !("value" in a) || !("value" in b)) return false;
+    if (!sameArtifactData(a.value, b.value)) return false;
+  }
+  return true;
+}
+
 function validateLifecycleTargets(
   artifacts: InputInteractionArtifactSnapshot,
 ): InteractionResult<boolean> {
@@ -525,6 +552,8 @@ function validateLifecycleTargets(
   return success(true);
 }
 
+const DEEP_FROZEN = new WeakSet<object>();
+
 function deepCloneAndFreeze<Value>(
   value: Value,
   seen: WeakMap<object, object>,
@@ -536,6 +565,8 @@ function deepCloneAndFreeze(
   preserveLifecycleTargets = false,
 ): unknown {
   if (typeof value !== "object" || value === null) return value;
+  // Outputs of this function are deeply frozen and never change again: reuse, don't re-copy.
+  if (DEEP_FROZEN.has(value)) return value;
   const existing = seen.get(value);
   if (existing !== undefined) return existing;
 
@@ -545,6 +576,7 @@ function deepCloneAndFreeze(
     for (const item of value as readonly unknown[]) {
       clone.push(deepCloneAndFreeze(item, seen, preserveLifecycleTargets));
     }
+    DEEP_FROZEN.add(clone);
     return Object.freeze(clone);
   }
 
@@ -563,6 +595,7 @@ function deepCloneAndFreeze(
       writable: false,
     });
   }
+  DEEP_FROZEN.add(clone);
   return Object.freeze(clone);
 }
 
