@@ -10,7 +10,7 @@
     "spec/sytui/invalid-fixtures.md": "f625db821538d685ccef932358383097f3a0166fc9e81e21b6b53b278bbf4694",
     "spec/sytui/manifest.json": "79ebd3bf076a39fbba50f4ae061c7aa885401d70054819f80ef0f1836fdf164b",
     "spec/sytui/native-revision-ledger.json": "fd544902640eb6b3ad17188add5057db314f611149370d9ffb42dfa782df8ae4",
-    "spec/sytui/native-slice-manifest.json": "963cc2ccea005dd1a69c8205781198dd0ce490fec6feeb9076ce22f536fdd0ce",
+    "spec/sytui/native-slice-manifest.json": "bc7c68c795a7999170885bb41425407e0d2d37ec17c04bf15a9f30304c89d19e",
     "spec/sytui/native-wire.json": "50b8786638cc71c357d10953607802943c1f21184646ef6c8c533c3fbfacc762",
     "spec/sytui/revision-ledger.json": "3931ad53f4de91255f8aa11fc5142fcf751fb69297f0954079e8aaa93d640cb0",
     "spec/sytui/revision-vectors.json": "97bccc33926aa46e3ae7faaf3d57c98150562694d7e5893c87d690e91150ccae",

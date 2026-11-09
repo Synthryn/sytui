@@ -204,18 +204,9 @@
       },
       "fields": {
         "terminalDefault": [],
-        "ansi16": [
-          "index:u8 in 0..15"
-        ],
-        "ansi256": [
-          "index:u8"
-        ],
-        "rgba": [
-          "red:u8",
-          "green:u8",
-          "blue:u8",
-          "alpha:u8"
-        ]
+        "ansi16": ["index:u8 in 0..15"],
+        "ansi256": ["index:u8"],
+        "rgba": ["red:u8", "green:u8", "blue:u8", "alpha:u8"]
       },
       "resolution": "No tokens; terminal identity persists until renderer projection."
     },
