@@ -185,13 +185,13 @@ fn shadows_project_the_first_layer_and_none_clears_it() {
 #[test]
 fn values_without_a_retained_field_are_still_reported() {
     let winners = [
-        declaration("letter-spacing", px(1.0)),
         declaration("cursor", LoweredValue::Keyword("pointer")),
         declaration("outline-width", px(2.0)),
     ];
     let projection = project_winners(winners.iter());
     let keys: Vec<_> = projection.unretained.iter().map(|entry| entry.1).collect();
-    assert_eq!(keys, ["letter-spacing", "cursor", "outline-width"]);
+    // `letter-spacing` is an accepted D-30 no-op on cells: resolved, never reported.
+    assert_eq!(keys, ["cursor", "outline-width"]);
 }
 
 #[test]

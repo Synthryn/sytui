@@ -163,7 +163,10 @@ pub(super) fn computed_style(
     } else {
         style_color(node, "background")?
     };
-    let foreground = style_color(node, "foreground")?;
+    let foreground = match node.resolved_foreground.as_deref() {
+        Some(value) => parse_color(value).unwrap_or_default(),
+        None => style_color(node, "foreground")?,
+    };
     // A bare border color on a rounded box is the one-pixel ring the graphics
     // route rasterizes. Cells draw it as one rounded line in each side's
     // padding cell, so the line never covers content; a side without padding
@@ -182,8 +185,12 @@ pub(super) fn computed_style(
             left: bare(padding.left),
         },
     )?;
-    let border =
-        StyleBorder::try_new(border_widths, style_color(node, "border")?).map_err(style_error)?;
+    // CSS `border-color` is `currentcolor` until set: the (inherited) text color. With no text
+    // color anywhere a bare width declares no line (the terminal's own foreground is not a
+    // declared color).
+    let border_color =
+        if node.styles.contains_key("border") { style_color(node, "border")? } else { foreground };
+    let border = StyleBorder::try_new(border_widths, border_color).map_err(style_error)?;
     let gradient = style_gradient(node, rich_budget)?;
     let shadow = style_shadow(node)?;
     let opacity = match node.styles.get(STYLE_OPACITY) {

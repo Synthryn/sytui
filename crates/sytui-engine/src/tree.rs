@@ -128,6 +128,7 @@ impl EngineState {
 mod authoring;
 #[cfg(test)]
 mod authoring_tests;
+mod inheritance;
 mod model;
 mod mutation;
 mod native_text_cache;

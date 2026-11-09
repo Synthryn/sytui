@@ -57,6 +57,8 @@ pub struct AnsiStyle {
     pub underline: bool,
     /// Whether reverse video is active.
     pub reverse: bool,
+    /// Whether struck-through text is active (SGR 9).
+    pub strikethrough: bool,
     /// Whether the glyph is concealed (SGR 8): the cell keeps its text for
     /// selection and copy while another layer draws the visible glyph.
     pub conceal: bool,
@@ -76,6 +78,7 @@ impl AnsiStyle {
             italic: false,
             underline: false,
             reverse: false,
+            strikethrough: false,
             conceal: false,
             foreground: AnsiColor::Default,
             background: AnsiColor::Default,
@@ -142,6 +145,8 @@ const COMPACT_TRUECOLOR_TAG: u64 = 1_u64 << 24;
 const COMPACT_FOREGROUND_SHIFT: u32 = 8;
 /// Inverse-video attribute bit.
 const COMPACT_INVERSE: u64 = 1 << 4;
+/// Strikethrough attribute bit.
+const COMPACT_STRIKETHROUGH: u64 = 1 << 6;
 /// Conceal attribute bit.
 const COMPACT_CONCEAL: u64 = 1 << 5;
 const COMPACT_BACKGROUND_SHIFT: u32 = 33;
@@ -329,6 +334,7 @@ fn compact_attributes(emphasis: Option<&str>) -> u64 {
                 "dim" => attributes |= 1 << 1,
                 "italic" => attributes |= 1 << 2,
                 "underline" => attributes |= 1 << 3,
+                "strikethrough" | "line-through" => attributes |= COMPACT_STRIKETHROUGH,
                 "reverse" | "inverse" => attributes |= COMPACT_INVERSE,
                 _ => {}
             }
@@ -341,7 +347,10 @@ fn compact_attributes(emphasis: Option<&str>) -> u64 {
 /// the node's own opaque background; with none, the text style cannot know what lies behind
 /// (the cell compositor owns that), so the color shows as authored.
 fn compact_foreground_for_node(node: &crate::node::RetainedNode) -> Option<CompactColor> {
-    let value = node.styles.get("foreground").and_then(property_text)?;
+    let value = node
+        .resolved_foreground
+        .as_deref()
+        .or_else(|| node.styles.get("foreground").and_then(property_text))?;
     let Some((red, green, blue, alpha)) = truecolor_rgba(value) else {
         return compact_color(value);
     };
@@ -562,6 +571,7 @@ fn compact_style(id: u64) -> Option<AnsiStyle> {
         italic: id & (1 << 2) != 0,
         underline: id & (1 << 3) != 0,
         reverse: id & (1 << 4) != 0,
+        strikethrough: id & COMPACT_STRIKETHROUGH != 0,
         conceal: id & COMPACT_CONCEAL != 0,
         foreground: ansi_color(foreground),
         background: ansi_color(background),
@@ -1276,6 +1286,7 @@ fn style_delta(active: AnsiStyle, target: AnsiStyle, depth: AnsiColorDepth) -> S
         (active.italic, target.italic, "3", "23"),
         (active.underline, target.underline, "4", "24"),
         (active.reverse, target.reverse, "7", "27"),
+        (active.strikethrough, target.strikethrough, "9", "29"),
         (active.conceal, target.conceal, "8", "28"),
     ] {
         if was != now {
@@ -1316,6 +1327,9 @@ fn style_sequence(style: AnsiStyle, depth: AnsiColorDepth) -> String {
     }
     if style.reverse {
         codes.push(String::from("7"));
+    }
+    if style.strikethrough {
+        codes.push(String::from("9"));
     }
     if style.conceal {
         codes.push(String::from("8"));

@@ -5,11 +5,12 @@ use std::{cell::RefCell, sync::Arc};
 use super::{
     BTreeMap, BTreeSet, DirtyFlags, EngineError, EngineResult, EngineState, HostHandle, Mutation,
     NodeGeneration, NodeId, NodeKind, RelationshipNode, STYLE_CLASS_DIRTY_FLAGS,
-    mutation::rebuild_styles,
+    mutation::rebuild_styles, rich_residency::rich_map_bytes,
 };
 use crate::{
     ConditionError, ConditionState, ConditionTarget, ROOT_THEME_SCOPE, RichStyleBudget,
     StyleRelationshipMutation, ThemeRead, ThemeScopeId,
+    rich_style_budget::{RichStyleMeasure, release_rich, reserve_rich},
     style_css::{
         LoweredDeclaration, LoweredSet,
         contract::{Condition, ProgramRecord, Subject},
@@ -648,10 +649,22 @@ impl EngineState {
         let node = self
             .node_mut(&node_id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        // Rich values (gradient, shadow) are charged to the owner map like the class path does.
+        let charge =
+            if budget.is_some() { rich_map_bytes(&styles, RichStyleMeasure::Resident)? } else { 0 };
+        reserve_rich(budget, charge)?;
         if node.class_styles == styles {
+            drop(styles);
+            release_rich(budget, charge)?;
             return Ok(custom_changed);
         }
+        let previous = if budget.is_some() {
+            rich_map_bytes(&node.class_styles, RichStyleMeasure::Resident)?
+        } else {
+            0
+        };
         node.class_styles = styles;
+        release_rich(budget, previous)?;
         rebuild_styles(node, budget)?;
         self.intrinsic_measurements
             .invalidate_identity(crate::layout_mapping::SYNTHETIC_LAYOUT_ROOT_ID);
@@ -776,8 +789,9 @@ impl EngineState {
     /// Stamp a new revision on every node a restyle dirtied.
     pub(super) fn mark_pending_dirty(
         &mut self,
-        pending_dirty: BTreeMap<(NodeId, NodeGeneration), DirtyFlags>,
+        mut pending_dirty: BTreeMap<(NodeId, NodeGeneration), DirtyFlags>,
     ) -> EngineResult<()> {
+        self.refresh_resolved_foreground(&mut pending_dirty);
         self.render_cache.clear();
         let revision = self.next_revision()?;
         for ((node_id, generation), flags) in pending_dirty {

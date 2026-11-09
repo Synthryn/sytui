@@ -68,6 +68,24 @@ pub(crate) struct InheritedPrograms {
     pub(crate) applied: Vec<(NodeId, u32)>,
 }
 
+/// `@supports` verdicts of the cell route. Tailwind guards its `in oklab` gradient interpolation,
+/// `color-mix()` opacity and browser-specific property fallbacks behind these queries; the cell
+/// painters interpolate and blend in sRGB and run no browser, so every guard is unsupported and
+/// the plain fallback declarations apply.
+const NATIVE_SUPPORTS: [&str; 3] = [
+    "(background-image: linear-gradient(in lab, red, red))",
+    "(color: color-mix(in lab, red, red))",
+    "((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b))))",
+];
+
+fn native_conditions() -> StyleConditionEngine {
+    let mut engine = StyleConditionEngine::new();
+    for query in NATIVE_SUPPORTS {
+        engine.set_supports(query, Some(false));
+    }
+    engine
+}
+
 /// Evaluator state carried by the engine and cloned with each atomic candidate.
 #[derive(Clone, Debug)]
 pub(crate) struct ProgramEval {
@@ -98,7 +116,7 @@ pub(crate) struct ProgramEval {
 impl Default for ProgramEval {
     fn default() -> Self {
         Self {
-            conditions: StyleConditionEngine::new(),
+            conditions: native_conditions(),
             topology_stale: true,
             evidence_synced: false,
             fed: BTreeMap::new(),
@@ -123,7 +141,7 @@ impl Default for ProgramEval {
 impl ProgramEval {
     /// Forget everything derived from the previous topology; evidence is fed again.
     pub(crate) fn reset_topology(&mut self) {
-        self.conditions = StyleConditionEngine::new();
+        self.conditions = native_conditions();
         self.topology_stale = false;
         self.evidence_synced = false;
         self.fed.clear();

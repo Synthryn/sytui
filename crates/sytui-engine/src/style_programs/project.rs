@@ -82,6 +82,8 @@ const CORNER_KEYS: [&str; 4] = [
 ];
 const RADIUS_KEYS: [&str; 4] =
     ["radiusTopLeft", "radiusTopRight", "radiusBottomRight", "radiusBottomLeft"];
+const NO_CELL_EFFECT: [&str; 5] =
+    ["line-height", "letter-spacing", "fill", "accent-color", "caret-color"];
 const ZERO_WIDTH: &str = "sum(0,0,0,0,0,0)";
 
 /// Index (top, right, bottom, left) of a `border-<side><property>` key.
@@ -239,7 +241,7 @@ pub(crate) fn project_winners<'a>(
     winners: impl Iterator<Item = &'a LoweredDeclaration>,
 ) -> Projection {
     let mut out = Projection::default();
-    let mut emphasis = [false; 3];
+    let mut emphasis = [false; 4];
     let mut has_emphasis = false;
     let mut corners = [None::<i64>; 4];
     let mut border_colors: [Option<(u32, &'static str, String)>; 4] = [None, None, None, None];
@@ -275,6 +277,11 @@ pub(crate) fn project_winners<'a>(
             }
             continue;
         }
+        // D-30: these resolve but change nothing on cells (no glyph metrics, no SVG fill, no
+        // widget accent; the caret is the terminal's own cursor).
+        if NO_CELL_EFFECT.contains(&key) {
+            continue;
+        }
         let retained = match &declaration.value {
             LoweredValue::Keyword(word) => match key {
                 "text-overflow" => {
@@ -290,6 +297,7 @@ pub(crate) fn project_winners<'a>(
                 "text-decoration" => {
                     has_emphasis = true;
                     emphasis[2] = word.split(' ').any(|part| part == "underline");
+                    emphasis[3] = word.split(' ').any(|part| part == "line-through");
                     continue;
                 }
                 "z-index" => text(word).map(|value| ("z-index", value)),
@@ -408,7 +416,7 @@ pub(crate) fn project_winners<'a>(
         }
     }
     if has_emphasis {
-        let words: Vec<&str> = ["bold", "italic", "underline"]
+        let words: Vec<&str> = ["bold", "italic", "underline", "strikethrough"]
             .into_iter()
             .zip(emphasis)
             .filter_map(|(w, on)| on.then_some(w))

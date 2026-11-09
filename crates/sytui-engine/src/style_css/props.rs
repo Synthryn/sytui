@@ -728,6 +728,9 @@ pub(super) fn lower_property(property: &str, tokens: &[Tok]) -> Res<Fields> {
         ),
         "color" => one("color", LoweredValue::Color(parse_color(tokens)?)),
         "background-color" => one("background-color", LoweredValue::Color(parse_color(tokens)?)),
+        "fill" => auto_color("fill", tokens),
+        "accent-color" => auto_color("accent-color", tokens),
+        "caret-color" => auto_color("caret-color", tokens),
         "outline-color" => one("outline-color", LoweredValue::Color(parse_color(tokens)?)),
         "outline-style" => kw("outline-style", tokens, BORDER_STYLES),
         "outline-width" => one("outline-width", LoweredValue::Length(border_width_value(tokens)?)),
@@ -759,6 +762,15 @@ pub(super) fn lower_property(property: &str, tokens: &[Tok]) -> Res<Fields> {
             Reason::UnsupportedProperty,
             format!("property `{other}` is outside the C3.1 lowering set"),
         ),
+    }
+}
+
+/// A colour property that also takes `auto` or `none`.
+fn auto_color(key: &'static str, tokens: &[Tok]) -> Res<Fields> {
+    match tokens {
+        [Tok::Ident(word)] if word == "auto" => one(key, LoweredValue::Keyword("auto")),
+        [Tok::Ident(word)] if word == "none" => one(key, LoweredValue::Keyword("none")),
+        _ => one(key, LoweredValue::Color(parse_color(tokens)?)),
     }
 }
 
