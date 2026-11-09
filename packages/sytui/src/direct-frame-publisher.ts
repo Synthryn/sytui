@@ -65,7 +65,12 @@ export class DirectFramePublisher {
         nodeIds: new Set(artifacts.targets.map((target) => target.nodeId.toString(10))),
       }),
     );
-    const direct: DirectFramePayload = { encoded: this.#encoded(commit), submitted: false };
+    const changed = commit !== null || this.#lost.length > 0;
+    const direct: DirectFramePayload = {
+      encoded: this.#encoded(commit),
+      changed,
+      submitted: false,
+    };
     return Object.freeze({
       artifacts,
       nativeFrameId: this.#revision.toString(10),

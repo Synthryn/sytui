@@ -1,9 +1,7 @@
 import type { ReactNode } from "react";
-import { createRoot, type AppServices, type ReactRootCommittedObserver } from "@sytui/react";
-import { UIActionRegistry } from "@sytui/jsx";
+import type { AppServices, ReactRootCommittedObserver } from "@sytui/react";
 import { createSourceApp, runSourceApp } from "./host-app.ts";
 import type { SourceAppOptions } from "./host-source.ts";
-import { reactRootFrameSource } from "./react-root-source.ts";
 import { createDirectAppAssembly } from "./direct-app-assembly.ts";
 import { logEvent } from "./logging.ts";
 import type { SytuiApp, SytuiAppOptions, SytuiRunReceipt } from "./facade-types.ts";
@@ -30,60 +28,30 @@ interface MountedRoot {
   readonly hostOptions: SourceAppOptions<null>;
   readonly render: (element: ReactNode) => void;
   readonly unmount: () => void;
-  /** Reports what still ran through the legacy pipeline; only the direct root counts it. */
+  /** Reports what still ran through the legacy pipeline. */
   readonly logLegacyUsage: () => void;
 }
 
 /** Create the root without rendering, so the caller decides when the tree first runs. */
-function createReactRoot(
-  options: RunOptions,
-  app: AppServices | undefined,
-  direct: boolean,
-): MountedRoot {
+function createReactRoot(options: RunOptions, app: AppServices | undefined): MountedRoot {
   const { actions, onCommitted, strictUtilities, ...hostOptions } = options;
-  if (direct) {
-    const assembly = createDirectAppAssembly({
-      ...(actions === undefined ? {} : { actions }),
-      ...(app === undefined ? {} : { app }),
-      ...(strictUtilities === undefined ? {} : { strictUtilities }),
-      ...(onCommitted === undefined ? {} : { onCommitted }),
-    });
-    return {
-      hostOptions: { ...hostOptions, actions: assembly.actionRegistry, source: assembly.source },
-      render: assembly.render,
-      unmount: assembly.unmount,
-      logLegacyUsage: () => {
-        const { byComponent, ...counts } = assembly.legacyUsage.snapshot;
-        logEvent("info", "sytui.legacy.usage", {
-          ...counts,
-          byComponent: JSON.stringify(byComponent),
-        });
-      },
-    };
-  }
-  const rootOptions = {
-    ...(actions instanceof UIActionRegistry
-      ? { actionRegistry: actions }
-      : actions === undefined
-        ? {}
-        : { actions }),
-    ...(onCommitted === undefined ? {} : { onCommitted }),
+  const assembly = createDirectAppAssembly({
+    ...(actions === undefined ? {} : { actions }),
     ...(app === undefined ? {} : { app }),
-  };
-  const root = createRoot(rootOptions);
+    ...(strictUtilities === undefined ? {} : { strictUtilities }),
+    ...(onCommitted === undefined ? {} : { onCommitted }),
+  });
   return {
-    hostOptions: {
-      ...hostOptions,
-      render: {
-        ...hostOptions.render,
-        ...(strictUtilities === undefined ? {} : { strictUtilities }),
-      },
-      actions: root.actionRegistry,
-      source: reactRootFrameSource(root),
+    hostOptions: { ...hostOptions, actions: assembly.actionRegistry, source: assembly.source },
+    render: assembly.render,
+    unmount: assembly.unmount,
+    logLegacyUsage: () => {
+      const { byComponent, ...counts } = assembly.legacyUsage.snapshot;
+      logEvent("info", "sytui.legacy.usage", {
+        ...counts,
+        byComponent: JSON.stringify(byComponent),
+      });
     },
-    render: (next) => root.render(next),
-    unmount: () => root.unmount(),
-    logLegacyUsage: () => undefined,
   };
 }
 
@@ -94,15 +62,6 @@ function createReactRoot(
  * `useApp().exit()` from `@sytui/react` or the handle's `exit()`.
  */
 export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
-  return startRun(element, options, false);
-}
-
-/** `run` on the direct React path. Internal: the flip makes it `run`'s only path. */
-export function runDirect(element: ReactNode, options: RunOptions = {}): SytuiHandle {
-  return startRun(element, options, true);
-}
-
-function startRun(element: ReactNode, options: RunOptions, direct: boolean): SytuiHandle {
   let app: SytuiApp<null> | null = null;
   const exit = (): void => {
     // A failed close surfaces through the run that `waitUntilExit` returns.
@@ -126,7 +85,7 @@ function startRun(element: ReactNode, options: RunOptions, direct: boolean): Syt
       supports: (feature) => started().capabilities.supports(feature),
     },
   };
-  const mounted = createReactRoot(options, services, direct);
+  const mounted = createReactRoot(options, services);
   const exited = runSourceApp(mounted.hostOptions, (running) => {
     app = running;
     // Render once the app exists: the first effects may already use the hooks.
@@ -147,8 +106,6 @@ function startRun(element: ReactNode, options: RunOptions, direct: boolean): Syt
 /** Options for the in-repo test harness `createHostedApp`. */
 export interface HostedAppOptions extends RunOptions {
   readonly element: ReactNode;
-  /** Internal: render through the direct React path. */
-  readonly direct?: boolean;
 }
 
 /**
@@ -156,8 +113,8 @@ export interface HostedAppOptions extends RunOptions {
  * (start, step, close, interaction). Applications use `run`.
  */
 export function createHostedApp(options: HostedAppOptions): SytuiApp<null> {
-  const { element, direct = false, ...runOptions } = options;
-  const { hostOptions, render, unmount } = createReactRoot(runOptions, undefined, direct);
+  const { element, ...runOptions } = options;
+  const { hostOptions, render, unmount } = createReactRoot(runOptions, undefined);
   try {
     render(element);
     return createSourceApp(hostOptions);

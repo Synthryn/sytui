@@ -1,0 +1,115 @@
+import {
+  DEFAULT_TERMINAL_DIMENSIONS,
+  type NativeMutationTransactionAllocator,
+} from "@sytui/host-node";
+import type { BridgeMounter, DirectRoot } from "@sytui/react";
+import type { DirectEnvironment } from "@sytui/react/_internal/host";
+import type { DirectFramePublisher } from "./direct-frame-publisher.ts";
+import type { DirectInputHooks } from "./direct-events.ts";
+import type { SytuiRenderRoot } from "./facade-types.ts";
+import type { DirectHostBindings, FrameSource } from "./host-source.ts";
+import type * as PublicTypes from "./public-types.ts";
+
+const MAX_FRAME_PASSES = 8;
+const PLACEHOLDER_ROOT = Object.freeze({
+  kind: "fragment" as const,
+  key: null,
+  props: Object.freeze({}),
+  children: Object.freeze([]),
+});
+
+/** What wakes the host: its subscribers, the frame being rendered and a render failure React reported. */
+export class DirectFrameSignals {
+  readonly listeners = new Set<() => void>();
+  framing = false;
+  wake = false;
+  /** The next frame throws it, so the run fails like the legacy path. */
+  failure: { readonly error: unknown } | null = null;
+
+  readonly notify = (): void => {
+    for (const listener of this.listeners) listener();
+  };
+
+  /** Work requested while a frame renders goes into one more pass of that frame. */
+  readonly requestFrame = (): void => {
+    if (this.framing) this.wake = true;
+    else this.notify();
+  };
+
+  readonly fail = (error: unknown): void => {
+    this.failure ??= { error };
+    this.notify();
+  };
+}
+
+export interface DirectFrameSourceOptions {
+  readonly root: DirectRoot;
+  readonly env: DirectEnvironment;
+  readonly signals: DirectFrameSignals;
+  readonly publisher: DirectFramePublisher;
+  readonly events: DirectInputHooks;
+  readonly bridgeMounter: BridgeMounter;
+  readonly transactionAllocator: NativeMutationTransactionAllocator;
+  readonly generations: ReadonlyMap<bigint, bigint>;
+  readonly focusedNode: () => bigint | null;
+  readonly bind: (host: DirectHostBindings) => void;
+  readonly renderRoot: SytuiRenderRoot;
+  readonly dispose: () => void;
+}
+
+/** The frame source the host drives: it flushes React, then stages the commit `renderRoot` publishes. */
+export function createDirectFrameSource(options: DirectFrameSourceOptions): FrameSource<null> {
+  const { root, env, signals, publisher, events, bridgeMounter } = options;
+  return Object.freeze({
+    getSnapshot: (): null => null,
+    subscribe: (listener: () => void): (() => void) => {
+      signals.listeners.add(listener);
+      const unsubscribe = root.subscribe(() => {
+        // The frame being rendered takes its own commit.
+        if (!signals.framing) listener();
+      });
+      return (): void => {
+        signals.listeners.delete(listener);
+        unsubscribe();
+      };
+    },
+    render: (_state: null, context?: PublicTypes.RenderContext) => {
+      const viewport = context?.viewport ?? DEFAULT_TERMINAL_DIMENSIONS;
+      signals.framing = true;
+      try {
+        if (context !== undefined) env.store.update(context);
+        for (let pass = 0; pass < MAX_FRAME_PASSES; pass += 1) {
+          signals.wake = false;
+          env.store.runRender("frame", () => root.flush());
+          if (!signals.wake) break;
+        }
+        if (signals.failure !== null) throw signals.failure.error;
+        const { hovered, active } = events.styleNodes();
+        publisher.stage(
+          root.take({
+            viewport,
+            focusedNode: options.focusedNode(),
+            hoveredNode: hovered,
+            activeNode: active,
+          }),
+        );
+      } finally {
+        signals.framing = false;
+      }
+      // Work that outlasted the passes renders in a frame of its own.
+      if (signals.wake) queueMicrotask(signals.notify);
+      return PLACEHOLDER_ROOT;
+    },
+    direct: Object.freeze({
+      transactionAllocator: options.transactionAllocator,
+      emptyCommit: () => publisher.emptyCommit(),
+      generationOf: (node: bigint) => options.generations.get(node) ?? 1n,
+      overlays: () => bridgeMounter.overlays(),
+      styleNodes: () => events.styleNodes(),
+      renderRoot: options.renderRoot,
+      events,
+      bind: options.bind,
+    }),
+    dispose: options.dispose,
+  });
+}

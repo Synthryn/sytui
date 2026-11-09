@@ -7,7 +7,6 @@ import {
   type StyleTheme,
 } from "@sytui/core";
 import {
-  DEFAULT_TERMINAL_DIMENSIONS,
   NativeMutationTransactionAllocator,
   createNativeMotionAuthoring,
   loadNativeStyleClassClassifier,
@@ -38,6 +37,7 @@ import {
   type DirectEnvironmentOptions,
 } from "@sytui/react/_internal/host";
 import { DirectFramePublisher } from "./direct-frame-publisher.ts";
+import { DirectFrameSignals, createDirectFrameSource } from "./direct-frame-source.ts";
 import { createDirectEvents, type DirectInputHooks } from "./direct-events.ts";
 import {
   createDirectInteractionGraph,
@@ -51,7 +51,6 @@ import type { DirectHostBindings, FrameSource } from "./host-source.ts";
 import { logEvent } from "./logging.ts";
 import { assertThemeTokens } from "./theme-diagnostics.ts";
 import { projectNativeRoot } from "./native-facade-theme.ts";
-import type * as PublicTypes from "./public-types.ts";
 
 export interface DirectAppAssemblyOptions {
   /** `run`'s `actions`: a registry the application owns or a handler map. */
@@ -76,14 +75,6 @@ export interface DirectAppAssembly {
   /** Ends the React tree and releases every command; idempotent. */
   readonly unmount: () => void;
 }
-
-const MAX_FRAME_PASSES = 8;
-const PLACEHOLDER_ROOT = Object.freeze({
-  kind: "fragment" as const,
-  key: null,
-  props: Object.freeze({}),
-  children: Object.freeze([]),
-});
 
 /**
  * Keeps one no-op command per pressable element, so a press the host routes to
@@ -178,6 +169,7 @@ function createBridgeLower(
     const projected = lowerSemanticTreeWithMetadata(element, {
       baseRevision: request.baseRevision,
       focusedNodeId: request.focusedNodeId,
+      ...(request.styleState === undefined ? {} : { styleState: request.styleState }),
       revision: request.revision,
       sessionGeneration,
       theme,
@@ -254,24 +246,6 @@ function createHostLink() {
   };
 }
 
-/** A focus change inside a bridge must restyle its subtree: lower that wrapper again. */
-function bridgeRefocus(
-  graph: DirectInteractionGraph,
-  root: DirectRoot,
-  focusedNode: () => bigint | null,
-): () => void {
-  let lastFocused: bigint | null = null;
-  return () => {
-    const focused = focusedNode();
-    if (focused === lastFocused) return;
-    for (const node of [lastFocused, focused]) {
-      const owner = node === null ? undefined : graph.resolve(node);
-      if (owner?.kind === "bridge") root.invalidateBridge(owner);
-    }
-    lastFocused = focused;
-  };
-}
-
 function assertStyleTheme({
   theme,
   styleEnvironment,
@@ -306,16 +280,30 @@ function createDirectClassPolicy(
 
 let diagnosticCompiler: ReturnType<typeof createStyleCompiler> | undefined;
 
+type MotionAuthoring = ReturnType<typeof createNativeMotionAuthoring>;
+
+/**
+ * A missing native artifact is reported once, by the session that starts after the first
+ * frame; until then the bridge styles without motion authoring instead of failing the render.
+ */
+function optionalMotionAuthoring(): MotionAuthoring | undefined {
+  try {
+    return createNativeMotionAuthoring();
+  } catch {
+    return undefined;
+  }
+}
+
 function bridgeReconcilerOptions(
   { theme, styleEnvironment }: ReturnType<DirectHostBindings["style"]>,
-  motionAuthoring: ReturnType<typeof createNativeMotionAuthoring>,
+  motionAuthoring: MotionAuthoring | undefined,
 ) {
   const themed = resolveTheme(theme, styleEnvironment);
   if (!themed.ok) throw renderFailure(themed.error.code, themed.error.remedy);
   return {
     theme: themed.value,
     styleEnvironment: styleEnvironment ?? {},
-    motionAuthoring,
+    ...(motionAuthoring === undefined ? {} : { motionAuthoring }),
     styleRuntime: "rust" as const,
   };
 }
@@ -330,6 +318,7 @@ function recordingGenerations(
   generations: Map<bigint, bigint>,
 ): BridgeMounter {
   return {
+    ...mounter,
     mount: (wrapper, context) => {
       const result = mounter.mount(wrapper, context);
       for (const operation of result.mutations) {
@@ -350,7 +339,6 @@ function recordingGenerations(
  * ids, the D-10 class policy, the interaction graph and events, the legacy bridge, and
  * the frame source and render root that carry its commits to the native session.
  */
-// oxlint-disable-next-line max-lines-per-function -- one closure over the root, graph and host link
 export function createDirectAppAssembly(options: DirectAppAssemblyOptions): DirectAppAssembly {
   const sessionGeneration = options.sessionGeneration ?? 1n;
   const transactionAllocator = new NativeMutationTransactionAllocator();
@@ -362,7 +350,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   const legacyUsage = createLegacyUsage();
   const hostLink = createHostLink();
   const { focusedNode, graph, style } = hostLink;
-  const motionAuthoring = createNativeMotionAuthoring();
+  const motionAuthoring = optionalMotionAuthoring();
   const generations = new Map<bigint, bigint>();
   const bridgeMounter = recordingGenerations(
     createBridgeMounter({
@@ -375,111 +363,62 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     }),
     generations,
   );
-  const hostListeners = new Set<() => void>();
-  let framing = false;
-  let wake = false;
-  const notify = (): void => {
-    for (const listener of hostListeners) listener();
-  };
-  // React reports a failed render here; the next frame throws it so the run fails like the legacy path.
-  let failure: { readonly error: unknown } | null = null;
+  const signals = new DirectFrameSignals();
   const root = createDirectRoot({
-    onError: (error) => {
-      failure ??= { error };
-      notify();
-    },
+    onError: signals.fail,
     nodeAllocator,
     transactionAllocator,
     classPolicy: createDirectClassPolicy(options.strictUtilities),
     interactionGraph: new DirectGraphAdapter(graph, env.actionRegistry),
     legacyUsage,
     bridgeMounter,
-    gate: {
-      active: () => hostListeners.size > 0,
-      requestFrame: () => {
-        if (framing) wake = true;
-        else notify();
-      },
-    },
+    gate: { active: () => signals.listeners.size > 0, requestFrame: signals.requestFrame },
   });
   env.attach(root);
+  const requestFrame = (): void => queueMicrotask(signals.notify);
   const events = createDirectEvents({
     graph,
     batch: (run) => env.flushSync(run),
     setInputValue: (instance, value) => root.setInputValue(instance, value),
+    onStyleNodes: requestFrame,
   });
-
-  let unmounted = false;
   const publisher = new DirectFramePublisher({
     graph,
     sessionGeneration,
     transactionAllocator,
     onCommitted: options.onCommitted,
-    requestFrame: () => queueMicrotask(notify),
+    requestFrame,
   });
-
-  const refocusBridges = bridgeRefocus(graph, root, focusedNode);
-
   const renderRoot: SytuiRenderRoot = (_element, context) => {
     assertStyleTheme(style());
     return publisher.publish(context);
   };
 
-  const source: FrameSource<null> = Object.freeze({
-    getSnapshot: (): null => null,
-    subscribe: (listener: () => void): (() => void) => {
-      hostListeners.add(listener);
-      const unsubscribe = root.subscribe(() => {
-        // The frame being rendered takes its own commit.
-        if (!framing) listener();
-      });
-      return (): void => {
-        hostListeners.delete(listener);
-        unsubscribe();
-      };
-    },
-    render: (_state: null, context?: PublicTypes.RenderContext) => {
-      const viewport = context?.viewport ?? DEFAULT_TERMINAL_DIMENSIONS;
-      framing = true;
-      try {
-        if (context !== undefined) env.store.update(context);
-        for (let pass = 0; pass < MAX_FRAME_PASSES; pass += 1) {
-          wake = false;
-          env.store.runRender("frame", () => root.flush());
-          if (!wake) break;
-        }
-        if (failure !== null) throw failure.error;
-        refocusBridges();
-        publisher.stage(root.take({ viewport, focusedNode: focusedNode() }));
-      } finally {
-        framing = false;
-      }
-      // Work that outlasted the passes renders in a frame of its own.
-      if (wake) queueMicrotask(notify);
-      return PLACEHOLDER_ROOT;
-    },
-    direct: Object.freeze({
-      transactionAllocator,
-      emptyCommit: () => publisher.emptyCommit(),
-      generationOf: (node: bigint) => generations.get(node) ?? 1n,
-      renderRoot,
-      events,
-      bind: hostLink.bind,
-    }),
-    dispose: (): void => unmount(),
-  });
-
-  function unmount(): void {
+  let unmounted = false;
+  const unmount = (): void => {
     if (unmounted) return;
     unmounted = true;
-    hostListeners.clear();
+    signals.listeners.clear();
     try {
       root.unmount();
     } finally {
       env.dispose();
     }
-  }
-
+  };
+  const source = createDirectFrameSource({
+    root,
+    env,
+    signals,
+    publisher,
+    events,
+    bridgeMounter,
+    transactionAllocator,
+    generations,
+    focusedNode,
+    bind: hostLink.bind,
+    renderRoot,
+    dispose: unmount,
+  });
   return {
     root,
     events,

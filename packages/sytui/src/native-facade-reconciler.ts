@@ -1,3 +1,10 @@
+import type { BridgeOverlay } from "@sytui/react";
+import {
+  directOverlayFollowup,
+  directOverlayKey,
+  reusableDirectOverlay,
+} from "./direct-overlay-followup.ts";
+import { directStyleStates } from "./direct-style-states.ts";
 import type { NativeSelectionPaintTicket } from "./selection-paint.ts";
 import type {
   InputInteractionArtifactSnapshot,
@@ -72,6 +79,8 @@ interface NativeOverlayReuse {
   readonly key: string;
   readonly plan: NativeOverlayPlan;
   readonly rootEpoch: string;
+  /** Set by the direct path: the bridge subtrees the plan was made for. */
+  readonly overlays?: readonly BridgeOverlay[];
 }
 
 interface NativeOverlaySelection {
@@ -188,7 +197,14 @@ function reconcileNativeFacade<State>(
   if (followup !== undefined) return followup;
   if (skipNativeSelectionReconciliation(options, paint)) return null;
   if (options.source.direct !== undefined) {
-    return reconcileDirectFrame(options, options.source.direct, consumeFullFrame, paint);
+    return reconcileDirectFrame(
+      options,
+      options.source.direct,
+      consumeFullFrame,
+      getReusableOverlay,
+      setReusableOverlay,
+      paint,
+    );
   }
   const preparedRoot = options.preparedRootCommit() ?? options.committedRootCommit();
   const viewport =
@@ -278,6 +294,8 @@ function reconcileDirectFrame<State>(
   options: NativeFacadeReconcilerOptions<State>,
   host: DirectFrameHost,
   consumeFullFrame: () => boolean,
+  getReusableOverlay: () => NativeOverlayReuse | null,
+  setReusableOverlay: (reuse: NativeOverlayReuse | null) => void,
   paint?: NativeSelectionPaintTicket,
 ): ReturnType<NativeOrchestratorReconciler["reconcile"]> {
   const preparedRoot = options.preparedRootCommit() ?? options.committedRootCommit();
@@ -285,6 +303,7 @@ function reconcileDirectFrame<State>(
   const artifacts = preparedRoot?.artifacts;
   if (preparedRoot === null || frame === undefined || artifacts === undefined) return null;
   const viewport = preparedRoot.viewport ?? options.committedViewport;
+  const changed = !frame.submitted && frame.changed;
   const bytes = frame.submitted ? host.emptyCommit() : frame.encoded;
   frame.submitted = true;
   const targetBindings = Object.freeze(
@@ -297,7 +316,8 @@ function reconcileDirectFrame<State>(
       });
     }),
   );
-  const context = nativeContextWithBaseline(
+  const fullFrame = consumeFullFrame();
+  const base = nativeContextWithBaseline(
     nativeCommitContext(
       artifacts,
       preparedRoot,
@@ -312,12 +332,33 @@ function reconcileDirectFrame<State>(
       options.unicodeProfile,
       takeFocusReveal(options.interaction, artifacts),
     ),
-    consumeFullFrame(),
+    fullFrame,
   );
-  const submitted = selectionPaintContext(paint, context, null);
+  const context = Object.freeze({
+    ...base,
+    styleStates: directStyleStates(targetBindings, artifacts, host.styleNodes()),
+  });
+  const overlays = host.overlays();
+  const key = directOverlayKey(viewport);
+  const reused =
+    fullFrame || changed || overlays.length === 0
+      ? null
+      : reusableDirectOverlay(getReusableOverlay(), overlays, key);
+  if (reused === null) setReusableOverlay(null);
+  const followup =
+    reused !== null || overlays.length === 0
+      ? undefined
+      : directOverlayFollowup({
+          overlays,
+          emptyCommit: () => host.emptyCommit(),
+          context,
+          artifacts,
+          remember: (reuse) => setReusableOverlay({ ...reuse, rootEpoch: context.rootEpoch }),
+        });
+  const submitted = selectionPaintContext(paint, context, reused);
   options.pendingCommitQueue.push(
     withSelectionPaintTicket(
-      nativeFacadePendingCommit(bytes, submitted, undefined, artifacts, undefined, null),
+      nativeFacadePendingCommit(bytes, submitted, undefined, artifacts, followup, reused),
       paint,
     ),
   );

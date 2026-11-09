@@ -18,6 +18,10 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: /^@sytui\/react\/_internal\/host$/u,
+        replacement: fileURLToPath(new URL("../sytui-react/src/host-internal.ts", import.meta.url)),
+      },
+      {
         find: /^@sytui\/react$/u,
         replacement: fileURLToPath(new URL("../sytui-react/src/index.ts", import.meta.url)),
       },

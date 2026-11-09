@@ -115,7 +115,6 @@ describe("direct run", () => {
     const actions: string[] = [];
     const app = createHostedApp({
       ...appOptions(input, output),
-      direct: true,
       element: createElement(
         "view",
         null,
@@ -141,7 +140,6 @@ describe("direct run", () => {
     const output = new TestOutput();
     const app = createHostedApp({
       ...appOptions(new TestInput(), output),
-      direct: true,
       element: createElement(
         "view",
         { className: "p-1 unknown-class" },

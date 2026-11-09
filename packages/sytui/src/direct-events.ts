@@ -30,6 +30,8 @@ export interface DirectInputHooks {
   postRouteRecord(record: NativeInputRecord, receipt: InputInteractionReceipt | null): void;
   /** Fires `onFocus`/`onBlur` for a focus move that did not come through input (`ref.focus()`, a publication). */
   syncFocus(): void;
+  /** The hover owner and pressed node as the pointer routes last left them. */
+  styleNodes(): Readonly<{ hovered: bigint | null; active: bigint | null }>;
 }
 
 export interface DirectEventsOptions {
@@ -38,6 +40,8 @@ export interface DirectEventsOptions {
   readonly batch?: (run: () => void) => void;
   /** Applies the edited text of an uncontrolled `input`; `root.setInputValue`. Without it uncontrolled edits do not show. */
   readonly setInputValue?: (instance: DirectInstance, value: string) => void;
+  /** Called when the hover owner or the pressed node changed, so the host renders a frame that restyles from it. */
+  readonly onStyleNodes?: () => void;
 }
 
 /** The event `onKeyDown`/`onKeyUp` (and their `Capture` variants) receive. */
@@ -178,6 +182,10 @@ class Events implements DirectInputHooks {
   readonly #batch: (run: () => void) => void;
   readonly #pressed = new Map<number, DirectInstance>();
   #hovered: readonly DirectInstance[] = [];
+  /** The hover owner and pressed node bridge subtrees are styled from (native node ids). */
+  #styleHover: bigint | null = null;
+  #styleActive: bigint | null = null;
+  readonly #onStyleNodes: (() => void) | undefined;
   #focused: bigint | null;
   readonly #input: DirectInput;
 
@@ -185,6 +193,7 @@ class Events implements DirectInputHooks {
     this.#graph = options.graph;
     this.#batch = options.batch ?? ((run: () => void): void => run());
     this.#focused = this.#graph.focusedNode();
+    this.#onStyleNodes = options.onStyleNodes;
     this.#input = createDirectInput({
       graph: options.graph,
       batch: this.#batch,
@@ -209,8 +218,16 @@ class Events implements DirectInputHooks {
   }
 
   postRouteRecord(record: NativeInputRecord, receipt: InputInteractionReceipt | null): void {
-    if (record.event.type === "mouse") this.#postPointer(pointerOfRecord(record), receipt);
-    else this.#postKey(keyOfRecord(record.event), receipt);
+    const { event } = record;
+    if (event.type === "resize" || (event.type === "focus" && !event.focused)) {
+      this.#setStyleNodes(null, null);
+    }
+    if (event.type === "mouse") this.#postPointer(pointerOfRecord(record), receipt);
+    else this.#postKey(keyOfRecord(event), receipt);
+  }
+
+  styleNodes(): Readonly<{ hovered: bigint | null; active: bigint | null }> {
+    return { hovered: this.#styleHover, active: this.#styleActive };
   }
 
   syncFocus = (): void => {
@@ -280,6 +297,25 @@ class Events implements DirectInputHooks {
     }
   }
 
+  /** Hover owner and pressed node as the legacy lowering reads them from the pointer receipts. */
+  #trackStyleNodes(input: NativePointer, receipt: InputInteractionReceipt | null): void {
+    if (receipt === null) return;
+    let hover = this.#styleHover;
+    if (!receipt.terminalFocused) hover = null;
+    else if (receipt.pointer !== null) hover = receipt.pointer.ownerId;
+    let active = this.#styleActive;
+    if (input.phase === "press") active = receipt.pointer?.targetId ?? receipt.targetId;
+    else if (input.phase === "release" || input.phase === "cancel") active = null;
+    this.#setStyleNodes(hover, active);
+  }
+
+  #setStyleNodes(hover: bigint | null, active: bigint | null): void {
+    if (hover === this.#styleHover && active === this.#styleActive) return;
+    this.#styleHover = hover;
+    this.#styleActive = active;
+    this.#onStyleNodes?.();
+  }
+
   #postKey(input: NativeKey | null, receipt: InputInteractionReceipt | null): void {
     this.syncFocus();
     if (input === null || input.phase === "release") return;
@@ -295,6 +331,7 @@ class Events implements DirectInputHooks {
   #postPointer(input: NativePointer | null, receipt: InputInteractionReceipt | null): void {
     this.syncFocus();
     if (input === null) return;
+    this.#trackStyleNodes(input, receipt);
     if (input.phase !== "wheel") this.#hover(input.target);
     if (input.phase === "press") {
       if (input.button !== "primary" || receipt?.route !== "pointer") return;
