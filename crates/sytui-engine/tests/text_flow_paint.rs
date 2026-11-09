@@ -74,6 +74,17 @@ fn nowrap_clips_without_a_marker() {
 }
 
 #[test]
+fn text_transform_changes_the_text_that_is_measured_and_painted() {
+    let rows =
+        |transform: &str| paint("hello wide world", 5, &[("text-transform", word(transform))]);
+    assert_eq!(rows("uppercase"), ["HELLO", "WIDE", "WORLD"]);
+    assert_eq!(rows("lowercase"), ["hello", "wide", "world"]);
+    assert_eq!(rows("capitalize"), ["Hello", "Wide", "World"]);
+    // `ß` upper-cases to two cells: the wider text wraps and the painted rows follow it.
+    assert_eq!(paint("ßß ß", 4, &[("text-transform", word("uppercase"))]), ["SSSS", "SS"]);
+}
+
+#[test]
 fn truncate_ends_the_row_with_an_ellipsis() {
     let truncate = [("truncate", PropertyValue::Bool(true))];
     assert_eq!(paint("hello world", 8, &truncate), ["hello w…"]);

@@ -36,6 +36,9 @@ const candidates = [
   "hover:focus:flex",
   "p-4!",
   "[color:rebeccapurple]",
+  "ring-2",
+  "ring-red-500",
+  "shadow-red-500/50",
 ];
 const root = resolve(import.meta.dirname, "..");
 const compiler = await createTailwindCompiler();

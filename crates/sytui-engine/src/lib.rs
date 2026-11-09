@@ -215,7 +215,7 @@ pub use layout::{
     LayoutLength, LayoutLimits, LayoutMargin, LayoutNode, LayoutOverflow, LayoutOverflowWrap,
     LayoutOverlay, LayoutOverlayGeometry, LayoutPlacement, LayoutPosition, LayoutPositionInsets,
     LayoutRect, LayoutRequest, LayoutResult, LayoutScroll, LayoutScrollAxes, LayoutScrollIntent,
-    LayoutSize, LayoutText, LayoutTextPolicy, LayoutTextWrap, LayoutViewport,
+    LayoutSize, LayoutText, LayoutTextPolicy, LayoutTextTransform, LayoutTextWrap, LayoutViewport,
     LayoutVisibleChildAnchor, LayoutWhiteSpace, LayoutWordBreak, LayoutWorkStats,
     MAX_INTRINSIC_DEPTH, MAX_INTRINSIC_ENTRIES, MAX_INTRINSIC_VISITS, MAX_INTRINSIC_WEIGHT,
     MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, PERCENT_BASIS_POINTS_PER_HUNDRED,

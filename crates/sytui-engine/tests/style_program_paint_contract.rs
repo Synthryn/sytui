@@ -14,7 +14,7 @@ use std::{fs, path::Path};
 use sytui_engine::{AnsiColor, AnsiStyleTable, CommittedFrame, Engine, LayoutViewport};
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
-    NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+    NodeGeneration, NodeId, PropertyValue, SessionId, StylePaintColor, TransactionId,
 };
 
 const RED_500: (u8, u8, u8) = (0xfb, 0x2c, 0x36);
@@ -51,17 +51,37 @@ fn word(value: &str) -> PropertyValue {
     PropertyValue::Text(text(value))
 }
 
-/// The wire packet of the first program of an official fixture.
-fn fixture(index: u32) -> Vec<u8> {
+/// The wire packets of every program of an official fixture, with their program ids.
+fn fixture_packets(index: u32) -> Vec<(u32, Vec<u8>)> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join(format!("../../packages/sytui/test/fixtures/tailwind-records/{index:02}.json"));
     let json = fs::read_to_string(path).expect("fixture");
-    let hex =
-        json.split("\"wireHex\"").nth(1).and_then(|rest| rest.split('"').nth(1)).expect("hex");
-    (0..hex.len())
-        .step_by(2)
-        .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).expect("hex digit"))
+    json.split("\"wireHex\"")
+        .skip(1)
+        .map(|rest| {
+            let hex = rest.split('"').nth(1).expect("hex");
+            let bytes: Vec<u8> = (0..hex.len())
+                .step_by(2)
+                .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).expect("hex digit"))
+                .collect();
+            let id = u32::from_le_bytes(bytes[8..12].try_into().expect("program id"));
+            (id, bytes)
+        })
         .collect()
+}
+
+/// The wire packet of the first program of an official fixture.
+fn fixture(index: u32) -> Vec<u8> {
+    fixture_packets(index).swap_remove(0).1
+}
+
+/// Every program of the fixtures, as registrable packets and the ids to attach.
+fn composed(indices: &[u32]) -> (Vec<Vec<u8>>, Vec<u32>) {
+    fixture_packets_of(indices).into_iter().map(|(id, packet)| (packet, id)).unzip()
+}
+
+fn fixture_packets_of(indices: &[u32]) -> Vec<(u32, Vec<u8>)> {
+    indices.iter().flat_map(|index| fixture_packets(*index)).collect()
 }
 
 fn push_text(out: &mut Vec<u8>, value: &str) {
@@ -337,6 +357,74 @@ fn shadow_md_is_a_coarse_single_shadow_that_cells_do_not_draw() {
 }
 
 #[test]
+fn composed_gradient_utilities_resolve_the_stops_variable_across_candidates() {
+    let mut scene = boxed(5, 1);
+    scene.push(style(2, "background", word("default")));
+    // Real compiler output of `bg-linear-to-r`, `from-red-500` and `to-blue-500`: the stops
+    // variable is written by `from-`/`to-` and read by `bg-linear-to-r`.
+    let (packets, ids) = composed(&[11, 12, 13]);
+    let mut engine = engine_for(packets, scene, &[(2, &ids)], 20, 8);
+    let frame = commit(&mut engine, 20);
+    for column in 0..5_u32 {
+        let t = (f64::from(column) + 0.5) / 5.0;
+        let channel = |from: u8, to: u8| {
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "an interpolated byte"
+            )]
+            let byte = (f64::from(from) + (f64::from(to) - f64::from(from)) * t).round() as u8;
+            byte
+        };
+        let expected = (
+            channel(RED_500.0, BLUE_500.0),
+            channel(RED_500.1, BLUE_500.1),
+            channel(RED_500.2, BLUE_500.2),
+        );
+        let AnsiColor::TrueColor { red, green, blue } =
+            background(&frame, 0, usize::try_from(column).unwrap())
+        else {
+            panic!(
+                "cell {column} has no truecolor background: {:?}",
+                engine.take_style_diagnostics()
+            );
+        };
+        assert_eq!((red, green, blue), expected, "cell {column}");
+    }
+}
+
+#[test]
+fn composed_ring_and_shadow_colour_utilities_retain_a_typed_shadow() {
+    for (candidates, spread, alpha) in
+        [(&[32, 33][..], 2, 255..=255), (&[15, 34][..], 0, 127..=128)]
+    {
+        let mut scene = boxed(6, 3);
+        scene.push(style(2, "background", word("white")));
+        let (packets, ids) = composed(candidates);
+        let mut engine = engine_for(packets, scene, &[(2, &ids)], 20, 8);
+        let styles = engine.node(handle(2)).expect("node").styles().clone();
+        let Some(PropertyValue::Shadow(Some(shadow))) = styles.get("shadow") else {
+            panic!(
+                "{candidates:?} retain a typed shadow: {styles:?} {:?}",
+                engine.take_style_diagnostics()
+            );
+        };
+        assert_eq!(shadow.spread(), spread, "{candidates:?}");
+        let StylePaintColor::Rgba { red, green, blue, alpha: got } = shadow.color() else {
+            panic!("{candidates:?} shadow colour is not rgba: {:?}", shadow.color());
+        };
+        assert_eq!((red, green, blue), RED_500, "{candidates:?}");
+        assert!(alpha.contains(&got), "{candidates:?} alpha {got}");
+        // The only diagnostic allowed is the undecided `@supports` verdict of the oklab branch.
+        let diagnostics = engine.take_style_diagnostics();
+        assert!(
+            diagnostics.iter().all(|d| d.code == "SYTUI_CONDITION_SUPPORTS_UNDECIDED"),
+            "{candidates:?} {diagnostics:?}"
+        );
+    }
+}
+
+#[test]
 fn padded_programs_render_with_cell_padding_resolved_by_the_layout_rule() {
     // `p-4` is 16px = 2 columns x 1 row; `min(24px, 50%)` of a 10-column parent is 3 columns.
     let mut scene = boxed(10, 4);
@@ -387,4 +475,14 @@ fn a_translucent_text_colour_composites_over_the_boxs_own_background() {
     assert_eq!(frame.screen().text_at(0, 0), Some("h"));
     assert_eq!(foreground(&frame, 0, 0), rgb(composite(RED_500, BLUE_500, 128)));
     assert_eq!(background(&frame, 0, 0), rgb(BLUE_500));
+}
+
+#[test]
+fn text_transform_programs_retain_every_keyword_for_layout_and_paint() {
+    for word in ["uppercase", "lowercase", "capitalize"] {
+        let program = record(105, word, &[("text-transform", word)]);
+        let engine = engine_for(vec![program], boxed(5, 1), &[(2, &[105])], 20, 8);
+        let styles = engine.node(handle(2)).expect("node").styles().clone();
+        assert_eq!(styles.get("text-transform"), Some(&PropertyValue::Text(text(word))), "{word}");
+    }
 }

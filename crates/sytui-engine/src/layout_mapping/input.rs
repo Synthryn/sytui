@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::layout::{
     LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutDisplay, LayoutMargin, LayoutNode,
     LayoutOverflowWrap, LayoutPositionInsets, LayoutSize, LayoutText, LayoutTextPolicy,
-    LayoutTextWrap, LayoutViewport, LayoutWhiteSpace, LayoutWordBreak,
+    LayoutTextTransform, LayoutTextWrap, LayoutViewport, LayoutWhiteSpace, LayoutWordBreak,
 };
 use crate::node::{NodeKind, RetainedNode};
 use crate::tree::EngineState;
@@ -857,6 +857,7 @@ fn apply_text_policy(
         "text-wrap" => policy.wrap = parse_text_wrap(text_of(value, key)?)?,
         "overflow-wrap" => policy.overflow_wrap = parse_overflow_wrap(text_of(value, key)?)?,
         "word-break" => policy.word_break = parse_word_break(text_of(value, key)?)?,
+        "text-transform" => policy.transform = parse_text_transform(text_of(value, key)?)?,
         "line-clamp" => {
             let PropertyValue::Integer(rows) = value else {
                 return Err(LayoutMappingError::invalid("style \"line-clamp\" expects an integer"));
@@ -889,6 +890,20 @@ fn parse_white_space(value: &str) -> Result<LayoutWhiteSpace, LayoutMappingError
         "pre-wrap" | "break-spaces" => LayoutWhiteSpace::PreWrap,
         "pre-line" => LayoutWhiteSpace::PreLine,
         _ => return Err(LayoutMappingError::invalid(format!("unsupported white-space {value:?}"))),
+    })
+}
+
+fn parse_text_transform(value: &str) -> Result<LayoutTextTransform, LayoutMappingError> {
+    Ok(match value {
+        "none" => LayoutTextTransform::None,
+        "uppercase" => LayoutTextTransform::Uppercase,
+        "lowercase" => LayoutTextTransform::Lowercase,
+        "capitalize" => LayoutTextTransform::Capitalize,
+        _ => {
+            return Err(LayoutMappingError::invalid(format!(
+                "unsupported text-transform {value:?}"
+            )));
+        }
     })
 }
 

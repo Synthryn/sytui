@@ -228,6 +228,7 @@ const fn keyword_key(key: &str) -> Option<&'static str> {
         b"overflow-wrap" => "overflow-wrap",
         b"word-break" => "word-break",
         b"text-align" => "textAlign",
+        b"text-transform" => "text-transform",
         _ => return None,
     })
 }

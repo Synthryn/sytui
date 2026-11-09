@@ -127,7 +127,7 @@ fn every_official_fixture_round_trips_through_native_decode()
         }
         count += 1;
     }
-    assert_eq!(count, 31);
+    assert_eq!(count, 34);
     Ok(())
 }
 fn prefix() -> Vec<u8> {

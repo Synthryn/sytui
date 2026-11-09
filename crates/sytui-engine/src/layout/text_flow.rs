@@ -1,14 +1,17 @@
 //! Width-dependent text flow shared by layout measurement and cell paint.
 //!
-//! One implementation of `white-space`, `text-wrap`, `overflow-wrap`,
+//! One implementation of `text-transform`, `white-space`, `text-wrap`, `overflow-wrap`,
 //! `word-break`, `truncate` and `line-clamp` keeps the measured height equal to
 //! the painted height.
+
+use std::borrow::Cow;
 
 use crate::line_layout::{MAX_LINE_COLUMNS, hard_bound, wrap_text};
 use crate::{UnicodeProfile, default_unicode_profile, segment_utf8};
 
 use super::style::{
-    LayoutOverflowWrap, LayoutTextPolicy, LayoutTextWrap, LayoutWhiteSpace, LayoutWordBreak,
+    LayoutOverflowWrap, LayoutTextPolicy, LayoutTextTransform, LayoutTextWrap, LayoutWhiteSpace,
+    LayoutWordBreak,
 };
 
 fn profile() -> UnicodeProfile {
@@ -115,10 +118,36 @@ fn longest_word(text: &str) -> usize {
     text.split_whitespace().map(cells).max().unwrap_or(0)
 }
 
+/// `text` after `text-transform`; borrowed when the policy leaves it unchanged.
+fn transformed<'a>(text: &'a str, policy: &LayoutTextPolicy) -> Cow<'a, str> {
+    match policy.transform {
+        LayoutTextTransform::None => Cow::Borrowed(text),
+        LayoutTextTransform::Uppercase => Cow::Owned(text.to_uppercase()),
+        LayoutTextTransform::Lowercase => Cow::Owned(text.to_lowercase()),
+        LayoutTextTransform::Capitalize => {
+            let mut at_word_start = true;
+            Cow::Owned(
+                text.chars()
+                    .map(|c| {
+                        let starts = std::mem::replace(&mut at_word_start, c.is_whitespace());
+                        if starts && !c.is_whitespace() {
+                            c.to_uppercase().collect::<String>()
+                        } else {
+                            c.to_string()
+                        }
+                    })
+                    .collect(),
+            )
+        }
+    }
+}
+
 /// Unclipped display lines when `columns` are available. `columns == 0` asks
 /// for the min-content layout (every break opportunity taken).
 #[must_use]
 pub(crate) fn flow_lines(text: &str, policy: &LayoutTextPolicy, columns: usize) -> Vec<String> {
+    let text = transformed(text, policy);
+    let text = text.as_ref();
     let logical = logical_lines(text, policy.white_space);
     if !wraps(policy) {
         return logical;

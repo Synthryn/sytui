@@ -326,25 +326,32 @@ impl EngineState {
         }
         let scope = self.effective_scope(node_id);
         let reads = RefCell::new(Vec::<ThemeRead>::new());
-        let sets: Vec<LoweredSet> = {
+        let set: LoweredSet = {
             let scopes = self.programs.scopes();
             let lookup = |name: &str| -> Option<String> {
                 let resolution = scopes.resolve_variable(scope, name).ok()?;
                 reads.borrow_mut().extend(resolution.reads);
                 resolution.value
             };
-            groups.iter().map(|(_, members)| lower_programs(members, Some(&lookup))).collect()
+            // One variable environment per node: Tailwind composes `--tw-*` across candidates.
+            let members: Vec<&ProgramRecord<'_>> =
+                groups.iter().flat_map(|(_, members)| members.iter().copied()).collect();
+            lower_programs(&members, Some(&lookup))
+        };
+        let group_of = |program_id: u32| {
+            groups
+                .iter()
+                .position(|(_, members)| members.iter().any(|m| m.program_id == program_id))
+                .unwrap_or(0)
         };
         self.programs.rewatch(node_id, &reads.into_inner())?;
         self.program_eval.scope_seen.insert(node_id, scope);
 
         let mut winners: BTreeMap<&'static str, (_, &LoweredDeclaration)> = BTreeMap::new();
-        for (index, set) in sets.iter().enumerate() {
-            for declaration in &set.declarations {
-                let rank = cascade_rank(declaration, index);
-                if winners.get(declaration.key).is_none_or(|(best, _)| rank >= *best) {
-                    winners.insert(declaration.key, (rank, declaration));
-                }
+        for declaration in &set.declarations {
+            let rank = cascade_rank(declaration, group_of(declaration.program_id));
+            if winners.get(declaration.key).is_none_or(|(best, _)| rank >= *best) {
+                winners.insert(declaration.key, (rank, declaration));
             }
         }
         let projection = project_winners(winners.values().map(|(_, declaration)| *declaration));
@@ -354,10 +361,12 @@ impl EngineState {
                 .find(|record| record.program_id == program_id)
                 .map_or("", |record| record.candidate)
         };
-        for ((candidate, _), set) in groups.iter().zip(&sets) {
-            for diagnostic in &set.diagnostics {
-                self.program_eval.report_lowering(handle, candidate, diagnostic.clone());
-            }
+        for diagnostic in &set.diagnostics {
+            self.program_eval.report_lowering(
+                handle,
+                candidate_of(diagnostic.program_id),
+                diagnostic.clone(),
+            );
         }
         for (program_id, key, value) in projection.unretained {
             self.program_eval.report_unretained(

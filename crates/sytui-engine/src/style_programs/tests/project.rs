@@ -185,10 +185,18 @@ fn shadows_project_the_first_layer_and_none_clears_it() {
 fn values_without_a_retained_field_are_still_reported() {
     let winners = [
         declaration("letter-spacing", px(1.0)),
-        declaration("text-transform", LoweredValue::Keyword("uppercase")),
+        declaration("cursor", LoweredValue::Keyword("pointer")),
         declaration("outline-width", px(2.0)),
     ];
     let projection = project_winners(winners.iter());
     let keys: Vec<_> = projection.unretained.iter().map(|entry| entry.1).collect();
-    assert_eq!(keys, ["letter-spacing", "text-transform", "outline-width"]);
+    assert_eq!(keys, ["letter-spacing", "cursor", "outline-width"]);
+}
+
+#[test]
+fn text_transform_is_retained_for_layout_and_paint() {
+    let upper = declaration("text-transform", LoweredValue::Keyword("uppercase"));
+    let projection = project_winners([&upper].into_iter());
+    assert_eq!(text(&projection, "text-transform").as_deref(), Some("uppercase"));
+    assert!(projection.unretained.is_empty());
 }

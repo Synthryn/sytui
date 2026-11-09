@@ -215,6 +215,20 @@ pub enum LayoutWordBreak {
     KeepAll,
 }
 
+/// `text-transform` keyword, applied to the text before measurement and paint alike.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub enum LayoutTextTransform {
+    /// Text as authored.
+    #[default]
+    None,
+    /// Every letter upper-cased.
+    Uppercase,
+    /// Every letter lower-cased.
+    Lowercase,
+    /// The first letter of every word upper-cased.
+    Capitalize,
+}
+
 /// Text-flow policy shared by measurement and cell paint.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct LayoutTextPolicy {
@@ -226,6 +240,8 @@ pub struct LayoutTextPolicy {
     pub overflow_wrap: LayoutOverflowWrap,
     /// `word-break`.
     pub word_break: LayoutWordBreak,
+    /// `text-transform`.
+    pub transform: LayoutTextTransform,
     /// `truncate`: single line, clipped with an ellipsis.
     pub truncate: bool,
     /// `line-clamp`: at most this many rows, last row ellipsized.
