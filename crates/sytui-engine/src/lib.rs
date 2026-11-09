@@ -56,6 +56,7 @@ mod style_cache;
 mod style_cascade;
 mod style_catalog;
 mod style_class_cascade;
+pub mod style_css;
 mod style_dynamic;
 mod style_environment;
 mod style_extensions;

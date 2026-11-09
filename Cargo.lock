@@ -630,6 +630,7 @@ dependencies = [
  "fontdb",
  "harfrust",
  "png",
+ "serde_json",
  "skrifa",
  "sytui-protocol",
  "tiny-skia",

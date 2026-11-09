@@ -7,6 +7,9 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
+- Frozen official Tailwind record contract 0.1: bounded TypeScript/Rust codecs,
+  structured conditions, register/attach/retire payloads, shared display/grid/text
+  retained-field semantics, and reproducible Tailwind 4.3.5 contract fixtures.
 - `run()` renders through a direct React host config that sends native mutations
   per commit; a text change in a 2,000-node tree is one `set-text` op. Catalogue
   components keep working through one bridge until their replacements land.

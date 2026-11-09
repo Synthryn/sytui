@@ -1,0 +1,121 @@
+{
+  "contractId": "sytui.tailwind.records",
+  "revision": "0.1",
+  "compiler": "tailwindcss@4.3.5",
+  "magic": "SYTP",
+  "limits": {
+    "packetBytes": 262144,
+    "textBytes": 8192,
+    "declarations": 256,
+    "defaults": 256,
+    "conditionNodes": 128,
+    "conditionDepth": 16,
+    "children": 32,
+    "programs": 256
+  },
+  "record": {
+    "programId": "nonzero u32, immutable session-local identity of one candidate rule branch",
+    "candidate": "original candidate UTF8 text",
+    "declarations": "ordered Declaration list",
+    "conditions": "Condition",
+    "customPropertyDefaults": "ordered unique {name: custom-property text, value: CSS text, inherits: bool} list",
+    "source": "{compiler: exact compiler identity, stylesheet: text identity, selector: original CSS selector text}"
+  },
+  "declaration": {
+    "property": "CSS property text",
+    "value": "unevaluated CSS text/token expression",
+    "important": "bool",
+    "cssLayer": "full dotted CSS layer name; empty string is unlayered",
+    "specificity": "[ids:u16,classes:u16,types:u16] encoded as three u32",
+    "ruleOrder": "u32 global official emitted rule order, not class-string order; declaration list order breaks ties"
+  },
+  "conditionTags": {
+    "and": 0,
+    "or": 1,
+    "not": 2,
+    "state": 3,
+    "attr": 4,
+    "relation": 5,
+    "media": 6,
+    "container": 7,
+    "supports": 8
+  },
+  "conditions": {
+    "and": "{children: Condition[]}; empty is true",
+    "or": "{children: Condition[]}; empty is false",
+    "not": "{inner: Condition}",
+    "state": "{name: hover|focus|focus-visible|focus-within|active|disabled|selected|checked|expanded|visited|required|invalid|empty|first|last|odd|even}; unavailable evidence is inactive",
+    "attr": "{namespace: aria|data, name: text without prefix, op: present|equal|includes, value: text}; includes matches a whitespace-delimited token; present ignores value",
+    "relation": "{relation: group|peer, name: text, inner: Condition}; empty name is unnamed; group ancestors, peer preceding siblings; inner subject is matched related node",
+    "media": "{feature: min-columns|max-columns|prefers-reduced-motion|dark|hover, value: u32}; min inclusive, max exclusive; non-column features compare requested boolean 0|1 at semantic admission",
+    "container": "{name: text, minColumns: u32, maxColumns: u32}; empty name nearest unnamed container; min inclusive/max exclusive; 0xffffffff means no upper bound; min <= max",
+    "supports": "{query: original CSS supports query text}; retained for native lowerability evaluation, never silently true"
+  },
+  "encoding": {
+    "header": "ASCII SYTP[4], major:u16LE=0, minor:u16LE=1",
+    "primitives": "u32LE; bool u8=0|1; text byteLength:u32LE followed by strict UTF8; list count:u32LE then entries; no padding, exact EOF",
+    "recordOrder": [
+      "programId",
+      "candidate",
+      "declarations",
+      "conditions",
+      "customPropertyDefaults",
+      "source.compiler",
+      "source.stylesheet",
+      "source.selector"
+    ],
+    "declarationOrder": [
+      "property",
+      "value",
+      "important",
+      "cssLayer",
+      "specificity[0]",
+      "specificity[1]",
+      "specificity[2]",
+      "ruleOrder"
+    ],
+    "defaultOrder": ["name", "value", "inherits"],
+    "condition": "tag:u8 then fields in condition schema order; and/or count+children; not inner; state name; attr namespace,name,op,value; relation relation,name,inner; media feature,value; container name,minColumns,maxColumns; supports query",
+    "validation": "closed TS object keys; reject NUL, ill-formed UTF16/UTF8, unknown enums, zero IDs, duplicate defaults, oversized counts before allocation; condition root depth=1; all nodes counted; record byte bound checked before native decode",
+    "errors": [
+      "tailwind_record.limit",
+      "tailwind_record.value",
+      "tailwind_record.revision",
+      "tailwind_record.truncated",
+      "tailwind_record.trailing"
+    ]
+  },
+  "transport": {
+    "carrier": "ordered SYC1 mutation transaction; do not add out-of-band N-API calls",
+    "status": "frozen operation payloads only; session wire capability is not advertised until integration",
+    "register-programs": "{programs: ProgramRecord[<=256]}; each packet length-prefixed; reserve existing shared session resident ledger before retention; identical ID+bytes idempotent, conflicting ID refuses transaction",
+    "attach-programs": "{handle: existing SliceHandle/HostHandle, programIds: nonzero u32[<=256], themeScopeId:u32}; replace complete set, empty detaches; 0 is session root theme scope; reject duplicate IDs, unknown IDs/scopes or stale handles; register before attach in same transaction",
+    "retire-programs": "{programIds: nonzero u32[<=256]}; reject duplicate/unknown or still-attached IDs; detach/delete releases references; re-register retired IDs only with identical program meaning during session lifetime",
+    "atomicity": "validate and reserve all operations before publication; failures preserve prior attachments and registry; fragment under existing batch limits without exposing partial logical commit",
+    "lifetime": "session-local; recreate session then re-register live programs before attach; no recompilation/retransfer for state, resize or theme-value updates; bound inactive program cache and never evict live references"
+  },
+  "retainedFields": {
+    "display": "Text block|flex|grid|none; block vertical normal flow; flex existing flex solver; grid grid solver; none suppresses subtree layout/paint/hit testing while retaining identity",
+    "box-sizing": "Text border-box|content-box; authored size includes/excludes padding+border respectively",
+    "grid-template-columns": "Text bounded track grammar: auto|min-content|max-content|<length>|<percent>|<positive fr>|minmax(min,max)|repeat(positive integer,tracks); max 256 expanded tracks, repeat <=256, depth <=8",
+    "grid-template-rows": "Text same track grammar; vertical axis",
+    "grid-auto-columns": "Text non-repeat track list; implicit column track cycle",
+    "grid-auto-rows": "Text non-repeat track list; implicit row track cycle",
+    "grid-auto-flow": "Text row|column|row dense|column dense; auto-placement order and packing",
+    "grid-column-start": "Text auto|<nonzero signed line>|span <positive integer>; 1-based explicit lines, negative lines count from explicit end; max absolute line/span 256",
+    "grid-column-end": "Text same placement grammar; exclusive end line",
+    "grid-row-start": "Text same placement grammar; row axis",
+    "grid-row-end": "Text same placement grammar; exclusive end line",
+    "justify-items": "Text start|end|center|stretch; inline-axis grid item alignment",
+    "justify-self": "Text auto|start|end|center|stretch; item override",
+    "align-self": "Text auto|start|end|center|stretch|baseline; cross-axis item override",
+    "align-content": "Text start|end|center|stretch|space-between|space-around|space-evenly; cross-axis track/line distribution",
+    "text-wrap": "Text wrap|nowrap|balance|pretty; wrap permission and line-breaking policy shared by measurement and paint; balance/pretty require explicit approximation diagnostic if ordinary wrapping",
+    "white-space": "Text normal|nowrap|pre|pre-wrap|pre-line|break-spaces; whitespace preservation and wrapping; nowrap overrides text-wrap",
+    "overflow-wrap": "Text normal|break-word|anywhere; emergency line breaking",
+    "word-break": "Text normal|break-all|keep-all; word break opportunities"
+  },
+  "retainedNotes": "These new keys use PropertyValue::Text, kebab-case matching existing layout keys; reuse existing direction, flex-direction/wrap/grow/shrink/basis, order, justify, align, row-gap, column-gap, width/height/min/max, spacing, position, overflow, truncate keys rather than parallel aliases. Track/placement text is canonical native-lowered bounded syntax, not arbitrary CSS. Values with unresolved variables/units remain in native expression storage until used; no JS terminal-unit conversion. New retained-field semantics are contracts, not claims of current layout execution.",
+  "queryScale": "default viewport sm=40 md=48 lg=64 xl=80 2xl=96 columns; official query rem -> columns 1:1 (16px design scale); container @md=28; independent of observed cell geometry",
+  "geometry": "lengths use observed horizontal/vertical cell metrics, fallback 8x16; 1rem=16px; q(0)=0, q(x)=sign(x)*max(1,floor(abs(x)/metric+0.5)); unsigned negatives refuse; percentages use containing content box without second pixel conversion"
+}

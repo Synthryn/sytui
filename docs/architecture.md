@@ -642,3 +642,110 @@ git rebase dev && npm run check && npm run check:rust && npm run pack:check --wo
 
 See [Contributing](../CONTRIBUTING.md) for the short checklist and
 [CI](../.forgejo/workflows/ci.yml) for the machine-run gate definitions.
+
+## Official Tailwind record contract
+
+The versioned boundary is [`sytui.tailwind.records` revision 0.1](../spec/sytui/tailwind-records.json).
+TypeScript's `tailwind/contract.ts` encodes and validates the same fixed-field
+`SYTP` packets that Rust's `style_css::contract` decodes without serde. This
+contract freezes the handoff; it does not yet enable official CSS in a session.
+
+### Records and conditions
+
+Each immutable, session-local `programId` identifies one candidate rule branch:
+`{programId, candidate, declarations, conditions, customPropertyDefaults, source}`.
+A candidate can therefore own multiple programs when its rules have different
+conditions. Declarations retain CSS property/value text, importance, full CSS
+layer name, specificity tuple, and official emitted rule order. Their array order
+preserves within-rule source order. Class-string order is not cascade priority.
+All conditional declarations enter the existing Class application layer, not the
+stronger State layer.
+
+Conditions preserve nested AND/OR/NOT, local state, ARIA/data presence/equality/
+token inclusion, named or unnamed group ancestors/preceding peer siblings,
+viewport media, named container bounds, and raw `@supports` queries. Empty AND is
+true; empty OR is false. Empty relationship/container names mean unnamed.
+Unknown evidence is inactive; unsupported conditions must diagnose, never become
+unconditional. `supports` is necessary to preserve the official gradient
+compiler's nested feature queries; native lowering decides support.
+
+Viewport breakpoints are sm=40, md=48, lg=64, xl=80, 2xl=96 columns.
+Container `@md` is 28 columns. Query rem units use the fixed 16px design scale
+(one rem becomes one query column), not measured glyph dimensions. Minimum
+bounds are inclusive and maximum bounds exclusive; a container maximum of
+`0xffffffff` means unbounded. Lengths instead use D-05 axis-specific measured
+cell geometry, fallback 8x16, with final signed half-away-from-zero rounding and
+a one-cell minimum for nonzero lengths. Percentages use the containing content
+box without another pixel conversion.
+
+`customPropertyDefaults` preserves both theme tokens and Tailwind `@property`
+initial values/inheritance; absent initial values remain CSS `initial`. Rust
+resolves variables late, including shared `--tw-*` composition. Source compiler,
+stylesheet identity and original selector remain available for diagnostics.
+
+Packets are at most 256 KiB; each UTF-8 string at most 8 KiB; declarations and
+defaults at most 256 each; conditions at most 128 nodes, depth 16 (root=1), and
+32 children per boolean node. IDs are nonzero u32, specificity components u16,
+and rule order u32. The manifest specifies exact field order and error codes.
+Both sides reject malformed strings, NUL, unknown tags/enums, duplicate defaults,
+incompatible revisions, trailing bytes, and excessive resources. These format
+limits do not replace semantic lowerability or shared resident-budget admission.
+
+### Ordered registration, attachment and retirement
+
+Use new **SYC1 mutation operations**, not separate N-API calls: registration and
+attachment must share the existing ordered atomic commit/rollback boundary.
+The operation types are frozen here; native wire tags and session capability
+advertisement belong to the subsequent transport cutover, not this schema freeze.
+
+- `register-programs {programs}` registers at most 256 immutable rule programs.
+  Identical ID/payload registration is idempotent; conflicting IDs refuse.
+- `attach-programs {handle, programIds, themeScopeId}` replaces the complete
+  attached set, using the existing generation-checked host handle. An empty list
+  detaches; theme scope 0 is the session root. Duplicate/unknown IDs, unknown scopes
+  and stale handles refuse. Register before attach in the same transaction.
+- `retire-programs {programIds}` releases inactive registry entries. Unknown,
+  duplicate or still-attached IDs refuse. Detach/delete releases references;
+  IDs cannot acquire a different meaning during a session, even after retirement.
+
+Validate and reserve the full logical transaction before publishing any part.
+Use existing batch fragmentation and shared resident accounting; never evict
+live attachments. Session recreation requires re-registration before attachment.
+State, resize and theme-value changes do not recompile or retransmit programs.
+
+### Retained display, grid and text fields
+
+The manifest's `retainedFields` table is the lowering/layout agreement. New
+`PropertyValue::Text` keys use kebab-case: `display`, `box-sizing`,
+`grid-template-columns`, `grid-template-rows`, `grid-auto-columns`,
+`grid-auto-rows`, `grid-auto-flow`, `grid-column-start`, `grid-column-end`,
+`grid-row-start`, `grid-row-end`, `justify-items`, `justify-self`, `align-self`,
+`align-content`, `text-wrap`, `white-space`, `overflow-wrap`, and `word-break`.
+The table freezes each enum or bounded track/placement grammar and its meaning.
+Existing flex, sizing, gap, spacing, overflow and truncation keys are reused.
+Only native lowering produces canonical track/placement syntax. Unresolved
+expressions remain native until layout; JS does not quantize CSS to cells.
+
+`display:none` suppresses subtree layout, paint and hit testing without deleting
+React/native identity. Grid supports bounded repeat/minmax/fr/auto/fixed/percent
+tracks, implicit track cycles, 1-based signed lines, spans and dense placement.
+Text policies must affect both measurement and paint; unsupported balance/pretty
+approximations require a diagnostic. Freezing these keys does not claim that the
+execution slices already consume them.
+
+### Reproducible contract examples
+
+`packages/sytui/test/fixtures/tailwind-records/*.json` contains 31 representative
+candidates from official `tailwindcss@4.3.5`, including raw cumulative CSS,
+structured records and encoded packet hex. Regenerate with:
+
+```sh
+node --import tsx scripts/generate-tailwind-records.mjs
+```
+
+The finite fixture generator uses PostCSS's AST, explicit reviewed selector
+conditions/specificity and fail-closed at-rule handling. It is not the runtime
+compiler. Tailwind and PostCSS are development dependencies until the compiler
+slice introduces runtime use. TypeScript re-encodes and decodes every fixture;
+Rust compares every decoded field to the JSON record. Rust's JSON dependency is
+test-only; production decoding borrows UTF-8 strings directly from bounded packets.
