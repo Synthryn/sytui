@@ -91,7 +91,7 @@ fn push_text(out: &mut Vec<u8>, value: &str) {
 
 /// An unconditional class record with the same declaration metadata as official utilities.
 fn record(program_id: u32, candidate: &str, declarations: &[(&str, &str)]) -> Vec<u8> {
-    let mut out = b"SYTP\0\0\x03\0".to_vec();
+    let mut out = b"SYTP\0\0\x04\0".to_vec();
     out.extend(program_id.to_le_bytes());
     push_text(&mut out, "class");
     push_text(&mut out, candidate);
@@ -106,6 +106,9 @@ fn record(program_id: u32, candidate: &str, declarations: &[(&str, &str)]) -> Ve
         }
     }
     out.push(0); // `and` of no children: unconditional
+    out.extend(0_u32.to_le_bytes());
+    push_text(&mut out, "self");
+    out.push(0); // empty filter
     out.extend(0_u32.to_le_bytes());
     out.extend(0_u32.to_le_bytes()); // no custom property defaults
     push_text(&mut out, "tailwindcss@4.3.5");

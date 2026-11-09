@@ -31,6 +31,9 @@ const STATE_BY_PSEUDO: Record<string, (typeof STATES)[number]> = {
   empty: "empty",
   "first-child": "first",
   "last-child": "last",
+  // Tailwind's `open` is `[open], :popover-open, :open`; one terminal state covers all three.
+  "popover-open": "expanded",
+  open: "expanded",
 };
 
 function all(children: Condition[]): Condition {
@@ -64,11 +67,43 @@ function relationMarker(compound: Compound): RelationMarker | undefined {
 }
 
 function argConditions(args: Complex[], owner: string): Condition {
-  const alternatives = args.map((arg) => {
-    if (arg.parts.length !== 1) unsupported("combinator inside a state selector");
-    return all(compoundConditions(arg.parts[0], owner));
+  const seen = new Set<string>();
+  const alternatives = args
+    .map((arg) => {
+      if (arg.parts.length !== 1) unsupported("combinator inside a state selector");
+      return all(compoundConditions(arg.parts[0], owner));
+    })
+    .filter((condition) => {
+      const key = JSON.stringify(condition);
+      return !seen.has(key) && seen.add(key);
+    });
+  return all(alternatives.length === 1 ? alternatives : [{ kind: "or", children: alternatives }]);
+}
+
+/** `:has(compound)` / `:has(> compound)`: some descendant / child satisfies the compound. */
+function hasConditions(args: Complex[], owner: string): Condition {
+  const alternatives = args.map((arg): Condition => {
+    if (arg.parts.length !== 1) unsupported("combinator inside :has()");
+    if (arg.lead !== undefined && arg.lead !== ">") unsupported(`:has(${arg.lead} ...)`);
+    return {
+      kind: "relation",
+      relation: arg.lead === ">" ? "child" : "descendant",
+      name: "",
+      inner: all(compoundConditions(arg.parts[0], owner)),
+    };
   });
   return all(alternatives.length === 1 ? alternatives : [{ kind: "or", children: alternatives }]);
+}
+
+function attrConditions(s: Extract<Simple, { t: "attr" }>): Condition[] {
+  const namespace = s.name.startsWith("aria-") ? "aria" : s.name.startsWith("data-") ? "data" : "";
+  if (s.name === "open" && s.op === "") return [{ kind: "state", name: "expanded" }];
+  if (namespace === "") return unsupported(`attribute [${s.name}]`);
+  const name = s.name.slice(namespace.length + 1);
+  if (s.op === "") return [{ kind: "attr", namespace, name, op: "present", value: "" }];
+  if (s.op === "=") return [{ kind: "attr", namespace, name, op: "equal", value: s.value }];
+  if (s.op === "~=") return [{ kind: "attr", namespace, name, op: "includes", value: s.value }];
+  return unsupported(`attribute operator ${s.op}`);
 }
 
 function simpleConditions(s: Simple, owner: string): Condition[] {
@@ -82,19 +117,8 @@ function simpleConditions(s: Simple, owner: string): Condition[] {
     case "type":
     case "nest":
       return unsupported(`${s.t} selector`);
-    case "attr": {
-      const namespace = s.name.startsWith("aria-")
-        ? "aria"
-        : s.name.startsWith("data-")
-          ? "data"
-          : "";
-      if (namespace === "") return unsupported(`attribute [${s.name}]`);
-      const name = s.name.slice(namespace.length + 1);
-      if (s.op === "") return [{ kind: "attr", namespace, name, op: "present", value: "" }];
-      if (s.op === "=") return [{ kind: "attr", namespace, name, op: "equal", value: s.value }];
-      if (s.op === "~=") return [{ kind: "attr", namespace, name, op: "includes", value: s.value }];
-      return unsupported(`attribute operator ${s.op}`);
-    }
+    case "attr":
+      return attrConditions(s);
     case "pseudo": {
       if (s.element) return unsupported(`pseudo-element ::${s.name}`);
       const state = STATE_BY_PSEUDO[s.name];
@@ -107,6 +131,7 @@ function simpleConditions(s: Simple, owner: string): Condition[] {
       if ((s.name === "is" || s.name === "where" || s.name === "matches") && s.args !== undefined) {
         return [argConditions(s.args, owner)];
       }
+      if (s.name === "has" && s.args !== undefined) return [hasConditions(s.args, owner)];
       if (s.name === "not" && s.args !== undefined) {
         return [{ kind: "not", inner: argConditions(s.args, owner) }];
       }
@@ -154,12 +179,22 @@ function flatten(c: Complex): Complex {
 }
 
 export interface MappedSelector {
+  /** Evaluated at the node carrying the candidate. */
   readonly conditions: Condition[];
+  /** Which node the declarations style: the candidate's node, its children or its descendants. */
+  readonly subject: "self" | "child" | "descendant";
+  /** Evaluated at each styled child/descendant; empty for `self`. */
+  readonly filter: Condition[];
   readonly specificity: Specificity;
 }
 
+function holds(compound: Compound, candidate: string): boolean {
+  return compound.some((s) => s.t === "class" && s.name === candidate);
+}
+
 /**
- * Maps a resolved, single-complex official selector whose subject element carries `candidate`.
+ * Maps a resolved, single-complex official selector. The candidate's class sits on the subject
+ * (`.x:hover`) or on the parent of the subject (`.space-x-2 > :not(:last-child)`, `.x *`).
  * Returns `undefined` when the rule is not owned by the candidate (only a group/peer marker).
  */
 export function mapSelector(selector: string, candidate: string): MappedSelector | undefined {
@@ -167,19 +202,38 @@ export function mapSelector(selector: string, candidate: string): MappedSelector
   if (list.length !== 1) return unsupported("selector list");
   const original = list[0];
   const complex = flatten(original);
-  const subject = complex.parts[complex.parts.length - 1];
-  const owned = subject.some((s) => s.t === "class" && s.name === candidate);
-  if (!owned) {
+  const last = complex.parts.length - 1;
+  let owner = last;
+  if (!holds(complex.parts[last], candidate)) {
     if (marker({ t: "class", name: candidate }) !== undefined) return undefined;
-    return unsupported("candidate is not the selector subject");
+    owner = last - 1;
+    if (owner < 0 || !holds(complex.parts[owner], candidate)) {
+      return unsupported("candidate is not the selector subject");
+    }
   }
-  const conditions = compoundConditions(subject, candidate);
-  for (let i = complex.parts.length - 2; i >= 0; i--) {
+  let subject: MappedSelector["subject"] = "self";
+  let filter: Condition[] = [];
+  if (owner !== last) {
+    const comb = complex.combs[owner];
+    if (comb !== ">" && comb !== " ") return unsupported(`target combinator ${comb}`);
+    subject = comb === ">" ? "child" : "descendant";
+    filter = compoundConditions(complex.parts[last], "");
+  }
+  const conditions = compoundConditions(complex.parts[owner], candidate);
+  for (let i = owner - 1; i >= 0; i--) {
     const compound = complex.parts[i];
     const found = relationMarker(compound);
-    if (found === undefined)
-      return unsupported("ancestor/sibling selector without group/peer marker");
     const comb = complex.combs[i];
+    if (found === undefined) {
+      if (comb !== " ") return unsupported(`ancestor/sibling combinator ${comb} without a marker`);
+      conditions.push({
+        kind: "relation",
+        relation: "ancestor",
+        name: "",
+        inner: all(compoundConditions(compound, "")),
+      });
+      continue;
+    }
     if (comb !== (found.relation === "group" ? " " : "~")) {
       return unsupported(`${found.relation} with combinator ${comb}`);
     }
@@ -199,7 +253,7 @@ export function mapSelector(selector: string, candidate: string): MappedSelector
       inner: all(compoundConditions(rest, "")),
     });
   }
-  return { conditions, specificity: complexSpecificity(original) };
+  return { conditions, subject, filter, specificity: complexSpecificity(original) };
 }
 
 const LENGTH = /^([0-9]*\.?[0-9]+)(rem|em|px)$/u;

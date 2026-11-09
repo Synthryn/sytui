@@ -645,7 +645,7 @@ See [Contributing](../CONTRIBUTING.md) for the short checklist and
 
 ## Official Tailwind record contract
 
-The versioned boundary is [`sytui.tailwind.records` revision 0.3](../spec/sytui/tailwind-records.json).
+The versioned boundary is [`sytui.tailwind.records` revision 0.4](../spec/sytui/tailwind-records.json).
 TypeScript's `tailwind/contract.ts` encodes and validates the same fixed-field
 `SYTP` packets that Rust's `style_css::contract` decodes without serde.
 Registered programs attach to native nodes and share native declaration lowering and diagnostics.
@@ -653,7 +653,7 @@ Registered programs attach to native nodes and share native declaration lowering
 ### Records and conditions
 
 Each immutable, session-local `programId` identifies one candidate rule branch:
-`{programId, origin, candidate, declarations, conditions, customPropertyDefaults, source}`.
+`{programId, origin, candidate, declarations, conditions, subject, filter, customPropertyDefaults, source}`.
 A candidate can therefore own multiple programs when its rules have different
 conditions. Declarations retain CSS property/value text, importance, full CSS
 layer name, specificity tuple, and official emitted rule order. Their array order
@@ -671,9 +671,13 @@ classes. Updates detach and retire unreferenced inline programs; unsupported key
 belong only to the legacy renderer and catalogue bridge.
 
 Conditions preserve nested AND/OR/NOT, local state, ARIA/data presence/equality/
-token inclusion, named or unnamed group ancestors/preceding peer siblings,
-viewport media, named container bounds, and raw `@supports` queries. Empty AND is
+token inclusion, named or unnamed group ancestors/preceding peer siblings, unmarked
+ancestors/children/descendants (`in-focus:`, `has-[...]:`), viewport media, named container bounds, and raw `@supports` queries. Empty AND is
 true; empty OR is false. Empty relationship/container names mean unnamed.
+A program's `subject` selects what its declarations style: the attached node (`self`) or
+each child/descendant of it that satisfies `filter` (`space-x-*`, `divide-*`, `*:`, `**:`); the
+`conditions` are always read at the attached node. A targeted node cascades inherited programs
+with its own by specificity and official rule order.
 Unknown evidence is inactive; unsupported conditions must diagnose, never become
 unconditional. `supports` is necessary to preserve the official gradient
 compiler's nested feature queries; native lowering decides support.

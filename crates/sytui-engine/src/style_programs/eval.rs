@@ -56,6 +56,15 @@ pub(crate) const CODE_NOT_RETAINED: &str = "SYTUI_STYLE_NOT_RETAINED";
 const REMEDY_NOT_RETAINED: &str =
     "remove the utility; the retained terminal style has no field for this property yet";
 
+/// What a node last evaluated of the programs its ancestors attach to target it.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct InheritedPrograms {
+    /// Program identities whose target-side filter is registered with the condition engine.
+    pub(crate) filtered: BTreeSet<u32>,
+    /// The `(owner, program)` pairs whose declarations applied.
+    pub(crate) applied: Vec<(NodeId, u32)>,
+}
+
 /// Evaluator state carried by the engine and cloned with each atomic candidate.
 #[derive(Clone, Debug)]
 pub(crate) struct ProgramEval {
@@ -69,6 +78,11 @@ pub(crate) struct ProgramEval {
     pub(crate) container_fed: BTreeMap<NodeId, u32>,
     pub(crate) outcomes: BTreeMap<ConditionTarget, bool>,
     pub(crate) evaluated: BTreeMap<NodeId, BTreeSet<u32>>,
+    /// Owners with attached child/descendant-targeting programs; `true` when any targets all
+    /// descendants rather than only children.
+    pub(crate) targeting: BTreeMap<NodeId, bool>,
+    /// Per targeted node: the filters evaluated for it and the `(owner, program)` pairs applied.
+    pub(crate) inherited: BTreeMap<NodeId, InheritedPrograms>,
     pub(crate) scope_seen: BTreeMap<NodeId, ThemeScopeId>,
     pub(crate) projected: BTreeSet<NodeId>,
     seen: BTreeSet<(u32, String)>,
@@ -89,6 +103,8 @@ impl Default for ProgramEval {
             container_fed: BTreeMap::new(),
             outcomes: BTreeMap::new(),
             evaluated: BTreeMap::new(),
+            targeting: BTreeMap::new(),
+            inherited: BTreeMap::new(),
             scope_seen: BTreeMap::new(),
             projected: BTreeSet::new(),
             seen: BTreeSet::new(),
@@ -109,6 +125,8 @@ impl ProgramEval {
         self.container_fed.clear();
         self.outcomes.clear();
         self.evaluated.clear();
+        self.targeting.clear();
+        self.inherited.clear();
     }
 
     /// Queue a diagnostic unless this `(program, code)` was already reported.

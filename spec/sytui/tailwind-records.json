@@ -1,6 +1,6 @@
 {
   "contractId": "sytui.tailwind.records",
-  "revision": "0.3",
+  "revision": "0.4",
   "compiler": "tailwindcss@4.3.5",
   "magic": "SYTP",
   "limits": {
@@ -18,7 +18,9 @@
     "origin": "class|inline; inline declarations outrank class declarations at equal importance, before CSS layer/specificity/rule order; important class beats normal inline and important inline beats important class",
     "candidate": "original candidate UTF8 text",
     "declarations": "ordered Declaration list",
-    "conditions": "Condition",
+    "conditions": "Condition; evaluated at the node the program is attached to",
+    "subject": "self|child|descendant; the node the declarations style: the attached node, each child of it, or each descendant of it (`.space-x-2 > :not(:last-child)`, `.x > *`, `.x *`)",
+    "filter": "Condition evaluated at each styled child/descendant (the selector's subject compound, e.g. not(state last)); must be `and` of no children when subject is self; its own node and depth budget",
     "customPropertyDefaults": "ordered unique {name: custom-property text, value: CSS text, inherits: bool} list; per record, only the defaults its declarations reference through var(), transitively through other defaults' values, in sheet document order",
     "source": "{compiler: exact compiler identity, stylesheet: text identity, selector: original CSS selector text}"
   },
@@ -47,13 +49,13 @@
     "not": "{inner: Condition}",
     "state": "{name: hover|focus|focus-visible|focus-within|active|disabled|selected|checked|expanded|visited|required|invalid|empty|first|last|odd|even}; unavailable evidence is inactive",
     "attr": "{namespace: aria|data, name: text without prefix, op: present|equal|includes, value: text}; includes matches a whitespace-delimited token; present ignores value",
-    "relation": "{relation: group|peer, name: text, inner: Condition}; empty name is unnamed; group ancestors, peer preceding siblings; inner subject is matched related node",
+    "relation": "{relation: group|peer|ancestor|child|descendant, name: text, inner: Condition}; empty name is unnamed; group marked ancestors, peer marked preceding siblings, ancestor any ancestor, child any child, descendant any descendant (name must be empty for the unmarked relations); inner subject is the matched related node",
     "media": "{feature: min-columns|max-columns|prefers-reduced-motion|dark|hover, value: u32}; min inclusive, max exclusive; non-column features compare requested boolean 0|1 at semantic admission",
     "container": "{name: text, minColumns: u32, maxColumns: u32}; empty name matches the nearest container (CSS semantics); min inclusive/max exclusive; 0xffffffff means no upper bound; min <= max",
     "supports": "{query: original CSS supports query text}; retained for native lowerability evaluation, never silently true"
   },
   "encoding": {
-    "header": "ASCII SYTP[4], major:u16LE=0, minor:u16LE=3",
+    "header": "ASCII SYTP[4], major:u16LE=0, minor:u16LE=4",
     "primitives": "u32LE; bool u8=0|1; text byteLength:u32LE followed by strict UTF8; list count:u32LE then entries; no padding, exact EOF",
     "recordOrder": [
       "programId",
@@ -61,6 +63,8 @@
       "candidate",
       "declarations",
       "conditions",
+      "subject",
+      "filter",
       "customPropertyDefaults",
       "source.compiler",
       "source.stylesheet",

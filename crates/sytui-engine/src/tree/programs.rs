@@ -1,6 +1,6 @@
 //! Program and theme-scope mutations applied to the candidate engine state, and the evaluation
 //! of attached official Tailwind programs into retained class styles.
-use std::cell::RefCell;
+use std::{cell::RefCell, sync::Arc};
 
 use super::{
     BTreeMap, BTreeSet, DirtyFlags, EngineError, EngineResult, EngineState, HostHandle, Mutation,
@@ -8,10 +8,16 @@ use super::{
     mutation::rebuild_styles,
 };
 use crate::{
-    ConditionError, ConditionTarget, ROOT_THEME_SCOPE, RichStyleBudget, StyleRelationshipMutation,
-    ThemeRead, ThemeScopeId,
-    style_css::{LoweredDeclaration, LoweredSet, contract::ProgramRecord, lower_programs},
-    style_programs::{cascade_rank, condition_evidence, project_winners},
+    ConditionError, ConditionState, ConditionTarget, ROOT_THEME_SCOPE, RichStyleBudget,
+    StyleRelationshipMutation, ThemeRead, ThemeScopeId,
+    style_css::{
+        LoweredDeclaration, LoweredSet,
+        contract::{Condition, ProgramRecord, Subject},
+        lower_programs,
+    },
+    style_programs::{
+        InheritedPrograms, OwnedProgramRecord, cascade_rank, condition_evidence, project_winners,
+    },
 };
 
 fn condition_error(error: ConditionError) -> EngineError {
@@ -65,6 +71,8 @@ impl EngineState {
                 self.programs.forget_node(id);
                 self.program_eval.projected.remove(&id);
                 self.program_eval.scope_seen.remove(&id);
+                self.program_eval.targeting.remove(&id);
+                self.program_eval.inherited.remove(&id);
             }
         }
     }
@@ -125,6 +133,45 @@ impl EngineState {
                 EngineError::invalid_input("style state evidence node ID is invalid")
             })?;
             next.insert(node, condition_evidence(context).map_err(condition_error)?);
+        }
+        // CSS `:hover`, `:active` and `:focus-within` also match every ancestor of the owner.
+        let owners: Vec<(NodeId, [bool; 3])> = next
+            .iter()
+            .map(|(id, e)| {
+                (
+                    *id,
+                    [
+                        e.state(ConditionState::Hover),
+                        e.state(ConditionState::Active),
+                        e.state(ConditionState::Focus) || e.state(ConditionState::FocusWithin),
+                    ],
+                )
+            })
+            .filter(|(_, flags)| flags.iter().any(|flag| *flag))
+            .collect();
+        for (owner, flags) in owners {
+            let mut at = self.nodes.get(&owner).and_then(|n| n.parent);
+            while let Some(ancestor) = at {
+                if let Some(evidence) = next.get_mut(&ancestor) {
+                    for (flag, state) in flags.iter().zip([
+                        ConditionState::Hover,
+                        ConditionState::Active,
+                        ConditionState::FocusWithin,
+                    ]) {
+                        if *flag {
+                            evidence.set_state(state, true).map_err(condition_error)?;
+                        }
+                    }
+                }
+                at = self.nodes.get(&ancestor).and_then(|n| n.parent);
+            }
+            if flags[2] {
+                if let Some(evidence) = next.get_mut(&owner) {
+                    evidence
+                        .set_state(ConditionState::FocusWithin, true)
+                        .map_err(condition_error)?;
+                }
+            }
         }
         for (node, evidence) in &next {
             if self.program_eval.fed.get(node) == Some(evidence) {
@@ -231,18 +278,16 @@ impl EngineState {
         }
     }
 
-    /// Evaluate one attached program's conditions; unknown evidence is inactive.
-    fn evaluate_program(
+    /// Evaluate one condition tree of a program at `target`; unknown evidence is inactive.
+    fn evaluate_condition(
         &mut self,
         handle: HostHandle,
+        target: ConditionTarget,
         record: &ProgramRecord<'_>,
+        condition: &Condition<'_>,
     ) -> EngineResult<bool> {
-        let target = ConditionTarget {
-            node: RelationshipNode::new(handle.node(), handle.generation()),
-            program_id: record.program_id,
-        };
         self.program_eval.stats.condition_evaluations += 1;
-        match self.program_eval.conditions.evaluate(target, &record.conditions) {
+        match self.program_eval.conditions.evaluate(target, condition) {
             Ok(outcome) => {
                 for diagnostic in outcome.diagnostics {
                     self.program_eval.report_condition(
@@ -297,6 +342,68 @@ impl EngineState {
         }
     }
 
+    /// Evaluate one attached program's conditions at its own node.
+    fn evaluate_program(
+        &mut self,
+        handle: HostHandle,
+        record: &ProgramRecord<'_>,
+    ) -> EngineResult<bool> {
+        let target = ConditionTarget {
+            node: RelationshipNode::new(handle.node(), handle.generation()),
+            program_id: record.program_id,
+            filter: false,
+        };
+        self.evaluate_condition(handle, target, record, &record.conditions)
+    }
+
+    /// Owners with child/descendant-targeting programs: whether any reaches all descendants.
+    fn targeting_reach(&self, node: NodeId) -> Option<bool> {
+        let mut reach = None;
+        for program in self.programs.attached_shared(node) {
+            match program.record().map(|record| record.subject) {
+                Ok(Subject::Child) => reach = reach.max(Some(false)),
+                Ok(Subject::Descendant) => reach = Some(true),
+                Ok(Subject::Own) | Err(_) => {}
+            }
+        }
+        reach
+    }
+
+    /// The children (or every descendant) of `owner`.
+    fn collect_reach(&self, owner: NodeId, descendants: bool, out: &mut BTreeSet<NodeId>) {
+        let mut stack = vec![owner];
+        while let Some(id) = stack.pop() {
+            let Some(node) = self.nodes.get(&id) else { continue };
+            out.extend(node.children.iter().copied());
+            if descendants {
+                stack.extend(node.children.iter().copied());
+            }
+        }
+    }
+
+    /// Programs attached to ancestors of `node` whose subject reaches it, nearest ancestor first.
+    fn inherited_shared(&self, node: NodeId) -> Vec<(NodeId, Arc<OwnedProgramRecord>)> {
+        let parent = self.nodes.get(&node).and_then(|n| n.parent);
+        let mut found = Vec::new();
+        let mut at = parent;
+        while let Some(owner) = at {
+            if self.program_eval.targeting.contains_key(&owner) {
+                for program in self.programs.attached_shared(owner) {
+                    let reaches = match program.record().map(|record| record.subject) {
+                        Ok(Subject::Child) => Some(owner) == parent,
+                        Ok(Subject::Descendant) => true,
+                        Ok(Subject::Own) | Err(_) => false,
+                    };
+                    if reaches {
+                        found.push((owner, program));
+                    }
+                }
+            }
+            at = self.nodes.get(&owner).and_then(|n| n.parent);
+        }
+        found
+    }
+
     /// Recompute one node's retained styles from its attached programs.
     ///
     /// Without `force`, only programs in `dirty` are re-evaluated and nothing is recomputed
@@ -318,7 +425,7 @@ impl EngineState {
         let previous = self.program_eval.evaluated.remove(&node_id).unwrap_or_default();
         let mut changed = force || previous != ids;
         for gone in previous.difference(&ids) {
-            let target = ConditionTarget { node: relation, program_id: *gone };
+            let target = ConditionTarget { node: relation, program_id: *gone, filter: false };
             self.program_eval.conditions.release(target);
             self.program_eval.outcomes.remove(&target);
         }
@@ -329,7 +436,8 @@ impl EngineState {
         }
         let mut active = Vec::with_capacity(parsed.len());
         for record in &parsed {
-            let target = ConditionTarget { node: relation, program_id: record.program_id };
+            let target =
+                ConditionTarget { node: relation, program_id: record.program_id, filter: false };
             let cached = self.program_eval.outcomes.get(&target).copied();
             let on = if force || cached.is_none() || dirty.contains(&target) {
                 let on = self.evaluate_program(handle, record)?;
@@ -343,18 +451,78 @@ impl EngineState {
         if !ids.is_empty() {
             self.program_eval.evaluated.insert(node_id, ids);
         }
+
+        // Programs ancestors attach to style this node when their owner conditions hold at the
+        // owner and their filter holds here.
+        let inherited_shared = self.inherited_shared(node_id);
+        let mut inherited: Vec<(NodeId, ProgramRecord<'_>)> =
+            Vec::with_capacity(inherited_shared.len());
+        for (owner, program) in &inherited_shared {
+            inherited.push((
+                *owner,
+                program.record().map_err(|error| EngineError::invalid_state(error.code()))?,
+            ));
+        }
+        let before = self.program_eval.inherited.remove(&node_id).unwrap_or_default();
+        let filtered: BTreeSet<u32> =
+            inherited.iter().map(|(_, record)| record.program_id).collect();
+        for gone in before.filtered.difference(&filtered) {
+            let target = ConditionTarget { node: relation, program_id: *gone, filter: true };
+            self.program_eval.conditions.release(target);
+            self.program_eval.outcomes.remove(&target);
+        }
+        let mut applied = Vec::new();
+        let mut inherited_active = Vec::new();
+        for (owner, record) in &inherited {
+            let Some(owner_handle) = self.nodes.get(owner).map(|n| n.handle) else { continue };
+            let owner_target = ConditionTarget {
+                node: RelationshipNode::new(owner_handle.node(), owner_handle.generation()),
+                program_id: record.program_id,
+                filter: false,
+            };
+            let mut on = if force || dirty.contains(&owner_target) {
+                self.evaluate_condition(owner_handle, owner_target, record, &record.conditions)?
+            } else if let Some(cached) = self.program_eval.outcomes.get(&owner_target).copied() {
+                cached
+            } else {
+                self.evaluate_condition(owner_handle, owner_target, record, &record.conditions)?
+            };
+            if on {
+                let target =
+                    ConditionTarget { node: relation, program_id: record.program_id, filter: true };
+                let cached = self.program_eval.outcomes.get(&target).copied();
+                on = match cached {
+                    Some(cached) if !force && !dirty.contains(&target) => cached,
+                    _ => self.evaluate_condition(handle, target, record, &record.filter)?,
+                };
+            }
+            if on {
+                applied.push((*owner, record.program_id));
+            }
+            inherited_active.push(on);
+        }
+        changed |= before.applied != applied;
+        if !filtered.is_empty() || !applied.is_empty() {
+            self.program_eval.inherited.insert(node_id, InheritedPrograms { filtered, applied });
+        }
         if !changed {
             return Ok(());
         }
         self.program_eval.stats.node_restyles += 1;
 
         let mut groups: Vec<(&str, Vec<&ProgramRecord<'_>>)> = Vec::new();
-        for (record, on) in parsed.iter().zip(&active) {
+        let own = parsed.iter().zip(&active).filter(|(record, _)| record.subject == Subject::Own);
+        let theirs = inherited.iter().map(|(_, record)| record).zip(&inherited_active);
+        for (record, on) in own.chain(theirs) {
             if !on {
                 continue;
             }
             match groups.iter_mut().find(|(candidate, _)| *candidate == record.candidate) {
-                Some((_, members)) => members.push(record),
+                Some((_, members)) => {
+                    if !members.iter().any(|member| member.program_id == record.program_id) {
+                        members.push(record);
+                    }
+                }
                 None => groups.push((record.candidate, vec![record])),
             }
         }
@@ -392,6 +560,7 @@ impl EngineState {
         let candidate_of = |program_id: u32| {
             parsed
                 .iter()
+                .chain(inherited.iter().map(|(_, record)| record))
                 .find(|record| record.program_id == program_id)
                 .map_or("", |record| record.candidate)
         };
@@ -460,6 +629,19 @@ impl EngineState {
         if rebuilt || !self.program_eval.evidence_synced || self.style_state_changed {
             self.feed_condition_evidence(&mut dirty)?;
         }
+        // A node whose targeting programs changed restyles everything they reach, before and after.
+        let mut reached = BTreeSet::new();
+        for node in &forced {
+            let old = self.program_eval.targeting.remove(node);
+            let new = self.targeting_reach(*node);
+            if let Some(all) = new {
+                self.program_eval.targeting.insert(*node, all);
+            }
+            if let Some(all) = old.max(new) {
+                self.collect_reach(*node, all, &mut reached);
+            }
+        }
+        forced.extend(reached);
         let mut scoped = BTreeSet::new();
         for node in &forced {
             if self.effective_scope(*node)
@@ -469,8 +651,13 @@ impl EngineState {
             }
         }
         forced.extend(scoped);
-        let targeted: BTreeSet<NodeId> =
-            dirty.iter().map(|target| target.node.id()).filter(|id| !forced.contains(id)).collect();
+        let mut targeted: BTreeSet<NodeId> = dirty.iter().map(|target| target.node.id()).collect();
+        for target in dirty.iter().filter(|target| !target.filter) {
+            if let Some(all) = self.program_eval.targeting.get(&target.node.id()).copied() {
+                self.collect_reach(target.node.id(), all, &mut targeted);
+            }
+        }
+        targeted.retain(|id| !forced.contains(id));
         for node in forced {
             self.restyle_program_node(node, true, &dirty, pending_dirty, budget)?;
         }

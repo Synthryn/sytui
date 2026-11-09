@@ -43,7 +43,7 @@ describe("official fixtures via the shipped compiler", () => {
   it("reproduces every committed fixture record and wire packet", async () => {
     const compiler = await createTailwindCompiler();
     const result = compiler.compileClasses(fixtures.map((f) => f.candidate).join(" "));
-    expect(fixtures).toHaveLength(34);
+    expect(fixtures).toHaveLength(41);
     expect(result.unknown).toEqual([]);
     expect(result.unsupported).toEqual([]);
     for (const fixture of fixtures) {
@@ -263,19 +263,85 @@ describe("candidate classification", () => {
   });
 
   it("reports official CSS the contract cannot express instead of registering it", () => {
-    const result = tw.compileClasses(
-      "space-x-2 *:flex has-[a]:flex print:hidden pointer-coarse:flex placeholder:p-1 in-hover:flex",
-    );
+    const result = tw.compileClasses("print:hidden pointer-coarse:flex placeholder:p-1 +:flex");
     expect(result.records).toEqual([]);
-    expect(result.unknown).toEqual([]);
+    expect(result.unknown).toEqual(["+:flex"]);
     expect(result.unsupported.map((u) => u.candidate)).toEqual([
-      "space-x-2",
-      "*:flex",
-      "has-[a]:flex",
       "print:hidden",
       "pointer-coarse:flex",
       "placeholder:p-1",
-      "in-hover:flex",
+    ]);
+  });
+
+  it("maps child, descendant, ancestor and descendant-state selectors to subjects and relations", () => {
+    const record = (candidate: string): ProgramRecord => firstRecord(tw, candidate);
+    const space = record("space-x-2");
+    expect(space.subject).toBe("child");
+    expect(space.conditions).toEqual({ kind: "and", children: [] });
+    expect(space.filter).toEqual({
+      kind: "and",
+      children: [{ kind: "not", inner: { kind: "state", name: "last" } }],
+    });
+    expect(space.declarations[0]?.specificity).toEqual([0, 0, 0]);
+    expect(record("divide-y").subject).toBe("child");
+    const children = record("*:p-2");
+    expect([children.subject, children.filter]).toEqual(["child", { kind: "and", children: [] }]);
+    expect(children.declarations[0]?.specificity).toEqual([0, 1, 0]);
+    expect(record("**:text-sm").subject).toBe("descendant");
+    // The variant's own conditions stay on the owner; the structural filter follows the subject.
+    const hovered = record("hover:*:p-2");
+    expect(hovered.conditions).toEqual({
+      kind: "and",
+      children: [
+        { kind: "state", name: "hover" },
+        { kind: "media", feature: "hover", value: 1 },
+      ],
+    });
+    expect(record("*:hover:p-2").filter).toEqual({
+      kind: "and",
+      children: [{ kind: "state", name: "hover" }],
+    });
+    expect(record("has-[:checked]:bg-blue-50").conditions).toEqual({
+      kind: "and",
+      children: [
+        {
+          kind: "relation",
+          relation: "descendant",
+          name: "",
+          inner: { kind: "state", name: "checked" },
+        },
+      ],
+    });
+    expect(record("has-[>:checked]:flex").conditions).toMatchObject({
+      children: [{ kind: "relation", relation: "child" }],
+    });
+    expect(record("in-focus:opacity-100").conditions).toEqual({
+      kind: "and",
+      children: [
+        {
+          kind: "relation",
+          relation: "ancestor",
+          name: "",
+          inner: { kind: "state", name: "focus" },
+        },
+      ],
+    });
+    expect(record("open:block").conditions).toEqual({
+      kind: "and",
+      children: [{ kind: "state", name: "expanded" }],
+    });
+    expect(record("group-has-[:checked]:flex").conditions).toMatchObject({
+      children: [{ kind: "relation", relation: "group", inner: { relation: "descendant" } }],
+    });
+  });
+
+  it("keeps diagnosing selector shapes with no subject mapping", () => {
+    const result = tw.compileClasses("has-[+a]:flex *:*:flex [&+*]:flex");
+    expect(result.records).toEqual([]);
+    expect(result.unsupported.map((u) => u.candidate)).toEqual([
+      "has-[+a]:flex",
+      "*:*:flex",
+      "[&+*]:flex",
     ]);
   });
 

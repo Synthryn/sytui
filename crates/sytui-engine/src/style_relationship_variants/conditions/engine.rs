@@ -13,13 +13,15 @@ use crate::{
     StyleRelationshipMutation, style_css::contract::Condition,
 };
 
-/// One attached program on one retained node.
+/// One attached program on one retained node, or one program's filter on a node it targets.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ConditionTarget {
     /// Generation-checked node.
     pub node: RelationshipNode,
     /// Registered program identity.
     pub program_id: u32,
+    /// Whether this is the target-side filter of a program attached to an ancestor.
+    pub filter: bool,
 }
 
 /// Result of one condition evaluation.
@@ -455,8 +457,8 @@ impl StyleConditionEngine {
     }
 
     fn release_node_targets(&mut self, node: RelationshipNode) {
-        let lo = ConditionTarget { node, program_id: 0 };
-        let hi = ConditionTarget { node, program_id: u32::MAX };
+        let lo = ConditionTarget { node, program_id: 0, filter: false };
+        let hi = ConditionTarget { node, program_id: u32::MAX, filter: true };
         let owned: Vec<_> = self.targets.range(lo..=hi).map(|(target, _)| *target).collect();
         for target in owned {
             self.release(target);

@@ -1,9 +1,9 @@
-//! Native decoding of the frozen `sytui.tailwind.records` 0.1 packets. The TypeScript contract
+//! Native decoding of the frozen `sytui.tailwind.records` 0.4 packets. The TypeScript contract
 //! test proves each fixture's JSON record and wire bytes agree; this test proves native decode is
 //! lossless by re-encoding the decoded record from the spec layout and requiring identical bytes.
 use std::{error::Error, fs, path::Path};
 use sytui_engine::style_css::contract::{
-    Condition, ContractError, MAX_PACKET_BYTES, ProgramRecord, decode_program_record,
+    Condition, ContractError, MAX_PACKET_BYTES, ProgramRecord, Subject, decode_program_record,
 };
 
 fn put_u32(out: &mut Vec<u8>, value: u32) {
@@ -63,7 +63,7 @@ fn encode_condition(out: &mut Vec<u8>, condition: &Condition<'_>) {
     }
 }
 fn encode_record(record: &ProgramRecord<'_>) -> Vec<u8> {
-    let mut out = b"SYTP\0\0\x03\0".to_vec();
+    let mut out = b"SYTP\0\0\x04\0".to_vec();
     put_u32(&mut out, record.program_id);
     put_text(&mut out, record.origin);
     put_text(&mut out, record.candidate);
@@ -79,6 +79,15 @@ fn encode_record(record: &ProgramRecord<'_>) -> Vec<u8> {
         put_u32(&mut out, declaration.rule_order);
     }
     encode_condition(&mut out, &record.conditions);
+    put_text(
+        &mut out,
+        match record.subject {
+            Subject::Own => "self",
+            Subject::Child => "child",
+            Subject::Descendant => "descendant",
+        },
+    );
+    encode_condition(&mut out, &record.filter);
     put_count(&mut out, record.custom_property_defaults.len());
     for default in &record.custom_property_defaults {
         put_text(&mut out, default.name);
@@ -128,11 +137,11 @@ fn every_official_fixture_round_trips_through_native_decode()
         }
         count += 1;
     }
-    assert_eq!(count, 34);
+    assert_eq!(count, 41);
     Ok(())
 }
 fn prefix() -> Vec<u8> {
-    let mut bytes = b"SYTP\0\0\x03\0".to_vec();
+    let mut bytes = b"SYTP\0\0\x04\0".to_vec();
     bytes.extend(1u32.to_le_bytes());
     put_text(&mut bytes, "class");
     bytes.extend(0u32.to_le_bytes()); // candidate
@@ -158,6 +167,9 @@ fn resource_limits_are_checked_before_reading_or_allocating() {
     let mut defaults = prefix();
     defaults.push(0);
     defaults.extend(0u32.to_le_bytes());
+    put_text(&mut defaults, "self");
+    defaults.push(0);
+    defaults.extend(0u32.to_le_bytes());
     defaults.extend(257u32.to_le_bytes());
     assert_eq!(decode_program_record(&defaults), Err(ContractError::Limit));
     let mut nodes = prefix();
@@ -181,7 +193,7 @@ fn incompatible_and_invalid_values_have_stable_errors() {
         decode_program_record(&bytes).map_err(ContractError::code),
         Err("tailwind_record.revision")
     );
-    bytes[6] = 3;
+    bytes[6] = 4;
     bytes[8..12].copy_from_slice(&0u32.to_le_bytes());
     assert_eq!(
         decode_program_record(&bytes).map_err(ContractError::code),
@@ -193,4 +205,48 @@ fn incompatible_and_invalid_values_have_stable_errors() {
         decode_program_record(&bytes).map_err(ContractError::code),
         Err("tailwind_record.value")
     );
+}
+
+/// A complete packet with the given subject text and filter bytes after an empty condition.
+fn subject_packet(subject: &str, filter: &[u8]) -> Vec<u8> {
+    let mut bytes = prefix();
+    bytes.push(0);
+    bytes.extend(0u32.to_le_bytes());
+    put_text(&mut bytes, subject);
+    bytes.extend(filter);
+    bytes.extend(0u32.to_le_bytes()); // defaults
+    put_text(&mut bytes, "tailwindcss@4.3.5");
+    put_text(&mut bytes, "");
+    put_text(&mut bytes, "");
+    bytes
+}
+#[test]
+fn subject_and_filter_are_validated() -> std::result::Result<(), Box<dyn Error>> {
+    let empty = [0, 0, 0, 0, 0];
+    let packet = subject_packet("child", &[3, 4, 0, 0, 0, b'l', b'a', b's', b't']);
+    let child = decode_program_record(&packet)?;
+    assert_eq!(child.subject, Subject::Child);
+    assert_eq!(child.filter, Condition::State("last"));
+    assert_eq!(
+        decode_program_record(&subject_packet("descendant", &empty))?.subject,
+        Subject::Descendant
+    );
+    assert_eq!(decode_program_record(&subject_packet("self", &empty))?.subject, Subject::Own);
+    assert_eq!(
+        decode_program_record(&subject_packet("sibling", &empty)),
+        Err(ContractError::Value)
+    );
+    assert_eq!(
+        decode_program_record(&subject_packet("self", &[3, 4, 0, 0, 0, b'l', b'a', b's', b't'])),
+        Err(ContractError::Value)
+    );
+    let mut relation = vec![5];
+    for text in ["ancestor", ""] {
+        put_text(&mut relation, text);
+    }
+    relation.extend([3, 5, 0, 0, 0, b'f', b'o', b'c', b'u', b's']);
+    let packet = subject_packet("child", &relation);
+    let record = decode_program_record(&packet)?;
+    assert!(matches!(record.filter, Condition::Relation { relation: "ancestor", .. }));
+    Ok(())
 }

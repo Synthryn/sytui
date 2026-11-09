@@ -23,7 +23,7 @@ fn node_gen(id: u64, generation: u64) -> RelationshipNode {
 }
 
 fn target(node: RelationshipNode) -> ConditionTarget {
-    ConditionTarget { node, program_id: 1 }
+    ConditionTarget { node, program_id: 1, filter: false }
 }
 
 fn state(name: &str) -> Condition<'_> {
@@ -429,10 +429,10 @@ fn container_updates_are_frozen_after_the_per_frame_budget_to_break_loops() {
 #[test]
 fn state_change_dirties_only_its_dependents() {
     let mut engine = family();
-    let hover_two = ConditionTarget { node: node(2), program_id: 1 };
-    let hover_three = ConditionTarget { node: node(3), program_id: 1 };
-    let focus_two = ConditionTarget { node: node(2), program_id: 2 };
-    let group_four = ConditionTarget { node: node(4), program_id: 3 };
+    let hover_two = ConditionTarget { node: node(2), program_id: 1, filter: false };
+    let hover_three = ConditionTarget { node: node(3), program_id: 1, filter: false };
+    let focus_two = ConditionTarget { node: node(2), program_id: 2, filter: false };
+    let group_four = ConditionTarget { node: node(4), program_id: 3, filter: false };
     let mut root = ConditionNodeEvidence::new();
     root.add_group("").expect("group");
     engine.set_evidence(node(1), root).expect("root");
@@ -486,10 +486,10 @@ fn short_circuit_evaluation_depends_only_on_the_evidence_it_read() {
 #[test]
 fn environment_attribute_and_container_changes_target_their_readers() {
     let mut engine = containers();
-    let responsive = ConditionTarget { node: node(3), program_id: 1 };
-    let dark = ConditionTarget { node: node(3), program_id: 2 };
-    let sized = ConditionTarget { node: node(3), program_id: 3 };
-    let attr = ConditionTarget { node: node(3), program_id: 4 };
+    let responsive = ConditionTarget { node: node(3), program_id: 1, filter: false };
+    let dark = ConditionTarget { node: node(3), program_id: 2, filter: false };
+    let sized = ConditionTarget { node: node(3), program_id: 3, filter: false };
+    let attr = ConditionTarget { node: node(3), program_id: 4, filter: false };
     engine.set_columns(Some(80));
     engine.evaluate(responsive, &media("min-columns", 40)).expect("eval");
     engine.evaluate(dark, &media("dark", 1)).expect("eval");
@@ -518,9 +518,9 @@ fn environment_attribute_and_container_changes_target_their_readers() {
 #[test]
 fn topology_changes_reevaluate_structure_and_relation_readers() {
     let mut engine = family();
-    let last = ConditionTarget { node: node(3), program_id: 1 };
-    let group = ConditionTarget { node: node(3), program_id: 2 };
-    let unrelated = ConditionTarget { node: node(2), program_id: 1 };
+    let last = ConditionTarget { node: node(3), program_id: 1, filter: false };
+    let group = ConditionTarget { node: node(3), program_id: 2, filter: false };
+    let unrelated = ConditionTarget { node: node(2), program_id: 1, filter: false };
     let mut root = evidence(&[ConditionState::Hover]);
     root.add_group("").expect("group");
     engine.set_evidence(node(1), root).expect("root");
@@ -551,8 +551,8 @@ fn deleting_a_node_dirties_readers_and_releases_its_own_targets() {
     let mut e = evidence(&[ConditionState::Checked]);
     e.add_peer("").expect("peer");
     engine.set_evidence(node(2), e).expect("peer");
-    let reader = ConditionTarget { node: node(3), program_id: 1 };
-    let doomed = ConditionTarget { node: node(2), program_id: 1 };
+    let reader = ConditionTarget { node: node(3), program_id: 1, filter: false };
+    let doomed = ConditionTarget { node: node(2), program_id: 1, filter: false };
     engine
         .evaluate(
             reader,

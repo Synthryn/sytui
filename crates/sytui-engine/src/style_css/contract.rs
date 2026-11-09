@@ -1,4 +1,4 @@
-//! Version 0.3 compiler and inline record boundary. CSS semantics belong to lowering.
+//! Version 0.4 compiler and inline record boundary. CSS semantics belong to lowering.
 use std::fmt;
 
 pub const MAX_PACKET_BYTES: usize = 262_144;
@@ -69,13 +69,27 @@ pub struct Source<'a> {
     pub stylesheet: &'a str,
     pub selector: &'a str,
 }
+/// Which node a program's declarations style, relative to the node it is attached to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Subject {
+    /// The attached node itself.
+    Own,
+    /// Each child of the attached node that satisfies the record's filter.
+    Child,
+    /// Each descendant of the attached node that satisfies the record's filter.
+    Descendant,
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProgramRecord<'a> {
     pub program_id: u32,
     pub origin: &'a str,
     pub candidate: &'a str,
     pub declarations: Vec<Declaration<'a>>,
+    /// Evaluated at the attached node.
     pub conditions: Condition<'a>,
+    pub subject: Subject,
+    /// Evaluated at each targeted node; always empty (true) for [`Subject::Own`].
+    pub filter: Condition<'a>,
     pub custom_property_defaults: Vec<CustomPropertyDefault<'a>>,
     pub source: Source<'a>,
 }
@@ -179,7 +193,7 @@ impl<'a> Reader<'a> {
                 value: self.text()?,
             },
             5 => Condition::Relation {
-                relation: self.choice(&["group", "peer"])?,
+                relation: self.choice(&["group", "peer", "ancestor", "child", "descendant"])?,
                 name: self.text()?,
                 inner: Box::new(self.condition(depth + 1)?),
             },
@@ -216,7 +230,7 @@ pub fn decode_program_record(bytes: &[u8]) -> Result<ProgramRecord<'_>> {
         return Err(ContractError::Limit);
     }
     let mut r = Reader { bytes, offset: 0, nodes: 0 };
-    if r.take(8)? != b"SYTP\0\0\x03\0" {
+    if r.take(8)? != b"SYTP\0\0\x04\0" {
         return Err(ContractError::Revision);
     }
     let program_id = r.u32()?;
@@ -246,6 +260,16 @@ pub fn decode_program_record(bytes: &[u8]) -> Result<ProgramRecord<'_>> {
         });
     }
     let conditions = r.condition(1)?;
+    let subject = match r.choice(&["self", "child", "descendant"])? {
+        "child" => Subject::Child,
+        "descendant" => Subject::Descendant,
+        _ => Subject::Own,
+    };
+    r.nodes = 0;
+    let filter = r.condition(1)?;
+    if subject == Subject::Own && filter != Condition::And(Vec::new()) {
+        return Err(ContractError::Value);
+    }
     let count = r.count(MAX_DEFAULTS)?;
     let mut custom_property_defaults: Vec<CustomPropertyDefault<'_>> = Vec::with_capacity(count);
     for _ in 0..count {
@@ -273,6 +297,8 @@ pub fn decode_program_record(bytes: &[u8]) -> Result<ProgramRecord<'_>> {
         candidate,
         declarations,
         conditions,
+        subject,
+        filter,
         custom_property_defaults,
         source,
     })

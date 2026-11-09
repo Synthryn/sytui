@@ -393,8 +393,8 @@ impl ProgramStore {
 mod eval;
 mod project;
 
+pub(crate) use eval::{InheritedPrograms, ProgramEval, cascade_rank, condition_evidence};
 pub use eval::{ProgramEnvironment, ProgramStyleStats, StyleDiagnostic};
-pub(crate) use eval::{ProgramEval, cascade_rank, condition_evidence};
 pub(crate) use project::project_winners;
 
 #[cfg(test)]

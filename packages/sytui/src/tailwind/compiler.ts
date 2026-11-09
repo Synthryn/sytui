@@ -85,6 +85,8 @@ interface Branch {
   readonly slot: number;
   readonly selector: string;
   readonly conditions: Condition;
+  readonly subject: TailwindRecord["subject"];
+  readonly filter: Condition;
   readonly layer: string;
   readonly specificity: Specificity;
   readonly declarations: readonly Declared[];
@@ -233,6 +235,8 @@ function derive(name: string, refs: RuleRef[], nextId: () => number, reuse: Bran
           slot,
           selector: ref.rule.selector,
           conditions: { kind: "and", children: [...mapped.conditions, ...walk.extra] },
+          subject: mapped.subject,
+          filter: { kind: "and", children: mapped.filter },
           layer: walk.layer,
           specificity: mapped.specificity,
           declarations,
@@ -338,6 +342,8 @@ class Session implements TailwindCompiler {
         ruleOrder: refs[b.slot].order,
       })),
       conditions: b.conditions,
+      subject: b.subject,
+      filter: b.filter,
       customPropertyDefaults: usedDefaults(b.declarations, this.index.defaults),
       source: { compiler: COMPILER, stylesheet: this.stylesheet, selector: b.selector },
     }));
@@ -481,6 +487,8 @@ class Session implements TailwindCompiler {
           },
         ],
         conditions: { kind: "and", children: [] },
+        subject: "self",
+        filter: { kind: "and", children: [] },
         customPropertyDefaults: [],
         source: { compiler: COMPILER, stylesheet: this.stylesheet, selector: "" },
       });

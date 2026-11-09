@@ -1,7 +1,7 @@
 import type { SliceHandle } from "@sytui/jsx";
 
 /** Official CSS records; values remain CSS, never terminal-resolved values. */
-export const RECORD_REVISION = "0.3";
+export const RECORD_REVISION = "0.4";
 export const RECORD_LIMITS = {
   packetBytes: 262144,
   textBytes: 8192,
@@ -31,6 +31,11 @@ export const STATES = [
   "odd",
   "even",
 ] as const;
+/** group/peer match a marked ancestor/preceding sibling; the others match any such relative. */
+export const RELATIONS = ["group", "peer", "ancestor", "child", "descendant"] as const;
+export type Relation = (typeof RELATIONS)[number];
+export const SUBJECTS = ["self", "child", "descendant"] as const;
+export type Subject = (typeof SUBJECTS)[number];
 export type Condition =
   | { kind: "and" | "or"; children: readonly Condition[] }
   | { kind: "not"; inner: Condition }
@@ -42,7 +47,7 @@ export type Condition =
       op: "present" | "equal" | "includes";
       value: string;
     }
-  | { kind: "relation"; relation: "group" | "peer"; name: string; inner: Condition }
+  | { kind: "relation"; relation: Relation; name: string; inner: Condition }
   | {
       kind: "media";
       feature: "min-columns" | "max-columns" | "prefers-reduced-motion" | "dark" | "hover";
@@ -64,7 +69,12 @@ export interface ProgramRecord {
   readonly origin: "class" | "inline";
   readonly candidate: string;
   readonly declarations: readonly Declaration[];
+  /** Evaluated at the node the program is attached to. */
   readonly conditions: Condition;
+  /** Which node the declarations style: the attached node, its children or its descendants. */
+  readonly subject: Subject;
+  /** Evaluated at each styled child/descendant; `and` of nothing when `subject` is `self`. */
+  readonly filter: Condition;
   readonly customPropertyDefaults: readonly { name: string; value: string; inherits: boolean }[];
   readonly source: { compiler: "tailwindcss@4.3.5"; stylesheet: string; selector: string };
 }
@@ -180,7 +190,7 @@ function condition(value: unknown, depth: number, budget: { nodes: number }): Co
       keys(v, ["kind", "relation", "name", "inner"]);
       return {
         kind: "relation",
-        relation: choice(v.relation, ["group", "peer"]),
+        relation: choice(v.relation, RELATIONS),
         name: text(v.name),
         inner: condition(v.inner, depth + 1, budget),
       };
@@ -219,6 +229,8 @@ export function validateProgramRecord(value: unknown): ProgramRecord {
     "candidate",
     "declarations",
     "conditions",
+    "subject",
+    "filter",
     "customPropertyDefaults",
     "source",
   ]);
@@ -227,6 +239,11 @@ export function validateProgramRecord(value: unknown): ProgramRecord {
   const source = object(v.source);
   keys(source, ["compiler", "stylesheet", "selector"]);
   const defaults = new Set<string>();
+  const subject = choice(v.subject, SUBJECTS);
+  const filter = condition(v.filter, 1, { nodes: 0 });
+  if (subject === "self" && !(filter.kind === "and" && filter.children.length === 0)) {
+    fail("tailwind_record.value");
+  }
   return {
     programId,
     origin: choice(v.origin, ["class", "inline"]),
@@ -246,6 +263,8 @@ export function validateProgramRecord(value: unknown): ProgramRecord {
       };
     }),
     conditions: condition(v.conditions, 1, { nodes: 0 }),
+    subject,
+    filter,
     customPropertyDefaults: list(v.customPropertyDefaults, RECORD_LIMITS.defaults).map((entry) => {
       const d = object(entry);
       keys(d, ["name", "value", "inherits"]);
@@ -275,7 +294,7 @@ const KINDS = [
 /** Fixed-field little-endian packet; no JSON parser or serde in the native hot path. */
 export function encodeProgramRecord(input: unknown): Uint8Array {
   const v = validateProgramRecord(input),
-    bytes: number[] = [83, 89, 84, 80, 0, 0, 3, 0];
+    bytes: number[] = [83, 89, 84, 80, 0, 0, 4, 0];
   const u32 = (n: number): void => {
     for (let i = 0; i < 4; i++) bytes.push((n >>> (i * 8)) & 255);
   };
@@ -337,6 +356,8 @@ export function encodeProgramRecord(input: unknown): Uint8Array {
     u32(d.ruleOrder);
   }
   cond(v.conditions);
+  str(v.subject);
+  cond(v.filter);
   u32(v.customPropertyDefaults.length);
   for (const d of v.customPropertyDefaults) {
     str(d.name);
@@ -416,7 +437,7 @@ export function decodeProgramRecord(bytes: Uint8Array): ProgramRecord {
         return fail("tailwind_record.value");
     }
   };
-  if (Array.from(take(8)).join(",") !== "83,89,84,80,0,0,3,0") fail("tailwind_record.revision");
+  if (Array.from(take(8)).join(",") !== "83,89,84,80,0,0,4,0") fail("tailwind_record.revision");
   const programId = u32(),
     origin = str(),
     candidate = str();
@@ -429,6 +450,9 @@ export function decodeProgramRecord(bytes: Uint8Array): ProgramRecord {
     ruleOrder: u32(),
   }));
   const conditions = cond(1);
+  const subject = str();
+  nodes = 0;
+  const filter = cond(1);
   const customPropertyDefaults = Array.from({ length: count(RECORD_LIMITS.defaults) }, () => ({
     name: str(),
     value: str(),
@@ -442,6 +466,8 @@ export function decodeProgramRecord(bytes: Uint8Array): ProgramRecord {
     candidate,
     declarations,
     conditions,
+    subject,
+    filter,
     customPropertyDefaults,
     source,
   });

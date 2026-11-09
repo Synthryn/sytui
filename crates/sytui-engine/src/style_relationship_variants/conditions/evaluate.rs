@@ -214,36 +214,47 @@ impl<'e> Walk<'e> {
         name: &str,
         inner: &Condition<'_>,
     ) -> Tri {
-        let group = match relation {
-            "group" => true,
-            "peer" => false,
+        // `group`/`peer` only consider nodes carrying the marker; the others take any relative.
+        let (candidates, marker) = match relation {
+            "group" | "ancestor" => {
+                self.deps.insert(Dep::Ancestry(subject));
+                (self.ancestors(subject), (relation == "group").then_some(true))
+            }
+            "peer" => {
+                let Some(parent) = self.engine.parent_of(subject) else { return Tri::False };
+                self.deps.insert(Dep::Ancestry(subject));
+                self.deps.insert(Dep::Children(parent));
+                let siblings = self.engine.children_of(parent);
+                let end = siblings.iter().position(|id| *id == subject).unwrap_or(0);
+                (siblings[..end].to_vec(), Some(false))
+            }
+            "child" => {
+                self.deps.insert(Dep::Children(subject));
+                (self.engine.children_of(subject), None)
+            }
+            "descendant" => (self.descendants(subject), None),
             _ => {
                 self.diagnose(ConditionDiagnosticCode::UnsupportedCondition, relation);
                 return Tri::Unknown;
             }
-        };
-        let candidates = if group {
-            self.deps.insert(Dep::Ancestry(subject));
-            self.ancestors(subject)
-        } else {
-            let Some(parent) = self.engine.parent_of(subject) else { return Tri::False };
-            self.deps.insert(Dep::Ancestry(subject));
-            self.deps.insert(Dep::Children(parent));
-            let siblings = self.engine.children_of(parent);
-            let end = siblings.iter().position(|id| *id == subject).unwrap_or(0);
-            siblings[..end].to_vec()
         };
         let mut unknown = false;
         for candidate in candidates {
             if !self.visit() {
                 return Tri::Unknown;
             }
-            self.deps.insert(Dep::Marker(candidate));
-            let marked = self.engine.evidence(candidate).is_some_and(|evidence| {
-                if group { evidence.groups.contains(name) } else { evidence.peers.contains(name) }
-            });
-            if !marked {
-                continue;
+            if let Some(group) = marker {
+                self.deps.insert(Dep::Marker(candidate));
+                let carries = self.engine.evidence(candidate).is_some_and(|evidence| {
+                    if group {
+                        evidence.groups.contains(name)
+                    } else {
+                        evidence.peers.contains(name)
+                    }
+                });
+                if !carries {
+                    continue;
+                }
             }
             match self.eval(candidate, inner) {
                 Tri::True => return Tri::True,
@@ -291,5 +302,21 @@ impl<'e> Walk<'e> {
             current = self.engine.parent_of(id);
         }
         chain
+    }
+
+    /// Proper descendants in pre-order, bounded by the visit budget.
+    fn descendants(&mut self, subject: NodeId) -> Vec<NodeId> {
+        let mut found = Vec::new();
+        let mut stack = vec![subject];
+        while let Some(node) = stack.pop() {
+            if !self.visit() {
+                break;
+            }
+            self.deps.insert(Dep::Children(node));
+            let children = self.engine.children_of(node);
+            found.extend(children.iter().copied());
+            stack.extend(children.into_iter().rev());
+        }
+        found
     }
 }

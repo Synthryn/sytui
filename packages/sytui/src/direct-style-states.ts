@@ -18,6 +18,11 @@ function markers(evidence: DirectStyleEvidence): Partial<NativeStyleStateEvidenc
  * conditions from it. Only set states are sent; a node with attributes or markers but no
  * interaction target still gets its entry.
  */
+/** `aria-checked`/`aria-expanded` of "true" also drive the `checked`/`expanded` states. */
+function ariaTrue(evidence: DirectStyleEvidence | undefined, key: string): boolean {
+  return evidence?.aria.some((entry) => entry.key === key && entry.value === "true") === true;
+}
+
 export function directStyleStates(
   bindings: readonly {
     readonly publicNode: string;
@@ -45,6 +50,8 @@ export function directStyleStates(
       ...(binding.publicNode === active ? { active: true } : {}),
       ...(flags?.selected === true ? { selected: true } : {}),
       ...(flags?.disabled === true ? { disabled: true } : {}),
+      ...(flags?.checked === true || ariaTrue(markered, "checked") ? { checked: true } : {}),
+      ...(flags?.expanded === true || ariaTrue(markered, "expanded") ? { expanded: true } : {}),
       ...(markered === undefined ? {} : markers(markered)),
     };
   });

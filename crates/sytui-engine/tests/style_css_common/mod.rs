@@ -3,7 +3,7 @@
 #![allow(dead_code, reason = "each test binary uses a subset of the helpers")]
 use sytui_engine::style_css::{
     Color, Length, LengthExpr, LengthSum, LoweredSet, LoweredValue, Rgba,
-    contract::{Condition, CustomPropertyDefault, Declaration, ProgramRecord, Source},
+    contract::{Condition, CustomPropertyDefault, Declaration, ProgramRecord, Source, Subject},
     lower_programs,
 };
 
@@ -60,6 +60,8 @@ pub(crate) fn record<'a>(id: u32, declarations: &[(&'a str, &'a str)]) -> Progra
             })
             .collect(),
         conditions: Condition::And(Vec::new()),
+        subject: Subject::Own,
+        filter: Condition::And(Vec::new()),
         custom_property_defaults: DEFAULTS
             .iter()
             .map(|(name, value)| CustomPropertyDefault { name, value, inherits: false })

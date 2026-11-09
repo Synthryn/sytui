@@ -39,6 +39,13 @@ const candidates = [
   "ring-2",
   "ring-red-500",
   "shadow-red-500/50",
+  "space-x-2",
+  "divide-y",
+  "*:p-2",
+  "**:text-sm",
+  "has-[:checked]:bg-blue-50",
+  "in-focus:opacity-100",
+  "open:block",
 ];
 const root = resolve(import.meta.dirname, "..");
 const compiler = await createTailwindCompiler();
@@ -57,7 +64,7 @@ for (const [index, candidate] of candidates.entries()) {
       record,
       wireHex: Buffer.from(encodeProgramRecord(record)).toString("hex"),
     }));
-  const fixture = { revision: "0.3", candidate, css: compiler.css, programs };
+  const fixture = { revision: "0.4", candidate, css: compiler.css, programs };
   writeFileSync(
     resolve(directory, `${String(index + 1).padStart(2, "0")}.json`),
     `${JSON.stringify(fixture, null, 2)}\n`,

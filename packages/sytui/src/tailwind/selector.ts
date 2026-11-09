@@ -9,6 +9,8 @@ export interface Complex {
   parts: Compound[];
   /** combs[i] sits between parts[i] and parts[i + 1]: " ", ">", "+" or "~". */
   combs: string[];
+  /** Leading combinator of a relative selector (`:has(> x)`); absent otherwise. */
+  lead?: string;
 }
 
 const SELECTOR_PSEUDOS: Record<string, true> = {
@@ -168,6 +170,7 @@ class Parser {
     const endCompound = (): void => {
       if (compound.length === 0) return;
       if (complex.parts.length > 0) complex.combs.push(pending === "" ? " " : pending);
+      else if (pending !== "") complex.lead = pending;
       complex.parts.push(compound);
       compound = [];
       pending = "";
