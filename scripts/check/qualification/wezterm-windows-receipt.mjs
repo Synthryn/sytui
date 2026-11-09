@@ -120,7 +120,10 @@ async function main() {
   );
   const user = plainValue("app-user", argument("app-user", process.env.USER));
   const settleSeconds = Number(argument("seconds", "6"));
-  const outDir = argument("out", join(REPOSITORY_ROOT, "scripts", "check", "qualification", "receipts"));
+  const outDir = argument(
+    "out",
+    join(REPOSITORY_ROOT, "scripts", "check", "qualification", "receipts"),
+  );
   mkdirSync(outDir, { recursive: true });
   const node = appNode();
   if (!node) {
@@ -207,10 +210,14 @@ async function main() {
     encoding: "utf8",
   }).stdout.trim();
   const dirty =
-    spawnSync("git", ["status", "--porcelain", "--", ".", ":!scripts/check/qualification/receipts"], {
-      cwd: REPOSITORY_ROOT,
-      encoding: "utf8",
-    }).stdout.trim() !== "";
+    spawnSync(
+      "git",
+      ["status", "--porcelain", "--", ".", ":!scripts/check/qualification/receipts"],
+      {
+        cwd: REPOSITORY_ROOT,
+        encoding: "utf8",
+      },
+    ).stdout.trim() !== "";
   const probe = summarizeProbeReplies(transcript);
   const assertions = {
     transcriptRecorded: transcript.length > 0,

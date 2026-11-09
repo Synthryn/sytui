@@ -16,7 +16,10 @@ import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test, { after } from "node:test";
-import { assertPreparedOutputs, PREPARED_OUTPUTS_ENV } from "../../../scripts/check/prepared-output.mjs";
+import {
+  assertPreparedOutputs,
+  PREPARED_OUTPUTS_ENV,
+} from "../../../scripts/check/prepared-output.mjs";
 
 const execFileAsync = promisify(execFile);
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");

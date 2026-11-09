@@ -269,7 +269,9 @@ void test("failed bundle children cannot release roots owned by a pending siblin
 
 void test("isolates concurrent bundle destinations", async () => {
   const value = fixture();
-  const moduleUrl = pathToFileURL(join(repositoryRoot, "scripts/release/local-package-bundle.mjs")).href;
+  const moduleUrl = pathToFileURL(
+    join(repositoryRoot, "scripts/release/local-package-bundle.mjs"),
+  ).href;
   const outputs = [join(value.outputRoot, "bundle-one"), join(value.outputRoot, "bundle-two")];
   try {
     await settleBundleChildren(
@@ -841,5 +843,8 @@ void test("parses one explicit output and documents the command", () => {
     /local package bundle requires one output directory/u,
   );
   const packageManifest = JSON.parse(readFileSync(join(repositoryRoot, "package.json"), "utf8"));
-  assert.equal(packageManifest.scripts["bundle:local"], "node scripts/release/local-package-bundle.mjs");
+  assert.equal(
+    packageManifest.scripts["bundle:local"],
+    "node scripts/release/local-package-bundle.mjs",
+  );
 });

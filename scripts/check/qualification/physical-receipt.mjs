@@ -152,17 +152,24 @@ async function main() {
     throw new Error("Linux receipts need --terminal kitty and an X display (DISPLAY)");
   }
   const seconds = Number(argument("seconds", "6"));
-  const outDir = argument("out", join(REPOSITORY_ROOT, "scripts", "check", "qualification", "receipts"));
+  const outDir = argument(
+    "out",
+    join(REPOSITORY_ROOT, "scripts", "check", "qualification", "receipts"),
+  );
   mkdirSync(outDir, { recursive: true });
   const commit = spawnSync("git", ["rev-parse", "--short=12", "HEAD"], {
     cwd: REPOSITORY_ROOT,
     encoding: "utf8",
   }).stdout.trim();
   const dirty =
-    spawnSync("git", ["status", "--porcelain", "--", ".", ":!scripts/check/qualification/receipts"], {
-      cwd: REPOSITORY_ROOT,
-      encoding: "utf8",
-    }).stdout.trim() !== "";
+    spawnSync(
+      "git",
+      ["status", "--porcelain", "--", ".", ":!scripts/check/qualification/receipts"],
+      {
+        cwd: REPOSITORY_ROOT,
+        encoding: "utf8",
+      },
+    ).stdout.trim() !== "";
   const work = mkdtempSync(join(tmpdir(), "sytui-receipt-"));
   const transcriptPath = join(work, "transcript.bin");
   const donePath = join(work, "done");

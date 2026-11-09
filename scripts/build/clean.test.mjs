@@ -44,7 +44,10 @@ void test("cleans only root packaged-closure and allows it to be regenerated", (
     writePackage(root, "examples/fixture-example", "@example/fixture");
     writeFileSync(join(root, ".gitignore"), "/dist/\n");
     mkdirSync(join(root, "scripts/build"), { recursive: true });
-    copyFileSync(join(repositoryRoot, "scripts/build/clean.mjs"), join(root, "scripts/build/clean.mjs"));
+    copyFileSync(
+      join(repositoryRoot, "scripts/build/clean.mjs"),
+      join(root, "scripts/build/clean.mjs"),
+    );
     runGit(root, ["init", "--quiet"]);
     runGit(root, ["config", "user.name", "SyTUI Test"]);
     runGit(root, ["config", "user.email", "test@example.invalid"]);

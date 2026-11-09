@@ -15,7 +15,9 @@ import {
 } from "./check-first-party-dependencies.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const POLICY = JSON.parse(readFileSync(resolve(ROOT, "scripts/check/dependency-edges.json"), "utf8"));
+const POLICY = JSON.parse(
+  readFileSync(resolve(ROOT, "scripts/check/dependency-edges.json"), "utf8"),
+);
 
 function hasCycle(graph) {
   const visiting = new Set();

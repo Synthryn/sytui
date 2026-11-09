@@ -19,9 +19,7 @@ const valid = {
 };
 
 void test("the committed budgets file parses", () => {
-  const config = parseBudgets(
-    readFileSync(new URL("./budgets.json", import.meta.url), "utf8"),
-  );
+  const config = parseBudgets(readFileSync(new URL("./budgets.json", import.meta.url), "utf8"));
   assert.ok(config.budgets.length > 0);
 });
 

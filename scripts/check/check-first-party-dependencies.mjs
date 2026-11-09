@@ -197,10 +197,15 @@ function cargoMetadata(root, spawn) {
 }
 
 export function checkDependencyEdges({ root = ROOT, spawn = spawnSync } = {}) {
-  const policy = readJson(resolve(root, "scripts/check/dependency-edges.json"), "dependency policy");
+  const policy = readJson(
+    resolve(root, "scripts/check/dependency-edges.json"),
+    "dependency policy",
+  );
   assertDependencyEdges("npm", npmDependencyGraph(readNpmWorkspaceManifests(root)), policy.npm);
   assertDependencyEdges("Rust", rustDependencyGraph(cargoMetadata(root, spawn), root), policy.rust);
-  console.log("First-party npm and Rust dependency edges match scripts/check/dependency-edges.json.");
+  console.log(
+    "First-party npm and Rust dependency edges match scripts/check/dependency-edges.json.",
+  );
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -26,7 +26,8 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "catalogue:check":
     "node scripts/legacy/export-component-catalogue.mjs --check && node scripts/legacy/generate-component-catalogue.mjs --check && node scripts/legacy/check-react-catalogue.mjs && npm run catalogue:test",
   "native:authoring-data:check": "node scripts/spec/generate-native-authoring-data.mjs --check",
-  "tailwind:property-order:check": "node scripts/legacy/generate-tailwind-property-order.mjs --check",
+  "tailwind:property-order:check":
+    "node scripts/legacy/generate-tailwind-property-order.mjs --check",
   "tailwind:property-order:validate": "node scripts/legacy/tailwind-property-order-validate.mjs",
   "test:release":
     "node --test scripts/check/check-graph.test.mjs scripts/check/check-parallel.test.mjs scripts/check/check-scheduler.test.mjs scripts/bench/run.test.mjs scripts/bench/completion.test.mjs scripts/bench/check-budgets.test.mjs scripts/bench/pty-latency/stats.test.mjs scripts/ci/ci-tier.test.mjs scripts/ci/ci-stage-receipt.test.mjs scripts/release/release-check.test.mjs scripts/release/release-contract.test.mjs scripts/legacy/tailwind-compat.test.mjs scripts/legacy/tailwind-compatibility-contract.test.mjs scripts/legacy/tailwind-property-order.test.mjs scripts/legacy/validate-tailwind-terminal-mapping.test.mjs scripts/release/release-native-aggregate.test.mjs scripts/ci/release-ci-environment.test.mjs scripts/release/release-toolchain.test.mjs scripts/legacy/check-removal.test.mjs scripts/check/prepared-output.test.mjs scripts/release/packaged-closure.test.mjs scripts/build/clean.test.mjs scripts/release/local-package-bundle.test.mjs scripts/build/checkout-bootstrap.test.mjs scripts/check/check-rust.test.mjs scripts/check/lint-tests.test.mjs scripts/spec/spec-hashes.test.mjs",

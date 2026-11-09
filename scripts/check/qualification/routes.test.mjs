@@ -68,7 +68,10 @@ void test(
 const ssh = sshConfiguration();
 const sshSkip = ptySkip || ssh.skip || false;
 const VIEWPORT = { columns: 100, rows: 30 };
-const GOLDEN = join(REPOSITORY_ROOT, "scripts/check/qualification/fixtures/golden/cards-cell-100x30.txt");
+const GOLDEN = join(
+  REPOSITORY_ROOT,
+  "scripts/check/qualification/fixtures/golden/cards-cell-100x30.txt",
+);
 const RESIZE_AT = 3.5;
 const RESIZED = { columns: 70, rows: 20 };
 const RECEIPTS = join(REPOSITORY_ROOT, "scripts/check/qualification/receipts");
