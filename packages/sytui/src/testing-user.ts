@@ -1,5 +1,4 @@
 import type { TestHandle } from "./testing-screen.ts";
-import type { TestInputStream, TestOutputStream } from "./testing-streams.ts";
 
 export type PointerAction = "move" | "down" | "up" | "click";
 
@@ -80,8 +79,8 @@ function cellOf(input: PointerInput): { column: number; row: number } {
 }
 
 export function createUser(
-  input: TestInputStream,
-  output: TestOutputStream,
+  input: { feed(bytes: string): void; columns: number; rows: number },
+  output: { emit(event: string): boolean; columns: number; rows: number },
   settle: () => Promise<void>,
   /** Republish the frame: a native resize relayouts without a commit the host could capture. */
   redraw: () => Promise<void>,

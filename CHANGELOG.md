@@ -38,6 +38,10 @@ rerender }`.
 
 - Native interaction evidence is checked with indexed lookups, and unchanged
   catalogue subtrees are not lowered again on each commit.
+- Bridge overlay interaction geometry uses the direct renderer's shared native
+  node identities, matching accessibility, focus and pointer targets across subtrees.
+- Controller changes invalidate their owning bridge subtree so catalogue inputs
+  repaint without an unrelated React update.
 - Core contract 0.13 adds `slider`, `spinbutton`, `group`, `radiogroup`,
   `tooltip`, `meter`, `searchbox` and `gridcell` roles. Accessibility 0.6
   preserves legacy 0.5 vocabulary checks; catalogue 0.53 gives Slider its

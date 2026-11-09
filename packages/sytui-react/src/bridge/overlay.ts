@@ -43,7 +43,17 @@ export function planBridgeOverlays(
     for (const descriptor of plan.overlays) {
       const id = (nextId--).toString(10);
       const binding = plan.bindings.get(descriptor.id);
-      if (binding !== undefined) bindings.set(id, binding);
+      if (binding !== undefined) {
+        // Direct interaction artifacts use the shared native identity space, not this subtree's scene.
+        bindings.set(
+          id,
+          Object.freeze({
+            ...binding,
+            semanticNode: binding.nativeNode,
+            semanticOwner: binding.semanticOwner === null ? null : binding.nativeOwner,
+          }),
+        );
+      }
       descriptors.push(Object.freeze({ ...descriptor, id }));
     }
     for (const node of plan.retainedNativeNodes) retained.add(node);

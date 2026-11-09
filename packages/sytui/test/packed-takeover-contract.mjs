@@ -255,7 +255,7 @@ const takeoverSource = nativeState({
         takeoverUi.FailureState({ label: "failure", message: state === "failed" ? "recoverable failure" : "no failure" }),
         ...(state === "ready"
           ? []
-          : [takeoverUi.Text({ id: 2n, text: "dynamic action", style: { interaction: { focusable: true } } })]),
+          : [takeoverUi.Button({ id: 2n, label: "dynamic action" })]),
         takeoverUi.Image({
           alt: "packed preview",
           bounds: mediaBounds,
@@ -280,17 +280,19 @@ const takeoverApp = takeoverHost.createHostedApp({
     output: packedOutput,
     rawMode: true,
   },
-  inputBinding: { controller: inputController, nodeId: 1n },
   render: { defaultViewport: { columns: 80, rows: 24 } },
   element: nativeElement(takeoverSource),
 });
 const startedTakeover = await takeoverApp.start();
 assert.equal(startedTakeover.state, "active");
-assert.equal(startedTakeover.framesWritten, 1);
+// The direct path publishes focus styling one frame after the tree.
+assert.equal(startedTakeover.framesWritten, 2);
+await takeoverApp.whenIdle();
+assert.equal(takeoverApp.snapshot.framesWritten, startedTakeover.framesWritten, "startup settled");
 assert.ok(packedOutput.writes > 0, "packed takeover emitted no frame");
 const initialArtifacts = takeoverApp.interaction.artifacts;
 assert.ok(initialArtifacts?.accessibility.nodes.some((node) => node.name === "sytui packed consumer"));
-assert.equal(initialArtifacts?.targets.some((target) => target.nodeId === 2n), false);
+assert.equal(initialArtifacts?.accessibility.nodes.some((node) => node.name === "dynamic action"), false);
 assert.equal(packedValue(transcriptController.append({ id: "transcript-2", content: "ready", role: "system" }), "transcript state").entries.length, 2);
 assert.equal(packedValue(streamController.update("stream-1", { status: "completed" }), "agent stream state").activeId, null);
 const approvalToken = approvalController.snapshot.pending[0]?.instanceToken;
@@ -311,7 +313,9 @@ lifecycleState = "failed";
 takeoverSource.setState(lifecycleState);
 await takeoverApp.invalidate();
 assert.equal(lastRenderedState, "failed");
-assert.equal(takeoverApp.interaction.artifacts?.targets.some((target) => target.nodeId === 2n), true);
+const dynamicAction = takeoverApp.interaction.artifacts?.accessibility.nodes.filter((node) => node.name === "dynamic action");
+assert.equal(dynamicAction?.length, 1);
+assert.equal(takeoverApp.interaction.artifacts?.targets.some((target) => target.nodeId === BigInt(dynamicAction[0].id)), true);
 lifecycleState = "recovered";
 packedNotifications = [];
 takeoverSource.setState(lifecycleState);

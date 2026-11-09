@@ -261,7 +261,6 @@ async function dispatch(app, event) {
   return result;
 }
 
-
 async function clickAccessible(app, name) {
   const artifacts = app.app.interaction.artifacts;
   const node = artifacts?.accessibility.nodes.find((candidate) => candidate.name === name);

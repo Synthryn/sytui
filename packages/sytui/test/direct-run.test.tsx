@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { createElement, useState, type ReactElement } from "react";
-import { Button } from "@sytui/react";
+import { Button, Input } from "@sytui/react";
+import { TextInputController } from "@sytui/controllers";
 import { decodeSliceMutationCommit, type SliceMutation } from "@sytui/jsx";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDirectAppAssembly } from "../src/direct-app-assembly.ts";
@@ -174,6 +175,27 @@ describe("direct run", () => {
       expect(batches.flat()).toContainEqual(
         expect.objectContaining({ kind: "set-text", text: "hi" }),
       );
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("re-lowers a catalogue input when its controller changes without a React update", async () => {
+    const controller = new TextInputController();
+    const output = new TestOutput();
+    const app = createHostedApp({
+      ...appOptions(new TestInput(), output),
+      element: <Input controller={controller} label="Message" />,
+    });
+    try {
+      await app.start();
+      const frames = app.snapshot.framesWritten;
+      expect(
+        controller.dispatch({ kind: "command", commandId: "input.insert", text: "external" }).ok,
+      ).toBe(true);
+      await app.whenIdle();
+      expect(app.snapshot.framesWritten).toBeGreaterThan(frames);
+      expect(screen(output)).toContain("external");
     } finally {
       await app.close();
     }

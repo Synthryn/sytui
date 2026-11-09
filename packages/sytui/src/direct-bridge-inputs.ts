@@ -18,10 +18,10 @@ export class DirectBridgeInputs {
       bindings: readonly SytuiInputBinding[];
     }
   >();
-  readonly #notify: () => void;
+  readonly #notify: (wrapper: DirectInstance) => void;
   readonly #textWrap = loadNativeTextWrap();
 
-  constructor(notify: () => void) {
+  constructor(notify: (wrapper: DirectInstance) => void) {
     this.#notify = notify;
   }
 
@@ -29,7 +29,11 @@ export class DirectBridgeInputs {
     let entry = this.#entries.get(wrapper);
     if (entry === undefined) {
       const manager = createInputAttachmentManager([]);
-      entry = { manager, unsubscribe: manager.subscribe(this.#notify), bindings: [] };
+      entry = {
+        manager,
+        unsubscribe: manager.subscribe(() => this.#notify(wrapper)),
+        bindings: [],
+      };
       this.#entries.set(wrapper, entry);
     }
     return entry.manager.discover(

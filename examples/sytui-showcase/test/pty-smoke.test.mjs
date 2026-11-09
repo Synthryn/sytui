@@ -26,8 +26,10 @@ if (!ptyAvailable) {
   void test(
     "renders the catalogue in a PTY, responds to resize, and exits cleanly",
     testOptions,
-    async () => {
-      const { initialScreen, output, screen } = await collectTerminalOutput(spawnShowcase());
+    async (t) => {
+      const { initialScreen, output, screen, timings } =
+        await collectTerminalOutput(spawnShowcase());
+      t.diagnostic(JSON.stringify(timings));
       assert.ok(initialScreen, "showcase did not render its initial 80-column frame");
       assert.match(initialScreen.join("\n"), /80 columns/u);
       assert.equal(initialScreen.length, VIEWPORT.rows);
@@ -106,9 +108,19 @@ function collectTerminalOutput(terminal) {
     let resized = false;
     let sentExit = false;
     let resizeEraseCount = 0;
+    const started = performance.now();
+    const timings = {};
     const timeout = setTimeout(() => {
       terminal.kill();
-      reject(new Error(`showcase PTY exceeded ${TIMEOUT_MS}ms`));
+      reject(
+        new Error(
+          `showcase PTY exceeded ${TIMEOUT_MS}ms: ${JSON.stringify({
+            timings,
+            phase: sentExit ? "exit" : resized ? "resize" : "initial",
+            screen: model.snapshot(),
+          })}`,
+        ),
+      );
     }, TIMEOUT_MS);
     terminal.onData((chunk) => {
       output += chunk;
@@ -116,12 +128,14 @@ function collectTerminalOutput(terminal) {
       const visible = model.snapshot().join("\n");
       if (!resized && visible.includes("80 columns")) {
         resized = true;
+        timings.initialMs = performance.now() - started;
         initialScreen = model.snapshot();
         terminal.resize(40, 16);
         model.resize(40, 16);
         resizeEraseCount = model.screenEraseCount;
       } else if (resized && !sentExit && visible.includes("40 columns")) {
         sentExit = true;
+        timings.resizeMs = performance.now() - started;
         // Ctrl-C is the terminal-native interrupt route. A printable `q`
         // would be delivered to whichever input currently owns focus.
         terminal.write("\u0003");
@@ -139,7 +153,8 @@ function collectTerminalOutput(terminal) {
         model.screenEraseCount - resizeEraseCount <= 1,
         "PTY resize emitted more than one full-screen clear",
       );
-      resolve({ initialScreen, output, screen: model.finalSnapshot() });
+      timings.exitMs = performance.now() - started;
+      resolve({ initialScreen, output, screen: model.finalSnapshot(), timings });
     });
   });
 }

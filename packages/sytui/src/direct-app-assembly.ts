@@ -361,7 +361,10 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   const motionAuthoring = optionalMotionAuthoring();
   const generations = new Map<bigint, bigint>();
   const signals = new DirectFrameSignals();
-  const inputs = new DirectBridgeInputs(signals.requestFrame);
+  const inputs = new DirectBridgeInputs((wrapper) => {
+    root.invalidateBridge(wrapper);
+    signals.requestFrame();
+  });
   const bridgeMounter = recordingGenerations(
     createBridgeMounter({
       nodeAllocator,

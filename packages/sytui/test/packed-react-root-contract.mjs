@@ -73,29 +73,38 @@ const rootApp = takeoverHost.createHostedApp({
     rawMode: true,
   },
   element: createReactElement(PackedRootApplication),
-  interactionOptions: { defaultFocusTarget: () => 3n },
 });
 const rootKey = (key) => ({ key, modifiers: [], routeGeneration: "1", type: "key" });
 assert.equal((await rootApp.start()).state, "active");
 await rootApp.whenIdle();
-// Startup focus: the application's default target wins over the first control.
-assert.equal(rootApp.interaction.snapshot.focusedNodeId, 3n, "root startup focus");
+function rootNode(name) {
+  const matches = rootApp.interaction.artifacts.accessibility.nodes.filter((node) => node.role === "button" && node.name === name);
+  assert.equal(matches.length, 1, "one root control named " + name);
+  const nodeId = BigInt(matches[0].id);
+  assert.equal(rootApp.interaction.artifacts.targets.some((target) => target.nodeId === nodeId), true);
+  return nodeId;
+}
+const firstNode = rootNode("first");
+const removableNode = rootNode("removable");
+const openNode = rootNode("open");
+assert.equal(rootApp.interaction.snapshot.focusedNodeId, firstNode, "root startup focus");
 
 // Disappearing control: activating it removes it; its action is refused afterwards.
-assert.deepEqual(rootApp.interaction.focus(2n), { ok: true, value: 2n });
-const removable = rootApp.interaction.artifacts.commandTargets.find((target) => target.nodeId === 2n);
+assert.deepEqual(rootApp.interaction.focus(removableNode), { ok: true, value: removableNode });
+const removable = rootApp.interaction.artifacts.commandTargets.find((target) => target.nodeId === removableNode);
 assert.ok(removable, "root removable control has a command target");
 assert.equal((await rootApp.interaction.dispatchAsync(rootKey("enter"))).value.handled, true);
 await rootApp.whenIdle();
 assert.equal(rootCalls.remove, 1);
-assert.equal(rootApp.interaction.artifacts.targets.some((target) => target.nodeId === 2n), false);
-assert.notEqual(rootApp.interaction.snapshot.focusedNodeId, 2n, "root focus left the removed control");
+assert.equal(rootApp.interaction.artifacts.targets.some((target) => target.nodeId === removableNode), false);
+assert.equal(rootApp.interaction.artifacts.accessibility.nodes.some((node) => node.name === "removable"), false);
+assert.notEqual(rootApp.interaction.snapshot.focusedNodeId, removableNode, "root focus left the removed control");
 assert.equal(rootRegistry.getHandler(removeCommandId), undefined, "root removed control action is retired");
 const lateRemove = await rootApp.interaction.dispatchAsync(rootKey("enter"));
 assert.equal(rootCalls.remove, 1, "root stale action ran again (late dispatch ok=" + String(lateRemove.ok) + ")");
 
 // Dialog invoker restore: Escape closes the dialog and returns focus to the invoker.
-assert.deepEqual(rootApp.interaction.focus(3n), { ok: true, value: 3n });
+assert.deepEqual(rootApp.interaction.focus(openNode), { ok: true, value: openNode });
 assert.equal((await rootApp.interaction.dispatchAsync(rootKey("enter"))).value.handled, true);
 await rootApp.whenIdle();
 assert.ok(
@@ -104,7 +113,8 @@ assert.ok(
 );
 assert.equal((await rootApp.interaction.dispatchAsync(rootKey("escape"))).value.handled, true);
 await rootApp.whenIdle();
-assert.equal(rootApp.interaction.snapshot.focusedNodeId, 3n, "root dialog invoker restored");
+assert.equal(rootNode("open"), openNode, "root invoker identity survived the dialog");
+assert.equal(rootApp.interaction.snapshot.focusedNodeId, openNode, "root dialog invoker restored");
 assert.equal(rootApp.interaction.artifacts.focusScopes.some((scope) => scope.modal === true), false);
 
 // Clipboard: fake streams are not a physical terminal, so the receipt refuses

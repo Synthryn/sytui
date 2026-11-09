@@ -162,6 +162,12 @@ focusable is refused with `interaction-focus-invalid`, and focus stays where it
 was. The call never queues: request focus after the frame that contains the
 target has committed, such as after `await app.whenIdle()`.
 
+Node IDs are opaque identities from the latest committed accessibility and
+interaction artifacts, not the numeric `id` a catalogue subtree authored.
+Resolve controls by accessible role and name, then use that record's ID for
+focus or pointer targeting. Do not assume allocation order or reuse an ID after
+its target unmounts.
+
 ### Pointer and touch input
 
 `SytuiInputMouseEvent` is the compatibility spelling for all cell-based
