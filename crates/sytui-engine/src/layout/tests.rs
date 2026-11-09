@@ -211,3 +211,28 @@ fn intrinsic_cache_index_preserves_lru_and_invalidation() {
     assert_eq!(cache.stats().entries, 0);
     assert_eq!(cache.stats().weight, 0);
 }
+
+#[test]
+fn dirty_leaf_with_only_a_new_content_revision_returns_the_retained_result_without_solving() {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    let initial = collision_request(2);
+    adapter.solve_incremental(&initial, &mut cache, &[1, 2]).expect("initial layout should solve");
+    let before = cache.stats();
+
+    let mut edited = collision_request(2);
+    edited.root.child_mut(0).content_revision = 7;
+    let actual =
+        adapter.solve_incremental(&edited, &mut cache, &[2]).expect("unchanged layout should solve");
+    let expected = LayoutAdapter::new().solve(&edited).expect("fresh layout should solve");
+
+    assert_eq!(actual, expected);
+    assert_eq!(cache.stats().no_op_solves, before.no_op_solves + 1);
+    assert_eq!(cache.stats().solved_nodes, before.solved_nodes);
+
+    let mut resized = collision_request(3);
+    resized.root.child_mut(0).content_revision = 8;
+    let actual = adapter.solve_incremental(&resized, &mut cache, &[2]).expect("resized layout");
+    assert_eq!(actual, LayoutAdapter::new().solve(&resized).expect("fresh layout"));
+    assert_eq!(cache.stats().no_op_solves, before.no_op_solves + 1);
+}

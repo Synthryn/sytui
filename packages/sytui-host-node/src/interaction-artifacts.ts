@@ -196,6 +196,34 @@ export function validateArtifactSnapshot(
   }
 }
 
+const SHARED_ARTIFACT_ARRAYS = [
+  "bindings",
+  "commandTargets",
+  "focusOrder",
+  "focusScopes",
+  "hitRegions",
+  "lifecycleTargets",
+  "parents",
+  "targets",
+] as const;
+
+/**
+ * Whether `next` carries exactly the (deeply frozen, immutable) arrays `base` already passed
+ * validation with, so only its revision and accessibility scalars need checking again.
+ */
+export function sharesValidatedArtifactArrays(
+  next: InputInteractionArtifactSnapshot,
+  base: InputInteractionArtifactSnapshot,
+): boolean {
+  return (
+    next.sessionGeneration === base.sessionGeneration &&
+    isCanonicalUint64(next.sceneRevision) &&
+    next.accessibility.revision === next.sceneRevision &&
+    next.accessibility.sessionGeneration === next.sessionGeneration &&
+    SHARED_ARTIFACT_ARRAYS.every((key) => next[key] === base[key])
+  );
+}
+
 export function rootScopeIdFor(scopes: readonly FocusScopeDefinition[]): string {
   return (
     scopes.find((scope) => scope.id === "root")?.id ??
@@ -620,7 +648,7 @@ function isUnknownArray(value: unknown): value is readonly unknown[] {
   return Array.isArray(value);
 }
 
-function isCanonicalUint64(value: string): boolean {
+export function isCanonicalUint64(value: string): boolean {
   return /^(?:0|[1-9][0-9]*)$/u.test(value) && BigInt(value) <= 18_446_744_073_709_551_615n;
 }
 

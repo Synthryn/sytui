@@ -252,6 +252,11 @@ impl LayoutAdapter {
                 self.limits.max_nodes,
             ));
         }
+        if scroll_intents.is_empty() && !dirty_ids.is_empty() {
+            if let Some(result) = layout_cache.unchanged_result_for_dirty(&request, dirty_ids) {
+                return Ok(result);
+            }
+        }
         let mut requested_scroll_intents = BTreeSet::new();
         for intent in scroll_intents {
             if intent.node_id == 0 || intent.generation == 0 {

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use super::context::ScratchSlot;
 use super::model::{
-    LayoutRect, LayoutRequest, LayoutResult, LayoutViewport, LayoutVisibleChildAnchor,
+    LayoutNode, LayoutRect, LayoutRequest, LayoutResult, LayoutViewport, LayoutVisibleChildAnchor,
 };
 use super::overlay::{matches_presentation, presentation_result};
 use super::solver::LayoutTree;
@@ -138,6 +138,39 @@ impl LayoutCache {
         Some(result)
     }
 
+    /// The retained result when a request with dirty ids solves to the retained geometry.
+    ///
+    /// A leaf whose text changed without changing its measured size maps to a request that
+    /// differs from the retained one only in `content_revision`, a measurement-cache key that
+    /// content-derived measurements cannot disagree with. The solved geometry is a pure
+    /// function of the rest, so neither validation nor a solve can change the result. Invalid
+    /// dirty ids (zero, repeated, absent) decline so the full path reports them.
+    pub(crate) fn unchanged_result_for_dirty(
+        &mut self,
+        request: &LayoutRequest,
+        dirty_ids: &[u64],
+    ) -> Option<LayoutResult> {
+        let snapshot = self.snapshot.as_ref().filter(|snapshot| {
+            snapshot.request.viewport == request.viewport
+                && snapshot.request.conditions == request.conditions
+                && snapshot.request.overlays == request.overlays
+                && same_layout(&snapshot.request.root, &request.root)
+        })?;
+        let mut seen = std::collections::BTreeSet::new();
+        let valid = dirty_ids
+            .iter()
+            .all(|id| *id != 0 && snapshot.placement_ranges.contains_key(id) && seen.insert(*id));
+        if !valid {
+            return None;
+        }
+        let result = presentation_result(snapshot.result.clone(), &snapshot.request.overlays);
+        self.stats.solves = self.stats.solves.saturating_add(1);
+        self.stats.no_op_solves = self.stats.no_op_solves.saturating_add(1);
+        self.stats.result_copy_nodes =
+            self.stats.result_copy_nodes.saturating_add(result.placements.len());
+        Some(result)
+    }
+
     /// The previous mapping, when it was made for `viewport`, for incremental re-mapping.
     pub(crate) fn mapping_base<'a>(
         &'a self,
@@ -174,4 +207,26 @@ pub(crate) struct LayoutSnapshot {
     pub(crate) visible_scroll_anchors: Vec<LayoutVisibleChildAnchor>,
     pub(crate) inherited_clips: BTreeMap<u64, Option<LayoutRect>>,
     pub(crate) containing_blocks: BTreeMap<u64, Option<NodeBox>>,
+}
+
+
+/// Whether two layout trees differ at most in `content_revision`. Shared subtrees compare by
+/// pointer; only nodes on a changed path are copied (children by reference count) to compare
+/// the remaining fields.
+fn same_layout(left: &LayoutNode, right: &LayoutNode) -> bool {
+    left.children.len() == right.children.len()
+        && left
+            .children
+            .iter()
+            .zip(&right.children)
+            .all(|(a, b)| Arc::ptr_eq(a, b) || same_layout(a, b))
+        && {
+            let shallow = |node: &LayoutNode| {
+                let mut copy = node.clone();
+                copy.children.clear();
+                copy.content_revision = 0;
+                copy
+            };
+            shallow(left) == shallow(right)
+        }
 }

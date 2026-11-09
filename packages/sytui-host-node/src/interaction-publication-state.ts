@@ -6,6 +6,7 @@ import {
   freezeArtifactSnapshot,
   isCompleteArtifactSnapshot,
   rootScopeIdFor,
+  sharesValidatedArtifactArrays,
   validateArtifactSnapshot,
   type InputInteractionArtifactLimits,
   type InputInteractionArtifactPreparation,
@@ -132,9 +133,14 @@ export class InputInteractionPublicationState {
         ),
       );
     }
-    const validated = validateArtifactSnapshot(frozen, this.#limits);
-    if (!validated.ok) return validated;
+    const base = this.#snapshot;
+    const shared = base !== null && sharesValidatedArtifactArrays(frozen, base);
+    if (!shared) {
+      const validated = validateArtifactSnapshot(frozen, this.#limits);
+      if (!validated.ok) return validated;
+    }
     const preparation = createArtifactPreparation(frozen, this.#generation, lease?.token);
+    if (shared) this.#unchanged.add(preparation);
     this.#preparations.add(preparation);
     return success(preparation);
   }
@@ -174,8 +180,11 @@ export class InputInteractionPublicationState {
     const preparationCheck = this.checkArtifactPreparation(preparation);
     if (!preparationCheck.ok) return preparationCheck;
     if (this.#unchanged.has(preparation) && this.#focusRequest === null) {
-      // The registries already hold exactly this publication; only its revision moves.
-      this.#snapshot = preparation.artifacts;
+      // The registries already hold exactly these arrays; only the scalars and accessibility move.
+      this.#snapshot = committedArtifactSnapshot(
+        preparation.artifacts,
+        this.#registries.focus.state.focusedNodeId,
+      );
       this.#generation += 1;
       return success(true);
     }
