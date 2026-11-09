@@ -276,7 +276,8 @@ describe("@sytui/ui overlays and editing", () => {
     const panelPlacement = rendered.result.layout.placements.find(
       (entry) => entry.id === panel?.id,
     );
-    expect(panelPlacement?.rect.y).toBe(2);
+    // CSS border-box: the 1-cell-high anchor grows to its 2-cell padding, then OVERLAY_GAP adds 1.
+    expect(panelPlacement?.rect.y).toBe(3);
     expect(rendered.result.frame.spans.map((span) => span.text).join("")).toContain("MENU");
   });
 
@@ -344,7 +345,7 @@ describe("@sytui/ui overlays and editing", () => {
     expect(innerNode?.anchorId).toBe(anchor?.id);
     expect(
       rendered.result.layout.placements.find((placement) => placement.id === innerNode?.id),
-    ).toMatchObject({ rect: { x: 0, y: 2, width: 4, height: 1 }, isOverlay: true });
+    ).toMatchObject({ rect: { x: 0, y: 3, width: 4, height: 1 }, isOverlay: true });
     expect(rendered.result.frame.spans.map((span) => span.text).join("")).toContain("MENU");
   });
 
@@ -402,7 +403,7 @@ describe("@sytui/ui overlays and editing", () => {
     expect(
       rendered.result.layout.placements.find((entry) => entry.id === surface?.id),
     ).toMatchObject({
-      rect: { x: 0, y: 2, width: 4, height: 1 },
+      rect: { x: 0, y: 3, width: 4, height: 1 },
       isOverlay: true,
     });
     expect(rendered.result.frame.spans.map((span) => span.text).join("")).toContain("MENU");

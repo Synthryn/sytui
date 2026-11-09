@@ -36,6 +36,15 @@ fn fingerprint_style_fields(hash: &mut u64, node: &LayoutNode) {
     fingerprint_hashed(hash, &node.text);
 }
 
+/// Prior-solve state a solve may reuse from.
+#[derive(Clone, Copy)]
+pub(crate) struct ReuseInputs<'previous> {
+    pub(crate) previous: Option<&'previous LayoutSnapshot>,
+    pub(crate) dirty_ids: &'previous BTreeSet<u64>,
+    pub(crate) scroll_intents: &'previous BTreeSet<(u64, u64)>,
+    pub(crate) allow_reuse: bool,
+}
+
 pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) limits: LayoutLimits,
     pub(crate) viewport: LayoutViewport,
@@ -63,10 +72,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         measurement_cache: &'cache mut IntrinsicMeasurementCache,
         tree: &'cache mut LayoutTree,
         viewport: LayoutViewport,
-        previous: Option<&'previous LayoutSnapshot>,
-        dirty_ids: &'previous BTreeSet<u64>,
-        scroll_intents: &'previous BTreeSet<(u64, u64)>,
-        allow_reuse: bool,
+        reuse: ReuseInputs<'previous>,
     ) -> Result<Self, LayoutError> {
         if viewport.columns > limits.max_dimension {
             return Err(LayoutError::limit(
@@ -87,10 +93,10 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             viewport,
             measurement_cache,
             tree,
-            previous,
-            dirty_ids,
-            scroll_intents,
-            allow_reuse,
+            previous: reuse.previous,
+            dirty_ids: reuse.dirty_ids,
+            scroll_intents: reuse.scroll_intents,
+            allow_reuse: reuse.allow_reuse,
             measurement_visits: 0,
             subtree_fingerprints: BTreeMap::new(),
             subtree_counts: BTreeMap::new(),

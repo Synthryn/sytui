@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use super::context::SolveContext;
+use super::context::{ReuseInputs, SolveContext};
 use super::flow::committed_scroll_anchors;
 use super::limits::{
     IntrinsicMeasurementLimits, IntrinsicMeasurementStats, LayoutError, LayoutLimits,
@@ -187,10 +187,12 @@ impl LayoutAdapter {
             request,
             cache,
             &mut tree,
-            None,
-            &BTreeSet::new(),
-            &BTreeSet::new(),
-            false,
+            ReuseInputs {
+                previous: None,
+                dirty_ids: &BTreeSet::new(),
+                scroll_intents: &BTreeSet::new(),
+                allow_reuse: false,
+            },
         )
         .map(|output| presentation_result(output.result, &request.overlays))
     }
@@ -268,10 +270,12 @@ impl LayoutAdapter {
             request,
             &mut measurement_candidate,
             tree,
-            previous,
-            &dirty_ids,
-            &active_scroll_intents,
-            allow_reuse,
+            ReuseInputs {
+                previous,
+                dirty_ids: &dirty_ids,
+                scroll_intents: &active_scroll_intents,
+                allow_reuse,
+            },
         )?;
         let visible_scroll_anchors =
             committed_scroll_anchors(&request.root, &output.result.placements, &request.overlays)?;
@@ -451,23 +455,11 @@ impl LayoutAdapter {
         request: &LayoutRequest,
         cache: &mut IntrinsicMeasurementCache,
         tree: &mut LayoutTree,
-        previous: Option<&LayoutSnapshot>,
-        dirty_ids: &BTreeSet<u64>,
-        scroll_intents: &BTreeSet<(u64, u64)>,
-        allow_reuse: bool,
+        reuse: ReuseInputs<'_>,
     ) -> Result<SolveOutput, LayoutError> {
         self.limits.validate()?;
         cache.limits().validate()?;
-        let mut context = SolveContext::new(
-            self.limits,
-            cache,
-            tree,
-            request.viewport,
-            previous,
-            dirty_ids,
-            scroll_intents,
-            allow_reuse,
-        )?;
+        let mut context = SolveContext::new(self.limits, cache, tree, request.viewport, reuse)?;
         context.validate_node(&request.root, 0)?;
         context.validate_conditions(&request.conditions)?;
         context.validate_overlays(&request.overlays)?;
