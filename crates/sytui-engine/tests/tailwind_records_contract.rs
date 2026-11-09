@@ -1,42 +1,97 @@
-use serde_json::{Value, json};
+//! Native decoding of the frozen `sytui.tailwind.records` 0.1 packets. The TypeScript contract
+//! test proves each fixture's JSON record and wire bytes agree; this test proves native decode is
+//! lossless by re-encoding the decoded record from the spec layout and requiring identical bytes.
 use std::{error::Error, fs, path::Path};
 use sytui_engine::style_css::contract::{
     Condition, ContractError, MAX_PACKET_BYTES, ProgramRecord, decode_program_record,
 };
 
-fn condition_json(c: &Condition<'_>) -> Value {
-    match c {
-        Condition::And(children) => {
-            json!({"kind":"and", "children":children.iter().map(condition_json).collect::<Vec<_>>()})
+fn put_u32(out: &mut Vec<u8>, value: u32) {
+    out.extend(value.to_le_bytes());
+}
+fn put_text(out: &mut Vec<u8>, text: &str) {
+    put_u32(out, u32::try_from(text.len()).unwrap_or(u32::MAX));
+    out.extend(text.as_bytes());
+}
+fn put_count(out: &mut Vec<u8>, count: usize) {
+    put_u32(out, u32::try_from(count).unwrap_or(u32::MAX));
+}
+fn encode_condition(out: &mut Vec<u8>, condition: &Condition<'_>) {
+    match condition {
+        Condition::And(children) | Condition::Or(children) => {
+            out.push(u8::from(matches!(condition, Condition::Or(_))));
+            put_count(out, children.len());
+            for child in children {
+                encode_condition(out, child);
+            }
         }
-        Condition::Or(children) => {
-            json!({"kind":"or", "children":children.iter().map(condition_json).collect::<Vec<_>>()})
+        Condition::Not(inner) => {
+            out.push(2);
+            encode_condition(out, inner);
         }
-        Condition::Not(inner) => json!({"kind":"not", "inner":condition_json(inner)}),
-        Condition::State(name) => json!({"kind":"state", "name":name}),
+        Condition::State(name) => {
+            out.push(3);
+            put_text(out, name);
+        }
         Condition::Attr { namespace, name, op, value } => {
-            json!({"kind":"attr", "namespace":namespace, "name":name, "op":op, "value":value})
+            out.push(4);
+            for text in [namespace, name, op, value] {
+                put_text(out, text);
+            }
         }
         Condition::Relation { relation, name, inner } => {
-            json!({"kind":"relation", "relation":relation, "name":name, "inner":condition_json(inner)})
+            out.push(5);
+            put_text(out, relation);
+            put_text(out, name);
+            encode_condition(out, inner);
         }
         Condition::Media { feature, value } => {
-            json!({"kind":"media", "feature":feature, "value":value})
+            out.push(6);
+            put_text(out, feature);
+            put_u32(out, *value);
         }
         Condition::Container { name, min_columns, max_columns } => {
-            json!({"kind":"container", "name":name, "minColumns":min_columns, "maxColumns":max_columns})
+            out.push(7);
+            put_text(out, name);
+            put_u32(out, *min_columns);
+            put_u32(out, *max_columns);
         }
-        Condition::Supports { query } => json!({"kind":"supports", "query":query}),
+        Condition::Supports { query } => {
+            out.push(8);
+            put_text(out, query);
+        }
     }
 }
-fn record_json(r: &ProgramRecord<'_>) -> Value {
-    json!({
-        "programId":r.program_id, "candidate":r.candidate,
-        "declarations":r.declarations.iter().map(|d| json!({"property":d.property,"value":d.value,"important":d.important,"cssLayer":d.css_layer,"specificity":d.specificity,"ruleOrder":d.rule_order})).collect::<Vec<_>>(),
-        "conditions":condition_json(&r.conditions),
-        "customPropertyDefaults":r.custom_property_defaults.iter().map(|d| json!({"name":d.name,"value":d.value,"inherits":d.inherits})).collect::<Vec<_>>(),
-        "source":{"compiler":r.source.compiler,"stylesheet":r.source.stylesheet,"selector":r.source.selector},
-    })
+fn encode_record(record: &ProgramRecord<'_>) -> Vec<u8> {
+    let mut out = b"SYTP\0\0\x01\0".to_vec();
+    put_u32(&mut out, record.program_id);
+    put_text(&mut out, record.candidate);
+    put_count(&mut out, record.declarations.len());
+    for declaration in &record.declarations {
+        put_text(&mut out, declaration.property);
+        put_text(&mut out, declaration.value);
+        out.push(u8::from(declaration.important));
+        put_text(&mut out, declaration.css_layer);
+        for part in declaration.specificity {
+            put_u32(&mut out, part);
+        }
+        put_u32(&mut out, declaration.rule_order);
+    }
+    encode_condition(&mut out, &record.conditions);
+    put_count(&mut out, record.custom_property_defaults.len());
+    for default in &record.custom_property_defaults {
+        put_text(&mut out, default.name);
+        put_text(&mut out, default.value);
+        out.push(u8::from(default.inherits));
+    }
+    put_text(&mut out, record.source.compiler);
+    put_text(&mut out, record.source.stylesheet);
+    put_text(&mut out, record.source.selector);
+    out
+}
+/// Every `"wireHex": "<hex>"` value in a fixture file, in file order.
+fn wire_hexes(fixture: &str) -> Vec<&str> {
+    fixture.split("\"wireHex\"").skip(1).filter_map(|rest| rest.split('"').nth(1)).collect()
 }
 fn unhex(text: &str) -> std::result::Result<Vec<u8>, Box<dyn Error>> {
     Ok((0..text.len())
@@ -55,13 +110,14 @@ fn every_official_fixture_round_trips_through_native_decode()
         if path.extension().is_none_or(|ext| ext != "json") {
             continue;
         }
-        let fixture: Value = serde_json::from_slice(&fs::read(path)?)?;
-        let programs = fixture["programs"].as_array().ok_or("programs array")?;
-        assert!(!programs.is_empty());
-        for program in programs {
-            let bytes = unhex(program["wireHex"].as_str().ok_or("wireHex")?)?;
+        let fixture = fs::read_to_string(&path)?;
+        let hexes = wire_hexes(&fixture);
+        assert!(!hexes.is_empty(), "{} has no wire packets", path.display());
+        for hex in hexes {
+            let bytes = unhex(hex)?;
             let decoded = decode_program_record(&bytes)?;
-            assert_eq!(record_json(&decoded), program["record"]);
+            assert!(fixture.contains(&format!("\"programId\": {}", decoded.program_id)));
+            assert_eq!(encode_record(&decoded), bytes);
             for end in 0..bytes.len() {
                 assert_eq!(decode_program_record(&bytes[..end]), Err(ContractError::Truncated));
             }
