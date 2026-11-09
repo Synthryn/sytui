@@ -100,6 +100,7 @@
     "mutationMagic": "5359544d",
     "mutationTags": {
       "append": 5,
+      "attachPrograms": 23,
       "callbackToken": 6,
       "commit": 7,
       "createRoot": 1,
@@ -109,9 +110,12 @@
       "deleteText": 16,
       "insertBefore": 10,
       "insertText": 15,
+      "registerPrograms": 22,
       "remove": 8,
       "removeProperty": 12,
       "removeStyle": 14,
+      "removeThemeScope": 26,
+      "retirePrograms": 24,
       "setCustomPaint": 19,
       "setProperty": 11,
       "setStyle": 13,
@@ -119,7 +123,8 @@
       "setStyleAuthoringTheme": 21,
       "setStyleClasses": 18,
       "setStyleParameter": 17,
-      "setText": 4
+      "setText": 4,
+      "setThemeScope": 25
     },
     "protocolRevision": {
       "major": 0,
@@ -136,8 +141,8 @@
     "native": {
       "contractId": "sytui.native.slice",
       "hashAlgorithm": "sha256",
-      "manifestDigest": "bd7b63fc2e155213ff849a9117209da269ebaec1c221e84f335d9b4113eaf646",
-      "revision": "0.15",
+      "manifestDigest": "c20fb98f46436e95677e0fd22c43a14e87d6c02adfe9c507042487bc4f69500a",
+      "revision": "0.16",
       "specRevision": "0.13"
     }
   }

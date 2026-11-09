@@ -11,15 +11,18 @@ use sytui_protocol::{
     EVENT_HEADER_BYTES, EVENT_MAGIC, EVENT_TAG_COMMAND, EVENT_TAG_DIAGNOSTIC, EVENT_TAG_FOCUS,
     EVENT_TAG_KEY, EVENT_TAG_LIFECYCLE, EVENT_TAG_POINTER, EVENT_TAG_RESIZE, EventBatch,
     EventSequence, KeyPhase, MAX_BATCH_BYTES, MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES,
-    MAX_MEDIA_BATCH_BYTES, MAX_MEDIA_BYTES, MAX_PENDING_COMMITS, MAX_RECORDS, MAX_TEXT_BYTES,
-    MUTATION_HEADER_BYTES, MUTATION_MAGIC, MUTATION_TAG_APPEND, MUTATION_TAG_CALLBACK_TOKEN,
-    MUTATION_TAG_COMMIT, MUTATION_TAG_CREATE_ROOT, MUTATION_TAG_CREATE_TEXT,
-    MUTATION_TAG_CREATE_VIEW, MUTATION_TAG_DELETE, MUTATION_TAG_DELETE_TEXT,
-    MUTATION_TAG_INSERT_BEFORE, MUTATION_TAG_INSERT_TEXT, MUTATION_TAG_REMOVE,
-    MUTATION_TAG_REMOVE_PROPERTY, MUTATION_TAG_REMOVE_STYLE, MUTATION_TAG_SET_CUSTOM_PAINT,
-    MUTATION_TAG_SET_PROPERTY, MUTATION_TAG_SET_STYLE, MUTATION_TAG_SET_STYLE_AUTHORING,
-    MUTATION_TAG_SET_STYLE_AUTHORING_THEME, MUTATION_TAG_SET_STYLE_CLASSES,
-    MUTATION_TAG_SET_STYLE_PARAMETER, MUTATION_TAG_SET_TEXT, Modifiers, Mutation, MutationBatch,
+    MAX_MEDIA_BATCH_BYTES, MAX_MEDIA_BYTES, MAX_PENDING_COMMITS, MAX_PROGRAM_OPERATION_ITEMS,
+    MAX_PROGRAM_PACKET_BYTES, MAX_RECORDS, MAX_TEXT_BYTES, MAX_THEME_SCOPE_OPERATION_VARIABLES,
+    MUTATION_HEADER_BYTES, MUTATION_MAGIC, MUTATION_TAG_APPEND, MUTATION_TAG_ATTACH_PROGRAMS,
+    MUTATION_TAG_CALLBACK_TOKEN, MUTATION_TAG_COMMIT, MUTATION_TAG_CREATE_ROOT,
+    MUTATION_TAG_CREATE_TEXT, MUTATION_TAG_CREATE_VIEW, MUTATION_TAG_DELETE,
+    MUTATION_TAG_DELETE_TEXT, MUTATION_TAG_INSERT_BEFORE, MUTATION_TAG_INSERT_TEXT,
+    MUTATION_TAG_REGISTER_PROGRAMS, MUTATION_TAG_REMOVE, MUTATION_TAG_REMOVE_PROPERTY,
+    MUTATION_TAG_REMOVE_STYLE, MUTATION_TAG_REMOVE_THEME_SCOPE, MUTATION_TAG_RETIRE_PROGRAMS,
+    MUTATION_TAG_SET_CUSTOM_PAINT, MUTATION_TAG_SET_PROPERTY, MUTATION_TAG_SET_STYLE,
+    MUTATION_TAG_SET_STYLE_AUTHORING, MUTATION_TAG_SET_STYLE_AUTHORING_THEME,
+    MUTATION_TAG_SET_STYLE_CLASSES, MUTATION_TAG_SET_STYLE_PARAMETER, MUTATION_TAG_SET_TEXT,
+    MUTATION_TAG_SET_THEME_SCOPE, Modifiers, Mutation, MutationBatch, PROGRAM_PACKET_MAGIC,
     ProtocolError, SemanticEvent, StyleParameterId, StyleParameterValue, TransactionId, ValueError,
     ValueKind,
 };
@@ -188,7 +191,7 @@ fn set_u16(bytes: &mut [u8], offset: usize, value: u16) {
 fn every_manifest_field_matches_protocol_exports_and_vectors() {
     let manifest = manifest();
     assert_eq!(manifest["contractId"], "sytui.native.slice");
-    assert_eq!(manifest["revision"], "0.15");
+    assert_eq!(manifest["revision"], "0.16");
     assert_eq!(manifest["specRevision"], CURRENT_SPEC_REVISION.to_string());
     assert_eq!(
         manifest["protocolRevision"],
@@ -224,6 +227,11 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
             "setCustomPaint": MUTATION_TAG_SET_CUSTOM_PAINT,
             "setStyleAuthoring": MUTATION_TAG_SET_STYLE_AUTHORING,
             "setStyleAuthoringTheme": MUTATION_TAG_SET_STYLE_AUTHORING_THEME,
+            "registerPrograms": MUTATION_TAG_REGISTER_PROGRAMS,
+            "attachPrograms": MUTATION_TAG_ATTACH_PROGRAMS,
+            "retirePrograms": MUTATION_TAG_RETIRE_PROGRAMS,
+            "setThemeScope": MUTATION_TAG_SET_THEME_SCOPE,
+            "removeThemeScope": MUTATION_TAG_REMOVE_THEME_SCOPE,
         })
     );
     assert_eq!(
@@ -250,6 +258,20 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
             "maxDiagnosticBytes": MAX_DIAGNOSTIC_BYTES,
             "maxPendingCommits": MAX_PENDING_COMMITS,
         })
+    );
+
+    assert_eq!(manifest["programContract"]["source"]["magic"], hex(&PROGRAM_PACKET_MAGIC));
+    assert_eq!(
+        manifest["programContract"]["source"]["maximumPacketBytes"],
+        MAX_PROGRAM_PACKET_BYTES
+    );
+    assert_eq!(
+        manifest["programContract"]["limits"]["maxOperationItems"],
+        MAX_PROGRAM_OPERATION_ITEMS
+    );
+    assert_eq!(
+        manifest["programContract"]["limits"]["maxThemeScopeOperationVariables"],
+        MAX_THEME_SCOPE_OPERATION_VARIABLES
     );
 
     let mutation = mutation_vector();

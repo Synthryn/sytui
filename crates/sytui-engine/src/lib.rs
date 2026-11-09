@@ -64,6 +64,7 @@ mod style_ir;
 mod style_local_variants;
 mod style_parameters;
 mod style_program;
+mod style_programs;
 mod style_registry;
 mod style_relationship_variants;
 mod style_responsive_threshold;
@@ -394,6 +395,10 @@ pub use style_program::{
     compile_style_program_source, compile_style_program_source_with_extensions,
     compile_style_program_with_extensions, compile_style_program_with_extensions_and_inspection,
     compile_style_program_with_inspection,
+};
+pub use style_programs::{
+    MAX_PROGRAM_ATTACHMENTS, MAX_PROGRAM_STORE_BYTES, MAX_REGISTERED_PROGRAMS, OwnedProgramRecord,
+    ProgramStore,
 };
 pub use style_registry::{
     CURRENT_STYLE_REGISTRY_REVISION, MAX_STYLE_ENUM_BYTES, MAX_STYLE_ENUM_VALUES,

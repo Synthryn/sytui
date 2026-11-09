@@ -102,6 +102,7 @@ export const NATIVE_WIRE_METADATA = Object.freeze({
     mutationMagic: "5359544d",
     mutationTags: Object.freeze({
       append: 5,
+      attachPrograms: 23,
       callbackToken: 6,
       commit: 7,
       createRoot: 1,
@@ -111,9 +112,12 @@ export const NATIVE_WIRE_METADATA = Object.freeze({
       deleteText: 16,
       insertBefore: 10,
       insertText: 15,
+      registerPrograms: 22,
       remove: 8,
       removeProperty: 12,
       removeStyle: 14,
+      removeThemeScope: 26,
+      retirePrograms: 24,
       setCustomPaint: 19,
       setProperty: 11,
       setStyle: 13,
@@ -122,6 +126,7 @@ export const NATIVE_WIRE_METADATA = Object.freeze({
       setStyleClasses: 18,
       setStyleParameter: 17,
       setText: 4,
+      setThemeScope: 25,
     } as const),
     protocolRevision: Object.freeze({
       major: 0,
@@ -138,8 +143,8 @@ export const NATIVE_WIRE_METADATA = Object.freeze({
     native: Object.freeze({
       contractId: "sytui.native.slice",
       hashAlgorithm: "sha256",
-      manifestDigest: "bd7b63fc2e155213ff849a9117209da269ebaec1c221e84f335d9b4113eaf646",
-      revision: "0.15",
+      manifestDigest: "c20fb98f46436e95677e0fd22c43a14e87d6c02adfe9c507042487bc4f69500a",
+      revision: "0.16",
       specRevision: "0.13",
     } as const),
   } as const),
@@ -164,7 +169,7 @@ export const NATIVE_WIRE_FUZZ_SEEDS = NATIVE_WIRE_METADATA.compatibility.fuzzSee
 export const NATIVE_WIRE_MUTATION_MAGIC = Object.freeze([83, 89, 84, 77] as const);
 export const NATIVE_WIRE_EVENT_MAGIC = Object.freeze([83, 89, 84, 69] as const);
 export const NATIVE_WIRE_MUTATION_TAG_VALUES = Object.freeze([
-  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
 ] as const);
 export const NATIVE_WIRE_EVENT_TAG_VALUES = Object.freeze([1, 2, 3, 4, 5, 6, 7] as const);
 

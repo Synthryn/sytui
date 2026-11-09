@@ -207,6 +207,7 @@ impl EngineState {
             );
             let targets = self.operation_targets(operation);
             self.invalidate_intrinsic_before(operation);
+            self.forget_deleted_programs(operation);
             let scroll_intent = match operation {
                 Mutation::SetProperty { handle, name, .. }
                     if name.as_str() == PROPERTY_OFFSET_ROW =>
@@ -353,6 +354,11 @@ impl EngineState {
             | Mutation::SetStyleClasses { .. }
             | Mutation::SetStyleAuthoring { .. }
             | Mutation::SetStyleAuthoringTheme { .. }
+            | Mutation::RegisterPrograms { .. }
+            | Mutation::AttachPrograms { .. }
+            | Mutation::RetirePrograms { .. }
+            | Mutation::SetThemeScope { .. }
+            | Mutation::RemoveThemeScope { .. }
             | Mutation::SetCustomPaint { .. }
             | Mutation::CallbackToken { .. }
             | Mutation::Commit { .. } => {}
@@ -413,6 +419,15 @@ impl EngineState {
             Mutation::SetCustomPaint { handle, value } => {
                 self.set_custom_paint(*handle, value.as_ref())
             }
+            Mutation::RegisterPrograms { packets } => self.register_programs(packets),
+            Mutation::AttachPrograms { handle, program_ids, theme_scope_id } => {
+                self.attach_programs(*handle, program_ids, *theme_scope_id)
+            }
+            Mutation::RetirePrograms { program_ids } => self.programs.retire(program_ids),
+            Mutation::SetThemeScope { scope_id, parent_scope_id, variables } => {
+                self.programs.set_scope(*scope_id, *parent_scope_id, variables)
+            }
+            Mutation::RemoveThemeScope { scope_id } => self.programs.remove_scope(*scope_id),
             Mutation::InsertText { handle, offset, text } => {
                 self.insert_text(*handle, *offset, text.as_str())
             }
@@ -451,6 +466,7 @@ impl EngineState {
             | Mutation::CreateText { handle, .. }
             | Mutation::SetStyleClasses { handle, .. }
             | Mutation::SetStyleAuthoring { handle, .. }
+            | Mutation::AttachPrograms { handle, .. }
             | Mutation::SetCustomPaint { handle, .. } => {
                 push_target(&mut targets, *handle);
             }
@@ -481,8 +497,17 @@ impl EngineState {
                     }
                 }
             }
+            Mutation::RegisterPrograms { .. } | Mutation::SetThemeScope { .. } => {
+                for node in self.program_operation_nodes(operation) {
+                    if let Some(retained) = self.nodes.get(&node) {
+                        push_target(&mut targets, retained.handle);
+                    }
+                }
+            }
             Mutation::SetStyleParameter { .. }
             | Mutation::SetStyleAuthoringTheme { .. }
+            | Mutation::RetirePrograms { .. }
+            | Mutation::RemoveThemeScope { .. }
             | Mutation::Commit { .. } => {}
         }
         targets
@@ -845,11 +870,17 @@ pub(super) fn dirty_flags(operation: &Mutation) -> DirtyFlags {
         }
         Mutation::SetStyleParameter { .. }
         | Mutation::SetStyleClasses { .. }
-        | Mutation::SetStyleAuthoring { .. } => STYLE_IMPACT,
+        | Mutation::SetStyleAuthoring { .. }
+        | Mutation::RegisterPrograms { .. }
+        | Mutation::AttachPrograms { .. }
+        | Mutation::SetThemeScope { .. } => STYLE_IMPACT,
         Mutation::SetCustomPaint { .. } => {
             DirtyFlags::PAINT.union(DirtyFlags::SEMANTICS).union(DirtyFlags::HIT_TEST)
         }
-        Mutation::Commit { .. } | Mutation::SetStyleAuthoringTheme { .. } => DirtyFlags::NONE,
+        Mutation::Commit { .. }
+        | Mutation::SetStyleAuthoringTheme { .. }
+        | Mutation::RetirePrograms { .. }
+        | Mutation::RemoveThemeScope { .. } => DirtyFlags::NONE,
     }
 }
 

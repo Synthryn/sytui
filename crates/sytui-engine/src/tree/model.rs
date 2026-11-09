@@ -73,6 +73,18 @@ impl Engine {
         self.state.style_programs.get(&program)
     }
 
+    /// Official Tailwind programs, attachments and theme scopes of this engine.
+    pub fn programs(&self) -> &crate::ProgramStore {
+        &self.state.programs
+    }
+
+    /// Drain the nodes whose attached programs or theme scope variables changed.
+    pub fn take_dirty_program_nodes(
+        &mut self,
+    ) -> std::collections::BTreeSet<sytui_protocol::NodeId> {
+        self.state.programs.take_dirty()
+    }
+
     /// Remove one registered style program.
     pub fn unregister_style_program(&mut self, program: StyleProgramId) -> Option<StyleProgram> {
         self.state.style_programs.remove(&program)
@@ -138,6 +150,7 @@ impl EngineState {
             last_transaction: None,
             revision: 0,
             style_programs: BTreeMap::new(),
+            programs: crate::style_programs::ProgramStore::default(),
             style_compiler: crate::canonical_style_catalog()
                 .ok()
                 .map(StyleDynamicClassCompiler::new),

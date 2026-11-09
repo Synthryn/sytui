@@ -50,7 +50,8 @@ pub(super) fn validate_batch_session(
             | Mutation::DeleteText { handle, .. }
             | Mutation::SetStyleClasses { handle, .. }
             | Mutation::SetStyleAuthoring { handle, .. }
-            | Mutation::SetCustomPaint { handle, .. } => validate(*handle)?,
+            | Mutation::SetCustomPaint { handle, .. }
+            | Mutation::AttachPrograms { handle, .. } => validate(*handle)?,
             Mutation::CreateView { handle, parent }
             | Mutation::CreateText { handle, parent, .. } => {
                 validate(*handle)?;
@@ -70,7 +71,12 @@ pub(super) fn validate_batch_session(
                     return Err(RuntimeError::ForeignSession { expected, actual: *session });
                 }
             }
-            Mutation::SetStyleParameter { .. } | Mutation::Commit { .. } => {}
+            Mutation::SetStyleParameter { .. }
+            | Mutation::RegisterPrograms { .. }
+            | Mutation::RetirePrograms { .. }
+            | Mutation::SetThemeScope { .. }
+            | Mutation::RemoveThemeScope { .. }
+            | Mutation::Commit { .. } => {}
         }
     }
     Ok(())

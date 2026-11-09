@@ -163,7 +163,7 @@ pub struct ThemeInvalidation {
     pub dirty: Vec<ThemeConsumer>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Scope {
     parent: ThemeScopeId,
     variables: BTreeMap<String, String>,
@@ -171,7 +171,7 @@ struct Scope {
 }
 
 /// All theme scopes of one session.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct ThemeScopes {
     scopes: BTreeMap<ThemeScopeId, Scope>,
     epoch: u64,

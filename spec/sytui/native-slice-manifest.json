@@ -1,6 +1,6 @@
 {
   "contractId": "sytui.native.slice",
-  "revision": "0.15",
+  "revision": "0.16",
   "hashAlgorithm": "sha256",
   "specRevision": "0.13",
   "protocolRevision": {
@@ -30,7 +30,12 @@
     "setStyleClasses": 18,
     "setCustomPaint": 19,
     "setStyleAuthoring": 20,
-    "setStyleAuthoringTheme": 21
+    "setStyleAuthoringTheme": 21,
+    "registerPrograms": 22,
+    "attachPrograms": 23,
+    "retirePrograms": 24,
+    "setThemeScope": 25,
+    "removeThemeScope": 26
   },
   "eventTags": {
     "key": 1,
@@ -152,7 +157,7 @@
     "style-parameter-update",
     "custom-paint-update"
   ],
-  "manifestDigest": "bd7b63fc2e155213ff849a9117209da269ebaec1c221e84f335d9b4113eaf646",
+  "manifestDigest": "c20fb98f46436e95677e0fd22c43a14e87d6c02adfe9c507042487bc4f69500a",
   "richStyleContract": {
     "minimumProtocolRevision": {
       "major": 0,
@@ -199,9 +204,18 @@
       },
       "fields": {
         "terminalDefault": [],
-        "ansi16": ["index:u8 in 0..15"],
-        "ansi256": ["index:u8"],
-        "rgba": ["red:u8", "green:u8", "blue:u8", "alpha:u8"]
+        "ansi16": [
+          "index:u8 in 0..15"
+        ],
+        "ansi256": [
+          "index:u8"
+        ],
+        "rgba": [
+          "red:u8",
+          "green:u8",
+          "blue:u8",
+          "alpha:u8"
+        ]
       },
       "resolution": "No tokens; terminal identity persists until renderer projection."
     },
@@ -249,5 +263,33 @@
     "evidence": "Packets carry no observed state or caller-computed matches. Current native generation-bearing evidence supplies predicates; unknown observations remain unknown. Theme preference bits are explicit user preferences, not terminal capability claims.",
     "retainedMode": "Original-source nodes reject SetStyle, RemoveStyle and SetStyleClasses. Remove the original source before returning to direct retained style mode.",
     "ownership": "Immutable packet backing and metadata are admitted before allocation or logical-owner cloning. Queued, retained, candidate and discarded owners share the existing 4MiB session ceiling, including scalar and rich computed maps. Retirement follows owner destruction; no successful fallback on quota refusal."
+  },
+  "programContract": {
+    "minimumProtocolRevision": {
+      "major": 0,
+      "minor": 7
+    },
+    "source": {
+      "contractId": "sytui.tailwind.records",
+      "revision": "0.1",
+      "magic": "53595450",
+      "maximumPacketBytes": 262144
+    },
+    "limits": {
+      "maxOperationItems": 256,
+      "maxThemeScopeOperationVariables": 1024,
+      "maxRegisteredPrograms": 65536,
+      "maxProgramStoreBytes": 33554432,
+      "maxProgramAttachments": 1048576
+    },
+    "operations": {
+      "registerPrograms": "tag:u8=22; count:u32le 1..256; count x (packetLength:u32le <=262144, packetLength bytes beginning with SYTP). Each packet is decoded natively as a sytui.tailwind.records 0.1 record. A registered programId is replaced by a differing packet; an identical packet is a no-op.",
+      "attachPrograms": "tag:u8=23; handle:session,node,generation as u64le; count:u32le 0..256; count x programId:u32le nonzero unique; themeScopeId:u32le. Replaces the node's complete program set and theme scope; an empty set detaches. Unknown programIds or scopes are rejected.",
+      "retirePrograms": "tag:u8=24; count:u32le 1..256; count x programId:u32le nonzero unique. Unknown, duplicate and still-attached programs are rejected and nothing is retired.",
+      "setThemeScope": "tag:u8=25; scopeId:u32le; parentScopeId:u32le; count:u32le 0..1024; count x (nameLength:u32le, name UTF8 --custom-property, valueLength:u32le, value UTF8). Creates or replaces the scope's complete variable map; scope 0 is the session root and its parent is 0.",
+      "removeThemeScope": "tag:u8=26; scopeId:u32le nonzero. Removes a leaf scope that no node is attached with."
+    },
+    "ordering": "Operations apply in batch order and are atomic with the batch: register before attach, detach before retire. Any failure rolls back every program, attachment and scope change of the batch.",
+    "dirtying": "Re-registering a changed program, changing a scope's variables or parent, and attaching mark the affected attached nodes dirty for restyle. Deleting a node releases its attachment."
   }
 }

@@ -105,6 +105,7 @@ pub(crate) struct EngineState {
     last_transaction: Option<sytui_protocol::TransactionId>,
     revision: InvalidationRevision,
     style_programs: BTreeMap<StyleProgramId, StyleProgram>,
+    programs: crate::style_programs::ProgramStore,
     style_compiler: Option<StyleDynamicClassCompiler<'static>>,
     style_cache_context: StyleCacheContext,
     style_state_evidence: BTreeMap<u64, (u64, StyleLocalVariantContext)>,
@@ -129,6 +130,7 @@ mod authoring_tests;
 mod model;
 mod mutation;
 mod native_text_cache;
+mod programs;
 mod rich_residency;
 mod snapshot;
 #[cfg(test)]

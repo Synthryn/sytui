@@ -83,6 +83,16 @@ pub(super) fn validate_operations(
         ) {
             require_style_authoring_revision(revision)?;
         }
+        if matches!(
+            operation,
+            Mutation::RegisterPrograms { .. }
+                | Mutation::AttachPrograms { .. }
+                | Mutation::RetirePrograms { .. }
+                | Mutation::SetThemeScope { .. }
+                | Mutation::RemoveThemeScope { .. }
+        ) {
+            require_style_program_revision(revision)?;
+        }
         validate_operation(operation)?;
         if matches!(operation, Mutation::Commit { .. }) {
             if commit_index.is_some() {
@@ -144,8 +154,20 @@ fn validate_operation(operation: &Mutation) -> Result<(), ProtocolError> {
             }
             Ok(())
         }
+        Mutation::RegisterPrograms { .. }
+        | Mutation::AttachPrograms { .. }
+        | Mutation::RetirePrograms { .. }
+        | Mutation::SetThemeScope { .. }
+        | Mutation::RemoveThemeScope { .. } => super::programs::validate(operation),
         _ => Ok(()),
     }
+}
+
+pub(super) fn require_style_program_revision(
+    revision: ProtocolRevision,
+) -> Result<(), ProtocolError> {
+    // Program operations ride the 0.7 wire; native slice manifest 0.16 names them.
+    require_style_authoring_revision(revision)
 }
 
 pub(super) fn require_style_classes_revision(

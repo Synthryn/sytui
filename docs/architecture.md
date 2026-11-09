@@ -695,18 +695,26 @@ limits do not replace semantic lowerability or shared resident-budget admission.
 
 Use new **SYC1 mutation operations**, not separate N-API calls: registration and
 attachment must share the existing ordered atomic commit/rollback boundary.
-The operation types are frozen here; native wire tags and session capability
-advertisement belong to the subsequent transport cutover, not this schema freeze.
+Native slice 0.16 carries them as tags 22-26 (`register-programs`, `attach-programs`,
+`retire-programs`, `set-theme-scope`, `remove-theme-scope`); the engine's `ProgramStore`
+applies them inside the batch candidate, so any failure rolls every program,
+attachment and scope change back. Session capability advertisement belongs to the
+subsequent transport cutover.
 
-- `register-programs {programs}` registers at most 256 immutable rule programs.
-  Identical ID/payload registration is idempotent; conflicting IDs refuse.
+- `register-programs {programs}` registers at most 256 rule programs. Registering an
+  identity again replaces its record (D-27): attached nodes are marked dirty and an
+  identical packet is a no-op.
 - `attach-programs {handle, programIds, themeScopeId}` replaces the complete
   attached set, using the existing generation-checked host handle. An empty list
   detaches; theme scope 0 is the session root. Duplicate/unknown IDs, unknown scopes
   and stale handles refuse. Register before attach in the same transaction.
 - `retire-programs {programIds}` releases inactive registry entries. Unknown,
-  duplicate or still-attached IDs refuse. Detach/delete releases references;
-  IDs cannot acquire a different meaning during a session, even after retirement.
+  duplicate or still-attached IDs refuse. Detach/delete releases references.
+- `set-theme-scope {scopeId, parentScopeId, variables}` creates or replaces a scope's
+  complete variable map (scope 0 is the root); `remove-theme-scope {scopeId}` removes a
+  leaf scope no node is attached with. Changing a scope marks the nodes attached under
+  it dirty. Evaluation reads `ProgramStore::attached`, `scope_of` and drains
+  `take_dirty`.
 
 Validate and reserve the full logical transaction before publishing any part.
 Use existing batch fragmentation and shared resident accounting; never evict

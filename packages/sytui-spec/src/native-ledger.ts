@@ -41,7 +41,8 @@ export type NativeSliceRevision =
   | "0.12"
   | "0.13"
   | "0.14"
-  | "0.15";
+  | "0.15"
+  | "0.16";
 export type NativeSliceSpecRevision = "0.8" | "0.9" | "0.10" | "0.11" | "0.12" | "0.13";
 export const SYTUI_NATIVE_SLICE_PROTOCOL_REVISION = NATIVE_WIRE_PROTOCOL_REVISION;
 
@@ -72,6 +73,11 @@ export interface NativeSliceMutationTags extends Readonly<Record<string, JsonVal
   readonly setCustomPaint: 19;
   readonly setStyleAuthoring: 20;
   readonly setStyleAuthoringTheme: 21;
+  readonly registerPrograms: 22;
+  readonly attachPrograms: 23;
+  readonly retirePrograms: 24;
+  readonly setThemeScope: 25;
+  readonly removeThemeScope: 26;
 }
 
 export interface NativeSliceEventTags extends Readonly<Record<string, JsonValue>> {
@@ -131,6 +137,7 @@ export interface NativeSliceManifest extends Readonly<Record<string, JsonValue>>
   readonly presentationContract: JsonValue;
   readonly richStyleContract: JsonValue;
   readonly authoringContract: JsonValue;
+  readonly programContract: JsonValue;
   readonly vectors: readonly NativeSliceVector[];
   readonly fuzzSeeds: readonly [
     "mutation-commit",
@@ -261,10 +268,17 @@ export const TRUSTED_NATIVE_SLICE_REVISION_LEDGER: NativeSliceRevisionLedger = O
     }),
     Object.freeze({
       contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
+      revision: "0.15",
+      specRevision: "0.13",
+      protocolRevision: Object.freeze({ major: 0, minor: 7 }),
+      manifestDigest: "bd7b63fc2e155213ff849a9117209da269ebaec1c221e84f335d9b4113eaf646",
+    }),
+    Object.freeze({
+      contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
       revision: SYTUI_NATIVE_SLICE_REVISION,
       specRevision: SYTUI_NATIVE_SLICE_SPEC_REVISION,
       protocolRevision: SYTUI_NATIVE_SLICE_PROTOCOL_REVISION,
-      manifestDigest: "bd7b63fc2e155213ff849a9117209da269ebaec1c221e84f335d9b4113eaf646",
+      manifestDigest: "c20fb98f46436e95677e0fd22c43a14e87d6c02adfe9c507042487bc4f69500a",
     }),
   ]),
 });
@@ -286,6 +300,7 @@ const MANIFEST_KEYS = Object.freeze([
   "presentationContract",
   "richStyleContract",
   "authoringContract",
+  "programContract",
   "manifestDigest",
 ]);
 const PROTOCOL_REVISION_KEYS = Object.freeze(["major", "minor"]);
@@ -311,6 +326,11 @@ const MUTATION_TAG_KEYS = Object.freeze([
   "setCustomPaint",
   "setStyleAuthoring",
   "setStyleAuthoringTheme",
+  "registerPrograms",
+  "attachPrograms",
+  "retirePrograms",
+  "setThemeScope",
+  "removeThemeScope",
 ]);
 const EVENT_TAG_KEYS = Object.freeze([
   "key",
@@ -396,6 +416,7 @@ export function verifyNativeSliceManifest(value: unknown): ContractResult<Native
     presentationContract: candidate.presentationContract,
     richStyleContract: candidate.richStyleContract,
     authoringContract: candidate.authoringContract,
+    programContract: candidate.programContract,
     vectors,
     fuzzSeeds,
     manifestDigest: candidate.manifestDigest,

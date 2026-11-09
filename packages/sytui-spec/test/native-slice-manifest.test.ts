@@ -121,9 +121,9 @@ describe("native slice manifest", () => {
     const verified = requireVerifiedManifest(verifyNativeSliceManifest(readManifest()));
 
     expect(verified.manifestDigest).toBe(
-      "bd7b63fc2e155213ff849a9117209da269ebaec1c221e84f335d9b4113eaf646",
+      "c20fb98f46436e95677e0fd22c43a14e87d6c02adfe9c507042487bc4f69500a",
     );
-    expect(verified.revision).toBe("0.15");
+    expect(verified.revision).toBe("0.16");
     expect(verified.inputDeadlineContract).toEqual({
       standaloneEscapeTimeoutMs: { default: 50, minimum: 1, maximum: 4294967295 },
       pendingInputDeadline: {
@@ -207,6 +207,11 @@ describe("native slice manifest", () => {
       setCustomPaint: 19,
       setStyleAuthoring: 20,
       setStyleAuthoringTheme: 21,
+      registerPrograms: 22,
+      attachPrograms: 23,
+      retirePrograms: 24,
+      setThemeScope: 25,
+      removeThemeScope: 26,
     });
     expect(manifest.eventTags).toEqual({
       key: 1,
@@ -227,7 +232,7 @@ describe("native slice manifest", () => {
       maxDiagnosticBytes: 16_384,
       maxPendingCommits: 256,
     });
-    expect(manifestDigest).toBe("bd7b63fc2e155213ff849a9117209da269ebaec1c221e84f335d9b4113eaf646");
+    expect(manifestDigest).toBe("c20fb98f46436e95677e0fd22c43a14e87d6c02adfe9c507042487bc4f69500a");
     expect(sha256Text(serializeCanonicalJson(payload))).toBe(manifestDigest);
     const preservedVectors = [
       {
@@ -333,6 +338,11 @@ describe("native slice manifest", () => {
       setCustomPaint: SLICE_MUTATION_TAGS[18],
       setStyleAuthoring: SLICE_MUTATION_TAGS[19],
       setStyleAuthoringTheme: SLICE_MUTATION_TAGS[20],
+      registerPrograms: SLICE_MUTATION_TAGS[21],
+      attachPrograms: SLICE_MUTATION_TAGS[22],
+      retirePrograms: SLICE_MUTATION_TAGS[23],
+      setThemeScope: SLICE_MUTATION_TAGS[24],
+      removeThemeScope: SLICE_MUTATION_TAGS[25],
     });
     expect(manifest.eventTags).toEqual({
       key: EVENT_TAG_KEY,

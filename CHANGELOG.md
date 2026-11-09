@@ -7,6 +7,9 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
+- Native slice 0.16 program mutations (tags 22-26): register, attach, retire programs and
+  set/remove theme scopes, applied atomically with the batch by an engine program store
+  (re-registering an identity replaces it; unknown, duplicate and attached retirements refuse).
 - Frozen official Tailwind record contract 0.1: bounded TypeScript/Rust codecs,
   structured conditions, register/attach/retire payloads, shared display/grid/text
   retained-field semantics, and reproducible Tailwind 4.3.5 contract fixtures.
