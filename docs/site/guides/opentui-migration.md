@@ -129,7 +129,7 @@ The Core version follows the [OpenTUI quickstart] pattern and also illustrates
 renderer shutdown on `q`; SyTUI keeps shutdown with its app owner. The SyTUI
 version moves the counter into app-owned state, and the key and button share one
 command. Its `tsx` recipe is compiled against the public workspace packages by
-`node --test scripts/docs-cookbook.test.mjs`.
+`node --test scripts/check/docs-cookbook.test.mjs`.
 
 ### Before: OpenTUI Core
 

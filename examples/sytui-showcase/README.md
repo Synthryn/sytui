@@ -26,7 +26,7 @@ command palette (`Ctrl K`).
 
 Themes (dark truecolor, light, no-color) live in `src/themes.ts`.
 
-`scripts/qualification/showcase.test.mjs` runs the built example (`npm run build`
+`scripts/check/qualification/showcase.test.mjs` runs the built example (`npm run build`
 first) on the Kitty route and the forced `SYTUI_RENDERER=cell` route.
 
 ## Run

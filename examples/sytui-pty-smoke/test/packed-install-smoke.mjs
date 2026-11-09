@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { packagedClosureArchives } from "../../../scripts/packaged-closure.mjs";
+import { packagedClosureArchives } from "../../../scripts/release/packaged-closure.mjs";
 import { parseSync } from "oxc-parser";
 import {
   cleanupNodePty,

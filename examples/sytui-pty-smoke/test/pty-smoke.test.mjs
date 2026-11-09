@@ -9,7 +9,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { graphemeMetrics, graphemeSegments } from "@sytui/controllers";
-import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
+import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
 import {
   DRAG_PTY_SCRIPT,

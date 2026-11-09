@@ -24,8 +24,8 @@ import {
   resolvePinnedReleaseToolchain,
   snapshotPinnedReleaseToolchain,
   verifyPinnedReleaseToolchain,
-} from "../../../scripts/release-toolchain.mjs";
-import * as windowsProducerTools from "../../../scripts/windows-producer.mjs";
+} from "../../../scripts/release/release-toolchain.mjs";
+import * as windowsProducerTools from "../../../scripts/build/windows-producer.mjs";
 import { createNativeAggregateHelpers } from "./native-aggregate.mjs";
 import {
   assertNativeArtifactHasNoProducerPaths,

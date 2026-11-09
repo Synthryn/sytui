@@ -1,13 +1,13 @@
 import { fileURLToPath } from "node:url";
 import type { OxcOptions } from "vite";
 import { defineConfig } from "vitest/config";
-import { configuredWorkerBudget } from "./scripts/vitest-worker-budget.mjs";
+import { configuredWorkerBudget } from "./scripts/check/vitest-worker-budget.mjs";
 
 export {
   SYTUI_VITEST_DEFAULT_WORKERS,
   SYTUI_VITEST_MAX_WORKERS,
   SYTUI_VITEST_MAX_WORKERS_ENV,
-} from "./scripts/vitest-worker-budget.mjs";
+} from "./scripts/check/vitest-worker-budget.mjs";
 export function sytuiVitestTestDefaults(include = ["test/**/*.test.ts", "test/**/*.test.tsx"]): {
   include: string[];
   maxWorkers: number;

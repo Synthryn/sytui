@@ -56,7 +56,7 @@ routes rather than duplicating the manifest:
   `generate-linebreak-tables`, and `release-toolchain` imports
   `release-toolchain-retained`, and `native-provenance`
   imports its drift and inventory suites. `ci-tier` invokes the Python cgroup
-  delegation tests. Qualification selects `scripts/qualification/*.test.mjs`;
+  delegation tests. Qualification selects `scripts/check/qualification/*.test.mjs`;
   The delegated runtime step exports the configured Node executable as
   `npm_node_execpath`, which Bun packed checks use to authenticate Node workers.
   Packed AppShell occlusion PTY checks run their `node:test`/`node-pty` harness
@@ -83,7 +83,7 @@ routes rather than duplicating the manifest:
   (`npm run lint:tests -- packages/sytui-ui/test`) or `--all` to list every
   finding. Allow a reviewed finding with
   `// lint-tests-allow <rule>: <reason>`; rules, exemptions, and known
-  false-positive limits are documented in `scripts/lint-tests.mjs`.
+  false-positive limits are documented in `scripts/check/lint-tests.mjs`.
 - `npm run test` runs root and workspace tests; `npm run pack` runs package
   checks. Use the workspace commands below for focused package validation.
 - `npm run docs:check` checks generated references and documentation links.
@@ -121,7 +121,7 @@ within the existing deadline and write-call budget so the PTY reader can drain.
 
 ## Performance budgets
 
-`npm run check:perf` (`scripts/check-budgets.mjs`) enforces the Alpha performance
+`npm run check:perf` (`scripts/bench/check-budgets.mjs`) enforces the Alpha performance
 budgets. It builds when outputs are missing, runs the PTY scenarios
 `leaf-2000-direct`, `showcase-page`, `showcase-tab` and `counter` (the bundled
 `sytui` entry) three times each, takes the median of every metric, and runs the
@@ -145,13 +145,13 @@ lowering, then native apply, style, layout, composition and output up to the app
 commit). Profiling adds overhead, so the first-byte rows run unprofiled.
 
 Budgets and scenario options live in `scripts/bench/budgets.json`; budget
-parsing and evaluation are unit-tested in `scripts/check-budgets.test.mjs`. A
+parsing and evaluation are unit-tested in `scripts/bench/check-budgets.test.mjs`. A
 first complete frame is the end of the output burst (no 50 ms gap) holding the
 scenario's ready marker. Idle CPU is the app process's CPU time delta over the
 idle window (`/proc` on Linux, `top` on macOS). The budgets are calibrated for a
 quiet macOS machine; run the check with nothing else building. After an
 intentional frame-bench change, refresh the baseline on a quiet machine with
-`node scripts/check-budgets.mjs --write-baseline` and commit it with the numbers.
+`node scripts/bench/check-budgets.mjs --write-baseline` and commit it with the numbers.
 
 The Forgejo `Perf` workflow (`.forgejo/workflows/perf.yml`) runs `npm run check:perf`
 nightly and on manual dispatch. It is not part of the fast `check` job; the
@@ -185,7 +185,7 @@ branch pushes (the way to try a workflow or runner change without touching `dev`
 tier, stage-receipt, GNU producer and GLIBC contract tests, verifies provenance and
 uploads the addon. `kitty-xvfb` installs Xvfb, software OpenGL and
 ImageMagick with `apt-get` as root, installs a pinned, checksummed Kitty release,
-and runs `scripts/qualification/physical-receipt.mjs --terminal kitty --require-pass`
+and runs `scripts/check/qualification/physical-receipt.mjs --terminal kitty --require-pass`
 under `xvfb-run` as `sytui`. The receipt names the Kitty version, host, route and
 commit and is retained as the `sytui-kitty-xvfb-receipt` artifact. Both jobs
 keep the 1536 MiB, three-CPU, 256-PID limits.
@@ -267,7 +267,7 @@ protocol checks, Rust checks, native test helper,
 and ASan corpus. These use one Cargo job, disable
 incremental compilation, and set dev/test debuginfo to 0 and codegen units to 16.
 Other values (including unset) retain local defaults. Direct development Cargo
-commands can use `node scripts/cargo-dev.mjs <cargo arguments>`.
+commands can use `node scripts/build/cargo-dev.mjs <cargo arguments>`.
 The wrapper preserves Rust flags, including sanitizer flags, and does not change
 release profile settings. Authenticated native package producers do not use
 these overrides; their build identity and provenance policy remain unchanged.
@@ -495,11 +495,11 @@ after an intentional bundle revision.
 The private resolved paint encoding is SIR2; geometry belongs to the renderer,
 not the canonical rich payload.
 Regenerate catalog vectors and the manifest digest with
-`node scripts/cargo-dev.mjs test -p sytui-engine --lib regenerate_catalog_artifacts -- --ignored`,
+`node scripts/build/cargo-dev.mjs test -p sytui-engine --lib regenerate_catalog_artifacts -- --ignored`,
 The writer reuses the manifest conformance serializers; historical manifests stay unchanged.
 
 Regenerate native authoring palette, variant-order and breakpoint data with
-`node scripts/generate-native-authoring-data.mjs --write` after changing their
+`node scripts/spec/generate-native-authoring-data.mjs --write` after changing their
 first-party source tables. `npm run native:authoring-data:check`, also included in
 `npm run check`, verifies byte freshness without network access.
 

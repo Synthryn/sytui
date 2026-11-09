@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadGuardedNodePty as loadNodePty } from "../../../examples/sytui-pty-smoke/test/node-pty-test-helper.mjs";
-import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
+import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 import { assertConfirmDialogPty } from "./confirm-dialog-pty-probe.mjs";
 
 const supported =

@@ -422,7 +422,7 @@ test("requires the declared Node evidence cell in standalone CI", () => {
   const checkJob = workflowSection(workflow, "check", "docs");
   assert.match(checkJob, /node-version: "22\.22\.1"\s*$/mu);
   assert.match(checkJob, /unset CARGO_INCREMENTAL CARGO_NET_OFFLINE CARGO_TERM_COLOR/u);
-  assert.match(checkJob, /node scripts\/ci-check-unprivileged\.mjs/u);
+  assert.match(checkJob, /node scripts\/ci\/ci-check-unprivileged\.mjs/u);
   assert.doesNotMatch(checkJob, /CARGO_(?:INCREMENTAL|TERM_COLOR):/u);
 
   const unicodeJob = workflowSection(workflow, "unicode-contract", "rust");

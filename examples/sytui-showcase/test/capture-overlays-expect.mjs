@@ -5,7 +5,7 @@ import process from "node:process";
 import {
   CANONICAL_NODE_ENGINE,
   supportsCanonicalNodeVersion,
-} from "../../../scripts/release-package-contract.mjs";
+} from "../../../scripts/release/release-package-contract.mjs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";

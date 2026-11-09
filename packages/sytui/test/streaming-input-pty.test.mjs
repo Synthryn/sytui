@@ -3,7 +3,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadGuardedNodePty as loadNodePty } from "../../../examples/sytui-pty-smoke/test/node-pty-test-helper.mjs";
 import { createTerminalModel } from "../../../examples/sytui-showcase/test/terminal-model.mjs";
-import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
+import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 
 const COLUMNS = 40;
 const ROWS = 8;

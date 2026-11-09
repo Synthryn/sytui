@@ -8,8 +8,8 @@ import {
   TRUSTED_NATIVE_SLICE_REVISION_LEDGER,
   verifyNativeSliceManifest,
 } from "../src/native-ledger.ts";
-import { assertChildVtSurfaceManifestContract } from "../../../scripts/release-contract.mjs";
-import { rustDevEnvironment } from "../../../scripts/cargo-dev.mjs";
+import { assertChildVtSurfaceManifestContract } from "../../../scripts/release/release-contract.mjs";
+import { rustDevEnvironment } from "../../../scripts/build/cargo-dev.mjs";
 import { parseJsonStrict, serializeCanonicalJson } from "../src/json.ts";
 import { verifyManifest } from "../src/manifest.ts";
 

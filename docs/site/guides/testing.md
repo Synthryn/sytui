@@ -135,7 +135,7 @@ lifecycle, resize delivery, and physical output.
 Run the focused cookbook behavior test under the supported Node line:
 
 ```sh
-mise exec node@22.23.2 -- node scripts/docs-cookbook.test.mjs
+mise exec node@22.23.2 -- node scripts/check/docs-cookbook.test.mjs
 ```
 
 Assert observable behavior: accessible names, command outcomes, focus,

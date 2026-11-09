@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import {
   packagedClosureArchives,
   resolveNpmInvocation,
-} from "../../../scripts/packaged-closure.mjs";
+} from "../../../scripts/release/packaged-closure.mjs";
 import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
 import { loadGuardedNodePty } from "./node-pty-test-helper.mjs";
 

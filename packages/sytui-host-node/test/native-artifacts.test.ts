@@ -270,8 +270,8 @@ describe("native artifact release matrix", () => {
       "Cargo.lock",
       "rust-toolchain.toml",
       "release-toolchain.json",
-      "scripts/release-toolchain.mjs",
-      "scripts/windows-producer.mjs",
+      "scripts/release/release-toolchain.mjs",
+      "scripts/build/windows-producer.mjs",
       "packages/sytui-host-node/scripts/gnu-producer-linker.sh",
       "packages/sytui-host-node/scripts/native-producer.mjs",
     ]);

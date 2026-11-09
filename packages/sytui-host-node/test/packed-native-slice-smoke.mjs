@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
   packagedClosureArchives,
   resolveNpmInvocation,
-} from "../../../scripts/packaged-closure.mjs";
+} from "../../../scripts/release/packaged-closure.mjs";
 
 const execFileAsync = promisify(execFile);
 const npmInvocation = resolveNpmInvocation({

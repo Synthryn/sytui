@@ -35,12 +35,12 @@ and `focus:` states on both routes.
 
 Qualification runs the built example under a Kitty-like PTY and under the
 forced cell route: `npm run qualification` (see
-`scripts/qualification/showcase.test.mjs`). The cell goldens are readable text
+`scripts/check/qualification/showcase.test.mjs`). The cell goldens are readable text
 at 120 and 80 columns.
 
 ## Visual QA gallery
 
-`scripts/qualification/fixtures/gallery-app.mjs` renders every catalogue family
+`scripts/check/qualification/fixtures/gallery-app.mjs` renders every catalogue family
 on twelve pages (`--page 1` to `--page 12`) with a fixed truecolor palette, or
 with the adaptive ANSI theme (`--theme default`). Build the packages and the
 native host first, then capture each page on the Kitty route and with

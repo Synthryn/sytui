@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { packagedClosureArchives } from "../../../scripts/packaged-closure.mjs";
+import { packagedClosureArchives } from "../../../scripts/release/packaged-closure.mjs";
 
 const execFileAsync = promisify(execFile);
 const exampleDirectory = path.dirname(path.dirname(fileURLToPath(import.meta.url)));

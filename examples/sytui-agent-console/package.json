@@ -28,7 +28,7 @@
     "format": "oxfmt --write src test",
     "format:check": "oxfmt --check src test",
     "pack": "npm pack --ignore-scripts --dry-run",
-    "pack:check": "npm run build && node ../../scripts/pack-check-example.mjs",
+    "pack:check": "npm run build && node ../../scripts/release/pack-check-example.mjs",
     "pack:install": "node test/packed-install-smoke.mjs",
     "pack:install:node": "node test/packed-install-smoke.mjs node",
     "pack:install:bun": "bun test/packed-install-smoke.mjs bun",

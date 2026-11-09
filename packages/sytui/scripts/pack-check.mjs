@@ -28,8 +28,8 @@ import {
   archiveTextContents,
   packagedClosureArchives,
   resolveNpmInvocation,
-} from "../../../scripts/packaged-closure.mjs";
-import { assertPackedRemoval } from "../../../scripts/check-removal.mjs";
+} from "../../../scripts/release/packaged-closure.mjs";
+import { assertPackedRemoval } from "../../../scripts/legacy/check-removal.mjs";
 import {
   addPackedExternalPackage,
   assertInstalledRuntimeGraph,
@@ -823,7 +823,7 @@ function copyAppFrameOcclusionPtyTest(consumerDirectory) {
     [REPOSITORY_ROOT, "examples/sytui-pty-smoke/test/python-owner.mjs"],
     [REPOSITORY_ROOT, "examples/sytui-pty-smoke/test/owned-pty-guardian.py"],
     [REPOSITORY_ROOT, "examples/sytui-pty-smoke/test/drag-pty-smoke.py"],
-    [REPOSITORY_ROOT, "scripts/release-package-contract.mjs"],
+    [REPOSITORY_ROOT, "scripts/release/release-package-contract.mjs"],
   ];
   for (const [root, relativePath] of files) {
     // Package files live under `packages/sytui` in the consumer layout.

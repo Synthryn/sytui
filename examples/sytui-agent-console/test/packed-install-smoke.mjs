@@ -23,13 +23,13 @@ import path from "node:path";
 import {
   packagedClosureArchives,
   resolveNpmInvocation,
-} from "../../../scripts/packaged-closure.mjs";
-import { assertNativeAggregateCandidate } from "../../../scripts/release-check.mjs";
+} from "../../../scripts/release/packaged-closure.mjs";
+import { assertNativeAggregateCandidate } from "../../../scripts/release/release-check.mjs";
 import {
   CANONICAL_NODE_ENGINE,
   supportsCanonicalNodeVersion,
-} from "../../../scripts/release-package-contract.mjs";
-import { writeAggregateCandidate } from "../../../scripts/release-check-fixture.mjs";
+} from "../../../scripts/release/release-package-contract.mjs";
+import { writeAggregateCandidate } from "../../../scripts/release/release-check-fixture.mjs";
 import {
   nativeBuildInputRecords,
   sourceTreeSha256 as sourceTreeDigest,
@@ -937,7 +937,7 @@ function runCommandSync(command, args, { cwd, env, label }) {
 
 async function buildFreshExport(exportRoot, environment, npm) {
   const buildModule = await import(
-    pathToFileURL(path.join(exportRoot, "scripts/build-packages.mjs")).href
+    pathToFileURL(path.join(exportRoot, "scripts/build/build-packages.mjs")).href
   );
   buildModule.buildPackages({
     root: exportRoot,

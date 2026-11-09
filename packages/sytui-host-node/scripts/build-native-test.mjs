@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { rustDevEnvironment } from "../../../scripts/cargo-dev.mjs";
+import { rustDevEnvironment } from "../../../scripts/build/cargo-dev.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");

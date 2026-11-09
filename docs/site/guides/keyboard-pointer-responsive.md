@@ -167,7 +167,7 @@ terminal default rather than supplying a color cue.
 
 Validate the same view at 20, 40, and 80 columns. The cookbook contract
 compiles this snippet against the public packages and renders the narrow form;
-run it with `node --test scripts/docs-cookbook.test.mjs`, then use
+run it with `node --test scripts/check/docs-cookbook.test.mjs`, then use
 `npm run docs:check` for the strict site build and link check.
 
 ## Drag a public app item with a keyboard equivalent

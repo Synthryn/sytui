@@ -15,7 +15,7 @@ import { basename, dirname, join, relative, resolve, win32 } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import provenanceSchema from "../../sytui-host-node/native-provenance-schema.json" with { type: "json" };
-import { pinnedReleaseToolchainIdentity } from "../../../scripts/release-toolchain.mjs";
+import { pinnedReleaseToolchainIdentity } from "../../../scripts/release/release-toolchain.mjs";
 import {
   assertCargoConfigurationIsHermetic,
   assertHermeticBuildEnvironment,
@@ -829,8 +829,8 @@ test("native input status catches deleted tracked files even when pathspecs are 
     "Cargo.lock",
     "rust-toolchain.toml",
     "release-toolchain.json",
-    "scripts/release-toolchain.mjs",
-    "scripts/windows-producer.mjs",
+    "scripts/release/release-toolchain.mjs",
+    "scripts/build/windows-producer.mjs",
     "packages/sytui-host-node/scripts/gnu-producer-linker.sh",
     "packages/sytui-host-node/scripts/native-producer.mjs",
   ]);

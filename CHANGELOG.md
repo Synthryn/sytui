@@ -102,7 +102,7 @@ rerender }`.
 - The native addon loads directly from the package after a SHA-256 check
   instead of from a per-launch copy.
 - CI runs only on Forgejo. The spec directory keeps current revisions plus a
-  hash ledger (`scripts/spec-hashes.mjs`).
+  hash ledger (`scripts/spec/spec-hashes.mjs`).
 
 ### Removed
 

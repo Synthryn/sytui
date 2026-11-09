@@ -16,7 +16,7 @@ import {
   nativeProducerTargets,
   renderNativeNotice,
 } from "./native-provenance-inventory.mjs";
-import { assertPinnedReleaseToolchainIdentity } from "../../../scripts/release-toolchain.mjs";
+import { assertPinnedReleaseToolchainIdentity } from "../../../scripts/release/release-toolchain.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");

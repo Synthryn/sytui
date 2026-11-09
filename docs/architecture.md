@@ -86,7 +86,7 @@ requires a boundary change.
 | Native terminal lifecycle, platform operations, input parsing, capabilities, and terminal IO                             | `sytui-terminal`       | [`crates/sytui-terminal/`](../crates/sytui-terminal/); `npm run check:rust`                                            |
 
 First-party package and crate edges are allowlisted in
-[`scripts/dependency-edges.json`](../scripts/dependency-edges.json). The
+[`scripts/check/dependency-edges.json`](../scripts/check/dependency-edges.json). The
 `npm run check:dependencies` gate reads root/workspace npm manifests and Cargo
 workspace metadata; unlisted or stale edges fail, including acyclic edges that
 cross an ownership boundary. Review architecture changes before updating this
@@ -810,7 +810,7 @@ candidates from official `tailwindcss@4.3.5`, including raw cumulative CSS,
 structured records and encoded packet hex. Regenerate with:
 
 ```sh
-node --import tsx scripts/generate-tailwind-records.mjs
+node --import tsx scripts/legacy/generate-tailwind-records.mjs
 ```
 
 The finite fixture generator uses PostCSS's AST, explicit reviewed selector
