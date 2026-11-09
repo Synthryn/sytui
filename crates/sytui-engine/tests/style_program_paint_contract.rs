@@ -439,11 +439,13 @@ fn shadow_md_retains_its_first_layer_and_paints_the_row_its_offset_uncovers() {
     assert!(engine.take_style_diagnostics().is_empty());
 
     // 4px is a quarter of a 16px row; D-05 never rounds it to nothing, so the shadow is the
-    // box moved down one row and minus the box: row 3 under columns 0..=5. The 10% black is
-    // raised to the minimum alpha and blends over the white behind it.
+    // box moved down one row and minus the box: row 3 under columns 0..=5. Both layers of
+    // `shadow-md` (`0 4px 6px -1px`, `0 2px 4px -2px`) land on that row; each 10% black is
+    // raised to the minimum alpha and they composite in turn over the white behind them.
     let frame = commit(&mut engine, 20);
-    let shade = composite((0, 0, 0), WHITE, MIN_SHADOW_ALPHA);
-    assert_eq!(shade, (191, 191, 191), "independent arithmetic");
+    let shade =
+        composite((0, 0, 0), composite((0, 0, 0), WHITE, MIN_SHADOW_ALPHA), MIN_SHADOW_ALPHA);
+    assert_eq!(shade, (143, 143, 143), "independent arithmetic");
     for column in 0..6 {
         assert_eq!(background(&frame, 3, column), rgb(shade), "shadow row, column {column}");
     }
@@ -456,12 +458,13 @@ fn shadow_md_retains_its_first_layer_and_paints_the_row_its_offset_uncovers() {
 
 #[test]
 fn shadow_lg_and_a_translucent_colour_composite_below_the_box() {
-    // `shadow-lg`: the 10px offset is 0.625 rows, which rounds half-up to one row.
+    // `shadow-lg`: the 10px offset is 0.625 rows, which rounds half-up to one row; the second
+    // layer's 4px also rounds to one row, so both layers composite on the same row.
     let frame = shadowed(
         "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
         "truecolor:ffffff",
     );
-    let shade = rgb((191, 191, 191));
+    let shade = rgb((143, 143, 143));
     for column in 2..8 {
         assert_eq!(background(&frame, 5, column), shade, "shadow row, column {column}");
     }
