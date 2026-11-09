@@ -64,7 +64,9 @@
     "@sytui/jsx": "0.0.0",
     "@sytui/react": "0.0.0",
     "@sytui/spec": "0.0.0",
-    "@sytui/ui": "0.0.0"
+    "@sytui/ui": "0.0.0",
+    "postcss": "8.5.32",
+    "tailwindcss": "4.3.5"
   },
   "devDependencies": {
     "@types/node": "^26.1.1",

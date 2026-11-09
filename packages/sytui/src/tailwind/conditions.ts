@@ -1,0 +1,309 @@
+/** Maps official Tailwind selectors and at-rules onto the frozen record condition AST. */
+import type { Condition, STATES } from "./contract.ts";
+import {
+  complexSpecificity,
+  parseSelectorList,
+  type Complex,
+  type Compound,
+  type Simple,
+  type Specificity,
+} from "./selector.ts";
+
+/** A CSS construct the record contract has no condition for; never silently dropped. */
+export class UnsupportedError extends Error {}
+
+function unsupported(reason: string): never {
+  throw new UnsupportedError(reason);
+}
+
+const NO_UPPER_BOUND = 0xffffffff;
+const STATE_BY_PSEUDO: Record<string, (typeof STATES)[number]> = {
+  hover: "hover",
+  focus: "focus",
+  "focus-visible": "focus-visible",
+  "focus-within": "focus-within",
+  active: "active",
+  disabled: "disabled",
+  checked: "checked",
+  visited: "visited",
+  required: "required",
+  invalid: "invalid",
+  empty: "empty",
+  "first-child": "first",
+  "last-child": "last",
+};
+
+function all(children: Condition[]): Condition {
+  return children.length === 1 ? children[0] : { kind: "and", children };
+}
+
+interface RelationMarker {
+  relation: "group" | "peer";
+  name: string;
+}
+
+function marker(simple: Simple): RelationMarker | undefined {
+  if (simple.t !== "class") return undefined;
+  const m = /^(group|peer)(?:\/(.*))?$/u.exec(simple.name);
+  return m === null
+    ? undefined
+    : { relation: m[1] === "group" ? "group" : "peer", name: m[2] ?? "" };
+}
+
+/** `:where(.group)` / `.group` marker of a relation compound, if any. */
+function relationMarker(compound: Compound): RelationMarker | undefined {
+  for (const simple of compound) {
+    const direct = marker(simple);
+    if (direct !== undefined) return direct;
+    if (simple.t === "pseudo" && simple.name === "where" && simple.args?.length === 1) {
+      const only = simple.args[0].parts;
+      if (only.length === 1 && only[0]?.length === 1) return marker(only[0][0]);
+    }
+  }
+  return undefined;
+}
+
+function argConditions(args: Complex[], owner: string): Condition {
+  const alternatives = args.map((arg) => {
+    if (arg.parts.length !== 1) unsupported("combinator inside a state selector");
+    return all(compoundConditions(arg.parts[0], owner));
+  });
+  return all(alternatives.length === 1 ? alternatives : [{ kind: "or", children: alternatives }]);
+}
+
+function simpleConditions(s: Simple, owner: string): Condition[] {
+  switch (s.t) {
+    case "univ":
+      return [];
+    case "class":
+      if (s.name === owner) return [];
+      return unsupported(`class .${s.name}`);
+    case "id":
+    case "type":
+    case "nest":
+      return unsupported(`${s.t} selector`);
+    case "attr": {
+      const namespace = s.name.startsWith("aria-")
+        ? "aria"
+        : s.name.startsWith("data-")
+          ? "data"
+          : "";
+      if (namespace === "") return unsupported(`attribute [${s.name}]`);
+      const name = s.name.slice(namespace.length + 1);
+      if (s.op === "") return [{ kind: "attr", namespace, name, op: "present", value: "" }];
+      if (s.op === "=") return [{ kind: "attr", namespace, name, op: "equal", value: s.value }];
+      if (s.op === "~=") return [{ kind: "attr", namespace, name, op: "includes", value: s.value }];
+      return unsupported(`attribute operator ${s.op}`);
+    }
+    case "pseudo": {
+      if (s.element) return unsupported(`pseudo-element ::${s.name}`);
+      const state = STATE_BY_PSEUDO[s.name];
+      if (state !== undefined && s.args === undefined) return [{ kind: "state", name: state }];
+      if (s.name === "nth-child") {
+        const arg = s.raw.trim().toLowerCase();
+        if (arg === "odd" || arg === "even") return [{ kind: "state", name: arg }];
+        return unsupported(`:nth-child(${arg})`);
+      }
+      if ((s.name === "is" || s.name === "where" || s.name === "matches") && s.args !== undefined) {
+        return [argConditions(s.args, owner)];
+      }
+      if (s.name === "not" && s.args !== undefined) {
+        return [{ kind: "not", inner: argConditions(s.args, owner) }];
+      }
+      return unsupported(`:${s.name}`);
+    }
+  }
+}
+
+function compoundConditions(compound: Compound, owner: string): Condition[] {
+  return compound.flatMap((s) => simpleConditions(s, owner));
+}
+
+/** Inlines `:is()/:where()` that only wrap one complex selector so relations become visible. */
+function flatten(c: Complex): Complex {
+  const parts: Compound[] = [];
+  const combs: string[] = [];
+  const push = (compound: Compound, comb: string | undefined): void => {
+    if (comb !== undefined) combs.push(comb);
+    parts.push(compound);
+  };
+  c.parts.forEach((compound, index) => {
+    const left = index === 0 ? undefined : c.combs[index - 1];
+    const wrapped = compound.findIndex(
+      (s) => s.t === "pseudo" && (s.name === "is" || s.name === "where") && s.args?.length === 1,
+    );
+    const pseudo = wrapped < 0 ? undefined : compound[wrapped];
+    if (pseudo === undefined || pseudo.t !== "pseudo" || pseudo.args === undefined) {
+      push(compound, left);
+      return;
+    }
+    const inner = flatten(pseudo.args[0]);
+    const rest = compound.filter((_, i) => i !== wrapped);
+    const last = inner.parts[inner.parts.length - 1];
+    if (rest.length === 0) {
+      inner.parts.forEach((p, i) => push(p, i === 0 ? left : inner.combs[i - 1]));
+    } else if (inner.parts.length > 1 && last.length === 1 && last[0]?.t === "univ") {
+      // `.x:is(ANCESTOR *)`: the wrapped compound's own simples are the subject.
+      inner.parts.slice(0, -1).forEach((p, i) => push(p, i === 0 ? left : inner.combs[i - 1]));
+      push(rest, inner.combs[inner.combs.length - 1]);
+    } else {
+      push(compound, left);
+    }
+  });
+  return { parts, combs };
+}
+
+export interface MappedSelector {
+  readonly conditions: Condition[];
+  readonly specificity: Specificity;
+}
+
+/**
+ * Maps a resolved, single-complex official selector whose subject element carries `candidate`.
+ * Returns `undefined` when the rule is not owned by the candidate (only a group/peer marker).
+ */
+export function mapSelector(selector: string, candidate: string): MappedSelector | undefined {
+  const list = parseSelectorList(selector);
+  if (list.length !== 1) return unsupported("selector list");
+  const original = list[0];
+  const complex = flatten(original);
+  const subject = complex.parts[complex.parts.length - 1];
+  const owned = subject.some((s) => s.t === "class" && s.name === candidate);
+  if (!owned) {
+    if (marker({ t: "class", name: candidate }) !== undefined) return undefined;
+    return unsupported("candidate is not the selector subject");
+  }
+  const conditions = compoundConditions(subject, candidate);
+  for (let i = complex.parts.length - 2; i >= 0; i--) {
+    const compound = complex.parts[i];
+    const found = relationMarker(compound);
+    if (found === undefined)
+      return unsupported("ancestor/sibling selector without group/peer marker");
+    const comb = complex.combs[i];
+    if (comb !== (found.relation === "group" ? " " : "~")) {
+      return unsupported(`${found.relation} with combinator ${comb}`);
+    }
+    const rest = compound.filter((s) => {
+      if (marker(s) !== undefined) return false;
+      return !(
+        s.t === "pseudo" &&
+        s.name === "where" &&
+        s.args?.length === 1 &&
+        relationMarker([s])
+      );
+    });
+    conditions.push({
+      kind: "relation",
+      relation: found.relation,
+      name: found.name,
+      inner: all(compoundConditions(rest, "")),
+    });
+  }
+  return { conditions, specificity: complexSpecificity(original) };
+}
+
+const LENGTH = /^([0-9]*\.?[0-9]+)(rem|em|px)$/u;
+
+function columns(text: string): number {
+  const m = LENGTH.exec(text.trim());
+  if (m === null) return unsupported(`length ${text}`);
+  const n = Number(m[1]);
+  return m[2] === "px" ? n / 16 : n;
+}
+
+interface Range {
+  min: number;
+  max: number;
+}
+
+function width(feature: string, into: Range): boolean {
+  const legacy = /^\(\s*(min|max)-width\s*:\s*([^)]+?)\s*\)$/u.exec(feature);
+  const modern = /^\(\s*width\s*(>=|<=|>|<)\s*([^)]+?)\s*\)$/u.exec(feature);
+  let op: string;
+  let value: number;
+  if (legacy !== null) {
+    op = legacy[1] === "min" ? ">=" : "<=";
+    value = columns(legacy[2]);
+  } else if (modern !== null) {
+    op = modern[1];
+    value = columns(modern[2]);
+  } else return false;
+  // Columns are integers: min is inclusive, max exclusive.
+  if (op === ">=") into.min = Math.max(into.min, Math.ceil(value));
+  else if (op === ">") into.min = Math.max(into.min, Math.floor(value) + 1);
+  else if (op === "<") into.max = Math.min(into.max, Math.ceil(value));
+  else into.max = Math.min(into.max, Math.floor(value) + 1);
+  return true;
+}
+
+function features(query: string): string[] {
+  return query.trim().split(/\s+and\s+/u);
+}
+
+const BOOLEAN_FEATURES = [
+  { query: "hover", feature: "hover", yes: "hover", no: "none" },
+  {
+    query: "prefers-reduced-motion",
+    feature: "prefers-reduced-motion",
+    yes: "reduce",
+    no: "no-preference",
+  },
+  { query: "prefers-color-scheme", feature: "dark", yes: "dark", no: "light" },
+] as const;
+
+function media(params: string): Condition[] {
+  const query = params.trim();
+  const negated = /^not\s+/u.exec(query);
+  if (negated !== null) {
+    return [{ kind: "not", inner: all(media(query.slice(negated[0].length))) }];
+  }
+  const out: Condition[] = [];
+  const range: Range = { min: 0, max: NO_UPPER_BOUND };
+  for (const feature of features(query.replace(/^only\s+/u, ""))) {
+    if (feature === "screen" || feature === "all") continue;
+    if (width(feature, range)) continue;
+    const m = /^\(\s*([a-z-]+)\s*:\s*([a-z-]+)\s*\)$/u.exec(feature);
+    const known = BOOLEAN_FEATURES.find(
+      (f) => f.query === m?.[1] && (f.yes === m[2] || f.no === m[2]),
+    );
+    if (known === undefined) unsupported(`@media ${feature}`);
+    out.push({ kind: "media", feature: known.feature, value: known.yes === m?.[2] ? 1 : 0 });
+  }
+  if (range.min > 0) out.push({ kind: "media", feature: "min-columns", value: range.min });
+  if (range.max !== NO_UPPER_BOUND) {
+    out.push({ kind: "media", feature: "max-columns", value: range.max });
+  }
+  return out;
+}
+
+function container(params: string): Condition[] {
+  const m = /^(?:([^\s(]+)\s+)?(\(.*)$/u.exec(params.trim());
+  if (m === null) return unsupported(`@container ${params}`);
+  const range: Range = { min: 0, max: NO_UPPER_BOUND };
+  for (const feature of features(m[2])) {
+    if (!width(feature, range)) unsupported(`@container ${feature}`);
+  }
+  // An empty range is still a valid contract value: min inclusive, max exclusive.
+  return [
+    {
+      kind: "container",
+      name: m[1] ?? "",
+      minColumns: range.min,
+      maxColumns: Math.max(range.min, range.max),
+    },
+  ];
+}
+
+/** Conditions of one enclosing at-rule; `@layer` is handled by the caller. */
+export function atRuleConditions(name: string, params: string): Condition[] {
+  switch (name) {
+    case "media":
+      return media(params);
+    case "container":
+      return container(params);
+    case "supports":
+      return [{ kind: "supports", query: params }];
+    default:
+      return unsupported(`@${name}`);
+  }
+}

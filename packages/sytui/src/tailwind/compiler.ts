@@ -1,0 +1,522 @@
+/**
+ * Official Tailwind v4 compiler -> contract records. The only CSS semantics here are the official
+ * `compile()` output; no scanner, no preflight, no terminal resolution.
+ */
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { compile } from "tailwindcss";
+import { parse, type AtRule, type Node, type Rule } from "postcss";
+import { atRuleConditions, mapSelector, UnsupportedError } from "./conditions.ts";
+import {
+  RECORD_LIMITS,
+  RecordContractError,
+  validateProgramRecord,
+  type Condition,
+  type ProgramRecord,
+} from "./contract.ts";
+import { unescapeIdent, type Specificity } from "./selector.ts";
+
+export type TailwindRecord = ProgramRecord;
+
+export interface TailwindCompilerOptions {
+  /** Extra CSS appended after the packaged `theme.css`, e.g. `@theme { --color-brand: #09f; }`. */
+  readonly theme?: string;
+  /** `@custom-variant <name> (<definition>);` entries, e.g. `{ loud: "&[data-loud]" }`. */
+  readonly customVariants?: Readonly<Record<string, string>>;
+  /** Soft cap of cached candidates; candidates pinned by `retain` are never evicted. */
+  readonly maxCandidates?: number;
+  /** Soft cap of cached exact class strings; retained strings are never evicted. */
+  readonly maxStrings?: number;
+}
+
+export interface UnsupportedCandidate {
+  readonly candidate: string;
+  readonly reason: string;
+}
+
+export interface TailwindCompileResult {
+  /** Records of every known, representable candidate, in first-appearance order. */
+  readonly records: readonly TailwindRecord[];
+  /** Candidates the official compiler emitted no CSS for. */
+  readonly unknown: readonly string[];
+  /** Candidates with official CSS that the contract cannot represent; never partially registered. */
+  readonly unsupported: readonly UnsupportedCandidate[];
+  /** Increments whenever the cumulative official stylesheet changes (rule order, defaults). */
+  readonly generation: number;
+}
+
+export interface TailwindCompilerStats {
+  readonly candidates: number;
+  readonly strings: number;
+  readonly generation: number;
+  readonly builds: number;
+}
+
+export interface TailwindCompiler {
+  compileClasses(source: string): TailwindCompileResult;
+  /** Pins the candidates/programs of `source` against eviction; balanced by `release`. */
+  retain(source: string): void;
+  release(source: string): void;
+  /** Program ids evicted since the last call, for `retire-programs` mutations. */
+  takeRetired(): number[];
+  /** The cumulative official CSS of the last build. */
+  readonly css: string;
+  readonly stylesheet: string;
+  readonly stats: TailwindCompilerStats;
+}
+
+const COMPILER = "tailwindcss@4.3.5";
+const UTILITIES = "@layer utilities { @tailwind utilities; }";
+const DEFAULT_MAX_CANDIDATES = 1024;
+const DEFAULT_MAX_STRINGS = 512;
+const CLASS_TOKEN = /\.((?:\\[0-9a-fA-F]{1,6}\s?|\\.|[^\s.#[\]:>+~,()*&\\])+)/gu;
+
+interface Declared {
+  readonly property: string;
+  readonly value: string;
+  readonly important: boolean;
+}
+interface Branch {
+  id: number;
+  /** Position of the owning rule in the candidate's rule list, for `ruleOrder` refresh. */
+  readonly slot: number;
+  readonly selector: string;
+  readonly conditions: Condition;
+  readonly layer: string;
+  readonly specificity: Specificity;
+  readonly declarations: readonly Declared[];
+}
+interface RuleRef {
+  readonly rule: Rule;
+  readonly selector: string;
+  readonly order: number;
+}
+interface Index {
+  readonly byClass: Map<string, RuleRef[]>;
+  readonly defaults: TailwindRecord["customPropertyDefaults"];
+}
+interface Entry {
+  readonly name: string;
+  readonly status: "records" | "unknown" | "unsupported";
+  reason: string;
+  /** Resolved selectors of the candidate's rules when `branches` were derived. */
+  selectors: string[];
+  branches: Branch[];
+  records: TailwindRecord[];
+  generation: number;
+  pins: number;
+}
+interface CachedString {
+  readonly retained: { count: number };
+  readonly tokens: string[];
+  readonly epoch: number;
+  readonly generation: number;
+  readonly result: TailwindCompileResult;
+}
+
+function resolveSelector(rule: Rule): string {
+  const parent = rule.parent;
+  if (parent?.type !== "rule") return rule.selector;
+  const outer = resolveSelector(parent);
+  if (outer.includes(",") || rule.selector.includes(",")) return rule.selector;
+  return rule.selector.includes("&")
+    ? rule.selector.replaceAll("&", outer)
+    : `${outer} ${rule.selector}`;
+}
+
+/** Official emitted order = document pre-order over every rule, exactly as postcss walks it. */
+function buildIndex(css: string): Index {
+  const root = parse(css);
+  const byClass = new Map<string, RuleRef[]>();
+  let order = 0;
+  root.walkRules((rule) => {
+    const ref: RuleRef = { rule, selector: resolveSelector(rule), order: order++ };
+    for (const match of ref.selector.matchAll(CLASS_TOKEN)) {
+      const name = unescapeIdent(match[1]);
+      const list = byClass.get(name);
+      if (list === undefined) byClass.set(name, [ref]);
+      else if (list[list.length - 1] !== ref) list.push(ref);
+    }
+  });
+  const defaults = new Map<string, { name: string; value: string; inherits: boolean }>();
+  root.walkRules((rule) => {
+    if (rule.selector !== ":root, :host") return;
+    rule.walkDecls((d) => {
+      if (d.prop.startsWith("--"))
+        defaults.set(d.prop, { name: d.prop, value: d.value, inherits: true });
+    });
+  });
+  root.walkAtRules("property", (rule) => {
+    let value = "initial";
+    let inherits = false;
+    rule.walkDecls((d) => {
+      if (d.prop === "initial-value") value = d.value;
+      if (d.prop === "inherits") inherits = d.value === "true";
+    });
+    defaults.set(rule.params, { name: rule.params, value, inherits });
+  });
+  if (defaults.size > RECORD_LIMITS.defaults)
+    throw new RecordContractError("tailwind_record.limit");
+  return { byClass, defaults: [...defaults.values()] };
+}
+
+interface Walk {
+  readonly extra: readonly Condition[];
+  readonly layer: string;
+}
+
+function isAtRule(node: Node): node is AtRule {
+  return node.type === "atrule";
+}
+
+/** Enclosing at-rules of a rule, innermost first, as the cascade reads them outward. */
+function enclosing(rule: Rule): Walk {
+  const extra: Condition[] = [];
+  let layer = "";
+  for (let p: Node | undefined = rule.parent; p !== undefined; p = p.parent) {
+    if (!isAtRule(p)) continue;
+    if (p.name === "layer") layer = p.params + (layer === "" ? "" : `.${layer}`);
+    else extra.push(...atRuleConditions(p.name, p.params));
+  }
+  return { extra, layer };
+}
+
+function derive(name: string, refs: RuleRef[], nextId: () => number, reuse: Branch[]): Branch[] {
+  const branches: Branch[] = [];
+  refs.forEach((ref, slot) => {
+    const mapped = mapSelector(ref.selector, name);
+    if (mapped === undefined) return;
+    const outer = enclosing(ref.rule);
+    const emit = (node: Rule | AtRule, walk: Walk): void => {
+      const nodes = node.nodes ?? [];
+      const declarations: Declared[] = [];
+      for (const child of nodes) {
+        if (child.type === "decl") {
+          declarations.push({
+            property: child.prop,
+            value: child.value,
+            important: postcssFlag(child.important),
+          });
+        }
+      }
+      if (declarations.length > 0) {
+        branches.push({
+          id: reuse[branches.length]?.id ?? nextId(),
+          slot,
+          selector: ref.rule.selector,
+          conditions: { kind: "and", children: [...mapped.conditions, ...walk.extra] },
+          layer: walk.layer,
+          specificity: mapped.specificity,
+          declarations,
+        });
+      }
+      for (const child of nodes) {
+        if (child.type !== "atrule") continue;
+        if (child.name === "layer") {
+          const layer = walk.layer === "" ? child.params : `${walk.layer}.${child.params}`;
+          emit(child, { extra: walk.extra, layer });
+        } else {
+          const extra = [...walk.extra, ...atRuleConditions(child.name, child.params)];
+          emit(child, { extra, layer: walk.layer });
+        }
+      }
+    };
+    emit(ref.rule, outer);
+  });
+  return branches;
+}
+
+function hash(text: string): string {
+  return createHash("sha256").update(text).digest("hex").slice(0, 8);
+}
+
+interface Official {
+  build(candidates: string[]): string;
+}
+
+class Session implements TailwindCompiler {
+  readonly stylesheet: string;
+  private official: Official;
+  private readonly source: string;
+  private spare: Promise<void> | undefined;
+  private spareReady: Official | undefined;
+  private built = 0;
+  private readonly maxCandidates: number;
+  private readonly maxStrings: number;
+  private readonly candidates = new Map<string, Entry>();
+  private readonly strings = new Map<string, CachedString>();
+  private readonly retired: number[] = [];
+  private index: Index = { byClass: new Map(), defaults: [] };
+  private sheet = "";
+  private generation = 0;
+  private builds = 0;
+  private epoch = 0;
+  private lastId = 0;
+
+  constructor(
+    official: Official,
+    source: string,
+    stylesheet: string,
+    maxCandidates: number,
+    maxStrings: number,
+  ) {
+    this.official = official;
+    this.source = source;
+    this.stylesheet = stylesheet;
+    this.maxCandidates = maxCandidates;
+    this.maxStrings = maxStrings;
+  }
+
+  get css(): string {
+    return this.sheet;
+  }
+
+  get stats(): TailwindCompilerStats {
+    return {
+      candidates: this.candidates.size,
+      strings: this.strings.size,
+      generation: this.generation,
+      builds: this.builds,
+    };
+  }
+
+  private nextId = (): number => ++this.lastId;
+
+  private hold(name: string, status: Entry["status"], reason = ""): Entry {
+    return {
+      name,
+      status,
+      reason,
+      selectors: [],
+      branches: [],
+      records: [],
+      generation: this.generation,
+      pins: 0,
+    };
+  }
+
+  private materialize(entry: Entry): void {
+    const refs = this.index.byClass.get(entry.name) ?? [];
+    entry.records = entry.branches.map((b) => ({
+      programId: b.id,
+      candidate: entry.name,
+      declarations: b.declarations.map((d) => ({
+        property: d.property,
+        value: d.value,
+        important: d.important,
+        cssLayer: b.layer,
+        specificity: b.specificity,
+        ruleOrder: refs[b.slot].order,
+      })),
+      conditions: b.conditions,
+      customPropertyDefaults: this.index.defaults,
+      source: { compiler: COMPILER, stylesheet: this.stylesheet, selector: b.selector },
+    }));
+    entry.generation = this.generation;
+  }
+
+  private build(name: string, previous?: Entry): Entry {
+    const refs = this.index.byClass.get(name);
+    if (refs === undefined) return this.hold(name, "unknown");
+    let entry: Entry;
+    try {
+      const branches = derive(name, refs, this.nextId, previous?.branches ?? []);
+      // Official rules that only mention the class as a group/peer marker are not CSS for it.
+      entry = this.hold(name, branches.length === 0 ? "unknown" : "records");
+      entry.branches = branches;
+      entry.selectors = refs.map((r) => r.selector);
+      this.materialize(entry);
+      for (const record of entry.records) validateProgramRecord(record);
+    } catch (error) {
+      if (error instanceof UnsupportedError) entry = this.hold(name, "unsupported", error.message);
+      else if (error instanceof RecordContractError)
+        entry = this.hold(name, "unsupported", error.code);
+      else throw error;
+    }
+    for (const stale of previous?.branches.slice(entry.branches.length) ?? []) {
+      this.retired.push(stale.id);
+    }
+    return entry;
+  }
+
+  /** Rule order and defaults are properties of the cumulative sheet; ids and conditions are not. */
+  private refresh(entry: Entry): Entry {
+    if (entry.status !== "records") return entry;
+    const refs = this.index.byClass.get(entry.name) ?? [];
+    if (
+      refs.length === entry.selectors.length &&
+      refs.every((r, i) => r.selector === entry.selectors[i])
+    ) {
+      this.materialize(entry);
+      return entry;
+    }
+    const next = this.build(entry.name, entry);
+    next.pins = entry.pins;
+    return next;
+  }
+
+  private evict(): void {
+    for (const [name, entry] of this.candidates) {
+      if (this.candidates.size <= this.maxCandidates) break;
+      if (entry.pins > 0) continue;
+      this.candidates.delete(name);
+      for (const b of entry.branches) this.retired.push(b.id);
+      this.epoch++;
+    }
+    for (const [source, cached] of this.strings) {
+      if (this.strings.size <= this.maxStrings) break;
+      if (cached.retained.count === 0) this.strings.delete(source);
+    }
+  }
+
+  private touch(name: string, entry: Entry): void {
+    this.candidates.delete(name);
+    this.candidates.set(name, entry);
+  }
+
+  /**
+   * Tailwind's `build` is cumulative and cannot forget candidates, so the cost of every build grows
+   * with all candidates ever seen. A spare official compiler is prepared off the commit path and,
+   * once the cumulative set has doubled past the live set, swapped in seeded with live candidates.
+   */
+  private async prepareSpare(): Promise<void> {
+    try {
+      this.spareReady = await compile(this.source);
+    } catch {
+      this.spare = undefined;
+    }
+  }
+
+  private rebuildSheet(fresh: string[]): void {
+    this.builds++;
+    let batch = fresh;
+    if (this.spareReady !== undefined) {
+      this.official = this.spareReady;
+      this.spareReady = undefined;
+      this.spare = undefined;
+      this.built = 0;
+      batch = [...fresh];
+      for (const [name, entry] of this.candidates) {
+        if (entry.status !== "unknown") batch.push(name);
+      }
+    }
+    const next = this.official.build(batch);
+    this.built += batch.length;
+    if (
+      this.spare === undefined &&
+      this.built > 2 * Math.max(this.maxCandidates, this.candidates.size)
+    ) {
+      this.spare = this.prepareSpare();
+    }
+    if (next === this.sheet) return;
+    this.sheet = next;
+    this.index = buildIndex(next);
+    this.generation++;
+  }
+
+  private cached(source: string): CachedString | undefined {
+    const hit = this.strings.get(source);
+    if (hit === undefined || hit.generation !== this.generation || hit.epoch !== this.epoch) {
+      return undefined;
+    }
+    this.strings.delete(source);
+    this.strings.set(source, hit);
+    for (const token of hit.tokens) {
+      const entry = this.candidates.get(token);
+      if (entry !== undefined) this.touch(token, entry);
+    }
+    return hit;
+  }
+
+  compileClasses(source: string): TailwindCompileResult {
+    const hit = this.cached(source);
+    if (hit !== undefined) return hit.result;
+    this.evict();
+    const tokens = [...new Set(source.split(/\s+/u).filter((t) => t !== ""))];
+    const fresh = tokens.filter((t) => !this.candidates.has(t));
+    if (fresh.length > 0) this.rebuildSheet(fresh);
+    const records: TailwindRecord[] = [];
+    const unknown: string[] = [];
+    const unsupported: UnsupportedCandidate[] = [];
+    for (const token of tokens) {
+      const known = this.candidates.get(token);
+      let entry: Entry;
+      if (known === undefined) entry = this.build(token);
+      else entry = known.generation === this.generation ? known : this.refresh(known);
+      this.touch(token, entry);
+      if (entry.status === "unknown") unknown.push(token);
+      else if (entry.status === "unsupported") {
+        unsupported.push({ candidate: token, reason: entry.reason });
+      } else records.push(...entry.records);
+    }
+    const generation = this.generation;
+    const result: TailwindCompileResult = { records, unknown, unsupported, generation };
+    const retained = this.strings.get(source)?.retained ?? { count: 0 };
+    this.strings.delete(source);
+    this.strings.set(source, { retained, tokens, epoch: this.epoch, generation, result });
+    return result;
+  }
+
+  retain(source: string): void {
+    this.compileClasses(source);
+    const cached = this.strings.get(source);
+    if (cached === undefined || cached.retained.count++ > 0) return;
+    for (const token of cached.tokens) {
+      const entry = this.candidates.get(token);
+      if (entry !== undefined) entry.pins++;
+    }
+  }
+
+  release(source: string): void {
+    const cached = this.strings.get(source);
+    if (cached === undefined || cached.retained.count === 0) {
+      throw new RangeError("release without a matching retain");
+    }
+    if (--cached.retained.count > 0) return;
+    for (const token of cached.tokens) {
+      const entry = this.candidates.get(token);
+      if (entry !== undefined) entry.pins--;
+    }
+  }
+
+  takeRetired(): number[] {
+    return this.retired.splice(0);
+  }
+}
+
+export async function createTailwindCompiler(
+  options: TailwindCompilerOptions = {},
+): Promise<TailwindCompiler> {
+  const maxCandidates = options.maxCandidates ?? DEFAULT_MAX_CANDIDATES;
+  const maxStrings = options.maxStrings ?? DEFAULT_MAX_STRINGS;
+  if (
+    !Number.isInteger(maxCandidates) ||
+    maxCandidates < 1 ||
+    !Number.isInteger(maxStrings) ||
+    maxStrings < 1
+  ) {
+    throw new RangeError("Tailwind cache bounds must be positive integers");
+  }
+  const themeCss = readFileSync(
+    createRequire(import.meta.url).resolve("tailwindcss/theme.css"),
+    "utf8",
+  );
+  const variants = Object.entries(options.customVariants ?? {})
+    .map(([name, definition]) => `@custom-variant ${name} (${definition});`)
+    .join("\n");
+  const extras = [options.theme ?? "", variants].filter((part) => part !== "");
+  const stylesheet = [
+    "theme.css",
+    ...(options.theme === undefined ? [] : [`theme[${hash(options.theme)}]`]),
+    ...(variants === "" ? [] : [`variants[${hash(variants)}]`]),
+    UTILITIES,
+  ].join(" + ");
+  const source = [themeCss, ...extras, UTILITIES].join("\n");
+  return new Session(await compile(source), source, stylesheet, maxCandidates, maxStrings);
+}
+
+/** postcss types `Declaration.important` as boolean but leaves it undefined unless `!important`. */
+function postcssFlag(value: boolean | undefined): boolean {
+  return value === true;
+}
