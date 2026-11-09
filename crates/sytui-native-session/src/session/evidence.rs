@@ -404,7 +404,7 @@ impl NativeSession {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
         Ok(state.last_applied_commit.as_ref().map(|applied| {
-            let mut snapshot = applied.observables.clone();
+            let mut snapshot = applied.observables.to_native();
             snapshot.input.clone_from(&state.last_input_observation);
             snapshot.events.clone_from(&state.last_event_observations);
             snapshot

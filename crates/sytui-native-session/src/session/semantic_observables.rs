@@ -1,13 +1,13 @@
 //! Semantic authority and input observables for native sessions.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
 use sytui_engine::{Engine, NodeKind, NodeSnapshotRef};
 use sytui_frontend::DispatchOutcome;
 use sytui_protocol::{
-    BoundedText, EventSequence, HostHandle, SemanticRole, semantic_property_bool,
-    semantic_property_optional_bool,
+    BoundedText, EventSequence, HostHandle, Mutation, MutationBatch, SemanticRole,
+    semantic_property_bool, semantic_property_optional_bool,
 };
 
 use crate::{
@@ -38,13 +38,203 @@ pub(super) fn semantic_focusable_node(engine: &Engine, handle: HostHandle) -> bo
             .is_some_and(|node| semantic_role_ref(node.properties()).is_some())
 }
 
-pub(super) fn set_focus_observables(
-    snapshot: &mut NativeAuthoritySnapshot,
-    focused_node: Option<HostHandle>,
-) {
-    let focused_node_id = focused_node.map(|handle| handle.node().get().to_string());
-    snapshot.focus.focused_node_id.clone_from(&focused_node_id);
-    snapshot.semantic_snapshot.focused_node_id = focused_node_id;
+/// Structure-shared authority observables of one applied commit. Nodes sit
+/// behind `Arc`s so a commit that only rewrites text copies pointers, not
+/// strings; `to_native` materializes the public shape on demand.
+#[derive(Debug, Clone)]
+pub(crate) struct AuthoritySnapshot {
+    root_id: Option<String>,
+    scene: Vec<Arc<NativeSceneNodeSnapshot>>,
+    classes: Arc<Vec<String>>,
+    focus_order: Arc<Vec<String>>,
+    semantic: Vec<Arc<NativeSemanticNodeSnapshot>>,
+    projection: Vec<Arc<NativeSemanticTextProjection>>,
+    /// Scene and semantic positions per node; changes only with tree structure.
+    slots: Arc<HashMap<u64, Slot>>,
+    session_generation: String,
+    revision: String,
+    focused_node_id: Option<String>,
+    text_bytes: usize,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Slot {
+    scene: usize,
+    semantic: Option<usize>,
+}
+
+impl AuthoritySnapshot {
+    /// Resident text accounting (string capacities), charged against the snapshot budget.
+    pub(super) const fn text_bytes(&self) -> usize {
+        self.text_bytes
+    }
+
+    pub(super) fn scene_root_id(&self) -> Option<&str> {
+        self.root_id.as_deref()
+    }
+
+    pub(super) fn scene_node(&self, id: &str) -> Option<&NativeSceneNodeSnapshot> {
+        let slot = self.slots.get(&id.parse::<u64>().ok()?)?;
+        Some(&**self.scene.get(slot.scene)?).filter(|node| node.id == id)
+    }
+
+    pub(super) fn semantic_node(&self, id: &str) -> Option<&NativeSemanticNodeSnapshot> {
+        let slot = self.slots.get(&id.parse::<u64>().ok()?)?;
+        Some(&**self.semantic.get(slot.semantic?)?).filter(|node| node.id == id)
+    }
+
+    pub(super) fn set_focus(&mut self, focused_node: Option<HostHandle>) {
+        self.focused_node_id = focused_node.map(|handle| handle.node().get().to_string());
+    }
+
+    /// The public snapshot without input or event observations.
+    pub(crate) fn to_native(&self) -> NativeAuthoritySnapshot {
+        NativeAuthoritySnapshot {
+            scene: NativeSceneSnapshot {
+                root_id: self.root_id.clone(),
+                nodes: self.scene.iter().map(|node| (**node).clone()).collect(),
+            },
+            style: NativeStyleSnapshot { classes: (*self.classes).clone() },
+            focus: NativeFocusSnapshot {
+                focused_node_id: self.focused_node_id.clone(),
+                order: (*self.focus_order).clone(),
+                scope: String::from("root"),
+            },
+            semantic_snapshot: NativeSemanticSnapshot {
+                spec_contract_id: String::from("accessibility"),
+                spec_revision: String::from("0.4"),
+                session_generation: self.session_generation.clone(),
+                revision: self.revision.clone(),
+                focused_node_id: self.focused_node_id.clone(),
+                nodes: self.semantic.iter().map(|node| (**node).clone()).collect(),
+                textual_projection: self.projection.iter().map(|node| (**node).clone()).collect(),
+                live_updates: Vec::new(),
+                full_resync: true,
+            },
+            input: None,
+            events: Vec::new(),
+        }
+    }
+
+    /// Applies a commit that only rewrote node text, in time proportional to
+    /// the changed nodes. `None` means the commit changed structure or
+    /// semantics this cannot patch; build a fresh snapshot instead.
+    pub(super) fn with_text_updates(
+        &self,
+        engine: &Engine,
+        changed: &[HostHandle],
+        transaction: u64,
+        context: &CommitContext,
+        focused_node: Option<HostHandle>,
+    ) -> BindingResult<Option<Self>> {
+        let mut next = self.clone();
+        for handle in changed {
+            let Some(slot) = self.slots.get(&handle.node().get()).copied() else { return Ok(None) };
+            let Ok(node) = engine.node_ref(*handle) else { return Ok(None) };
+            let scene = scene_node_snapshot(&node);
+            let old_scene = &next.scene[slot.scene];
+            if scene.kind != old_scene.kind || scene.children != old_scene.children {
+                return Ok(None);
+            }
+            next.text_bytes =
+                next.text_bytes - scene_text_bytes(old_scene) + scene_text_bytes(&scene);
+            next.scene[slot.scene] = Arc::new(scene);
+            let display_only = engine.is_cell_fallback_node(*handle).unwrap_or(true);
+            let has_semantics = !display_only && semantic_role_ref(node.properties()).is_some();
+            if has_semantics != slot.semantic.is_some() {
+                return Ok(None);
+            }
+            let Some(index) = slot.semantic else { continue };
+            let parent_id = next.semantic[index].parent_id.clone();
+            let Some(semantic) = semantic_node_content(&node, parent_id) else { return Ok(None) };
+            let projection = text_projection(index, &semantic);
+            next.text_bytes = next.text_bytes
+                - semantic_text_bytes(&next.semantic[index])
+                - projection_text_bytes(&next.projection[index])
+                + semantic_text_bytes(&semantic)
+                + projection_text_bytes(&projection);
+            next.semantic[index] = Arc::new(semantic);
+            next.projection[index] = Arc::new(projection);
+        }
+        next.session_generation = context.session_generation.to_string();
+        next.revision = transaction.to_string();
+        next.focused_node_id = focused_node.map(|handle| handle.node().get().to_string());
+        if let Some(focused) = next.focused_node_id.as_deref() {
+            if next.semantic_node(focused).is_none() {
+                return Err(BindingError::invalid_input(
+                    "focused node is missing from the semantic snapshot",
+                ));
+            }
+        }
+        ensure_authority_snapshot_text_budget(next.text_bytes, MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES)?;
+        Ok(Some(next))
+    }
+
+    /// Recounts the retained text from scratch; the stored count must always equal it.
+    #[cfg(test)]
+    pub(super) fn recount_text_bytes(&self) -> usize {
+        self.scene.iter().map(|node| scene_text_bytes(node)).sum::<usize>()
+            + self.classes.iter().map(String::capacity).sum::<usize>()
+            + self.semantic.iter().map(|node| semantic_text_bytes(node)).sum::<usize>()
+            + self.projection.iter().map(|node| projection_text_bytes(node)).sum::<usize>()
+    }
+}
+
+/// The handles a batch rewrites when it changes node text and nothing else.
+pub(super) fn text_only_changes(batch: &MutationBatch) -> Option<Vec<HostHandle>> {
+    batch
+        .operations()
+        .iter()
+        .filter_map(|operation| match operation {
+            Mutation::SetText { handle, .. }
+            | Mutation::InsertText { handle, .. }
+            | Mutation::DeleteText { handle, .. } => Some(Some(*handle)),
+            Mutation::Commit { .. } => None,
+            _ => Some(None),
+        })
+        .collect()
+}
+
+fn scene_node_snapshot(node: &NodeSnapshotRef<'_>) -> NativeSceneNodeSnapshot {
+    let kind = match node.kind() {
+        NodeKind::Root | NodeKind::View => "view",
+        NodeKind::Text => "text",
+    };
+    NativeSceneNodeSnapshot {
+        id: node.handle().node().get().to_string(),
+        kind: String::from(kind),
+        children: node.children_ids().iter().map(|child| child.get().to_string()).collect(),
+        text: node.text().map(String::from),
+    }
+}
+
+fn text_projection(
+    order: usize,
+    node: &NativeSemanticNodeSnapshot,
+) -> NativeSemanticTextProjection {
+    NativeSemanticTextProjection {
+        node_id: node.id.clone(),
+        order: u32::try_from(order).unwrap_or(u32::MAX),
+        text: if node.redacted {
+            String::new()
+        } else {
+            node.value.clone().or_else(|| Some(node.name.clone())).unwrap_or_default()
+        },
+    }
+}
+
+fn scene_text_bytes(node: &NativeSceneNodeSnapshot) -> usize {
+    node.text.as_ref().map_or(0, String::capacity)
+}
+
+fn semantic_text_bytes(node: &NativeSemanticNodeSnapshot) -> usize {
+    node.description.as_ref().map_or(0, String::capacity)
+        + node.name.capacity()
+        + node.value.as_ref().map_or(0, String::capacity)
+}
+
+fn projection_text_bytes(projection: &NativeSemanticTextProjection) -> usize {
+    projection.text.capacity()
 }
 
 pub(super) fn authority_snapshot(
@@ -52,35 +242,29 @@ pub(super) fn authority_snapshot(
     transaction: u64,
     context: &CommitContext,
     focused_node: Option<HostHandle>,
-) -> BindingResult<NativeAuthoritySnapshot> {
+) -> BindingResult<AuthoritySnapshot> {
     let semantic_handles = preflight_authority_snapshot(engine, MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES)?;
     let handles = collect_scene_handles(engine)?;
     let root_id = engine.roots().first().map(|root| root.node().get().to_string());
-    let mut nodes = Vec::with_capacity(handles.len());
+    let mut scene = Vec::with_capacity(handles.len());
+    let mut slots = HashMap::with_capacity(handles.len());
     let mut classes = Vec::new();
     let mut focus_order = Vec::new();
     for handle in &handles {
         let node = engine.node_ref(*handle).map_err(|error| {
             BindingError::internal(format!("native scene snapshot failed: {error}"))
         })?;
-        let kind = match node.kind() {
-            NodeKind::Root | NodeKind::View => "view",
-            NodeKind::Text => "text",
-        };
         if !node.class_source().is_empty() {
             classes.extend(node.class_source().split_whitespace().map(String::from));
         }
         if focusable_node(engine, *handle) {
             focus_order.push(handle.node().get().to_string());
         }
-        nodes.push(NativeSceneNodeSnapshot {
-            id: handle.node().get().to_string(),
-            kind: String::from(kind),
-            children: node.children_ids().iter().map(|child| child.get().to_string()).collect(),
-            text: node.text().map(String::from),
-        });
+        slots.insert(handle.node().get(), Slot { scene: scene.len(), semantic: None });
+        scene.push(Arc::new(scene_node_snapshot(&node)));
     }
-    let mut semantic_nodes = Vec::new();
+    let mut semantic = Vec::new();
+    let mut projection = Vec::new();
     for handle in &handles {
         if engine.is_cell_fallback_node(*handle).unwrap_or(true) {
             continue;
@@ -88,97 +272,46 @@ pub(super) fn authority_snapshot(
         let node = engine.node_ref(*handle).map_err(|error| {
             BindingError::internal(format!("native semantic node failed: {error}"))
         })?;
-        if let Some(snapshot) = semantic_node_snapshot(engine, &node, &semantic_handles)? {
-            semantic_nodes.push(snapshot);
+        if semantic_role_ref(node.properties()).is_none() {
+            continue;
+        }
+        let parent_id =
+            semantic_parent_id(engine, &node, &semantic_handles)?.map(|id| id.to_string());
+        if let Some(snapshot) = semantic_node_content(&node, parent_id) {
+            if let Some(slot) = slots.get_mut(&handle.node().get()) {
+                slot.semantic = Some(semantic.len());
+            }
+            projection.push(Arc::new(text_projection(semantic.len(), &snapshot)));
+            semantic.push(Arc::new(snapshot));
         }
     }
-    let textual_projection = semantic_nodes
-        .iter()
-        .enumerate()
-        .map(|(order, node)| NativeSemanticTextProjection {
-            node_id: node.id.clone(),
-            order: u32::try_from(order).unwrap_or(u32::MAX),
-            text: if node.redacted {
-                String::new()
-            } else {
-                node.value.clone().or_else(|| Some(node.name.clone())).unwrap_or_default()
-            },
-        })
-        .collect();
-    if let Some(focused_node) = focused_node {
-        if !semantic_nodes.iter().any(|node| node.id == focused_node.node().get().to_string()) {
+    let focused_node_id = focused_node.map(|handle| handle.node().get().to_string());
+    if let Some(focused) = focused_node_id.as_deref() {
+        if !semantic.iter().any(|node| node.id == focused) {
             return Err(BindingError::invalid_input(
                 "focused node is missing from the semantic snapshot",
             ));
         }
     }
-    let snapshot = NativeAuthoritySnapshot {
-        scene: NativeSceneSnapshot { root_id, nodes },
-        style: NativeStyleSnapshot { classes },
-        focus: NativeFocusSnapshot {
-            focused_node_id: focused_node.map(|handle| handle.node().get().to_string()),
-            order: focus_order,
-            scope: String::from("root"),
-        },
-        semantic_snapshot: NativeSemanticSnapshot {
-            spec_contract_id: String::from("accessibility"),
-            spec_revision: String::from("0.4"),
-            session_generation: context.session_generation.to_string(),
-            revision: transaction.to_string(),
-            focused_node_id: focused_node.map(|handle| handle.node().get().to_string()),
-            nodes: semantic_nodes,
-            textual_projection,
-            live_updates: Vec::new(),
-            full_resync: true,
-        },
-        input: None,
-        events: Vec::new(),
+    let mut snapshot = AuthoritySnapshot {
+        root_id,
+        scene,
+        classes: Arc::new(classes),
+        focus_order: Arc::new(focus_order),
+        semantic,
+        projection,
+        slots: Arc::new(slots),
+        session_generation: context.session_generation.to_string(),
+        revision: transaction.to_string(),
+        focused_node_id,
+        text_bytes: 0,
     };
-    ensure_authority_snapshot_text_budget(
-        authority_snapshot_text_bytes(&snapshot)?,
-        MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES,
-    )?;
+    snapshot.text_bytes = snapshot.scene.iter().map(|node| scene_text_bytes(node)).sum::<usize>()
+        + snapshot.classes.iter().map(String::capacity).sum::<usize>()
+        + snapshot.semantic.iter().map(|node| semantic_text_bytes(node)).sum::<usize>()
+        + snapshot.projection.iter().map(|node| projection_text_bytes(node)).sum::<usize>();
+    ensure_authority_snapshot_text_budget(snapshot.text_bytes, MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES)?;
     Ok(snapshot)
-}
-
-pub(super) fn authority_snapshot_text_bytes(
-    snapshot: &NativeAuthoritySnapshot,
-) -> BindingResult<usize> {
-    let mut total = 0;
-    for node in &snapshot.scene.nodes {
-        if let Some(text) = node.text.as_ref() {
-            add_snapshot_text(&mut total, text)?;
-        }
-    }
-    for class in &snapshot.style.classes {
-        add_snapshot_text(&mut total, class)?;
-    }
-    for node in &snapshot.semantic_snapshot.nodes {
-        add_optional_snapshot_text(&mut total, node.description.as_ref())?;
-        add_snapshot_text(&mut total, &node.name)?;
-        add_optional_snapshot_text(&mut total, node.value.as_ref())?;
-    }
-    for projection in &snapshot.semantic_snapshot.textual_projection {
-        add_snapshot_text(&mut total, &projection.text)?;
-    }
-    for update in &snapshot.semantic_snapshot.live_updates {
-        add_snapshot_text(&mut total, &update.text)?;
-    }
-    Ok(total)
-}
-
-fn add_snapshot_text(total: &mut usize, value: &String) -> BindingResult<()> {
-    *total = total.checked_add(value.capacity()).ok_or_else(|| {
-        BindingError::internal("native authority snapshot text accounting overflowed")
-    })?;
-    Ok(())
-}
-
-fn add_optional_snapshot_text(total: &mut usize, value: Option<&String>) -> BindingResult<()> {
-    if let Some(value) = value {
-        add_snapshot_text(total, value)?;
-    }
-    Ok(())
 }
 
 fn ensure_authority_snapshot_text_budget(bytes: usize, maximum_bytes: usize) -> BindingResult<()> {
@@ -355,16 +488,13 @@ pub(super) fn property_bool(
     matches!(properties.get(name), Some(sytui_protocol::PropertyValue::Bool(true)))
 }
 
-pub(super) fn semantic_node_snapshot(
-    engine: &Engine,
+/// Semantic content of a node that carries a role; the caller resolves its semantic parent.
+fn semantic_node_content(
     node: &NodeSnapshotRef<'_>,
-    semantic_handles: &BTreeSet<u64>,
-) -> BindingResult<Option<NativeSemanticNodeSnapshot>> {
-    let Some(role) = semantic_role_ref(node.properties()) else {
-        return Ok(None);
-    };
+    parent_id: Option<String>,
+) -> Option<NativeSemanticNodeSnapshot> {
+    let role = semantic_role_ref(node.properties())?;
     let id = node.handle().node().get();
-    let parent_id = semantic_parent_id(engine, node, semantic_handles)?.map(|id| id.to_string());
     let text = node.text().unwrap_or_default();
     let redacted = semantic_property_bool(node.properties(), "semanticSensitive");
     let explicit_name = semantic_property_text_ref(node.properties(), &["semanticName", "label"]);
@@ -395,7 +525,7 @@ pub(super) fn semantic_node_snapshot(
             end: u32::try_from(text.encode_utf16().count()).unwrap_or(u32::MAX),
         })
     };
-    Ok(Some(NativeSemanticNodeSnapshot {
+    Some(NativeSemanticNodeSnapshot {
         actions: Vec::new(),
         bounds: None,
         description,
@@ -413,7 +543,7 @@ pub(super) fn semantic_node_snapshot(
         },
         text_range,
         value,
-    }))
+    })
 }
 
 pub(super) fn native_input_dispatch(
@@ -740,10 +870,11 @@ mod tests {
 
         let snapshot = authority_snapshot(&engine, 2, &CommitContext::default(), None)
             .expect("bounded snapshot");
-        let text_bytes = authority_snapshot_text_bytes(&snapshot).expect("text accounting");
+        let text_bytes = snapshot.text_bytes();
 
         assert_eq!(text_bytes, MAX_TEXT_BYTES as usize * 3 + 6);
-        assert_eq!(snapshot.style.classes, ["p-1", "p-1"]);
+        assert_eq!(text_bytes, snapshot.recount_text_bytes());
+        assert_eq!(snapshot.to_native().style.classes, ["p-1", "p-1"]);
         assert!(text_bytes <= MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES);
     }
 
@@ -783,8 +914,9 @@ mod tests {
         assert!(focusable_node(&engine, handle(2)));
         assert!(!focusable_node(&engine, handle(3)));
         assert!(!focusable_node(&engine, handle(4)));
-        let snapshot =
-            authority_snapshot(&engine, 1, &CommitContext::default(), None).expect("snapshot");
+        let snapshot = authority_snapshot(&engine, 1, &CommitContext::default(), None)
+            .expect("snapshot")
+            .to_native();
         assert_eq!(snapshot.focus.order, ["2"]);
         assert!(
             snapshot.semantic_snapshot.nodes.iter().all(|node| node.id != "3" && node.id != "4")
@@ -796,5 +928,88 @@ mod tests {
                 .iter()
                 .all(|text| !text.text.contains("duplicate"))
         );
+    }
+
+    #[test]
+    fn text_updates_patch_to_exactly_the_rebuilt_snapshot() {
+        let mut engine = Engine::new();
+        apply(
+            &mut engine,
+            vec![
+                Mutation::CreateRoot { handle: handle(1) },
+                Mutation::CreateView { handle: handle(2), parent: handle(1) },
+                Mutation::CreateText {
+                    handle: handle(3),
+                    parent: handle(2),
+                    text: bounded_text("a"),
+                },
+                Mutation::CreateText {
+                    handle: handle(4),
+                    parent: handle(2),
+                    text: bounded_text("b"),
+                },
+                Mutation::SetProperty {
+                    handle: handle(2),
+                    name: bounded_text("semanticRole"),
+                    value: PropertyValue::Text(bounded_text("button")),
+                },
+                Mutation::SetProperty {
+                    handle: handle(3),
+                    name: bounded_text("semanticRole"),
+                    value: PropertyValue::Text(bounded_text("textbox")),
+                },
+                Mutation::SetProperty {
+                    handle: handle(3),
+                    name: bounded_text("semanticValue"),
+                    value: PropertyValue::Text(bounded_text("old value")),
+                },
+                Mutation::SetStyle {
+                    handle: handle(3),
+                    name: bounded_text("focusable"),
+                    value: PropertyValue::Bool(true),
+                },
+                Mutation::Append { parent: handle(2), child: handle(3) },
+                Mutation::Append { parent: handle(2), child: handle(4) },
+            ],
+            1,
+        );
+        let context = CommitContext::default();
+        let before = authority_snapshot(&engine, 1, &context, Some(handle(3))).expect("snapshot");
+
+        let batch = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::SetText { handle: handle(3), text: bounded_text("a longer text") },
+                Mutation::SetText { handle: handle(4), text: bounded_text("c") },
+                Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+            ],
+        )
+        .expect("batch");
+        let changed = text_only_changes(&batch).expect("text-only batch");
+        engine.apply_batch(&batch).expect("batch applies");
+
+        let patched = before
+            .with_text_updates(&engine, &changed, 2, &context, Some(handle(3)))
+            .expect("patch")
+            .expect("patchable");
+        let rebuilt = authority_snapshot(&engine, 2, &context, Some(handle(3))).expect("rebuilt");
+        assert_eq!(format!("{:?}", patched.to_native()), format!("{:?}", rebuilt.to_native()));
+        assert_eq!(patched.text_bytes(), rebuilt.text_bytes());
+        assert_eq!(patched.text_bytes(), patched.recount_text_bytes());
+        assert_ne!(patched.text_bytes(), before.text_bytes());
+    }
+
+    #[test]
+    fn structural_batches_are_not_text_only() {
+        let batch = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::SetText { handle: handle(3), text: bounded_text("x") },
+                Mutation::SetStyleClasses { handle: handle(3), source: bounded_text("p-1") },
+                Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+            ],
+        )
+        .expect("batch");
+        assert!(text_only_changes(&batch).is_none());
     }
 }

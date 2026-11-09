@@ -3,9 +3,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use super::super::evidence::native_vector_graphics_evidence_is_current;
 use super::super::semantic_observables::semantic_focusable_node;
 use super::super::types::{InputTarget, PendingInput, SessionState, WorkerOperationKind};
-use super::super::{
-    focusable_node, native_input_dispatch, native_input_observation, set_focus_observables,
-};
+use super::super::{focusable_node, native_input_dispatch, native_input_observation};
 use super::dispatch::WakeNotifier;
 use super::outcome::{publish_input_error, publish_input_event};
 use super::runtime::WorkerRuntime;
@@ -83,7 +81,7 @@ pub(crate) fn execute_input(
         }
         if let Ok(mut guard) = state.lock() {
             if let Some(applied) = guard.last_applied_commit.as_mut() {
-                set_focus_observables(&mut applied.observables, runtime.focused_node);
+                applied.observables.set_focus(runtime.focused_node);
             }
         }
     }

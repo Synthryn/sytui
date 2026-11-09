@@ -119,6 +119,8 @@ pub(crate) struct NativeInputDispatcher {
     pub(crate) dispatcher: SemanticDispatcher,
     pub(crate) emitted: Rc<RefCell<VecDeque<EmittedCommand>>>,
     pub(crate) routes: BTreeMap<CallbackToken, RegisteredInputRoute>,
+    /// The target bindings the routes were bound under.
+    target_bindings: Vec<TargetBinding>,
 }
 
 impl NativeInputDispatcher {
@@ -127,7 +129,13 @@ impl NativeInputDispatcher {
             dispatcher: SemanticDispatcher::new(),
             emitted: Rc::new(RefCell::new(VecDeque::new())),
             routes: BTreeMap::new(),
+            target_bindings: Vec::new(),
         }
+    }
+
+    /// Whether routes built under `target_bindings` are still the routes of this dispatcher.
+    pub(crate) fn bound_under(&self, target_bindings: &[TargetBinding]) -> bool {
+        self.target_bindings == target_bindings
     }
 
     pub(crate) fn from_engine(
@@ -135,6 +143,7 @@ impl NativeInputDispatcher {
         target_bindings: &[TargetBinding],
     ) -> BindingResult<Self> {
         let mut native = Self::new();
+        native.target_bindings = target_bindings.to_vec();
         let handles = collect_scene_handles(engine)?;
         for handle in handles {
             let node = engine.node_ref(handle).map_err(|error| {

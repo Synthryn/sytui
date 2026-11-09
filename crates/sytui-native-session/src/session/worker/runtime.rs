@@ -6,8 +6,8 @@ use std::sync::atomic::Ordering;
 
 use super::super::types::NATIVE_ENGINE_MAX_RECORDS;
 use super::super::{
-    HostHandle, Limits, MAX_BATCH_BYTES, MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES, MAX_NESTING_DEPTH,
-    MAX_PENDING_COMMITS, MAX_TEXT_BYTES,
+    AuthoritySnapshot, HostHandle, Limits, MAX_BATCH_BYTES, MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES,
+    MAX_NESTING_DEPTH, MAX_PENDING_COMMITS, MAX_TEXT_BYTES,
 };
 use super::clocks::NativeReadyPublicationClock;
 use super::deferred_uploads::DeferredUploads;
@@ -26,6 +26,9 @@ pub(crate) struct WorkerRuntime {
     pub(crate) engine: Engine,
     // Discarded layout probes retain mutations without replacing presented input authority.
     pub(crate) pending_engine: Option<Engine>,
+    /// Observables of `engine` and `pending_engine`: the base a text-only commit patches.
+    pub(crate) authority: Option<AuthoritySnapshot>,
+    pub(crate) pending_authority: Option<AuthoritySnapshot>,
     pub(crate) input_dispatcher: NativeInputDispatcher,
     pub(crate) terminal: NativeTerminal,
     pub(crate) frame_columns: u16,
@@ -103,6 +106,8 @@ impl WorkerRuntime {
         let runtime = Self {
             engine: Engine::with_limits(engine_limits),
             pending_engine: None,
+            authority: None,
+            pending_authority: None,
             input_dispatcher: NativeInputDispatcher::new(),
             terminal,
             frame_columns: DEFAULT_COLUMNS,

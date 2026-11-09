@@ -351,11 +351,13 @@ impl CommitContext {
         Ok((context, next_base))
     }
 
+    /// `geometry` is already bound to `target_bindings`; the witness check below
+    /// is the contract that it belongs to this commit.
     pub(crate) fn applied(
-        self,
+        &self,
         transaction: u64,
-        geometry: &NativeInteractionGeometry,
-        native_frame: &NativeFrameSnapshot,
+        geometry: NativeInteractionGeometry,
+        native_frame: NativeFrameSnapshot,
         ansi_spans: &[sytui_engine::AnsiFrameSpan],
     ) -> BindingResult<NativeAppliedCommit> {
         if !geometry.witness_matches(
@@ -377,9 +379,9 @@ impl CommitContext {
             root_epoch: self.root_epoch.to_string(),
             columns: u32::from(self.columns),
             rows: u32::from(self.rows),
-            frame: self.frame.unwrap_or_else(|| native_frame.frame_hash.clone()),
-            geometry: geometry.bind_targets(&self.target_bindings)?,
-            native_frame: native_frame.clone(),
+            frame: self.frame.clone().unwrap_or_else(|| native_frame.frame_hash.clone()),
+            geometry,
+            native_frame,
             ansi_spans: ansi_spans
                 .iter()
                 .map(native_ansi_span)

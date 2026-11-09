@@ -11,7 +11,7 @@ pub(super) use admission::assemble_input;
 pub(super) use commit::committed_focus;
 #[cfg(all(test, feature = "napi"))]
 pub(super) use commit::style_cache_color_depth;
-pub(super) use commit::{apply_pending_commit, commit_frame_for};
+pub(super) use commit::{PreviousReceipt, apply_pending_commit, commit_frame_for};
 #[cfg(any(feature = "napi", test))]
 pub(super) use orchestration::{WakeHandlerReleaseError, release_wake_handler};
 pub(super) use output::cursor_admission_waits_for_proof;

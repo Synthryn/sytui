@@ -179,7 +179,7 @@ pub(crate) struct AppliedCommit {
     pub(crate) applied: Arc<CompactNativeAppliedCommit>,
     pub(crate) applied_resident_bytes: usize,
     pub(crate) observable_text_bytes: usize,
-    pub(crate) observables: NativeAuthoritySnapshot,
+    pub(crate) observables: AuthoritySnapshot,
 }
 
 #[derive(Debug, Clone)]

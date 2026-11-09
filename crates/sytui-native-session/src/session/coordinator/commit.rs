@@ -1,12 +1,12 @@
 use super::super::{
-    AnsiColorDepth, BTreeSet, BindingError, BindingResult, CommitContext, Engine, HitTestIndex,
-    HostHandle, LayoutResult, Mutation, MutationBatch, NativeAuthoritySnapshot, NativeEvent,
+    AnsiColorDepth, AuthoritySnapshot, BTreeSet, BindingError, BindingResult, CommitContext,
+    Engine, HitTestIndex, HostHandle, LayoutResult, Mutation, MutationBatch, NativeEvent,
     NativeFrameSnapshot, NativeInputDispatcher, NativeInteractionGeometry, NativeTerminal,
     PendingCommit, SemanticEvent, StyleCacheContext, StyleCacheNodeIdentity,
     StyleCapabilityEvidence, StyleCapabilityTier, StyleColorDepth, StyleEnvironment,
     StyleEnvironmentGenerations, StyleLocalStateKey, StyleLocalVariantContext, StyleMotionEvidence,
     StyleMotionPreference, StyleRouteEvidence, StyleRouteKind, authority_snapshot,
-    capability_observed_value, collect_scene_handles, semantic_focusable_node,
+    capability_observed_value, collect_scene_handles, semantic_focusable_node, text_only_changes,
 };
 use crate::messages::RESIDENT_LIMIT_REFUSAL;
 use sytui_engine::{FramePhase, FramePhaseTrace};
@@ -157,11 +157,21 @@ pub(in crate::session) fn style_route_kind(route: &str) -> Option<StyleRouteKind
     }
 }
 
+/// What the receipt of the commit before this candidate already derived.
+#[derive(Clone, Copy)]
+pub(in crate::session) struct PreviousReceipt<'a> {
+    /// Observables of the engine the candidate was cloned from.
+    pub(in crate::session) authority: Option<&'a AuthoritySnapshot>,
+    /// The presented input dispatcher, when it belongs to that same engine.
+    pub(in crate::session) dispatcher: Option<&'a NativeInputDispatcher>,
+}
+
+/// The dispatcher is `None` when the presented one is still valid for the candidate.
 pub(in crate::session) type AppliedPendingCommit = (
     NativeEvent,
     sytui_engine::CommittedFrame,
-    NativeAuthoritySnapshot,
-    NativeInputDispatcher,
+    AuthoritySnapshot,
+    Option<NativeInputDispatcher>,
     HitTestIndex,
     Option<HostHandle>,
     bool,
@@ -172,6 +182,7 @@ pub(in crate::session) fn apply_pending_commit(
     pending: &PendingCommit,
     terminal: &NativeTerminal,
     previous_focused_node: Option<HostHandle>,
+    previous: PreviousReceipt<'_>,
     rich_budget: &mut dyn sytui_engine::RichStyleBudget,
     completion: &mut Option<FramePhaseTrace>,
 ) -> BindingResult<AppliedPendingCommit> {
@@ -258,21 +269,38 @@ pub(in crate::session) fn apply_pending_commit(
     candidate.enter_frame_phase(FramePhase::Receipt);
     let native_frame =
         NativeFrameSnapshot::from_committed(&frame, pending.context.unicode_profile)?;
-    let ansi_spans = frame.ansi().spans().to_vec();
     let node_count = candidate.node_count();
     let mut event = NativeEvent::from(SemanticEvent { transaction, node_count });
     event.style_diagnostics = (!style_diagnostics.is_empty()).then_some(style_diagnostics);
-    event.applied = Some(pending.context.clone().applied(
-        transaction,
-        &geometry,
-        &native_frame,
-        &ansi_spans,
-    )?);
+    event.applied =
+        Some(pending.context.applied(transaction, geometry, native_frame, frame.ansi().spans())?);
     let focused_node =
         committed_focus(candidate, &pending.context.style_states, previous_focused_node)?;
-    let observables = authority_snapshot(candidate, transaction, &pending.context, focused_node)?;
-    let input_dispatcher =
-        NativeInputDispatcher::from_engine(candidate, &pending.context.target_bindings)?;
+    // A batch that only rewrote text leaves structure, callbacks and focus order alone.
+    let text_changes = text_only_changes(&pending.batch);
+    let patched = match (text_changes.as_deref(), previous.authority) {
+        (Some(changed), Some(snapshot)) => snapshot.with_text_updates(
+            candidate,
+            changed,
+            transaction,
+            &pending.context,
+            focused_node,
+        )?,
+        _ => None,
+    };
+    let observables = match patched {
+        Some(snapshot) => snapshot,
+        None => authority_snapshot(candidate, transaction, &pending.context, focused_node)?,
+    };
+    let input_dispatcher = if text_changes.is_some()
+        && previous
+            .dispatcher
+            .is_some_and(|routes| routes.bound_under(&pending.context.target_bindings))
+    {
+        None
+    } else {
+        Some(NativeInputDispatcher::from_engine(candidate, &pending.context.target_bindings)?)
+    };
     *completion = candidate.take_phase_trace();
     Ok((
         event,

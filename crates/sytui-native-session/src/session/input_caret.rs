@@ -111,9 +111,7 @@ fn input_caret_displayed_value_matches(
     native_node: &str,
     expected_displayed_value: &str,
 ) -> bool {
-    let Some(semantic) =
-        applied.observables.semantic_snapshot.nodes.iter().find(|node| node.id == native_node)
-    else {
+    let Some(semantic) = applied.observables.semantic_node(native_node) else {
         return false;
     };
     if semantic.role != "textbox"
@@ -122,12 +120,11 @@ fn input_caret_displayed_value_matches(
     {
         return false;
     }
-    let scene = &applied.observables.scene;
-    scene.nodes.iter().find(|node| node.id == native_node).is_some_and(|node| {
+    applied.observables.scene_node(native_node).is_some_and(|node| {
         let is_text = node.kind == "text";
         // The public standalone Input can be the scene's text-bearing root.
         let is_standalone_input_root = node.kind == "view"
-            && scene.root_id.as_deref() == Some(native_node)
+            && applied.observables.scene_root_id() == Some(native_node)
             && node.children.is_empty();
         (is_text || is_standalone_input_root)
             && node.text.as_deref() == Some(expected_displayed_value)

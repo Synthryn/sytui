@@ -103,21 +103,21 @@ use frame_conversion::{
     compact_native_event_resident_bytes,
 };
 use semantic_observables::{
-    authority_snapshot, authority_snapshot_text_bytes, collect_scene_handles, focusable_node,
+    AuthoritySnapshot, authority_snapshot, collect_scene_handles, focusable_node,
     native_input_dispatch, native_input_observation, property_bool, property_bounded_text,
-    property_text, semantic_focusable_node, set_focus_observables,
+    property_text, semantic_focusable_node, text_only_changes,
 };
 
 #[cfg(test)]
 use coordinator::committed_focus;
+use coordinator::{
+    PreviousReceipt, apply_pending_commit, assemble_input, commit_frame_for, ensure_hit_witness,
+    native_geometry_handle, native_rounded_mask, same_geometry_target, solve_layout,
+};
 #[cfg(any(feature = "napi", test))]
 use coordinator::{WakeHandlerReleaseError, release_wake_handler};
 #[cfg(all(test, feature = "napi"))]
 use coordinator::{ansi_color_depth, effective_color_depth, style_cache_color_depth};
-use coordinator::{
-    apply_pending_commit, assemble_input, commit_frame_for, ensure_hit_witness,
-    native_geometry_handle, native_rounded_mask, same_geometry_target, solve_layout,
-};
 
 #[cfg(feature = "napi")]
 use crate::motion::{
@@ -371,12 +371,14 @@ mod input_target_tests {
     fn explicit_focus_is_shared_by_native_and_semantic_snapshots() {
         let engine = routed_engine(false);
         let focused = authority_snapshot(&engine, 1, &CommitContext::default(), Some(handle(2)))
-            .expect("focused snapshot");
+            .expect("focused snapshot")
+            .to_native();
         assert_eq!(focused.focus.focused_node_id.as_deref(), Some("2"));
         assert_eq!(focused.semantic_snapshot.focused_node_id.as_deref(), Some("2"));
 
         let blurred = authority_snapshot(&engine, 2, &CommitContext::default(), None)
-            .expect("blurred snapshot");
+            .expect("blurred snapshot")
+            .to_native();
         assert_eq!(blurred.focus.focused_node_id, None);
         assert_eq!(blurred.semantic_snapshot.focused_node_id, None);
     }
@@ -574,8 +576,9 @@ mod input_target_tests {
             )
             .expect("sensitive scene applies");
 
-        let snapshot =
-            authority_snapshot(&engine, 1, &CommitContext::default(), None).expect("snapshot");
+        let snapshot = authority_snapshot(&engine, 1, &CommitContext::default(), None)
+            .expect("snapshot")
+            .to_native();
         let node = snapshot.semantic_snapshot.nodes.first().expect("semantic node");
         assert!(node.redacted);
         assert_eq!(node.name, "textbox");
@@ -622,8 +625,7 @@ mod viewport_tests {
     use super::{
         CommitContext, NativeHostRouteWitness, NativeMouseModeLeaseCommand, NativeSession,
         NativeTerminalModes, OutputFailureHook, OutputProfileKind, ParsedOutputProfile,
-        PendingWork, RenderDelayHook, ansi_color_depth, authority_snapshot_text_bytes,
-        effective_color_depth,
+        PendingWork, RenderDelayHook, ansi_color_depth, effective_color_depth,
     };
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     use super::{WakeDispatchHook, WorkerOperationKind, WorkerPanicHook, WorkerPanicPoint};
@@ -1681,7 +1683,7 @@ mod viewport_tests {
         let first_bytes = {
             let state = session.state.lock().expect("state lock");
             let applied = state.last_applied_commit.as_ref().expect("applied snapshot");
-            let actual = authority_snapshot_text_bytes(&applied.observables).expect("text bytes");
+            let actual = applied.observables.recount_text_bytes();
             assert_eq!(state.retained_observable_text_bytes, actual);
             actual
         };
@@ -1705,7 +1707,7 @@ mod viewport_tests {
         let replacement_bytes = {
             let state = session.state.lock().expect("state lock");
             let applied = state.last_applied_commit.as_ref().expect("replacement snapshot");
-            let actual = authority_snapshot_text_bytes(&applied.observables).expect("text bytes");
+            let actual = applied.observables.recount_text_bytes();
             assert_eq!(state.retained_observable_text_bytes, actual);
             actual
         };

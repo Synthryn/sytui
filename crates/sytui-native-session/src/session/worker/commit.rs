@@ -14,8 +14,8 @@ use super::super::types::{
 };
 use super::super::{
     CellDimensions, CommittedFrameError, CompactNativeEvent, DEFAULT_OUTPUT_BYTES,
-    KittyFrameEnvelope, ProbeGeneration, authority_snapshot_text_bytes,
-    compact_native_applied_resident_bytes, compact_native_event_resident_bytes,
+    KittyFrameEnvelope, PreviousReceipt, ProbeGeneration, compact_native_applied_resident_bytes,
+    compact_native_event_resident_bytes,
 };
 use super::clocks::{NativeReadyPublicationClock, NativeWorkerCompletionReceipt};
 use super::deferred_uploads::DeferredUploads;
@@ -101,11 +101,21 @@ pub(crate) fn execute_commit(
     apply_inspection_selection(state, &mut candidate);
     candidate
         .set_frame_inspection(state.lock().is_ok_and(|guard| guard.frame_inspection.enabled()));
+    let presented = runtime.pending_engine.is_none();
+    let previous = PreviousReceipt {
+        authority: if presented {
+            runtime.authority.as_ref()
+        } else {
+            runtime.pending_authority.as_ref()
+        },
+        dispatcher: presented.then_some(&runtime.input_dispatcher),
+    };
     let applied = apply_pending_commit(
         &mut candidate,
         &pending,
         &runtime.terminal,
         runtime.focused_node,
+        previous,
         &mut rich_budget,
         &mut completion,
     );
@@ -155,23 +165,8 @@ pub(crate) fn execute_commit(
             return;
         }
     };
-    let observable_text_bytes = match authority_snapshot_text_bytes(&observables) {
-        Ok(bytes) => bytes,
-        Err(error) => {
-            publish_worker_outcome(
-                state,
-                signal,
-                notifier,
-                WorkerOutcome::Commit {
-                    error,
-                    transaction,
-                    full_frame,
-                    resident_bytes: pending_resident_bytes,
-                },
-            );
-            return;
-        }
-    };
+    let observable_text_bytes = observables.text_bytes();
+    let authority = observables.clone();
     let event = match CompactNativeEvent::from_native(event) {
         Ok(event) => event,
         Err(error) => {
@@ -339,6 +334,7 @@ pub(crate) fn execute_commit(
                     candidate_charge,
                     true,
                 );
+                runtime.pending_authority = Some(authority);
                 Ok(())
             }
             Ok(_) => Err(BindingError::invalid_state("native session is already disposed")),
@@ -619,7 +615,11 @@ pub(crate) fn execute_commit(
         }
         rich_budget.retain_candidate(&mut guard, runtime, candidate, candidate_charge, false);
         runtime.deferred_uploads = deferred_uploads;
-        runtime.input_dispatcher = input_dispatcher;
+        if let Some(input_dispatcher) = input_dispatcher {
+            runtime.input_dispatcher = input_dispatcher;
+        }
+        runtime.authority = Some(authority);
+        runtime.pending_authority = None;
         runtime.focused_node = focused_node;
         finish_in_flight(&mut guard, true, pending_resident_bytes, false);
         guard.in_flight_work = None;
