@@ -1,0 +1,390 @@
+#![expect(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
+)]
+
+//! Attached Tailwind programs painted on cells: composited alpha, corner glyphs, border
+//! widths and colour, gradient sampling, the shadow approximation and padded boxes. Every
+//! expectation is computed from the authored colours and geometry, never from the engine's own
+//! conversions.
+
+use std::{fs, path::Path};
+
+use sytui_engine::{AnsiColor, AnsiStyleTable, CommittedFrame, Engine, LayoutViewport};
+use sytui_protocol::{
+    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
+    NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+};
+
+const RED_500: (u8, u8, u8) = (0xfb, 0x2c, 0x36);
+const BLUE_500: (u8, u8, u8) = (0x2b, 0x7f, 0xff);
+const BG_RED_500_HALF: u32 = 10;
+const ROUNDED_FULL: u32 = 16;
+const SHADOW_MD: u32 = 17;
+const P4: u32 = 6;
+
+fn text(value: &str) -> BoundedText {
+    BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text")
+}
+
+fn handle(id: u64) -> HostHandle {
+    HostHandle::new(
+        SessionId::new(1).expect("session"),
+        NodeId::new(id).expect("node"),
+        NodeGeneration::new(1).expect("generation"),
+    )
+}
+
+fn style(id: u64, name: &str, value: PropertyValue) -> Mutation {
+    Mutation::SetStyle { handle: handle(id), name: text(name), value }
+}
+
+fn size(id: u64, columns: i64, rows: i64) -> [Mutation; 2] {
+    [
+        style(id, "width", PropertyValue::Integer(columns)),
+        style(id, "height", PropertyValue::Integer(rows)),
+    ]
+}
+
+fn word(value: &str) -> PropertyValue {
+    PropertyValue::Text(text(value))
+}
+
+/// The wire packet of the first program of an official fixture.
+fn fixture(index: u32) -> Vec<u8> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(format!("../../packages/sytui/test/fixtures/tailwind-records/{index:02}.json"));
+    let json = fs::read_to_string(path).expect("fixture");
+    let hex =
+        json.split("\"wireHex\"").nth(1).and_then(|rest| rest.split('"').nth(1)).expect("hex");
+    (0..hex.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).expect("hex digit"))
+        .collect()
+}
+
+fn push_text(out: &mut Vec<u8>, value: &str) {
+    out.extend(u32::try_from(value.len()).expect("length").to_le_bytes());
+    out.extend(value.as_bytes());
+}
+
+/// A version 0.1 record of unconditional utility declarations, as the official compiler emits
+/// them for one candidate.
+fn record(program_id: u32, candidate: &str, declarations: &[(&str, &str)]) -> Vec<u8> {
+    let mut out = b"SYTP\0\0\x01\0".to_vec();
+    out.extend(program_id.to_le_bytes());
+    push_text(&mut out, candidate);
+    out.extend(u32::try_from(declarations.len()).expect("count").to_le_bytes());
+    for (rule_order, (property, value)) in (1_u32..).zip(declarations) {
+        push_text(&mut out, property);
+        push_text(&mut out, value);
+        out.push(0);
+        push_text(&mut out, "utilities");
+        for part in [0_u32, 1, 0, rule_order] {
+            out.extend(part.to_le_bytes());
+        }
+    }
+    out.push(0); // `and` of no children: unconditional
+    out.extend(0_u32.to_le_bytes());
+    out.extend(0_u32.to_le_bytes()); // no custom property defaults
+    push_text(&mut out, "tailwindcss@4.3.5");
+    push_text(&mut out, "");
+    push_text(&mut out, "");
+    out
+}
+
+fn engine_for(
+    packets: Vec<Vec<u8>>,
+    mut scene: Vec<Mutation>,
+    attachments: &[(u64, &[u32])],
+    columns: u32,
+    rows: u32,
+) -> Engine {
+    let mut mutations = Vec::new();
+    if !packets.is_empty() {
+        mutations.push(Mutation::RegisterPrograms { packets });
+    }
+    mutations.append(&mut scene);
+    for (node, programs) in attachments {
+        mutations.push(Mutation::AttachPrograms {
+            handle: handle(*node),
+            program_ids: programs.to_vec(),
+            theme_scope_id: 0,
+        });
+    }
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch"))
+        .expect("batch applies");
+    engine.layout(LayoutViewport { columns, rows }).expect("layout");
+    engine
+}
+
+fn commit(engine: &mut Engine, columns: u16) -> CommittedFrame {
+    engine.commit_frame(columns).expect("cell frame")
+}
+
+fn background(frame: &CommittedFrame, row: usize, column: usize) -> AnsiColor {
+    let style = frame.screen().cell(row, column).expect("cell").style();
+    AnsiStyleTable::new().get(style).background
+}
+
+fn foreground(frame: &CommittedFrame, row: usize, column: usize) -> AnsiColor {
+    let style = frame.screen().cell(row, column).expect("cell").style();
+    AnsiStyleTable::new().get(style).foreground
+}
+
+const fn rgb((red, green, blue): (u8, u8, u8)) -> AnsiColor {
+    AnsiColor::TrueColor { red, green, blue }
+}
+
+/// `over` at coverage `alpha / 255` on `under`, per channel, rounded to nearest.
+fn composite(over: (u8, u8, u8), under: (u8, u8, u8), alpha: u8) -> (u8, u8, u8) {
+    let coverage = f64::from(alpha) / 255.0;
+    let channel = |over: u8, under: u8| {
+        let value = f64::from(over) * coverage + f64::from(under) * (1.0 - coverage);
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "the blend of two bytes is a byte"
+        )]
+        let byte = value.round() as u8;
+        byte
+    };
+    (channel(over.0, under.0), channel(over.1, under.1), channel(over.2, under.2))
+}
+
+/// Root 1 holding box 2 (`columns` x `rows`) and, optionally, nested box 3.
+fn boxed(columns: i64, rows: i64) -> Vec<Mutation> {
+    let mut scene = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        Mutation::Append { parent: handle(1), child: handle(2) },
+    ];
+    scene.extend(size(1, 20, 8));
+    scene.extend(size(2, columns, rows));
+    scene
+}
+
+#[test]
+fn a_translucent_program_background_composites_over_the_ancestor_background() {
+    let mut scene = boxed(10, 4);
+    scene.push(style(2, "background", word("truecolor:2b7fff")));
+    scene.push(Mutation::CreateView { handle: handle(3), parent: handle(2) });
+    scene.push(Mutation::Append { parent: handle(2), child: handle(3) });
+    scene.extend(size(3, 4, 2));
+    let mut engine =
+        engine_for(vec![fixture(BG_RED_500_HALF)], scene, &[(3, &[BG_RED_500_HALF])], 20, 8);
+    let frame = commit(&mut engine, 20);
+
+    // `color-mix(oklch red-500 50%, transparent)` is red-500 at alpha byte 128.
+    let blended = composite(RED_500, BLUE_500, 128);
+    assert_eq!(blended, (147, 85, 154), "independent arithmetic");
+    for (row, column) in [(0, 0), (1, 3)] {
+        assert_eq!(background(&frame, row, column), rgb(blended), "covered cell {row},{column}");
+    }
+    // Beside the translucent child the ancestor shows unblended.
+    assert_eq!(background(&frame, 0, 4), rgb(BLUE_500));
+    assert_eq!(background(&frame, 3, 0), rgb(BLUE_500));
+}
+
+#[test]
+fn rounded_programs_retain_pixel_radii_and_round_the_cell_border_corners() {
+    let mut scene = boxed(8, 4);
+    scene.push(style(2, "border", word("white")));
+    scene.push(style(2, "borderWidth", PropertyValue::Integer(1)));
+    scene.push(style(2, "background", word("blue")));
+    let mut engine = engine_for(vec![fixture(14)], scene, &[(2, &[ROUNDED_FULL])], 20, 8);
+    let styles = engine.node(handle(2)).expect("node").styles().clone();
+    // `rounded-full` is the unbounded radius; the rasterizer shrinks it to half the shorter side.
+    assert_eq!(styles.get("radius"), Some(&PropertyValue::Integer(32_768)));
+    let frame_full = commit(&mut engine, 20);
+    assert_eq!(frame_full.screen().text_at(0, 0), Some("╭"));
+    assert_eq!(frame_full.screen().text_at(0, 7), Some("╮"));
+    assert_eq!(frame_full.screen().text_at(3, 0), Some("╰"));
+    assert_eq!(frame_full.screen().text_at(3, 7), Some("╯"));
+
+    // `rounded-md` is 0.375rem = 6 logical pixels.
+    let mut scene = boxed(8, 4);
+    scene.push(style(2, "border", word("white")));
+    scene.push(style(2, "borderWidth", PropertyValue::Integer(1)));
+    let mut engine = engine_for(
+        vec![record(100, "rounded-md", &[("border-radius", "0.375rem")])],
+        scene,
+        &[(2, &[100])],
+        20,
+        8,
+    );
+    assert_eq!(
+        engine.node(handle(2)).expect("node").styles().get("radius"),
+        Some(&PropertyValue::Integer(6))
+    );
+    assert_eq!(commit(&mut engine, 20).screen().text_at(0, 0), Some("╭"));
+
+    // Without a program the same box keeps square corners.
+    let mut engine = engine_for(vec![], boxed_with_border(), &[], 20, 8);
+    assert_eq!(commit(&mut engine, 20).screen().text_at(0, 0), Some("┌"));
+}
+
+fn boxed_with_border() -> Vec<Mutation> {
+    let mut scene = boxed(8, 4);
+    scene.push(style(2, "border", word("white")));
+    scene.push(style(2, "borderWidth", PropertyValue::Integer(1)));
+    scene
+}
+
+#[test]
+fn border_width_and_colour_programs_paint_a_cell_border_and_report_the_dashed_style() {
+    // `border-2 border-dashed border-red-500` as the official compiler lowers them.
+    let packets = vec![
+        record(101, "border-2", &[("border-style", "solid"), ("border-width", "2px")]),
+        record(102, "border-dashed", &[("border-style", "dashed")]),
+        record(103, "border-red-500", &[("border-color", "#fb2c36")]),
+    ];
+    let mut scene = boxed(8, 4);
+    scene.push(style(2, "background", word("black")));
+    let mut engine = engine_for(packets, scene, &[(2, &[101, 102, 103])], 20, 8);
+    let frame = commit(&mut engine, 20);
+
+    // 2px resolves through D-05 at the 8x16 fallback cell to one cell on both axes.
+    let screen = frame.screen();
+    assert_eq!(screen.text_at(0, 0), Some("┌"));
+    assert_eq!(screen.text_at(0, 3), Some("─"));
+    assert_eq!(screen.text_at(0, 7), Some("┐"));
+    assert_eq!(screen.text_at(2, 0), Some("│"));
+    assert_eq!(screen.text_at(3, 0), Some("└"));
+    assert_eq!(screen.text_at(3, 7), Some("┘"));
+    for (row, column) in [(0, 0), (0, 3), (2, 0), (2, 7), (3, 4)] {
+        assert_eq!(foreground(&frame, row, column), rgb(RED_500), "border cell {row},{column}");
+    }
+    // The inside keeps the box background: `black` is the palette entry the author named.
+    assert_eq!(background(&frame, 1, 3), AnsiColor::Ansi16(0));
+
+    // The retained border has no line style: dashed paints solid and is reported.
+    let diagnostics = engine.take_style_diagnostics();
+    assert!(
+        diagnostics.iter().any(|d| d.property.ends_with("-style")
+            && d.code == "SYTUI_STYLE_NOT_RETAINED"
+            && d.candidate == "border-dashed"),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn a_linear_gradient_program_is_sampled_per_cell() {
+    let mut scene = boxed(5, 1);
+    scene.push(style(2, "background", word("default")));
+    // `bg-linear-to-r from-red-500 to-blue-500` after the gradient-stop variables are
+    // substituted: one `background-image` over the two theme colours (as sRGB hex).
+    let gradient = record(
+        105,
+        "bg-linear-to-r from-red-500 to-blue-500",
+        &[("background-image", "linear-gradient(to right, #fb2c36, #2b7fff)")],
+    );
+    let mut engine = engine_for(vec![gradient], scene, &[(2, &[105])], 20, 8);
+    let frame = commit(&mut engine, 20);
+    // `to right` over a five-cell box is the line (0, y)..(5, y), so the centre of cell i lies
+    // at t = (i + 0.5) / 5 of the way along it.
+    for column in 0..5_u32 {
+        let t = (f64::from(column) + 0.5) / 5.0;
+        let channel = |from: u8, to: u8| {
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "an interpolated byte"
+            )]
+            let byte = (f64::from(from) + (f64::from(to) - f64::from(from)) * t).round() as u8;
+            byte
+        };
+        let expected = (
+            channel(RED_500.0, BLUE_500.0),
+            channel(RED_500.1, BLUE_500.1),
+            channel(RED_500.2, BLUE_500.2),
+        );
+        let AnsiColor::TrueColor { red, green, blue } =
+            background(&frame, 0, usize::try_from(column).unwrap())
+        else {
+            panic!(
+                "cell {column} has no truecolor background: {:?}",
+                engine.take_style_diagnostics()
+            );
+        };
+        assert_eq!((red, green, blue), expected, "cell {column}");
+    }
+}
+
+#[test]
+fn shadow_md_is_a_coarse_single_shadow_that_cells_do_not_draw() {
+    let mut scene = boxed(6, 3);
+    scene.push(style(2, "background", word("white")));
+    let mut engine = engine_for(vec![fixture(15)], scene, &[(2, &[SHADOW_MD])], 20, 8);
+    let styles = engine.node(handle(2)).expect("node").styles().clone();
+    let Some(PropertyValue::Shadow(Some(shadow))) = styles.get("shadow") else {
+        panic!("shadow-md retains a typed shadow: {styles:?}");
+    };
+    // `0 4px 6px -1px`: the first of the two layered shadows; the negative spread is clamped.
+    assert_eq!((shadow.offset_x(), shadow.offset_y()), (0, 4));
+    assert_eq!((shadow.blur_radius(), shadow.spread()), (6, 0));
+    assert_eq!(styles.get("shadowInset"), Some(&PropertyValue::Bool(false)));
+    assert!(engine.take_style_diagnostics().is_empty());
+
+    // A blurred shadow has no cell form: the frame commits and the box stays untouched.
+    let frame = commit(&mut engine, 20);
+    assert_eq!(background(&frame, 0, 0), AnsiColor::Ansi16(7));
+    assert_eq!(background(&frame, 6, 0), AnsiColor::Default);
+}
+
+#[test]
+fn padded_programs_render_with_cell_padding_resolved_by_the_layout_rule() {
+    // `p-4` is 16px = 2 columns x 1 row; `min(24px, 50%)` of a 10-column parent is 3 columns.
+    let mut scene = boxed(10, 4);
+    scene.push(Mutation::CreateView { handle: handle(3), parent: handle(2) });
+    scene.push(Mutation::Append { parent: handle(2), child: handle(3) });
+    scene.push(Mutation::SetProperty {
+        handle: handle(3),
+        name: text("text"),
+        value: PropertyValue::Text(text("x")),
+    });
+    scene.extend(size(3, 4, 1));
+    let mut engine = engine_for(vec![fixture(P4)], scene, &[(2, &[P4])], 20, 8);
+    let frame = commit(&mut engine, 20);
+    assert_eq!(frame.screen().text_at(1, 2), Some("x"), "p-4 offsets the child by (2, 1)");
+
+    let mut scene = boxed(10, 4);
+    scene.push(Mutation::CreateView { handle: handle(3), parent: handle(2) });
+    scene.push(Mutation::Append { parent: handle(2), child: handle(3) });
+    scene.push(Mutation::SetProperty {
+        handle: handle(3),
+        name: text("text"),
+        value: PropertyValue::Text(text("x")),
+    });
+    scene.extend(size(3, 4, 1));
+    let mut engine = engine_for(
+        vec![record(104, "pl-min", &[("padding-left", "min(24px, 50%)")])],
+        scene,
+        &[(2, &[104])],
+        20,
+        8,
+    );
+    let frame = commit(&mut engine, 20);
+    assert_eq!(frame.screen().text_at(0, 3), Some("x"), "min() resolves to 3 columns");
+}
+
+#[test]
+fn a_translucent_text_colour_composites_over_the_boxs_own_background() {
+    let mut scene = boxed(6, 1);
+    scene.push(Mutation::SetProperty {
+        handle: handle(2),
+        name: text("text"),
+        value: PropertyValue::Text(text("hi")),
+    });
+    scene.push(style(2, "background", word("truecolor:2b7fff")));
+    scene.push(style(2, "foreground", word("truecolor:fb2c3680")));
+    let mut engine = engine_for(vec![], scene, &[], 20, 8);
+    let frame = commit(&mut engine, 20);
+    assert_eq!(frame.screen().text_at(0, 0), Some("h"));
+    assert_eq!(foreground(&frame, 0, 0), rgb(composite(RED_500, BLUE_500, 128)));
+    assert_eq!(background(&frame, 0, 0), rgb(BLUE_500));
+}

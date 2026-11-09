@@ -830,7 +830,7 @@ impl Engine {
 }
 
 impl EngineState {
-    pub(super) fn layout_limits(&self) -> LayoutLimits {
+    pub(crate) fn layout_limits(&self) -> LayoutLimits {
         LayoutLimits {
             max_nodes: self
                 .retained_node_limit()

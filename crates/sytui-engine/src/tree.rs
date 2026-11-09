@@ -96,7 +96,7 @@ pub(crate) struct EngineState {
     pending_scroll_intents: BTreeSet<LayoutScrollIntent>,
     layout_revision: InvalidationRevision,
     /// Measured terminal cell size; `None` keeps the 8x16 fallback.
-    cell_pixel_metrics: Option<crate::PixelDimensions>,
+    pub(crate) cell_pixel_metrics: Option<crate::PixelDimensions>,
     render_cache: RenderCache,
     last_composite: Option<crate::CompositeFrame>,
     last_graphics: Option<GraphicsFramePlan>,

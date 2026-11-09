@@ -1,4 +1,6 @@
 use super::model::contains_rect;
+use crate::StyleUnitAxis;
+use crate::layout_mapping::PaintLengths;
 use crate::paint::style_color::ansi256_rgb;
 use crate::style_ir::{
     GradientDirection, OpacityIntent, StyleBorder, StyleIR, StyleLayout, StylePaint,
@@ -109,18 +111,26 @@ pub(super) fn computed_style(
     placement: &crate::LayoutPlacement,
     implicit_border_width: u32,
     inherited_background: PaintColor,
+    lengths: &PaintLengths,
     rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
 ) -> Result<StyleIR, FramePipelineError> {
+    let padding = |class_key, native_key, axis| {
+        style_padding_edge(node, lengths, class_key, native_key, axis)
+    };
     let layout = StyleLayout::try_new(
         style_axis(node, STYLE_DIRECTION)?,
-        style_length(node, STYLE_WIDTH)?,
-        style_length(node, STYLE_HEIGHT)?,
+        style_length(node, lengths, STYLE_WIDTH, StyleUnitAxis::Width)?,
+        style_length(node, lengths, STYLE_HEIGHT, StyleUnitAxis::Height)?,
         style_u32(node, STYLE_GAP)?,
         LayoutInsets {
-            top: style_padding_edge(node, STYLE_PADDING_TOP_CLASS, STYLE_PADDING_TOP)?,
-            right: style_padding_edge(node, STYLE_PADDING_RIGHT_CLASS, STYLE_PADDING_RIGHT)?,
-            bottom: style_padding_edge(node, STYLE_PADDING_BOTTOM_CLASS, STYLE_PADDING_BOTTOM)?,
-            left: style_padding_edge(node, STYLE_PADDING_LEFT_CLASS, STYLE_PADDING_LEFT)?,
+            top: padding(STYLE_PADDING_TOP_CLASS, STYLE_PADDING_TOP, StyleUnitAxis::Height)?,
+            right: padding(STYLE_PADDING_RIGHT_CLASS, STYLE_PADDING_RIGHT, StyleUnitAxis::Width)?,
+            bottom: padding(
+                STYLE_PADDING_BOTTOM_CLASS,
+                STYLE_PADDING_BOTTOM,
+                StyleUnitAxis::Height,
+            )?,
+            left: padding(STYLE_PADDING_LEFT_CLASS, STYLE_PADDING_LEFT, StyleUnitAxis::Width)?,
         },
     )
     .map_err(style_error)?;
@@ -140,6 +150,7 @@ pub(super) fn computed_style(
     let bare = |padding: u32| implicit_border_width.max(u32::from(rounded && padding > 0));
     let border_widths = style_border_widths(
         node,
+        lengths,
         LayoutInsets {
             top: bare(padding.top),
             right: bare(padding.right),
@@ -272,21 +283,26 @@ fn style_axis(
 
 fn style_length(
     node: &crate::node::RetainedNode,
+    lengths: &PaintLengths,
     key: &str,
+    axis: StyleUnitAxis,
 ) -> Result<LayoutLength, FramePipelineError> {
     match node.styles.get(key) {
         None => Ok(LayoutLength::auto()),
         Some(PropertyValue::Integer(value)) => u32::try_from(*value)
             .map(LayoutLength::fixed)
             .map_err(|_| invalid_style(key, "a non-negative integer or a length token")),
-        Some(PropertyValue::Text(value)) => {
-            let value = value.as_str();
+        Some(property @ PropertyValue::Text(text)) => {
+            let value = text.as_str();
             if value == "auto" {
                 return Ok(LayoutLength::auto());
             }
-            let (kind, raw) = value
-                .split_once(':')
-                .ok_or_else(|| invalid_style(key, "auto or kind:value length"))?;
+            // Anything but the legacy tokens is a lowered length or a contextual token, which
+            // layout resolves; paint asks the same resolver.
+            let Some((kind @ ("cells" | "percent" | "fraction"), raw)) = value.split_once(':')
+            else {
+                return lengths.length(property, key, axis).map_err(length_error);
+            };
             let value =
                 raw.parse::<u32>().map_err(|_| invalid_style(key, "auto or kind:value length"))?;
             match kind {
@@ -312,8 +328,10 @@ fn style_u32(node: &crate::node::RetainedNode, key: &str) -> Result<u32, FramePi
 
 fn style_padding_edge(
     node: &crate::node::RetainedNode,
+    lengths: &PaintLengths,
     class_key: &str,
     native_key: &str,
+    axis: StyleUnitAxis,
 ) -> Result<u32, FramePipelineError> {
     let value = node
         .inline_styles
@@ -331,47 +349,60 @@ fn style_padding_edge(
         Some(PropertyValue::Integer(value)) => {
             u32::try_from(*value).map_err(|_| invalid_style(class_key, "a non-negative integer"))
         }
-        Some(_) => Err(invalid_style(class_key, "a non-negative integer")),
+        Some(property @ PropertyValue::Text(_)) => {
+            lengths.cells(property, class_key, axis).map_err(length_error)
+        }
+        Some(_) => Err(invalid_style(class_key, "a non-negative integer or a length")),
     }
+}
+
+fn length_error(error: crate::layout_mapping::LayoutMappingError) -> FramePipelineError {
+    FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
 }
 
 pub(crate) fn style_border_widths(
     node: &crate::node::RetainedNode,
+    lengths: &PaintLengths,
     implicit: LayoutInsets,
 ) -> Result<LayoutInsets, FramePipelineError> {
+    let edge = |class_key, native_key, implicit, axis| {
+        style_border_edge(node, lengths, class_key, native_key, implicit, axis)
+    };
     Ok(LayoutInsets {
-        top: style_border_edge(
-            node,
+        top: edge(
             STYLE_BORDER_TOP_WIDTH_CLASS,
             STYLE_BORDER_TOP_WIDTH,
             implicit.top,
+            StyleUnitAxis::Height,
         )?,
-        right: style_border_edge(
-            node,
+        right: edge(
             STYLE_BORDER_RIGHT_WIDTH_CLASS,
             STYLE_BORDER_RIGHT_WIDTH,
             implicit.right,
+            StyleUnitAxis::Width,
         )?,
-        bottom: style_border_edge(
-            node,
+        bottom: edge(
             STYLE_BORDER_BOTTOM_WIDTH_CLASS,
             STYLE_BORDER_BOTTOM_WIDTH,
             implicit.bottom,
+            StyleUnitAxis::Height,
         )?,
-        left: style_border_edge(
-            node,
+        left: edge(
             STYLE_BORDER_LEFT_WIDTH_CLASS,
             STYLE_BORDER_LEFT_WIDTH,
             implicit.left,
+            StyleUnitAxis::Width,
         )?,
     })
 }
 
 fn style_border_edge(
     node: &crate::node::RetainedNode,
+    lengths: &PaintLengths,
     class_key: &str,
     native_key: &str,
     implicit_width: u32,
+    axis: StyleUnitAxis,
 ) -> Result<u32, FramePipelineError> {
     let value = node
         .inline_styles
@@ -393,7 +424,10 @@ fn style_border_edge(
         Some(PropertyValue::Integer(value)) => {
             u32::try_from(*value).map_err(|_| invalid_style(class_key, "a non-negative integer"))
         }
-        Some(_) => Err(invalid_style(class_key, "a non-negative integer")),
+        Some(property @ PropertyValue::Text(_)) => {
+            lengths.border_width(property, class_key, axis).map_err(length_error)
+        }
+        Some(_) => Err(invalid_style(class_key, "a non-negative integer or a length")),
     }
 }
 
@@ -548,7 +582,10 @@ pub(super) fn gradient_line(
 ) -> (PaintPoint, PaintPoint) {
     let width = f64::from(bounds.width);
     let height = f64::from(bounds.height);
+    // `sin`/`cos` leave ~1e-16 where an axis-aligned line has exactly zero; rounding the
+    // endpoints of a line through a half-cell centre would then split them by one cell.
     let (dx, dy) = direction.unit_vector(width, height);
+    let (dx, dy) = (snap_zero(dx), snap_zero(dy));
     let half = (width * dx.abs() + height * dy.abs()) / 2.0;
     let center_x = f64::from(bounds.x) + width / 2.0;
     let center_y = f64::from(bounds.y) + height / 2.0;
@@ -563,6 +600,10 @@ pub(super) fn gradient_line(
         )
     };
     (point(-1.0), point(1.0))
+}
+
+fn snap_zero(value: f64) -> f64 {
+    if value.abs() < 1e-9 { 0.0 } else { value }
 }
 
 pub(super) fn end_point(

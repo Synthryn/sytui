@@ -172,12 +172,7 @@ struct CompactStyleParts {
 pub(crate) fn compact_style_for_node(node: &crate::node::RetainedNode) -> TextStyle {
     let parts = CompactStyleParts {
         attributes: compact_attributes(node.styles.get("emphasis").and_then(property_text)),
-        foreground: node
-            .styles
-            .get("foreground")
-            .and_then(property_text)
-            .and_then(compact_color)
-            .unwrap_or(CompactColor::Default),
+        foreground: compact_foreground_for_node(node).unwrap_or(CompactColor::Default),
         background: compact_background_color_for_node(node).unwrap_or(CompactColor::Default),
     };
     let mut id = COMPACT_STYLE_MARKER | parts.attributes;
@@ -342,12 +337,65 @@ fn compact_attributes(emphasis: Option<&str>) -> u64 {
     attributes
 }
 
+/// The foreground a text node draws with. A translucent `truecolor:rrggbbaa` composites over
+/// the node's own opaque background; with none, the text style cannot know what lies behind
+/// (the cell compositor owns that), so the color shows as authored.
+fn compact_foreground_for_node(node: &crate::node::RetainedNode) -> Option<CompactColor> {
+    let value = node.styles.get("foreground").and_then(property_text)?;
+    let Some((red, green, blue, alpha)) = truecolor_rgba(value) else {
+        return compact_color(value);
+    };
+    let backdrop = match compact_background_color_for_node(node) {
+        Some(CompactColor::TrueColor { red, green, blue }) => Some((red, green, blue)),
+        Some(CompactColor::Ansi16(index) | CompactColor::Ansi256(index)) => {
+            Some(crate::paint::style_color::ansi256_rgb(index))
+        }
+        Some(CompactColor::Default) | None => None,
+    };
+    Some(match (alpha, backdrop) {
+        (u8::MAX, _) | (_, None) => CompactColor::TrueColor { red, green, blue },
+        (alpha, Some(under)) => {
+            let mix = |over: u8, under: u8| {
+                let alpha = u16::from(alpha);
+                let value =
+                    (u16::from(over) * alpha + u16::from(under) * (255 - alpha) + 127) / 255;
+                u8::try_from(value).unwrap_or(u8::MAX)
+            };
+            CompactColor::TrueColor {
+                red: mix(red, under.0),
+                green: mix(green, under.1),
+                blue: mix(blue, under.2),
+            }
+        }
+    })
+}
+
 fn compact_background_color_for_node(node: &crate::node::RetainedNode) -> Option<CompactColor> {
     if matches!(node.styles.get("opacity"), Some(PropertyValue::Integer(value)) if *value != i64::from(u8::MAX))
     {
         return None;
     }
-    node.styles.get("background").and_then(property_text).and_then(compact_color)
+    let value = node.styles.get("background").and_then(property_text)?;
+    // A translucent fill is composited by the paint pass against what lies behind it; the
+    // text cells keep that composite instead of an opaque stand-in.
+    if truecolor_rgba(value).is_some_and(|(_, _, _, alpha)| alpha != u8::MAX) {
+        return None;
+    }
+    compact_color(value)
+}
+
+/// The channels of a `truecolor:rrggbb` or `truecolor:rrggbbaa` color.
+fn truecolor_rgba(value: &str) -> Option<(u8, u8, u8, u8)> {
+    let normalized = value.to_ascii_lowercase();
+    let hex =
+        normalized.strip_prefix("truecolor:").or_else(|| normalized.strip_prefix("truecolor-"))?;
+    let (red, green, blue) = compact_rgb(hex.get(..6)?)?;
+    let alpha = match hex.get(6..)? {
+        "" => u8::MAX,
+        alpha if alpha.len() == 2 => u8::from_str_radix(alpha, 16).ok()?,
+        _ => return None,
+    };
+    Some((red, green, blue, alpha))
 }
 
 fn property_text(value: &PropertyValue) -> Option<&str> {
@@ -389,10 +437,11 @@ fn compact_color(value: &str) -> Option<CompactColor> {
             {
                 return Some(CompactColor::Ansi256(index));
             }
+            if let Some((red, green, blue, _)) = truecolor_rgba(&normalized) {
+                return Some(CompactColor::TrueColor { red, green, blue });
+            }
             return normalized
-                .strip_prefix("truecolor:")
-                .or_else(|| normalized.strip_prefix("truecolor-"))
-                .or_else(|| normalized.strip_prefix("rgb:"))
+                .strip_prefix("rgb:")
                 .or_else(|| normalized.strip_prefix("rgb-"))
                 .and_then(compact_rgb)
                 .map(|(red, green, blue)| CompactColor::TrueColor { red, green, blue });

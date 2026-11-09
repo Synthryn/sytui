@@ -1,0 +1,194 @@
+//! Projection of cascade winners onto the retained paint keys.
+use sytui_protocol::PropertyValue;
+
+use crate::style_css::{
+    Color, Gradient, GradientKind, GradientStop, InterpolationSpace, Length, LengthExpr, LengthSum,
+    LinearDirection, LoweredDeclaration, LoweredValue, RadialShape, Rgba, Shadow,
+};
+use crate::style_programs::project_winners;
+
+fn declaration(key: &'static str, value: LoweredValue) -> LoweredDeclaration {
+    LoweredDeclaration {
+        program_id: 7,
+        key,
+        value,
+        important: false,
+        css_layer: String::new(),
+        specificity: [0, 1, 0],
+        rule_order: 0,
+        order: 0,
+    }
+}
+
+fn px(value: f64) -> LoweredValue {
+    LoweredValue::Length(Length::Expr(LengthExpr::Sum(LengthSum {
+        px: value,
+        ..LengthSum::default()
+    })))
+}
+
+fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color {
+    Color::Rgba(Rgba { r, g, b, a })
+}
+
+fn text(projection: &crate::style_programs::project::Projection, key: &str) -> Option<String> {
+    match projection.styles.get(key)? {
+        PropertyValue::Text(value) => Some(value.as_str().to_owned()),
+        other => panic!("{key} is not text: {other:?}"),
+    }
+}
+
+#[test]
+fn equal_corner_radii_collapse_to_the_shared_radius_and_full_clamps() {
+    let md = [
+        declaration("border-top-left-radius", px(6.0)),
+        declaration("border-top-right-radius", px(6.0)),
+        declaration("border-bottom-right-radius", px(6.0)),
+        declaration("border-bottom-left-radius", px(6.0)),
+    ];
+    let projection = project_winners(md.iter());
+    assert_eq!(projection.styles.get("radius"), Some(&PropertyValue::Integer(6)));
+    assert!(projection.unretained.is_empty());
+
+    // `rounded-t-lg` only rounds the top corners.
+    let top = [
+        declaration("border-top-left-radius", px(8.0)),
+        declaration("border-top-right-radius", px(8.0)),
+    ];
+    let projection = project_winners(top.iter());
+    assert_eq!(projection.styles.get("radiusTopLeft"), Some(&PropertyValue::Integer(8)));
+    assert_eq!(projection.styles.get("radiusTopRight"), Some(&PropertyValue::Integer(8)));
+    assert!(!projection.styles.contains_key("radius"));
+
+    let full = [
+        declaration("border-top-left-radius", LoweredValue::Length(Length::Full)),
+        declaration("border-top-right-radius", LoweredValue::Length(Length::Full)),
+        declaration("border-bottom-right-radius", LoweredValue::Length(Length::Full)),
+        declaration("border-bottom-left-radius", LoweredValue::Length(Length::Full)),
+    ];
+    let projection = project_winners(full.iter());
+    assert_eq!(projection.styles.get("radius"), Some(&PropertyValue::Integer(32_768)));
+}
+
+#[test]
+fn a_percentage_radius_needs_geometry_and_is_reported() {
+    let percent = declaration(
+        "border-top-left-radius",
+        LoweredValue::Length(Length::Expr(LengthExpr::Sum(LengthSum {
+            percent: 50.0,
+            ..LengthSum::default()
+        }))),
+    );
+    let projection = project_winners([&percent].into_iter());
+    assert!(projection.styles.is_empty());
+    assert_eq!(projection.unretained.len(), 1);
+    assert_eq!(projection.unretained[0].1, "border-top-left-radius");
+}
+
+#[test]
+fn border_colour_is_shared_styles_hide_or_paint_solid_and_unsupported_lines_are_reported() {
+    let red = rgba(0xfb, 0x2c, 0x36, 255);
+    let winners = [
+        declaration("border-top-color", LoweredValue::Color(red)),
+        declaration("border-right-color", LoweredValue::Color(red)),
+        declaration("border-bottom-color", LoweredValue::Color(rgba(0, 0, 255, 255))),
+        declaration("border-top-style", LoweredValue::Keyword("solid")),
+        declaration("border-left-style", LoweredValue::Keyword("none")),
+        declaration("border-right-style", LoweredValue::Keyword("dashed")),
+        declaration("border-top-width", px(2.0)),
+        declaration("border-left-width", px(2.0)),
+    ];
+    let projection = project_winners(winners.iter());
+    assert_eq!(text(&projection, "border").as_deref(), Some("truecolor:fb2c36"));
+    // The one retained colour is the first side's; the differing side is reported.
+    assert!(projection.unretained.iter().any(|entry| entry.1 == "border-bottom-color"));
+    // A `none` side has no width whatever it was given; solid sets nothing; dashed is reported.
+    assert_eq!(text(&projection, "border-left-width").as_deref(), Some("sum(0,0,0,0,0)"));
+    assert_eq!(text(&projection, "border-top-width").as_deref(), Some("sum(2,0,0,0,0)"));
+    assert!(projection.unretained.iter().any(|entry| entry.1 == "border-right-style"));
+    assert!(!projection.unretained.iter().any(|entry| entry.1 == "border-top-style"));
+}
+
+#[test]
+fn gradients_project_stops_direction_and_shape() {
+    let stops = vec![
+        GradientStop { color: rgba(255, 0, 0, 255), position: 0.0 },
+        GradientStop { color: rgba(0, 0, 255, 255), position: 100.0 },
+    ];
+    let linear = Gradient {
+        kind: GradientKind::Linear(LinearDirection::Corner("top-right")),
+        space: InterpolationSpace::Srgb,
+        stops: stops.clone(),
+    };
+    let winner = declaration("background-image", LoweredValue::Gradient(Some(linear)));
+    let projection = project_winners([&winner].into_iter());
+    let Some(PropertyValue::Gradient(Some(value))) = projection.styles.get("gradient") else {
+        panic!("typed gradient: {:?}", projection.styles);
+    };
+    assert_eq!(value.stops().len(), 2);
+    assert_eq!(value.stops()[1].position(), 10_000);
+    assert_eq!(text(&projection, "gradientDirection").as_deref(), Some("to top right"));
+    assert_eq!(text(&projection, "gradientShape").as_deref(), Some("linear"));
+
+    let radial = |at| Gradient {
+        kind: GradientKind::Radial(RadialShape { circle: false, extent: "farthest-corner", at }),
+        space: InterpolationSpace::Srgb,
+        stops: stops.clone(),
+    };
+    let centred =
+        declaration("background-image", LoweredValue::Gradient(Some(radial((50.0, 50.0)))));
+    let projection = project_winners([&centred].into_iter());
+    assert_eq!(text(&projection, "gradientShape").as_deref(), Some("radial"));
+    assert!(!projection.styles.contains_key("gradientDirection"));
+    // An off-centre radial gradient has no retained centre.
+    let off = declaration("background-image", LoweredValue::Gradient(Some(radial((0.0, 0.0)))));
+    let projection = project_winners([&off].into_iter());
+    assert!(projection.styles.is_empty());
+    assert_eq!(projection.unretained.len(), 1);
+
+    let none = declaration("background-image", LoweredValue::Gradient(None));
+    let projection = project_winners([&none].into_iter());
+    assert_eq!(projection.styles.get("gradient"), Some(&PropertyValue::Gradient(None)));
+}
+
+#[test]
+fn shadows_project_the_first_layer_and_none_clears_it() {
+    let layer = |y, blur, spread, inset| Shadow {
+        inset,
+        x: 0.0,
+        y,
+        blur,
+        spread,
+        color: rgba(0, 0, 0, 26),
+    };
+    let md = declaration(
+        "box-shadow",
+        LoweredValue::Shadows(vec![layer(4.0, 6.0, -1.0, false), layer(2.0, 4.0, -2.0, false)]),
+    );
+    let projection = project_winners([&md].into_iter());
+    let Some(PropertyValue::Shadow(Some(shadow))) = projection.styles.get("shadow") else {
+        panic!("typed shadow: {:?}", projection.styles);
+    };
+    assert_eq!((shadow.offset_y(), shadow.blur_radius(), shadow.spread()), (4, 6, 0));
+    assert_eq!(projection.styles.get("shadowInset"), Some(&PropertyValue::Bool(false)));
+
+    let inset = declaration("box-shadow", LoweredValue::Shadows(vec![layer(1.0, 2.0, 0.0, true)]));
+    let projection = project_winners([&inset].into_iter());
+    assert_eq!(projection.styles.get("shadowInset"), Some(&PropertyValue::Bool(true)));
+
+    let none = declaration("box-shadow", LoweredValue::Shadows(Vec::new()));
+    let projection = project_winners([&none].into_iter());
+    assert_eq!(projection.styles.get("shadow"), Some(&PropertyValue::Shadow(None)));
+}
+
+#[test]
+fn values_without_a_retained_field_are_still_reported() {
+    let winners = [
+        declaration("letter-spacing", px(1.0)),
+        declaration("text-transform", LoweredValue::Keyword("uppercase")),
+        declaration("outline-width", px(2.0)),
+    ];
+    let projection = project_winners(winners.iter());
+    let keys: Vec<_> = projection.unretained.iter().map(|entry| entry.1).collect();
+    assert_eq!(keys, ["letter-spacing", "text-transform", "outline-width"]);
+}

@@ -63,7 +63,7 @@ fn group_scene() -> Engine {
             Mutation::CreateView { handle: handle(3), parent: handle(2) },
             Mutation::CreateView { handle: handle(4), parent: handle(2) },
             Mutation::CreateView { handle: handle(5), parent: handle(1) },
-            register(&[1, 6, 10, 14, 16, 17, 19, 21, 24]),
+            register(&[1, 6, 10, 14, 16, 17, 19, 21, 24, 25]),
         ],
     )
     .expect("scene");
@@ -250,16 +250,23 @@ fn descendants_inherit_the_nearest_assigned_theme_scope() {
 #[test]
 fn diagnostics_are_reported_once_per_program_and_code() {
     let mut engine = group_scene();
-    // `rounded-full` lowers to four radii the retained style cannot hold yet.
-    run(&mut engine, vec![attach(3, &[16], 0), attach(4, &[16], 0)]).expect("attach");
+    engine.set_program_environment(ProgramEnvironment {
+        dark: None,
+        reduced_motion: Some(true),
+        hover_capable: Some(true),
+    });
+    // `rounded-full` is retained; `motion-reduce:transition-none` lowers to a declaration the
+    // retained style cannot hold (transitions execute in C8).
+    run(&mut engine, vec![attach(3, &[16, 27], 0), attach(4, &[16, 27], 0)]).expect("attach");
     let diagnostics = engine.take_style_diagnostics();
     assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
     assert_eq!(diagnostics[0].code, "SYTUI_STYLE_NOT_RETAINED");
-    assert_eq!(diagnostics[0].candidate, "rounded-full");
-    assert!(diagnostics[0].property.starts_with("border-"));
+    assert_eq!(diagnostics[0].candidate, "motion-reduce:transition-none");
+    assert_eq!(diagnostics[0].property, "transition-property");
+    assert_eq!(style(&engine, 3, "radius").as_deref(), Some("32768"));
     // Re-evaluating (new evidence, new node) raises nothing further.
     evidence(&mut engine, &[(3, StyleLocalVariantContext::new().with_hover(true))]);
-    run(&mut engine, vec![attach(5, &[16], 0)]).expect("another node");
+    run(&mut engine, vec![attach(5, &[16, 27], 0)]).expect("another node");
     assert!(engine.take_style_diagnostics().is_empty());
 }
 

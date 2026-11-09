@@ -17,6 +17,7 @@ use super::raster_key::raster_key;
 use super::rasterize::{Candidate, RasterResources, Source, resolve};
 use super::text::TextRaster;
 use super::validation::{computed_style, inherited_background, inherits_background, style_clip};
+use crate::layout_mapping::{LayoutMapper, PaintLengths};
 use crate::{
     EngineError, EngineState, FramePipelineError, GraphicsBudget, GraphicsFramePlacement,
     GraphicsFramePlan, LayoutResult, PaintNode, PaintOrder, PaintRect, PixelGeometry,
@@ -244,6 +245,19 @@ pub(crate) fn build_retained_paint(
     let mut records_rich = false;
     let mut records_charge = 0;
     let fallbacks = state.cell_fallback_index();
+    let content_sizes: BTreeMap<u64, crate::LayoutSize> = layout
+        .placements
+        .iter()
+        .map(|placement| {
+            (
+                placement.id,
+                crate::LayoutSize {
+                    width: placement.content_rect.width,
+                    height: placement.content_rect.height,
+                },
+            )
+        })
+        .collect();
     for placement in &layout.placements {
         let pixel_placement = match geometry {
             Some(geometry) => {
@@ -299,8 +313,30 @@ pub(crate) fn build_retained_paint(
         } else {
             crate::PaintColor::default()
         };
-        let style =
-            computed_style(node, placement, u32::from(geometry.is_some()), inherited, rich_budget)?;
+        // Containing boxes resolve percentages as layout does: the owner's content box, or the
+        // viewport for roots and overlays.
+        let containing = placement
+            .owner_id
+            .filter(|_| !placement.is_overlay)
+            .and_then(|owner| content_sizes.get(&owner).copied())
+            .unwrap_or(crate::LayoutSize {
+                width: layout.viewport.columns,
+                height: layout.viewport.rows,
+            });
+        let lengths = PaintLengths::new(
+            LayoutMapper::new(state.layout_limits()).with_pixel_metrics(state.cell_pixel_metrics),
+            layout.viewport,
+            Some(containing),
+            geometry.is_some(),
+        );
+        let style = computed_style(
+            node,
+            placement,
+            u32::from(geometry.is_some()),
+            inherited,
+            &lengths,
+            rich_budget,
+        )?;
         let scale = LengthScale::new(
             geometry.map_or(LengthScale::LOGICAL_PIXELS_PER_CELL_HEIGHT, |geometry| {
                 geometry.identity().cell_dimensions().height()

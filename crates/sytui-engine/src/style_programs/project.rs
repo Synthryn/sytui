@@ -5,9 +5,16 @@
 //! parse. A winner with no retained representation is reported, never dropped silently.
 use std::collections::BTreeMap;
 
-use sytui_protocol::{BoundedText, PropertyValue};
+use sytui_protocol::{
+    BoundedText, PropertyValue, StyleGradientStop, StyleGradientValue, StylePaintColor,
+    StyleShadowValue,
+};
 
-use crate::style_css::{Color, Length, LengthExpr, LoweredDeclaration, LoweredValue, Rgba};
+use crate::style_css::{
+    Color, Gradient, GradientKind, Length, LengthExpr, LinearDirection, LoweredDeclaration,
+    LoweredValue, Rgba, Shadow,
+};
+use crate::style_ir::MAX_STYLE_RADIUS;
 
 const MAX_RETAINED_TEXT_BYTES: u32 = 4096;
 
@@ -63,6 +70,107 @@ fn rgba_text(color: Rgba) -> String {
         u8::MAX => format!("truecolor:{:02x}{:02x}{:02x}", color.r, color.g, color.b),
         alpha => format!("truecolor:{:02x}{:02x}{:02x}{alpha:02x}", color.r, color.g, color.b),
     }
+}
+
+const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
+const CORNER_KEYS: [&str; 4] = [
+    "border-top-left-radius",
+    "border-top-right-radius",
+    "border-bottom-right-radius",
+    "border-bottom-left-radius",
+];
+const RADIUS_KEYS: [&str; 4] =
+    ["radiusTopLeft", "radiusTopRight", "radiusBottomRight", "radiusBottomLeft"];
+const ZERO_WIDTH: &str = "sum(0,0,0,0,0)";
+
+/// Index (top, right, bottom, left) of a `border-<side><property>` key.
+fn border_side(key: &str, property: &str) -> Option<usize> {
+    let side = key.strip_prefix("border-")?.strip_suffix(property)?;
+    SIDES.iter().position(|name| *name == side)
+}
+
+/// Whole logical pixels of a radius the retained paint can hold: `full` clamps to the style
+/// maximum (the rasterizer shrinks it to half the shorter side), `%`/viewport terms and
+/// `min`/`max` need geometry the projection does not have.
+fn radius_px(value: &LoweredValue) -> Option<i64> {
+    let maximum = i64::from(MAX_STYLE_RADIUS);
+    match value {
+        LoweredValue::Length(Length::Full) => Some(maximum),
+        LoweredValue::Length(Length::Expr(LengthExpr::Sum(sum)))
+            if sum.percent == 0.0 && sum.vw == 0.0 && sum.vh == 0.0 =>
+        {
+            let px = (sum.px + sum.em * 16.0).clamp(0.0, 32_768.0).round();
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "clamped to the style radius range before the cast"
+            )]
+            Some((px as i64).min(maximum))
+        }
+        _ => None,
+    }
+}
+
+const fn paint_color(color: Color) -> Option<StylePaintColor> {
+    match color {
+        Color::Rgba(Rgba { r, g, b, a }) => {
+            Some(StylePaintColor::Rgba { red: r, green: g, blue: b, alpha: a })
+        }
+        Color::CurrentColor { .. } => None,
+    }
+}
+
+/// Typed gradient plus its retained direction text (`None` for a radial one).
+fn gradient(gradient: &Gradient) -> Option<(StyleGradientValue, Option<String>)> {
+    let direction = match gradient.kind {
+        GradientKind::Linear(LinearDirection::Angle(degrees)) =>
+        {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "an angle normalized to [0, 360) rounds to a small integer"
+            )]
+            Some(format!("{}deg", (degrees.round() as i64).rem_euclid(360)))
+        }
+        GradientKind::Linear(LinearDirection::Corner(corner)) => {
+            Some(format!("to {}", corner.replace('-', " ")))
+        }
+        // Only a centred radial gradient has a retained shape.
+        GradientKind::Radial(shape) if shape.at == (50.0, 50.0) => None,
+        GradientKind::Radial(_) => return None,
+    };
+    let stops = gradient
+        .stops
+        .iter()
+        .map(|stop| {
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "stop positions are clamped to the retained 0..=10000 range"
+            )]
+            let position = (stop.position * 100.0).round().clamp(0.0, 10_000.0) as u16;
+            StyleGradientStop::new(position, paint_color(stop.color)?).ok()
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some((StyleGradientValue::new(stops).ok()?, direction))
+}
+
+/// The retained single shadow: the first (outermost) of the list, with a negative spread
+/// clamped to zero because the retained spread is unsigned.
+fn first_shadow(shadows: &[Shadow]) -> Option<(StyleShadowValue, bool)> {
+    let shadow = shadows.first()?;
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "lowered shadow lengths are bounded finite CSS pixels"
+    )]
+    let value = StyleShadowValue::new(
+        shadow.x.round() as i32,
+        shadow.y.round() as i32,
+        shadow.blur.max(0.0).round() as u32,
+        shadow.spread.max(0.0).round() as u32,
+        paint_color(shadow.color)?,
+    )
+    .ok()?;
+    Some((value, shadow.inset))
 }
 
 /// Retained key of a lowered key whose value is retained as lowered length text.
@@ -131,8 +239,40 @@ pub(crate) fn project_winners<'a>(
     let mut out = Projection::default();
     let mut emphasis = [false; 3];
     let mut has_emphasis = false;
+    let mut corners = [None::<i64>; 4];
+    let mut border_colors: [Option<(u32, &'static str, String)>; 4] = [None, None, None, None];
+    let mut hidden_sides = [false; 4];
     for declaration in winners {
         let key = declaration.key;
+        if let Some(slot) = CORNER_KEYS.iter().position(|corner| *corner == key) {
+            match radius_px(&declaration.value) {
+                Some(px) => corners[slot] = Some(px),
+                None => out.unretained.push((
+                    declaration.program_id,
+                    key,
+                    format!("{:?}", declaration.value),
+                )),
+            }
+            continue;
+        }
+        if let Some(slot) = border_side(key, "-color") {
+            match &declaration.value {
+                LoweredValue::Color(Color::Rgba(rgba)) => {
+                    border_colors[slot] = Some((declaration.program_id, key, rgba_text(*rgba)));
+                }
+                other => out.unretained.push((declaration.program_id, key, format!("{other:?}"))),
+            }
+            continue;
+        }
+        if let Some(slot) = border_side(key, "-style") {
+            match &declaration.value {
+                LoweredValue::Keyword("none" | "hidden") => hidden_sides[slot] = true,
+                // The retained border has no line style: every visible style paints solid.
+                LoweredValue::Keyword("solid") => {}
+                other => out.unretained.push((declaration.program_id, key, format!("{other:?}"))),
+            }
+            continue;
+        }
         let retained = match &declaration.value {
             LoweredValue::Keyword(word) => match key {
                 "text-overflow" => {
@@ -203,7 +343,35 @@ pub(crate) fn project_winners<'a>(
                 }
                 _ => None,
             },
-            LoweredValue::Gradient(_) | LoweredValue::Shadows(_) => None,
+            LoweredValue::Gradient(None) => {
+                out.styles.insert("gradient".to_owned(), PropertyValue::Gradient(None));
+                continue;
+            }
+            LoweredValue::Gradient(Some(lowered)) => match gradient(lowered) {
+                Some((value, direction)) => {
+                    out.styles.insert("gradient".to_owned(), PropertyValue::Gradient(Some(value)));
+                    let shape = if direction.is_some() { "linear" } else { "radial" };
+                    out.styles.extend(text(shape).map(|v| ("gradientShape".to_owned(), v)));
+                    if let Some(direction) = direction {
+                        out.styles
+                            .extend(text(direction).map(|v| ("gradientDirection".to_owned(), v)));
+                    }
+                    continue;
+                }
+                None => None,
+            },
+            LoweredValue::Shadows(shadows) if shadows.is_empty() => {
+                out.styles.insert("shadow".to_owned(), PropertyValue::Shadow(None));
+                continue;
+            }
+            LoweredValue::Shadows(shadows) => match first_shadow(shadows) {
+                Some((value, inset)) => {
+                    out.styles.insert("shadow".to_owned(), PropertyValue::Shadow(Some(value)));
+                    out.styles.insert("shadowInset".to_owned(), PropertyValue::Bool(inset));
+                    continue;
+                }
+                None => None,
+            },
         };
         match retained {
             Some((retained_key, value)) => {
@@ -214,6 +382,27 @@ pub(crate) fn project_winners<'a>(
                 key,
                 format!("{:?}", declaration.value),
             )),
+        }
+    }
+    if corners.iter().all(|corner| corner.is_some() && *corner == corners[0]) {
+        out.styles.extend(corners[0].map(|px| ("radius".to_owned(), PropertyValue::Integer(px))));
+    } else {
+        for (key, corner) in RADIUS_KEYS.into_iter().zip(corners) {
+            out.styles.extend(corner.map(|px| (key.to_owned(), PropertyValue::Integer(px))));
+        }
+    }
+    // The retained border has one colour: the first side's, with differing sides reported.
+    if let Some((_, _, first)) = border_colors.iter().flatten().next().cloned() {
+        for (program_id, key, color) in border_colors.iter().flatten() {
+            if *color != first {
+                out.unretained.push((*program_id, key, color.clone()));
+            }
+        }
+        out.styles.extend(text(first).map(|v| ("border".to_owned(), v)));
+    }
+    for (side, hidden) in SIDES.into_iter().zip(hidden_sides) {
+        if hidden {
+            out.styles.extend(text(ZERO_WIDTH).map(|v| (format!("border-{side}-width"), v)));
         }
     }
     if has_emphasis {

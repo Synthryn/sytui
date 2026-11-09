@@ -696,3 +696,68 @@ impl From<LayoutMappingError> for LayoutError {
         Self::mapped(kind, error.message)
     }
 }
+
+/// Paint-time access to the layout length resolver of one node.
+///
+/// Padding, border widths and sizes that arrive as lowered `sum()/min()/max()` text resolve
+/// through the same D-05 resolver layout uses, so paint never applies a second rounding rule.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PaintLengths {
+    mapper: LayoutMapper,
+    context: StyleResolutionContext,
+    containing_available: bool,
+    /// Border widths are logical pixels (a pixel witness exists) rather than cells.
+    border_in_pixels: bool,
+}
+
+impl PaintLengths {
+    /// Resolution inputs of a node whose containing content box is `containing`
+    /// (`None` where layout has no containing context either).
+    pub(crate) fn new(
+        mapper: LayoutMapper,
+        viewport: crate::LayoutViewport,
+        containing: Option<LayoutSize>,
+        border_in_pixels: bool,
+    ) -> Self {
+        let mut context =
+            StyleResolutionContext::with_sizes(containing.unwrap_or_default(), viewport);
+        context.pixel_metrics = mapper.pixel_metrics;
+        Self { mapper, context, containing_available: containing.is_some(), border_in_pixels }
+    }
+
+    /// Non-negative whole cells of a padding or border width on `axis`.
+    pub(crate) fn cells(
+        &self,
+        value: &PropertyValue,
+        key: &str,
+        axis: StyleUnitAxis,
+    ) -> Result<u32, LayoutMappingError> {
+        self.mapper.cells(value, key, &self.context, axis, self.containing_available)
+    }
+
+    /// Non-negative border width: whole cells, or whole logical pixels when painting with a
+    /// pixel witness. The pixel form is the same D-05 resolution over a one-pixel metric.
+    pub(crate) fn border_width(
+        &self,
+        value: &PropertyValue,
+        key: &str,
+        axis: StyleUnitAxis,
+    ) -> Result<u32, LayoutMappingError> {
+        if !self.border_in_pixels {
+            return self.cells(value, key, axis);
+        }
+        let mut context = self.context;
+        context.pixel_metrics = crate::PixelDimensions::try_new(1, 1).ok();
+        self.mapper.cells(value, key, &context, axis, self.containing_available)
+    }
+
+    /// A `width`/`height` value.
+    pub(crate) fn length(
+        &self,
+        value: &PropertyValue,
+        key: &str,
+        axis: StyleUnitAxis,
+    ) -> Result<LayoutLength, LayoutMappingError> {
+        self.mapper.length(value, key, false, &self.context, self.containing_available, axis)
+    }
+}
