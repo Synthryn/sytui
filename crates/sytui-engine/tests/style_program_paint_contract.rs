@@ -259,7 +259,7 @@ fn boxed_with_border() -> Vec<Mutation> {
 }
 
 #[test]
-fn border_width_and_colour_programs_paint_a_cell_border_and_report_the_dashed_style() {
+fn border_width_and_colour_programs_paint_a_cell_border_in_the_authored_line_style() {
     // `border-2 border-dashed border-red-500` as the official compiler lowers them.
     let packets = vec![
         record(101, "border-2", &[("border-style", "solid"), ("border-width", "2px")]),
@@ -271,28 +271,91 @@ fn border_width_and_colour_programs_paint_a_cell_border_and_report_the_dashed_st
     let mut engine = engine_for(packets, scene, &[(2, &[101, 102, 103])], 20, 8);
     let frame = commit(&mut engine, 20);
 
-    // 2px resolves through D-05 at the 8x16 fallback cell to one cell on both axes.
+    // 2px resolves through D-05 at the 8x16 fallback cell to one cell on both axes; dashed
+    // runs are `┄` horizontally and `┆` vertically, the corners stay light.
     let screen = frame.screen();
     assert_eq!(screen.text_at(0, 0), Some("┌"));
-    assert_eq!(screen.text_at(0, 3), Some("─"));
+    assert_eq!(screen.text_at(0, 3), Some("┄"));
     assert_eq!(screen.text_at(0, 7), Some("┐"));
-    assert_eq!(screen.text_at(2, 0), Some("│"));
+    assert_eq!(screen.text_at(2, 0), Some("┆"));
+    assert_eq!(screen.text_at(2, 7), Some("┆"));
     assert_eq!(screen.text_at(3, 0), Some("└"));
+    assert_eq!(screen.text_at(3, 4), Some("┄"));
     assert_eq!(screen.text_at(3, 7), Some("┘"));
     for (row, column) in [(0, 0), (0, 3), (2, 0), (2, 7), (3, 4)] {
         assert_eq!(foreground(&frame, row, column), rgb(RED_500), "border cell {row},{column}");
     }
     // The inside keeps the box background: `black` is the palette entry the author named.
     assert_eq!(background(&frame, 1, 3), AnsiColor::Ansi16(0));
+    assert!(engine.take_style_diagnostics().iter().all(|d| !d.property.ends_with("-style")));
+}
 
-    // The retained border has no line style: dashed paints solid and is reported.
-    let diagnostics = engine.take_style_diagnostics();
-    assert!(
-        diagnostics.iter().any(|d| d.property.ends_with("-style")
-            && d.code == "SYTUI_STYLE_NOT_RETAINED"
-            && d.candidate == "border-dashed"),
-        "{diagnostics:?}"
-    );
+/// A bordered 8x4 box carrying `border-2` and the programs `extra` declares.
+fn styled_border(extra: &[(&str, &str)], ascii: bool) -> CommittedFrame {
+    let mut packets = vec![record(
+        101,
+        "border-2",
+        &[("border-style", "solid"), ("border-width", "2px"), ("border-color", "#fb2c36")],
+    )];
+    let mut ids = vec![101];
+    for (id, (property, value)) in (102..).zip(extra) {
+        packets.push(record(id, "border-line", &[(property, value)]));
+        ids.push(id);
+    }
+    let mut scene = boxed(8, 4);
+    if ascii {
+        scene.push(style(2, "glyphProfile", word("ascii")));
+    }
+    let mut engine = engine_for(packets, scene, &[(2, &ids)], 20, 8);
+    commit(&mut engine, 20)
+}
+
+#[test]
+fn dotted_and_double_borders_use_their_glyphs_and_each_side_keeps_its_own_style() {
+    let dotted = styled_border(&[("border-style", "dotted")], false);
+    let screen = dotted.screen();
+    assert_eq!(screen.text_at(0, 0), Some("┌"));
+    assert_eq!(screen.text_at(0, 3), Some("┈"));
+    assert_eq!(screen.text_at(2, 0), Some("┊"));
+    assert_eq!(screen.text_at(3, 7), Some("┘"));
+
+    let double = styled_border(&[("border-style", "double")], false);
+    let screen = double.screen();
+    for (row, column, glyph) in [
+        (0, 0, "╔"),
+        (0, 3, "═"),
+        (0, 7, "╗"),
+        (2, 0, "║"),
+        (2, 7, "║"),
+        (3, 0, "╚"),
+        (3, 4, "═"),
+        (3, 7, "╝"),
+    ] {
+        assert_eq!(screen.text_at(row, column), Some(glyph), "double {row},{column}");
+    }
+
+    // `border-top-style: dashed` alone: only the top run is dashed; its corners are the
+    // top side's light corners, the bottom and verticals stay solid.
+    let top = styled_border(&[("border-top-style", "dashed")], false);
+    let screen = top.screen();
+    assert_eq!(screen.text_at(0, 3), Some("┄"));
+    assert_eq!(screen.text_at(3, 3), Some("─"));
+    assert_eq!(screen.text_at(2, 0), Some("│"));
+    assert_eq!(screen.text_at(2, 7), Some("│"));
+}
+
+#[test]
+fn the_ascii_profile_tells_line_styles_apart_with_ascii_only() {
+    for (style, horizontal, vertical, corner) in
+        [("dashed", "-", "!", "+"), ("dotted", ".", ":", "+"), ("double", "=", "I", "#")]
+    {
+        let frame = styled_border(&[("border-style", style)], true);
+        let screen = frame.screen();
+        assert_eq!(screen.text_at(0, 3), Some(horizontal), "{style} horizontal");
+        assert_eq!(screen.text_at(2, 0), Some(vertical), "{style} vertical");
+        assert_eq!(screen.text_at(0, 0), Some(corner), "{style} corner");
+        assert_eq!(screen.text_at(3, 7), Some(corner), "{style} corner");
+    }
 }
 
 #[test]
@@ -338,9 +401,31 @@ fn a_linear_gradient_program_is_sampled_per_cell() {
     }
 }
 
-#[test]
-fn shadow_md_is_a_coarse_single_shadow_that_cells_do_not_draw() {
+/// `shadow` and friends: root 1 is padded by two cells and white, so a 6x3 box 2 lies at
+/// columns 2..=7 and rows 2..=4 and its shadow composites over known white cells.
+fn shadowed(declaration: &str, background: &str) -> CommittedFrame {
     let mut scene = boxed(6, 3);
+    scene.push(style(1, "padding", PropertyValue::Integer(2)));
+    scene.push(style(1, "background", word("truecolor:ffffff")));
+    scene.push(style(2, "background", word(background)));
+    let mut engine = engine_for(
+        vec![record(110, "shadow", &[("box-shadow", declaration)])],
+        scene,
+        &[(2, &[110])],
+        20,
+        8,
+    );
+    commit(&mut engine, 20)
+}
+
+const WHITE: (u8, u8, u8) = (255, 255, 255);
+/// The least alpha a cell shadow composites at, so a faint shadow survives quantization.
+const MIN_SHADOW_ALPHA: u8 = 64;
+
+#[test]
+fn shadow_md_retains_its_first_layer_and_paints_the_row_its_offset_uncovers() {
+    let mut scene = boxed(6, 3);
+    scene.push(style(1, "background", word("truecolor:ffffff")));
     scene.push(style(2, "background", word("white")));
     let mut engine = engine_for(vec![fixture(15)], scene, &[(2, &[SHADOW_MD])], 20, 8);
     let styles = engine.node(handle(2)).expect("node").styles().clone();
@@ -353,10 +438,149 @@ fn shadow_md_is_a_coarse_single_shadow_that_cells_do_not_draw() {
     assert_eq!(styles.get("shadowInset"), Some(&PropertyValue::Bool(false)));
     assert!(engine.take_style_diagnostics().is_empty());
 
-    // A blurred shadow has no cell form: the frame commits and the box stays untouched.
+    // 4px is a quarter of a 16px row; D-05 never rounds it to nothing, so the shadow is the
+    // box moved down one row and minus the box: row 3 under columns 0..=5. The 10% black is
+    // raised to the minimum alpha and blends over the white behind it.
     let frame = commit(&mut engine, 20);
-    assert_eq!(background(&frame, 0, 0), AnsiColor::Ansi16(7));
-    assert_eq!(background(&frame, 6, 0), AnsiColor::Default);
+    let shade = composite((0, 0, 0), WHITE, MIN_SHADOW_ALPHA);
+    assert_eq!(shade, (191, 191, 191), "independent arithmetic");
+    for column in 0..6 {
+        assert_eq!(background(&frame, 3, column), rgb(shade), "shadow row, column {column}");
+    }
+    assert_eq!(background(&frame, 3, 6), rgb(WHITE), "right of the shadow");
+    assert_eq!(background(&frame, 4, 0), rgb(WHITE), "below the shadow");
+    assert_eq!(background(&frame, 2, 6), rgb(WHITE), "beside the box");
+    assert_eq!(background(&frame, 0, 0), AnsiColor::Ansi16(7), "the box keeps its own fill");
+    assert_eq!(background(&frame, 2, 5), AnsiColor::Ansi16(7));
+}
+
+#[test]
+fn shadow_lg_and_a_translucent_colour_composite_below_the_box() {
+    // `shadow-lg`: the 10px offset is 0.625 rows, which rounds half-up to one row.
+    let frame = shadowed(
+        "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
+        "truecolor:ffffff",
+    );
+    let shade = rgb((191, 191, 191));
+    for column in 2..8 {
+        assert_eq!(background(&frame, 5, column), shade, "shadow row, column {column}");
+    }
+    assert_eq!(background(&frame, 5, 1), rgb(WHITE));
+    assert_eq!(background(&frame, 5, 8), rgb(WHITE));
+    assert_eq!(background(&frame, 4, 5), rgb(WHITE), "the box itself");
+    assert_eq!(background(&frame, 6, 5), rgb(WHITE));
+
+    // `shadow-blue-500/50`: alpha 128 is above the minimum and blends as authored.
+    let frame = shadowed("0 4px 6px -1px #2b7fff80", "truecolor:ffffff");
+    let blended = composite(BLUE_500, WHITE, 128);
+    assert_eq!(blended, (149, 191, 255), "independent arithmetic");
+    for column in 2..8 {
+        assert_eq!(background(&frame, 5, column), rgb(blended), "column {column}");
+    }
+}
+
+#[test]
+fn an_inset_shadow_paints_the_padding_box_edge_the_offset_points_away_from() {
+    // `inset-shadow-sm`: `inset 0 2px 4px`; the 2px offset is one row, so the hole moves
+    // down one row and the strip it uncovers is the top row of the box.
+    let frame = shadowed("inset 0 2px 4px rgb(0 0 0 / 0.05)", "truecolor:ffffff");
+    for column in 2..8 {
+        assert_eq!(background(&frame, 2, column), rgb((191, 191, 191)), "top row, column {column}");
+        assert_eq!(background(&frame, 3, column), rgb(WHITE), "middle row, column {column}");
+        assert_eq!(background(&frame, 4, column), rgb(WHITE), "bottom row, column {column}");
+    }
+    // Nothing outside the box changes.
+    assert_eq!(background(&frame, 1, 5), rgb(WHITE));
+    assert_eq!(background(&frame, 2, 1), rgb(WHITE));
+}
+
+#[test]
+fn a_ring_is_a_spread_only_shadow_one_cell_wide_around_the_box() {
+    // `ring-2 ring-red-500`: `0 0 0 2px`; the spread is one cell on every side.
+    let mut scene = boxed(6, 3);
+    scene.push(style(1, "padding", PropertyValue::Integer(2)));
+    scene.push(style(1, "background", word("truecolor:ffffff")));
+    scene.push(style(2, "background", word("white")));
+    let (packets, ids) = composed(&[32, 33]);
+    let mut engine = engine_for(packets, scene, &[(2, &ids)], 20, 8);
+    let frame = commit(&mut engine, 20);
+    // Box: columns 2..=7, rows 2..=4. Ring: columns 1..=8, rows 1..=5, minus the box.
+    for (row, column) in [(1, 1), (1, 5), (1, 8), (3, 1), (3, 8), (5, 1), (5, 4), (5, 8)] {
+        assert_eq!(background(&frame, row, column), rgb(RED_500), "ring cell {row},{column}");
+    }
+    for (row, column) in [(0, 0), (1, 0), (1, 9), (6, 1), (3, 0), (3, 9)] {
+        assert_eq!(background(&frame, row, column), rgb(WHITE), "outside {row},{column}");
+    }
+    for (row, column) in [(2, 2), (3, 5), (4, 7)] {
+        assert_eq!(background(&frame, row, column), AnsiColor::Ansi16(7), "box {row},{column}");
+    }
+}
+
+/// `outline-2`, an optional `outline-offset-2`, and extra outline declarations on box 2.
+fn outlined(extra: &[(&str, &str)], offset: bool) -> CommittedFrame {
+    let mut packets = vec![record(
+        120,
+        "outline-2",
+        &[("outline-style", "solid"), ("outline-width", "2px"), ("outline-color", "#2b7fff")],
+    )];
+    let mut ids = vec![120];
+    if offset {
+        packets.push(record(121, "outline-offset-2", &[("outline-offset", "2px")]));
+        ids.push(121);
+    }
+    for (id, (property, value)) in (122..).zip(extra) {
+        packets.push(record(id, "outline-extra", &[(property, value)]));
+        ids.push(id);
+    }
+    let mut scene = boxed(6, 3);
+    scene.push(style(1, "padding", PropertyValue::Integer(2)));
+    scene.push(style(2, "background", word("white")));
+    let mut engine = engine_for(packets, scene, &[(2, &ids)], 20, 8);
+    commit(&mut engine, 20)
+}
+
+#[test]
+fn an_outline_draws_outside_the_border_box_at_its_offset_without_moving_layout() {
+    // Box: columns 2..=7, rows 2..=4. `outline-offset-2` is one cell (2px of an 8x16 cell is
+    // never less than one) and the 2px width is one cell, so the outline's one-cell ring
+    // sits two cells out: columns 0..=9, rows 0..=6, with a one-cell gap to the box.
+    let frame = outlined(&[], true);
+    let screen = frame.screen();
+    for (row, column, glyph) in [
+        (0, 0, "┌"),
+        (0, 5, "─"),
+        (0, 9, "┐"),
+        (3, 0, "│"),
+        (3, 9, "│"),
+        (6, 0, "└"),
+        (6, 5, "─"),
+        (6, 9, "┘"),
+    ] {
+        assert_eq!(screen.text_at(row, column), Some(glyph), "outline {row},{column}");
+        assert_eq!(foreground(&frame, row, column), rgb(BLUE_500), "colour {row},{column}");
+    }
+    for (row, column) in [(1, 1), (1, 5), (3, 1), (3, 8), (5, 5)] {
+        assert_eq!(screen.text_at(row, column), None, "gap {row},{column}");
+    }
+    // Layout is untouched: the box keeps its cells and fill.
+    assert_eq!(background(&frame, 2, 2), AnsiColor::Ansi16(7));
+    assert_eq!(background(&frame, 4, 7), AnsiColor::Ansi16(7));
+
+    // Without an offset the ring hugs the box: columns 1..=8, rows 1..=5.
+    let frame = outlined(&[], false);
+    let screen = frame.screen();
+    assert_eq!(screen.text_at(1, 1), Some("┌"));
+    assert_eq!(screen.text_at(1, 8), Some("┐"));
+    assert_eq!(screen.text_at(5, 1), Some("└"));
+    assert_eq!(screen.text_at(5, 8), Some("┘"));
+    assert_eq!(screen.text_at(0, 0), None);
+
+    // Style and colour apply: a dashed outline uses dashed runs; `outline-none` draws nothing.
+    let frame = outlined(&[("outline-style", "dashed")], false);
+    assert_eq!(frame.screen().text_at(1, 4), Some("┄"));
+    assert_eq!(frame.screen().text_at(3, 1), Some("┆"));
+    let frame = outlined(&[("outline-style", "none")], false);
+    assert_eq!(frame.screen().text_at(1, 1), None);
 }
 
 #[test]

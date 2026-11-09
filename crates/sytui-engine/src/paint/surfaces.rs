@@ -213,6 +213,23 @@ pub enum BorderEdge {
     Left,
 }
 
+/// The line a cell renderer draws for a border or outline side.
+///
+/// Pixel renderers fill every side solid; the style only changes the glyphs a
+/// one-cell side is drawn with.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum BorderLineStyle {
+    /// A continuous line.
+    #[default]
+    Solid,
+    /// Short dashes.
+    Dashed,
+    /// Dots.
+    Dotted,
+    /// Two parallel lines.
+    Double,
+}
+
 /// A solid rectangle paint node.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Rect {
@@ -227,6 +244,11 @@ pub struct Rect {
     pub border_edge: Option<BorderEdge>,
     /// Whether a cell renderer draws this border's lines from ASCII only.
     pub ascii_lines: bool,
+    /// The line style a cell renderer draws this side with.
+    pub line_style: BorderLineStyle,
+    /// Whether this edge belongs to the node's outline rather than its border: an
+    /// outline paints outside the border box and is gathered apart from the border.
+    pub outline: bool,
     /// Metadata for a later stacking resolver.
     pub stacking: StackingMetadata,
 }
@@ -240,6 +262,8 @@ impl Rect {
             fill,
             border_edge: None,
             ascii_lines: false,
+            line_style: BorderLineStyle::Solid,
+            outline: false,
             stacking: StackingMetadata { z_index: 0, order: 0, context: false },
         }
     }
@@ -255,6 +279,20 @@ impl Rect {
     #[must_use]
     pub const fn with_ascii_lines(mut self) -> Self {
         self.ascii_lines = true;
+        self
+    }
+
+    /// Draw this edge's cell line in `style`.
+    #[must_use]
+    pub const fn with_line_style(mut self, style: BorderLineStyle) -> Self {
+        self.line_style = style;
+        self
+    }
+
+    /// Mark this edge as part of the node's outline.
+    #[must_use]
+    pub const fn as_outline(mut self) -> Self {
+        self.outline = true;
         self
     }
 
@@ -279,6 +317,8 @@ pub struct RoundedRect {
     pub stroke: u32,
     /// Whether a cell renderer draws a stroked ring's lines from ASCII only.
     pub ascii_lines: bool,
+    /// The line style a cell renderer draws the ring with.
+    pub line_style: BorderLineStyle,
     /// Metadata for a later stacking resolver.
     pub stacking: StackingMetadata,
 }
@@ -293,6 +333,7 @@ impl RoundedRect {
             fill,
             stroke: 0,
             ascii_lines: false,
+            line_style: BorderLineStyle::Solid,
             stacking: StackingMetadata { z_index: 0, order: 0, context: false },
         }
     }
@@ -315,6 +356,13 @@ impl RoundedRect {
     #[must_use]
     pub const fn with_ascii_lines(mut self) -> Self {
         self.ascii_lines = true;
+        self
+    }
+
+    /// Draw the ring's cell line in `style`.
+    #[must_use]
+    pub const fn with_line_style(mut self, style: BorderLineStyle) -> Self {
+        self.line_style = style;
         self
     }
 

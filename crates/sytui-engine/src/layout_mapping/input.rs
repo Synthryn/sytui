@@ -509,6 +509,16 @@ impl LayoutMapper {
                 STYLE_REVERSE => node.reverse = parse_bool(value, key)?,
                 "background"
                 | "border"
+                // Line styles and outlines are painted only; they reserve no layout space.
+                | "border-style"
+                | "border-top-style"
+                | "border-right-style"
+                | "border-bottom-style"
+                | "border-left-style"
+                | "outline-style"
+                | "outline-width"
+                | "outline-offset"
+                | "outline-color"
                 | "borderWidthsExplicit"
                 | "emphasis"
                 | "foreground"

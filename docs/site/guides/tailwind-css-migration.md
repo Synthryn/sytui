@@ -161,7 +161,7 @@ gradients (`bg-gradient-to-*`, `bg-linear-*`, `bg-radial` with opaque
 `from-`/`via-`/`to-` colors), semantic colors such as `bg-surface`, and terminal
 emphasis such as `bold` have documented routes. Rich paint draws on graphics
 terminals; cells sample gradients, approximate rounded borders with glyphs,
-and omit shadows. Font weights 100–900, `font-sans`, `font-mono`, and
+and approximate shadows, rings and outlines as whole-cell bands. Font weights 100–900, `font-sans`, `font-mono`, and
 `text-xs` through `text-9xl` are accepted authored intent with cell
 approximations, not automatic raster text. See
 [typography, graphics, and cell fallbacks](typography-graphics.md).

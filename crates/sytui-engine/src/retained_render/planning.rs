@@ -344,7 +344,8 @@ pub(crate) fn build_retained_paint(
                 geometry.identity().cell_dimensions().height()
             }),
         );
-        let clip = style_clip(&style, bounds, clip, scale)?;
+        let clip =
+            style_clip(&style, bounds, clip, scale, node.styles.contains_key("outline-width"))?;
         records_rich |= style.paint().gradient().is_some() || style.paint().shadow().is_some();
         if records_rich {
             if let Some(owner) = rich_budget.as_mut() {

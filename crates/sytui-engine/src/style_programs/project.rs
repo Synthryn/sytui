@@ -113,6 +113,31 @@ fn radius_px(value: &LoweredValue) -> Option<i64> {
     }
 }
 
+/// Whole logical pixels of an outline length, which needs no geometry: `percent`/viewport
+/// terms and `min`/`max` have no outline meaning.
+fn outline_px(value: &LoweredValue) -> Option<i64> {
+    let LoweredValue::Length(Length::Expr(LengthExpr::Sum(sum))) = value else { return None };
+    if sum.percent != 0.0 || sum.vw != 0.0 || sum.vh != 0.0 {
+        return None;
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "clamped to a small pixel range before the cast"
+    )]
+    Some((sum.px + sum.em * 16.0).clamp(-32_768.0, 32_768.0).round() as i64)
+}
+
+/// Retained form of an `outline-*` declaration; `None` is not retainable.
+fn outline(key: &str, value: &LoweredValue) -> Option<PropertyValue> {
+    match (key, value) {
+        ("outline-style", LoweredValue::Keyword(word)) => text(word),
+        ("outline-width", _) => outline_px(value).filter(|px| *px >= 0).map(PropertyValue::Integer),
+        ("outline-offset", _) => outline_px(value).map(PropertyValue::Integer),
+        ("outline-color", LoweredValue::Color(Color::Rgba(rgba))) => text(rgba_text(*rgba)),
+        _ => None,
+    }
+}
+
 const fn paint_color(color: Color) -> Option<StylePaintColor> {
     match color {
         Color::Rgba(Rgba { r, g, b, a }) => {
@@ -255,6 +280,7 @@ pub(crate) fn project_winners<'a>(
     let mut corners = [None::<i64>; 4];
     let mut border_colors: [Option<(u32, &'static str, String)>; 4] = [None, None, None, None];
     let mut hidden_sides = [false; 4];
+    let mut line_styles = [None::<&'static str>; 4];
     for declaration in winners {
         let key = declaration.key;
         if let Some(slot) = CORNER_KEYS.iter().position(|corner| *corner == key) {
@@ -279,14 +305,40 @@ pub(crate) fn project_winners<'a>(
         }
         if let Some(slot) = border_side(key, "-style") {
             match &declaration.value {
-                LoweredValue::Keyword("none" | "hidden") => hidden_sides[slot] = true,
-                // The retained border has no line style: every visible style paints solid.
+                LoweredValue::Keyword("none" | "hidden") => {
+                    hidden_sides[slot] = true;
+                    line_styles[slot] = None;
+                }
+                // CSS: a border is drawn only once its style is not none; the colour then
+                // defaults to currentcolor. Solid is the retained line default.
                 LoweredValue::Keyword("solid") => {
-                    // CSS: a border is drawn only once its style is not none; the colour then
-                    // defaults to currentcolor.
+                    line_styles[slot] = None;
+                    out.styles.extend(text("solid").map(|v| ("border-style".to_owned(), v)));
+                }
+                LoweredValue::Keyword(word @ ("dashed" | "dotted" | "double")) => {
+                    line_styles[slot] = Some(*word);
                     out.styles.extend(text("solid").map(|v| ("border-style".to_owned(), v)));
                 }
                 other => out.unretained.push((declaration.program_id, key, format!("{other:?}"))),
+            }
+            continue;
+        }
+        if key.starts_with("outline-") {
+            // `currentcolor` is the default outline colour: it retains nothing.
+            let current = matches!(
+                declaration.value,
+                LoweredValue::Color(Color::CurrentColor { alpha: u8::MAX })
+            );
+            match outline(key, &declaration.value) {
+                Some(value) => {
+                    out.styles.insert(key.to_owned(), value);
+                }
+                None if key == "outline-color" && current => {}
+                None => out.unretained.push((
+                    declaration.program_id,
+                    key,
+                    format!("{:?}", declaration.value),
+                )),
             }
             continue;
         }
@@ -432,6 +484,11 @@ pub(crate) fn project_winners<'a>(
     for (side, hidden) in SIDES.into_iter().zip(hidden_sides) {
         if hidden {
             out.styles.extend(text(ZERO_WIDTH).map(|v| (format!("border-{side}-width"), v)));
+        }
+    }
+    for (side, style) in SIDES.into_iter().zip(line_styles) {
+        if let Some(style) = style {
+            out.styles.extend(text(style).map(|v| (format!("border-{side}-style"), v)));
         }
     }
     if has_emphasis {

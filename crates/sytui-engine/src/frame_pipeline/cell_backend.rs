@@ -27,6 +27,10 @@ type Rgb = (u8, u8, u8);
 /// Most distinct paint orders one frame reports; later ones add no information.
 const MAX_FRAME_WARNINGS: usize = 16;
 
+/// The least alpha a cell shadow composites at, so a faint Tailwind shadow stays visible
+/// after the colour is quantized to 256 colours.
+const MIN_SHADOW_ALPHA: u8 = 64;
+
 const CELL_OPACITY_UNFADED_MESSAGE: &str = "opacity below 100% cannot be composited by ANSI cells \
      without an opaque backdrop; the content is shown without fading; remedy: give an ancestor \
      an opaque background or select a renderer that composites PaintIR opacity";
@@ -49,6 +53,7 @@ pub(super) fn raster_owned_orders(
             PaintNode::Image(image) => {
                 image.decoded.is_some() && graphics.has_raster_coverage(image.stacking.order)
             }
+            PaintNode::Shadow(shadow) => graphics.has_raster_coverage(shadow.stacking.order),
             PaintNode::OpacityGroup(group) => {
                 group.opacity != u8::MAX
                     && graphics.has_opacity_raster_coverage(group.stacking.order)
@@ -126,7 +131,7 @@ pub(super) fn lower_to_composite(
     };
     lowering.visit_all(paint.nodes(), Scope::new(viewport))?;
     let Lowering { mut surfaces, borders, depth, warnings, .. } = lowering;
-    for (order, border) in borders {
+    for ((order, _), border) in borders {
         border.append(&mut surfaces, order, layer_of(sidecar, order), profile, depth)?;
     }
     Ok(compose(columns, rows, &surfaces)?.with_warnings(warnings))
@@ -284,7 +289,8 @@ struct Lowering<'a> {
     placements: BTreeMap<u64, PlacementState>,
     /// Boxes of placements the graphics layer owns, in paint order.
     raster_boxes: Vec<PaintRect>,
-    borders: BTreeMap<u64, BorderBox>,
+    /// Borders and outlines by placement order; an outline is its own box.
+    borders: BTreeMap<(u64, bool), BorderBox>,
     backdrop: Backdrop,
     empty: TextFrame,
     warnings: Vec<FrameWarning>,
@@ -368,13 +374,14 @@ impl Lowering<'_> {
                 Some(edge) => {
                     if let Some(border) = self.border(
                         order,
+                        rect.outline,
                         scope,
                         z_index,
                         rect.bounds,
                         rect.fill,
                         rect.ascii_lines,
                     )? {
-                        border.set_edge(edge, rect.bounds);
+                        border.set_edge(edge, rect.bounds, rect.line_style);
                     }
                 }
                 None => self.fill(order, z_index, scope, rect.bounds, rect.fill)?,
@@ -384,10 +391,16 @@ impl Lowering<'_> {
                 if rect.stroke == 0 {
                     self.note_box(order, rect.bounds);
                     self.fill(order, z_index, scope, rect.bounds, rect.fill)?;
-                } else if let Some(ring) =
-                    self.border(order, scope, z_index, rect.bounds, rect.fill, rect.ascii_lines)?
-                {
-                    ring.set_ring(rect.bounds, rect.stroke, rect.radii);
+                } else if let Some(ring) = self.border(
+                    order,
+                    false,
+                    scope,
+                    z_index,
+                    rect.bounds,
+                    rect.fill,
+                    rect.ascii_lines,
+                )? {
+                    ring.set_ring(rect.bounds, rect.stroke, rect.radii, rect.line_style);
                 }
             }
             PaintNode::Gradient(gradient) => {
@@ -422,7 +435,8 @@ impl Lowering<'_> {
                     )?;
                 }
             }
-            PaintNode::Shadow(_) | PaintNode::CellSurface(_) => {}
+            PaintNode::Shadow(shadow) => self.shadow(order, z_index, scope, shadow),
+            PaintNode::CellSurface(_) => {}
         }
         Ok(())
     }
@@ -442,20 +456,23 @@ impl Lowering<'_> {
     /// The border being gathered for a placement, unless the graphics layer
     /// paints it or its color is transparent. A border authored in the
     /// terminal's own foreground is transparent paint that still draws.
+    #[expect(clippy::too_many_arguments, reason = "one border edge needs its whole paint context")]
     fn border(
         &mut self,
         order: u64,
+        outline: bool,
         scope: &Scope,
         z_index: i32,
         bounds: PaintRect,
         color: PaintColor,
         ascii: bool,
     ) -> Result<Option<&mut BorderBox>, FramePipelineError> {
-        if self.raster_orders.contains(&order) {
+        // The graphics layer draws no outline, so cells always do; it does draw the borders it owns.
+        if !outline && self.raster_orders.contains(&order) {
             return Ok(None);
         }
         let radii = self.placements.get(&order).map(|state| state.radii);
-        let border = match self.borders.entry(order) {
+        let border = match self.borders.entry((order, outline)) {
             std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
             std::collections::btree_map::Entry::Vacant(entry) => {
                 if color.alpha == 0 && color.palette == Some(PaletteColor::Default) {
@@ -603,6 +620,94 @@ impl Lowering<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Paint a box shadow as background cells composited over what lies behind.
+    ///
+    /// A cell shadow is an approximation. Its offset and spread arrive in whole
+    /// cells (the lowering applies D-05, so a non-zero length is at least one
+    /// cell); the blur has no cell form and is dropped. An outer shadow covers the
+    /// source box moved by the offset and grown by the spread on every side, minus
+    /// the source box itself, which keeps its own paint. An inset shadow covers the
+    /// source box minus the same box shrunk by the spread and moved by the offset,
+    /// so it hugs the padding-box edge the offset points away from. Corner radii
+    /// are ignored: the region is cells. A translucent colour is raised to
+    /// [`MIN_SHADOW_ALPHA`], or a 10% shadow would round to the backdrop's own
+    /// palette entry at 256 colours and vanish. With no opaque backdrop behind a
+    /// cell the colour shows as authored, as for every translucent cell paint.
+    fn shadow(&mut self, order: u64, z_index: i32, scope: &Scope, shadow: &crate::Shadow) {
+        // The graphics layer draws the shadows it owns.
+        if shadow.color.alpha == 0 || self.raster_orders.contains(&order) {
+            return;
+        }
+        let alpha = shadow.color.alpha.max(MIN_SHADOW_ALPHA);
+        let rgb = (shadow.color.red, shadow.color.green, shadow.color.blue);
+        let source = edges(shadow.bounds);
+        let (dx, dy) = (i64::from(shadow.offset.x), i64::from(shadow.offset.y));
+        let spread = i64::from(shadow.spread);
+        let moved =
+            |(left, top, right, bottom): Edges| (left + dx, top + dy, right + dx, bottom + dy);
+        let grown = |(left, top, right, bottom): Edges, by: i64| {
+            (left - by, top - by, right + by, bottom + by)
+        };
+        let regions = if shadow.inset {
+            surround(source, moved(grown(source, -spread)))
+        } else {
+            surround(moved(grown(source, spread)), source)
+        };
+        for region in regions {
+            let Some(rect) = paint_rect(region).and_then(|rect| intersect(scope.clip, rect)) else {
+                continue;
+            };
+            self.shade_cells(order, z_index, scope, rect, rgb, alpha);
+        }
+    }
+
+    /// Composite `rgb` at `alpha` over each cell of `rect` and paint runs of equal cells.
+    fn shade_cells(
+        &mut self,
+        order: u64,
+        z_index: i32,
+        scope: &Scope,
+        rect: PaintRect,
+        rgb: Rgb,
+        alpha: u8,
+    ) {
+        for row in 0..rect.height {
+            let y = rect.y.saturating_add(i32::try_from(row).unwrap_or(i32::MAX));
+            let mut run: Option<(PaintRect, Rgb)> = None;
+            for column in 0..rect.width {
+                let x = rect.x.saturating_add(i32::try_from(column).unwrap_or(i32::MAX));
+                let cell = PaintRect::new(x, y, 1, 1);
+                let shaded = shade(scope, self.backdrop.at(cell), rgb, alpha);
+                if shaded.is_some_and(|shaded| shaded.unfaded) {
+                    note_unfaded(&mut self.warnings, order);
+                }
+                let visible = shaded.map(|shaded| shaded.visible);
+                if let Some(color) = visible {
+                    self.backdrop.paint(cell, color);
+                }
+                run = match (run, visible) {
+                    (Some((cells, color)), Some(next)) if color == next => {
+                        Some((PaintRect::new(cells.x, y, cells.width + 1, 1), color))
+                    }
+                    (previous, next) => {
+                        if let Some((cells, color)) = previous {
+                            self.push_background(
+                                order,
+                                z_index,
+                                cells,
+                                rgb_background(color, self.depth),
+                            );
+                        }
+                        next.map(|color| (cell, color))
+                    }
+                };
+            }
+            if let Some((cells, color)) = run {
+                self.push_background(order, z_index, cells, rgb_background(color, self.depth));
+            }
+        }
     }
 
     fn push_background(&mut self, order: u64, z_index: i32, rect: PaintRect, style: TextStyle) {
@@ -820,6 +925,40 @@ fn stop_color(stops: &[GradientStop], t: f64) -> [u8; 4] {
 )]
 fn round_channel(value: f64) -> u8 {
     value.round().clamp(0.0, 255.0) as u8
+}
+
+/// Left, top, right and bottom cell edges; exclusive on the right and bottom.
+type Edges = (i64, i64, i64, i64);
+
+fn edges(rect: PaintRect) -> Edges {
+    let (x, y) = (i64::from(rect.x), i64::from(rect.y));
+    (x, y, x + i64::from(rect.width), y + i64::from(rect.height))
+}
+
+fn paint_rect((left, top, right, bottom): Edges) -> Option<PaintRect> {
+    Some(PaintRect::new(
+        i32::try_from(left).ok()?,
+        i32::try_from(top).ok()?,
+        u32::try_from(right - left).ok()?,
+        u32::try_from(bottom - top).ok()?,
+    ))
+}
+
+/// The part of `outer` that `hole` leaves uncovered, as disjoint non-empty rectangles.
+fn surround(outer: Edges, hole: Edges) -> Vec<Edges> {
+    let (left, top, right, bottom) = outer;
+    let hole = (hole.0.max(left), hole.1.max(top), hole.2.min(right), hole.3.min(bottom));
+    let parts = if hole.0 >= hole.2 || hole.1 >= hole.3 {
+        vec![outer]
+    } else {
+        vec![
+            (left, top, right, hole.1),
+            (left, hole.3, right, bottom),
+            (left, hole.1, hole.0, hole.3),
+            (hole.2, hole.1, right, hole.3),
+        ]
+    };
+    parts.into_iter().filter(|(left, top, right, bottom)| left < right && top < bottom).collect()
 }
 
 fn composite_clip(clip: PaintRect) -> CompositeClip {

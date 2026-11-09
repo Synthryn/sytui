@@ -1,15 +1,16 @@
 //! Cell approximation of the border edges a paint list carries.
 //!
 //! Paint paints a border as up to four edge rectangles (or one rounded ring).
-//! One-cell sides become box-drawing lines over whatever is underneath, with
-//! rounded corners where the paint is rounded; wider sides keep the solid
-//! fill that reserves their full width.
+//! One-cell sides become box-drawing lines over whatever is underneath, in the
+//! side's line style (solid, dashed, dotted or double) and with rounded corners
+//! where the paint is rounded; wider sides keep the solid fill that reserves
+//! their full width. An outline is gathered as a border of its own.
 
 use super::{FramePipelineError, cell_text::empty_surface_frame};
 use crate::{
-    BorderEdge, CornerRadii, EngineError, LayoutRect, PaintColor, PaintRect, PaintSurface,
-    PaletteColor, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnicodeProfile,
-    VisualLayer,
+    BorderEdge, BorderLineStyle, CornerRadii, EngineError, LayoutRect, PaintColor, PaintRect,
+    PaintSurface, PaletteColor, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle,
+    UnicodeProfile, VisualLayer,
 };
 
 /// Line glyphs for one border: corners in top-left, top-right, bottom-left,
@@ -28,6 +29,18 @@ const UNICODE: Glyphs = Glyphs {
     vertical: '│',
 };
 
+const DASHED: Glyphs = Glyphs { horizontal: '┄', vertical: '┆', ..UNICODE };
+
+const DOTTED: Glyphs = Glyphs { horizontal: '┈', vertical: '┊', ..UNICODE };
+
+/// Double lines have no curved corners: a rounded double border keeps square double corners.
+const DOUBLE: Glyphs = Glyphs {
+    square: ['╔', '╗', '╚', '╝'],
+    rounded: ['╔', '╗', '╚', '╝'],
+    horizontal: '═',
+    vertical: '║',
+};
+
 /// ASCII has no curved corners; the usual drawing is `.` above and `'` below.
 const ASCII: Glyphs = Glyphs {
     square: ['+', '+', '+', '+'],
@@ -35,6 +48,31 @@ const ASCII: Glyphs = Glyphs {
     horizontal: '-',
     vertical: '|',
 };
+
+/// ASCII styles are told apart by their runs: dashes `-`/`!`, dots `.`/`:`, double `=`/`I`.
+const ASCII_DASHED: Glyphs = Glyphs { horizontal: '-', vertical: '!', ..ASCII };
+
+const ASCII_DOTTED: Glyphs = Glyphs { horizontal: '.', vertical: ':', ..ASCII };
+
+const ASCII_DOUBLE: Glyphs = Glyphs {
+    square: ['#', '#', '#', '#'],
+    rounded: ['#', '#', '#', '#'],
+    horizontal: '=',
+    vertical: 'I',
+};
+
+const fn glyphs(style: BorderLineStyle, ascii: bool) -> &'static Glyphs {
+    match (style, ascii) {
+        (BorderLineStyle::Solid, false) => &UNICODE,
+        (BorderLineStyle::Dashed, false) => &DASHED,
+        (BorderLineStyle::Dotted, false) => &DOTTED,
+        (BorderLineStyle::Double, false) => &DOUBLE,
+        (BorderLineStyle::Solid, true) => &ASCII,
+        (BorderLineStyle::Dashed, true) => &ASCII_DASHED,
+        (BorderLineStyle::Dotted, true) => &ASCII_DOTTED,
+        (BorderLineStyle::Double, true) => &ASCII_DOUBLE,
+    }
+}
 
 /// The border of one placement, gathered from its paint nodes.
 #[derive(Clone, Copy, Debug)]
@@ -52,6 +90,8 @@ pub(super) struct BorderBox {
     /// structure survives where no color is available.
     terminal_default: bool,
     radii: CornerRadii,
+    /// Line style of the top, right, bottom and left sides.
+    styles: [BorderLineStyle; 4],
     clip: PaintRect,
     z_index: i32,
 }
@@ -70,6 +110,7 @@ impl BorderBox {
             ascii: false,
             terminal_default: false,
             radii: CornerRadii::uniform(0),
+            styles: [BorderLineStyle::Solid; 4],
             clip,
             z_index,
         }
@@ -81,12 +122,19 @@ impl BorderBox {
         border
     }
 
-    pub(super) fn set_edge(&mut self, edge: BorderEdge, rect: PaintRect) {
+    pub(super) fn set_edge(&mut self, edge: BorderEdge, rect: PaintRect, style: BorderLineStyle) {
         self.edges[edge_index(edge)] = Some(rect);
+        self.styles[edge_index(edge)] = style;
     }
 
     /// A uniform border drawn as one ring `width` cells wide inside `bounds`.
-    pub(super) fn set_ring(&mut self, bounds: PaintRect, width: u32, radii: CornerRadii) {
+    pub(super) fn set_ring(
+        &mut self,
+        bounds: PaintRect,
+        width: u32,
+        radii: CornerRadii,
+        style: BorderLineStyle,
+    ) {
         let width_y = width.min(bounds.height);
         let width_x = width.min(bounds.width);
         let right = bounds.x.saturating_add(i32::try_from(bounds.width - width_x).unwrap_or(0));
@@ -98,6 +146,7 @@ impl BorderBox {
             Some(PaintRect::new(bounds.x, bounds.y, width_x, bounds.height)),
         ];
         self.radii = radii;
+        self.styles = [style; 4];
     }
 
     pub(super) const fn set_ascii(&mut self, ascii: bool) {
@@ -169,10 +218,17 @@ impl BorderBox {
             self.radii.bottom_right,
         ]
         .map(|radius| radius > 0);
-        let set = if self.ascii { &ASCII } else { &UNICODE };
-        let glyphs = [0, 1, 2, 3]
-            .map(|index| if corners[index] { set.rounded[index] } else { set.square[index] });
-        let horizontal = |left_corner: char, right_corner: char| {
+        let [top_set, bottom_set, left_set, right_set] = [
+            glyphs(self.styles[0], self.ascii),
+            glyphs(self.styles[2], self.ascii),
+            glyphs(self.styles[3], self.ascii),
+            glyphs(self.styles[1], self.ascii),
+        ];
+        // A corner belongs to the horizontal run that ends in it, so it takes that side's style.
+        let corner = |set: &Glyphs, index: usize| {
+            if corners[index] { set.rounded[index] } else { set.square[index] }
+        };
+        let horizontal = |set: &Glyphs, left_corner: char, right_corner: char| {
             (0..bounds.width)
                 .map(|column| match column {
                     0 if left == 1 => left_corner,
@@ -181,13 +237,14 @@ impl BorderBox {
                 })
                 .collect::<String>()
         };
-        let vertical =
-            vec![set.vertical.to_string(); usize::try_from(middle).unwrap_or(0)].join("\n");
+        let vertical = |set: &Glyphs| {
+            vec![set.vertical.to_string(); usize::try_from(middle).unwrap_or(0)].join("\n")
+        };
         let texts = [
-            horizontal(glyphs[0], glyphs[1]),
-            horizontal(glyphs[2], glyphs[3]),
-            vertical.clone(),
-            vertical,
+            horizontal(top_set, corner(top_set, 0), corner(top_set, 1)),
+            horizontal(bottom_set, corner(bottom_set, 2), corner(bottom_set, 3)),
+            vertical(left_set),
+            vertical(right_set),
         ];
         for ((edge, text), drawn) in edges.into_iter().zip(texts).zip(drawn) {
             if drawn && edge.width > 0 && edge.height > 0 {

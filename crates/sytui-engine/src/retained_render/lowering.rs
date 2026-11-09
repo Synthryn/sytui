@@ -51,21 +51,35 @@ pub(super) fn build_paint_nodes(
     // opacity group, as CSS composites box-shadow with the element. An inset
     // shadow paints over the background and under the border and content.
     let inset = style.paint().shadow_inset();
+    let (cell_width, cell_height) =
+        state.cell_pixel_metrics.map_or((8, 16), |cell| (cell.width(), cell.height()));
     let shadow = style.paint().shadow().filter(|_| !hidden).map(|shadow| {
-        PaintNode::Shadow(
-            crate::Shadow::new(
-                bounds,
+        // A cell paint list is in cells: the shadow's authored pixels become whole cells
+        // here (D-05), so the cell backend never sees a length that rounds to nothing.
+        let (offset, blur, spread) = if record.pixel {
+            (
                 PaintPoint::new(
                     scale.signed_px(shadow.offset_x()),
                     scale.signed_px(shadow.offset_y()),
                 ),
                 scale.px(shadow.blur_radius()),
                 scale.px(shadow.spread()),
-                resolved_paint_color(shadow.color()),
             )
-            .with_radii(radii)
-            .with_inset(inset)
-            .with_stacking(stacking),
+        } else {
+            (
+                PaintPoint::new(
+                    cells_of(i64::from(shadow.offset_x()), cell_width),
+                    cells_of(i64::from(shadow.offset_y()), cell_height),
+                ),
+                cells_of(i64::from(shadow.blur_radius()), cell_height).unsigned_abs(),
+                cells_of(i64::from(shadow.spread()), cell_height).unsigned_abs(),
+            )
+        };
+        PaintNode::Shadow(
+            crate::Shadow::new(bounds, offset, blur, spread, resolved_paint_color(shadow.color()))
+                .with_radii(radii)
+                .with_inset(inset)
+                .with_stacking(stacking),
         )
     });
     let (shadow, inset_shadow) = if inset { (None, shadow) } else { (shadow, None) };
@@ -127,9 +141,17 @@ pub(super) fn build_paint_nodes(
         node.styles.get("glyphProfile"),
         Some(PropertyValue::Text(profile)) if profile.as_str() == "ascii"
     );
-    for border in border_nodes(style, bounds, stacking, scale, ascii_lines) {
+    let line_styles = border_line_styles(node);
+    for border in border_nodes(style, bounds, stacking, scale, ascii_lines, line_styles) {
         if !hidden {
             body.push(border, rich_budget)?;
+        }
+    }
+    if !hidden && !record.pixel {
+        for outline in
+            outline_nodes(node, style, bounds, stacking, ascii_lines, (cell_width, cell_height))
+        {
+            body.push(outline, rich_budget)?;
         }
     }
     if !hidden {
@@ -478,6 +500,7 @@ fn border_nodes(
     stacking: StackingMetadata,
     scale: super::model::LengthScale,
     ascii_lines: bool,
+    line_styles: [crate::BorderLineStyle; 4],
 ) -> Vec<PaintNode> {
     let color = style.paint().border().color();
     let widths = style.paint().border().widths();
@@ -485,13 +508,15 @@ fn border_nodes(
     let uniform = widths.top == widths.right
         && widths.top == widths.bottom
         && widths.top == widths.left
-        && widths.top != 0;
+        && widths.top != 0
+        && line_styles.iter().all(|line| *line == line_styles[0]);
     // Straight edge rects clipped to a rounded mask leave gaps at the corners;
     // a uniform rounded border is one ring that follows the curve.
     if !radii.is_zero() && uniform && color.alpha != 0 {
         let mut ring = crate::RoundedRect::new(bounds, 0, color)
             .with_radii(radii)
-            .with_stroke(scale.px(widths.top));
+            .with_stroke(scale.px(widths.top))
+            .with_line_style(line_styles[0]);
         if ascii_lines {
             ring = ring.with_ascii_lines();
         }
@@ -500,13 +525,129 @@ fn border_nodes(
     border_rects(style, bounds, scale)
         .into_iter()
         .map(|(side, edge)| {
-            let mut rect = crate::Rect::new(edge, color).with_border_edge(side);
+            let mut rect = crate::Rect::new(edge, color)
+                .with_border_edge(side)
+                .with_line_style(line_styles[edge_index(side)]);
             if ascii_lines {
                 rect = rect.with_ascii_lines();
             }
             PaintNode::Rect(rect).with_stacking(stacking)
         })
         .collect()
+}
+
+const fn edge_index(edge: crate::BorderEdge) -> usize {
+    match edge {
+        crate::BorderEdge::Top => 0,
+        crate::BorderEdge::Right => 1,
+        crate::BorderEdge::Bottom => 2,
+        crate::BorderEdge::Left => 3,
+    }
+}
+
+/// Whole cells of `px` logical pixels on an axis whose cells are `unit` pixels (D-05):
+/// rounded half-up in magnitude, and a non-zero length is never less than one cell.
+fn cells_of(px: i64, unit: u32) -> i32 {
+    if px == 0 {
+        return 0;
+    }
+    let unit = i64::from(unit.max(1));
+    let magnitude = ((2 * px.abs() + unit) / (2 * unit)).max(1);
+    i32::try_from(magnitude * px.signum()).unwrap_or(if px < 0 { i32::MIN } else { i32::MAX })
+}
+
+fn line_style_of(word: &str) -> crate::BorderLineStyle {
+    match word {
+        "dashed" => crate::BorderLineStyle::Dashed,
+        "dotted" => crate::BorderLineStyle::Dotted,
+        "double" => crate::BorderLineStyle::Double,
+        _ => crate::BorderLineStyle::Solid,
+    }
+}
+
+/// Line styles of the top, right, bottom and left border sides; solid unless retained.
+fn border_line_styles(node: &crate::node::RetainedNode) -> [crate::BorderLineStyle; 4] {
+    ["top", "right", "bottom", "left"].map(|side| {
+        match node.styles.get(format!("border-{side}-style").as_str()) {
+            Some(PropertyValue::Text(word)) => line_style_of(word.as_str()),
+            _ => crate::BorderLineStyle::Solid,
+        }
+    })
+}
+
+/// The outline of a node in cells: a ring `outline-width` wide that starts `outline-offset`
+/// outside the border box, so it never changes layout. Widths and offsets are authored
+/// pixels; each axis converts them with its own cell size (D-05). A negative offset draws
+/// inside the border box. Colour is `currentcolor` (the text colour) until authored.
+fn outline_nodes(
+    node: &crate::node::RetainedNode,
+    style: &StyleIR,
+    bounds: PaintRect,
+    stacking: StackingMetadata,
+    ascii_lines: bool,
+    (cell_width, cell_height): (u32, u32),
+) -> Vec<PaintNode> {
+    let line = match node.styles.get("outline-style") {
+        Some(PropertyValue::Text(word))
+            if matches!(word.as_str(), "solid" | "dashed" | "dotted" | "double") =>
+        {
+            line_style_of(word.as_str())
+        }
+        _ => return Vec::new(),
+    };
+    let px = |key| match node.styles.get(key) {
+        Some(PropertyValue::Integer(value)) => *value,
+        _ => 0,
+    };
+    let (width_x, width_y) = (
+        i64::from(cells_of(px("outline-width"), cell_width)),
+        i64::from(cells_of(px("outline-width"), cell_height)),
+    );
+    if width_x == 0 {
+        return Vec::new();
+    }
+    let color = if node.styles.contains_key("outline-color") {
+        super::validation::outline_color(node)
+    } else {
+        let foreground = style.paint().foreground();
+        if foreground.alpha == 0 && foreground.palette.is_none() {
+            crate::PaintColor::terminal_default()
+        } else {
+            foreground
+        }
+    };
+    if color.alpha == 0 && color.palette != Some(crate::PaletteColor::Default) {
+        return Vec::new();
+    }
+    let grow_x = i64::from(cells_of(px("outline-offset"), cell_width)) + width_x;
+    let grow_y = i64::from(cells_of(px("outline-offset"), cell_height)) + width_y;
+    let left = i64::from(bounds.x) - grow_x;
+    let top = i64::from(bounds.y) - grow_y;
+    let (Ok(x), Ok(y), Ok(width), Ok(height)) = (
+        i32::try_from(left),
+        i32::try_from(top),
+        u32::try_from(i64::from(bounds.width) + 2 * grow_x),
+        u32::try_from(i64::from(bounds.height) + 2 * grow_y),
+    ) else {
+        return Vec::new();
+    };
+    let (Ok(width_x), Ok(width_y)) = (u32::try_from(width_x), u32::try_from(width_y)) else {
+        return Vec::new();
+    };
+    edge_rects(
+        PaintRect::new(x, y, width, height),
+        crate::LayoutInsets { top: width_y, right: width_x, bottom: width_y, left: width_x },
+    )
+    .into_iter()
+    .map(|(side, edge)| {
+        let mut rect =
+            crate::Rect::new(edge, color).with_border_edge(side).with_line_style(line).as_outline();
+        if ascii_lines {
+            rect = rect.with_ascii_lines();
+        }
+        PaintNode::Rect(rect).with_stacking(stacking)
+    })
+    .collect()
 }
 
 pub(super) fn raster_promotion_context(
@@ -638,7 +779,18 @@ pub(super) fn border_rects(
     // but cell renderers still draw its lines.
     let drawn =
         border.color().alpha != 0 || border.color().palette == Some(crate::PaletteColor::Default);
-    if !drawn || (widths.top == 0 && widths.right == 0 && widths.bottom == 0 && widths.left == 0) {
+    if !drawn {
+        return Vec::new();
+    }
+    edge_rects(bounds, widths)
+}
+
+/// The four edge rectangles of `bounds` at `widths`, clamped to the box; empty ones are dropped.
+fn edge_rects(
+    bounds: PaintRect,
+    widths: crate::LayoutInsets,
+) -> Vec<(crate::BorderEdge, PaintRect)> {
+    if widths.top == 0 && widths.right == 0 && widths.bottom == 0 && widths.left == 0 {
         return Vec::new();
     }
     let right = i32::try_from(bounds.width).ok().and_then(|width| bounds.x.checked_add(width));

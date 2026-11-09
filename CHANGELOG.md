@@ -10,6 +10,9 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
+- Cell route paints `box-shadow` (outer, inset and `ring-*`) as whole-cell background bands
+  composited over the backdrop, dashed/dotted/double border sides with their own glyphs
+  (ASCII fallbacks), and outlines drawn outside the border box at `outline-offset`.
 - Direct intrinsic `style` objects now register Inline-origin CSS programs: React numeric
   units, custom properties, shared native diagnostics, and precedence above normal classes.
   The program record contract is 0.3 and rejects older packet layouts.

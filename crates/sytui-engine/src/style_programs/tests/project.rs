@@ -87,7 +87,7 @@ fn a_percentage_radius_needs_geometry_and_is_reported() {
 }
 
 #[test]
-fn border_colour_is_shared_styles_hide_or_paint_solid_and_unsupported_lines_are_reported() {
+fn border_colour_is_shared_styles_hide_or_keep_their_line_and_a_none_side_has_no_width() {
     let red = rgba(0xfb, 0x2c, 0x36, 255);
     let winners = [
         declaration("border-top-color", LoweredValue::Color(red)),
@@ -103,11 +103,14 @@ fn border_colour_is_shared_styles_hide_or_paint_solid_and_unsupported_lines_are_
     assert_eq!(text(&projection, "border").as_deref(), Some("truecolor:fb2c36"));
     // The one retained colour is the first side's; the differing side is reported.
     assert!(projection.unretained.iter().any(|entry| entry.1 == "border-bottom-color"));
-    // A `none` side has no width whatever it was given; solid sets nothing; dashed is reported.
+    // A `none` side has no width whatever it was given; solid sets nothing; a dashed side
+    // keeps its line style (CSS `border-style: dashed`) and is not reported.
     assert_eq!(text(&projection, "border-left-width").as_deref(), Some("sum(0,0,0,0,0,0)"));
     assert_eq!(text(&projection, "border-top-width").as_deref(), Some("sum(2,0,0,0,0,0)"));
-    assert!(projection.unretained.iter().any(|entry| entry.1 == "border-right-style"));
-    assert!(!projection.unretained.iter().any(|entry| entry.1 == "border-top-style"));
+    assert_eq!(text(&projection, "border-right-style").as_deref(), Some("dashed"));
+    assert!(!projection.styles.contains_key("border-top-style"));
+    assert!(!projection.styles.contains_key("border-left-style"));
+    assert!(projection.unretained.iter().all(|entry| !entry.1.ends_with("-style")));
 }
 
 #[test]
@@ -186,12 +189,37 @@ fn shadows_project_the_first_layer_and_none_clears_it() {
 fn values_without_a_retained_field_are_still_reported() {
     let winners = [
         declaration("cursor", LoweredValue::Keyword("pointer")),
-        declaration("outline-width", px(2.0)),
+        declaration("outline-offset", LoweredValue::Length(Length::Auto)),
     ];
     let projection = project_winners(winners.iter());
     let keys: Vec<_> = projection.unretained.iter().map(|entry| entry.1).collect();
     // `letter-spacing` is an accepted D-30 no-op on cells: resolved, never reported.
-    assert_eq!(keys, ["cursor", "outline-width"]);
+    assert_eq!(keys, ["cursor", "outline-offset"]);
+}
+
+#[test]
+fn outlines_retain_style_whole_pixel_width_signed_offset_and_explicit_colour() {
+    let winners = [
+        declaration("outline-style", LoweredValue::Keyword("dashed")),
+        declaration("outline-width", px(2.0)),
+        declaration("outline-offset", px(-4.0)),
+        declaration("outline-color", LoweredValue::Color(rgba(0x2b, 0x7f, 0xff, 255))),
+    ];
+    let projection = project_winners(winners.iter());
+    assert_eq!(text(&projection, "outline-style").as_deref(), Some("dashed"));
+    assert_eq!(projection.styles.get("outline-width"), Some(&PropertyValue::Integer(2)));
+    assert_eq!(projection.styles.get("outline-offset"), Some(&PropertyValue::Integer(-4)));
+    assert_eq!(text(&projection, "outline-color").as_deref(), Some("truecolor:2b7fff"));
+    assert!(projection.unretained.is_empty());
+
+    // `currentcolor` is the default and retains nothing; a negative width is invalid.
+    let current =
+        declaration("outline-color", LoweredValue::Color(Color::CurrentColor { alpha: u8::MAX }));
+    let negative = declaration("outline-width", px(-1.0));
+    let projection = project_winners([&current, &negative].into_iter());
+    assert!(!projection.styles.contains_key("outline-color"));
+    assert_eq!(projection.unretained.len(), 1);
+    assert_eq!(projection.unretained[0].1, "outline-width");
 }
 
 #[test]

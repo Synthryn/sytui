@@ -445,7 +445,8 @@ fn border_rounding_follows_radius_and_the_ascii_profile() {
 }
 
 #[test]
-fn shadows_are_omitted_from_cells() {
+fn an_offset_shadow_covers_the_cells_its_offset_uncovers() {
+    // CSS paints `box-shadow` outside the box: the box moved by the offset, minus the box.
     let shadow = PropertyValue::Shadow(Some(
         StyleShadowValue::new(1, 1, 0, 0, rgba(0, 0, 0)).expect("shadow"),
     ));
@@ -463,10 +464,17 @@ fn shadows_are_omitted_from_cells() {
     let background = |row: usize, column: usize| {
         table.get(frame.screen().cell(row, column).expect("cell").style()).background
     };
+    let black = AnsiColor::TrueColor { red: 0, green: 0, blue: 0 };
     assert_eq!(background(1, 3), AnsiColor::Ansi16(4), "the box itself keeps its fill");
-    // A one-cell offset shadow would cover column 4 and row 2; cells have none.
-    assert_eq!(background(1, 4), AnsiColor::Default);
-    assert_eq!(background(2, 3), AnsiColor::Default);
+    // The box is columns 0..=3, rows 0..=1; one pixel is one cell (D-05), so the shadow is
+    // columns 1..=4, rows 1..=2 minus the box: column 4 in row 1 and columns 1..=4 in row 2.
+    assert_eq!(background(1, 4), black);
+    for column in 1..=4 {
+        assert_eq!(background(2, column), black, "row 2, column {column}");
+    }
+    for (row, column) in [(0, 4), (2, 0), (3, 3), (1, 5)] {
+        assert_eq!(background(row, column), AnsiColor::Default, "outside {row},{column}");
+    }
 }
 
 #[test]

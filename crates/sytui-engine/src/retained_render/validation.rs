@@ -296,11 +296,14 @@ fn invalid_style(key: &str, expected: &str) -> FramePipelineError {
     )))
 }
 
+/// The clip to paint a node under: none when the body, its shadow and any outline (which paints
+/// beyond the border box) all fit inside the inherited clip.
 pub(super) fn style_clip(
     style: &StyleIR,
     bounds: PaintRect,
     clip: PaintRect,
     scale: super::model::LengthScale,
+    has_outline: bool,
 ) -> Result<Option<PaintRect>, FramePipelineError> {
     let output_bounds = if let Some(shadow) = style.paint().shadow() {
         crate::raster::shadow_effect_bounds(
@@ -314,11 +317,16 @@ pub(super) fn style_clip(
     };
     // Both the body and its shadow must fit for the inherited clip to be dropped;
     // an inward shadow can fit while the body does not.
-    if contains_rect(clip, bounds) && contains_rect(clip, output_bounds) {
+    if !has_outline && contains_rect(clip, bounds) && contains_rect(clip, output_bounds) {
         Ok(None)
     } else {
         Ok(Some(clip))
     }
+}
+
+/// The authored `outline-color`; one that cannot be parsed paints nothing, as for borders.
+pub(super) fn outline_color(node: &crate::node::RetainedNode) -> PaintColor {
+    style_color(node, "outline-color").unwrap_or_default()
 }
 
 fn style_axis(
