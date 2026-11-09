@@ -21,7 +21,8 @@ the change, then run `npm run check` before opening a change for review.
 ## Find the right root command
 
 Root commands live in [`package.json`](package.json); this map groups common
-routes rather than duplicating the manifest:
+routes rather than duplicating the manifest. The scripts behind them are grouped
+by role under [`scripts/`](scripts/README.md):
 
 - `npm run check` is the root build, type, lint, format, test, and package gate.
   It does not run `npm run check:rust` or `npm run docs:check`. It runs
