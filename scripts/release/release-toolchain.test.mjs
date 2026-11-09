@@ -65,7 +65,7 @@ function collectActionReferences(source) {
 
 function assertPinnedActionReferences(references) {
   for (const reference of references) {
-    if (reference.startsWith("../")) continue;
+    if (reference.startsWith("./")) continue;
     assert.match(
       reference,
       /^(?:https:\/\/[A-Za-z0-9.-]+\/)?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[0-9a-f]{40}$/u,

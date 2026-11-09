@@ -542,7 +542,7 @@ export function resolvePackedArchive(destination, filename, label) {
     archiveRelativePath === "" ||
     archiveRelativePath === ".." ||
     archiveRelativePath.startsWith(`..${sep}`) ||
-    archiveRelativePath.startsWith("../../") ||
+    archiveRelativePath.startsWith("../") ||
     archiveRelativePath.startsWith("..\\") ||
     isAbsolute(archiveRelativePath)
   ) {
@@ -633,7 +633,7 @@ function expectedArchivePath(directory, record) {
   if (
     archiveRelative === ".." ||
     archiveRelative.startsWith(`..${sep}`) ||
-    archiveRelative.startsWith("../../") ||
+    archiveRelative.startsWith("../") ||
     isAbsolute(archiveRelative)
   ) {
     throw new Error(`packaged closure archive path escapes its root: ${record.name}`);

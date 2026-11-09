@@ -316,7 +316,7 @@ if (args[0] === "metadata") {
     `#!${process.execPath}
 import { resolve } from "node:path";
 const args = process.argv.slice(2);
-process.stdout.write(args[0] === "--print" && args[1] === "sysroot" ? resolve(import.meta.dirname, "../..") + "\\n" : "rustc 1.85.0 (fixture)\\n");
+process.stdout.write(args[0] === "--print" && args[1] === "sysroot" ? resolve(import.meta.dirname, "..") + "\\n" : "rustc 1.85.0 (fixture)\\n");
 `,
   );
   for (const executable of [rustdoc, cargoFmt, rustfmt, cargoClippy, clippyDriver]) {

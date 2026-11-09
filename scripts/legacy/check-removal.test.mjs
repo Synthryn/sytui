@@ -83,7 +83,7 @@ void test("paired removal scan matches standalone references across syntax and b
       "const text = \"import('./unicode.js')\";",
       'const template = `import("./layout.js")`;',
     ].join("\n"),
-    'void import("../" + dynamicStem + "unicode.js?raw#fragment");',
+    'void import("./" + dynamicStem + "unicode.js?raw#fragment");',
     'void new URL("./layout.js#fragment", import.meta.url);',
     'void import("./%ZZrender.js");',
     boundedLoader("render", 4_097),
@@ -255,7 +255,7 @@ void test("keeps dynamic loader discovery syntax-aware across substitutions and 
   assert.equal(projectionModule, "render");
   const source = [
     "const matcher = /[//]/;",
-    `const retiredPath = "../" +\n  "${projectionModule}.js";`,
+    `const retiredPath = "./" +\n  "${projectionModule}.js";`,
     "void import(retiredPath);",
     `void import(\`./\${"${projectionModule}"}.js\`);`,
   ].join("\n");
@@ -293,7 +293,7 @@ void test("tracks multiline bindings in source order and lexical scope", () => {
   const projectionModule = TASK_157_REMOVAL_RULES.modules.find((value) => value === "render");
   assert.equal(projectionModule, "render");
   assertDynamicParity(
-    `const retiredPath = "../" +\n  "${projectionModule}.js";\nvoid import(retiredPath);`,
+    `const retiredPath = "./" +\n  "${projectionModule}.js";\nvoid import(retiredPath);`,
     true,
   );
   assertDynamicParity(
@@ -367,14 +367,14 @@ void test("rejects bounded static dynamic loaders in repository source", () => {
     assert.equal(projectionModule, "render");
     assert.equal(sceneModule, "scene");
     const rejected = [
-      `void import("../" + "${projectionModule}.js");`,
+      `void import("./" + "${projectionModule}.js");`,
       `void import(\`./\${"${projectionModule}"}.js\`);`,
       `void import("./${projectionModule}.js?raw#snapshot");`,
       `void require("./${projectionModule}.js?raw");`,
-      `void new URL("../" + "${sceneModule}.js#snapshot", import.meta.url);`,
+      `void new URL("./" + "${sceneModule}.js#snapshot", import.meta.url);`,
       `void import.meta.resolve(\`./\${"${sceneModule}"}.js?raw\`);`,
       `const retiredPath = "./${projectionModule}.js?raw"; void import(retiredPath);`,
-      `void import("../" + ${projectionModule}Module + ".js");`,
+      `void import("./" + ${projectionModule}Module + ".js");`,
     ];
     for (const [index, source] of rejected.entries()) {
       const path = join(sourceDirectory, `dynamic-${String(index)}.ts`);
@@ -385,7 +385,7 @@ void test("rejects bounded static dynamic loaders in repository source", () => {
     writeFileSync(
       join(sourceDirectory, "benign.ts"),
       [
-        'void import("../" + "retained.js");',
+        'void import("./" + "retained.js");',
         'void import(`./${"retained"}.js?raw`);',
         'void require("./retained.js#snapshot");',
         'void new URL("./retained.js?raw", import.meta.url);',
@@ -405,11 +405,11 @@ void test("rejects bounded static dynamic loaders in packed archives", () => {
   assert.equal(projectionModule, "render");
   assert.equal(sceneModule, "scene");
   const rejected = [
-    `void import("../" + "${projectionModule}.js");`,
+    `void import("./" + "${projectionModule}.js");`,
     `void import(\`./\${"${projectionModule}"}.js\`);`,
     `void import("./${projectionModule}.js?raw#snapshot");`,
     `void require("./${projectionModule}.js?raw");`,
-    `void new URL("../" + "${sceneModule}.js#snapshot", import.meta.url);`,
+    `void new URL("./" + "${sceneModule}.js#snapshot", import.meta.url);`,
     `void import.meta.resolve(\`./\${"${sceneModule}"}.js?raw\`);`,
     `const retiredPath = "./${projectionModule}.js?raw"; void import(retiredPath);`,
   ];
@@ -426,7 +426,7 @@ void test("rejects bounded static dynamic loaders in packed archives", () => {
     );
   }
   const benign = [
-    'void import("../" + "retained.js");',
+    'void import("./" + "retained.js");',
     'void import(`./${"retained"}.js?raw`);',
     'void require("./retained.js#snapshot");',
     'void new URL("./retained.js?raw", import.meta.url);',

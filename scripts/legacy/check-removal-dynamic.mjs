@@ -667,7 +667,7 @@ function legacySpecifierAllowed(specifier, allowRelative) {
   const normalized = normalizeModuleSpecifier(specifier);
   return (
     normalized.startsWith("@sytui/core/") ||
-    (allowRelative && (normalized.startsWith("../") || normalized.startsWith("../../")))
+    (allowRelative && (normalized.startsWith("./") || normalized.startsWith("../")))
   );
 }
 
@@ -675,7 +675,7 @@ function legacySpecifierHintAllowed(specifier, allowRelative) {
   const normalized = normalizeModuleSpecifier(specifier);
   return (
     normalized.includes("@sytui/core/") ||
-    (allowRelative && (normalized.includes("../") || normalized.includes("../../")))
+    (allowRelative && (normalized.includes("./") || normalized.includes("../")))
   );
 }
 
