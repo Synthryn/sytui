@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use super::helpers::{
     fingerprint_bool, fingerprint_hashed, fingerprint_i32, fingerprint_insets,
@@ -37,6 +38,46 @@ fn fingerprint_style_fields(hash: &mut u64, node: &LayoutNode) {
     fingerprint_hashed(hash, &node.text);
 }
 
+/// Per-node maps a solve fills for every node; retained so a steady-state solve reuses their
+/// buckets instead of allocating them again.
+#[derive(Debug, Default)]
+pub(crate) struct SolveScratch {
+    pub(crate) fingerprints: HashMap<(u64, u64), u64>,
+    pub(crate) counts: HashMap<(u64, u64), usize>,
+    pub(crate) dirty: HashMap<(u64, u64), bool>,
+    pub(crate) seen: HashSet<u64>,
+    pub(crate) admitted: HashSet<u64>,
+}
+
+/// Holds the retained [`SolveScratch`] of a cache.
+///
+/// Cloning a cache (the engine's atomic apply clones its state per batch) moves the buffers to
+/// the clone: the original is about to be replaced, and the clone is the cache that solves next.
+#[derive(Default)]
+pub(crate) struct ScratchSlot(Cell<SolveScratch>);
+
+impl std::fmt::Debug for ScratchSlot {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("ScratchSlot")
+    }
+}
+
+impl ScratchSlot {
+    pub(crate) fn take(&self) -> SolveScratch {
+        self.0.take()
+    }
+
+    pub(crate) fn put(&self, scratch: SolveScratch) {
+        self.0.set(scratch);
+    }
+}
+
+impl Clone for ScratchSlot {
+    fn clone(&self) -> Self {
+        Self(Cell::new(self.0.take()))
+    }
+}
+
 /// Prior-solve state a solve may reuse from.
 #[derive(Clone, Copy)]
 pub(crate) struct ReuseInputs<'previous> {
@@ -58,12 +99,12 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) measurement_visits: usize,
     /// Content boxes of the scroll containers enclosing the node being placed, innermost last.
     pub(crate) scrollports: Vec<NodeBox>,
-    pub(crate) subtree_fingerprints: BTreeMap<(u64, u64), u64>,
-    pub(crate) subtree_counts: BTreeMap<(u64, u64), usize>,
-    pub(crate) subtree_dirty: BTreeMap<(u64, u64), bool>,
+    pub(crate) subtree_fingerprints: HashMap<(u64, u64), u64>,
+    pub(crate) subtree_counts: HashMap<(u64, u64), usize>,
+    pub(crate) subtree_dirty: HashMap<(u64, u64), bool>,
     pub(crate) inherited_clips: BTreeMap<u64, Option<LayoutRect>>,
     pub(crate) containing_blocks: BTreeMap<u64, Option<NodeBox>>,
-    pub(crate) seen: BTreeSet<u64>,
+    pub(crate) seen: HashSet<u64>,
     pub(crate) node_count: usize,
     pub(crate) placements: Vec<LayoutPlacement>,
     pub(crate) work: SolveWork,
@@ -76,6 +117,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         tree: &'cache mut LayoutTree,
         viewport: LayoutViewport,
         reuse: ReuseInputs<'previous>,
+        scratch: &mut SolveScratch,
     ) -> Result<Self, LayoutError> {
         if viewport.columns > limits.max_dimension {
             return Err(LayoutError::limit(
@@ -91,6 +133,14 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 usize::try_from(limits.max_dimension).unwrap_or(usize::MAX),
             ));
         }
+        let mut fingerprints = std::mem::take(&mut scratch.fingerprints);
+        let mut counts = std::mem::take(&mut scratch.counts);
+        let mut dirty = std::mem::take(&mut scratch.dirty);
+        let mut seen = std::mem::take(&mut scratch.seen);
+        fingerprints.clear();
+        counts.clear();
+        dirty.clear();
+        seen.clear();
         Ok(Self {
             limits,
             viewport,
@@ -101,14 +151,16 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             scroll_intents: reuse.scroll_intents,
             allow_reuse: reuse.allow_reuse,
             measurement_visits: 0,
-            subtree_fingerprints: BTreeMap::new(),
-            subtree_counts: BTreeMap::new(),
-            subtree_dirty: BTreeMap::new(),
+            subtree_fingerprints: fingerprints,
+            subtree_counts: counts,
+            subtree_dirty: dirty,
             inherited_clips: BTreeMap::new(),
             containing_blocks: BTreeMap::new(),
-            seen: BTreeSet::new(),
+            seen,
             node_count: 0,
-            placements: Vec::new(),
+            placements: Vec::with_capacity(
+                reuse.previous.map_or(0, |previous| previous.result.placements.len()),
+            ),
             work: SolveWork::default(),
             scrollports: Vec::new(),
         })

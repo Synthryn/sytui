@@ -496,11 +496,11 @@ fn baseline_evidence(node: &LayoutNode) -> bool {
     }
     let mut flow = node.children.iter().filter(|child| child.is_in_flow());
     if is_row {
-        let children: Vec<&LayoutNode> = flow.collect();
+        let children: Vec<&LayoutNode> = flow.map(|child| &**child).collect();
         children.iter().all(|child| simple(child.align_self.unwrap_or(node.align)))
             && children.iter().any(|child| baseline_evidence(child))
     } else {
-        flow.next().is_some_and(baseline_evidence)
+        flow.next().is_some_and(|child| baseline_evidence(child))
     }
 }
 
@@ -692,7 +692,7 @@ impl LayoutTree {
         visited: &mut usize,
     ) -> Result<NodeId, LayoutError> {
         *visited += 1;
-        let mut order: Vec<&LayoutNode> = node.children.iter().collect();
+        let mut order: Vec<&LayoutNode> = node.children.iter().map(|child| &**child).collect();
         if order.iter().any(|child| child.order != 0) {
             order.sort_by_key(|child| child.order);
         }

@@ -1,12 +1,14 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+use super::context::ScratchSlot;
 use super::model::{
     LayoutRect, LayoutRequest, LayoutResult, LayoutViewport, LayoutVisibleChildAnchor,
 };
 use super::overlay::{matches_presentation, presentation_result};
 use super::solver::LayoutTree;
 use super::types::{NodeBox, SolveWork};
+use crate::layout_mapping::MappingBase;
 
 /// Cumulative work counters for native layout solves.
 ///
@@ -65,6 +67,7 @@ impl LayoutWorkStats {
 pub struct LayoutCache {
     pub(crate) snapshot: Option<LayoutSnapshot>,
     pub(crate) tree: Option<LayoutTree>,
+    pub(crate) scratch: ScratchSlot,
     pub(crate) stats: LayoutWorkStats,
 }
 
@@ -135,6 +138,18 @@ impl LayoutCache {
         Some(result)
     }
 
+    /// The previous mapping, when it was made for `viewport`, for incremental re-mapping.
+    pub(crate) fn mapping_base<'a>(
+        &'a self,
+        viewport: LayoutViewport,
+        dirty: &'a [u64],
+    ) -> Option<MappingBase<'a>> {
+        self.snapshot
+            .as_ref()
+            .filter(|snapshot| snapshot.request.viewport == viewport)
+            .map(|snapshot| MappingBase { root: &snapshot.request.root, dirty })
+    }
+
     pub(crate) fn record_mapped_nodes(&mut self, mapped_nodes: usize) {
         self.stats.mapped_nodes = self.stats.mapped_nodes.saturating_add(mapped_nodes);
     }
@@ -153,7 +168,7 @@ impl LayoutCache {
 pub(crate) struct LayoutSnapshot {
     pub(crate) request: LayoutRequest,
     pub(crate) result: LayoutResult,
-    pub(crate) fingerprints: BTreeMap<(u64, u64), u64>,
+    pub(crate) fingerprints: HashMap<(u64, u64), u64>,
     pub(crate) node_paths: Arc<BTreeMap<(u64, u64), Vec<usize>>>,
     pub(crate) placement_ranges: Arc<BTreeMap<u64, (usize, usize)>>,
     pub(crate) visible_scroll_anchors: Vec<LayoutVisibleChildAnchor>,

@@ -26,7 +26,7 @@ fn row_root(width: u32, height: u32, children: Vec<LayoutNode>) -> LayoutNode {
     root.direction = LayoutAxis::Row;
     root.width = LayoutLength::fixed(width);
     root.height = LayoutLength::fixed(height);
-    root.children = children;
+    root.set_children(children);
     root
 }
 
@@ -278,14 +278,14 @@ fn padded_parent_remeasures_wrapped_intrinsic_size_under_content_constraints() {
     wrapped.wrap = true;
     wrapped.width = LayoutLength::auto();
     wrapped.height = LayoutLength::auto();
-    wrapped.children = vec![first, second];
+    wrapped.set_children(vec![first, second]);
 
     let mut root = LayoutNode::new(1);
     root.direction = LayoutAxis::Column;
     root.width = LayoutLength::fixed(6);
     root.height = LayoutLength::fixed(6);
     root.padding = sytui_engine::LayoutInsets { top: 0, right: 1, bottom: 0, left: 1 };
-    root.children = vec![wrapped];
+    root.set_children(vec![wrapped]);
 
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 6, rows: 6 }, root))

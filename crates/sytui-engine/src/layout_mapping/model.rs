@@ -1,4 +1,8 @@
-use crate::layout::{LayoutAxis, LayoutLimits, LayoutSize, LayoutViewport};
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use crate::layout::{LayoutAxis, LayoutLimits, LayoutNode, LayoutSize, LayoutViewport};
+use crate::tree::EngineState;
 
 /// The reserved identity used when several retained roots share one viewport.
 pub(crate) const SYNTHETIC_LAYOUT_ROOT_ID: u64 = u64::MAX;
@@ -80,4 +84,42 @@ impl LayoutMapper {
         self.pixel_metrics = pixel_metrics;
         self
     }
+}
+
+/// The previous mapping of a retained tree and the nodes that changed since it was made.
+#[derive(Clone, Copy)]
+pub(crate) struct MappingBase<'a> {
+    pub(crate) root: &'a LayoutNode,
+    pub(crate) dirty: &'a [u64],
+}
+
+/// Which retained nodes must be lowered again: the changed ones and, because their children
+/// differ, every ancestor of a changed one.
+pub(super) struct MappingReuse {
+    pub(super) dirty: HashSet<u64>,
+    pub(super) touched: HashSet<u64>,
+}
+
+impl MappingReuse {
+    pub(super) fn new(state: &EngineState, dirty: &[u64]) -> Self {
+        let mut touched = HashSet::with_capacity(dirty.len());
+        for id in dirty {
+            let mut current = sytui_protocol::NodeId::new(*id).ok();
+            while let Some(node_id) = current {
+                if !touched.insert(node_id.get()) {
+                    break;
+                }
+                current = state.nodes.get(&node_id).and_then(|node| node.parent);
+            }
+        }
+        Self { dirty: dirty.iter().copied().collect(), touched }
+    }
+}
+
+/// The earlier mapping of one retained node, and whether its mapping context is unchanged.
+#[derive(Clone, Copy)]
+pub(super) struct PriorMapping<'a> {
+    pub(super) reuse: &'a MappingReuse,
+    pub(super) node: &'a Arc<LayoutNode>,
+    pub(super) same_context: bool,
 }

@@ -63,5 +63,5 @@ pub(crate) fn node_at_path<'node>(
     root: &'node LayoutNode,
     path: &[usize],
 ) -> Option<&'node LayoutNode> {
-    path.iter().try_fold(root, |node, index| node.children.get(*index))
+    path.iter().try_fold(root, |node, index| node.children.get(*index).map(|child| &**child))
 }

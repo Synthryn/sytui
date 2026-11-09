@@ -33,7 +33,7 @@ fn container(
     root.direction = direction;
     root.width = LayoutLength::fixed(width);
     root.height = LayoutLength::fixed(height);
-    root.children = children;
+    root.set_children(children);
     root
 }
 
@@ -191,7 +191,7 @@ fn explicit_minimum_replaces_the_automatic_minimum() {
 fn scroll_container_item_has_no_content_minimum() {
     let mut scroller = LayoutNode::new(3);
     scroller.overflow = LayoutOverflow::Scroll;
-    scroller.children = vec![fixed_height(leaf(4, 4, 30), 30)];
+    scroller.set_children(vec![fixed_height(leaf(4, 4, 30), 30)]);
     let result =
         solve(container(LayoutAxis::Column, 8, 10, vec![fixed_height(leaf(2, 4, 3), 3), scroller]));
     assert_eq!(rect(&result, 2).height, 3);
@@ -275,9 +275,9 @@ fn nested_fraction_under_an_inner_overflow_hidden_parent_shrinks_to_it() {
     // rows of content (two auto-height blocks).
     let mut shell = LayoutNode::new(3);
     shell.direction = LayoutAxis::Column;
-    shell.children = vec![leaf(4, 8, 20), leaf(5, 8, 20)];
+    shell.set_children(vec![leaf(4, 8, 20), leaf(5, 8, 20)]);
     let mut inner = hidden(fixed_height(LayoutNode::new(2), 10));
-    inner.children = vec![fraction_min0(shell)];
+    inner.set_children(vec![fraction_min0(shell)]);
     let result = solve(container(LayoutAxis::Column, 8, 30, vec![inner]));
     assert_eq!(rect(&result, 2).height, 10);
     assert_eq!(rect(&result, 3), LayoutRect { x: 0, y: 0, width: 8, height: 10 });

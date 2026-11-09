@@ -31,7 +31,7 @@ fn boxed(id: u64, width: u32, height: u32) -> LayoutNode {
 fn row(width: u32, height: u32, children: Vec<LayoutNode>) -> LayoutNode {
     let mut root = boxed(1, width, height);
     root.direction = LayoutAxis::Row;
-    root.children = children;
+    root.set_children(children);
     root
 }
 
@@ -127,7 +127,7 @@ fn grid_three_columns_with_span_and_gaps() {
     let mut a = LayoutNode::new(2);
     a.grid_area =
         LayoutGridArea { column_end: LayoutGridLine::Span(2), ..LayoutGridArea::default() };
-    grid.children = vec![a, LayoutNode::new(3), LayoutNode::new(4)];
+    grid.set_children(vec![a, LayoutNode::new(3), LayoutNode::new(4)]);
     let r = solve(grid, 14, 7);
     assert_eq!(rect_of(&r, 2), rect(0, 0, 9, 2));
     assert_eq!(rect_of(&r, 3), rect(10, 0, 4, 2));
@@ -145,7 +145,7 @@ fn text_policy_controls_wrapping_height() {
     let nowrap = LayoutTextPolicy { white_space: LayoutWhiteSpace::NoWrap, ..Default::default() };
     let truncate = LayoutTextPolicy { truncate: true, ..Default::default() };
     let mut root = boxed(1, 10, 10);
-    root.children = vec![text(2, wrap), text(3, nowrap), text(4, truncate)];
+    root.set_children(vec![text(2, wrap), text(3, nowrap), text(4, truncate)]);
     let r = solve(root, 10, 10);
     assert_eq!(rect_of(&r, 2).height, 2);
     assert_eq!(rect_of(&r, 3).height, 1);

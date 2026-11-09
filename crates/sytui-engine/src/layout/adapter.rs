@@ -1,9 +1,9 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
-use super::context::{ReuseInputs, SolveContext};
+use super::context::{ReuseInputs, SolveContext, SolveScratch};
 use super::flow::committed_scroll_anchors;
 use super::limits::{
     IntrinsicMeasurementLimits, IntrinsicMeasurementStats, LayoutError, LayoutLimits,
@@ -188,6 +188,7 @@ impl LayoutAdapter {
             request,
             cache,
             &mut tree,
+            &mut SolveScratch::default(),
             ReuseInputs {
                 previous: None,
                 dirty_ids: &BTreeSet::new(),
@@ -222,6 +223,28 @@ impl LayoutAdapter {
         scroll_intents: &[LayoutScrollIntent],
         measurement_cache: &mut IntrinsicMeasurementCache,
     ) -> Result<LayoutResult, LayoutError> {
+        let mut scratch = layout_cache.scratch.take();
+        let result = self.solve_incremental_in(
+            request,
+            layout_cache,
+            dirty_ids,
+            scroll_intents,
+            measurement_cache,
+            &mut scratch,
+        );
+        layout_cache.scratch.put(scratch);
+        result
+    }
+
+    fn solve_incremental_in(
+        &self,
+        request: Cow<'_, LayoutRequest>,
+        layout_cache: &mut LayoutCache,
+        dirty_ids: &[u64],
+        scroll_intents: &[LayoutScrollIntent],
+        measurement_cache: &mut IntrinsicMeasurementCache,
+        scratch: &mut SolveScratch,
+    ) -> Result<LayoutResult, LayoutError> {
         if scroll_intents.len() > self.limits.max_nodes {
             return Err(LayoutError::limit(
                 "layout scroll intent count",
@@ -248,6 +271,7 @@ impl LayoutAdapter {
             dirty_ids,
             &requested_scroll_intents,
             layout_cache.snapshot.as_ref().map(|snapshot| &snapshot.request.root),
+            &mut scratch.admitted,
         )?;
         dirty_ids.extend(active_scroll_intents.iter().map(|(id, _)| *id));
         if dirty_ids.is_empty() {
@@ -272,6 +296,7 @@ impl LayoutAdapter {
             &request,
             measurement_cache,
             tree,
+            scratch,
             ReuseInputs {
                 previous,
                 dirty_ids: &dirty_ids,
@@ -279,11 +304,6 @@ impl LayoutAdapter {
                 allow_reuse,
             },
         )?;
-        let visible_scroll_anchors =
-            committed_scroll_anchors(&request.root, &output.result.placements, &request.overlays)?;
-        output.work.validated_nodes = output.work.validated_nodes.saturating_add(validated_nodes);
-        output.work.snapshot_nodes = validated_nodes;
-        output.work.result_copy_nodes = output.result.placements.len();
         let node_paths = reusable_metadata.map_or_else(
             || build_node_paths(&request.root).map(Arc::new),
             |snapshot| Ok(Arc::clone(&snapshot.node_paths)),
@@ -291,6 +311,15 @@ impl LayoutAdapter {
         let placement_ranges = reusable_metadata.map_or_else(
             || build_placement_ranges(&request.root, &output.result.placements).map(Arc::new),
             |snapshot| Ok(Arc::clone(&snapshot.placement_ranges)),
+        )?;
+        output.work.validated_nodes = output.work.validated_nodes.saturating_add(validated_nodes);
+        output.work.snapshot_nodes = validated_nodes;
+        output.work.result_copy_nodes = output.result.placements.len();
+        let visible_scroll_anchors = committed_scroll_anchors(
+            &request.root,
+            &output.result.placements,
+            &placement_ranges,
+            &request.overlays,
         )?;
         let rebuilt_metadata = if stable_topology {
             None
@@ -316,8 +345,12 @@ impl LayoutAdapter {
                 return Err(LayoutError::invalid("layout snapshot disappeared during solve"));
             };
             snapshot.request = request.into_owned();
-            snapshot.result.clone_from(&output.result);
-            snapshot.fingerprints = output.fingerprints;
+            // The derived `LayoutResult::clone_from` reallocates; the vectors reuse capacity.
+            snapshot.result.viewport = output.result.viewport;
+            snapshot.result.placements.clone_from(&output.result.placements);
+            snapshot.result.active_conditions.clone_from(&output.result.active_conditions);
+            scratch.fingerprints =
+                std::mem::replace(&mut snapshot.fingerprints, output.fingerprints);
             snapshot.node_paths = node_paths;
             snapshot.placement_ranges = placement_ranges;
             snapshot.visible_scroll_anchors = visible_scroll_anchors;
@@ -328,6 +361,9 @@ impl LayoutAdapter {
             let Some((inherited_clips, containing_blocks)) = rebuilt_metadata else {
                 return Err(LayoutError::invalid("layout metadata was not rebuilt"));
             };
+            if let Some(old) = layout_cache.snapshot.take() {
+                scratch.fingerprints = old.fingerprints;
+            }
             layout_cache.snapshot = Some(LayoutSnapshot {
                 request: request.into_owned(),
                 result: output.result.clone(),
@@ -349,10 +385,11 @@ impl LayoutAdapter {
         dirty_ids: &[u64],
         requested_scroll_intents: &BTreeSet<(u64, u64)>,
         previous_root: Option<&super::model::LayoutNode>,
+        admitted_ids: &mut HashSet<u64>,
     ) -> Result<ValidatedDirtyIds, LayoutError> {
         self.limits.validate()?;
 
-        let mut admitted_ids = BTreeSet::new();
+        admitted_ids.clear();
         let mut active_scroll_intents = BTreeSet::new();
         let mut stack = vec![(&request.root, previous_root, 0_usize)];
         let mut admitted_nodes = 0_usize;
@@ -417,7 +454,7 @@ impl LayoutAdapter {
             for (index, child) in node.children.iter().enumerate().rev() {
                 let previous_child =
                     previous_node.and_then(|previous_node| previous_node.children.get(index));
-                stack.push((child, previous_child, child_depth));
+                stack.push((&**child, previous_child.map(|previous| &**previous), child_depth));
             }
         }
 
@@ -457,11 +494,13 @@ impl LayoutAdapter {
         request: &LayoutRequest,
         cache: &mut IntrinsicMeasurementCache,
         tree: &mut LayoutTree,
+        scratch: &mut SolveScratch,
         reuse: ReuseInputs<'_>,
     ) -> Result<SolveOutput, LayoutError> {
         self.limits.validate()?;
         cache.limits().validate()?;
-        let mut context = SolveContext::new(self.limits, cache, tree, request.viewport, reuse)?;
+        let mut context =
+            SolveContext::new(self.limits, cache, tree, request.viewport, reuse, scratch)?;
         context.validate_node(&request.root, 0)?;
         context.validate_conditions(&request.conditions)?;
         context.validate_overlays(&request.overlays)?;
@@ -492,6 +531,9 @@ impl LayoutAdapter {
             placements: context.placements,
             active_conditions,
         };
+        scratch.counts = context.subtree_counts;
+        scratch.dirty = context.subtree_dirty;
+        scratch.seen = context.seen;
         Ok(SolveOutput {
             result,
             work: context.work,

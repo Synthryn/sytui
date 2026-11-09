@@ -12,7 +12,7 @@ fn collision_request(child_width: u32) -> LayoutRequest {
     let mut child = LayoutNode::new(2);
     child.width = LayoutLength::fixed(child_width);
     child.height = LayoutLength::fixed(1);
-    root.children.push(child);
+    root.push_child(child);
     LayoutRequest::new(LayoutViewport { columns: 4, rows: 1 }, root)
 }
 
@@ -51,7 +51,7 @@ fn structural_change_rebuilds_path_and_range_metadata() {
         Arc::clone(&cache.snapshot.as_ref().expect("initial snapshot").placement_ranges);
 
     let mut changed = collision_request(1);
-    changed.root.children[0] = LayoutNode::new(3);
+    changed.root.children[0] = Arc::new(LayoutNode::new(3));
     let actual = adapter
         .solve_incremental(&changed, &mut cache, &[1, 3])
         .expect("structural layout should solve");
@@ -120,7 +120,7 @@ fn absolute_children_leave_flow_and_intrinsic_geometry_untouched() {
     let mut root = LayoutNode::new(1);
     root.width = LayoutLength::fixed(12);
     root.height = LayoutLength::fixed(6);
-    root.children = vec![flow, absolute];
+    root.set_children(vec![flow, absolute]);
 
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 12, rows: 6 }, root))
@@ -145,7 +145,7 @@ fn absolute_insets_use_percentage_basis_and_deterministic_size_precedence() {
     let mut root = LayoutNode::new(1);
     root.width = LayoutLength::fixed(20);
     root.height = LayoutLength::fixed(10);
-    root.children.push(absolute);
+    root.push_child(absolute);
 
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 10 }, root))
@@ -168,14 +168,14 @@ fn absolute_descendants_use_the_nearest_positioned_padding_box() {
     positioned.height = LayoutLength::fixed(5);
     positioned.padding.left = 2;
     positioned.padding.top = 1;
-    positioned.children.push(absolute);
+    positioned.push_child(absolute);
 
     let mut root = LayoutNode::new(1);
     root.width = LayoutLength::fixed(20);
     root.height = LayoutLength::fixed(10);
     root.padding.left = 3;
     root.padding.top = 2;
-    root.children.push(positioned);
+    root.push_child(positioned);
 
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 10 }, root))

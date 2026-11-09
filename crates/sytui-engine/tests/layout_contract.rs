@@ -14,7 +14,7 @@ fn root_with_width(children: Vec<LayoutNode>, width: u32, height: u32) -> Layout
     node.direction = LayoutAxis::Row;
     node.width = LayoutLength::fixed(width);
     node.height = LayoutLength::fixed(height);
-    node.children = children;
+    node.set_children(children);
     node
 }
 
@@ -311,7 +311,7 @@ fn baseline_alignment_on_a_column_uses_cross_start_fallback() {
     root.width = LayoutLength::fixed(6);
     root.height = LayoutLength::fixed(4);
     root.align = LayoutAlign::Baseline;
-    root.children = vec![child];
+    root.set_children(vec![child]);
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 6, rows: 4 }, root))
         .expect("column baseline fallback should solve");
@@ -335,13 +335,13 @@ fn baseline_intrinsic_extent_accounts_for_asymmetric_ascent_and_descent() {
     row.width = LayoutLength::auto();
     row.height = LayoutLength::auto();
     row.align = LayoutAlign::Baseline;
-    row.children = vec![first, second];
+    row.set_children(vec![first, second]);
 
     let mut root = LayoutNode::new(1);
     root.direction = LayoutAxis::Column;
     root.width = LayoutLength::fixed(4);
     root.height = LayoutLength::fixed(8);
-    root.children = vec![row];
+    root.set_children(vec![row]);
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 4, rows: 8 }, root))
         .expect("baseline intrinsic extent should solve");
@@ -362,7 +362,7 @@ fn wrapped_baseline_lines_reserve_each_group_cross_extent() {
             child.intrinsic = Some(LayoutSize { width: 2, height: 2 });
             child
         })
-        .collect();
+        .collect::<Vec<_>>();
 
     let mut wrapped = LayoutNode::new(2);
     wrapped.direction = LayoutAxis::Row;
@@ -370,13 +370,13 @@ fn wrapped_baseline_lines_reserve_each_group_cross_extent() {
     wrapped.height = LayoutLength::auto();
     wrapped.wrap = true;
     wrapped.align = LayoutAlign::Baseline;
-    wrapped.children = children;
+    wrapped.set_children(children);
 
     let mut root = LayoutNode::new(1);
     root.direction = LayoutAxis::Column;
     root.width = LayoutLength::fixed(4);
     root.height = LayoutLength::fixed(8);
-    root.children = vec![wrapped];
+    root.set_children(vec![wrapped]);
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 4, rows: 8 }, root))
         .expect("wrapped baseline extent should solve");
@@ -425,7 +425,7 @@ fn nested_center_or_end_align_self_withholds_unsafe_container_baseline() {
     nested.width = LayoutLength::fixed(2);
     nested.height = LayoutLength::fixed(3);
     nested.align = LayoutAlign::Start;
-    nested.children = vec![inner];
+    nested.set_children(vec![inner]);
 
     let mut sibling = LayoutNode::new(4).with_baseline(2);
     sibling.width = LayoutLength::fixed(2);
@@ -498,7 +498,7 @@ fn column(id: u64, children: Vec<LayoutNode>, height: u32) -> LayoutNode {
     node.direction = LayoutAxis::Column;
     node.width = LayoutLength::fixed(6);
     node.height = LayoutLength::fixed(height);
-    node.children = children;
+    node.set_children(children);
     node
 }
 
@@ -540,7 +540,7 @@ fn sticky_box_pins_to_the_scrollport_top_while_siblings_scroll() {
 #[test]
 fn sticky_box_leaves_with_its_containing_block_and_pins_to_the_bottom_edge() {
     let mut wrapper = column(10, vec![sticky(2, LayoutInset::Fixed(0), LayoutInset::Unset)], 3);
-    wrapper.children.extend([row(3), row(4)]);
+    wrapper.children.extend([row(3), row(4)].map(std::sync::Arc::new));
     let scrolled = solve_scrolled(
         column(1, vec![wrapper, column(11, vec![row(5), row(6), row(7), row(8), row(9)], 5)], 4),
         4,
@@ -672,7 +672,7 @@ fn nested_content_clips_intersect_without_exposing_a_hidden_surface() {
     let mut child = LayoutNode::new(3);
     child.width = LayoutLength::fixed(4);
     child.height = LayoutLength::fixed(1);
-    owner.children.push(child);
+    owner.push_child(child);
 
     let mut root = root(vec![owner], 4, 2);
     root.overflow = LayoutOverflow::Clip;
@@ -780,7 +780,7 @@ fn vertical_leading_overflow_is_normalized_for_reverse_justify_modes() {
             scroll_root.reverse = true;
             scroll_root.overflow = LayoutOverflow::Scroll;
             scroll_root.scroll = LayoutScroll { columns: 0, rows: offset };
-            scroll_root.children = vec![child];
+            scroll_root.set_children(vec![child]);
             let result = LayoutAdapter::new()
                 .solve(&LayoutRequest::new(LayoutViewport { columns: 1, rows: 5 }, scroll_root))
                 .expect("vertical leading overflow should solve");
@@ -857,7 +857,7 @@ fn conditions_and_owner_clipped_overlays_preserve_source_order() {
 #[test]
 fn malformed_and_over_limit_requests_fail_before_layout() {
     let mut duplicate = root(Vec::new(), 4, 1);
-    duplicate.children.push(LayoutNode::new(1));
+    duplicate.push_child(LayoutNode::new(1));
     let duplicate_error = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 4, rows: 1 }, duplicate))
         .expect_err("duplicate IDs must be rejected");
@@ -865,7 +865,7 @@ fn malformed_and_over_limit_requests_fail_before_layout() {
 
     let limits = LayoutLimits::new(1, 1, 20).expect("test limits are bounded");
     let mut over_limit = LayoutNode::new(1);
-    over_limit.children.push(LayoutNode::new(2));
+    over_limit.push_child(LayoutNode::new(2));
     let limit_error = LayoutAdapter::with_limits(limits)
         .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 1 }, over_limit))
         .expect_err("node budget must be enforced before allocation");
@@ -905,7 +905,7 @@ fn malformed_and_over_limit_requests_fail_before_layout() {
 fn public_default_adapter_rejects_nodes_above_retained_capacity() {
     let node_count = sytui_engine::MAX_LAYOUT_NODES as u64 + 1;
     let mut root = root(Vec::new(), 1, 1);
-    root.children = (2_u64..=node_count).map(LayoutNode::new).collect();
+    root.set_children((2_u64..=node_count).map(LayoutNode::new));
     let error = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 1, rows: 1 }, root))
         .expect_err("the public adapter must reserve no synthetic-root slot");
@@ -949,7 +949,7 @@ fn placements_retain_generation_witnesses_and_hash_deterministically() {
     child.generation = 7;
     child.width = LayoutLength::fixed(4);
     child.height = LayoutLength::fixed(1);
-    root.children.push(child);
+    root.push_child(child);
     let request = LayoutRequest::new(LayoutViewport { columns: 8, rows: 2 }, root);
 
     let first = LayoutAdapter::new().solve(&request).expect("generation geometry should solve");
@@ -973,8 +973,8 @@ fn padded_flex_row(count: u64, columns: u32, gap: u32) -> LayoutRequest {
         shell.width = LayoutLength::flex(1, 0);
         shell.height = LayoutLength::fixed(3);
         shell.padding = LayoutInsets { top: 1, right: 1, bottom: 1, left: 1 };
-        shell.children.push(label);
-        row.children.push(shell);
+        shell.push_child(label);
+        row.push_child(shell);
     }
     LayoutRequest::new(LayoutViewport { columns, rows: 3 }, row)
 }

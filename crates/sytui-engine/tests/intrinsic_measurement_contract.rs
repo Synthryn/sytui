@@ -26,8 +26,9 @@ fn deep_tree(depth: usize) -> LayoutNode {
     root.height = LayoutLength::fixed(2);
     let mut cursor = &mut root;
     for id in 2..=u64::try_from(depth).expect("depth fits in an identity") {
-        cursor.children.push(LayoutNode::new(id));
-        cursor = cursor.children.last_mut().expect("new child is present");
+        cursor.push_child(LayoutNode::new(id));
+        let last = cursor.children.len() - 1;
+        cursor = cursor.child_mut(last);
     }
     root
 }
@@ -92,13 +93,13 @@ fn cache_key_tracks_descendant_content_across_solves() {
     let mut child = LayoutNode::new(2);
     let mut grandchild = LayoutNode::new(3);
     grandchild.intrinsic = Some(LayoutSize { width: 3, height: 1 });
-    child.children.push(grandchild);
-    root.children.push(child);
+    child.push_child(grandchild);
+    root.push_child(child);
 
     adapter.solve(&request(root.clone(), 20)).expect("initial descendant solve");
     let first = adapter.measurement_stats();
 
-    root.children[0].children[0].intrinsic = Some(LayoutSize { width: 7, height: 1 });
+    root.child_mut(0).child_mut(0).intrinsic = Some(LayoutSize { width: 7, height: 1 });
     adapter.solve(&request(root, 20)).expect("updated descendant solve");
     let second = adapter.measurement_stats();
 
@@ -294,11 +295,11 @@ fn auto_parent_reserves_authored_child_sizes_before_following_sibling() {
                 sytui_engine::LayoutAxis::Column => child.height = LayoutLength::fixed(authored),
                 sytui_engine::LayoutAxis::Row => child.width = LayoutLength::fixed(authored),
             }
-            group.children.push(child);
+            group.push_child(child);
         }
         let mut following = LayoutNode::new(5);
         following.intrinsic = Some(LayoutSize { width: 1, height: 1 });
-        root.children = vec![group, following];
+        root.set_children(vec![group, following]);
         let solved = LayoutAdapter::new()
             .solve(&LayoutRequest::new(LayoutViewport { columns: 80, rows: 24 }, root))
             .expect("nested authored dimensions solve");
@@ -336,8 +337,8 @@ fn auto_parent_reserves_clamped_fixed_flex_basis() {
     let mut minimum = LayoutNode::new(4);
     minimum.intrinsic = Some(LayoutSize { width: 1, height: 1 });
     minimum.min_height = Some(3);
-    group.children = vec![child, minimum];
-    root.children.push(group);
+    group.set_children(vec![child, minimum]);
+    root.push_child(group);
     let solved = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 20 }, root))
         .expect("bounded basis solve");

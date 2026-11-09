@@ -234,40 +234,44 @@ impl SolveContext<'_, '_> {
 pub(super) fn committed_scroll_anchors(
     root: &LayoutNode,
     placements: &[LayoutPlacement],
+    ranges: &BTreeMap<u64, (usize, usize)>,
     overlays: &[super::model::LayoutOverlay],
 ) -> Result<Vec<LayoutVisibleChildAnchor>, LayoutError> {
     if !placements.iter().any(|placement| !placement.is_overlay && placement.scroll_axes.rows) {
         return Ok(Vec::new());
     }
-    let mut placements_by_id = placements
-        .iter()
-        .filter(|placement| !placement.is_overlay)
-        .map(|placement| (placement.id, *placement))
-        .collect::<BTreeMap<_, _>>();
+    // Retained placements are in preorder, so `ranges` indexes them; only overlay projections
+    // of retained roots replace their owner's placement.
+    let retained = |id: u64| {
+        let (start, _) = ranges.get(&id)?;
+        placements.get(*start).filter(|placement| !placement.is_overlay).copied()
+    };
+    let mut projected_owners = BTreeMap::new();
     for (projected, overlay) in
         placements.iter().skip(placements.len().saturating_sub(overlays.len())).zip(overlays)
     {
         if overlay.retained_root_id().is_none() {
             continue;
         }
-        let owner = placements_by_id
-            .get_mut(&overlay.owner_id)
+        let owner = retained(overlay.owner_id)
             .ok_or_else(|| LayoutError::invalid("retained scroll projection owner is missing"))?;
-        *owner = LayoutPlacement {
-            id: owner.id,
-            owner_id: owner.owner_id,
-            is_overlay: false,
-            source_order: owner.source_order,
-            ..*projected
-        };
+        projected_owners.insert(
+            overlay.owner_id,
+            LayoutPlacement {
+                id: owner.id,
+                owner_id: owner.owner_id,
+                is_overlay: false,
+                source_order: owner.source_order,
+                ..*projected
+            },
+        );
     }
+    let placement_of = |id: u64| projected_owners.get(&id).copied().or_else(|| retained(id));
     let mut anchors = Vec::new();
     let mut stack = vec![root];
     while let Some(node) = stack.pop() {
         if scroll_axes(node).rows {
-            let owner = placements_by_id
-                .get(&node.id)
-                .copied()
+            let owner = placement_of(node.id)
                 .filter(|placement| placement.generation == node.generation)
                 .ok_or_else(|| LayoutError::invalid("scroll anchor owner placement is missing"))?;
             if owner.scroll_axes.rows {
@@ -278,15 +282,15 @@ pub(super) fn committed_scroll_anchors(
                         if !child.is_in_flow() {
                             return None;
                         }
-                        let placement = placements_by_id.get(&child.id).copied()?;
-                        (placement.generation == child.generation).then_some((child, placement))
+                        let placement = placement_of(child.id)?;
+                        (placement.generation == child.generation).then_some((&**child, placement))
                     }),
                 ) {
                     anchors.push(anchor);
                 }
             }
         }
-        stack.extend(node.children.iter().rev());
+        stack.extend(node.children.iter().rev().map(|child| &**child));
     }
     // Keep prior-owner lookup logarithmic across independent scroll containers.
     anchors.sort_unstable_by_key(|anchor| (anchor.owner_id, anchor.owner_generation));

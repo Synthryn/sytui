@@ -147,7 +147,7 @@ fn scroll_into_view_uses_padded_content_viewport_and_layout_accepts_offset() {
     let mut target = LayoutNode::new(2);
     target.width = LayoutLength::fixed(16);
     target.height = LayoutLength::fixed(1);
-    root.children = vec![target];
+    root.set_children(vec![target]);
 
     let initial_request = LayoutRequest::new(LayoutViewport { columns: 12, rows: 3 }, root.clone());
     let initial = LayoutAdapter::new().solve(&initial_request).expect("padded layout should solve");
@@ -184,13 +184,13 @@ fn scroll_into_view_handles_partially_clipped_nested_scroll_parents() {
     inner.width = LayoutLength::fixed(10);
     inner.height = LayoutLength::fixed(1);
     inner.overflow = LayoutOverflow::Scroll;
-    inner.children = vec![target];
+    inner.set_children(vec![target]);
 
     let mut root = LayoutNode::new(1);
     root.width = LayoutLength::fixed(6);
     root.height = LayoutLength::fixed(1);
     root.overflow = LayoutOverflow::Scroll;
-    root.children = vec![inner];
+    root.set_children(vec![inner]);
 
     let initial_request = LayoutRequest::new(LayoutViewport { columns: 6, rows: 1 }, root.clone());
     let initial = LayoutAdapter::new().solve(&initial_request).expect("nested layout should solve");
@@ -206,7 +206,7 @@ fn scroll_into_view_handles_partially_clipped_nested_scroll_parents() {
     assert_eq!(adjustments[1].requested_offset, LayoutScroll { columns: 4, rows: 0 });
 
     root.scroll = adjustments[1].requested_offset;
-    root.children[0].scroll = adjustments[0].requested_offset;
+    root.child_mut(0).scroll = adjustments[0].requested_offset;
     let applied = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 6, rows: 1 }, root))
         .expect("nested requested offsets should be accepted by layout");
@@ -229,13 +229,13 @@ fn scroll_into_view_continues_through_fully_clipped_nested_owner() {
     inner.height = LayoutLength::fixed(1);
     inner.margin.left = 8;
     inner.overflow = LayoutOverflow::Scroll;
-    inner.children = vec![target];
+    inner.set_children(vec![target]);
 
     let mut root = LayoutNode::new(1);
     root.width = LayoutLength::fixed(6);
     root.height = LayoutLength::fixed(1);
     root.overflow = LayoutOverflow::Scroll;
-    root.children = vec![inner];
+    root.set_children(vec![inner]);
 
     let initial_request = LayoutRequest::new(LayoutViewport { columns: 6, rows: 1 }, root.clone());
     let initial =
@@ -281,13 +281,13 @@ fn scroll_into_view_reveals_hidden_owner_before_existing_inner_scroll() {
     inner.direction = LayoutAxis::Row;
     inner.overflow = LayoutOverflow::Scroll;
     inner.scroll = LayoutScroll { columns: 4, rows: 0 };
-    inner.children = vec![target, trailing];
+    inner.set_children(vec![target, trailing]);
 
     let mut root = LayoutNode::new(1);
     root.width = LayoutLength::fixed(6);
     root.height = LayoutLength::fixed(1);
     root.overflow = LayoutOverflow::Scroll;
-    root.children = vec![inner];
+    root.set_children(vec![inner]);
 
     let initial_request = LayoutRequest::new(LayoutViewport { columns: 6, rows: 1 }, root.clone());
     let initial =
@@ -320,7 +320,7 @@ fn scroll_into_view_reveals_hidden_owner_before_existing_inner_scroll() {
     assert_eq!(inner_adjustments[0].container_id, 2);
     assert_eq!(inner_adjustments[0].requested_offset, LayoutScroll::default());
 
-    root.children[0].scroll = inner_adjustments[0].requested_offset;
+    root.child_mut(0).scroll = inner_adjustments[0].requested_offset;
     let fully_revealed = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 6, rows: 1 }, root))
         .expect("inner requested offset should reveal target");

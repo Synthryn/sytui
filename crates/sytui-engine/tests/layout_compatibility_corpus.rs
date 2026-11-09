@@ -77,7 +77,7 @@ fn flow_fixture() -> LayoutRequest {
     root.padding = LayoutInsets { top: 1, right: 1, bottom: 1, left: 1 };
     root.gap = 1;
     root.align = LayoutAlign::Start;
-    root.children = vec![first, second, third];
+    root.set_children(vec![first, second, third]);
 
     LayoutRequest::new(LayoutViewport { columns: 20, rows: 4 }, root)
 }
@@ -101,7 +101,7 @@ fn flex_fixture() -> LayoutRequest {
     root.width = LayoutLength::fixed(12);
     root.height = LayoutLength::fixed(1);
     root.gap = 1;
-    root.children = vec![bounded, remaining];
+    root.set_children(vec![bounded, remaining]);
 
     LayoutRequest::new(LayoutViewport { columns: 12, rows: 1 }, root)
 }
@@ -117,7 +117,7 @@ fn overflow_fixture() -> LayoutRequest {
     root.height = LayoutLength::fixed(2);
     root.overflow = LayoutOverflow::Clip;
     root.scroll = sytui_engine::LayoutScroll { columns: 2, rows: 0 };
-    root.children = vec![overflowing];
+    root.set_children(vec![overflowing]);
 
     LayoutRequest::new(LayoutViewport { columns: 10, rows: 2 }, root)
 }

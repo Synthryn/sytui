@@ -15,15 +15,15 @@ fn request(offset: u32, natural_top: u32) -> LayoutRequest {
     let mut scroll = node(4, 20, 4);
     scroll.overflow = LayoutOverflow::Hidden;
     scroll.scroll.rows = offset;
-    scroll.children.push(node(5, 20, 100));
+    scroll.push_child(node(5, 20, 100));
     let mut modal = node(2, 20, 6);
     modal.overlay = true;
     modal.overflow = LayoutOverflow::Clip;
     modal.position = LayoutPosition::Relative;
     modal.inset.top = LayoutInset::fixed(natural_top);
-    modal.children = vec![node(3, 20, 1), scroll, node(6, 20, 1)];
+    modal.set_children(vec![node(3, 20, 1), scroll, node(6, 20, 1)]);
     let mut root = node(1, 40, 12);
-    root.children.push(modal);
+    root.push_child(modal);
     LayoutRequest::new(LayoutViewport { columns: 40, rows: 12 }, root)
 }
 
@@ -71,7 +71,7 @@ fn retained_projection_recovers_naturally_offscreen_content_and_clips_final_view
 #[test]
 fn retained_projection_preserves_zero_sized_ancestor_clipping() {
     let mut request = request(0, 0);
-    request.root.children[0].children[1].padding.left = 20;
+    request.root.child_mut(0).child_mut(1).padding.left = 20;
     request.overlays = vec![retained(90, 5, 0, 0)];
     let result = LayoutAdapter::new().solve(&request).expect("zero-width content clip");
     assert_eq!(placement(&result, 90).clipped_rect, None);
@@ -163,7 +163,7 @@ fn naturally_offscreen_scroll_reflow_uses_the_previous_presented_child_anchor() 
     let adapter = LayoutAdapter::new();
     let mut cache = LayoutCache::new();
     let mut initial = request(3, 20);
-    initial.root.children[0].children[1].children = (100..104).map(|id| node(id, 20, 2)).collect();
+    initial.root.child_mut(0).child_mut(1).set_children((100..104).map(|id| node(id, 20, 2)));
     initial.overlays = vec![
         retained(90, 2, 0, 0),
         retained(91, 4, 0, 0),
@@ -177,7 +177,7 @@ fn naturally_offscreen_scroll_reflow_uses_the_previous_presented_child_anchor() 
     assert_eq!(placement(&presented, 91).scroll_offset.rows, 3);
     let mut changed = initial;
     changed.overlays.clear();
-    changed.root.children[0].children[1].children[0].height = LayoutLength::fixed(3);
+    changed.root.child_mut(0).child_mut(1).child_mut(0).height = LayoutLength::fixed(3);
     let natural = adapter
         .solve_incremental(&changed, &mut cache, &[100])
         .expect("reflow natural geometry for next projection");
@@ -195,7 +195,7 @@ fn overlay_roots_leave_parent_flow_and_scroll_extent_unchanged() {
         root.wrap = wrap;
         root.gap = 1;
         root.overflow = LayoutOverflow::Hidden;
-        root.children = vec![node(2, 20, 3), content, overlay];
+        root.set_children(vec![node(2, 20, 3), content, overlay]);
         let result = LayoutAdapter::new()
             .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 8 }, root))
             .expect("overlay outside normal flow");
@@ -214,12 +214,12 @@ fn cached_root_commands_use_fresh_intrinsic_child_geometry() {
     overlay.width = LayoutLength::percent(10_000);
     overlay.align = LayoutAlign::Start;
     overlay.overlay = true;
-    overlay.children.push(input);
+    overlay.push_child(input);
     let mut parent = LayoutNode::new(2);
-    parent.children.push(overlay);
+    parent.push_child(overlay);
     let mut root = node(1, 20, 4);
     root.align = LayoutAlign::Start;
-    root.children.push(parent);
+    root.push_child(parent);
     let mut request = LayoutRequest::new(LayoutViewport { columns: 20, rows: 4 }, root);
     request.overlays = vec![
         LayoutOverlay::retained(90, 3, 3, 0, 0, 2),
@@ -231,7 +231,7 @@ fn cached_root_commands_use_fresh_intrinsic_child_geometry() {
     assert_eq!(placement(&before, 2).rect.width, 0);
     assert_eq!(placement(&before, 90).rect.width, 20);
     assert_eq!(placement(&before, 91).rect.width, 2);
-    request.root.children[0].children[0].children[0].intrinsic =
+    request.root.child_mut(0).child_mut(0).child_mut(0).intrinsic =
         Some(LayoutSize { width: 3, height: 1 });
     let after = adapter.solve_incremental(&request, &mut cache, &[4]).expect("input update");
     assert_eq!(placement(&after, 2).rect.width, 0);

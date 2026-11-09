@@ -32,7 +32,7 @@ fn request(first_revision: u64, scroll: u32) -> LayoutRequest {
     second.height = LayoutLength::fixed(1);
     second.intrinsic = Some(LayoutSize { width: 4, height: 1 });
 
-    root.children = vec![first, second];
+    root.set_children(vec![first, second]);
     LayoutRequest::new(LayoutViewport { columns: 20, rows: 2 }, root)
 }
 
@@ -52,15 +52,13 @@ fn wide_request(children: usize, changed_child: Option<usize>) -> LayoutRequest 
     root.width = LayoutLength::fixed(u32::try_from(children).expect("wide request width"));
     root.height = LayoutLength::fixed(1);
     root.direction = LayoutAxis::Row;
-    root.children = (0..children)
-        .map(|index| {
-            let mut child = LayoutNode::new(u64::try_from(index + 2).expect("wide child ID"));
-            child.width = LayoutLength::fixed(1);
-            child.height = LayoutLength::fixed(1);
-            child.content_revision = u64::from(changed_child == Some(index));
-            child
-        })
-        .collect();
+    root.set_children((0..children).map(|index| {
+        let mut child = LayoutNode::new(u64::try_from(index + 2).expect("wide child ID"));
+        child.width = LayoutLength::fixed(1);
+        child.height = LayoutLength::fixed(1);
+        child.content_revision = u64::from(changed_child == Some(index));
+        child
+    }));
     LayoutRequest::new(
         LayoutViewport { columns: u32::try_from(children).expect("wide viewport"), rows: 1 },
         root,
@@ -71,7 +69,7 @@ fn chain_request(nodes: usize) -> LayoutRequest {
     let mut root = LayoutNode::new(1);
     for id in 2..=u64::try_from(nodes).expect("chain node count") {
         let mut parent = LayoutNode::new(id);
-        parent.children.push(root);
+        parent.push_child(root);
         root = parent;
     }
     LayoutRequest::new(LayoutViewport { columns: 20, rows: 2 }, root)
@@ -84,16 +82,12 @@ fn measured_scroll_request(width: u32, scroll: u32, heights: &[u32]) -> LayoutRe
     root.direction = LayoutAxis::Column;
     root.overflow_y = Some(LayoutOverflow::Scroll);
     root.scroll.rows = scroll;
-    root.children = heights
-        .iter()
-        .enumerate()
-        .map(|(index, height)| {
-            let mut child = LayoutNode::new(u64::try_from(index + 2).expect("scroll child ID"));
-            child.width = LayoutLength::fixed(width);
-            child.intrinsic = Some(LayoutSize { width, height: *height });
-            child
-        })
-        .collect();
+    root.set_children(heights.iter().enumerate().map(|(index, height)| {
+        let mut child = LayoutNode::new(u64::try_from(index + 2).expect("scroll child ID"));
+        child.width = LayoutLength::fixed(width);
+        child.intrinsic = Some(LayoutSize { width, height: *height });
+        child
+    }));
     LayoutRequest::new(LayoutViewport { columns: width, rows: 4 }, root)
 }
 

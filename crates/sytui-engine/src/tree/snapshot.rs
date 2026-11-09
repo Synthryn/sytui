@@ -200,7 +200,12 @@ impl Engine {
         let _span = crate::perf_spans::Span::start(crate::perf_spans::Stage::Layout);
         let (root, mapped_nodes) = LayoutMapper::new(limits)
             .with_pixel_metrics(self.state.cell_pixel_metrics)
-            .map_state_with_count(&self.state, &BTreeMap::new(), viewport)
+            .map_state_with_count(
+                &self.state,
+                &BTreeMap::new(),
+                viewport,
+                self.state.layout_cache.mapping_base(viewport, &dirty_ids),
+            )
             .map_err(LayoutError::from)?;
         let request =
             LayoutRequest { viewport, root, conditions: Vec::new(), overlays: Vec::new() };
@@ -255,7 +260,12 @@ impl Engine {
         let dirty_ids = self.state.layout_dirty_ids();
         let (root, mapped_nodes) = LayoutMapper::new(limits)
             .with_pixel_metrics(self.state.cell_pixel_metrics)
-            .map_state_with_count(&self.state, &BTreeMap::new(), viewport)
+            .map_state_with_count(
+                &self.state,
+                &BTreeMap::new(),
+                viewport,
+                self.state.layout_cache.mapping_base(viewport, &dirty_ids),
+            )
             .map_err(LayoutError::from)?;
         let request = LayoutRequest { viewport, root, conditions: Vec::new(), overlays };
         let scroll_intents = self.state.pending_scroll_intents.iter().copied().collect::<Vec<_>>();

@@ -54,7 +54,7 @@ fn solve(viewport: LayoutViewport, children: Vec<LayoutNode>) -> LayoutResult {
     root.direction = LayoutAxis::Row;
     root.width = LayoutLength::fixed(viewport.columns);
     root.height = LayoutLength::fixed(viewport.rows);
-    root.children = children;
+    root.set_children(children);
     LayoutAdapter::new()
         .solve(&LayoutRequest::new(viewport, root))
         .expect("pixel geometry fixture should solve")
@@ -231,7 +231,7 @@ fn nested_layout_projection_keeps_fractional_solver_edges_stable() {
     parent.width = LayoutLength::percent(5_000);
     parent.height = LayoutLength::fixed(2);
     parent.direction = LayoutAxis::Column;
-    parent.children.push(child);
+    parent.push_child(child);
     let viewport = LayoutViewport { columns: 5, rows: 2 };
     let result = solve(viewport, vec![parent]);
     let generation = generation(4, "pty-1", 0);

@@ -689,12 +689,12 @@ mod tests {
         inner.direction = LayoutAxis::Row;
         inner.width = LayoutLength::fixed(inner_width);
         inner.height = LayoutLength::fixed(1);
-        inner.children.push(leaf);
+        inner.push_child(leaf);
         let mut root = LayoutNode::new(1);
         root.direction = LayoutAxis::Row;
         root.width = LayoutLength::fixed(root_width);
         root.height = LayoutLength::fixed(1);
-        root.children.push(inner);
+        root.push_child(inner);
         LayoutAdapter::new()
             .solve(&LayoutRequest::new(viewport, root))
             .expect("responsive fixture should solve")

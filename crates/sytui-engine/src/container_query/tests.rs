@@ -16,7 +16,7 @@ fn row_root(width: u32, height: u32, child: LayoutNode) -> LayoutNode {
     root.direction = LayoutAxis::Row;
     root.width = LayoutLength::fixed(width);
     root.height = LayoutLength::fixed(height);
-    root.children.push(child);
+    root.push_child(child);
     root
 }
 
@@ -113,7 +113,7 @@ fn nearest_and_named_targets_follow_nested_ancestor_order() {
             .iter()
             .any(|edge| edge.query_id == 2 && edge.container.node_id == 1)
     );
-    root.children[0].width = LayoutLength::fixed(3);
+    std::sync::Arc::make_mut(&mut root.children[0]).width = LayoutLength::fixed(3);
     let changed = layout(root, 10, 1);
     let changed_eval = runtime
         .evaluate(&changed, &containers, &queries, 1)
@@ -410,7 +410,7 @@ fn nearest_introduction_and_reparenting_invalidate_the_consumer() {
 
     inner.children.clear();
     let mut reparented_root = row_root(10, 1, inner);
-    reparented_root.children.push(leaf);
+    reparented_root.push_child(leaf);
     let reparented = layout(reparented_root, 10, 1);
     let moved = runtime
         .evaluate(&reparented, &containers, std::slice::from_ref(&query), 1)

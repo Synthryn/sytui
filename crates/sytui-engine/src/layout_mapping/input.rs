@@ -6,9 +6,9 @@ use std::sync::Arc;
 
 use crate::layout::{
     LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutDisplay, LayoutLength, LayoutMargin,
-    LayoutNode, LayoutOverflowWrap, LayoutPositionInsets, LayoutSize, LayoutText, LayoutTextPolicy,
-    LayoutTextTransform, LayoutTextWrap, LayoutViewport, LayoutWhiteSpace, LayoutWordBreak,
-    PERCENT_BASIS_POINTS_PER_HUNDRED,
+    LayoutNode, LayoutOverflowWrap, LayoutPosition, LayoutPositionInsets, LayoutSize, LayoutText,
+    LayoutTextPolicy, LayoutTextTransform, LayoutTextWrap, LayoutViewport, LayoutWhiteSpace,
+    LayoutWordBreak, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 use crate::node::{NodeKind, RetainedNode};
 use crate::tree::EngineState;
@@ -19,7 +19,9 @@ use crate::{StyleResolutionContext, StyleUnitAxis};
 
 use super::geometry::{declared_content_size, node_containing_size, uniform_insets};
 use super::lowered::{self, Basis};
-use super::model::{LayoutMapper, MappingContext, MeasuredIntrinsic};
+use super::model::{
+    LayoutMapper, MappingBase, MappingContext, MappingReuse, MeasuredIntrinsic, PriorMapping,
+};
 use super::validation::{
     MarginSide, parse_align, parse_align_content, parse_align_self, parse_bool, parse_direction,
     parse_flex_direction, parse_flex_wrap, parse_justify, parse_overflow, parse_position,
@@ -97,14 +99,20 @@ impl LayoutMapper {
         measurements: &BTreeMap<NodeId, LayoutSize>,
         viewport: LayoutViewport,
     ) -> Result<LayoutNode, LayoutMappingError> {
-        self.map_state_with_count(state, measurements, viewport).map(|(root, _)| root)
+        self.map_state_with_count(state, measurements, viewport, None).map(|(root, _)| root)
     }
 
+    /// Map the retained roots, reusing `base` subtrees the retained tree has not changed since.
+    ///
+    /// `base` is the previous mapping of this tree at the same viewport; `dirty` lists the nodes
+    /// whose retained inputs changed since then. The result equals a full mapping. The returned
+    /// count covers only freshly lowered nodes.
     pub(crate) fn map_state_with_count(
         self,
         state: &EngineState,
         measurements: &BTreeMap<NodeId, LayoutSize>,
         viewport: LayoutViewport,
+        base: Option<MappingBase<'_>>,
     ) -> Result<(LayoutNode, usize), LayoutMappingError> {
         self.limits.validate().map_err(|error| {
             LayoutMappingError::invalid(format!("invalid layout limits: {error}"))
@@ -117,28 +125,65 @@ impl LayoutMapper {
                 "retained node identity collides with synthetic layout root",
             ));
         }
+        let reuse = base.as_ref().map(|base| MappingReuse::new(state, base.dirty));
         let mut root = LayoutNode::new(SYNTHETIC_LAYOUT_ROOT_ID);
         root.direction = LayoutAxis::Row;
         let mut node_count = 0;
-        for id in &state.roots {
-            root.children.push(self.map_node(
-                state,
-                *id,
-                measurements,
-                MappingContext {
-                    depth: 0,
-                    parent_axis: root.direction,
-                    containing: Some(LayoutSize { width: viewport.columns, height: viewport.rows }),
-                    container: None,
-                    viewport,
-                },
-                &mut node_count,
-            )?);
-        }
+        root.children = self.map_children(
+            state,
+            &state.roots,
+            measurements,
+            MappingContext {
+                depth: 0,
+                parent_axis: root.direction,
+                containing: Some(LayoutSize { width: viewport.columns, height: viewport.rows }),
+                container: None,
+                viewport,
+            },
+            &mut node_count,
+            reuse
+                .as_ref()
+                .zip(base.as_ref())
+                .map(|(reuse, base)| (reuse, &base.root.children[..], true)),
+        )?;
         let mapped_nodes = node_count
             .checked_add(1)
             .ok_or_else(|| LayoutMappingError::limit("layout node count overflows"))?;
         Ok((root, mapped_nodes))
+    }
+
+    fn map_children(
+        self,
+        state: &EngineState,
+        ids: &[NodeId],
+        measurements: &BTreeMap<NodeId, LayoutSize>,
+        context: MappingContext,
+        node_count: &mut usize,
+        prior: Option<(&MappingReuse, &[Arc<LayoutNode>], bool)>,
+    ) -> Result<Vec<Arc<LayoutNode>>, LayoutMappingError> {
+        let mut children = Vec::with_capacity(ids.len());
+        for (index, id) in ids.iter().enumerate() {
+            let previous = prior.and_then(|(reuse, siblings, same_context)| {
+                let generation = state.nodes.get(id)?.handle.generation().get();
+                let matches = |sibling: &&Arc<LayoutNode>| {
+                    sibling.id == id.get() && sibling.generation == generation
+                };
+                let sibling = siblings
+                    .get(index)
+                    .filter(matches)
+                    .or_else(|| siblings.iter().find(matches))?;
+                Some(PriorMapping { reuse, node: sibling, same_context })
+            });
+            children.push(self.map_node(
+                state,
+                *id,
+                measurements,
+                context,
+                node_count,
+                previous,
+            )?);
+        }
+        Ok(children)
     }
 
     fn map_node(
@@ -148,7 +193,14 @@ impl LayoutMapper {
         measurements: &BTreeMap<NodeId, LayoutSize>,
         context: MappingContext,
         node_count: &mut usize,
-    ) -> Result<LayoutNode, LayoutMappingError> {
+        previous: Option<PriorMapping<'_>>,
+    ) -> Result<Arc<LayoutNode>, LayoutMappingError> {
+        let id_value = id.get();
+        if let Some(previous) = &previous {
+            if previous.same_context && !previous.reuse.touched.contains(&id_value) {
+                return Ok(Arc::clone(previous.node));
+            }
+        }
         if context.depth >= self.limits.max_depth {
             return Err(LayoutMappingError::limit(format!(
                 "layout depth {} exceeds maximum {}",
@@ -176,12 +228,6 @@ impl LayoutMapper {
                 "retained node identity collides with synthetic layout root",
             ));
         }
-        let mut node = LayoutNode::new(id.get());
-        node.generation = retained.handle.generation().get();
-        node.content_revision =
-            retained.dirty.layout_revision().max(retained.dirty.text_revision());
-        let measured = self.measured_intrinsic(id, measurements, retained)?;
-        node.intrinsic = measured.map(|measurement| measurement.size);
         let is_overlay = retained
             .properties
             .get(PROPERTY_OVERLAY)
@@ -198,6 +244,79 @@ impl LayoutMapper {
         } else {
             context.containing
         };
+        // A node whose own retained inputs did not change keeps its mapping; only its
+        // descendants are revisited.
+        let unchanged = previous
+            .as_ref()
+            .filter(|previous| previous.same_context && !previous.reuse.dirty.contains(&id_value));
+        let mut node = if let Some(previous) = unchanged {
+            (**previous.node).clone()
+        } else {
+            self.lower_node(state, retained, id, measurements, context, containing, is_overlay)?
+        };
+        let child_containing = node_containing_size(&node, containing)?;
+        let child_container = declared_content_size(&node, containing)?.or(context.container);
+        // Children keep their mappings while the context this node hands them is unchanged.
+        let children_same_context = match (&previous, unchanged) {
+            (Some(previous), None) if previous.same_context => {
+                let earlier = previous.node;
+                let earlier_containing =
+                    if earlier.overlay || earlier.position == LayoutPosition::Fixed {
+                        Some(LayoutSize {
+                            width: context.viewport.columns,
+                            height: context.viewport.rows,
+                        })
+                    } else {
+                        context.containing
+                    };
+                earlier.direction == node.direction
+                    && node_containing_size(earlier, earlier_containing)? == child_containing
+                    && declared_content_size(earlier, earlier_containing)?.or(context.container)
+                        == child_container
+            }
+            (Some(_), Some(_)) => true,
+            _ => false,
+        };
+        node.children = self.map_children(
+            state,
+            &retained.children,
+            measurements,
+            MappingContext {
+                depth: context.depth + 1,
+                parent_axis: node.direction,
+                containing: child_containing,
+                container: child_container,
+                viewport: context.viewport,
+            },
+            node_count,
+            previous.as_ref().map(|previous| {
+                (previous.reuse, &previous.node.children[..], children_same_context)
+            }),
+        )?;
+        Ok(Arc::new(node))
+    }
+
+    /// Lower one retained node's own inputs; children are mapped by the caller.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "The lowering reads the retained node, its parent's context and the overlay classification."
+    )]
+    fn lower_node(
+        self,
+        state: &EngineState,
+        retained: &RetainedNode,
+        id: NodeId,
+        measurements: &BTreeMap<NodeId, LayoutSize>,
+        context: MappingContext,
+        containing: Option<LayoutSize>,
+        is_overlay: bool,
+    ) -> Result<LayoutNode, LayoutMappingError> {
+        let mut node = LayoutNode::new(id.get());
+        node.generation = retained.handle.generation().get();
+        node.content_revision =
+            retained.dirty.layout_revision().max(retained.dirty.text_revision());
+        let measured = self.measured_intrinsic(id, measurements, retained)?;
+        node.intrinsic = measured.map(|measurement| measurement.size);
         let mut style_context =
             StyleResolutionContext::with_sizes(containing.unwrap_or_default(), context.viewport);
         if let Some(metrics) = self.pixel_metrics {
@@ -257,23 +376,6 @@ impl LayoutMapper {
             node.scrollbar_width,
         )?;
         Self::map_baseline(retained, &mut node, measured)?;
-        let child_containing = node_containing_size(&node, containing)?;
-        let child_container = declared_content_size(&node, containing)?.or(context.container);
-        for child in &retained.children {
-            node.children.push(self.map_node(
-                state,
-                *child,
-                measurements,
-                MappingContext {
-                    depth: context.depth + 1,
-                    parent_axis: node.direction,
-                    containing: child_containing,
-                    container: child_container,
-                    viewport: context.viewport,
-                },
-                node_count,
-            )?);
-        }
         Ok(node)
     }
 
