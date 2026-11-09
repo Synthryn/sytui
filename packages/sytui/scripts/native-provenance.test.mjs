@@ -43,7 +43,6 @@ import {
   assertBoundProvenanceMutations,
   fixtureGlibc,
   fixtureWindowsLinker,
-  withFixtureWorkspace,
 } from "./native-provenance-test-helpers.mjs";
 import * as nativeProvenanceDriftTests from "../test/native-provenance-drift.test.mjs";
 import * as nativeProvenanceInventoryTests from "./native-provenance-inventory.test.mjs";
@@ -766,24 +765,22 @@ test("native single-cell builds leave no stale compatibility or metadata residue
 test("native source provenance covers workspace inputs and rejects an isolated source tamper", () => {
   const fixture = createCommittedSourceFixture("sytui-provenance-source-fixture");
   try {
-    withFixtureWorkspace(fixture, () => {
-      const paths = nativeBuildInputPaths(fixture);
-      for (const relativePath of [
-        "crates/sytui-napi/src/lib.rs",
-        "crates/sytui-native-session/src/lib.rs",
-      ]) {
-        const sourcePath = join(fixture, relativePath);
-        const original = readFileSync(sourcePath);
-        assert.ok(paths.includes(sourcePath));
-        const originalDigest = sourceTreeSha256(fixture);
-        assert.doesNotThrow(() => assertNativeBuildInputsClean({ root: fixture }));
-        writeFileSync(sourcePath, Buffer.concat([original, Buffer.from("\n")]));
-        assert.notEqual(sourceTreeSha256(fixture), originalDigest);
-        assert.throws(() => assertNativeBuildInputsClean({ root: fixture }), /dirty or untracked/u);
-        writeFileSync(sourcePath, original);
-        assert.doesNotThrow(() => assertNativeBuildInputsClean({ root: fixture }));
-      }
-    });
+    const paths = nativeBuildInputPaths(fixture);
+    for (const relativePath of [
+      "crates/sytui-napi/src/lib.rs",
+      "crates/sytui-native-session/src/lib.rs",
+    ]) {
+      const sourcePath = join(fixture, relativePath);
+      const original = readFileSync(sourcePath);
+      assert.ok(paths.includes(sourcePath));
+      const originalDigest = sourceTreeSha256(fixture);
+      assert.doesNotThrow(() => assertNativeBuildInputsClean({ root: fixture }));
+      writeFileSync(sourcePath, Buffer.concat([original, Buffer.from("\n")]));
+      assert.notEqual(sourceTreeSha256(fixture), originalDigest);
+      assert.throws(() => assertNativeBuildInputsClean({ root: fixture }), /dirty or untracked/u);
+      writeFileSync(sourcePath, original);
+      assert.doesNotThrow(() => assertNativeBuildInputsClean({ root: fixture }));
+    }
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }
@@ -840,13 +837,11 @@ test("native input status catches deleted tracked files even when pathspecs are 
       const path = join(fixture, relativePath);
       assert.equal(existsSync(path), true, relativePath);
       rmSync(path);
-      withFixtureWorkspace(fixture, () => {
-        assert.throws(
-          () => assertNativeBuildInputsClean({ root: fixture }),
-          /dirty or untracked/u,
-          relativePath,
-        );
-      });
+      assert.throws(
+        () => assertNativeBuildInputsClean({ root: fixture }),
+        /dirty or untracked/u,
+        relativePath,
+      );
     } finally {
       rmSync(fixture, { force: true, recursive: true });
     }
@@ -1124,21 +1119,19 @@ test("native artifact attestation binds Cargo jobs and rejects altered bytes and
         install: CONFIG.install,
       }),
     );
-    withFixtureWorkspace(fixture, () =>
-      createNativeArtifactAttestation({
-        artifactPath,
-        metadataPath,
-        manifestPath,
-        checksumsPath,
-        provenancePath,
-        inventory,
-        target,
-        cell,
-        noticePath,
-        buildInputRoot: fixture,
-        buildInputs: provenanceBuild,
-      }),
-    );
+    createNativeArtifactAttestation({
+      artifactPath,
+      metadataPath,
+      manifestPath,
+      checksumsPath,
+      provenancePath,
+      inventory,
+      target,
+      cell,
+      noticePath,
+      buildInputRoot: fixture,
+      buildInputs: provenanceBuild,
+    });
     const options = {
       artifactPath,
       artifactRelativePath: cell.artifact,
@@ -1152,8 +1145,7 @@ test("native artifact attestation binds Cargo jobs and rejects altered bytes and
       noticePath,
       buildInputRoot: fixture,
     };
-    const assertFixtureAttestation = () =>
-      withFixtureWorkspace(fixture, () => assertNativeArtifactAttestation(options));
+    const assertFixtureAttestation = () => assertNativeArtifactAttestation(options);
     assertFixtureAttestation();
     const validMetadata = readFileSync(metadataPath, "utf8");
     const validManifest = readFileSync(manifestPath, "utf8");
@@ -1199,15 +1191,13 @@ test("native artifact attestation binds Cargo jobs and rejects altered bytes and
     assert.throws(assertFixtureAttestation, /symbol is invalid/u);
     writeFileSync(metadataPath, validMetadata);
     writeFileSync(provenancePath, validProvenance);
-    withFixtureWorkspace(fixture, () =>
-      assertBoundProvenanceMutations({
-        provenancePath,
-        metadataPath,
-        options,
-        validMetadata,
-        validProvenance,
-      }),
-    );
+    assertBoundProvenanceMutations({
+      provenancePath,
+      metadataPath,
+      options,
+      validMetadata,
+      validProvenance,
+    });
     assertAggregateProvenanceMutations({
       provenancePath,
       metadataPath,
