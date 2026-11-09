@@ -278,11 +278,17 @@ fn lower_style(node: &LayoutNode, parent: ParentContext, root: Option<LayoutView
     if node.overlay {
         style.position = Position::Absolute;
     }
-    style.inset = Rect {
-        left: inset(node.inset.left),
-        right: inset(node.inset.right),
-        top: inset(node.inset.top),
-        bottom: inset(node.inset.bottom),
+    // A sticky box keeps its flow position; its insets only bound the scrollport clamp in `flow`.
+    style.inset = if node.position == LayoutPosition::Sticky {
+        let auto = LengthPercentageAuto::auto();
+        Rect { left: auto, right: auto, top: auto, bottom: auto }
+    } else {
+        Rect {
+            left: inset(node.inset.left),
+            right: inset(node.inset.right),
+            top: inset(node.inset.top),
+            bottom: inset(node.inset.bottom),
+        }
     };
     style.size = Size { width: dimension(node.width), height: dimension(node.height) };
     style.aspect_ratio = node.aspect_ratio.map(aspect_ratio);

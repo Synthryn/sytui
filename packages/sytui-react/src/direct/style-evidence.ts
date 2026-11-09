@@ -12,6 +12,8 @@ export interface DirectStyleEvidence {
   readonly container: { readonly name: string } | null;
   readonly checked?: boolean;
   readonly expanded?: boolean;
+  /** `disabled` / `isDisabled` / `aria-disabled` / `semantics.state.disabled`. `invalid` rides in `aria`. */
+  readonly disabled?: boolean;
 }
 
 /** Bounds the host admits (`native-recovery-snapshot.ts`); evidence beyond them is not committed. */
@@ -51,12 +53,39 @@ function marker(token: string, base: string): string | null {
   return name === "" || name.length > MAX_KEY ? null : name;
 }
 
+/** A boolean-ish prop: `true` or "true" is set, anything else defined is unset. */
+function flag(value: unknown): boolean | undefined {
+  return value === undefined ? undefined : value === true || value === "true";
+}
+
+/** `semantics.state.disabled`, the input-style spelling of a disabled control. */
+function semanticDisabled(semantics: unknown): unknown {
+  if (typeof semantics !== "object" || semantics === null || !("state" in semantics)) return;
+  const { state } = semantics;
+  return typeof state === "object" && state !== null && "disabled" in state
+    ? state.disabled
+    : undefined;
+}
+
 /** The evidence of one node's props, or null when it commits none. */
 export function styleEvidenceOf(props: Props): DirectStyleEvidence | null {
   const aria = attributes(props, "aria-");
   const data = attributes(props, "data-");
   const checked = props.checked ?? props.isChecked ?? props["aria-checked"];
   const expanded = props.isExpanded ?? props["aria-expanded"];
+  const disabled = flag(
+    props.disabled ??
+      props.isDisabled ??
+      props["aria-disabled"] ??
+      semanticDisabled(props.semantics),
+  );
+  // `invalid:` is `:invalid`; a flagged control publishes it as the `invalid` aria entry.
+  if (
+    flag(props.invalid ?? props.isInvalid) === true &&
+    !aria.some(({ key }) => key === "invalid")
+  ) {
+    aria.push({ key: "invalid", value: "true" });
+  }
   const groups: string[] = [];
   const peers: string[] = [];
   let container: { name: string } | null = null;
@@ -75,7 +104,8 @@ export function styleEvidenceOf(props: Props): DirectStyleEvidence | null {
     aria.length + data.length + groups.length + peers.length === 0 &&
     container === null &&
     checked === undefined &&
-    expanded === undefined
+    expanded === undefined &&
+    disabled === undefined
   ) {
     return null;
   }
@@ -87,5 +117,6 @@ export function styleEvidenceOf(props: Props): DirectStyleEvidence | null {
     container,
     ...(checked === undefined ? {} : { checked: checked === true || checked === "true" }),
     ...(expanded === undefined ? {} : { expanded: expanded === true || expanded === "true" }),
+    ...(disabled === undefined ? {} : { disabled }),
   };
 }

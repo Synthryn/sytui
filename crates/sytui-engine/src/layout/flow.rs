@@ -4,7 +4,8 @@ use super::context::SolveContext;
 use super::helpers::scroll_axes;
 use super::limits::LayoutError;
 use super::model::{
-    LayoutNode, LayoutPlacement, LayoutPosition, LayoutRect, LayoutVisibleChildAnchor,
+    LayoutInset, LayoutNode, LayoutPlacement, LayoutPosition, LayoutRect, LayoutVisibleChildAnchor,
+    PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 use super::paths::node_at_path;
 use super::types::{NodeBox, NodeGeometry, NodePlacement, ScrollBounds, ScrollGeometry};
@@ -76,15 +77,31 @@ impl SolveContext<'_, '_> {
                 self.place_overlay_root(child, node.id)?;
                 continue;
             }
-            let node_box = plans.get(&child.id).copied().unwrap_or(NodeBox {
+            let planned = plans.get(&child.id).copied().unwrap_or(NodeBox {
                 x: node_box.x,
                 y: node_box.y,
                 width: 0,
                 height: 0,
             });
+            let mut placed = NodeBox { x: planned.x - shift_x, y: planned.y - shift_y, ..planned };
+            if child.position == LayoutPosition::Sticky {
+                // A scroll container's children live in its scrolled extent; any other parent's
+                // content box already carries the shifts of the scroll containers above it.
+                let block = if axes.columns || axes.rows {
+                    NodeBox {
+                        x: content.x - i64::from(scroll_geometry.offset.columns),
+                        y: content.y - i64::from(scroll_geometry.offset.rows),
+                        width: i64::from(scroll_geometry.extent.width),
+                        height: i64::from(scroll_geometry.extent.height),
+                    }
+                } else {
+                    content
+                };
+                placed = self.stick(child, placed, block);
+            }
             self.place_or_reuse(
                 child,
-                NodeBox { x: node_box.x - shift_x, y: node_box.y - shift_y, ..node_box },
+                placed,
                 NodePlacement {
                     owner_id: Some(node.id),
                     inherited_clip: child_clip,
@@ -93,6 +110,29 @@ impl SolveContext<'_, '_> {
             )?;
         }
         Ok(scroll_geometry)
+    }
+
+    /// Offset a sticky box so it stays within its insets of the nearest scrollport without
+    /// leaving `block`, the containing block it may travel in (CSS sticky positioning; margins
+    /// do not enter the clamp). Without an enclosing scroll container the box stays in flow.
+    fn stick(&self, child: &LayoutNode, placed: NodeBox, block: NodeBox) -> NodeBox {
+        let Some(port) = self.scrollports.last().copied() else { return placed };
+        let insets = child.inset;
+        NodeBox {
+            x: stick_axis(
+                (placed.x, placed.width),
+                (port.x, port.width),
+                (block.x, block.width),
+                (insets.left, insets.right),
+            ),
+            y: stick_axis(
+                (placed.y, placed.height),
+                (port.y, port.height),
+                (block.y, block.height),
+                (insets.top, insets.bottom),
+            ),
+            ..placed
+        }
     }
 
     pub(crate) fn place_fallback_root(
@@ -310,4 +350,35 @@ fn previous_placement(
     let placement = snapshot.result.placements.get(start).copied()?;
     (placement.id == node.id && placement.generation == node.generation && !placement.is_overlay)
         .then_some(placement)
+}
+
+/// Resolve a sticky inset in cells against the scrollport extent; `None` leaves the edge free.
+fn sticky_inset(inset: LayoutInset, extent: i64) -> Option<i64> {
+    match inset {
+        LayoutInset::Unset | LayoutInset::Auto => None,
+        LayoutInset::Fixed(cells) => Some(i64::from(cells)),
+        LayoutInset::Signed(cells) => Some(i64::from(cells)),
+        LayoutInset::Percent(points) => {
+            Some(extent * i64::from(points) / i64::from(PERCENT_BASIS_POINTS_PER_HUNDRED))
+        }
+    }
+}
+
+/// New start of a sticky box on one axis. Each argument is `(start, length)`; the start inset
+/// pushes the box down to the port start, the end inset pulls it up to the port end, and the
+/// containing block bounds both. The box never moves against its flow position.
+fn stick_axis(
+    (start, length): (i64, i64),
+    (port_start, port_length): (i64, i64),
+    (block_start, block_length): (i64, i64),
+    (lead, trail): (LayoutInset, LayoutInset),
+) -> i64 {
+    let mut at = start;
+    if let Some(lead) = sticky_inset(lead, port_length) {
+        at = at.max((port_start + lead).min(block_start + block_length - length));
+    }
+    if let Some(trail) = sticky_inset(trail, port_length) {
+        at = at.min((port_start + port_length - trail - length).max(block_start));
+    }
+    at
 }

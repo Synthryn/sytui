@@ -12,8 +12,8 @@ use super::limits::LayoutLimits;
 use super::measurement::IntrinsicMeasurementCache;
 use super::model::{
     LayoutCondition, LayoutInset, LayoutInsets, LayoutLength, LayoutNode, LayoutOverlay,
-    LayoutOverlayGeometry, LayoutPlacement, LayoutPositionInsets, LayoutRect, LayoutViewport,
-    MAX_FLEX_WEIGHT, MAX_PERCENT_BASIS_POINTS,
+    LayoutOverlayGeometry, LayoutPlacement, LayoutPosition, LayoutPositionInsets, LayoutRect,
+    LayoutViewport, MAX_FLEX_WEIGHT, MAX_PERCENT_BASIS_POINTS,
 };
 use super::solver::LayoutTree;
 use super::style::{LayoutGridBound, LayoutGridLine, MAX_LAYOUT_GRID_TRACKS};
@@ -56,6 +56,8 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) scroll_intents: &'previous BTreeSet<(u64, u64)>,
     pub(crate) allow_reuse: bool,
     pub(crate) measurement_visits: usize,
+    /// Content boxes of the scroll containers enclosing the node being placed, innermost last.
+    pub(crate) scrollports: Vec<NodeBox>,
     pub(crate) subtree_fingerprints: BTreeMap<(u64, u64), u64>,
     pub(crate) subtree_counts: BTreeMap<(u64, u64), usize>,
     pub(crate) subtree_dirty: BTreeMap<(u64, u64), bool>,
@@ -108,6 +110,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             node_count: 0,
             placements: Vec::new(),
             work: SolveWork::default(),
+            scrollports: Vec::new(),
         })
     }
 
@@ -184,7 +187,10 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             count.checked_add(child_count).ok_or_else(LayoutError::overflow)
         })?;
         let subtree_count = child_count.checked_add(1).ok_or_else(LayoutError::overflow)?;
+        // A sticky box and its ancestors depend on their scrollports, not only on their own
+        // fingerprints, so they are never copied from the previous solve.
         let subtree_dirty = self.dirty_ids.contains(&node.id)
+            || node.position == LayoutPosition::Sticky
             || node.children.iter().any(|child| {
                 self.subtree_dirty.get(&(child.id, child.generation)).copied().unwrap_or(true)
             });

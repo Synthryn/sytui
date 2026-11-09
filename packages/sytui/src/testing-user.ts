@@ -21,6 +21,8 @@ export interface User {
   pointer: (input: PointerInput) => Promise<void>;
   /** Move the pointer onto the target. */
   hover: (target: TestHandle) => Promise<void>;
+  /** Wheel over the target: one notch per row, positive scrolls down and negative scrolls up. */
+  scroll: (target: TestHandle, rows: number) => Promise<void>;
   /** Change the terminal size and let the app reflow. */
   resize: (columns: number, rows: number) => Promise<void>;
 }
@@ -69,6 +71,11 @@ function mouse(action: PointerAction, column: number, row: number): string {
   return `\u001b[<0;${at}m`;
 }
 
+/** SGR wheel report (64 up, 65 down) for a zero-based cell. */
+function wheel(down: boolean, column: number, row: number): string {
+  return `\u001b[<${down ? "65" : "64"};${String(column + 1)};${String(row + 1)}M`;
+}
+
 function cellOf(input: PointerInput): { column: number; row: number } {
   const column = input.target?.column ?? input.column;
   const row = input.target?.row ?? input.row;
@@ -105,6 +112,11 @@ export function createUser(
     keyboard: (keys: string) => send(encodeKeys(keys)),
     pointer,
     hover: (target: TestHandle) => pointer({ target, action: "move" }),
+    scroll: async (target: TestHandle, rows: number) => {
+      if (!Number.isSafeInteger(rows)) throw new Error("user.scroll: rows must be an integer");
+      const { column, row } = cellOf({ target });
+      await send(wheel(rows > 0, column, row).repeat(Math.abs(rows)));
+    },
     resize: async (columns: number, rows: number) => {
       for (const stream of [input, output]) {
         stream.columns = columns;

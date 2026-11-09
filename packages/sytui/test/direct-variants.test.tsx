@@ -188,6 +188,26 @@ describe("direct variants on a real native cell session", () => {
     expect(observed.cell("D").background).toEqual(B);
   });
 
+  it("publishes disabled and invalid from control props and semantics", async () => {
+    const observed = observe();
+    const tree = (on: boolean): ReactElement =>
+      column(
+        label("D", "bg-red-500 disabled:bg-blue-500", { disabled: on }),
+        label("I", "bg-red-500 invalid:bg-blue-500", { isInvalid: on }),
+        label("A", "bg-red-500 invalid:bg-blue-500", { "aria-invalid": on }),
+        label("S", "bg-red-500 disabled:bg-blue-500", { semantics: { state: { disabled: on } } }),
+        label("X", "bg-red-500 disabled:bg-blue-500", { "aria-disabled": on }),
+        ...swatches,
+      );
+    const result = await mount(tree(false));
+    const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
+    for (const name of ["D", "I", "A", "S", "X"]) expect(observed.cell(name).background).toEqual(R);
+    await result.rerender(tree(true));
+    for (const name of ["D", "I", "A", "S", "X"]) expect(observed.cell(name).background).toEqual(B);
+    await result.rerender(tree(false));
+    for (const name of ["D", "I", "A", "S", "X"]) expect(observed.cell(name).background).toEqual(R);
+  });
+
   it("shows focus-visible for keyboard focus only, and focus-within on ancestors", async () => {
     const observed = observe();
     const result = await mount(

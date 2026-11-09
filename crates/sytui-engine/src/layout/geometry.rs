@@ -92,8 +92,17 @@ impl SolveContext<'_, '_> {
         } else {
             geometry.content
         };
-        let scroll_geometry =
-            self.place_children(node, node_box, &geometry, child_clip, absolute_containing_block)?;
+        let axes = scroll_axes(node);
+        let is_port = axes.columns || axes.rows;
+        if is_port {
+            self.scrollports.push(geometry.content);
+        }
+        let placed =
+            self.place_children(node, node_box, &geometry, child_clip, absolute_containing_block);
+        if is_port {
+            self.scrollports.pop();
+        }
+        let scroll_geometry = placed?;
         let placement = self
             .placements
             .get_mut(placement_index)

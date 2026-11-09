@@ -11,6 +11,7 @@ function markers(evidence: DirectStyleEvidence): Partial<NativeStyleStateEvidenc
     ...(evidence.peers.length === 0 ? {} : { peers: evidence.peers }),
     ...(evidence.checked === undefined ? {} : { checked: evidence.checked }),
     ...(evidence.expanded === undefined ? {} : { expanded: evidence.expanded }),
+    ...(evidence.disabled === true ? { disabled: true } : {}),
     ...(evidence.container === null ? {} : { container: evidence.container }),
   };
 }

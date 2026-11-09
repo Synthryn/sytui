@@ -266,6 +266,10 @@ pub(crate) fn condition_evidence(
     }
     for (name, value) in context.aria() {
         evidence.set_attribute(ConditionAttributeNamespace::Aria, name, value)?;
+        // `invalid:` is `:invalid`; a form control publishes it as `aria-invalid` other than "false".
+        if name == "invalid" && value != "false" {
+            evidence.set_state(ConditionState::Invalid, true)?;
+        }
     }
     for (name, value) in context.data_states() {
         evidence.set_attribute(ConditionAttributeNamespace::Data, name, value)?;

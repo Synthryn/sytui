@@ -484,6 +484,76 @@ fn overflow_clips_and_scroll_translates_child_geometry() {
     );
 }
 
+fn sticky(id: u64, top: LayoutInset, bottom: LayoutInset) -> LayoutNode {
+    let mut node = LayoutNode::new(id);
+    node.position = LayoutPosition::Sticky;
+    node.width = LayoutLength::fixed(6);
+    node.height = LayoutLength::fixed(1);
+    node.inset = LayoutPositionInsets { top, bottom, ..LayoutPositionInsets::default() };
+    node
+}
+
+fn column(id: u64, children: Vec<LayoutNode>, height: u32) -> LayoutNode {
+    let mut node = LayoutNode::new(id);
+    node.direction = LayoutAxis::Column;
+    node.width = LayoutLength::fixed(6);
+    node.height = LayoutLength::fixed(height);
+    node.children = children;
+    node
+}
+
+fn row(id: u64) -> LayoutNode {
+    let mut node = LayoutNode::new(id);
+    node.width = LayoutLength::fixed(6);
+    node.height = LayoutLength::fixed(1);
+    node
+}
+
+fn solve_scrolled(mut port: LayoutNode, rows: u32) -> sytui_engine::LayoutResult {
+    port.overflow = LayoutOverflow::Scroll;
+    port.scroll = LayoutScroll { columns: 0, rows };
+    LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 6, rows: 4 }, port))
+        .expect("sticky scene should solve")
+}
+
+#[test]
+fn sticky_box_pins_to_the_scrollport_top_while_siblings_scroll() {
+    let scene = || {
+        let mut rows: Vec<LayoutNode> = (3..9).map(row).collect();
+        rows.insert(0, sticky(2, LayoutInset::Fixed(0), LayoutInset::Unset));
+        column(1, rows, 4)
+    };
+    let resting = solve_scrolled(scene(), 0);
+    assert_eq!(placement(&resting, 2).rect.y, 0);
+    let scrolled = solve_scrolled(scene(), 3);
+    assert_eq!(placement(&scrolled, 2).rect.y, 0, "the header stays at the port top");
+    assert_eq!(placement(&scrolled, 3).rect.y, -2, "siblings scroll away under it");
+    let inset = {
+        let mut rows: Vec<LayoutNode> = (3..9).map(row).collect();
+        rows.insert(0, sticky(2, LayoutInset::Fixed(1), LayoutInset::Unset));
+        solve_scrolled(column(1, rows, 4), 3)
+    };
+    assert_eq!(placement(&inset, 2).rect.y, 1, "the top inset offsets the pinned box");
+}
+
+#[test]
+fn sticky_box_leaves_with_its_containing_block_and_pins_to_the_bottom_edge() {
+    let mut wrapper = column(10, vec![sticky(2, LayoutInset::Fixed(0), LayoutInset::Unset)], 3);
+    wrapper.children.extend([row(3), row(4)]);
+    let scrolled = solve_scrolled(
+        column(1, vec![wrapper, column(11, vec![row(5), row(6), row(7), row(8), row(9)], 5)], 4),
+        4,
+    );
+    assert_eq!(placement(&scrolled, 10).rect.y, -4);
+    assert_eq!(placement(&scrolled, 2).rect.y, -2, "the box stops at its containing block end");
+
+    let mut below = vec![row(3), row(4), row(5), row(6), row(7)];
+    below.push(sticky(2, LayoutInset::Unset, LayoutInset::Fixed(0)));
+    let resting = solve_scrolled(column(1, below, 4), 0);
+    assert_eq!(placement(&resting, 2).rect.y, 3, "a bottom inset pulls an offscreen box in");
+}
+
 #[test]
 fn hidden_overflow_clips_without_reserving_or_exposing_content() {
     let mut child = LayoutNode::new(2);
