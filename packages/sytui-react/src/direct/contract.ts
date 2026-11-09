@@ -49,6 +49,9 @@ export interface ClassFlush {
 export interface ClassPolicy {
   /** The program ids of `source`, pinned until the matching `release`. */
   admit(source: string, context: ClassContext): readonly number[];
+  /** Serialized inline declarations, pinned until the matching `releaseInline`. */
+  admitInline(source: string, context: ClassContext): readonly number[];
+  releaseInline(source: string): void;
   /** One candidate the compiler or the native evaluator refused; strict policies throw, others warn once. */
   report(problem: ClassProblem, context: ClassContext): void;
   release(source: string): void;
@@ -71,6 +74,8 @@ export interface DirectInstance {
   text: string | null;
   /** The class string whose programs are attached, pinned in the policy ("" = none). */
   classes: string;
+  /** Canonical serialized inline declarations whose programs are attached ("" = none). */
+  inline: string;
   /** Program ids last attached, in class order. */
   programs: readonly number[];
   /** Theme scope last attached with them (0 = session root). */

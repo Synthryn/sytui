@@ -312,6 +312,9 @@ export function scriptedCompiler(): {
         generation: 1,
       };
     },
+    compileInline(source) {
+      return [{ programId: id(`style:${source}`), candidate: `style:${source}` }];
+    },
     retain: (source) => void retained.push(source),
     release: (source) => void released.push(source),
     takeRetired: () => retired.splice(0),

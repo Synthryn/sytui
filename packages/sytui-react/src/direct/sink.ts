@@ -25,6 +25,7 @@ import {
   idKey,
   inputText,
   isTextContent,
+  inlineStyleOf,
   textOfChildren,
 } from "./props.ts";
 
@@ -99,7 +100,6 @@ export class DirectSink {
   #unmounted = 0;
   #moved = 0;
   #updated = 0;
-  #warnedStyle = false;
   /** `set-theme-scope` operations; sent first so every attach of the commit finds its scope. */
   #scopeHead: SliceMutation[] = [];
   /** `remove-theme-scope` operations; sent last, after the nodes that used the scope are gone. */
@@ -144,7 +144,6 @@ export class DirectSink {
     ) {
       throw new ReactHostError("a theme scope needs a nonzero uint32 scopeId");
     }
-    this.#noteStyle(props, undefined);
     let text: string | null = null;
     if (kind === "text") text = textOfChildren(props.children);
     else if (kind === "input") text = inputText(props);
@@ -233,7 +232,6 @@ export class DirectSink {
       return;
     }
     checkPropCount(next);
-    this.#noteStyle(next, previous);
     if (instance.kind === "text")
       instance.text = this.#syncText(instance, textOfChildren(next.children));
     else if (instance.kind === "input") {
@@ -243,7 +241,8 @@ export class DirectSink {
       this.#touchBridge(instance);
       return;
     }
-    if (previous.className !== next.className) this.#syncClasses(instance);
+    if (previous.className !== next.className || previous.style !== next.style)
+      this.#syncClasses(instance);
     this.#noteEvidence(instance);
     const changed = emitUpdateProperties(
       instance.handle,
@@ -615,7 +614,9 @@ export class DirectSink {
     this.#unregisterId(instance, instance.props.id);
     this.#options.interactionGraph?.unmount(instance);
     if (instance.classes !== "") this.#options.classPolicy.release(instance.classes);
+    if (instance.inline !== "") this.#options.classPolicy.releaseInline(instance.inline);
     instance.classes = "";
+    instance.inline = "";
     instance.programs = [];
     if (instance.kind === "bridge") {
       for (const operation of this.#options.bridgeMounter?.unmount(instance) ?? []) {
@@ -637,15 +638,26 @@ export class DirectSink {
     else this.styleEvidence.set(instance.handle.node, evidence);
   }
 
-  /** Attaches the programs of the node's class string under its nearest theme scope. */
-  #syncClasses(instance: DirectInstance): void {
+  /** Attaches class and inline programs under the node's nearest theme scope. */
+  #syncClasses(instance: DirectInstance, force = false): void {
     const source = classNameOf(instance.props);
+    const inline = inlineStyleOf(instance.props);
     const scopeId = this.#scopeOf(instance);
-    if (source === instance.classes && scopeId === instance.scopeId) return;
+    if (
+      !force &&
+      source === instance.classes &&
+      inline === instance.inline &&
+      scopeId === instance.scopeId
+    )
+      return;
     const policy = this.#options.classPolicy;
-    const programs = source === "" ? NO_PROGRAMS : policy.admit(source, contextOf(instance));
+    const context = contextOf(instance);
+    const classes = source === "" ? NO_PROGRAMS : policy.admit(source, context);
+    const programs = inline === "" ? classes : [...classes, ...policy.admitInline(inline, context)];
     if (instance.classes !== "") policy.release(instance.classes);
+    if (instance.inline !== "") policy.releaseInline(instance.inline);
     instance.classes = source;
+    instance.inline = inline;
     this.#attachPrograms(instance, programs, scopeId);
   }
 
@@ -668,17 +680,8 @@ export class DirectSink {
    * `null`): their program ids moved with the official rule order, or their theme scope changed.
    */
   #resync(from: DirectInstance, sources: ReadonlySet<string> | null): void {
-    if (from.kind !== "scope" && from.emitted && from.classes !== "" && from !== this.root) {
-      if (sources === null || sources.has(from.classes)) {
-        const policy = this.#options.classPolicy;
-        const component = contextOf(from);
-        // The policy holds the refreshed ids; the pin it hands out is returned at once.
-        const programs = policy.admit(from.classes, component);
-        policy.release(from.classes);
-        this.#attachPrograms(from, programs, this.#scopeOf(from));
-      }
-    } else if (from.kind !== "scope" && from.emitted && sources === null && from !== this.root) {
-      this.#attachPrograms(from, from.programs, this.#scopeOf(from));
+    if (from.kind !== "scope" && from.emitted && from !== this.root) {
+      if (sources === null || sources.has(from.classes)) this.#syncClasses(from, true);
     }
     for (const child of from.children) this.#resync(child, sources);
   }
@@ -710,17 +713,6 @@ export class DirectSink {
   #unregisterId(instance: DirectInstance, id: unknown): void {
     const key = idKey(id);
     if (key !== null && this.handles.get(key) === instance.handle) this.handles.delete(key);
-  }
-
-  /** `style` objects are not translated on the direct path: warn once, count every use. */
-  #noteStyle(next: Props, previous: Props | undefined): void {
-    if (next.style === undefined || next.style === previous?.style) return;
-    this.#options.legacyUsage?.record("style-prop");
-    if (this.#warnedStyle) return;
-    this.#warnedStyle = true;
-    process.emitWarning("the style prop is not applied by the direct renderer; use className", {
-      code: "SYTUI_REACT_STYLE_PROP",
-    });
   }
 }
 

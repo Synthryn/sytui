@@ -487,10 +487,7 @@ pub use text_runs::{
     materialize_text_runs,
 };
 pub(crate) use tree::EngineState;
-pub use tree::{
-    Engine, FrameBaseline, StyleClassCapture, StyleClassClassification, StyleClassProducer,
-    StyleMergeProducer, UnsupportedStyleClass, classify_style_classes,
-};
+pub use tree::{Engine, FrameBaseline, StyleClassCapture, StyleClassProducer, StyleMergeProducer};
 pub use unicode::{
     CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, MAX_UNICODE_CLUSTERS,
     MAX_UNICODE_INPUT_BYTES, REJECTED_LINE_BREAK_CRATE, REJECTED_LINE_BREAK_UNICODE_VERSION,

@@ -1,5 +1,5 @@
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
-import type { JSX as ReactJSX, Key, ReactElement, ReactNode } from "react";
+import type { CSSProperties, JSX as ReactJSX, Key, ReactElement, ReactNode } from "react";
 import type {
   CustomSurfaceProps,
   InputProps,
@@ -13,7 +13,11 @@ import type {
 
 export { Fragment, jsx, jsxs };
 
-export type ReactIntrinsicProps<Props> = Omit<Props, "children"> & {
+export type ReactIntrinsicProps<Props> = Omit<Props, "children" | "style"> & {
+  /** Flat CSS declarations on the direct path; nested styles belong to the legacy bridge. */
+  readonly style?:
+    | (Props extends { readonly style?: infer Style } ? Style : never)
+    | (CSSProperties & { readonly [name: `--${string}`]: string | number | undefined });
   /** Handle the semantic routes declared in bindings, after this tree commits. */
   readonly onAction?: UIActionHandler;
   readonly children?: ReactNode;

@@ -645,21 +645,30 @@ See [Contributing](../CONTRIBUTING.md) for the short checklist and
 
 ## Official Tailwind record contract
 
-The versioned boundary is [`sytui.tailwind.records` revision 0.1](../spec/sytui/tailwind-records.json).
+The versioned boundary is [`sytui.tailwind.records` revision 0.3](../spec/sytui/tailwind-records.json).
 TypeScript's `tailwind/contract.ts` encodes and validates the same fixed-field
-`SYTP` packets that Rust's `style_css::contract` decodes without serde. This
-contract freezes the handoff; it does not yet enable official CSS in a session.
+`SYTP` packets that Rust's `style_css::contract` decodes without serde.
+Registered programs attach to native nodes and share native declaration lowering and diagnostics.
 
 ### Records and conditions
 
 Each immutable, session-local `programId` identifies one candidate rule branch:
-`{programId, candidate, declarations, conditions, customPropertyDefaults, source}`.
+`{programId, origin, candidate, declarations, conditions, customPropertyDefaults, source}`.
 A candidate can therefore own multiple programs when its rules have different
 conditions. Declarations retain CSS property/value text, importance, full CSS
 layer name, specificity tuple, and official emitted rule order. Their array order
 preserves within-rule source order. Class-string order is not cascade priority.
-All conditional declarations enter the existing Class application layer, not the
-stronger State layer.
+Class programs, including conditional classes, use the Class application origin, not State.
+Intrinsic `style` objects use Inline origin, above Class at equal importance; important classes
+still beat normal inline declarations, while important inline beats important classes.
+
+The direct React host serializes flat style objects as declaration data: camelCase becomes
+kebab-case, nonzero numeric lengths get `px`, React DOM unitless properties keep their numbers,
+and CSS custom properties preserve their spelling and values. Each declaration registers an
+inline program, sharing the node's variable environment, theme scope and native lowering with
+classes. Updates detach and retire unreferenced inline programs; unsupported keys use the same
+`sytui.style.unsupported` diagnostic with owner attribution. Nested legacy `StylePatch` objects
+belong only to the legacy renderer and catalogue bridge.
 
 Conditions preserve nested AND/OR/NOT, local state, ARIA/data presence/equality/
 token inclusion, named or unnamed group ancestors/preceding peer siblings,

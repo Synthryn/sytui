@@ -133,6 +133,8 @@ interface OpaqueRoot {
 
 const NO_CLASSES: ClassPolicy = Object.freeze({
   admit: (): readonly number[] => [],
+  admitInline: (): readonly number[] => [],
+  releaseInline: (): void => undefined,
   report: (): void => undefined,
   release: (): void => undefined,
   flush: () => ({ register: [], retire: [], changed: new Set<string>() }),

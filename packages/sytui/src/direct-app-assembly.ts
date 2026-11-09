@@ -347,6 +347,7 @@ function createCompilerSlot(tailwind: TailwindCompilerOptions | undefined) {
   let building: Promise<void> | undefined;
   const compiler: TailwindCompiler = {
     compileClasses: (source) => current.compileClasses(source),
+    compileInline: (source) => current.compileInline(source),
     retain: (source) => current.retain(source),
     release: (source) => current.release(source),
     takeRetired: () => current.takeRetired(),

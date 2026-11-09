@@ -383,6 +383,7 @@ describe("direct bridge artifacts", () => {
       props: {},
       text: null,
       classes: "",
+      inline: "",
       programs: [],
       scopeId: 0,
       emitted: false,

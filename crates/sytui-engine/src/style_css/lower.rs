@@ -11,11 +11,17 @@ use super::{
 const CSS_WIDE: [&str; 5] = ["inherit", "initial", "unset", "revert", "revert-layer"];
 
 /// CSS cascade order of one declaration, ascending priority (`!important` inverts layers).
-fn cascade_key(program: usize, index: usize, declaration: &Declaration<'_>) -> impl Ord + use<> {
+fn cascade_key(
+    program: usize,
+    index: usize,
+    declaration: &Declaration<'_>,
+    origin: &str,
+) -> impl Ord + use<> {
     let layered = !declaration.css_layer.is_empty();
     let layer_rank = if declaration.important { layered } else { !layered };
     (
         declaration.important,
+        origin == "inline",
         layer_rank,
         declaration.specificity,
         declaration.rule_order,
@@ -42,7 +48,7 @@ fn environment(programs: &[&ProgramRecord<'_>]) -> BTreeMap<String, String> {
                 .iter()
                 .enumerate()
                 .filter(|(_, d)| d.property.starts_with("--"))
-                .map(move |(i, d)| (cascade_key(p, i, d), d))
+                .map(move |(i, d)| (cascade_key(p, i, d, program.origin), d))
         })
         .collect();
     declared.sort_by(|a, b| a.0.cmp(&b.0));
@@ -113,6 +119,7 @@ pub fn lower_programs(
                     for (key, value) in fields {
                         set.declarations.push(LoweredDeclaration {
                             program_id: program.program_id,
+                            inline: program.origin == "inline",
                             key,
                             value,
                             important: declaration.important,

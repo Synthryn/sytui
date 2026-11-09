@@ -1,4 +1,4 @@
-//! Version 0.1 official compiler record boundary. CSS semantics belong to lowering.
+//! Version 0.3 compiler and inline record boundary. CSS semantics belong to lowering.
 use std::fmt;
 
 pub const MAX_PACKET_BYTES: usize = 262_144;
@@ -72,6 +72,7 @@ pub struct Source<'a> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProgramRecord<'a> {
     pub program_id: u32,
+    pub origin: &'a str,
     pub candidate: &'a str,
     pub declarations: Vec<Declaration<'a>>,
     pub conditions: Condition<'a>,
@@ -215,13 +216,14 @@ pub fn decode_program_record(bytes: &[u8]) -> Result<ProgramRecord<'_>> {
         return Err(ContractError::Limit);
     }
     let mut r = Reader { bytes, offset: 0, nodes: 0 };
-    if r.take(8)? != b"SYTP\0\0\x01\0" {
+    if r.take(8)? != b"SYTP\0\0\x03\0" {
         return Err(ContractError::Revision);
     }
     let program_id = r.u32()?;
     if program_id == 0 {
         return Err(ContractError::Value);
     }
+    let origin = r.choice(&["class", "inline"])?;
     let candidate = r.text()?;
     let count = r.count(MAX_DECLARATIONS)?;
     let mut declarations = Vec::with_capacity(count);
@@ -267,6 +269,7 @@ pub fn decode_program_record(bytes: &[u8]) -> Result<ProgramRecord<'_>> {
     }
     Ok(ProgramRecord {
         program_id,
+        origin,
         candidate,
         declarations,
         conditions,

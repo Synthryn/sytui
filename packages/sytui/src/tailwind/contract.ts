@@ -1,7 +1,7 @@
 import type { SliceHandle } from "@sytui/jsx";
 
 /** Official CSS records; values remain CSS, never terminal-resolved values. */
-export const RECORD_REVISION = "0.2";
+export const RECORD_REVISION = "0.3";
 export const RECORD_LIMITS = {
   packetBytes: 262144,
   textBytes: 8192,
@@ -61,6 +61,7 @@ export interface Declaration {
 }
 export interface ProgramRecord {
   readonly programId: number;
+  readonly origin: "class" | "inline";
   readonly candidate: string;
   readonly declarations: readonly Declaration[];
   readonly conditions: Condition;
@@ -214,6 +215,7 @@ export function validateProgramRecord(value: unknown): ProgramRecord {
   const v = object(value);
   keys(v, [
     "programId",
+    "origin",
     "candidate",
     "declarations",
     "conditions",
@@ -227,6 +229,7 @@ export function validateProgramRecord(value: unknown): ProgramRecord {
   const defaults = new Set<string>();
   return {
     programId,
+    origin: choice(v.origin, ["class", "inline"]),
     candidate: text(v.candidate),
     declarations: list(v.declarations, RECORD_LIMITS.declarations).map((entry) => {
       const d = object(entry);
@@ -272,7 +275,7 @@ const KINDS = [
 /** Fixed-field little-endian packet; no JSON parser or serde in the native hot path. */
 export function encodeProgramRecord(input: unknown): Uint8Array {
   const v = validateProgramRecord(input),
-    bytes: number[] = [83, 89, 84, 80, 0, 0, 1, 0];
+    bytes: number[] = [83, 89, 84, 80, 0, 0, 3, 0];
   const u32 = (n: number): void => {
     for (let i = 0; i < 4; i++) bytes.push((n >>> (i * 8)) & 255);
   };
@@ -322,6 +325,7 @@ export function encodeProgramRecord(input: unknown): Uint8Array {
     }
   };
   u32(v.programId);
+  str(v.origin);
   str(v.candidate);
   u32(v.declarations.length);
   for (const d of v.declarations) {
@@ -412,8 +416,9 @@ export function decodeProgramRecord(bytes: Uint8Array): ProgramRecord {
         return fail("tailwind_record.value");
     }
   };
-  if (Array.from(take(8)).join(",") !== "83,89,84,80,0,0,1,0") fail("tailwind_record.revision");
+  if (Array.from(take(8)).join(",") !== "83,89,84,80,0,0,3,0") fail("tailwind_record.revision");
   const programId = u32(),
+    origin = str(),
     candidate = str();
   const declarations = Array.from({ length: count(RECORD_LIMITS.declarations) }, () => ({
     property: str(),
@@ -433,6 +438,7 @@ export function decodeProgramRecord(bytes: Uint8Array): ProgramRecord {
   if (offset !== bytes.length) fail("tailwind_record.trailing");
   return validateProgramRecord({
     programId,
+    origin,
     candidate,
     declarations,
     conditions,

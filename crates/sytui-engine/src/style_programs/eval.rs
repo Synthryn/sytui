@@ -245,11 +245,12 @@ pub(crate) fn condition_evidence(
 pub(crate) fn cascade_rank(
     declaration: &LoweredDeclaration,
     group: usize,
-) -> (bool, bool, [u32; 3], u32, usize, u32) {
+) -> (bool, bool, bool, [u32; 3], u32, usize, u32) {
     let layered = !declaration.css_layer.is_empty();
     let layer_rank = if declaration.important { layered } else { !layered };
     (
         declaration.important,
+        declaration.inline,
         layer_rank,
         declaration.specificity,
         declaration.rule_order,

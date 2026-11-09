@@ -1,6 +1,6 @@
 {
   "contractId": "sytui.tailwind.records",
-  "revision": "0.2",
+  "revision": "0.3",
   "compiler": "tailwindcss@4.3.5",
   "magic": "SYTP",
   "limits": {
@@ -15,6 +15,7 @@
   },
   "record": {
     "programId": "nonzero u32, immutable session-local identity of one candidate rule branch",
+    "origin": "class|inline; inline declarations outrank class declarations at equal importance, before CSS layer/specificity/rule order; important class beats normal inline and important inline beats important class",
     "candidate": "original candidate UTF8 text",
     "declarations": "ordered Declaration list",
     "conditions": "Condition",
@@ -52,10 +53,11 @@
     "supports": "{query: original CSS supports query text}; retained for native lowerability evaluation, never silently true"
   },
   "encoding": {
-    "header": "ASCII SYTP[4], major:u16LE=0, minor:u16LE=1 (packet layout unchanged by contract 0.2)",
+    "header": "ASCII SYTP[4], major:u16LE=0, minor:u16LE=3",
     "primitives": "u32LE; bool u8=0|1; text byteLength:u32LE followed by strict UTF8; list count:u32LE then entries; no padding, exact EOF",
     "recordOrder": [
       "programId",
+      "origin",
       "candidate",
       "declarations",
       "conditions",

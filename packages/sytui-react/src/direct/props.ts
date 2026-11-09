@@ -102,6 +102,55 @@ export function classNameOf(props: Props): string {
   return value;
 }
 
+// React DOM's numeric exceptions, including SVG presentation properties.
+const UNITLESS = new Set(
+  (
+    "animationIterationCount aspectRatio borderImageOutset borderImageSlice borderImageWidth " +
+    "boxFlex boxFlexGroup boxOrdinalGroup columnCount columns flex flexGrow flexPositive flexShrink " +
+    "flexNegative flexOrder gridArea gridRow gridRowEnd gridRowSpan gridRowStart gridColumn " +
+    "gridColumnEnd gridColumnSpan gridColumnStart fontWeight lineClamp lineHeight opacity order " +
+    "orphans scale tabSize widows zIndex zoom fillOpacity floodOpacity stopOpacity strokeDasharray " +
+    "strokeDashoffset strokeMiterlimit strokeOpacity strokeWidth"
+  ).split(" "),
+);
+
+/** Canonical declaration data, not CSS text: values cannot inject additional declarations. */
+export function inlineStyleOf(props: Props): string {
+  const style = props.style;
+  if (style === undefined || style === null) return "";
+  if (typeof style !== "object" || Array.isArray(style)) {
+    throw new ReactHostError("style must be an object");
+  }
+  const record = style as Props;
+  checkPropCount(record);
+  const declarations: { property: string; value: string }[] = [];
+  for (const [name, value] of Object.entries(record)) {
+    if (value === undefined || value === null || typeof value === "boolean" || value === "")
+      continue;
+    const custom = name.startsWith("--");
+    if (!/^(?:--|[A-Za-z])[A-Za-z0-9_-]*$/u.test(name)) {
+      throw new ReactHostError("style property must be a CSS identifier");
+    }
+    if (typeof value !== "string" && (typeof value !== "number" || !Number.isFinite(value))) {
+      throw new ReactHostError(`style property ${name} must be text or a finite number`);
+    }
+    const base = name.replace(/^(?:Webkit|Moz|ms|O)(?=[A-Z])/u, "");
+    const unitless = UNITLESS.has(base === name ? name : base[0].toLowerCase() + base.slice(1));
+    const text =
+      typeof value === "number" && value !== 0 && !custom && !unitless
+        ? `${value}px`
+        : String(value).trim();
+    validateText(text);
+    const property = custom
+      ? name
+      : name.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`).replace(/^ms-/u, "-ms-");
+    declarations.push({ property, value: text });
+  }
+  const source = declarations.length === 0 ? "" : JSON.stringify(declarations);
+  validateText(source);
+  return source;
+}
+
 function scalar(name: string, value: unknown): SlicePropertyValue | null {
   if (value === undefined || value === null || typeof value === "function") return null;
   if (typeof value === "boolean") return { kind: "bool", value };

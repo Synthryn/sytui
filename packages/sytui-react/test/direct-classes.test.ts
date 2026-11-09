@@ -43,6 +43,19 @@ describe("class policy", () => {
     expect({ retained, released }).toEqual({ retained: ["p-1"], released: ["p-1"] });
   });
 
+  it("shares inline programs until the last node releases them, then retires them", () => {
+    const { compiler } = scriptedCompiler();
+    const policy = createClassPolicy({ compiler, encode });
+    const source = '[{"property":"padding-left","value":"8px"}]';
+    const ids = policy.admitInline(source, box);
+    expect(policy.admitInline(source, box)).toEqual(ids);
+    expect(policy.flush().register).toHaveLength(1);
+    policy.releaseInline(source);
+    expect(policy.flush().retire).toEqual([]);
+    policy.releaseInline(source);
+    expect(policy.flush().retire).toEqual([{ kind: "retire-programs", programIds: ids }]);
+  });
+
   it("warns once per (token, component) with structured fields", () => {
     const { compiler } = scriptedCompiler();
     const { entries, log } = logs();

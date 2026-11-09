@@ -349,7 +349,7 @@ describe("direct renderer operation streams", () => {
     expect(h.errors).toEqual([]);
   });
 
-  it("counts and warns once about style props, which the direct path does not apply", () => {
+  it("does not warn or count inline styles as legacy usage", () => {
     const warn = vi.spyOn(process, "emitWarning").mockImplementation(() => undefined);
     const recorded: string[] = [];
     const legacy: LegacyUsage = {
@@ -362,19 +362,19 @@ describe("direct renderer operation streams", () => {
         byComponent: {},
       },
     };
-    const h = createHarness({ legacyUsage: legacy });
+    const h = createHarness({ legacyUsage: legacy, classPolicy: scriptedPolicy().policy });
     const render = (): void =>
       h.root.render(
         <view>
-          <view style={{ layout: { width: { kind: "cells", value: 3 } } }} />
-          <view style={{ layout: { width: { kind: "cells", value: 4 } } }} />
+          <view style={{ width: 3 }} />
+          <view style={{ width: 4 }} />
         </view>,
       );
     render();
     const ops = h.lines(h.take());
-    expect(ops.some((line) => line.includes("style"))).toBe(false);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(recorded).toEqual(["style-prop", "style-prop"]);
+    expect(ops.filter((line) => line.startsWith("attach "))).toHaveLength(2);
+    expect(warn).not.toHaveBeenCalled();
+    expect(recorded).toEqual([]);
   });
 });
 

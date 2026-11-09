@@ -63,8 +63,9 @@ fn encode_condition(out: &mut Vec<u8>, condition: &Condition<'_>) {
     }
 }
 fn encode_record(record: &ProgramRecord<'_>) -> Vec<u8> {
-    let mut out = b"SYTP\0\0\x01\0".to_vec();
+    let mut out = b"SYTP\0\0\x03\0".to_vec();
     put_u32(&mut out, record.program_id);
+    put_text(&mut out, record.origin);
     put_text(&mut out, record.candidate);
     put_count(&mut out, record.declarations.len());
     for declaration in &record.declarations {
@@ -131,8 +132,9 @@ fn every_official_fixture_round_trips_through_native_decode()
     Ok(())
 }
 fn prefix() -> Vec<u8> {
-    let mut bytes = b"SYTP\0\0\x01\0".to_vec();
+    let mut bytes = b"SYTP\0\0\x03\0".to_vec();
     bytes.extend(1u32.to_le_bytes());
+    put_text(&mut bytes, "class");
     bytes.extend(0u32.to_le_bytes()); // candidate
     bytes.extend(0u32.to_le_bytes()); // declarations
     bytes
@@ -141,10 +143,10 @@ fn prefix() -> Vec<u8> {
 fn resource_limits_are_checked_before_reading_or_allocating() {
     assert_eq!(decode_program_record(&vec![0; MAX_PACKET_BYTES + 1]), Err(ContractError::Limit));
     let mut text = prefix();
-    text[12..16].copy_from_slice(&8193u32.to_le_bytes());
+    text[21..25].copy_from_slice(&8193u32.to_le_bytes());
     assert_eq!(decode_program_record(&text), Err(ContractError::Limit));
     let mut declarations = prefix();
-    declarations[16..20].copy_from_slice(&257u32.to_le_bytes());
+    declarations[25..29].copy_from_slice(&257u32.to_le_bytes());
     assert_eq!(decode_program_record(&declarations), Err(ContractError::Limit));
     let mut children = prefix();
     children.push(0);
@@ -179,7 +181,7 @@ fn incompatible_and_invalid_values_have_stable_errors() {
         decode_program_record(&bytes).map_err(ContractError::code),
         Err("tailwind_record.revision")
     );
-    bytes[6] = 1;
+    bytes[6] = 3;
     bytes[8..12].copy_from_slice(&0u32.to_le_bytes());
     assert_eq!(
         decode_program_record(&bytes).map_err(ContractError::code),

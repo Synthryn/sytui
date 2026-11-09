@@ -53,6 +53,13 @@ describe("official Tailwind record boundary", () => {
       conditions,
     );
   });
+  it("preserves inline origin and refuses unknown origins", () => {
+    const record = { ...base, origin: "inline" };
+    expect(decodeProgramRecord(encodeProgramRecord(record))).toEqual(record);
+    expect(() => encodeProgramRecord({ ...base, origin: "other" })).toThrow(
+      "tailwind_record.value",
+    );
+  });
   it("does not confuse class-name prefixes or lose importance", () => {
     const grid = fixtures.find((f) => f.candidate === "grid");
     expect(

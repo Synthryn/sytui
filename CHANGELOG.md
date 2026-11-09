@@ -5,7 +5,14 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ## Alpha (unreleased)
 
+- Removed the obsolete native per-token class classifier and its host loader;
+  direct rendering uses official Tailwind programs and shared style diagnostics.
+
 ### Added
+
+- Direct intrinsic `style` objects now register Inline-origin CSS programs: React numeric
+  units, custom properties, shared native diagnostics, and precedence above normal classes.
+  The program record contract is 0.3 and rejects older packet layouts.
 
 - Native slice 0.16 program mutations (tags 22-26): register, attach, retire programs and
   set/remove theme scopes, applied atomically with the batch by an engine program store

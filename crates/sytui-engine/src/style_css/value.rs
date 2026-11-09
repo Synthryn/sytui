@@ -192,6 +192,8 @@ pub enum LoweredValue {
 pub struct LoweredDeclaration {
     /// Source program identity.
     pub program_id: u32,
+    /// Inline origin outranks class origin at equal importance.
+    pub inline: bool,
     /// Retained field key (kebab-case CSS name; shorthands are expanded to longhands).
     pub key: &'static str,
     /// Canonical value.

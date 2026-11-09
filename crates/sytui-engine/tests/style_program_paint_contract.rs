@@ -89,11 +89,11 @@ fn push_text(out: &mut Vec<u8>, value: &str) {
     out.extend(value.as_bytes());
 }
 
-/// A version 0.1 record of unconditional utility declarations, as the official compiler emits
-/// them for one candidate.
+/// An unconditional class record with the same declaration metadata as official utilities.
 fn record(program_id: u32, candidate: &str, declarations: &[(&str, &str)]) -> Vec<u8> {
-    let mut out = b"SYTP\0\0\x01\0".to_vec();
+    let mut out = b"SYTP\0\0\x03\0".to_vec();
     out.extend(program_id.to_le_bytes());
+    push_text(&mut out, "class");
     push_text(&mut out, candidate);
     out.extend(u32::try_from(declarations.len()).expect("count").to_le_bytes());
     for (rule_order, (property, value)) in (1_u32..).zip(declarations) {

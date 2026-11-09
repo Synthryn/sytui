@@ -49,6 +49,7 @@ export function createInstance(
     props,
     text,
     classes: "",
+    inline: "",
     programs: NO_PROGRAMS,
     scopeId: 0,
     emitted: false,

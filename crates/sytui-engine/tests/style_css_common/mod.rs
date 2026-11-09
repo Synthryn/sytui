@@ -45,6 +45,7 @@ pub(crate) const DEFAULTS: &[(&str, &str)] = &[
 pub(crate) fn record<'a>(id: u32, declarations: &[(&'a str, &'a str)]) -> ProgramRecord<'a> {
     ProgramRecord {
         program_id: id,
+        origin: "class",
         candidate: "test",
         declarations: declarations
             .iter()

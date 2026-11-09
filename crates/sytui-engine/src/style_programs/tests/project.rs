@@ -10,6 +10,7 @@ use crate::style_programs::project_winners;
 fn declaration(key: &'static str, value: LoweredValue) -> LoweredDeclaration {
     LoweredDeclaration {
         program_id: 7,
+        inline: false,
         key,
         value,
         important: false,
@@ -199,4 +200,28 @@ fn text_transform_is_retained_for_layout_and_paint() {
     let projection = project_winners([&upper].into_iter());
     assert_eq!(text(&projection, "text-transform").as_deref(), Some("uppercase"));
     assert!(projection.unretained.is_empty());
+}
+
+#[test]
+fn inline_origin_precedes_selector_specificity_but_not_importance() {
+    let mut class = declaration("opacity", LoweredValue::Number(0.5));
+    class.specificity = [65535; 3];
+    class.css_layer = "utilities".to_owned();
+    let mut inline = declaration("opacity", LoweredValue::Number(0.75));
+    inline.inline = true;
+    inline.specificity = [0; 3];
+    assert!(
+        crate::style_programs::cascade_rank(&inline, 0)
+            > crate::style_programs::cascade_rank(&class, 1)
+    );
+    class.important = true;
+    assert!(
+        crate::style_programs::cascade_rank(&class, 0)
+            > crate::style_programs::cascade_rank(&inline, 1)
+    );
+    inline.important = true;
+    assert!(
+        crate::style_programs::cascade_rank(&inline, 0)
+            > crate::style_programs::cascade_rank(&class, 1)
+    );
 }

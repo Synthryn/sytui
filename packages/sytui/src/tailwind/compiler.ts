@@ -55,6 +55,8 @@ export interface TailwindCompilerStats {
 
 export interface TailwindCompiler {
   compileClasses(source: string): TailwindCompileResult;
+  /** Inline declaration data serialized by the direct host; never parsed as a stylesheet. */
+  compileInline(source: string): readonly TailwindRecord[];
   /** Pins the candidates/programs of `source` against eviction; balanced by `release`. */
   retain(source: string): void;
   release(source: string): void;
@@ -325,6 +327,7 @@ class Session implements TailwindCompiler {
     const refs = this.index.byClass.get(entry.name) ?? [];
     entry.records = entry.branches.map((b) => ({
       programId: b.id,
+      origin: "class",
       candidate: entry.name,
       declarations: b.declarations.map((d) => ({
         property: d.property,
@@ -452,6 +455,36 @@ class Session implements TailwindCompiler {
       if (entry !== undefined) this.touch(token, entry);
     }
     return hit;
+  }
+
+  compileInline(source: string): readonly TailwindRecord[] {
+    const declarations: unknown = JSON.parse(source);
+    if (!Array.isArray(declarations)) throw new TypeError("inline declarations must be a list");
+    if (declarations.length > RECORD_LIMITS.declarations)
+      throw new RecordContractError("tailwind_record.limit");
+    return declarations.map((entry: unknown) => {
+      if (typeof entry !== "object" || entry === null)
+        throw new TypeError("invalid inline declaration");
+      const declaration: { readonly property?: unknown; readonly value?: unknown } = entry;
+      return validateProgramRecord({
+        programId: this.nextId(),
+        origin: "inline",
+        candidate: `style.${String(declaration.property)}`,
+        declarations: [
+          {
+            property: declaration.property,
+            value: declaration.value,
+            important: false,
+            cssLayer: "",
+            specificity: [0, 0, 0],
+            ruleOrder: 0,
+          },
+        ],
+        conditions: { kind: "and", children: [] },
+        customPropertyDefaults: [],
+        source: { compiler: COMPILER, stylesheet: this.stylesheet, selector: "" },
+      });
+    });
   }
 
   compileClasses(source: string): TailwindCompileResult {

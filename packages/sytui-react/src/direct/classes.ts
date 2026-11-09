@@ -31,6 +31,8 @@ export interface ProgramIdentity {
 
 export interface ProgramCompiler<Program extends ProgramIdentity> {
   compileClasses(source: string): ProgramCompileResult<Program>;
+  /** Serialized `{property,value}[]` from the intrinsic style prop; uses the same native lowering. */
+  compileInline(source: string): readonly Program[];
   retain(source: string): void;
   release(source: string): void;
   takeRetired(): number[];
@@ -159,6 +161,8 @@ export function createClassPolicy<Program extends ProgramIdentity>(
   const registered = new Map<number, Uint8Array>();
   const pending = new Map<number, Uint8Array>();
   const retained = new Map<string, Retained>();
+  const inline = new Map<string, Retained>();
+  const retiredInline: number[] = [];
   const packets = new WeakMap<object, Uint8Array>();
   let seenGeneration = 0;
   /** The official sheet grew after some retained source was compiled. */
@@ -213,6 +217,26 @@ export function createClassPolicy<Program extends ProgramIdentity>(
       return ids;
     },
 
+    admitInline(source, _context) {
+      const entry = inline.get(source);
+      if (entry !== undefined) {
+        entry.count++;
+        return entry.ids;
+      }
+      const ids = collect(compiler.compileInline(source));
+      inline.set(source, { count: 1, ids });
+      return ids;
+    },
+
+    releaseInline(source) {
+      const entry = inline.get(source);
+      if (entry === undefined) return;
+      if (--entry.count === 0) {
+        inline.delete(source);
+        retiredInline.push(...entry.ids);
+      }
+    },
+
     release(source) {
       compiler.release(source);
       const entry = retained.get(source);
@@ -237,7 +261,7 @@ export function createClassPolicy<Program extends ProgramIdentity>(
         stale = false;
       }
       const retire: number[] = [];
-      for (const id of compiler.takeRetired()) {
+      for (const id of [...compiler.takeRetired(), ...retiredInline.splice(0)]) {
         if (pending.delete(id)) continue;
         if (registered.delete(id)) retire.push(id);
       }
