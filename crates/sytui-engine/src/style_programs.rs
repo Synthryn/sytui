@@ -395,7 +395,7 @@ mod project;
 
 pub(crate) use eval::{InheritedPrograms, ProgramEval, cascade_rank, condition_evidence};
 pub use eval::{ProgramEnvironment, ProgramStyleStats, StyleDiagnostic};
-pub(crate) use project::project_winners;
+pub(crate) use project::{SHADOW_KEYS, project_winners};
 
 #[cfg(test)]
 mod tests;

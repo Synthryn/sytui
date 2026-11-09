@@ -20,6 +20,7 @@ use super::validation::{
     computed_style, inherited_background, inherits_background, is_hidden, style_clip,
 };
 use crate::layout_mapping::{LayoutMapper, PaintLengths};
+use crate::style_programs::SHADOW_KEYS;
 use crate::{
     EngineError, EngineState, FramePipelineError, GraphicsBudget, GraphicsFramePlacement,
     GraphicsFramePlan, LayoutResult, PaintNode, PaintOrder, PaintRect, PixelGeometry,
@@ -344,9 +345,17 @@ pub(crate) fn build_retained_paint(
                 geometry.identity().cell_dimensions().height()
             }),
         );
-        let clip =
-            style_clip(&style, bounds, clip, scale, node.styles.contains_key("outline-width"))?;
-        records_rich |= style.paint().gradient().is_some() || style.paint().shadow().is_some();
+        // Outlines and extra shadow layers reach past the box without a bound the style knows.
+        let extra_shadow = node.styles.contains_key(SHADOW_KEYS[1].0);
+        let clip = style_clip(
+            &style,
+            bounds,
+            clip,
+            scale,
+            node.styles.contains_key("outline-width") || extra_shadow,
+        )?;
+        records_rich |=
+            style.paint().gradient().is_some() || style.paint().shadow().is_some() || extra_shadow;
         if records_rich {
             if let Some(owner) = rich_budget.as_mut() {
                 crate::rich_style_budget::reserve_rich_vector(

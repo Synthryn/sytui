@@ -2409,6 +2409,7 @@ mod viewport_tests {
             context.color_depth = Some(String::from("truecolor"));
             context.hover_capable = Some(true);
             context.dark = Some(false);
+            context.reduced_motion = Some(true);
             let mut state = style_state(2, 1, None);
             state.hover = Some(hover);
             state.aria = Some(vec![NativeStyleDataState {
@@ -2433,11 +2434,11 @@ mod viewport_tests {
                             text: text("hi"),
                         },
                         Mutation::RegisterPrograms {
-                            packets: vec![program_fixture(22), program_fixture(16)],
+                            packets: vec![program_fixture(25), program_fixture(16)],
                         },
                         Mutation::AttachPrograms {
                             handle: handle(2),
-                            program_ids: vec![24, 18],
+                            program_ids: vec![27, 18],
                             theme_scope_id: 0,
                         },
                     ],
@@ -2449,7 +2450,7 @@ mod viewport_tests {
         let diagnostics = events[0].style_diagnostics.as_ref().expect("diagnostics reported");
         assert_eq!(diagnostics.len(), 1);
         assert_eq!(diagnostics[0].code, "SYTUI_STYLE_NOT_RETAINED");
-        assert_eq!(diagnostics[0].candidate, "@container");
+        assert_eq!(diagnostics[0].candidate, "motion-reduce:transition-none");
         assert_eq!(diagnostics[0].handle, "2");
         let hovered =
             String::from_utf8(session.drain_output_handle(u32::MAX).expect("hover output"))

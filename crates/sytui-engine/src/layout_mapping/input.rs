@@ -543,6 +543,14 @@ impl LayoutMapper {
                 | "radiusBottomRight"
                 | "radiusBottomLeft"
                 | "shadow"
+                | "shadow-layer-1"
+                | "shadow-layer-1-inset"
+                | "shadow-layer-2"
+                | "shadow-layer-2-inset"
+                | "shadow-layer-3"
+                | "shadow-layer-3-inset"
+                | "shadow-layer-4"
+                | "shadow-layer-4-inset"
                 // Authored typography: cells render at 1x in the reserved
                 // box, so it does not change cell geometry.
                 | "fontWeight"

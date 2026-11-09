@@ -6,6 +6,7 @@ use crate::style_css::{FilterFn, parse_chain};
 use crate::style_ir::{
     GradientDirection, OpacityIntent, StyleBorder, StyleIR, StyleLayout, StylePaint,
 };
+use crate::style_programs::SHADOW_KEYS;
 use crate::{
     EngineError, FramePipelineError, GradientShape, LayoutAxis, LayoutInsets, LayoutLength,
     LayoutOverflow, NativeTextPolicy, PaintColor, PaintPoint, PaintRect, PaletteColor,
@@ -630,6 +631,29 @@ fn style_shadow(
     )
     .map(Some)
     .map_err(|_| invalid_style(STYLE_SHADOW, "a typed shadow"))
+}
+
+/// The shadow layers after the first (which the style IR holds), top layer first, with the
+/// node's `filter` applied to their colours.
+pub(super) fn extra_shadows(node: &crate::node::RetainedNode) -> Vec<(StyleShadowValue, bool)> {
+    let chain = node.resolved_filter.as_deref().map(parse_chain).unwrap_or_default();
+    SHADOW_KEYS[1..]
+        .iter()
+        .map_while(|(key, inset)| {
+            let Some(PropertyValue::Shadow(Some(value))) = node.styles.get(*key) else {
+                return None;
+            };
+            let shadow = StyleShadowValue::new(
+                value.offset_x(),
+                value.offset_y(),
+                value.blur_radius(),
+                value.spread(),
+                filter_style_color(value.color(), &chain),
+            )
+            .ok()?;
+            Some((shadow, matches!(node.styles.get(*inset), Some(PropertyValue::Bool(true)))))
+        })
+        .collect()
 }
 
 fn style_text_policy(

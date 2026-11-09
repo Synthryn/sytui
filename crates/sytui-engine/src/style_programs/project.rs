@@ -82,9 +82,28 @@ const CORNER_KEYS: [&str; 4] = [
 ];
 const RADIUS_KEYS: [&str; 4] =
     ["radiusTopLeft", "radiusTopRight", "radiusBottomRight", "radiusBottomLeft"];
-const NO_CELL_EFFECT: [&str; 6] =
-    ["line-height", "letter-spacing", "fill", "accent-color", "caret-color", "isolation"];
+const NO_CELL_EFFECT: [&str; 7] = [
+    "line-height",
+    "letter-spacing",
+    "fill",
+    "accent-color",
+    "caret-color",
+    "isolation",
+    // The container marker: the host publishes container evidence for every node, so there
+    // is nothing to retain; `@md:` conditions read that evidence.
+    "container-type",
+];
 const ZERO_WIDTH: &str = "sum(0,0,0,0,0,0)";
+/// Retained keys of the shadow layers (value, inset flag): the first is the one the style IR
+/// holds, the rest are the extra layers of a multi-layer `box-shadow` such as a ring plus a
+/// drop shadow (Tailwind composes at most five).
+pub(crate) const SHADOW_KEYS: [(&str, &str); 5] = [
+    ("shadow", "shadowInset"),
+    ("shadow-layer-1", "shadow-layer-1-inset"),
+    ("shadow-layer-2", "shadow-layer-2-inset"),
+    ("shadow-layer-3", "shadow-layer-3-inset"),
+    ("shadow-layer-4", "shadow-layer-4-inset"),
+];
 
 /// Index (top, right, bottom, left) of a `border-<side><property>` key.
 fn border_side(key: &str, property: &str) -> Option<usize> {
@@ -190,10 +209,14 @@ fn gradient(gradient: &Gradient) -> Option<(StyleGradientValue, &'static str, Op
     Some((StyleGradientValue::new(stops).ok()?, shape, direction))
 }
 
-/// The retained single shadow: the first (outermost) of the list, with a negative spread
-/// clamped to zero because the retained spread is unsigned.
-fn first_shadow(shadows: &[Shadow]) -> Option<(StyleShadowValue, bool)> {
-    let shadow = shadows.first()?;
+/// One retained shadow layer, with a negative spread clamped to zero because the retained
+/// spread is unsigned. `currentcolor` is the terminal default colour, which the paint lowering
+/// resolves to the node's own text colour.
+fn retained_shadow(shadow: &Shadow) -> Option<(StyleShadowValue, bool)> {
+    let color = match shadow.color {
+        Color::CurrentColor { alpha: u8::MAX } => StylePaintColor::TerminalDefault,
+        color => paint_color(color)?,
+    };
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -204,7 +227,7 @@ fn first_shadow(shadows: &[Shadow]) -> Option<(StyleShadowValue, bool)> {
         shadow.y.round() as i32,
         shadow.blur.max(0.0).round() as u32,
         shadow.spread.max(0.0).round() as u32,
-        paint_color(shadow.color)?,
+        color,
     )
     .ok()?;
     Some((value, shadow.inset))
@@ -445,14 +468,29 @@ pub(crate) fn project_winners<'a>(
                 out.styles.insert("shadow".to_owned(), PropertyValue::Shadow(None));
                 continue;
             }
-            LoweredValue::Shadows(shadows) => match first_shadow(shadows) {
-                Some((value, inset)) => {
-                    out.styles.insert("shadow".to_owned(), PropertyValue::Shadow(Some(value)));
-                    out.styles.insert("shadowInset".to_owned(), PropertyValue::Bool(inset));
-                    continue;
+            LoweredValue::Shadows(shadows) => {
+                // CSS paints the first layer on top; every visible layer is retained in order.
+                let mut slots = SHADOW_KEYS.iter();
+                let mut lost = shadows.len() > SHADOW_KEYS.len();
+                for shadow in shadows {
+                    let (Some((value, inset)), Some((shadow_key, inset_key))) =
+                        (retained_shadow(shadow), slots.next())
+                    else {
+                        lost = true;
+                        continue;
+                    };
+                    out.styles.insert((*shadow_key).to_owned(), PropertyValue::Shadow(Some(value)));
+                    out.styles.insert((*inset_key).to_owned(), PropertyValue::Bool(inset));
                 }
-                None => None,
-            },
+                if lost {
+                    out.unretained.push((
+                        declaration.program_id,
+                        key,
+                        format!("{:?}", declaration.value),
+                    ));
+                }
+                continue;
+            }
         };
         match retained {
             Some((retained_key, value)) => {

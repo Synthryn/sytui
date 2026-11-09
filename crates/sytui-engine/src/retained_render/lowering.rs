@@ -2,7 +2,7 @@ use super::rich_nodes::RichPaintNodes;
 use crate::paint::style_color::resolved_paint_color;
 use std::collections::BTreeMap;
 
-use sytui_protocol::PropertyValue;
+use sytui_protocol::{PropertyValue, StylePaintColor, StyleShadowValue};
 
 use super::model::{PlacementPaint, contains_rect, intersect_rect};
 use super::text::TextRaster;
@@ -14,6 +14,37 @@ use crate::{
     PaintClipChain, PaintNode, PaintOrder, PaintPoint, PaintRect, PaintResourceRef,
     RasterPromotionContext, RasterPromotionReason, RgbaSurface, StackingMetadata,
 };
+
+/// The z-index a node paints at: that of the outermost ancestor-or-self whose `z-index` applies
+/// (a positioned element or a flex/grid item), since its subtree stacks as one unit. Paint
+/// order is one flat `(z-index, source order)` list, so a nested context's own level is not
+/// ordered against its siblings' (shortcut: inner contexts keep source order, upgrade with
+/// per-context stacking lists).
+fn stack_level(state: &crate::EngineState, node: &crate::node::RetainedNode) -> i32 {
+    let mut level = 0;
+    let mut current = Some(node);
+    while let Some(node) = current {
+        let parent = node.parent.and_then(|parent| state.nodes.get(&parent));
+        let positioned = matches!(
+            node.styles.get("position"),
+            Some(PropertyValue::Text(word)) if word.as_str() != "static"
+        );
+        let item = parent.is_some_and(|parent| {
+            matches!(
+                parent.styles.get("display"),
+                Some(PropertyValue::Text(word))
+                    if matches!(word.as_str(), "flex" | "inline-flex" | "grid" | "inline-grid")
+            )
+        });
+        if positioned || item {
+            if let Some(PropertyValue::Integer(z)) = node.styles.get("z-index") {
+                level = i32::try_from(*z).unwrap_or(if *z < 0 { i32::MIN } else { i32::MAX });
+            }
+        }
+        current = parent.map(|parent| &**parent);
+    }
+    level
+}
 
 #[expect(
     clippy::too_many_lines,
@@ -42,18 +73,29 @@ pub(super) fn build_paint_nodes(
     let scale = record.scale;
     let radii = device_radii(style, bounds, scale);
     let stacking = StackingMetadata::new(
-        record.placement.z_index,
+        stack_level(state, node),
         u64::try_from(record.placement.source_order).unwrap_or(u64::MAX),
         false,
     );
     let hidden = record.hidden;
-    // The shadow paints outside the node's rounded content clip but inside its
-    // opacity group, as CSS composites box-shadow with the element. An inset
-    // shadow paints over the background and under the border and content.
-    let inset = style.paint().shadow_inset();
+    // The shadows paint outside the node's rounded content clip but inside its opacity group,
+    // as CSS composites box-shadow with the element. An inset shadow paints over the
+    // background and under the border and content. The first layer is the topmost.
     let (cell_width, cell_height) =
         state.cell_pixel_metrics.map_or((8, 16), |cell| (cell.width(), cell.height()));
-    let shadow = style.paint().shadow().filter(|_| !hidden).map(|shadow| {
+    let layer = |shadow: StyleShadowValue, inset: bool| {
+        let color = match shadow.color() {
+            // `currentcolor` is the node's own text colour; the terminal's own foreground has
+            // no RGB to composite.
+            StylePaintColor::TerminalDefault => {
+                let foreground = style.paint().foreground();
+                if foreground.alpha == 0 {
+                    return None;
+                }
+                foreground
+            }
+            color => resolved_paint_color(color),
+        };
         // A cell paint list is in cells: the shadow's authored pixels become whole cells
         // here (D-05), so the cell backend never sees a length that rounds to nothing.
         let (offset, blur, spread) = if record.pixel {
@@ -75,14 +117,24 @@ pub(super) fn build_paint_nodes(
                 cells_of(i64::from(shadow.spread()), cell_height).unsigned_abs(),
             )
         };
-        PaintNode::Shadow(
-            crate::Shadow::new(bounds, offset, blur, spread, resolved_paint_color(shadow.color()))
+        Some(PaintNode::Shadow(
+            crate::Shadow::new(bounds, offset, blur, spread, color)
                 .with_radii(radii)
                 .with_inset(inset)
                 .with_stacking(stacking),
-        )
-    });
-    let (shadow, inset_shadow) = if inset { (None, shadow) } else { (shadow, None) };
+        ))
+    };
+    // Bottom layer first: each later node paints over the one before it.
+    let (mut outer, mut inner) = (Vec::new(), Vec::new());
+    if !hidden {
+        let first = style.paint().shadow().map(|shadow| (shadow, style.paint().shadow_inset()));
+        for (shadow, inset) in first.into_iter().chain(super::validation::extra_shadows(node)).rev()
+        {
+            if let Some(node) = layer(shadow, inset) {
+                if inset { inner.push(node) } else { outer.push(node) }
+            }
+        }
+    }
     let mut body = RichPaintNodes::new();
     if let Some(gradient) = style.paint().gradient().filter(|_| !hidden) {
         let (start, end) = match style.paint().gradient_direction() {
@@ -134,7 +186,7 @@ pub(super) fn build_paint_nodes(
         };
         body.push(background.with_stacking(stacking), rich_budget)?;
     }
-    if let Some(inset_shadow) = inset_shadow {
+    for inset_shadow in inner {
         body.push(inset_shadow, rich_budget)?;
     }
     let ascii_lines = matches!(
@@ -207,7 +259,7 @@ pub(super) fn build_paint_nodes(
             )?;
         }
     }
-    if body.nodes.is_empty() && shadow.is_none() {
+    if body.nodes.is_empty() && outer.is_empty() {
         return Ok(RichPaintNodes::new());
     }
     let body = if radii.is_zero() || body.nodes.is_empty() {
@@ -231,13 +283,15 @@ pub(super) fn build_paint_nodes(
             rich_budget,
         )?
     };
-    let body = if let Some(shadow) = shadow {
-        let mut outer = RichPaintNodes::new();
-        outer.push(shadow, rich_budget)?;
-        outer.extend(body, rich_budget)?;
-        outer
-    } else {
+    let body = if outer.is_empty() {
         body
+    } else {
+        let mut with_shadows = RichPaintNodes::new();
+        for shadow in outer {
+            with_shadows.push(shadow, rich_budget)?;
+        }
+        with_shadows.extend(body, rich_budget)?;
+        with_shadows
     };
     let body = if style.paint().opacity().value() == u8::MAX {
         body

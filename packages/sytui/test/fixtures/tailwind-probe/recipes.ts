@@ -127,7 +127,8 @@ function legacyProbe(row: Row, name: string): { probe: string; first: boolean; c
   let probe = PROBE;
   const first = /^(?:flex-1|grow|basis-|self-|order-|col-span-)/u.test(name);
   if (/^w-|^max-w-|^min-w-/u.test(name)) probe = probe.replace("w-[160px]", "");
-  if (/^h-|^size-/u.test(name)) probe = probe.replace("h-[128px]", "");
+  // CSS ignores aspect-ratio when both width and height are definite.
+  if (/^h-|^size-|^aspect-/u.test(name)) probe = probe.replace("h-[128px]", "");
   if (category === "Flexbox") probe += " flex";
   if (category === "Grid" || name.startsWith("grid-") || name === "col-span-2") probe += " grid";
   if (name.startsWith("gap") || name.startsWith("space")) probe += " flex";
@@ -147,6 +148,12 @@ function legacyProbe(row: Row, name: string): { probe: string; first: boolean; c
     /^(?:disabled|not-hover|in-focus):opacity/u.test(row.className)
   )
     probe += " bg-blue-600";
+  // Colour-only utilities are invisible without the width/shape they colour.
+  if (/^ring-(?!\d)/u.test(name)) probe += " ring-2";
+  if (/^shadow-(?!(?:sm|md|lg|xl|2xl|xs|none)$)[a-z]+-\d/u.test(name)) probe += " shadow-md";
+  if (name.startsWith("outline-offset")) probe += " outline-2";
+  // Colour filters need saturated content: a grey is a fixed point of grayscale/saturate.
+  if (category === "Filters") probe += " bg-blue-600";
   // Shadows and rings paint outside the box: leave room for them.
   if (/^(?:shadow|inset-shadow|ring)/u.test(name)) probe += " m-[32px]";
   if (channel !== "paint") probe += " bg-blue-600";
