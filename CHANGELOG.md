@@ -13,7 +13,7 @@ All notable changes to SyTUI are recorded here. Every package is a private
   defaults; invalid values fail with key paths. The starter ships a config file.
 - Tailwind CSS v4: `className` is compiled by the official `tailwindcss` 4.3.5
   compiler, and the resulting declarations and conditions are evaluated natively
-  (hover, focus-visible, aria-*, data-*, group/peer, `:has`, child selectors,
+  (hover, focus-visible, aria-_, data-_, group/peer, `:has`, child selectors,
   responsive column breakpoints, container queries, dark, motion-reduce, terminal
   media features). Units come from the measured cell size. Layout runs on Taffy
   (flex, grid, block, margins, positioning, sticky, aspect-ratio).

@@ -282,15 +282,19 @@ export function cloneNativeCommitContext(context: unknown): NativeCommitContext 
 function cloneNativeCommitContextWithSize(
   context: unknown,
 ): NativeRecoverySnapshotResult<NativeCommitContext> {
-  const snapshot = cloneNativeSnapshotWithSize(context);
+  const { value, graphBytes } = cloneNativeSnapshotWithSize(context);
   // A frozen snapshot root cannot change, so one validation holds for every later reuse.
-  if (!VALID_COMMIT_CONTEXTS.has(snapshot.value as object)) {
-    if (!isNativeCommitContext(snapshot.value)) {
+  if (!isValidatedCommitContext(value)) {
+    if (!isNativeCommitContext(value)) {
       throw new TypeError("native recovery commit context is malformed");
     }
-    VALID_COMMIT_CONTEXTS.add(snapshot.value);
+    VALID_COMMIT_CONTEXTS.add(value);
   }
-  return { value: snapshot.value as NativeCommitContext, graphBytes: snapshot.graphBytes };
+  return { value, graphBytes };
+}
+
+function isValidatedCommitContext(value: unknown): value is NativeCommitContext {
+  return typeof value === "object" && value !== null && VALID_COMMIT_CONTEXTS.has(value);
 }
 
 /** Deeply clone immutable host evidence with bounded traversal. */

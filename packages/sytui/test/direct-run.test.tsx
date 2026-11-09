@@ -171,7 +171,7 @@ describe("direct run", () => {
       await waitForInput(input);
       input.emit("data", "h");
       input.emit("data", "i");
-      await settle();
+      await app.whenIdle();
       expect(batches.flat()).toContainEqual(
         expect.objectContaining({ kind: "set-text", text: "hi" }),
       );

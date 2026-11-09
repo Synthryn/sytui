@@ -112,6 +112,16 @@ impl Default for CommitContext {
 }
 
 impl CommitContext {
+    /// Drop builder slack so the capacity-based resident charge matches a fresh clone.
+    pub(crate) fn shrink_to_fit(&mut self) {
+        if let Some(frame) = self.frame.as_mut() {
+            frame.shrink_to_fit();
+        }
+        self.target_bindings.shrink_to_fit();
+        self.overlays.shrink_to_fit();
+        self.style_states.shrink_to_fit();
+    }
+
     pub(crate) const fn viewport(&self) -> ViewportSnapshot {
         ViewportSnapshot { columns: self.columns, rows: self.rows }
     }

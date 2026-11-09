@@ -195,7 +195,10 @@ fn sticky_header_pins_to_the_top_of_a_scrolled_container() {
     scene.extend(size(3, 20, 1));
     scene.extend(size(4, 20, 20));
     let mut engine = engine_for(
-        vec![record(100, "sticky", &[("position", "sticky")]), record(101, "top-0", &[("top", "0px")])],
+        vec![
+            record(100, "sticky", &[("position", "sticky")]),
+            record(101, "top-0", &[("top", "0px")]),
+        ],
         &[(2, 1), (3, 2), (4, 2)],
         scene,
         &[(3, &[100, 101])],

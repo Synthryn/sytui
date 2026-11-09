@@ -404,7 +404,9 @@ pub(crate) fn execute_commit(
         &output_frame,
         cursor_requires_physical_proof,
     );
-    let applied_context = Arc::new(pending.context);
+    let mut applied_context = pending.context;
+    applied_context.shrink_to_fit();
+    let applied_context = Arc::new(applied_context);
     let recovery_context = recovery_for.map(|_| Arc::clone(&applied_context));
     let context_allocated_bytes = match commit_context_allocated_bytes(&applied_context) {
         Ok(bytes) => bytes,
