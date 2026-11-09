@@ -1,8 +1,9 @@
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 use super::super::types::{
     CommitContext, CompletedInput, PendingInput, PendingWork, SessionState,
-    pending_input_resident_bytes_for,
+    pending_input_resident_bytes_with_context_allocated_bytes,
 };
 use super::input::{refresh_input_target, resolve_hit_test};
 use crate::BindingResult;
@@ -13,7 +14,8 @@ pub(crate) fn refresh_pending_input_witness(
     state: &mut SessionState,
     engine: &Engine,
     transaction: u64,
-    context: &CommitContext,
+    context: &Arc<CommitContext>,
+    context_allocated_bytes: usize,
     focused_node: Option<HostHandle>,
 ) -> BindingResult<()> {
     let work = std::mem::take(&mut state.work);
@@ -37,7 +39,12 @@ pub(crate) fn refresh_pending_input_witness(
                 });
             }
             PendingWork::Input(mut pending) => {
-                if let Err(error) = replace_pending_input_context(state, &mut pending, context) {
+                if let Err(error) = replace_pending_input_context(
+                    state,
+                    &mut pending,
+                    context,
+                    context_allocated_bytes,
+                ) {
                     state.release_pending_work(pending.resident_bytes)?;
                     first_error.get_or_insert(error);
                     continue;
@@ -74,7 +81,12 @@ pub(crate) fn refresh_pending_input_witness(
                 }
             }
             PendingWork::Resize { mut pending, columns, rows } => {
-                if let Err(error) = replace_pending_input_context(state, &mut pending, context) {
+                if let Err(error) = replace_pending_input_context(
+                    state,
+                    &mut pending,
+                    context,
+                    context_allocated_bytes,
+                ) {
                     state.release_pending_work(pending.resident_bytes)?;
                     first_error.get_or_insert(error);
                     continue;
@@ -110,15 +122,16 @@ pub(crate) fn refresh_pending_input_witness(
 pub(crate) fn replace_pending_input_context(
     state: &mut SessionState,
     pending: &mut PendingInput,
-    context: &CommitContext,
+    context: &Arc<CommitContext>,
+    context_allocated_bytes: usize,
 ) -> BindingResult<()> {
-    let next_bytes = pending_input_resident_bytes_for(
+    let next_bytes = pending_input_resident_bytes_with_context_allocated_bytes(
         pending.protocol_event.as_ref(),
         &pending.record,
-        context,
+        context_allocated_bytes,
     )?;
     state.replace_pending_work_resident(pending.resident_bytes, next_bytes)?;
-    pending.context = context.clone();
+    pending.context = Arc::clone(context);
     pending.resident_bytes = next_bytes;
     Ok(())
 }
@@ -131,7 +144,8 @@ pub(crate) fn refresh_completed_input_witness(
     state: &mut SessionState,
     engine: &Engine,
     transaction: u64,
-    context: &CommitContext,
+    context: &Arc<CommitContext>,
+    context_allocated_bytes: usize,
     focused_node: Option<HostHandle>,
 ) -> BindingResult<()> {
     let completed = std::mem::take(&mut state.completed_input);
@@ -142,7 +156,9 @@ pub(crate) fn refresh_completed_input_witness(
             retained.push_back(completed);
             continue;
         };
-        if let Err(error) = replace_pending_input_context(state, &mut pending, context) {
+        if let Err(error) =
+            replace_pending_input_context(state, &mut pending, context, context_allocated_bytes)
+        {
             state.release_pending_work(pending.resident_bytes)?;
             first_error.get_or_insert(error);
             continue;

@@ -86,12 +86,8 @@ impl NativeSession {
             if state.pending_work_len().saturating_add(events.len()) > state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
-            let default_context = CommitContext::default();
-            let (applied_transaction, applied_context) = state
-                .last_applied_commit
-                .as_ref()
-                .map_or((0, &default_context), |applied| (applied.transaction, &applied.context));
-            let context_allocated_bytes = commit_context_allocated_bytes(applied_context)?;
+            let (applied_transaction, applied_context, context_allocated_bytes) =
+                state.applied_input_context()?;
             let pending_bytes =
                 pending_input_records_resident_bytes(&events, context_allocated_bytes)?;
             let next_pending_work_bytes = state.checked_pending_work_total(pending_bytes)?;
@@ -108,7 +104,7 @@ impl NativeSession {
                 events,
                 admission_id.unwrap_or(0),
                 applied_transaction,
-                applied_context,
+                &applied_context,
                 context_allocated_bytes,
             )?;
             let was_empty = !state.has_pending_work();
@@ -235,16 +231,12 @@ impl NativeSession {
                     ));
                 }
             };
-            let default_context = CommitContext::default();
-            let (applied_transaction, applied_context) = state
-                .last_applied_commit
-                .as_ref()
-                .map_or((0, &default_context), |applied| (applied.transaction, &applied.context));
+            let (applied_transaction, applied_context, context_allocated_bytes) =
+                state.applied_input_context()?;
             let admission_id = state.next_input_admission;
             let next_admission = admission_id.checked_add(1).ok_or_else(|| {
                 BindingError::internal("native input admission sequence exhausted")
             })?;
-            let context_allocated_bytes = commit_context_allocated_bytes(applied_context)?;
             let resident_bytes = pending_input_resident_bytes_with_context_allocated_bytes(
                 event.protocol_event.as_ref(),
                 &event.record,
@@ -260,7 +252,7 @@ impl NativeSession {
                 hit_test: None,
                 admission_id,
                 transaction: applied_transaction,
-                context: applied_context.clone(),
+                context: applied_context,
                 resident_bytes,
             };
             let was_empty = !state.has_pending_work();
@@ -412,12 +404,8 @@ impl NativeSession {
             if state.pending_work_len().saturating_add(event_count) > state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
-            let default_context = CommitContext::default();
-            let (applied_transaction, applied_context) = state
-                .last_applied_commit
-                .as_ref()
-                .map_or((0, &default_context), |applied| (applied.transaction, &applied.context));
-            let context_allocated_bytes = commit_context_allocated_bytes(applied_context)?;
+            let (applied_transaction, applied_context, context_allocated_bytes) =
+                state.applied_input_context()?;
             let pending_bytes =
                 pending_input_records_resident_bytes(&events, context_allocated_bytes)?;
             let next_pending_work_bytes = if control_plane {
@@ -438,7 +426,7 @@ impl NativeSession {
                 events,
                 admission_id.unwrap_or(0),
                 applied_transaction,
-                applied_context,
+                &applied_context,
                 context_allocated_bytes,
             )?;
             let was_empty = !state.has_pending_work();

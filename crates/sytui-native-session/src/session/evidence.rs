@@ -852,7 +852,7 @@ mod graphics_evidence_tests {
                 hit_test: None,
                 admission_id: 1,
                 transaction: 0,
-                context: CommitContext::default(),
+                context: std::sync::Arc::new(CommitContext::default()),
                 resident_bytes: 0,
             }));
         }

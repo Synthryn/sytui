@@ -210,7 +210,7 @@ impl Engine {
             self.state.intrinsic_measurements.limits(),
         )
         .solve_incremental_with_cache_and_intents(
-            &request,
+            std::borrow::Cow::Owned(request),
             &mut self.state.layout_cache,
             &dirty_ids,
             &scroll_intents,
@@ -264,7 +264,7 @@ impl Engine {
             self.state.intrinsic_measurements.limits(),
         )
         .solve_incremental_with_cache_and_intents(
-            &request,
+            std::borrow::Cow::Owned(request),
             &mut self.state.layout_cache,
             &dirty_ids,
             &scroll_intents,

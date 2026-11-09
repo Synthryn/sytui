@@ -192,6 +192,7 @@ pub(crate) fn pending_input_resident_bytes_with_context_allocated_bytes(
     Ok(total)
 }
 
+#[cfg(test)]
 pub(crate) fn pending_input_resident_bytes_for(
     protocol_event: Option<&ProtocolSemanticEvent>,
     record: &TerminalInputEvent,

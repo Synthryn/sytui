@@ -447,6 +447,20 @@ impl SessionState {
         Ok(())
     }
 
+    /// The transaction, shared context and per-input context charge that new input binds to.
+    pub(crate) fn applied_input_context(&self) -> BindingResult<(u64, Arc<CommitContext>, usize)> {
+        if let Some(applied) = self.last_applied_commit.as_ref() {
+            return Ok((
+                applied.transaction,
+                Arc::clone(&applied.context),
+                applied.context_allocated_bytes,
+            ));
+        }
+        let context = CommitContext::default();
+        let bytes = commit_context_allocated_bytes(&context)?;
+        Ok((0, Arc::new(context), bytes))
+    }
+
     pub(crate) fn replace_last_applied_commit(&mut self, next: AppliedCommit) -> BindingResult<()> {
         let previous_observable_bytes =
             self.last_applied_commit.as_ref().map_or(0, |previous| previous.observable_text_bytes);
@@ -630,13 +644,21 @@ mod pending_work_accounting_tests {
             hit_test: None,
             admission_id: 1,
             transaction: 0,
-            context,
+            context: std::sync::Arc::new(context),
             resident_bytes: 0,
         };
         pending.resident_bytes = pending_input_resident_bytes(&pending).expect("resident bytes");
         pending
     }
 
+    fn replace_with(
+        state: &mut SessionState,
+        pending: &mut PendingInput,
+        context: &CommitContext,
+    ) -> crate::BindingResult<()> {
+        let bytes = super::super::accounting::commit_context_allocated_bytes(context)?;
+        replace_pending_input_context(state, pending, &std::sync::Arc::new(context.clone()), bytes)
+    }
     #[test]
     fn replacement_budget_rejects_before_context_installation() {
         let mut state = SessionState::with_event_limit(2);
@@ -651,7 +673,7 @@ mod pending_work_accounting_tests {
         // Re-witnessing admitted work is bounded by the shared resident limit.
         state.maximum_resident_work_bytes = DEFAULT_PENDING_WORK_BYTES;
 
-        let error = replace_pending_input_context(&mut state, &mut pending, &oversized)
+        let error = replace_with(&mut state, &mut pending, &oversized)
             .expect_err("replacement must fail before admission");
 
         assert!(error.message().contains(RESIDENT_LIMIT_REFUSAL));
@@ -663,7 +685,7 @@ mod pending_work_accounting_tests {
         // Under the default resident limit the same replacement is not refused
         // for exceeding the admission bound: the input was already admitted.
         state.maximum_resident_work_bytes = super::DEFAULT_RESIDENT_WORK_BYTES;
-        replace_pending_input_context(&mut state, &mut pending, &oversized)
+        replace_with(&mut state, &mut pending, &oversized)
             .expect("an admitted input follows a larger commit context");
         assert_eq!(pending.context.frame, oversized.frame);
         assert_eq!(state.pending_work_bytes, pending.resident_bytes);
@@ -674,7 +696,7 @@ mod pending_work_accounting_tests {
         // Re-witnessing against a smaller context shrinks the charge by the same amount.
         let mut shrinking = pending_input(oversized.clone());
         state.pending_work_bytes = shrinking.resident_bytes;
-        replace_pending_input_context(&mut state, &mut shrinking, &CommitContext::default())
+        replace_with(&mut state, &mut shrinking, &CommitContext::default())
             .expect("shrinking re-witness");
         state.release_pending_work(shrinking.resident_bytes).expect("drain releases the charge");
         assert_eq!(state.pending_work_bytes, 0);

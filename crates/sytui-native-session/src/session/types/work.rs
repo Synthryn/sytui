@@ -22,7 +22,7 @@ pub(crate) struct PendingInput {
     pub(crate) hit_test: Option<HitTestResult>,
     pub(crate) admission_id: u64,
     pub(crate) transaction: u64,
-    pub(crate) context: CommitContext,
+    pub(crate) context: Arc<CommitContext>,
     pub(crate) resident_bytes: usize,
 }
 
@@ -89,11 +89,11 @@ impl InFlightInputIdentity {
             hit_test: None,
             admission_id: self.admission_id,
             transaction: self.transaction,
-            context: CommitContext {
+            context: Arc::new(CommitContext {
                 scene_revision: self.scene_revision,
                 root_epoch: self.root_epoch,
                 ..CommitContext::default()
-            },
+            }),
             resident_bytes: self.resident_bytes,
         }
     }
@@ -111,7 +111,7 @@ pub(crate) fn pending_inputs_from_records(
     records: Vec<AssembledInputRecord>,
     admission_id: u64,
     transaction: u64,
-    context: &CommitContext,
+    context: &Arc<CommitContext>,
     context_allocated_bytes: usize,
 ) -> BindingResult<Vec<PendingInput>> {
     let mut pending = Vec::with_capacity(records.len());
@@ -125,11 +125,11 @@ pub(crate) fn pending_inputs_from_records(
             hit_test: None,
             admission_id,
             transaction,
-            context: context.clone(),
+            context: Arc::clone(context),
             resident_bytes: 0,
         };
-        // Charge exactly what the admission reserved: the clone's own capacity
-        // differs from `context`'s, and a mismatch leaks queue bytes on release.
+        // Charge exactly what the admission reserved for the shared context; a
+        // mismatch would leak queue bytes on release.
         let resident_bytes = pending_input_resident_bytes_with_context_allocated_bytes(
             item.protocol_event.as_ref(),
             &item.record,
@@ -177,7 +177,9 @@ pub(crate) struct NativeHitTestWitness {
 #[derive(Debug, Clone)]
 pub(crate) struct AppliedCommit {
     pub(crate) transaction: u64,
-    pub(crate) context: CommitContext,
+    pub(crate) context: Arc<CommitContext>,
+    /// Resident bytes `context` costs one pending input; computed once per commit.
+    pub(crate) context_allocated_bytes: usize,
     pub(crate) hit_test: HitTestIndex,
     pub(crate) applied: Arc<CompactNativeAppliedCommit>,
     pub(crate) applied_resident_bytes: usize,

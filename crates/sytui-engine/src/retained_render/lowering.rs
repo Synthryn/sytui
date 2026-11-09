@@ -15,13 +15,15 @@ use crate::{
     RasterPromotionContext, RasterPromotionReason, RgbaSurface, StackingMetadata,
 };
 
-/// The z-index a node paints at: that of the outermost ancestor-or-self whose `z-index` applies
-/// (a positioned element or a flex/grid item), since its subtree stacks as one unit. Paint
-/// order is one flat `(z-index, source order)` list, so a nested context's own level is not
-/// ordered against its siblings' (shortcut: inner contexts keep source order, upgrade with
-/// per-context stacking lists).
+/// The paint level of a node: twice the z-index of the outermost ancestor-or-self whose `z-index`
+/// applies (a positioned element or a flex/grid item), since its subtree stacks as one unit.
+/// Positioned boxes at `z-index: auto`/0 take the odd level 1, above non-positioned in-flow boxes
+/// (level 0) and below positive z (CSS 2.1 Appendix E step 8). Paint order is one flat
+/// `(level, source order)` list, so a nested context's own level is not ordered against its
+/// siblings' (shortcut: inner contexts keep source order, upgrade with per-context stacking lists).
 fn stack_level(state: &crate::EngineState, node: &crate::node::RetainedNode) -> i32 {
     let mut level = 0;
+    let mut any_positioned = false;
     let mut current = Some(node);
     while let Some(node) = current {
         let parent = node.parent.and_then(|parent| state.nodes.get(&parent));
@@ -36,6 +38,7 @@ fn stack_level(state: &crate::EngineState, node: &crate::node::RetainedNode) -> 
                     if matches!(word.as_str(), "flex" | "inline-flex" | "grid" | "inline-grid")
             )
         });
+        any_positioned |= positioned;
         if positioned || item {
             if let Some(PropertyValue::Integer(z)) = node.styles.get("z-index") {
                 level = i32::try_from(*z).unwrap_or(if *z < 0 { i32::MIN } else { i32::MAX });
@@ -43,7 +46,15 @@ fn stack_level(state: &crate::EngineState, node: &crate::node::RetainedNode) -> 
         }
         current = parent.map(|parent| &**parent);
     }
-    level
+    paint_level(level, any_positioned)
+}
+
+/// Spread levels so a positioned zero/auto box sits between z 0 and positive z.
+fn paint_level(z_index: i32, positioned: bool) -> i32 {
+    match z_index {
+        0 => i32::from(positioned),
+        z => z.saturating_mul(2),
+    }
 }
 
 #[expect(
@@ -77,7 +88,7 @@ pub(super) fn build_paint_nodes(
         if record.placement.z_index == 0 {
             stack_level(state, node)
         } else {
-            record.placement.z_index
+            paint_level(record.placement.z_index, false)
         },
         u64::try_from(record.placement.source_order).unwrap_or(u64::MAX),
         false,

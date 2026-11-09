@@ -8,21 +8,60 @@
 #![expect(
     clippy::expect_used,
     clippy::disallowed_methods,
-    reason = "A benchmark binary fails immediately on bad setup and owns the clock, stdout and environment."
+    unsafe_code,
+    reason = "A benchmark binary fails immediately on bad setup, owns the clock, stdout and environment, and counts allocations through a forwarding global allocator."
 )]
 
 #[path = "support/workloads.rs"]
 mod workloads;
 
-use std::{fmt::Write as _, io::Write as _, time::Instant};
+use std::{
+    alloc::{GlobalAlloc, Layout, System},
+    fmt::Write as _,
+    io::Write as _,
+    sync::atomic::{AtomicUsize, Ordering},
+    time::Instant,
+};
 
 use sytui_engine::{
     Engine, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
     perf_spans::{self, STAGES},
 };
+
 use sytui_protocol::MutationBatch;
 use workloads::{Dashboard, Transcript};
+/// Forwards to the system allocator and counts requested bytes, so a frame's allocation is a measured number.
+struct CountingAllocator;
+
+static ALLOCATED_BYTES: AtomicUsize = AtomicUsize::new(0);
+
+// SAFETY: every method forwards unchanged to `System`, which upholds the `GlobalAlloc` contract.
+unsafe impl GlobalAlloc for CountingAllocator {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        ALLOCATED_BYTES.fetch_add(layout.size(), Ordering::Relaxed);
+        // SAFETY: the caller's layout contract is forwarded unchanged.
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // SAFETY: `ptr` and `layout` come from a matching `alloc` call on `System`.
+        unsafe { System.dealloc(ptr, layout) }
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        ALLOCATED_BYTES.fetch_add(new_size, Ordering::Relaxed);
+        // SAFETY: `ptr` and `layout` come from a matching `alloc` call on `System`.
+        unsafe { System.realloc(ptr, layout, new_size) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: CountingAllocator = CountingAllocator;
+
+fn allocated() -> usize {
+    ALLOCATED_BYTES.load(Ordering::Relaxed)
+}
 
 const STAGE_NAMES: [&str; STAGES] =
     ["layout", "paint", "graphics_plan", "cell_backend", "diff", "ansi"];
@@ -54,6 +93,8 @@ struct Sample {
     layout_ns: u64,
     commit_ns: u64,
     stages: [u64; STAGES],
+    layout_alloc_bytes: usize,
+    frame_alloc_bytes: usize,
     bytes: usize,
     resource_bytes: usize,
     resources: usize,
@@ -120,6 +161,7 @@ impl Session {
     fn frame(&mut self, batch: Option<&MutationBatch>) -> Sample {
         let mut sample = Sample::default();
         let _ = perf_spans::take();
+        let allocated_before = allocated();
         let started = Instant::now();
         if let Some(batch) = batch {
             self.engine.apply_batch(batch).expect("apply");
@@ -131,9 +173,11 @@ impl Session {
             self.engine.layout_work_stats().solved_nodes,
             self.engine.intrinsic_measurement_stats().misses,
         );
+        let allocated_before_layout = allocated();
         let started = Instant::now();
         let layout = self.engine.layout(viewport).expect("layout");
         sample.layout_ns = nanos(started);
+        sample.layout_alloc_bytes = allocated() - allocated_before_layout;
         sample.solved_nodes = self.engine.layout_work_stats().solved_nodes - solved;
         sample.intrinsic_misses = self.engine.intrinsic_measurement_stats().misses - misses;
         let mut options = FramePipelineOptions::new(self.columns);
@@ -148,6 +192,7 @@ impl Session {
         .expect("commit");
         sample.commit_ns = nanos(started);
         sample.stages = perf_spans::take();
+        sample.frame_alloc_bytes = allocated() - allocated_before;
         sample.bytes = frame.ansi().bytes().len();
         self.last_ansi.clear();
         self.last_ansi.extend_from_slice(frame.ansi().bytes());
@@ -227,16 +272,20 @@ impl Report {
         let _ = write!(out, "}},\"bytes\":{},", bytes(&|s| s.bytes));
         let _ = write!(out, "\"graphicsResourceBytes\":{},", bytes(&|s| s.resource_bytes));
         let _ = write!(out, "\"graphicsResources\":{},", bytes(&|s| s.resources));
-        let _ = write!(out, "\"graphicsDamageRects\":{}}}", bytes(&|s| s.damage));
+        let _ = write!(out, "\"graphicsDamageRects\":{},", bytes(&|s| s.damage));
+        let _ = write!(out, "\"layoutAllocBytes\":{},", bytes(&|s| s.layout_alloc_bytes));
+        let _ = write!(out, "\"frameAllocBytes\":{}}}", bytes(&|s| s.frame_alloc_bytes));
         out
     }
 
     fn row(&self) -> String {
         let total = self.column(|s| s.total_ns() as f64 / 1_000.0);
         let bytes = self.column(|s| s.bytes as f64);
+        let layout_alloc = self.column(|s| s.layout_alloc_bytes as f64).median;
+        let frame_alloc = self.column(|s| s.frame_alloc_bytes as f64).median;
         let stage = |index: usize| self.column(|s| s.stages[index] as f64 / 1_000.0).median;
         format!(
-            "{:<26} {:>6} {:>9.0} {:>9.0} {:>9.0} | lay {:>6.0} pnt {:>6.0} gfx {:>6.0} cel {:>6.0} dif {:>5.0} ans {:>5.0} | {:>8.0} {:>8.0}",
+            "{:<26} {:>6} {:>9.0} {:>9.0} {:>9.0} | lay {:>6.0} pnt {:>6.0} gfx {:>6.0} cel {:>6.0} dif {:>5.0} ans {:>5.0} | {:>8.0} {:>8.0} | alloc layout {:>9.0} frame {:>9.0}",
             self.name,
             self.samples.len(),
             total.median,
@@ -250,6 +299,8 @@ impl Report {
             stage(5),
             bytes.median,
             bytes.p95,
+            layout_alloc,
+            frame_alloc,
         )
     }
 }

@@ -325,7 +325,7 @@ mod input_target_tests {
             hit_test: None,
             admission_id: sequence,
             transaction: 1,
-            context: CommitContext::default(),
+            context: std::sync::Arc::new(CommitContext::default()),
             resident_bytes: 0,
         }
     }

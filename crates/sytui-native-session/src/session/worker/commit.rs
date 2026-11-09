@@ -7,6 +7,7 @@ use super::super::inspection::InspectionWitness;
 use super::super::types::WorkerCompletionReceiptState;
 #[cfg(test)]
 use super::super::types::WorkerPanicPoint;
+use super::super::types::commit_context_allocated_bytes;
 use super::super::types::{
     AppliedCommit, CompletedCommit, CompletedInput, OutputRecord, PendingCommit, SessionState,
     WorkerOperationKind,
@@ -384,8 +385,6 @@ pub(crate) fn execute_commit(
     }
     let revision = frame.revision();
     let warnings = frame_warnings(&frame);
-    let recovery_context = recovery_for.map(|_| pending.context.clone());
-    let applied_context = pending.context.clone();
     let pixel_mouse_geometry = runtime.terminal.trusted_graphics_geometry();
 
     let output_len = output.len();
@@ -405,6 +404,26 @@ pub(crate) fn execute_commit(
         &output_frame,
         cursor_requires_physical_proof,
     );
+    let applied_context = Arc::new(pending.context);
+    let recovery_context = recovery_for.map(|_| Arc::clone(&applied_context));
+    let context_allocated_bytes = match commit_context_allocated_bytes(&applied_context) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            release_reserved_completed_event(state, signal, reserved_bytes);
+            publish_worker_outcome(
+                state,
+                signal,
+                notifier,
+                WorkerOutcome::Commit {
+                    error,
+                    transaction,
+                    full_frame,
+                    resident_bytes: pending_resident_bytes,
+                },
+            );
+            return;
+        }
+    };
     let mut output = Some(output);
     loop {
         let output_available = {
@@ -501,7 +520,8 @@ pub(crate) fn execute_commit(
         if let Some(applied) = applied_witness {
             let next = AppliedCommit {
                 transaction,
-                context: pending.context,
+                context: Arc::clone(&applied_context),
+                context_allocated_bytes,
                 hit_test,
                 applied,
                 applied_resident_bytes,
@@ -569,6 +589,7 @@ pub(crate) fn execute_commit(
                     &candidate,
                     transaction,
                     context,
+                    context_allocated_bytes,
                     focused_node,
                 ) {
                     guard.completed_input.push_back(CompletedInput::Error(error));
@@ -578,6 +599,7 @@ pub(crate) fn execute_commit(
                     &candidate,
                     transaction,
                     context,
+                    context_allocated_bytes,
                     focused_node,
                 ) {
                     guard.completed_input.push_back(CompletedInput::Error(error));
@@ -588,6 +610,7 @@ pub(crate) fn execute_commit(
             &candidate,
             transaction,
             &applied_context,
+            context_allocated_bytes,
             focused_node,
         ) {
             guard.completed_input.push_back(CompletedInput::Error(error));

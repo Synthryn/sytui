@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -154,7 +155,7 @@ impl LayoutAdapter {
     ) -> Result<LayoutResult, LayoutError> {
         let mut measurement_cache = self.measurement_cache.borrow_mut();
         self.solve_incremental_with_cache_and_intents(
-            request,
+            Cow::Borrowed(request),
             layout_cache,
             dirty_ids,
             scroll_intents,
@@ -205,7 +206,7 @@ impl LayoutAdapter {
         measurement_cache: &mut IntrinsicMeasurementCache,
     ) -> Result<LayoutResult, LayoutError> {
         self.solve_incremental_with_cache_and_intents(
-            request,
+            Cow::Borrowed(request),
             layout_cache,
             dirty_ids,
             &[],
@@ -215,7 +216,7 @@ impl LayoutAdapter {
 
     pub(crate) fn solve_incremental_with_cache_and_intents(
         &self,
-        request: &LayoutRequest,
+        request: Cow<'_, LayoutRequest>,
         layout_cache: &mut LayoutCache,
         dirty_ids: &[u64],
         scroll_intents: &[LayoutScrollIntent],
@@ -243,14 +244,14 @@ impl LayoutAdapter {
             stable_topology,
             scroll_intents: active_scroll_intents,
         } = self.validate_dirty_ids(
-            request,
+            &request,
             dirty_ids,
             &requested_scroll_intents,
             layout_cache.snapshot.as_ref().map(|snapshot| &snapshot.request.root),
         )?;
         dirty_ids.extend(active_scroll_intents.iter().map(|(id, _)| *id));
         if dirty_ids.is_empty() {
-            if let Some(result) = layout_cache.no_op_result_for_request(request, validated_nodes) {
+            if let Some(result) = layout_cache.no_op_result_for_request(&request, validated_nodes) {
                 return Ok(result);
             }
         }
@@ -259,7 +260,8 @@ impl LayoutAdapter {
         let reusable_metadata = if stable_topology { previous } else { None };
         let allow_reuse =
             previous.is_some_and(|snapshot| snapshot.request.viewport == request.viewport);
-        let mut measurement_candidate = measurement_cache.clone();
+        // The measurement cache is a bounded memo keyed by its full inputs, so entries a failed
+        // solve leaves behind are still correct; it is updated in place instead of cloned per solve.
         if layout_cache.tree.is_none() {
             layout_cache.tree = Some(LayoutTree::new()?);
         }
@@ -267,8 +269,8 @@ impl LayoutAdapter {
             return Err(LayoutError::invalid("layout runtime tree is missing"));
         };
         let mut output = self.solve_internal(
-            request,
-            &mut measurement_candidate,
+            &request,
+            measurement_cache,
             tree,
             ReuseInputs {
                 previous,
@@ -308,11 +310,12 @@ impl LayoutAdapter {
                 )?,
             ))
         };
+        let overlays = request.overlays.clone();
         if stable_topology {
             let Some(snapshot) = layout_cache.snapshot.as_mut() else {
                 return Err(LayoutError::invalid("layout snapshot disappeared during solve"));
             };
-            snapshot.request.clone_from(request);
+            snapshot.request = request.into_owned();
             snapshot.result.clone_from(&output.result);
             snapshot.fingerprints = output.fingerprints;
             snapshot.node_paths = node_paths;
@@ -326,7 +329,7 @@ impl LayoutAdapter {
                 return Err(LayoutError::invalid("layout metadata was not rebuilt"));
             };
             layout_cache.snapshot = Some(LayoutSnapshot {
-                request: request.clone(),
+                request: request.into_owned(),
                 result: output.result.clone(),
                 fingerprints: output.fingerprints,
                 node_paths,
@@ -336,9 +339,8 @@ impl LayoutAdapter {
                 containing_blocks,
             });
         }
-        *measurement_cache = measurement_candidate;
         layout_cache.stats.record(output.work);
-        Ok(presentation_result(output.result, &request.overlays))
+        Ok(presentation_result(output.result, &overlays))
     }
 
     fn validate_dirty_ids(
