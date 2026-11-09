@@ -100,6 +100,29 @@ pub struct NativeCommitContext {
     pub dark: Option<bool>,
     /// Host-committed `hover: hover` evidence for program conditions.
     pub hover_capable: Option<bool>,
+    /// Delta transport for `target_bindings` and `style_states`; absent for a
+    /// self-contained context that carries both sets in full.
+    pub delta: Option<NativeCommitContextDelta>,
+}
+
+/// Turns `target_bindings` and `style_states` of one commit context into
+/// changes against the sets of the previously admitted commit context.
+///
+/// Native keeps those sets as a base and merges the changes before admission,
+/// so a context that changed nothing stays tiny. A delta whose `base_serial`
+/// is not the serial of the last admitted context is rejected.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeCommitContextDelta {
+    /// Serial this context leaves as the base of the next delta.
+    pub serial: String,
+    /// Serial of the base the carried entries change. Absent: the entries are
+    /// the complete sets and replace the base.
+    pub base_serial: Option<String>,
+    /// Public node ids of target bindings that left the base.
+    pub removed_target_bindings: Option<Vec<String>>,
+    /// Node ids of style states that left the base.
+    pub removed_style_states: Option<Vec<String>>,
 }
 
 /// Binds a public scene target to the opaque native retained-node handle used

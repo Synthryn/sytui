@@ -130,7 +130,11 @@ impl CommitContext {
         clippy::too_many_lines,
         reason = "Commit context validation keeps all bounded witness fields together."
     )]
-    pub fn from_context(context: NativeCommitContext) -> BindingResult<Self> {
+    pub(crate) fn from_context(
+        context: NativeCommitContext,
+        base: &ContextBase,
+    ) -> BindingResult<(Self, ContextBase)> {
+        let delta = context.delta;
         let parse = |value: String, label: &str| {
             value.parse::<u64>().map_err(|_| {
                 BindingError::invalid_input(format!("{label} must be an unsigned 64-bit integer"))
@@ -156,6 +160,42 @@ impl CommitContext {
             Some(value) => Some(value),
             None => None,
         };
+        let delta_base = delta
+            .as_ref()
+            .and_then(|delta| delta.base_serial.as_deref())
+            .map(|value| parse_binding_id(value, "commit context delta base serial", false))
+            .transpose()?;
+        let serial = delta
+            .as_ref()
+            .map(|delta| parse_binding_id(&delta.serial, "commit context delta serial", false))
+            .transpose()?;
+        let removed = |names: Option<&Vec<String>>, label: &str, allow_zero: bool| {
+            names
+                .map(|names| {
+                    names.iter().map(|id| parse_binding_id(id, label, allow_zero)).collect()
+                })
+                .unwrap_or_else(|| Ok(Vec::new()))
+        };
+        let removed_targets: Vec<u64> = removed(
+            delta.as_ref().and_then(|delta| delta.removed_target_bindings.as_ref()),
+            "removed public target node",
+            true,
+        )?;
+        let removed_styles: Vec<u64> = removed(
+            delta.as_ref().and_then(|delta| delta.removed_style_states.as_ref()),
+            "removed style state node",
+            false,
+        )?;
+        if delta_base.is_none() && (!removed_targets.is_empty() || !removed_styles.is_empty()) {
+            return Err(BindingError::invalid_input(
+                "commit context removals require a delta base serial",
+            ));
+        }
+        if delta_base.is_some_and(|expected| base.serial != Some(expected)) {
+            return Err(BindingError::invalid_state(
+                "commit context delta does not apply to the last admitted context",
+            ));
+        }
         let target_bindings = context.target_bindings.unwrap_or_default();
         if target_bindings.len() > MAX_TARGET_BINDINGS {
             return Err(BindingError::invalid_input(
@@ -185,6 +225,42 @@ impl CommitContext {
                 Ok(TargetBinding { public_node, native_node, generation })
             })
             .collect::<BindingResult<Vec<_>>>()?;
+        let (target_bindings, style_states) = if delta_base.is_some() {
+            let style_states = parse_style_states(context.style_states)?;
+            let targets = merge_keyed(
+                &base.target_bindings,
+                |binding| binding.public_node,
+                target_bindings,
+                &removed_targets,
+                "target binding",
+            )?;
+            let mut native_nodes = std::collections::HashSet::with_capacity(targets.len());
+            if !targets.iter().all(|binding| native_nodes.insert(binding.native_node)) {
+                return Err(BindingError::invalid_input(
+                    "commit context target bindings contain duplicate native nodes",
+                ));
+            }
+            let styles = merge_keyed(
+                &base.style_states,
+                |(identity, _)| identity.id,
+                style_states,
+                &removed_styles,
+                "style state",
+            )?;
+            (targets, styles)
+        } else {
+            (target_bindings, parse_style_states(context.style_states)?)
+        };
+        if target_bindings.len() > MAX_TARGET_BINDINGS {
+            return Err(BindingError::invalid_input(
+                "commit context target bindings exceed the bounded target limit",
+            ));
+        }
+        if style_states.len() > MAX_TARGET_BINDINGS {
+            return Err(BindingError::invalid_input(
+                "commit context style state evidence exceeds the bounded node limit",
+            ));
+        }
         let overlays = context.overlays.unwrap_or_default();
         if overlays.len() > MAX_TARGET_BINDINGS {
             return Err(BindingError::invalid_input(
@@ -226,7 +302,6 @@ impl CommitContext {
             .unwrap_or_else(default_unicode_profile);
         let capability_snapshot =
             context.capability_snapshot.map(parse_capability_snapshot).transpose()?;
-        let style_states = parse_style_states(context.style_states)?;
         let reduced_motion = context.reduced_motion;
         let modes = context.modes.as_ref().map(parse_terminal_modes);
         let full_frame = context.full_frame.unwrap_or(false);
@@ -240,7 +315,12 @@ impl CommitContext {
                 "commit recovery transaction requires a full-frame commit",
             ));
         }
-        Ok(Self {
+        let next_base = ContextBase {
+            serial,
+            target_bindings: target_bindings.clone(),
+            style_states: style_states.clone(),
+        };
+        let context = Self {
             session_generation: parse(
                 context.session_generation,
                 "commit context session generation",
@@ -267,12 +347,8 @@ impl CommitContext {
             dark: context.dark,
             hover_capable: context.hover_capable,
             selection,
-        })
-    }
-
-    #[cfg(feature = "napi")]
-    pub fn from_napi(context: NativeCommitContext) -> BindingResult<Self> {
-        Self::from_context(context)
+        };
+        Ok((context, next_base))
     }
 
     pub(crate) fn applied(
@@ -621,6 +697,66 @@ pub(crate) fn parse_binding_id(value: &str, label: &str, allow_zero: bool) -> Bi
     Ok(parsed)
 }
 
+/// Target-binding and style-state sets of the last admitted commit context; a
+/// delta context changes these instead of repeating them.
+#[derive(Debug, Default)]
+pub(crate) struct ContextBase {
+    serial: Option<u64>,
+    target_bindings: Vec<TargetBinding>,
+    style_states: Vec<(StyleCacheNodeIdentity, StyleLocalVariantContext)>,
+}
+
+/// Applies `upserts` and `removed` to `base`, keeping the position of every surviving entry.
+/// New entries follow in input order.
+fn merge_keyed<T: Clone>(
+    base: &[T],
+    key: impl Fn(&T) -> u64,
+    upserts: Vec<T>,
+    removed: &[u64],
+    label: &str,
+) -> BindingResult<Vec<T>> {
+    if upserts.is_empty() && removed.is_empty() {
+        return Ok(base.to_vec());
+    }
+    let removed_set = removed.iter().copied().collect::<std::collections::HashSet<_>>();
+    if removed_set.len() != removed.len() {
+        return Err(BindingError::invalid_input(format!(
+            "commit context removes a {label} more than once"
+        )));
+    }
+    let mut slots = upserts.into_iter().map(Some).collect::<Vec<_>>();
+    let mut slot_of = std::collections::HashMap::with_capacity(slots.len());
+    for (slot, item) in slots.iter().enumerate() {
+        if let Some(item) = item {
+            slot_of.insert(key(item), slot);
+        }
+    }
+    if removed_set.iter().any(|node| slot_of.contains_key(node)) {
+        return Err(BindingError::invalid_input(format!(
+            "commit context both removes and changes a {label}"
+        )));
+    }
+    let mut merged = Vec::with_capacity(base.len() + slots.len());
+    let mut removed_found = 0_usize;
+    for item in base {
+        let node = key(item);
+        if removed_set.contains(&node) {
+            removed_found += 1;
+        } else if let Some(slot) = slot_of.get(&node) {
+            merged.extend(slots[*slot].take());
+        } else {
+            merged.push(item.clone());
+        }
+    }
+    if removed_found != removed_set.len() {
+        return Err(BindingError::invalid_input(format!(
+            "commit context removes a {label} that is not in the base"
+        )));
+    }
+    merged.extend(slots.into_iter().flatten());
+    Ok(merged)
+}
+
 fn parse_layout_overlay(value: &crate::NativeOverlay) -> BindingResult<LayoutOverlay> {
     let id = parse_binding_id(&value.id, "overlay ID", false)?;
     let owner = parse_binding_id(&value.owner, "overlay owner", false)?;
@@ -656,6 +792,9 @@ fn parse_layout_overlay(value: &crate::NativeOverlay) -> BindingResult<LayoutOve
         )),
     }
 }
+
+#[cfg(test)]
+mod delta_tests;
 
 #[cfg(test)]
 mod tests {

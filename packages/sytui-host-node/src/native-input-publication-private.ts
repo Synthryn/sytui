@@ -52,4 +52,5 @@ export function getNativeInputPublicationTransport(
 }
 
 // Frozen, validated commit contexts are reused by identity across the admission pipeline.
-export { cloneNativeCommitContext } from "./native-recovery-snapshot.ts";
+export { cloneNativeCommitContext, cloneNativeSnapshot } from "./native-recovery-snapshot.ts";
+export { sameNativeData } from "./native-context-delta.ts";

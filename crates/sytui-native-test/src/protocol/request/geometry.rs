@@ -56,6 +56,7 @@ pub(crate) fn parse_context(value: &Value) -> Result<NativeCommitContext, Reques
         reveal_focus: optional_bool_alias(object, "revealFocus", "reveal_focus")?,
         dark: optional_bool_alias(object, "dark", "dark")?,
         hover_capable: optional_bool_alias(object, "hoverCapable", "hover_capable")?,
+        delta: None,
     })
 }
 

@@ -23,9 +23,10 @@ pub(crate) use types::WorkerOperationKind;
 #[cfg(test)]
 pub(crate) use types::with_shutdown_timeout as with_test_shutdown_timeout;
 pub(super) use types::{
-    AppliedCommit, AssembledInputRecord, DEFAULT_EVENT_LIMIT, DisposalGate, OutputProfileKind,
-    ParsedOutputProfile, PendingCommit, SemanticEvent, SessionState, WakeHandler, WakeHandlerInner,
-    capability_observed_value, capability_value, worker_shutdown_timeout,
+    AppliedCommit, AssembledInputRecord, ContextBase, DEFAULT_EVENT_LIMIT, DisposalGate,
+    OutputProfileKind, ParsedOutputProfile, PendingCommit, SemanticEvent, SessionState,
+    WakeHandler, WakeHandlerInner, capability_observed_value, capability_value,
+    worker_shutdown_timeout,
 };
 pub use types::{
     CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeHostRouteWitness,
@@ -599,6 +600,8 @@ pub struct NativeSession {
     wake_count: Arc<AtomicU64>,
     pub(super) wake_handler: Arc<Mutex<Option<WakeHandler>>>,
     wake_dispatch: Arc<Mutex<()>>,
+    /// Serializes commit-context admission; holds the sets delta contexts change.
+    context_base: Mutex<ContextBase>,
     wake_cleanup_complete: Arc<AtomicBool>,
     ready_publication_clock: Arc<Mutex<Option<NativeReadyPublicationClock>>>,
     #[cfg(test)]
@@ -1299,6 +1302,7 @@ mod viewport_tests {
             dark: None,
             hover_capable: None,
             selection: None,
+            delta: None,
         }
     }
 
@@ -4672,6 +4676,7 @@ mod retained_hybrid_scene_tests {
             dark: None,
             hover_capable: None,
             selection: None,
+            delta: None,
         }
     }
 

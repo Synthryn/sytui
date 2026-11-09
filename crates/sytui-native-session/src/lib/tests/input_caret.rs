@@ -107,6 +107,7 @@ fn caret_input_context(scene_revision: &str) -> crate::NativeCommitContext {
         dark: None,
         hover_capable: None,
         selection: None,
+        delta: None,
     }
 }
 

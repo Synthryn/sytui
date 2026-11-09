@@ -88,6 +88,7 @@ impl NativeSession {
                 dark: None,
                 hover_capable: None,
                 selection: None,
+                delta: None,
             },
         )
     }
@@ -114,7 +115,11 @@ impl NativeSession {
         if scans.iter().any(|scan| scan.transaction().get() != transaction) {
             return Err(BindingError::invalid_input("commit batch transactions differ"));
         }
-        let context = CommitContext::from_context(context)?;
+        let mut base = self
+            .context_base
+            .lock()
+            .map_err(|_| BindingError::internal("native session context base lock is poisoned"))?;
+        let (context, next_base) = CommitContext::from_context(context, &base)?;
         let mut rich_resident_bytes = 0_usize;
         let mut legacy_bytes = 0_usize;
         for scan in &scans {
@@ -145,6 +150,7 @@ impl NativeSession {
                     .map_err(|error| BindingError::invalid_input(error.to_string()))
             },
         )
+        .inspect(|_| *base = next_base)
     }
 
     fn commit_admitted_with_context_handle(

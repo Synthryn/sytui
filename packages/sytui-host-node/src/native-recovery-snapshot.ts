@@ -112,6 +112,8 @@ interface NativeCommitSubmissionMetadata extends NativeCommitSubmissionSnapshot 
 }
 
 const VALID_COMMIT_CONTEXTS = new WEAK_SET_CONSTRUCTOR<object>();
+// Frozen style-state arrays that passed validation; the elements of a frozen clone cannot change.
+const VALID_STYLE_STATE_COLLECTIONS = new WEAK_SET_CONSTRUCTOR<object>();
 const FROZEN_SNAPSHOT_ROOTS = new WEAK_MAP_CONSTRUCTOR<object, number>();
 const NATIVE_COMMIT_SUBMISSION_SNAPSHOTS = new WEAK_SET_CONSTRUCTOR<object>();
 const NATIVE_COMMIT_SUBMISSION_METADATA = new WEAK_MAP_CONSTRUCTOR<
@@ -491,6 +493,13 @@ function cloneImmutableValue(
   }
   if (NODE_TYPES_IS_PROXY(value)) throw new TypeError("native recovery snapshot contains a proxy");
   if (active.has(value)) throw new TypeError("native recovery snapshot contains a cycle");
+  // A frozen clone made earlier is immutable, so a graph that holds one shares it instead of
+  // walking it again; its recorded cost already includes the node charged above.
+  const frozenCost = FROZEN_SNAPSHOT_ROOTS.get(value);
+  if (frozenCost !== undefined) {
+    chargeSnapshotGraph(budget, frozenCost - SNAPSHOT_NODE_BYTES);
+    return value;
+  }
   const existing = seen.get(value);
   if (existing !== undefined) return existing;
   if (isIntrinsicUint8Array(value)) {
@@ -726,6 +735,9 @@ function isValidTextSelection(value: unknown): boolean {
 
 function isValidStyleStateCollection(value: unknown): boolean {
   if (value === undefined) return true;
+  if (typeof value === "object" && value !== null && VALID_STYLE_STATE_COLLECTIONS.has(value)) {
+    return true;
+  }
   if (!isBoundedArray(value) || value.length > MAX_NATIVE_CONTEXT_COLLECTION_LENGTH) return false;
   for (const state of value) {
     if (!isPlainRecord(state)) return false;
@@ -745,6 +757,7 @@ function isValidStyleStateCollection(value: unknown): boolean {
       return false;
     }
   }
+  if (FROZEN_SNAPSHOT_ROOTS.has(value)) VALID_STYLE_STATE_COLLECTIONS.add(value);
   return true;
 }
 

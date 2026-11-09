@@ -132,6 +132,7 @@ fn context(focused: Option<u64>, reveal_focus: Option<bool>) -> crate::NativeCom
         reveal_focus,
         dark: None,
         hover_capable: None,
+        delta: None,
     }
 }
 

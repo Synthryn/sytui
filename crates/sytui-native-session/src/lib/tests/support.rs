@@ -368,6 +368,7 @@ pub(super) fn full_frame_context(
         reveal_focus: None,
         dark: None,
         hover_capable: None,
+        delta: None,
     }
 }
 

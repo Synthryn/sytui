@@ -1,8 +1,8 @@
 #[cfg(test)]
 use super::super::BindingError;
 use super::super::{
-    Arc, AtomicBool, AtomicU64, DEFAULT_EVENT_LIMIT, DisposalGate, Mutex, NativeSession,
-    NativeTerminalMode, SessionState, WakeNotifier, WorkerHandle,
+    Arc, AtomicBool, AtomicU64, ContextBase, DEFAULT_EVENT_LIMIT, DisposalGate, Mutex,
+    NativeSession, NativeTerminalMode, SessionState, WakeNotifier, WorkerHandle,
 };
 #[cfg(test)]
 use super::super::{
@@ -187,6 +187,7 @@ impl NativeSession {
             wake_count: Arc::new(AtomicU64::new(0)),
             wake_handler,
             wake_dispatch,
+            context_base: Mutex::new(ContextBase::default()),
             wake_cleanup_complete: Arc::new(AtomicBool::new(false)),
             ready_publication_clock,
             #[cfg(test)]

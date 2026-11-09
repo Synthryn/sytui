@@ -36,6 +36,7 @@ fn context(revision: u64) -> crate::NativeCommitContext {
         dark: None,
         hover_capable: None,
         selection: None,
+        delta: None,
     }
 }
 

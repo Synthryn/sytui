@@ -2,9 +2,54 @@ import {
   predictedInitialFocus,
   type InputInteractionArtifactSnapshot,
   type NativeStyleStateEvidence,
+  type NativeTargetBinding,
 } from "@sytui/host-node";
+import {
+  cloneNativeSnapshot,
+  sameNativeData,
+} from "@sytui/host-node/_private/native-input-publication";
 import type { DirectStyleEvidence } from "@sytui/react";
 import type { DirectStyleNodes } from "./direct-events.ts";
+
+let predictedMemo: {
+  readonly artifacts: Pick<
+    InputInteractionArtifactSnapshot,
+    "focusOrder" | "focusScopes" | "targets"
+  >;
+  readonly defaultTarget: bigint | null;
+  readonly result: bigint | null;
+} | null = null;
+
+/**
+ * `predictedInitialFocus`, remembered for the artifact arrays it read: every frame of an
+ * unfocused app asks again, and an unchanged scene shares those arrays between frames.
+ */
+export function predictedFocus(
+  artifacts: Pick<InputInteractionArtifactSnapshot, "focusOrder" | "focusScopes" | "targets">,
+  defaultTarget: bigint | null,
+): bigint | null {
+  const memo = predictedMemo;
+  if (
+    memo !== null &&
+    memo.defaultTarget === defaultTarget &&
+    memo.artifacts.targets === artifacts.targets &&
+    memo.artifacts.focusOrder === artifacts.focusOrder &&
+    memo.artifacts.focusScopes === artifacts.focusScopes
+  ) {
+    return memo.result;
+  }
+  const result = predictedInitialFocus(artifacts, defaultTarget);
+  predictedMemo = {
+    artifacts: {
+      targets: artifacts.targets,
+      focusOrder: artifacts.focusOrder,
+      focusScopes: artifacts.focusScopes,
+    },
+    defaultTarget,
+    result,
+  };
+  return result;
+}
 
 /**
  * Publication focuses the first focusable control when nothing is focused yet; the first tree is
@@ -16,7 +61,7 @@ function withInitialFocus(
   defaultFocusTarget: bigint | null,
 ): DirectStyleNodes {
   if (nodes.focused !== null) return nodes;
-  const predicted = predictedInitialFocus(artifacts, defaultFocusTarget);
+  const predicted = predictedFocus(artifacts, defaultFocusTarget);
   if (predicted === null) return nodes;
   const parents = new Map(artifacts.parents.map((entry) => [entry.childId, entry.parentId]));
   const focusWithin: bigint[] = [];
@@ -113,4 +158,127 @@ export function directStyleStates(
     }
   }
   return Object.freeze(states);
+}
+
+interface StyleInputs {
+  readonly bindings: readonly NativeTargetBinding[];
+  readonly accessibilityNodes: InputInteractionArtifactSnapshot["accessibility"]["nodes"];
+  readonly focusOrder: InputInteractionArtifactSnapshot["focusOrder"];
+  readonly focusScopes: InputInteractionArtifactSnapshot["focusScopes"];
+  readonly parents: InputInteractionArtifactSnapshot["parents"];
+  readonly defaultFocusTarget: bigint | null;
+  readonly evidence: ReadonlyMap<bigint, DirectStyleEvidence>;
+  readonly nodes: DirectStyleNodes;
+}
+
+function sameStyleInputs(previous: StyleInputs, next: StyleInputs): boolean {
+  const { nodes: before } = previous;
+  const { nodes: after } = next;
+  return (
+    previous.bindings === next.bindings &&
+    previous.accessibilityNodes === next.accessibilityNodes &&
+    previous.focusOrder === next.focusOrder &&
+    previous.focusScopes === next.focusScopes &&
+    previous.parents === next.parents &&
+    previous.defaultFocusTarget === next.defaultFocusTarget &&
+    before.focused === after.focused &&
+    before.hovered === after.hovered &&
+    before.active === after.active &&
+    before.focusVisible === after.focusVisible &&
+    sameNodes(before.focusWithin, after.focusWithin) &&
+    previous.evidence.size === next.evidence.size &&
+    [...next.evidence].every(([node, value]) => previous.evidence.get(node) === value)
+  );
+}
+
+function sameNodes(
+  left: readonly bigint[] | undefined,
+  right: readonly bigint[] | undefined,
+): boolean {
+  if (left === right) return true;
+  return (
+    left !== undefined &&
+    right !== undefined &&
+    left.length === right.length &&
+    left.every((node, index) => node === right[index])
+  );
+}
+
+/**
+ * The native commit context's target bindings and style states for the direct path, rebuilt only
+ * when their inputs changed. Entries are detached, frozen and shared between rebuilds, so
+ * later clones of the context reuse them and the native session receives only what differs.
+ */
+export class DirectContextCache {
+  #targets: InputInteractionArtifactSnapshot["targets"] | null = null;
+  #bindings: readonly NativeTargetBinding[] = [];
+  #bindingByNode = new Map<string, NativeTargetBinding>();
+  #inputs: StyleInputs | null = null;
+  #styles: readonly NativeStyleStateEvidence[] = [];
+  #styleByNode = new Map<string, NativeStyleStateEvidence>();
+
+  /** One binding per interaction target; a direct node's public and native ids coincide. */
+  bindings(
+    artifacts: InputInteractionArtifactSnapshot,
+    generationOf: (node: bigint) => bigint,
+  ): readonly NativeTargetBinding[] {
+    if (this.#targets === artifacts.targets) return this.#bindings;
+    const byNode = new Map<string, NativeTargetBinding>();
+    const list = artifacts.targets.map((target) => {
+      const node = target.nodeId.toString(10);
+      const generation = generationOf(target.nodeId).toString(10);
+      const known = this.#bindingByNode.get(node);
+      const binding =
+        known?.generation === generation
+          ? known
+          : cloneNativeSnapshot({ publicNode: node, nativeNode: node, generation });
+      byNode.set(node, binding);
+      return binding;
+    });
+    this.#bindings = cloneNativeSnapshot(list);
+    this.#bindingByNode = byNode;
+    this.#targets = artifacts.targets;
+    return this.#bindings;
+  }
+
+  styleStates(
+    bindings: readonly NativeTargetBinding[],
+    artifacts: InputInteractionArtifactSnapshot,
+    nodes: DirectStyleNodes,
+    evidence: ReadonlyMap<bigint, DirectStyleEvidence>,
+    generationOf: (node: bigint) => bigint,
+    defaultFocusTarget: bigint | null,
+  ): readonly NativeStyleStateEvidence[] {
+    const inputs: StyleInputs = {
+      bindings,
+      accessibilityNodes: artifacts.accessibility.nodes,
+      focusOrder: artifacts.focusOrder,
+      focusScopes: artifacts.focusScopes,
+      parents: artifacts.parents,
+      defaultFocusTarget,
+      evidence,
+      nodes,
+    };
+    if (this.#inputs !== null && sameStyleInputs(this.#inputs, inputs)) return this.#styles;
+    const byNode = new Map<string, NativeStyleStateEvidence>();
+    const list = directStyleStates(
+      bindings,
+      artifacts,
+      nodes,
+      evidence,
+      generationOf,
+      defaultFocusTarget,
+    ).map((state) => {
+      const known = this.#styleByNode.get(state.node);
+      const entry =
+        known !== undefined && sameNativeData(known, state) ? known : cloneNativeSnapshot(state);
+      byNode.set(state.node, entry);
+      return entry;
+    });
+    this.#styles = cloneNativeSnapshot(list);
+    this.#styleByNode = byNode;
+    // The root mutates its evidence map in place, so keep a copy to notice later changes.
+    this.#inputs = { ...inputs, evidence: new Map(evidence) };
+    return this.#styles;
+  }
 }

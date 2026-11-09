@@ -14,6 +14,7 @@ import type {
   NativeTerminalModes,
   NativeTextSelection,
   NativeTargetBinding,
+  NativeStyleStateEvidence,
 } from "@sytui/host-node";
 import type { NativeRootCommit } from "./native-root.ts";
 import type { UIViewport } from "./public-types.ts";
@@ -221,10 +222,12 @@ export function nativeCommitContext(
   selection?: NativeTextSelection,
   unicodeProfile?: UnicodeProfileId,
   revealFocus = false,
+  styleStates?: readonly NativeStyleStateEvidence[],
 ): NativeCommitContext {
   const fallbackRootEpoch = String(preparedRoot?.epoch ?? rootEpoch);
   const focusStates =
-    targetBindings === undefined
+    styleStates ??
+    (targetBindings === undefined
       ? Object.freeze([])
       : Object.freeze(
           targetBindings.map((target) => ({
@@ -232,7 +235,7 @@ export function nativeCommitContext(
             generation: target.generation,
             focus: target.publicNode === artifacts?.accessibility.focusedNodeId,
           })),
-        );
+        ));
   return Object.freeze({
     // Native output must receive the negotiated profile even when interaction
     // artifacts are unavailable. The fallback witness remains diagnostic-only

@@ -232,6 +232,7 @@ fn public_context_cannot_enable_untrusted_terminal_graphics_output() {
                 dark: None,
                 hover_capable: None,
                 selection: None,
+                delta: None,
             },
         )
         .expect("graphics commit accepted");
@@ -286,6 +287,7 @@ fn applied_geometry_binds_public_targets_to_native_handles() {
                 dark: None,
                 hover_capable: None,
                 selection: None,
+                delta: None,
             },
         )
         .expect("contextual root accepted");
@@ -386,6 +388,7 @@ fn committed_scroll_area_emits_generation_bound_anchor_with_applied_witness() {
                 dark: None,
                 hover_capable: None,
                 selection: None,
+                delta: None,
             },
         )
         .expect("scroll area commit accepted");
@@ -475,6 +478,7 @@ fn applied_geometry_binds_modal_scope_to_native_hit_targets() {
                 dark: None,
                 hover_capable: None,
                 selection: None,
+                delta: None,
             },
         )
         .expect("modal contextual commit accepted");
@@ -759,6 +763,7 @@ fn applied_native_hit_geometry_drives_pointer_target_resolution() {
                 dark: None,
                 hover_capable: None,
                 selection: None,
+                delta: None,
             },
         )
         .expect("interactive root accepted");
@@ -824,6 +829,7 @@ fn session_hit_test_query_returns_the_rust_receipt() {
                 dark: None,
                 hover_capable: None,
                 selection: None,
+                delta: None,
             },
         )
         .expect("interactive root accepted");
@@ -879,6 +885,7 @@ fn native_pointer_miss_keeps_the_hit_authority_presence_witness() {
                 dark: None,
                 hover_capable: None,
                 selection: None,
+                delta: None,
             },
         )
         .expect("interactive root accepted");
@@ -920,6 +927,7 @@ fn applied_geometry_tracks_replacement_generation() {
         dark: None,
         hover_capable: None,
         selection: None,
+        delta: None,
     };
     session
         .commit_with_context_handle(&root_batch(1), context("1"))
@@ -1076,6 +1084,7 @@ fn native_hit_receipt_routes_decorative_overlap_and_gates_selection_start() {
                 reveal_focus: None,
                 dark: None,
                 hover_capable: None,
+                delta: None,
             },
         )
         .expect("hit policy commit accepted");

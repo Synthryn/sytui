@@ -233,6 +233,7 @@ fn capability_context(
         dark: None,
         hover_capable: None,
         selection: None,
+        delta: None,
     }
 }
 

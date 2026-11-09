@@ -65,6 +65,7 @@ pub use model::NativeStyleStateEvidence;
 pub use model::NativeTerminalObservation;
 pub(crate) use model::TargetBinding;
 pub use options::NativeCommitContext;
+pub use options::NativeCommitContextDelta;
 pub use options::NativeOutputProfile;
 pub use options::NativeOverlay;
 pub use options::NativeSessionOptions;

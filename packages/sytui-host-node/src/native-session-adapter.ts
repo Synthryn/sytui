@@ -66,6 +66,7 @@ import { nativeDrainEvents } from "./native-drain-events.ts";
 import { nativeOptionalAppliedCommit } from "./native-applied-witness-reader.ts";
 import { nativeOutputCommitCall } from "./native-cell-opacity-error.ts";
 import { cloneNativeCommitContext } from "./native-recovery-snapshot.ts";
+import { NativeContextDeltaTracker } from "./native-context-delta.ts";
 import { nativeTerminalObservation } from "./native-terminal-observation-adapter.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
@@ -192,6 +193,18 @@ function nativeRevision(
   return value;
 }
 
+/** One tracker per native session: it knows what the session's commit-context base holds. */
+const CONTEXT_DELTA_TRACKERS = new WeakMap<object, NativeContextDeltaTracker>();
+
+function contextDeltaTracker(value: object): NativeContextDeltaTracker {
+  let tracker = CONTEXT_DELTA_TRACKERS.get(value);
+  if (tracker === undefined) {
+    tracker = new NativeContextDeltaTracker();
+    CONTEXT_DELTA_TRACKERS.set(value, tracker);
+  }
+  return tracker;
+}
+
 function nativeOptionalContextCommit(
   value: NativeSessionValue,
   artifactPath: string,
@@ -200,44 +213,55 @@ function nativeOptionalContextCommit(
 ): Pick<NativeSessionHandle, "commitWithContext"> {
   const commitWithContext = value.commit_with_context ?? value.commitWithContext;
   if (!isFunction(commitWithContext)) return {};
+  const tracker = contextDeltaTracker(value);
   return {
     commitWithContext: guardedNativeMethod<
       [Uint8Array, NativeCommitContext],
       NativeCommitAcknowledgement
     >(receiverGuard, (bytes, context) => {
       const snapshot = cloneNativeCommitContext(context);
-      return nativeCommitAcknowledgement(
-        nativeOutputCommitCall(() =>
-          commitWithContext.call(
-            value,
-            bytes,
-            snapshot.sessionGeneration,
-            snapshot.sceneRevision,
-            snapshot.rootEpoch,
-            snapshot.columns,
-            snapshot.rows,
-            snapshot.targetBindings,
-            snapshot.frame,
-            snapshot.overlays,
-            snapshot.colorDepth,
-            snapshot.noColor,
-            snapshot.profile,
-            snapshot.unicodeProfile,
-            snapshot.capabilitySnapshot,
-            snapshot.styleStates,
-            snapshot.selection,
-            snapshot.reducedMotion,
-            snapshot.modes,
-            snapshot.fullFrame,
-            snapshot.recoveryOfTransaction,
-            snapshot.revealFocus,
-            snapshot.dark,
-            snapshot.hoverCapable,
+      const transport = tracker.plan(snapshot);
+      try {
+        const acknowledgement = nativeCommitAcknowledgement(
+          nativeOutputCommitCall(() =>
+            commitWithContext.call(
+              value,
+              bytes,
+              snapshot.sessionGeneration,
+              snapshot.sceneRevision,
+              snapshot.rootEpoch,
+              snapshot.columns,
+              snapshot.rows,
+              transport.targetBindings,
+              snapshot.frame,
+              snapshot.overlays,
+              snapshot.colorDepth,
+              snapshot.noColor,
+              snapshot.profile,
+              snapshot.unicodeProfile,
+              snapshot.capabilitySnapshot,
+              transport.styleStates,
+              snapshot.selection,
+              snapshot.reducedMotion,
+              snapshot.modes,
+              snapshot.fullFrame,
+              snapshot.recoveryOfTransaction,
+              snapshot.revealFocus,
+              snapshot.dark,
+              snapshot.hoverCapable,
+              transport.delta,
+            ),
           ),
-        ),
-        artifactPath,
-        invalidArtifact,
-      );
+          artifactPath,
+          invalidArtifact,
+        );
+        if (acknowledgement.accepted) tracker.admitted();
+        else tracker.reset();
+        return acknowledgement;
+      } catch (error: unknown) {
+        tracker.reset();
+        throw error;
+      }
     }),
   };
 }
@@ -744,12 +768,17 @@ export function nativeRequiredSessionMethods(
       if (result) state.disposed = true;
       return result;
     }),
-    commit: guardedNativeMethod<[Uint8Array], NativeCommitAcknowledgement>(receiverGuard, (bytes) =>
-      nativeCommitAcknowledgement(
-        nativeOutputCommitCall(() => commit.call(value, bytes)),
-        artifactPath,
-        invalidArtifact,
-      ),
+    commit: guardedNativeMethod<[Uint8Array], NativeCommitAcknowledgement>(
+      receiverGuard,
+      (bytes) => {
+        // A context-free commit replaces native's commit-context base.
+        contextDeltaTracker(value).reset();
+        return nativeCommitAcknowledgement(
+          nativeOutputCommitCall(() => commit.call(value, bytes)),
+          artifactPath,
+          invalidArtifact,
+        );
+      },
     ),
     drainEvents: guardedNativeMethod<[number], readonly NativeSemanticEvent[]>(
       receiverGuard,

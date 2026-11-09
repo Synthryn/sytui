@@ -54,6 +54,7 @@ fn failed_full_repaint_keeps_the_native_session_failed_closed() {
                 dark: None,
                 hover_capable: None,
                 selection: None,
+                delta: None,
             },
         )
         .expect("full-frame recovery commit accepted");
@@ -106,6 +107,7 @@ fn failed_full_repaint_keeps_the_native_session_failed_closed() {
                     dark: None,
                     hover_capable: None,
                     selection: None,
+                    delta: None,
                 },
             )
             .expect_err("failed recovery must fail closed"),
@@ -321,6 +323,7 @@ fn successful_recovery_allows_a_later_recovery_after_another_output_failure() {
                 dark: None,
                 hover_capable: None,
                 selection: None,
+                delta: None,
             },
         )
         .expect("first recovery accepted");
@@ -360,6 +363,7 @@ fn successful_recovery_allows_a_later_recovery_after_another_output_failure() {
                 dark: None,
                 hover_capable: None,
                 selection: None,
+                delta: None,
             },
         )
         .expect("second recovery accepted");
@@ -417,6 +421,7 @@ fn full_frame_recovery_repaints_an_empty_native_screen() {
                 dark: None,
                 hover_capable: None,
                 selection: None,
+                delta: None,
             },
         )
         .expect("empty full-frame recovery accepted");

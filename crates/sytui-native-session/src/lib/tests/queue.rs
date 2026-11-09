@@ -315,6 +315,7 @@ fn pending_work_byte_budget_rejects_oversized_commit_context_without_admission()
         reveal_focus: None,
         dark: None,
         hover_capable: None,
+        delta: None,
     };
 
     // A non-empty queue: a lone oversized item is admitted, so refusal needs queued work.
@@ -355,6 +356,7 @@ fn a_lone_oversized_commit_is_admitted_and_drains_to_zero() {
         reveal_focus: None,
         dark: None,
         hover_capable: None,
+        delta: None,
     };
     context.frame = Some("x".repeat(crate::session::DEFAULT_PENDING_WORK_BYTES + 1));
 
@@ -465,6 +467,7 @@ fn pending_work_byte_budget_rejects_many_sparse_style_state_maps() {
         reveal_focus: None,
         dark: None,
         hover_capable: None,
+        delta: None,
     };
 
     session.state.lock().assert_value("state").pending_work_bytes = 1;

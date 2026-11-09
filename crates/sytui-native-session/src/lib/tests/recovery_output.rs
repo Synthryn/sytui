@@ -410,6 +410,7 @@ fn partial_output_failure_requires_a_full_repaint_before_incremental_work() {
                 dark: None,
                 hover_capable: None,
                 selection: None,
+                delta: None,
             },
         )
         .expect("full-frame recovery commit accepted");
@@ -530,6 +531,7 @@ fn recovery_is_linked_to_the_failed_transaction_and_skips_unlinked_queued_frames
                 dark: None,
                 hover_capable: None,
                 selection: None,
+                delta: None,
             },
         )
         .expect("queued full frame accepted before failure");
@@ -566,6 +568,7 @@ fn recovery_is_linked_to_the_failed_transaction_and_skips_unlinked_queued_frames
                 dark: None,
                 hover_capable: None,
                 selection: None,
+                delta: None,
             },
         )
         .expect_err("recovery must name the failed transaction");
@@ -602,6 +605,7 @@ fn recovery_is_linked_to_the_failed_transaction_and_skips_unlinked_queued_frames
                 dark: None,
                 hover_capable: None,
                 selection: None,
+                delta: None,
             },
         )
         .expect("linked recovery accepted");

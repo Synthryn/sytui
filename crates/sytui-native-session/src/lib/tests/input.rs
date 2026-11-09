@@ -109,6 +109,7 @@ fn mixed_input_provenance_tracks_native_event_sequences_across_bounded_drains() 
                 dark: None,
                 hover_capable: None,
                 selection: None,
+                delta: None,
             },
         )
         .expect("contextual root accepted");

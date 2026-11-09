@@ -6,8 +6,8 @@ use napi_derive::napi;
 use super::{
     BindingError, Buffer, CommitAck, CoreNativeSession, Env, Function, NativeAppliedCommit,
     NativeAuthoritySnapshot, NativeCapabilitySnapshot, NativeCommitContext,
-    NativeCustomSurfaceRenderOutput, NativeCustomSurfaceRenderRequest, NativeEvent,
-    NativeHitTestReceipt, NativeInputAdmission, NativeInputDeadline, NativeInputDrain,
+    NativeCommitContextDelta, NativeCustomSurfaceRenderOutput, NativeCustomSurfaceRenderRequest,
+    NativeEvent, NativeHitTestReceipt, NativeInputAdmission, NativeInputDeadline, NativeInputDrain,
     NativeInputEvent, NativeInputFeedAck, NativeInputTarget, NativeMotionCommitAcknowledgement,
     NativeMotionFrame, NativeMotionStart, NativeMotionStartRequest, NativeOutputChunk,
     NativeOutputProfile, NativeOverlay, NativeResizeAck, NativeStyleStateEvidence,
@@ -355,6 +355,7 @@ impl NativeSession {
         reveal_focus: Option<bool>,
         dark: Option<bool>,
         hover_capable: Option<bool>,
+        delta: Option<NativeCommitContextDelta>,
     ) -> napi::Result<CommitAck> {
         self.inner
             .commit_with_context_handle(
@@ -382,6 +383,7 @@ impl NativeSession {
                     reveal_focus,
                     dark,
                     hover_capable,
+                    delta,
                 },
             )
             .map_err(Into::into)

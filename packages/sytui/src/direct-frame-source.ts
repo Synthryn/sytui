@@ -1,11 +1,11 @@
 import {
   DEFAULT_TERMINAL_DIMENSIONS,
-  predictedInitialFocus,
   type NativeMutationTransactionAllocator,
 } from "@sytui/host-node";
 import type { BridgeMounter, DirectCommit, DirectRoot, NativeStyleProblem } from "@sytui/react";
 import type { DirectEnvironment } from "@sytui/react/_internal/host";
 import type { DirectFramePublisher } from "./direct-frame-publisher.ts";
+import { predictedFocus } from "./direct-style-states.ts";
 import type { DirectInputHooks } from "./direct-events.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
 import { synchronizeBoundInputFocus, type SytuiInputBinding } from "./input-binding.ts";
@@ -77,7 +77,7 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
   ): void => {
     if (options.focusedNode() !== null || publisher.staged === null) return;
     const artifacts = publisher.peek();
-    const predicted = predictedInitialFocus(artifacts, options.defaultFocusTarget());
+    const predicted = predictedFocus(artifacts, options.defaultFocusTarget());
     if (predicted === null) return;
     const outstanding = signals.wake;
     // Controller focus invalidates its bridge; this take lowers it.

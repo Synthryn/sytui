@@ -5,7 +5,7 @@ import {
   directOverlayKey,
   reusableDirectOverlay,
 } from "./direct-overlay-followup.ts";
-import { directStyleStates } from "./direct-style-states.ts";
+import { DirectContextCache } from "./direct-style-states.ts";
 import type { NativeSelectionPaintTicket } from "./selection-paint.ts";
 import type {
   InputInteractionArtifactSnapshot,
@@ -293,6 +293,8 @@ function reconcileNativeFacade<State>(
  * artifacts, so nothing is lowered or diffed here: the commit context is synthesized from the
  * artifacts, with the identity binding between public and native node ids.
  */
+const directContextCaches = new WeakMap<DirectFrameHost, DirectContextCache>();
+
 function reconcileDirectFrame<State>(
   options: NativeFacadeReconcilerOptions<State>,
   host: DirectFrameHost,
@@ -309,18 +311,11 @@ function reconcileDirectFrame<State>(
   const changed = !frame.submitted && frame.changed;
   const bytes = frame.submitted ? host.emptyCommit() : frame.encoded;
   frame.submitted = true;
-  const targetBindings = Object.freeze(
-    artifacts.targets.map((target) => {
-      const node = target.nodeId.toString(10);
-      return Object.freeze({
-        publicNode: node,
-        nativeNode: node,
-        generation: host.generationOf(target.nodeId).toString(10),
-      });
-    }),
-  );
+  const cache = directContextCaches.get(host) ?? new DirectContextCache();
+  directContextCaches.set(host, cache);
+  const targetBindings = cache.bindings(artifacts, (node) => host.generationOf(node));
   const fullFrame = consumeFullFrame();
-  const base = nativeContextWithBaseline(
+  const context = nativeContextWithBaseline(
     nativeCommitContext(
       artifacts,
       preparedRoot,
@@ -334,20 +329,17 @@ function reconcileDirectFrame<State>(
       options.selection?.(),
       options.unicodeProfile,
       takeFocusReveal(options.interaction, artifacts),
+      cache.styleStates(
+        targetBindings,
+        artifacts,
+        host.styleNodes(),
+        host.styleEvidence(),
+        (node) => host.generationOf(node),
+        host.defaultFocusTarget(),
+      ),
     ),
     fullFrame,
   );
-  const context = Object.freeze({
-    ...base,
-    styleStates: directStyleStates(
-      targetBindings,
-      artifacts,
-      host.styleNodes(),
-      host.styleEvidence(),
-      (node) => host.generationOf(node),
-      host.defaultFocusTarget(),
-    ),
-  });
   const overlays = host.overlays();
   const key = directOverlayKey(viewport);
   const reused =
