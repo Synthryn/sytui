@@ -3,13 +3,13 @@ import type { ReactElement } from "react";
 import { Button, Input, Panel, Text } from "@sytui/react";
 import { createHostedApp } from "sytui/_internal/host";
 import {
-  createThemeProvider,
+  createThemeCompiler,
   cx,
   defineTheme,
   type SytuiApp,
   type SytuiInputKeyEvent,
   type SytuiStyleClassName,
-  type ThemeProviderCompileInput,
+  type ThemeCompilerCompileInput,
 } from "sytui";
 
 type Action = Readonly<{ id: string; label: string; commandId: string }>;
@@ -56,17 +56,17 @@ const { accent: omittedAccent, ...incompleteTokens } = theme.tokens;
 void omittedAccent;
 // @ts-expect-error Every public theme must declare the accent semantic token.
 defineTheme({ ...theme, tokens: incompleteTokens });
-const provider = createThemeProvider(theme);
+const provider = createThemeCompiler(theme);
 const strictClassName: SytuiStyleClassName = "col gap-1";
 const arbitraryClassName: SytuiStyleClassName = "col gap-1 not-a-utility";
 const dynamicClassName = ["col", "gap-1", "not-a-utility"].join(" ");
-const strictThemeInput: ThemeProviderCompileInput<typeof theme> = {
+const strictThemeInput: ThemeCompilerCompileInput<typeof theme> = {
   recipe: "card",
   utilities: "card fg-text",
 };
 // @ts-expect-error Public theme recipes reject names absent from the literal theme.
-const unknownRecipeInput: ThemeProviderCompileInput<typeof theme> = { recipe: "missing" };
-const arbitraryUtilityInput: ThemeProviderCompileInput<typeof theme> = {
+const unknownRecipeInput: ThemeCompilerCompileInput<typeof theme> = { recipe: "missing" };
+const arbitraryUtilityInput: ThemeCompilerCompileInput<typeof theme> = {
   utilities: dynamicClassName,
 };
 provider.compile(strictThemeInput);

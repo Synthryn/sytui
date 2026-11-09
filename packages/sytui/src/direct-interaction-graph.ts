@@ -182,7 +182,9 @@ class Graph implements DirectInteractionGraph {
 
   /** The target-path parent of `instance`: its direct parent when the graph knows it. */
   #registeredParent(instance: DirectInstance): bigint | null {
-    const parent = instance.parent;
+    let parent = instance.parent;
+    // A theme scope has no native node: its members belong to the next real ancestor.
+    while (parent?.kind === "scope") parent = parent.parent;
     if (parent === null) return null;
     const node = parent.handle.node;
     return this.#mounted.has(node) || this.#bridges.has(parent) ? node : null;

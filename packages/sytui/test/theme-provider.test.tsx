@@ -1,6 +1,6 @@
 import { createElement as h, useEffect, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { createRoot } from "@sytui/react";
+import { createDirectRoot, type DirectRoot } from "@sytui/react";
 
 import {
   createThemeScopeHost,
@@ -13,6 +13,20 @@ import {
   type ThemeScopeHost,
   type ThemeScopeUpdate,
 } from "../src/theme-provider/index.ts";
+
+const failures: unknown[] = [];
+
+function createRoot(): DirectRoot {
+  let node = 1n;
+  let transaction = 1n;
+  return createDirectRoot({
+    nodeAllocator: { next: () => ({ session: 1n, node: node++, generation: 1n }) },
+    transactionAllocator: { allocate: () => transaction++ },
+    onError: (error) => {
+      failures.push(error);
+    },
+  });
+}
 
 interface Recorder {
   readonly host: ThemeScopeHost;
@@ -69,7 +83,7 @@ describe("ThemeProvider", () => {
         h(
           ThemeScopeHostContext.Provider,
           { value: host },
-          h(ThemeProvider, { variables }, h(Child, { probe: child })),
+          h(ThemeProvider, { theme: variables }, h(Child, { probe: child })),
         ),
       );
     try {
@@ -111,9 +125,9 @@ describe("ThemeProvider", () => {
       root.render(
         h(
           ThemeProvider,
-          { host, variables: { "--a": "1" } },
-          h(ThemeProvider, { host, variables: { "--a": "2" } }, h(Child, { probe: inner })),
-          h(ThemeProvider, { host, variables: { "--b": "3" } }, h(Child, { probe: newProbe() })),
+          { host, theme: { "--a": "1" } },
+          h(ThemeProvider, { host, theme: { "--a": "2" } }, h(Child, { probe: inner })),
+          h(ThemeProvider, { host, theme: { "--b": "3" } }, h(Child, { probe: newProbe() })),
         ),
       );
       expect(applied.map((update) => [update.scopeId, update.parentScopeId])).toEqual([
@@ -138,7 +152,7 @@ describe("ThemeProvider", () => {
       root.render(
         h(
           ThemeProvider,
-          { host, variables: { "--accent": "red", "--keep": "k" } },
+          { host, theme: { "--accent": "red", "--keep": "k" } },
           h(Child, { probe: child }),
         ),
       );
@@ -161,8 +175,8 @@ describe("ThemeProvider", () => {
     const root = createRoot();
     try {
       root.render([
-        h(ThemeProvider, { host, key: "a" }, h("text", null, "a")),
-        h(ThemeProvider, { host, key: "b" }, h("text", null, "b")),
+        h(ThemeProvider, { host, theme: {}, key: "a" }, h("text", null, "a")),
+        h(ThemeProvider, { host, theme: {}, key: "b" }, h("text", null, "b")),
       ]);
       expect(applied.map((update) => update.scopeId)).toEqual([1, 2]);
       expect(applied.every((update) => update.parentScopeId === 0)).toBe(true);
@@ -212,7 +226,8 @@ describe("theme variable normalization", () => {
   it("fails a provider that has no host", () => {
     const root = createRoot();
     try {
-      expect(() => root.render(h(ThemeProvider, null, h("text", null, "x")))).toThrow(/host/);
+      root.render(h(ThemeProvider, { theme: {} }, h("text", null, "x")));
+      expect(String(failures.pop())).toMatch(/host/);
     } finally {
       root.unmount();
     }

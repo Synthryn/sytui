@@ -45,7 +45,7 @@ in-repo harness (`sytui/_internal/host`); the `run` handle does not expose them.
 | Application chrome          | Kit: `NavList`, `SearchField`, `ActionBar`, `StatusLine`    | [Kit components](kit.md)                                                                                          |
 | App lifecycle               | `run`, `useApp`                                             | [Lifecycle and ownership](../concepts/lifecycle.md) and [getting started](../getting-started/index.md)            |
 | Keymaps and interaction     | `compileKeymap`, `defineKeymap`, `app.interaction`          | [Common workflows](../guides/common-workflows.md) and [navigation and overlays](../guides/navigation-overlays.md) |
-| Themes and terminal styling | `defineTheme`, `createThemeProvider`, `cx`                  | [Themes and utilities](../guides/themes-utilities.md) and [terminal model](../concepts/terminal-model.md)         |
+| Themes and terminal styling | `ThemeProvider`, `defineTheme`, `createThemeCompiler`, `cx` | [Themes and utilities](../guides/themes-utilities.md) and [terminal model](../concepts/terminal-model.md)         |
 | Caller-owned integrations   | Auth, settings, extension, editor, and transaction adapters | [Adapter contracts](adapters.md)                                                                                  |
 | Terminal clipboard          | `useClipboard`, `useCapabilities`                           | [Clipboard writes](#clipboard-writes)                                                                             |
 

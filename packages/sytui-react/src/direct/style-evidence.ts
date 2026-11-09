@@ -10,6 +10,8 @@ export interface DirectStyleEvidence {
   readonly peers: readonly string[];
   /** `@container` / `@container/name`; null when the node is no container. */
   readonly container: { readonly name: string } | null;
+  readonly checked?: boolean;
+  readonly expanded?: boolean;
 }
 
 /** Bounds the host admits (`native-recovery-snapshot.ts`); evidence beyond them is not committed. */
@@ -53,6 +55,8 @@ function marker(token: string, base: string): string | null {
 export function styleEvidenceOf(props: Props): DirectStyleEvidence | null {
   const aria = attributes(props, "aria-");
   const data = attributes(props, "data-");
+  const checked = props.checked ?? props.isChecked ?? props["aria-checked"];
+  const expanded = props.isExpanded ?? props["aria-expanded"];
   const groups: string[] = [];
   const peers: string[] = [];
   let container: { name: string } | null = null;
@@ -67,8 +71,21 @@ export function styleEvidenceOf(props: Props): DirectStyleEvidence | null {
       if (name !== null) container = { name };
     }
   }
-  if (aria.length + data.length + groups.length + peers.length === 0 && container === null) {
+  if (
+    aria.length + data.length + groups.length + peers.length === 0 &&
+    container === null &&
+    checked === undefined &&
+    expanded === undefined
+  ) {
     return null;
   }
-  return { aria, data, groups, peers, container };
+  return {
+    aria,
+    data,
+    groups,
+    peers,
+    container,
+    ...(checked === undefined ? {} : { checked: checked === true || checked === "true" }),
+    ...(expanded === undefined ? {} : { expanded: expanded === true || expanded === "true" }),
+  };
 }

@@ -451,12 +451,22 @@ impl StyleConditionEngine {
         target: ConditionTarget,
         condition: &Condition<'_>,
     ) -> Result<ConditionOutcome, ConditionError> {
+        self.evaluate_with_dark(target, condition, None)
+    }
+
+    /// Scope-local color scheme; scope invalidation is owned by the program store.
+    pub(crate) fn evaluate_with_dark(
+        &mut self,
+        target: ConditionTarget,
+        condition: &Condition<'_>,
+        dark: Option<bool>,
+    ) -> Result<ConditionOutcome, ConditionError> {
         self.record_mut(target.node)?;
         let mut nodes = 0;
         if !count_condition(condition, 1, &mut nodes) {
             return Err(ConditionError::ConditionTooLarge);
         }
-        let mut walk = Walk::new(self);
+        let mut walk = Walk::new(self, dark);
         let result = walk.eval(target.node.id(), condition);
         let (deps, diagnostics) = (walk.deps, walk.diagnostics);
         let dependencies = deps.len();

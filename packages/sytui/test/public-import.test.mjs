@@ -60,6 +60,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "MAX_LOCAL_FAILURE_DIAGNOSTIC_DEPTH",
     "MAX_LOCAL_FAILURE_DIAGNOSTIC_TEXT_BYTES",
     "SytuiAppError",
+    "ThemeProvider",
     "assessStyleContrast",
     "attachInput",
     "compileKeymap",
@@ -71,7 +72,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "createSytuiExternalEditorAdapter",
     "createSytuiFailureDiagnostic",
     "createSytuiRenderRoot",
-    "createThemeProvider",
+    "createThemeCompiler",
     "cx",
     "defineKeymap",
     "defineTheme",
@@ -90,6 +91,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "runSytuiTransaction",
     "styleContrastRatio",
     "token",
+    "useThemeScope",
   ]);
   for (const name of [
     "createElement",
@@ -108,6 +110,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
 
 const REMOVED_SOURCE_FACADE_EXPORTS = Object.freeze([
   "createApp",
+  "createThemeProvider",
   "createAppSource",
   "createSytuiApp",
   "runApp",
@@ -199,7 +202,7 @@ test("compiled facade entrypoint accepts a custom theme without internal imports
     },
     glyphs: { marker: facade.glyph("◆", "+") },
   });
-  const provider = facade.createThemeProvider(theme);
+  const provider = facade.createThemeCompiler(theme);
 
   assert.equal(Object.isFrozen(theme), true);
   assert.equal(provider.token("accent"), "accent");

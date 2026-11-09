@@ -413,7 +413,7 @@ function packedTypeExample(name) {
   if (name === "sytui") {
     return `
 import {
-  createThemeProvider,
+  createThemeCompiler,
   defineTheme,
   glyph,
   run,
@@ -446,7 +446,7 @@ const theme = defineTheme({
   },
   glyphs: { marker: glyph("◆", "+") },
 });
-const provider = createThemeProvider(theme);
+const provider = createThemeCompiler(theme);
 const accent = provider.token("accent");
 const marker = provider.glyph("marker");
 const semanticAccent = token("accent");
@@ -523,7 +523,7 @@ const theme = facade.defineTheme({
   tokens: { accent: "cyan" },
   glyphs: { marker: facade.glyph("◆", "+") },
 });
-const provider = facade.createThemeProvider(theme);
+const provider = facade.createThemeCompiler(theme);
 assert.equal(Object.isFrozen(theme), true);
 assert.equal(provider.token("accent"), "accent");
 assert.equal(provider.glyph("marker"), "marker");

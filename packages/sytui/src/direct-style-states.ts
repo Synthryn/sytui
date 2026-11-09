@@ -1,5 +1,6 @@
 import type { InputInteractionArtifactSnapshot, NativeStyleStateEvidence } from "@sytui/host-node";
 import type { DirectStyleEvidence } from "@sytui/react";
+import type { DirectStyleNodes } from "./direct-events.ts";
 
 /** The attribute and marker evidence of one node, in the host's transport shape. */
 function markers(evidence: DirectStyleEvidence): Partial<NativeStyleStateEvidence> {
@@ -8,6 +9,8 @@ function markers(evidence: DirectStyleEvidence): Partial<NativeStyleStateEvidenc
     ...(evidence.data.length === 0 ? {} : { dataStates: evidence.data }),
     ...(evidence.groups.length === 0 ? {} : { groups: evidence.groups }),
     ...(evidence.peers.length === 0 ? {} : { peers: evidence.peers }),
+    ...(evidence.checked === undefined ? {} : { checked: evidence.checked }),
+    ...(evidence.expanded === undefined ? {} : { expanded: evidence.expanded }),
     ...(evidence.container === null ? {} : { container: evidence.container }),
   };
 }
@@ -30,11 +33,11 @@ export function directStyleStates(
     readonly generation: string;
   }[],
   artifacts: InputInteractionArtifactSnapshot,
-  nodes: Readonly<{ hovered: bigint | null; active: bigint | null }>,
+  nodes: DirectStyleNodes,
   evidence: ReadonlyMap<bigint, DirectStyleEvidence>,
   generationOf: (node: bigint) => bigint,
 ): readonly NativeStyleStateEvidence[] {
-  const focused = artifacts.accessibility.focusedNodeId;
+  const focused = nodes.focused?.toString(10) ?? null;
   const hovered = nodes.hovered?.toString(10);
   const active = nodes.active?.toString(10);
   const state = new Map(artifacts.accessibility.nodes.map((node) => [node.id, node.state]));
@@ -42,10 +45,13 @@ export function directStyleStates(
   const states: NativeStyleStateEvidence[] = bindings.map((binding) => {
     const flags = state.get(binding.publicNode);
     const markered = evidence.get(BigInt(binding.nativeNode));
+    const within = nodes.focusWithin?.includes(BigInt(binding.nativeNode)) ?? false;
     return {
       node: binding.nativeNode,
       generation: binding.generation,
-      focus: binding.publicNode === focused,
+      focus: binding.nativeNode === focused,
+      focusVisible: binding.nativeNode === focused && nodes.focusVisible === true,
+      focusWithin: within,
       ...(binding.publicNode === hovered ? { hover: true } : {}),
       ...(binding.publicNode === active ? { active: true } : {}),
       ...(flags?.selected === true ? { selected: true } : {}),
@@ -58,7 +64,19 @@ export function directStyleStates(
   for (const [node, markered] of evidence) {
     const id = node.toString(10);
     if (!bound.has(id)) {
-      states.push({ node: id, generation: generationOf(node).toString(10), ...markers(markered) });
+      states.push({
+        node: id,
+        generation: generationOf(node).toString(10),
+        focusWithin: nodes.focusWithin?.includes(node) ?? false,
+        ...markers(markered),
+      });
+    }
+  }
+  const present = new Set(states.map((entry) => entry.node));
+  for (const node of nodes.focusWithin ?? []) {
+    const id = node.toString(10);
+    if (!present.has(id)) {
+      states.push({ node: id, generation: generationOf(node).toString(10), focusWithin: true });
     }
   }
   return Object.freeze(states);

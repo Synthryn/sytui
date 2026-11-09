@@ -8,6 +8,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import { parse } from "postcss";
 
 import {
   normalizeThemeVariables,
@@ -45,8 +46,10 @@ export function useThemeScope(): ThemeScopeContextValue {
 }
 
 export interface ThemeProviderProps {
-  /** Scope-local CSS custom properties (`--name: value`); nested providers inherit and override. */
-  readonly variables?: ThemeVariables;
+  /** Scope-local `@theme` tokens, as a custom-property map or CSS. */
+  readonly theme: ThemeVariables | string;
+  /** Overrides the inherited color scheme for `dark:` utilities. */
+  readonly mode?: "dark" | "light";
   /** Overrides the host from `ThemeScopeHostContext`; must stay the same for the provider's life. */
   readonly host?: ThemeScopeHost;
   readonly children?: ReactNode;
@@ -83,11 +86,12 @@ function ScopeRelease({ host, scopeId }: Pick<ScopeEffectProps, "host" | "scopeI
 
 /**
  * Declares a native theme scope. The scope identity is allocated once per
- * mounted provider; changing `variables` (or calling `setTheme`) re-applies the
+ * mounted provider; changing `theme` (or calling `setTheme`) re-applies the
  * values to the same scope and never remounts children.
  */
 export function ThemeProvider({
-  variables,
+  theme,
+  mode,
   host: hostProp,
   children,
 }: ThemeProviderProps): ReactElement {
@@ -97,7 +101,12 @@ export function ThemeProvider({
   if (host === null) throw new Error("ThemeProvider needs a host prop or a ThemeScopeHostContext");
   const [scopeId] = useState(() => host.allocateScopeId());
   const [override, setOverride] = useState<ThemeVariables | null>(null);
-  const merged = normalizeThemeVariables({ ...variables, ...override });
+  const tokens = useMemo(() => parseTheme(theme), [theme]);
+  const merged = normalizeThemeVariables({
+    ...tokens,
+    ...override,
+    ...(mode === undefined ? {} : { "--sytui-color-scheme": mode }),
+  });
   const signature = themeVariablesSignature(merged);
   const context = useMemo<ThemeScopeContextValue>(
     () => ({
@@ -116,7 +125,27 @@ export function ThemeProvider({
       variables: merged,
       signature,
     }),
-    children,
+    createElement("theme-scope", { scopeId }, children),
     createElement(ScopeRelease, { host, scopeId }),
   );
+}
+
+function parseTheme(theme: ThemeVariables | string): ThemeVariables {
+  if (typeof theme !== "string") return normalizeThemeVariables(theme);
+  const variables: Record<string, string> = {};
+  const root = parse(theme);
+  for (const node of root.nodes) {
+    if (node.type === "comment") continue;
+    if (node.type !== "atrule" || node.name !== "theme" || node.nodes === undefined) {
+      throw new TypeError("ThemeProvider CSS must contain @theme custom-property declarations");
+    }
+    for (const declaration of node.nodes) {
+      if (declaration.type === "comment") continue;
+      if (declaration.type !== "decl" || !declaration.prop.startsWith("--")) {
+        throw new TypeError("ThemeProvider @theme accepts only custom-property declarations");
+      }
+      variables[declaration.prop] = declaration.value;
+    }
+  }
+  return normalizeThemeVariables(variables);
 }

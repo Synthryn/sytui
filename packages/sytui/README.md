@@ -163,7 +163,7 @@ await run(<Quit />).waitUntilExit();
 The `sytui/ui` catalogue includes layout, input, navigation, feedback, and
 rich-content surfaces such as `Markdown`, `CodeBlock`, `Transcript`, and
 `VirtualizedList`. The root facade also exports the theme helpers
-`defineTheme`, `createThemeProvider`, `token`, and `glyph`.
+`defineTheme`, `createThemeCompiler`, `token`, and `glyph`.
 
 The package root exports `run`, `RunOptions` and `SytuiHandle` for applications;
 `run` is the only application entry point. Low-level terminal assembly stays private to the facade. After

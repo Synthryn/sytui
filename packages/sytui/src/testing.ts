@@ -129,16 +129,19 @@ export async function render(
   });
   const settled = (): Promise<void> => settle(app);
   let closing: Promise<void> | null = null;
+  // `start()` alone only primes a few input reads; the run loop keeps reading for the whole session.
+  const running = app.run();
+  running.catch(() => undefined);
   const unmount = (): Promise<void> => {
     closing ??= (async () => {
       assembly.unmount();
       await app.close();
+      await running;
     })();
     return closing;
   };
   try {
-    await app.start();
-    await listening(input);
+    await Promise.race([listening(input), running]);
     await settled();
   } catch (cause: unknown) {
     await unmount().catch(() => undefined);

@@ -111,6 +111,11 @@ class SnapshotBuilder {
 
   visit(instance: DirectInstance, context: Context): void {
     if (instance.hidden) return;
+    if (instance.kind === "scope") {
+      // A theme scope has no native node: its members take its place in the tree.
+      for (const child of instance.children) this.visit(child, context);
+      return;
+    }
     if (instance.kind === "bridge") {
       if (this.#source.bridges.has(instance)) this.#bridge(instance, context);
       return;

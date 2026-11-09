@@ -337,3 +337,38 @@ fn detaching_programs_clears_their_projected_styles() {
     assert_eq!(style(&engine, 2, "padding-top"), None);
     let _ = (fixture(1), node(2), with_id(fixture(1), 9));
 }
+
+#[test]
+fn nearest_scope_color_scheme_overrides_global_and_updates_in_place() {
+    let mut engine = group_scene();
+    hover_environment(&mut engine, Some(false));
+    run(
+        &mut engine,
+        vec![
+            scope(1, 0, &[("--sytui-color-scheme", "dark")]),
+            scope(2, 1, &[("--sytui-color-scheme", "light")]),
+            scope(3, 1, &[]),
+            attach(2, &[DARK_BG_RED], 1),
+            attach(3, &[DARK_BG_RED], 2),
+            attach(4, &[DARK_BG_RED], 3),
+            attach(5, &[DARK_BG_RED], 0),
+        ],
+    )
+    .expect("scoped scene");
+    assert!(style(&engine, 2, "background").is_some());
+    assert_eq!(style(&engine, 3, "background"), None);
+    assert!(style(&engine, 4, "background").is_some(), "inherits parent mode");
+    assert_eq!(style(&engine, 5, "background"), None);
+    hover_environment(&mut engine, Some(true));
+    commit(&mut engine);
+    assert_eq!(style(&engine, 3, "background"), None, "light scope defeats global dark");
+    assert!(style(&engine, 5, "background").is_some());
+    run(&mut engine, vec![scope(1, 0, &[("--sytui-color-scheme", "light")])])
+        .expect("switch parent");
+    assert_eq!(style(&engine, 2, "background"), None);
+    assert_eq!(style(&engine, 4, "background"), None, "inherited mode invalidated");
+    run(&mut engine, vec![scope(1, 0, &[])]).expect("restore inherited global mode");
+    assert!(style(&engine, 2, "background").is_some());
+    assert!(style(&engine, 4, "background").is_some());
+    assert_eq!(style(&engine, 3, "background"), None);
+}

@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  createThemeProvider,
+  createThemeCompiler,
   cx,
   defineTheme,
   glyph,
   token,
   type ThemeRecipeName,
   type ThemeResult,
-  type ThemeProvider,
-  type ThemeProviderCompileInput,
+  type ThemeCompiler,
+  type ThemeCompilerCompileInput,
   type SytuiComposedClassName,
   type SytuiStyleClassName,
   type SytuiStyleClassNameForTheme,
@@ -105,7 +105,7 @@ describe("public theme authoring", () => {
   });
 
   it("freezes a literal theme and preserves typed references", () => {
-    const provider = createThemeProvider(theme);
+    const provider = createThemeCompiler(theme);
 
     expect(Object.isFrozen(theme)).toBe(true);
     expect(Object.isFrozen(theme.tokens)).toBe(true);
@@ -117,11 +117,11 @@ describe("public theme authoring", () => {
   });
 
   it("preserves typed aliases, utility aliases, and recipes at the public boundary", () => {
-    const provider: ThemeProvider<typeof theme> = createThemeProvider(theme);
+    const provider: ThemeCompiler<typeof theme> = createThemeCompiler(theme);
     const tokenName: ThemeTokenName<typeof theme> = "brand";
     const utilityAlias: ThemeUtilityAliasName<typeof theme> = "card";
     const recipeName: ThemeRecipeName<typeof theme> = "card";
-    const compileInput: ThemeProviderCompileInput<typeof theme> = { recipe: recipeName };
+    const compileInput: ThemeCompilerCompileInput<typeof theme> = { recipe: recipeName };
     expect(provider.token(tokenName)).toBe("brand");
     expect(utilityAlias).toBe("card");
     const compiled = provider.compile({
@@ -137,14 +137,14 @@ describe("public theme authoring", () => {
   });
 
   it("keeps dynamic utilities open while preserving runtime diagnostics", () => {
-    const provider = createThemeProvider(theme);
-    const strictInput: ThemeProviderCompileInput<typeof theme> = {
+    const provider = createThemeCompiler(theme);
+    const strictInput: ThemeCompilerCompileInput<typeof theme> = {
       recipe: "card",
       utilities: "card fg-accent",
     };
     // @ts-expect-error Literal recipe names stay closed to the declared theme.
-    const unknownRecipe: ThemeProviderCompileInput<typeof theme> = { recipe: "missing" };
-    const arbitraryUtility: ThemeProviderCompileInput<typeof theme> = {
+    const unknownRecipe: ThemeCompilerCompileInput<typeof theme> = { recipe: "missing" };
+    const arbitraryUtility: ThemeCompilerCompileInput<typeof theme> = {
       utilities: "card not-a-utility",
     };
     const invalidUtility = provider.compile(arbitraryUtility);
@@ -159,7 +159,7 @@ describe("public theme authoring", () => {
   });
 
   it("delegates compilation and resolution to the canonical compiler", () => {
-    const provider: ThemeProvider<typeof theme> = createThemeProvider(theme);
+    const provider: ThemeCompiler<typeof theme> = createThemeCompiler(theme);
     const compiled = provider.compile({
       style: { paint: { foreground: provider.token("accent") } },
     });

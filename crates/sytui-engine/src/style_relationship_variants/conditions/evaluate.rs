@@ -34,11 +34,12 @@ pub(super) struct Walk<'e> {
     pub(super) deps: BTreeSet<Dep>,
     pub(super) diagnostics: Vec<ConditionDiagnostic>,
     visits: usize,
+    dark: Option<bool>,
 }
 
 impl<'e> Walk<'e> {
-    pub(super) const fn new(engine: &'e StyleConditionEngine) -> Self {
-        Self { engine, deps: BTreeSet::new(), diagnostics: Vec::new(), visits: 0 }
+    pub(super) const fn new(engine: &'e StyleConditionEngine, dark: Option<bool>) -> Self {
+        Self { engine, deps: BTreeSet::new(), diagnostics: Vec::new(), visits: 0, dark }
     }
 
     fn diagnose(&mut self, code: ConditionDiagnosticCode, subject: &str) {
@@ -181,6 +182,9 @@ impl<'e> Walk<'e> {
     }
 
     fn media(&mut self, feature: &str, value: u32) -> Tri {
+        if let (true, Some(dark), true) = (feature == "dark", self.dark, value <= 1) {
+            return Tri::of(dark == (value == 1));
+        }
         let env = self.engine.environment();
         let (dep, known) = match feature {
             "min-columns" => {

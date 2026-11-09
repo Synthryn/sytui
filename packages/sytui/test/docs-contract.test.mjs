@@ -339,7 +339,7 @@ test("keeps public documentation aligned with the facade contracts", () => {
   assert.ok(api.includes("terminal owns its default background"));
   assert.ok(api.includes('className="opacity-50"'));
   assert.ok(api.includes("style={{ paint: { opacity: 1 } }}"));
-  for (const name of ["defineTheme", "createThemeProvider", "token", "glyph"]) {
+  for (const name of ["defineTheme", "createThemeCompiler", "token", "glyph"]) {
     assert.equal(readme.includes(`\x60${name}\x60`), true, `missing theme helper: ${name}`);
   }
 });

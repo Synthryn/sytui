@@ -690,7 +690,7 @@ Theme data is defined at the public facade and passed through `theme` options;
 applications do not need to import a renderer theme type:
 
 ```ts
-import { createThemeProvider, defineTheme, glyph } from "sytui";
+import { createThemeCompiler, defineTheme, glyph } from "sytui";
 
 const theme = defineTheme({
   id: "app",
@@ -704,17 +704,34 @@ const theme = defineTheme({
   glyphs: { marker: glyph("*", "+") },
 });
 
-const provider = createThemeProvider(theme);
+const provider = createThemeCompiler(theme);
 const brand = provider.token("brand");
 ```
 
 Pass the resulting `theme` in the options to `run`, for
 example `run(<App />, { theme })`. `defineTheme` freezes the declarative
-contract; `createThemeProvider` supplies typed token, alias, glyph, and recipe
+contract; `createThemeCompiler` supplies typed token, alias, glyph, and recipe
 references plus environment-aware compilation and resolution. For a literal
 theme, the provider's `recipe` compile option is narrowed to that theme's
 declared recipe names; a structural `SytuiTheme` remains open for adapters that
 discover recipes at runtime.
+
+### Scoped React themes
+
+`ThemeProvider` from `sytui` accepts `theme` as a custom-property map or `@theme`
+CSS and optional `mode="dark" | "light"`. It inherits tokens and mode from the
+nearest provider. Theme updates change native scopes without remounting children:
+
+```tsx
+<ThemeProvider theme={{ "--color-brand": "#0088ff", "--spacing": "4px" }} mode="dark">
+  <view className="bg-brand p-4 dark:text-white">Content</view>
+</ThemeProvider>
+```
+
+Pass custom token names to `run`'s `tailwind.theme` so the official compiler knows
+the utilities; providers override their values at runtime. `useThemeScope()`
+exposes the stable scope ID and `setTheme(map | null)` for an imperative override
+layer; `null` restores the provider's tokens.
 
 Theme tokens are semantic names used by `fg-TOKEN`, `bg-TOKEN`, and
 `border-TOKEN`; they keep component code independent of a particular terminal

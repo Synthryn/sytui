@@ -734,6 +734,21 @@ Use existing batch fragmentation and shared resident accounting; never evict
 live attachments. Session recreation requires re-registration before attachment.
 State, resize and theme-value changes do not recompile or retransmit programs.
 
+`ThemeProvider` from `sytui` renders a transparent `theme-scope` host, not a native
+layout node. Its `theme` prop accepts a CSS custom-property map or `@theme` CSS;
+nested scopes inherit tokens. The direct root supplies `ThemeScopeHostContext`
+and forwards updates/removals to its native mutation queue. Updating theme values
+keeps the scope, native handles, React state and focus intact.
+
+The optional `mode="dark" | "light"` writes the reserved scope variable
+`--sytui-color-scheme`. Native condition evaluation reads the nearest inherited
+value before the root dark preference. Token-only nested providers inherit mode;
+an explicit light provider overrides a dark parent. Scope reads participate in
+normal invalidation, including when a mode override is removed. Applications
+should use `mode`, rather than authoring the reserved variable themselves.
+The legacy immutable compiler helper is `createThemeCompiler`/`ThemeCompiler`;
+it is separate from the React provider.
+
 ### Retained display, grid and text fields
 
 The manifest's `retainedFields` table is the lowering/layout agreement. New

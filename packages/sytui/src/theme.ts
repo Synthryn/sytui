@@ -51,9 +51,9 @@ export type ThemeRecipeName<Theme extends SytuiTheme> = keyof NonNullable<Theme[
 export type ThemeGlyphNameOf<Theme extends SytuiTheme> = keyof Theme["glyphs"] & string;
 
 export type ThemeColorDepth = SytuiColorDepth;
-export type ThemeProviderEnvironment = StyleEnvironment;
+export type ThemeCompilerEnvironment = StyleEnvironment;
 
-export interface ThemeProviderCompileInput<Theme extends SytuiTheme = SytuiTheme> {
+export interface ThemeCompilerCompileInput<Theme extends SytuiTheme = SytuiTheme> {
   readonly defaults?: SytuiAuthorStyle;
   readonly themeRecipe?: SytuiStyleRecipe;
   /** A recipe registered by the theme; the default structural theme stays open. */
@@ -139,17 +139,17 @@ export type ThemeResult<Value> =
   | Readonly<{ readonly ok: true; readonly value: Value }>
   | Readonly<{ readonly ok: false; readonly error: ThemeContractError }>;
 
-export interface ThemeProviderOptions {
+export interface ThemeCompilerOptions {
   readonly maxCacheEntries?: number;
 }
 
 /** Compiler-backed, typed view of one immutable public theme. */
-export interface ThemeProvider<Theme extends SytuiTheme = SytuiTheme> {
+export interface ThemeCompiler<Theme extends SytuiTheme = SytuiTheme> {
   readonly theme: Theme;
   readonly token: <Name extends ThemeTokenName<Theme>>(name: Name) => ThemeToken<Name>;
   readonly glyph: <Name extends ThemeGlyphNameOf<Theme>>(name: Name) => ThemeGlyphName<Name>;
-  readonly compile: (input?: ThemeProviderCompileInput<Theme>) => ThemeResult<ThemeCompilation>;
-  readonly resolve: (environment?: ThemeProviderEnvironment) => ThemeResult<ThemeResolved>;
+  readonly compile: (input?: ThemeCompilerCompileInput<Theme>) => ThemeResult<ThemeCompilation>;
+  readonly resolve: (environment?: ThemeCompilerEnvironment) => ThemeResult<ThemeResolved>;
 }
 
 /**
@@ -181,10 +181,10 @@ export function glyph(
 }
 
 /** Bind the canonical core compiler to a frozen public theme. */
-export function createThemeProvider<const Theme extends SytuiTheme>(
+export function createThemeCompiler<const Theme extends SytuiTheme>(
   theme: Theme,
-  options: ThemeProviderOptions = {},
-): ThemeProvider<Theme> {
+  options: ThemeCompilerOptions = {},
+): ThemeCompiler<Theme> {
   const coreProvider = createCoreThemeProvider(theme, options);
   const provider = {
     theme: coreProvider.theme,
@@ -192,10 +192,10 @@ export function createThemeProvider<const Theme extends SytuiTheme>(
       coreProvider.token(name),
     glyph: <Name extends ThemeGlyphNameOf<Theme>>(name: Name): ThemeGlyphName<Name> =>
       coreProvider.glyph(name),
-    compile: (input: ThemeProviderCompileInput<Theme> = {}): ThemeResult<ThemeCompilation> =>
+    compile: (input: ThemeCompilerCompileInput<Theme> = {}): ThemeResult<ThemeCompilation> =>
       coreProvider.compile(input),
-    resolve: (environment: ThemeProviderEnvironment = {}): ThemeResult<ThemeResolved> =>
+    resolve: (environment: ThemeCompilerEnvironment = {}): ThemeResult<ThemeResolved> =>
       coreProvider.resolve(environment),
-  } satisfies ThemeProvider<Theme>;
+  } satisfies ThemeCompiler<Theme>;
   return Object.freeze(provider);
 }

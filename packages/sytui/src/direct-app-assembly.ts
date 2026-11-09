@@ -1,5 +1,5 @@
 import { inspect } from "node:util";
-import type { ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
 import { resolveTheme, type StyleEnvironment, type StyleTheme } from "@sytui/core";
 import {
   NativeMutationTransactionAllocator,
@@ -53,6 +53,7 @@ import {
 } from "./tailwind/compiler.ts";
 import { encodeProgramRecord } from "./tailwind/contract.ts";
 import { defaultTailwindCompiler } from "./tailwind/default-compiler.ts";
+import { createThemeScopeHost, ThemeScopeHostContext } from "./theme-provider/index.ts";
 
 export interface DirectAppAssemblyOptions {
   /** `run`'s `actions`: a registry the application owns or a handler map. */
@@ -426,6 +427,11 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     gate: { active: () => signals.listeners.size > 0, requestFrame: signals.requestFrame },
   });
   env.attach(root);
+  const themeHost = createThemeScopeHost({
+    apply: ({ scopeId, parentScopeId, variables }) =>
+      root.setThemeScope(scopeId, parentScopeId, variables),
+    release: (scopeId) => root.removeThemeScope(scopeId),
+  });
   const requestFrame = (): void => queueMicrotask(signals.notify);
   const events = createDirectEvents({
     graph,
@@ -444,13 +450,14 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     assertStyleTheme(style());
     return publisher.publish(context);
   };
-
   const held: { readonly element: ReactNode }[] = [];
   let unmounted = false;
-  const renderNow = (element: ReactNode): void => {
-    env.store.runRender("eager", () => root.render(env.wrap(element)));
-  };
-  /** The tree renders once the compiler exists; the latest element rendered before then wins. */
+  const renderNow = (element: ReactNode): void =>
+    env.store.runRender("eager", () =>
+      root.render(
+        env.wrap(createElement(ThemeScopeHostContext.Provider, { value: themeHost }, element)),
+      ),
+    );
   const ready = (async (): Promise<void> => {
     await compilers.ready();
     const waiting = held.pop();
@@ -493,7 +500,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     ready,
     render: (element) => {
       if (compilers.isReady()) renderNow(element);
-      else held[0] = { element };
+      else held[0] = { element }; // the latest element before the compiler exists wins
     },
     unmount,
   };

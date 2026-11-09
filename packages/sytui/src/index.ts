@@ -67,6 +67,8 @@ export {
   type SytuiInputAttachmentOptions,
 } from "./input-attachment.ts";
 export * from "./theme.ts";
+export { ThemeProvider, useThemeScope } from "./theme-provider/index.ts";
+export type { ThemeProviderProps, ThemeVariables } from "./theme-provider/index.ts";
 
 export { DEFAULT_RESOURCE_PROFILE };
 export { DEFAULT_FOOTER_HEIGHT };

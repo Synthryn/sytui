@@ -1,0 +1,318 @@
+import { createElement as h, useEffect, useState, type ReactElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { decodeSliceMutationCommit, type SliceMutation } from "@sytui/jsx";
+import {
+  createVirtualScreen,
+  type VirtualCell,
+  type VirtualScreen,
+} from "../../sytui-host-node/test/virtual-screen.ts";
+import * as host from "../src/host-app.ts";
+import type { SytuiApp } from "../src/facade-types.ts";
+import { ThemeProvider } from "../src/index.ts";
+import { render, type RenderResult } from "../src/testing.ts";
+
+const create = host.createSourceApp;
+
+/** Wraps the real host: the native session still paints, its cells are read back from the terminal bytes. */
+function observe(reducedMotion = false) {
+  const batches: SliceMutation[][] = [];
+  const apps: SytuiApp<null>[] = [];
+  let screen: VirtualScreen | null = null;
+  let size = "";
+  vi.spyOn(host, "createSourceApp").mockImplementation((options) => {
+    const direct = options.source.direct;
+    const output = options.advanced?.output;
+    if (direct === undefined || output === undefined) throw new Error("expected a direct host");
+    output.write = (chunk?: unknown, ...rest: unknown[]): boolean => {
+      const bytes = chunk instanceof Uint8Array ? chunk : new TextEncoder().encode(String(chunk));
+      const key = `${output.columns}x${output.rows}`;
+      if (screen === null || key !== size)
+        screen = createVirtualScreen(output.columns, output.rows);
+      size = key;
+      try {
+        screen.apply(bytes);
+      } catch (cause) {
+        throw new Error("virtual screen rejected terminal bytes", { cause });
+      }
+      for (const argument of rest) {
+        if (typeof argument === "function") Reflect.apply(argument, undefined, []);
+      }
+      return true;
+    };
+    const renderRoot = (...args: Parameters<typeof direct.renderRoot>) => {
+      const result = direct.renderRoot(...args);
+      if (result.direct !== undefined) {
+        batches.push([...decodeSliceMutationCommit(result.direct.encoded).operations]);
+      }
+      return result;
+    };
+    const observed = { ...direct, renderRoot };
+    const app = create({
+      ...options,
+      ...(reducedMotion
+        ? { styleEnvironment: { ...options.styleEnvironment, reducedMotion } }
+        : {}),
+      source: { ...options.source, direct: observed },
+    });
+    apps.push(app);
+    return app;
+  });
+  const snapshot = () => {
+    if (screen === null) throw new Error("nothing painted");
+    return screen.snapshot();
+  };
+  return {
+    batches,
+    snapshot,
+    app: (): SytuiApp<null> => {
+      const app = apps.at(-1);
+      if (app === undefined) throw new Error("host not mounted");
+      return app;
+    },
+    /** The painted cell of the label's first character. */
+    cell: (label: string): VirtualCell => {
+      const { rows, cells } = snapshot();
+      const row = rows.findIndex((text) => text.includes(label));
+      const cell = cells[row]?.[rows[row]?.indexOf(label) ?? -1];
+      if (cell === undefined) throw new Error(`label ${label} is not painted`);
+      return cell;
+    },
+  };
+}
+
+const noop = (): void => undefined;
+const label = (
+  text: string,
+  className: string,
+  props: Readonly<Record<string, unknown>> = {},
+): ReactElement => h("text", { className, ...props }, text);
+const column = (...children: ReactElement[]): ReactElement =>
+  h("view", { className: "flex flex-col" }, ...children);
+const swatches = [label("R", "bg-red-500"), label("B", "bg-blue-500")];
+const mounted: RenderResult[] = [];
+
+async function mount(
+  element: ReactElement,
+  options?: Parameters<typeof render>[1],
+): Promise<RenderResult> {
+  const result = await render(element, options);
+  mounted.push(result);
+  return result;
+}
+
+async function cleanup(): Promise<void> {
+  for (const result of mounted.splice(0)) await result.unmount();
+  vi.restoreAllMocks();
+}
+
+describe("direct variants on a real native cell session", () => {
+  afterEach(cleanup);
+
+  it("paints hover and a class string that changes after the first frame", async () => {
+    const observed = observe();
+    const tree = (dynamic: string): ReactElement =>
+      column(
+        h("view", { className: "bg-red-500 hover:bg-blue-500", onPress: noop }, label("H", "")),
+        label("D", dynamic),
+        ...swatches,
+      );
+    const result = await mount(tree("bg-red-500"));
+    const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
+    expect(R).not.toEqual(B);
+    expect(observed.cell("H").background).toEqual(R);
+    await result.user.hover(result.getByText("H"));
+    expect(observed.cell("H").background).toEqual(B);
+    await result.user.hover(result.getByText("R"));
+    expect(observed.cell("H").background).toEqual(R);
+    await result.rerender(tree("bg-blue-500"));
+    expect(observed.cell("D").background).toEqual(B);
+    expect(
+      observed.batches.flat().filter((operation) => operation.kind === "register-programs"),
+    ).not.toHaveLength(0);
+  });
+
+  it("hides md:hidden exactly at 48 columns", async () => {
+    const result = await mount(column(label("responsive", "md:hidden")), { columns: 47 });
+    expect(result.queryByText("responsive")).not.toBeNull();
+    await result.user.resize(48, 24);
+    expect(result.queryByText("responsive")).toBeNull();
+    await result.user.resize(47, 24);
+    expect(result.queryByText("responsive")).not.toBeNull();
+  });
+
+  it("styles a group child from its hovered parent and a peer sibling from checked", async () => {
+    const observed = observe();
+    const tree = (checked: boolean): ReactElement =>
+      column(
+        h(
+          "view",
+          { className: "group", onPress: noop },
+          label("G", ""),
+          label("C", "bg-red-500 group-hover:bg-blue-500"),
+        ),
+        h(
+          "view",
+          null,
+          label("P", "peer", { checked }),
+          label("S", "bg-red-500 peer-checked:bg-blue-500"),
+        ),
+        ...swatches,
+      );
+    const result = await mount(tree(false));
+    const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
+    expect(observed.cell("C").background).toEqual(R);
+    expect(observed.cell("S").background).toEqual(R);
+    await result.user.hover(result.getByText("G"));
+    expect(observed.cell("C").background).toEqual(B);
+    await result.rerender(tree(true));
+    expect(observed.cell("S").background).toEqual(B);
+    await result.rerender(tree(false));
+    expect(observed.cell("S").background).toEqual(R);
+  });
+
+  it("follows aria and data attributes", async () => {
+    const observed = observe();
+    const tree = (on: boolean, state: string): ReactElement =>
+      column(
+        label("A", "aria-selected:font-bold", { "aria-selected": on }),
+        label("D", "bg-red-500 data-[state=open]:bg-blue-500", { "data-state": state }),
+        ...swatches,
+      );
+    const result = await mount(tree(false, "closed"));
+    const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
+    expect(observed.cell("A").bold).toBe(false);
+    expect(observed.cell("D").background).toEqual(R);
+    await result.rerender(tree(true, "open"));
+    expect(observed.cell("A").bold).toBe(true);
+    expect(observed.cell("D").background).toEqual(B);
+  });
+
+  it("shows focus-visible for keyboard focus only, and focus-within on ancestors", async () => {
+    const observed = observe();
+    const result = await mount(
+      column(
+        h("view", { className: "bg-red-500", onPress: noop }, label("O", "")),
+        h(
+          "view",
+          { className: "focus-within:bg-blue-500" },
+          label("W", ""),
+          h(
+            "view",
+            { className: "bg-red-500 focus-visible:bg-blue-500", onPress: noop },
+            label("F", ""),
+          ),
+        ),
+        ...swatches,
+      ),
+    );
+    const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
+    await result.user.press(result.getByText("O"));
+    await result.user.press(result.getByText("F"));
+    expect(observed.cell("F").background).toEqual(R);
+    expect(observed.cell("W").background).toEqual(B);
+    await result.user.press(result.getByText("O"));
+    await result.user.keyboard("{Tab}");
+    expect(observed.cell("F").background).toEqual(B);
+  });
+
+  it("uses the nearest provider's mode and the reduced-motion preference", async () => {
+    const observed = observe(true);
+    const dark = "bg-red-500 dark:bg-blue-500";
+    await mount(
+      column(
+        h(
+          ThemeProvider,
+          { theme: {}, mode: "dark" },
+          label("D", dark),
+          h(ThemeProvider, { theme: {} }, label("I", dark)),
+          h(ThemeProvider, { theme: {}, mode: "light" }, label("L", dark)),
+        ),
+        label("M", "bg-red-500 motion-reduce:bg-blue-500"),
+        ...swatches,
+      ),
+    );
+    const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
+    for (const name of ["D", "I", "M"]) expect(observed.cell(name).background).toEqual(B);
+    expect(observed.cell("L").background).toEqual(R);
+  });
+
+  it("rejects an unsupported class in strict mode", async () => {
+    await expect(
+      render(column(label("X", "not-a-real-utility")), { strictUtilities: true }),
+    ).rejects.toThrow(/not-a-real-utility/u);
+  });
+});
+
+describe("theme switching on a live session", () => {
+  afterEach(cleanup);
+
+  it("changes colour, spacing and radius tokens without remounting or losing input state", async () => {
+    const observed = observe();
+    const counters = { mounts: 0, unmounts: 0, text: "" };
+    const Field = (): ReactElement => {
+      const [value, setValue] = useState("");
+      counters.text = value;
+      useEffect(() => {
+        counters.mounts += 1;
+        return () => {
+          counters.unmounts += 1;
+        };
+      }, []);
+      return h(
+        "view",
+        null,
+        h("input", {
+          value,
+          onChange: setValue,
+          className: "w-20 bg-brand p-(--gap) rounded-card",
+        }),
+      );
+    };
+    const themes = [
+      { "--color-brand": "#ff0000", "--gap": "0px", "--radius-card": "0px" },
+      { "--color-brand": "#0000ff", "--gap": "16px", "--radius-card": "16px" },
+    ] as const;
+    const tree = (index: 0 | 1): ReactElement =>
+      h(
+        ThemeProvider,
+        { theme: themes[index] },
+        h(ThemeProvider, { theme: { "--color-nested": "#00ff00" } }, h(Field)),
+      );
+    const result = await mount(tree(0), {
+      tailwind: { theme: "@theme { --color-brand: #ff0000; --radius-card: 0px; }" },
+    });
+    await result.user.keyboard("{Tab}");
+    await result.user.type("ab");
+    expect(counters.text).toBe("ab");
+    const app = observed.app();
+    const focus = app.interaction.snapshot.focusedNodeId;
+    const nodes = app.interaction.artifacts?.accessibility.nodes.map((node) => node.id);
+    const before = observed.snapshot();
+    const spansBefore = app.textSelection?.snapshot.frame?.spans.map((span) => [
+      span.row,
+      span.column,
+    ]);
+    const sent = observed.batches.length;
+
+    await result.rerender(tree(1));
+    const after = observed.snapshot();
+    expect(after.cells).not.toEqual(before.cells);
+    expect(
+      app.textSelection?.snapshot.frame?.spans.map((span) => [span.row, span.column]),
+    ).not.toEqual(spansBefore);
+    const operations = observed.batches
+      .slice(sent)
+      .flat()
+      .filter((operation) => operation.kind !== "commit");
+    expect(operations).not.toHaveLength(0);
+    expect(operations.every((operation) => operation.kind === "set-theme-scope")).toBe(true);
+    expect(app.interaction.snapshot.focusedNodeId).toBe(focus);
+    expect(app.interaction.artifacts?.accessibility.nodes.map((node) => node.id)).toEqual(nodes);
+    expect(counters).toEqual({ mounts: 1, unmounts: 0, text: "ab" });
+
+    await result.rerender(tree(0));
+    expect(observed.snapshot().cells).toEqual(before.cells);
+    expect(app.interaction.snapshot.focusedNodeId).toBe(focus);
+    expect(counters).toEqual({ mounts: 1, unmounts: 0, text: "ab" });
+  });
+});

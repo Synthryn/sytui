@@ -1,6 +1,6 @@
 import type { BridgeOverlay, DirectStyleEvidence, NativeStyleProblem } from "@sytui/react";
 import type { NativeMutationTransactionAllocator } from "@sytui/host-node";
-import type { DirectInputHooks } from "./direct-events.ts";
+import type { DirectInputHooks, DirectStyleNodes } from "./direct-events.ts";
 import type { SytuiAppOptions, SytuiRenderRoot } from "./facade-types.ts";
 import type { SytuiInputBinding } from "./input-binding.ts";
 import type {
@@ -41,7 +41,7 @@ export interface DirectFrameHost {
   /** Attributes the native evaluator's refused declarations to their components; strict policies throw the first. */
   reportStyleDiagnostics(problems: readonly NativeStyleProblem[]): void;
   /** The hover owner and pressed node the bridge subtrees were last styled with. */
-  styleNodes(): Readonly<{ hovered: bigint | null; active: bigint | null }>;
+  styleNodes(): DirectStyleNodes;
   /** Replaces the semantic render root: yields each frame's artifacts and mutations. */
   readonly renderRoot: SytuiRenderRoot;
   /** Raw key, press, hover and focus handlers around the legacy input route. */

@@ -322,9 +322,10 @@ impl EngineState {
         target: ConditionTarget,
         record: &ProgramRecord<'_>,
         condition: &Condition<'_>,
+        dark: Option<bool>,
     ) -> EngineResult<bool> {
         self.program_eval.stats.condition_evaluations += 1;
-        match self.program_eval.conditions.evaluate(target, condition) {
+        match self.program_eval.conditions.evaluate_with_dark(target, condition, dark) {
             Ok(outcome) => {
                 for diagnostic in outcome.diagnostics {
                     self.program_eval.report_condition(
@@ -384,13 +385,25 @@ impl EngineState {
         &mut self,
         handle: HostHandle,
         record: &ProgramRecord<'_>,
+        dark: Option<bool>,
     ) -> EngineResult<bool> {
         let target = ConditionTarget {
             node: RelationshipNode::new(handle.node(), handle.generation()),
             program_id: record.program_id,
             filter: false,
         };
-        self.evaluate_condition(handle, target, record, &record.conditions)
+        self.evaluate_condition(handle, target, record, &record.conditions, dark)
+    }
+
+    /// The nearest theme scope's `--sytui-color-scheme` (`dark`/`light`), if any.
+    fn scope_dark(&self, node: NodeId) -> Option<bool> {
+        let scope = self.effective_scope(node);
+        let mode = self.programs.scopes().resolve_variable(scope, "--sytui-color-scheme").ok()?;
+        match mode.value.as_deref() {
+            Some("dark") => Some(true),
+            Some("light") => Some(false),
+            _ => None,
+        }
     }
 
     /// Owners with child/descendant-targeting programs: whether any reaches all descendants.
@@ -471,13 +484,21 @@ impl EngineState {
             parsed
                 .push(program.record().map_err(|error| EngineError::invalid_state(error.code()))?);
         }
+        let scope = self.effective_scope(node_id);
+        let mode = self.programs.scopes().resolve_variable(scope, "--sytui-color-scheme").ok();
+        let dark = mode.as_ref().and_then(|resolution| match resolution.value.as_deref() {
+            Some("dark") => Some(true),
+            Some("light") => Some(false),
+            _ => None,
+        });
+        let reads = RefCell::new(mode.map_or_else(Vec::new, |resolution| resolution.reads));
         let mut active = Vec::with_capacity(parsed.len());
         for record in &parsed {
             let target =
                 ConditionTarget { node: relation, program_id: record.program_id, filter: false };
             let cached = self.program_eval.outcomes.get(&target).copied();
             let on = if force || cached.is_none() || dirty.contains(&target) {
-                let on = self.evaluate_program(handle, record)?;
+                let on = self.evaluate_program(handle, record, dark)?;
                 changed |= cached != Some(on);
                 on
             } else {
@@ -517,12 +538,25 @@ impl EngineState {
                 program_id: record.program_id,
                 filter: false,
             };
+            let owner_dark = self.scope_dark(*owner);
             let mut on = if force || dirty.contains(&owner_target) {
-                self.evaluate_condition(owner_handle, owner_target, record, &record.conditions)?
+                self.evaluate_condition(
+                    owner_handle,
+                    owner_target,
+                    record,
+                    &record.conditions,
+                    owner_dark,
+                )?
             } else if let Some(cached) = self.program_eval.outcomes.get(&owner_target).copied() {
                 cached
             } else {
-                self.evaluate_condition(owner_handle, owner_target, record, &record.conditions)?
+                self.evaluate_condition(
+                    owner_handle,
+                    owner_target,
+                    record,
+                    &record.conditions,
+                    owner_dark,
+                )?
             };
             if on {
                 let target =
@@ -530,7 +564,7 @@ impl EngineState {
                 let cached = self.program_eval.outcomes.get(&target).copied();
                 on = match cached {
                     Some(cached) if !force && !dirty.contains(&target) => cached,
-                    _ => self.evaluate_condition(handle, target, record, &record.filter)?,
+                    _ => self.evaluate_condition(handle, target, record, &record.filter, dark)?,
                 };
             }
             if on {

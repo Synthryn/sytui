@@ -16,6 +16,15 @@ import {
   propFunction,
 } from "./direct-interaction-props.ts";
 
+export interface DirectStyleNodes {
+  readonly hovered: bigint | null;
+  readonly active: bigint | null;
+  /** The focused native node, live: committed artifacts lag the focus move that triggers the restyle. */
+  readonly focused?: bigint | null;
+  readonly focusVisible?: boolean;
+  readonly focusWithin?: readonly bigint[];
+}
+
 /**
  * The two seams `native-facade-input.ts` calls around legacy routing. All four
  * take the native shape of the event (a decoded semantic event, or a parser
@@ -31,7 +40,7 @@ export interface DirectInputHooks {
   /** Fires `onFocus`/`onBlur` for a focus move that did not come through input (`ref.focus()`, a publication). */
   syncFocus(): void;
   /** The hover owner and pressed node as the pointer routes last left them. */
-  styleNodes(): Readonly<{ hovered: bigint | null; active: bigint | null }>;
+  styleNodes(): DirectStyleNodes;
 }
 
 export interface DirectEventsOptions {
@@ -188,6 +197,7 @@ class Events implements DirectInputHooks {
   readonly #onStyleNodes: (() => void) | undefined;
   #focused: bigint | null;
   readonly #input: DirectInput;
+  #keyboardFocus = false;
 
   constructor(options: DirectEventsOptions) {
     this.#graph = options.graph;
@@ -202,11 +212,13 @@ class Events implements DirectInputHooks {
   }
 
   preRouteEvent(event: SemanticEvent): boolean {
+    if (event.kind === "pointer" && event.phase === "press") this.#setKeyboardFocus(false);
     return this.#preRoute(keyOf(event), true);
   }
 
   preRouteRecord(record: NativeInputRecord): boolean {
     const event = record.event;
+    if (event.type === "mouse" && event.action === "press") this.#setKeyboardFocus(false);
     if (event.type === "text") return this.#input.text(event);
     if (event.type === "paste") return this.#input.paste(event);
     return this.#preRoute(keyOfRecord(event), false);
@@ -226,8 +238,27 @@ class Events implements DirectInputHooks {
     else this.#postKey(keyOfRecord(event), receipt);
   }
 
-  styleNodes(): Readonly<{ hovered: bigint | null; active: bigint | null }> {
-    return { hovered: this.#styleHover, active: this.#styleActive };
+  styleNodes(): DirectStyleNodes {
+    const focusWithin: bigint[] = [];
+    const focused = this.#graph.focusedNode();
+    let at = focused === null ? undefined : this.#graph.resolve(focused);
+    for (; at !== undefined; at = at.parent ?? undefined) {
+      // Scopes and bridges have no native node of their own.
+      if (at.kind !== "scope" && at.kind !== "bridge") focusWithin.push(at.handle.node);
+    }
+    return {
+      hovered: this.#styleHover,
+      active: this.#styleActive,
+      focused,
+      focusVisible: this.#keyboardFocus,
+      focusWithin,
+    };
+  }
+
+  #setKeyboardFocus(value: boolean): void {
+    if (value === this.#keyboardFocus) return;
+    this.#keyboardFocus = value;
+    this.#onStyleNodes?.();
   }
 
   syncFocus = (): void => {
@@ -265,6 +296,7 @@ class Events implements DirectInputHooks {
 
   #preRoute(input: NativeKey | null, insertText: boolean): boolean {
     if (input === null) return false;
+    if (input.phase !== "release") this.#setKeyboardFocus(true);
     const node = this.#graph.focusedNode();
     const target = node === null ? undefined : this.#graph.resolve(node);
     if (target === undefined) return false;
