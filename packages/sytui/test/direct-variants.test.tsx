@@ -236,6 +236,20 @@ describe("direct variants on a real native cell session", () => {
     expect(observed.cell("F").background).toEqual(B);
   });
 
+  it("styles the first focusable control in the first frame, and no other node", async () => {
+    const observed = observe();
+    await mount(
+      column(
+        h("view", { className: "bg-red-500 focus:bg-blue-500", onPress: noop }, label("F", "")),
+        h("view", { className: "bg-red-500 focus:bg-blue-500", onPress: noop }, label("U", "")),
+        ...swatches,
+      ),
+    );
+    const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
+    expect(observed.cell("F").background).toEqual(B);
+    expect(observed.cell("U").background).toEqual(R);
+  });
+
   it("uses the nearest provider's mode and the reduced-motion preference", async () => {
     const observed = observe(true);
     const dark = "bg-red-500 dark:bg-blue-500";

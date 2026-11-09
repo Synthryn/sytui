@@ -1,6 +1,36 @@
-import type { InputInteractionArtifactSnapshot, NativeStyleStateEvidence } from "@sytui/host-node";
+import {
+  predictedInitialFocus,
+  type InputInteractionArtifactSnapshot,
+  type NativeStyleStateEvidence,
+} from "@sytui/host-node";
 import type { DirectStyleEvidence } from "@sytui/react";
 import type { DirectStyleNodes } from "./direct-events.ts";
+
+/**
+ * Publication focuses the first focusable control when nothing is focused yet; the first tree is
+ * styled for it (`focus:` and `focus-within:`) so the focus move needs no second frame.
+ */
+function withInitialFocus(
+  nodes: DirectStyleNodes,
+  artifacts: InputInteractionArtifactSnapshot,
+  defaultFocusTarget: bigint | null,
+): DirectStyleNodes {
+  if (nodes.focused !== null) return nodes;
+  const predicted = predictedInitialFocus(artifacts, defaultFocusTarget);
+  if (predicted === null) return nodes;
+  const parents = new Map(artifacts.parents.map((entry) => [entry.childId, entry.parentId]));
+  const focusWithin: bigint[] = [];
+  const seen = new Set<bigint>();
+  for (
+    let at: bigint | null = predicted;
+    at !== null && !seen.has(at);
+    at = parents.get(at) ?? null
+  ) {
+    seen.add(at);
+    focusWithin.push(at);
+  }
+  return { ...nodes, focused: predicted, focusWithin };
+}
 
 /** The attribute and marker evidence of one node, in the host's transport shape. */
 function markers(evidence: DirectStyleEvidence): Partial<NativeStyleStateEvidence> {
@@ -34,10 +64,12 @@ export function directStyleStates(
     readonly generation: string;
   }[],
   artifacts: InputInteractionArtifactSnapshot,
-  nodes: DirectStyleNodes,
+  styleNodes: DirectStyleNodes,
   evidence: ReadonlyMap<bigint, DirectStyleEvidence>,
   generationOf: (node: bigint) => bigint,
+  defaultFocusTarget: bigint | null,
 ): readonly NativeStyleStateEvidence[] {
+  const nodes = withInitialFocus(styleNodes, artifacts, defaultFocusTarget);
   const focused = nodes.focused?.toString(10) ?? null;
   const hovered = nodes.hovered?.toString(10);
   const active = nodes.active?.toString(10);

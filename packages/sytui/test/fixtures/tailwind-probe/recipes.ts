@@ -416,6 +416,15 @@ function variantScene(row: Row, probe: string): Scene {
         { onPress: () => undefined, "aria-label": "outer", className: "w-full" },
         standard({ probe: cx(probe, "opacity-50"), focusable: false })(classes, on),
       );
+  } else if (className.startsWith("focus:")) {
+    // The first focusable control is focused on mount: a preceding one keeps the probe unfocused until Tab.
+    scene = (classes, on) =>
+      h(
+        "view",
+        null,
+        h("view", { key: "s", onPress: () => undefined, className: "w-[32px] h-[16px]" }),
+        plain(classes, on),
+      );
   } else if (className.startsWith("first:") || className.startsWith("odd:")) {
     // Active when nothing precedes the probe; inactive when a spacer sibling is inserted before it.
     scene = (classes, on) =>

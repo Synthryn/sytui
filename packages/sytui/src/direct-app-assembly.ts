@@ -248,6 +248,7 @@ function environmentOptions(options: DirectAppAssemblyOptions): DirectEnvironmen
 function createHostLink() {
   let host: DirectHostBindings | null = null;
   const focusedNode = (): bigint | null => host?.focusedNode() ?? null;
+  const defaultFocusTarget = (): bigint | null => host?.defaultFocusTarget() ?? null;
   const style = (): ReturnType<DirectHostBindings["style"]> => {
     if (host === null) throw new TypeError("the direct source is not bound to a running host");
     return host.style();
@@ -261,6 +262,7 @@ function createHostLink() {
   });
   return {
     focusedNode,
+    defaultFocusTarget,
     style,
     graph,
     bind: (next: DirectHostBindings): void => {
@@ -430,7 +432,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   const compilers = createCompilerSlot(options.tailwind);
   const legacyUsage = createLegacyUsage();
   const hostLink = createHostLink();
-  const { focusedNode, graph, style } = hostLink;
+  const { defaultFocusTarget, focusedNode, graph, style } = hostLink;
   const motionAuthoring = optionalMotionAuthoring();
   const profiler = options.profile === undefined ? undefined : new FrameProfiler(options.profile);
   const generations = new Map<bigint, bigint>();
@@ -516,6 +518,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     transactionAllocator,
     generations,
     focusedNode,
+    defaultFocusTarget,
     inputBindings: inputs.bindings,
     renderRoot,
     bind: hostLink.bind,

@@ -54,6 +54,7 @@ export interface DirectFrameSourceOptions {
   readonly transactionAllocator: NativeMutationTransactionAllocator;
   readonly generations: ReadonlyMap<bigint, bigint>;
   readonly focusedNode: () => bigint | null;
+  readonly defaultFocusTarget: () => bigint | null;
   readonly inputBindings: () => readonly SytuiInputBinding[];
   readonly bind: (host: DirectHostBindings) => void;
   readonly prepare: () => Promise<void>;
@@ -113,6 +114,7 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
       inputBindings: options.inputBindings,
       emptyCommit: () => publisher.emptyCommit(),
       generationOf: (node: bigint) => options.generations.get(node) ?? 1n,
+      defaultFocusTarget: options.defaultFocusTarget,
       overlays: () => bridgeMounter.overlays(),
       styleNodes: () => events.styleNodes(),
       styleEvidence: () => root.styleEvidence,

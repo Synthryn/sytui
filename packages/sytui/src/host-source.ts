@@ -17,6 +17,8 @@ import type {
 export interface DirectHostBindings {
   /** The host's focused native node. */
   readonly focusedNode: () => bigint | null;
+  /** The application's preferred focus target, as publication applies it (null: first focusable). */
+  readonly defaultFocusTarget: () => bigint | null;
   /** Moves host focus to a native node (`ref.focus()`); throws when refused. */
   readonly focus: (node: bigint) => void;
   /** The presentation inputs the legacy bridge lowers catalogue subtrees with. */
@@ -35,6 +37,8 @@ export interface DirectFrameHost {
   emptyCommit(): Uint8Array;
   /** The native generation of a node the direct root or a bridge subtree created. */
   generationOf(node: bigint): bigint;
+  /** The application's preferred initial focus target, null when it has none. */
+  defaultFocusTarget(): bigint | null;
   /** The overlay-holding bridge subtrees currently mounted, which the facade plans after each natural commit. */
   overlays(): readonly BridgeOverlay[];
   /** The attribute and marker evidence of every direct node that has some, by native node id. */

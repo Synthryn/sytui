@@ -221,9 +221,11 @@ function bindDirectHost<State>(
   direct: DirectFrameHost | undefined,
   interactionState: FacadeState<State>,
   assemblyState: AssemblyState<State>,
-  theme: PublicTypes.SytuiTheme | undefined,
+  { theme }: { readonly theme?: PublicTypes.SytuiTheme | undefined },
+  { interactionOptions }: Pick<SourceAppOptions<State>, "interactionOptions">,
 ): void {
   direct?.bind({
+    defaultFocusTarget: () => interactionOptions?.defaultFocusTarget?.() ?? null,
     focusedNode: () => interactionState.current?.snapshot.focusedNodeId ?? null,
     focus: (node) => {
       const result = interactionState.app?.interaction.focus(node);
@@ -416,7 +418,7 @@ function createSourceAppInternal<State>(
       layout.measure,
       source.direct,
     );
-    bindDirectHost(source.direct, interactionState, assemblyState, canonicalRenderOptions.theme);
+    bindDirectHost(source.direct, interactionState, assemblyState, canonicalRenderOptions, options);
     const { dimensions, terminalDimensions } = preparePublicViewport(options, render);
     let nativeResize: NativeResize | null = null,
       lifecycle = createInterruptLifecycle(advanced?.interrupts?.enabled !== false);

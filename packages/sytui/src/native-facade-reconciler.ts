@@ -345,6 +345,7 @@ function reconcileDirectFrame<State>(
       host.styleNodes(),
       host.styleEvidence(),
       (node) => host.generationOf(node),
+      host.defaultFocusTarget(),
     ),
   });
   const overlays = host.overlays();
