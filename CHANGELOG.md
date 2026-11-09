@@ -122,6 +122,12 @@ rerender }`.
 
 ### Fixed
 
+- `run()` caps V8 old-space growth at 25 % (`--heap-growing-percent`, unless set on the node
+  command line) and style cache keys are serialized once per frozen input: the showcase no
+  longer peaks at 416 MB RSS over 30 page switches (about 270 MB now). The heap was never
+  leaking (60 MB live); each page switch re-lowers the whole bridge tree (about 120 MB of
+  short-lived objects) and V8's default growth let the old space balloon, with the freed pages
+  still counted by macOS. Remaining: native allocator fragmentation (about 80 MB of free blocks).
 - A resize during the first frame no longer leaves the app waiting forever for
   the aborted frame's native layout.
 - Translucent raster groups no longer erase the glyphs beneath them.

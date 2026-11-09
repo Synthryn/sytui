@@ -1,3 +1,4 @@
+import { tuneHeapForApp } from "./process-memory.ts";
 import {
   CommandRegistry,
   EventDispatcher,
@@ -486,6 +487,7 @@ export async function runSourceApp<State>(
   options: SourceAppOptions<State>,
   onCreated?: (app: SytuiApp<State>) => void,
 ): Promise<SytuiRunReceipt> {
+  tuneHeapForApp();
   const interrupts = options.advanced?.interrupts;
   let processBoundary: ReturnType<typeof resolveRunProcessBoundary>;
   try {

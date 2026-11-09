@@ -80,4 +80,31 @@ describe("style retention theme keys", () => {
 
     expect(foregroundOf(retention, "accessor")).not.toEqual(before);
   });
+
+  it("serializes a deeply frozen authored style once however many keys are asked for", () => {
+    const retention = new StyleRetention();
+    const style = Object.freeze({ paint: Object.freeze({ foreground: "red" }) });
+    const element = createElement("text", { style, text: "frozen style" });
+
+    retention.resolveForHost(element);
+    const entries = vi.spyOn(Object, "entries");
+    for (let index = 0; index < 20; index += 1) retention.resolutionKey(element);
+
+    expect(entries).not.toHaveBeenCalled();
+  });
+
+  it("re-serializes a mutable authored style for every key", () => {
+    const retention = new StyleRetention();
+    const style = { paint: { foreground: "red" } };
+    const before = retention.resolutionKey({
+      ...createElement("text", { text: "m" }),
+      props: { style },
+    });
+
+    style.paint.foreground = "green";
+
+    expect(
+      retention.resolutionKey({ ...createElement("text", { text: "m" }), props: { style } }),
+    ).not.toBe(before);
+  });
 });

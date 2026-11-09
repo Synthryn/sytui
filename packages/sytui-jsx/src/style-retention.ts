@@ -204,6 +204,23 @@ export class StyleRetentionError extends Error {
   }
 }
 
+interface StyleKeyMemo {
+  readonly style: UIPropValue;
+  readonly className: UIPropValue | undefined;
+  readonly state: StyleState | undefined;
+  readonly theme: string;
+  readonly environment: string;
+  readonly key: string;
+}
+
+// One host-identity visit asks for the key of the same element several times in a row; keep the
+// last joined key for inputs that cannot have changed since (primitives or memoized immutables).
+let lastStyleKey: StyleKeyMemo | undefined;
+
+function isStableInput(value: unknown): boolean {
+  return typeof value !== "object" || value === null || IMMUTABLE_KEYS.has(value);
+}
+
 function styleCacheKey(
   style: UIPropValue | undefined,
   className: UIPropValue | undefined,
@@ -211,13 +228,32 @@ function styleCacheKey(
   environment: StyleEnvironment | undefined,
   state: StyleState | undefined,
 ): string {
-  return [
-    stableStringify(style ?? EMPTY_STYLE),
-    stableStringify(className),
-    themeKey(theme),
-    stableStringify(environment),
-    stableStringify(state),
+  const styleInput = style ?? EMPTY_STYLE;
+  const themePart = dataKey(theme);
+  const environmentPart = dataKey(environment);
+  const memo = lastStyleKey;
+  if (
+    memo !== undefined &&
+    memo.style === styleInput &&
+    memo.className === className &&
+    memo.state === state &&
+    memo.theme === themePart &&
+    memo.environment === environmentPart
+  ) {
+    return memo.key;
+  }
+  const key = [
+    dataKey(styleInput),
+    dataKey(className),
+    themePart,
+    environmentPart,
+    dataKey(state),
   ].join("\u0000");
+  lastStyleKey =
+    isStableInput(styleInput) && isStableInput(className) && isStableInput(state)
+      ? { style: styleInput, className, state, theme: themePart, environment: environmentPart, key }
+      : undefined;
+  return key;
 }
 
 function stylePropertyMap(
@@ -450,18 +486,19 @@ function isPropertyRecord(value: UIPropValue): value is Readonly<Record<string, 
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// Serialized keys of themes whose whole object graph is provably immutable:
-// frozen, plain data, no accessors. Warm renders reuse the key instead of
-// re-serializing the same theme for every node. Anything else is serialized on
-// every call, so a mutable or hostile theme can never serve a stale key.
-const IMMUTABLE_THEME_KEYS = new WeakMap<object, string>();
+// Serialized keys of style inputs (theme, style, class name, environment, state) whose whole
+// object graph is provably immutable: frozen, plain data, no accessors. Authored props are
+// normalized into such data, so warm renders reuse the key instead of re-serializing the same
+// input for every node. Anything else is serialized on every call, so a mutable or hostile input
+// can never serve a stale key.
+const IMMUTABLE_KEYS = new WeakMap<object, string>();
 
-function themeKey(theme: StyleTheme | undefined): string {
-  if (theme === undefined) return stableStringify(theme);
-  const known = IMMUTABLE_THEME_KEYS.get(theme);
+function dataKey(value: unknown): string {
+  if (typeof value !== "object" || value === null) return stableStringify(value);
+  const known = IMMUTABLE_KEYS.get(value);
   if (known !== undefined) return known;
-  const key = stableStringify(theme);
-  if (isImmutableData(theme, new Set<object>())) IMMUTABLE_THEME_KEYS.set(theme, key);
+  const key = stableStringify(value);
+  if (isImmutableData(value, new Set<object>())) IMMUTABLE_KEYS.set(value, key);
   return key;
 }
 
