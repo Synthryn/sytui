@@ -514,7 +514,7 @@ fn solve_scrolled(mut port: LayoutNode, rows: u32) -> sytui_engine::LayoutResult
     port.scroll = LayoutScroll { columns: 0, rows };
     LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 6, rows: 4 }, port))
-        .expect("sticky scene should solve")
+        .unwrap_or_else(|_| unreachable!("sticky scene should solve"))
 }
 
 #[test]

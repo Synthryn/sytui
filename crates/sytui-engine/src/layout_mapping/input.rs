@@ -222,10 +222,10 @@ impl LayoutMapper {
                 .children
                 .iter()
                 .any(|child| state.nodes.get(child).is_some_and(|node| node.kind == NodeKind::View))
-            && !retained.styles.contains_key(STYLE_WIDTH)
+            && matches!(node.width, LayoutLength::Auto)
         {
-            // A retained root is a block-level box of the screen: an unauthored width fills
-            // it, so percentages of descendants resolve against the viewport, not the content.
+            // A retained root is a block-level box of the screen: an auto width (authored or
+            // not) fills it, so percentages of descendants resolve against the viewport.
             node.width = LayoutLength::percent(PERCENT_BASIS_POINTS_PER_HUNDRED);
         }
         node.text = match node.text.take() {

@@ -73,7 +73,12 @@ pub(super) fn build_paint_nodes(
     let scale = record.scale;
     let radii = device_radii(style, bounds, scale);
     let stacking = StackingMetadata::new(
-        stack_level(state, node),
+        // An overlay's layer level (modal above popover) outranks the CSS z-index below it.
+        if record.placement.z_index == 0 {
+            stack_level(state, node)
+        } else {
+            record.placement.z_index
+        },
         u64::try_from(record.placement.source_order).unwrap_or(u64::MAX),
         false,
     );

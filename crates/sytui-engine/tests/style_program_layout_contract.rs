@@ -102,7 +102,7 @@ fn engine_for(
     let mut engine = Engine::new();
     engine
         .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch"))
-        .unwrap_or_else(|error| panic!("{error}"));
+        .expect("apply batch");
     let _ = viewport;
     engine
 }
