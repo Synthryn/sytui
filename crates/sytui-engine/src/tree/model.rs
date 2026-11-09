@@ -85,6 +85,38 @@ impl Engine {
         self.state.programs.take_dirty()
     }
 
+    /// Publish the root-level evidence of program conditions for the next batch.
+    pub fn set_program_environment(&mut self, environment: crate::ProgramEnvironment) {
+        self.state.program_eval.environment = environment;
+    }
+
+    /// Publish a measured container's content-box columns; conditions see it at the next batch.
+    ///
+    /// # Errors
+    /// Returns an error when `handle` is stale or foreign.
+    pub fn set_program_container_columns(
+        &mut self,
+        handle: sytui_protocol::HostHandle,
+        columns: Option<u32>,
+    ) -> EngineResult<()> {
+        let node = self.state.require_handle(handle)?;
+        match columns {
+            Some(columns) => self.state.program_eval.container_columns.insert(node, columns),
+            None => self.state.program_eval.container_columns.remove(&node),
+        };
+        Ok(())
+    }
+
+    /// Drain style diagnostics raised since the last drain, once per `(program, code)`.
+    pub fn take_style_diagnostics(&mut self) -> Vec<crate::StyleDiagnostic> {
+        std::mem::take(&mut self.state.program_eval.diagnostics)
+    }
+
+    /// Work counters of the official program evaluator.
+    pub fn program_style_stats(&self) -> crate::ProgramStyleStats {
+        self.state.program_eval.stats
+    }
+
     /// Remove one registered style program.
     pub fn unregister_style_program(&mut self, program: StyleProgramId) -> Option<StyleProgram> {
         self.state.style_programs.remove(&program)
@@ -151,6 +183,7 @@ impl EngineState {
             revision: 0,
             style_programs: BTreeMap::new(),
             programs: crate::style_programs::ProgramStore::default(),
+            program_eval: crate::style_programs::ProgramEval::default(),
             style_compiler: crate::canonical_style_catalog()
                 .ok()
                 .map(StyleDynamicClassCompiler::new),

@@ -1,5 +1,22 @@
-//! Program and theme-scope mutations applied to the candidate engine state.
-use super::{EngineResult, EngineState, HostHandle, Mutation, NodeId};
+//! Program and theme-scope mutations applied to the candidate engine state, and the evaluation
+//! of attached official Tailwind programs into retained class styles.
+use std::cell::RefCell;
+
+use super::{
+    BTreeMap, BTreeSet, DirtyFlags, EngineError, EngineResult, EngineState, HostHandle, Mutation,
+    NodeGeneration, NodeId, NodeKind, RelationshipNode, STYLE_CLASS_DIRTY_FLAGS,
+    mutation::rebuild_styles,
+};
+use crate::{
+    ConditionError, ConditionTarget, ROOT_THEME_SCOPE, RichStyleBudget, StyleRelationshipMutation,
+    ThemeRead, ThemeScopeId,
+    style_css::{LoweredDeclaration, LoweredSet, contract::ProgramRecord, lower_programs},
+    style_programs::{cascade_rank, condition_evidence, project_winners},
+};
+
+fn condition_error(error: ConditionError) -> EngineError {
+    EngineError::invalid_state(error.code())
+}
 
 impl EngineState {
     pub(super) fn register_programs(&mut self, packets: &[Vec<u8>]) -> EngineResult<bool> {
@@ -13,6 +30,13 @@ impl EngineState {
         theme_scope_id: u32,
     ) -> EngineResult<bool> {
         let node = self.require_handle(handle)?;
+        if !program_ids.is_empty()
+            && self.nodes.get(&node).is_some_and(|n| !n.class_source.is_empty())
+        {
+            return Err(EngineError::invalid_state(
+                "a node authored with style classes cannot also carry official programs",
+            ));
+        }
         self.programs.attach(node, program_ids, theme_scope_id)
     }
 
@@ -39,7 +63,365 @@ impl EngineState {
         if self.collect_subtree(handle.node(), &mut subtree).is_ok() {
             for id in subtree {
                 self.programs.forget_node(id);
+                self.program_eval.projected.remove(&id);
+                self.program_eval.scope_seen.remove(&id);
             }
         }
+    }
+
+    /// Rebuild the condition engine's topology from the retained tree.
+    fn rebuild_condition_topology(&mut self) -> EngineResult<()> {
+        self.program_eval.reset_topology();
+        let relation = |state: &Self, id: NodeId| {
+            state.nodes.get(&id).map(|node| RelationshipNode::new(id, node.handle.generation()))
+        };
+        let tops: Vec<NodeId> = self
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.parent.is_none())
+            .map(|(id, _)| *id)
+            .collect();
+        for top in tops {
+            let (Some(node), Some(kind)) =
+                (relation(self, top), self.nodes.get(&top).map(|n| n.kind))
+            else {
+                continue;
+            };
+            let mutation = if kind == NodeKind::Root {
+                StyleRelationshipMutation::CreateRoot { node }
+            } else {
+                StyleRelationshipMutation::CreateDetached { node }
+            };
+            self.program_eval.conditions.apply_topology(mutation).map_err(condition_error)?;
+            let mut stack = vec![top];
+            while let Some(parent) = stack.pop() {
+                let Some(parent_node) = relation(self, parent) else { continue };
+                let children =
+                    self.nodes.get(&parent).map(|n| n.children.clone()).unwrap_or_default();
+                for child in children {
+                    let Some(node) = relation(self, child) else { continue };
+                    self.program_eval
+                        .conditions
+                        .apply_topology(StyleRelationshipMutation::CreateChild {
+                            node,
+                            parent: parent_node,
+                        })
+                        .map_err(condition_error)?;
+                    stack.push(child);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Commit the node evidence differences to the condition engine.
+    fn feed_condition_evidence(
+        &mut self,
+        dirty: &mut BTreeSet<ConditionTarget>,
+    ) -> EngineResult<()> {
+        let mut next = BTreeMap::new();
+        for (id, (_, context)) in &self.style_state_evidence {
+            let node = NodeId::new(*id).map_err(|_| {
+                EngineError::invalid_input("style state evidence node ID is invalid")
+            })?;
+            next.insert(node, condition_evidence(context).map_err(condition_error)?);
+        }
+        for (node, evidence) in &next {
+            if self.program_eval.fed.get(node) == Some(evidence) {
+                continue;
+            }
+            let Some(handle) = self.nodes.get(node).map(|n| n.handle) else { continue };
+            let relation = RelationshipNode::new(handle.node(), handle.generation());
+            let invalidation = self
+                .program_eval
+                .conditions
+                .set_evidence(relation, evidence.clone())
+                .map_err(condition_error)?;
+            dirty.extend(invalidation.dirty);
+        }
+        let removed: Vec<NodeId> =
+            self.program_eval.fed.keys().filter(|node| !next.contains_key(node)).copied().collect();
+        for node in removed {
+            if let Some(handle) = self.nodes.get(&node).map(|n| n.handle) {
+                let relation = RelationshipNode::new(handle.node(), handle.generation());
+                let invalidation = self
+                    .program_eval
+                    .conditions
+                    .clear_evidence(relation)
+                    .map_err(condition_error)?;
+                dirty.extend(invalidation.dirty);
+            }
+        }
+        self.program_eval.fed = next;
+        self.program_eval.evidence_synced = true;
+        Ok(())
+    }
+
+    /// Commit viewport, host environment and measured container evidence.
+    fn feed_condition_environment(
+        &mut self,
+        dirty: &mut BTreeSet<ConditionTarget>,
+    ) -> EngineResult<()> {
+        let columns = self.style_cache_context.viewport().map(|viewport| viewport.columns);
+        let environment = self.program_eval.environment;
+        let engine = &mut self.program_eval.conditions;
+        dirty.extend(engine.set_columns(columns).dirty);
+        dirty.extend(engine.set_dark(environment.dark).dirty);
+        dirty.extend(engine.set_reduced_motion(environment.reduced_motion).dirty);
+        dirty.extend(engine.set_hover_capable(environment.hover_capable).dirty);
+        self.program_eval.environment_fed = Some((columns, environment));
+
+        let wanted = self.program_eval.container_columns.clone();
+        let fed = self.program_eval.container_fed.clone();
+        let nodes: BTreeSet<NodeId> = wanted.keys().chain(fed.keys()).copied().collect();
+        self.program_eval.conditions.begin_frame();
+        for node in nodes {
+            let value = wanted.get(&node).copied();
+            if value == fed.get(&node).copied() {
+                continue;
+            }
+            let Some(handle) = self.nodes.get(&node).map(|n| n.handle) else { continue };
+            let relation = RelationshipNode::new(handle.node(), handle.generation());
+            let invalidation = self
+                .program_eval
+                .conditions
+                .set_container_columns(relation, value)
+                .map_err(condition_error)?;
+            dirty.extend(invalidation.dirty);
+            match value {
+                Some(columns) => self.program_eval.container_fed.insert(node, columns),
+                None => self.program_eval.container_fed.remove(&node),
+            };
+        }
+        Ok(())
+    }
+
+    /// Nearest theme scope assigned at or above `node`; the root scope when none is.
+    fn effective_scope(&self, node: NodeId) -> ThemeScopeId {
+        let mut current = Some(node);
+        while let Some(id) = current {
+            let scope = self.programs.scope_of(id);
+            if scope != ROOT_THEME_SCOPE {
+                return scope;
+            }
+            current = self.nodes.get(&id).and_then(|retained| retained.parent);
+        }
+        ROOT_THEME_SCOPE
+    }
+
+    fn program_nodes_below(&self, root: NodeId, out: &mut BTreeSet<NodeId>) {
+        let mut stack = vec![root];
+        while let Some(id) = stack.pop() {
+            if let Some(node) = self.nodes.get(&id) {
+                stack.extend(node.children.iter().copied());
+            }
+            if id != root && self.programs.has_programs(id) {
+                out.insert(id);
+            }
+        }
+    }
+
+    /// Evaluate one attached program's conditions; unknown evidence is inactive.
+    fn evaluate_program(
+        &mut self,
+        handle: HostHandle,
+        record: &ProgramRecord<'_>,
+    ) -> EngineResult<bool> {
+        let target = ConditionTarget {
+            node: RelationshipNode::new(handle.node(), handle.generation()),
+            program_id: record.program_id,
+        };
+        self.program_eval.stats.condition_evaluations += 1;
+        match self.program_eval.conditions.evaluate(target, &record.conditions) {
+            Ok(outcome) => {
+                for diagnostic in outcome.diagnostics {
+                    self.program_eval.report_condition(
+                        handle,
+                        record.candidate,
+                        record.program_id,
+                        diagnostic,
+                    );
+                }
+                self.program_eval.outcomes.insert(target, outcome.active);
+                Ok(outcome.active)
+            }
+            Err(ConditionError::ConditionTooLarge) => {
+                self.program_eval.outcomes.insert(target, false);
+                Ok(false)
+            }
+            Err(error) => Err(condition_error(error)),
+        }
+    }
+
+    /// Recompute one node's retained styles from its attached programs.
+    ///
+    /// Without `force`, only programs in `dirty` are re-evaluated and nothing is recomputed
+    /// when none of their outcomes changed.
+    fn restyle_program_node(
+        &mut self,
+        node_id: NodeId,
+        force: bool,
+        dirty: &BTreeSet<ConditionTarget>,
+        pending_dirty: &mut BTreeMap<(NodeId, NodeGeneration), DirtyFlags>,
+        budget: &mut Option<&mut dyn RichStyleBudget>,
+    ) -> EngineResult<()> {
+        let Some(handle) = self.nodes.get(&node_id).map(|node| node.handle) else {
+            return Ok(());
+        };
+        let relation = RelationshipNode::new(handle.node(), handle.generation());
+        let shared = self.programs.attached_shared(node_id);
+        let ids: BTreeSet<u32> = shared.iter().map(|program| program.program_id()).collect();
+        let previous = self.program_eval.evaluated.remove(&node_id).unwrap_or_default();
+        let mut changed = force || previous != ids;
+        for gone in previous.difference(&ids) {
+            let target = ConditionTarget { node: relation, program_id: *gone };
+            self.program_eval.conditions.release(target);
+            self.program_eval.outcomes.remove(&target);
+        }
+        let mut parsed: Vec<ProgramRecord<'_>> = Vec::with_capacity(shared.len());
+        for program in &shared {
+            parsed
+                .push(program.record().map_err(|error| EngineError::invalid_state(error.code()))?);
+        }
+        let mut active = Vec::with_capacity(parsed.len());
+        for record in &parsed {
+            let target = ConditionTarget { node: relation, program_id: record.program_id };
+            let cached = self.program_eval.outcomes.get(&target).copied();
+            let on = if force || cached.is_none() || dirty.contains(&target) {
+                let on = self.evaluate_program(handle, record)?;
+                changed |= cached != Some(on);
+                on
+            } else {
+                cached.unwrap_or(false)
+            };
+            active.push(on);
+        }
+        if !ids.is_empty() {
+            self.program_eval.evaluated.insert(node_id, ids);
+        }
+        if !changed {
+            return Ok(());
+        }
+        self.program_eval.stats.node_restyles += 1;
+
+        let mut groups: Vec<(&str, Vec<&ProgramRecord<'_>>)> = Vec::new();
+        for (record, on) in parsed.iter().zip(&active) {
+            if !on {
+                continue;
+            }
+            match groups.iter_mut().find(|(candidate, _)| *candidate == record.candidate) {
+                Some((_, members)) => members.push(record),
+                None => groups.push((record.candidate, vec![record])),
+            }
+        }
+        let scope = self.effective_scope(node_id);
+        let reads = RefCell::new(Vec::<ThemeRead>::new());
+        let sets: Vec<LoweredSet> = {
+            let scopes = self.programs.scopes();
+            let lookup = |name: &str| -> Option<String> {
+                let resolution = scopes.resolve_variable(scope, name).ok()?;
+                reads.borrow_mut().extend(resolution.reads);
+                resolution.value
+            };
+            groups.iter().map(|(_, members)| lower_programs(members, Some(&lookup))).collect()
+        };
+        self.programs.rewatch(node_id, &reads.into_inner())?;
+        self.program_eval.scope_seen.insert(node_id, scope);
+
+        let mut winners: BTreeMap<&'static str, (_, &LoweredDeclaration)> = BTreeMap::new();
+        for (index, set) in sets.iter().enumerate() {
+            for declaration in &set.declarations {
+                let rank = cascade_rank(declaration, index);
+                if winners.get(declaration.key).is_none_or(|(best, _)| rank >= *best) {
+                    winners.insert(declaration.key, (rank, declaration));
+                }
+            }
+        }
+        let projection = project_winners(winners.values().map(|(_, declaration)| *declaration));
+        let candidate_of = |program_id: u32| {
+            parsed
+                .iter()
+                .find(|record| record.program_id == program_id)
+                .map_or("", |record| record.candidate)
+        };
+        for ((candidate, _), set) in groups.iter().zip(&sets) {
+            for diagnostic in &set.diagnostics {
+                self.program_eval.report_lowering(handle, candidate, diagnostic.clone());
+            }
+        }
+        for (program_id, key, value) in projection.unretained {
+            self.program_eval.report_unretained(
+                handle,
+                candidate_of(program_id),
+                program_id,
+                key,
+                value,
+            );
+        }
+
+        let styles = projection.styles;
+        if styles.is_empty() && !self.programs.has_programs(node_id) {
+            self.program_eval.projected.remove(&node_id);
+        } else {
+            self.program_eval.projected.insert(node_id);
+        }
+        let node = self
+            .node_mut(&node_id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        if node.class_styles == styles {
+            return Ok(());
+        }
+        node.class_styles = styles;
+        rebuild_styles(node, budget)?;
+        self.intrinsic_measurements
+            .invalidate_identity(crate::layout_mapping::SYNTHETIC_LAYOUT_ROOT_ID);
+        self.invalidate_intrinsic_node_and_ancestors(node_id);
+        self.collect_dirty(handle, STYLE_CLASS_DIRTY_FLAGS, pending_dirty);
+        Ok(())
+    }
+
+    /// Re-evaluate the programs affected by attachment, evidence, environment, theme and
+    /// topology changes since the previous commit; only dependents are touched.
+    pub(super) fn refresh_program_styles(
+        &mut self,
+        pending_dirty: &mut BTreeMap<(NodeId, NodeGeneration), DirtyFlags>,
+        budget: &mut Option<&mut dyn RichStyleBudget>,
+    ) -> EngineResult<()> {
+        if !self.programs.any_attached() && self.program_eval.projected.is_empty() {
+            self.program_eval.evidence_synced &= !self.style_state_changed;
+            self.programs.take_restyle();
+            return Ok(());
+        }
+        self.validate_style_state_evidence()?;
+        let mut forced = self.programs.take_restyle();
+        let mut dirty = BTreeSet::new();
+        let rebuilt = self.program_eval.topology_stale;
+        if rebuilt {
+            self.rebuild_condition_topology()?;
+            forced.extend(self.program_eval.projected.iter().copied());
+            forced.extend(self.programs.attached_nodes());
+        }
+        self.feed_condition_environment(&mut dirty)?;
+        if rebuilt || !self.program_eval.evidence_synced || self.style_state_changed {
+            self.feed_condition_evidence(&mut dirty)?;
+        }
+        let mut scoped = BTreeSet::new();
+        for node in &forced {
+            if self.effective_scope(*node)
+                != self.program_eval.scope_seen.get(node).copied().unwrap_or(ROOT_THEME_SCOPE)
+            {
+                self.program_nodes_below(*node, &mut scoped);
+            }
+        }
+        forced.extend(scoped);
+        let targeted: BTreeSet<NodeId> =
+            dirty.iter().map(|target| target.node.id()).filter(|id| !forced.contains(id)).collect();
+        for node in forced {
+            self.restyle_program_node(node, true, &dirty, pending_dirty, budget)?;
+        }
+        for node in targeted {
+            self.restyle_program_node(node, false, &dirty, pending_dirty, budget)?;
+        }
+        Ok(())
     }
 }

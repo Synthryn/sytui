@@ -398,7 +398,7 @@ pub use style_program::{
 };
 pub use style_programs::{
     MAX_PROGRAM_ATTACHMENTS, MAX_PROGRAM_STORE_BYTES, MAX_REGISTERED_PROGRAMS, OwnedProgramRecord,
-    ProgramStore,
+    ProgramEnvironment, ProgramStore, ProgramStyleStats, StyleDiagnostic,
 };
 pub use style_registry::{
     CURRENT_STYLE_REGISTRY_REVISION, MAX_STYLE_ENUM_BYTES, MAX_STYLE_ENUM_VALUES,

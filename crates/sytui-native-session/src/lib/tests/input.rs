@@ -106,6 +106,8 @@ fn mixed_input_provenance_tracks_native_event_sequences_across_bounded_drains() 
                 full_frame: None,
                 recovery_of_transaction: None,
                 reveal_focus: None,
+                dark: None,
+                hover_capable: None,
                 selection: None,
             },
         )

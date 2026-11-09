@@ -13,7 +13,7 @@ pub const MAX_STYLE_RELATIONSHIP_NODES: usize = crate::MAX_LAYOUT_NODES;
 /// Maximum root-to-leaf depth admitted by one relationship index.
 pub const MAX_STYLE_RELATIONSHIP_DEPTH: usize = crate::MAX_LAYOUT_DEPTH;
 /// Maximum children retained by one indexed parent.
-pub const MAX_STYLE_RELATIONSHIP_FANOUT: usize = crate::MAX_CLASS_NAME_TOKENS;
+pub const MAX_STYLE_RELATIONSHIP_FANOUT: usize = crate::MAX_LAYOUT_NODES;
 /// Maximum source-order utility tokens in one relationship program.
 pub const MAX_STYLE_RELATIONSHIP_VARIANTS: usize = crate::MAX_CLASS_NAME_TOKENS;
 /// Maximum relationship prefixes in one utility token.

@@ -96,6 +96,10 @@ pub struct NativeCommitContext {
     /// Scroll the node holding focus evidence in this commit into view through
     /// its scroll owners before assembling the frame.
     pub reveal_focus: Option<bool>,
+    /// Host-committed `prefers-color-scheme: dark` evidence for program conditions.
+    pub dark: Option<bool>,
+    /// Host-committed `hover: hover` evidence for program conditions.
+    pub hover_capable: Option<bool>,
 }
 
 /// Binds a public scene target to the opaque native retained-node handle used

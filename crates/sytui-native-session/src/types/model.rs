@@ -65,6 +65,36 @@ pub struct NativeStyleStateEvidence {
     pub checked: Option<bool>,
     pub expanded: Option<bool>,
     pub data_states: Option<Vec<NativeStyleDataState>>,
+    /// `aria-*` attributes (`key` is the name without its prefix).
+    pub aria: Option<Vec<NativeStyleDataState>>,
+    /// Group marker names this node carries (`""` is the bare `group`).
+    pub groups: Option<Vec<String>>,
+    /// Peer marker names this node carries (`""` is the bare `peer`).
+    pub peers: Option<Vec<String>>,
+    /// Query-container marker, when this node is a container.
+    pub container: Option<NativeStyleContainer>,
+}
+
+/// A query-container marker; an empty name is the unnamed container.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeStyleContainer {
+    pub name: String,
+}
+
+/// One style diagnostic raised while evaluating official Tailwind programs.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeStyleDiagnostic {
+    /// Native node id (decimal) the program was evaluated on.
+    pub handle: String,
+    pub program_id: u32,
+    pub candidate: String,
+    pub property: String,
+    pub value: String,
+    pub code: String,
+    pub reason: String,
+    pub remedy: String,
 }
 
 /// One bounded data-state value carried with node-local style evidence.

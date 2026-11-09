@@ -32,6 +32,8 @@ pub struct CommitContext {
     pub(crate) full_frame: bool,
     pub(crate) recovery_of_transaction: Option<u64>,
     pub(crate) reveal_focus: bool,
+    pub(crate) dark: Option<bool>,
+    pub(crate) hover_capable: Option<bool>,
     pub(crate) selection: Option<ScreenSelection>,
 }
 
@@ -102,6 +104,8 @@ impl Default for CommitContext {
             full_frame: false,
             recovery_of_transaction: None,
             reveal_focus: false,
+            dark: None,
+            hover_capable: None,
             selection: None,
         }
     }
@@ -250,6 +254,8 @@ impl CommitContext {
             full_frame,
             recovery_of_transaction,
             reveal_focus,
+            dark: context.dark,
+            hover_capable: context.hover_capable,
             selection,
         })
     }
@@ -488,6 +494,31 @@ pub(crate) fn parse_style_states(
             ] {
                 context.set_state(key, value);
             }
+            for aria in state.aria.unwrap_or_default() {
+                context.set_aria(aria.key, aria.value).map_err(|error| {
+                    BindingError::invalid_input(format!(
+                        "commit context style aria evidence is invalid: {error}"
+                    ))
+                })?;
+            }
+            for (names, is_group) in [(state.groups, true), (state.peers, false)] {
+                for name in names.unwrap_or_default() {
+                    let result =
+                        if is_group { context.add_group(name) } else { context.add_peer(name) };
+                    result.map_err(|error| {
+                        BindingError::invalid_input(format!(
+                            "commit context style marker evidence is invalid: {error}"
+                        ))
+                    })?;
+                }
+            }
+            context.set_container(state.container.map(|container| container.name)).map_err(
+                |error| {
+                    BindingError::invalid_input(format!(
+                        "commit context style container evidence is invalid: {error}"
+                    ))
+                },
+            )?;
             let data_states = state.data_states.unwrap_or_default();
             if data_states.len() > MAX_STYLE_DATA_STATE_ENTRIES {
                 return Err(BindingError::invalid_input(

@@ -73,6 +73,9 @@ pub struct ProgramStore {
     by_program: BTreeMap<u32, BTreeSet<NodeId>>,
     scopes: ThemeScopes,
     dirty: BTreeSet<NodeId>,
+    /// Nodes the style evaluator must re-evaluate: attachment and program changes plus only the
+    /// nodes whose resolved theme variables changed.
+    restyle: BTreeSet<NodeId>,
 }
 
 fn scope_error(error: ThemeScopeError) -> EngineError {
@@ -136,6 +139,46 @@ impl ProgramStore {
     /// Drain the nodes whose attached programs or scope variables changed since the last drain.
     pub fn take_dirty(&mut self) -> BTreeSet<NodeId> {
         std::mem::take(&mut self.dirty)
+    }
+
+    /// Programs attached to a node, shared so the evaluator can keep them across store updates.
+    pub(crate) fn attached_shared(&self, node: NodeId) -> Vec<Arc<OwnedProgramRecord>> {
+        self.attachments
+            .get(&node)
+            .into_iter()
+            .flat_map(|attachment| attachment.programs.iter())
+            .filter_map(|id| self.programs.get(id).cloned())
+            .collect()
+    }
+
+    /// Whether the node has at least one attached program.
+    pub(crate) fn has_programs(&self, node: NodeId) -> bool {
+        self.attachments.get(&node).is_some_and(|attachment| !attachment.programs.is_empty())
+    }
+
+    /// Nodes that currently have an attachment record.
+    pub(crate) fn attached_nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.attachments.iter().filter(|(_, a)| !a.programs.is_empty()).map(|(node, _)| *node)
+    }
+
+    /// Whether any node has an attached program.
+    pub(crate) fn any_attached(&self) -> bool {
+        self.attachment_count > 0
+    }
+
+    /// Drain the nodes the evaluator must re-evaluate.
+    pub(crate) fn take_restyle(&mut self) -> BTreeSet<NodeId> {
+        std::mem::take(&mut self.restyle)
+    }
+
+    /// Replace the theme variable reads of one evaluated node.
+    ///
+    /// # Errors
+    /// The per-consumer read limit.
+    pub(crate) fn rewatch(&mut self, node: NodeId, reads: &[crate::ThemeRead]) -> EngineResult<()> {
+        let consumer = crate::ThemeConsumer(node.get());
+        self.scopes.unwatch(consumer);
+        self.scopes.watch(consumer, reads).map_err(scope_error)
     }
 
     /// Nodes currently attached to a program identity.
@@ -207,6 +250,7 @@ impl ProgramStore {
             self.programs.insert(id, Arc::new(OwnedProgramRecord { id, packet: packet.into() }));
             if let Some(nodes) = self.by_program.get(&id) {
                 self.dirty.extend(nodes.iter().copied());
+                self.restyle.extend(nodes.iter().copied());
             }
             changed = true;
         }
@@ -251,6 +295,7 @@ impl ProgramStore {
             self.attachments.insert(node, next);
         }
         self.dirty.insert(node);
+        self.restyle.insert(node);
         Ok(true)
     }
 
@@ -303,6 +348,9 @@ impl ProgramStore {
         if invalidation.changed {
             let nodes = self.nodes_under_scope(scope);
             self.dirty.extend(nodes);
+            self.restyle.extend(
+                invalidation.dirty.iter().filter_map(|consumer| NodeId::new(consumer.0).ok()),
+            );
         }
         Ok(invalidation.changed)
     }
@@ -326,6 +374,7 @@ impl ProgramStore {
             self.attachment_count -= attachment.programs.len();
         }
         self.dirty.remove(&node);
+        self.restyle.remove(&node);
     }
 
     fn unindex(&mut self, node: NodeId) {
@@ -340,6 +389,13 @@ impl ProgramStore {
         }
     }
 }
+
+mod eval;
+mod project;
+
+pub use eval::{ProgramEnvironment, ProgramStyleStats, StyleDiagnostic};
+pub(crate) use eval::{ProgramEval, cascade_rank, condition_evidence};
+pub(crate) use project::project_winners;
 
 #[cfg(test)]
 mod tests;

@@ -285,3 +285,5 @@ fn attach_requires_a_live_handle_and_marks_engine_style_dirty() {
     let dirty = engine.dirty(handle(2)).expect("dirty").flags();
     assert!(dirty.contains(crate::DirtyFlags::LAYOUT) && dirty.contains(crate::DirtyFlags::PAINT));
 }
+
+mod eval;

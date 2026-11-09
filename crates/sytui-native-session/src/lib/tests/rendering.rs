@@ -229,6 +229,8 @@ fn public_context_cannot_enable_untrusted_terminal_graphics_output() {
                 full_frame: None,
                 recovery_of_transaction: None,
                 reveal_focus: None,
+                dark: None,
+                hover_capable: None,
                 selection: None,
             },
         )
@@ -281,6 +283,8 @@ fn applied_geometry_binds_public_targets_to_native_handles() {
                 full_frame: None,
                 recovery_of_transaction: None,
                 reveal_focus: None,
+                dark: None,
+                hover_capable: None,
                 selection: None,
             },
         )
@@ -379,6 +383,8 @@ fn committed_scroll_area_emits_generation_bound_anchor_with_applied_witness() {
                 full_frame: None,
                 recovery_of_transaction: None,
                 reveal_focus: None,
+                dark: None,
+                hover_capable: None,
                 selection: None,
             },
         )
@@ -466,6 +472,8 @@ fn applied_geometry_binds_modal_scope_to_native_hit_targets() {
                 full_frame: None,
                 recovery_of_transaction: None,
                 reveal_focus: None,
+                dark: None,
+                hover_capable: None,
                 selection: None,
             },
         )
@@ -748,6 +756,8 @@ fn applied_native_hit_geometry_drives_pointer_target_resolution() {
                 full_frame: None,
                 recovery_of_transaction: None,
                 reveal_focus: None,
+                dark: None,
+                hover_capable: None,
                 selection: None,
             },
         )
@@ -811,6 +821,8 @@ fn session_hit_test_query_returns_the_rust_receipt() {
                 full_frame: None,
                 recovery_of_transaction: None,
                 reveal_focus: None,
+                dark: None,
+                hover_capable: None,
                 selection: None,
             },
         )
@@ -864,6 +876,8 @@ fn native_pointer_miss_keeps_the_hit_authority_presence_witness() {
                 full_frame: None,
                 recovery_of_transaction: None,
                 reveal_focus: None,
+                dark: None,
+                hover_capable: None,
                 selection: None,
             },
         )
@@ -903,6 +917,8 @@ fn applied_geometry_tracks_replacement_generation() {
         full_frame: None,
         recovery_of_transaction: None,
         reveal_focus: None,
+        dark: None,
+        hover_capable: None,
         selection: None,
     };
     session
@@ -1058,6 +1074,8 @@ fn native_hit_receipt_routes_decorative_overlap_and_gates_selection_start() {
                 recovery_of_transaction: None,
                 selection: None,
                 reveal_focus: None,
+                dark: None,
+                hover_capable: None,
             },
         )
         .expect("hit policy commit accepted");

@@ -30,13 +30,13 @@ pub use core::{
     NativeOutputProfile, NativeOverlay, NativeResizeAck, NativeSceneNodeSnapshot,
     NativeSceneSnapshot, NativeSemanticLiveUpdate, NativeSemanticNodeSnapshot,
     NativeSemanticSnapshot, NativeSemanticStateSnapshot, NativeSemanticTextProjection,
-    NativeSemanticTextRange, NativeSessionOptions, NativeStyleColor, NativeStyleDataState,
-    NativeStyleExtensionRange, NativeStyleInitialValue, NativeStyleLengthValue,
-    NativeStyleProperty, NativeStylePropertyReference, NativeStyleRegistryProvenance,
-    NativeStyleRegistrySnapshot, NativeStyleSemanticColor, NativeStyleStateEvidence,
-    NativeStyleUtility, NativeStyleValueType, NativeStyleVariant, NativeStyleVariantSource,
-    NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation, NativeTextSelection,
-    NativeTextSelectionPoint,
+    NativeSemanticTextRange, NativeSessionOptions, NativeStyleColor, NativeStyleContainer,
+    NativeStyleDataState, NativeStyleDiagnostic, NativeStyleExtensionRange,
+    NativeStyleInitialValue, NativeStyleLengthValue, NativeStyleProperty,
+    NativeStylePropertyReference, NativeStyleRegistryProvenance, NativeStyleRegistrySnapshot,
+    NativeStyleSemanticColor, NativeStyleStateEvidence, NativeStyleUtility, NativeStyleValueType,
+    NativeStyleVariant, NativeStyleVariantSource, NativeTargetBinding, NativeTerminalModes,
+    NativeTerminalObservation, NativeTextSelection, NativeTextSelectionPoint,
 };
 pub use core::{NativeFrameInspectionQuery, NativeFrameInspectionRead};
 pub use core::{NativeInputCaretCandidate, NativeInputCaretQuery};

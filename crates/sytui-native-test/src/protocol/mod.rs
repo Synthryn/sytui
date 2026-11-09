@@ -737,12 +737,14 @@ mod tests {
             transaction: String::from("1"),
             node_count: 1,
             applied: Some(applied_identity_with_anchor(before)),
+            style_diagnostics: None,
         };
         let after = NativeEvent {
             kind: String::from("commit"),
             transaction: String::from("1"),
             node_count: 1,
             applied: Some(applied_identity_with_anchor(after)),
+            style_diagnostics: None,
         };
         assert!(!event_witnesses_match(&[after], &event_witnesses(&[before])));
     }
@@ -799,12 +801,14 @@ mod tests {
             transaction: String::from("1"),
             node_count: 1,
             applied: Some(applied_identity("left")),
+            style_diagnostics: None,
         };
         let right = NativeEvent {
             kind: String::from("commit"),
             transaction: String::from("1"),
             node_count: 1,
             applied: Some(applied_identity("right")),
+            style_diagnostics: None,
         };
         let expected = event_witnesses(&[left]);
         assert!(!event_witnesses_match(&[right], &expected));
@@ -841,12 +845,14 @@ mod tests {
                 transaction: String::from("1"),
                 node_count: 1,
                 applied: Some(baseline.clone()),
+                style_diagnostics: None,
             }]);
             let actual = [NativeEvent {
                 kind: String::from("commit"),
                 transaction: String::from("1"),
                 node_count: 1,
                 applied: Some(variant),
+                style_diagnostics: None,
             }];
             assert!(!event_witnesses_match(&actual, &expected));
         }
@@ -905,12 +911,14 @@ mod tests {
             transaction: String::from("1"),
             node_count: 1,
             applied: Some(applied_identity_with_anchor(Some(value.clone()))),
+            style_diagnostics: None,
         }]);
         let actual = [NativeEvent {
             kind: String::from("commit"),
             transaction: String::from("1"),
             node_count: 1,
             applied: Some(applied_identity_with_anchor(Some(value))),
+            style_diagnostics: None,
         }];
         assert!(event_witnesses_match(&actual, &expected));
     }

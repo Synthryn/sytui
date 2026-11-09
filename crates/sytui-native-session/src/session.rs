@@ -1013,6 +1013,10 @@ mod viewport_tests {
             checked: None,
             expanded: None,
             data_states: None,
+            aria: None,
+            groups: None,
+            peers: None,
+            container: None,
         }
     }
 
@@ -1291,6 +1295,8 @@ mod viewport_tests {
             full_frame: None,
             recovery_of_transaction: None,
             reveal_focus: None,
+            dark: None,
+            hover_capable: None,
             selection: None,
         }
     }
@@ -2370,6 +2376,96 @@ mod viewport_tests {
         assert!(!unfocused_output.contains("48;2;128;0;0"));
     }
 
+    fn program_fixture(index: u32) -> Vec<u8> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("../../packages/sytui/test/fixtures/tailwind-records/{index:02}.json"));
+        let text = std::fs::read_to_string(path).assert_value("fixture");
+        let hex = text
+            .split("\"wireHex\"")
+            .nth(1)
+            .and_then(|rest| rest.split('"').nth(1))
+            .assert_value("wire hex");
+        (0..hex.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).assert_value("hex digit"))
+            .collect()
+    }
+
+    #[test]
+    fn official_programs_follow_commit_evidence_and_report_diagnostics_once() {
+        let session = NativeSession::with_event_limit_and_mode(4, NativeTerminalMode::Headless);
+        let batch = |transaction: u64, operations: Vec<Mutation>| {
+            let mut operations = operations;
+            operations.push(Mutation::Commit {
+                transaction: TransactionId::new(transaction).expect("transaction"),
+            });
+            MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
+                .assert_value("batch")
+                .encode()
+                .assert_value("batch bytes")
+        };
+        let hover_context = |transaction: u64, hover: bool| {
+            let mut context = context(transaction);
+            context.color_depth = Some(String::from("truecolor"));
+            context.hover_capable = Some(true);
+            context.dark = Some(false);
+            let mut state = style_state(2, 1, None);
+            state.hover = Some(hover);
+            state.aria = Some(vec![NativeStyleDataState {
+                key: String::from("selected"),
+                value: String::from("true"),
+            }]);
+            state.groups = Some(vec![String::new()]);
+            state.container = Some(crate::NativeStyleContainer { name: String::from("card") });
+            context.style_states = Some(vec![state]);
+            context
+        };
+        session
+            .commit_with_context_handle(
+                &batch(
+                    1,
+                    vec![
+                        Mutation::CreateRoot { handle: handle(1) },
+                        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+                        Mutation::CreateText {
+                            handle: handle(3),
+                            parent: handle(2),
+                            text: text("hi"),
+                        },
+                        Mutation::RegisterPrograms {
+                            packets: vec![program_fixture(14), program_fixture(16)],
+                        },
+                        Mutation::AttachPrograms {
+                            handle: handle(2),
+                            program_ids: vec![16, 18],
+                            theme_scope_id: 0,
+                        },
+                    ],
+                ),
+                hover_context(1, true),
+            )
+            .expect("program commit accepted");
+        let events = drain_ready_events(&session, 1);
+        let diagnostics = events[0].style_diagnostics.as_ref().expect("diagnostics reported");
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].code, "SYTUI_STYLE_NOT_RETAINED");
+        assert_eq!(diagnostics[0].candidate, "rounded-full");
+        assert_eq!(diagnostics[0].handle, "2");
+        let hovered =
+            String::from_utf8(session.drain_output_handle(u32::MAX).expect("hover output"))
+                .expect("UTF-8");
+        assert!(hovered.contains("48;2;251;44;54"), "hover:bg-red-500 paints: {hovered:?}");
+
+        session
+            .commit_with_context_handle(&empty_commit_batch(2), hover_context(2, false))
+            .expect("unhover commit accepted");
+        let events = drain_ready_events(&session, 1);
+        assert!(events[0].style_diagnostics.is_none(), "each diagnostic is reported once");
+        let plain = String::from_utf8(session.drain_output_handle(u32::MAX).expect("output"))
+            .expect("UTF-8");
+        assert!(!plain.contains("48;2;251;44;54"), "background leaves with hover: {plain:?}");
+    }
+
     #[test]
     fn node_local_data_state_admission_is_bounded_and_unique() {
         let oversized = NativeSession::with_event_limit_and_mode(2, NativeTerminalMode::Headless);
@@ -2456,6 +2552,10 @@ mod viewport_tests {
                 disabled: None,
                 checked: None,
                 expanded: None,
+                aria: None,
+                groups: None,
+                peers: None,
+                container: None,
                 data_states: Some(vec![NativeStyleDataState {
                     key: String::from("state"),
                     value: String::from("open"),
@@ -2494,6 +2594,10 @@ mod viewport_tests {
                 disabled: None,
                 checked: None,
                 expanded: None,
+                aria: None,
+                groups: None,
+                peers: None,
+                container: None,
                 data_states: Some(vec![NativeStyleDataState {
                     key: String::from("state"),
                     value: String::from("closed"),
@@ -4563,6 +4667,8 @@ mod retained_hybrid_scene_tests {
             full_frame: Some(full_frame),
             recovery_of_transaction: recovery_of_transaction.map(|value| value.to_string()),
             reveal_focus: None,
+            dark: None,
+            hover_capable: None,
             selection: None,
         }
     }
@@ -5072,6 +5178,7 @@ mod standalone_worker_completion_tests {
             transaction: String::from("1"),
             node_count: 0,
             applied: None,
+            style_diagnostics: None,
         })
         .expect("compact event");
         state.completed.push_back(CompletedCommit::Event {

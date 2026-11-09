@@ -103,6 +103,10 @@ fn context(focused: Option<u64>, reveal_focus: Option<bool>) -> crate::NativeCom
             checked: None,
             expanded: None,
             data_states: None,
+            aria: None,
+            groups: None,
+            peers: None,
+            container: None,
         }]
     });
     crate::NativeCommitContext {
@@ -126,6 +130,8 @@ fn context(focused: Option<u64>, reveal_focus: Option<bool>) -> crate::NativeCom
         full_frame: None,
         recovery_of_transaction: None,
         reveal_focus,
+        dark: None,
+        hover_capable: None,
     }
 }
 

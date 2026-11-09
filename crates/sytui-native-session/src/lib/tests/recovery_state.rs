@@ -51,6 +51,8 @@ fn failed_full_repaint_keeps_the_native_session_failed_closed() {
                 full_frame: Some(true),
                 recovery_of_transaction: Some(String::from("2")),
                 reveal_focus: None,
+                dark: None,
+                hover_capable: None,
                 selection: None,
             },
         )
@@ -101,6 +103,8 @@ fn failed_full_repaint_keeps_the_native_session_failed_closed() {
                     full_frame: Some(true),
                     recovery_of_transaction: Some(String::from("2")),
                     reveal_focus: None,
+                    dark: None,
+                    hover_capable: None,
                     selection: None,
                 },
             )
@@ -314,6 +318,8 @@ fn successful_recovery_allows_a_later_recovery_after_another_output_failure() {
                 full_frame: Some(true),
                 recovery_of_transaction: Some(String::from("2")),
                 reveal_focus: None,
+                dark: None,
+                hover_capable: None,
                 selection: None,
             },
         )
@@ -351,6 +357,8 @@ fn successful_recovery_allows_a_later_recovery_after_another_output_failure() {
                 full_frame: Some(true),
                 recovery_of_transaction: Some(String::from("4")),
                 reveal_focus: None,
+                dark: None,
+                hover_capable: None,
                 selection: None,
             },
         )
@@ -406,6 +414,8 @@ fn full_frame_recovery_repaints_an_empty_native_screen() {
                 full_frame: Some(true),
                 recovery_of_transaction: Some(String::from("1")),
                 reveal_focus: None,
+                dark: None,
+                hover_capable: None,
                 selection: None,
             },
         )

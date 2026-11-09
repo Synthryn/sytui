@@ -6,7 +6,10 @@
 //! cascade's state layer.  Unknown interaction evidence is inactive rather
 //! than an implicit match.
 
-use std::{collections::BTreeMap, fmt};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
 
 use crate::{
     CompiledStyleValue, DirtyFlags, MAX_STYLE_CASCADE_DECLARATIONS, ParsedUtilityList,
@@ -22,6 +25,9 @@ pub const MAX_STYLE_DATA_STATE_ENTRIES: usize = 32;
 pub const MAX_STYLE_DATA_STATE_KEY_BYTES: usize = 64;
 /// Maximum UTF-8 bytes in one data predicate value.
 pub const MAX_STYLE_DATA_STATE_VALUE_BYTES: usize = 128;
+
+/// Maximum group or peer markers retained by one local predicate context.
+pub(crate) const MAX_STYLE_MARKER_ENTRIES: usize = 8;
 
 /// Interaction state keys admitted by the local variant boundary.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -136,6 +142,10 @@ pub struct StyleLocalVariantContext {
     /// Whether pointer/mouse capability was observed for this frame.
     pub mouse: Option<bool>,
     data: BTreeMap<String, String>,
+    aria: BTreeMap<String, String>,
+    groups: BTreeSet<String>,
+    peers: BTreeSet<String>,
+    container: Option<String>,
 }
 
 impl StyleLocalVariantContext {
@@ -153,6 +163,10 @@ impl StyleLocalVariantContext {
             expanded: None,
             mouse: None,
             data: BTreeMap::new(),
+            aria: BTreeMap::new(),
+            groups: BTreeSet::new(),
+            peers: BTreeSet::new(),
+            container: None,
         }
     }
 
@@ -293,6 +307,92 @@ impl StyleLocalVariantContext {
     /// Return the number of observed data-state entries.
     pub fn data_state_len(&self) -> usize {
         self.data.len()
+    }
+
+    /// Add or replace one bounded `aria-*` attribute (name without its prefix).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the name/value or the entry count exceeds its bound.
+    pub fn set_aria(
+        &mut self,
+        key: impl Into<String>,
+        value: impl Into<String>,
+    ) -> Result<(), StyleLocalVariantError> {
+        let (key, value) = (key.into(), value.into());
+        validate_data_component(&key, MAX_STYLE_DATA_STATE_KEY_BYTES, "aria key")?;
+        validate_data_component(&value, MAX_STYLE_DATA_STATE_VALUE_BYTES, "aria value")?;
+        if self.aria.len() >= MAX_STYLE_DATA_STATE_ENTRIES && !self.aria.contains_key(&key) {
+            return Err(StyleLocalVariantError::limit("aria entry limit exceeded"));
+        }
+        self.aria.insert(key, value);
+        Ok(())
+    }
+
+    /// Return observed `aria-*` attributes in deterministic key order.
+    pub fn aria(&self) -> &BTreeMap<String, String> {
+        &self.aria
+    }
+
+    /// Mark the node as a `group` marker (empty name is the bare `group`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the name or marker count exceeds its bound.
+    pub fn add_group(&mut self, name: impl Into<String>) -> Result<(), StyleLocalVariantError> {
+        Self::add_marker(&mut self.groups, name.into(), "group")
+    }
+
+    /// Mark the node as a `peer` marker (empty name is the bare `peer`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the name or marker count exceeds its bound.
+    pub fn add_peer(&mut self, name: impl Into<String>) -> Result<(), StyleLocalVariantError> {
+        Self::add_marker(&mut self.peers, name.into(), "peer")
+    }
+
+    fn add_marker(
+        set: &mut BTreeSet<String>,
+        name: String,
+        label: &str,
+    ) -> Result<(), StyleLocalVariantError> {
+        if !name.is_empty() {
+            validate_data_component(&name, MAX_STYLE_DATA_STATE_KEY_BYTES, "marker key")?;
+        }
+        if set.len() >= MAX_STYLE_MARKER_ENTRIES && !set.contains(&name) {
+            return Err(StyleLocalVariantError::limit(format!("{label} marker limit exceeded")));
+        }
+        set.insert(name);
+        Ok(())
+    }
+
+    /// Group markers in deterministic order.
+    pub fn groups(&self) -> &BTreeSet<String> {
+        &self.groups
+    }
+
+    /// Peer markers in deterministic order.
+    pub fn peers(&self) -> &BTreeSet<String> {
+        &self.peers
+    }
+
+    /// Mark (or unmark with `None`) the node as a query container; an empty name is unnamed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the name exceeds its bound.
+    pub fn set_container(&mut self, name: Option<String>) -> Result<(), StyleLocalVariantError> {
+        if let Some(name) = name.as_ref().filter(|name| !name.is_empty()) {
+            validate_data_component(name, MAX_STYLE_DATA_STATE_KEY_BYTES, "container key")?;
+        }
+        self.container = name;
+        Ok(())
+    }
+
+    /// The query-container marker name, when the node is a container.
+    pub fn container(&self) -> Option<&str> {
+        self.container.as_deref()
     }
 
     fn state_mut(&mut self, key: StyleLocalStateKey) -> &mut Option<bool> {

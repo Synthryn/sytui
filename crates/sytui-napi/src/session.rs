@@ -353,6 +353,8 @@ impl NativeSession {
         full_frame: Option<bool>,
         recovery_of_transaction: Option<String>,
         reveal_focus: Option<bool>,
+        dark: Option<bool>,
+        hover_capable: Option<bool>,
     ) -> napi::Result<CommitAck> {
         self.inner
             .commit_with_context_handle(
@@ -378,6 +380,8 @@ impl NativeSession {
                     full_frame,
                     recovery_of_transaction,
                     reveal_focus,
+                    dark,
+                    hover_capable,
                 },
             )
             .map_err(Into::into)

@@ -195,7 +195,7 @@ impl EngineState {
             if commit.is_some() {
                 return Err(EngineError::invalid_input("mutation occurs after commit"));
             }
-            self.style_context_changed |= matches!(
+            let structural = matches!(
                 operation,
                 Mutation::CreateRoot { .. }
                     | Mutation::CreateView { .. }
@@ -205,6 +205,8 @@ impl EngineState {
                     | Mutation::Delete { .. }
                     | Mutation::InsertBefore { .. }
             );
+            self.style_context_changed |= structural;
+            self.program_eval.topology_stale |= structural;
             let targets = self.operation_targets(operation);
             self.invalidate_intrinsic_before(operation);
             self.forget_deleted_programs(operation);
@@ -258,6 +260,7 @@ impl EngineState {
         let Some(transaction) = commit else {
             return Err(EngineError::invalid_input("mutation batch is missing commit"));
         };
+        self.refresh_program_styles(&mut pending_dirty, budget)?;
         if self.authoring.changed
             || self.authoring.theme_changed
             || (self.authoring.theme.is_some()
@@ -665,6 +668,16 @@ impl EngineState {
         self.ensure_text_limit(source)?;
         if self.nodes.get(&id).is_some_and(|node| node.authoring.is_some()) {
             return Err(super::authoring::mixed_mode());
+        }
+        if self.programs.has_programs(id) {
+            // Official programs own this node's class styles; the legacy bridge keeps its own.
+            return if source.is_empty() {
+                Ok(false)
+            } else {
+                Err(EngineError::invalid_state(
+                    "set-style-classes is not allowed on a node with attached programs",
+                ))
+            };
         }
         let context = self.style_context_for_node(id)?;
         let compiled_source =

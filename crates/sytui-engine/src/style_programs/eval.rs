@@ -1,0 +1,259 @@
+//! Evaluator state for official Tailwind programs: condition topology and evidence, cached
+//! outcomes, theme-scope bookkeeping, diagnostics and the CSS cascade over lowered declarations.
+use std::collections::{BTreeMap, BTreeSet};
+
+use sytui_protocol::{HostHandle, NodeId};
+
+use crate::{
+    ConditionAttributeNamespace, ConditionDiagnostic, ConditionDiagnosticCode, ConditionError,
+    ConditionNodeEvidence, ConditionState, ConditionTarget, StyleConditionEngine,
+    StyleLocalStateKey, StyleLocalVariantContext, ThemeScopeId,
+    style_css::{Diagnostic, LoweredDeclaration},
+};
+
+/// Root-level evidence the host publishes for program conditions; `None` is unknown.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ProgramEnvironment {
+    /// `prefers-color-scheme: dark`.
+    pub dark: Option<bool>,
+    /// `prefers-reduced-motion: reduce`.
+    pub reduced_motion: Option<bool>,
+    /// `hover: hover`.
+    pub hover_capable: Option<bool>,
+}
+
+/// One structured style diagnostic, emitted once per `(program, code)`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StyleDiagnostic {
+    /// Node the program was evaluated on when the diagnostic was first raised.
+    pub handle: HostHandle,
+    /// Program identity.
+    pub program_id: u32,
+    /// Candidate class the program came from.
+    pub candidate: String,
+    /// CSS property (empty for condition diagnostics).
+    pub property: String,
+    /// Original value text or offending condition subject.
+    pub value: String,
+    /// Stable machine-readable code.
+    pub code: &'static str,
+    /// Human-readable explanation.
+    pub reason: String,
+    /// Suggested remedy.
+    pub remedy: String,
+}
+
+/// Work counters of the program evaluator, for dependents-only assertions.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ProgramStyleStats {
+    /// Conditions evaluated since the engine was created.
+    pub condition_evaluations: u64,
+    /// Node style recomputations (lowering + cascade + projection).
+    pub node_restyles: u64,
+}
+
+pub(crate) const CODE_NOT_RETAINED: &str = "SYTUI_STYLE_NOT_RETAINED";
+const REMEDY_NOT_RETAINED: &str =
+    "remove the utility; the retained terminal style has no field for this property yet";
+
+/// Evaluator state carried by the engine and cloned with each atomic candidate.
+#[derive(Clone, Debug)]
+pub(crate) struct ProgramEval {
+    pub(crate) conditions: StyleConditionEngine,
+    pub(crate) topology_stale: bool,
+    pub(crate) evidence_synced: bool,
+    pub(crate) fed: BTreeMap<NodeId, ConditionNodeEvidence>,
+    pub(crate) environment: ProgramEnvironment,
+    pub(crate) environment_fed: Option<(Option<u32>, ProgramEnvironment)>,
+    pub(crate) container_columns: BTreeMap<NodeId, u32>,
+    pub(crate) container_fed: BTreeMap<NodeId, u32>,
+    pub(crate) outcomes: BTreeMap<ConditionTarget, bool>,
+    pub(crate) evaluated: BTreeMap<NodeId, BTreeSet<u32>>,
+    pub(crate) scope_seen: BTreeMap<NodeId, ThemeScopeId>,
+    pub(crate) projected: BTreeSet<NodeId>,
+    seen: BTreeSet<(u32, String)>,
+    pub(crate) diagnostics: Vec<StyleDiagnostic>,
+    pub(crate) stats: ProgramStyleStats,
+}
+
+impl Default for ProgramEval {
+    fn default() -> Self {
+        Self {
+            conditions: StyleConditionEngine::new(),
+            topology_stale: true,
+            evidence_synced: false,
+            fed: BTreeMap::new(),
+            environment: ProgramEnvironment::default(),
+            environment_fed: None,
+            container_columns: BTreeMap::new(),
+            container_fed: BTreeMap::new(),
+            outcomes: BTreeMap::new(),
+            evaluated: BTreeMap::new(),
+            scope_seen: BTreeMap::new(),
+            projected: BTreeSet::new(),
+            seen: BTreeSet::new(),
+            diagnostics: Vec::new(),
+            stats: ProgramStyleStats::default(),
+        }
+    }
+}
+
+impl ProgramEval {
+    /// Forget everything derived from the previous topology; evidence is fed again.
+    pub(crate) fn reset_topology(&mut self) {
+        self.conditions = StyleConditionEngine::new();
+        self.topology_stale = false;
+        self.evidence_synced = false;
+        self.fed.clear();
+        self.environment_fed = None;
+        self.container_fed.clear();
+        self.outcomes.clear();
+        self.evaluated.clear();
+    }
+
+    /// Queue a diagnostic unless this `(program, code)` was already reported.
+    pub(crate) fn report(&mut self, diagnostic: StyleDiagnostic) {
+        if self.seen.insert((diagnostic.program_id, diagnostic.code.to_owned())) {
+            self.diagnostics.push(diagnostic);
+        }
+    }
+
+    pub(crate) fn report_lowering(
+        &mut self,
+        handle: HostHandle,
+        candidate: &str,
+        diagnostic: Diagnostic,
+    ) {
+        self.report(StyleDiagnostic {
+            handle,
+            program_id: diagnostic.program_id,
+            candidate: candidate.to_owned(),
+            property: diagnostic.property,
+            value: diagnostic.value,
+            code: diagnostic.reason.code(),
+            reason: diagnostic.detail,
+            remedy: diagnostic.remedy.to_owned(),
+        });
+    }
+
+    pub(crate) fn report_unretained(
+        &mut self,
+        handle: HostHandle,
+        candidate: &str,
+        program_id: u32,
+        property: &str,
+        value: String,
+    ) {
+        self.report(StyleDiagnostic {
+            handle,
+            program_id,
+            candidate: candidate.to_owned(),
+            property: property.to_owned(),
+            value,
+            code: CODE_NOT_RETAINED,
+            reason: format!("`{property}` has no retained terminal style field"),
+            remedy: REMEDY_NOT_RETAINED.to_owned(),
+        });
+    }
+
+    pub(crate) fn report_condition(
+        &mut self,
+        handle: HostHandle,
+        candidate: &str,
+        program_id: u32,
+        diagnostic: ConditionDiagnostic,
+    ) {
+        let (code, remedy) = match diagnostic.code {
+            ConditionDiagnosticCode::UnsupportedCondition => (
+                "SYTUI_CONDITION_UNSUPPORTED",
+                "remove the variant; the terminal host does not implement this condition",
+            ),
+            ConditionDiagnosticCode::InvalidMediaValue => (
+                "SYTUI_CONDITION_INVALID_MEDIA_VALUE",
+                "compare boolean media features with 0 or 1",
+            ),
+            ConditionDiagnosticCode::SupportsUndecided => (
+                "SYTUI_CONDITION_SUPPORTS_UNDECIDED",
+                "publish a verdict for the @supports query or remove it",
+            ),
+            ConditionDiagnosticCode::BudgetExceeded => (
+                "SYTUI_CONDITION_BUDGET_EXCEEDED",
+                "simplify the condition to fit the evaluation budget",
+            ),
+            ConditionDiagnosticCode::ContainerLoopSuppressed => (
+                "SYTUI_CONDITION_CONTAINER_LOOP",
+                "avoid container sizes that depend on their own query results",
+            ),
+        };
+        self.report(StyleDiagnostic {
+            handle,
+            program_id,
+            candidate: candidate.to_owned(),
+            property: String::new(),
+            value: diagnostic.subject,
+            code,
+            reason: format!("condition could not be decided: {code}"),
+            remedy: remedy.to_owned(),
+        });
+    }
+}
+
+const fn condition_state(key: StyleLocalStateKey) -> ConditionState {
+    match key {
+        StyleLocalStateKey::Hover => ConditionState::Hover,
+        StyleLocalStateKey::Focus => ConditionState::Focus,
+        StyleLocalStateKey::FocusVisible => ConditionState::FocusVisible,
+        StyleLocalStateKey::FocusWithin => ConditionState::FocusWithin,
+        StyleLocalStateKey::Active => ConditionState::Active,
+        StyleLocalStateKey::Disabled => ConditionState::Disabled,
+        StyleLocalStateKey::Selected => ConditionState::Selected,
+        StyleLocalStateKey::Checked => ConditionState::Checked,
+        StyleLocalStateKey::Expanded => ConditionState::Expanded,
+    }
+}
+
+/// Committed evidence of one node as the condition engine stores it.
+pub(crate) fn condition_evidence(
+    context: &StyleLocalVariantContext,
+) -> Result<ConditionNodeEvidence, ConditionError> {
+    let mut evidence = ConditionNodeEvidence::new();
+    for key in StyleLocalStateKey::ALL {
+        if context.state(key) == Some(true) {
+            evidence.set_state(condition_state(key), true)?;
+        }
+    }
+    for (name, value) in context.aria() {
+        evidence.set_attribute(ConditionAttributeNamespace::Aria, name, value)?;
+    }
+    for (name, value) in context.data_states() {
+        evidence.set_attribute(ConditionAttributeNamespace::Data, name, value)?;
+    }
+    for group in context.groups() {
+        evidence.add_group(group)?;
+    }
+    for peer in context.peers() {
+        evidence.add_peer(peer)?;
+    }
+    if let Some(name) = context.container() {
+        evidence.add_container(name)?;
+    }
+    Ok(evidence)
+}
+
+/// CSS cascade order of a lowered declaration, ascending priority: `!important`, then layer
+/// (important inverts layer order), specificity, rule order, candidate group and position.
+pub(crate) fn cascade_rank(
+    declaration: &LoweredDeclaration,
+    group: usize,
+) -> (bool, bool, [u32; 3], u32, usize, u32) {
+    let layered = !declaration.css_layer.is_empty();
+    let layer_rank = if declaration.important { layered } else { !layered };
+    (
+        declaration.important,
+        layer_rank,
+        declaration.specificity,
+        declaration.rule_order,
+        group,
+        declaration.order,
+    )
+}

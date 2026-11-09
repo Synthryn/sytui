@@ -96,6 +96,8 @@ pub struct NativeEvent {
     pub transaction: String,
     pub node_count: u32,
     pub applied: Option<NativeAppliedCommit>,
+    /// Style diagnostics first raised by this commit, once per (program, code).
+    pub style_diagnostics: Option<Vec<super::NativeStyleDiagnostic>>,
 }
 
 /// A bounded input drain with one admission watermark per semantic event.

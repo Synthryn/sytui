@@ -512,13 +512,14 @@ pub(crate) struct CompactNativeEvent {
     pub(crate) transaction: String,
     node_count: u32,
     pub(crate) applied: Option<Arc<CompactNativeAppliedCommit>>,
+    style_diagnostics: Option<Vec<crate::NativeStyleDiagnostic>>,
     #[cfg(feature = "standalone")]
     pub(crate) ready_publication_micros: Option<u64>,
 }
 
 impl CompactNativeEvent {
     pub(crate) fn from_native(event: NativeEvent) -> BindingResult<Self> {
-        let NativeEvent { kind, transaction, node_count, applied } = event;
+        let NativeEvent { kind, transaction, node_count, applied, style_diagnostics } = event;
         let applied =
             applied.map(CompactNativeAppliedCommit::from_native).transpose()?.map(Arc::new);
         Ok(Self {
@@ -526,6 +527,7 @@ impl CompactNativeEvent {
             transaction,
             node_count,
             applied,
+            style_diagnostics,
             #[cfg(feature = "standalone")]
             ready_publication_micros: None,
         })
@@ -537,6 +539,7 @@ impl CompactNativeEvent {
             transaction: self.transaction.clone(),
             node_count: self.node_count,
             applied: self.applied.as_ref().map(|applied| applied.to_native()).transpose()?,
+            style_diagnostics: self.style_diagnostics.clone(),
         })
     }
 
@@ -546,6 +549,7 @@ impl CompactNativeEvent {
             transaction: self.transaction,
             node_count: self.node_count,
             applied: self.applied.as_ref().map(|applied| applied.to_native()).transpose()?,
+            style_diagnostics: self.style_diagnostics,
         })
     }
 }
@@ -556,6 +560,20 @@ pub(crate) fn compact_native_event_resident_bytes(
     let mut total = size_of::<CompactNativeEvent>();
     add_string_capacity(&mut total, &event.kind)?;
     add_string_capacity(&mut total, &event.transaction)?;
+    for diagnostic in event.style_diagnostics.iter().flatten() {
+        add_resident_bytes(&mut total, size_of::<crate::NativeStyleDiagnostic>())?;
+        for text in [
+            &diagnostic.handle,
+            &diagnostic.candidate,
+            &diagnostic.property,
+            &diagnostic.value,
+            &diagnostic.code,
+            &diagnostic.reason,
+            &diagnostic.remedy,
+        ] {
+            add_string_capacity(&mut total, text)?;
+        }
+    }
     if let Some(applied) = event.applied.as_ref() {
         add_resident_bytes(&mut total, compact_native_applied_resident_bytes(applied)?)?;
     }

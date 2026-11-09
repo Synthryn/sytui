@@ -106,6 +106,7 @@ pub(crate) struct EngineState {
     revision: InvalidationRevision,
     style_programs: BTreeMap<StyleProgramId, StyleProgram>,
     programs: crate::style_programs::ProgramStore,
+    program_eval: crate::style_programs::ProgramEval,
     style_compiler: Option<StyleDynamicClassCompiler<'static>>,
     style_cache_context: StyleCacheContext,
     style_state_evidence: BTreeMap<u64, (u64, StyleLocalVariantContext)>,

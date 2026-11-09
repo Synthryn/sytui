@@ -181,6 +181,11 @@ pub(in crate::session) fn apply_pending_commit(
     candidate.set_phase_trace(completion.take());
     candidate.set_style_cache_context(style_cache_context(terminal, pending));
     candidate.set_cell_pixel_metrics(terminal.observed_cell_pixels());
+    candidate.set_program_environment(sytui_engine::ProgramEnvironment {
+        dark: pending.context.dark,
+        reduced_motion: pending.context.reduced_motion,
+        hover_capable: pending.context.hover_capable,
+    });
     candidate
         .set_style_state_evidence_in_place_with_rich_budget(
             &pending.context.style_states,
@@ -202,6 +207,20 @@ pub(in crate::session) fn apply_pending_commit(
             BindingError::new(kind, format!("mutation batch rejected during execution: {error}"))
         },
     )?;
+    let style_diagnostics: Vec<crate::NativeStyleDiagnostic> = candidate
+        .take_style_diagnostics()
+        .into_iter()
+        .map(|diagnostic| crate::NativeStyleDiagnostic {
+            handle: diagnostic.handle.node().get().to_string(),
+            program_id: diagnostic.program_id,
+            candidate: diagnostic.candidate,
+            property: diagnostic.property,
+            value: diagnostic.value,
+            code: diagnostic.code.to_owned(),
+            reason: diagnostic.reason,
+            remedy: diagnostic.remedy,
+        })
+        .collect();
     let mut layout = solve_layout(candidate, pending.viewport, &pending.context)?;
     if pending.context.reveal_focus {
         layout = reveal_focused_node(candidate, pending, transaction, layout, rich_budget)?;
@@ -241,6 +260,7 @@ pub(in crate::session) fn apply_pending_commit(
     let ansi_spans = frame.ansi().spans().to_vec();
     let node_count = candidate.node_count();
     let mut event = NativeEvent::from(SemanticEvent { transaction, node_count });
+    event.style_diagnostics = (!style_diagnostics.is_empty()).then_some(style_diagnostics);
     event.applied = Some(pending.context.clone().applied(
         transaction,
         &geometry,

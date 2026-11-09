@@ -644,6 +644,7 @@ mod completion_wait_tests {
             transaction: String::from(transaction),
             node_count: 0,
             applied: None,
+            style_diagnostics: None,
         })
         .expect("compact completion event");
         state.completed.push_back(CompletedCommit::Event {

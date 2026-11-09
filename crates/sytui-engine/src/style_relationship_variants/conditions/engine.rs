@@ -48,7 +48,7 @@ pub struct ConditionInvalidation {
     pub diagnostics: Vec<ConditionDiagnostic>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct NodeRecord {
     handle: RelationshipNode,
     evidence: Option<ConditionNodeEvidence>,
@@ -67,7 +67,7 @@ pub(super) struct Environment {
 }
 
 /// Condition evaluator with committed-evidence storage and reverse dependencies.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct StyleConditionEngine {
     index: StyleRelationshipIndex,
     nodes: BTreeMap<NodeId, NodeRecord>,
