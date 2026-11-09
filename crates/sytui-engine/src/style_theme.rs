@@ -6,6 +6,7 @@
 //! tracking all happen here.
 
 mod model;
+mod scopes;
 
 pub use model::{
     ComputedStyle, MAX_STYLE_THEME_BYTES_VALUE, MAX_STYLE_THEME_CHANGE_HISTORY,
@@ -18,4 +19,11 @@ pub use model::{
     StyleValueProvenance, StyleValueResolution, StyleValueSource, StyleVariable,
     StyleVariableReference, ThemeToken, ThemeTokenReference, ThemeTokenValue, resolve_style,
     resolve_style_token,
+};
+pub use scopes::{
+    MAX_THEME_CONSUMER_READS, MAX_THEME_RESOLUTION_DEPTH, MAX_THEME_SCOPE_DEPTH,
+    MAX_THEME_SCOPE_VARIABLES, MAX_THEME_SCOPES, MAX_THEME_VARIABLE_NAME_BYTES,
+    MAX_THEME_VARIABLE_VALUE_BYTES, ROOT_THEME_SCOPE, ThemeConsumer, ThemeInvalidation, ThemeRead,
+    ThemeResolution, ThemeScopeDiagnostic, ThemeScopeDiagnosticCode, ThemeScopeError, ThemeScopeId,
+    ThemeScopeUpdate, ThemeScopes,
 };

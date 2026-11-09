@@ -1,0 +1,295 @@
+use std::collections::BTreeSet;
+
+use sytui_protocol::NodeId;
+
+use super::{
+    ConditionAttributeNamespace, ConditionDependency as Dep, ConditionDiagnostic,
+    ConditionDiagnosticCode, ConditionState, MAX_CONDITION_VISITS, engine::StyleConditionEngine,
+};
+use crate::style_css::contract::Condition;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Tri {
+    True,
+    False,
+    Unknown,
+}
+
+impl Tri {
+    const fn of(value: bool) -> Self {
+        if value { Self::True } else { Self::False }
+    }
+    const fn negate(self) -> Self {
+        match self {
+            Self::True => Self::False,
+            Self::False => Self::True,
+            Self::Unknown => Self::Unknown,
+        }
+    }
+}
+
+/// One evaluation: reads committed evidence and records what it read.
+pub(super) struct Walk<'e> {
+    engine: &'e StyleConditionEngine,
+    pub(super) deps: BTreeSet<Dep>,
+    pub(super) diagnostics: Vec<ConditionDiagnostic>,
+    visits: usize,
+}
+
+impl<'e> Walk<'e> {
+    pub(super) const fn new(engine: &'e StyleConditionEngine) -> Self {
+        Self { engine, deps: BTreeSet::new(), diagnostics: Vec::new(), visits: 0 }
+    }
+
+    fn diagnose(&mut self, code: ConditionDiagnosticCode, subject: &str) {
+        let diagnostic = ConditionDiagnostic { code, subject: subject.to_owned() };
+        if !self.diagnostics.contains(&diagnostic) {
+            self.diagnostics.push(diagnostic);
+        }
+    }
+
+    /// Spend one related-node visit; false once the budget is gone.
+    fn visit(&mut self) -> bool {
+        if self.visits >= MAX_CONDITION_VISITS {
+            self.diagnose(ConditionDiagnosticCode::BudgetExceeded, "");
+            return false;
+        }
+        self.visits += 1;
+        true
+    }
+
+    pub(super) fn eval(&mut self, subject: NodeId, condition: &Condition<'_>) -> Tri {
+        match condition {
+            Condition::And(children) => {
+                let mut unknown = false;
+                for child in children {
+                    match self.eval(subject, child) {
+                        Tri::False => return Tri::False,
+                        Tri::Unknown => unknown = true,
+                        Tri::True => {}
+                    }
+                }
+                if unknown { Tri::Unknown } else { Tri::True }
+            }
+            Condition::Or(children) => {
+                let mut unknown = false;
+                for child in children {
+                    match self.eval(subject, child) {
+                        Tri::True => return Tri::True,
+                        Tri::Unknown => unknown = true,
+                        Tri::False => {}
+                    }
+                }
+                if unknown { Tri::Unknown } else { Tri::False }
+            }
+            Condition::Not(inner) => self.eval(subject, inner).negate(),
+            Condition::State(name) => self.state(subject, name),
+            Condition::Attr { namespace, name, op, value } => {
+                self.attribute(subject, namespace, name, op, value)
+            }
+            Condition::Relation { relation, name, inner } => {
+                self.relation(subject, relation, name, inner)
+            }
+            Condition::Media { feature, value } => self.media(feature, *value),
+            Condition::Container { name, min_columns, max_columns } => {
+                self.container(subject, name, *min_columns, *max_columns)
+            }
+            Condition::Supports { query } => {
+                let query = query.trim();
+                self.deps.insert(Dep::Supports(query.to_owned()));
+                if let Some(verdict) = self.engine.supports_verdict(query) {
+                    Tri::of(verdict)
+                } else {
+                    self.diagnose(ConditionDiagnosticCode::SupportsUndecided, query);
+                    Tri::Unknown
+                }
+            }
+        }
+    }
+
+    fn state(&mut self, subject: NodeId, name: &str) -> Tri {
+        let Some(state) = ConditionState::parse(name) else {
+            self.diagnose(ConditionDiagnosticCode::UnsupportedCondition, name);
+            return Tri::Unknown;
+        };
+        if state.is_derived() {
+            return self.derived(subject, state);
+        }
+        self.deps.insert(Dep::Evidence(subject));
+        self.deps.insert(Dep::State(subject, state));
+        match self.engine.evidence(subject) {
+            Some(evidence) => Tri::of(evidence.state(state)),
+            None => Tri::Unknown,
+        }
+    }
+
+    fn derived(&mut self, subject: NodeId, state: ConditionState) -> Tri {
+        self.deps.insert(Dep::Ancestry(subject));
+        if state == ConditionState::Empty {
+            self.deps.insert(Dep::Children(subject));
+            return Tri::of(self.engine.children_of(subject).is_empty());
+        }
+        let Some(parent) = self.engine.parent_of(subject) else {
+            // A root has no siblings: first, last and odd (position 1).
+            return Tri::of(matches!(
+                state,
+                ConditionState::First | ConditionState::Last | ConditionState::Odd
+            ));
+        };
+        self.deps.insert(Dep::Children(parent));
+        let siblings = self.engine.children_of(parent);
+        let Some(position) = siblings.iter().position(|id| *id == subject) else {
+            return Tri::Unknown;
+        };
+        Tri::of(match state {
+            ConditionState::First => position == 0,
+            ConditionState::Last => position + 1 == siblings.len(),
+            ConditionState::Odd => position % 2 == 0,
+            _ => position % 2 == 1,
+        })
+    }
+
+    fn attribute(
+        &mut self,
+        subject: NodeId,
+        namespace: &str,
+        name: &str,
+        op: &str,
+        value: &str,
+    ) -> Tri {
+        let namespace = match namespace {
+            "aria" => ConditionAttributeNamespace::Aria,
+            "data" => ConditionAttributeNamespace::Data,
+            _ => {
+                self.diagnose(ConditionDiagnosticCode::UnsupportedCondition, namespace);
+                return Tri::Unknown;
+            }
+        };
+        if !matches!(op, "present" | "equal" | "includes") {
+            self.diagnose(ConditionDiagnosticCode::UnsupportedCondition, op);
+            return Tri::Unknown;
+        }
+        self.deps.insert(Dep::Evidence(subject));
+        self.deps.insert(Dep::Attribute(subject, namespace, name.to_owned()));
+        let Some(evidence) = self.engine.evidence(subject) else { return Tri::Unknown };
+        let Some(actual) = evidence.attribute(namespace).get(name) else { return Tri::False };
+        Tri::of(match op {
+            "present" => true,
+            "equal" => actual == value,
+            _ => !value.is_empty() && actual.split_ascii_whitespace().any(|token| token == value),
+        })
+    }
+
+    fn media(&mut self, feature: &str, value: u32) -> Tri {
+        let env = self.engine.environment();
+        let (dep, known) = match feature {
+            "min-columns" => {
+                self.deps.insert(Dep::Columns);
+                return env.columns.map_or(Tri::Unknown, |columns| Tri::of(columns >= value));
+            }
+            "max-columns" => {
+                self.deps.insert(Dep::Columns);
+                return env.columns.map_or(Tri::Unknown, |columns| Tri::of(columns < value));
+            }
+            "prefers-reduced-motion" => (Dep::ReducedMotion, env.reduced_motion),
+            "dark" => (Dep::Dark, env.dark),
+            "hover" => (Dep::HoverCapable, env.hover_capable),
+            _ => {
+                self.diagnose(ConditionDiagnosticCode::UnsupportedCondition, feature);
+                return Tri::Unknown;
+            }
+        };
+        if value > 1 {
+            self.diagnose(ConditionDiagnosticCode::InvalidMediaValue, feature);
+            return Tri::Unknown;
+        }
+        self.deps.insert(dep);
+        known.map_or(Tri::Unknown, |actual| Tri::of(actual == (value == 1)))
+    }
+
+    fn relation(
+        &mut self,
+        subject: NodeId,
+        relation: &str,
+        name: &str,
+        inner: &Condition<'_>,
+    ) -> Tri {
+        let group = match relation {
+            "group" => true,
+            "peer" => false,
+            _ => {
+                self.diagnose(ConditionDiagnosticCode::UnsupportedCondition, relation);
+                return Tri::Unknown;
+            }
+        };
+        let candidates = if group {
+            self.deps.insert(Dep::Ancestry(subject));
+            self.ancestors(subject)
+        } else {
+            let Some(parent) = self.engine.parent_of(subject) else { return Tri::False };
+            self.deps.insert(Dep::Ancestry(subject));
+            self.deps.insert(Dep::Children(parent));
+            let siblings = self.engine.children_of(parent);
+            let end = siblings.iter().position(|id| *id == subject).unwrap_or(0);
+            siblings[..end].to_vec()
+        };
+        let mut unknown = false;
+        for candidate in candidates {
+            if !self.visit() {
+                return Tri::Unknown;
+            }
+            self.deps.insert(Dep::Marker(candidate));
+            let marked = self.engine.evidence(candidate).is_some_and(|evidence| {
+                if group { evidence.groups.contains(name) } else { evidence.peers.contains(name) }
+            });
+            if !marked {
+                continue;
+            }
+            match self.eval(candidate, inner) {
+                Tri::True => return Tri::True,
+                Tri::Unknown => unknown = true,
+                Tri::False => {}
+            }
+        }
+        if unknown { Tri::Unknown } else { Tri::False }
+    }
+
+    fn container(&mut self, subject: NodeId, name: &str, min: u32, max: u32) -> Tri {
+        self.deps.insert(Dep::Ancestry(subject));
+        // A node never queries itself: loops need a strictly outer container.
+        for ancestor in self.ancestors(subject) {
+            if !self.visit() {
+                return Tri::Unknown;
+            }
+            self.deps.insert(Dep::Marker(ancestor));
+            let matches = self.engine.evidence(ancestor).is_some_and(|evidence| {
+                evidence
+                    .containers
+                    .as_ref()
+                    .is_some_and(|names| name.is_empty() || names.contains(name))
+            });
+            if !matches {
+                continue;
+            }
+            self.deps.insert(Dep::ContainerColumns(ancestor));
+            return self.engine.container_columns(ancestor).map_or(Tri::Unknown, |columns| {
+                Tri::of(columns >= min && (max == u32::MAX || columns < max))
+            });
+        }
+        Tri::Unknown
+    }
+
+    /// Proper ancestors, nearest first, bounded by the visit budget.
+    fn ancestors(&mut self, subject: NodeId) -> Vec<NodeId> {
+        let mut chain = Vec::new();
+        let mut current = self.engine.parent_of(subject);
+        while let Some(id) = current {
+            if !self.visit() {
+                break;
+            }
+            chain.push(id);
+            current = self.engine.parent_of(id);
+        }
+        chain
+    }
+}
