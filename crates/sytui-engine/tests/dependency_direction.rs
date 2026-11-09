@@ -207,7 +207,7 @@ fn manifest_has_no_host_or_framework_dependencies() {
                 && dependency.has_cjk_feature == feature
         }));
     }
-    for forbidden in ["unicode-linebreak", "taffy", "crossterm", "crossbeam"] {
+    for forbidden in ["unicode-linebreak", "crossterm", "crossbeam"] {
         assert!(dependency(&package, forbidden).is_none(), "forbidden dependency {forbidden}");
     }
     assert!(package.dependencies.iter().all(|dependency| dependency.kind.is_none()));

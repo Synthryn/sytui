@@ -1,0 +1,250 @@
+//! Typed layout fields beyond the flex vocabulary: display, grid and text flow.
+
+use std::sync::Arc;
+
+/// Maximum expanded tracks per grid template and the largest line or span.
+pub(crate) const MAX_LAYOUT_GRID_TRACKS: usize = 256;
+
+/// Formatting context a node establishes for its in-flow children.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub enum LayoutDisplay {
+    /// The historical retained flow: a flex container along `direction`.
+    #[default]
+    Flex,
+    /// Block flow: children stack vertically at their natural size, never grow
+    /// or shrink, ignore gaps/justify and stretch horizontally.
+    Block,
+    /// Grid container laid out from [`LayoutGrid`].
+    Grid,
+    /// No box at all: the subtree is neither laid out, painted nor hit-tested,
+    /// but keeps zero-sized placements so node identity survives.
+    None,
+}
+
+/// Signed margin in cells. Negative values pull the box over its neighbours.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub struct LayoutMargin {
+    /// Top margin.
+    pub top: i32,
+    /// Right margin.
+    pub right: i32,
+    /// Bottom margin.
+    pub bottom: i32,
+    /// Left margin.
+    pub left: i32,
+}
+
+/// Per-side `margin: auto` flags. An auto side overrides the fixed value.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub struct LayoutAutoMargin {
+    /// Top margin is `auto`.
+    pub top: bool,
+    /// Right margin is `auto`.
+    pub right: bool,
+    /// Bottom margin is `auto`.
+    pub bottom: bool,
+    /// Left margin is `auto`.
+    pub left: bool,
+}
+
+/// One bound of a grid track.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub enum LayoutGridBound {
+    /// Content-sized (`auto`).
+    Auto,
+    /// Smallest content size.
+    MinContent,
+    /// Largest content size.
+    MaxContent,
+    /// Fixed cells.
+    Fixed(u32),
+    /// Basis points of the grid content box on the track axis.
+    Percent(u32),
+    /// Flexible weight in thousandths of `fr`.
+    Fr(u32),
+}
+
+/// A grid track: `minmax(min, max)`; a plain size is `min == max` except
+/// `fr`, whose minimum is `auto`.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub struct LayoutGridTrack {
+    /// Lower bound.
+    pub min: LayoutGridBound,
+    /// Upper bound.
+    pub max: LayoutGridBound,
+}
+
+impl LayoutGridTrack {
+    /// `auto`.
+    pub const AUTO: Self = Self { min: LayoutGridBound::Auto, max: LayoutGridBound::Auto };
+
+    /// Fixed-cell track.
+    #[must_use]
+    pub const fn fixed(cells: u32) -> Self {
+        Self { min: LayoutGridBound::Fixed(cells), max: LayoutGridBound::Fixed(cells) }
+    }
+
+    /// Percentage track in basis points.
+    #[must_use]
+    pub const fn percent(basis_points: u32) -> Self {
+        Self {
+            min: LayoutGridBound::Percent(basis_points),
+            max: LayoutGridBound::Percent(basis_points),
+        }
+    }
+
+    /// `<n>fr` track with the weight in thousandths.
+    #[must_use]
+    pub const fn fr(milli: u32) -> Self {
+        Self { min: LayoutGridBound::Auto, max: LayoutGridBound::Fr(milli) }
+    }
+
+    /// `minmax(min, max)`.
+    #[must_use]
+    pub const fn minmax(min: LayoutGridBound, max: LayoutGridBound) -> Self {
+        Self { min, max }
+    }
+}
+
+/// One grid line reference.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub enum LayoutGridLine {
+    /// Automatic placement.
+    #[default]
+    Auto,
+    /// Non-zero 1-based line; negative lines count back from the explicit end.
+    Line(i32),
+    /// Span this many tracks.
+    Span(u32),
+}
+
+/// Grid item placement on both axes.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub struct LayoutGridArea {
+    /// `grid-column-start`.
+    pub column_start: LayoutGridLine,
+    /// `grid-column-end`.
+    pub column_end: LayoutGridLine,
+    /// `grid-row-start`.
+    pub row_start: LayoutGridLine,
+    /// `grid-row-end`.
+    pub row_end: LayoutGridLine,
+}
+
+/// Auto-placement order and packing.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub struct LayoutGridFlow {
+    /// Fill columns first (`grid-auto-flow: column`).
+    pub column: bool,
+    /// Backfill earlier holes (`dense`).
+    pub dense: bool,
+}
+
+/// Grid container tracks. Templates are fully expanded by lowering.
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
+pub struct LayoutGrid {
+    /// Explicit column tracks.
+    pub columns: Vec<LayoutGridTrack>,
+    /// Explicit row tracks.
+    pub rows: Vec<LayoutGridTrack>,
+    /// Implicit column track cycle.
+    pub auto_columns: Vec<LayoutGridTrack>,
+    /// Implicit row track cycle.
+    pub auto_rows: Vec<LayoutGridTrack>,
+    /// Auto-placement mode.
+    pub flow: LayoutGridFlow,
+}
+
+/// `white-space` keyword. `Legacy` keeps the pre-Tailwind retained behaviour:
+/// newlines and spaces preserved, lines wrap.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub enum LayoutWhiteSpace {
+    /// Unauthored: preserve, wrap.
+    #[default]
+    Legacy,
+    /// Collapse all whitespace, wrap.
+    Normal,
+    /// Collapse all whitespace, never wrap.
+    NoWrap,
+    /// Preserve, never wrap.
+    Pre,
+    /// Preserve, wrap (`break-spaces` shares this model: cells cannot hang).
+    PreWrap,
+    /// Collapse spaces, keep newlines, wrap.
+    PreLine,
+}
+
+/// `text-wrap` keyword.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub enum LayoutTextWrap {
+    /// Wrap greedily.
+    #[default]
+    Wrap,
+    /// Never wrap.
+    NoWrap,
+    /// `balance`: approximated by greedy wrapping.
+    Balance,
+    /// `pretty`: approximated by greedy wrapping.
+    Pretty,
+}
+
+/// `overflow-wrap` keyword. `Legacy` is the unauthored terminal behaviour of
+/// breaking an over-long word at the edge.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub enum LayoutOverflowWrap {
+    /// Unauthored: break long words.
+    #[default]
+    Legacy,
+    /// Long words overflow instead of breaking.
+    Normal,
+    /// Break long words only when nothing else fits.
+    BreakWord,
+    /// Break anywhere.
+    Anywhere,
+}
+
+/// `word-break` keyword.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub enum LayoutWordBreak {
+    /// Ordinary break opportunities.
+    #[default]
+    Normal,
+    /// Break between any two grapheme clusters.
+    BreakAll,
+    /// Suppress CJK-only breaks; identical to `Normal` for this engine.
+    KeepAll,
+}
+
+/// Text-flow policy shared by measurement and cell paint.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub struct LayoutTextPolicy {
+    /// `white-space`.
+    pub white_space: LayoutWhiteSpace,
+    /// `text-wrap`.
+    pub wrap: LayoutTextWrap,
+    /// `overflow-wrap`.
+    pub overflow_wrap: LayoutOverflowWrap,
+    /// `word-break`.
+    pub word_break: LayoutWordBreak,
+    /// `truncate`: single line, clipped with an ellipsis.
+    pub truncate: bool,
+    /// `line-clamp`: at most this many rows, last row ellipsized.
+    pub line_clamp: Option<u32>,
+}
+
+impl LayoutTextPolicy {
+    /// Whether any flow property was authored; unauthored text keeps its measured intrinsic size.
+    #[must_use]
+    pub fn is_authored(&self) -> bool {
+        *self != Self::default()
+    }
+}
+
+/// Text content whose height depends on the available width.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct LayoutText {
+    /// Display text.
+    pub content: Arc<str>,
+    /// Flow policy.
+    pub policy: LayoutTextPolicy,
+}

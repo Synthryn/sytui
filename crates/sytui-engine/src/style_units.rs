@@ -53,6 +53,15 @@ impl StyleUnitAxis {
             Self::Height => metrics.height(),
         }
     }
+
+    /// Return the fallback cell metric (8x16 logical pixels) for this axis.
+    #[must_use]
+    pub const fn fallback_pixel_metric(self) -> u32 {
+        match self {
+            Self::Width => FALLBACK_CELL_WIDTH_PIXELS,
+            Self::Height => FALLBACK_CELL_HEIGHT_PIXELS,
+        }
+    }
 }
 
 /// Compatibility spelling for callers that describe dimensions as style
@@ -842,16 +851,39 @@ fn resolve_pixel_logical(
     match target {
         StyleResolutionTarget::Native => Ok(ResolvedStyleLength::Pixels(pixels)),
         StyleResolutionTarget::Cell => {
-            let Some(metrics) = context.pixel_metrics else {
-                return Ok(ResolvedStyleLength::Unresolved(StyleUnresolved::MissingPixelMetrics));
-            };
-            let metric = u128::from(axis.pixel_metric(metrics));
-            let cells = round_half_even(u128::from(pixels), metric)?;
+            let metric = context
+                .pixel_metrics
+                .map_or_else(|| axis.fallback_pixel_metric(), |metrics| axis.pixel_metric(metrics));
+            let cells = quantize_logical_pixels(i64::from(pixels), metric);
             let cells = u32::try_from(cells)
                 .map_err(|_| StyleUnitError::overflow("resolved cell length exceeds u32"))?;
             Ok(ResolvedStyleLength::Cells(cells))
         }
     }
+}
+
+/// Fallback cell width in logical pixels when no cell geometry has been measured.
+pub(crate) const FALLBACK_CELL_WIDTH_PIXELS: u32 = 8;
+/// Fallback cell height in logical pixels when no cell geometry has been measured.
+pub(crate) const FALLBACK_CELL_HEIGHT_PIXELS: u32 = 16;
+
+/// Quantize signed logical pixels to cells along one axis (D-05).
+///
+/// `q(0) = 0` and `q(x) = sign(x) * max(1, floor(|x| / metric + 1/2))`, so exact
+/// halves round away from zero and any non-zero length keeps at least one cell.
+/// A zero metric is treated as one pixel.
+#[must_use]
+pub(crate) fn quantize_logical_pixels(pixels: i64, metric: u32) -> i64 {
+    if pixels == 0 {
+        return 0;
+    }
+    let metric = i128::from(metric.max(1));
+    let magnitude = i128::from(pixels).abs();
+    // floor(|x| / m + 1/2) == floor((2|x| + m) / 2m)
+    let cells = ((2 * magnitude + metric) / (2 * metric)).max(1);
+    // `cells <= |pixels| + 1 <= i64::MAX` for every metric >= 1 and |pixels| < i64::MAX.
+    let cells = i64::try_from(cells).unwrap_or(i64::MAX);
+    if pixels < 0 { -cells } else { cells }
 }
 
 fn clamp_resolved(

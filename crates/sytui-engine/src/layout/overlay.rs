@@ -7,7 +7,6 @@ use super::model::{
     LayoutNode, LayoutOverlay, LayoutOverlayGeometry, LayoutPlacement, LayoutRect, LayoutResult,
     LayoutScroll, LayoutScrollAxes, LayoutSize,
 };
-use super::rat::Rat;
 use super::types::{NodeBox, NodePlacement};
 
 struct RetainedOwner<'node> {
@@ -21,13 +20,9 @@ impl SolveContext<'_, '_> {
         node: &LayoutNode,
         owner_id: u64,
     ) -> Result<(), LayoutError> {
-        let viewport = NodeBox {
-            x: Rat::zero(),
-            y: Rat::zero(),
-            width: Rat::integer(self.viewport.columns),
-            height: Rat::integer(self.viewport.rows),
-        };
-        let node_box = self.absolute_node_box(node, viewport)?;
+        let solved = self.tree.solved(node.id)?;
+        let node_box =
+            NodeBox { x: solved.x, y: solved.y, width: solved.width, height: solved.height };
         self.place_or_reuse(
             node,
             node_box,

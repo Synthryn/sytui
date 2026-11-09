@@ -56,7 +56,7 @@ fn percentages_use_deterministic_half_even_cell_snapping() {
 }
 
 #[test]
-fn logical_pixels_require_metrics_for_cells_and_preserve_native_pixels() {
+fn logical_pixels_quantize_with_fallback_metrics_and_preserve_native_pixels() {
     let value = StyleLength::pixel_logical(12);
 
     assert_eq!(
@@ -78,8 +78,8 @@ fn logical_pixels_require_metrics_for_cells_and_preserve_native_pixels() {
                 StyleUnitAxis::Width,
                 StyleResolutionTarget::Cell,
             )
-            .expect("missing metrics should remain explicit"),
-        ResolvedStyleLength::Unresolved(StyleUnresolved::MissingPixelMetrics),
+            .expect("missing metrics use the 8x16 fallback"),
+        ResolvedStyleLength::Cells(2),
     );
 }
 
@@ -281,8 +281,8 @@ fn generated_percentages_are_monotonic_and_stay_checked_at_extremes() {
 }
 
 #[test]
-fn generated_pixel_metrics_cover_half_even_snapping_and_overflow() {
-    for (pixels, expected_cells) in [(0, 0), (1, 0), (2, 1), (3, 2), (4, 2), (5, 2), (6, 3)] {
+fn generated_pixel_metrics_cover_half_up_snapping_with_nonzero_floor_and_overflow() {
+    for (pixels, expected_cells) in [(0, 0), (1, 1), (2, 1), (3, 2), (4, 2), (5, 3), (6, 3)] {
         let resolved = StyleLength::pixel_logical(pixels)
             .resolve(
                 &StyleResolutionContext::new(LayoutViewport { columns: 8, rows: 4 })
@@ -293,7 +293,7 @@ fn generated_pixel_metrics_cover_half_even_snapping_and_overflow() {
             .expect("pixel conversion should resolve")
             .cells()
             .expect("cell target should produce cells");
-        assert_eq!(resolved, expected_cells, "unexpected half-even result for {pixels}px");
+        assert_eq!(resolved, expected_cells, "unexpected D-05 result for {pixels}px");
     }
 
     for metric in [1, 2, 17, u32::MAX] {
@@ -403,9 +403,9 @@ fn generated_resizes_are_deterministic_and_missing_observations_fail_closed() {
                     axis,
                     StyleResolutionTarget::Cell,
                 )
-                .expect("missing pixel metrics should remain typed")
-                .unresolved(),
-            Some(StyleUnresolved::MissingPixelMetrics)
+                .expect("missing pixel metrics use the 8x16 fallback")
+                .cells(),
+            Some(1)
         );
         assert_eq!(
             container_unit

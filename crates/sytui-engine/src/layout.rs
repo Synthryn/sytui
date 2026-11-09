@@ -1,30 +1,26 @@
-//! Exact, bounded layout adapter used by the retained engine.
+//! Bounded layout adapter used by the retained engine.
 //!
-//! The foundational dependency review rejected a general-purpose layout
-//! runtime for this boundary. Such runtimes commonly use floating-point
-//! values, allocate according to an implicit global tree, and expose their
-//! own node handles. Those properties do not satisfy SyTUI's injected limits,
-//! deterministic cell rounding, or opaque runtime handles.
-//!
-//! This module is the deliberately small owned adapter selected in its place.
-//! It keeps the input and output model SyTUI-native, performs the contract
-//! with checked rational arithmetic, and keeps retained-style lowering in a
-//! separate module.
+//! The adapter keeps the input and output model SyTUI-native: retained nodes
+//! carry whole-cell lengths, the CSS solver sits behind [`LayoutAdapter`] as a
+//! mirrored tree that is updated incrementally, and results leave as integer
+//! cell rectangles. Opaque runtime handles never cross this boundary, injected
+//! limits are enforced before the runtime sees a request, and retained-style
+//! lowering stays in a separate module.
 
 mod adapter;
 mod context;
 mod flow;
 mod geometry;
 mod helpers;
-mod intrinsic;
 mod limits;
 mod measurement;
 mod model;
 mod overlay;
 mod paths;
-mod rat;
 mod reuse;
-mod tracks;
+mod solver;
+mod style;
+mod text_flow;
 mod types;
 mod work;
 
@@ -42,6 +38,12 @@ pub use model::{
     LayoutScroll, LayoutScrollAxes, LayoutScrollIntent, LayoutSize, LayoutViewport,
     LayoutVisibleChildAnchor, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
     PERCENT_BASIS_POINTS_PER_HUNDRED,
+};
+pub(crate) use style::MAX_LAYOUT_GRID_TRACKS;
+pub use style::{
+    LayoutAutoMargin, LayoutDisplay, LayoutGrid, LayoutGridArea, LayoutGridBound, LayoutGridFlow,
+    LayoutGridLine, LayoutGridTrack, LayoutMargin, LayoutOverflowWrap, LayoutText,
+    LayoutTextPolicy, LayoutTextWrap, LayoutWhiteSpace, LayoutWordBreak,
 };
 pub use work::{LayoutCache, LayoutWorkStats};
 

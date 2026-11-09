@@ -5,6 +5,7 @@ use super::model::{
     LayoutRect, LayoutRequest, LayoutResult, LayoutViewport, LayoutVisibleChildAnchor,
 };
 use super::overlay::{matches_presentation, presentation_result};
+use super::solver::LayoutTree;
 use super::types::{NodeBox, SolveWork};
 
 /// Cumulative work counters for native layout solves.
@@ -63,6 +64,7 @@ impl LayoutWorkStats {
 #[derive(Clone, Debug, Default)]
 pub struct LayoutCache {
     pub(crate) snapshot: Option<LayoutSnapshot>,
+    pub(crate) tree: Option<LayoutTree>,
     pub(crate) stats: LayoutWorkStats,
 }
 
@@ -94,6 +96,7 @@ impl LayoutCache {
     /// Remove the retained result while retaining cumulative counters.
     pub fn clear(&mut self) {
         self.snapshot = None;
+        self.tree = None;
     }
 
     pub(crate) fn no_op_result_for_viewport(

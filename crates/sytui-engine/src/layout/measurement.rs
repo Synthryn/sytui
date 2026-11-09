@@ -1,156 +1,32 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::limits::{IntrinsicMeasurementLimits, IntrinsicMeasurementStats, LayoutError};
-use super::model::{
-    LayoutAlign, LayoutAxis, LayoutInsets, LayoutJustify, LayoutLength, LayoutNode, LayoutOverflow,
-    LayoutPosition, LayoutPositionInsets, LayoutScroll, LayoutSize,
-};
-use super::rat::Rat;
+use super::model::LayoutSize;
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
-pub(crate) struct IntrinsicConstraints {
-    pub(crate) width: Rat,
-    pub(crate) height: Rat,
-}
-
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "The cache key mirrors independent retained layout flags."
-)]
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
-pub(crate) struct IntrinsicStyleKey {
-    direction: LayoutAxis,
-    position: LayoutPosition,
-    inset: LayoutPositionInsets,
-    reverse: bool,
-    wrap: bool,
-    flex_wrap: bool,
-    wrap_reverse: bool,
-    pub(crate) width: LayoutLength,
-    pub(crate) height: LayoutLength,
-    flex_basis: LayoutLength,
-    flex_grow: u32,
-    flex_shrink: u32,
-    min_width: Option<u32>,
-    max_width: Option<u32>,
-    min_height: Option<u32>,
-    max_height: Option<u32>,
-    margin: LayoutInsets,
-    padding: LayoutInsets,
-    border: LayoutInsets,
-    gap: u32,
-    row_gap: u32,
-    column_gap: u32,
-    justify: LayoutJustify,
-    align: LayoutAlign,
-    align_content: LayoutAlign,
-    align_self: Option<LayoutAlign>,
-    overflow: LayoutOverflow,
-    overflow_x: Option<LayoutOverflow>,
-    overflow_y: Option<LayoutOverflow>,
-    scrollbar_width: u32,
-    scroll: LayoutScroll,
-    follow_end: bool,
-    intrinsic: Option<LayoutSize>,
-    baseline: Option<u32>,
-}
-
-impl IntrinsicStyleKey {
-    pub(crate) fn from_node(node: &LayoutNode) -> Self {
-        Self {
-            direction: node.direction,
-            position: node.position,
-            inset: node.inset,
-            reverse: node.reverse,
-            wrap: node.wrap,
-            flex_wrap: node.flex_wrap,
-            wrap_reverse: node.wrap_reverse,
-            width: node.width,
-            height: node.height,
-            flex_basis: node.flex_basis,
-            flex_grow: node.flex_grow,
-            flex_shrink: node.flex_shrink,
-            min_width: node.min_width,
-            max_width: node.max_width,
-            min_height: node.min_height,
-            max_height: node.max_height,
-            margin: node.margin,
-            padding: node.padding,
-            border: node.border,
-            gap: node.gap,
-            row_gap: node.row_gap,
-            column_gap: node.column_gap,
-            justify: node.justify,
-            align: node.align,
-            align_content: node.align_content,
-            align_self: node.align_self,
-            overflow: node.overflow,
-            overflow_x: node.overflow_x,
-            overflow_y: node.overflow_y,
-            scrollbar_width: node.scrollbar_width,
-            scroll: node.scroll,
-            follow_end: node.follow_end,
-            intrinsic: node.intrinsic,
-            baseline: node.baseline,
-        }
-    }
-}
-
+/// Identity of one leaf measurement: the node revision, the measured content shape, and
+/// the sizing constraints the layout runtime asked under.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub(crate) struct IntrinsicMeasurementKey {
     node_id: u64,
     generation: u64,
-    constraints: IntrinsicConstraints,
-    style: IntrinsicStyleKey,
     content_revision: u64,
     profile: u64,
-    subtree_fingerprint: u64,
+    shape: u64,
+    known: [u64; 2],
+    available: [u64; 2],
 }
 
 impl IntrinsicMeasurementKey {
-    pub(crate) fn from_node(
-        node: &LayoutNode,
-        constraints: IntrinsicConstraints,
-        subtree_fingerprint: u64,
+    pub(crate) const fn leaf(
+        node_id: u64,
+        generation: u64,
+        content_revision: u64,
+        profile: u64,
+        shape: u64,
+        known: [u64; 2],
+        available: [u64; 2],
     ) -> Self {
-        Self {
-            node_id: node.id,
-            generation: node.generation,
-            constraints,
-            style: IntrinsicStyleKey::from_node(node),
-            content_revision: node.content_revision,
-            profile: node.measurement_profile,
-            subtree_fingerprint,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
-pub(crate) struct IntrinsicBaseKey {
-    node_id: u64,
-    generation: u64,
-    constraints: IntrinsicConstraints,
-    style: IntrinsicStyleKey,
-    content_revision: u64,
-    profile: u64,
-    subtree_fingerprint: u64,
-}
-
-impl IntrinsicBaseKey {
-    pub(crate) fn from_node(
-        node: &LayoutNode,
-        constraints: IntrinsicConstraints,
-        subtree_fingerprint: u64,
-    ) -> Self {
-        Self {
-            node_id: node.id,
-            generation: node.generation,
-            constraints,
-            style: IntrinsicStyleKey::from_node(node),
-            content_revision: node.content_revision,
-            profile: node.measurement_profile,
-            subtree_fingerprint,
-        }
+        Self { node_id, generation, content_revision, profile, shape, known, available }
     }
 }
 

@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
-use super::measurement::{IntrinsicConstraints, IntrinsicMeasurementKey};
-use super::rat::Rat;
+use super::measurement::IntrinsicMeasurementKey;
 
 use super::*;
 
@@ -155,7 +154,7 @@ fn absolute_insets_use_percentage_basis_and_deterministic_size_precedence() {
 }
 
 #[test]
-fn absolute_descendants_use_the_nearest_positioned_content_box() {
+fn absolute_descendants_use_the_nearest_positioned_padding_box() {
     let mut absolute = LayoutNode::new(3);
     absolute.position = LayoutPosition::Absolute;
     absolute.width = LayoutLength::fixed(2);
@@ -182,16 +181,18 @@ fn absolute_descendants_use_the_nearest_positioned_content_box() {
         .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 10 }, root))
         .expect("nested absolute layout should solve");
     assert_eq!(result.placements[1].rect, LayoutRect { x: 3, y: 2, width: 8, height: 5 });
-    assert_eq!(result.placements[2].rect, LayoutRect { x: 6, y: 4, width: 2, height: 1 });
+    // CSS 2.1 10.1: insets resolve against the containing block's padding box, so the
+    // positioned ancestor's own padding (2, 1) no longer shifts the child (was 6, 4).
+    assert_eq!(result.placements[2].rect, LayoutRect { x: 4, y: 3, width: 2, height: 1 });
 }
 
 #[test]
 fn intrinsic_cache_index_preserves_lru_and_invalidation() {
     let limits = IntrinsicMeasurementLimits::new(2, 8, 8, 8).expect("cache limits");
     let mut cache = IntrinsicMeasurementCache::with_limits(limits).expect("cache");
-    let constraints = IntrinsicConstraints { width: Rat::integer(20), height: Rat::integer(2) };
     let nodes = [LayoutNode::new(1), LayoutNode::new(2), LayoutNode::new(3)];
-    let keys = nodes.map(|node| IntrinsicMeasurementKey::from_node(&node, constraints, node.id));
+    let keys =
+        nodes.map(|node| IntrinsicMeasurementKey::leaf(node.id, 1, 0, 0, 0, [0, 0], [20, 2]));
 
     for (key, width) in keys.iter().zip(1..=2) {
         cache.insert(key, LayoutSize { width, height: 1 }, 1);

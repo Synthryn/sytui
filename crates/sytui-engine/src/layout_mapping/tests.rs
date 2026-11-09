@@ -133,9 +133,12 @@ fn maps_position_and_typed_inset_values() {
 }
 
 #[test]
-fn rejects_display_without_a_retained_layout_field() {
-    let styles = BTreeMap::from([(String::from("display"), text("block"))]);
+fn maps_display_and_rejects_unsupported_display_values() {
+    let styles = BTreeMap::from([(String::from("display"), text("grid"))]);
     let mut node = LayoutNode::new(2);
+    mapper().map_styles_for_parent(&styles, &mut node, LayoutAxis::Row).expect("grid display maps");
+    assert_eq!(node.display, crate::LayoutDisplay::Grid);
+    let styles = BTreeMap::from([(String::from("display"), text("inline"))]);
     assert_eq!(
         mapper().map_styles_for_parent(&styles, &mut node, LayoutAxis::Row).unwrap_err().kind,
         LayoutMappingErrorKind::InvalidInput
@@ -143,13 +146,13 @@ fn rejects_display_without_a_retained_layout_field() {
 }
 
 #[test]
-fn rejects_negative_or_flex_positioning_insets() {
+fn maps_negative_insets_and_rejects_flex_positioning_insets() {
     let mut node = LayoutNode::new(2);
     let negative = BTreeMap::from([(String::from(STYLE_LEFT), PropertyValue::Integer(-1))]);
-    assert_eq!(
-        mapper().map_styles_for_parent(&negative, &mut node, LayoutAxis::Row).unwrap_err().kind,
-        LayoutMappingErrorKind::InvalidInput
-    );
+    mapper()
+        .map_styles_for_parent(&negative, &mut node, LayoutAxis::Row)
+        .expect("negative offsets are valid CSS insets");
+    assert_eq!(node.inset.left, LayoutInset::Signed(-1));
     let flex = BTreeMap::from([(String::from(STYLE_LEFT), text("fraction:1"))]);
     assert_eq!(
         mapper().map_styles_for_parent(&flex, &mut node, LayoutAxis::Row).unwrap_err().kind,
@@ -159,7 +162,7 @@ fn rejects_negative_or_flex_positioning_insets() {
 
 #[test]
 fn rejects_unknown_keys_and_malformed_typed_values() {
-    let unknown = BTreeMap::from([(String::from("z-index"), PropertyValue::Integer(1))]);
+    let unknown = BTreeMap::from([(String::from("zoom"), PropertyValue::Integer(1))]);
     let malformed = BTreeMap::from([(
         String::from(STYLE_WIDTH),
         PropertyValue::Bytes(

@@ -208,14 +208,16 @@ pub use invalidation::{
 };
 pub use layout::{
     IntrinsicMeasurementCache, IntrinsicMeasurementLimits, IntrinsicMeasurementStats,
-    LayoutAdapter, LayoutAlign, LayoutAxis, LayoutCache, LayoutCondition, LayoutError,
-    LayoutErrorKind, LayoutInset, LayoutInsets, LayoutJustify, LayoutLength, LayoutLimits,
-    LayoutNode, LayoutOverflow, LayoutOverlay, LayoutOverlayGeometry, LayoutPlacement,
-    LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutResult, LayoutScroll,
-    LayoutScrollAxes, LayoutScrollIntent, LayoutSize, LayoutViewport, LayoutVisibleChildAnchor,
-    LayoutWorkStats, MAX_INTRINSIC_DEPTH, MAX_INTRINSIC_ENTRIES, MAX_INTRINSIC_VISITS,
-    MAX_INTRINSIC_WEIGHT, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
-    PERCENT_BASIS_POINTS_PER_HUNDRED,
+    LayoutAdapter, LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutCache, LayoutCondition,
+    LayoutDisplay, LayoutError, LayoutErrorKind, LayoutGrid, LayoutGridArea, LayoutGridBound,
+    LayoutGridFlow, LayoutGridLine, LayoutGridTrack, LayoutInset, LayoutInsets, LayoutJustify,
+    LayoutLength, LayoutLimits, LayoutMargin, LayoutNode, LayoutOverflow, LayoutOverflowWrap,
+    LayoutOverlay, LayoutOverlayGeometry, LayoutPlacement, LayoutPosition, LayoutPositionInsets,
+    LayoutRect, LayoutRequest, LayoutResult, LayoutScroll, LayoutScrollAxes, LayoutScrollIntent,
+    LayoutSize, LayoutText, LayoutTextPolicy, LayoutTextWrap, LayoutViewport,
+    LayoutVisibleChildAnchor, LayoutWhiteSpace, LayoutWordBreak, LayoutWorkStats,
+    MAX_INTRINSIC_DEPTH, MAX_INTRINSIC_ENTRIES, MAX_INTRINSIC_VISITS, MAX_INTRINSIC_WEIGHT,
+    MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 pub use line_layout::{
     LineBreakOpportunity, LineLayoutError, MAX_LINE_COLUMNS, MAX_WRAP_WINDOW_ROWS, WrapWindow,

@@ -1,12 +1,7 @@
-use std::collections::BTreeSet;
-
-use super::limits::LayoutError;
 use super::model::{
     LayoutAlign, LayoutAxis, LayoutInset, LayoutInsets, LayoutJustify, LayoutLength, LayoutNode,
     LayoutOverflow, LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutScrollAxes,
 };
-use super::rat::{Rat, clamp};
-use super::types::Track;
 
 pub(crate) fn intersect(left: Option<LayoutRect>, right: LayoutRect) -> Option<LayoutRect> {
     let left = left?;
@@ -126,6 +121,10 @@ pub(crate) fn fingerprint_position_insets(hash: &mut u64, insets: LayoutPosition
                 fingerprint_u64(hash, 3);
                 fingerprint_u64(hash, u64::from(value));
             }
+            LayoutInset::Signed(value) => {
+                fingerprint_u64(hash, 4);
+                fingerprint_i32(hash, value);
+            }
         }
     }
 }
@@ -201,45 +200,6 @@ pub(crate) fn fingerprint_layout_length(hash: &mut u64, length: LayoutLength) {
     }
 }
 
-pub(crate) fn main_margins(insets: LayoutInsets, axis: LayoutAxis) -> (u32, u32) {
-    match axis {
-        LayoutAxis::Row => (insets.left, insets.right),
-        LayoutAxis::Column => (insets.top, insets.bottom),
-    }
-}
-
-pub(crate) fn main_margins_oriented(
-    insets: LayoutInsets,
-    axis: LayoutAxis,
-    reverse: bool,
-) -> (u32, u32) {
-    let (before, after) = main_margins(insets, axis);
-    if reverse { (after, before) } else { (before, after) }
-}
-
-pub(crate) fn main_gap(node: &LayoutNode, axis: LayoutAxis) -> u32 {
-    match axis {
-        LayoutAxis::Row => node.resolved_column_gap(),
-        LayoutAxis::Column => node.resolved_row_gap(),
-    }
-}
-
-pub(crate) fn node_is_wrapped(node: &LayoutNode) -> bool {
-    node.wrap || node.flex_wrap
-}
-
-pub(crate) fn effective_cross_align(
-    parent: &LayoutNode,
-    child: &LayoutNode,
-    cross_length: LayoutLength,
-) -> LayoutAlign {
-    if child.overlay && cross_length == LayoutLength::Auto {
-        LayoutAlign::Start
-    } else {
-        child.align_self.unwrap_or(parent.align)
-    }
-}
-
 pub(crate) fn overflow_axes(node: &LayoutNode) -> (LayoutOverflow, LayoutOverflow) {
     (node.overflow_x.unwrap_or(node.overflow), node.overflow_y.unwrap_or(node.overflow))
 }
@@ -298,179 +258,17 @@ pub(crate) fn clip_for_axes(
     }
 }
 
-pub(crate) fn cross_gap(node: &LayoutNode, axis: LayoutAxis) -> u32 {
-    match axis {
-        LayoutAxis::Row => node.resolved_row_gap(),
-        LayoutAxis::Column => node.resolved_column_gap(),
-    }
+pub(crate) fn policy_code(policy: &super::style::LayoutTextPolicy) -> u64 {
+    fingerprint_hashed_value(policy)
 }
 
-pub(crate) fn cross_margins(insets: LayoutInsets, axis: LayoutAxis) -> (u32, u32) {
-    match axis {
-        LayoutAxis::Row => (insets.top, insets.bottom),
-        LayoutAxis::Column => (insets.left, insets.right),
-    }
+pub(crate) fn fingerprint_hashed_value<T: std::hash::Hash>(value: &T) -> u64 {
+    use std::hash::Hasher;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    value.hash(&mut hasher);
+    hasher.finish()
 }
 
-/// Return a safe first-line baseline for one flex item.
-///
-/// Direct measurements are authoritative. A non-wrapped container can safely
-/// expose the baseline group of its in-flow children; wrapped containers and
-/// non-text leaves intentionally return no evidence because this adapter does
-/// not retain enough line/font metrics to choose a later-line or mixed-font
-/// baseline without an explicit metric. Missing evidence uses the cross-start
-/// fallback in placement. A nested row with an effective center/end alignment
-/// also withholds its container baseline because its physical offset is not
-/// represented by this bounded metric.
-pub(crate) fn track_sum(tracks: &[Track<'_>]) -> Result<Rat, LayoutError> {
-    tracks.iter().try_fold(Rat::zero(), |sum, track| sum.add(track.main))
-}
-
-pub(crate) fn baseline_target(
-    axis: LayoutAxis,
-    tracks: &[Track<'_>],
-    cross_reverse: bool,
-) -> Result<Option<Rat>, LayoutError> {
-    if axis != LayoutAxis::Row || cross_reverse {
-        return Ok(None);
-    }
-    tracks.iter().filter(|track| track.align == LayoutAlign::Baseline).try_fold(
-        None,
-        |maximum, track| {
-            let Some(baseline) = track.baseline else { return Ok(maximum) };
-            let baseline = baseline.add(Rat::integer(track.cross_before))?;
-            Ok(Some(maximum.map_or(baseline, |current: Rat| current.maximum(baseline))))
-        },
-    )
-}
-
-pub(crate) fn gap_total(gap: Rat, item_count: usize) -> Result<Rat, LayoutError> {
-    if item_count < 2 {
-        return Ok(Rat::zero());
-    }
-    gap.multiply(Rat::from_i128(
-        i128::try_from(item_count - 1).map_err(|_| LayoutError::overflow())?,
-        1,
-    )?)
-}
-
-pub(crate) fn justify_distribution(
-    justify: LayoutJustify,
-    free: Rat,
-    item_count: usize,
-) -> Result<(Rat, Rat), LayoutError> {
-    if item_count < 2 && matches!(justify, LayoutJustify::SpaceBetween) {
-        return Ok((Rat::zero(), Rat::zero()));
-    }
-    let count =
-        Rat::from_i128(i128::try_from(item_count).map_err(|_| LayoutError::overflow())?, 1)?;
-    let (leading, between) = match justify {
-        LayoutJustify::Center => (free.divide(Rat::integer(2))?, Rat::zero()),
-        LayoutJustify::End => (free, Rat::zero()),
-        LayoutJustify::SpaceBetween if item_count > 1 => (
-            Rat::zero(),
-            free.divide(Rat::from_i128(
-                i128::try_from(item_count - 1).map_err(|_| LayoutError::overflow())?,
-                1,
-            )?)?,
-        ),
-        LayoutJustify::SpaceAround if item_count > 0 => {
-            let unit = free.divide(count)?;
-            (unit.divide(Rat::integer(2))?, unit)
-        }
-        LayoutJustify::SpaceEvenly if item_count > 0 => {
-            let unit = free.divide(count.add(Rat::integer(1))?)?;
-            (unit, unit)
-        }
-        _ => (Rat::zero(), Rat::zero()),
-    };
-    Ok((leading, between))
-}
-
-pub(crate) fn align_content_distribution(
-    align: LayoutAlign,
-    free: Rat,
-    line_count: usize,
-) -> Result<(Rat, Rat, Rat), LayoutError> {
-    if line_count == 0 {
-        return Ok((Rat::zero(), Rat::zero(), Rat::zero()));
-    }
-    let count =
-        Rat::from_i128(i128::try_from(line_count).map_err(|_| LayoutError::overflow())?, 1)?;
-    let result = match align {
-        LayoutAlign::Center => (free.divide(Rat::integer(2))?, Rat::zero(), Rat::zero()),
-        LayoutAlign::End => (free, Rat::zero(), Rat::zero()),
-        LayoutAlign::SpaceBetween if line_count > 1 => (
-            Rat::zero(),
-            free.divide(Rat::from_i128(
-                i128::try_from(line_count - 1).map_err(|_| LayoutError::overflow())?,
-                1,
-            )?)?,
-            Rat::zero(),
-        ),
-        LayoutAlign::SpaceAround => {
-            let unit = free.divide(count)?;
-            (unit.divide(Rat::integer(2))?, unit, Rat::zero())
-        }
-        LayoutAlign::SpaceEvenly => {
-            let unit = free.divide(count.add(Rat::integer(1))?)?;
-            (unit, unit, Rat::zero())
-        }
-        LayoutAlign::Stretch => (Rat::zero(), Rat::zero(), free.divide(count)?),
-        _ => (Rat::zero(), Rat::zero(), Rat::zero()),
-    };
-    Ok(result)
-}
-
-pub(crate) fn distribute_flex(tracks: &mut [Track<'_>], available: Rat) -> Result<(), LayoutError> {
-    let mut active: BTreeSet<usize> = tracks
-        .iter()
-        .enumerate()
-        .filter_map(|(index, track)| {
-            (!track.grow.is_zero() || !track.shrink.is_zero()).then_some(index)
-        })
-        .collect();
-    loop {
-        let used = track_sum(tracks)?;
-        let free = available.subtract(used)?;
-        if free.is_zero() || active.is_empty() {
-            return Ok(());
-        }
-        let mut weights = vec![(0_usize, Rat::zero()); tracks.len()];
-        let mut total = Rat::zero();
-        for index in &active {
-            let track = &tracks[*index];
-            let weight =
-                if free.is_positive() { track.grow } else { track.basis.multiply(track.shrink)? };
-            weights[*index] = (*index, weight);
-            total = total.add(weight)?;
-        }
-        if total.is_zero() {
-            return Ok(());
-        }
-        let mut froze = false;
-        for (index, weight) in &weights {
-            if !active.contains(index) {
-                continue;
-            }
-            let share = free.multiply(*weight)?.divide(total)?;
-            let proposed = tracks[*index].main.add(share)?;
-            let clamped =
-                clamp(proposed, Some(tracks[*index].main_minimum), tracks[*index].main_maximum);
-            if clamped != proposed {
-                tracks[*index].main = clamped;
-                active.remove(index);
-                froze = true;
-            }
-        }
-        if !froze {
-            for (index, weight) in weights {
-                if active.contains(&index) {
-                    let share = free.multiply(weight)?.divide(total)?;
-                    tracks[index].main = tracks[index].main.add(share)?;
-                }
-            }
-            return Ok(());
-        }
-    }
+pub(crate) fn fingerprint_hashed<T: std::hash::Hash>(hash: &mut u64, value: &T) {
+    fingerprint_u64(hash, fingerprint_hashed_value(value));
 }

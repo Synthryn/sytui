@@ -3,11 +3,11 @@
   "packageName": "@sytui/host-node",
   "crate": "sytui-napi",
   "lockfile": "Cargo.lock",
-  "lockfileSha256": "99fe0f93466f7a9bfc9ab2ef51965c1c02e0a2bb08dd1631cce75a6c66bf98f9",
+  "lockfileSha256": "8fe1b9bb907d8a4771646da68aa63c0cf65fdfb10d1b08b70e27394a726f7738",
   "licenseSourceManifest": {
     "path": "packages/sytui-host-node/native-license-sources.json",
-    "sha256": "9869527a1152717766e14eff5c059daa4360eeedc3f671b802b49b626c09adf5",
-    "bytes": 14261
+    "sha256": "c4f8a1c14d92440221b2d773b4d9c26bf2e268880d3a7b860aef818f8797e2db",
+    "bytes": 15746
   },
   "packages": [
     {
@@ -1601,7 +1601,7 @@
       "authors": ["Orson Peters <orsonpeters@gmail.com>"],
       "repository": "https://github.com/orlp/slotmap",
       "dependencies": ["version_check@0.9.5"],
-      "features": [],
+      "features": ["std"],
       "licenseFiles": [
         {
           "path": "LICENSE",
@@ -1805,6 +1805,36 @@
           "sha256": "219920e865eee70b7dcfc948a86b099e7f4fe2de01bcca2ca9a20c0a033f2b59",
           "text": "Copyright 2016 Nika Layzell\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\n",
           "licenseIds": ["MIT"]
+        }
+      ],
+      "copyrightFiles": []
+    },
+    {
+      "name": "taffy",
+      "version": "0.15.1",
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "checksum": "31f7bd2d97198df05186f93a3a3c306845f40e8b3c22bf9279cdd7e5cf5fea7d",
+      "license": "MIT",
+      "authors": [
+        "Alice Cecile <alice.i.cecile@gmail.com>",
+        "Johnathan Kelley <jkelleyrtp@gmail.com>",
+        "Nico Burns <nico@nicoburns.com>"
+      ],
+      "repository": "https://github.com/DioxusLabs/taffy",
+      "dependencies": ["serde@1.0.229", "slotmap@1.1.1", "smallvec@1.16.4"],
+      "features": ["block_layout", "flexbox", "grid", "std", "taffy_tree"],
+      "licenseFiles": [
+        {
+          "path": "LICENSE",
+          "sha256": "f97daf1a0124413dccf399a4e6626b4b74acd05282f80b6d64ac82225650b77a",
+          "text": "MIT License\n\nCopyright (c) 2018 Visly Inc.\nCopyright (c) 2026 Taffy Authors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n",
+          "licenseIds": ["MIT"],
+          "source": {
+            "type": "pinned-upstream",
+            "url": "https://raw.githubusercontent.com/DioxusLabs/taffy/0064bd54cbe38bf1d8bcd6ec6ab0704d45fb048a/LICENSE",
+            "revision": "0064bd54cbe38bf1d8bcd6ec6ab0704d45fb048a",
+            "path": "LICENSE"
+          }
         }
       ],
       "copyrightFiles": []
@@ -2695,5 +2725,5 @@
       "copyrightFiles": []
     }
   ],
-  "inventorySha256": "55e96f222480313f25eea3cc494e27af8f3670daeb23da54e4db947cde840e53"
+  "inventorySha256": "85fa73f16f0dde6c85ccbbfbe195607223c37151e0046fc152171ed7fe71971a"
 }

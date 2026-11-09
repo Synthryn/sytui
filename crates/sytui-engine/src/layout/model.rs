@@ -1,6 +1,9 @@
 use super::helpers::{
     fingerprint_bool, fingerprint_i32, fingerprint_option_u64, fingerprint_rect, fingerprint_u64,
 };
+use super::style::{
+    LayoutAutoMargin, LayoutDisplay, LayoutGrid, LayoutGridArea, LayoutMargin, LayoutText,
+};
 use sytui_protocol::MAX_NESTING_DEPTH;
 
 /// Retained capacity shared with hit geometry: enough for 5,000 four-node rows
@@ -25,7 +28,6 @@ pub(crate) const MAX_PERCENT_BASIS_POINTS: u32 = 100_000;
 /// Number of basis points in one hundred percent.
 pub const PERCENT_BASIS_POINTS_PER_HUNDRED: u32 = 10_000;
 pub(crate) const MAX_FLEX_WEIGHT: u32 = 1_000_000;
-pub(crate) const MAX_RATIONAL_COMPONENT: i128 = 1_000_000_000_000_000_000;
 
 /// Direction in which a container lays out its children.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
@@ -144,6 +146,8 @@ pub enum LayoutInset {
     Fixed(u32),
     /// A percentage of the containing content dimension in basis points.
     Percent(u32),
+    /// A signed number of terminal cells; negative values pull the box outward.
+    Signed(i32),
 }
 
 impl LayoutInset {
@@ -364,8 +368,26 @@ pub struct LayoutNode {
     pub min_height: Option<u32>,
     /// Optional maximum height.
     pub max_height: Option<u32>,
-    /// Outer insets.
-    pub margin: LayoutInsets,
+    /// Outer insets in signed cells; negative values overlap neighbours.
+    pub margin: LayoutMargin,
+    /// Sides whose margin is `auto` and absorbs free space.
+    pub margin_auto: LayoutAutoMargin,
+    /// Formatting context for in-flow children.
+    pub display: LayoutDisplay,
+    /// Whether authored sizes describe the content box instead of the border box.
+    pub content_box: bool,
+    /// Flex/grid item order; ties keep source order.
+    pub order: i32,
+    /// Grid container tracks and flow.
+    pub grid: LayoutGrid,
+    /// Placement of this node when its parent is a grid.
+    pub grid_area: LayoutGridArea,
+    /// Default inline-axis alignment of grid items.
+    pub justify_items: LayoutAlign,
+    /// Inline-axis alignment override of this grid item.
+    pub justify_self: Option<LayoutAlign>,
+    /// Text whose measured height depends on the available width.
+    pub text: Option<LayoutText>,
     /// Inner content insets.
     pub padding: LayoutInsets,
     /// Border insets included in the content-box calculation.
@@ -451,7 +473,16 @@ impl LayoutNode {
             max_width: None,
             min_height: None,
             max_height: None,
-            margin: LayoutInsets::default(),
+            margin: LayoutMargin::default(),
+            margin_auto: LayoutAutoMargin::default(),
+            display: LayoutDisplay::default(),
+            content_box: false,
+            order: 0,
+            grid: LayoutGrid::default(),
+            grid_area: LayoutGridArea::default(),
+            justify_items: LayoutAlign::default(),
+            justify_self: None,
+            text: None,
             padding: LayoutInsets::default(),
             border: LayoutInsets::default(),
             gap: 0,
@@ -491,7 +522,10 @@ impl LayoutNode {
     /// Return the authored column gap or the shorthand fallback when it is unset.
     #[must_use]
     pub(crate) const fn is_in_flow(&self) -> bool {
-        !self.overlay && !self.cell_fallback && !matches!(self.position, LayoutPosition::Absolute)
+        !self.overlay
+            && !self.cell_fallback
+            && !matches!(self.position, LayoutPosition::Absolute)
+            && !matches!(self.display, LayoutDisplay::None)
     }
 
     pub const fn resolved_column_gap(&self) -> u32 {

@@ -7,14 +7,14 @@ use super::flow::committed_scroll_anchors;
 use super::limits::{
     IntrinsicMeasurementLimits, IntrinsicMeasurementStats, LayoutError, LayoutLimits,
 };
-use super::measurement::{IntrinsicConstraints, IntrinsicMeasurementCache};
+use super::measurement::IntrinsicMeasurementCache;
 use super::model::{
     LayoutCondition, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult, LayoutScrollIntent,
     LayoutViewport, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
 };
 use super::overlay::presentation_result;
 use super::paths::{build_node_paths, build_placement_ranges};
-use super::rat::Rat;
+use super::solver::LayoutTree;
 use super::types::{NodeBox, NodePlacement, SolveOutput};
 use super::work::{LayoutCache, LayoutSnapshot};
 
@@ -182,8 +182,17 @@ impl LayoutAdapter {
         request: &LayoutRequest,
         cache: &mut IntrinsicMeasurementCache,
     ) -> Result<LayoutResult, LayoutError> {
-        self.solve_internal(request, cache, None, &BTreeSet::new(), &BTreeSet::new(), false)
-            .map(|output| presentation_result(output.result, &request.overlays))
+        let mut tree = LayoutTree::new()?;
+        self.solve_internal(
+            request,
+            cache,
+            &mut tree,
+            None,
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+            false,
+        )
+        .map(|output| presentation_result(output.result, &request.overlays))
     }
 
     pub(crate) fn solve_incremental_with_cache(
@@ -249,9 +258,16 @@ impl LayoutAdapter {
         let allow_reuse =
             previous.is_some_and(|snapshot| snapshot.request.viewport == request.viewport);
         let mut measurement_candidate = measurement_cache.clone();
+        if layout_cache.tree.is_none() {
+            layout_cache.tree = Some(LayoutTree::new()?);
+        }
+        let Some(tree) = layout_cache.tree.as_mut() else {
+            return Err(LayoutError::invalid("layout runtime tree is missing"));
+        };
         let mut output = self.solve_internal(
             request,
             &mut measurement_candidate,
+            tree,
             previous,
             &dirty_ids,
             &active_scroll_intents,
@@ -434,6 +450,7 @@ impl LayoutAdapter {
         &self,
         request: &LayoutRequest,
         cache: &mut IntrinsicMeasurementCache,
+        tree: &mut LayoutTree,
         previous: Option<&LayoutSnapshot>,
         dirty_ids: &BTreeSet<u64>,
         scroll_intents: &BTreeSet<(u64, u64)>,
@@ -444,6 +461,7 @@ impl LayoutAdapter {
         let mut context = SolveContext::new(
             self.limits,
             cache,
+            tree,
             request.viewport,
             previous,
             dirty_ids,
@@ -453,28 +471,10 @@ impl LayoutAdapter {
         context.validate_node(&request.root, 0)?;
         context.validate_conditions(&request.conditions)?;
         context.validate_overlays(&request.overlays)?;
-        let intrinsic = context.intrinsic_size(
-            &request.root,
-            IntrinsicConstraints {
-                width: Rat::integer(request.viewport.columns),
-                height: Rat::integer(request.viewport.rows),
-            },
-            0,
-        )?;
-        let width = SolveContext::root_dimension(
-            request.root.width,
-            request.viewport.columns,
-            intrinsic.width,
-            request.root.min_width,
-            request.root.max_width,
-        )?;
-        let height = SolveContext::root_dimension(
-            request.root.height,
-            request.viewport.rows,
-            intrinsic.height,
-            request.root.min_height,
-            request.root.max_height,
-        )?;
+        context.tree.sync(&request.root, request.viewport)?;
+        let visits = context.tree.compute(request.viewport, context.measurement_cache)?;
+        context.measurement_visits = context.measurement_visits.saturating_add(visits);
+        let root = context.tree.solved(request.root.id)?;
         let viewport_clip = Some(LayoutRect {
             x: 0,
             y: 0,
@@ -483,7 +483,7 @@ impl LayoutAdapter {
         });
         context.place_or_reuse(
             &request.root,
-            NodeBox { x: Rat::zero(), y: Rat::zero(), width, height },
+            NodeBox { x: root.x, y: root.y, width: root.width, height: root.height },
             NodePlacement { owner_id: None, inherited_clip: viewport_clip, containing_block: None },
         )?;
         context.place_overlays(&request.overlays, viewport_clip, &request.root)?;

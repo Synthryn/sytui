@@ -225,22 +225,41 @@ fn resolves_contextual_class_widths_before_building_the_layout_request() {
 
 #[test]
 fn contextual_class_lengths_fail_closed_without_runtime_evidence() {
-    for source in ["w-[1px]", "w-[50cqw]"] {
-        let root = handle(1);
-        let mut engine = Engine::new();
-        engine
-            .apply_batch(&batch(vec![
-                Mutation::CreateRoot { handle: root },
-                Mutation::SetStyleClasses { handle: root, source: text(source) },
-                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
-            ]))
-            .expect("contextual class applies");
+    // A container query unit needs a declared container; there is no fallback for it.
+    let source = "w-[50cqw]";
+    let root = handle(1);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::SetStyleClasses { handle: root, source: text(source) },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("contextual class applies");
 
-        let error = engine
-            .layout_request(LayoutViewport { columns: 100, rows: 4 })
-            .expect_err("missing contextual evidence must not become auto");
-        assert_eq!(error.kind(), LayoutErrorKind::InvalidInput, "source {source:?}");
-    }
+    let error = engine
+        .layout_request(LayoutViewport { columns: 100, rows: 4 })
+        .expect_err("missing contextual evidence must not become auto");
+    assert_eq!(error.kind(), LayoutErrorKind::InvalidInput, "source {source:?}");
+}
+
+#[test]
+fn pixel_class_lengths_use_the_fallback_cell_size_without_observed_metrics() {
+    // D-05: 1px at the 8x16 fallback is a non-zero length and therefore one column.
+    let root = handle(1);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::SetStyleClasses { handle: root, source: text("w-[1px]") },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("pixel class applies");
+
+    let request = engine
+        .layout_request(LayoutViewport { columns: 100, rows: 4 })
+        .expect("fallback cell geometry resolves pixel lengths");
+    assert_eq!(request.root.children[0].width, LayoutLength::fixed(1));
 }
 
 #[test]

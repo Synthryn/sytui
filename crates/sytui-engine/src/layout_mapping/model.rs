@@ -47,6 +47,7 @@ impl std::error::Error for LayoutMappingError {}
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct LayoutMapper {
     pub(super) limits: LayoutLimits,
+    pub(super) pixel_metrics: Option<crate::PixelDimensions>,
 }
 
 #[derive(Clone, Copy)]
@@ -66,6 +67,21 @@ pub(super) struct MappingContext {
 
 impl LayoutMapper {
     pub(crate) const fn new(limits: LayoutLimits) -> Self {
-        Self { limits }
+        Self { limits, pixel_metrics: None }
+    }
+
+    /// Resolve pixel-derived lengths against the measured cell geometry; without
+    /// it the 8x16 fallback applies.
+    #[must_use]
+    #[expect(
+        dead_code,
+        reason = "wired by the native session when it carries measured cell geometry"
+    )]
+    pub(crate) const fn with_pixel_metrics(
+        mut self,
+        pixel_metrics: Option<crate::PixelDimensions>,
+    ) -> Self {
+        self.pixel_metrics = pixel_metrics;
+        self
     }
 }

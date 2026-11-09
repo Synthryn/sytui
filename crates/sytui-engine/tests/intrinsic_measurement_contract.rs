@@ -119,8 +119,11 @@ fn engine_invalidates_intrinsic_results_on_text_and_delete() {
         .expect("initial tree");
     engine.layout(LayoutViewport { columns: 20, rows: 2 }).expect("initial layout");
     assert!(engine.intrinsic_measurement_stats().entries > 0);
+    let measured = engine.intrinsic_measurement_stats();
     engine.layout(LayoutViewport { columns: 20, rows: 2 }).expect("cached layout");
-    assert!(engine.intrinsic_measurement_stats().hits > 0);
+    // The retained layout tree keeps clean leaves, so an unchanged layout measures nothing new.
+    assert_eq!(engine.intrinsic_measurement_stats().misses, measured.misses);
+    assert_eq!(engine.intrinsic_measurement_stats().visits, measured.visits);
 
     engine
         .apply_batch(&batch(vec![
@@ -201,7 +204,8 @@ fn one_edit_in_a_large_tree_does_not_evict_the_rest_of_the_cache() {
         after.misses - before.misses < 100,
         "one edited label re-measures its ancestors only, not the tree: {before:?} -> {after:?}"
     );
-    assert!(after.hits > before.hits);
+    // Only the edited leaf is re-measured; every clean leaf stays in the retained tree.
+    assert!(after.visits - before.visits < 100, "{before:?} -> {after:?}");
 }
 
 #[test]

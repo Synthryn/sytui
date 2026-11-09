@@ -3,8 +3,8 @@ SyTUI source attribution is provided separately in LICENSE; no upstream project 
 
 # Locked native dependency inventory
 
-- Cargo.lock SHA-256: 99fe0f93466f7a9bfc9ab2ef51965c1c02e0a2bb08dd1631cce75a6c66bf98f9
-- Inventory SHA-256: 55e96f222480313f25eea3cc494e27af8f3670daeb23da54e4db947cde840e53
+- Cargo.lock SHA-256: 8fe1b9bb907d8a4771646da68aa63c0cf65fdfb10d1b08b70e27394a726f7738
+- Inventory SHA-256: 85fa73f16f0dde6c85ccbbfbe195607223c37151e0046fc152171ed7fe71971a
 
 ## adler2 2.0.1
 
@@ -10912,6 +10912,7 @@ DEALINGS IN THE SOFTWARE.
 - Authors: Orson Peters <orsonpeters@gmail.com>
 - Repository: https://github.com/orlp/slotmap
 - Dependencies: version_check@0.9.5
+- Activated features: std
 
 ### License files
 
@@ -12160,6 +12161,43 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## taffy 0.15.1
+
+- License expression: MIT
+- Source: registry+https://github.com/rust-lang/crates.io-index
+- Registry checksum: 31f7bd2d97198df05186f93a3a3c306845f40e8b3c22bf9279cdd7e5cf5fea7d
+- Authors: Alice Cecile <alice.i.cecile@gmail.com>, Johnathan Kelley <jkelleyrtp@gmail.com>, Nico Burns <nico@nicoburns.com>
+- Repository: https://github.com/DioxusLabs/taffy
+- Dependencies: serde@1.0.229, slotmap@1.1.1, smallvec@1.16.4
+- Activated features: block_layout, flexbox, grid, std, taffy_tree
+
+### License files
+
+#### LICENSE
+
+MIT License
+
+Copyright (c) 2018 Visly Inc.
+Copyright (c) 2026 Taffy Authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ## thiserror 2.0.21
 

@@ -1,33 +1,51 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::helpers::{
-    fingerprint_bool, fingerprint_insets, fingerprint_layout_align, fingerprint_layout_axis,
-    fingerprint_layout_justify, fingerprint_layout_length, fingerprint_layout_overflow,
-    fingerprint_layout_position, fingerprint_option_layout_align,
-    fingerprint_option_layout_overflow, fingerprint_option_u32, fingerprint_position_insets,
-    fingerprint_u64,
+    fingerprint_bool, fingerprint_hashed, fingerprint_i32, fingerprint_insets,
+    fingerprint_layout_align, fingerprint_layout_axis, fingerprint_layout_justify,
+    fingerprint_layout_length, fingerprint_layout_overflow, fingerprint_layout_position,
+    fingerprint_option_layout_align, fingerprint_option_layout_overflow, fingerprint_option_u32,
+    fingerprint_position_insets, fingerprint_u64,
 };
 use super::limits::LayoutError;
 use super::limits::LayoutLimits;
-use super::measurement::{IntrinsicBaseKey, IntrinsicMeasurementCache};
+use super::measurement::IntrinsicMeasurementCache;
 use super::model::{
     LayoutCondition, LayoutInset, LayoutInsets, LayoutLength, LayoutNode, LayoutOverlay,
     LayoutOverlayGeometry, LayoutPlacement, LayoutPositionInsets, LayoutRect, LayoutViewport,
     MAX_FLEX_WEIGHT, MAX_PERCENT_BASIS_POINTS,
 };
-use super::types::{NodeBox, SizeRat, SolveWork};
+use super::solver::LayoutTree;
+use super::style::{LayoutGridBound, LayoutGridLine, MAX_LAYOUT_GRID_TRACKS};
+use super::types::{NodeBox, SolveWork};
 use super::work::LayoutSnapshot;
+
+fn fingerprint_style_fields(hash: &mut u64, node: &LayoutNode) {
+    fingerprint_i32(hash, node.margin.top);
+    fingerprint_i32(hash, node.margin.right);
+    fingerprint_i32(hash, node.margin.bottom);
+    fingerprint_i32(hash, node.margin.left);
+    fingerprint_hashed(hash, &node.margin_auto);
+    fingerprint_hashed(hash, &node.display);
+    fingerprint_bool(hash, node.content_box);
+    fingerprint_i32(hash, node.order);
+    fingerprint_hashed(hash, &node.grid);
+    fingerprint_hashed(hash, &node.grid_area);
+    fingerprint_layout_align(hash, node.justify_items);
+    fingerprint_option_layout_align(hash, node.justify_self);
+    fingerprint_hashed(hash, &node.text);
+}
 
 pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) limits: LayoutLimits,
     pub(crate) viewport: LayoutViewport,
     pub(crate) measurement_cache: &'cache mut IntrinsicMeasurementCache,
+    pub(crate) tree: &'cache mut LayoutTree,
     pub(crate) previous: Option<&'previous LayoutSnapshot>,
     pub(crate) dirty_ids: &'previous BTreeSet<u64>,
     pub(crate) scroll_intents: &'previous BTreeSet<(u64, u64)>,
     pub(crate) allow_reuse: bool,
     pub(crate) measurement_visits: usize,
-    pub(crate) base_measurements: BTreeMap<IntrinsicBaseKey, SizeRat>,
     pub(crate) subtree_fingerprints: BTreeMap<(u64, u64), u64>,
     pub(crate) subtree_counts: BTreeMap<(u64, u64), usize>,
     pub(crate) subtree_dirty: BTreeMap<(u64, u64), bool>,
@@ -43,6 +61,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
     pub(crate) fn new(
         limits: LayoutLimits,
         measurement_cache: &'cache mut IntrinsicMeasurementCache,
+        tree: &'cache mut LayoutTree,
         viewport: LayoutViewport,
         previous: Option<&'previous LayoutSnapshot>,
         dirty_ids: &'previous BTreeSet<u64>,
@@ -67,12 +86,12 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             limits,
             viewport,
             measurement_cache,
+            tree,
             previous,
             dirty_ids,
             scroll_intents,
             allow_reuse,
             measurement_visits: 0,
-            base_measurements: BTreeMap::new(),
             subtree_fingerprints: BTreeMap::new(),
             subtree_counts: BTreeMap::new(),
             subtree_dirty: BTreeMap::new(),
@@ -127,7 +146,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         Self::validate_flex_weight(node.flex_shrink, "flex shrink weight")?;
         self.validate_bounds(node.min_width, node.max_width, "width")?;
         self.validate_bounds(node.min_height, node.max_height, "height")?;
-        self.validate_insets(node.margin)?;
+        self.validate_style_fields(node)?;
         self.validate_insets(node.padding)?;
         self.validate_insets(node.border)?;
         self.validate_dimension(node.gap, "layout gap")?;
@@ -190,7 +209,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         fingerprint_option_u32(&mut hash, node.max_width);
         fingerprint_option_u32(&mut hash, node.min_height);
         fingerprint_option_u32(&mut hash, node.max_height);
-        fingerprint_insets(&mut hash, node.margin);
+        fingerprint_style_fields(&mut hash, node);
         fingerprint_insets(&mut hash, node.padding);
         fingerprint_insets(&mut hash, node.border);
         fingerprint_u64(&mut hash, u64::from(node.gap));
@@ -362,6 +381,63 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         Ok(())
     }
 
+    fn validate_style_fields(&self, node: &LayoutNode) -> Result<(), LayoutError> {
+        let maximum = i64::from(self.limits.max_dimension);
+        for value in [node.margin.top, node.margin.right, node.margin.bottom, node.margin.left] {
+            let magnitude = i64::from(value).abs();
+            if magnitude > maximum {
+                return Err(LayoutError::limit(
+                    "layout margin",
+                    usize::try_from(magnitude).unwrap_or(usize::MAX),
+                    usize::try_from(maximum).unwrap_or(usize::MAX),
+                ));
+            }
+        }
+        for (label, tracks) in [
+            ("grid columns", &node.grid.columns),
+            ("grid rows", &node.grid.rows),
+            ("grid auto columns", &node.grid.auto_columns),
+            ("grid auto rows", &node.grid.auto_rows),
+        ] {
+            if tracks.len() > MAX_LAYOUT_GRID_TRACKS {
+                return Err(LayoutError::limit(label, tracks.len(), MAX_LAYOUT_GRID_TRACKS));
+            }
+            for track in tracks {
+                for bound in [track.min, track.max] {
+                    match bound {
+                        LayoutGridBound::Fixed(value) => self.validate_dimension(value, label)?,
+                        LayoutGridBound::Percent(value) if value > MAX_PERCENT_BASIS_POINTS => {
+                            return Err(LayoutError::invalid(
+                                "grid track percentage exceeds 1000%",
+                            ));
+                        }
+                        LayoutGridBound::Fr(value) if value > MAX_FLEX_WEIGHT => {
+                            return Err(LayoutError::invalid(
+                                "grid track fraction exceeds the flex weight limit",
+                            ));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        let area = node.grid_area;
+        for line in [area.column_start, area.column_end, area.row_start, area.row_end] {
+            let limit = i64::try_from(MAX_LAYOUT_GRID_TRACKS).unwrap_or(i64::MAX);
+            let magnitude = match line {
+                LayoutGridLine::Auto => 0,
+                LayoutGridLine::Line(value) => i64::from(value).abs(),
+                LayoutGridLine::Span(value) => i64::from(value),
+            };
+            if magnitude > limit
+                || matches!(line, LayoutGridLine::Line(0) | LayoutGridLine::Span(0))
+            {
+                return Err(LayoutError::invalid("grid line or span is outside 1..=256"));
+            }
+        }
+        Ok(())
+    }
+
     fn validate_insets(&self, insets: LayoutInsets) -> Result<(), LayoutError> {
         for value in [insets.top, insets.right, insets.bottom, insets.left] {
             self.validate_dimension(value, "layout inset")?;
@@ -376,6 +452,9 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 LayoutInset::Percent(value) if value <= MAX_PERCENT_BASIS_POINTS => {}
                 LayoutInset::Percent(_) => {
                     return Err(LayoutError::invalid("position inset percentage exceeds 1000%"));
+                }
+                LayoutInset::Signed(value) => {
+                    self.validate_dimension(value.unsigned_abs(), "position inset")?;
                 }
                 LayoutInset::Auto | LayoutInset::Unset => {}
             }
