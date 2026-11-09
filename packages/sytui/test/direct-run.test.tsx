@@ -110,6 +110,29 @@ describe("direct run", () => {
     }
   });
 
+  it("writes one startup frame when initial focus lands on a bound input and a styled button", async () => {
+    const output = new TestOutput();
+    const controller = new TextInputController({ value: "draft" });
+    const app = createHostedApp({
+      ...appOptions(new TestInput(), output),
+      element: createElement(
+        "view",
+        null,
+        <Input id={1n} controller={controller} label="message" />,
+        <Button id={2n} label="go" />,
+      ),
+    });
+    try {
+      const started = await app.start();
+      await app.whenIdle();
+      expect(started.framesWritten).toBe(1);
+      expect(app.snapshot.framesWritten).toBe(1);
+      expect(controller.snapshot.focused).toBe(true);
+    } finally {
+      await app.close();
+    }
+  });
+
   it("renders a catalogue Button beside intrinsic views and fires its onAction", async () => {
     const input = new TestInput();
     const output = new TestOutput();

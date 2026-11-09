@@ -285,8 +285,7 @@ const takeoverApp = takeoverHost.createHostedApp({
 });
 const startedTakeover = await takeoverApp.start();
 assert.equal(startedTakeover.state, "active");
-// The direct path publishes focus styling one frame after the tree.
-assert.equal(startedTakeover.framesWritten, 2);
+assert.equal(startedTakeover.framesWritten, 1);
 await takeoverApp.whenIdle();
 assert.equal(takeoverApp.snapshot.framesWritten, startedTakeover.framesWritten, "startup settled");
 assert.ok(packedOutput.writes > 0, "packed takeover emitted no frame");
