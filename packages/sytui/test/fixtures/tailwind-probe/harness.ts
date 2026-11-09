@@ -42,6 +42,17 @@ const C8_FAMILIES: Readonly<Record<string, true>> = {
   Transitions: true,
   Animations: true,
 };
+// D-29 scopes by feature, not by inventory category: these rows exercise transforms,
+// transitions or animations through another family's variant or property.
+const C8_ROWS: Readonly<Record<string, true>> = {
+  "translate-x-2": true,
+  "-translate-x-2": true,
+  "active:scale-95": true,
+  "motion-reduce:transition-none": true,
+  "motion-safe:animate-spin": true,
+};
+const isC8 = (row: { readonly category: string; readonly className: string }): boolean =>
+  row.category in C8_FAMILIES || row.className in C8_ROWS;
 const SGR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
 let outputBytes = "";
 
@@ -186,7 +197,7 @@ async function verify(
   diagnostics: string[],
   seen: { -readonly [Key in keyof Outcome]: Outcome[Key] },
 ): Promise<void> {
-  if (row.category in C8_FAMILIES) {
+  if (isC8(row)) {
     throw new Error("C8-deferred motion/transform execution; not browser-only");
   }
   if (spec.variant === null) {
@@ -253,7 +264,7 @@ async function probeRow(
     failure,
     entry: {
       ...row,
-      scope: row.category in C8_FAMILIES ? "C8" : "C3",
+      scope: isC8(row) ? "C8" : "C3",
       result: failure === null ? "pass" : "fail",
       failure,
       official: { unknown: compiled.unknown, unsupported: compiled.unsupported, records },
@@ -321,7 +332,7 @@ export async function measure(): Promise<Measurement> {
         continue;
       }
       family.eligible += 1;
-      const c3 = !(row.category in C8_FAMILIES);
+      const c3 = !isC8(row);
       if (c3) c3Eligible += 1;
       const { failure, entry } = await probeRow(row, compiler, spy);
       results.push(entry);
