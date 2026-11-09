@@ -13,6 +13,8 @@ pub(super) struct PlacementPaint {
     pub(super) clip: Option<PaintRect>,
     pub(super) scale: LengthScale,
     pub(super) pixel: bool,
+    /// CSS `visibility: hidden` resolved through inheritance: layout stays, paint is skipped.
+    pub(super) hidden: bool,
 }
 
 /// Converts authored paint lengths (radius, border, shadow) to device pixels.

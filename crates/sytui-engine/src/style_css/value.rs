@@ -17,7 +17,7 @@ pub(super) const MAX_GRADIENT_STOPS: usize = 256;
 /// Maximum visible shadows of one lowered `box-shadow`.
 pub(super) const MAX_SHADOWS: usize = 16;
 
-/// Linear length: `px + percent% + vw + vh + em` with all absolute units folded to `px`.
+/// Linear length: `px + percent% + vw + vh + em + ch` with all absolute units folded to `px`.
 ///
 /// `percent`, `vw` and `vh` are stored in percentage points (`50%` is `50.0`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -32,6 +32,8 @@ pub struct LengthSum {
     pub vh: f64,
     /// Multiples of the element's computed font size.
     pub em: f64,
+    /// Terminal character cells (`1ch` is one cell: the cell grid is the monospace advance).
+    pub ch: f64,
 }
 
 /// Bounded length expression whose terms are resolved at layout time.

@@ -261,8 +261,10 @@ fn lower_style(node: &LayoutNode, parent: ParentContext, root: Option<LayoutView
     style.scrollbar_width = float(node.scrollbar_width);
     style.position = match node.position {
         LayoutPosition::Static => Position::Static,
-        LayoutPosition::Relative => Position::Relative,
-        LayoutPosition::Absolute => Position::Absolute,
+        // shortcut: fixed resolves against its parent's box and sticky does not adjust for
+        // scrolling yet; upgrade by hoisting fixed nodes to the viewport frame like overlays.
+        LayoutPosition::Relative | LayoutPosition::Sticky => Position::Relative,
+        LayoutPosition::Absolute | LayoutPosition::Fixed => Position::Absolute,
     };
     if node.overlay {
         style.position = Position::Absolute;

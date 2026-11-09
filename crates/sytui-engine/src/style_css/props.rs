@@ -297,11 +297,18 @@ fn flex_weight(key: &'static str, tokens: &[Tok]) -> Res<Fields> {
     one(key, LoweredValue::Number(weight))
 }
 
+/// `inline*` and `flow-root` have no inline formatting context in cells (D-30): each maps to
+/// its block-level equivalent.
 const DISPLAY: &[(&str, &str)] = &[
     ("block", "block"),
     ("flex", "flex"),
     ("grid", "grid"),
     ("none", "none"),
+    ("inline", "block"),
+    ("inline-block", "block"),
+    ("inline-flex", "flex"),
+    ("inline-grid", "grid"),
+    ("flow-root", "block"),
     // `-webkit-box` + `-webkit-box-orient: vertical` is vertical normal flow (line-clamp).
     ("-webkit-box", "block"),
 ];
@@ -613,16 +620,17 @@ pub(super) fn lower_property(property: &str, tokens: &[Tok]) -> Res<Fields> {
         "min-height" | "min-block-size" => length("min-height", tokens, SIZE),
         "max-width" | "max-inline-size" => length("max-width", tokens, MAX_SIZE),
         "max-height" | "max-block-size" => length("max-height", tokens, MAX_SIZE),
-        "position" => match word(tokens)? {
-            "fixed" | "sticky" => unsupported(
-                "position fixed/sticky has no terminal meaning; use `absolute` inside a relative container",
-            ),
-            _ => kw(
-                "position",
-                tokens,
-                &[("static", "static"), ("relative", "relative"), ("absolute", "absolute")],
-            ),
-        },
+        "position" => kw(
+            "position",
+            tokens,
+            &[
+                ("static", "static"),
+                ("relative", "relative"),
+                ("absolute", "absolute"),
+                ("fixed", "fixed"),
+                ("sticky", "sticky"),
+            ],
+        ),
         "z-index" => match tokens {
             [Tok::Ident(auto)] if auto == "auto" => one("z-index", LoweredValue::Keyword("auto")),
             _ => one("z-index", LoweredValue::Integer(integer(tokens, -MAX_Z_INDEX, MAX_Z_INDEX)?)),

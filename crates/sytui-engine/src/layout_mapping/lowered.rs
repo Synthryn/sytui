@@ -21,8 +21,8 @@ const MAX_DEPTH: usize = 8;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Expr {
-    /// `px, percent, vw, vh, em`, scaled by [`SCALE`].
-    Sum([i128; 5]),
+    /// `px, percent, vw, vh, em, ch`, scaled by [`SCALE`]; `ch` is whole cells.
+    Sum([i128; 6]),
     Min(Vec<Expr>),
     Max(Vec<Expr>),
 }
@@ -125,7 +125,7 @@ impl Reader<'_> {
         }
         let expr = match name.as_str() {
             "sum" => {
-                let mut parts = [0_i128; 5];
+                let mut parts = [0_i128; 6];
                 for (index, part) in parts.iter_mut().enumerate() {
                     if index > 0 && !self.eat(b',') {
                         return None;
@@ -177,8 +177,8 @@ impl Basis {
 
 fn evaluate(expr: &Expr, basis: &Basis) -> Result<i128, LayoutMappingError> {
     Ok(match expr {
-        Expr::Sum([px, percent, vw, vh, em]) => {
-            let mut total = (px + em * 16) / basis.metric;
+        Expr::Sum([px, percent, vw, vh, em, ch]) => {
+            let mut total = (px + em * 16) / basis.metric + ch;
             total += vw * basis.columns / 100 + vh * basis.rows / 100;
             if *percent != 0 {
                 let of = basis.percent_of.ok_or_else(|| {
@@ -225,8 +225,8 @@ pub(super) fn resolve(parsed: &Parsed, basis: &Basis) -> Result<Resolved, Layout
             Ok(Resolved::Content)
         }
         Parsed::Full => Ok(Resolved::Percent(10_000)),
-        Parsed::Expr(Expr::Sum([px, percent, vw, vh, em]))
-            if *percent != 0 && *px == 0 && *vw == 0 && *vh == 0 && *em == 0 =>
+        Parsed::Expr(Expr::Sum([px, percent, vw, vh, em, ch]))
+            if *percent != 0 && *px == 0 && *vw == 0 && *vh == 0 && *em == 0 && *ch == 0 =>
         {
             let basis_points = (percent + 500) / 1000;
             Ok(Resolved::Percent(u32::try_from(basis_points.max(0)).unwrap_or(u32::MAX)))
@@ -404,19 +404,26 @@ mod tests {
 
     #[test]
     fn d05_rounds_half_away_from_zero_with_a_nonzero_floor() {
-        assert_eq!(cells("sum(12,0,0,0,0)", 8), Resolved::Cells(2));
-        assert_eq!(cells("sum(4,0,0,0,0)", 8), Resolved::Cells(1));
-        assert_eq!(cells("sum(3,0,0,0,0)", 8), Resolved::Cells(1));
-        assert_eq!(cells("sum(0,0,0,0,0)", 8), Resolved::Cells(0));
-        assert_eq!(cells("sum(-4,0,0,0,0)", 8), Resolved::Cells(-1));
-        assert_eq!(cells("sum(20,0,0,0,0)", 8), Resolved::Cells(3));
-        assert_eq!(cells("sum(16,0,0,0,0)", 16), Resolved::Cells(1));
+        assert_eq!(cells("sum(12,0,0,0,0,0)", 8), Resolved::Cells(2));
+        assert_eq!(cells("sum(4,0,0,0,0,0)", 8), Resolved::Cells(1));
+        assert_eq!(cells("sum(3,0,0,0,0,0)", 8), Resolved::Cells(1));
+        assert_eq!(cells("sum(0,0,0,0,0,0)", 8), Resolved::Cells(0));
+        assert_eq!(cells("sum(-4,0,0,0,0,0)", 8), Resolved::Cells(-1));
+        assert_eq!(cells("sum(20,0,0,0,0,0)", 8), Resolved::Cells(3));
+        assert_eq!(cells("sum(16,0,0,0,0,0)", 16), Resolved::Cells(1));
+    }
+
+    #[test]
+    fn ch_is_one_cell_whatever_the_cell_size() {
+        assert_eq!(cells("sum(0,0,0,0,0,37)", 8), Resolved::Cells(37));
+        assert_eq!(cells("sum(0,0,0,0,0,37)", 19), Resolved::Cells(37));
+        assert_eq!(cells("sum(8,0,0,0,0,2)", 8), Resolved::Cells(3));
     }
 
     #[test]
     fn percent_and_nested_expressions_resolve_in_cells() {
-        assert_eq!(cells("sum(0,50,0,0,0)", 8), Resolved::Percent(5_000));
-        assert_eq!(cells("sum(8,50,0,0,0)", 8), Resolved::Cells(21));
-        assert_eq!(cells("min(sum(160,0,0,0,0),sum(0,25,0,0,0))", 8), Resolved::Cells(10));
+        assert_eq!(cells("sum(0,50,0,0,0,0)", 8), Resolved::Percent(5_000));
+        assert_eq!(cells("sum(8,50,0,0,0,0)", 8), Resolved::Cells(21));
+        assert_eq!(cells("min(sum(160,0,0,0,0,0),sum(0,25,0,0,0,0))", 8), Resolved::Cells(10));
     }
 }

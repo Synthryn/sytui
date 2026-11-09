@@ -65,6 +65,30 @@ fn style_corner_radii(
     Ok(radii)
 }
 
+/// Whether CSS `visibility` resolves to `hidden` for the node: the property inherits, so the
+/// nearest ancestor-or-self that authors it decides. A hidden box keeps its layout but paints
+/// nothing; a descendant may reveal itself with `visibility: visible`.
+pub(super) fn is_hidden(
+    nodes: &std::collections::BTreeMap<
+        sytui_protocol::NodeId,
+        std::sync::Arc<crate::node::RetainedNode>,
+    >,
+    node: &crate::node::RetainedNode,
+) -> bool {
+    let mut current = node;
+    // The chain cannot be longer than the tree; the bound only stops a corrupt cycle.
+    for _ in 0..=nodes.len() {
+        if let Some(PropertyValue::Text(value)) = current.styles.get("visibility") {
+            return value.as_str() == "hidden";
+        }
+        let Some(parent) = current.parent.and_then(|id| nodes.get(&id)) else {
+            return false;
+        };
+        current = parent;
+    }
+    false
+}
+
 /// Whether the node asks for its parent's computed background.
 pub(super) fn inherits_background(node: &crate::node::RetainedNode) -> bool {
     matches!(

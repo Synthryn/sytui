@@ -263,6 +263,40 @@ impl EngineState {
         }
     }
 
+    /// CSS initial values a program-styled view starts from (D-30): `display: block`, and the
+    /// initial `flex-direction: row` once `display: flex` is authored. Legacy nodes carry no
+    /// programs and keep the retained flex-column flow; inline legacy styles stay authoritative.
+    fn apply_css_initial_flow(
+        &self,
+        node_id: NodeId,
+        styles: &mut BTreeMap<String, sytui_protocol::PropertyValue>,
+    ) {
+        let Some(node) = self.nodes.get(&node_id) else { return };
+        if node.kind != NodeKind::View || !self.programs.has_programs(node_id) {
+            return;
+        }
+        let text = |word: &str| {
+            sytui_protocol::BoundedText::try_from_str(word, 16)
+                .ok()
+                .map(sytui_protocol::PropertyValue::Text)
+        };
+        let inline = |key: &str| node.inline_styles.contains_key(key);
+        if !styles.contains_key("display") && !inline("display") {
+            styles.extend(text("block").map(|value| ("display".to_owned(), value)));
+        }
+        let flex = match styles.get("display").or_else(|| node.inline_styles.get("display")) {
+            Some(sytui_protocol::PropertyValue::Text(display)) => display.as_str() == "flex",
+            _ => false,
+        };
+        if flex
+            && !["flex-direction", "direction"]
+                .iter()
+                .any(|key| styles.contains_key(*key) || inline(key))
+        {
+            styles.extend(text("row").map(|value| ("flex-direction".to_owned(), value)));
+        }
+    }
+
     /// Recompute one node's retained styles from its attached programs.
     ///
     /// Without `force`, only programs in `dirty` are re-evaluated and nothing is recomputed
@@ -378,7 +412,8 @@ impl EngineState {
             );
         }
 
-        let styles = projection.styles;
+        let mut styles = projection.styles;
+        self.apply_css_initial_flow(node_id, &mut styles);
         if styles.is_empty() && !self.programs.has_programs(node_id) {
             self.program_eval.projected.remove(&node_id);
         } else {

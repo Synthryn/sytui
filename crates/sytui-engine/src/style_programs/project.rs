@@ -36,12 +36,13 @@ fn number(value: f64) -> String {
 fn expr_text(expr: &LengthExpr) -> String {
     match expr {
         LengthExpr::Sum(sum) => format!(
-            "sum({},{},{},{},{})",
+            "sum({},{},{},{},{},{})",
             number(sum.px),
             number(sum.percent),
             number(sum.vw),
             number(sum.vh),
-            number(sum.em)
+            number(sum.em),
+            number(sum.ch)
         ),
         LengthExpr::Min(parts) => {
             format!("min({})", parts.iter().map(expr_text).collect::<Vec<_>>().join(","))
@@ -81,7 +82,7 @@ const CORNER_KEYS: [&str; 4] = [
 ];
 const RADIUS_KEYS: [&str; 4] =
     ["radiusTopLeft", "radiusTopRight", "radiusBottomRight", "radiusBottomLeft"];
-const ZERO_WIDTH: &str = "sum(0,0,0,0,0)";
+const ZERO_WIDTH: &str = "sum(0,0,0,0,0,0)";
 
 /// Index (top, right, bottom, left) of a `border-<side><property>` key.
 fn border_side(key: &str, property: &str) -> Option<usize> {

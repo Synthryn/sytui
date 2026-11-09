@@ -114,7 +114,7 @@ const trees: Readonly<Record<string, ReactElement>> = {
     </view>
   ),
   "a row": (
-    <view className="flex-row gap-1">
+    <view className="flex flex-row gap-1">
       <text>head</text>
       <Button label="Go" />
       <Button label="Run it" />
@@ -122,7 +122,7 @@ const trees: Readonly<Record<string, ReactElement>> = {
     </view>
   ),
   "a catalogue component with its own layout class": (
-    <view className="flex-row">
+    <view className="flex flex-row">
       <Button label="Fill" className="grow" />
       <text>edge</text>
     </view>

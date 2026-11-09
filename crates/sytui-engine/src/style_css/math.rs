@@ -23,6 +23,7 @@ pub(super) fn dimension(value: f64, unit: &str) -> Option<LengthSum> {
         "px" => sum.px = value,
         "rem" => sum.px = value * PX_PER_REM,
         "em" => sum.em = value,
+        "ch" => sum.ch = value,
         "vw" | "svw" | "lvw" | "dvw" => sum.vw = value,
         "vh" | "svh" | "lvh" | "dvh" => sum.vh = value,
         "in" => sum.px = value * 96.0,
@@ -47,6 +48,7 @@ fn map_sum(sum: LengthSum, f: impl Fn(f64) -> f64) -> LengthSum {
         vw: f(sum.vw),
         vh: f(sum.vh),
         em: f(sum.em),
+        ch: f(sum.ch),
     }
 }
 
@@ -57,11 +59,12 @@ fn add_sum(a: LengthSum, b: LengthSum) -> LengthSum {
         vw: a.vw + b.vw,
         vh: a.vh + b.vh,
         em: a.em + b.em,
+        ch: a.ch + b.ch,
     }
 }
 
-fn components(sum: LengthSum) -> [f64; 5] {
-    [sum.px, sum.percent, sum.vw, sum.vh, sum.em]
+fn components(sum: LengthSum) -> [f64; 6] {
+    [sum.px, sum.percent, sum.vw, sum.vh, sum.em, sum.ch]
 }
 
 enum Axis {
@@ -199,7 +202,7 @@ fn fold(items: Vec<LengthExpr>, is_min: bool) -> Res<Calc> {
             .into_iter()
             .reduce(|a, b| if is_min { a.min(b) } else { a.max(b) })
             .unwrap_or(0.0);
-        let mut out = [0.0; 5];
+        let mut out = [0.0; 6];
         if let Some(axis) = axis {
             out[axis] = pick;
         }
@@ -209,6 +212,7 @@ fn fold(items: Vec<LengthExpr>, is_min: bool) -> Res<Calc> {
             vw: out[2],
             vh: out[3],
             em: out[4],
+            ch: out[5],
         })));
     }
     let flat = items

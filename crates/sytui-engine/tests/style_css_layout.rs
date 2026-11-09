@@ -24,7 +24,17 @@ fn display_keywords_and_rejections() -> TestResult {
         let set = lower(&[("display", css)]);
         assert_eq!(value(&set, "display")?, &kw(expected), "{css}");
     }
-    for css in ["inline", "inline-flex", "contents", "table"] {
+    // D-30: no inline formatting context in cells; inline-* map to block-level equivalents.
+    for (css, expected) in [
+        ("inline", "block"),
+        ("inline-block", "block"),
+        ("inline-flex", "flex"),
+        ("inline-grid", "grid"),
+    ] {
+        let set = lower(&[("display", css)]);
+        assert_eq!(value(&set, "display")?, &kw(expected), "{css}");
+    }
+    for css in ["contents", "table"] {
         let set = lower(&[("display", css)]);
         assert!(set.declarations.is_empty(), "{css} must not lower");
         assert_eq!(set.diagnostics[0].reason, Reason::UnsupportedValue);
@@ -451,21 +461,8 @@ fn math_tree_depth_and_node_bounds() {
 
 #[test]
 fn position_and_inset() -> TestResult {
-    for word in ["static", "relative", "absolute"] {
-        assert_eq!(
-            value(&lower(&[("position", word)]), "position")?,
-            &kw(match word {
-                "static" => "static",
-                "relative" => "relative",
-                _ => "absolute",
-            })
-        );
-    }
-    for word in ["fixed", "sticky"] {
-        let set = lower(&[("position", word)]);
-        assert_eq!(set.diagnostics.len(), 1, "{word}");
-        assert_eq!(set.diagnostics[0].reason, Reason::UnsupportedValue);
-        assert!(set.diagnostics[0].remedy.contains("terminal"), "remedy must be actionable");
+    for word in ["static", "relative", "absolute", "fixed", "sticky"] {
+        assert_eq!(value(&lower(&[("position", word)]), "position")?, &kw(word));
     }
     assert_eq!(value(&lower(&[("z-index", "auto")]), "z-index")?, &kw("auto"));
     assert_eq!(value(&lower(&[("z-index", "-3")]), "z-index")?, &LoweredValue::Integer(-3));

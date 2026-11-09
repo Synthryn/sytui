@@ -16,7 +16,9 @@ use super::raster_cache::RasterOutput;
 use super::raster_key::raster_key;
 use super::rasterize::{Candidate, RasterResources, Source, resolve};
 use super::text::TextRaster;
-use super::validation::{computed_style, inherited_background, inherits_background, style_clip};
+use super::validation::{
+    computed_style, inherited_background, inherits_background, is_hidden, style_clip,
+};
 use crate::layout_mapping::{LayoutMapper, PaintLengths};
 use crate::{
     EngineError, EngineState, FramePipelineError, GraphicsBudget, GraphicsFramePlacement,
@@ -357,6 +359,7 @@ pub(crate) fn build_retained_paint(
         }
         records.push(PlacementPaint {
             pixel: geometry.is_some(),
+            hidden: is_hidden(&state.nodes, node),
             placement: *placement,
             node_id,
             style,

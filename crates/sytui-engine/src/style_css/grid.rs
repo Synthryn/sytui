@@ -59,6 +59,7 @@ fn track(tok: &Tok, bound: Bound) -> Res<String> {
                 if sum.vw == 0.0
                     && sum.vh == 0.0
                     && sum.em == 0.0
+                    && sum.ch == 0.0
                     && (sum.px == 0.0 || sum.percent == 0.0) =>
             {
                 Ok(if sum.percent == 0.0 {

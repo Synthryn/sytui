@@ -104,6 +104,8 @@ pub(crate) fn fingerprint_layout_position(hash: &mut u64, position: LayoutPositi
             LayoutPosition::Static => 0,
             LayoutPosition::Relative => 1,
             LayoutPosition::Absolute => 2,
+            LayoutPosition::Fixed => 3,
+            LayoutPosition::Sticky => 4,
         },
     );
 }

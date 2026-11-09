@@ -128,6 +128,12 @@ pub enum LayoutPosition {
     Relative,
     /// Leave normal flow and resolve offsets against a containing content box.
     Absolute,
+    /// Leave normal flow and resolve offsets against the viewport; it does not scroll with
+    /// its ancestors (D-30: viewport-relative absolute).
+    Fixed,
+    /// Participate in flow, then stay inside the scrollport of the scroll container that
+    /// directly owns it, per its insets (D-30).
+    Sticky,
 }
 
 /// One typed positioning inset.
@@ -524,7 +530,7 @@ impl LayoutNode {
     pub(crate) const fn is_in_flow(&self) -> bool {
         !self.overlay
             && !self.cell_fallback
-            && !matches!(self.position, LayoutPosition::Absolute)
+            && !matches!(self.position, LayoutPosition::Absolute | LayoutPosition::Fixed)
             && !matches!(self.display, LayoutDisplay::None)
     }
 

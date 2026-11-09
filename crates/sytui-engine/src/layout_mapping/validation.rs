@@ -553,7 +553,11 @@ pub(super) fn parse_position(value: &PropertyValue) -> Result<LayoutPosition, La
             "static" => Ok(LayoutPosition::Static),
             "relative" => Ok(LayoutPosition::Relative),
             "absolute" => Ok(LayoutPosition::Absolute),
-            _ => Err(LayoutMappingError::invalid("position must be static, relative, or absolute")),
+            "fixed" => Ok(LayoutPosition::Fixed),
+            "sticky" => Ok(LayoutPosition::Sticky),
+            _ => Err(LayoutMappingError::invalid(
+                "position must be static, relative, absolute, fixed, or sticky",
+            )),
         },
         _ => Err(LayoutMappingError::invalid("position must be text")),
     }

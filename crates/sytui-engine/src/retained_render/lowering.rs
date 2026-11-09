@@ -46,11 +46,12 @@ pub(super) fn build_paint_nodes(
         u64::try_from(record.placement.source_order).unwrap_or(u64::MAX),
         false,
     );
+    let hidden = record.hidden;
     // The shadow paints outside the node's rounded content clip but inside its
     // opacity group, as CSS composites box-shadow with the element. An inset
     // shadow paints over the background and under the border and content.
     let inset = style.paint().shadow_inset();
-    let shadow = style.paint().shadow().map(|shadow| {
+    let shadow = style.paint().shadow().filter(|_| !hidden).map(|shadow| {
         PaintNode::Shadow(
             crate::Shadow::new(
                 bounds,
@@ -69,7 +70,7 @@ pub(super) fn build_paint_nodes(
     });
     let (shadow, inset_shadow) = if inset { (None, shadow) } else { (shadow, None) };
     let mut body = RichPaintNodes::new();
-    if let Some(gradient) = style.paint().gradient() {
+    if let Some(gradient) = style.paint().gradient().filter(|_| !hidden) {
         let (start, end) = match style.paint().gradient_direction() {
             Some(direction) => gradient_line(bounds, direction),
             None => (
@@ -104,8 +105,9 @@ pub(super) fn build_paint_nodes(
         )
         .with_stacking(stacking);
         body.push(gradient, rich_budget)?;
-    } else if style.paint().background().alpha != 0
-        || style.paint().background().palette == Some(crate::PaletteColor::Default)
+    } else if !hidden
+        && (style.paint().background().alpha != 0
+            || style.paint().background().palette == Some(crate::PaletteColor::Default))
     {
         // An explicit `default` has no RGBA to paint, but cell renderers
         // still clear what lies beneath it with the terminal's background.
@@ -126,22 +128,26 @@ pub(super) fn build_paint_nodes(
         Some(PropertyValue::Text(profile)) if profile.as_str() == "ascii"
     );
     for border in border_nodes(style, bounds, stacking, scale, ascii_lines) {
-        body.push(border, rich_budget)?;
-    }
-    if let Some(image) = super::image_producer::produce(state, record, node, stacking) {
-        body.push(image, rich_budget)?;
-    }
-    if let Some(custom) = &node.custom_paint {
-        if !contains_rect(content_bounds, custom.bounds()) {
-            return Err(FramePipelineError::Engine(EngineError::invalid_input(
-                "custom paint bounds exceed the assigned layout bounds",
-            )));
+        if !hidden {
+            body.push(border, rich_budget)?;
         }
-        body.push(PaintNode::custom(custom.clone().with_stacking(stacking)), rich_budget)?;
     }
-    super::canvas_producer::append(state, record, stacking, &mut body, rich_budget)?;
-    super::icon_producer::append(state, record, stacking, &mut body, rich_budget)?;
-    if let Some(text) = text_for_node(node) {
+    if !hidden {
+        if let Some(image) = super::image_producer::produce(state, record, node, stacking) {
+            body.push(image, rich_budget)?;
+        }
+        if let Some(custom) = &node.custom_paint {
+            if !contains_rect(content_bounds, custom.bounds()) {
+                return Err(FramePipelineError::Engine(EngineError::invalid_input(
+                    "custom paint bounds exceed the assigned layout bounds",
+                )));
+            }
+            body.push(PaintNode::custom(custom.clone().with_stacking(stacking)), rich_budget)?;
+        }
+        super::canvas_producer::append(state, record, stacking, &mut body, rich_budget)?;
+        super::icon_producer::append(state, record, stacking, &mut body, rich_budget)?;
+    }
+    if let Some(text) = text_for_node(node).filter(|_| !hidden) {
         // A focused empty input still anchors its caret.
         let focused_input = node.kind == crate::NodeKind::Text
             && matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(true)));

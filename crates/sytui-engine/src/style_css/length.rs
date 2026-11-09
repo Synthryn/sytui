@@ -94,7 +94,8 @@ pub(super) fn parse_length(tokens: &[Tok], rule: LenRule) -> Res<Length> {
         _ => return invalid("expected a single length value"),
     };
     if let LengthExpr::Sum(sum) = &expr {
-        let only_px = sum.percent == 0.0 && sum.vw == 0.0 && sum.vh == 0.0 && sum.em == 0.0;
+        let only_px =
+            sum.percent == 0.0 && sum.vw == 0.0 && sum.vh == 0.0 && sum.em == 0.0 && sum.ch == 0.0;
         if rule.full && only_px && sum.px == f64::INFINITY {
             return Ok(Length::Full);
         }
@@ -104,7 +105,7 @@ pub(super) fn parse_length(tokens: &[Tok], rule: LenRule) -> Res<Length> {
         return invalid("percentages are not accepted here");
     }
     if let (false, LengthExpr::Sum(sum)) = (rule.negative, &expr) {
-        let parts = [sum.px, sum.percent, sum.vw, sum.vh, sum.em];
+        let parts = [sum.px, sum.percent, sum.vw, sum.vh, sum.em, sum.ch];
         let mut non_zero = parts.iter().filter(|value| **value != 0.0);
         if let (Some(only), None) = (non_zero.next(), non_zero.next()) {
             if *only < 0.0 {
@@ -119,7 +120,9 @@ pub(super) fn parse_length(tokens: &[Tok], rule: LenRule) -> Res<Length> {
 pub(super) fn parse_px(tokens: &[Tok], negative: bool) -> Res<f64> {
     let rule = if negative { SIGNED_NO_PERCENT } else { UNSIGNED_NO_PERCENT };
     match parse_length(tokens, rule)? {
-        Length::Expr(LengthExpr::Sum(sum)) if sum.vw == 0.0 && sum.vh == 0.0 && sum.em == 0.0 => {
+        Length::Expr(LengthExpr::Sum(sum))
+            if sum.vw == 0.0 && sum.vh == 0.0 && sum.em == 0.0 && sum.ch == 0.0 =>
+        {
             Ok(sum.px)
         }
         _ => unsupported("only absolute lengths (px, rem and absolute units) are accepted here"),

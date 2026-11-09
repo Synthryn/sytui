@@ -104,8 +104,8 @@ fn border_colour_is_shared_styles_hide_or_paint_solid_and_unsupported_lines_are_
     // The one retained colour is the first side's; the differing side is reported.
     assert!(projection.unretained.iter().any(|entry| entry.1 == "border-bottom-color"));
     // A `none` side has no width whatever it was given; solid sets nothing; dashed is reported.
-    assert_eq!(text(&projection, "border-left-width").as_deref(), Some("sum(0,0,0,0,0)"));
-    assert_eq!(text(&projection, "border-top-width").as_deref(), Some("sum(2,0,0,0,0)"));
+    assert_eq!(text(&projection, "border-left-width").as_deref(), Some("sum(0,0,0,0,0,0)"));
+    assert_eq!(text(&projection, "border-top-width").as_deref(), Some("sum(2,0,0,0,0,0)"));
     assert!(projection.unretained.iter().any(|entry| entry.1 == "border-right-style"));
     assert!(!projection.unretained.iter().any(|entry| entry.1 == "border-top-style"));
 }

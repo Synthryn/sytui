@@ -52,7 +52,7 @@ impl SolveContext<'_, '_> {
             };
             let relative =
                 NodeBox { x: child_box.x - content.x, y: child_box.y - content.y, ..child_box };
-            if child.position == LayoutPosition::Absolute {
+            if matches!(child.position, LayoutPosition::Absolute | LayoutPosition::Fixed) {
                 bounds.include_absolute(relative);
             } else {
                 bounds.include(relative, solved.margin);

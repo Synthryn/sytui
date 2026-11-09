@@ -80,7 +80,7 @@ fn unconditional_programs_project_styles_that_layout_executes() {
     for side in ["top", "right", "bottom", "left"] {
         assert_eq!(
             style(&engine, 2, &format!("padding-{side}")).as_deref(),
-            Some("sum(16,0,0,0,0)"),
+            Some("sum(16,0,0,0,0,0)"),
             "padding-{side}"
         );
     }
@@ -108,13 +108,17 @@ fn viewport_columns_gate_the_responsive_program_at_its_threshold() {
     run(&mut engine, vec![attach(2, &[MD_FLEX], 0)]).expect("attach");
     viewport(&mut engine, 47);
     commit(&mut engine);
-    assert_eq!(style(&engine, 2, "display"), None, "md starts at 48 columns");
+    assert_eq!(
+        style(&engine, 2, "display").as_deref(),
+        Some("block"),
+        "md starts at 48 columns; a view is display:block otherwise (D-30)"
+    );
     viewport(&mut engine, 48);
     commit(&mut engine);
     assert_eq!(style(&engine, 2, "display").as_deref(), Some("flex"));
     viewport(&mut engine, 47);
     commit(&mut engine);
-    assert_eq!(style(&engine, 2, "display"), None);
+    assert_eq!(style(&engine, 2, "display").as_deref(), Some("block"));
 }
 
 #[test]
@@ -142,7 +146,7 @@ fn hover_aria_group_and_dark_evidence_restyle_only_their_dependents() {
     );
     commit(&mut engine);
     for id in [2, 3, 5] {
-        assert_eq!(style(&engine, id, "display"), None);
+        assert_eq!(style(&engine, id, "display").as_deref(), Some("block"));
         assert_eq!(style(&engine, id, "background"), None);
     }
 
