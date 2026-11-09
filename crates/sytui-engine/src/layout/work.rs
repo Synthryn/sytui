@@ -169,6 +169,8 @@ impl LayoutCache {
         let result = presentation_result(snapshot.result.clone(), &snapshot.request.overlays);
         self.stats.solves = self.stats.solves.saturating_add(1);
         self.stats.no_op_solves = self.stats.no_op_solves.saturating_add(1);
+        // Every placement, the dirty leaves' included, is the retained one: nothing was solved.
+        self.stats.reused_nodes = self.stats.reused_nodes.saturating_add(result.placements.len());
         self.stats.result_copy_nodes =
             self.stats.result_copy_nodes.saturating_add(result.placements.len());
         Some(result)

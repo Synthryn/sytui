@@ -25,7 +25,10 @@ fn request(first_revision: u64, scroll: u32) -> LayoutRequest {
     first.width = LayoutLength::fixed(4);
     first.height = LayoutLength::fixed(1);
     first.content_revision = first_revision;
-    first.intrinsic = Some(LayoutSize { width: 4, height: 1 });
+    // A new revision also re-measures: a layout input changes, so the request takes the
+    // partial path even though the fixed size keeps the geometry.
+    first.intrinsic =
+        Some(LayoutSize { width: if first_revision == 0 { 4 } else { 3 }, height: 1 });
 
     let mut second = LayoutNode::new(3);
     second.width = LayoutLength::fixed(4);
@@ -57,6 +60,10 @@ fn wide_request(children: usize, changed_child: Option<usize>) -> LayoutRequest 
         child.width = LayoutLength::fixed(1);
         child.height = LayoutLength::fixed(1);
         child.content_revision = u64::from(changed_child == Some(index));
+        if changed_child == Some(index) {
+            // A re-measured leaf: a layout input changes while the fixed size keeps the geometry.
+            child.intrinsic = Some(LayoutSize { width: 1, height: 1 });
+        }
         child
     }));
     LayoutRequest::new(
@@ -811,4 +818,27 @@ fn scroll_owner_without_follow_end_holds_its_offset_when_fitting_content_grows()
         let grown = adapter.solve_incremental(&grown, &mut cache, &[]).expect("grown layout");
         assert_eq!(grown.placements[0].scroll_offset.rows, expected, "follow_end={follow_end}");
     }
+}
+
+#[test]
+fn text_revision_only_change_reuses_every_placement_without_validation_or_solve() {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    let initial = wide_request(128, None);
+    adapter.solve_incremental(&initial, &mut cache, &[1]).expect("initial solve");
+    let before = cache.stats();
+
+    let mut changed = wide_request(128, None);
+    changed.root.child_mut(63).content_revision = 7;
+    let reused =
+        adapter.solve_incremental(&changed, &mut cache, &[65]).expect("revision-only solve");
+    let full = adapter.solve(&changed).expect("full solve");
+    let after = cache.stats();
+
+    assert_eq!(reused, full);
+    assert_eq!(after.no_op_solves, before.no_op_solves + 1);
+    assert_eq!(after.solved_nodes, before.solved_nodes);
+    assert_eq!(after.validated_nodes, before.validated_nodes);
+    assert_eq!(after.reused_nodes - before.reused_nodes, 129);
+    assert_eq!(after.result_copy_nodes - before.result_copy_nodes, 129);
 }
