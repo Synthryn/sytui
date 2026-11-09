@@ -1,12 +1,4 @@
-/** Developer profiling (`run(app, { profile })` or `SYTUI_PROFILE`): per-frame JSONL records, slow-frame warnings, an exit summary and an overlay. */
-export interface ProfileOptions {
-  /** Frames slower than this many milliseconds log a `sytui.profile.slow` warning. Default 16. */
-  readonly budgetMs?: number;
-  /** Chord that toggles the on-screen overlay, as `ctrl+shift+p`. Default `ctrl+shift+p`. */
-  readonly overlayKey?: string;
-  /** JSONL file for the profile records. Default: the `SYTUI_LOG` file. */
-  readonly file?: string;
-}
+import type { SytuiProfileConfig } from "../config/types.ts";
 
 export interface KeyChord {
   readonly key: string;
@@ -23,7 +15,7 @@ export interface ResolvedProfile {
 }
 
 export const DEFAULT_BUDGET_MS = 16;
-export const DEFAULT_OVERLAY_KEY = "ctrl+shift+p";
+export const DEFAULT_OVERLAY_KEY = "f12";
 
 const MODIFIER_NAMES: Readonly<Record<string, "ctrl" | "shift" | "alt" | "meta">> = {
   ctrl: "ctrl",
@@ -49,7 +41,8 @@ export function parseKeyChord(text: string): KeyChord {
       throw new TypeError(`profile.overlayKey: unknown modifier "${part}"`);
     chord[modifier] = true;
   }
-  if (key === "") throw new TypeError("profile.overlayKey needs a key, for example ctrl+shift+p");
+  if (key === "")
+    throw new TypeError("profile.overlayKey needs a key, for example f12 or ctrl+shift+p");
   return chord;
 }
 
@@ -73,7 +66,7 @@ export function matchesKeyChord(
   );
 }
 
-function fromEnvironment(setting: string | undefined): ProfileOptions | null {
+function fromEnvironment(setting: string | undefined): SytuiProfileConfig | null {
   if (setting === undefined) return null;
   if (setting.startsWith("file=")) {
     const file = setting.slice(5);
@@ -87,12 +80,12 @@ function fromEnvironment(setting: string | undefined): ProfileOptions | null {
  * (`1`, or `file=<path>`). `null` means profiling is off and nothing is installed.
  */
 export function resolveProfile(
-  option: boolean | ProfileOptions | undefined,
+  option: boolean | SytuiProfileConfig | undefined,
   environment: string | undefined,
 ): ResolvedProfile | null {
   const options =
     option === undefined ? fromEnvironment(environment) : option === true ? {} : option;
-  if (options === null || options === false) return null;
+  if (options === null || options === false || options.enabled === false) return null;
   const budgetMs = options.budgetMs ?? DEFAULT_BUDGET_MS;
   if (!Number.isFinite(budgetMs) || budgetMs <= 0) {
     throw new TypeError("profile.budgetMs must be a positive number of milliseconds");

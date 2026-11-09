@@ -1,0 +1,65 @@
+import type { SytuiColorDepth, SytuiTheme } from "../public-types.ts";
+import type { SytuiMouseCapturePolicy } from "../facade-types.ts";
+import type { LogLevel } from "../logging.ts";
+
+/** Diagnostic logging; `SYTUI_LOG=<level>[,file=<path>]` overrides it for one run. */
+export interface SytuiLoggingConfig {
+  /** Minimum level written; `off` (the default) writes nothing. */
+  readonly level?: LogLevel | "off";
+  /** JSON-lines destination; defaults to `sytui-<pid>.jsonl` in the OS temp directory. */
+  readonly file?: string;
+}
+
+/** Developer profiling; `SYTUI_PROFILE` overrides it for one run. */
+export interface SytuiProfileConfig {
+  /** An object enables profiling unless this is `false`. */
+  readonly enabled?: boolean;
+  /** Frames slower than this many milliseconds are reported. Default: `frameBudgetMs` (16). */
+  readonly budgetMs?: number;
+  /** Chord that toggles the on-screen frame-time overlay, such as `ctrl+shift+p`. Default `f12`. */
+  readonly overlayKey?: string;
+  /** JSON-lines file for the profile records. Default: the logging file. */
+  readonly file?: string;
+}
+
+export type SytuiRendererPreference = "auto" | "kitty" | "cell";
+
+/**
+ * Project configuration: `sytui.config.ts|mts|js|mjs` default-exports this,
+ * and `run(app, config)` accepts the same keys. Precedence per setting is the
+ * `run()` argument, then the `SYTUI_*` environment, then the file, then defaults.
+ * Terminal standards (`NO_COLOR`, `TERM`, `COLORTERM`) are always respected.
+ */
+export interface SytuiConfig {
+  readonly theme?: SytuiTheme;
+  readonly logging?: SytuiLoggingConfig;
+  /** `true` or an object enables developer profiling. */
+  readonly profile?: boolean | SytuiProfileConfig;
+  /** Fail on unsupported utility tokens instead of dropping them with a development warning. */
+  readonly strictUtilities?: boolean;
+  /** `SYTUI_RENDERER` overrides it for one run. Default `auto`. */
+  readonly renderer?: SytuiRendererPreference;
+  /** Cap the colour depth the terminal reports; ignored when `NO_COLOR` is set. */
+  readonly colorDepth?: SytuiColorDepth;
+  /** Target milliseconds per frame. Default 16. */
+  readonly frameBudgetMs?: number;
+  /** Physical mouse reporting policy. Default `auto`. */
+  readonly mouse?: SytuiMouseCapturePolicy;
+}
+
+/** Every setting after merging; `theme` and `colorDepth` stay absent when nobody set them. */
+export interface SytuiResolvedConfig {
+  readonly theme?: SytuiTheme;
+  readonly logging: { readonly level: LogLevel | "off"; readonly file?: string };
+  readonly profile: {
+    readonly enabled: boolean;
+    readonly budgetMs: number;
+    readonly overlayKey: string;
+    readonly file?: string;
+  };
+  readonly strictUtilities: boolean;
+  readonly renderer: SytuiRendererPreference;
+  readonly colorDepth?: SytuiColorDepth;
+  readonly frameBudgetMs: number;
+  readonly mouse: SytuiMouseCapturePolicy;
+}

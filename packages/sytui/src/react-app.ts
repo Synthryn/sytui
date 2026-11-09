@@ -5,22 +5,19 @@ import type { SourceAppOptions } from "./host-source.ts";
 import { createDirectAppAssembly } from "./direct-app-assembly.ts";
 import type { TailwindCompilerOptions } from "./tailwind/compiler.ts";
 import { logEvent } from "./logging.ts";
-import { resolveProfile, type ProfileOptions } from "./profile/index.ts";
+import { resolveProfile } from "./profile/index.ts";
 import type { SytuiApp, SytuiAppOptions, SytuiRunReceipt } from "./facade-types.ts";
+import type { SytuiConfig, SytuiResolvedConfig } from "./config/types.ts";
+import { discoverConfigFile, loadConfigFile } from "./config/load.ts";
+import { configFromEnvironment, resolveConfig } from "./config/resolve.ts";
+import { validateConfigArgument } from "./config/validate.ts";
 
-/** Options for `run`. */
-export interface RunOptions extends SytuiAppOptions {
+/** Options for `run`: the application options plus every `SytuiConfig` setting. */
+export interface RunOptions extends SytuiAppOptions, SytuiConfig {
   /** See `ReactRootOptions.onCommitted`. */
   readonly onCommitted?: ReactRootCommittedObserver;
-  /** Fail on unsupported utility tokens instead of dropping them with a development warning. */
-  readonly strictUtilities?: boolean;
   /** The application's own Tailwind `@theme` and `@custom-variant` entries, added to the default theme. */
   readonly tailwind?: TailwindCompilerOptions;
-  /**
-   * Developer profiling: per-frame `sytui.profile.frame` records, `sytui.profile.slow` warnings, an
-   * exit summary and a toggleable overlay. `true` or `SYTUI_PROFILE=1` enable it; see the README.
-   */
-  readonly profile?: boolean | ProfileOptions;
 }
 
 /** The running application, returned synchronously by `run`. */
@@ -41,6 +38,71 @@ interface MountedRoot {
   readonly logLegacyUsage: () => void;
   /** Writes the profile summary, when profiling; call after the terminal is restored. */
   readonly finishProfile: () => void;
+}
+
+/** Merge the layers for one run: the options argument, the environment, then the project file. */
+function mergeConfig(options: RunOptions, file: SytuiConfig | undefined): SytuiResolvedConfig {
+  return resolveConfig({
+    argument: validateConfigArgument(options),
+    env: configFromEnvironment(process.env),
+    ...(file === undefined ? {} : { file }),
+  });
+}
+
+/** Feed the resolved settings the facade already understands into its options. */
+function applyConfig(options: RunOptions, config: SytuiResolvedConfig): RunOptions {
+  // NO_COLOR is a terminal standard: a configured depth never overrides it.
+  const depth = (process.env.NO_COLOR ?? "") === "" ? config.colorDepth : undefined;
+  return {
+    ...options,
+    ...(config.theme === undefined ? {} : { theme: config.theme }),
+    strictUtilities: config.strictUtilities,
+    profile: config.profile.enabled
+      ? {
+          budgetMs: config.profile.budgetMs,
+          overlayKey: config.profile.overlayKey,
+          ...(config.profile.file === undefined ? {} : { file: config.profile.file }),
+        }
+      : false,
+    advanced: {
+      ...options.advanced,
+      mouseCapture: options.advanced?.mouseCapture ?? config.mouse,
+    },
+    ...(depth === undefined || options.styleEnvironment?.colorDepth !== undefined
+      ? {}
+      : { styleEnvironment: { ...options.styleEnvironment, colorDepth: depth } }),
+  };
+}
+
+/** The native terminal reads `SYTUI_RENDERER` itself, so publish a configured cell preference. */
+function publishRenderer(config: SytuiResolvedConfig): () => void {
+  const previous = process.env.SYTUI_RENDERER;
+  if (config.renderer !== "cell" || previous === "cell") return () => undefined;
+  process.env.SYTUI_RENDERER = "cell";
+  return () => {
+    if (previous === undefined) delete process.env.SYTUI_RENDERER;
+    else process.env.SYTUI_RENDERER = previous;
+  };
+}
+
+/** The native logger reads `SYTUI_LOG` itself, so publish the merged setting for the run. */
+function publishLogging(config: SytuiResolvedConfig): () => void {
+  const previous = process.env.SYTUI_LOG;
+  const { level, file } = config.logging;
+  const setting = level === "off" ? "" : `${level}${file === undefined ? "" : `,file=${file}`}`;
+  if (setting === "" || setting === previous) return () => undefined;
+  process.env.SYTUI_LOG = setting;
+  return () => {
+    if (previous === undefined) delete process.env.SYTUI_LOG;
+    else process.env.SYTUI_LOG = previous;
+  };
+}
+
+let activeConfig: SytuiResolvedConfig | null = null;
+
+/** The settings of the most recent `run()` after merging, for tooling such as the profiler. */
+export function getResolvedConfig(): SytuiResolvedConfig | null {
+  return activeConfig;
 }
 
 /** Create the root without rendering, so the caller decides when the tree first runs. */
@@ -80,7 +142,9 @@ function createReactRoot(options: RunOptions, app: AppServices | undefined): Mou
  */
 export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   let app: SytuiApp<null> | null = null;
+  let exitRequested = false;
   const exit = (): void => {
+    exitRequested = true;
     // A failed close surfaces through the run that `waitUntilExit` returns.
     void app?.close().catch(() => undefined);
   };
@@ -102,22 +166,47 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
       supports: (feature) => started().capabilities.supports(feature),
     },
   };
-  const mounted = createReactRoot(options, services);
-  const exited = runSourceApp(mounted.hostOptions, (running) => {
-    app = running;
-    // Render once the app exists: the first effects may already use the hooks.
-    mounted.render(element);
-  }).finally(() => {
-    mounted.unmount();
-    mounted.logLegacyUsage();
-    mounted.finishProfile();
-  });
+  let pending = element;
+  let mounted: MountedRoot | null = null;
+  const start = (file: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
+    const config = mergeConfig(options, file);
+    const restoreLogging = publishLogging(config);
+    const restoreRenderer = publishRenderer(config);
+    activeConfig = config;
+    mounted = createReactRoot(applyConfig(options, config), services);
+    const root = mounted;
+    return runSourceApp(root.hostOptions, (running) => {
+      app = running;
+      // Render once the app exists: the first effects may already use the hooks.
+      root.render(pending);
+      if (exitRequested) exit();
+    }).finally(() => {
+      root.unmount();
+      root.logLegacyUsage();
+      root.finishProfile();
+      restoreRenderer();
+      restoreLogging();
+    });
+  };
+  // Without a config file the app starts synchronously; with one it starts after the import.
+  const file = discoverConfigFile({ entry: process.argv[1] });
+  const begin = (loaded: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
+    try {
+      return start(loaded);
+    } catch (cause: unknown) {
+      return Promise.reject(cause);
+    }
+  };
+  const exited = file === null ? begin(undefined) : loadConfigFile(file).then(begin);
   // The caller may never await the handle; a rejection stays observable through it.
   exited.catch(() => undefined);
   return Object.freeze({
     exit,
     waitUntilExit: () => exited,
-    rerender: mounted.render,
+    rerender: (next: ReactNode) => {
+      pending = next;
+      mounted?.render(next);
+    },
   });
 }
 
@@ -132,7 +221,10 @@ export interface HostedAppOptions extends RunOptions {
  */
 export function createHostedApp(options: HostedAppOptions): SytuiApp<null> {
   const { element, ...runOptions } = options;
-  const { hostOptions, render, unmount } = createReactRoot(runOptions, undefined);
+  const { hostOptions, render, unmount } = createReactRoot(
+    applyConfig(runOptions, mergeConfig(runOptions, undefined)),
+    undefined,
+  );
   try {
     render(element);
     return createSourceApp(hostOptions);

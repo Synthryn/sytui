@@ -395,6 +395,22 @@ await run(<StarterApp />, { theme: STARTER_THEME }).waitUntilExit();
 `;
 }
 
+export function starterConfigSource(): string {
+  return String.raw`import { defineConfig } from "sytui";
+
+// Project settings, loaded automatically by run(). Precedence per setting: the
+// options passed to run(), then SYTUI_LOG / SYTUI_PROFILE / SYTUI_RENDERER, then this file.
+export default defineConfig({
+  logging: { level: "off" }, // "error" | "warn" | "info" | "debug" | "trace", optional file
+  profile: { enabled: false, budgetMs: 16, overlayKey: "f12" },
+  strictUtilities: false, // true fails on unsupported utility classes
+  renderer: "auto", // "kitty" | "cell" to force a backend
+  // colorDepth: "truecolor", // never overrides NO_COLOR
+  // mouse: "auto", // "capture" | "passthrough"
+});
+`;
+}
+
 export function starterTestSource(): string {
   return String.raw`import assert from "node:assert/strict";
 import test from "node:test";

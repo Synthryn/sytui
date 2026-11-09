@@ -45,7 +45,7 @@ export APP_ROOT="$(mktemp -d)/hello-sytui"
 node "$SYTUI_ROOT/packages/sytui/dist/cli.js" starter "$APP_ROOT"
 ```
 
-The generated app contains `src/app.tsx`, `src/main.tsx`, a strict
+The generated app contains `src/app.tsx`, `src/main.tsx`, a `sytui.config.ts`, a strict
 `tsconfig.json`, and a `run` entrypoint. Its inline semantic
 theme is extended with `withUIThemeGlyphs`, and its filled `AppShell` includes
 overview/activity tabs, responsive split cards, and the compact public

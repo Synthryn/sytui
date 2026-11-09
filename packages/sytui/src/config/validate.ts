@@ -1,0 +1,140 @@
+import { SytuiAppError } from "../errors.ts";
+import { parseKeyChord } from "../profile/options.ts";
+import type { SytuiTheme } from "../public-types.ts";
+import type { SytuiConfig, SytuiLoggingConfig, SytuiProfileConfig } from "./types.ts";
+
+export const LOG_LEVELS = ["off", "error", "warn", "info", "debug", "trace"] as const;
+const RENDERERS = ["auto", "kitty", "cell"] as const;
+const COLOR_DEPTHS = ["monochrome", "ansi16", "ansi256", "truecolor"] as const;
+const MOUSE_POLICIES = ["auto", "capture", "passthrough"] as const;
+const MAX_TEXT = 4096;
+
+export const CONFIG_KEYS = [
+  "theme",
+  "logging",
+  "profile",
+  "strictUtilities",
+  "renderer",
+  "colorDepth",
+  "frameBudgetMs",
+  "mouse",
+] as const;
+
+type Record_ = Readonly<Record<string, unknown>>;
+
+/** A validation failure naming the offending key path, e.g. `config.profile.budgetMs: expected a positive number`. */
+export function configError(path: string, expected: string): SytuiAppError {
+  return new SytuiAppError({
+    code: "SYTUI_CONFIG_INVALID",
+    message: `${path}: ${expected}`,
+    remedy: "correct this setting in sytui.config.* or in the options passed to run()",
+  });
+}
+
+function isRecord(value: unknown): value is Record_ {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// Full theme validation happens when the theme is resolved for a frame.
+function isTheme(value: unknown): value is SytuiTheme {
+  return isRecord(value);
+}
+
+function object(value: unknown, path: string, keys: readonly string[]): Record_ {
+  if (!isRecord(value)) throw configError(path, "expected an object");
+  for (const key of Object.keys(value)) {
+    if (!keys.includes(key)) {
+      throw configError(`${path}.${key}`, `unknown setting (known: ${keys.join(", ")})`);
+    }
+  }
+  return value;
+}
+
+function oneOf<T extends string>(value: unknown, path: string, allowed: readonly T[]): T {
+  const match = allowed.find((item) => item === value);
+  if (match !== undefined) return match;
+  throw configError(path, `expected one of ${allowed.map((item) => `"${item}"`).join(", ")}`);
+}
+
+function positive(value: unknown, path: string): number {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) return value;
+  throw configError(path, "expected a positive number");
+}
+
+function boolean(value: unknown, path: string): boolean {
+  if (typeof value === "boolean") return value;
+  throw configError(path, "expected a boolean");
+}
+
+function text(value: unknown, path: string): string {
+  if (typeof value === "string" && value.length > 0 && value.length <= MAX_TEXT) return value;
+  throw configError(path, `expected a non-empty string of at most ${MAX_TEXT} characters`);
+}
+
+function keyChord(value: unknown, path: string): string {
+  const source = text(value, path);
+  try {
+    parseKeyChord(source);
+  } catch {
+    throw configError(path, 'expected a valid key chord such as "f12" or "ctrl+shift+p"');
+  }
+  return source;
+}
+
+/** Validate an authored config object; `root` prefixes error key paths. Unknown keys are errors. */
+export function validateConfig(value: unknown, root = "config"): SytuiConfig {
+  const input = object(value, root, CONFIG_KEYS);
+  const out: { -readonly [K in keyof SytuiConfig]: SytuiConfig[K] } = {};
+  if (input.theme !== undefined) {
+    if (!isTheme(input.theme)) throw configError(`${root}.theme`, "expected a theme object");
+    out.theme = input.theme;
+  }
+  if (input.logging !== undefined) {
+    const logging = object(input.logging, `${root}.logging`, ["level", "file"]);
+    const result: { -readonly [K in keyof SytuiLoggingConfig]: SytuiLoggingConfig[K] } = {};
+    if (logging.level !== undefined)
+      result.level = oneOf(logging.level, `${root}.logging.level`, LOG_LEVELS);
+    if (logging.file !== undefined) result.file = text(logging.file, `${root}.logging.file`);
+    out.logging = result;
+  }
+  if (typeof input.profile === "boolean") {
+    out.profile = { enabled: input.profile };
+  } else if (input.profile !== undefined) {
+    const profile = object(input.profile, `${root}.profile`, [
+      "enabled",
+      "budgetMs",
+      "overlayKey",
+      "file",
+    ]);
+    const result: { -readonly [K in keyof SytuiProfileConfig]: SytuiProfileConfig[K] } = {};
+    if (profile.enabled !== undefined)
+      result.enabled = boolean(profile.enabled, `${root}.profile.enabled`);
+    if (profile.budgetMs !== undefined)
+      result.budgetMs = positive(profile.budgetMs, `${root}.profile.budgetMs`);
+    if (profile.overlayKey !== undefined)
+      result.overlayKey = keyChord(profile.overlayKey, `${root}.profile.overlayKey`);
+    if (profile.file !== undefined) result.file = text(profile.file, `${root}.profile.file`);
+    out.profile = result;
+  }
+  if (input.strictUtilities !== undefined)
+    out.strictUtilities = boolean(input.strictUtilities, `${root}.strictUtilities`);
+  if (input.renderer !== undefined)
+    out.renderer = oneOf(input.renderer, `${root}.renderer`, RENDERERS);
+  if (input.colorDepth !== undefined)
+    out.colorDepth = oneOf(input.colorDepth, `${root}.colorDepth`, COLOR_DEPTHS);
+  if (input.frameBudgetMs !== undefined)
+    out.frameBudgetMs = positive(input.frameBudgetMs, `${root}.frameBudgetMs`);
+  if (input.mouse !== undefined) out.mouse = oneOf(input.mouse, `${root}.mouse`, MOUSE_POLICIES);
+  return out;
+}
+
+/** The config-owned keys of a larger options object (`run()` options), validated. */
+export function validateConfigArgument(options: object): SytuiConfig {
+  const picked = Object.fromEntries(
+    CONFIG_KEYS.flatMap((key) => {
+      const value: unknown = Reflect.get(options, key);
+      return value === undefined ? [] : [[key, value]];
+    }),
+  );
+  return validateConfig(picked, "run options");
+}

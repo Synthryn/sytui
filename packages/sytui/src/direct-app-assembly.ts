@@ -395,13 +395,37 @@ function createCompilerSlot(tailwind: TailwindCompilerOptions | undefined) {
  * ids, the D-10 class policy, the interaction graph and events, the legacy bridge, and
  * the frame source and render root that carry its commits to the native session.
  */
+/** Node handles never repeat within one application. */
+function createNodeAllocator(): { next(): SliceHandle } {
+  let nextNode = 1n;
+  return { next: (): SliceHandle => ({ session: 1n, node: nextNode++, generation: 1n }) };
+}
+
+/** The input hooks of one root, with the profiler outermost when profiling. */
+function assemblyEvents(
+  graph: Parameters<typeof createDirectEvents>[0]["graph"],
+  env: ReturnType<typeof createDirectEnvironment>,
+  root: ReturnType<typeof createDirectRoot>,
+  requestFrame: () => void,
+  profiler: FrameProfiler | undefined,
+): DirectInputHooks {
+  const events = createDirectEvents({
+    graph,
+    batch: (run) => env.flushSync(run),
+    setInputValue: (instance, value) => root.setInputValue(instance, value),
+    onStyleNodes: requestFrame,
+    scrollTo: (instance, row) => {
+      root.scrollTo(instance, row);
+      requestFrame();
+    },
+  });
+  return profiler === undefined ? events : profileEvents(events, profiler);
+}
+
 export function createDirectAppAssembly(options: DirectAppAssemblyOptions): DirectAppAssembly {
   const sessionGeneration = options.sessionGeneration ?? 1n;
   const transactionAllocator = new NativeMutationTransactionAllocator();
-  let nextNode = 1n;
-  const nodeAllocator = {
-    next: (): SliceHandle => ({ session: 1n, node: nextNode++, generation: 1n }),
-  };
+  const nodeAllocator = createNodeAllocator();
   const env = createDirectEnvironment(environmentOptions(options));
   const compilers = createCompilerSlot(options.tailwind);
   const legacyUsage = createLegacyUsage();
@@ -444,17 +468,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     release: (scopeId) => root.removeThemeScope(scopeId),
   });
   const requestFrame = (): void => queueMicrotask(signals.notify);
-  const baseEvents = createDirectEvents({
-    graph,
-    batch: (run) => env.flushSync(run),
-    setInputValue: (instance, value) => root.setInputValue(instance, value),
-    onStyleNodes: requestFrame,
-    scrollTo: (instance, row) => {
-      root.scrollTo(instance, row);
-      requestFrame();
-    },
-  });
-  const events = profiler === undefined ? baseEvents : profileEvents(baseEvents, profiler);
+  const events = assemblyEvents(graph, env, root, requestFrame, profiler);
   const publisher = new DirectFramePublisher({
     graph,
     sessionGeneration,

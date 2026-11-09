@@ -205,7 +205,7 @@ describe("developer profiling", () => {
     const app = createHostedApp({
       ...appOptions(input, output),
       element: createElement(Counter),
-      profile: { file },
+      profile: { file, overlayKey: "ctrl+shift+p" },
     });
     try {
       await app.start();
@@ -233,7 +233,9 @@ describe("developer profiling", () => {
   });
 
   it("consumes the overlay chord before the application hooks see it", () => {
-    const profiler = new FrameProfiler(requireProfile({ file: profileFile() }, undefined));
+    const profiler = new FrameProfiler(
+      requireProfile({ file: profileFile(), overlayKey: "ctrl+shift+p" }, undefined),
+    );
     const preRouteEvent = vi.fn<() => boolean>(() => false);
     const hooks = profileEvents({ ...stubHooks(), preRouteEvent }, profiler);
     expect(hooks.preRouteEvent(keyEvent("p", ["control", "shift"]))).toBe(true);

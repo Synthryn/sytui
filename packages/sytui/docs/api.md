@@ -740,6 +740,40 @@ define named, acyclic utility macros, so `className="card"` expands to the
 same bounded utilities as its definition. Neither form is CSS, and neither
 allows arbitrary selectors or browser Tailwind plugins.
 
+## Configuration
+
+`defineConfig` types a project config file; `run(app, config)` accepts the same
+keys. `run` loads `sytui.config.ts`, `.mts`, `.js` or `.mjs` (first match in that
+order) from the nearest `package.json` directory of the entry script, or from
+`process.cwd()` when there is none, and default-exports one object:
+
+```ts
+// sytui.config.ts
+import { defineConfig } from "sytui";
+
+export default defineConfig({
+  theme: myTheme,
+  logging: { level: "info", file: "app.jsonl" }, // off | error | warn | info | debug | trace
+  profile: { enabled: false, budgetMs: 16, overlayKey: "f12" },
+  strictUtilities: true,
+  renderer: "auto", // auto | kitty | cell
+  colorDepth: "truecolor", // monochrome | ansi16 | ansi256 | truecolor
+  frameBudgetMs: 16,
+  mouse: "auto", // auto | capture | passthrough
+});
+```
+
+Precedence per setting: the `run()` argument, then `SYTUI_LOG`
+(`<level>[,file=<path>]`), `SYTUI_PROFILE` (`1`, `0` or a budget in ms) and
+`SYTUI_RENDERER`, then the file, then defaults. `NO_COLOR`, `TERM` and
+`COLORTERM` are always respected: a configured `colorDepth` never overrides
+`NO_COLOR`. Invalid values fail with the key path, for example
+`config.profile.budgetMs: expected a positive number`; unknown keys are errors.
+TypeScript config files need a TypeScript-capable runtime (Node 22.18+/24 type
+stripping with erasable syntax, tsx or bun); otherwise the error names the file
+and suggests `sytui.config.mjs`. `getResolvedConfig()` returns the merged settings
+of the latest `run()`.
+
 ## Starter generator
 
 The `sytui/starter` subpath exposes `generateSytuiStarter` and its alias
@@ -752,6 +786,8 @@ import { generateSytuiStarter } from "sytui/starter";
 
 generateSytuiStarter({ directory: "./my-terminal-app" });
 ```
+
+The starter also ships a documented `sytui.config.ts` (see Configuration).
 
 The generated `src/app.tsx` is one React component built from `@sytui/react`
 with the `sytui` and `sytui/ui` entrypoints for theme and controllers. It defines an inline semantic theme and extends it with

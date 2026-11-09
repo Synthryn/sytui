@@ -7,6 +7,10 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
+- `defineConfig` and `sytui.config.ts|mts|js|mjs`: typed project settings (theme, logging,
+  profiling, strict utilities, renderer, colour depth, frame budget, mouse) auto-loaded by
+  `run()`. Precedence: `run()` argument > `SYTUI_LOG`/`SYTUI_PROFILE`/`SYTUI_RENDERER` > file >
+  defaults; invalid values fail with key paths. The starter ships a config file.
 - Tailwind CSS v4: `className` is compiled by the official `tailwindcss` 4.3.5
   compiler, and the resulting declarations and conditions are evaluated natively
   (hover, focus-visible, aria-*, data-*, group/peer, `:has`, child selectors,

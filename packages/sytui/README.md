@@ -284,5 +284,5 @@ no timer, no log line.
   components and op counts.
 - On exit, after the terminal is restored, `sytui.profile.summary` (p50/p95/max frame ms, slowest
   components, idle CPU %) goes to the log and stderr.
-- `ctrl+shift+p` (`overlayKey`) toggles a corner box with the last frame, p95 and FPS. The key is
+- `f12` (`overlayKey`, any chord such as `ctrl+shift+p`) toggles a corner box with the last frame, p95 and FPS. The key is
   consumed; the box refreshes on a 250 ms timer that runs only while it is shown.

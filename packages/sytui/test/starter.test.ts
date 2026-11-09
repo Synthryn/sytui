@@ -95,6 +95,7 @@ describe("sytui starter", () => {
         "tsconfig.json",
         "README.md",
         ".gitignore",
+        "sytui.config.ts",
         "src/app.tsx",
         "src/main.tsx",
         "test/app.test.mjs",
@@ -182,7 +183,7 @@ describe("sytui starter", () => {
       const occupied = join(root, "occupied");
       const occupiedFile = join(occupied, "keep.txt");
       const result = generateSytuiStarter({ directory: occupied, name: "occupied" });
-      expect(result.files).toHaveLength(8);
+      expect(result.files).toHaveLength(9);
       fs.writeFileSync(occupiedFile, "keep\n");
       expect(() => generateSytuiStarter({ directory: occupied, name: "occupied" })).toThrowError(
         expect.objectContaining({ code: "starter-directory-not-empty" }),
@@ -264,7 +265,7 @@ describe("sytui starter", () => {
 
     try {
       const result = generateSytuiStarter({ directory: destination, name: "fallback" });
-      expect(result.files).toHaveLength(8);
+      expect(result.files).toHaveLength(9);
       expect(fs.existsSync(join(destination, "package.json"))).toBe(true);
     } finally {
       clearRenameHook();

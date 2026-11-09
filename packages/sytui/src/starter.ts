@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import {
   starterAppSource,
   starterBunSmokeSource,
+  starterConfigSource,
   starterMainSource,
   starterTestSource,
 } from "./starter-sources.ts";
@@ -51,6 +52,7 @@ const GENERATED_FILES = Object.freeze([
   "tsconfig.json",
   "README.md",
   ".gitignore",
+  "sytui.config.ts",
   "src/app.tsx",
   "src/main.tsx",
   "test/app.test.mjs",
@@ -335,6 +337,7 @@ function starterFiles(packageName: string): readonly StarterFile[] {
     { path: "tsconfig.json", contents: projectTypeScriptConfig() },
     { path: "README.md", contents: projectReadme(packageName) },
     { path: ".gitignore", contents: "dist/\nnode_modules/\n" },
+    { path: "sytui.config.ts", contents: starterConfigSource() },
     { path: "src/app.tsx", contents: starterAppSource() },
     { path: "src/main.tsx", contents: starterMainSource() },
     { path: "test/app.test.mjs", contents: starterTestSource() },

@@ -1,0 +1,95 @@
+import type { SytuiConfig, SytuiProfileConfig, SytuiResolvedConfig } from "./types.ts";
+import { configError, LOG_LEVELS, validateConfig } from "./validate.ts";
+
+function profileOf(layer: SytuiConfig): SytuiProfileConfig | undefined {
+  return typeof layer.profile === "boolean" ? { enabled: layer.profile } : layer.profile;
+}
+
+/** A profile object enables profiling unless it says `enabled: false`. */
+function profileEnabled(layer: SytuiConfig): boolean | undefined {
+  const profile = profileOf(layer);
+  return profile === undefined ? undefined : (profile.enabled ?? true);
+}
+
+type Environment = Readonly<Record<string, string | undefined>>;
+
+const DEFAULT_BUDGET_MS = 16;
+
+/** The one-off `SYTUI_LOG`, `SYTUI_PROFILE` and `SYTUI_RENDERER` overrides as a config layer. */
+export function configFromEnvironment(env: Environment): SytuiConfig {
+  const layer: Record<string, unknown> = {};
+  const log = env.SYTUI_LOG;
+  if (log !== undefined && log !== "") {
+    const separator = log.indexOf(",file=");
+    const level = separator < 0 ? log : log.slice(0, separator);
+    const file = separator < 0 ? undefined : log.slice(separator + 6);
+    if (!(LOG_LEVELS as readonly string[]).includes(level)) {
+      throw configError(
+        "SYTUI_LOG",
+        `expected <level>[,file=<path>] with level one of ${LOG_LEVELS.join(", ")}`,
+      );
+    }
+    layer.logging = { level, ...(file === undefined || file === "" ? {} : { file }) };
+  }
+  const profile = env.SYTUI_PROFILE;
+  if (profile !== undefined && profile !== "") {
+    const normalized = profile.toLowerCase();
+    if (["0", "false", "off"].includes(normalized)) layer.profile = { enabled: false };
+    else if (["1", "true", "on"].includes(normalized)) layer.profile = { enabled: true };
+    else if (profile.startsWith("file=") && profile.length > 5)
+      layer.profile = { enabled: true, file: profile.slice(5) };
+    else if (/^\d+(?:\.\d+)?$/u.test(profile) && Number(profile) > 0) {
+      layer.profile = { enabled: true, budgetMs: Number(profile) };
+    } else throw configError("SYTUI_PROFILE", "expected 1, 0, or a frame budget in milliseconds");
+  }
+  if (env.SYTUI_RENDERER !== undefined && env.SYTUI_RENDERER !== "")
+    layer.renderer = env.SYTUI_RENDERER;
+  try {
+    return validateConfig(layer, "SYTUI_*");
+  } catch {
+    throw configError("SYTUI_RENDERER", 'expected one of "auto", "kitty", "cell"');
+  }
+}
+
+/** Merge per setting: `argument` > `env` > `file` > defaults. Layers are already validated. */
+export function resolveConfig(layers: {
+  readonly argument?: SytuiConfig;
+  readonly env?: SytuiConfig;
+  readonly file?: SytuiConfig;
+}): SytuiResolvedConfig {
+  const ordered = [layers.argument, layers.env, layers.file].filter(
+    (layer): layer is SytuiConfig => layer !== undefined,
+  );
+  const pick = <T>(read: (layer: SytuiConfig) => T | undefined): T | undefined => {
+    for (const layer of ordered) {
+      const value = read(layer);
+      if (value !== undefined) return value;
+    }
+    return undefined;
+  };
+  const theme = pick((layer) => layer.theme);
+  const file = pick((layer) => layer.logging?.file);
+  const colorDepth = pick((layer) => layer.colorDepth);
+  const profileFile = pick((layer) => profileOf(layer)?.file);
+  return {
+    ...(theme === undefined ? {} : { theme }),
+    logging: {
+      level: pick((layer) => layer.logging?.level) ?? "off",
+      ...(file === undefined ? {} : { file }),
+    },
+    profile: {
+      enabled: pick(profileEnabled) ?? false,
+      budgetMs:
+        pick((layer) => profileOf(layer)?.budgetMs) ??
+        pick((layer) => layer.frameBudgetMs) ??
+        DEFAULT_BUDGET_MS,
+      overlayKey: pick((layer) => profileOf(layer)?.overlayKey) ?? "f12",
+      ...(profileFile === undefined ? {} : { file: profileFile }),
+    },
+    strictUtilities: pick((layer) => layer.strictUtilities) ?? false,
+    renderer: pick((layer) => layer.renderer) ?? "auto",
+    ...(colorDepth === undefined ? {} : { colorDepth }),
+    frameBudgetMs: pick((layer) => layer.frameBudgetMs) ?? DEFAULT_BUDGET_MS,
+    mouse: pick((layer) => layer.mouse) ?? "auto",
+  };
+}

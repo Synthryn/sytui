@@ -3,4 +3,4 @@ export type { FrameTrigger, ProfileSummary, ProfiledSession } from "./profiler.t
 export { profileEvents } from "./events.ts";
 export { profiledTree } from "./overlay.ts";
 export { resolveProfile } from "./options.ts";
-export type { ProfileOptions, ResolvedProfile } from "./options.ts";
+export type { ResolvedProfile } from "./options.ts";
