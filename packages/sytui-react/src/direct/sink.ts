@@ -269,6 +269,17 @@ export class DirectSink {
     instance.text = this.#syncText(instance, inputText(instance.props, value));
   }
 
+  /** Sets the scroll row the host chose (wheel, keys); it outlives re-renders until the author changes `offsetRow`. */
+  scrollTo(instance: DirectInstance, row: number): void {
+    if (!instance.emitted || instance.hidden || !Number.isSafeInteger(row) || row < 0) return;
+    this.#operations.push({
+      kind: "set-property",
+      handle: instance.handle,
+      name: "offsetRow",
+      value: { kind: "integer", value: BigInt(row) },
+    });
+  }
+
   updateText(instance: DirectInstance, text: string): void {
     validateText(text);
     instance.text = this.#syncText(instance, text);

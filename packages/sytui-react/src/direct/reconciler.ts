@@ -109,6 +109,8 @@ export interface DirectRoot extends DirectCommitSource {
   unmount(): void;
   /** Sets the text of an uncontrolled `input` (no `value` prop) after a host edit; a controlled input ignores it. */
   setInputValue(instance: DirectInstance, value: string): void;
+  /** Moves a `view` or `scroll-area` to an absolute scroll row; the layout clamps it to the content. */
+  scrollTo(instance: DirectInstance, row: number): void;
   /** Bridge instances currently attached, for the bridge slice to mount. */
   readonly bridges: ReadonlySet<DirectInstance>;
   /** Lowers a bridge wrapper again on the next `take`, for host state its subtree reads (focus). */
@@ -356,6 +358,9 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     setInputValue(instance: DirectInstance, value: string): void {
       sink.setInputValue(instance, value);
       settle();
+    },
+    scrollTo(instance: DirectInstance, row: number): void {
+      sink.scrollTo(instance, row);
     },
     unmount(): void {
       reconciler.updateContainerSync(null, root, null);

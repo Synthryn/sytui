@@ -1,5 +1,6 @@
 import type {
   InputInteractionReceipt,
+  NativeAppliedCommit,
   InputParserEvent,
   NativeInputRecord,
   SemanticEvent,
@@ -7,6 +8,7 @@ import type {
 import { publicInstanceOf, type DirectHandle, type DirectInstance } from "@sytui/react";
 import type { DirectInteractionGraph, PropagatingEvent } from "./direct-interaction-graph.ts";
 import { createDirectInput, type DirectInput } from "./direct-input.ts";
+import { createDirectScroll, keyStep, wheelStep, type DirectScroll } from "./direct-scroll.ts";
 import {
   hasHandler,
   isDisabled,
@@ -41,6 +43,8 @@ export interface DirectInputHooks {
   syncFocus(): void;
   /** The hover owner and pressed node as the pointer routes last left them. */
   styleNodes(): DirectStyleNodes;
+  /** Hands over the geometry of an accepted commit: the extents and offsets wheel and key scrolling work from. */
+  acceptCommit(commit: NativeAppliedCommit | null): void;
 }
 
 export interface DirectEventsOptions {
@@ -51,6 +55,8 @@ export interface DirectEventsOptions {
   readonly setInputValue?: (instance: DirectInstance, value: string) => void;
   /** Called when the hover owner or the pressed node changed, so the host renders a frame that restyles from it. */
   readonly onStyleNodes?: () => void;
+  /** Moves a scroll container to an absolute row and asks for the frame that shows it; without it nothing scrolls. */
+  readonly scrollTo?: (instance: DirectInstance, row: number) => void;
 }
 
 /** The event `onKeyDown`/`onKeyUp` (and their `Capture` variants) receive. */
@@ -95,6 +101,8 @@ type NativePointer = Readonly<{
   button: string;
   pointer: number;
   target: bigint | null;
+  /** Wheel rows, positive downward; zero for every other phase. */
+  deltaRow: number;
 }>;
 
 class KeyEvent implements DirectKeyEvent, PropagatingEvent {
@@ -172,6 +180,7 @@ function pointerOf(event: SemanticEvent): NativePointer | null {
     button: event.button,
     pointer: Number(event.pointer),
     target: event.target?.node ?? null,
+    deltaRow: event.deltaRow,
   };
 }
 
@@ -183,6 +192,7 @@ function pointerOfRecord(record: NativeInputRecord): NativePointer | null {
     button: event.button ?? "none",
     pointer: event.pointerId ?? 0,
     target: record.target === null ? null : BigInt(record.target.node),
+    deltaRow: event.delta,
   };
 }
 
@@ -197,6 +207,7 @@ class Events implements DirectInputHooks {
   readonly #onStyleNodes: (() => void) | undefined;
   #focused: bigint | null;
   readonly #input: DirectInput;
+  readonly #scroll: DirectScroll | null;
   #keyboardFocus = false;
 
   constructor(options: DirectEventsOptions) {
@@ -209,6 +220,13 @@ class Events implements DirectInputHooks {
       batch: this.#batch,
       ...(options.setInputValue === undefined ? {} : { setValue: options.setInputValue }),
     });
+    const { scrollTo } = options;
+    this.#scroll =
+      scrollTo === undefined ? null : createDirectScroll({ graph: options.graph, scrollTo });
+  }
+
+  acceptCommit(commit: NativeAppliedCommit | null): void {
+    this.#scroll?.accept(commit);
   }
 
   preRouteEvent(event: SemanticEvent): boolean {
@@ -303,7 +321,17 @@ class Events implements DirectInputHooks {
     const event = new KeyEvent(input, target);
     const names = input.phase === "release" ? KEY_UP : KEY_DOWN;
     this.#batch(() => this.#graph.dispatch(target.handle.node, names, event));
-    return event.defaultPrevented || this.#input.key(input, insertText);
+    if (event.defaultPrevented || this.#input.key(input, insertText)) return true;
+    return this.#scrollByKey(input, target);
+  }
+
+  /** Navigation keys scroll the container around the focused node, unless the node edits text with them. */
+  #scrollByKey(input: NativeKey, target: DirectInstance): boolean {
+    if (input.phase === "release" || input.modifiers.length > 0 || target.kind === "input") {
+      return false;
+    }
+    const step = keyStep(input.key);
+    return step !== null && this.#scroll?.scroll(target.handle.node, step) === true;
   }
 
   /** The nearest element at or above the native target that has a press callback. */
@@ -360,11 +388,19 @@ class Events implements DirectInputHooks {
     this.#fire(instance, "onPress", "press", "keyboard");
   }
 
+  /** A wheel nobody claimed through a binding scrolls the innermost container under the pointer. */
+  #scrollByWheel(input: NativePointer, receipt: InputInteractionReceipt | null): void {
+    if (input.target === null || input.deltaRow === 0 || (receipt?.command ?? null) !== null)
+      return;
+    this.#scroll?.scroll(input.target, wheelStep(input.deltaRow));
+  }
+
   #postPointer(input: NativePointer | null, receipt: InputInteractionReceipt | null): void {
     this.syncFocus();
     if (input === null) return;
     this.#trackStyleNodes(input, receipt);
     if (input.phase !== "wheel") this.#hover(input.target);
+    else this.#scrollByWheel(input, receipt);
     if (input.phase === "press") {
       if (input.button !== "primary" || receipt?.route !== "pointer") return;
       const instance = this.#pressTarget(input.target);

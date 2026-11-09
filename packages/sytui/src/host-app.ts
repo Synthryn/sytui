@@ -242,6 +242,7 @@ function directAcceptedCommit(
   return {
     onAcceptedAppliedCommit: (commit) => {
       measured.acceptedCommitCallbacks.onAcceptedAppliedCommit(commit);
+      direct.events.acceptCommit(commit);
       direct.events.syncFocus();
     },
   };

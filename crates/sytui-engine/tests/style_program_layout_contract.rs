@@ -180,3 +180,27 @@ fn fixed_stays_at_viewport_coordinates_inside_a_scrolled_parent() {
     assert_eq!(rect_of(&mut engine, VIEWPORT, 3), rect(2, 1, 4, 2));
     assert_eq!(rect_of(&mut engine, VIEWPORT, 4).y, -3);
 }
+
+#[test]
+fn sticky_header_pins_to_the_top_of_a_scrolled_container() {
+    // Scroller 2 (20x4, offsetRow 3) holds a sticky 1-row header 3 (top 0) above a 20-row body 4.
+    let mut scene = vec![];
+    scene.extend(size(2, 20, 4));
+    scene.push(style(2, "overflow", word("scroll")));
+    scene.push(Mutation::SetProperty {
+        handle: handle(2),
+        name: text("offsetRow"),
+        value: PropertyValue::Integer(3),
+    });
+    scene.extend(size(3, 20, 1));
+    scene.extend(size(4, 20, 20));
+    let mut engine = engine_for(
+        vec![record(100, "sticky", &[("position", "sticky")]), record(101, "top-0", &[("top", "0px")])],
+        &[(2, 1), (3, 2), (4, 2)],
+        scene,
+        &[(3, &[100, 101])],
+        VIEWPORT,
+    );
+    assert_eq!(rect_of(&mut engine, VIEWPORT, 3), rect(0, 0, 20, 1));
+    assert_eq!(rect_of(&mut engine, VIEWPORT, 4).y, -2);
+}

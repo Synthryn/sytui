@@ -438,6 +438,10 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     batch: (run) => env.flushSync(run),
     setInputValue: (instance, value) => root.setInputValue(instance, value),
     onStyleNodes: requestFrame,
+    scrollTo: (instance, row) => {
+      root.scrollTo(instance, row);
+      requestFrame();
+    },
   });
   const publisher = new DirectFramePublisher({
     graph,
