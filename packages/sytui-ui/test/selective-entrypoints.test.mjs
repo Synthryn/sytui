@@ -17,7 +17,7 @@ test("publishes only the root and supported selective entrypoints", () => {
     const target = MANIFEST.exports[`./${entry}`];
     assert.deepEqual(target, {
       types: `./dist/${entry}.d.ts`,
-      import: `./dist/${entry}.js`,
+      import: `./dist/${entry}.bundle.js`,
     });
   }
   assert.deepEqual(MANIFEST.sideEffects, ["./dist/catalogue/registrations.js"]);

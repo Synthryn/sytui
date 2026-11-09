@@ -71,10 +71,14 @@ describe("React application ownership", () => {
     expect(output.listenerCount("resize")).toBe(0);
   });
 
-  it("unmounts the React tree when host construction rejects its options", () => {
+  it("never mounts the React tree when host construction rejects its options", () => {
+    let mounts = 0;
     let cleanups = 0;
     function Screen(): ReactElement {
-      useEffect(() => () => void (cleanups += 1), []);
+      useEffect(() => {
+        mounts += 1;
+        return () => void (cleanups += 1);
+      }, []);
       return Text({ text: "ready" });
     }
     expect(() =>
@@ -83,7 +87,10 @@ describe("React application ownership", () => {
         advanced: { footerHeight: 0, screenMode: "split-footer" },
       }),
     ).toThrow(Error);
-    expect(cleanups).toBe(1);
+    // The first render waits for the lazily built Tailwind compiler (D-33), so the rejected
+    // tree never runs an effect; any effect that did run would be cleaned exactly once.
+    expect(mounts).toBe(0);
+    expect(cleanups).toBe(mounts);
   });
 
   describe("run process ownership", () => {

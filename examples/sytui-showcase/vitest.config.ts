@@ -14,22 +14,22 @@ export default defineConfig({
     alias: [
       {
         find: /^@sytui\/react\/jsx-runtime$/u,
-        replacement: builtOutput("../../packages/sytui-react/dist/jsx-runtime.js"),
+        replacement: builtOutput("../../packages/sytui-react/dist/jsx-runtime.bundle.js"),
       },
       {
         find: /^@sytui\/react\/jsx-dev-runtime$/u,
-        replacement: builtOutput("../../packages/sytui-react/dist/jsx-dev-runtime.js"),
+        replacement: builtOutput("../../packages/sytui-react/dist/jsx-dev-runtime.bundle.js"),
       },
       {
         find: /^@sytui\/react$/u,
-        replacement: builtOutput("../../packages/sytui-react/dist/index.js"),
+        replacement: builtOutput("../../packages/sytui-react/dist/index.bundle.js"),
       },
       {
         find: /^@sytui\/testing$/u,
-        replacement: builtOutput("../../packages/sytui-testing/dist/index.js"),
+        replacement: builtOutput("../../packages/sytui-testing/dist/index.bundle.js"),
       },
-      { find: /^sytui\/ui$/u, replacement: builtOutput("../../packages/sytui/dist/ui.js") },
-      { find: /^sytui$/u, replacement: builtOutput("../../packages/sytui/dist/index.js") },
+      { find: /^sytui\/ui$/u, replacement: builtOutput("../../packages/sytui/dist/ui.bundle.js") },
+      { find: /^sytui$/u, replacement: builtOutput("../../packages/sytui/dist/index.bundle.js") },
     ],
   },
   test: {

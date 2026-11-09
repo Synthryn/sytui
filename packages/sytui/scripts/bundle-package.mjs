@@ -30,7 +30,7 @@ export function bundleEntries(manifest) {
   };
   visit(manifest.exports);
   visit(manifest.bin);
-  return [...names].toSorted();
+  return [...names].toSorted((left, right) => left.localeCompare(right));
 }
 
 export async function bundlePackage(packageDirectory) {
@@ -115,7 +115,9 @@ if (invokedPath === import.meta.url) {
   try {
     await bundlePackage(resolve(process.argv[2] ?? process.cwd()));
   } catch (error) {
-    process.stderr.write(`sytui-bundle: ${error instanceof Error ? error.message : error}\n`);
+    process.stderr.write(
+      `sytui-bundle: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
     process.exitCode = 1;
   }
 }
