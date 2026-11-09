@@ -16,7 +16,11 @@ import type {
 } from "./app-render-publication.ts";
 import type { TerminalTransaction } from "@sytui/spec";
 import type { NodeHostWriteReceipt } from "./host-node-contracts.ts";
-import type { NativeOutputWatermarkInput, OwnedNativeOutputReservation } from "./native-output.ts";
+import {
+  nativeOutputAbortError,
+  type NativeOutputWatermarkInput,
+  type OwnedNativeOutputReservation,
+} from "./native-output.ts";
 import type { NativeCommitContext } from "./native-context.ts";
 
 import { getRenderPublicationControl } from "./render-publication-control.ts";
@@ -549,6 +553,25 @@ export function failNativeRenderLayout(
   if (layout === undefined) return;
   layout.discard = true;
   layout.reject(cause);
+  layout.resume();
+  layout.settle();
+}
+
+/** Release a render still waiting for geometry when its exact prepared root is aborted. */
+export function abortNativeRenderLayout(
+  artifacts: InputInteractionArtifactSnapshot | undefined,
+  frame: string | undefined,
+  rootEpoch: bigint,
+): void {
+  const layout = artifacts === undefined ? undefined : NATIVE_RENDER_LAYOUTS.get(artifacts);
+  if (
+    layout === undefined ||
+    layout.attempt.targetFrameId !== frame ||
+    (layout.rootEpoch !== null && layout.rootEpoch !== String(rootEpoch))
+  )
+    return;
+  layout.discard = true;
+  layout.reject(nativeOutputAbortError(layout.attempt.targetFrameId, String(rootEpoch)));
   layout.resume();
   layout.settle();
 }

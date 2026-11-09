@@ -544,7 +544,10 @@ export function isNativeOutputAbortCancellation(cause: unknown): boolean {
   return false;
 }
 
-function nativeOutputAbortError(targetFrameId: string, rootEpoch: string): NodeTerminalHostError {
+export function nativeOutputAbortError(
+  targetFrameId: string,
+  rootEpoch: string,
+): NodeTerminalHostError {
   const error = new NodeTerminalHostError(
     "SYTUI_HOST_TRANSACTION_INVALID",
     "output from a committed native root",

@@ -94,6 +94,8 @@ rerender }`.
 
 ### Fixed
 
+- A resize during the first frame no longer leaves the app waiting forever for
+  the aborted frame's native layout.
 - Translucent raster groups no longer erase the glyphs beneath them.
 - A rejected `close()`/`dispose()` reports the collected failures instead of a
   missing-report error.

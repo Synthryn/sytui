@@ -1,5 +1,8 @@
 import type { NativeCommitEvidence, NativeCommitContext } from "@sytui/host-node";
-import { defersNativeRenderRollback } from "@sytui/host-node/_private/render-publication";
+import {
+  abortNativeRenderLayout,
+  defersNativeRenderRollback,
+} from "@sytui/host-node/_private/render-publication";
 
 import type {
   handleNativeFacadeCommitAcknowledged,
@@ -90,6 +93,9 @@ export function abortNativeFacadeRootCommit(
       );
     }
   });
+  runRootAbortCleanup(failures, () =>
+    abortNativeRenderLayout(commit.artifacts, commit.frameId, commit.epoch),
+  );
   // Cancellation is intentionally the last stateful callback. A hostile
   // observer cannot prevent output and admission state from being discarded.
   runRootAbortCleanup(failures, () =>
