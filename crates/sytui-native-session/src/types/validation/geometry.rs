@@ -663,10 +663,9 @@ fn keyed_delta<T: Clone + PartialEq>(
 mod delta_tests {
     use super::keyed_delta;
 
-    fn delta(
-        baseline: &[(&str, u8)],
-        current: &[(&str, u8)],
-    ) -> Option<(Vec<(String, u8)>, Vec<String>)> {
+    type OwnedDelta = (Vec<(String, u8)>, Vec<String>);
+
+    fn delta(baseline: &[(&str, u8)], current: &[(&str, u8)]) -> Option<OwnedDelta> {
         let own = |items: &[(&str, u8)]| -> Vec<(String, u8)> {
             items.iter().map(|(key, value)| ((*key).to_owned(), *value)).collect()
         };

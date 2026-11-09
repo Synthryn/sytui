@@ -1,5 +1,6 @@
 import type { NativeAnsiSpan, NativeAppliedCommit } from "./native-public-types.ts";
-import { parseNativeGeometry, type NativeGeometryAssembler } from "./native-geometry.ts";
+import { parseNativeGeometry } from "./native-geometry.ts";
+import type { NativeGeometryAssembler } from "./native-geometry-assembler.ts";
 import { nativeFrameSnapshot } from "./native-frame.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;

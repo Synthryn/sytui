@@ -60,9 +60,10 @@ import type {
   NativeSessionConstructor,
   NativeSessionValue,
 } from "./native-session-types.ts";
-import { NativeGeometryAssembler } from "./native-geometry.ts";
-import { nativeResizeAcknowledgement, nativeSemanticEvents } from "./native-session-witness.ts";
-import { drainedWitnesses, nativeOptionalAppliedCommit } from "./native-applied-witness-reader.ts";
+import { NativeGeometryAssembler } from "./native-geometry-assembler.ts";
+import { nativeResizeAcknowledgement } from "./native-session-witness.ts";
+import { nativeDrainEvents } from "./native-drain-events.ts";
+import { nativeOptionalAppliedCommit } from "./native-applied-witness-reader.ts";
 import { nativeOutputCommitCall } from "./native-cell-opacity-error.ts";
 import { cloneNativeCommitContext } from "./native-recovery-snapshot.ts";
 import { nativeTerminalObservation } from "./native-terminal-observation-adapter.ts";
@@ -752,23 +753,15 @@ export function nativeRequiredSessionMethods(
     ),
     drainEvents: guardedNativeMethod<[number], readonly NativeSemanticEvent[]>(
       receiverGuard,
-      (maximum) => {
-        const drained = nativeOutputCommitCall(() => drainEvents.call(value, maximum));
-        try {
-          return nativeSemanticEvents(
-            drained,
-            artifactPath,
-            invalidArtifact,
-            (applied) => drainedWitnesses.set(value, applied),
-            geometry,
-          );
-        } catch (cause: unknown) {
-          // The native baseline already advanced past events this host could not apply.
-          geometry.reset();
-          resetHostGeometry?.call(value);
-          throw cause;
-        }
-      },
+      (maximum) =>
+        nativeDrainEvents(
+          value,
+          () => drainEvents.call(value, maximum),
+          artifactPath,
+          invalidArtifact,
+          geometry,
+          resetHostGeometry,
+        ),
     ),
     pendingEvents: guardedNativeMethod<[], number>(receiverGuard, () =>
       nativeCount(pendingEvents.call(value), "pending event count", artifactPath, invalidArtifact),

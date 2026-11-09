@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { NativeGeometryAssembler, parseNativeGeometry } from "../src/native-geometry.ts";
+import { NativeGeometryAssembler } from "../src/native-geometry-assembler.ts";
+import { parseNativeGeometry } from "../src/native-geometry.ts";
 
 const fail = (message: string, artifactPath: string): Error =>
   new Error(`${message} (${artifactPath})`);
 
 type Wire = Record<string, unknown>;
+
+const asWire = (value: unknown): Wire =>
+  typeof value === "object" && value !== null ? Object.fromEntries(Object.entries(value)) : {};
+const nativeNode = (value: unknown): string => String(asWire(value).native_node);
 
 interface Snapshot {
   readonly session: number;
@@ -87,7 +92,7 @@ function keyedDelta(
     }
     kept.add(key(entry));
   }
-  return { changed, removed: [...previous.keys()].filter((entry) => !kept.has(entry)).sort() };
+  return { changed, removed: [...previous.keys()].filter((entry) => !kept.has(entry)).toSorted() };
 }
 
 function witness(snapshot: Snapshot, transaction: number): Wire {
@@ -128,7 +133,7 @@ function nativeWire(snapshot: Snapshot, baseline: Snapshot | undefined, transact
     const hitRegions = keyedDelta(
       baseline.hitRegions,
       snapshot.hitRegions,
-      (entry) => `${(entry.target as Wire).native_node}/${(entry.owner as Wire).native_node}`,
+      (entry) => `${nativeNode(entry.target)}/${nativeNode(entry.owner)}`,
     );
     if (placements !== null && hitRegions !== null) {
       return {
@@ -148,11 +153,11 @@ function mutate(snapshot: Snapshot, next: () => number, counter: { value: number
   let { session, columns, rows } = snapshot;
   let placements = [...snapshot.placements];
   let hitRegions = [...snapshot.hitRegions];
-  const pick = <Item>(items: readonly Item[]): number => Math.floor(next() * items.length);
+  const pick = (items: readonly unknown[]): number => Math.floor(next() * items.length);
   const roll = next();
   if (roll < 0.35 && placements.length > 0) {
     const index = pick(placements);
-    const old = placements[index] as Wire;
+    const old = placements[index];
     placements[index] = placement(
       Number(old.native_node),
       Number(old.source_order),
@@ -165,23 +170,20 @@ function mutate(snapshot: Snapshot, next: () => number, counter: { value: number
     if (next() < 0.6) hitRegions.push(hitRegion(counter.value, 1, 10));
   } else if (roll < 0.62 && placements.length > 1) {
     const index = pick(placements);
-    const [removed] = placements.splice(index, 1) as [Wire];
+    const [removed] = placements.splice(index, 1);
     hitRegions = hitRegions.filter(
-      (region) => (region.target as Wire).native_node !== removed.native_node,
+      (region) => nativeNode(region.target) !== String(removed.native_node),
     );
   } else if (roll < 0.7 && placements.length > 1) {
     const first = pick(placements);
     const second = pick(placements);
-    [placements[first], placements[second]] = [
-      placements[second] as Wire,
-      placements[first] as Wire,
-    ];
+    [placements[first], placements[second]] = [placements[second], placements[first]];
   } else if (roll < 0.78 && hitRegions.length > 0) {
     const index = pick(hitRegions);
-    const old = hitRegions[index] as Wire;
+    const old = hitRegions[index];
     hitRegions[index] = hitRegion(
-      Number((old.target as Wire).native_node),
-      Number((old.owner as Wire).native_node),
+      Number(nativeNode(old.target)),
+      Number(nativeNode(old.owner)),
       1 + Math.floor(next() * 40),
     );
   } else if (roll < 0.84) {
@@ -206,33 +208,41 @@ function initial(): Snapshot {
   };
 }
 
+function runSequence(seed: number) {
+  const next = random(seed);
+  const counter = { value: 3 };
+  const assembler = new NativeGeometryAssembler();
+  let snapshot = initial();
+  let baseline: Snapshot | undefined;
+  let deltas = 0;
+  let fulls = 0;
+  const assembled: unknown[] = [];
+  const expected: unknown[] = [];
+  for (let step = 1; step <= 40; step += 1) {
+    snapshot = mutate(snapshot, next, counter);
+    if (next() < 0.1) {
+      // A host that failed to apply an event resets both sides, so the next drain is full.
+      assembler.reset();
+      baseline = undefined;
+    }
+    const wire = nativeWire(snapshot, baseline, step);
+    deltas += Number(wire.delta === true);
+    fulls += Number(wire.delta !== true);
+    assembled.push(assembler.apply(wire, "fixture", fail));
+    expected.push(parseNativeGeometry(fullWire(snapshot, step), "fixture", fail));
+    baseline = snapshot;
+  }
+  return { deltas, fulls, assembled, expected };
+}
+
 describe("native geometry delta assembly", () => {
   it("rebuilds the full snapshot for random update, add, remove, reorder, resize and reset sequences", () => {
-    let deltas = 0;
-    let fulls = 0;
-    for (let seed = 1; seed <= 150; seed += 1) {
-      const next = random(seed);
-      const counter = { value: 3 };
-      const assembler = new NativeGeometryAssembler();
-      let snapshot = initial();
-      let baseline: Snapshot | undefined;
-      for (let step = 1; step <= 40; step += 1) {
-        snapshot = mutate(snapshot, next, counter);
-        if (next() < 0.1) {
-          // A host that failed to apply an event resets both sides, so the next drain is full.
-          assembler.reset();
-          baseline = undefined;
-        }
-        const wire = nativeWire(snapshot, baseline, step);
-        if (wire.delta === true) deltas += 1;
-        else fulls += 1;
-        const assembled = assembler.apply(wire, "fixture", fail);
-        expect(assembled, `seed ${seed} step ${step}`).toEqual(
-          parseNativeGeometry(fullWire(snapshot, step), "fixture", fail),
-        );
-        baseline = snapshot;
-      }
-    }
+    const totals = Array.from({ length: 150 }, (_, index) => runSequence(index + 1));
+    expect(totals.flatMap((entry) => entry.assembled)).toEqual(
+      totals.flatMap((entry) => entry.expected),
+    );
+    const deltas = totals.reduce((sum, entry) => sum + entry.deltas, 0);
+    const fulls = totals.reduce((sum, entry) => sum + entry.fulls, 0);
     // The property is vacuous unless both wire forms were exercised.
     expect(deltas).toBeGreaterThan(500);
     expect(fulls).toBeGreaterThan(500);

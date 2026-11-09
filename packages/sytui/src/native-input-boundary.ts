@@ -56,6 +56,18 @@ function boundGeometry(
   });
 }
 
+// The assembler keeps unchanged geometry objects identical across commits, so a bound entry is
+// reused while the bindings it resolved stay the same.
+interface BoundPlacementMemo {
+  readonly node: string;
+  readonly owner: string | null;
+  readonly modalNode: string | undefined;
+  readonly modalGeneration: string | undefined;
+  readonly result: NativeGeometryPlacement;
+}
+
+const BOUND_PLACEMENTS = new WeakMap<NativeGeometryPlacement, BoundPlacementMemo>();
+
 function boundGeometryPlacement(
   placement: NativeGeometryPlacement,
   bindings: ReadonlyMap<string, NativeTargetBinding>,
@@ -70,18 +82,59 @@ function boundGeometryPlacement(
   placementNodes.add(node);
   const ownerBinding =
     placement.nativeOwner === null ? undefined : bindings.get(placement.nativeOwner);
+  const owner = ownerBinding?.publicNode ?? placement.owner;
+  const modalBinding =
+    placement.modalScope === undefined || placement.modalScope === null
+      ? undefined
+      : bindings.get(placement.modalScope.nativeNode);
+  const modalNode = modalBinding?.publicNode;
+  const modalGeneration = modalBinding?.generation;
+  const known = BOUND_PLACEMENTS.get(placement);
+  if (
+    known !== undefined &&
+    known.node === node &&
+    known.owner === owner &&
+    known.modalNode === modalNode &&
+    known.modalGeneration === modalGeneration
+  ) {
+    return known.result;
+  }
   const modalScope = boundOptionalGeometryScope(
     placement.modalScope,
     bindings,
     `placement ${placement.nativeNode} modal scope`,
   );
-  return Object.freeze({
+  const result = Object.freeze({
     ...placement,
     node,
-    owner: ownerBinding?.publicNode ?? placement.owner,
+    owner,
     ...(modalScope === undefined ? {} : { modalScope }),
   });
+  BOUND_PLACEMENTS.set(placement, { node, owner, modalNode, modalGeneration, result });
+  return result;
 }
+
+interface BoundHitRegionMemo {
+  readonly targetPlacement: NativeGeometryPlacement;
+  readonly ownerPlacement: NativeGeometryPlacement;
+  readonly targetBinding: NativeTargetBinding | undefined;
+  readonly ownerBinding: NativeTargetBinding | undefined;
+  readonly modalBinding: NativeTargetBinding | undefined;
+  readonly result: NativeGeometryHitRegion;
+}
+
+const BOUND_HIT_REGIONS = new WeakMap<NativeGeometryHitRegion, BoundHitRegionMemo>();
+
+// A binding contributes its public node and generation; both are part of the reuse key.
+const sameBinding = (
+  left: NativeTargetBinding | undefined,
+  right: NativeTargetBinding | undefined,
+): boolean =>
+  left === right ||
+  (left !== undefined &&
+    right !== undefined &&
+    left.publicNode === right.publicNode &&
+    left.generation === right.generation);
 
 function boundGeometryHitRegion(
   region: NativeGeometryHitRegion,
@@ -98,6 +151,46 @@ function boundGeometryHitRegion(
   if (ownerPlacement === undefined) {
     throw new Error(`native geometry is missing hit region ${index} owner placement`);
   }
+  const targetBinding = bindings.get(region.target.nativeNode);
+  const ownerBinding = bindings.get(region.owner.nativeNode);
+  const modalBinding =
+    region.modalScope === undefined || region.modalScope === null
+      ? undefined
+      : bindings.get(region.modalScope.nativeNode);
+  const known = BOUND_HIT_REGIONS.get(region);
+  const result =
+    known !== undefined &&
+    known.targetPlacement === targetPlacement &&
+    known.ownerPlacement === ownerPlacement &&
+    sameBinding(known.targetBinding, targetBinding) &&
+    sameBinding(known.ownerBinding, ownerBinding) &&
+    sameBinding(known.modalBinding, modalBinding)
+      ? known.result
+      : bindHitRegion(region, index, bindings, targetPlacement, ownerPlacement);
+  if (known?.result !== result) {
+    BOUND_HIT_REGIONS.set(region, {
+      targetPlacement,
+      ownerPlacement,
+      targetBinding,
+      ownerBinding,
+      modalBinding,
+      result,
+    });
+  }
+  const key = `${result.target.node}:${result.target.generation}/${result.owner.node}:${result.owner.generation}`;
+  if (hitRegionKeys.has(key))
+    throw new Error(`native geometry contains duplicate hit region ${key}`);
+  hitRegionKeys.add(key);
+  return result;
+}
+
+function bindHitRegion(
+  region: NativeGeometryHitRegion,
+  index: number,
+  bindings: ReadonlyMap<string, NativeTargetBinding>,
+  targetPlacement: NativeGeometryPlacement,
+  ownerPlacement: NativeGeometryPlacement,
+): NativeGeometryHitRegion {
   const boundTarget = boundGeometryTarget(
     region.target,
     targetPlacement,
@@ -115,10 +208,6 @@ function boundGeometryHitRegion(
     bindings,
     `hit region ${index} modal scope`,
   );
-  const key = `${boundTarget.node}:${boundTarget.generation}/${owner.node}:${owner.generation}`;
-  if (hitRegionKeys.has(key))
-    throw new Error(`native geometry contains duplicate hit region ${key}`);
-  hitRegionKeys.add(key);
   return Object.freeze({
     ...region,
     target: boundTarget,
@@ -225,16 +314,29 @@ function generationFor(
   return BigInt(placement.generation);
 }
 
+const PLACEMENT_TARGETS = new WeakMap<
+  NativeGeometryPlacement,
+  { readonly session: bigint; readonly result: NativeInteractionTarget }
+>();
+
 function target(
   commit: NativeCommitEvidence,
   node: bigint,
   geometry: NativeInteractionGeometry | undefined,
 ): NativeInteractionTarget {
-  return Object.freeze({
-    session: BigInt(commit.sessionGeneration),
+  const placement = placementFor(geometry, node);
+  const session = BigInt(commit.sessionGeneration);
+  const known = placement === undefined ? undefined : PLACEMENT_TARGETS.get(placement);
+  if (known !== undefined && known.session === session && known.result.node === node) {
+    return known.result;
+  }
+  const result: NativeInteractionTarget = Object.freeze({
+    session,
     node,
     generation: generationFor(commit, node, geometry),
   });
+  if (placement !== undefined) PLACEMENT_TARGETS.set(placement, { session, result });
+  return result;
 }
 
 function geometryWitnessMatches(
@@ -401,7 +503,65 @@ function nativeHitRegionValues(
   };
 }
 
+interface GeometryHitRegionMemo {
+  readonly session: bigint;
+  readonly targetPlacement: NativeGeometryPlacement;
+  readonly ownerPlacement: NativeGeometryPlacement;
+  readonly layer: NativeInteractionHitRegion["layer"];
+  readonly pointerEvents: NativeInteractionHitRegion["pointerEvents"];
+  readonly disabled: boolean;
+  readonly result: NativeInteractionHitRegion;
+}
+
+const GEOMETRY_HIT_REGIONS = new WeakMap<NativeGeometryHitRegion, GeometryHitRegionMemo>();
+
+// The region, its placements and the two semantic facts it reads fix the output; the assembler
+// and the bound-geometry cache keep those objects identical while nothing about them changed.
 function nativeHitRegionForGeometry(
+  commit: NativeCommitEvidence,
+  artifacts: InputInteractionArtifactSnapshot,
+  nativeGeometry: NativeInteractionGeometry,
+  region: NativeGeometryHitRegion,
+): NativeInteractionHitRegion {
+  const placements = placementsByNode(nativeGeometry.placements);
+  const targetPlacement = placements.get(region.target.node);
+  const ownerPlacement = placements.get(region.owner.node);
+  const targetArtifact = targetsByNode(artifacts.targets).get(region.target.node);
+  const known = GEOMETRY_HIT_REGIONS.get(region);
+  const session = BigInt(commit.sessionGeneration);
+  if (
+    known !== undefined &&
+    targetArtifact !== undefined &&
+    known.session === session &&
+    known.targetPlacement === targetPlacement &&
+    known.ownerPlacement === ownerPlacement &&
+    known.layer === targetArtifact.layer &&
+    known.pointerEvents === targetArtifact.pointerEvents &&
+    known.disabled === targetArtifact.disabled &&
+    targetsByNode(artifacts.targets).has(region.owner.node)
+  ) {
+    return known.result;
+  }
+  const result = buildHitRegionForGeometry(commit, artifacts, nativeGeometry, region);
+  if (
+    targetPlacement !== undefined &&
+    ownerPlacement !== undefined &&
+    targetArtifact !== undefined
+  ) {
+    GEOMETRY_HIT_REGIONS.set(region, {
+      session,
+      targetPlacement,
+      ownerPlacement,
+      layer: targetArtifact.layer,
+      pointerEvents: targetArtifact.pointerEvents,
+      disabled: targetArtifact.disabled,
+      result,
+    });
+  }
+  return result;
+}
+
+function buildHitRegionForGeometry(
   commit: NativeCommitEvidence,
   artifacts: InputInteractionArtifactSnapshot,
   nativeGeometry: NativeInteractionGeometry,

@@ -5,11 +5,18 @@ import {
   HostIdentityReconciler,
   lowerSemanticTreeWithMetadata,
 } from "../../sytui-jsx/src/index.ts";
-import { loadNativeBinding } from "../src/native-loader.ts";
+import { createNativeSession } from "../src/native-loader.ts";
 
 const viewport = Object.freeze({ columns: 80, rows: 24 });
-const fail = (message: string, artifactPath: string): Error =>
-  new Error(`${message} (${artifactPath})`);
+
+function bound<Args extends unknown[], Result>(
+  receiver: object,
+  method: ((...args: Args) => Result) | undefined,
+  name: string,
+): (...args: Args) => Result {
+  if (method === undefined) throw new Error(`session lacks ${name}`);
+  return (...args) => method.apply(receiver, args);
+}
 
 function root(reconciler: HostIdentityReconciler, revision: bigint, labels: readonly string[]) {
   const lowered = lowerSemanticTreeWithMetadata(
@@ -38,8 +45,10 @@ function root(reconciler: HostIdentityReconciler, revision: bigint, labels: read
 
 describe("native geometry deltas through a real session", () => {
   it("hands the host the full geometry the session reports after every delta drain", () => {
-    const binding = loadNativeBinding();
-    const session = new binding.NativeSession({ headless: true });
+    const session = createNativeSession({ headless: true });
+    const commitWithContext = bound(session, session.commitWithContext, "commitWithContext");
+    const waitForCommit = bound(session, session.waitForCommit, "waitForCommit");
+    const lastAppliedCommit = bound(session, session.lastAppliedCommit, "lastAppliedCommit");
     const reconciler = new HostIdentityReconciler();
     try {
       const commits = [
@@ -50,19 +59,19 @@ describe("native geometry deltas through a real session", () => {
       ];
       commits.forEach((labels, index) => {
         const revision = BigInt(index + 1);
-        const commit = session.commitWithContext(root(reconciler, revision, labels), {
+        const commit = commitWithContext(root(reconciler, revision, labels), {
           sessionGeneration: "1",
           sceneRevision: String(revision),
           rootEpoch: String(revision),
           ...viewport,
           targetBindings: [],
         });
-        expect(session.waitForCommit(commit.transaction)).toBe(true);
+        expect(waitForCommit(commit.transaction)).toBe(true);
         const [event] = session.drainEvents(1);
         // The drain sends deltas; the adapter assembles them, and the session's last-applied
         // snapshot is always the full geometry.
         expect(event?.applied?.geometry, `commit ${index + 1}`).toEqual(
-          session.lastAppliedCommit()?.geometry,
+          lastAppliedCommit()?.geometry,
         );
       });
     } finally {

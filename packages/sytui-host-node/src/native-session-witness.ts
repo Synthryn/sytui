@@ -1,5 +1,5 @@
 import { nativeAppliedCommit } from "./native-applied-commit.ts";
-import type { NativeGeometryAssembler } from "./native-geometry.ts";
+import type { NativeGeometryAssembler } from "./native-geometry-assembler.ts";
 import type {
   NativeAppliedCommit,
   NativeResizeAcknowledgement,

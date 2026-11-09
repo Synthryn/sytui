@@ -7,6 +7,11 @@ import type {
   VisualLayer,
 } from "@sytui/core";
 import { sameArtifactData } from "./interaction-artifacts.ts";
+import {
+  nativeRect,
+  projectedHitRegion,
+  safeInteger,
+} from "./native-interaction-hit-projection.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
 import type { SemanticEventTarget } from "./event-decoder.ts";
 import type { NativeFrameSnapshot, NativeInteractionGeometry } from "./native.ts";
@@ -213,31 +218,18 @@ function parseDecimal(value: string): bigint | null {
   }
 }
 
-function safeInteger(value: number, label: string): number {
-  if (!Number.isSafeInteger(value)) throw new TypeError(`${label} must be a safe integer`);
-  return value;
-}
-
-function nonNegativeDimension(value: number, label: string): number {
-  const normalized = safeInteger(value, label);
-  if (normalized < 0) throw new TypeError(`${label} must be non-negative`);
-  return normalized;
-}
-
-function nativeRect(value: InteractionRect, label: string): InteractionRect {
-  return Object.freeze({
-    column: safeInteger(value.column, `${label}.column`),
-    row: safeInteger(value.row, `${label}.row`),
-    width: nonNegativeDimension(value.width, `${label}.width`),
-    height: nonNegativeDimension(value.height, `${label}.height`),
-  });
-}
+// Evidence targets are frozen and reused across commits, so one validation holds for every reuse.
+const CHECKED_TARGETS = new WeakMap<NativeInteractionTarget, NativeInteractionTarget>();
 
 function nativeTarget(value: NativeInteractionTarget, label: string): NativeInteractionTarget {
+  const known = CHECKED_TARGETS.get(value);
+  if (known !== undefined) return known;
   canonicalUint64(value.session, `${label}.session`);
   canonicalUint64(value.node, `${label}.node`);
   canonicalUint64(value.generation, `${label}.generation`);
-  return Object.freeze({ ...value });
+  const checked = Object.freeze({ ...value });
+  if (Object.isFrozen(value)) CHECKED_TARGETS.set(value, checked);
+  return checked;
 }
 
 function routeError(
@@ -415,6 +407,35 @@ function validateEvidenceTargets(
   }
 }
 
+const SHAPE_VALIDATED_HIT_REGIONS = new WeakSet<NativeInteractionHitRegion>();
+
+/** The context-free checks of one hit region; a frozen region passes once. */
+function validateHitRegionShape(region: NativeInteractionHitRegion): void {
+  if (SHAPE_VALIDATED_HIT_REGIONS.has(region)) return;
+  nativeRect(region.rect, "evidence.hit-region.rect");
+  if (region.clipRect !== undefined && region.clipRect !== null)
+    nativeRect(region.clipRect, "evidence.hit-region.clipRect");
+  if (region.ownerSpan !== undefined && region.ownerSpan !== null)
+    nativeRect(region.ownerSpan, "evidence.hit-region.ownerSpan");
+  if (region.scrollOffset !== undefined) {
+    safeInteger(region.scrollOffset.column, "evidence.hit-region.scrollOffset.column");
+    safeInteger(region.scrollOffset.row, "evidence.hit-region.scrollOffset.row");
+  }
+  if (
+    region.paintOrder !== undefined &&
+    (!Number.isSafeInteger(region.paintOrder) || region.paintOrder < 0)
+  )
+    throw new TypeError("evidence.hit-region.paintOrder must be non-negative");
+  if (region.visible !== undefined && typeof region.visible !== "boolean")
+    throw new TypeError("evidence.hit-region.visible must be boolean");
+  if (region.pointerEvents !== undefined && !["auto", "none"].includes(region.pointerEvents))
+    throw new TypeError("evidence.hit-region.pointerEvents is invalid");
+  if (region.disabled !== undefined && typeof region.disabled !== "boolean")
+    throw new TypeError("evidence.hit-region.disabled must be boolean");
+  validateNativeRoundedMask(region);
+  if (Object.isFrozen(region)) SHAPE_VALIDATED_HIT_REGIONS.add(region);
+}
+
 function validateHitRegion(
   artifacts: InputInteractionArtifactSnapshot,
   region: NativeInteractionHitRegion,
@@ -447,27 +468,7 @@ function validateHitRegion(
         ),
       );
     }
-    nativeRect(region.rect, "evidence.hit-region.rect");
-    if (region.clipRect !== undefined && region.clipRect !== null)
-      nativeRect(region.clipRect, "evidence.hit-region.clipRect");
-    if (region.ownerSpan !== undefined && region.ownerSpan !== null)
-      nativeRect(region.ownerSpan, "evidence.hit-region.ownerSpan");
-    if (region.scrollOffset !== undefined) {
-      safeInteger(region.scrollOffset.column, "evidence.hit-region.scrollOffset.column");
-      safeInteger(region.scrollOffset.row, "evidence.hit-region.scrollOffset.row");
-    }
-    if (
-      region.paintOrder !== undefined &&
-      (!Number.isSafeInteger(region.paintOrder) || region.paintOrder < 0)
-    )
-      throw new TypeError("evidence.hit-region.paintOrder must be non-negative");
-    if (region.visible !== undefined && typeof region.visible !== "boolean")
-      throw new TypeError("evidence.hit-region.visible must be boolean");
-    if (region.pointerEvents !== undefined && !["auto", "none"].includes(region.pointerEvents))
-      throw new TypeError("evidence.hit-region.pointerEvents is invalid");
-    if (region.disabled !== undefined && typeof region.disabled !== "boolean")
-      throw new TypeError("evidence.hit-region.disabled must be boolean");
-    validateNativeRoundedMask(region);
+    validateHitRegionShape(region);
     return success(true);
   } catch (cause: unknown) {
     return failure(
@@ -705,47 +706,7 @@ export function projectNativeEvidence(
           if (targetArtifact === undefined) {
             throw new Error("native hit region target is not in the semantic target map");
           }
-          const derived =
-            original ??
-            Object.freeze({
-              targetId: targetWitness.node,
-              ownerId: ownerWitness.node,
-              rect: nativeRect(region.rect, "evidence.hit-region.rect"),
-              layer: targetArtifact.layer,
-              paintOrder: region.paintOrder ?? 0,
-              visible: region.visible ?? targetArtifact.visible,
-              pointerEvents: targetArtifact.pointerEvents,
-              disabled: targetArtifact.disabled,
-            });
-          const projected = Object.freeze({
-            ...derived,
-            rect: nativeRect(region.rect, "evidence.hit-region.rect"),
-            ...(region.clipRect === undefined
-              ? {}
-              : {
-                  clipRect:
-                    region.clipRect === null
-                      ? null
-                      : nativeRect(region.clipRect, "evidence.hit-region.clipRect"),
-                }),
-            ...(region.ownerSpan === undefined
-              ? {}
-              : {
-                  ownerSpan:
-                    region.ownerSpan === null
-                      ? null
-                      : nativeRect(region.ownerSpan, "evidence.hit-region.ownerSpan"),
-                }),
-            ...(region.scrollOffset === undefined
-              ? {}
-              : { scrollOffset: Object.freeze({ ...region.scrollOffset }) }),
-            ...(region.paintOrder === undefined ? {} : { paintOrder: region.paintOrder }),
-            ...(region.visible === undefined ? {} : { visible: region.visible }),
-          });
-          // An unchanged region keeps the published (already frozen) record.
-          return original !== undefined && sameArtifactData(original, projected)
-            ? original
-            : projected;
+          return projectedHitRegion(region, targetWitness, ownerWitness, original, targetArtifact);
         });
   const directional = new Map<string, bigint>();
   for (const candidate of evidence.focusCandidates ?? []) {
