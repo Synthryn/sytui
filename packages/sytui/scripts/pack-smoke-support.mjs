@@ -102,6 +102,8 @@ export function assertPackageInventory(
   }
 }
 
+const SYTUI_EXTERNAL_DEPENDENCIES = Object.freeze({ postcss: "8.5.32", tailwindcss: "4.3.5" });
+
 export function assertRuntimeDependencyGraph(
   packageNames = PUBLIC_PACKAGE_NAMES,
   entries = packageEntries(),
@@ -115,6 +117,9 @@ export function assertRuntimeDependencyGraph(
         if (entry.manifest.dependencies[dependency] !== "0.34.0") {
           throw new Error("@sytui/react requires exact react-reconciler@0.34.0");
         }
+        continue;
+      }
+      if (name === "sytui" && SYTUI_EXTERNAL_DEPENDENCIES[dependency] === entry.manifest.dependencies[dependency]) {
         continue;
       }
       if (!entries.has(dependency)) {

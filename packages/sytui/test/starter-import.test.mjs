@@ -41,6 +41,11 @@ const localToolPackages = Object.freeze([
   "node_modules/react-reconciler",
   "node_modules/scheduler",
   "node_modules/csstype",
+  "node_modules/tailwindcss",
+  "node_modules/postcss",
+  "node_modules/nanoid",
+  "node_modules/picocolors",
+  "node_modules/source-map-js",
   `node_modules/@typescript/typescript-${process.platform}-${process.arch}`,
 ]);
 const bunAvailable = commandAvailable("bun");

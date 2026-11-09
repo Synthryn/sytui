@@ -226,6 +226,8 @@ export async function inspectInstalledTree(nodeModulesRoot) {
       }
       if (entry.name !== "package.json") continue;
       const manifest = JSON.parse(await readFile(entryPath, "utf8"));
+      // Nameless manifests are module-format markers inside a package (e.g. nanoid/async), not installs.
+      if (typeof manifest.name !== "string") continue;
       packages.set(resolve(directory), manifest);
     }
   }

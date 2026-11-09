@@ -444,7 +444,8 @@ npm --prefix "$APP_ROOT" run check
 The checkout's normal development dependencies must already be available
 locally for the TypeScript compiler, and the offline npm cache must hold
 the React runtime (\`react\` and \`react-reconciler\`) that \`@sytui/react\`
-resolves. The install command never contacts a
+resolves, plus the \`tailwindcss\` and \`postcss\` runtime of \`sytui\` with
+its dependencies (\`nanoid\`, \`picocolors\`, \`source-map-js\`). The install command never contacts a
 registry, runs package install hooks, or publishes an archive. Run the app with
 \`npm --prefix "$APP_ROOT" start\` (it rebuilds before starting), or use
 \`npm --prefix "$APP_ROOT" run start:bun\` under Bun, then remove \`$PACK_DIR\`
