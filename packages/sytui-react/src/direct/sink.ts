@@ -26,6 +26,42 @@ import {
 } from "./props.ts";
 
 type Props = Readonly<Record<string, unknown>>;
+function shallowEqual(previous: Props, next: Props): boolean {
+  const keys = Object.keys(previous);
+  return (
+    keys.length === Object.keys(next).length &&
+    keys.every((key) => Object.hasOwn(next, key) && Object.is(previous[key], next[key]))
+  );
+}
+
+function unchangedBridgeProps(previous: Props, next: Props): boolean {
+  const keys = Object.keys(previous);
+  return (
+    keys.length === Object.keys(next).length &&
+    keys.every((key) => {
+      if (!Object.hasOwn(next, key)) return false;
+      const before = previous[key];
+      const after = next[key];
+      if (Object.is(before, after)) return true;
+      if (key === "children" && Array.isArray(before) && Array.isArray(after)) {
+        return (
+          before.length === after.length &&
+          before.every((child, index) => Object.is(child, after[index]))
+        );
+      }
+      if (
+        (key === "componentProps" || key === "references") &&
+        typeof before === "object" &&
+        before !== null &&
+        typeof after === "object" &&
+        after !== null
+      ) {
+        return shallowEqual(before as Props, after as Props);
+      }
+      return false;
+    })
+  );
+}
 
 export interface DirectSinkOptions {
   readonly nodeAllocator: NodeAllocator;
@@ -161,7 +197,7 @@ export class DirectSink {
   update(instance: DirectInstance, previous: Props, next: Props): void {
     instance.props = next;
     if (instance.kind === "bridge") {
-      this.#touchBridge(instance);
+      if (!unchangedBridgeProps(previous, next)) this.#touchBridge(instance);
       return;
     }
     checkPropCount(next);

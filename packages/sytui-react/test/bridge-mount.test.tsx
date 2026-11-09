@@ -82,6 +82,13 @@ const screen = (label: string, withButton = true): ReactElement => (
     <text>tail</text>
   </view>
 );
+const screenWithLeaf = (text: string): ReactElement => (
+  <view>
+    <Button label="Idle" />
+    <Card label="info">body</Card>
+    <text>{text}</text>
+  </view>
+);
 
 describe("legacy bridge under the direct root", () => {
   it("mounts catalogue subtrees in place in one coherent native commit", async () => {
@@ -173,10 +180,10 @@ describe("legacy bridge under the direct root", () => {
     h.root.render(screen("Run"));
     const update = h.take();
     const operations = decode(update);
-    // React hands every catalogue wrapper fresh props, so both subtrees lower again...
-    expect(h.lowered.mock.calls.length).toBe(before + 2);
+    // Fresh wrapper props with equal values do not re-lower the unchanged Card.
+    expect(h.lowered.mock.calls.length).toBe(before + 1);
     const { all, created } = touched(operations);
-    // ...but only the Button's nodes are touched; the Card, siblings and outer view see no operation.
+    // Only the Button's nodes are touched; the Card, siblings and outer view see no operation.
     const subtree = new Set<bigint>();
     const parents = new Map<bigint, bigint>();
     for (const op of decode(mount)) {
@@ -199,14 +206,26 @@ describe("legacy bridge under the direct root", () => {
     h.root.render(screen("Run"));
     expect(h.take()).toBeNull();
 
-    // Two wrappers mounted, then lowered again by each of the two later renders.
+    // The Card mounts once; only the Button's changed label causes an update.
     expect(h.usage.snapshot).toEqual({
       bridgeMounts: 2,
-      bridgeUpdates: 4,
+      bridgeUpdates: 1,
       rootFallbacks: 0,
       styleProps: 0,
-      byComponent: { Button: 3, Card: 3 },
+      byComponent: { Button: 2, Card: 1 },
     });
+  });
+
+  it("does not lower unchanged wrappers when an unrelated intrinsic leaf updates", () => {
+    const h = createBridgeHarness();
+    h.root.render(screenWithLeaf("before"));
+    h.take();
+    h.lowered.mockClear();
+    h.root.render(screenWithLeaf("after"));
+    const update = h.take();
+    expect(h.lowered).not.toHaveBeenCalled();
+    expect(decode(update).some((op) => op.kind === "set-text" && op.text === "after")).toBe(true);
+    expect(update?.bridgeArtifacts.size).toBe(0);
   });
 
   it("relowers only the owning wrapper when an intrinsic leaf inside a catalogue component changes", () => {

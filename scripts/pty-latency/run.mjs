@@ -2,7 +2,7 @@
 /**
  * Input-to-output latency of a terminal app in a real PTY (design C2 5.1).
  *
- * usage: node scripts/pty-latency/run.mjs --scenario showcase-tab|showcase-page|leaf-2000
+ * usage: node scripts/pty-latency/run.mjs --scenario showcase-tab|showcase-page|leaf-2000|leaf-2000-direct
  *          [--route cell|kitty] [--keys N] [--budget p50=33,p95=50] [--cols N --rows N]
  *
  * The route is chosen by the terminal, not by env: `kitty` answers DA1, CSI 14t/16t,
@@ -38,6 +38,11 @@ const SCENARIOS = {
   },
   "leaf-2000": {
     command: ["scripts/pty-latency/fixtures/leaf-2000.mjs"],
+    ready: "keys: ",
+    key: () => "j",
+  },
+  "leaf-2000-direct": {
+    command: ["scripts/pty-latency/fixtures/leaf-2000-direct.mjs"],
     ready: "keys: ",
     key: () => "j",
   },

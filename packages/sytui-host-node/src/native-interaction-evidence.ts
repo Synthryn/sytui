@@ -273,14 +273,34 @@ function nodeKey(nodeId: bigint): string {
   return nodeId.toString(10);
 }
 
+type ArtifactRegion = InputInteractionArtifactSnapshot["hitRegions"][number];
+
+const ARTIFACT_REGION_INDEXES = new WeakMap<
+  InputInteractionArtifactSnapshot["hitRegions"],
+  ReadonlyMap<bigint, ReadonlyMap<bigint, ArtifactRegion>>
+>();
+
 function matchingArtifactRegion(
   artifacts: InputInteractionArtifactSnapshot,
   target: NativeInteractionTarget,
   owner: NativeInteractionTarget,
 ): InputInteractionArtifactSnapshot["hitRegions"][number] | undefined {
-  return artifacts.hitRegions.find(
-    (candidate) => candidate.targetId === target.node && candidate.ownerId === owner.node,
-  );
+  let index = ARTIFACT_REGION_INDEXES.get(artifacts.hitRegions);
+  if (index === undefined) {
+    const byTarget = new Map<bigint, Map<bigint, ArtifactRegion>>();
+    for (const region of artifacts.hitRegions) {
+      let byOwner = byTarget.get(region.targetId);
+      if (byOwner === undefined) {
+        byOwner = new Map();
+        byTarget.set(region.targetId, byOwner);
+      }
+      // Match Array.find's first record when a target/owner has several regions.
+      if (!byOwner.has(region.ownerId)) byOwner.set(region.ownerId, region);
+    }
+    index = byTarget;
+    ARTIFACT_REGION_INDEXES.set(artifacts.hitRegions, index);
+  }
+  return index.get(target.node)?.get(owner.node);
 }
 
 function targetError(
@@ -486,8 +506,24 @@ function isFocusDirection(value: unknown): value is FocusDirection {
   return value === "up" || value === "down" || value === "left" || value === "right";
 }
 
+const ARTIFACT_SCOPE_INDEXES = new WeakMap<
+  readonly FocusScopeDefinition[],
+  ReadonlyMap<bigint, string>
+>();
+
 function focusScopeFor(scopes: readonly FocusScopeDefinition[], nodeId: bigint): string | null {
-  return scopes.find((scope) => scope.nodeIds.includes(nodeId))?.id ?? null;
+  let index = ARTIFACT_SCOPE_INDEXES.get(scopes);
+  if (index === undefined) {
+    const byNode = new Map<bigint, string>();
+    for (const scope of scopes) {
+      for (const node of scope.nodeIds) {
+        if (!byNode.has(node)) byNode.set(node, scope.id);
+      }
+    }
+    index = byNode;
+    ARTIFACT_SCOPE_INDEXES.set(scopes, index);
+  }
+  return index.get(nodeId) ?? null;
 }
 
 function validateFocusCandidate(
@@ -664,9 +700,7 @@ export function projectNativeEvidence(
           if (targetWitness === undefined || ownerWitness === undefined)
             throw new Error("native hit region references an unregistered target");
           const original = matchingArtifactRegion(artifacts, targetWitness, ownerWitness);
-          const targetArtifact = artifacts.targets.find(
-            (target) => target.nodeId === targetWitness.node,
-          );
+          const targetArtifact = artifactTarget(artifacts, nodeKey(targetWitness.node));
           if (targetArtifact === undefined) {
             throw new Error("native hit region target is not in the semantic target map");
           }
