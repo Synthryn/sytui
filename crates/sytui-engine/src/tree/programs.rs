@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     ConditionError, ConditionState, ConditionTarget, ROOT_THEME_SCOPE, RichStyleBudget,
-    StyleRelationshipMutation, ThemeRead, ThemeScopeId,
+    StyleRelationshipMutation, ThemeScopeId,
     rich_style_budget::{RichStyleMeasure, release_rich, reserve_rich},
     style_css::{
         LoweredDeclaration, LoweredSet,
@@ -597,8 +597,6 @@ impl EngineState {
                 None => groups.push((record.candidate, vec![record])),
             }
         }
-        let scope = self.effective_scope(node_id);
-        let reads = RefCell::new(Vec::<ThemeRead>::new());
         // One variable environment per node: Tailwind composes `--tw-*` across candidates.
         let members: Vec<&ProgramRecord<'_>> =
             groups.iter().flat_map(|(_, members)| members.iter().copied()).collect();
