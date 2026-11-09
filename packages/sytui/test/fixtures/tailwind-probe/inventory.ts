@@ -69,10 +69,17 @@ const families: readonly (readonly [string, string])[] = [
 
 // Exclusions are frozen before any measurement. Everything else stays eligible.
 const BROWSER_ONLY = "Print stylesheet selection has no terminal print-document rendering context.";
+const BROWSER_ONLY_MASK = "mask-type applies to SVG <mask> elements, which terminals do not have.";
 // D-30: font-size, font-family, line-height and letter-spacing are accepted on the cell route
 // without effect, so no cell can ever show them; they leave the C3 denominator.
 const CELL_NO_OP = (property: string): string =>
   `D-30 cell no-op: ${property} is accepted without effect on the cell route.`;
+// D-31: icon fill, form-control accent and caret colours are verified with the C5 components.
+const COMPONENT_DEPENDENT = (property: string): string =>
+  `D-31 component-dependent: ${property} is verified with the C5 components.`;
+// D-32: effects with no cell representation are verified on the Kitty raster route in C8.
+const ROUTE_LIMITED = (property: string): string =>
+  `D-32 cell route-limited: ${property} is verified on the Kitty raster route in C8.`;
 const excluded: Readonly<Record<string, string>> = {
   "print:hidden": BROWSER_ONLY,
   "text-sm": CELL_NO_OP("font-size"),
@@ -82,6 +89,17 @@ const excluded: Readonly<Record<string, string>> = {
   "font-mono": CELL_NO_OP("font-family"),
   "tracking-wide": CELL_NO_OP("letter-spacing"),
   "leading-tight": CELL_NO_OP("line-height"),
+  "fill-current": COMPONENT_DEPENDENT("fill"),
+  "accent-pink-500": COMPONENT_DEPENDENT("accent-color"),
+  "caret-blue-500": COMPONENT_DEPENDENT("caret-color"),
+  "blur-sm": ROUTE_LIMITED("filter: blur()"),
+  "backdrop-blur-md": ROUTE_LIMITED("backdrop-filter"),
+  "drop-shadow-md": ROUTE_LIMITED("filter: drop-shadow()"),
+  "text-shadow-sm": ROUTE_LIMITED("text-shadow"),
+  "mix-blend-multiply": ROUTE_LIMITED("mix-blend-mode"),
+  isolate: ROUTE_LIMITED("isolation (only affects blending)"),
+  "bg-[url(/x.png)]": ROUTE_LIMITED("background-image: url() (images)"),
+  "[mask-type:luminance]": BROWSER_ONLY_MASK,
 };
 
 export const inventory = Object.freeze(
