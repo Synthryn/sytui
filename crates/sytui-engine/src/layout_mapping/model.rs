@@ -73,10 +73,6 @@ impl LayoutMapper {
     /// Resolve pixel-derived lengths against the measured cell geometry; without
     /// it the 8x16 fallback applies.
     #[must_use]
-    #[expect(
-        dead_code,
-        reason = "wired by the native session when it carries measured cell geometry"
-    )]
     pub(crate) const fn with_pixel_metrics(
         mut self,
         pixel_metrics: Option<crate::PixelDimensions>,

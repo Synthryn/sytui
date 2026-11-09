@@ -96,6 +96,13 @@ impl NativeTerminal {
         self.graphics_reupload_generation
     }
 
+    /// Measured cell size from the XTWINOPS geometry probe, independent of Kitty
+    /// admission; `None` until a valid observation exists for this route.
+    pub(crate) fn observed_cell_pixels(&self) -> Option<sytui_engine::PixelDimensions> {
+        let cell = self.geometry_probe.as_ref()?.cell_dimensions()?;
+        sytui_engine::PixelDimensions::try_new(cell.width, cell.height).ok()
+    }
+
     pub(crate) fn trusted_graphics_geometry(&self) -> Option<KittyFrameGeometry> {
         let evidence = self.trusted_graphics_evidence()?;
         let generation = self.probe_generation();

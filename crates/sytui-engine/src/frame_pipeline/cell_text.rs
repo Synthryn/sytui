@@ -152,7 +152,8 @@ pub(crate) fn text_frame_for_node(
             "layout placement width cannot be represented by the frame pipeline",
         ))
     })?;
-    let run = text_run_for_node(node, text)?;
+    let painted = painted_flow_text(node, text, width)?;
+    let run = text_run_for_node(node, painted.as_deref().unwrap_or(text))?;
     let buffer = TextRunBuffer::new(&[run], profile)?;
     let alignment = text_alignment(node)?;
     let layout_options = input_layout_options(node, text, buffer.source_length())?;
@@ -174,6 +175,30 @@ pub(crate) fn text_frame_for_node(
         buffer.layout_with_alignment(width, layout_options, alignment)?
     };
     Ok(Some(frame))
+}
+
+/// Text rewritten by the authored flow policy layout measured (clip, ellipsis,
+/// line-clamp); `None` keeps the node text. Source-mapped text and inputs paint
+/// unchanged because rewriting would detach their source offsets.
+fn painted_flow_text(
+    node: &crate::node::RetainedNode,
+    text: &str,
+    width: usize,
+) -> Result<Option<String>, FramePipelineError> {
+    if node.properties.contains_key(NATIVE_SOURCE_TEXT)
+        || node.properties.contains_key(NATIVE_SOURCE_MAP)
+        || input_viewport(node)?.is_some()
+    {
+        return Ok(None);
+    }
+    let policy = crate::layout_mapping::text_policy(&node.styles).map_err(|_| {
+        FramePipelineError::Engine(EngineError::invalid_input("text flow style is invalid"))
+    })?;
+    let ascii = matches!(
+        node.styles.get("glyphProfile"),
+        Some(PropertyValue::Text(profile)) if profile.as_str() == "ascii"
+    );
+    Ok(policy.is_authored().then(|| crate::layout::paint_text(text, &policy, width, ascii)))
 }
 
 /// Lay out one overlay's text, reusing an identical overlay's frame and

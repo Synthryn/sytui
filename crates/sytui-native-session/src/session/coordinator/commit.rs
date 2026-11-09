@@ -180,6 +180,7 @@ pub(in crate::session) fn apply_pending_commit(
     // boundaries on the trace; it comes back out when the commit is assembled.
     candidate.set_phase_trace(completion.take());
     candidate.set_style_cache_context(style_cache_context(terminal, pending));
+    candidate.set_cell_pixel_metrics(terminal.observed_cell_pixels());
     candidate
         .set_style_state_evidence_in_place_with_rich_budget(
             &pending.context.style_states,

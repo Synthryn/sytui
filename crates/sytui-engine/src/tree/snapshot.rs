@@ -116,6 +116,19 @@ impl Engine {
         Ok(NodeSnapshotRef::from_retained(node, parent))
     }
 
+    /// Set the measured terminal cell size that resolves pixel-derived lengths.
+    ///
+    /// `None` restores the 8x16 fallback. A changed value drops the retained
+    /// layout so the next solve maps every node again.
+    pub fn set_cell_pixel_metrics(&mut self, metrics: Option<crate::PixelDimensions>) {
+        if self.state.cell_pixel_metrics == metrics {
+            return;
+        }
+        self.state.cell_pixel_metrics = metrics;
+        self.state.layout_cache.snapshot = None;
+        self.state.render_cache.clear();
+    }
+
     /// Builds a bounded engine-owned layout request from visible retained roots.
     ///
     /// Measurement tokens attached to retained properties are consumed by the
@@ -128,6 +141,7 @@ impl Engine {
     pub fn layout_request(&self, viewport: LayoutViewport) -> Result<LayoutRequest, LayoutError> {
         let limits = self.state.layout_limits();
         let root = LayoutMapper::new(limits)
+            .with_pixel_metrics(self.state.cell_pixel_metrics)
             .map_state(&self.state, &BTreeMap::new(), viewport)
             .map_err(LayoutError::from)?;
         Ok(LayoutRequest { viewport, root, conditions: Vec::new(), overlays: Vec::new() })
@@ -155,6 +169,7 @@ impl Engine {
         }
         let _span = crate::perf_spans::Span::start(crate::perf_spans::Stage::Layout);
         let (root, mapped_nodes) = LayoutMapper::new(limits)
+            .with_pixel_metrics(self.state.cell_pixel_metrics)
             .map_state_with_count(&self.state, &BTreeMap::new(), viewport)
             .map_err(LayoutError::from)?;
         let request =
@@ -199,6 +214,7 @@ impl Engine {
         self.state.validate_overlay_owners(&overlays)?;
         let dirty_ids = self.state.layout_dirty_ids();
         let (root, mapped_nodes) = LayoutMapper::new(limits)
+            .with_pixel_metrics(self.state.cell_pixel_metrics)
             .map_state_with_count(&self.state, &BTreeMap::new(), viewport)
             .map_err(LayoutError::from)?;
         let request = LayoutRequest { viewport, root, conditions: Vec::new(), overlays };

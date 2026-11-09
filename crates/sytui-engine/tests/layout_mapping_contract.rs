@@ -5,7 +5,7 @@
 
 use sytui_engine::{
     Engine, LayoutAdapter, LayoutAlign, LayoutAxis, LayoutErrorKind, LayoutLength, LayoutOverflow,
-    LayoutRect, LayoutViewport, MAX_STYLE_UNIT_DEPTH,
+    LayoutRect, LayoutViewport, MAX_STYLE_UNIT_DEPTH, PixelDimensions,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Limits, Mutation, MutationBatch,
@@ -993,4 +993,39 @@ fn retained_capacity_error_names_the_limit_and_observed_count() {
     );
     assert_eq!(error.message(), "retained tree node limit 2 exceeded: count 3");
     assert!(engine.is_empty(), "failed candidate is never retained");
+}
+
+#[test]
+fn measured_cell_geometry_resolves_pixel_classes_and_invalidates_layout() {
+    // D-05: a pixel length spans ceil(px / cell width) columns, never fewer than one when non-zero.
+    // 20px over 10px-wide cells is exactly 2 columns; over the 8px fallback it is 2.5, so 3.
+    let root = handle(1);
+    let child = handle(2);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: child, parent: root },
+            Mutation::SetStyleClasses { handle: child, source: text("w-[20px] h-[1px]") },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("pixel class applies");
+    let viewport = LayoutViewport { columns: 40, rows: 4 };
+    let width = |engine: &mut Engine| {
+        engine
+            .layout(viewport)
+            .expect("layout")
+            .placements
+            .iter()
+            .find(|placement| placement.id == child.node().get())
+            .expect("child placement")
+            .rect
+            .width
+    };
+
+    assert_eq!(width(&mut engine), 3, "no observation falls back to 8x16");
+    engine.set_cell_pixel_metrics(Some(PixelDimensions::try_new(10, 20).expect("cell")));
+    assert_eq!(width(&mut engine), 2, "observed 10x20 cells re-resolve the cached layout");
+    engine.set_cell_pixel_metrics(None);
+    assert_eq!(width(&mut engine), 3, "dropping the observation restores the fallback");
 }

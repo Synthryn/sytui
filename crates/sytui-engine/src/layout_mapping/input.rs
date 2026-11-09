@@ -471,17 +471,7 @@ impl LayoutMapper {
                 }
                 "justify-items" => node.justify_items = parse_align(value)?,
                 "justify-self" => node.justify_self = parse_align_self(value)?,
-                "white-space" => policy.white_space = parse_white_space(text_of(value, key)?)?,
-                "text-wrap" => policy.wrap = parse_text_wrap(text_of(value, key)?)?,
-                "overflow-wrap" => policy.overflow_wrap = parse_overflow_wrap(text_of(value, key)?)?,
-                "word-break" => policy.word_break = parse_word_break(text_of(value, key)?)?,
-                "line-clamp" => {
-                    let PropertyValue::Integer(rows) = value else {
-                        return Err(LayoutMappingError::invalid("style \"line-clamp\" expects an integer"));
-                    };
-                    policy.line_clamp = u32::try_from(*rows).ok().filter(|rows| *rows > 0);
-                }
-                "truncate" => policy.truncate = matches!(value, PropertyValue::Bool(true)),
+                key if apply_text_policy(&mut policy, key, value)? => {}
                 STYLE_JUSTIFY | STYLE_JUSTIFY_CONTENT | "justifyContent" => {
                     node.justify = parse_justify(value)?;
                 }
@@ -854,6 +844,40 @@ fn parse_box_sizing(value: &PropertyValue) -> Result<bool, LayoutMappingError> {
             "box-sizing must be border-box or content-box, not {other:?}"
         ))),
     }
+}
+
+/// Fold one text-flow style into `policy`; false when `key` is not a flow property.
+fn apply_text_policy(
+    policy: &mut LayoutTextPolicy,
+    key: &str,
+    value: &PropertyValue,
+) -> Result<bool, LayoutMappingError> {
+    match key {
+        "white-space" => policy.white_space = parse_white_space(text_of(value, key)?)?,
+        "text-wrap" => policy.wrap = parse_text_wrap(text_of(value, key)?)?,
+        "overflow-wrap" => policy.overflow_wrap = parse_overflow_wrap(text_of(value, key)?)?,
+        "word-break" => policy.word_break = parse_word_break(text_of(value, key)?)?,
+        "line-clamp" => {
+            let PropertyValue::Integer(rows) = value else {
+                return Err(LayoutMappingError::invalid("style \"line-clamp\" expects an integer"));
+            };
+            policy.line_clamp = u32::try_from(*rows).ok().filter(|rows| *rows > 0);
+        }
+        "truncate" => policy.truncate = matches!(value, PropertyValue::Bool(true)),
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// The text-flow policy layout measured for a node; paint reads it through the same parser.
+pub(crate) fn text_policy(
+    styles: &BTreeMap<String, PropertyValue>,
+) -> Result<LayoutTextPolicy, LayoutMappingError> {
+    let mut policy = LayoutTextPolicy::default();
+    for (key, value) in styles {
+        apply_text_policy(&mut policy, key, value)?;
+    }
+    Ok(policy)
 }
 
 fn parse_white_space(value: &str) -> Result<LayoutWhiteSpace, LayoutMappingError> {

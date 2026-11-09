@@ -129,6 +129,7 @@ impl EngineState {
             layout_cache: LayoutCache::new(),
             pending_scroll_intents: BTreeSet::new(),
             layout_revision: 0,
+            cell_pixel_metrics: None,
             render_cache: RenderCache::default(),
             last_composite: None,
             last_graphics: None,

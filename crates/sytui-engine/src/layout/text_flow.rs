@@ -141,3 +141,57 @@ pub(crate) fn measure(text: &str, policy: &LayoutTextPolicy, columns: usize) -> 
         .map_or(lines.len(), |clamp| lines.len().min(usize::try_from(clamp).unwrap_or(usize::MAX)));
     (width, height)
 }
+
+fn clip(line: &str, columns: usize) -> String {
+    if cells(line) <= columns {
+        return line.to_owned();
+    }
+    hard_bound(line, columns.clamp(1, MAX_LINE_COLUMNS), profile()).unwrap_or_default()
+}
+
+/// Cut `line` to `columns` cells and end it with `marker`; `force` appends the
+/// marker even when the line already fits (a clamped line with hidden rows below).
+fn ellipsize(line: &str, columns: usize, marker: &str, force: bool) -> String {
+    if !force && cells(line) <= columns {
+        return line.to_owned();
+    }
+    let marker_width = cells(marker);
+    if marker_width > columns {
+        return clip(line, columns);
+    }
+    let prefix = clip(line.trim_end(), columns - marker_width);
+    format!("{prefix}{marker}")
+}
+
+/// The display text cell paint draws: `flow_lines` clipped to `columns`, with
+/// `truncate` and `line-clamp` ellipses. Joined by `\n`, every row fits, and the
+/// row count equals the height [`measure`] reports.
+#[must_use]
+pub(crate) fn paint_text(
+    text: &str,
+    policy: &LayoutTextPolicy,
+    columns: usize,
+    ascii: bool,
+) -> String {
+    let marker = if ascii { "..." } else { "…" };
+    let mut lines = flow_lines(text, policy, columns);
+    let clamp = policy.line_clamp.map(|rows| usize::try_from(rows).unwrap_or(usize::MAX));
+    let hidden_rows = clamp.is_some_and(|rows| lines.len() > rows);
+    if let Some(rows) = clamp {
+        lines.truncate(rows);
+    }
+    let last = lines.len().saturating_sub(1);
+    lines
+        .iter()
+        .enumerate()
+        .map(|(index, line)| {
+            let is_last = index == last;
+            if policy.truncate || (clamp.is_some() && is_last) {
+                ellipsize(line, columns, marker, hidden_rows && is_last)
+            } else {
+                clip(line, columns)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
