@@ -58,3 +58,18 @@ void test("the probe responder answers DA1, size, DECRQM, CPR and Kitty queries 
   assert.equal(responder.feed("\x1b_Gi=5,a=q"), "");
   assert.equal(responder.feed(";x\x1b\\"), "\x1b_Gi=5;OK\x1b\\");
 });
+
+void test("parseCpuTime reads mm:ss.ss, h:mm:ss and dd-hh:mm:ss", async () => {
+  const { parseCpuTime } = await import("./run.mjs");
+  assert.equal(parseCpuTime("0:01.50"), 1.5);
+  assert.equal(parseCpuTime("1:02:03"), 3723);
+  assert.equal(parseCpuTime("1-00:00:10"), 86410);
+  assert.throws(() => parseCpuTime("?"), /unrecognised/);
+});
+
+void test("frameEnd closes the ready frame at the first 50 ms gap", async () => {
+  const { frameEnd } = await import("./run.mjs");
+  const chunks = [{ ms: 300 }, { ms: 320 }, { ms: 340 }, { ms: 500 }];
+  assert.equal(frameEnd(chunks, 1, 50), 340);
+  assert.equal(frameEnd(chunks, -1, 50), null);
+});

@@ -1,0 +1,1220 @@
+{
+  "machine": {
+    "cpu": "Apple M1 Pro",
+    "cores": 10,
+    "platform": "darwin-arm64"
+  },
+  "method": "median/p95 over measured frames after warm-up; one frame = apply + layout + commit; release profile",
+  "frames": 200,
+  "warmup": 20,
+  "columns": 120,
+  "rows": 40,
+  "profile": "release",
+  "scenarios": [
+    {
+      "name": "stream/cell",
+      "frames": 200,
+      "totalUs": {
+        "median": 11392.9,
+        "p95": 14035,
+        "max": 14702.1
+      },
+      "applyUs": {
+        "median": 3012.8,
+        "p95": 3320.4,
+        "max": 3904.1
+      },
+      "layoutUs": {
+        "median": 5625.8,
+        "p95": 8184.8,
+        "max": 9358.2
+      },
+      "commitUs": {
+        "median": 2206,
+        "p95": 2443.3,
+        "max": 2601
+      },
+      "stagesUs": {
+        "layout": {
+          "median": 5186.5,
+          "p95": 7756.3,
+          "max": 8908.2
+        },
+        "paint": {
+          "median": 336,
+          "p95": 371.4,
+          "max": 416
+        },
+        "graphics_plan": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "cell_backend": {
+          "median": 1410.1,
+          "p95": 1570.5,
+          "max": 1636.6
+        },
+        "diff": {
+          "median": 406.8,
+          "p95": 489.8,
+          "max": 575.1
+        },
+        "ansi": {
+          "median": 2.8,
+          "p95": 60.7,
+          "max": 69.7
+        }
+      },
+      "bytes": {
+        "median": 44,
+        "p95": 5236,
+        "max": 5400
+      },
+      "graphicsResourceBytes": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsResources": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsDamageRects": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "layoutAllocBytes": {
+        "median": 7071880,
+        "p95": 16511344,
+        "max": 16570760
+      },
+      "frameAllocBytes": {
+        "median": 26085841,
+        "p95": 35975191,
+        "max": 37113363
+      }
+    },
+    {
+      "name": "stream/kitty",
+      "frames": 200,
+      "totalUs": {
+        "median": 12615.1,
+        "p95": 15939.5,
+        "max": 17001.3
+      },
+      "applyUs": {
+        "median": 3139.9,
+        "p95": 3536.5,
+        "max": 4067.9
+      },
+      "layoutUs": {
+        "median": 5654.7,
+        "p95": 8642.2,
+        "max": 9426.5
+      },
+      "commitUs": {
+        "median": 3771.2,
+        "p95": 4029.1,
+        "max": 4259.7
+      },
+      "stagesUs": {
+        "layout": {
+          "median": 5214.8,
+          "p95": 8219.2,
+          "max": 8972.1
+        },
+        "paint": {
+          "median": 622.1,
+          "p95": 682.3,
+          "max": 737.6
+        },
+        "graphics_plan": {
+          "median": 124.1,
+          "p95": 144.3,
+          "max": 162.2
+        },
+        "cell_backend": {
+          "median": 1429.1,
+          "p95": 1593.2,
+          "max": 1644.8
+        },
+        "diff": {
+          "median": 405.7,
+          "p95": 488.9,
+          "max": 562.5
+        },
+        "ansi": {
+          "median": 2.7,
+          "p95": 61.2,
+          "max": 66.6
+        }
+      },
+      "bytes": {
+        "median": 44,
+        "p95": 5236,
+        "max": 5400
+      },
+      "graphicsResourceBytes": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsResources": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsDamageRects": {
+        "median": 1,
+        "p95": 1,
+        "max": 1
+      },
+      "layoutAllocBytes": {
+        "median": 7071880,
+        "p95": 16511344,
+        "max": 16570760
+      },
+      "frameAllocBytes": {
+        "median": 30488983,
+        "p95": 40382603,
+        "max": 41504084
+      }
+    },
+    {
+      "name": "typing-while-streaming/cell",
+      "frames": 67,
+      "totalUs": {
+        "median": 11044.3,
+        "p95": 11944.6,
+        "max": 11626.3
+      },
+      "applyUs": {
+        "median": 2888,
+        "p95": 3206.6,
+        "max": 3364.5
+      },
+      "layoutUs": {
+        "median": 5245.4,
+        "p95": 5634.2,
+        "max": 6047
+      },
+      "commitUs": {
+        "median": 2155.4,
+        "p95": 2457.5,
+        "max": 2639.4
+      },
+      "stagesUs": {
+        "layout": {
+          "median": 4826.6,
+          "p95": 5222.1,
+          "max": 5612.7
+        },
+        "paint": {
+          "median": 324.8,
+          "p95": 344.5,
+          "max": 407.3
+        },
+        "graphics_plan": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "cell_backend": {
+          "median": 1398.5,
+          "p95": 1587.2,
+          "max": 1715.2
+        },
+        "diff": {
+          "median": 410,
+          "p95": 496.7,
+          "max": 521.8
+        },
+        "ansi": {
+          "median": 2.6,
+          "p95": 3.6,
+          "max": 4.1
+        }
+      },
+      "bytes": {
+        "median": 53,
+        "p95": 53,
+        "max": 53
+      },
+      "graphicsResourceBytes": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsResources": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsDamageRects": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "layoutAllocBytes": {
+        "median": 7074504,
+        "p95": 7098912,
+        "max": 7098912
+      },
+      "frameAllocBytes": {
+        "median": 26134387,
+        "p95": 27093914,
+        "max": 27137293
+      }
+    },
+    {
+      "name": "typing-while-streaming/kitty",
+      "frames": 67,
+      "totalUs": {
+        "median": 13013,
+        "p95": 13932.6,
+        "max": 12787.9
+      },
+      "applyUs": {
+        "median": 2952.5,
+        "p95": 3380.2,
+        "max": 3652.4
+      },
+      "layoutUs": {
+        "median": 5272,
+        "p95": 5459.5,
+        "max": 5967.8
+      },
+      "commitUs": {
+        "median": 3696,
+        "p95": 3900.2,
+        "max": 3928.2
+      },
+      "stagesUs": {
+        "layout": {
+          "median": 4854.9,
+          "p95": 5035.5,
+          "max": 5556.6
+        },
+        "paint": {
+          "median": 603.4,
+          "p95": 644.4,
+          "max": 660.8
+        },
+        "graphics_plan": {
+          "median": 122.7,
+          "p95": 134.3,
+          "max": 150.3
+        },
+        "cell_backend": {
+          "median": 1411,
+          "p95": 1543.1,
+          "max": 1595.3
+        },
+        "diff": {
+          "median": 408.6,
+          "p95": 485.9,
+          "max": 493.8
+        },
+        "ansi": {
+          "median": 2.5,
+          "p95": 3.2,
+          "max": 3.3
+        }
+      },
+      "bytes": {
+        "median": 53,
+        "p95": 53,
+        "max": 53
+      },
+      "graphicsResourceBytes": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsResources": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsDamageRects": {
+        "median": 1,
+        "p95": 1,
+        "max": 1
+      },
+      "layoutAllocBytes": {
+        "median": 7074504,
+        "p95": 7098912,
+        "max": 7098912
+      },
+      "frameAllocBytes": {
+        "median": 30551345,
+        "p95": 31476461,
+        "max": 31518846
+      }
+    },
+    {
+      "name": "dashboard-idle/cell",
+      "frames": 200,
+      "totalUs": {
+        "median": 436.1,
+        "p95": 469.4,
+        "max": 445.5
+      },
+      "applyUs": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "layoutUs": {
+        "median": 13.5,
+        "p95": 15.7,
+        "max": 20.2
+      },
+      "commitUs": {
+        "median": 393.4,
+        "p95": 407.7,
+        "max": 425.2
+      },
+      "stagesUs": {
+        "layout": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "paint": {
+          "median": 392.1,
+          "p95": 406.3,
+          "max": 423.6
+        },
+        "graphics_plan": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "cell_backend": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "diff": {
+          "median": 0,
+          "p95": 0,
+          "max": 0.1
+        },
+        "ansi": {
+          "median": 0,
+          "p95": 0,
+          "max": 0.2
+        }
+      },
+      "bytes": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsResourceBytes": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsResources": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsDamageRects": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "layoutAllocBytes": {
+        "median": 36720,
+        "p95": 36720,
+        "max": 36720
+      },
+      "frameAllocBytes": {
+        "median": 1846216,
+        "p95": 1846216,
+        "max": 1846216
+      }
+    },
+    {
+      "name": "dashboard-idle/kitty",
+      "frames": 200,
+      "totalUs": {
+        "median": 1037,
+        "p95": 1138.4,
+        "max": 1109
+      },
+      "applyUs": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "layoutUs": {
+        "median": 15.4,
+        "p95": 19.4,
+        "max": 29.3
+      },
+      "commitUs": {
+        "median": 952.6,
+        "p95": 995,
+        "max": 1091.2
+      },
+      "stagesUs": {
+        "layout": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "paint": {
+          "median": 404.4,
+          "p95": 433.1,
+          "max": 480
+        },
+        "graphics_plan": {
+          "median": 437.5,
+          "p95": 453.3,
+          "max": 550.2
+        },
+        "cell_backend": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "diff": {
+          "median": 0,
+          "p95": 0,
+          "max": 0.1
+        },
+        "ansi": {
+          "median": 0,
+          "p95": 0,
+          "max": 0.3
+        }
+      },
+      "bytes": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsResourceBytes": {
+        "median": 3437568,
+        "p95": 3437568,
+        "max": 3437568
+      },
+      "graphicsResources": {
+        "median": 20,
+        "p95": 20,
+        "max": 20
+      },
+      "graphicsDamageRects": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "layoutAllocBytes": {
+        "median": 36720,
+        "p95": 36720,
+        "max": 36720
+      },
+      "frameAllocBytes": {
+        "median": 2811200,
+        "p95": 2811200,
+        "max": 2811200
+      }
+    },
+    {
+      "name": "dashboard-hover/cell",
+      "frames": 200,
+      "totalUs": {
+        "median": 4045.8,
+        "p95": 4334.2,
+        "max": 4183
+      },
+      "applyUs": {
+        "median": 224.2,
+        "p95": 272.1,
+        "max": 329.7
+      },
+      "layoutUs": {
+        "median": 342.5,
+        "p95": 374,
+        "max": 396.4
+      },
+      "commitUs": {
+        "median": 3142.4,
+        "p95": 3402.9,
+        "max": 3502.1
+      },
+      "stagesUs": {
+        "layout": {
+          "median": 323.8,
+          "p95": 354.3,
+          "max": 375.9
+        },
+        "paint": {
+          "median": 428,
+          "p95": 463.8,
+          "max": 483.1
+        },
+        "graphics_plan": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "cell_backend": {
+          "median": 1981.5,
+          "p95": 2169.3,
+          "max": 2250.9
+        },
+        "diff": {
+          "median": 637.2,
+          "p95": 676.1,
+          "max": 687.1
+        },
+        "ansi": {
+          "median": 61.2,
+          "p95": 67.3,
+          "max": 74.1
+        }
+      },
+      "bytes": {
+        "median": 1459,
+        "p95": 1510,
+        "max": 1510
+      },
+      "graphicsResourceBytes": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsResources": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsDamageRects": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "layoutAllocBytes": {
+        "median": 453240,
+        "p95": 453240,
+        "max": 453240
+      },
+      "frameAllocBytes": {
+        "median": 14213891,
+        "p95": 14218333,
+        "max": 14218333
+      }
+    },
+    {
+      "name": "dashboard-hover/kitty",
+      "frames": 200,
+      "totalUs": {
+        "median": 3248.5,
+        "p95": 3471.9,
+        "max": 3373.5
+      },
+      "applyUs": {
+        "median": 221.6,
+        "p95": 245.9,
+        "max": 337
+      },
+      "layoutUs": {
+        "median": 337.2,
+        "p95": 363.5,
+        "max": 376.8
+      },
+      "commitUs": {
+        "median": 2416.9,
+        "p95": 2501,
+        "max": 2771.4
+      },
+      "stagesUs": {
+        "layout": {
+          "median": 318.6,
+          "p95": 344.8,
+          "max": 358.4
+        },
+        "paint": {
+          "median": 839.2,
+          "p95": 877.2,
+          "max": 912.4
+        },
+        "graphics_plan": {
+          "median": 461.2,
+          "p95": 487.2,
+          "max": 547.1
+        },
+        "cell_backend": {
+          "median": 708.5,
+          "p95": 740.4,
+          "max": 892.3
+        },
+        "diff": {
+          "median": 274.1,
+          "p95": 290.9,
+          "max": 400.2
+        },
+        "ansi": {
+          "median": 0,
+          "p95": 0.1,
+          "max": 0.4
+        }
+      },
+      "bytes": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsResourceBytes": {
+        "median": 3437568,
+        "p95": 3437568,
+        "max": 3437568
+      },
+      "graphicsResources": {
+        "median": 20,
+        "p95": 20,
+        "max": 20
+      },
+      "graphicsDamageRects": {
+        "median": 1,
+        "p95": 1,
+        "max": 1
+      },
+      "layoutAllocBytes": {
+        "median": 453240,
+        "p95": 453240,
+        "max": 453240
+      },
+      "frameAllocBytes": {
+        "median": 8894510,
+        "p95": 8894514,
+        "max": 8894514
+      }
+    },
+    {
+      "name": "dashboard-metrics/cell",
+      "frames": 200,
+      "totalUs": {
+        "median": 4046.6,
+        "p95": 4261.3,
+        "max": 4577.7
+      },
+      "applyUs": {
+        "median": 236.6,
+        "p95": 292,
+        "max": 353.4
+      },
+      "layoutUs": {
+        "median": 373.2,
+        "p95": 411.7,
+        "max": 499.7
+      },
+      "commitUs": {
+        "median": 3058,
+        "p95": 3222.6,
+        "max": 3968.2
+      },
+      "stagesUs": {
+        "layout": {
+          "median": 353.9,
+          "p95": 392.2,
+          "max": 479.4
+        },
+        "paint": {
+          "median": 428,
+          "p95": 458.9,
+          "max": 530.8
+        },
+        "graphics_plan": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "cell_backend": {
+          "median": 1971.2,
+          "p95": 2077.8,
+          "max": 2807.4
+        },
+        "diff": {
+          "median": 625.7,
+          "p95": 652.7,
+          "max": 731.1
+        },
+        "ansi": {
+          "median": 1,
+          "p95": 10,
+          "max": 14.7
+        }
+      },
+      "bytes": {
+        "median": 0,
+        "p95": 201,
+        "max": 201
+      },
+      "graphicsResourceBytes": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsResources": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsDamageRects": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "layoutAllocBytes": {
+        "median": 486552,
+        "p95": 487384,
+        "max": 487720
+      },
+      "frameAllocBytes": {
+        "median": 14182512,
+        "p95": 14188537,
+        "max": 14189097
+      }
+    },
+    {
+      "name": "dashboard-metrics/kitty",
+      "frames": 200,
+      "totalUs": {
+        "median": 3363.1,
+        "p95": 3643.2,
+        "max": 6798.6
+      },
+      "applyUs": {
+        "median": 252.2,
+        "p95": 359.4,
+        "max": 425
+      },
+      "layoutUs": {
+        "median": 383.9,
+        "p95": 441.3,
+        "max": 489.9
+      },
+      "commitUs": {
+        "median": 2493.3,
+        "p95": 2806.8,
+        "max": 6053.1
+      },
+      "stagesUs": {
+        "layout": {
+          "median": 364.7,
+          "p95": 421.3,
+          "max": 469.4
+        },
+        "paint": {
+          "median": 866.1,
+          "p95": 973.6,
+          "max": 1183.7
+        },
+        "graphics_plan": {
+          "median": 479.1,
+          "p95": 530.8,
+          "max": 570.3
+        },
+        "cell_backend": {
+          "median": 727.8,
+          "p95": 867.6,
+          "max": 2382.5
+        },
+        "diff": {
+          "median": 284,
+          "p95": 302.1,
+          "max": 3658
+        },
+        "ansi": {
+          "median": 1.6,
+          "p95": 4.2,
+          "max": 9.3
+        }
+      },
+      "bytes": {
+        "median": 0,
+        "p95": 70,
+        "max": 70
+      },
+      "graphicsResourceBytes": {
+        "median": 3437568,
+        "p95": 3437568,
+        "max": 3437568
+      },
+      "graphicsResources": {
+        "median": 20,
+        "p95": 20,
+        "max": 20
+      },
+      "graphicsDamageRects": {
+        "median": 0,
+        "p95": 1,
+        "max": 1
+      },
+      "layoutAllocBytes": {
+        "median": 486552,
+        "p95": 487384,
+        "max": 487720
+      },
+      "frameAllocBytes": {
+        "median": 8937446,
+        "p95": 8944254,
+        "max": 8944342
+      }
+    },
+    {
+      "name": "dashboard-scroll/cell",
+      "frames": 200,
+      "totalUs": {
+        "median": 4172.6,
+        "p95": 8454.8,
+        "max": 8829
+      },
+      "applyUs": {
+        "median": 245.8,
+        "p95": 335.1,
+        "max": 373.3
+      },
+      "layoutUs": {
+        "median": 360.4,
+        "p95": 522.4,
+        "max": 585.2
+      },
+      "commitUs": {
+        "median": 3302.5,
+        "p95": 7381.8,
+        "max": 8086.2
+      },
+      "stagesUs": {
+        "layout": {
+          "median": 341,
+          "p95": 502.9,
+          "max": 566.1
+        },
+        "paint": {
+          "median": 458.2,
+          "p95": 519.3,
+          "max": 876.3
+        },
+        "graphics_plan": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "cell_backend": {
+          "median": 2108.2,
+          "p95": 2347.3,
+          "max": 2455.1
+        },
+        "diff": {
+          "median": 679.3,
+          "p95": 803.5,
+          "max": 856.5
+        },
+        "ansi": {
+          "median": 0.1,
+          "p95": 3751.4,
+          "max": 4319.9
+        }
+      },
+      "bytes": {
+        "median": 0,
+        "p95": 94474,
+        "max": 94647
+      },
+      "graphicsResourceBytes": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsResources": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsDamageRects": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "layoutAllocBytes": {
+        "median": 452776,
+        "p95": 516712,
+        "max": 516712
+      },
+      "frameAllocBytes": {
+        "median": 14311060,
+        "p95": 19587873,
+        "max": 19859142
+      }
+    },
+    {
+      "name": "dashboard-scroll/kitty",
+      "frames": 200,
+      "totalUs": {
+        "median": 3372,
+        "p95": 3821.6,
+        "max": 3692.1
+      },
+      "applyUs": {
+        "median": 221.5,
+        "p95": 248.9,
+        "max": 344
+      },
+      "layoutUs": {
+        "median": 343.2,
+        "p95": 467.6,
+        "max": 484.4
+      },
+      "commitUs": {
+        "median": 2569.3,
+        "p95": 2834.5,
+        "max": 2922.5
+      },
+      "stagesUs": {
+        "layout": {
+          "median": 324.5,
+          "p95": 448.8,
+          "max": 465.5
+        },
+        "paint": {
+          "median": 874.2,
+          "p95": 967.6,
+          "max": 1011
+        },
+        "graphics_plan": {
+          "median": 492.6,
+          "p95": 605.8,
+          "max": 643.9
+        },
+        "cell_backend": {
+          "median": 741.9,
+          "p95": 780.3,
+          "max": 853.5
+        },
+        "diff": {
+          "median": 304.5,
+          "p95": 352,
+          "max": 370.9
+        },
+        "ansi": {
+          "median": 0,
+          "p95": 55.6,
+          "max": 96.4
+        }
+      },
+      "bytes": {
+        "median": 0,
+        "p95": 4273,
+        "max": 5153
+      },
+      "graphicsResourceBytes": {
+        "median": 3437568,
+        "p95": 4008960,
+        "max": 4008960
+      },
+      "graphicsResources": {
+        "median": 20,
+        "p95": 23,
+        "max": 23
+      },
+      "graphicsDamageRects": {
+        "median": 0,
+        "p95": 1,
+        "max": 1
+      },
+      "layoutAllocBytes": {
+        "median": 452776,
+        "p95": 516712,
+        "max": 516712
+      },
+      "frameAllocBytes": {
+        "median": 9259250,
+        "p95": 10795746,
+        "max": 11356165
+      }
+    },
+    {
+      "name": "resize-storm/cell",
+      "frames": 200,
+      "totalUs": {
+        "median": 45338.3,
+        "p95": 71509,
+        "max": 51868.9
+      },
+      "applyUs": {
+        "median": 25638.5,
+        "p95": 29281.9,
+        "max": 30385.5
+      },
+      "layoutUs": {
+        "median": 14911.5,
+        "p95": 17085.6,
+        "max": 34943.8
+      },
+      "commitUs": {
+        "median": 1988.1,
+        "p95": 2553.2,
+        "max": 2752.5
+      },
+      "stagesUs": {
+        "layout": {
+          "median": 14383,
+          "p95": 16544.6,
+          "max": 34401.7
+        },
+        "paint": {
+          "median": 390.1,
+          "p95": 524.9,
+          "max": 589.1
+        },
+        "graphics_plan": {
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "cell_backend": {
+          "median": 1297,
+          "p95": 1614.6,
+          "max": 1737.5
+        },
+        "diff": {
+          "median": 186,
+          "p95": 287.9,
+          "max": 313.6
+        },
+        "ansi": {
+          "median": 69.8,
+          "p95": 100.5,
+          "max": 110.5
+        }
+      },
+      "bytes": {
+        "median": 4346,
+        "p95": 7329,
+        "max": 8527
+      },
+      "graphicsResourceBytes": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsResources": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsDamageRects": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "layoutAllocBytes": {
+        "median": 11443608,
+        "p95": 12604736,
+        "max": 65092520
+      },
+      "frameAllocBytes": {
+        "median": 126252709,
+        "p95": 133546180,
+        "max": 150075184
+      }
+    },
+    {
+      "name": "resize-storm/kitty",
+      "frames": 200,
+      "totalUs": {
+        "median": 49380.3,
+        "p95": 68106.2,
+        "max": 64333.7
+      },
+      "applyUs": {
+        "median": 28767.1,
+        "p95": 32430.8,
+        "max": 35095.8
+      },
+      "layoutUs": {
+        "median": 16735.6,
+        "p95": 19283.9,
+        "max": 38770.1
+      },
+      "commitUs": {
+        "median": 3733.4,
+        "p95": 4494.8,
+        "max": 8266.3
+      },
+      "stagesUs": {
+        "layout": {
+          "median": 16179.8,
+          "p95": 18617.3,
+          "max": 38206.5
+        },
+        "paint": {
+          "median": 760.8,
+          "p95": 998.9,
+          "max": 1083.1
+        },
+        "graphics_plan": {
+          "median": 151.2,
+          "p95": 200.7,
+          "max": 291.2
+        },
+        "cell_backend": {
+          "median": 1363.1,
+          "p95": 1712.6,
+          "max": 5628.3
+        },
+        "diff": {
+          "median": 192.2,
+          "p95": 290.7,
+          "max": 306.5
+        },
+        "ansi": {
+          "median": 72.2,
+          "p95": 105.9,
+          "max": 134
+        }
+      },
+      "bytes": {
+        "median": 4346,
+        "p95": 7329,
+        "max": 8527
+      },
+      "graphicsResourceBytes": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsResources": {
+        "median": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "graphicsDamageRects": {
+        "median": 1,
+        "p95": 1,
+        "max": 1
+      },
+      "layoutAllocBytes": {
+        "median": 11443608,
+        "p95": 12604736,
+        "max": 65092520
+      },
+      "frameAllocBytes": {
+        "median": 131053306,
+        "p95": 138558408,
+        "max": 154685097
+      }
+    }
+  ],
+  "wire": []
+}

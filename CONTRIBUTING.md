@@ -120,6 +120,38 @@ transcript and receipt; `SYTUI_TEST_PTY_FILTER=app-truecolor` selects the trueco
 case for repetition. Physical output retries yield between full-queue attempts
 within the existing deadline and write-call budget so the PTY reader can drain.
 
+## Performance budgets
+
+`npm run check:perf` (`scripts/check-budgets.mjs`) enforces the Alpha performance
+budgets. It builds when outputs are missing, runs the PTY scenarios
+`leaf-2000-direct`, `showcase-page`, `showcase-tab` and `counter` (the bundled
+`sytui` entry) three times each, takes the median of every metric, and runs the
+frame bench (`scripts/bench/run.mjs`, three runs, medians) against the committed
+`scripts/bench/baseline.json`. It prints a table and exits 1 on any miss.
+
+| Metric                                                           | Budget                                   |
+| ---------------------------------------------------------------- | ---------------------------------------- |
+| Keypress to first output byte (showcase page, tab; 2,000 leaves) | p50 <= 33 ms, p95 <= 50 ms               |
+| Leaf update, 2,000 nodes (`leaf-2000-direct` first byte)         | p95 <= 16 ms                             |
+| Cold start to first complete frame (Counter, showcase)           | <= 300 ms                                |
+| Idle CPU over 5 s after startup                                  | <= 1%                                    |
+| RSS after showcase start, and peak over the scenario             | <= 150 MB                                |
+| Frame bench median/p95 per scenario                              | <= baseline +25% (+50 us); bytes p95 +5% |
+
+Budgets and scenario options live in `scripts/bench/budgets.json`; budget
+parsing and evaluation are unit-tested in `scripts/check-budgets.test.mjs`. A
+first complete frame is the end of the output burst (no 50 ms gap) holding the
+scenario's ready marker. Idle CPU is the app process's CPU time delta over the
+idle window (`/proc` on Linux, `top` on macOS). The budgets are calibrated for a
+quiet macOS machine; run the check with nothing else building. After an
+intentional frame-bench change, refresh the baseline on a quiet machine with
+`node scripts/check-budgets.mjs --write-baseline` and commit it with the numbers.
+
+The Forgejo `Perf` workflow (`.forgejo/workflows/perf.yml`) runs `npm run check:perf`
+nightly and on manual dispatch. It is not part of the fast `check` job; the
+shared Linux runner is noisier than the budgets assume, so treat a single
+failure there as a prompt to rerun locally.
+
 ## Run the Linux CI check locally
 
 With Docker and [act](https://nektosact.com) installed, run the workflow's

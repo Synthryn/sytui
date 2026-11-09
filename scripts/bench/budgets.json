@@ -1,0 +1,103 @@
+{
+  "runs": 3,
+  "scenarios": {
+    "leaf-2000-direct": { "keys": 30 },
+    "showcase-page": { "keys": 30, "idle": 5 },
+    "showcase-tab": { "keys": 30 },
+    "counter": { "keys": 5, "idle": 5 }
+  },
+  "budgets": [
+    {
+      "scenario": "showcase-page",
+      "metric": "firstByte.p50",
+      "max": 33,
+      "unit": "ms",
+      "label": "keypress p50 (showcase page)"
+    },
+    {
+      "scenario": "showcase-page",
+      "metric": "firstByte.p95",
+      "max": 50,
+      "unit": "ms",
+      "label": "keypress p95 (showcase page)"
+    },
+    {
+      "scenario": "showcase-tab",
+      "metric": "firstByte.p50",
+      "max": 33,
+      "unit": "ms",
+      "label": "keypress p50 (showcase tab)"
+    },
+    {
+      "scenario": "showcase-tab",
+      "metric": "firstByte.p95",
+      "max": 50,
+      "unit": "ms",
+      "label": "keypress p95 (showcase tab)"
+    },
+    {
+      "scenario": "leaf-2000-direct",
+      "metric": "firstByte.p50",
+      "max": 33,
+      "unit": "ms",
+      "label": "keypress p50 (2,000 leaves)"
+    },
+    {
+      "scenario": "leaf-2000-direct",
+      "metric": "firstByte.p95",
+      "max": 16,
+      "unit": "ms",
+      "label": "leaf update p95 (2,000 nodes)"
+    },
+    {
+      "scenario": "counter",
+      "metric": "firstFrameMs",
+      "max": 300,
+      "unit": "ms",
+      "label": "cold start to first frame (packed Counter)"
+    },
+    {
+      "scenario": "showcase-page",
+      "metric": "firstFrameMs",
+      "max": 300,
+      "unit": "ms",
+      "label": "cold start to first frame (showcase)"
+    },
+    {
+      "scenario": "counter",
+      "metric": "idleCpuPercent",
+      "max": 1,
+      "unit": "%",
+      "label": "idle CPU (Counter)"
+    },
+    {
+      "scenario": "showcase-page",
+      "metric": "idleCpuPercent",
+      "max": 1,
+      "unit": "%",
+      "label": "idle CPU (showcase)"
+    },
+    {
+      "scenario": "showcase-page",
+      "metric": "rssMb.startup",
+      "max": 150,
+      "unit": "MB",
+      "label": "RSS after showcase start"
+    },
+    {
+      "scenario": "showcase-page",
+      "metric": "rssMb.max",
+      "max": 150,
+      "unit": "MB",
+      "label": "RSS peak (showcase scenario)"
+    },
+    {
+      "scenario": "counter",
+      "metric": "rssMb.max",
+      "max": 150,
+      "unit": "MB",
+      "label": "RSS peak (Counter)"
+    }
+  ],
+  "frameBench": { "tolerance": 0.25, "floorUs": 50, "bytesTolerance": 0.05, "frames": 200 }
+}

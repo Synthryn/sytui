@@ -3,7 +3,12 @@
  * Input-to-output latency of a terminal app in a real PTY (design C2 5.1).
  *
  * usage: node scripts/pty-latency/run.mjs --scenario showcase-tab|showcase-page|leaf-2000|leaf-2000-direct
- *          [--route cell|kitty] [--keys N] [--budget p50=33,p95=50] [--cols N --rows N]
+ *          |counter [--route cell|kitty] [--keys N] [--budget p50=33,p95=50] [--cols N --rows N]
+ *          [--idle SECONDS]
+ *
+ * Besides latency it reports the first complete frame (the end of the output burst holding
+ * the ready marker), RSS (MB after startup, after the scenario, and the maximum) and, with
+ * `--idle`, the app's CPU use over that many idle seconds after startup.
  *
  * The route is chosen by the terminal, not by env: `kitty` answers DA1, CSI 14t/16t,
  * DECRQM, CPR, OSC colour and Kitty `a=q` probes, `cell` never answers.
@@ -12,6 +17,8 @@
  * step, `quiet` is output silence required before the step, `wait` bounds those conditions.
  * Measures the app + PTY boundary only, not a terminal emulator's parse/render time.
  */
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { loadNodePty } from "../../examples/sytui-pty-smoke/test/node-pty-test-helper.mjs";
@@ -36,6 +43,12 @@ const SCENARIOS = {
     ready: "SyTUI showcase",
     key: (index) => click(index % 2 === 0 ? 10 : 13),
   },
+  // Smallest reference app, run through the bundled `sytui` entry (cold start, idle, RSS).
+  counter: {
+    command: ["scripts/pty-latency/fixtures/counter.mjs"],
+    ready: "count: ",
+    key: () => "j",
+  },
   "leaf-2000": {
     command: ["scripts/pty-latency/fixtures/leaf-2000.mjs"],
     ready: "keys: ",
@@ -55,10 +68,55 @@ const round = (summary) =>
         Object.entries(summary).map(([key, value]) => [key, Math.round(value * 10) / 10]),
       );
 
-export function buildSteps(scenario, keys) {
+/** Process RSS (MB) and cumulative CPU seconds; `null` once the process is gone. */
+export function sampleProcess(pid) {
+  const ps = spawnSync("ps", ["-o", "rss=", "-p", String(pid)], { encoding: "utf8" });
+  const rssKb = Number.parseInt(ps.stdout, 10);
+  if (!Number.isFinite(rssKb)) return null;
+  return { rssMb: rssKb / 1024, cpuSeconds: cpuSeconds(pid) };
+}
+
+function cpuSeconds(pid) {
+  if (process.platform === "linux") {
+    // Fields after the parenthesised comm: utime and stime are the 12th and 13th (clock ticks of 10 ms).
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    return (Number(fields[11]) + Number(fields[12])) / 100;
+  }
+  // macOS: `ps` only has whole seconds; `top` TIME+ has 10 ms resolution.
+  const top = spawnSync("top", ["-l", "1", "-pid", String(pid), "-stats", "time"], {
+    encoding: "utf8",
+  }).stdout;
+  return parseCpuTime(top.trim().split("\n").at(-1));
+}
+
+/** Seconds in `[[dd-]hh:]mm:ss[.ss]`. */
+export function parseCpuTime(text) {
+  const match = /^\s*(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)\s*$/u.exec(text);
+  if (match === null) throw new Error(`unrecognised cputime: ${text}`);
+  const [, days = 0, hours = 0, minutes, seconds] = match;
+  return ((Number(days) * 24 + Number(hours)) * 60 + Number(minutes)) * 60 + Number(seconds);
+}
+
+/**
+ * Time of the first complete frame: the end of the output burst (no gap of `gapMs` or more)
+ * that contains the ready marker, at chunk index `readyChunk`. `null` when it never appeared.
+ */
+export function frameEnd(chunks, readyChunk, gapMs) {
+  if (readyChunk < 0) return null;
+  let last = chunks[readyChunk];
+  for (const chunk of chunks.slice(readyChunk + 1)) {
+    if (chunk.ms - last.ms >= gapMs) break;
+    last = chunk;
+  }
+  return last.ms;
+}
+
+export function buildSteps(scenario, keys, idleSeconds = 0) {
   return [
     // Probes may time out before the first frame (cell route), so wait for the frame itself.
     { at: 0, when: scenario.ready, quiet: 1, wait: 15 },
+    ...(idleSeconds > 0 ? [{ at: 0, idle: idleSeconds }] : []),
     ...Array.from({ length: keys }, (_, index) => ({
       at: 0.05,
       output: true,
@@ -71,7 +129,7 @@ export function buildSteps(scenario, keys) {
   ];
 }
 
-async function runSteps({ terminal, steps, silent, geometry }) {
+async function runSteps({ terminal, steps, silent, geometry, readyMarker }) {
   const nodePtyChunks = [];
   const responder = createProbeResponder(geometry);
   const start = performance.now();
@@ -79,10 +137,17 @@ async function runSteps({ terminal, steps, silent, geometry }) {
   let seen = "";
   let lastOutput = 0;
   let exited = false;
+  let readySeen = false;
+  let readyChunk = -1;
+  const readyPattern = new RegExp(readyMarker, "u");
   terminal.onData((data) => {
     lastOutput = now();
     nodePtyChunks.push({ ms: lastOutput, bytes: Buffer.byteLength(data) });
     seen = (seen + data).slice(-4096);
+    if (!readySeen && readyPattern.test(seen)) {
+      readySeen = true;
+      readyChunk = nodePtyChunks.length - 1;
+    }
     if (!silent) {
       const reply = responder.feed(data);
       if (reply !== "") terminal.write(reply);
@@ -92,6 +157,11 @@ async function runSteps({ terminal, steps, silent, geometry }) {
     exited = true;
   });
   const sends = [];
+  const processSamples = { startup: null, end: null, max: 0, idleCpuPercent: null };
+  const record = (sample) => {
+    if (sample !== null) processSamples.max = Math.max(processSamples.max, sample.rssMb);
+    return sample;
+  };
   let lastStep = 0;
   for (const step of steps) {
     const earliest = lastStep + (step.at ?? 0) * 1000;
@@ -109,11 +179,25 @@ async function runSteps({ terminal, steps, silent, geometry }) {
     }
     if (exited) break;
     lastStep = now();
-    if (step.send !== undefined) {
+    // The first step waits for the first frame, so this is the post-startup sample.
+    processSamples.startup ??= record(sampleProcess(terminal.pid));
+    if (step.idle !== undefined) {
+      const before = processSamples.startup;
+      const began = now();
+      await new Promise((resolve) => setTimeout(resolve, step.idle * 1000));
+      const after = record(sampleProcess(terminal.pid));
+      if (before !== null && after !== null)
+        processSamples.idleCpuPercent =
+          ((after.cpuSeconds - before.cpuSeconds) / ((now() - began) / 1000)) * 100;
+      lastStep = now();
+    } else if (step.signal !== undefined) {
+      // Sample before the signal: an exited child reads as 0 KB.
+      processSamples.end = record(sampleProcess(terminal.pid));
+      terminal.kill(step.signal);
+    } else if (step.send !== undefined) {
       if (step.measure) sends.push(lastStep);
       terminal.write(step.send);
     } else if (step.resize !== undefined) terminal.resize(...step.resize);
-    else if (step.signal !== undefined) terminal.kill(step.signal);
   }
   const deadline = now() + 5000;
   await new Promise((resolve) => {
@@ -124,7 +208,7 @@ async function runSteps({ terminal, steps, silent, geometry }) {
     }, 10);
   });
   if (!exited) terminal.kill("SIGKILL");
-  return { chunks: nodePtyChunks, sends, cleanExit: exited };
+  return { chunks: nodePtyChunks, sends, cleanExit: exited, readyChunk, processSamples };
 }
 
 export async function measure({
@@ -135,6 +219,7 @@ export async function measure({
   rows,
   cellPixelWidth,
   cellPixelHeight,
+  idleSeconds = 0,
 }) {
   const scenario = SCENARIOS[scenarioName];
   if (scenario === undefined) throw new Error(`unknown scenario: ${scenarioName}`);
@@ -147,18 +232,30 @@ export async function measure({
     cwd: ROOT,
     env: { ...process.env, TERM: "xterm-kitty", COLORTERM: "truecolor", NO_COLOR: "" },
   });
-  const { chunks, sends, cleanExit } = await runSteps({
+  const { chunks, sends, cleanExit, readyChunk, processSamples } = await runSteps({
     terminal,
-    steps: buildSteps(scenario, keys),
+    readyMarker: scenario.ready,
+    steps: buildSteps(scenario, keys, idleSeconds),
     silent: route === "cell",
     geometry: { cols, rows, cellPixelWidth, cellPixelHeight },
   });
+  const firstFrameMs = frameEnd(chunks, readyChunk, BURST_GAP_MS);
   const samples = measureBursts(chunks, sends, BURST_GAP_MS);
   const column = (name) => samples.map((sample) => sample[name]).filter((value) => value !== null);
   return {
     scenario: scenarioName,
     route,
     startupFirstByteMs: chunks[0] === undefined ? null : Math.round(chunks[0].ms * 10) / 10,
+    firstFrameMs: firstFrameMs === null ? null : Math.round(firstFrameMs * 10) / 10,
+    idleCpuPercent:
+      processSamples.idleCpuPercent === null
+        ? null
+        : Math.round(processSamples.idleCpuPercent * 100) / 100,
+    rssMb: {
+      startup: processSamples.startup && Math.round(processSamples.startup.rssMb * 10) / 10,
+      end: processSamples.end && Math.round(processSamples.end.rssMb * 10) / 10,
+      max: processSamples.max === 0 ? null : Math.round(processSamples.max * 10) / 10,
+    },
     firstByte: round(summarize(column("firstMs"))),
     burstEnd: round(summarize(column("burstEndMs"))),
     bytes: chunks.reduce((total, chunk) => total + chunk.bytes, 0),
@@ -177,6 +274,7 @@ async function main() {
       budget: { type: "string" },
       cols: { type: "string", default: "150" },
       rows: { type: "string", default: "45" },
+      idle: { type: "string", default: "0" },
     },
   });
   const budget = values.budget === undefined ? [] : parseBudget(values.budget);
@@ -188,6 +286,7 @@ async function main() {
     rows: Number(values.rows),
     cellPixelWidth: 9,
     cellPixelHeight: 19,
+    idleSeconds: Number(values.idle),
   });
   const violations = checkBudget(report, budget);
   process.stdout.write(

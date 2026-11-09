@@ -1,0 +1,22 @@
+// Reference Counter through the bundled `sytui` entry: cold start, idle CPU and RSS.
+import { createElement as h, useSyncExternalStore } from "react";
+import { run } from "sytui";
+
+let count = 0;
+const listeners = new Set();
+const subscribe = (listener) => (listeners.add(listener), () => listeners.delete(listener));
+
+function Counter() {
+  const value = useSyncExternalStore(subscribe, () => count);
+  return h("text", null, `count: ${value}`);
+}
+
+run(h(Counter), {
+  interactionOptions: {
+    onKey: () => {
+      count += 1;
+      for (const listener of listeners) listener();
+      return true;
+    },
+  },
+});
