@@ -7,6 +7,17 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
+- `run()` renders through a direct React host config that sends native mutations
+  per commit; a text change in a 2,000-node tree is one `set-text` op. Catalogue
+  components keep working through one bridge until their replacements land.
+- React-style events on intrinsics: `onPress`, `onPressStart`/`onPressEnd`,
+  `onHoverStart`/`onHoverEnd`, `onFocus`/`onBlur`, `onKeyDown`/`onKeyUp` with
+  capture and bubble, `isDisabled`, and refs with `focus()`/`blur()`.
+  Controlled and uncontrolled `<input>` with `onChange`.
+- `sytui/testing`: `render()`, `screen` queries by text and role, and `user`
+  events (`press`, `type`, `keyboard`, `pointer`, `hover`, `resize`).
+- `npm run bench:pty` measures keypress-to-output latency in a pseudo-terminal
+  and checks budgets.
 - `run(<App />)` from `sytui` is the single application entry point. It owns one
   React root and the process boundary and returns `{ exit, waitUntilExit,
 rerender }`.
@@ -25,6 +36,8 @@ rerender }`.
 
 ### Changed
 
+- Native interaction evidence is checked with indexed lookups, and unchanged
+  catalogue subtrees are not lowered again on each commit.
 - Core contract 0.13 adds `slider`, `spinbutton`, `group`, `radiogroup`,
   `tooltip`, `meter`, `searchbox` and `gridcell` roles. Accessibility 0.6
   preserves legacy 0.5 vocabulary checks; catalogue 0.53 gives Slider its
