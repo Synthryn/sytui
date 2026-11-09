@@ -1,0 +1,138 @@
+//! Candidate-set lowering: atomic custom-property resolution, then per-declaration lowering.
+use std::collections::BTreeMap;
+
+use super::{
+    contract::{Declaration, ProgramRecord},
+    props::lower_property,
+    tokens::{Tok, Vars, tokenize},
+    value::{Diagnostic, Fail, LoweredDeclaration, LoweredSet, Reason, ThemeVariables},
+};
+
+const CSS_WIDE: [&str; 5] = ["inherit", "initial", "unset", "revert", "revert-layer"];
+
+/// CSS cascade order of one declaration, ascending priority (`!important` inverts layers).
+fn cascade_key(program: usize, index: usize, declaration: &Declaration<'_>) -> impl Ord + use<> {
+    let layered = !declaration.css_layer.is_empty();
+    let layer_rank = if declaration.important { layered } else { !layered };
+    (
+        declaration.important,
+        layer_rank,
+        declaration.specificity,
+        declaration.rule_order,
+        program,
+        index,
+    )
+}
+
+/// Custom-property environment of one candidate set: defaults, overridden by the cascade winner
+/// of every `--*` declaration across all programs of the set.
+fn environment(programs: &[&ProgramRecord<'_>]) -> BTreeMap<String, String> {
+    let mut raw = BTreeMap::new();
+    for program in programs {
+        for default in &program.custom_property_defaults {
+            raw.insert(default.name.to_owned(), default.value.to_owned());
+        }
+    }
+    let mut declared: Vec<_> = programs
+        .iter()
+        .enumerate()
+        .flat_map(|(p, program)| {
+            program
+                .declarations
+                .iter()
+                .enumerate()
+                .filter(|(_, d)| d.property.starts_with("--"))
+                .map(move |(i, d)| (cascade_key(p, i, d), d))
+        })
+        .collect();
+    declared.sort_by(|a, b| a.0.cmp(&b.0));
+    for (_, declaration) in declared {
+        raw.insert(declaration.property.to_owned(), declaration.value.to_owned());
+    }
+    raw
+}
+
+fn lower_one(
+    vars: &mut Vars<'_>,
+    declaration: &Declaration<'_>,
+) -> Result<super::props::Fields, Fail> {
+    let tokens = vars.substitute(tokenize(declaration.value)?)?;
+    if let [Tok::Ident(word)] = tokens.as_slice() {
+        if CSS_WIDE.contains(&word.as_str()) {
+            return Err(Fail {
+                reason: Reason::UnsupportedValue,
+                detail: format!("CSS-wide keyword `{word}` has no terminal cascade meaning"),
+            });
+        }
+    }
+    lower_property(&declaration.property.to_ascii_lowercase(), &tokens)
+}
+
+/// Lower every non-custom declaration of one candidate set.
+///
+/// `programs` are the rule branches of one candidate whose conditions already passed (the
+/// caller evaluates conditions). `--tw-*` and theme variables resolve against one shared
+/// environment, so intermediate variables written by one branch are seen by all of them.
+/// `external` supplies late-bound theme values, overriding `customPropertyDefaults` but never a
+/// variable declared by the set itself.
+///
+/// Every declaration either appears in [`LoweredSet::declarations`] (shorthands expand to
+/// several entries) or yields exactly one [`Diagnostic`].
+pub fn lower_programs(
+    programs: &[&ProgramRecord<'_>],
+    external: Option<ThemeVariables<'_>>,
+) -> LoweredSet {
+    let mut env = environment(programs);
+    if let Some(lookup) = external {
+        let defaults: Vec<String> = env.keys().cloned().collect();
+        let declared: Vec<&str> = programs
+            .iter()
+            .flat_map(|program| program.declarations.iter())
+            .filter(|d| d.property.starts_with("--"))
+            .map(|d| d.property)
+            .collect();
+        for name in defaults {
+            if declared.contains(&name.as_str()) {
+                continue;
+            }
+            if let Some(value) = lookup(&name) {
+                env.insert(name, value);
+            }
+        }
+    }
+    let mut vars = Vars::new(env, external);
+    let mut set = LoweredSet::default();
+    for program in programs {
+        let mut order = 0_u32;
+        for declaration in &program.declarations {
+            if declaration.property.starts_with("--") {
+                continue;
+            }
+            match lower_one(&mut vars, declaration) {
+                Ok(fields) => {
+                    for (key, value) in fields {
+                        set.declarations.push(LoweredDeclaration {
+                            program_id: program.program_id,
+                            key,
+                            value,
+                            important: declaration.important,
+                            css_layer: declaration.css_layer.to_owned(),
+                            specificity: declaration.specificity,
+                            rule_order: declaration.rule_order,
+                            order,
+                        });
+                        order = order.saturating_add(1);
+                    }
+                }
+                Err(fail) => set.diagnostics.push(Diagnostic::new(
+                    program.program_id,
+                    declaration.property,
+                    declaration.value,
+                    fail.reason,
+                    fail.detail,
+                )),
+            }
+        }
+    }
+    set
+}

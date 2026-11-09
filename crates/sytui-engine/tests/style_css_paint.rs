@@ -1,0 +1,591 @@
+//! Paint-family lowering: colour, border, radius, shadow, gradient, opacity.
+//! Colour references were produced independently with lightningcss (CSS Color 4 conversion);
+//! the cascade fixtures are the real tailwindcss 4.3.5 declarations.
+mod style_css_common;
+
+use style_css_common::{
+    TestResult, assert_close, color, keys, lower, px, record, rgba, sum, value,
+};
+use sytui_engine::style_css::{
+    Color, Gradient, GradientKind, InterpolationSpace, Length, LinearDirection, LoweredValue,
+    RadialShape, Reason, Rgba, lower_programs,
+};
+
+#[test]
+fn oklch_theme_colours_match_independent_conversion() -> TestResult {
+    // tailwind red-500 / blue-500 theme values
+    assert_close(color("oklch(63.7% 0.237 25.331)")?, [0xfb, 0x2c, 0x36, 255], 1);
+    // blue-500 lies slightly outside sRGB; CSS Color 4 chroma-reduction mapping gives the
+    // published Tailwind v4 sRGB value #2b7fff (a plain clip, as in lightningcss, gives #3080ff)
+    assert_close(color("oklch(62.3% 0.214 259.815)")?, [0x2b, 0x7f, 0xff, 255], 1);
+    assert_close(color("oklch(62.3% 0.214 259.815 / 0.3)")?, [0x2b, 0x7f, 0xff, 0x4d], 1);
+    assert_close(color("oklab(0.5 0.1 -0.1)")?, [0x81, 0x45, 0x9a, 255], 1);
+    assert_close(color("oklch(100% 0 0)")?, [255, 255, 255, 255], 0);
+    assert_close(color("oklch(0 0 0)")?, [0, 0, 0, 255], 0);
+    Ok(())
+}
+
+#[test]
+fn out_of_gamut_colours_are_mapped_into_srgb_not_wrapped() -> TestResult {
+    // CSS Color 4 gamut mapping keeps lightness and hue (OKLab distance to the authored colour
+    // is small and the result is clearly not a wrapped/saturated-channel artifact).
+    for (css, lch) in [
+        ("oklch(0.7 0.3 150)", [0.7, 0.3, 150.0]),
+        ("oklch(0.5 0.4 30)", [0.5, 0.4, 30.0]),
+        ("oklch(0.99 0.2 100)", [0.99, 0.2, 100.0]),
+        ("oklch(0.2 0.4 300)", [0.2, 0.4, 300.0]),
+    ] {
+        let got = color(css)?;
+        let (l, a, b) = oklab_of(got);
+        assert!((l - lch[0]).abs() < 0.04, "{css}: lightness {l}");
+        let want_a = lch[1] * lch[2].to_radians().cos();
+        let want_b = lch[1] * lch[2].to_radians().sin();
+        let hue = b.atan2(a).to_degrees().rem_euclid(360.0);
+        assert!((hue - lch[2]).abs() < 8.0, "{css}: hue {hue}");
+        assert!(a.hypot(b) < want_a.hypot(want_b), "{css}: chroma must shrink into gamut");
+    }
+    // lightness at or beyond the extremes maps to white/black whatever the chroma
+    assert_close(color("oklch(1.5 0.4 30)")?, [255, 255, 255, 255], 0);
+    assert_close(color("oklch(0 0.4 30)")?, [0, 0, 0, 255], 0);
+    Ok(())
+}
+
+/// Test-side `OKLab` of an sRGB colour (Ottosson's reference definition, independent of the engine).
+#[expect(
+    clippy::many_single_char_names,
+    clippy::unreadable_literal,
+    reason = "published OKLab matrices"
+)]
+fn oklab_of(color: Rgba) -> (f64, f64, f64) {
+    let lin = |v: u8| {
+        let v = f64::from(v) / 255.0;
+        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    };
+    let (r, g, b) = (lin(color.r), lin(color.g), lin(color.b));
+    let l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b).cbrt();
+    let m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b).cbrt();
+    let s = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b).cbrt();
+    (
+        0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+    )
+}
+
+#[test]
+fn legacy_and_modern_srgb_syntaxes() -> TestResult {
+    assert_close(color("#abc")?, [0xaa, 0xbb, 0xcc, 255], 0);
+    assert_close(color("#ABCD")?, [0xaa, 0xbb, 0xcc, 0xdd], 0);
+    assert_close(color("#12345678")?, [0x12, 0x34, 0x56, 0x78], 0);
+    assert_close(color("#0000")?, [0, 0, 0, 0], 0);
+    assert_close(color("rebeccapurple")?, [0x66, 0x33, 0x99, 255], 0);
+    assert_close(color("TRANSPARENT")?, [0, 0, 0, 0], 0);
+    assert_close(color("rgb(10% 20% 30% / 50%)")?, [0x1a, 0x33, 0x4d, 0x80], 1);
+    assert_close(color("rgb(255, 128, 0)")?, [255, 128, 0, 255], 0);
+    assert_close(color("rgba(255, 128, 0, 0.25)")?, [255, 128, 0, 64], 0);
+    assert_close(color("rgb(300 -5 0)")?, [255, 0, 0, 255], 0);
+    assert_close(color("hsl(210 50% 40%)")?, [0x33, 0x66, 0x99, 255], 1);
+    assert_close(color("hsl(120deg 100% 25% / 0.5)")?, [0, 0x80, 0, 0x80], 1);
+    assert_close(color("hsla(0.5turn, 100%, 50%, 1)")?, [0, 255, 255, 255], 1);
+    Ok(())
+}
+
+#[test]
+fn color_mix_premultiplies_alpha_and_normalizes_percentages() -> TestResult {
+    // `bg-red-500/50` forms: mixing with transparent keeps the colour and halves alpha
+    assert_close(
+        color("color-mix(in srgb, oklch(63.7% 0.237 25.331) 50%, transparent)")?,
+        [0xfb, 0x2c, 0x36, 0x80],
+        1,
+    );
+    assert_close(
+        color("color-mix(in oklab, oklch(63.7% 0.237 25.331) 50%, transparent)")?,
+        [0xfb, 0x2c, 0x36, 0x80],
+        1,
+    );
+    assert_close(color("color-mix(in oklab, red 25%, blue)")?, [0x51, 0x47, 0xd2, 255], 1);
+    assert_close(color("color-mix(in srgb, red, blue)")?, [0x80, 0x00, 0x80, 255], 1);
+    assert_close(color("color-mix(in oklch, red 30%, blue)")?, [0x86, 0x00, 0xe4, 255], 6); // out of gamut: mapping differs slightly between engines
+    // hue methods (CSS Color 5): hues 20deg and 80deg meet at 50 (shorter), 230 (longer),
+    // 50 (increasing) and 230 (decreasing)
+    for (method, hue) in
+        [("", 50), ("longer hue", 230), ("increasing hue", 50), ("decreasing hue", 230)]
+    {
+        let mixed =
+            color(&format!("color-mix(in oklch {method}, oklch(0.6 0.1 20), oklch(0.6 0.1 80))"))?;
+        let direct = color(&format!("oklch(0.6 0.1 {hue})"))?;
+        assert_close(mixed, [direct.r, direct.g, direct.b, 255], 1);
+    }
+    // percentages that sum below 100% scale alpha, e.g. 30% + 30% of opaque => alpha 0.6
+    assert_close(color("color-mix(in srgb, white 30%, black 30%)")?, [0x80, 0x80, 0x80, 0x99], 1);
+    // the second percentage is the complement when omitted
+    assert_close(color("color-mix(in srgb, white, black 25%)")?, [0xbf, 0xbf, 0xbf, 255], 1);
+    // var() inside color-mix resolves from the theme (dark:/opacity modifier forms)
+    let set = lower(&[(
+        "background-color",
+        "color-mix(in oklab, var(--color-red-500) 50%, transparent)",
+    )]);
+    assert_close(rgba(value(&set, "background-color")?)?, [0xfb, 0x2c, 0x36, 0x80], 1);
+    Ok(())
+}
+
+#[test]
+fn current_color_and_its_alpha_modifier() -> TestResult {
+    assert_eq!(
+        value(&lower(&[("color", "currentColor")]), "color")?,
+        &LoweredValue::Color(Color::CurrentColor { alpha: 255 })
+    );
+    // `bg-current/50`
+    assert_eq!(
+        value(
+            &lower(&[("background-color", "color-mix(in oklab, currentcolor 50%, transparent)")]),
+            "background-color"
+        )?,
+        &LoweredValue::Color(Color::CurrentColor { alpha: 128 })
+    );
+    assert_eq!(
+        value(
+            &lower(&[("background-color", "color-mix(in srgb, transparent, currentcolor 25%)")]),
+            "background-color"
+        )?,
+        &LoweredValue::Color(Color::CurrentColor { alpha: 64 })
+    );
+    // an unresolvable blend of currentColor with a real colour is refused, not guessed
+    let set = lower(&[("color", "color-mix(in srgb, currentcolor, red)")]);
+    assert_eq!(set.diagnostics[0].reason, Reason::UnsupportedValue);
+    Ok(())
+}
+
+#[test]
+fn colour_rejections() {
+    let rejected = [
+        ("lab(50% 40 59.5)", Reason::UnsupportedValue),
+        ("lch(50% 40 59.5)", Reason::UnsupportedValue),
+        ("hwb(90 0% 0%)", Reason::UnsupportedValue),
+        ("color(display-p3 1 0 0)", Reason::UnsupportedValue),
+        ("notacolour", Reason::UnsupportedValue),
+        ("#12", Reason::InvalidValue),
+        ("#12345", Reason::InvalidValue),
+        ("#ggg", Reason::InvalidValue),
+        ("rgb(1 2)", Reason::InvalidValue),
+        ("rgb(1, 2 3)", Reason::InvalidValue),
+        ("rgb(1 2 3 / 0.5 / 0.5)", Reason::InvalidValue),
+        ("rgb(1 2 3 / red)", Reason::InvalidValue),
+        ("rgb(none 2 3)", Reason::UnsupportedValue),
+        ("oklch(0.5 0.1)", Reason::InvalidValue),
+        ("oklch(50% 0.1 20px)", Reason::InvalidValue),
+        ("color-mix(in srgb, red)", Reason::InvalidValue),
+        ("color-mix(red, blue)", Reason::InvalidValue),
+        ("color-mix(in lab, red, blue)", Reason::UnsupportedValue),
+        ("color-mix(in srgb, red 120%, blue)", Reason::InvalidValue),
+        ("color-mix(in srgb, red 0%, blue 0%)", Reason::InvalidValue),
+        ("color-mix(in oklab shorter hue, red, blue)", Reason::InvalidValue),
+        ("red blue", Reason::InvalidValue),
+        ("", Reason::InvalidValue),
+    ];
+    for (css, reason) in rejected {
+        let set = lower(&[("color", css)]);
+        assert!(set.declarations.is_empty(), "{css}");
+        assert_eq!(set.diagnostics.len(), 1, "{css}");
+        assert_eq!(set.diagnostics[0].reason, reason, "{css}: {}", set.diagnostics[0].detail);
+        assert_eq!(set.diagnostics[0].property, "color");
+    }
+}
+
+#[test]
+fn colour_properties_and_borders() -> TestResult {
+    // `[color:rebeccapurple]`
+    assert_close(color("rebeccapurple")?, [0x66, 0x33, 0x99, 255], 0);
+    let set = lower(&[("background-color", "red"), ("outline-color", "#00f")]);
+    assert_close(rgba(value(&set, "background-color")?)?, [255, 0, 0, 255], 0);
+    assert_close(rgba(value(&set, "outline-color")?)?, [0, 0, 255, 255], 0);
+
+    // `border`: style from --tw-border-style (default solid), width 1px; four sides each
+    let set = lower(&[("border-style", "var(--tw-border-style)"), ("border-width", "1px")]);
+    assert_eq!(set.diagnostics, []);
+    assert_eq!(set.declarations.len(), 8);
+    for side in ["top", "right", "bottom", "left"] {
+        assert_eq!(value(&set, &format!("border-{side}-style"))?, &LoweredValue::Keyword("solid"));
+        assert_eq!(value(&set, &format!("border-{side}-width"))?, &px(1.0));
+    }
+    let set = lower(&[("border-color", "red blue"), ("border-top-color", "#fff")]);
+    assert_close(rgba(value(&set, "border-left-color")?)?, [0, 0, 255, 255], 0);
+    assert_close(rgba(value(&set, "border-bottom-color")?)?, [255, 0, 0, 255], 0);
+    assert_close(rgba(value(&set, "border-top-color")?)?, [255, 255, 255, 255], 0);
+    // `border-x`, `border-s`: logical sides map to left/right under LTR
+    let set = lower(&[("border-inline-width", "2px"), ("border-inline-start-style", "dashed")]);
+    assert_eq!(keys(&set), ["border-left-width", "border-right-width", "border-left-style"]);
+    assert_eq!(value(&set, "border-left-style")?, &LoweredValue::Keyword("dashed"));
+    assert_eq!(value(&lower(&[("border-width", "thick")]), "border-top-width")?, &px(5.0));
+    for (property, css) in [
+        ("border-width", "-1px"),
+        ("border-width", "50%"),
+        ("border-width", "1px 2px 3px 4px 5px"),
+        ("border-style", "groove"),
+        ("border-left-style", "solid dashed"),
+        ("border-color", "nope"),
+        ("outline-width", "-1px"),
+        ("outline-style", "wavy"),
+    ] {
+        assert_eq!(lower(&[(property, css)]).diagnostics.len(), 1, "{property}: {css}");
+    }
+    assert_eq!(value(&lower(&[("outline-offset", "-2px")]), "outline-offset")?, &px(-2.0));
+    Ok(())
+}
+
+#[test]
+fn radius_forms() -> TestResult {
+    // `rounded-full`
+    let set = lower(&[("border-radius", "calc(infinity * 1px)")]);
+    assert_eq!(
+        keys(&set),
+        [
+            "border-top-left-radius",
+            "border-top-right-radius",
+            "border-bottom-right-radius",
+            "border-bottom-left-radius"
+        ]
+    );
+    for key in keys(&set) {
+        assert_eq!(value(&set, key)?, &LoweredValue::Length(Length::Full));
+    }
+    let set = lower(&[("border-radius", "0.5rem")]);
+    assert_eq!(value(&set, "border-bottom-left-radius")?, &px(8.0));
+    let set = lower(&[("border-radius", "1px 2px 3px 4px")]);
+    assert_eq!(value(&set, "border-top-left-radius")?, &px(1.0));
+    assert_eq!(value(&set, "border-top-right-radius")?, &px(2.0));
+    assert_eq!(value(&set, "border-bottom-right-radius")?, &px(3.0));
+    assert_eq!(value(&set, "border-bottom-left-radius")?, &px(4.0));
+    let set = lower(&[("border-radius", "1px 2px")]);
+    assert_eq!(value(&set, "border-bottom-right-radius")?, &px(1.0));
+    assert_eq!(value(&set, "border-bottom-left-radius")?, &px(2.0));
+    let set = lower(&[("border-radius", "1px 2px 3px")]);
+    assert_eq!(value(&set, "border-bottom-left-radius")?, &px(2.0));
+    // logical corners (`rounded-s`): start-start is top-left under LTR
+    let set = lower(&[
+        ("border-start-start-radius", "4px"),
+        ("border-end-end-radius", "calc(infinity * 1px)"),
+    ]);
+    assert_eq!(value(&set, "border-top-left-radius")?, &px(4.0));
+    assert_eq!(value(&set, "border-bottom-right-radius")?, &LoweredValue::Length(Length::Full));
+    assert_eq!(
+        value(&lower(&[("border-top-left-radius", "50%")]), "border-top-left-radius")?,
+        &sum(0.0, 50.0)
+    );
+    for (css, reason) in [
+        ("10px / 20px", Reason::UnsupportedValue),
+        ("-1px", Reason::InvalidValue),
+        ("1px 2px 3px 4px 5px", Reason::InvalidValue),
+        ("calc(infinity * -1px)", Reason::LimitExceeded),
+        ("auto", Reason::UnsupportedValue),
+    ] {
+        let set = lower(&[("border-radius", css)]);
+        assert_eq!(set.diagnostics.len(), 1, "{css}");
+        assert_eq!(set.diagnostics[0].reason, reason, "{css}: {}", set.diagnostics[0].detail);
+    }
+    let set = lower(&[("border-top-left-radius", "1px 2px")]);
+    assert_eq!(set.diagnostics[0].reason, Reason::UnsupportedValue);
+    Ok(())
+}
+
+#[test]
+fn opacity_accepts_numbers_percentages_and_clamps() -> TestResult {
+    for (css, expected) in
+        [("0.5", 0.5), ("50%", 0.5), ("1.5", 1.0), ("-1", 0.0), ("calc(1 / 4)", 0.25), ("0", 0.0)]
+    {
+        assert_eq!(
+            value(&lower(&[("opacity", css)]), "opacity")?,
+            &LoweredValue::Number(expected),
+            "{css}"
+        );
+    }
+    for css in ["50px", "half", "calc(1px)"] {
+        assert_eq!(lower(&[("opacity", css)]).diagnostics.len(), 1, "{css}");
+    }
+    Ok(())
+}
+
+fn black(alpha: u8) -> Color {
+    Color::Rgba(Rgba { r: 0, g: 0, b: 0, a: alpha })
+}
+
+#[test]
+fn shadow_md_resolves_atomically_and_drops_transparent_layers() -> TestResult {
+    // shadow-md: --tw-shadow with a colour-fallback var, then box-shadow composing five layers.
+    let set = lower(&[
+        (
+            "--tw-shadow",
+            "0 4px 6px -1px var(--tw-shadow-color, rgb(0 0 0 / 0.1)), 0 2px 4px -2px var(--tw-shadow-color, rgb(0 0 0 / 0.1))",
+        ),
+        (
+            "box-shadow",
+            "var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow)",
+        ),
+    ]);
+    assert_eq!(set.diagnostics, []);
+    let LoweredValue::Shadows(shadows) = value(&set, "box-shadow")? else {
+        return Err("not shadows".into());
+    };
+    assert_eq!(shadows.len(), 2, "the four `0 0 #0000` defaults have no visual effect");
+    assert_eq!(
+        (shadows[0].x, shadows[0].y, shadows[0].blur, shadows[0].spread),
+        (0.0, 4.0, 6.0, -1.0)
+    );
+    assert_eq!(
+        (shadows[1].x, shadows[1].y, shadows[1].blur, shadows[1].spread),
+        (0.0, 2.0, 4.0, -2.0)
+    );
+    assert!(!shadows[0].inset);
+    assert_eq!(shadows[0].color, black(26)); // 0.1 * 255 = 25.5 -> 26
+    assert_eq!(shadows[1].color, black(26));
+    Ok(())
+}
+
+#[test]
+fn shadow_colour_override_and_alpha_variable() -> TestResult {
+    // `shadow-md shadow-red-500`: --tw-shadow-color replaces the fallback colour
+    let set = lower(&[
+        ("--tw-shadow", "0 1px 2px var(--tw-shadow-color, #000)"),
+        (
+            "--tw-shadow-color",
+            "color-mix(in oklab, var(--color-red-500) var(--tw-shadow-alpha), transparent)",
+        ),
+        ("box-shadow", "var(--tw-shadow)"),
+    ]);
+    assert_eq!(set.diagnostics, []);
+    let LoweredValue::Shadows(shadows) = value(&set, "box-shadow")? else {
+        return Err("not shadows".into());
+    };
+    assert_eq!(shadows.len(), 1);
+    let Color::Rgba(color) = shadows[0].color else { return Err("not rgba".into()) };
+    assert_close(color, [0xfb, 0x2c, 0x36, 255], 1);
+    Ok(())
+}
+
+#[test]
+fn ring_shadow_inset_toggle_and_current_color_default() -> TestResult {
+    // ring-2: spread = 2px + ring offset width, colour defaults to currentcolor
+    let ring = "var(--tw-ring-inset,) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor)";
+    let set = lower(&[("--tw-ring-shadow", ring), ("box-shadow", "var(--tw-ring-shadow)")]);
+    let LoweredValue::Shadows(shadows) = value(&set, "box-shadow")? else {
+        return Err("not shadows".into());
+    };
+    assert_eq!(shadows.len(), 1);
+    assert!(!shadows[0].inset);
+    assert_eq!(shadows[0].spread, 2.0);
+    assert_eq!(shadows[0].color, Color::CurrentColor { alpha: 255 });
+    // `ring-inset` sets --tw-ring-inset to `inset`
+    let set = lower(&[
+        ("--tw-ring-inset", "inset"),
+        ("--tw-ring-shadow", ring),
+        ("box-shadow", "var(--tw-ring-shadow)"),
+    ]);
+    let LoweredValue::Shadows(shadows) = value(&set, "box-shadow")? else {
+        return Err("not shadows".into());
+    };
+    assert!(shadows[0].inset);
+    Ok(())
+}
+
+#[test]
+fn shadow_grammar_rejections() -> TestResult {
+    assert_eq!(
+        value(&lower(&[("box-shadow", "none")]), "box-shadow")?,
+        &LoweredValue::Shadows(Vec::new())
+    );
+    let inset = lower(&[("box-shadow", "inset 1px 2px red")]);
+    let LoweredValue::Shadows(shadows) = value(&inset, "box-shadow")? else {
+        return Err("not shadows".into());
+    };
+    assert!(shadows[0].inset);
+    assert_eq!(shadows[0].color, Color::Rgba(Rgba { r: 255, g: 0, b: 0, a: 255 }));
+    assert_eq!(shadows[0].blur, 0.0);
+    for (css, reason) in [
+        ("1px", Reason::InvalidValue),
+        ("1px 2px -3px", Reason::InvalidValue),
+        ("1px 2px 3px 4px 5px", Reason::InvalidValue),
+        ("1px 2px red blue", Reason::InvalidValue),
+        ("inset inset 1px 1px", Reason::InvalidValue),
+        ("1px 2px 10%", Reason::InvalidValue),
+        ("1em 2px", Reason::UnsupportedValue),
+        ("1px 2px,", Reason::InvalidValue),
+        ("", Reason::InvalidValue),
+    ] {
+        let set = lower(&[("box-shadow", css)]);
+        assert_eq!(set.diagnostics.len(), 1, "{css}");
+        assert_eq!(set.diagnostics[0].reason, reason, "{css}: {}", set.diagnostics[0].detail);
+    }
+    let many = vec!["0 0 1px red"; 17].join(", ");
+    assert_eq!(lower(&[("box-shadow", &many)]).diagnostics[0].reason, Reason::LimitExceeded);
+    Ok(())
+}
+
+fn grad(set: &sytui_engine::style_css::LoweredSet) -> Result<&Gradient, String> {
+    match value(set, "background-image")? {
+        LoweredValue::Gradient(Some(gradient)) => Ok(gradient),
+        other => Err(format!("not a gradient: {other:?}")),
+    }
+}
+
+#[test]
+fn tailwind_gradient_candidate_set_resolves_variables_across_programs() -> TestResult {
+    // bg-linear-to-r from-red-500 to-blue-500 = the four real fixture programs of one set.
+    let utility = record(
+        1,
+        &[
+            ("--tw-gradient-position", "to right"),
+            ("background-image", "linear-gradient(var(--tw-gradient-stops))"),
+        ],
+    );
+    let oklab = record(2, &[("--tw-gradient-position", "to right in oklab")]);
+    let from = record(
+        3,
+        &[
+            ("--tw-gradient-from", "var(--color-red-500)"),
+            (
+                "--tw-gradient-stops",
+                "var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position))",
+            ),
+        ],
+    );
+    let to = record(
+        4,
+        &[
+            ("--tw-gradient-to", "var(--color-blue-500)"),
+            (
+                "--tw-gradient-stops",
+                "var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position))",
+            ),
+        ],
+    );
+    let mut oklab = oklab;
+    oklab.declarations[0].rule_order = 100; // the supports branch is emitted later and wins
+    let set = lower_programs(&[&utility, &oklab, &from, &to], None);
+    assert_eq!(set.diagnostics, []);
+    let gradient = grad(&set)?;
+    assert_eq!(gradient.kind, GradientKind::Linear(LinearDirection::Angle(90.0)));
+    assert_eq!(gradient.space, InterpolationSpace::Oklab);
+    assert_eq!(gradient.stops.len(), 2);
+    assert_eq!(gradient.stops[0].position, 0.0);
+    assert_eq!(gradient.stops[1].position, 100.0);
+    let Color::Rgba(first) = gradient.stops[0].color else { return Err("stop 0".into()) };
+    let Color::Rgba(last) = gradient.stops[1].color else { return Err("stop 1".into()) };
+    assert_close(first, [0xfb, 0x2c, 0x36, 255], 1);
+    assert_close(last, [0x2b, 0x7f, 0xff, 255], 1);
+
+    // without the later override the plain `to right` (srgb) branch applies
+    let set = lower_programs(&[&utility, &from, &to], None);
+    assert_eq!(grad(&set)?.space, InterpolationSpace::Srgb);
+
+    // `to-blue-500` alone: from defaults to transparent (#0000), fading to blue
+    let set = lower_programs(&[&utility, &to], None);
+    let gradient = grad(&set)?;
+    assert_eq!(gradient.stops[0].color, black(0));
+    Ok(())
+}
+
+#[test]
+fn cascade_winner_decides_custom_property_value() -> TestResult {
+    // The later rule order wins over the earlier; !important beats both; unlayered beats layered.
+    let mut a = record(1, &[("--x", "10px"), ("width", "var(--x)")]);
+    let mut b = record(2, &[("--x", "20px")]);
+    b.declarations[0].rule_order = 50;
+    let set = lower_programs(&[&a, &b], None);
+    assert_eq!(value(&set, "width")?, &px(20.0));
+    b.declarations[0].rule_order = 1;
+    let set = lower_programs(&[&a, &b], None);
+    assert_eq!(value(&set, "width")?, &px(10.0));
+    a.declarations[0].important = true;
+    b.declarations[0].rule_order = 90;
+    let set = lower_programs(&[&a, &b], None);
+    assert_eq!(value(&set, "width")?, &px(10.0));
+    a.declarations[0].important = false;
+    b.declarations[0].css_layer = "";
+    a.declarations[0].rule_order = 99;
+    let set = lower_programs(&[&a, &b], None);
+    assert_eq!(value(&set, "width")?, &px(20.0), "unlayered normal declarations beat layered ones");
+    Ok(())
+}
+
+#[test]
+fn explicit_gradients_cover_directions_spaces_and_stop_resolution() -> TestResult {
+    let set = lower(&[("background-image", "linear-gradient(45deg, red, blue 50%, green)")]);
+    let g = grad(&set)?;
+    assert_eq!(g.kind, GradientKind::Linear(LinearDirection::Angle(45.0)));
+    assert_eq!(g.space, InterpolationSpace::Srgb);
+    assert_eq!(g.stops.iter().map(|s| s.position).collect::<Vec<_>>(), [0.0, 50.0, 100.0]);
+
+    // unpositioned stops are spaced evenly between positioned neighbours
+    let set = lower(&[("background-image", "linear-gradient(red, yellow, lime, blue)")]);
+    let positions: Vec<f64> = grad(&set)?.stops.iter().map(|s| s.position).collect();
+    for (got, want) in positions.iter().zip([0.0, 100.0 / 3.0, 200.0 / 3.0, 100.0]) {
+        assert!((got - want).abs() < 1e-9, "{positions:?}");
+    }
+    // default direction is `to bottom`; descending positions are clamped up
+    let set = lower(&[("background-image", "linear-gradient(red 60%, blue 20%)")]);
+    assert_eq!(grad(&set)?.kind, GradientKind::Linear(LinearDirection::Angle(180.0)));
+    assert_eq!(grad(&set)?.stops[1].position, 60.0);
+    // two positions on one colour make two stops
+    let set = lower(&[("background-image", "linear-gradient(red 10% 30%, blue)")]);
+    assert_eq!(grad(&set)?.stops.len(), 3);
+    // corners keep their aspect-dependent meaning; units and turns normalize
+    let set = lower(&[("background-image", "linear-gradient(to left top, red, blue)")]);
+    assert_eq!(grad(&set)?.kind, GradientKind::Linear(LinearDirection::Corner("top-left")));
+    let set = lower(&[("background-image", "linear-gradient(0.25turn in oklch, red, blue)")]);
+    assert_eq!(grad(&set)?.kind, GradientKind::Linear(LinearDirection::Angle(90.0)));
+    assert_eq!(grad(&set)?.space, InterpolationSpace::Oklch);
+    let set = lower(&[("background-image", "linear-gradient(-90deg, red, blue)")]);
+    assert_eq!(grad(&set)?.kind, GradientKind::Linear(LinearDirection::Angle(270.0)));
+    let set = lower(&[("background-image", "radial-gradient(circle at top left, red, blue)")]);
+    assert_eq!(
+        grad(&set)?.kind,
+        GradientKind::Radial(RadialShape {
+            circle: true,
+            extent: "farthest-corner",
+            at: (0.0, 0.0)
+        })
+    );
+    let set = lower(&[("background-image", "radial-gradient(closest-side at 25% 75%, red, blue)")]);
+    assert_eq!(
+        grad(&set)?.kind,
+        GradientKind::Radial(RadialShape {
+            circle: false,
+            extent: "closest-side",
+            at: (25.0, 75.0)
+        })
+    );
+    assert_eq!(
+        value(&lower(&[("background-image", "none")]), "background-image")?,
+        &LoweredValue::Gradient(None)
+    );
+    Ok(())
+}
+
+#[test]
+fn gradient_rejections() {
+    for (css, reason) in [
+        ("conic-gradient(red, blue)", Reason::UnsupportedValue),
+        ("repeating-linear-gradient(red, blue 10%)", Reason::UnsupportedValue),
+        ("url(\"a.png\")", Reason::UnsupportedValue),
+        ("linear-gradient(red)", Reason::InvalidValue),
+        ("linear-gradient(red, blue 10px)", Reason::UnsupportedValue),
+        ("linear-gradient(red, 30%, blue)", Reason::UnsupportedValue),
+        ("linear-gradient(to middle, red, blue)", Reason::InvalidValue),
+        ("linear-gradient(to top top, red, blue)", Reason::InvalidValue),
+        ("linear-gradient(in lab, red, blue)", Reason::UnsupportedValue),
+        ("linear-gradient(in oklch longer hue, red, blue)", Reason::UnsupportedValue),
+        ("linear-gradient(red 1% 2% 3%, blue)", Reason::InvalidValue),
+        ("linear-gradient(nope, blue)", Reason::UnsupportedValue),
+        ("radial-gradient(10px 20px at center, red, blue)", Reason::UnsupportedValue),
+        ("radial-gradient(at 10px 10px, red, blue)", Reason::UnsupportedValue),
+        ("red, blue", Reason::UnsupportedValue),
+    ] {
+        let set = lower(&[("background-image", css)]);
+        assert!(set.declarations.is_empty(), "{css}");
+        assert_eq!(set.diagnostics.len(), 1, "{css}");
+        assert_eq!(set.diagnostics[0].reason, reason, "{css}: {}", set.diagnostics[0].detail);
+    }
+    let stops = (0..257).map(|i| format!("red {i}%")).collect::<Vec<_>>().join(", ");
+    let set = lower(&[("background-image", &format!("linear-gradient({stops})"))]);
+    assert_eq!(set.diagnostics[0].reason, Reason::LimitExceeded);
+}
