@@ -1,0 +1,268 @@
+import { describe, expect, it } from "vitest";
+
+import { NativeGeometryAssembler, parseNativeGeometry } from "../src/native-geometry.ts";
+
+const fail = (message: string, artifactPath: string): Error =>
+  new Error(`${message} (${artifactPath})`);
+
+type Wire = Record<string, unknown>;
+
+interface Snapshot {
+  readonly session: number;
+  readonly columns: number;
+  readonly rows: number;
+  readonly placements: readonly Wire[];
+  readonly hitRegions: readonly Wire[];
+}
+
+function random(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let value = Math.imul(state ^ (state >>> 15), 1 | state);
+    value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const target = (native: number): Wire => ({
+  node: String(1000 + native),
+  generation: "1",
+  native_node: String(native),
+});
+
+function placement(native: number, order: number, visible: boolean, width: number): Wire {
+  return {
+    node: String(1000 + native),
+    generation: "1",
+    owner: null,
+    native_node: String(native),
+    native_owner: null,
+    rect: { column: 0, row: order, width, height: 1 },
+    content_rect: { column: 0, row: order, width, height: 1 },
+    clipped_rect: null,
+    scroll_extent: { width, height: 1 },
+    scroll_offset: { columns: 0, rows: 0 },
+    visible,
+    is_overlay: false,
+    z_index: 0,
+    source_order: order,
+  };
+}
+
+function hitRegion(native: number, owner: number, width: number): Wire {
+  return {
+    target: target(native),
+    owner: target(owner),
+    rect: { column: 0, row: native, width, height: 1 },
+    clip_rect: null,
+    owner_span: null,
+    scroll_offset: { columns: 0, rows: 0 },
+    visible: true,
+    paint_order: native,
+    backdrop: false,
+  };
+}
+
+/** Mirrors the native `keyed_delta`: null means the host must receive a full snapshot. */
+function keyedDelta(
+  baseline: readonly Wire[],
+  current: readonly Wire[],
+  key: (entry: Wire) => string,
+): { changed: Wire[]; removed: string[] } | null {
+  const previous = new Map(baseline.map((entry, position) => [key(entry), { entry, position }]));
+  const kept = new Set<string>();
+  const changed: Wire[] = [];
+  let last = -1;
+  let appended = false;
+  for (const entry of current) {
+    const known = previous.get(key(entry));
+    if (known === undefined) {
+      appended = true;
+      changed.push(entry);
+    } else {
+      if (appended || known.position <= last) return null;
+      last = known.position;
+      if (JSON.stringify(known.entry) !== JSON.stringify(entry)) changed.push(entry);
+    }
+    kept.add(key(entry));
+  }
+  return { changed, removed: [...previous.keys()].filter((entry) => !kept.has(entry)).sort() };
+}
+
+function witness(snapshot: Snapshot, transaction: number): Wire {
+  return {
+    transaction: String(transaction),
+    session_generation: String(snapshot.session),
+    scene_revision: String(transaction),
+    root_epoch: String(transaction),
+    columns: snapshot.columns,
+    rows: snapshot.rows,
+  };
+}
+
+function fullWire(snapshot: Snapshot, transaction: number): Wire {
+  return {
+    geometry_hash: String(transaction),
+    witness: witness(snapshot, transaction),
+    active_conditions: [],
+    placements: snapshot.placements,
+    hit_regions: snapshot.hitRegions,
+    delta: false,
+    removed_placements: [],
+    removed_hit_regions: [],
+  };
+}
+
+/** What the native drain sends: a delta against the geometry last delivered, else a full snapshot. */
+function nativeWire(snapshot: Snapshot, baseline: Snapshot | undefined, transaction: number): Wire {
+  if (
+    baseline !== undefined &&
+    baseline.session === snapshot.session &&
+    baseline.columns === snapshot.columns &&
+    baseline.rows === snapshot.rows
+  ) {
+    const placements = keyedDelta(baseline.placements, snapshot.placements, (entry) =>
+      String(entry.native_node),
+    );
+    const hitRegions = keyedDelta(
+      baseline.hitRegions,
+      snapshot.hitRegions,
+      (entry) => `${(entry.target as Wire).native_node}/${(entry.owner as Wire).native_node}`,
+    );
+    if (placements !== null && hitRegions !== null) {
+      return {
+        ...fullWire(snapshot, transaction),
+        placements: placements.changed,
+        hit_regions: hitRegions.changed,
+        delta: true,
+        removed_placements: placements.removed,
+        removed_hit_regions: hitRegions.removed,
+      };
+    }
+  }
+  return fullWire(snapshot, transaction);
+}
+
+function mutate(snapshot: Snapshot, next: () => number, counter: { value: number }): Snapshot {
+  let { session, columns, rows } = snapshot;
+  let placements = [...snapshot.placements];
+  let hitRegions = [...snapshot.hitRegions];
+  const pick = <Item>(items: readonly Item[]): number => Math.floor(next() * items.length);
+  const roll = next();
+  if (roll < 0.35 && placements.length > 0) {
+    const index = pick(placements);
+    const old = placements[index] as Wire;
+    placements[index] = placement(
+      Number(old.native_node),
+      Number(old.source_order),
+      next() < 0.5,
+      1 + Math.floor(next() * 40),
+    );
+  } else if (roll < 0.5) {
+    counter.value += 1;
+    placements.push(placement(counter.value, placements.length, true, 10));
+    if (next() < 0.6) hitRegions.push(hitRegion(counter.value, 1, 10));
+  } else if (roll < 0.62 && placements.length > 1) {
+    const index = pick(placements);
+    const [removed] = placements.splice(index, 1) as [Wire];
+    hitRegions = hitRegions.filter(
+      (region) => (region.target as Wire).native_node !== removed.native_node,
+    );
+  } else if (roll < 0.7 && placements.length > 1) {
+    const first = pick(placements);
+    const second = pick(placements);
+    [placements[first], placements[second]] = [
+      placements[second] as Wire,
+      placements[first] as Wire,
+    ];
+  } else if (roll < 0.78 && hitRegions.length > 0) {
+    const index = pick(hitRegions);
+    const old = hitRegions[index] as Wire;
+    hitRegions[index] = hitRegion(
+      Number((old.target as Wire).native_node),
+      Number((old.owner as Wire).native_node),
+      1 + Math.floor(next() * 40),
+    );
+  } else if (roll < 0.84) {
+    columns += 1;
+  } else if (roll < 0.88) {
+    session += 1;
+  } else if (roll < 0.92) {
+    rows += 1;
+  } else if (roll < 0.96 && hitRegions.length > 0) {
+    hitRegions.splice(pick(hitRegions), 1);
+  }
+  return { session, columns, rows, placements, hitRegions };
+}
+
+function initial(): Snapshot {
+  return {
+    session: 1,
+    columns: 80,
+    rows: 24,
+    placements: [placement(1, 0, true, 80), placement(2, 1, true, 10), placement(3, 2, true, 10)],
+    hitRegions: [hitRegion(2, 1, 10)],
+  };
+}
+
+describe("native geometry delta assembly", () => {
+  it("rebuilds the full snapshot for random update, add, remove, reorder, resize and reset sequences", () => {
+    let deltas = 0;
+    let fulls = 0;
+    for (let seed = 1; seed <= 150; seed += 1) {
+      const next = random(seed);
+      const counter = { value: 3 };
+      const assembler = new NativeGeometryAssembler();
+      let snapshot = initial();
+      let baseline: Snapshot | undefined;
+      for (let step = 1; step <= 40; step += 1) {
+        snapshot = mutate(snapshot, next, counter);
+        if (next() < 0.1) {
+          // A host that failed to apply an event resets both sides, so the next drain is full.
+          assembler.reset();
+          baseline = undefined;
+        }
+        const wire = nativeWire(snapshot, baseline, step);
+        if (wire.delta === true) deltas += 1;
+        else fulls += 1;
+        const assembled = assembler.apply(wire, "fixture", fail);
+        expect(assembled, `seed ${seed} step ${step}`).toEqual(
+          parseNativeGeometry(fullWire(snapshot, step), "fixture", fail),
+        );
+        baseline = snapshot;
+      }
+    }
+    // The property is vacuous unless both wire forms were exercised.
+    expect(deltas).toBeGreaterThan(500);
+    expect(fulls).toBeGreaterThan(500);
+  });
+
+  it("keeps unchanged placements and hit regions identity-stable across deltas", () => {
+    const assembler = new NativeGeometryAssembler();
+    const first = initial();
+    const before = assembler.apply(fullWire(first, 1), "fixture", fail);
+    const changed = { ...first, placements: [...first.placements] };
+    changed.placements[1] = placement(2, 1, false, 10);
+    const after = assembler.apply(nativeWire(changed, first, 2), "fixture", fail);
+    expect(after?.placements[0]).toBe(before?.placements[0]);
+    expect(after?.placements[2]).toBe(before?.placements[2]);
+    expect(after?.placements[1]).not.toBe(before?.placements[1]);
+    expect(after?.hitRegions?.[0]).toBe(before?.hitRegions?.[0]);
+  });
+
+  it("rejects a delta without a baseline and drops its state after any failure", () => {
+    const first = initial();
+    const second = { ...first, placements: first.placements.slice(0, 2) };
+    const delta = nativeWire(second, first, 2);
+    expect(delta.delta).toBe(true);
+    const assembler = new NativeGeometryAssembler();
+    expect(() => assembler.apply(delta, "fixture", fail)).toThrow(/without a baseline/u);
+
+    assembler.apply(fullWire(first, 1), "fixture", fail);
+    expect(() =>
+      assembler.apply({ ...delta, removed_placements: ["99"] }, "fixture", fail),
+    ).toThrow(/unknown native geometry node 99/u);
+    expect(() => assembler.apply(delta, "fixture", fail)).toThrow(/without a baseline/u);
+  });
+});

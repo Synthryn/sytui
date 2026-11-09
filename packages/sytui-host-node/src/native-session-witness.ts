@@ -1,4 +1,5 @@
 import { nativeAppliedCommit } from "./native-applied-commit.ts";
+import type { NativeGeometryAssembler } from "./native-geometry.ts";
 import type {
   NativeAppliedCommit,
   NativeResizeAcknowledgement,
@@ -14,6 +15,7 @@ export function nativeSemanticEvents(
   artifactPath: string,
   invalidArtifact: InvalidArtifact,
   retainWitness?: (applied: NativeAppliedCommit) => void,
+  geometryAssembler?: NativeGeometryAssembler,
 ): readonly NativeSemanticEvent[] {
   if (!Array.isArray(value)) {
     throw invalidArtifact("the artifact returned a non-array event drain result", artifactPath);
@@ -31,7 +33,12 @@ export function nativeSemanticEvents(
       ) {
         throw invalidArtifact("the artifact returned a malformed semantic event", artifactPath);
       }
-      const applied = nativeAppliedCommit(event.applied, artifactPath, invalidArtifact);
+      const applied = nativeAppliedCommit(
+        event.applied,
+        artifactPath,
+        invalidArtifact,
+        geometryAssembler,
+      );
       if (applied !== null) retainWitness?.(applied);
       const styleDiagnostics = nativeStyleDiagnostics(event, artifactPath, invalidArtifact);
       return Object.freeze({

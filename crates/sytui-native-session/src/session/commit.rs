@@ -202,7 +202,7 @@ impl NativeSession {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
             let (next_pending_work_bytes, next_rich_queued_bytes) =
-                state.checked_pending_work_with_rich(resident_bytes, rich_resident_bytes)?;
+                state.checked_pending_work_with_rich(resident_bytes, rich_resident_bytes, 0)?;
             // The state lock excludes competing admissions until ownership is enqueued.
             let batch = decode()?;
             let was_empty = !state.has_pending_work();
@@ -260,6 +260,28 @@ impl NativeSession {
     }
 
     pub fn drain_events_handle(&self, maximum: u32) -> BindingResult<Vec<NativeEvent>> {
+        self.drain_events_with(maximum, false)
+    }
+
+    /// Drains like [`Self::drain_events_handle`], but each applied witness carries
+    /// only the geometry that changed since the previous drained witness. The
+    /// host must apply every drained event in order, or call
+    /// [`Self::reset_host_geometry_handle`] after dropping one.
+    pub fn drain_events_delta_handle(&self, maximum: u32) -> BindingResult<Vec<NativeEvent>> {
+        self.drain_events_with(maximum, true)
+    }
+
+    /// Forgets the geometry delivered to the host so the next delta drain is a full snapshot.
+    pub fn reset_host_geometry_handle(&self) -> BindingResult<()> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        state.host_geometry = None;
+        Ok(())
+    }
+
+    fn drain_events_with(&self, maximum: u32, delta: bool) -> BindingResult<Vec<NativeEvent>> {
         let maximum = usize::try_from(maximum)
             .map_err(|_| BindingError::invalid_input("event drain count is out of range"))?;
         let mut state = self
@@ -284,19 +306,26 @@ impl NativeSession {
             self.worker.notify();
             return Err(failure.error);
         }
+        let mut baseline = state.host_geometry.take();
         let mut events = Vec::with_capacity(count);
         while events.len() < count {
             match state.take_completed_front()? {
-                Some(CompletedCommit::Event { event, .. }) => events.push(event.into_native()?),
+                Some(CompletedCommit::Event { event, .. }) => events.push(if delta {
+                    event.into_native_delta(&mut baseline)?
+                } else {
+                    event.into_native()?
+                }),
                 Some(CompletedCommit::Error(failure)) => {
                     state.completed.push_front(CompletedCommit::Error(failure));
                     break;
                 }
                 None => {
+                    state.host_geometry = baseline;
                     return Err(BindingError::internal("native commit completion queue changed"));
                 }
             }
         }
+        state.host_geometry = baseline;
         drop(state);
         self.worker.notify();
         Ok(events)

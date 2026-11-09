@@ -113,7 +113,7 @@ pub(crate) struct TargetBinding {
 }
 
 /// A bounded integer rectangle emitted by the native layout solver.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometryRect {
     pub column: i32,
@@ -123,7 +123,7 @@ pub struct NativeGeometryRect {
 }
 
 /// Scrollable extent and effective offset for one native placement.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometrySize {
     pub width: u32,
@@ -131,7 +131,7 @@ pub struct NativeGeometrySize {
 }
 
 /// Native cell offset applied while laying out descendants.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometryScroll {
     pub columns: u32,
@@ -139,7 +139,7 @@ pub struct NativeGeometryScroll {
 }
 
 /// Generation-checked native identity retained by an applied geometry map.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometryTarget {
     pub node: String,
@@ -160,7 +160,7 @@ pub struct NativeGeometryWitness {
 }
 
 /// Generation-bound direct child and row offsets for one visible scroll anchor.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometryVisibleChildAnchor {
     pub child: NativeGeometryTarget,
@@ -169,7 +169,7 @@ pub struct NativeGeometryVisibleChildAnchor {
 }
 
 /// One retained placement with its generation and bounded cell geometry.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometryPlacement {
     pub node: String,
@@ -195,7 +195,7 @@ pub struct NativeGeometryPlacement {
 }
 
 /// Native hit geometry derived from one applied layout solve.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometryHitRegion {
     pub target: NativeGeometryTarget,
@@ -216,7 +216,7 @@ pub struct NativeGeometryHitRegion {
 }
 
 /// Generation-bound binary rounded/cross-plane visibility mask.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGeometryMask {
     pub bounds: NativeGeometryRect,
@@ -279,6 +279,13 @@ pub struct NativeInteractionGeometry {
     pub active_conditions: Vec<String>,
     pub placements: Vec<NativeGeometryPlacement>,
     pub hit_regions: Vec<NativeGeometryHitRegion>,
+    /// True when `placements` and `hit_regions` carry only entries that changed
+    /// since the last geometry delivered to the host; false is a full snapshot.
+    pub delta: bool,
+    /// Native nodes of placements dropped since the baseline (delta only).
+    pub removed_placements: Vec<String>,
+    /// `target/owner` native-node keys of hit regions dropped since the baseline (delta only).
+    pub removed_hit_regions: Vec<String>,
 }
 
 /// A native materialized grapheme in the composed screen.

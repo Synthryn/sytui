@@ -23,5 +23,3 @@ pub(crate) use input::resolve_input_target;
 pub(crate) use lifecycle::WorkerHandle;
 #[cfg(test)]
 pub(crate) use lifecycle::{OutputFailureHook, RenderDelayHook};
-#[cfg(test)]
-pub(crate) use witness::replace_pending_input_context;

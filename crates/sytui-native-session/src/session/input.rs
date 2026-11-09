@@ -88,9 +88,12 @@ impl NativeSession {
             }
             let (applied_transaction, applied_context, context_allocated_bytes) =
                 state.applied_input_context()?;
-            let pending_bytes =
-                pending_input_records_resident_bytes(&events, context_allocated_bytes)?;
-            let next_pending_work_bytes = state.checked_pending_work_total(pending_bytes)?;
+            let pending_bytes = pending_input_records_resident_bytes(&events)?;
+            let next_pending_work_bytes = state.checked_pending_input_total(
+                pending_bytes,
+                &applied_context,
+                context_allocated_bytes,
+            )?;
             let (admission_id, next_admission) = if events.is_empty() {
                 (None, None)
             } else {
@@ -237,12 +240,13 @@ impl NativeSession {
             let next_admission = admission_id.checked_add(1).ok_or_else(|| {
                 BindingError::internal("native input admission sequence exhausted")
             })?;
-            let resident_bytes = pending_input_resident_bytes_with_context_allocated_bytes(
-                event.protocol_event.as_ref(),
-                &event.record,
+            let resident_bytes =
+                pending_input_resident_bytes(event.protocol_event.as_ref(), &event.record)?;
+            let next_pending_work_bytes = state.checked_pending_input_total(
+                resident_bytes,
+                &applied_context,
                 context_allocated_bytes,
             )?;
-            let next_pending_work_bytes = state.checked_pending_work_total(resident_bytes)?;
             let pending = PendingInput {
                 protocol_event: event.protocol_event,
                 record: event.record,
@@ -253,6 +257,7 @@ impl NativeSession {
                 admission_id,
                 transaction: applied_transaction,
                 context: applied_context,
+                context_bytes: context_allocated_bytes,
                 resident_bytes,
             };
             let was_empty = !state.has_pending_work();
@@ -406,12 +411,19 @@ impl NativeSession {
             }
             let (applied_transaction, applied_context, context_allocated_bytes) =
                 state.applied_input_context()?;
-            let pending_bytes =
-                pending_input_records_resident_bytes(&events, context_allocated_bytes)?;
+            let pending_bytes = pending_input_records_resident_bytes(&events)?;
             let next_pending_work_bytes = if control_plane {
-                state.checked_control_work_total(pending_bytes)?
+                state.checked_control_input_total(
+                    pending_bytes,
+                    &applied_context,
+                    context_allocated_bytes,
+                )?
             } else {
-                state.checked_pending_work_total(pending_bytes)?
+                state.checked_pending_input_total(
+                    pending_bytes,
+                    &applied_context,
+                    context_allocated_bytes,
+                )?
             };
             let (admission_id, next_admission) = if events.is_empty() {
                 (None, None)

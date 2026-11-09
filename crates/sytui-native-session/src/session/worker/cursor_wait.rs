@@ -130,6 +130,7 @@ mod tests {
             admission_id: 0,
             transaction: 0,
             context: std::sync::Arc::new(CommitContext::default()),
+            context_bytes: 0,
             resident_bytes: 0,
         })
     }

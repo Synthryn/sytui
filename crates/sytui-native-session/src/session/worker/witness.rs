@@ -1,10 +1,7 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use super::super::types::{
-    CommitContext, CompletedInput, PendingInput, PendingWork, SessionState,
-    pending_input_resident_bytes_with_context_allocated_bytes,
-};
+use super::super::types::{CommitContext, CompletedInput, PendingInput, PendingWork, SessionState};
 use super::input::{refresh_input_target, resolve_hit_test};
 use crate::BindingResult;
 use sytui_engine::Engine;
@@ -39,16 +36,7 @@ pub(crate) fn refresh_pending_input_witness(
                 });
             }
             PendingWork::Input(mut pending) => {
-                if let Err(error) = replace_pending_input_context(
-                    state,
-                    &mut pending,
-                    context,
-                    context_allocated_bytes,
-                ) {
-                    state.release_pending_work(pending.resident_bytes)?;
-                    first_error.get_or_insert(error);
-                    continue;
-                }
+                bind_pending_input_context(&mut pending, context, context_allocated_bytes);
                 pending.transaction = transaction;
                 match pending.protocol_event.as_mut() {
                     Some(event) => {
@@ -81,16 +69,7 @@ pub(crate) fn refresh_pending_input_witness(
                 }
             }
             PendingWork::Resize { mut pending, columns, rows } => {
-                if let Err(error) = replace_pending_input_context(
-                    state,
-                    &mut pending,
-                    context,
-                    context_allocated_bytes,
-                ) {
-                    state.release_pending_work(pending.resident_bytes)?;
-                    first_error.get_or_insert(error);
-                    continue;
-                }
+                bind_pending_input_context(&mut pending, context, context_allocated_bytes);
                 pending.transaction = transaction;
                 match pending.protocol_event.as_mut() {
                     Some(event) => {
@@ -119,21 +98,15 @@ pub(crate) fn refresh_pending_input_witness(
     first_error.map_or(Ok(()), Err)
 }
 
-pub(crate) fn replace_pending_input_context(
-    state: &mut SessionState,
+/// Points a queued input at the newest commit context. The shared context is charged once by
+/// the session state, so the input's own bytes do not change.
+pub(crate) fn bind_pending_input_context(
     pending: &mut PendingInput,
     context: &Arc<CommitContext>,
     context_allocated_bytes: usize,
-) -> BindingResult<()> {
-    let next_bytes = pending_input_resident_bytes_with_context_allocated_bytes(
-        pending.protocol_event.as_ref(),
-        &pending.record,
-        context_allocated_bytes,
-    )?;
-    state.replace_pending_work_resident(pending.resident_bytes, next_bytes)?;
+) {
     pending.context = Arc::clone(context);
-    pending.resident_bytes = next_bytes;
-    Ok(())
+    pending.context_bytes = context_allocated_bytes;
 }
 
 pub(crate) fn commit_order(transaction: u64, context: &CommitContext) -> (u64, u64, u64, u64) {
@@ -156,13 +129,7 @@ pub(crate) fn refresh_completed_input_witness(
             retained.push_back(completed);
             continue;
         };
-        if let Err(error) =
-            replace_pending_input_context(state, &mut pending, context, context_allocated_bytes)
-        {
-            state.release_pending_work(pending.resident_bytes)?;
-            first_error.get_or_insert(error);
-            continue;
-        }
+        bind_pending_input_context(&mut pending, context, context_allocated_bytes);
         pending.transaction = transaction;
         match pending.protocol_event.as_mut() {
             Some(event) => {

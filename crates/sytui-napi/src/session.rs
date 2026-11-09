@@ -542,12 +542,27 @@ impl NativeSession {
 
     /// Drains at most the requested number of completed semantic events.
     ///
+    /// Each applied witness carries only the geometry entries that changed
+    /// since the previously drained witness (`delta` set), or a full snapshot
+    /// after a reset or a viewport, session or epoch change. Hosts apply every
+    /// drained event in order.
+    ///
     /// # Errors
     ///
     /// Returns a binding error when the native session state cannot be read.
     #[napi]
     pub fn drain_events(&self, maximum: u32) -> napi::Result<Vec<NativeEvent>> {
-        self.inner.drain_events_handle(maximum).map_err(Into::into)
+        self.inner.drain_events_delta_handle(maximum).map_err(Into::into)
+    }
+
+    /// Makes the next event drain carry full geometry snapshots.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session state cannot be read.
+    #[napi]
+    pub fn reset_host_geometry(&self) -> napi::Result<()> {
+        self.inner.reset_host_geometry_handle().map_err(Into::into)
     }
 
     /// Returns the transaction for the most recently drained commit failure.

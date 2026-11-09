@@ -60,6 +60,7 @@ import type {
   NativeSessionConstructor,
   NativeSessionValue,
 } from "./native-session-types.ts";
+import { NativeGeometryAssembler } from "./native-geometry.ts";
 import { nativeResizeAcknowledgement, nativeSemanticEvents } from "./native-session-witness.ts";
 import { drainedWitnesses, nativeOptionalAppliedCommit } from "./native-applied-witness-reader.ts";
 import { nativeOutputCommitCall } from "./native-cell-opacity-error.ts";
@@ -718,6 +719,9 @@ export function nativeRequiredSessionMethods(
   const drainOutput = value.drainOutput;
   const pendingOutput = value.pendingOutput;
   const lastFrameRevision = value.lastFrameRevision;
+  const resetHost = value.reset_host_geometry ?? value.resetHostGeometry;
+  const resetHostGeometry = isFunction(resetHost) ? resetHost : undefined;
+  const geometry = new NativeGeometryAssembler();
   const disposeSession = (): void => {
     if (state.disposed || state.disposing) return;
     state.disposing = true;
@@ -748,13 +752,23 @@ export function nativeRequiredSessionMethods(
     ),
     drainEvents: guardedNativeMethod<[number], readonly NativeSemanticEvent[]>(
       receiverGuard,
-      (maximum) =>
-        nativeSemanticEvents(
-          nativeOutputCommitCall(() => drainEvents.call(value, maximum)),
-          artifactPath,
-          invalidArtifact,
-          (applied) => drainedWitnesses.set(value, applied),
-        ),
+      (maximum) => {
+        const drained = nativeOutputCommitCall(() => drainEvents.call(value, maximum));
+        try {
+          return nativeSemanticEvents(
+            drained,
+            artifactPath,
+            invalidArtifact,
+            (applied) => drainedWitnesses.set(value, applied),
+            geometry,
+          );
+        } catch (cause: unknown) {
+          // The native baseline already advanced past events this host could not apply.
+          geometry.reset();
+          resetHostGeometry?.call(value);
+          throw cause;
+        }
+      },
     ),
     pendingEvents: guardedNativeMethod<[], number>(receiverGuard, () =>
       nativeCount(pendingEvents.call(value), "pending event count", artifactPath, invalidArtifact),

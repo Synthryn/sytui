@@ -212,7 +212,7 @@ impl NativeSession {
                 "native rounded hit mask replacement failed: {error}"
             ))
         })?;
-        let mut next_geometry = geometry.clone();
+        let mut next_geometry = NativeInteractionGeometry::clone(geometry);
         for (index, mask) in updates {
             let region = next_geometry.hit_regions.get_mut(index).ok_or_else(|| {
                 BindingError::internal("native rounded hit mask region changed during update")
@@ -252,7 +252,7 @@ impl NativeSession {
             ));
         }
         let applied_native = Arc::make_mut(&mut applied.applied);
-        applied_native.geometry = next_geometry;
+        applied_native.geometry = Arc::new(next_geometry);
         applied.hit_test = hit_test;
         applied.applied_resident_bytes = next_applied_bytes;
         state.completed_event_bytes = next_completed_bytes;
@@ -853,6 +853,7 @@ mod graphics_evidence_tests {
                 admission_id: 1,
                 transaction: 0,
                 context: std::sync::Arc::new(CommitContext::default()),
+                context_bytes: 0,
                 resident_bytes: 0,
             }));
         }

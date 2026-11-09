@@ -178,41 +178,17 @@ pub(crate) fn terminal_input_event_allocated_bytes(
     Ok(total)
 }
 
-pub(crate) fn pending_input_resident_bytes_with_context_allocated_bytes(
+/// Resident bytes of one input without its commit context; the shared context is charged once.
+pub(crate) fn pending_input_resident_bytes(
     protocol_event: Option<&ProtocolSemanticEvent>,
     record: &TerminalInputEvent,
-    context_allocated_bytes: usize,
 ) -> BindingResult<usize> {
     let mut total = size_of::<PendingInput>();
     if let Some(event) = protocol_event {
         add_protocol_event_allocated_bytes(&mut total, event)?;
     }
     add_resident_bytes(&mut total, terminal_input_event_allocated_bytes(record)?)?;
-    add_resident_bytes(&mut total, context_allocated_bytes)?;
     Ok(total)
-}
-
-#[cfg(test)]
-pub(crate) fn pending_input_resident_bytes_for(
-    protocol_event: Option<&ProtocolSemanticEvent>,
-    record: &TerminalInputEvent,
-    context: &CommitContext,
-) -> BindingResult<usize> {
-    pending_input_resident_bytes_with_context_allocated_bytes(
-        protocol_event,
-        record,
-        commit_context_allocated_bytes(context)?,
-    )
-}
-
-// Recomputing from a stored (cloned) context can differ from what admission charged; only tests use it.
-#[cfg(test)]
-pub(crate) fn pending_input_resident_bytes(pending: &PendingInput) -> BindingResult<usize> {
-    pending_input_resident_bytes_for(
-        pending.protocol_event.as_ref(),
-        &pending.record,
-        &pending.context,
-    )
 }
 
 pub(crate) fn pending_commit_resident_bytes_for(

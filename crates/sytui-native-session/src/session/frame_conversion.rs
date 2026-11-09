@@ -438,7 +438,7 @@ pub(crate) struct CompactNativeAppliedCommit {
     pub(crate) columns: u32,
     pub(crate) rows: u32,
     pub(crate) frame: String,
-    pub(crate) geometry: NativeInteractionGeometry,
+    pub(crate) geometry: Arc<NativeInteractionGeometry>,
     pub(crate) native_frame: CompactNativeFrame,
     ansi_spans: Vec<NativeAnsiSpan>,
 }
@@ -465,13 +465,37 @@ impl CompactNativeAppliedCommit {
             columns,
             rows,
             frame,
-            geometry,
+            geometry: Arc::new(geometry),
             native_frame: CompactNativeFrame::from_native(native_frame)?,
             ansi_spans,
         })
     }
 
     pub(crate) fn to_native(&self) -> BindingResult<NativeAppliedCommit> {
+        self.to_native_with_geometry(self.geometry.as_ref().clone())
+    }
+
+    /// Converts with only the geometry entries that differ from `baseline`, the
+    /// geometry last delivered to the host. A baseline from another session,
+    /// (the root epoch advances with every commit), or an absent one, yields a full snapshot.
+    fn to_native_delta(
+        &self,
+        baseline: Option<&NativeInteractionGeometry>,
+    ) -> BindingResult<NativeAppliedCommit> {
+        let delta = baseline
+            .filter(|baseline| {
+                baseline.witness.session_generation == self.geometry.witness.session_generation
+                    && baseline.witness.columns == self.geometry.witness.columns
+                    && baseline.witness.rows == self.geometry.witness.rows
+            })
+            .and_then(|baseline| self.geometry.delta_from(baseline));
+        self.to_native_with_geometry(delta.unwrap_or_else(|| self.geometry.as_ref().clone()))
+    }
+
+    fn to_native_with_geometry(
+        &self,
+        geometry: NativeInteractionGeometry,
+    ) -> BindingResult<NativeAppliedCommit> {
         Ok(NativeAppliedCommit {
             transaction: self.transaction.clone(),
             session_generation: self.session_generation.clone(),
@@ -480,7 +504,7 @@ impl CompactNativeAppliedCommit {
             columns: self.columns,
             rows: self.rows,
             frame: self.frame.clone(),
-            geometry: self.geometry.clone(),
+            geometry,
             native_frame: self.native_frame.to_native()?,
             ansi_spans: self.ansi_spans.clone(),
         })
@@ -549,6 +573,28 @@ impl CompactNativeEvent {
             transaction: self.transaction,
             node_count: self.node_count,
             applied: self.applied.as_ref().map(|applied| applied.to_native()).transpose()?,
+            style_diagnostics: self.style_diagnostics,
+        })
+    }
+
+    /// Converts for the host drain, advancing `baseline` to this event's geometry.
+    pub(crate) fn into_native_delta(
+        self,
+        baseline: &mut Option<Arc<NativeInteractionGeometry>>,
+    ) -> BindingResult<NativeEvent> {
+        let applied = self
+            .applied
+            .as_ref()
+            .map(|applied| applied.to_native_delta(baseline.as_deref()))
+            .transpose()?;
+        if let Some(applied) = self.applied.as_ref() {
+            *baseline = Some(Arc::clone(&applied.geometry));
+        }
+        Ok(NativeEvent {
+            kind: self.kind,
+            transaction: self.transaction,
+            node_count: self.node_count,
+            applied,
             style_diagnostics: self.style_diagnostics,
         })
     }

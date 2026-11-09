@@ -23,6 +23,9 @@ pub(crate) struct PendingInput {
     pub(crate) admission_id: u64,
     pub(crate) transaction: u64,
     pub(crate) context: Arc<CommitContext>,
+    /// Bytes `context` holds. The queue charges one shared context once, not once per input.
+    pub(crate) context_bytes: usize,
+    /// Bytes of this input alone, without `context`.
     pub(crate) resident_bytes: usize,
 }
 
@@ -56,8 +59,8 @@ pub(crate) struct InFlightInputIdentity {
     sequence: u64,
     admission_id: u64,
     transaction: u64,
-    scene_revision: u64,
-    root_epoch: u64,
+    pub(crate) context: Arc<CommitContext>,
+    pub(crate) context_bytes: usize,
     resident_bytes: usize,
 }
 
@@ -69,8 +72,8 @@ impl InFlightInputIdentity {
             sequence: pending.sequence,
             admission_id: pending.admission_id,
             transaction: pending.transaction,
-            scene_revision: pending.context.scene_revision,
-            root_epoch: pending.context.root_epoch,
+            context: Arc::clone(&pending.context),
+            context_bytes: pending.context_bytes,
             resident_bytes: pending.resident_bytes,
         }
     }
@@ -89,9 +92,10 @@ impl InFlightInputIdentity {
             hit_test: None,
             admission_id: self.admission_id,
             transaction: self.transaction,
+            context_bytes: 0,
             context: Arc::new(CommitContext {
-                scene_revision: self.scene_revision,
-                root_epoch: self.root_epoch,
+                scene_revision: self.context.scene_revision,
+                root_epoch: self.context.root_epoch,
                 ..CommitContext::default()
             }),
             resident_bytes: self.resident_bytes,
@@ -112,11 +116,13 @@ pub(crate) fn pending_inputs_from_records(
     admission_id: u64,
     transaction: u64,
     context: &Arc<CommitContext>,
-    context_allocated_bytes: usize,
+    context_bytes: usize,
 ) -> BindingResult<Vec<PendingInput>> {
     let mut pending = Vec::with_capacity(records.len());
     for record in records {
-        let item = PendingInput {
+        let resident_bytes =
+            pending_input_resident_bytes(record.protocol_event.as_ref(), &record.record)?;
+        pending.push(PendingInput {
             protocol_event: record.protocol_event,
             record: record.record,
             input_offset: record.input_offset,
@@ -126,30 +132,19 @@ pub(crate) fn pending_inputs_from_records(
             admission_id,
             transaction,
             context: Arc::clone(context),
-            resident_bytes: 0,
-        };
-        // Charge exactly what the admission reserved for the shared context; a
-        // mismatch would leak queue bytes on release.
-        let resident_bytes = pending_input_resident_bytes_with_context_allocated_bytes(
-            item.protocol_event.as_ref(),
-            &item.record,
-            context_allocated_bytes,
-        )?;
-        pending.push(PendingInput { resident_bytes, ..item });
+            context_bytes,
+            resident_bytes,
+        });
     }
     Ok(pending)
 }
 
 pub(crate) fn pending_input_records_resident_bytes(
     records: &[AssembledInputRecord],
-    context_allocated_bytes: usize,
 ) -> BindingResult<usize> {
     records.iter().try_fold(0usize, |total, record| {
-        let resident_bytes = pending_input_resident_bytes_with_context_allocated_bytes(
-            record.protocol_event.as_ref(),
-            &record.record,
-            context_allocated_bytes,
-        )?;
+        let resident_bytes =
+            pending_input_resident_bytes(record.protocol_event.as_ref(), &record.record)?;
         total.checked_add(resident_bytes).ok_or_else(|| {
             BindingError::internal("native pending work resident-byte accounting overflowed")
         })
