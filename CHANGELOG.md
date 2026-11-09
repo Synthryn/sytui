@@ -5,11 +5,18 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ## Alpha (unreleased)
 
-- Removed the obsolete native per-token class classifier and its host loader;
-  direct rendering uses official Tailwind programs and shared style diagnostics.
-
 ### Added
 
+- Tailwind CSS v4: `className` is compiled by the official `tailwindcss` 4.3.5
+  compiler, and the resulting declarations and conditions are evaluated natively
+  (hover, focus-visible, aria-*, data-*, group/peer, `:has`, child selectors,
+  responsive column breakpoints, container queries, dark, motion-reduce, terminal
+  media features). Units come from the measured cell size. Layout runs on Taffy
+  (flex, grid, block, margins, positioning, sticky, aspect-ratio).
+- `ThemeProvider` (with `mode`) switches `@theme` tokens at runtime without
+  remounting; the old compiler object is now `ThemeCompiler`.
+- Cell paint for colour filters, gradients (linear, radial, conic), opacity,
+  radii, strikethrough, inherited text colour and custom properties.
 - Cell route paints `box-shadow` (outer, inset and `ring-*`) as whole-cell background bands
   composited over the backdrop, dashed/dotted/double border sides with their own glyphs
   (ASCII fallbacks), and outlines drawn outside the border box at `outline-offset`.
@@ -93,6 +100,7 @@ rerender }`.
 
 ### Removed
 
+- The native per-token class classifier and its host loader.
 - The Rust style bundle, its source scanner and `style-bundle` binary.
 - `@sytui/extension-sdk`, `@sytui/extension-host`, the Go, Python (PyO3) and C ABI
   bindings (`bindings/`, `sytui-pyo3`, `sytui-cabi`), the unused `sytui-runner`
