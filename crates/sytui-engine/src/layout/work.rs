@@ -150,7 +150,7 @@ impl LayoutCache {
         request: &LayoutRequest,
         dirty_ids: &[u64],
     ) -> Option<LayoutResult> {
-        let snapshot = self.snapshot.as_ref().filter(|snapshot| {
+        let snapshot = self.snapshot.as_mut().filter(|snapshot| {
             snapshot.request.viewport == request.viewport
                 && snapshot.request.conditions == request.conditions
                 && snapshot.request.overlays == request.overlays
@@ -163,6 +163,9 @@ impl LayoutCache {
         if !valid {
             return None;
         }
+        // Later incremental mappings reuse this root; a stale `content_revision` would key
+        // measurements of the old text to the new one. Fingerprints stay: they only fail closed.
+        snapshot.request.root.clone_from(&request.root);
         let result = presentation_result(snapshot.result.clone(), &snapshot.request.overlays);
         self.stats.solves = self.stats.solves.saturating_add(1);
         self.stats.no_op_solves = self.stats.no_op_solves.saturating_add(1);
