@@ -85,6 +85,7 @@ function trackedApplicationRoot<State>(
   interactionState: FacadeState<State>,
   measured: ReturnType<typeof createNativeMeasuredScrollContext>,
   measureLayout: LayoutMeasure,
+  direct?: DirectFrameHost,
 ): ReturnType<typeof trackNativeRoot> {
   return trackNativeRoot(
     createApplicationRenderRoot(
@@ -96,6 +97,7 @@ function trackedApplicationRoot<State>(
       measured.recordArtifacts,
       measured.forViewport,
       measureLayout,
+      direct === undefined ? undefined : () => direct.inputBindings(),
     ),
   );
 }
@@ -381,9 +383,8 @@ function createSourceAppInternal<State>(
       options.styleEnvironment,
       advanced,
     );
-    const direct = source.direct;
     const trackedRoot = trackedApplicationRoot(
-      direct?.renderRoot ??
+      source.direct?.renderRoot ??
         createSytuiRenderRootWithProvider(
           {
             ...canonicalRenderOptions,
@@ -397,15 +398,16 @@ function createSourceAppInternal<State>(
       interactionState,
       measured,
       layout.measure,
+      source.direct,
     );
-    bindDirectHost(direct, interactionState, assemblyState, canonicalRenderOptions.theme);
+    bindDirectHost(source.direct, interactionState, assemblyState, canonicalRenderOptions.theme);
     const { dimensions, terminalDimensions } = preparePublicViewport(options, render);
     let nativeResize: NativeResize | null = null,
       lifecycle = createInterruptLifecycle(advanced?.interrupts?.enabled !== false);
     const interactionAssembly = createSytuiAppInteraction({
       actions,
       actionPolicy,
-      bindings: inputAttachments.bindings,
+      bindings: () => [...inputAttachments.bindings(), ...(source.direct?.inputBindings() ?? [])],
       currentArtifacts: () => interactionState.current?.artifacts ?? measured.artifacts,
       currentFocusedNodeId: () => interactionState.current?.snapshot.focusedNodeId ?? null,
       dimensions,
@@ -439,7 +441,7 @@ function createSourceAppInternal<State>(
         interactionState.app = app;
       },
       ...measured.acceptedCommitCallbacks,
-      ...directAcceptedCommit(direct, measured),
+      ...directAcceptedCommit(source.direct, measured),
 
       onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, lifecycle.requestClose),
       parserLimits: transportParserLimits(configuredKeymap),

@@ -411,6 +411,7 @@ test(
       );
       assert.match(stripTerminalBytes(started.stdout), /sytui \/ starter/u);
       await assertPackedNativeArtifactFailure(destination, process.execPath, "Node");
+      await assertPackedCounter(destination);
       assert.equal(existsSync(join(destination, "dist", "app.js")), true);
       assert.equal(existsSync(join(destination, "dist", "main.js")), true);
     } finally {
@@ -418,6 +419,64 @@ test(
     }
   },
 );
+
+async function assertPackedCounter(destination) {
+  const script = join(destination, "counter.mjs");
+  await writeFile(
+    script,
+    String.raw`import assert from "node:assert/strict";
+import { PassThrough } from "node:stream";
+import { setImmediate } from "node:timers/promises";
+import { createElement, useState } from "react";
+import { run } from "sytui";
+
+function Counter() {
+  const [count, setCount] = useState(0);
+  return createElement("view", { onPress: () => setCount((value) => value + 1) },
+    createElement("text", null, "count " + count));
+}
+
+const input = new PassThrough();
+const output = new PassThrough();
+let painted = "";
+output.on("data", (chunk) => { painted += chunk.toString(); });
+const handle = run(createElement(Counter), {
+  advanced: {
+    input, output, inputOwnership: "owned", rawMode: false,
+    interrupts: { enabled: false },
+    environment: {
+      dimensions: { columns: 40, rows: 8 },
+      inputIsTTY: false, outputIsTTY: false,
+    },
+  },
+});
+async function waitForText(text) {
+  for (let turn = 0; turn < 200; turn += 1) {
+    if (painted.includes(text)) return;
+    await setImmediate();
+  }
+  assert.fail("packed Counter did not paint " + text + ": " + painted);
+}
+try {
+  await waitForText("count 0");
+  input.write("\r");
+  await waitForText("count 1");
+  input.write("\r");
+  await waitForText("count 2");
+} finally {
+  handle.exit();
+  const receipt = await handle.waitUntilExit();
+  assert.equal(receipt.outcome, "closed");
+  assert.ok(receipt.framesWritten >= 3);
+}
+`,
+  );
+  await execFileAsync(process.execPath, [script], {
+    cwd: destination,
+    timeout: 10_000,
+    maxBuffer: 1_000_000,
+  });
+}
 
 async function runPackedPhase(context, name, operation) {
   context?.diagnostic(`packed starter ${name}: started`);

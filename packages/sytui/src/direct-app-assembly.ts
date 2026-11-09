@@ -37,6 +37,7 @@ import {
   type DirectEnvironmentOptions,
 } from "@sytui/react/_internal/host";
 import { DirectFramePublisher } from "./direct-frame-publisher.ts";
+import { DirectBridgeInputs } from "./direct-bridge-inputs.ts";
 import { DirectFrameSignals, createDirectFrameSource } from "./direct-frame-source.ts";
 import { createDirectEvents, type DirectInputHooks } from "./direct-events.ts";
 import {
@@ -160,9 +161,11 @@ function createBridgeLower(
   style: () => ReturnType<DirectHostBindings["style"]>,
   strictUtilities: boolean | undefined,
   sessionGeneration: bigint,
+  inputs: DirectBridgeInputs,
 ): BridgeLower {
   const warned = new Set<string>();
   return (element, request) => {
+    element = inputs.discover(request.wrapper, element, request.viewport);
     const { theme, styleEnvironment } = style();
     const themed = resolveTheme(theme, styleEnvironment);
     if (!themed.ok) throw renderFailure(themed.error.code, themed.error.remedy);
@@ -198,6 +201,7 @@ function createBridgeLower(
     );
     if (!semantic.ok) throw renderFailure(semantic.error.code, semantic.error.remedy);
     return {
+      onReconciled: (native) => inputs.remap(request.wrapper, native),
       projection: projected.value,
       artifacts: semantic.value,
       nativeRoot: projectNativeRoot(
@@ -316,6 +320,7 @@ function bridgeReconcilerOptions(
 function recordingGenerations(
   mounter: BridgeMounter,
   generations: Map<bigint, bigint>,
+  inputs: DirectBridgeInputs,
 ): BridgeMounter {
   return {
     ...mounter,
@@ -328,7 +333,10 @@ function recordingGenerations(
       }
       return result;
     },
-    unmount: (wrapper) => mounter.unmount(wrapper),
+    unmount: (wrapper) => {
+      inputs.remove(wrapper);
+      return mounter.unmount(wrapper);
+    },
     overlays: () => mounter.overlays(),
     owns: (wrapper, node) => mounter.owns(wrapper, node),
   };
@@ -352,18 +360,20 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   const { focusedNode, graph, style } = hostLink;
   const motionAuthoring = optionalMotionAuthoring();
   const generations = new Map<bigint, bigint>();
+  const signals = new DirectFrameSignals();
+  const inputs = new DirectBridgeInputs(signals.requestFrame);
   const bridgeMounter = recordingGenerations(
     createBridgeMounter({
       nodeAllocator,
       transactionAllocator,
-      lower: createBridgeLower(style, options.strictUtilities, sessionGeneration),
+      lower: createBridgeLower(style, options.strictUtilities, sessionGeneration, inputs),
       resolveAction: env.resolveAction,
       legacyUsage,
       reconciler: () => bridgeReconcilerOptions(style(), motionAuthoring),
     }),
     generations,
+    inputs,
   );
-  const signals = new DirectFrameSignals();
   const root = createDirectRoot({
     onError: signals.fail,
     nodeAllocator,
@@ -403,6 +413,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
       root.unmount();
     } finally {
       env.dispose();
+      inputs.dispose();
     }
   };
   const source = createDirectFrameSource({
@@ -415,6 +426,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     transactionAllocator,
     generations,
     focusedNode,
+    inputBindings: inputs.bindings,
     bind: hostLink.bind,
     renderRoot,
     dispose: unmount,

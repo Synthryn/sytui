@@ -2,6 +2,7 @@ import type { BridgeOverlay } from "@sytui/react";
 import type { NativeMutationTransactionAllocator } from "@sytui/host-node";
 import type { DirectInputHooks } from "./direct-events.ts";
 import type { SytuiAppOptions, SytuiRenderRoot } from "./facade-types.ts";
+import type { SytuiInputBinding } from "./input-binding.ts";
 import type {
   RenderContext,
   StyleEnvironment,
@@ -27,6 +28,8 @@ export interface DirectHostBindings {
 /** What a direct React source gives the native facade and the host that runs it. */
 export interface DirectFrameHost {
   readonly transactionAllocator: NativeMutationTransactionAllocator;
+  /** Catalogue controller bindings remapped into the direct root's native id space. */
+  inputBindings(): readonly SytuiInputBinding[];
   /** A SYC1 envelope whose only operation is the commit, for a frame with no native changes. */
   emptyCommit(): Uint8Array;
   /** The native generation of a node the direct root or a bridge subtree created. */

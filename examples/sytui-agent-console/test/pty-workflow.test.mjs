@@ -129,7 +129,7 @@ void test("keeps the public app path interactive and restores the terminal", asy
   });
   assert.match(app.model.controllers.editor.snapshot.value, /from paste/u);
 
-  await clickOwner(app, 5n);
+  await clickAccessible(app, "open command palette");
   assert.equal(app.model.store.getState().paletteOpen, true);
   const paletteSearch = await clickAccessible(app, "command search");
   assert.equal(paletteSearch.ok, true);
@@ -157,7 +157,7 @@ void test("keeps the public app path interactive and restores the terminal", asy
   await app.app.whenIdle();
   assert.equal(app.model.store.getState().paletteOpen, false);
 
-  await clickOwner(app, 5n);
+  await clickAccessible(app, "open command palette");
   assert.equal(app.model.store.getState().paletteOpen, true);
   const reopenedPaletteSearch = await clickAccessible(app, "command search");
   assert.equal(reopenedPaletteSearch.ok, true);
@@ -180,7 +180,7 @@ void test("keeps the public app path interactive and restores the terminal", asy
   await app.app.whenIdle();
   assert.equal(app.model.store.getState().paletteOpen, false);
 
-  await clickOwner(app, 6n);
+  await clickAccessible(app, "open confirmation dialog");
   assert.equal(app.model.controllers.dialog.snapshot.open, true);
   await dispatch(app, {
     type: "key",
@@ -190,8 +190,8 @@ void test("keeps the public app path interactive and restores the terminal", asy
   });
   assert.equal(app.model.controllers.dialog.snapshot.open, false);
 
-  await clickOwner(app, 6n);
-  await clickOwner(app, 32n);
+  await clickAccessible(app, "open confirmation dialog");
+  await clickAccessible(app, "confirm save");
   assert.equal(app.model.controllers.dialog.snapshot.open, false);
   assert.equal(app.model.store.getState().status, "saved");
 
@@ -261,30 +261,6 @@ async function dispatch(app, event) {
   return result;
 }
 
-async function clickOwner(app, ownerId) {
-  const artifacts = app.app.interaction.artifacts;
-  const region = artifacts?.hitRegions.find((candidate) => candidate.ownerId === ownerId);
-  if (region === undefined) throw new Error(`missing hit region for ${ownerId.toString()}`);
-  const input = {
-    button: "primary",
-    column: region.rect.column,
-    delta: 0,
-    modifiers: [],
-    row: region.rect.row,
-  };
-  await dispatch(app, {
-    ...input,
-    action: "press",
-    type: "mouse",
-    routeGeneration: ROUTE_GENERATION,
-  });
-  return dispatch(app, {
-    ...input,
-    action: "release",
-    type: "mouse",
-    routeGeneration: ROUTE_GENERATION,
-  });
-}
 
 async function clickAccessible(app, name) {
   const artifacts = app.app.interaction.artifacts;

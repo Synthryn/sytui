@@ -97,6 +97,7 @@ function useCommittedCollection(
       },
     };
   }, [props]);
+  React.useLayoutEffect(() => preparation.commit(), [preparation]);
   const discovery = prepared?.props === props ? prepared.discovery : undefined;
   return React.createElement(
     CATALOGUE_HOST,

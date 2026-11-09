@@ -68,6 +68,21 @@ narrow resize, theme variants, and the visible failure preview while checking a
 deterministic ANSI capture. No host internals or engine-selection switches are
 needed by the example.
 
+`run()` uses the direct React root. Catalogue inputs keep their controller
+attachments through the bridge, with focus and editing bound to native node
+identities rather than scene-local IDs.
+The shell explicitly occupies the viewport so its status row and canvas do not
+depend on being the native scene root. Committed virtualized collection
+preparation also runs on the direct root before catalogue lowering.
+
+The workspace package build does not build examples. Before measuring showcase
+PTY latency, build this example explicitly:
+
+```sh
+npm run build --workspace=@example/sytui-showcase
+npm run bench:pty -- --scenario showcase-tab --route kitty --keys 20
+```
+
 ## Responsive visual acceptance
 
 The headless showcase tests replay each native ANSI publication into a bounded

@@ -72,11 +72,11 @@ describe("SyTUI showcase native facade", () => {
         colorDepth: "ansi256",
         noColor: false,
       });
-      // The showcase has a default focus target after its first frame, which is the only one.
+      // The direct root publishes natural geometry, then its overlay follow-up.
       expect(showcase.app.interaction.snapshot.focusedNodeId).not.toBeNull();
       expect(showcase.app.snapshot).toMatchObject({
-        frameId: "1",
-        framesWritten: 1,
+        frameId: "2",
+        framesWritten: 2,
         state: "active",
       });
       const initialOutput = output.bytes;

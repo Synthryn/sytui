@@ -27,6 +27,8 @@ export interface BridgeLowering {
   readonly artifacts: SemanticArtifacts;
   /** The tree to reconcile (the projection's `nativeRoot` after native admission and glyph projection). */
   readonly nativeRoot: UIElement;
+  /** Receives the final scene-to-native identities for host-owned input bindings. */
+  readonly onReconciled?: (native: ReadonlyMap<string, bigint>) => void;
 }
 
 export interface BridgeLowerRequest {
@@ -130,6 +132,7 @@ export function createBridgeMounter(options: BridgeMounterOptions): BridgeMounte
         sceneOf.set(handle.node, sceneId);
       }
       state.sceneOf = sceneOf;
+      lowered.onReconciled?.(native);
       state.committed = lowered.artifacts;
       const artifacts = remapArtifacts(lowered.artifacts, native);
       const key = artifactsKey(artifacts);

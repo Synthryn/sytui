@@ -21,6 +21,7 @@ export function createApplicationRenderRoot(
   recordArtifacts: (artifacts: InputInteractionArtifactSnapshot | null) => void,
   measuredScrollFor?: (viewport: PublicTypes.UIViewport | null) => SytuiMeasuredScrollLookup,
   measureLayout?: LayoutMeasure,
+  additionalBindings?: SytuiInputAttachmentManager["bindings"],
 ): SytuiRenderRoot {
   let textWrap: ReturnType<typeof loadNativeTextWrap>;
   let textWrapLoaded = false;
@@ -50,7 +51,7 @@ export function createApplicationRenderRoot(
     let inputBindings: ReturnType<SytuiInputAttachmentManager["bindings"]>;
     try {
       artifacts = mergeApplicationKeymap(renderedOutput.artifacts ?? null, configuredKeymap);
-      inputBindings = inputAttachmentManager.bindings();
+      inputBindings = [...inputAttachmentManager.bindings(), ...(additionalBindings?.() ?? [])];
       validateInputBindings(inputBindings, artifacts);
     } catch (cause: unknown) {
       try {

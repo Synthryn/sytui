@@ -77,6 +77,12 @@ export function ShowcaseView({ store, controllers }: ShowcaseViewProps): ReactEl
       id="showcase"
       label="sytui showcase"
       columns={columns}
+      style={{
+        layout: {
+          width: { kind: "cells", value: columns },
+          height: { kind: "cells", value: viewport.rows },
+        },
+      }}
       navbar={<ShowcaseNavbar columns={columns} />}
       sidebar={<ShowcaseSidebar page={state.page} />}
       sidebarLabel={narrow ? "nav" : "catalogue navigation"}

@@ -7,6 +7,7 @@ import type { DirectEnvironment } from "@sytui/react/_internal/host";
 import type { DirectFramePublisher } from "./direct-frame-publisher.ts";
 import type { DirectInputHooks } from "./direct-events.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
+import type { SytuiInputBinding } from "./input-binding.ts";
 import type { DirectHostBindings, FrameSource } from "./host-source.ts";
 import type * as PublicTypes from "./public-types.ts";
 
@@ -52,6 +53,7 @@ export interface DirectFrameSourceOptions {
   readonly transactionAllocator: NativeMutationTransactionAllocator;
   readonly generations: ReadonlyMap<bigint, bigint>;
   readonly focusedNode: () => bigint | null;
+  readonly inputBindings: () => readonly SytuiInputBinding[];
   readonly bind: (host: DirectHostBindings) => void;
   readonly renderRoot: SytuiRenderRoot;
   readonly dispose: () => void;
@@ -102,6 +104,7 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
     },
     direct: Object.freeze({
       transactionAllocator: options.transactionAllocator,
+      inputBindings: options.inputBindings,
       emptyCommit: () => publisher.emptyCommit(),
       generationOf: (node: bigint) => options.generations.get(node) ?? 1n,
       overlays: () => bridgeMounter.overlays(),
