@@ -55,7 +55,6 @@ const ROOT = resolve(import.meta.dirname, "../..");
 const NATIVE_PROVENANCE_SCHEMA = JSON.parse(
   readFileSync(join(ROOT, "packages/sytui-host-node/native-provenance-schema.json"), "utf8"),
 );
-const identityPath = (path) => path;
 
 function collectActionReferences(source) {
   return [...source.matchAll(/^[ \t]*(?:-[ \t]*)?uses[ \t]*:[ \t]+([^\s#]+)/gmu)].map(
