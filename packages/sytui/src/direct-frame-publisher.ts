@@ -13,12 +13,15 @@ import type { DirectCommit, ReactRootCommittedObserver } from "@sytui/react";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 import type { SytuiRenderContext, SytuiRenderOutput } from "./facade-types.ts";
 import type { DirectFramePayload } from "./host-source.ts";
+import type { FrameProfiler } from "./profile/index.ts";
 
 export interface DirectFramePublisherOptions {
   readonly graph: DirectInteractionGraph;
   readonly sessionGeneration: bigint;
   readonly transactionAllocator: NativeMutationTransactionAllocator;
   readonly onCommitted: ReactRootCommittedObserver | undefined;
+  /** Present only when profiling: told each frame's encoded mutations. */
+  readonly profiler?: FrameProfiler | undefined;
   /** Asks the host for another frame: mutations of an aborted frame wait for it. */
   readonly requestFrame: () => void;
 }
@@ -71,6 +74,7 @@ export class DirectFramePublisher {
       changed,
       submitted: false,
     };
+    this.#options.profiler?.published(direct.encoded);
     return Object.freeze({
       artifacts,
       nativeFrameId: this.#revision.toString(10),

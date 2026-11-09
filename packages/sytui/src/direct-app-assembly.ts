@@ -54,6 +54,12 @@ import {
 import { encodeProgramRecord } from "./tailwind/contract.ts";
 import { defaultTailwindCompiler } from "./tailwind/default-compiler.ts";
 import { createThemeScopeHost, ThemeScopeHostContext } from "./theme-provider/index.ts";
+import {
+  FrameProfiler,
+  profileEvents,
+  profiledTree,
+  type ResolvedProfile,
+} from "./profile/index.ts";
 
 export interface DirectAppAssemblyOptions {
   /** `run`'s `actions`: a registry the application owns or a handler map. */
@@ -67,6 +73,8 @@ export interface DirectAppAssemblyOptions {
   readonly tailwind?: TailwindCompilerOptions;
   readonly sessionGeneration?: bigint;
   readonly onCommitted?: ReactRootCommittedObserver;
+  /** Developer profiling settings (D-23); omitted, no profiler, `Profiler` or timer exists. */
+  readonly profile?: ResolvedProfile;
 }
 
 /** The React root, its interaction graph and events, and the frame source that drives them. */
@@ -79,6 +87,8 @@ export interface DirectAppAssembly {
   /** The frame source and render root the host drives instead of lowering a `UIElement` tree. */
   readonly source: FrameSource<null>;
   readonly renderRoot: SytuiRenderRoot;
+  /** Present only when profiling is on. */
+  readonly profiler: FrameProfiler | undefined;
   /** Settles once the application's Tailwind compiler exists; trees rendered before it wait for it. */
   readonly ready: Promise<void>;
   readonly render: (element: ReactNode) => void;
@@ -398,6 +408,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   const hostLink = createHostLink();
   const { focusedNode, graph, style } = hostLink;
   const motionAuthoring = optionalMotionAuthoring();
+  const profiler = options.profile === undefined ? undefined : new FrameProfiler(options.profile);
   const generations = new Map<bigint, bigint>();
   const signals = new DirectFrameSignals();
   const inputs = new DirectBridgeInputs((wrapper) => {
@@ -433,7 +444,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     release: (scopeId) => root.removeThemeScope(scopeId),
   });
   const requestFrame = (): void => queueMicrotask(signals.notify);
-  const events = createDirectEvents({
+  const baseEvents = createDirectEvents({
     graph,
     batch: (run) => env.flushSync(run),
     setInputValue: (instance, value) => root.setInputValue(instance, value),
@@ -443,11 +454,13 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
       requestFrame();
     },
   });
+  const events = profiler === undefined ? baseEvents : profileEvents(baseEvents, profiler);
   const publisher = new DirectFramePublisher({
     graph,
     sessionGeneration,
     transactionAllocator,
     onCommitted: options.onCommitted,
+    profiler,
     requestFrame,
   });
   const renderRoot: SytuiRenderRoot = (_element, context) => {
@@ -457,11 +470,12 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   const held: { readonly element: ReactNode }[] = [];
   let unmounted = false;
   const renderNow = (element: ReactNode): void =>
-    env.store.runRender("eager", () =>
-      root.render(
-        env.wrap(createElement(ThemeScopeHostContext.Provider, { value: themeHost }, element)),
-      ),
-    );
+    env.store.runRender("eager", () => {
+      const tree = env.wrap(
+        createElement(ThemeScopeHostContext.Provider, { value: themeHost }, element),
+      );
+      root.render(profiler === undefined ? tree : profiledTree(tree, profiler, root));
+    });
   const ready = (async (): Promise<void> => {
     await compilers.ready();
     const waiting = held.pop();
@@ -489,12 +503,14 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     generations,
     focusedNode,
     inputBindings: inputs.bindings,
-    bind: hostLink.bind,
     renderRoot,
+    bind: hostLink.bind,
+    profiler,
     prepare: () => ready,
     dispose: unmount,
   });
   return {
+    profiler,
     root,
     events,
     legacyUsage,

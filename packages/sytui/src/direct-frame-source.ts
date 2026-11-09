@@ -10,6 +10,7 @@ import type { SytuiRenderRoot } from "./facade-types.ts";
 import type { SytuiInputBinding } from "./input-binding.ts";
 import type { DirectHostBindings, FrameSource } from "./host-source.ts";
 import type * as PublicTypes from "./public-types.ts";
+import type { FrameProfiler } from "./profile/index.ts";
 
 const MAX_FRAME_PASSES = 8;
 const PLACEHOLDER_ROOT = Object.freeze({
@@ -58,6 +59,8 @@ export interface DirectFrameSourceOptions {
   readonly prepare: () => Promise<void>;
   readonly renderRoot: SytuiRenderRoot;
   readonly dispose: () => void;
+  /** Present only when profiling. */
+  readonly profiler?: FrameProfiler | undefined;
 }
 
 /** The frame source the host drives: it flushes React, then stages the commit `renderRoot` publishes. */
@@ -79,6 +82,7 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
     render: (_state: null, context?: PublicTypes.RenderContext) => {
       const viewport = context?.viewport ?? DEFAULT_TERMINAL_DIMENSIONS;
       signals.framing = true;
+      options.profiler?.renderBegin();
       try {
         if (context !== undefined) env.store.update(context);
         for (let pass = 0; pass < MAX_FRAME_PASSES; pass += 1) {
@@ -98,6 +102,7 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
         );
       } finally {
         signals.framing = false;
+        options.profiler?.renderEnd();
       }
       // Work that outlasted the passes renders in a frame of its own.
       if (signals.wake) queueMicrotask(signals.notify);
@@ -115,6 +120,7 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
         root.reportStyleDiagnostics(problems),
       renderRoot: options.renderRoot,
       events,
+      profile: options.profiler,
       bind: options.bind,
       prepare: options.prepare,
     }),

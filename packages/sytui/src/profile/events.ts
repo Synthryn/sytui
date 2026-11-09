@@ -1,0 +1,47 @@
+import type { NativeInputRecord, SemanticEvent } from "@sytui/host-node";
+import type { DirectInputHooks } from "../direct-events.ts";
+import type { FrameTrigger, FrameProfiler } from "./profiler.ts";
+
+function semanticTrigger(event: SemanticEvent): FrameTrigger | null {
+  return event.kind === "key" || event.kind === "pointer" || event.kind === "resize"
+    ? event.kind
+    : null;
+}
+
+function recordTrigger(record: NativeInputRecord): FrameTrigger | null {
+  const { type } = record.event;
+  if (type === "key" || type === "text" || type === "paste") return "key";
+  if (type === "mouse") return "pointer";
+  return type === "resize" ? "resize" : null;
+}
+
+/**
+ * The input hooks with the profiler on the outside: every input names its frame's trigger, and the
+ * overlay chord is consumed before the application sees it.
+ */
+export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler): DirectInputHooks {
+  return {
+    acceptCommit: (commit) => events.acceptCommit(commit),
+    preRouteEvent: (event) => {
+      const trigger = semanticTrigger(event);
+      if (trigger !== null) profiler.input(trigger);
+      if (event.kind === "key" && event.phase === "press") {
+        if (profiler.handleKey(event.key, event.modifiers)) return true;
+      }
+      return events.preRouteEvent(event);
+    },
+    preRouteRecord: (record) => {
+      const trigger = recordTrigger(record);
+      if (trigger !== null) profiler.input(trigger);
+      const { event } = record;
+      if (event.type === "key" && (event.eventType ?? "press") === "press") {
+        if (profiler.handleKey(event.key, event.modifiers)) return true;
+      }
+      return events.preRouteRecord(record);
+    },
+    postRouteEvent: (event, receipt) => events.postRouteEvent(event, receipt),
+    postRouteRecord: (record, receipt) => events.postRouteRecord(record, receipt),
+    syncFocus: () => events.syncFocus(),
+    styleNodes: () => events.styleNodes(),
+  };
+}

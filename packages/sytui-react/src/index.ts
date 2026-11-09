@@ -38,6 +38,7 @@ export type {
 export type { BridgeMountContext, BridgeMountResult, BridgeMounter } from "./bridge/contract.ts";
 export { createLegacyUsage } from "./legacy-usage.ts";
 export type { DirectRoot, DirectRootOptions, NativeStyleProblem } from "./direct/reconciler.ts";
+export type { ComponentTiming } from "./direct/fiber-timings.ts";
 export type { DirectStyleEvidence } from "./direct/style-evidence.ts";
 export { bindInstanceFocus, publicInstanceOf } from "./direct/public-instance.ts";
 export type { DirectFocusTarget, DirectHandle } from "./direct/public-instance.ts";

@@ -64,6 +64,7 @@ import { trackNativeRoot } from "./native-facade.ts";
 import { projectRenderTree } from "./semantic-render-lowering.ts";
 import { createNativeMeasuredScrollContext } from "./native-facade-context.ts";
 import { logEvent } from "./logging.ts";
+import { profileNativeSession } from "./profile/session.ts";
 
 export type SytuiRenderOptionsInternal = SytuiRenderOptions &
   Readonly<{
@@ -243,6 +244,7 @@ function directAcceptedCommit(
     onAcceptedAppliedCommit: (commit) => {
       measured.acceptedCommitCallbacks.onAcceptedAppliedCommit(commit);
       direct.events.acceptCommit(commit);
+      if (commit !== null) direct.profile?.applied(commit.transaction);
       direct.events.syncFocus();
     },
   };
@@ -318,7 +320,10 @@ function prepareSourceAppInputs<State>(
     source: configuredSource,
     theme,
   } = observeRenderFeedback(options);
-  const advanced = withDefaultNativeSession(options.advanced);
+  const advanced = profileNativeSession(
+    withDefaultNativeSession(options.advanced),
+    configuredSource.direct?.profile,
+  );
   const jobControlOptions = resolvePublicTerminalPolicy(
     advanced,
     runOwnedJobControl,

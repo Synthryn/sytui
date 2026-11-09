@@ -5,6 +5,7 @@ import type { SourceAppOptions } from "./host-source.ts";
 import { createDirectAppAssembly } from "./direct-app-assembly.ts";
 import type { TailwindCompilerOptions } from "./tailwind/compiler.ts";
 import { logEvent } from "./logging.ts";
+import { resolveProfile, type ProfileOptions } from "./profile/index.ts";
 import type { SytuiApp, SytuiAppOptions, SytuiRunReceipt } from "./facade-types.ts";
 
 /** Options for `run`. */
@@ -15,6 +16,11 @@ export interface RunOptions extends SytuiAppOptions {
   readonly strictUtilities?: boolean;
   /** The application's own Tailwind `@theme` and `@custom-variant` entries, added to the default theme. */
   readonly tailwind?: TailwindCompilerOptions;
+  /**
+   * Developer profiling: per-frame `sytui.profile.frame` records, `sytui.profile.slow` warnings, an
+   * exit summary and a toggleable overlay. `true` or `SYTUI_PROFILE=1` enable it; see the README.
+   */
+  readonly profile?: boolean | ProfileOptions;
 }
 
 /** The running application, returned synchronously by `run`. */
@@ -33,19 +39,26 @@ interface MountedRoot {
   readonly unmount: () => void;
   /** Reports what still ran through the legacy pipeline. */
   readonly logLegacyUsage: () => void;
+  /** Writes the profile summary, when profiling; call after the terminal is restored. */
+  readonly finishProfile: () => void;
 }
 
 /** Create the root without rendering, so the caller decides when the tree first runs. */
 function createReactRoot(options: RunOptions, app: AppServices | undefined): MountedRoot {
-  const { actions, onCommitted, strictUtilities, tailwind, ...hostOptions } = options;
+  const { actions, onCommitted, profile, strictUtilities, tailwind, ...hostOptions } = options;
+  const resolvedProfile = resolveProfile(profile, process.env.SYTUI_PROFILE);
   const assembly = createDirectAppAssembly({
     ...(actions === undefined ? {} : { actions }),
     ...(app === undefined ? {} : { app }),
     ...(strictUtilities === undefined ? {} : { strictUtilities }),
     ...(tailwind === undefined ? {} : { tailwind }),
     ...(onCommitted === undefined ? {} : { onCommitted }),
+    ...(resolvedProfile === null ? {} : { profile: resolvedProfile }),
   });
   return {
+    finishProfile: () => {
+      assembly.profiler?.finish();
+    },
     hostOptions: { ...hostOptions, actions: assembly.actionRegistry, source: assembly.source },
     render: assembly.render,
     unmount: assembly.unmount,
@@ -97,6 +110,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   }).finally(() => {
     mounted.unmount();
     mounted.logLegacyUsage();
+    mounted.finishProfile();
   });
   // The caller may never await the handle; a rejection stays observable through it.
   exited.catch(() => undefined);

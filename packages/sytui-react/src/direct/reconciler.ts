@@ -20,6 +20,7 @@ import type {
   TransactionAllocator,
 } from "./contract.ts";
 import { createDirectHostMethods, type DirectHostContext } from "./host-config.ts";
+import { collectComponentTimings, type ComponentTiming } from "./fiber-timings.ts";
 import { DirectSink } from "./sink.ts";
 import type { DirectStyleEvidence } from "./style-evidence.ts";
 
@@ -127,6 +128,8 @@ export interface DirectRoot extends DirectCommitSource {
   ): void;
   /** Removes a native theme scope after the commit's detaches. */
   removeThemeScope(scopeId: number): void;
+  /** The components the last commit rendered with their own time; call it from a `Profiler` `onRender`. */
+  renderTimings(): readonly ComponentTiming[];
 }
 
 interface OpaqueRoot {
@@ -340,6 +343,7 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
       }
     },
     invalidateBridge: (wrapper: DirectInstance): void => sink.invalidateBridge(wrapper),
+    renderTimings: (): readonly ComponentTiming[] => collectComponentTimings(root.current),
     setThemeScope: (
       scopeId: number,
       parentScopeId: number,

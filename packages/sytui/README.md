@@ -266,3 +266,23 @@ npm --prefix packages/sytui run pack:check
 
 The packed-consumer check is the install proof; do not depend on workspace
 links or repository `dist` files when validating an application.
+
+## Profiling
+
+`SYTUI_PROFILE=1` (or `run(app, { profile: true })`, or `profile: { budgetMs, overlayKey, file }`)
+turns on developer profiling; `SYTUI_PROFILE=file=<path>` also picks the output file (default: the
+`SYTUI_LOG` file, else `$TMPDIR/sytui-<pid>.jsonl`). Off, nothing is installed: no React `Profiler`,
+no timer, no log line.
+
+- `sytui.profile.frame` (one JSONL record per frame): `trigger` (`key`/`pointer`/`resize`/`state`),
+  `total_ms` (input to applied native commit), `js_ms`, `render_ms`, `react_render_ms`,
+  `react_commits`, `components` (top by self ms: `name`, `renders`, `self_ms`; self times need a
+  development React build), `ops`, `nodes`, `encoded_bytes` and `native` (the completion-receipt
+  stages: apply, style, layout, composition, damage, output, receipt, scheduling). `output_bytes`
+  is `null` until the native receipt reports it.
+- `sytui.profile.slow` (warn) when a frame exceeds `budgetMs` (default 16), naming its top
+  components and op counts.
+- On exit, after the terminal is restored, `sytui.profile.summary` (p50/p95/max frame ms, slowest
+  components, idle CPU %) goes to the log and stderr.
+- `ctrl+shift+p` (`overlayKey`) toggles a corner box with the last frame, p95 and FPS. The key is
+  consumed; the box refreshes on a 250 ms timer that runs only while it is shown.

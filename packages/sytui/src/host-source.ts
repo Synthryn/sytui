@@ -3,6 +3,7 @@ import type { NativeMutationTransactionAllocator } from "@sytui/host-node";
 import type { DirectInputHooks, DirectStyleNodes } from "./direct-events.ts";
 import type { SytuiAppOptions, SytuiRenderRoot } from "./facade-types.ts";
 import type { SytuiInputBinding } from "./input-binding.ts";
+import type { FrameProfiler } from "./profile/index.ts";
 import type {
   RenderContext,
   StyleEnvironment,
@@ -49,6 +50,8 @@ export interface DirectFrameHost {
   bind(host: DirectHostBindings): void;
   /** Settles once the application's style compiler exists; `start` and `run` wait for it before the first frame. */
   readonly prepare: () => Promise<void>;
+  /** Present only when profiling is on. */
+  readonly profile?: FrameProfiler | undefined;
 }
 
 /** One frame's native mutations, ready for `commitWithContext`; the facade sends them once. */
