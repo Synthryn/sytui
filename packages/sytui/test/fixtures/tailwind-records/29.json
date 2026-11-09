@@ -14,11 +14,7 @@
             "value": "flex",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              3,
-              0
-            ],
+            "specificity": [0, 3, 0],
             "ruleOrder": 32
           }
         ],

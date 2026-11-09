@@ -14,11 +14,7 @@
             "value": "color-mix(in srgb, oklch(63.7% 0.237 25.331) 50%, transparent)",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              1,
-              0
-            ],
+            "specificity": [0, 1, 0],
             "ruleOrder": 14
           }
         ],
@@ -51,11 +47,7 @@
             "value": "color-mix(in oklab, var(--color-red-500) 50%, transparent)",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              1,
-              0
-            ],
+            "specificity": [0, 1, 0],
             "ruleOrder": 14
           }
         ],

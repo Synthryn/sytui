@@ -37,7 +37,12 @@ function paintedWords(spans: readonly Span[], limit: number) {
         .join(""),
     )
     .join(" ");
-  return { left, rows, words: text.split(/\s+/u).filter((word) => word.length > 0) };
+  // A `border` class paints a line (CSS: border-style solid, colour currentcolor); it is not text.
+  const words = text
+    .replace(/[┌┐└┘─│]/gu, " ")
+    .split(/\s+/u)
+    .filter((word) => word.length > 0);
+  return { left, rows, words };
 }
 
 function wrapped(spans: readonly Span[], limit: number) {

@@ -14,11 +14,7 @@
             "value": "block",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              2,
-              0
-            ],
+            "specificity": [0, 2, 0],
             "ruleOrder": 30
           }
         ],

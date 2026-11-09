@@ -281,7 +281,11 @@ pub(crate) fn project_winners<'a>(
             match &declaration.value {
                 LoweredValue::Keyword("none" | "hidden") => hidden_sides[slot] = true,
                 // The retained border has no line style: every visible style paints solid.
-                LoweredValue::Keyword("solid") => {}
+                LoweredValue::Keyword("solid") => {
+                    // CSS: a border is drawn only once its style is not none; the colour then
+                    // defaults to currentcolor.
+                    out.styles.extend(text("solid").map(|v| ("border-style".to_owned(), v)));
+                }
                 other => out.unretained.push((declaration.program_id, key, format!("{other:?}"))),
             }
             continue;

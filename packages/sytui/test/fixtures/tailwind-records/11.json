@@ -14,11 +14,7 @@
             "value": "to right",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              1,
-              0
-            ],
+            "specificity": [0, 1, 0],
             "ruleOrder": 15
           },
           {
@@ -26,11 +22,7 @@
             "value": "linear-gradient(var(--tw-gradient-stops))",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              1,
-              0
-            ],
+            "specificity": [0, 1, 0],
             "ruleOrder": 15
           }
         ],
@@ -69,11 +61,7 @@
             "value": "to right in oklab",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              1,
-              0
-            ],
+            "specificity": [0, 1, 0],
             "ruleOrder": 15
           }
         ],

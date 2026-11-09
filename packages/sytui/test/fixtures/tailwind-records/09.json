@@ -14,11 +14,7 @@
             "value": "hidden",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              1,
-              0
-            ],
+            "specificity": [0, 1, 0],
             "ruleOrder": 12
           },
           {
@@ -26,11 +22,7 @@
             "value": "ellipsis",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              1,
-              0
-            ],
+            "specificity": [0, 1, 0],
             "ruleOrder": 12
           },
           {
@@ -38,11 +30,7 @@
             "value": "nowrap",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              1,
-              0
-            ],
+            "specificity": [0, 1, 0],
             "ruleOrder": 12
           }
         ],

@@ -14,11 +14,7 @@
             "value": "calc(var(--spacing) * 2)",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              1,
-              0
-            ],
+            "specificity": [0, 1, 0],
             "ruleOrder": 26
           }
         ],

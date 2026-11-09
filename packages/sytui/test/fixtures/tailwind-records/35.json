@@ -14,11 +14,7 @@
             "value": "0",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              0,
-              0
-            ],
+            "specificity": [0, 0, 0],
             "ruleOrder": 10
           },
           {
@@ -26,11 +22,7 @@
             "value": "calc(calc(var(--spacing) * 2) * var(--tw-space-x-reverse))",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              0,
-              0
-            ],
+            "specificity": [0, 0, 0],
             "ruleOrder": 10
           },
           {
@@ -38,11 +30,7 @@
             "value": "calc(calc(var(--spacing) * 2) * calc(1 - var(--tw-space-x-reverse)))",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              0,
-              0
-            ],
+            "specificity": [0, 0, 0],
             "ruleOrder": 10
           }
         ],

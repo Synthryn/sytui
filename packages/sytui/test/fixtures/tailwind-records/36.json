@@ -14,11 +14,7 @@
             "value": "0",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              0,
-              0
-            ],
+            "specificity": [0, 0, 0],
             "ruleOrder": 11
           },
           {
@@ -26,11 +22,7 @@
             "value": "var(--tw-border-style)",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              0,
-              0
-            ],
+            "specificity": [0, 0, 0],
             "ruleOrder": 11
           },
           {
@@ -38,11 +30,7 @@
             "value": "var(--tw-border-style)",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              0,
-              0
-            ],
+            "specificity": [0, 0, 0],
             "ruleOrder": 11
           },
           {
@@ -50,11 +38,7 @@
             "value": "calc(1px * var(--tw-divide-y-reverse))",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              0,
-              0
-            ],
+            "specificity": [0, 0, 0],
             "ruleOrder": 11
           },
           {
@@ -62,11 +46,7 @@
             "value": "calc(1px * calc(1 - var(--tw-divide-y-reverse)))",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              0,
-              0
-            ],
+            "specificity": [0, 0, 0],
             "ruleOrder": 11
           }
         ],

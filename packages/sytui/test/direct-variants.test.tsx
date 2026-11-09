@@ -16,7 +16,7 @@ const create = host.createSourceApp;
 /** Wraps the real host: the native session still paints, its cells are read back from the terminal bytes. */
 function observe(reducedMotion = false) {
   const batches: SliceMutation[][] = [];
-  const apps: SytuiApp<null>[] = [];
+  const apps: SytuiApp<unknown>[] = [];
   let screen: VirtualScreen | null = null;
   let size = "";
   vi.spyOn(host, "createSourceApp").mockImplementation((options) => {
@@ -25,9 +25,10 @@ function observe(reducedMotion = false) {
     if (direct === undefined || output === undefined) throw new Error("expected a direct host");
     output.write = (chunk?: unknown, ...rest: unknown[]): boolean => {
       const bytes = chunk instanceof Uint8Array ? chunk : new TextEncoder().encode(String(chunk));
-      const key = `${output.columns}x${output.rows}`;
-      if (screen === null || key !== size)
-        screen = createVirtualScreen(output.columns, output.rows);
+      const columns = output.columns ?? 80;
+      const rows = output.rows ?? 24;
+      const key = `${columns}x${rows}`;
+      if (screen === null || key !== size) screen = createVirtualScreen(columns, rows);
       size = key;
       try {
         screen.apply(bytes);
@@ -64,7 +65,7 @@ function observe(reducedMotion = false) {
   return {
     batches,
     snapshot,
-    app: (): SytuiApp<null> => {
+    app: (): SytuiApp<unknown> => {
       const app = apps.at(-1);
       if (app === undefined) throw new Error("host not mounted");
       return app;

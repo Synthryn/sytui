@@ -14,11 +14,7 @@
             "value": "1fr 2fr",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              1,
-              0
-            ],
+            "specificity": [0, 1, 0],
             "ruleOrder": 9
           }
         ],

@@ -25,7 +25,7 @@ describe("terminal media features", () => {
     const disabled = await render(probe(variant), {
       columns: 40,
       rows: 6,
-      ...(off === undefined ? {} : { styleEnvironment: off }),
+      styleEnvironment: off,
     });
     expect(indented(disabled)).toBe(false);
     await disabled.unmount();

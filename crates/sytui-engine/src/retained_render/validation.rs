@@ -191,11 +191,18 @@ pub(super) fn computed_style(
             left: bare(padding.left),
         },
     )?;
-    // CSS `border-color` is `currentcolor` until set: the (inherited) text color. With no text
-    // color anywhere a bare width declares no line (the terminal's own foreground is not a
+    // CSS `border-color` is `currentcolor` until set: the (inherited) text color, painted once a
+    // border style is authored. A bare width keeps its inset but declares no line (and with no
+    // text color anywhere neither does a styled one: the terminal's own foreground is not a
     // declared color).
     let border_color = filter_paint_color(
-        if node.styles.contains_key("border") { style_color(node, "border")? } else { foreground },
+        if node.styles.contains_key("border") {
+            style_color(node, "border")?
+        } else if node.styles.contains_key("border-style") {
+            foreground
+        } else {
+            PaintColor::default()
+        },
         &chain,
     );
     let foreground = filter_paint_color(foreground, &chain);

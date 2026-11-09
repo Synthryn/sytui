@@ -14,11 +14,7 @@
             "value": "var(--text-sm)",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              1,
-              0
-            ],
+            "specificity": [0, 1, 0],
             "ruleOrder": 27
           },
           {
@@ -26,11 +22,7 @@
             "value": "var(--tw-leading, var(--text-sm--line-height))",
             "important": false,
             "cssLayer": "utilities",
-            "specificity": [
-              0,
-              1,
-              0
-            ],
+            "specificity": [0, 1, 0],
             "ruleOrder": 27
           }
         ],

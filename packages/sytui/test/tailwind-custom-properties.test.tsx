@@ -11,6 +11,13 @@ const columnOf = (mounted: Awaited<ReturnType<typeof render>>, text: string): nu
   return line.indexOf(text);
 };
 
+const makePadded = (pad: string): ReactElement =>
+  h(
+    "view",
+    { className: `[--pad:${pad}]` },
+    h("view", null, h("view", { className: "pl-(--pad)" }, h("text", null, "R"))),
+  );
+
 describe("custom properties inherit down the retained tree", () => {
   it("lets the nearest declaration win over a farther ancestor's", async () => {
     const element = h(
@@ -28,15 +35,9 @@ describe("custom properties inherit down the retained tree", () => {
   });
 
   it("restyles descendants when an ancestor's variable changes", async () => {
-    const make = (pad: string): ReactElement =>
-      h(
-        "view",
-        { className: `[--pad:${pad}]` },
-        h("view", null, h("view", { className: "pl-(--pad)" }, h("text", null, "R"))),
-      );
-    const mounted = await render(make("8px"), { columns: 40, rows: 6 });
+    const mounted = await render(makePadded("8px"), { columns: 40, rows: 6 });
     expect(columnOf(mounted, "R")).toBe(1);
-    await mounted.rerender(make("24px"));
+    await mounted.rerender(makePadded("24px"));
     expect(columnOf(mounted, "R")).toBe(3);
     await mounted.unmount();
   });
