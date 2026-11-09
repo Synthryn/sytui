@@ -810,7 +810,7 @@ candidates from official `tailwindcss@4.3.5`, including raw cumulative CSS,
 structured records and encoded packet hex. Regenerate with:
 
 ```sh
-node --import tsx scripts/legacy/generate-tailwind-records.mjs
+node --import tsx scripts/spec/generate-tailwind-records.mjs
 ```
 
 The finite fixture generator uses PostCSS's AST, explicit reviewed selector

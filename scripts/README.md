@@ -56,6 +56,7 @@ Run by `npm run qualification`; receipts are recorded with `npm run qualificatio
 | `generate-native-authoring-data.mjs`                                   | Generates the engine's style authoring data; `npm run native:authoring-data:check`                 |
 | `generate-linebreak-tables.mjs` (+ test)                               | Reproduces the Unicode line-break tables in `sytui-engine`; test imported by `check-rust.test.mjs` |
 | `dense-community-fixture.mjs`, `dense-community-fixture.json` (+ test) | Portable dense-community fixture checked against Rust frame bytes; `npm test`                      |
+| `generate-tailwind-records.mjs`                                        | Compiler record fixtures for the contract test                                                     |
 
 ## build/
 
@@ -115,6 +116,5 @@ Remove with the legacy renderer (C7.5); nothing else should start depending on t
 | `generate-component-catalogue-docs.mjs` (+ test)                                                                                                                                     | Component reference docs; `npm run docs:components:*`                  |
 | `generate-tailwind-property-order.mjs`, `tailwind-property-order-validate.mjs` (+ `tailwind-property-order.test.mjs`)                                                                | Tailwind property order artifact; `npm run tailwind:property-order:*`  |
 | `generate-tailwind-terminal-mapping.mjs`, `validate-tailwind-terminal-mapping.mjs` (+ test), `tailwind-terminal-mapping-admissions.mjs`, `tailwind-terminal-mapping-projections.mjs` | Tailwind terminal mapping generator and validator                      |
-| `generate-tailwind-records.mjs`                                                                                                                                                      | Compiler record fixtures for the contract test                         |
 | `tailwind-compat.mjs` (+ test), `tailwind-compatibility-contract.mjs` (+ test), `tailwind-compatibility-history.mjs`                                                                 | Tailwind compatibility inventory and contract; `release-contract.mjs`  |
 | `tailwind-compatibility-docs.mjs` (+ test)                                                                                                                                           | Tailwind compatibility docs; `npm run docs:tailwind:*`                 |
