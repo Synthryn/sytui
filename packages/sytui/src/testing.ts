@@ -1,0 +1,147 @@
+import { setImmediate } from "node:timers/promises";
+import type { ReactNode } from "react";
+import type { LegacyUsageSnapshot } from "@sytui/react";
+import { createDirectAppAssembly } from "./direct-app-assembly.ts";
+import type { SytuiApp, SytuiTerminalDimensions } from "./facade-types.ts";
+import { createSourceApp } from "./host-app.ts";
+import type { SytuiTheme } from "./public-types.ts";
+import { createScreen, frameText, type Screen } from "./testing-screen.ts";
+import { TestInputStream, TestOutputStream } from "./testing-streams.ts";
+import { createUser, type User } from "./testing-user.ts";
+
+export type { PointerAction, PointerInput, User } from "./testing-user.ts";
+export type {
+  RoleQueryOptions,
+  Screen,
+  TestHandle,
+  TextMatcher,
+  TextQueryOptions,
+} from "./testing-screen.ts";
+
+export interface RenderOptions {
+  /** Terminal width in cells. Default 80. */
+  readonly columns?: number;
+  /** Terminal height in rows. Default 24. */
+  readonly rows?: number;
+  readonly theme?: SytuiTheme;
+  /** Fail on unsupported utility tokens instead of dropping them with a warning. */
+  readonly strictUtilities?: boolean;
+}
+
+export interface RenderResult {
+  readonly user: User;
+  readonly screen: Screen;
+  readonly getByText: Screen["getByText"];
+  readonly queryByText: Screen["queryByText"];
+  readonly findByText: Screen["findByText"];
+  readonly getByRole: Screen["getByRole"];
+  readonly queryByRole: Screen["queryByRole"];
+  readonly findByRole: Screen["findByRole"];
+  /** Replace the rendered tree; state of components that stay mounted is kept. */
+  rerender: (element: ReactNode) => Promise<void>;
+  /** End the React tree and close the terminal session. Idempotent. */
+  unmount: () => Promise<void>;
+  /** The visible text of the current frame, one line per row, trailing blanks removed. */
+  frame: () => string;
+  /** What still ran through the legacy catalogue bridge. */
+  readonly legacyUsage: () => LegacyUsageSnapshot;
+}
+
+const DEFAULT_SIZE: SytuiTerminalDimensions = { columns: 80, rows: 24 };
+const SETTLE_TURNS = 3;
+const SETTLE_LIMIT = 64;
+const RESOURCE_PROFILE = {
+  profileId: "sytui-testing",
+  revision: "0.1" as const,
+  outputBytes: 1_048_576,
+  terminalOperations: 4_096,
+  writeBoundaries: 4_096,
+};
+
+/** Wait until no frame is written for a few event-loop turns. */
+async function settle(app: SytuiApp<null>): Promise<void> {
+  let written = app.snapshot.framesWritten;
+  let quiet = 0;
+  for (let turn = 0; turn < SETTLE_LIMIT && quiet < SETTLE_TURNS; turn += 1) {
+    await setImmediate();
+    await app.whenIdle();
+    const now = app.snapshot.framesWritten;
+    quiet = now === written ? quiet + 1 : 0;
+    written = now;
+  }
+}
+
+async function listening(input: TestInputStream): Promise<void> {
+  for (let attempt = 0; attempt < SETTLE_LIMIT; attempt += 1) {
+    if (input.listenerCount("data") > 0) return;
+    await setImmediate();
+  }
+  throw new Error("render: the application did not start reading input");
+}
+
+/**
+ * Mount a React tree on the direct path of a real native session behind scripted
+ * terminal streams, and return the queries and user events that drive it.
+ */
+export async function render(
+  element: ReactNode,
+  options: RenderOptions = {},
+): Promise<RenderResult> {
+  const columns = options.columns ?? DEFAULT_SIZE.columns;
+  const rows = options.rows ?? DEFAULT_SIZE.rows;
+  const input = new TestInputStream(columns, rows);
+  const output = new TestOutputStream(columns, rows);
+  const assembly = createDirectAppAssembly(
+    options.strictUtilities === undefined ? {} : { strictUtilities: options.strictUtilities },
+  );
+  assembly.render(element);
+  const app = createSourceApp({
+    advanced: {
+      environment: {
+        inputIsTTY: true,
+        noColor: false,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        term: "xterm-256color",
+      },
+      input,
+      output,
+      resourceProfile: RESOURCE_PROFILE,
+    },
+    ...(options.theme === undefined ? {} : { theme: options.theme }),
+    actions: assembly.actionRegistry,
+    source: assembly.source,
+  });
+  const settled = (): Promise<void> => settle(app);
+  let closing: Promise<void> | null = null;
+  const unmount = (): Promise<void> => {
+    closing ??= (async () => {
+      assembly.unmount();
+      await app.close();
+    })();
+    return closing;
+  };
+  try {
+    await app.start();
+    await listening(input);
+    await settled();
+  } catch (cause: unknown) {
+    await unmount().catch(() => undefined);
+    throw cause;
+  }
+  const screen = createScreen(app, settled);
+  return Object.freeze({
+    user: createUser(input, output, settled, async () => void (await app.invalidate())),
+    screen,
+    ...screen,
+    rerender: async (next: ReactNode) => {
+      assembly.render(next);
+      await app.invalidate();
+      await settled();
+    },
+    unmount,
+    frame: () => frameText(app),
+    legacyUsage: () => assembly.legacyUsage.snapshot,
+  });
+}

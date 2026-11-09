@@ -327,6 +327,7 @@ test("keeps the facade export map on its canonical public roots", () => {
     ".",
     "./starter",
     "./ui",
+    "./testing",
     "./_internal/host",
     "./package.json",
   ]);
@@ -337,6 +338,10 @@ test("keeps the facade export map on its canonical public roots", () => {
   assert.deepEqual(facade.exports["./ui"], {
     types: "./dist/ui.d.ts",
     import: "./dist/ui.js",
+  });
+  assert.deepEqual(facade.exports["./testing"], {
+    types: "./dist/testing.d.ts",
+    import: "./dist/testing.js",
   });
   // In-repo test harness only (caller-driven hosted app); not an application entry point.
   assert.deepEqual(facade.exports["./_internal/host"], {

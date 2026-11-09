@@ -182,6 +182,30 @@ a fresh offline consumer, and verifies that the public imports resolve from
 that consumer instead of workspace links or repository `dist`. The package
 test command runs the compiled import check after the source suite.
 
+## Testing
+
+`sytui/testing` mounts a React tree on the same direct path `run` uses, on a real
+native session behind scripted terminal streams. Import it from test files only.
+
+```tsx
+import { render } from "sytui/testing";
+
+const { user, getByRole, getByText, frame } = await render(<Counter />, {
+  columns: 80,
+  rows: 24,
+});
+await user.press(getByRole("button", { name: "Increment" }));
+expect(getByText("count 1")).toBeDefined();
+await user.keyboard("{Tab}{Enter}");
+```
+
+`render(element, { columns, rows, theme, strictUtilities })` resolves once the first
+frame is settled and returns `user`, `screen`, the `getBy*`, `queryBy*` and `findBy*`
+queries (text and role over the live frame and accessibility snapshot), `rerender`,
+`unmount`, `frame()` (the visible text rows) and `legacyUsage()`. Queries return handles
+that `user` accepts as targets. `user` offers `press`, `type`, `keyboard("{Enter}")`,
+`pointer`, `hover` and `resize`; each resolves after the frame has settled.
+
 ## Starter application
 
 While the package set is private, the facade includes an extraction-ready

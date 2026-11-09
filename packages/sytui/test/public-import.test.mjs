@@ -325,12 +325,16 @@ test("compiled ui subpath exposes the canonical application authoring surface", 
   }
 });
 
+test("compiled testing subpath exposes render", async () => {
+  const testing = await import("sytui/testing");
+  assert.equal(typeof testing.render, "function");
+});
+
 test("compiled facade rejects guessed controller, action, theme, and test subpaths", async () => {
   const forbiddenSubpaths = [
     "sytui/controllers",
     "sytui/actions",
     "sytui/themes",
-    "sytui/testing",
     "sytui/core",
     "sytui/host-node",
     "sytui/src/index.js",

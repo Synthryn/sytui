@@ -423,6 +423,7 @@ import {
 } from "sytui";
 import { createActionBinding, ListController } from "sytui/ui";
 import { generateSytuiStarter } from "sytui/starter";
+import { render } from "sytui/testing";
 
 const theme = defineTheme({
   id: "packed-example",
@@ -459,7 +460,8 @@ const actions: SytuiActionHandlers = {
 const start: typeof run = run;
 const startOptions = { actions, theme };
 const starter = generateSytuiStarter;
-void [start, startOptions, binding, list, accent, marker, semanticAccent, starter];
+const testRenderer: typeof render = render;
+void [start, startOptions, binding, list, accent, marker, semanticAccent, starter, testRenderer];
 `;
   }
   if (name === "@sytui/controllers") {

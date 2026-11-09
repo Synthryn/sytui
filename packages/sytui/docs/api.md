@@ -36,8 +36,9 @@ package directly for runtime application code. The local packed install in the
 [quickstart](./quickstart.md) supplies those dependencies without making
 implementation modules part of the application API.
 
-There are no `sytui/controllers`, `sytui/actions`, `sytui/themes`, or
-`sytui/testing` subpaths. Use the owning public root shown in the table above.
+There are no `sytui/controllers`, `sytui/actions`, or `sytui/themes` subpaths.
+Use the owning public root shown in the table above. `sytui/testing` is the
+React testing entry (`render`, queries, `user`); see the README.
 
 ## Application lifecycle
 

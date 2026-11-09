@@ -340,6 +340,8 @@ function recordingGenerations(
       return result;
     },
     unmount: (wrapper) => mounter.unmount(wrapper),
+    overlays: () => mounter.overlays(),
+    owns: (wrapper, node) => mounter.owns(wrapper, node),
   };
 }
 
