@@ -53,9 +53,8 @@ routes rather than duplicating the manifest:
   performance campaigns). Some Node suites register tests
   indirectly: `prepared-output` registers `build-packages`, `build-style-bundle`
   registers `style-source-scan-contract`, `check-rust` imports
-  `generate-linebreak-tables`, `release-check-plan` imports
-  `github-packages-publish`, `release-toolchain` imports
-  `release-toolchain-retained` and `local-ci-contract`, and `native-provenance`
+  `generate-linebreak-tables`, and `release-toolchain` imports
+  `release-toolchain-retained`, and `native-provenance`
   imports its drift and inventory suites. `ci-tier` invokes the Python cgroup
   delegation tests. Qualification selects `scripts/qualification/*.test.mjs`;
   The delegated runtime step exports the configured Node executable as
@@ -102,7 +101,7 @@ routes rather than duplicating the manifest:
   while no build is running.
 - Specialized consumer and release routes include `npm run bundle:local`,
   `npm run release:check`,
-  `npm run publish:dry-run`, and `npm run ci:local`. Check the root manifest
+  and `npm run publish:dry-run`. Check the root manifest
   for the exact inputs and effects before using one.
 
 The portable dense-community fixture checks exact mutation bytes and Rust frame
@@ -159,40 +158,7 @@ nightly and on manual dispatch. It is not part of the fast `check` job; the
 shared Linux runner is noisier than the budgets assume, so treat a single
 failure there as a prompt to rerun locally.
 
-## Run the Linux CI check locally
-
-With Docker and [act](https://nektosact.com) installed, run the workflow's
-Linux `check` job locally:
-
-```sh
-npm run ci:local
-```
-
-The wrapper explicitly admits the full `check` job under Act, including on
-`dev`, without changing its branch tier or simulating a master/release event.
-Direct `act push -j check` does not opt in; use `npm run ci:local`.
-
-On a fresh checkout, run `npm run ci:local -- --action-offline-mode=false`
-once to prime act's action cache; subsequent runs use the offline default.
-The pinned runner image runs as uid/gid 1000 without the host Docker socket.
-It uses Linux ARM64, so Apple Silicon runs natively; x86_64 hosts need emulation.
-Act sets `RUNNER_TEMP` to `/tmp` inside its job container, and the check job pins
-`TMP`, `TEMP`, and `TMPDIR` there so tool-created temporary files stay in the
-container too. Act's
-`--rm` removes job containers and volumes after workflow failure; the local
-wrapper's exit trap removes its staging container, per-run Git volume, and only
-the isolated Git store created for that invocation. The runner image and Act
-action cache intentionally remain for reuse.
-
-Native provenance treats `ACT=true` plus `SYTUI_GIT_DIR` as the local isolated
-checkout opt-in, and verifies that store and the physical workspace before
-granting directory trust. Hosted Forgejo also sets `ACT=true` but uses its normal
-checkout without that local-only store. Native Git inspection still ignores
-inherited Git configuration and rejects dirty or untracked build inputs.
-
-This container lifecycle is separate from host-local SyTUI cleanup. Do not sweep
-host temporary directories or delete paths marked `Preserved`; same-UID host
-cleanup remains fail-closed and unchanged.
+## Host-local cleanup
 
 Cleanup tests must account for the durable journal slots and lock left in an
 otherwise reclaimed runtime root. Linux procfd paths name retained descriptors;

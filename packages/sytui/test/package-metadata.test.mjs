@@ -28,7 +28,6 @@ const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PACKAGES_ROOT = resolve(PACKAGE_ROOT, "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
 const CI_WORKFLOW = join(REPOSITORY_ROOT, ".forgejo/workflows/ci.yml");
-const LOCAL_CI_DOCKERFILE = join(REPOSITORY_ROOT, "scripts/local-ci-runner.Dockerfile");
 const ROOT_MANIFEST = join(REPOSITORY_ROOT, "package.json");
 const NATIVE_CONFIG = join(REPOSITORY_ROOT, "packages/sytui-host-node/native-artifacts.json");
 const SPEC_MANIFEST = join(REPOSITORY_ROOT, "spec/sytui/manifest.json");
@@ -440,19 +439,13 @@ test("requires the declared Node evidence cell in standalone CI", () => {
   );
 });
 
-test("pins the local CI runner to the minimum Unicode Node cell", () => {
+test("pins the Unicode contract job to the minimum Node cell", () => {
   const minimumNodeVersion = NODE_ENGINE.match(/^>=(\d+\.\d+\.\d+) <\d+$/u)?.[1];
   assert.ok(minimumNodeVersion);
 
   const workflow = readFileSync(CI_WORKFLOW, "utf8");
   const unicodeJob = workflowSection(workflow, "unicode-contract", "rust");
   assert.ok(unicodeJob.includes(`node-version: ["${minimumNodeVersion}", "22.23.2"]`));
-
-  const minimumNodePath = `/opt/hostedtoolcache/node/${minimumNodeVersion}`;
-  const dockerfile = readFileSync(LOCAL_CI_DOCKERFILE, "utf8");
-  assert.ok(dockerfile.includes(`RUN mkdir -p ${minimumNodePath}`));
-  assert.ok(dockerfile.includes(`&& chown ubuntu:1000 ${minimumNodePath}`));
-  assert.ok(!dockerfile.includes("/opt/hostedtoolcache/node/22.23.2"));
 });
 
 test("requires both runtimes to consume the verified Linux package closure", () => {

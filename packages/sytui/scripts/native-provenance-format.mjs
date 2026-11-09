@@ -1,7 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, resolve, win32 } from "node:path";
-import { verifyLocalActCheckout } from "../../../scripts/local-act-checkout.mjs";
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
 const OXFMT_PACKAGE_PATH = resolve(REPOSITORY_ROOT, "node_modules/oxfmt/package.json");
@@ -128,20 +127,6 @@ export function runTrustedGit(
     execute = execFileSync,
   } = {},
 ) {
-  let safeDirectory;
-  // Hosted Forgejo also sets ACT; only the local wrapper supplies an isolated Git store.
-  if (inheritedEnvironment.ACT === "true" && inheritedEnvironment.SYTUI_GIT_DIR !== undefined) {
-    const checkout = verifyLocalActCheckout({
-      act: inheritedEnvironment.ACT,
-      gitDirectory: inheritedEnvironment.SYTUI_GIT_DIR,
-      workspace: inheritedEnvironment.GITHUB_WORKSPACE,
-      currentDirectory: root,
-      realpath,
-    });
-    if (platform === "linux") {
-      safeDirectory = checkout.workspace;
-    }
-  }
   const environment = Object.fromEntries(
     Object.entries(inheritedEnvironment).filter(([name]) => !name.toLowerCase().startsWith("git_")),
   );
@@ -154,11 +139,7 @@ export function runTrustedGit(
   });
   return execute(
     trustedGitExecutable({ platform, lstat, realpath }),
-    [
-      ...(safeDirectory === undefined ? [] : ["-c", `safe.directory=${safeDirectory}`]),
-      "--no-replace-objects",
-      ...args,
-    ],
+    ["--no-replace-objects", ...args],
     {
       cwd: root,
       encoding: "utf8",

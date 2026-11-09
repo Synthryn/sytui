@@ -174,7 +174,6 @@ export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
     "packages/sytui/scripts/native-provenance-format.mjs",
     "scripts/release-toolchain.mjs",
     "scripts/windows-producer.mjs",
-    "scripts/local-act-checkout.mjs",
   ]) {
     const target = join(fixture, path);
     mkdirSync(join(target, ".."), { recursive: true });
