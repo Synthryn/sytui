@@ -2,7 +2,7 @@ import {
   DEFAULT_TERMINAL_DIMENSIONS,
   type NativeMutationTransactionAllocator,
 } from "@sytui/host-node";
-import type { BridgeMounter, DirectRoot } from "@sytui/react";
+import type { BridgeMounter, DirectRoot, NativeStyleProblem } from "@sytui/react";
 import type { DirectEnvironment } from "@sytui/react/_internal/host";
 import type { DirectFramePublisher } from "./direct-frame-publisher.ts";
 import type { DirectInputHooks } from "./direct-events.ts";
@@ -55,6 +55,7 @@ export interface DirectFrameSourceOptions {
   readonly focusedNode: () => bigint | null;
   readonly inputBindings: () => readonly SytuiInputBinding[];
   readonly bind: (host: DirectHostBindings) => void;
+  readonly prepare: () => Promise<void>;
   readonly renderRoot: SytuiRenderRoot;
   readonly dispose: () => void;
 }
@@ -109,9 +110,13 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
       generationOf: (node: bigint) => options.generations.get(node) ?? 1n,
       overlays: () => bridgeMounter.overlays(),
       styleNodes: () => events.styleNodes(),
+      styleEvidence: () => root.styleEvidence,
+      reportStyleDiagnostics: (problems: readonly NativeStyleProblem[]) =>
+        root.reportStyleDiagnostics(problems),
       renderRoot: options.renderRoot,
       events,
       bind: options.bind,
+      prepare: options.prepare,
     }),
     dispose: options.dispose,
   });

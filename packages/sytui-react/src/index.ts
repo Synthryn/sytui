@@ -37,11 +37,20 @@ export type {
 } from "./bridge/mounter.ts";
 export type { BridgeMountContext, BridgeMountResult, BridgeMounter } from "./bridge/contract.ts";
 export { createLegacyUsage } from "./legacy-usage.ts";
-export type { DirectRoot, DirectRootOptions } from "./direct/reconciler.ts";
+export type { DirectRoot, DirectRootOptions, NativeStyleProblem } from "./direct/reconciler.ts";
+export type { DirectStyleEvidence } from "./direct/style-evidence.ts";
 export { bindInstanceFocus, publicInstanceOf } from "./direct/public-instance.ts";
 export type { DirectFocusTarget, DirectHandle } from "./direct/public-instance.ts";
+export { UnsupportedClassError, createClassPolicy } from "./direct/classes.ts";
+export type {
+  ProgramCompileResult,
+  ProgramCompiler,
+  ProgramIdentity,
+  ClassPolicyOptions,
+} from "./direct/classes.ts";
 export type {
   ClassContext,
+  ClassFlush,
   ClassPolicy,
   DirectCommit,
   DirectCommitSource,

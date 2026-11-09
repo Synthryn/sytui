@@ -7,7 +7,7 @@ use sytui_protocol::{
     NodeId, SessionId, TransactionId,
 };
 
-use super::{MAX_PROGRAM_STORE_BYTES, ProgramStore};
+use super::{MAX_PROGRAM_STORE_BYTES, MAX_REGISTERED_PROGRAMS, ProgramStore};
 use crate::{Engine, EngineErrorKind};
 
 fn handle(id: u64) -> HostHandle {
@@ -184,9 +184,11 @@ fn malformed_packets_and_the_byte_limit_are_refused_without_storing_anything() {
     assert!(engine.programs().is_empty());
 
     let mut store = ProgramStore::default();
-    let packet = fixture(1);
+    // The largest fixture keeps the byte limit, not the program-count limit, the binding bound.
+    let packet = fixture(32);
     let per_packet = packet.len();
     let fit = MAX_PROGRAM_STORE_BYTES / per_packet;
+    assert!(fit < MAX_REGISTERED_PROGRAMS, "the byte limit must bind before the count limit");
     let batch = |start: usize, count: usize| -> Vec<Vec<u8>> {
         (start..start + count)
             .map(|id| with_id(packet.clone(), u32::try_from(id + 1).expect("id")))

@@ -1,4 +1,4 @@
-import type { SemanticArtifacts, SliceHandle, UIViewport } from "@sytui/jsx";
+import type { SemanticArtifacts, SliceHandle, SliceMutation, UIViewport } from "@sytui/jsx";
 
 /** Hands out native node handles. Session fixed; node ids are monotonic from 1n and never reused (generation 1n). */
 export interface NodeAllocator {
@@ -10,16 +10,49 @@ export interface TransactionAllocator {
   allocate(): bigint;
 }
 
-export type DirectKind = "view" | "text" | "input" | "scroll-area" | "overlay" | "bridge";
+export type DirectKind = "view" | "text" | "input" | "scroll-area" | "overlay" | "bridge" | "scope";
 
 export interface ClassContext {
   readonly component: string;
   readonly element: DirectKind;
+  readonly owner: string;
 }
 
-/** Returns the class string native `set-style-classes` will accept; warns once per rejected token unless strict, where it throws. */
+/** One refused class candidate with its stable code and remedy. */
+export interface ClassProblem {
+  readonly token: string;
+  readonly code: string;
+  readonly reason: string;
+  readonly remedy: string;
+  /** Present when the native evaluator refused one declaration of the candidate. */
+  readonly property?: string;
+  readonly value?: string;
+  /** Present when the compiler refused it while admitting this class string. */
+  readonly source?: string;
+}
+
+/** What a commit owes the native program registry besides the per-node attaches. */
+export interface ClassFlush {
+  /** `register-programs` operations, sent before any attach of the commit. */
+  readonly register: readonly SliceMutation[];
+  /** `retire-programs` operations, sent after the commit's detaches. */
+  readonly retire: readonly SliceMutation[];
+  /** Class sources whose program ids moved since they were admitted; their nodes attach again. */
+  readonly changed: ReadonlySet<string>;
+}
+
+/**
+ * Turns class strings into native program ids. Strict policies throw on a candidate that is
+ * unknown or unrepresentable before anything is retained; lenient ones warn once per
+ * (token, component) and keep the rest.
+ */
 export interface ClassPolicy {
-  admit(source: string, context: ClassContext): string;
+  /** The program ids of `source`, pinned until the matching `release`. */
+  admit(source: string, context: ClassContext): readonly number[];
+  /** One candidate the compiler or the native evaluator refused; strict policies throw, others warn once. */
+  report(problem: ClassProblem, context: ClassContext): void;
+  release(source: string): void;
+  flush(): ClassFlush;
 }
 
 /** One host record. Created detached (no ops); native nodes exist only once `emitted`. */
@@ -28,14 +61,20 @@ export interface DirectInstance {
   readonly kind: DirectKind;
   /** The React host type (`view`, `text`, ...), `#text` for raw text children, `#root` for the container. */
   readonly type: string;
+  /** The React component owner stack (`App > Card`) the element was created under; empty outside development builds. */
+  readonly owner: string;
   parent: DirectInstance | null;
   readonly children: DirectInstance[];
   /** Last committed raw props (no deep clone). Empty for text children. */
   props: Readonly<Record<string, unknown>>;
   /** Native text of `text`/`input`/`#text` instances, null for the rest. */
   text: string | null;
-  /** The class string last sent through `set-style-classes` ("" = none). */
+  /** The class string whose programs are attached, pinned in the policy ("" = none). */
   classes: string;
+  /** Program ids last attached, in class order. */
+  programs: readonly number[];
+  /** Theme scope last attached with them (0 = session root). */
+  scopeId: number;
   /** Native nodes exist for this instance. A bridge instance has no node of its own; its descendants are never emitted. */
   emitted: boolean;
   /**

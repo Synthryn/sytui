@@ -1,5 +1,5 @@
 {
-  "revision": "0.1",
+  "revision": "0.2",
   "candidate": "focus-visible:flex",
   "css": "/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */\n@layer properties;\n:root, :host {\n  --color-red-500: oklch(63.7% 0.237 25.331);\n  --color-blue-500: oklch(62.3% 0.214 259.815);\n  --spacing: 0.25rem;\n}\n@layer utilities {\n  .\\@container {\n    container-type: inline-size;\n  }\n  .col-span-2 {\n    grid-column: span 2 / span 2;\n  }\n  .-mx-2 {\n    margin-inline: calc(var(--spacing) * -2);\n  }\n  .flex {\n    display: flex;\n  }\n  .grid {\n    display: grid;\n  }\n  .w-1\\/2 {\n    width: calc(1 / 2 * 100%);\n  }\n  .w-\\[20px\\] {\n    width: 20px;\n  }\n  .grid-cols-3 {\n    grid-template-columns: repeat(3, minmax(0, 1fr));\n  }\n  .grid-cols-\\[1fr_2fr\\] {\n    grid-template-columns: 1fr 2fr;\n  }\n  .truncate {\n    overflow: hidden;\n    text-overflow: ellipsis;\n    white-space: nowrap;\n  }\n  .rounded-full {\n    border-radius: calc(infinity * 1px);\n  }\n  .bg-red-500\\/50 {\n    background-color: color-mix(in srgb, oklch(63.7% 0.237 25.331) 50%, transparent);\n    @supports (color: color-mix(in lab, red, red)) {\n      background-color: color-mix(in oklab, var(--color-red-500) 50%, transparent);\n    }\n  }\n  .bg-linear-to-r {\n    --tw-gradient-position: to right;\n    @supports (background-image: linear-gradient(in lab, red, red)) {\n      --tw-gradient-position: to right in oklab;\n    }\n    background-image: linear-gradient(var(--tw-gradient-stops));\n  }\n  .from-red-500 {\n    --tw-gradient-from: var(--color-red-500);\n    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));\n  }\n  .to-blue-500 {\n    --tw-gradient-to: var(--color-blue-500);\n    --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));\n  }\n  .p-4 {\n    padding: calc(var(--spacing) * 4);\n  }\n  .p-4\\! {\n    padding: calc(var(--spacing) * 4) !important;\n  }\n  .text-wrap {\n    text-wrap: wrap;\n  }\n  .\\[color\\:rebeccapurple\\] {\n    color: rebeccapurple;\n  }\n  .shadow-md {\n    --tw-shadow: 0 4px 6px -1px var(--tw-shadow-color, rgb(0 0 0 / 0.1)), 0 2px 4px -2px var(--tw-shadow-color, rgb(0 0 0 / 0.1));\n    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);\n  }\n  .ring-2 {\n    --tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);\n    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);\n  }\n  .shadow-red-500\\/50 {\n    --tw-shadow-color: color-mix(in srgb, oklch(63.7% 0.237 25.331) 50%, transparent);\n    @supports (color: color-mix(in lab, red, red)) {\n      --tw-shadow-color: color-mix(in oklab, color-mix(in oklab, var(--color-red-500) 50%, transparent) var(--tw-shadow-alpha), transparent);\n    }\n  }\n  .ring-red-500 {\n    --tw-ring-color: var(--color-red-500);\n  }\n  @media (hover: hover) {\n    :is(:where(.group):hover .group-hover\\:flex) {\n      display: flex;\n    }\n  }\n  :is(:where(.peer):checked ~ .peer-checked\\:flex) {\n    display: flex;\n  }\n  @media (hover: hover) {\n    .hover\\:bg-red-500:hover {\n      background-color: var(--color-red-500);\n    }\n    .hover\\:focus\\:flex:hover:focus {\n      display: flex;\n    }\n  }\n  .focus-visible\\:flex:focus-visible {\n    display: flex;\n  }\n  .aria-selected\\:flex[aria-selected=\"true\"] {\n    display: flex;\n  }\n  .data-\\[state\\=open\\]\\:flex[data-state=\"open\"] {\n    display: flex;\n  }\n  @media (prefers-reduced-motion: reduce) {\n    .motion-reduce\\:transition-none {\n      transition-property: none;\n    }\n  }\n  @media (width >= 48rem) {\n    .md\\:flex {\n      display: flex;\n    }\n  }\n  @container (width >= 28rem) {\n    .\\@md\\:flex {\n      display: flex;\n    }\n  }\n  @media (prefers-color-scheme: dark) {\n    .dark\\:bg-red-500 {\n      background-color: var(--color-red-500);\n    }\n  }\n}\n@property --tw-gradient-position {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-gradient-from {\n  syntax: \"<color>\";\n  inherits: false;\n  initial-value: #0000;\n}\n@property --tw-gradient-via {\n  syntax: \"<color>\";\n  inherits: false;\n  initial-value: #0000;\n}\n@property --tw-gradient-to {\n  syntax: \"<color>\";\n  inherits: false;\n  initial-value: #0000;\n}\n@property --tw-gradient-stops {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-gradient-via-stops {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-gradient-from-position {\n  syntax: \"<length-percentage>\";\n  inherits: false;\n  initial-value: 0%;\n}\n@property --tw-gradient-via-position {\n  syntax: \"<length-percentage>\";\n  inherits: false;\n  initial-value: 50%;\n}\n@property --tw-gradient-to-position {\n  syntax: \"<length-percentage>\";\n  inherits: false;\n  initial-value: 100%;\n}\n@property --tw-shadow {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}\n@property --tw-shadow-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-shadow-alpha {\n  syntax: \"<percentage>\";\n  inherits: false;\n  initial-value: 100%;\n}\n@property --tw-inset-shadow {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}\n@property --tw-inset-shadow-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-inset-shadow-alpha {\n  syntax: \"<percentage>\";\n  inherits: false;\n  initial-value: 100%;\n}\n@property --tw-ring-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-ring-shadow {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}\n@property --tw-inset-ring-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-inset-ring-shadow {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}\n@property --tw-ring-inset {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --tw-ring-offset-width {\n  syntax: \"<length>\";\n  inherits: false;\n  initial-value: 0px;\n}\n@property --tw-ring-offset-color {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: #fff;\n}\n@property --tw-ring-offset-shadow {\n  syntax: \"*\";\n  inherits: false;\n  initial-value: 0 0 #0000;\n}\n@layer properties {\n  @supports ((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {\n    *, ::before, ::after, ::backdrop {\n      --tw-gradient-position: initial;\n      --tw-gradient-from: #0000;\n      --tw-gradient-via: #0000;\n      --tw-gradient-to: #0000;\n      --tw-gradient-stops: initial;\n      --tw-gradient-via-stops: initial;\n      --tw-gradient-from-position: 0%;\n      --tw-gradient-via-position: 50%;\n      --tw-gradient-to-position: 100%;\n      --tw-shadow: 0 0 #0000;\n      --tw-shadow-color: initial;\n      --tw-shadow-alpha: 100%;\n      --tw-inset-shadow: 0 0 #0000;\n      --tw-inset-shadow-color: initial;\n      --tw-inset-shadow-alpha: 100%;\n      --tw-ring-color: initial;\n      --tw-ring-shadow: 0 0 #0000;\n      --tw-inset-ring-color: initial;\n      --tw-inset-ring-shadow: 0 0 #0000;\n      --tw-ring-inset: initial;\n      --tw-ring-offset-width: 0px;\n      --tw-ring-offset-color: #fff;\n      --tw-ring-offset-shadow: 0 0 #0000;\n    }\n  }\n}\n",
   "programs": [
@@ -26,145 +26,14 @@
             }
           ]
         },
-        "customPropertyDefaults": [
-          {
-            "name": "--color-red-500",
-            "value": "oklch(63.7% 0.237 25.331)",
-            "inherits": true
-          },
-          {
-            "name": "--color-blue-500",
-            "value": "oklch(62.3% 0.214 259.815)",
-            "inherits": true
-          },
-          {
-            "name": "--spacing",
-            "value": "0.25rem",
-            "inherits": true
-          },
-          {
-            "name": "--tw-gradient-position",
-            "value": "initial",
-            "inherits": false
-          },
-          {
-            "name": "--tw-gradient-from",
-            "value": "#0000",
-            "inherits": false
-          },
-          {
-            "name": "--tw-gradient-via",
-            "value": "#0000",
-            "inherits": false
-          },
-          {
-            "name": "--tw-gradient-to",
-            "value": "#0000",
-            "inherits": false
-          },
-          {
-            "name": "--tw-gradient-stops",
-            "value": "initial",
-            "inherits": false
-          },
-          {
-            "name": "--tw-gradient-via-stops",
-            "value": "initial",
-            "inherits": false
-          },
-          {
-            "name": "--tw-gradient-from-position",
-            "value": "0%",
-            "inherits": false
-          },
-          {
-            "name": "--tw-gradient-via-position",
-            "value": "50%",
-            "inherits": false
-          },
-          {
-            "name": "--tw-gradient-to-position",
-            "value": "100%",
-            "inherits": false
-          },
-          {
-            "name": "--tw-shadow",
-            "value": "0 0 #0000",
-            "inherits": false
-          },
-          {
-            "name": "--tw-shadow-color",
-            "value": "initial",
-            "inherits": false
-          },
-          {
-            "name": "--tw-shadow-alpha",
-            "value": "100%",
-            "inherits": false
-          },
-          {
-            "name": "--tw-inset-shadow",
-            "value": "0 0 #0000",
-            "inherits": false
-          },
-          {
-            "name": "--tw-inset-shadow-color",
-            "value": "initial",
-            "inherits": false
-          },
-          {
-            "name": "--tw-inset-shadow-alpha",
-            "value": "100%",
-            "inherits": false
-          },
-          {
-            "name": "--tw-ring-color",
-            "value": "initial",
-            "inherits": false
-          },
-          {
-            "name": "--tw-ring-shadow",
-            "value": "0 0 #0000",
-            "inherits": false
-          },
-          {
-            "name": "--tw-inset-ring-color",
-            "value": "initial",
-            "inherits": false
-          },
-          {
-            "name": "--tw-inset-ring-shadow",
-            "value": "0 0 #0000",
-            "inherits": false
-          },
-          {
-            "name": "--tw-ring-inset",
-            "value": "initial",
-            "inherits": false
-          },
-          {
-            "name": "--tw-ring-offset-width",
-            "value": "0px",
-            "inherits": false
-          },
-          {
-            "name": "--tw-ring-offset-color",
-            "value": "#fff",
-            "inherits": false
-          },
-          {
-            "name": "--tw-ring-offset-shadow",
-            "value": "0 0 #0000",
-            "inherits": false
-          }
-        ],
+        "customPropertyDefaults": [],
         "source": {
           "compiler": "tailwindcss@4.3.5",
           "stylesheet": "theme.css + @layer utilities { @tailwind utilities; }",
           "selector": ".focus-visible\\:flex:focus-visible"
         }
       },
-      "wireHex": "53595450000001001e00000012000000666f6375732d76697369626c653a666c65780100000007000000646973706c617904000000666c657800090000007574696c69746965730000000002000000000000001c0000000001000000030d000000666f6375732d76697369626c651a0000000f0000002d2d636f6c6f722d7265642d353030190000006f6b6c63682836332e372520302e3233372032352e3333312901100000002d2d636f6c6f722d626c75652d3530301a0000006f6b6c63682836322e332520302e323134203235392e3831352901090000002d2d73706163696e6707000000302e323572656d01160000002d2d74772d6772616469656e742d706f736974696f6e07000000696e697469616c00120000002d2d74772d6772616469656e742d66726f6d05000000233030303000110000002d2d74772d6772616469656e742d76696105000000233030303000100000002d2d74772d6772616469656e742d746f05000000233030303000130000002d2d74772d6772616469656e742d73746f707307000000696e697469616c00170000002d2d74772d6772616469656e742d7669612d73746f707307000000696e697469616c001b0000002d2d74772d6772616469656e742d66726f6d2d706f736974696f6e020000003025001a0000002d2d74772d6772616469656e742d7669612d706f736974696f6e0300000035302500190000002d2d74772d6772616469656e742d746f2d706f736974696f6e0400000031303025000b0000002d2d74772d736861646f770900000030203020233030303000110000002d2d74772d736861646f772d636f6c6f7207000000696e697469616c00110000002d2d74772d736861646f772d616c706861040000003130302500110000002d2d74772d696e7365742d736861646f770900000030203020233030303000170000002d2d74772d696e7365742d736861646f772d636f6c6f7207000000696e697469616c00170000002d2d74772d696e7365742d736861646f772d616c7068610400000031303025000f0000002d2d74772d72696e672d636f6c6f7207000000696e697469616c00100000002d2d74772d72696e672d736861646f770900000030203020233030303000150000002d2d74772d696e7365742d72696e672d636f6c6f7207000000696e697469616c00160000002d2d74772d696e7365742d72696e672d736861646f7709000000302030202330303030000f0000002d2d74772d72696e672d696e73657407000000696e697469616c00160000002d2d74772d72696e672d6f66667365742d77696474680300000030707800160000002d2d74772d72696e672d6f66667365742d636f6c6f72040000002366666600170000002d2d74772d72696e672d6f66667365742d736861646f770900000030203020233030303000110000007461696c77696e6463737340342e332e35350000007468656d652e637373202b20406c61796572207574696c6974696573207b20407461696c77696e64207574696c69746965733b207d220000002e666f6375732d76697369626c655c3a666c65783a666f6375732d76697369626c65"
+      "wireHex": "53595450000001001e00000012000000666f6375732d76697369626c653a666c65780100000007000000646973706c617904000000666c657800090000007574696c69746965730000000002000000000000001c0000000001000000030d000000666f6375732d76697369626c6500000000110000007461696c77696e6463737340342e332e35350000007468656d652e637373202b20406c61796572207574696c6974696573207b20407461696c77696e64207574696c69746965733b207d220000002e666f6375732d76697369626c655c3a666c65783a666f6375732d76697369626c65"
     }
   ]
 }

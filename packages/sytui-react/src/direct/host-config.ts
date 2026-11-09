@@ -1,4 +1,5 @@
 import type { DirectInstance } from "./contract.ts";
+import { ownerStackOf } from "./owner-stack.ts";
 import { publicInstanceOf } from "./public-instance.ts";
 import type { DirectSink } from "./sink.ts";
 
@@ -20,8 +21,14 @@ export function createDirectHostMethods(sink: DirectSink) {
   ): void => sink.attach(parent, child, before);
   const hide = (instance: DirectInstance): void => sink.hide(instance);
   return {
-    createInstance(type: string, props: Props): DirectInstance {
-      return sink.create(type, props);
+    createInstance(
+      type: string,
+      props: Props,
+      _root: unknown,
+      _context: unknown,
+      fiber: unknown,
+    ): DirectInstance {
+      return sink.create(type, props, ownerStackOf(fiber));
     },
     createTextInstance(text: string): DirectInstance {
       return sink.createText(text);

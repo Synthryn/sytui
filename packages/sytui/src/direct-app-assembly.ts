@@ -1,15 +1,9 @@
 import { inspect } from "node:util";
 import type { ReactNode } from "react";
-import {
-  createStyleCompiler,
-  resolveTheme,
-  type StyleEnvironment,
-  type StyleTheme,
-} from "@sytui/core";
+import { resolveTheme, type StyleEnvironment, type StyleTheme } from "@sytui/core";
 import {
   NativeMutationTransactionAllocator,
   createNativeMotionAuthoring,
-  loadNativeStyleClassClassifier,
   type InputInteractionArtifactSnapshot,
 } from "@sytui/host-node";
 import {
@@ -52,12 +46,24 @@ import type { DirectHostBindings, FrameSource } from "./host-source.ts";
 import { logEvent } from "./logging.ts";
 import { assertThemeTokens } from "./theme-diagnostics.ts";
 import { projectNativeRoot } from "./native-facade-theme.ts";
+import {
+  createTailwindCompiler,
+  type TailwindCompiler,
+  type TailwindCompilerOptions,
+} from "./tailwind/compiler.ts";
+import { encodeProgramRecord } from "./tailwind/contract.ts";
+import { defaultTailwindCompiler } from "./tailwind/default-compiler.ts";
 
 export interface DirectAppAssemblyOptions {
   /** `run`'s `actions`: a registry the application owns or a handler map. */
   readonly actions?: SytuiActionHandlers | UIActionRegistry;
   readonly app?: AppServices;
   readonly strictUtilities?: boolean;
+  /**
+   * The application's own `@theme` and custom variants. Its compiler is built asynchronously, so
+   * the first render waits for `ready`; without it the default-theme compiler serves synchronously.
+   */
+  readonly tailwind?: TailwindCompilerOptions;
   readonly sessionGeneration?: bigint;
   readonly onCommitted?: ReactRootCommittedObserver;
 }
@@ -72,6 +78,8 @@ export interface DirectAppAssembly {
   /** The frame source and render root the host drives instead of lowering a `UIElement` tree. */
   readonly source: FrameSource<null>;
   readonly renderRoot: SytuiRenderRoot;
+  /** Settles once the application's Tailwind compiler exists; trees rendered before it wait for it. */
+  readonly ready: Promise<void>;
   readonly render: (element: ReactNode) => void;
   /** Ends the React tree and releases every command; idempotent. */
   readonly unmount: () => void;
@@ -260,29 +268,16 @@ function assertStyleTheme({
 }
 
 function createDirectClassPolicy(
+  compiler: TailwindCompiler,
   strict: boolean | undefined,
 ): ReturnType<typeof createClassPolicy> {
-  const classifier = loadNativeStyleClassClassifier();
   return createClassPolicy({
-    classify: classifier ?? ((source) => ({ accepted: source, unsupported: [] })),
+    compiler,
+    encode: encodeProgramRecord,
     ...(strict === undefined ? {} : { strict }),
-    log: (event, fields) => {
-      const token = String(fields["token"]);
-      // The legacy compiler names the rejection: the same code, reason and remedy as the legacy warning.
-      const probe = (diagnosticCompiler ??= createStyleCompiler()).compile({ utilities: token });
-      const diagnostic = probe.ok
-        ? {}
-        : {
-            code: probe.error.code,
-            reason: probe.error.expected.join(" or "),
-            remedy: probe.error.remedy,
-          };
-      logEvent("warn", event, logFields({ ...fields, className: null, ...diagnostic }));
-    },
+    log: (event, fields) => logEvent("warn", event, logFields({ ...fields, className: null })),
   });
 }
-
-let diagnosticCompiler: ReturnType<typeof createStyleCompiler> | undefined;
 
 type MotionAuthoring = ReturnType<typeof createNativeMotionAuthoring>;
 
@@ -343,6 +338,47 @@ function recordingGenerations(
 }
 
 /**
+ * The compiler the class policy delegates to: the default-theme one at once, or the application's
+ * own once built. A tree held back before then renders when it lands.
+ */
+function createCompilerSlot(tailwind: TailwindCompilerOptions | undefined) {
+  let current: TailwindCompiler = defaultTailwindCompiler;
+  let ready = tailwind === undefined;
+  let building: Promise<void> | undefined;
+  const compiler: TailwindCompiler = {
+    compileClasses: (source) => current.compileClasses(source),
+    retain: (source) => current.retain(source),
+    release: (source) => current.release(source),
+    takeRetired: () => current.takeRetired(),
+    get css() {
+      return current.css;
+    },
+    get stylesheet() {
+      return current.stylesheet;
+    },
+    get stats() {
+      return current.stats;
+    },
+  };
+  return {
+    compiler,
+    isReady: () => ready,
+    ready: (): Promise<void> => {
+      if (tailwind === undefined) return Promise.resolve();
+      if (building === undefined) {
+        building = (async (): Promise<void> => {
+          current = await createTailwindCompiler(tailwind);
+          ready = true;
+        })();
+        // The failure surfaces where `start` awaits it, not as an unhandled rejection.
+        building.catch(() => undefined);
+      }
+      return building;
+    },
+  };
+}
+
+/**
  * One direct React root wired for a running application: shared node and transaction
  * ids, the D-10 class policy, the interaction graph and events, the legacy bridge, and
  * the frame source and render root that carry its commits to the native session.
@@ -355,6 +391,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     next: (): SliceHandle => ({ session: 1n, node: nextNode++, generation: 1n }),
   };
   const env = createDirectEnvironment(environmentOptions(options));
+  const compilers = createCompilerSlot(options.tailwind);
   const legacyUsage = createLegacyUsage();
   const hostLink = createHostLink();
   const { focusedNode, graph, style } = hostLink;
@@ -381,7 +418,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     onError: signals.fail,
     nodeAllocator,
     transactionAllocator,
-    classPolicy: createDirectClassPolicy(options.strictUtilities),
+    classPolicy: createDirectClassPolicy(compilers.compiler, options.strictUtilities),
     interactionGraph: new DirectGraphAdapter(graph, env.actionRegistry),
     legacyUsage,
     bridgeMounter,
@@ -407,7 +444,17 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     return publisher.publish(context);
   };
 
+  const held: { readonly element: ReactNode }[] = [];
   let unmounted = false;
+  const renderNow = (element: ReactNode): void => {
+    env.store.runRender("eager", () => root.render(env.wrap(element)));
+  };
+  /** The tree renders once the compiler exists; the latest element rendered before then wins. */
+  const ready = (async (): Promise<void> => {
+    await compilers.ready();
+    const waiting = held.pop();
+    if (waiting !== undefined && !unmounted) renderNow(waiting.element);
+  })();
   const unmount = (): void => {
     if (unmounted) return;
     unmounted = true;
@@ -432,6 +479,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     inputBindings: inputs.bindings,
     bind: hostLink.bind,
     renderRoot,
+    prepare: () => ready,
     dispose: unmount,
   });
   return {
@@ -441,8 +489,10 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     actionRegistry: env.actionRegistry,
     source,
     renderRoot,
+    ready,
     render: (element) => {
-      env.store.runRender("eager", () => root.render(env.wrap(element)));
+      if (compilers.isReady()) renderNow(element);
+      else held[0] = { element };
     },
     unmount,
   };

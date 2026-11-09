@@ -12,6 +12,7 @@ import {
 import { Button, Card, Dialog, createRoot, planBridgeOverlays } from "@sytui/react";
 import { reactRootHost } from "@sytui/react/_internal/host";
 import { createNativeTestHarness, type NativeTestHarness } from "../../sytui-testing/src/index.ts";
+import { tailwindClassPolicy } from "./direct-tailwind.ts";
 import { COLUMNS, ROWS, VIEWPORT, createBridgeHarness, decode } from "./bridge-helpers.ts";
 
 let native: NativeTestHarness;
@@ -92,7 +93,7 @@ async function legacyPlacements(tree: ReactElement): Promise<readonly string[]> 
 }
 
 async function directPlacements(tree: ReactElement): Promise<readonly string[]> {
-  const h = createBridgeHarness();
+  const h = createBridgeHarness(await tailwindClassPolicy());
   h.root.render(<view>{tree}</view>);
   const commit = h.take();
   if (commit === null) throw new Error("expected a commit");

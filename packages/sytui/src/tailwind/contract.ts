@@ -1,7 +1,7 @@
 import type { SliceHandle } from "@sytui/jsx";
 
 /** Official CSS records; values remain CSS, never terminal-resolved values. */
-export const RECORD_REVISION = "0.1";
+export const RECORD_REVISION = "0.2";
 export const RECORD_LIMITS = {
   packetBytes: 262144,
   textBytes: 8192,

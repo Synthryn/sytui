@@ -1,6 +1,7 @@
 import type { MutationTransactionAllocator, NativeMotionIntent, SliceHandle } from "@sytui/jsx";
 
 import type { NativeCallbackRegistry } from "./callback-registry.ts";
+import type { NativeStyleDiagnostic } from "./native-public-types.ts";
 import type {
   NativeSliceCommitRecovery,
   NativeSliceCommitSubmission,
@@ -115,6 +116,8 @@ export interface NativeOrchestratorOptions {
   readonly onInputRecords?: NativeSliceInputRecordHandler;
   /** Initial queue preference; the public facade drains applied commits first. */
   readonly priority?: NativeSlicePriority;
+  /** Receives the style diagnostics native evaluation reported with each drained commit event. */
+  readonly onStyleDiagnostics?: (diagnostics: readonly NativeStyleDiagnostic[]) => void;
   /** Records an accepted mutation before its native commit event is drained. */
   readonly onCommitAdmitted?: (
     acknowledgement: NativeCommitAcknowledgement,

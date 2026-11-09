@@ -119,7 +119,10 @@ export function assertRuntimeDependencyGraph(
         }
         continue;
       }
-      if (name === "sytui" && SYTUI_EXTERNAL_DEPENDENCIES[dependency] === entry.manifest.dependencies[dependency]) {
+      if (
+        name === "sytui" &&
+        SYTUI_EXTERNAL_DEPENDENCIES[dependency] === entry.manifest.dependencies[dependency]
+      ) {
         continue;
       }
       if (!entries.has(dependency)) {

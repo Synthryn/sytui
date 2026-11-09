@@ -41,20 +41,15 @@ describe("honest diagnostics", () => {
       const warnings = lines
         .filter((line) => line.includes(`"event":"sytui.style.unsupported"`))
         .map((line): unknown => JSON.parse(line));
-      expect(warnings).toEqual([
-        expect.objectContaining({
-          level: "warn",
-          token: "flex",
-          element: "view",
-          code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        }),
-        expect.objectContaining({
-          level: "warn",
-          token: "unknown-class",
-          element: "view",
-          code: "SYTUI_STYLE_UNKNOWN_UTILITY",
-        }),
-      ]);
+      // `flex` is a known utility (official Tailwind CSS); only the unknown token is reported, once.
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toMatchObject({
+        level: "warn",
+        token: "unknown-class",
+        element: "view",
+        code: "SYTUI_STYLE_UNKNOWN_CLASS",
+      });
+      expect(warnings[0]).toHaveProperty("remedy");
       const terminal = new TextDecoder().decode(Uint8Array.from(output.bytes));
       expect(terminal).toContain("still renders");
       expect(terminal).not.toContain("sytui.style.unsupported");

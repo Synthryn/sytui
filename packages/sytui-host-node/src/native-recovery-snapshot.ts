@@ -87,6 +87,8 @@ const CONTEXT_OPTIONAL_KEYS = [
   "fullFrame",
   "recoveryOfTransaction",
   "revealFocus",
+  "dark",
+  "hoverCapable",
 ] as const;
 const SUBMISSION_REQUIRED_KEYS = ["bytes"] as const;
 const SUBMISSION_OPTIONAL_KEYS = ["context"] as const;
@@ -650,7 +652,13 @@ function isValidContextOptionalFields(value: object): boolean {
       colorDepth === "ansi16" ||
       colorDepth === "ansi256" ||
       colorDepth === "truecolor") &&
-    areOptionalBooleans(value, ["noColor", "reducedMotion", "revealFocus"]) &&
+    areOptionalBooleans(value, [
+      "noColor",
+      "reducedMotion",
+      "revealFocus",
+      "dark",
+      "hoverCapable",
+    ]) &&
     (profile === undefined || isPlainRecord(profile)) &&
     (unicodeProfile === undefined ||
       unicodeProfile === "sytui-unicode-17-narrow-v1" ||
@@ -705,26 +713,52 @@ function isValidStyleStateCollection(value: unknown): boolean {
     ) {
       return false;
     }
-    const dataStates = optionalDataProperty(state, "dataStates");
-    if (dataStates === undefined) continue;
-    if (!isBoundedArray(dataStates) || dataStates.length > MAX_NATIVE_STYLE_DATA_STATES) {
+    if (
+      !isValidKeyValueStates(optionalDataProperty(state, "dataStates")) ||
+      !isValidKeyValueStates(optionalDataProperty(state, "aria")) ||
+      !isValidMarkerNames(optionalDataProperty(state, "groups")) ||
+      !isValidMarkerNames(optionalDataProperty(state, "peers")) ||
+      !isValidContainer(optionalDataProperty(state, "container"))
+    ) {
       return false;
-    }
-    for (const dataState of dataStates) {
-      if (!isPlainRecord(dataState)) return false;
-      const key = optionalDataProperty(dataState, "key");
-      const dataValue = optionalDataProperty(dataState, "value");
-      if (
-        !isNonEmptyString(key) ||
-        key.length > MAX_NATIVE_STYLE_DATA_KEY_LENGTH ||
-        !isNonEmptyString(dataValue) ||
-        dataValue.length > MAX_NATIVE_STYLE_DATA_VALUE_LENGTH
-      ) {
-        return false;
-      }
     }
   }
   return true;
+}
+
+function isValidKeyValueStates(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (!isBoundedArray(value) || value.length > MAX_NATIVE_STYLE_DATA_STATES) return false;
+  for (const entry of value) {
+    if (!isPlainRecord(entry)) return false;
+    const key = optionalDataProperty(entry, "key");
+    const text = optionalDataProperty(entry, "value");
+    if (
+      !isNonEmptyString(key) ||
+      key.length > MAX_NATIVE_STYLE_DATA_KEY_LENGTH ||
+      !isNonEmptyString(text) ||
+      text.length > MAX_NATIVE_STYLE_DATA_VALUE_LENGTH
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Marker names may be empty (the bare `group`); they are bounded like data keys. */
+function isValidMarkerName(value: unknown): boolean {
+  return typeof value === "string" && value.length <= MAX_NATIVE_STYLE_DATA_KEY_LENGTH;
+}
+
+function isValidMarkerNames(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (!isBoundedArray(value) || value.length > MAX_NATIVE_STYLE_DATA_STATES) return false;
+  return value.every((name) => isValidMarkerName(name));
+}
+
+function isValidContainer(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  return isPlainRecord(value) && isValidMarkerName(optionalDataProperty(value, "name"));
 }
 
 function optionalDataProperty(value: object, key: string): unknown {

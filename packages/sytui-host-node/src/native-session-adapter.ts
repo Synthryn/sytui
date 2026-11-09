@@ -229,6 +229,8 @@ function nativeOptionalContextCommit(
             snapshot.fullFrame,
             snapshot.recoveryOfTransaction,
             snapshot.revealFocus,
+            snapshot.dark,
+            snapshot.hoverCapable,
           ),
         ),
         artifactPath,

@@ -87,7 +87,9 @@ export function createBridgeMounter(options: BridgeMounterOptions): BridgeMounte
     mount(wrapper: DirectInstance, context: BridgeMountContext): BridgeMountResult {
       let state = states.get(wrapper);
       const first = state === undefined;
-      const parent = wrapper.parent;
+      let parent = wrapper.parent;
+      // A theme scope has no node: the lowered subtree goes under the native parent.
+      while (parent?.kind === "scope") parent = parent.parent;
       if (parent === null) throw new TypeError("a bridge wrapper must be attached to mount");
       if (state === undefined) {
         state = {

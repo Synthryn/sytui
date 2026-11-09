@@ -16,6 +16,7 @@ import {
 import { isOwnedSytuiAppError, SytuiAppError } from "./errors.ts";
 import { readMissingThemeTokensError } from "./theme-diagnostics.ts";
 import { logEvent } from "./logging.ts";
+import type { DirectFrameHost } from "./host-source.ts";
 import {
   adaptAppSnapshot,
   adaptCloseReport,
@@ -235,7 +236,12 @@ function unwrapSingleSourceCleanup(value: unknown): unknown {
 }
 
 /** Wrap one assembled app without exposing the host implementation classes. */
-export function adaptPublicApp<State>(app: SytuiApp<State>): SytuiApp<State> {
+/** `start` and `run` wait for the direct source's `prepare` before the first frame. */
+export function adaptPublicApp<State>(
+  app: SytuiApp<State>,
+  direct?: Pick<DirectFrameHost, "prepare">,
+): SytuiApp<State> {
+  const prepare = (): Promise<void> => direct?.prepare() ?? Promise.resolve();
   const artifactCache = new WeakMap<object, SytuiApp<State>["interaction"]["artifacts"]>();
   const interaction = Object.freeze({
     get artifacts(): SytuiApp<State>["interaction"]["artifacts"] {
@@ -323,11 +329,15 @@ export function adaptPublicApp<State>(app: SytuiApp<State>): SytuiApp<State> {
       }
     },
     start: (): ReturnType<SytuiApp<State>["start"]> =>
-      adaptPublicResult(() => app.start(), adaptAppSnapshot),
+      adaptPublicResult(() => prepare().then(() => app.start()), adaptAppSnapshot),
     step: (): ReturnType<SytuiApp<State>["step"]> =>
       adaptPublicResult(() => app.step(), adaptStepReceipt),
     run: (): ReturnType<SytuiApp<State>["run"]> =>
-      adaptPublicResult(() => app.run(), adaptRunReceipt, adaptLifecycleFailure),
+      adaptPublicResult(
+        () => prepare().then(() => app.run()),
+        adaptRunReceipt,
+        adaptLifecycleFailure,
+      ),
     close: (): ReturnType<SytuiApp<State>["close"]> =>
       requestInteractionClose(null, () =>
         adaptPublicResult(() => app.close(), adaptCloseReport, adaptLifecycleFailure),

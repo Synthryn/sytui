@@ -1,7 +1,6 @@
 import { memo, useState, type ReactElement } from "react";
-import { expect, it, vi } from "vitest";
-import type { ClassPolicy } from "@sytui/react";
-import { createHarness, decode } from "./direct-helpers.ts";
+import { expect, it } from "vitest";
+import { createHarness, decode, scriptedPolicy } from "./direct-helpers.ts";
 
 const ROWS = 1_000;
 const setters = new Map<number, (value: string) => void>();
@@ -17,8 +16,7 @@ const Row = memo(function Row({ index }: { readonly index: number }): ReactEleme
 });
 
 it("updates one leaf of a 2,000-node tree with one set-text and one commit", () => {
-  const admit = vi.fn<(source: string) => string>((source) => source);
-  const classPolicy: ClassPolicy = { admit };
+  const { compiled, policy: classPolicy } = scriptedPolicy();
   const h = createHarness({ classPolicy });
   h.root.render(
     <view>
@@ -30,7 +28,9 @@ it("updates one leaf of a 2,000-node tree with one set-text and one commit", () 
   const mount = h.take();
   // 1 root + 1 container + ROWS rows (view + text) = 2,002 native nodes.
   expect(decode(mount).filter((op) => op.kind.startsWith("create-"))).toHaveLength(2 + 2 * ROWS);
-  const admitted = admit.mock.calls.length;
+  // Two distinct class strings own two programs, registered once for all rows.
+  expect(decode(mount).filter((op) => op.kind === "register-programs")).toHaveLength(1);
+  const admitted = compiled.length;
 
   const set = setters.get(731);
   if (set === undefined) throw new Error("row 731 did not mount");
@@ -46,5 +46,5 @@ it("updates one leaf of a 2,000-node tree with one set-text and one commit", () 
   expect(update?.encoded.byteLength).toBe(10 + (1 + 24 + 4 + "row 731 changed".length) + 9);
   expect(update?.interaction).toBeNull();
   // The update walked no classes: policy untouched, nothing else re-sent.
-  expect(admit.mock.calls.length).toBe(admitted);
+  expect(compiled.length).toBe(admitted);
 });

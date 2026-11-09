@@ -376,6 +376,7 @@ describe("direct bridge artifacts", () => {
       handle: { session: 1n, node: 900n, generation: 1n },
       native: null,
       kind: "bridge",
+      owner: "",
       type: "catalogue",
       parent: host,
       children: [],

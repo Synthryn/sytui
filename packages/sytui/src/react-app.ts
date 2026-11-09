@@ -3,6 +3,7 @@ import type { AppServices, ReactRootCommittedObserver } from "@sytui/react";
 import { createSourceApp, runSourceApp } from "./host-app.ts";
 import type { SourceAppOptions } from "./host-source.ts";
 import { createDirectAppAssembly } from "./direct-app-assembly.ts";
+import type { TailwindCompilerOptions } from "./tailwind/compiler.ts";
 import { logEvent } from "./logging.ts";
 import type { SytuiApp, SytuiAppOptions, SytuiRunReceipt } from "./facade-types.ts";
 
@@ -12,6 +13,8 @@ export interface RunOptions extends SytuiAppOptions {
   readonly onCommitted?: ReactRootCommittedObserver;
   /** Fail on unsupported utility tokens instead of dropping them with a development warning. */
   readonly strictUtilities?: boolean;
+  /** The application's own Tailwind `@theme` and `@custom-variant` entries, added to the default theme. */
+  readonly tailwind?: TailwindCompilerOptions;
 }
 
 /** The running application, returned synchronously by `run`. */
@@ -34,11 +37,12 @@ interface MountedRoot {
 
 /** Create the root without rendering, so the caller decides when the tree first runs. */
 function createReactRoot(options: RunOptions, app: AppServices | undefined): MountedRoot {
-  const { actions, onCommitted, strictUtilities, ...hostOptions } = options;
+  const { actions, onCommitted, strictUtilities, tailwind, ...hostOptions } = options;
   const assembly = createDirectAppAssembly({
     ...(actions === undefined ? {} : { actions }),
     ...(app === undefined ? {} : { app }),
     ...(strictUtilities === undefined ? {} : { strictUtilities }),
+    ...(tailwind === undefined ? {} : { tailwind }),
     ...(onCommitted === undefined ? {} : { onCommitted }),
   });
   return {

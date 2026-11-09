@@ -1,3 +1,4 @@
+import { validateProgramOperation } from "./program-slice.ts";
 import { validateAuthoringPacket, validateAuthoringPreferences } from "./style-authoring-slice.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
 import { validateCustomPaintNode } from "./custom-paint-slice.ts";
@@ -6,6 +7,10 @@ import { validateStyleParameterId, validateStyleParameterValue } from "./style-p
 import type { SliceHandle, SliceMutation } from "./mutation-slice.ts";
 
 export function validateMutationOperation(operation: SliceMutation): void {
+  if (isStyleFamily(operation)) {
+    validateStyleOperation(operation);
+    return;
+  }
   switch (operation.kind) {
     case "create-root":
     case "delete":
@@ -72,6 +77,43 @@ export function validateMutationOperation(operation: SliceMutation): void {
         throw new SliceMutationError("invalid-operation", "delete-text length must be non-zero");
       }
       break;
+  }
+}
+
+type StyleFamilyKind =
+  | "set-style-parameter"
+  | "set-style-classes"
+  | "set-style-authoring"
+  | "set-style-authoring-theme"
+  | "set-custom-paint"
+  | "register-programs"
+  | "attach-programs"
+  | "retire-programs"
+  | "set-theme-scope"
+  | "remove-theme-scope"
+  | "commit";
+type StyleFamilyOperation = Extract<SliceMutation, { readonly kind: StyleFamilyKind }>;
+
+const STYLE_FAMILY: Readonly<Record<StyleFamilyKind, true>> = {
+  "set-style-parameter": true,
+  "set-style-classes": true,
+  "set-style-authoring": true,
+  "set-style-authoring-theme": true,
+  "set-custom-paint": true,
+  "register-programs": true,
+  "attach-programs": true,
+  "retire-programs": true,
+  "set-theme-scope": true,
+  "remove-theme-scope": true,
+  commit: true,
+};
+
+function isStyleFamily(operation: SliceMutation): operation is StyleFamilyOperation {
+  return Object.hasOwn(STYLE_FAMILY, operation.kind);
+}
+
+function validateStyleOperation(operation: StyleFamilyOperation): void {
+  switch (operation.kind) {
     case "set-style-parameter":
       validateStyleParameterId(operation.parameter);
       validateStyleParameterValue(operation.value);
@@ -92,6 +134,13 @@ export function validateMutationOperation(operation: SliceMutation): void {
     case "set-custom-paint":
       validateHandle(operation.handle);
       if (operation.value !== null) validateCustomPaintNode(operation.value);
+      break;
+    case "register-programs":
+    case "attach-programs":
+    case "retire-programs":
+    case "set-theme-scope":
+    case "remove-theme-scope":
+      validateProgramOperation(operation);
       break;
     case "commit":
       assertU64(operation.transaction, "transaction");

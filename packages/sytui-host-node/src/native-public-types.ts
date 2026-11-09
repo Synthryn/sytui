@@ -357,11 +357,28 @@ export interface NativeInputRecord {
   readonly target: NativeInputTarget | null;
 }
 
+/**
+ * A declaration or condition of an attached style program the native evaluator could not honour,
+ * reported once per (program, code). `handle` is the decimal native node id the program was attached to.
+ */
+export interface NativeStyleDiagnostic {
+  readonly handle: string;
+  readonly programId: number;
+  readonly candidate: string;
+  readonly property: string;
+  readonly value: string;
+  readonly code: string;
+  readonly reason: string;
+  readonly remedy: string;
+}
+
 export interface NativeSemanticEvent {
   readonly kind: "commit";
   readonly transaction: string;
   readonly nodeCount: number;
   readonly applied?: NativeAppliedCommit;
+  /** Style diagnostics drained since the previous commit event, oldest first. */
+  readonly styleDiagnostics?: readonly NativeStyleDiagnostic[];
 }
 
 export interface NativeResizeAcknowledgement {

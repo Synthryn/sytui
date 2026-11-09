@@ -1,6 +1,6 @@
 {
   "contractId": "sytui.tailwind.records",
-  "revision": "0.1",
+  "revision": "0.2",
   "compiler": "tailwindcss@4.3.5",
   "magic": "SYTP",
   "limits": {
@@ -18,7 +18,7 @@
     "candidate": "original candidate UTF8 text",
     "declarations": "ordered Declaration list",
     "conditions": "Condition",
-    "customPropertyDefaults": "ordered unique {name: custom-property text, value: CSS text, inherits: bool} list",
+    "customPropertyDefaults": "ordered unique {name: custom-property text, value: CSS text, inherits: bool} list; per record, only the defaults its declarations reference through var(), transitively through other defaults' values, in sheet document order",
     "source": "{compiler: exact compiler identity, stylesheet: text identity, selector: original CSS selector text}"
   },
   "declaration": {
@@ -27,7 +27,7 @@
     "important": "bool",
     "cssLayer": "full dotted CSS layer name; empty string is unlayered",
     "specificity": "[ids:u16,classes:u16,types:u16] encoded as three u32",
-    "ruleOrder": "u32 global official emitted rule order, not class-string order; declaration list order breaks ties"
+    "ruleOrder": "u32 global official emitted rule order of the cumulative sheet, not class-string order; declaration list order breaks ties; a later registration may change it for a live program id"
   },
   "conditionTags": {
     "and": 0,
@@ -41,18 +41,18 @@
     "supports": 8
   },
   "conditions": {
-    "and": "{children: Condition[]}; empty is true",
+    "and": "{children: Condition[]}; empty is true; compiler emits selector relations first, then enclosing at-rules innermost to outermost",
     "or": "{children: Condition[]}; empty is false",
     "not": "{inner: Condition}",
     "state": "{name: hover|focus|focus-visible|focus-within|active|disabled|selected|checked|expanded|visited|required|invalid|empty|first|last|odd|even}; unavailable evidence is inactive",
     "attr": "{namespace: aria|data, name: text without prefix, op: present|equal|includes, value: text}; includes matches a whitespace-delimited token; present ignores value",
     "relation": "{relation: group|peer, name: text, inner: Condition}; empty name is unnamed; group ancestors, peer preceding siblings; inner subject is matched related node",
     "media": "{feature: min-columns|max-columns|prefers-reduced-motion|dark|hover, value: u32}; min inclusive, max exclusive; non-column features compare requested boolean 0|1 at semantic admission",
-    "container": "{name: text, minColumns: u32, maxColumns: u32}; empty name nearest unnamed container; min inclusive/max exclusive; 0xffffffff means no upper bound; min <= max",
+    "container": "{name: text, minColumns: u32, maxColumns: u32}; empty name matches the nearest container (CSS semantics); min inclusive/max exclusive; 0xffffffff means no upper bound; min <= max",
     "supports": "{query: original CSS supports query text}; retained for native lowerability evaluation, never silently true"
   },
   "encoding": {
-    "header": "ASCII SYTP[4], major:u16LE=0, minor:u16LE=1",
+    "header": "ASCII SYTP[4], major:u16LE=0, minor:u16LE=1 (packet layout unchanged by contract 0.2)",
     "primitives": "u32LE; bool u8=0|1; text byteLength:u32LE followed by strict UTF8; list count:u32LE then entries; no padding, exact EOF",
     "recordOrder": [
       "programId",
@@ -88,7 +88,7 @@
   "transport": {
     "carrier": "ordered SYC1 mutation transaction; do not add out-of-band N-API calls",
     "status": "frozen operation payloads only; session wire capability is not advertised until integration",
-    "register-programs": "{programs: ProgramRecord[<=256]}; each packet length-prefixed; reserve existing shared session resident ledger before retention; identical ID+bytes idempotent, conflicting ID refuses transaction",
+    "register-programs": "{programs: ProgramRecord[<=256]}; each packet length-prefixed; reserve existing shared session resident ledger before retention; identical ID+bytes idempotent; an existing ID with different bytes replaces its payload atomically (contract 0.2: the compiler re-registers when cumulative ruleOrder or defaults change), refusing only when the replacement itself is invalid",
     "attach-programs": "{handle: existing SliceHandle/HostHandle, programIds: nonzero u32[<=256], themeScopeId:u32}; replace complete set, empty detaches; 0 is session root theme scope; reject duplicate IDs, unknown IDs/scopes or stale handles; register before attach in same transaction",
     "retire-programs": "{programIds: nonzero u32[<=256]}; reject duplicate/unknown or still-attached IDs; detach/delete releases references; re-register retired IDs only with identical program meaning during session lifetime",
     "atomicity": "validate and reserve all operations before publication; failures preserve prior attachments and registry; fragment under existing batch limits without exposing partial logical commit",

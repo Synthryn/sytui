@@ -1,6 +1,8 @@
 import { decodeSliceMutationCommit, type SliceHandle, type SliceMutation } from "@sytui/jsx";
 import {
+  createClassPolicy,
   createDirectRoot,
+  type ProgramCompiler,
   type ClassPolicy,
   type DirectCommit,
   type DirectRoot,
@@ -98,8 +100,18 @@ export function describe(
         return `create-text ${node(op.handle)} in ${node(op.parent)} ${JSON.stringify(op.text)}`;
       case "set-text":
         return `set-text ${node(op.handle)} ${JSON.stringify(op.text)}`;
-      case "set-style-classes":
-        return `classes ${node(op.handle)} ${JSON.stringify(op.source)}`;
+      case "register-programs":
+        return `register ${op.programs.map((packet) => new TextDecoder().decode(packet)).join(",")}`;
+      case "attach-programs":
+        return `attach ${node(op.handle)} [${op.programIds.join(",")}] scope ${String(op.themeScopeId)}`;
+      case "retire-programs":
+        return `retire ${op.programIds.join(",")}`;
+      case "set-theme-scope":
+        return `scope ${String(op.scopeId)} in ${String(op.parentScopeId)} {${op.variables
+          .map(([name, text]) => `${name}=${text}`)
+          .join(";")}}`;
+      case "remove-theme-scope":
+        return `unscope ${String(op.scopeId)}`;
       case "set-property":
         return `prop ${node(op.handle)} ${op.name}=${value(op.value)}`;
       case "remove-property":
@@ -119,6 +131,7 @@ export function describe(
       case "insert-text":
       case "remove-style":
       case "set-custom-paint":
+      case "set-style-classes":
       case "set-style":
       case "set-style-authoring":
       case "set-style-authoring-theme":
@@ -169,8 +182,8 @@ export class MirrorTree {
         case "set-text":
           this.#get(op.handle).text = op.text;
           break;
-        case "set-style-classes":
-          this.#get(op.handle).classes = op.source;
+        case "attach-programs":
+          this.#get(op.handle).classes = op.programIds.join("+");
           break;
         case "append":
           this.#link(op.parent, op.child, null);
@@ -187,6 +200,11 @@ export class MirrorTree {
         case "callback-token":
         case "commit":
         case "delete-text":
+        case "register-programs":
+        case "retire-programs":
+        case "set-theme-scope":
+        case "remove-theme-scope":
+        case "set-style-classes":
         case "insert-text":
         case "remove-property":
         case "remove-style":
@@ -243,4 +261,74 @@ export class MirrorTree {
     else target.children.splice(index, 0, mirrorNode(child));
     entry.parent = parentKey;
   }
+}
+
+export interface ScriptedProgram {
+  readonly programId: number;
+  readonly candidate: string;
+}
+
+const UNKNOWN = new Set(["bogus"]);
+const UNREPRESENTABLE = new Map([["mono:nope", "unknown mono utility"]]);
+
+/**
+ * A compiler double: one program per supported candidate (id = first-seen order from 1), `bogus`
+ * unknown, `mono:nope` unrepresentable. Its packets are the candidate text, so op lines stay readable.
+ */
+export function scriptedCompiler(): {
+  readonly compiler: ProgramCompiler<ScriptedProgram>;
+  readonly compiled: string[];
+  readonly retained: string[];
+  readonly released: string[];
+  readonly retired: number[];
+  readonly id: (candidate: string) => number;
+} {
+  const compiled: string[] = [];
+  const retained: string[] = [];
+  const released: string[] = [];
+  const retired: number[] = [];
+  const ids = new Map<string, number>();
+  const id = (candidate: string): number => {
+    let known = ids.get(candidate);
+    if (known === undefined) {
+      known = ids.size + 1;
+      ids.set(candidate, known);
+    }
+    return known;
+  };
+  const compiler: ProgramCompiler<ScriptedProgram> = {
+    compileClasses(source) {
+      compiled.push(source);
+      const tokens = source.split(" ").filter((token) => token !== "");
+      return {
+        records: tokens
+          .filter((token) => !UNKNOWN.has(token) && !UNREPRESENTABLE.has(token))
+          .map((candidate) => ({ programId: id(candidate), candidate })),
+        unknown: tokens.filter((token) => UNKNOWN.has(token)),
+        unsupported: tokens.flatMap((candidate) => {
+          const reason = UNREPRESENTABLE.get(candidate);
+          return reason === undefined ? [] : [{ candidate, reason }];
+        }),
+        generation: 1,
+      };
+    },
+    retain: (source) => void retained.push(source),
+    release: (source) => void released.push(source),
+    takeRetired: () => retired.splice(0),
+  };
+  return { compiler, compiled, retained, released, retired, id };
+}
+
+export const encodeScripted = (record: ScriptedProgram): Uint8Array =>
+  new TextEncoder().encode(record.candidate);
+
+/** A class policy over {@link scriptedCompiler}. */
+export function scriptedPolicy(): ReturnType<typeof scriptedCompiler> & {
+  readonly policy: ClassPolicy;
+} {
+  const scripted = scriptedCompiler();
+  return {
+    ...scripted,
+    policy: createClassPolicy({ compiler: scripted.compiler, encode: encodeScripted }),
+  };
 }

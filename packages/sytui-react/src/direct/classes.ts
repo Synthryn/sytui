@@ -1,83 +1,254 @@
-import type { ClassContext, ClassPolicy } from "./contract.ts";
+import type { SliceMutation } from "@sytui/jsx";
+import type { ClassContext, ClassFlush, ClassPolicy, ClassProblem } from "./contract.ts";
 
-/** One token native `set-style-classes` rejects, with the compiler's reason. */
-export interface UnsupportedClass {
-  readonly token: string;
-  readonly reason: string;
-}
-
-/** A class list split into what native `set-style-classes` accepts and the rest. */
-export interface ClassClassification {
-  readonly accepted: string;
-  readonly unsupported: readonly UnsupportedClass[];
-}
-
-/** Pure native classifier; S2 injects the loaded artifact's `styleClasses`. */
-export type ClassClassifier = (source: string) => ClassClassification;
-
-/** Event name logged once per (token, component) for a dropped class token. */
+/** Event name logged once per (token, component) for a candidate the direct path cannot apply. */
 export const UNSUPPORTED_CLASS_EVENT = "sytui.style.unsupported";
 
-/** Bound on cached sources; dynamic class strings must not grow memory without limit. */
-const MAX_CACHED_SOURCES = 1024;
+/** Stable codes of the D-10 diagnostics. */
+export const UNKNOWN_CLASS_CODE = "SYTUI_STYLE_UNKNOWN_CLASS";
+export const UNREPRESENTABLE_CLASS_CODE = "SYTUI_STYLE_UNSUPPORTED_CLASS";
 
-export interface ClassPolicyOptions {
-  readonly classify: ClassClassifier;
+const UNKNOWN_REASON = "the official Tailwind compiler emits no CSS for it in this theme";
+const UNKNOWN_REMEDY =
+  "use a Tailwind v4 utility or variant, or declare the name in the app theme (@theme or customVariants)";
+const UNSUPPORTED_REMEDY =
+  "use an equivalent supported utility; the Tailwind compatibility table lists what a terminal can represent";
+
+/** `group` and `peer` (optionally named) are markers: official Tailwind emits no CSS for them. */
+const MARKER = /^(?:group|peer)(?:\/.+)?$/u;
+
+/** The slice of the official compiler the policy needs; `sytui`'s `TailwindCompiler` satisfies it. */
+export interface ProgramCompileResult<Program extends ProgramIdentity> {
+  readonly records: readonly Program[];
+  readonly unknown: readonly string[];
+  readonly unsupported: readonly { readonly candidate: string; readonly reason: string }[];
+  readonly generation: number;
+}
+
+export interface ProgramIdentity {
+  readonly programId: number;
+}
+
+export interface ProgramCompiler<Program extends ProgramIdentity> {
+  compileClasses(source: string): ProgramCompileResult<Program>;
+  retain(source: string): void;
+  release(source: string): void;
+  takeRetired(): number[];
+}
+
+export interface ClassPolicyOptions<Program extends ProgramIdentity> {
+  readonly compiler: ProgramCompiler<Program>;
+  /** The SYTP packet of one record; `@sytui/react` must not depend on `sytui`, so the host passes it. */
+  readonly encode: (record: Program) => Uint8Array;
   /** Throw {@link UnsupportedClassError} instead of dropping and warning. */
   readonly strict?: boolean;
-  /**
-   * Injected logger; `@sytui/react` must not depend on `sytui`, so S2 passes
-   * `logEvent` from `packages/sytui/src/logging.ts` here.
-   */
+  /** Injected logger; the host passes `logEvent` from `packages/sytui/src/logging.ts`. */
   readonly log?: (event: string, fields: Readonly<Record<string, unknown>>) => void;
 }
 
 /** Strict-mode refusal naming the first unsupported token. */
 export class UnsupportedClassError extends Error {
-  readonly code = "SYTUI_UNSUPPORTED_CLASS";
+  readonly code: string;
   readonly token: string;
   readonly component: string;
   readonly reason: string;
+  readonly remedy: string;
 
-  constructor(token: string, component: string, reason: string) {
-    super(`unsupported class token "${token}" on <${component}>: ${reason}`);
+  constructor(code: string, token: string, component: string, reason: string, remedy: string) {
+    super(`unsupported class token "${token}" on <${component}>: ${reason}. ${remedy}`);
     this.name = "UnsupportedClassError";
+    this.code = code;
     this.token = token;
     this.component = component;
     this.reason = reason;
+    this.remedy = remedy;
   }
 }
 
-export function createClassPolicy(options: ClassPolicyOptions): ClassPolicy {
-  const { classify, strict = false, log } = options;
-  const sources = new Map<string, ClassClassification>();
-  const warned = new Set<string>();
+/** Packets per `register-programs` and the bytes one operation may carry. */
+const MAX_PACKETS = 256;
+const MAX_REGISTER_BYTES = 1024 * 1024;
 
-  const classified = (source: string): ClassClassification => {
-    const cached = sources.get(source);
-    if (cached !== undefined) return cached;
-    const result = classify(source);
-    if (sources.size >= MAX_CACHED_SOURCES) sources.clear();
-    sources.set(source, result);
-    return result;
+interface Retained {
+  count: number;
+  ids: readonly number[];
+}
+
+function sameBytes(left: Uint8Array | undefined, right: Uint8Array): boolean {
+  if (left === undefined || left.byteLength !== right.byteLength) return false;
+  for (let index = 0; index < left.byteLength; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+}
+
+export function sameIds(left: readonly number[], right: readonly number[]): boolean {
+  return left.length === right.length && left.every((id, index) => id === right[index]);
+}
+
+/** Packets split under the operation bounds, in registration order. */
+function registerOperations(packets: readonly Uint8Array[]): SliceMutation[] {
+  const operations: SliceMutation[] = [];
+  let batch: Uint8Array[] = [];
+  let bytes = 0;
+  const close = (): void => {
+    if (batch.length > 0) operations.push({ kind: "register-programs", programs: batch });
+    batch = [];
+    bytes = 0;
+  };
+  for (const packet of packets) {
+    if (
+      batch.length === MAX_PACKETS ||
+      (batch.length > 0 && bytes + packet.byteLength > MAX_REGISTER_BYTES)
+    ) {
+      close();
+    }
+    batch.push(packet);
+    bytes += packet.byteLength;
+  }
+  close();
+  return operations;
+}
+
+/** One refusal: strict throws it, otherwise it is logged once per (component, token). */
+function createReporter(
+  strict: boolean,
+  log: ClassPolicyOptions<ProgramIdentity>["log"],
+): (problem: ClassProblem, context: ClassContext) => void {
+  const warned = new Set<string>();
+  return (problem, context) => {
+    const { token, code, reason, remedy } = problem;
+    if (strict) throw new UnsupportedClassError(code, token, context.component, reason, remedy);
+    const key = `${context.component}\0${token}`;
+    if (warned.has(key)) return;
+    warned.add(key);
+    log?.(UNSUPPORTED_CLASS_EVENT, {
+      ...problem,
+      component: context.component,
+      element: context.element,
+      owner: context.owner,
+    });
+  };
+}
+
+function classProblems(result: ProgramCompileResult<ProgramIdentity>): ClassProblem[] {
+  return [
+    ...result.unknown
+      .filter((token) => !MARKER.test(token))
+      .map((token) => ({
+        token,
+        code: UNKNOWN_CLASS_CODE,
+        reason: UNKNOWN_REASON,
+        remedy: UNKNOWN_REMEDY,
+      })),
+    ...result.unsupported.map(({ candidate, reason }) => ({
+      token: candidate,
+      code: UNREPRESENTABLE_CLASS_CODE,
+      reason,
+      remedy: UNSUPPORTED_REMEDY,
+    })),
+  ];
+}
+
+export function createClassPolicy<Program extends ProgramIdentity>(
+  options: ClassPolicyOptions<Program>,
+): ClassPolicy {
+  const { compiler, encode, strict = false, log } = options;
+  const report = createReporter(strict, log);
+  // Last packet the registry holds per id; packets owed to it by the next flush (a later one wins).
+  const registered = new Map<number, Uint8Array>();
+  const pending = new Map<number, Uint8Array>();
+  const retained = new Map<string, Retained>();
+  const packets = new WeakMap<object, Uint8Array>();
+  let seenGeneration = 0;
+  /** The official sheet grew after some retained source was compiled. */
+  let stale = false;
+
+  const packet = (record: Program): Uint8Array => {
+    let bytes = packets.get(record);
+    if (bytes === undefined) {
+      bytes = encode(record);
+      packets.set(record, bytes);
+    }
+    return bytes;
+  };
+
+  /** Queues the records the registry lacks and returns the distinct ids in class order. */
+  const collect = (records: readonly Program[]): number[] => {
+    const ids: number[] = [];
+    for (const record of records) {
+      if (ids.includes(record.programId)) continue;
+      ids.push(record.programId);
+      const bytes = packet(record);
+      if (!sameBytes(pending.get(record.programId) ?? registered.get(record.programId), bytes)) {
+        pending.set(record.programId, bytes);
+      }
+    }
+    return ids;
+  };
+
+  const diagnostics = (
+    source: string,
+    result: ProgramCompileResult<Program>,
+    context: ClassContext,
+  ): void => {
+    for (const problem of classProblems(result)) report({ ...problem, source }, context);
   };
 
   return {
-    admit(source, context: ClassContext): string {
-      const { accepted, unsupported } = classified(source);
-      for (const { token, reason } of unsupported) {
-        if (strict) throw new UnsupportedClassError(token, context.component, reason);
-        const key = `${context.component}\0${token}`;
-        if (warned.has(key)) continue;
-        warned.add(key);
-        log?.(UNSUPPORTED_CLASS_EVENT, {
-          token,
-          component: context.component,
-          element: context.element,
-          reason,
-        });
+    report,
+    admit(source, context) {
+      const result = compiler.compileClasses(source);
+      diagnostics(source, result, context);
+      if (retained.size > 0 && result.generation > seenGeneration) stale = true;
+      seenGeneration = Math.max(seenGeneration, result.generation);
+      const ids = collect(result.records);
+      compiler.retain(source);
+      const entry = retained.get(source);
+      if (entry === undefined) retained.set(source, { count: 1, ids });
+      else {
+        entry.count += 1;
+        entry.ids = ids;
       }
-      return accepted;
+      return ids;
+    },
+
+    release(source) {
+      compiler.release(source);
+      const entry = retained.get(source);
+      if (entry === undefined) return;
+      entry.count -= 1;
+      if (entry.count === 0) retained.delete(source);
+    },
+
+    flush(): ClassFlush {
+      const changed = new Set<string>();
+      if (stale) {
+        // The official sheet grew: rule order (and defaults) of live programs may have moved.
+        for (const [source, entry] of retained) {
+          const result = compiler.compileClasses(source);
+          seenGeneration = Math.max(seenGeneration, result.generation);
+          const ids = collect(result.records);
+          if (!sameIds(ids, entry.ids)) {
+            entry.ids = ids;
+            changed.add(source);
+          }
+        }
+        stale = false;
+      }
+      const retire: number[] = [];
+      for (const id of compiler.takeRetired()) {
+        if (pending.delete(id)) continue;
+        if (registered.delete(id)) retire.push(id);
+      }
+      const owed = [...pending];
+      for (const [id, bytes] of owed) registered.set(id, bytes);
+      pending.clear();
+      return {
+        register: registerOperations(owed.map(([, bytes]) => bytes)),
+        retire: retire.length === 0 ? [] : [{ kind: "retire-programs", programIds: retire }],
+        changed,
+      };
     },
   };
 }

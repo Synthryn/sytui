@@ -37,6 +37,7 @@ export type {
   NativeOverlay,
   NativeResizeAcknowledgement,
   NativeSemanticEvent,
+  NativeStyleDiagnostic,
   NativeSessionDiagnostics,
   NativeSessionHandle,
   NativeRenderBackend,

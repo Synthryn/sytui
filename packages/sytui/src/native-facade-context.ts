@@ -256,6 +256,10 @@ export function nativeCommitContext(
     ...(styleEnvironment.reducedMotion === undefined
       ? {}
       : { reducedMotion: styleEnvironment.reducedMotion }),
+    ...(styleEnvironment.colorScheme === undefined
+      ? {}
+      : { dark: styleEnvironment.colorScheme === "dark" }),
+    ...(styleEnvironment.mouse === undefined ? {} : { hoverCapable: styleEnvironment.mouse }),
     ...(modes === undefined ? {} : { modes }),
     ...(revealFocus ? { revealFocus } : {}),
   });

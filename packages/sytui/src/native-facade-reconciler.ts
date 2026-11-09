@@ -336,7 +336,13 @@ function reconcileDirectFrame<State>(
   );
   const context = Object.freeze({
     ...base,
-    styleStates: directStyleStates(targetBindings, artifacts, host.styleNodes()),
+    styleStates: directStyleStates(
+      targetBindings,
+      artifacts,
+      host.styleNodes(),
+      host.styleEvidence(),
+      (node) => host.generationOf(node),
+    ),
   });
   const overlays = host.overlays();
   const key = directOverlayKey(viewport);

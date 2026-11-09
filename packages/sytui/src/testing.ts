@@ -4,6 +4,7 @@ import type { LegacyUsageSnapshot } from "@sytui/react";
 import { createDirectAppAssembly } from "./direct-app-assembly.ts";
 import type { SytuiApp, SytuiTerminalDimensions } from "./facade-types.ts";
 import { createSourceApp } from "./host-app.ts";
+import type { TailwindCompilerOptions } from "./tailwind/compiler.ts";
 import type { SytuiTheme } from "./public-types.ts";
 import { createScreen, frameText, type Screen } from "./testing-screen.ts";
 import { TestInputStream, TestOutputStream } from "./testing-streams.ts";
@@ -26,6 +27,8 @@ export interface RenderOptions {
   readonly theme?: SytuiTheme;
   /** Fail on unsupported utility tokens instead of dropping them with a warning. */
   readonly strictUtilities?: boolean;
+  /** The application's own Tailwind `@theme` and `@custom-variant` entries. */
+  readonly tailwind?: TailwindCompilerOptions;
 }
 
 export interface RenderResult {
@@ -91,9 +94,14 @@ export async function render(
   const rows = options.rows ?? DEFAULT_SIZE.rows;
   const input = new TestInputStream(columns, rows);
   const output = new TestOutputStream(columns, rows);
-  const assembly = createDirectAppAssembly(
-    options.strictUtilities === undefined ? {} : { strictUtilities: options.strictUtilities },
-  );
+  const assembly = createDirectAppAssembly({
+    ...(options.strictUtilities === undefined ? {} : { strictUtilities: options.strictUtilities }),
+    ...(options.tailwind === undefined ? {} : { tailwind: options.tailwind }),
+  });
+  await assembly.ready.catch((cause: unknown) => {
+    assembly.unmount();
+    throw cause;
+  });
   assembly.render(element);
   const app = createSourceApp({
     advanced: {

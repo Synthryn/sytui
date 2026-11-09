@@ -392,6 +392,7 @@ export type {
   NativeArtifactManifest,
   NativeResizeAcknowledgement,
   NativeSemanticEvent,
+  NativeStyleDiagnostic,
   NativeSessionDiagnostics,
   NativeSessionHandle,
   NativeSessionOptionalInputCapabilities,

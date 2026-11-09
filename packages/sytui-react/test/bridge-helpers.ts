@@ -14,6 +14,7 @@ import {
   createLegacyUsage,
   type BridgeLower,
   type BridgeMounter,
+  type ClassPolicy,
   type DirectCommit,
   type DirectInstance,
   type DirectRoot,
@@ -82,7 +83,7 @@ export interface Harness {
   take(state?: HostStyleNodes): DirectCommit | null;
 }
 
-export function createBridgeHarness(): Harness {
+export function createBridgeHarness(classPolicy?: ClassPolicy): Harness {
   let node = 1n;
   let transaction = 1n;
   const nodeAllocator = {
@@ -112,6 +113,7 @@ export function createBridgeHarness(): Harness {
     nodeAllocator,
     transactionAllocator,
     bridgeMounter,
+    classPolicy,
     legacyUsage: usage,
     onError: (error) => errors.push(error),
   });

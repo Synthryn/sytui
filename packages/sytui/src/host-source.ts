@@ -1,4 +1,4 @@
-import type { BridgeOverlay } from "@sytui/react";
+import type { BridgeOverlay, DirectStyleEvidence, NativeStyleProblem } from "@sytui/react";
 import type { NativeMutationTransactionAllocator } from "@sytui/host-node";
 import type { DirectInputHooks } from "./direct-events.ts";
 import type { SytuiAppOptions, SytuiRenderRoot } from "./facade-types.ts";
@@ -36,6 +36,10 @@ export interface DirectFrameHost {
   generationOf(node: bigint): bigint;
   /** The overlay-holding bridge subtrees currently mounted, which the facade plans after each natural commit. */
   overlays(): readonly BridgeOverlay[];
+  /** The attribute and marker evidence of every direct node that has some, by native node id. */
+  styleEvidence(): ReadonlyMap<bigint, DirectStyleEvidence>;
+  /** Attributes the native evaluator's refused declarations to their components; strict policies throw the first. */
+  reportStyleDiagnostics(problems: readonly NativeStyleProblem[]): void;
   /** The hover owner and pressed node the bridge subtrees were last styled with. */
   styleNodes(): Readonly<{ hovered: bigint | null; active: bigint | null }>;
   /** Replaces the semantic render root: yields each frame's artifacts and mutations. */
@@ -43,6 +47,8 @@ export interface DirectFrameHost {
   /** Raw key, press, hover and focus handlers around the legacy input route. */
   readonly events: DirectInputHooks;
   bind(host: DirectHostBindings): void;
+  /** Settles once the application's style compiler exists; `start` and `run` wait for it before the first frame. */
+  readonly prepare: () => Promise<void>;
 }
 
 /** One frame's native mutations, ready for `commitWithContext`; the facade sends them once. */

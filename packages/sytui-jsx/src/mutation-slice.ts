@@ -18,6 +18,12 @@ import {
   type SliceRevision,
 } from "./custom-paint-slice.ts";
 import { readCustomPaintNode } from "./custom-paint-slice-decode.ts";
+import {
+  encodeProgramOperation,
+  isProgramTag,
+  programOperationTextBytes,
+  readProgramOperation,
+} from "./program-slice.ts";
 import { validateMutationOperation } from "./mutation-validation.ts";
 import {
   assertU64,
@@ -31,7 +37,15 @@ import {
 } from "./slice-io.ts";
 
 import {
-  encodePropertyValue,
+  HANDLE_BYTES,
+  encodePropertyOperation,
+  encodeRelationshipOperation,
+  encodeText,
+  encodeTextOperation,
+  requireRichRevision,
+  validateRichProperty,
+} from "./mutation-encode-edit.ts";
+import {
   propertyValueMediaBytes,
   propertyValueTextBytes,
   readPropertyValue,
@@ -89,7 +103,6 @@ export const SLICE_MAX_MEDIA_BATCH_BYTES = NATIVE_WIRE_LIMITS.maxMediaBatchBytes
 export const SLICE_MUTATION_TAGS = NATIVE_WIRE_MUTATION_TAG_VALUES;
 
 const U64_BYTES = 8;
-const HANDLE_BYTES = 24;
 
 export interface SliceHandle {
   readonly session: bigint;
@@ -182,6 +195,21 @@ export type SliceMutation =
       readonly light: boolean;
       readonly ascii: boolean;
     }>
+  | Readonly<{ readonly kind: "register-programs"; readonly programs: readonly Uint8Array[] }>
+  | Readonly<{
+      readonly kind: "attach-programs";
+      readonly handle: SliceHandle;
+      readonly programIds: readonly number[];
+      readonly themeScopeId: number;
+    }>
+  | Readonly<{ readonly kind: "retire-programs"; readonly programIds: readonly number[] }>
+  | Readonly<{
+      readonly kind: "set-theme-scope";
+      readonly scopeId: number;
+      readonly parentScopeId: number;
+      readonly variables: readonly (readonly [string, string])[];
+    }>
+  | Readonly<{ readonly kind: "remove-theme-scope"; readonly scopeId: number }>
   | Readonly<{ readonly kind: "commit"; readonly transaction: bigint }>;
 
 export interface SliceMutationBatch {
@@ -191,7 +219,29 @@ export interface SliceMutationBatch {
 
 export type { SliceMutationErrorCode } from "./mutation-slice-error.ts";
 
-const textEncoder = new TextEncoder();
+function encodeCustomPaintOperation(
+  operation: Extract<SliceMutation, { readonly kind: "set-custom-paint" }>,
+): Uint8Array {
+  const value = operation.value === null ? null : encodeCustomPaintNode(operation.value);
+  const bytes = new Uint8Array(1 + HANDLE_BYTES + 1 + (value?.byteLength ?? 0));
+  bytes[0] = NATIVE_WIRE_MUTATION_TAGS.setCustomPaint;
+  writeHandle(bytes, 1, operation.handle);
+  bytes[1 + HANDLE_BYTES] = value === null ? 0 : 1;
+  if (value !== null) bytes.set(value, 1 + HANDLE_BYTES + 1);
+  return bytes;
+}
+
+function encodeStyleParameter(
+  operation: Extract<SliceMutation, { readonly kind: "set-style-parameter" }>,
+  revision: SliceRevision,
+): Uint8Array {
+  const bytes = encodeStyleParameterOperation(operation);
+  const valueOffset = 1 + U64_BYTES * 2 + 8;
+  if (bytes[valueOffset] === 6 && (bytes[valueOffset + 1] === 2 || bytes[valueOffset + 1] === 3)) {
+    requireRichRevision(revision);
+  }
+  return bytes;
+}
 
 export function encodeSliceMutationBatch(batch: SliceMutationBatch): Uint8Array {
   const revision = Object.freeze({ major: batch.revision.major, minor: batch.revision.minor });
@@ -333,8 +383,14 @@ function operationTextBytes(operation: SliceMutation): number {
       return encodeText(operation.source).byteLength;
     case "set-custom-paint":
       return operation.value === null ? 0 : customPaintTextBytes(operation.value);
+    case "set-theme-scope":
+      return programOperationTextBytes(operation);
     case "set-style-authoring":
     case "set-style-authoring-theme":
+    case "register-programs":
+    case "attach-programs":
+    case "retire-programs":
+    case "remove-theme-scope":
     case "append":
     case "callback-token":
     case "commit":
@@ -388,17 +444,6 @@ function validateCustomPaintRevision(revision: SliceRevision, operation: SliceMu
       "set-custom-paint requires mutation protocol revision 0.4 or newer",
     );
   }
-}
-
-function encodeText(text: string): Uint8Array {
-  if (typeof text !== "string") {
-    throw new SliceMutationError("invalid-text", "text must be a string");
-  }
-  const bytes = textEncoder.encode(text);
-  if (bytes.byteLength > SLICE_MAX_TEXT_BYTES) {
-    throw new SliceMutationError("batch-limit", "text exceeds its byte limit");
-  }
-  return bytes;
 }
 
 function encodeOperation(operation: SliceMutation, revision: SliceRevision): Uint8Array {
@@ -461,16 +506,8 @@ function encodeOperation(operation: SliceMutation, revision: SliceRevision): Uin
     case "insert-text":
     case "delete-text":
       return encodeTextOperation(operation);
-    case "set-style-parameter": {
-      const bytes = encodeStyleParameterOperation(operation);
-      const valueOffset = 1 + U64_BYTES * 2 + 8;
-      if (
-        bytes[valueOffset] === 6 &&
-        (bytes[valueOffset + 1] === 2 || bytes[valueOffset + 1] === 3)
-      )
-        requireRichRevision(revision);
-      return bytes;
-    }
+    case "set-style-parameter":
+      return encodeStyleParameter(operation, revision);
     case "set-style-classes": {
       const source = encodeText(operation.source);
       const bytes = new Uint8Array(1 + HANDLE_BYTES + 4 + source.byteLength);
@@ -483,22 +520,14 @@ function encodeOperation(operation: SliceMutation, revision: SliceRevision): Uin
     case "set-style-authoring":
     case "set-style-authoring-theme":
       return encodeAuthoringOperation(operation);
-    case "set-custom-paint": {
-      if (operation.value === null) {
-        const bytes = new Uint8Array(1 + HANDLE_BYTES + 1);
-        bytes[0] = NATIVE_WIRE_MUTATION_TAGS.setCustomPaint;
-        writeHandle(bytes, 1, operation.handle);
-        bytes[1 + HANDLE_BYTES] = 0;
-        return bytes;
-      }
-      const value = encodeCustomPaintNode(operation.value);
-      const bytes = new Uint8Array(1 + HANDLE_BYTES + 1 + value.byteLength);
-      bytes[0] = NATIVE_WIRE_MUTATION_TAGS.setCustomPaint;
-      writeHandle(bytes, 1, operation.handle);
-      bytes[1 + HANDLE_BYTES] = 1;
-      bytes.set(value, 1 + HANDLE_BYTES + 1);
-      return bytes;
-    }
+    case "register-programs":
+    case "attach-programs":
+    case "retire-programs":
+    case "set-theme-scope":
+    case "remove-theme-scope":
+      return encodeProgramOperation(operation);
+    case "set-custom-paint":
+      return encodeCustomPaintOperation(operation);
     case "commit": {
       const bytes = new Uint8Array(1 + U64_BYTES);
       bytes[0] = NATIVE_WIRE_MUTATION_TAGS.commit;
@@ -508,76 +537,6 @@ function encodeOperation(operation: SliceMutation, revision: SliceRevision): Uin
     default:
       throw new SliceMutationError("invalid-operation", "mutation operation kind is unknown");
   }
-}
-
-function encodeRelationshipOperation(
-  operation: Extract<SliceMutation, { readonly kind: "remove" | "delete" | "insert-before" }>,
-): Uint8Array {
-  const handleCount = operation.kind === "insert-before" ? 3 : operation.kind === "remove" ? 2 : 1;
-  const bytes = new Uint8Array(1 + HANDLE_BYTES * handleCount);
-  bytes[0] =
-    operation.kind === "remove"
-      ? NATIVE_WIRE_MUTATION_TAGS.remove
-      : operation.kind === "delete"
-        ? NATIVE_WIRE_MUTATION_TAGS.delete
-        : NATIVE_WIRE_MUTATION_TAGS.insertBefore;
-  writeHandle(bytes, 1, operation.kind === "delete" ? operation.handle : operation.parent);
-  if (operation.kind !== "delete") writeHandle(bytes, 1 + HANDLE_BYTES, operation.child);
-  if (operation.kind === "insert-before") {
-    writeHandle(bytes, 1 + HANDLE_BYTES * 2, operation.before);
-  }
-  return bytes;
-}
-
-function encodePropertyOperation(
-  operation: Extract<
-    SliceMutation,
-    { readonly kind: "set-property" | "set-style" | "remove-property" | "remove-style" }
-  >,
-  revision: SliceRevision,
-): Uint8Array {
-  const name = encodeText(operation.name);
-  const value = "value" in operation ? encodePropertyValue(operation.value) : new Uint8Array();
-  const bytes = new Uint8Array(1 + HANDLE_BYTES + 4 + name.byteLength + value.byteLength);
-  const tag =
-    operation.kind === "set-property"
-      ? NATIVE_WIRE_MUTATION_TAGS.setProperty
-      : operation.kind === "remove-property"
-        ? NATIVE_WIRE_MUTATION_TAGS.removeProperty
-        : operation.kind === "set-style"
-          ? NATIVE_WIRE_MUTATION_TAGS.setStyle
-          : NATIVE_WIRE_MUTATION_TAGS.removeStyle;
-  if (value[0] === 4 || value[0] === 5) validateRichProperty(revision, tag);
-  bytes[0] = tag;
-  writeHandle(bytes, 1, operation.handle);
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  view.setUint32(1 + HANDLE_BYTES, name.byteLength, true);
-  bytes.set(name, 1 + HANDLE_BYTES + 4);
-  bytes.set(value, 1 + HANDLE_BYTES + 4 + name.byteLength);
-  return bytes;
-}
-
-function encodeTextOperation(
-  operation: Extract<SliceMutation, { readonly kind: "insert-text" | "delete-text" }>,
-): Uint8Array {
-  if (operation.kind === "delete-text") {
-    const bytes = new Uint8Array(1 + HANDLE_BYTES + 8);
-    bytes[0] = NATIVE_WIRE_MUTATION_TAGS.deleteText;
-    writeHandle(bytes, 1, operation.handle);
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    view.setUint32(1 + HANDLE_BYTES, operation.offset, true);
-    view.setUint32(1 + HANDLE_BYTES + 4, operation.length, true);
-    return bytes;
-  }
-  const text = encodeText(operation.text);
-  const bytes = new Uint8Array(1 + HANDLE_BYTES + 8 + text.byteLength);
-  bytes[0] = NATIVE_WIRE_MUTATION_TAGS.insertText;
-  writeHandle(bytes, 1, operation.handle);
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  view.setUint32(1 + HANDLE_BYTES, operation.offset, true);
-  view.setUint32(1 + HANDLE_BYTES + 4, text.byteLength, true);
-  bytes.set(text, 1 + HANDLE_BYTES + 8);
-  return bytes;
 }
 
 function decodeOperation(
@@ -691,6 +650,7 @@ function decodeOperation(
       };
     }
     default:
+      if (isProgramTag(tag)) return readProgramOperation(view, payloadOffset, tag);
       if (tag >= NATIVE_WIRE_MUTATION_TAGS.remove && tag <= NATIVE_WIRE_MUTATION_TAGS.deleteText) {
         return decodeExtendedOperation(view, payloadOffset, tag, revision);
       }
@@ -787,18 +747,4 @@ function readText(
   offset: number,
 ): { readonly value: string; readonly offset: number } {
   return readBoundedText(view, offset, SLICE_MAX_TEXT_BYTES);
-}
-
-function requireRichRevision(revision: SliceRevision): void {
-  if (revision.minor < 6)
-    throw new SliceMutationError(
-      "invalid-revision",
-      "rich paint values require mutation revision 0.6",
-    );
-}
-
-function validateRichProperty(revision: SliceRevision, operationTag: number): void {
-  if (operationTag !== NATIVE_WIRE_MUTATION_TAGS.setStyle)
-    throw new SliceMutationError("invalid-operation", "rich paint values require set-style");
-  requireRichRevision(revision);
 }

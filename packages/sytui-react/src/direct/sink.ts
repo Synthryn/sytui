@@ -1,8 +1,11 @@
 import type { SemanticArtifacts, SliceHandle, SliceMutation } from "@sytui/jsx";
 import type { BridgeMounter } from "../bridge/contract.ts";
+import { styleEvidenceOf, type DirectStyleEvidence } from "./style-evidence.ts";
 import { MAX_CHILDREN, MAX_DEPTH, ReactHostError, validateText } from "../host-props.ts";
+import { sameIds } from "./classes.ts";
 import { sealCommit } from "./commit.ts";
 import type {
+  ClassContext,
   ClassPolicy,
   DirectCommit,
   DirectInstance,
@@ -26,6 +29,7 @@ import {
 } from "./props.ts";
 
 type Props = Readonly<Record<string, unknown>>;
+const NO_PROGRAMS: readonly number[] = Object.freeze([]);
 function shallowEqual(previous: Props, next: Props): boolean {
   const keys = Object.keys(previous);
   return (
@@ -82,6 +86,10 @@ export class DirectSink {
   readonly handles = new Map<string, SliceHandle>();
   /** Bridge instances currently attached to the tree, for the bridge slice to mount. */
   readonly bridges = new Set<DirectInstance>();
+  /** Attribute, group, peer and container evidence of the emitted nodes, by native node id. */
+  readonly styleEvidence = new Map<bigint, DirectStyleEvidence>();
+  /** Who each emitted node's class diagnostics are attributed to, by native node id. */
+  readonly classContexts = new Map<bigint, ClassContext>();
   readonly #options: DirectSinkOptions;
   /** Emitted bridge wrappers whose subtree changed since the last take. */
   readonly #dirty = new Set<DirectInstance>();
@@ -92,6 +100,10 @@ export class DirectSink {
   #moved = 0;
   #updated = 0;
   #warnedStyle = false;
+  /** `set-theme-scope` operations; sent first so every attach of the commit finds its scope. */
+  #scopeHead: SliceMutation[] = [];
+  /** `remove-theme-scope` operations; sent last, after the nodes that used the scope are gone. */
+  #scopeTail: SliceMutation[] = [];
   /** Focused, hovered and pressed native nodes of the last take. */
   #styleNodes: readonly (bigint | null)[] = [null, null, null];
   readonly #typed = new WeakMap<DirectInstance, string>();
@@ -106,6 +118,8 @@ export class DirectSink {
   get pending(): boolean {
     return (
       this.#operations.length +
+        this.#scopeHead.length +
+        this.#scopeTail.length +
         this.#dirty.size +
         this.#mounted +
         this.#unmounted +
@@ -115,14 +129,26 @@ export class DirectSink {
     );
   }
 
-  create(type: string, props: Props): DirectInstance {
+  create(type: string, props: Props, owner = ""): DirectInstance {
     const kind = kindOfType(type);
     checkPropCount(props);
+    const scopeId = props.scopeId;
+    if (
+      kind === "scope" &&
+      !(
+        typeof scopeId === "number" &&
+        Number.isInteger(scopeId) &&
+        scopeId > 0 &&
+        scopeId <= 0xffff_ffff
+      )
+    ) {
+      throw new ReactHostError("a theme scope needs a nonzero uint32 scopeId");
+    }
     this.#noteStyle(props, undefined);
     let text: string | null = null;
     if (kind === "text") text = textOfChildren(props.children);
     else if (kind === "input") text = inputText(props);
-    return createInstance(this.#options.nodeAllocator, type, kind, props, text);
+    return createInstance(this.#options.nodeAllocator, type, kind, props, text, owner);
   }
 
   createText(text: string): DirectInstance {
@@ -160,8 +186,11 @@ export class DirectSink {
     if (parent === this.root) this.#ensureRoot();
     if (child.emitted) {
       if (child.hidden) return;
-      this.#place(parent, child);
+      this.#place(child);
       this.#moved += 1;
+      // Moved into another theme scope: the node and its subtree attach their programs again.
+      if (child.kind !== "scope" && this.#scopeOf(child) !== child.scopeId)
+        this.#resync(child, null);
       return;
     }
     this.#emit(child, parent, this.#depth(parent) + 1);
@@ -184,12 +213,9 @@ export class DirectSink {
     if (!child.emitted) this.#touchBridge(parent);
     if (index >= 0) parent.children.splice(index, 1);
     child.parent = null;
-    const native = child.native;
-    if (child.emitted && native !== null) {
-      if (!child.hidden) {
-        this.#operations.push({ kind: "remove", parent: parent.handle, child: native });
-      }
-      this.#operations.push({ kind: "delete", handle: native });
+    if (child.emitted) {
+      const owner = this.#owner(parent);
+      if (owner !== null) this.#detach(owner, child);
     }
     this.#release(child);
   }
@@ -198,6 +224,12 @@ export class DirectSink {
     instance.props = next;
     if (instance.kind === "bridge") {
       if (!unchangedBridgeProps(previous, next)) this.#touchBridge(instance);
+      return;
+    }
+    if (instance.kind === "scope") {
+      if (previous.scopeId !== next.scopeId) {
+        throw new ReactHostError("a theme scope keeps its identity for its whole life");
+      }
       return;
     }
     checkPropCount(next);
@@ -212,6 +244,7 @@ export class DirectSink {
       return;
     }
     if (previous.className !== next.className) this.#syncClasses(instance);
+    this.#noteEvidence(instance);
     const changed = emitUpdateProperties(
       instance.handle,
       instance.kind,
@@ -246,14 +279,18 @@ export class DirectSink {
   hide(instance: DirectInstance): void {
     if (instance.hidden) return;
     instance.hidden = true;
-    const parent = instance.parent;
-    if (!instance.emitted || parent === null) {
+    if (instance.kind === "scope") {
+      for (const member of instance.children) this.hide(member);
+      return;
+    }
+    const owner = instance.parent === null ? null : this.#owner(instance.parent);
+    if (!instance.emitted || owner === null) {
       this.#touchBridge(instance);
       return;
     }
     // A bridge wrapper not mounted yet has no node to detach; its mount honours `hidden`.
     if (instance.native !== null) {
-      this.#operations.push({ kind: "remove", parent: parent.handle, child: instance.native });
+      this.#operations.push({ kind: "remove", parent: owner.handle, child: instance.native });
     }
     this.#moved += 1;
   }
@@ -261,12 +298,15 @@ export class DirectSink {
   unhide(instance: DirectInstance): void {
     if (!instance.hidden) return;
     instance.hidden = false;
-    const parent = instance.parent;
-    if (!instance.emitted || parent === null) {
+    if (instance.kind === "scope") {
+      for (const member of instance.children) this.unhide(member);
+      return;
+    }
+    if (!instance.emitted || instance.parent === null || this.#owner(instance.parent) === null) {
       this.#touchBridge(instance);
       return;
     }
-    this.#place(parent, instance);
+    this.#place(instance);
     this.#moved += 1;
   }
 
@@ -325,16 +365,16 @@ export class DirectSink {
    * mounter created it as the parent's last child (or detached it when the wrapper is hidden).
    */
   #placeBridgeRoot(wrapper: DirectInstance, root: SliceHandle): void {
-    const parent = wrapper.parent;
-    if (wrapper.native === root || parent === null) return;
+    const owner = wrapper.parent === null ? null : this.#owner(wrapper.parent);
+    if (wrapper.native === root || owner === null) return;
     wrapper.native = root;
     if (wrapper.hidden) {
-      this.#operations.push({ kind: "remove", parent: parent.handle, child: root });
+      this.#operations.push({ kind: "remove", parent: owner.handle, child: root });
       return;
     }
-    const before = this.#nextShown(parent, wrapper);
+    const before = this.#nextShown(wrapper);
     if (before === null) return;
-    this.#operations.push({ kind: "insert-before", parent: parent.handle, child: root, before });
+    this.#operations.push({ kind: "insert-before", parent: owner.handle, child: root, before });
   }
 
   /** Lowers a bridge again when the focus, hover owner or pressed node moved into or out of it. */
@@ -392,8 +432,19 @@ export class DirectSink {
             updated: this.#updated,
           });
     this.#mounted = this.#unmounted = this.#moved = this.#updated = 0;
-    const operations = this.#operations;
+    const flush = this.#options.classPolicy.flush();
+    if (flush.changed.size > 0) this.#resync(this.root, flush.changed);
+    // Registrations and scopes precede every attach; retirements follow every detach.
+    const operations = [
+      ...flush.register,
+      ...this.#scopeHead,
+      ...this.#operations,
+      ...flush.retire,
+      ...this.#scopeTail,
+    ];
     this.#operations = [];
+    this.#scopeHead = [];
+    this.#scopeTail = [];
     return sealCommit(
       operations,
       this.#options.transactionAllocator.allocate(),
@@ -416,27 +467,79 @@ export class DirectSink {
     return depth;
   }
 
-  /** The native node of the nearest sibling after `child` that exists natively and is shown. */
-  #nextShown(parent: DirectInstance, child: DirectInstance): SliceHandle | null {
-    const siblings = parent.children;
-    for (let index = siblings.indexOf(child) + 1; index < siblings.length; index += 1) {
-      const sibling = siblings[index];
-      if (sibling === undefined || sibling.native === null || sibling.hidden) continue;
-      return sibling.native;
+  /** The first native node at or inside `instance` that is shown. */
+  #firstNative(instance: DirectInstance): SliceHandle | null {
+    if (instance.kind !== "scope") {
+      return instance.native === null || instance.hidden ? null : instance.native;
+    }
+    for (const member of instance.children) {
+      const native = this.#firstNative(member);
+      if (native !== null) return native;
     }
     return null;
   }
 
-  /** Puts an existing native `child` at its linked position under `parent`. */
-  #place(parent: DirectInstance, child: DirectInstance): void {
+  /** The native node that follows `child` in its native parent, looking through theme scopes. */
+  #nextShown(child: DirectInstance): SliceHandle | null {
+    for (let at = child; at.parent !== null; at = at.parent) {
+      const siblings = at.parent.children;
+      for (let index = siblings.indexOf(at) + 1; index < siblings.length; index += 1) {
+        const sibling = siblings[index];
+        const native = sibling === undefined ? null : this.#firstNative(sibling);
+        if (native !== null) return native;
+      }
+      if (at.parent.kind !== "scope") return null;
+    }
+    return null;
+  }
+
+  /** The instance that owns `instance`'s native children: itself, or the nearest ancestor that is not a theme scope. */
+  #owner(instance: DirectInstance): DirectInstance | null {
+    let at: DirectInstance | null = instance;
+    while (at !== null && at.kind === "scope") at = at.parent;
+    return at;
+  }
+
+  /** The theme scope the nearest enclosing `ThemeProvider` names (0 = session root). */
+  #scopeOf(instance: DirectInstance): number {
+    for (let at = instance.parent; at !== null; at = at.parent) {
+      if (at.kind === "scope") return at.props.scopeId as number;
+    }
+    return 0;
+  }
+
+  /** Puts an existing native `child` (or a scope's members) at its linked position. */
+  #place(child: DirectInstance): void {
+    if (child.kind === "scope") {
+      // Last first, so each member lands before the one already in place.
+      for (let index = child.children.length - 1; index >= 0; index -= 1) {
+        const member = child.children[index];
+        if (member !== undefined && member.emitted && !member.hidden) this.#place(member);
+      }
+      return;
+    }
     const handle = child.native;
-    if (handle === null) return;
-    const before = this.#nextShown(parent, child);
+    const owner = child.parent === null ? null : this.#owner(child.parent);
+    if (handle === null || owner === null) return;
+    const before = this.#nextShown(child);
     this.#operations.push(
       before === null
-        ? { kind: "append", parent: parent.handle, child: handle }
-        : { kind: "insert-before", parent: parent.handle, child: handle, before },
+        ? { kind: "append", parent: owner.handle, child: handle }
+        : { kind: "insert-before", parent: owner.handle, child: handle, before },
     );
+  }
+
+  /** Removes the native nodes standing for `child` from `owner` and deletes them. */
+  #detach(owner: DirectInstance, child: DirectInstance): void {
+    if (child.kind === "scope") {
+      for (const member of child.children) this.#detach(owner, member);
+      return;
+    }
+    const native = child.native;
+    if (!child.emitted || native === null) return;
+    if (!child.hidden)
+      this.#operations.push({ kind: "remove", parent: owner.handle, child: native });
+    this.#operations.push({ kind: "delete", handle: native });
   }
 
   /** Creates the native nodes of a detached subtree, parents before children. */
@@ -448,6 +551,14 @@ export class DirectSink {
       if (this.#options.bridgeMounter === undefined) return;
     }
     if (depth > MAX_DEPTH) throw new ReactHostError("element tree depth exceeds the limit");
+    if (instance.kind === "scope") {
+      // A theme scope has no node: its members go straight under the native parent.
+      instance.emitted = true;
+      for (const child of instance.children) this.#emit(child, instance, depth + 1);
+      return;
+    }
+    const owner = this.#owner(parent);
+    if (owner === null) return;
     const { handle, kind } = instance;
     const operations = this.#operations;
     if (bridge) {
@@ -463,22 +574,24 @@ export class DirectSink {
       operations.push({
         kind: "create-text",
         handle,
-        parent: parent.handle,
+        parent: owner.handle,
         text: instance.text ?? "",
       });
-    } else operations.push({ kind: "create-view", handle, parent: parent.handle });
+    } else operations.push({ kind: "create-view", handle, parent: owner.handle });
     instance.emitted = true;
-    const before = this.#nextShown(parent, instance);
+    const before = this.#nextShown(instance);
     if (before !== null) {
       operations.push({
         kind: "insert-before",
-        parent: parent.handle,
+        parent: owner.handle,
         child: handle,
         before,
       });
     }
     if (instance.type !== "#text") {
       this.#syncClasses(instance);
+      this.#noteEvidence(instance);
+      this.classContexts.set(handle.node, contextOf(instance));
       emitCreateProperties(handle, kind, instance.props, operations);
       this.#registerId(instance);
     }
@@ -494,10 +607,16 @@ export class DirectSink {
     this.#dirty.delete(instance);
     if (!instance.emitted) return;
     instance.emitted = false;
+    if (instance.kind === "scope") return;
     instance.native = null;
+    this.styleEvidence.delete(instance.handle.node);
+    this.classContexts.delete(instance.handle.node);
     this.#unmounted += 1;
     this.#unregisterId(instance, instance.props.id);
     this.#options.interactionGraph?.unmount(instance);
+    if (instance.classes !== "") this.#options.classPolicy.release(instance.classes);
+    instance.classes = "";
+    instance.programs = [];
     if (instance.kind === "bridge") {
       for (const operation of this.#options.bridgeMounter?.unmount(instance) ?? []) {
         this.#operations.push(operation);
@@ -512,18 +631,75 @@ export class DirectSink {
     return text;
   }
 
+  #noteEvidence(instance: DirectInstance): void {
+    const evidence = styleEvidenceOf(instance.props);
+    if (evidence === null) this.styleEvidence.delete(instance.handle.node);
+    else this.styleEvidence.set(instance.handle.node, evidence);
+  }
+
+  /** Attaches the programs of the node's class string under its nearest theme scope. */
   #syncClasses(instance: DirectInstance): void {
     const source = classNameOf(instance.props);
-    const admitted =
-      source.length === 0
-        ? ""
-        : this.#options.classPolicy.admit(source, {
-            component: instance.type,
-            element: instance.kind,
-          });
-    if (admitted === instance.classes) return;
-    instance.classes = admitted;
-    this.#operations.push({ kind: "set-style-classes", handle: instance.handle, source: admitted });
+    const scopeId = this.#scopeOf(instance);
+    if (source === instance.classes && scopeId === instance.scopeId) return;
+    const policy = this.#options.classPolicy;
+    const programs = source === "" ? NO_PROGRAMS : policy.admit(source, contextOf(instance));
+    if (instance.classes !== "") policy.release(instance.classes);
+    instance.classes = source;
+    this.#attachPrograms(instance, programs, scopeId);
+  }
+
+  #attachPrograms(instance: DirectInstance, programs: readonly number[], scopeId: number): void {
+    const previous = instance.programs;
+    const unchanged = sameIds(programs, previous) && scopeId === instance.scopeId;
+    instance.programs = programs;
+    instance.scopeId = scopeId;
+    if (unchanged || (programs.length === 0 && previous.length === 0)) return;
+    this.#operations.push({
+      kind: "attach-programs",
+      handle: instance.handle,
+      programIds: programs,
+      themeScopeId: scopeId,
+    });
+  }
+
+  /**
+   * Attaches again the nodes under `from` whose class string is in `sources` (all of them when
+   * `null`): their program ids moved with the official rule order, or their theme scope changed.
+   */
+  #resync(from: DirectInstance, sources: ReadonlySet<string> | null): void {
+    if (from.kind !== "scope" && from.emitted && from.classes !== "" && from !== this.root) {
+      if (sources === null || sources.has(from.classes)) {
+        const policy = this.#options.classPolicy;
+        const component = contextOf(from);
+        // The policy holds the refreshed ids; the pin it hands out is returned at once.
+        const programs = policy.admit(from.classes, component);
+        policy.release(from.classes);
+        this.#attachPrograms(from, programs, this.#scopeOf(from));
+      }
+    } else if (from.kind !== "scope" && from.emitted && sources === null && from !== this.root) {
+      this.#attachPrograms(from, from.programs, this.#scopeOf(from));
+    }
+    for (const child of from.children) this.#resync(child, sources);
+  }
+
+  /** Declares or updates a theme scope; the operation leads the commit. */
+  setThemeScope(
+    scopeId: number,
+    parentScopeId: number,
+    variables: Readonly<Record<string, string>>,
+  ): void {
+    this.#scopeHead.push({
+      kind: "set-theme-scope",
+      scopeId,
+      parentScopeId,
+      variables: Object.entries(variables),
+    });
+  }
+
+  /** Removes a theme scope; the operation ends the commit. */
+  removeThemeScope(scopeId: number): void {
+    this.#scopeTail.push({ kind: "remove-theme-scope", scopeId });
   }
 
   #registerId(instance: DirectInstance): void {
@@ -546,4 +722,8 @@ export class DirectSink {
       code: "SYTUI_REACT_STYLE_PROP",
     });
   }
+}
+
+function contextOf(instance: DirectInstance): ClassContext {
+  return { component: instance.type, element: instance.kind, owner: instance.owner };
 }

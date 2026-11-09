@@ -340,6 +340,16 @@ function prepareSourceAppInputs<State>(
   };
 }
 
+/** The app the caller gets: interrupts close it, and its first frame waits for the direct source's style compiler. */
+function publicApp<State>(
+  lifecycle: ReturnType<typeof createInterruptLifecycle>,
+  attached: SytuiApp<State>,
+  direct: DirectFrameHost | undefined,
+): SytuiApp<State> {
+  lifecycle.attach(() => attached.close());
+  return adaptPublicApp(attached, direct);
+}
+
 function createSourceAppInternal<State>(
   options: SourceAppOptions<State>,
   runOwnedJobControl: boolean,
@@ -456,7 +466,7 @@ function createSourceAppInternal<State>(
       trackedRoot,
     });
     nativeResize = resize;
-    return (lifecycle.attach(() => attachedApp.close()), adaptPublicApp(attachedApp));
+    return publicApp(lifecycle, attachedApp, source.direct);
   } catch (cause: unknown) {
     abandonApp(interactionState, assemblyState, ownsTextSelection ? textSelection : null, layout);
     throw adaptPublicFailure(cause);

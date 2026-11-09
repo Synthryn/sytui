@@ -92,9 +92,11 @@ interface RuleRef {
   readonly selector: string;
   readonly order: number;
 }
+type Default = TailwindRecord["customPropertyDefaults"][number];
 interface Index {
   readonly byClass: Map<string, RuleRef[]>;
-  readonly defaults: TailwindRecord["customPropertyDefaults"];
+  /** Every official custom-property default of the sheet, in document order. */
+  readonly defaults: ReadonlyMap<string, Default>;
 }
 interface Entry {
   readonly name: string;
@@ -113,6 +115,29 @@ interface CachedString {
   readonly epoch: number;
   readonly generation: number;
   readonly result: TailwindCompileResult;
+}
+
+const VAR_REF = /var\(\s*(--[^\s,)]+)/gu;
+
+/** D-27: only the defaults the declarations reference, directly or through other defaults. */
+function usedDefaults(
+  declared: readonly Declared[],
+  defaults: ReadonlyMap<string, Default>,
+): Default[] {
+  const used = new Set<string>();
+  const queue: string[] = [];
+  const scan = (text: string): void => {
+    for (const match of text.matchAll(VAR_REF)) {
+      const name = match[1];
+      if (name !== undefined && defaults.has(name) && !used.has(name)) {
+        used.add(name);
+        queue.push(name);
+      }
+    }
+  };
+  for (const declaration of declared) scan(declaration.value);
+  for (let at = 0; at < queue.length; at += 1) scan(defaults.get(queue[at] ?? "")?.value ?? "");
+  return [...defaults.values()].filter((entry) => used.has(entry.name));
 }
 
 function resolveSelector(rule: Rule): string {
@@ -158,7 +183,7 @@ function buildIndex(css: string): Index {
   });
   if (defaults.size > RECORD_LIMITS.defaults)
     throw new RecordContractError("tailwind_record.limit");
-  return { byClass, defaults: [...defaults.values()] };
+  return { byClass, defaults };
 }
 
 interface Walk {
@@ -217,7 +242,7 @@ function derive(name: string, refs: RuleRef[], nextId: () => number, reuse: Bran
           const layer = walk.layer === "" ? child.params : `${walk.layer}.${child.params}`;
           emit(child, { extra: walk.extra, layer });
         } else {
-          const extra = [...walk.extra, ...atRuleConditions(child.name, child.params)];
+          const extra = [...atRuleConditions(child.name, child.params), ...walk.extra];
           emit(child, { extra, layer: walk.layer });
         }
       }
@@ -247,7 +272,7 @@ class Session implements TailwindCompiler {
   private readonly candidates = new Map<string, Entry>();
   private readonly strings = new Map<string, CachedString>();
   private readonly retired: number[] = [];
-  private index: Index = { byClass: new Map(), defaults: [] };
+  private index: Index = { byClass: new Map(), defaults: new Map() };
   private sheet = "";
   private generation = 0;
   private builds = 0;
@@ -310,7 +335,7 @@ class Session implements TailwindCompiler {
         ruleOrder: refs[b.slot].order,
       })),
       conditions: b.conditions,
-      customPropertyDefaults: this.index.defaults,
+      customPropertyDefaults: usedDefaults(b.declarations, this.index.defaults),
       source: { compiler: COMPILER, stylesheet: this.stylesheet, selector: b.selector },
     }));
     entry.generation = this.generation;

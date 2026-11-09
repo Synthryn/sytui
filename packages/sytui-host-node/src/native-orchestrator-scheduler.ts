@@ -72,7 +72,12 @@ export function createNativeOrchestratorSchedulers(
     priority: options.priority,
     onEvents: async (events) => {
       if (factory.isClosed()) return;
-      for (const event of events) factory.motion.settleCommit(event.transaction);
+      for (const event of events) {
+        factory.motion.settleCommit(event.transaction);
+        if (event.styleDiagnostics !== undefined) {
+          options.onStyleDiagnostics?.(event.styleDiagnostics);
+        }
+      }
       await admission.onAppliedEvents(events);
     },
     onInput:

@@ -514,6 +514,13 @@ function attachNativeInputIngress<State>(
   host?.primeInputRead?.();
 }
 
+function failTerminally<State>(context: NativeFacadeStartContext<State>, error: unknown): void {
+  const startup = context.isStarting();
+  if (startup) context.markTerminalDisposalPending();
+  context.recordError(error);
+  if (!startup) scheduleNativeFacadeDisposal(context.disposeNow, context.recordError);
+}
+
 function createNativeFacadeStartOrchestrator<State>(
   context: NativeFacadeStartContext<State>,
   session: NativeSessionHandle,
@@ -522,6 +529,7 @@ function createNativeFacadeStartOrchestrator<State>(
   transactionAllocator: NativeMutationTransactionAllocator,
 ): NativeOrchestrator {
   let committedScene: NativeFacadePendingCommit | undefined;
+  const terminalFailure = (error: unknown): void => failTerminally(context, error);
   return createNativeFacadeOrchestrator({
     session,
     sessionOwnership: context.sessionOwnership,
@@ -568,11 +576,14 @@ function createNativeFacadeStartOrchestrator<State>(
       }
     },
     onOutputPending: () => context.output.queueAndSettle(),
-    onTerminalFailure: (error) => {
-      const startup = context.isStarting();
-      if (startup) context.markTerminalDisposalPending();
-      context.recordError(error);
-      if (!startup) scheduleNativeFacadeDisposal(context.disposeNow, context.recordError);
+    onTerminalFailure: terminalFailure,
+    onStyleDiagnostics: (diagnostics) => {
+      try {
+        context.source.direct?.reportStyleDiagnostics(diagnostics);
+      } catch (error) {
+        // Strict utilities: the first refused declaration fails the start or the commit.
+        terminalFailure(error);
+      }
     },
     shouldAdmitCommit: createNativeFacadeCommitAdmission(
       context.abortedRootEpochs,

@@ -2,6 +2,7 @@ import { Activity, type ReactElement } from "react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type { DirectCommit } from "@sytui/react";
 import { createNativeTestHarness, type NativeTestHarness } from "../../sytui-testing/src/index.ts";
+import { tailwindClassPolicy } from "./direct-tailwind.ts";
 import { createHarness, decode, MirrorTree, type DirectHarness } from "./direct-helpers.ts";
 
 const COLUMNS = 24;
@@ -127,19 +128,23 @@ it("keeps the native tree equal to the React tree through update, reorder, inser
   expect(orderedBy(step.rowOf, [4, 5, 6])).toEqual([5, 4, 6]);
   expect(step.nodeCount).toBe(5);
 
-  // A class the engine accepts shifts the rows.
-  const before = step.rowOf(5);
-  direct.root.render(list([entry(5, "echo"), entry(4, "delta"), entry(6, "foxtrot")], "p-1"));
-  step = await apply(direct.take());
-  expect(step.rowOf(5)).toBe(before + 1);
-  expect(mirror.dump()).toBe('root[view.p-1[text("echo"),text("delta"),text("foxtrot")]]');
-
   // Unmount, then dispose the root.
   direct.root.render(null);
   step = await apply(direct.take());
   expect(step.nodeCount).toBe(1);
   step = await apply(direct.root.dispose());
   expect(step.nodeCount).toBe(0);
+});
+
+it("the native engine accepts the register and attach operations of a class string", async () => {
+  const withClasses = createHarness({ classPolicy: await tailwindClassPolicy() });
+  withClasses.root.render(list([entry(1, "alpha")], "p-1"));
+  const classed = withClasses.take();
+  const operations = decode(classed).map((op) => op.kind);
+  expect(operations.filter((kind) => kind === "register-programs")).toHaveLength(1);
+  expect(operations.filter((kind) => kind === "attach-programs")).toHaveLength(1);
+  const step = await apply(classed);
+  expect(step.nodeCount).toBe(3);
 });
 
 it("mounts the same native frame incrementally as in one commit", async () => {

@@ -23,6 +23,14 @@ export interface NativeStyleStateEvidence {
   readonly checked?: boolean;
   readonly expanded?: boolean;
   readonly dataStates?: readonly NativeStyleDataState[];
+  /** `aria-*` attributes (`aria-selected:`, `aria-[sort=ascending]:`); the key is the name without the prefix. */
+  readonly aria?: readonly NativeStyleDataState[];
+  /** Group markers this node carries (`group`, `group/name`); "" is the bare marker. */
+  readonly groups?: readonly string[];
+  /** Peer markers this node carries (`peer`, `peer/name`); "" is the bare marker. */
+  readonly peers?: readonly string[];
+  /** Container marker (`@container`, `@container/name`) the node establishes; "" names the unnamed one. */
+  readonly container?: Readonly<{ name: string }> | null;
 }
 
 export interface NativeStyleDataState {
@@ -49,6 +57,10 @@ export interface NativeCommitContext {
   readonly styleStates?: readonly NativeStyleStateEvidence[];
   readonly selection?: NativeTextSelection;
   readonly reducedMotion?: boolean;
+  /** Feeds `dark:`; unknown evidence leaves the variant inactive. */
+  readonly dark?: boolean;
+  /** Feeds `hover:` (`@media (hover: hover)`); unknown evidence leaves it inactive. */
+  readonly hoverCapable?: boolean;
   readonly modes?: NativeTerminalModes;
   readonly fullFrame?: boolean;
   readonly recoveryOfTransaction?: string;

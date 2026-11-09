@@ -18,6 +18,7 @@ interface NativeFacadeOrchestratorOptions {
   readonly onCommitAdmitted: NonNullable<NativeOrchestratorOptions["onCommitAdmitted"]>;
   readonly onCommitFailure: NonNullable<NativeOrchestratorOptions["onCommitFailure"]>;
   readonly onTerminalFailure: NonNullable<NativeOrchestratorOptions["onTerminalFailure"]>;
+  readonly onStyleDiagnostics?: NativeOrchestratorOptions["onStyleDiagnostics"];
   readonly onOutputPending: NonNullable<NativeOrchestratorOptions["onOutputPending"]>;
   readonly onError: NativeOrchestratorOptions["onError"];
   readonly onInput: NativeOrchestratorOptions["onInput"];
@@ -54,6 +55,9 @@ export function createNativeFacadeOrchestrator(
     onCommitAdmitted: options.onCommitAdmitted,
     onCommitFailure: options.onCommitFailure,
     onTerminalFailure: options.onTerminalFailure,
+    ...(options.onStyleDiagnostics === undefined
+      ? {}
+      : { onStyleDiagnostics: options.onStyleDiagnostics }),
     onOutputPending: options.onOutputPending,
     ...(options.shouldAdmitCommit === undefined
       ? {}

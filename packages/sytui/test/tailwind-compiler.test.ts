@@ -43,7 +43,7 @@ describe("official fixtures via the shipped compiler", () => {
   it("reproduces every committed fixture record and wire packet", async () => {
     const compiler = await createTailwindCompiler();
     const result = compiler.compileClasses(fixtures.map((f) => f.candidate).join(" "));
-    expect(fixtures).toHaveLength(31);
+    expect(fixtures).toHaveLength(34);
     expect(result.unknown).toEqual([]);
     expect(result.unsupported).toEqual([]);
     for (const fixture of fixtures) {
@@ -230,6 +230,16 @@ describe("cascade metadata", () => {
     const defaults = firstRecord(tw, "shadow-md").customPropertyDefaults;
     expect(defaults).toContainEqual({ name: "--tw-shadow", value: "0 0 #0000", inherits: false });
     expect(defaults.every((d) => d.name.startsWith("--"))).toBe(true);
+  });
+
+  it("limits defaults to the properties a record's declarations use, transitively (contract 0.2)", () => {
+    const flex = firstRecord(tw, "flex");
+    expect(flex.customPropertyDefaults).toEqual([]);
+    const shadow = firstRecord(tw, "shadow-md").customPropertyDefaults.map((d) => d.name);
+    expect(shadow).toContain("--tw-shadow");
+    expect(shadow.length).toBeLessThan(40);
+    const p4 = firstRecord(tw, "p-4").customPropertyDefaults.map((d) => d.name);
+    expect(p4).toEqual(["--spacing"]);
   });
 
   it("keeps ruleOrder consistent for one class string compiled across builds", async () => {

@@ -3,6 +3,7 @@ import type {
   NativeAppliedCommit,
   NativeResizeAcknowledgement,
   NativeSemanticEvent,
+  NativeStyleDiagnostic,
 } from "./native-public-types.ts";
 export { nativeAppliedCommit };
 
@@ -32,14 +33,57 @@ export function nativeSemanticEvents(
       }
       const applied = nativeAppliedCommit(event.applied, artifactPath, invalidArtifact);
       if (applied !== null) retainWitness?.(applied);
+      const styleDiagnostics = nativeStyleDiagnostics(event, artifactPath, invalidArtifact);
       return Object.freeze({
         kind: "commit" as const,
         transaction: event.transaction,
         nodeCount,
         ...(applied === null ? {} : { applied }),
+        ...(styleDiagnostics.length === 0
+          ? {}
+          : { styleDiagnostics: Object.freeze(styleDiagnostics) }),
       });
     }),
   );
+}
+
+/** The diagnostics the commit event carries; absent or null means none. */
+function nativeStyleDiagnostics(
+  event: Readonly<Record<string, unknown>>,
+  artifactPath: string,
+  invalidArtifact: InvalidArtifact,
+): NativeStyleDiagnostic[] {
+  const raw = event.styleDiagnostics ?? event.style_diagnostics;
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) {
+    throw invalidArtifact("the artifact returned malformed style diagnostics", artifactPath);
+  }
+  return raw.map((entry: unknown) => nativeStyleDiagnostic(entry, artifactPath, invalidArtifact));
+}
+
+function nativeStyleDiagnostic(
+  raw: unknown,
+  artifactPath: string,
+  invalidArtifact: InvalidArtifact,
+): NativeStyleDiagnostic {
+  if (!isRecord(raw)) {
+    throw invalidArtifact("the artifact returned a malformed style diagnostic", artifactPath);
+  }
+  const { handle, candidate, property, value, code, reason, remedy } = raw;
+  const programId = raw.programId ?? raw.program_id;
+  if (
+    typeof handle !== "string" ||
+    !isSafeCount(programId) ||
+    typeof candidate !== "string" ||
+    typeof property !== "string" ||
+    typeof value !== "string" ||
+    typeof code !== "string" ||
+    typeof reason !== "string" ||
+    typeof remedy !== "string"
+  ) {
+    throw invalidArtifact("the artifact returned a malformed style diagnostic", artifactPath);
+  }
+  return Object.freeze({ handle, programId, candidate, property, value, code, reason, remedy });
 }
 
 export function nativeResizeAcknowledgement(

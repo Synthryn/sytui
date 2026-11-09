@@ -1,7 +1,7 @@
 import { Activity, StrictMode, createElement, useState, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { ClassPolicy, DirectInstance, InteractionGraph, LegacyUsage } from "@sytui/react";
-import { createHarness, decode, MirrorTree } from "./direct-helpers.ts";
+import type { DirectInstance, InteractionGraph, LegacyUsage } from "@sytui/react";
+import { createHarness, decode, MirrorTree, scriptedPolicy } from "./direct-helpers.ts";
 
 const labelled = (label: string): ReactElement => <view>{label}</view>;
 const leafSetter: { current: (value: string) => void } = { current: () => undefined };
@@ -57,7 +57,8 @@ function keyed(keys: readonly string[]): ReactElement {
 
 describe("direct renderer operation streams", () => {
   it("mounts a tree parents-first with classes, properties and an explicit id", () => {
-    const h = createHarness();
+    const { policy } = scriptedPolicy();
+    const h = createHarness({ classPolicy: policy });
     h.root.render(
       <view className="p-1">
         <text className="font-bold" selectable>
@@ -69,11 +70,12 @@ describe("direct renderer operation streams", () => {
     );
     const commit = h.take();
     expect(h.lines(commit)).toEqual([
+      "register p-1,font-bold",
       "create-root n1",
       "create-view n2 in n1",
-      'classes n2 "p-1"',
+      "attach n2 [1] scope 0",
       'create-text n3 in n2 "hello"',
-      'classes n3 "font-bold"',
+      "attach n3 [2] scope 0",
       "prop n3 selectable=true",
       "create-view n4 in n2",
       "prop n4 offsetRow=3",
@@ -86,7 +88,7 @@ describe("direct renderer operation streams", () => {
       "commit 1",
     ]);
     expect(commit?.revision).toBe(1n);
-    const scroll = decode(commit)[6];
+    const scroll = decode(commit)[7];
     expect(scroll?.kind === "create-view" ? scroll.handle : null).toEqual(commit?.handles.get("7"));
     expect(commit?.interaction).toEqual({ mounted: 4, unmounted: 0, moved: 0, updated: 0 });
   });
@@ -148,38 +150,52 @@ describe("direct renderer operation streams", () => {
     expect(h.lines(h.take())).toEqual(['set-text n3 "two"', "commit 2"]);
   });
 
-  it("sends className changes only when the admitted string changes, clearing with an empty source", () => {
-    const admit = vi.fn<(source: string) => string>((source) =>
-      source
-        .split(" ")
-        .filter((t) => t !== "bad")
-        .join(" "),
-    );
-    const policy: ClassPolicy = { admit };
+  it("attaches programs only when the class string changes, detaching with an empty source", () => {
+    const { policy, compiled, released, retired } = scriptedPolicy();
     const h = createHarness({ classPolicy: policy });
     const render = (className: string | undefined): void =>
       h.root.render(<view className={className} />);
-    render("p-1 bad");
+    render("p-1 bogus");
     expect(h.lines(h.take())).toEqual([
+      "register p-1",
       "create-root n1",
       "create-view n2 in n1",
-      'classes n2 "p-1"',
+      "attach n2 [1] scope 0",
       "commit 1",
     ]);
-    expect(admit).toHaveBeenCalledWith("p-1 bad", { component: "view", element: "view" });
-    render("p-1");
+    render("p-1 bogus");
     expect(h.take()).toBeNull();
     render("p-2");
-    expect(h.lines(h.take())).toEqual(['classes n2 "p-2"', "commit 2"]);
+    expect(h.lines(h.take())).toEqual(["register p-2", "attach n2 [2] scope 0", "commit 2"]);
+    expect(released).toEqual(["p-1 bogus"]);
+    retired.push(1);
     render(undefined);
-    expect(h.lines(h.take())).toEqual(['classes n2 ""', "commit 3"]);
-    expect(admit).toHaveBeenCalledTimes(3);
+    expect(h.lines(h.take())).toEqual(["attach n2 [] scope 0", "retire 1", "commit 3"]);
+    expect(compiled).toEqual(["p-1 bogus", "p-2"]);
   });
 
-  it("passes classes through unchanged by default", () => {
+  it("attaches no programs without a class policy", () => {
     const h = createHarness();
     h.root.render(<view className="anything goes" />);
-    expect(h.lines(h.take())).toContain('classes n2 "anything goes"');
+    expect(h.lines(h.take())).toEqual(["create-root n1", "create-view n2 in n1", "commit 1"]);
+  });
+
+  it("opens a theme scope ahead of the attaches it governs and closes it after the detaches", () => {
+    const { policy } = scriptedPolicy();
+    const h = createHarness({ classPolicy: policy });
+    h.root.setThemeScope(4, 0, { "--brand": "red" });
+    h.root.render(<view className="p-1" />);
+    expect(h.lines(h.take())).toEqual([
+      "register p-1",
+      "scope 4 in 0 {--brand=red}",
+      "create-root n1",
+      "create-view n2 in n1",
+      "attach n2 [1] scope 0",
+      "commit 1",
+    ]);
+    h.root.removeThemeScope(4);
+    h.root.render(null);
+    expect(h.lines(h.take())).toEqual(["remove n2 from n1", "delete n2", "unscope 4", "commit 2"]);
   });
 
   it("emits and removes scalar properties", () => {

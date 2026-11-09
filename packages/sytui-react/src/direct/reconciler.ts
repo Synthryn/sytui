@@ -10,6 +10,7 @@ import { ReactHostError } from "../host-props.ts";
 import type { ReactHostFrameGate, ReactPrimitiveHandle } from "../host-types.ts";
 import type { BridgeMounter } from "../bridge/contract.ts";
 import type {
+  ClassContext,
   ClassPolicy,
   DirectCommitSource,
   DirectInstance,
@@ -20,6 +21,7 @@ import type {
 } from "./contract.ts";
 import { createDirectHostMethods, type DirectHostContext } from "./host-config.ts";
 import { DirectSink } from "./sink.ts";
+import type { DirectStyleEvidence } from "./style-evidence.ts";
 
 assertReactCompatibility();
 
@@ -66,10 +68,21 @@ type DirectHostConfig = ReactReconciler.HostConfig<
   };
 };
 
+/** One declaration the native evaluator refused; `handle` is the decimal native node id. */
+export interface NativeStyleProblem {
+  readonly handle: string;
+  readonly candidate: string;
+  readonly property: string;
+  readonly value: string;
+  readonly code: string;
+  readonly reason: string;
+  readonly remedy: string;
+}
+
 export interface DirectRootOptions {
   readonly nodeAllocator: NodeAllocator;
   readonly transactionAllocator: TransactionAllocator;
-  /** Defaults to passing class strings through unchanged. */
+  /** Defaults to attaching no programs: classes style nothing without a compiler. */
   readonly classPolicy?: ClassPolicy;
   readonly interactionGraph?: InteractionGraph;
   readonly legacyUsage?: LegacyUsage;
@@ -100,13 +113,35 @@ export interface DirectRoot extends DirectCommitSource {
   readonly bridges: ReadonlySet<DirectInstance>;
   /** Lowers a bridge wrapper again on the next `take`, for host state its subtree reads (focus). */
   invalidateBridge(wrapper: DirectInstance): void;
+  /** The committed attribute and marker evidence of every emitted node that has some, by native node id. */
+  readonly styleEvidence: ReadonlyMap<bigint, DirectStyleEvidence>;
+  /** Attributes the native evaluator's diagnostics to the component that owns each node; strict policies throw the first. */
+  reportStyleDiagnostics(problems: readonly NativeStyleProblem[]): void;
+  /** Declares or updates a native theme scope (`ThemeProvider`); sent ahead of the commit's attaches. */
+  setThemeScope(
+    scopeId: number,
+    parentScopeId: number,
+    variables: Readonly<Record<string, string>>,
+  ): void;
+  /** Removes a native theme scope after the commit's detaches. */
+  removeThemeScope(scopeId: number): void;
 }
 
 interface OpaqueRoot {
   readonly current: unknown;
 }
 
-const PASS_THROUGH: ClassPolicy = Object.freeze({ admit: (source: string): string => source });
+const NO_CLASSES: ClassPolicy = Object.freeze({
+  admit: (): readonly number[] => [],
+  report: (): void => undefined,
+  release: (): void => undefined,
+  flush: () => ({ register: [], retire: [], changed: new Set<string>() }),
+});
+const UNKNOWN_CONTEXT: ClassContext = Object.freeze({
+  component: "unknown",
+  element: "view",
+  owner: "",
+});
 const INACTIVE_GATE: ReactHostFrameGate = Object.freeze({
   active: (): boolean => false,
   requestFrame: (): void => undefined,
@@ -241,10 +276,11 @@ function createHostConfig(
 export function createDirectRoot(options: DirectRootOptions): DirectRoot {
   const gate = options.gate ?? INACTIVE_GATE;
   const onError = options.onError ?? rethrowLater;
+  const classPolicy = options.classPolicy ?? NO_CLASSES;
   const sink = new DirectSink({
     nodeAllocator: options.nodeAllocator,
     transactionAllocator: options.transactionAllocator,
-    classPolicy: options.classPolicy ?? PASS_THROUGH,
+    classPolicy,
     interactionGraph: options.interactionGraph,
     legacyUsage: options.legacyUsage,
     bridgeMounter: options.bridgeMounter,
@@ -292,7 +328,20 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
 
   return Object.freeze({
     bridges: sink.bridges,
+    styleEvidence: sink.styleEvidence,
+    reportStyleDiagnostics: (problems: readonly NativeStyleProblem[]): void => {
+      for (const { handle, candidate: token, ...rest } of problems) {
+        const context = sink.classContexts.get(BigInt(handle)) ?? UNKNOWN_CONTEXT;
+        classPolicy.report({ token, ...rest }, context);
+      }
+    },
     invalidateBridge: (wrapper: DirectInstance): void => sink.invalidateBridge(wrapper),
+    setThemeScope: (
+      scopeId: number,
+      parentScopeId: number,
+      variables: Readonly<Record<string, string>>,
+    ): void => sink.setThemeScope(scopeId, parentScopeId, variables),
+    removeThemeScope: (scopeId: number): void => sink.removeThemeScope(scopeId),
     render(element: ReactNode): void {
       reconciler.updateContainerSync(element, root, null);
       settle();
