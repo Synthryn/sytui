@@ -42,7 +42,8 @@ export type NativeSliceRevision =
   | "0.13"
   | "0.14"
   | "0.15"
-  | "0.16";
+  | "0.16"
+  | "0.17";
 export type NativeSliceSpecRevision = "0.8" | "0.9" | "0.10" | "0.11" | "0.12" | "0.13";
 export const SYTUI_NATIVE_SLICE_PROTOCOL_REVISION = NATIVE_WIRE_PROTOCOL_REVISION;
 
@@ -138,6 +139,7 @@ export interface NativeSliceManifest extends Readonly<Record<string, JsonValue>>
   readonly richStyleContract: JsonValue;
   readonly authoringContract: JsonValue;
   readonly programContract: JsonValue;
+  readonly deltaContract: JsonValue;
   readonly vectors: readonly NativeSliceVector[];
   readonly fuzzSeeds: readonly [
     "mutation-commit",
@@ -275,10 +277,17 @@ export const TRUSTED_NATIVE_SLICE_REVISION_LEDGER: NativeSliceRevisionLedger = O
     }),
     Object.freeze({
       contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
+      revision: "0.16",
+      specRevision: "0.13",
+      protocolRevision: Object.freeze({ major: 0, minor: 7 }),
+      manifestDigest: "c20fb98f46436e95677e0fd22c43a14e87d6c02adfe9c507042487bc4f69500a",
+    }),
+    Object.freeze({
+      contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
       revision: SYTUI_NATIVE_SLICE_REVISION,
       specRevision: SYTUI_NATIVE_SLICE_SPEC_REVISION,
       protocolRevision: SYTUI_NATIVE_SLICE_PROTOCOL_REVISION,
-      manifestDigest: "c20fb98f46436e95677e0fd22c43a14e87d6c02adfe9c507042487bc4f69500a",
+      manifestDigest: "52249210fd8ff3be165eb3d15fc6788f8232412addc4f3c36d2723ac20a619fa",
     }),
   ]),
 });
@@ -301,6 +310,7 @@ const MANIFEST_KEYS = Object.freeze([
   "richStyleContract",
   "authoringContract",
   "programContract",
+  "deltaContract",
   "manifestDigest",
 ]);
 const PROTOCOL_REVISION_KEYS = Object.freeze(["major", "minor"]);
@@ -417,6 +427,7 @@ export function verifyNativeSliceManifest(value: unknown): ContractResult<Native
     richStyleContract: candidate.richStyleContract,
     authoringContract: candidate.authoringContract,
     programContract: candidate.programContract,
+    deltaContract: candidate.deltaContract,
     vectors,
     fuzzSeeds,
     manifestDigest: candidate.manifestDigest,

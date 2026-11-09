@@ -191,7 +191,7 @@ fn set_u16(bytes: &mut [u8], offset: usize, value: u16) {
 fn every_manifest_field_matches_protocol_exports_and_vectors() {
     let manifest = manifest();
     assert_eq!(manifest["contractId"], "sytui.native.slice");
-    assert_eq!(manifest["revision"], "0.16");
+    assert_eq!(manifest["revision"], "0.17");
     assert_eq!(manifest["specRevision"], CURRENT_SPEC_REVISION.to_string());
     assert_eq!(
         manifest["protocolRevision"],
@@ -273,6 +273,14 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
         manifest["programContract"]["limits"]["maxThemeScopeOperationVariables"],
         MAX_THEME_SCOPE_OPERATION_VARIABLES
     );
+
+    let delta = &manifest["deltaContract"];
+    assert_eq!(delta["minimumProtocolRevision"], manifest["protocolRevision"]);
+    for section in ["commitContext", "geometry"] {
+        for field in ["field", "base", "apply", "failure"] {
+            assert!(delta[section][field].is_string(), "deltaContract.{section}.{field}");
+        }
+    }
 
     let mutation = mutation_vector();
     let event = event_vector();

@@ -2,6 +2,7 @@
   "runs": 3,
   "scenarios": {
     "leaf-2000-direct": { "keys": 30 },
+    "leaf-2000-direct-frame": { "fixture": "leaf-2000-direct", "keys": 30, "profile": true },
     "showcase-page": { "keys": 30, "idle": 5 },
     "showcase-tab": { "keys": 30 },
     "counter": { "keys": 5, "idle": 5 }
@@ -43,11 +44,18 @@
       "label": "keypress p50 (2,000 leaves)"
     },
     {
-      "scenario": "leaf-2000-direct",
-      "metric": "firstByte.p95",
+      "scenario": "leaf-2000-direct-frame",
+      "metric": "frame.p95",
       "max": 16,
       "unit": "ms",
-      "label": "leaf update p95 (2,000 nodes)"
+      "label": "leaf update p95 (2,000 nodes, JS+native frame)"
+    },
+    {
+      "scenario": "leaf-2000-direct",
+      "metric": "firstByte.p95",
+      "max": 50,
+      "unit": "ms",
+      "label": "keypress p95 (2,000 leaves)"
     },
     {
       "scenario": "counter",

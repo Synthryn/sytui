@@ -11,8 +11,8 @@ import {
   isFunction,
   nativeCount,
   nativeOptionalSessionMethods,
-  nativeRequiredSessionMethods,
 } from "./native-session-adapter.ts";
+import { nativeRequiredSessionMethods } from "./native-required-session-methods.ts";
 import type { NativeSessionDiagnostics, NativeSessionHandle } from "./native-public-types.ts";
 
 const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;

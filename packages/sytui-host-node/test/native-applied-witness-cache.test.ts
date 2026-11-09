@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  nativeOptionalSessionMethods,
-  nativeRequiredSessionMethods,
-} from "../src/native-session-adapter.ts";
+import { nativeOptionalSessionMethods } from "../src/native-session-adapter.ts";
+import { nativeRequiredSessionMethods } from "../src/native-required-session-methods.ts";
 import type { NativeSessionValue } from "../src/native-session-types.ts";
 
 const witness = (transaction: string) => ({

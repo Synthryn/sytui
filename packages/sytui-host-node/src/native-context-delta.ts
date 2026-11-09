@@ -45,10 +45,9 @@ export function sameNativeData(left: unknown, right: unknown): boolean {
   if (Array.isArray(left) !== Array.isArray(right)) return false;
   const leftKeys = Object.keys(left);
   if (leftKeys.length !== Object.keys(right).length) return false;
-  const rightRecord = right as Readonly<Record<string, unknown>>;
-  const leftRecord = left as Readonly<Record<string, unknown>>;
   return leftKeys.every(
-    (key) => Object.hasOwn(rightRecord, key) && sameNativeData(leftRecord[key], rightRecord[key]),
+    (key) =>
+      Object.hasOwn(right, key) && sameNativeData(Reflect.get(left, key), Reflect.get(right, key)),
   );
 }
 

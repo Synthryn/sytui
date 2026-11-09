@@ -592,6 +592,19 @@ nodes, a 16 MiB cap on a single envelope, and a 64 MiB native resident ceiling.
 A commit that would exceed a ceiling is rejected with a typed error rather than
 partially applied.
 
+### Delta transport at the host-native boundary
+
+Native slice 0.17 declares two delta transports in its `deltaContract`; the mutation
+and event byte formats do not change. A commit context may carry `delta`: native
+keeps the target-binding and style-state sets of the last admitted context under a
+serial, and a context with a matching `baseSerial` carries only upserts plus removed
+keys, so a text-only commit sends almost nothing. A mismatched serial, an unknown
+removal or an over-limit merge rejects the commit, and the host then resends complete
+sets. In the other direction the applied-event drain sends geometry as a delta against
+the geometry last delivered to the host (changed placements and hit regions plus the
+removed native keys); the host assembles it and falls back to a complete snapshot
+whenever it has no trusted baseline.
+
 ### Direct native load
 
 `@sytui/host-node` loads the packaged `sytui-napi` addon directly. Before the

@@ -39,12 +39,37 @@ export function measureBursts(chunks, sends, gapMs = 50) {
   });
 }
 
-const METRICS = new Set(["firstByte", "burstEnd"]);
+/**
+ * Frame time of each keypress-triggered `sytui.profile.frame` record in a `SYTUI_PROFILE` JSONL
+ * file: `total_ms` is state change (input, React render and commit, JS lowering) to the applied
+ * native commit (apply, style, layout, composition, damage, output). Frames whose native commit
+ * never reported (`total_ms: null`) and malformed lines are skipped.
+ */
+export function keyFrameTotals(jsonl) {
+  const totals = [];
+  for (const line of jsonl.split("\n")) {
+    let record;
+    try {
+      record = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (
+      record?.event === "sytui.profile.frame" &&
+      record.trigger === "key" &&
+      typeof record.total_ms === "number"
+    )
+      totals.push(record.total_ms);
+  }
+  return totals;
+}
+
+const METRICS = new Set(["firstByte", "burstEnd", "frame"]);
 const LIMITS = new Set(["p50", "p95", "max"]);
 
 /**
- * `p50=33,p95=50` limits first-byte latency; `burstEnd.p95=80` limits another
- * metric. Returns `[{metric, limit, max}]` and throws on anything else.
+ * `p50=33,p95=50` limits first-byte latency; `burstEnd.p95=80` or `frame.p95=16` limits
+ * another metric. Returns `[{metric, limit, max}]` and throws on anything else.
  */
 export function parseBudget(text) {
   return text.split(",").map((entry) => {

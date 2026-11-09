@@ -153,7 +153,7 @@ async function measureScenario(name, options, runs, measure) {
     process.stderr.write(`perf: ${name} ${index + 1}/${runs}\n`);
     reports.push(
       await measure({
-        scenarioName: name,
+        scenarioName: options.fixture ?? name,
         route: "kitty",
         keys: options.keys,
         cols: 150,
@@ -161,6 +161,7 @@ async function measureScenario(name, options, runs, measure) {
         cellPixelWidth: 9,
         cellPixelHeight: 19,
         idleSeconds: options.idle ?? 0,
+        profile: options.profile === true,
       }),
     );
   }

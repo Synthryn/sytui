@@ -9,11 +9,9 @@ import type {
   NativeInputFeedAcknowledgement,
   NativeMouseModeLeaseRequest,
   NativeMouseModeRestoreStatus,
-  NativeResizeAcknowledgement,
   NativeHitTestReceipt,
   NativeInputCaretCandidate,
   NativeInputCaretQuery,
-  NativeSemanticEvent,
   NativeSessionHandle,
   NativeTerminalObservation,
 } from "./native-public-types.ts";
@@ -42,7 +40,6 @@ import { nativeVectorGraphicsEvidenceMethods } from "./native-vector-graphics-ad
 import {
   nativeOptionalPresentation,
   nativeOptionalWaitForCommit,
-  type NativeRequiredSessionMethods,
   type NativeSessionReceiverGuard,
 } from "./native-loaded-session.ts";
 import { nativeOptionalFrameWarnings } from "./native-frame-warnings.ts";
@@ -60,16 +57,13 @@ import type {
   NativeSessionConstructor,
   NativeSessionValue,
 } from "./native-session-types.ts";
-import { NativeGeometryAssembler } from "./native-geometry-assembler.ts";
-import { nativeResizeAcknowledgement } from "./native-session-witness.ts";
-import { nativeDrainEvents } from "./native-drain-events.ts";
 import { nativeOptionalAppliedCommit } from "./native-applied-witness-reader.ts";
 import { nativeOutputCommitCall } from "./native-cell-opacity-error.ts";
 import { cloneNativeCommitContext } from "./native-recovery-snapshot.ts";
 import { NativeContextDeltaTracker } from "./native-context-delta.ts";
 import { nativeTerminalObservation } from "./native-terminal-observation-adapter.ts";
 
-type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
+export type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 
 export function isFunction(value: unknown): value is (...args: readonly unknown[]) => unknown {
   return typeof value === "function";
@@ -79,7 +73,7 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return value !== null && typeof value === "object";
 }
 
-function isSafeCount(value: unknown): value is number {
+export function isSafeCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
@@ -109,7 +103,7 @@ function nativeInputDeadline(
   });
 }
 
-function nativeBytes(
+export function nativeBytes(
   value: unknown,
   operation: string,
   artifactPath: string,
@@ -182,7 +176,7 @@ export function nativeCount(
   return value;
 }
 
-function nativeRevision(
+export function nativeRevision(
   value: unknown,
   artifactPath: string,
   invalidArtifact: NativeArtifactFailure,
@@ -196,7 +190,7 @@ function nativeRevision(
 /** One tracker per native session: it knows what the session's commit-context base holds. */
 const CONTEXT_DELTA_TRACKERS = new WeakMap<object, NativeContextDeltaTracker>();
 
-function contextDeltaTracker(value: object): NativeContextDeltaTracker {
+export function contextDeltaTracker(value: object): NativeContextDeltaTracker {
   let tracker = CONTEXT_DELTA_TRACKERS.get(value);
   if (tracker === undefined) {
     tracker = new NativeContextDeltaTracker();
@@ -711,138 +705,12 @@ function nativeOptionalFailedCommitMethods(
   };
 }
 
-function guardedNativeMethod<Arguments extends readonly unknown[], Result>(
+export function guardedNativeMethod<Arguments extends readonly unknown[], Result>(
   receiverGuard: NativeSessionReceiverGuard,
   operation: (...args: Arguments) => Result,
 ): (this: unknown, ...args: Arguments) => Result {
   return function (this: unknown, ...args: Arguments): Result {
     receiverGuard(this);
     return operation(...args);
-  };
-}
-
-export function nativeRequiredSessionMethods(
-  value: NativeSessionValue,
-  artifactPath: string,
-  receiverGuard: NativeSessionReceiverGuard,
-  state: {
-    disposed: boolean;
-    disposing: boolean;
-    wakeHandler: (() => void) | null;
-  },
-  invalidArtifact: NativeArtifactFailure,
-): NativeRequiredSessionMethods {
-  const dispose = value.dispose;
-  const isDisposed = value.isDisposed;
-  const commit = value.commit;
-  const drainEvents = value.drainEvents;
-  const pendingEvents = value.pendingEvents;
-  const feedInput = value.feedInput;
-  const drainInputEvents = value.drainInputEvents;
-  const pendingInputEvents = value.pendingInputEvents;
-  const resize = value.resize;
-  const drainOutput = value.drainOutput;
-  const pendingOutput = value.pendingOutput;
-  const lastFrameRevision = value.lastFrameRevision;
-  const resetHost = value.reset_host_geometry ?? value.resetHostGeometry;
-  const resetHostGeometry = isFunction(resetHost) ? resetHost : undefined;
-  const geometry = new NativeGeometryAssembler();
-  const disposeSession = (): void => {
-    if (state.disposed || state.disposing) return;
-    state.disposing = true;
-    try {
-      dispose.call(value);
-      state.disposed = true;
-    } finally {
-      state.disposing = false;
-    }
-  };
-  return {
-    dispose: guardedNativeMethod<[], void>(receiverGuard, disposeSession),
-    close: guardedNativeMethod<[], void>(receiverGuard, disposeSession),
-    isDisposed: guardedNativeMethod<[], boolean>(receiverGuard, () => {
-      const result: unknown = isDisposed.call(value);
-      if (typeof result !== "boolean") {
-        throw invalidArtifact("the artifact returned a non-boolean disposal state", artifactPath);
-      }
-      if (result) state.disposed = true;
-      return result;
-    }),
-    commit: guardedNativeMethod<[Uint8Array], NativeCommitAcknowledgement>(
-      receiverGuard,
-      (bytes) => {
-        // A context-free commit replaces native's commit-context base.
-        contextDeltaTracker(value).reset();
-        return nativeCommitAcknowledgement(
-          nativeOutputCommitCall(() => commit.call(value, bytes)),
-          artifactPath,
-          invalidArtifact,
-        );
-      },
-    ),
-    drainEvents: guardedNativeMethod<[number], readonly NativeSemanticEvent[]>(
-      receiverGuard,
-      (maximum) =>
-        nativeDrainEvents(
-          value,
-          () => drainEvents.call(value, maximum),
-          artifactPath,
-          invalidArtifact,
-          geometry,
-          resetHostGeometry,
-        ),
-    ),
-    pendingEvents: guardedNativeMethod<[], number>(receiverGuard, () =>
-      nativeCount(pendingEvents.call(value), "pending event count", artifactPath, invalidArtifact),
-    ),
-    feedInput: guardedNativeMethod<[Uint8Array], number>(receiverGuard, (bytes) => {
-      const result: unknown = feedInput.call(value, bytes);
-      if (!isSafeCount(result)) {
-        throw invalidArtifact(
-          "the artifact returned an invalid admitted input count",
-          artifactPath,
-        );
-      }
-      return result;
-    }),
-    drainInputEvents: guardedNativeMethod<[number], Uint8Array>(receiverGuard, (maximum) =>
-      nativeBytes(
-        drainInputEvents.call(value, maximum),
-        "input event drain",
-        artifactPath,
-        invalidArtifact,
-      ),
-    ),
-    pendingInputEvents: guardedNativeMethod<[], number>(receiverGuard, () =>
-      nativeCount(
-        pendingInputEvents.call(value),
-        "pending input count",
-        artifactPath,
-        invalidArtifact,
-      ),
-    ),
-    resize: guardedNativeMethod<[number, number], NativeResizeAcknowledgement>(
-      receiverGuard,
-      (columns, rows) =>
-        nativeResizeAcknowledgement(
-          resize.call(value, columns, rows),
-          artifactPath,
-          invalidArtifact,
-        ),
-    ),
-    drainOutput: guardedNativeMethod<[number], Uint8Array>(receiverGuard, (maximum) =>
-      nativeBytes(
-        drainOutput.call(value, maximum),
-        "terminal output drain",
-        artifactPath,
-        invalidArtifact,
-      ),
-    ),
-    pendingOutput: guardedNativeMethod<[], number>(receiverGuard, () =>
-      nativeCount(pendingOutput.call(value), "pending output count", artifactPath, invalidArtifact),
-    ),
-    lastFrameRevision: guardedNativeMethod<[], string | null>(receiverGuard, () =>
-      nativeRevision(lastFrameRevision.call(value), artifactPath, invalidArtifact),
-    ),
   };
 }

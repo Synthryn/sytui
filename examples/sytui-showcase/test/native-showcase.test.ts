@@ -72,11 +72,11 @@ describe("SyTUI showcase native facade", () => {
         colorDepth: "ansi256",
         noColor: false,
       });
-      // The direct root publishes natural geometry, then its overlay follow-up.
+      // The direct path stages the predicted initial focus into its first commit: one startup frame.
       expect(showcase.app.interaction.snapshot.focusedNodeId).not.toBeNull();
       expect(showcase.app.snapshot).toMatchObject({
-        frameId: "2",
-        framesWritten: 2,
+        frameId: "1",
+        framesWritten: 1,
         state: "active",
       });
       const initialOutput = output.bytes;

@@ -4,11 +4,14 @@
  *
  * usage: node scripts/pty-latency/run.mjs --scenario showcase-tab|showcase-page|leaf-2000|leaf-2000-direct
  *          |counter [--route cell|kitty] [--keys N] [--budget p50=33,p95=50] [--cols N --rows N]
- *          [--idle SECONDS]
+ *          [--idle SECONDS] [--profile]
  *
  * Besides latency it reports the first complete frame (the end of the output burst holding
  * the ready marker), RSS (MB after startup, after the scenario, and the maximum) and, with
- * `--idle`, the app's CPU use over that many idle seconds after startup.
+ * `--idle`, the app's CPU use over that many idle seconds after startup. With `--profile` the
+ * app runs under `SYTUI_PROFILE` and `frame` summarises the `total_ms` of its keypress frames:
+ * state change -> applied native commit (JS render/commit/lowering plus native apply, style,
+ * layout, composition and output), unlike `firstByte`, which stops at the first output byte.
  *
  * The route is chosen by the terminal, not by env: `kitty` answers DA1, CSI 14t/16t,
  * DECRQM, CPR, OSC colour and Kitty `a=q` probes, `cell` never answers.
@@ -18,12 +21,14 @@
  * Measures the app + PTY boundary only, not a terminal emulator's parse/render time.
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { loadNodePty } from "../../examples/sytui-pty-smoke/test/node-pty-test-helper.mjs";
 import { createProbeResponder } from "./probes.mjs";
-import { checkBudget, measureBursts, parseBudget, summarize } from "./stats.mjs";
+import { checkBudget, keyFrameTotals, measureBursts, parseBudget, summarize } from "./stats.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const BURST_GAP_MS = 50;
@@ -220,17 +225,27 @@ export async function measure({
   cellPixelWidth,
   cellPixelHeight,
   idleSeconds = 0,
+  profile = false,
 }) {
   const scenario = SCENARIOS[scenarioName];
   if (scenario === undefined) throw new Error(`unknown scenario: ${scenarioName}`);
   if (route !== "cell" && route !== "kitty") throw new Error(`unknown route: ${route}`);
   const nodePty = await loadNodePty();
   if (nodePty === null) throw new Error("node-pty is unavailable");
+  // Profiled runs time whole frames (state change to applied commit) from the app's own records.
+  const profileDir = profile ? mkdtempSync(join(os.tmpdir(), "sytui-pty-profile-")) : null;
+  const profileFile = profileDir === null ? null : join(profileDir, "profile.jsonl");
   const terminal = nodePty.spawn(process.execPath, scenario.command, {
     cols,
     rows,
     cwd: ROOT,
-    env: { ...process.env, TERM: "xterm-kitty", COLORTERM: "truecolor", NO_COLOR: "" },
+    env: {
+      ...process.env,
+      TERM: "xterm-kitty",
+      COLORTERM: "truecolor",
+      NO_COLOR: "",
+      ...(profileFile === null ? {} : { SYTUI_PROFILE: `file=${profileFile}` }),
+    },
   });
   const { chunks, sends, cleanExit, readyChunk, processSamples } = await runSteps({
     terminal,
@@ -239,6 +254,16 @@ export async function measure({
     silent: route === "cell",
     geometry: { cols, rows, cellPixelWidth, cellPixelHeight },
   });
+  let frame = null;
+  if (profileDir !== null) {
+    try {
+      frame = round(summarize(keyFrameTotals(readFileSync(profileFile, "utf8"))));
+    } catch {
+      frame = null;
+    } finally {
+      rmSync(profileDir, { recursive: true, force: true });
+    }
+  }
   const firstFrameMs = frameEnd(chunks, readyChunk, BURST_GAP_MS);
   const samples = measureBursts(chunks, sends, BURST_GAP_MS);
   const column = (name) => samples.map((sample) => sample[name]).filter((value) => value !== null);
@@ -256,6 +281,7 @@ export async function measure({
       end: processSamples.end && Math.round(processSamples.end.rssMb * 10) / 10,
       max: processSamples.max === 0 ? null : Math.round(processSamples.max * 10) / 10,
     },
+    frame,
     firstByte: round(summarize(column("firstMs"))),
     burstEnd: round(summarize(column("burstEndMs"))),
     bytes: chunks.reduce((total, chunk) => total + chunk.bytes, 0),
@@ -275,6 +301,7 @@ async function main() {
       cols: { type: "string", default: "150" },
       rows: { type: "string", default: "45" },
       idle: { type: "string", default: "0" },
+      profile: { type: "boolean", default: false },
     },
   });
   const budget = values.budget === undefined ? [] : parseBudget(values.budget);
@@ -287,6 +314,7 @@ async function main() {
     cellPixelWidth: 9,
     cellPixelHeight: 19,
     idleSeconds: Number(values.idle),
+    profile: values.profile,
   });
   const violations = checkBudget(report, budget);
   process.stdout.write(

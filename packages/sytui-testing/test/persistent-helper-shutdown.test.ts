@@ -475,7 +475,9 @@ describe("persistent helper shutdown", () => {
       {
         closeResponseMarginMs: 50,
         closeTimeoutMs: 100,
-        delayStopResponseMs: 200,
+        // Far beyond the close deadline: the assertions right after close() read a slot the late
+        // response has not reached, even when a loaded machine stalls this thread for hundreds of ms.
+        delayStopResponseMs: 1500,
       },
     );
     let workerExited = false;

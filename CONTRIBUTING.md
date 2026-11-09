@@ -131,12 +131,19 @@ frame bench (`scripts/bench/run.mjs`, three runs, medians) against the committed
 
 | Metric                                                           | Budget                                   |
 | ---------------------------------------------------------------- | ---------------------------------------- |
-| Keypress to first output byte (showcase page, tab; 2,000 leaves) | p50 <= 33 ms, p95 <= 50 ms               |
-| Leaf update, 2,000 nodes (`leaf-2000-direct` first byte)         | p95 <= 16 ms                             |
+| Keypress to first output byte (showcase page, tab)               | p50 <= 33 ms, p95 <= 50 ms               |
+| Leaf update, 2,000 nodes (`leaf-2000-direct`, JS + native frame) | p95 <= 16 ms                             |
+| Keypress to first output byte (`leaf-2000-direct`)               | p50 <= 33 ms, p95 <= 50 ms               |
 | Cold start to first complete frame (Counter, showcase)           | <= 300 ms                                |
 | Idle CPU over 5 s after startup                                  | <= 1%                                    |
 | RSS after showcase start, and peak over the scenario             | <= 150 MB                                |
 | Frame bench median/p95 per scenario                              | <= baseline +25% (+50 us); bytes p95 +5% |
+
+The leaf update is a frame time, not a first-byte latency: the `leaf-2000-direct-frame`
+scenario runs the same fixture under `SYTUI_PROFILE` and takes the p95 of the `total_ms`
+of its keypress `sytui.profile.frame` records (state change, React render and commit, JS
+lowering, then native apply, style, layout, composition and output up to the applied
+commit). Profiling adds overhead, so the first-byte rows run unprofiled.
 
 Budgets and scenario options live in `scripts/bench/budgets.json`; budget
 parsing and evaluation are unit-tested in `scripts/check-budgets.test.mjs`. A

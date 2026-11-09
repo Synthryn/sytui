@@ -63,6 +63,8 @@ rerender }`.
 
 ### Changed
 
+- Native slice 0.17 declares the commit-context delta transport and applied-geometry
+  deltas in its manifest (`deltaContract`); the wire byte formats are unchanged.
 - Native interaction evidence is checked with indexed lookups, and unchanged
   catalogue subtrees are not lowered again on each commit.
 - Bridge overlay interaction geometry uses the direct renderer's shared native
