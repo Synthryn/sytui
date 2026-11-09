@@ -744,6 +744,9 @@ fn layer_of(sidecar: &CellSidecar, order: u64) -> VisualLayer {
     if sidecar.is_overlay(order) { VisualLayer::Popover } else { VisualLayer::Content }
 }
 
+/// A terminal cell is about twice as tall as wide; conic angles are measured in square pixels.
+const CELL_ASPECT: f64 = 2.0;
+
 /// The gradient color at the center of cell `(x, y)`.
 fn sample_gradient(gradient: &crate::Gradient, x: i32, y: i32) -> [u8; 4] {
     let bounds = gradient.bounds;
@@ -762,18 +765,29 @@ fn sample_gradient_at(gradient: &crate::Gradient, across: f64, down: f64) -> [u8
     let bounds = gradient.bounds;
     let px = f64::from(bounds.x) + across * f64::from(bounds.width);
     let py = f64::from(bounds.y) + down * f64::from(bounds.height);
-    let t = if gradient.radial {
-        // A centered ellipse reaching the farthest corners, as CSS does.
-        let reach = std::f64::consts::SQRT_2 / 2.0;
-        let dx = (across - 0.5) / reach;
-        let dy = (down - 0.5) / reach;
-        dx.hypot(dy)
-    } else {
-        let (sx, sy) = (f64::from(gradient.start.x), f64::from(gradient.start.y));
-        let (ex, ey) = (f64::from(gradient.end.x), f64::from(gradient.end.y));
-        let (lx, ly) = (ex - sx, ey - sy);
-        let length = lx * lx + ly * ly;
-        if length == 0.0 { 0.0 } else { ((px - sx) * lx + (py - sy) * ly) / length }
+    let t = match gradient.shape {
+        crate::GradientShape::Radial => {
+            // A centered ellipse reaching the farthest corners, as CSS does.
+            let reach = std::f64::consts::SQRT_2 / 2.0;
+            let dx = (across - 0.5) / reach;
+            let dy = (down - 0.5) / reach;
+            dx.hypot(dy)
+        }
+        crate::GradientShape::Conic { from } => {
+            // Clockwise turns from straight up; cells are not square, so the angle is taken
+            // in the box's own proportions (a CSS conic gradient measures in pixels).
+            let dx = (across - 0.5) * f64::from(bounds.width);
+            let dy = (down - 0.5) * f64::from(bounds.height) * CELL_ASPECT;
+            let turn = dx.atan2(-dy).to_degrees() - f64::from(from);
+            turn.rem_euclid(360.0) / 360.0
+        }
+        crate::GradientShape::Line => {
+            let (sx, sy) = (f64::from(gradient.start.x), f64::from(gradient.start.y));
+            let (ex, ey) = (f64::from(gradient.end.x), f64::from(gradient.end.y));
+            let (lx, ly) = (ex - sx, ey - sy);
+            let length = lx * lx + ly * ly;
+            if length == 0.0 { 0.0 } else { ((px - sx) * lx + (py - sy) * ly) / length }
+        }
     };
     stop_color(&gradient.stops, t.clamp(0.0, 1.0))
 }

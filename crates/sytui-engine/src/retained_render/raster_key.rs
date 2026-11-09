@@ -151,7 +151,7 @@ fn node(
             hasher.point(gradient.start.x, gradient.start.y, origin);
             hasher.point(gradient.end.x, gradient.end.y, origin);
             gradient.stops.hash(hasher);
-            gradient.radial.hash(hasher);
+            gradient.shape.hash(hasher);
         }
         PaintNode::Shadow(shadow) => {
             hasher.write_u8(13);

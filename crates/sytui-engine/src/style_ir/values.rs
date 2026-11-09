@@ -237,7 +237,7 @@ pub(crate) struct StylePaint {
     pub(super) corner_radii: [Option<u32>; 4],
     pub(super) gradient: Option<StyleGradientValue>,
     pub(super) gradient_direction: Option<GradientDirection>,
-    pub(super) gradient_radial: bool,
+    pub(super) gradient_shape: crate::GradientShape,
     pub(super) shadow: Option<StyleShadowValue>,
     pub(super) shadow_inset: bool,
     pub(super) opacity: OpacityIntent,
@@ -267,7 +267,7 @@ impl StylePaint {
             corner_radii: [None; 4],
             gradient,
             gradient_direction: None,
-            gradient_radial: false,
+            gradient_shape: crate::GradientShape::Line,
             shadow,
             shadow_inset: false,
             opacity: opacity.canonical(),
@@ -340,14 +340,14 @@ impl StylePaint {
         self
     }
 
-    /// Whether the gradient is a centered farthest-corner radial gradient.
-    pub(crate) const fn gradient_radial(&self) -> bool {
-        self.gradient_radial
+    /// How the gradient maps the box to its stops.
+    pub(crate) const fn gradient_shape(&self) -> crate::GradientShape {
+        self.gradient_shape
     }
 
-    /// Paint the gradient radially instead of along a line.
-    pub(crate) const fn with_gradient_radial(mut self, radial: bool) -> Self {
-        self.gradient_radial = radial;
+    /// Paint the gradient with the given shape instead of along a line.
+    pub(crate) const fn with_gradient_shape(mut self, shape: crate::GradientShape) -> Self {
+        self.gradient_shape = shape;
         self
     }
 

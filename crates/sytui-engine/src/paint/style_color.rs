@@ -57,3 +57,41 @@ impl From<PaintColor> for sytui_protocol::StylePaintColor {
         Self::Rgba { red: value.red, green: value.green, blue: value.blue, alpha: value.alpha }
     }
 }
+
+/// A paint colour after a `filter` chain. The terminal default has no RGB and a transparent
+/// colour paints nothing, so both stay as authored; a colour the chain leaves unchanged keeps its
+/// palette identity.
+pub(crate) fn filter_paint_color(
+    color: PaintColor,
+    chain: &[crate::style_css::FilterFn],
+) -> PaintColor {
+    if matches!(color.palette, Some(PaletteColor::Default)) {
+        return color;
+    }
+    let [red, green, blue, alpha] =
+        crate::style_css::apply_chain(chain, [color.red, color.green, color.blue, color.alpha]);
+    if (red, green, blue, alpha) == (color.red, color.green, color.blue, color.alpha) {
+        return color;
+    }
+    PaintColor::rgba(red, green, blue, alpha)
+}
+
+/// [`filter_paint_color`] for a retained rich-paint colour.
+pub(crate) fn filter_style_color(
+    color: sytui_protocol::StylePaintColor,
+    chain: &[crate::style_css::FilterFn],
+) -> sytui_protocol::StylePaintColor {
+    use sytui_protocol::StylePaintColor;
+    let resolved = match color {
+        StylePaintColor::TerminalDefault => return color,
+        StylePaintColor::Ansi16(index) | StylePaintColor::Ansi256(index) => {
+            let (red, green, blue) = ansi256_rgb(index);
+            PaintColor::rgb(red, green, blue)
+        }
+        StylePaintColor::Rgba { red, green, blue, alpha } => {
+            PaintColor::rgba(red, green, blue, alpha)
+        }
+    };
+    let filtered = filter_paint_color(resolved, chain);
+    if filtered == resolved { color } else { filtered.into() }
+}

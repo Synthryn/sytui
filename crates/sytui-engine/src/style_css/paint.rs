@@ -4,11 +4,18 @@ use super::{
     length::parse_px,
     tokens::Tok,
     value::{
-        Color, Gradient, GradientKind, GradientStop, InterpolationSpace, LinearDirection,
-        MAX_GRADIENT_STOPS, MAX_SHADOWS, RadialShape, Reason, Res, Shadow, fail, invalid,
-        unsupported,
+        Color, ConicShape, Gradient, GradientKind, GradientStop, InterpolationSpace,
+        LinearDirection, MAX_GRADIENT_STOPS, MAX_SHADOWS, RadialShape, Reason, Res, Shadow, fail,
+        invalid, unsupported,
     },
 };
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Shape {
+    Linear,
+    Radial,
+    Conic,
+}
 
 fn sections(args: &[Tok]) -> Vec<&[Tok]> {
     args.split(|tok| matches!(tok, Tok::Comma)).collect()
@@ -27,40 +34,45 @@ pub(super) fn parse_gradient(tokens: &[Tok]) -> Res<Option<Gradient>> {
         Some((head, rest)) => (*head, rest),
         None => return invalid("empty gradient"),
     };
-    let radial = match name {
-        "linear-gradient" => false,
-        "radial-gradient" => true,
+    let shape = match name {
+        "linear-gradient" => Shape::Linear,
+        "radial-gradient" => Shape::Radial,
+        "conic-gradient" => Shape::Conic,
         other => {
             return unsupported(format!(
-                "`{other}()` is not lowered; use linear-gradient() or radial-gradient()"
+                "`{other}()` is not lowered; use linear-gradient(), radial-gradient() or conic-gradient()"
             ));
         }
     };
     let starts_prelude = match head.first() {
         Some(Tok::Ident(word)) => {
-            matches!(word.as_str(), "to" | "in" | "circle" | "ellipsis" | "ellipse" | "at")
+            matches!(word.as_str(), "to" | "in" | "circle" | "ellipsis" | "ellipse" | "at" | "from")
                 || word.starts_with("closest-")
                 || word.starts_with("farthest-")
         }
-        Some(first) => !radial && angle_degrees(first).is_some(),
+        Some(first) => shape == Shape::Linear && angle_degrees(first).is_some(),
         None => return invalid("empty gradient argument"),
     };
     let (kind, space, stops) = if starts_prelude {
-        let (kind, space) = if radial { radial_prelude(head)? } else { linear_prelude(head)? };
+        let (kind, space) = match shape {
+            Shape::Linear => linear_prelude(head)?,
+            Shape::Radial => radial_prelude(head)?,
+            Shape::Conic => conic_prelude(head)?,
+        };
         (kind, space, rest)
     } else {
-        let kind = if radial {
-            GradientKind::Radial(RadialShape {
+        let kind = match shape {
+            Shape::Linear => GradientKind::Linear(LinearDirection::Angle(180.0)),
+            Shape::Radial => GradientKind::Radial(RadialShape {
                 circle: false,
                 extent: "farthest-corner",
                 at: (50.0, 50.0),
-            })
-        } else {
-            GradientKind::Linear(LinearDirection::Angle(180.0))
+            }),
+            Shape::Conic => GradientKind::Conic(ConicShape { from: 0.0, at: (50.0, 50.0) }),
         };
         (kind, InterpolationSpace::Srgb, parts.as_slice())
     };
-    Ok(Some(Gradient { kind, space, stops: resolve_stops(stops)? }))
+    Ok(Some(Gradient { kind, space, stops: resolve_stops(stops, shape == Shape::Conic)? }))
 }
 
 fn interpolation(tokens: &[Tok]) -> Res<InterpolationSpace> {
@@ -159,6 +171,26 @@ fn radial_prelude(prelude: &[Tok]) -> Res<(GradientKind, InterpolationSpace)> {
     Ok((GradientKind::Radial(RadialShape { circle, extent, at }), space))
 }
 
+/// `[from <angle>]? [at <position>]? [in <space>]?` of a conic gradient.
+fn conic_prelude(prelude: &[Tok]) -> Res<(GradientKind, InterpolationSpace)> {
+    let (geometry, space) = split_in(prelude);
+    let space = space.map_or(Ok(InterpolationSpace::Srgb), interpolation)?;
+    let (from_tokens, at_tokens) = match geometry.iter().position(|tok| tok.is_ident("at")) {
+        Some(at) => (&geometry[..at], Some(&geometry[at + 1..])),
+        None => (geometry, None),
+    };
+    let from = match from_tokens {
+        [] => 0.0,
+        [from, angle] if from.is_ident("from") => match angle_degrees(angle) {
+            Some(degrees) if degrees.is_finite() => degrees.rem_euclid(360.0),
+            _ => return invalid("conic-gradient `from` takes an angle"),
+        },
+        _ => return invalid("unrecognized conic-gradient prelude"),
+    };
+    let at = at_tokens.map_or(Ok((50.0, 50.0)), position)?;
+    Ok((GradientKind::Conic(ConicShape { from, at }), space))
+}
+
 fn axis_value(tok: &Tok, horizontal: bool) -> Option<f64> {
     match tok {
         Tok::Pct(value) => Some(*value),
@@ -199,7 +231,8 @@ struct RawStop {
     position: Option<f64>,
 }
 
-fn resolve_stops(sections: &[&[Tok]]) -> Res<Vec<GradientStop>> {
+/// `angular`: a conic gradient, whose stops may also be angles (a full turn is 100%).
+fn resolve_stops(sections: &[&[Tok]], angular: bool) -> Res<Vec<GradientStop>> {
     let mut raw: Vec<RawStop> = Vec::new();
     for section in sections {
         let at = section
@@ -217,6 +250,9 @@ fn resolve_stops(sections: &[&[Tok]]) -> Res<Vec<GradientStop>> {
             match tok {
                 Tok::Pct(value) => positions.push(*value),
                 Tok::Num(zero) if *zero == 0.0 => positions.push(0.0),
+                Tok::Dim(..) if angular && angle_degrees(tok).is_some() => {
+                    positions.push(angle_degrees(tok).unwrap_or(0.0) / 3.6);
+                }
                 _ => {
                     return unsupported(
                         "gradient stop positions must be percentages (length positions need the box size)",

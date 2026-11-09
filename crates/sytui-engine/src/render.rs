@@ -177,8 +177,14 @@ struct CompactStyleParts {
 pub(crate) fn compact_style_for_node(node: &crate::node::RetainedNode) -> TextStyle {
     let parts = CompactStyleParts {
         attributes: compact_attributes(node.styles.get("emphasis").and_then(property_text)),
-        foreground: compact_foreground_for_node(node).unwrap_or(CompactColor::Default),
-        background: compact_background_color_for_node(node).unwrap_or(CompactColor::Default),
+        foreground: filter_compact(
+            compact_foreground_for_node(node).unwrap_or(CompactColor::Default),
+            node,
+        ),
+        background: filter_compact(
+            compact_background_color_for_node(node).unwrap_or(CompactColor::Default),
+            node,
+        ),
     };
     let mut id = COMPACT_STYLE_MARKER | parts.attributes;
     id |= compact_color_field(parts.foreground) << COMPACT_FOREGROUND_SHIFT;
@@ -341,6 +347,22 @@ fn compact_attributes(emphasis: Option<&str>) -> u64 {
         }
     }
     attributes
+}
+
+/// A compact colour after the node's `filter` chain (the terminal default has no RGB).
+fn filter_compact(color: CompactColor, node: &crate::node::RetainedNode) -> CompactColor {
+    let Some(chain) = node.resolved_filter.as_deref().map(crate::style_css::parse_chain) else {
+        return color;
+    };
+    let (red, green, blue) = match color {
+        CompactColor::Default => return color,
+        CompactColor::TrueColor { red, green, blue } => (red, green, blue),
+        CompactColor::Ansi16(index) | CompactColor::Ansi256(index) => {
+            crate::paint::style_color::ansi256_rgb(index)
+        }
+    };
+    let [red, green, blue, _] = crate::style_css::apply_chain(&chain, [red, green, blue, 255]);
+    CompactColor::TrueColor { red, green, blue }
 }
 
 /// The foreground a text node draws with. A translucent `truecolor:rrggbbaa` composites over

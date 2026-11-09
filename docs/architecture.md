@@ -228,6 +228,27 @@ fades into the color at the group's middle cell. Partial-alpha borders sample
 the backdrop once, at the middle of their box. These are cell
 approximations, not pixel-equivalent compositing.
 
+### Filters, conic gradients and effects without a cell form
+
+CSS `filter` colour functions are honoured as a per-subtree colour transform: a node's chain is
+its own functions followed by every ancestor's, applied to its foreground, background, border,
+gradient-stop and shadow colours (`brightness`, `contrast`, `grayscale`, `hue-rotate`, `invert`,
+`opacity`, `saturate`, `sepia`, with the Filter Effects matrices on non-premultiplied sRGB,
+clamped after each function). The terminal default colour and fully transparent colours are left
+as authored. `conic-gradient()` (centred; `from <angle>`; angle or percentage stops) is sampled
+per cell (a cell is two pixels tall for the angle) and per pixel on the graphics route.
+
+| CSS | Decision |
+| --- | --- |
+| `filter: blur()`, `drop-shadow()` | Route-limited: `SYTUI_STYLE_ROUTE_LIMITED`; the colour functions beside them still apply. |
+| `backdrop-filter` (`backdrop-blur-*`) | Route-limited: `SYTUI_STYLE_ROUTE_LIMITED` (cells have no pixels behind the element). |
+| `mix-blend-mode` (other than `normal`) | Route-limited: `SYTUI_STYLE_ROUTE_LIMITED`. |
+| `text-shadow` (other than `none`) | Route-limited: `SYTUI_STYLE_ROUTE_LIMITED` (no sub-cell glyph offsets). |
+| `isolation` | Accepted with no cell effect; its only observable effect is blending, which is route-limited. |
+| off-centre `conic-gradient(at …)` | Not retained (`SYTUI_STYLE_NOT_RETAINED`), as for radial gradients. |
+
+Route-limited rows are never counted as passing in the probe matrix.
+
 `PaintColor.palette` optionally records `Default`, `Ansi16(index)`, or
 `Ansi256(index)` alongside RGBA. Named palette entries retain terminal palette
 identity for fills/borders while their RGB is unchanged by compositing; pixel

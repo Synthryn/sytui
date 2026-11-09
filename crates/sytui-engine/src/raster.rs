@@ -186,10 +186,26 @@ impl RasterCanvas {
         let Some(rect) = Rect::from_xywh(local.0, local.1, local.2, local.3) else {
             return Ok(());
         };
-        let shader = if gradient.radial {
-            radial_gradient_shader(local, &gradient.stops)
-        } else {
-            gradient_shader(self.point(gradient.start), self.point(gradient.end), &gradient.stops)
+        let conic;
+        let shader = match gradient.shape {
+            crate::GradientShape::Radial => radial_gradient_shader(local, &gradient.stops),
+            crate::GradientShape::Conic { from } => {
+                conic = conic_pixmap(local, from, &gradient.stops);
+                conic.as_ref().map(|pixmap| {
+                    tiny_skia::Pattern::new(
+                        pixmap.as_ref(),
+                        SpreadMode::Pad,
+                        tiny_skia::FilterQuality::Nearest,
+                        1.0,
+                        Transform::from_translate(local.0, local.1),
+                    )
+                })
+            }
+            crate::GradientShape::Line => gradient_shader(
+                self.point(gradient.start),
+                self.point(gradient.end),
+                &gradient.stops,
+            ),
         };
         let Some(shader) = shader else { return Ok(()) };
         let paint = Paint { shader, anti_alias: true, ..Paint::default() };
@@ -479,6 +495,56 @@ fn push_rounded_rect(
     builder.cubic_to(left, top + top_left - k, left + top_left - k, top, left + top_left, top);
     builder.close();
     Some(())
+}
+
+/// A conic gradient has no tiny-skia shader: sample it per pixel into a pixmap the size of the
+/// box (stops interpolate in non-premultiplied sRGB, as the cell route does).
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::many_single_char_names,
+    reason = "pixel extents are bounded by the admitted rectangle; channels are clamped to bytes; r/g/b/a/x/y are the usual pixel names"
+)]
+fn conic_pixmap(
+    (_, _, width, height): (f32, f32, f32, f32),
+    from: u16,
+    stops: &[GradientStop],
+) -> Option<tiny_skia::Pixmap> {
+    let (w, h) = (width.ceil() as u32, height.ceil() as u32);
+    let mut pixmap = tiny_skia::Pixmap::new(w, h)?;
+    let position = |stop: &GradientStop| f64::from(stop.position) / 10_000.0;
+    let at = |t: f64| -> [f64; 4] {
+        let channels = |c: PaintColor| [c.red, c.green, c.blue, c.alpha].map(f64::from);
+        let Some(first) = stops.first() else { return [0.0; 4] };
+        if t <= position(first) {
+            return channels(first.color);
+        }
+        for pair in stops.windows(2) {
+            if t <= position(&pair[1]) {
+                let span = position(&pair[1]) - position(&pair[0]);
+                let k = if span <= 0.0 { 1.0 } else { (t - position(&pair[0])) / span };
+                let (a, b) = (channels(pair[0].color), channels(pair[1].color));
+                return [0, 1, 2, 3].map(|i| a[i] + (b[i] - a[i]) * k);
+            }
+        }
+        stops.last().map_or([0.0; 4], |last| channels(last.color))
+    };
+    for y in 0..h {
+        for x in 0..w {
+            let dx = f64::from(x) + 0.5 - f64::from(width) / 2.0;
+            let dy = f64::from(y) + 0.5 - f64::from(height) / 2.0;
+            let turn = (dx.atan2(-dy).to_degrees() - f64::from(from)).rem_euclid(360.0) / 360.0;
+            let [r, g, b, a] = at(turn).map(|c| c.round().clamp(0.0, 255.0) as u8);
+            let alpha = u16::from(a);
+            let premul = |c: u8| ((u16::from(c) * alpha + 127) / 255) as u8;
+            if let Some(pixel) =
+                tiny_skia::PremultipliedColorU8::from_rgba(premul(r), premul(g), premul(b), a)
+            {
+                pixmap.pixels_mut()[(y * w + x) as usize] = pixel;
+            }
+        }
+    }
+    Some(pixmap)
 }
 
 fn gradient_shader(start: Point, end: Point, stops: &[GradientStop]) -> Option<Shader<'static>> {

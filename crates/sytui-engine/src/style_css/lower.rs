@@ -5,7 +5,9 @@ use super::{
     contract::{Declaration, ProgramRecord},
     props::lower_property,
     tokens::{Tok, Vars, tokenize},
-    value::{Diagnostic, Fail, LoweredDeclaration, LoweredSet, Reason, ThemeVariables},
+    value::{
+        Diagnostic, Fail, LoweredDeclaration, LoweredSet, LoweredValue, Reason, ThemeVariables,
+    },
 };
 
 const CSS_WIDE: [&str; 5] = ["inherit", "initial", "unset", "revert", "revert-layer"];
@@ -92,7 +94,8 @@ fn lower_one(
 /// variable declared by the set itself.
 ///
 /// Every declaration either appears in [`LoweredSet::declarations`] (shorthands expand to
-/// several entries) or yields exactly one [`Diagnostic`].
+/// several entries) or yields exactly one [`Diagnostic`]; a `filter` whose colour functions lower
+/// but which also names `blur()`/`drop-shadow()` does both (route-limited).
 pub fn lower_programs(
     programs: &[&ProgramRecord<'_>],
     external: Option<ThemeVariables<'_>>,
@@ -126,6 +129,20 @@ pub fn lower_programs(
             match lower_one(&mut vars, declaration) {
                 Ok(fields) => {
                     for (key, value) in fields {
+                        if let LoweredValue::Filter(list) = &value {
+                            if !list.limited.is_empty() {
+                                set.diagnostics.push(Diagnostic::new(
+                                    program.program_id,
+                                    declaration.property,
+                                    declaration.value,
+                                    Reason::RouteLimited,
+                                    format!(
+                                        "filter {}() has no cell form; the colour functions are applied",
+                                        list.limited.join("() and ")
+                                    ),
+                                ));
+                            }
+                        }
                         set.declarations.push(LoweredDeclaration {
                             program_id: program.program_id,
                             inline: program.origin == "inline",

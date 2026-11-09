@@ -3,6 +3,8 @@
 //! Lengths stay unquantized: the layout-time D-05 resolver converts `px`, `%`, viewport and
 //! font-relative components to cells once geometry is known.
 
+use super::filter::FilterList;
+
 /// Late-bound theme variable lookup (`--name` to CSS value text).
 pub type ThemeVariables<'a> = &'a dyn Fn(&str) -> Option<String>;
 
@@ -122,6 +124,15 @@ pub struct RadialShape {
     pub at: (f64, f64),
 }
 
+/// Conic gradient geometry.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ConicShape {
+    /// `from <angle>` start angle in degrees, normalized to `[0, 360)` (0 is up, clockwise).
+    pub from: f64,
+    /// Centre as `(x, y)` percentages of the box.
+    pub at: (f64, f64),
+}
+
 /// Gradient geometry kind.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum GradientKind {
@@ -129,6 +140,8 @@ pub enum GradientKind {
     Linear(LinearDirection),
     /// `radial-gradient()`.
     Radial(RadialShape),
+    /// `conic-gradient()`; stop positions are percentages of the full turn.
+    Conic(ConicShape),
 }
 
 /// One resolved colour stop; positions are percentages and never descend.
@@ -187,6 +200,8 @@ pub enum LoweredValue {
     Gradient(Option<Gradient>),
     /// `box-shadow`; empty is an explicit `none` (fully transparent shadows are dropped).
     Shadows(Vec<Shadow>),
+    /// `filter`: colour functions applied to the element's subtree.
+    Filter(FilterList),
 }
 
 /// One lowered retained declaration with the CSS cascade metadata of its source declaration.
@@ -219,6 +234,9 @@ pub enum Reason {
     UnsupportedProperty,
     /// Property is supported but this value has no terminal meaning.
     UnsupportedValue,
+    /// A real CSS effect the cell route cannot draw (`blur`, `mix-blend-mode`, `text-shadow`);
+    /// the declaration is dropped and reported, never counted as honoured.
+    RouteLimited,
     /// Value is syntactically or semantically invalid for the property.
     InvalidValue,
     /// A `var()` reference has no value and no fallback.
@@ -235,6 +253,7 @@ impl Reason {
         match self {
             Self::UnsupportedProperty => "SYTUI_CSS_UNSUPPORTED_PROPERTY",
             Self::UnsupportedValue => "SYTUI_CSS_UNSUPPORTED_VALUE",
+            Self::RouteLimited => "SYTUI_STYLE_ROUTE_LIMITED",
             Self::InvalidValue => "SYTUI_CSS_INVALID_VALUE",
             Self::UnresolvedVariable => "SYTUI_CSS_UNRESOLVED_VARIABLE",
             Self::VariableCycle => "SYTUI_CSS_VARIABLE_CYCLE",
@@ -249,6 +268,9 @@ impl Reason {
             }
             Self::UnsupportedValue => {
                 "use a value with a terminal meaning (see the property's supported keywords and units in the diagnostic detail)"
+            }
+            Self::RouteLimited => {
+                "remove the utility; the cell route has no equivalent (see docs/architecture.md route-limitation table)"
             }
             Self::InvalidValue => "fix the value so it matches the property grammar",
             Self::UnresolvedVariable => {

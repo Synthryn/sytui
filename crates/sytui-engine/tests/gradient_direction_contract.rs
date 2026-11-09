@@ -195,6 +195,6 @@ fn a_radial_gradient_is_a_centered_farthest_corner_ellipse() {
 
 #[test]
 fn an_unknown_gradient_shape_is_rejected() {
-    let error = try_render(2, Some(("gradientShape", "conic"))).expect_err("conic");
+    let error = try_render(2, Some(("gradientShape", "spiral"))).expect_err("spiral");
     assert!(error.to_string().contains("gradientShape"), "{error}");
 }

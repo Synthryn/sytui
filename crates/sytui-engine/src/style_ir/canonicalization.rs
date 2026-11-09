@@ -211,7 +211,14 @@ fn write_paint(writer: &mut CanonicalWriter, value: &StylePaint) {
         }
         None => writer.u8(0),
     }
-    writer.u8(u8::from(value.gradient_radial));
+    match value.gradient_shape {
+        crate::GradientShape::Line => writer.u8(0),
+        crate::GradientShape::Radial => writer.u8(1),
+        crate::GradientShape::Conic { from } => {
+            writer.u8(2);
+            writer.u16(from);
+        }
+    }
     match value.shadow {
         Some(shadow) => {
             writer.u8(1);

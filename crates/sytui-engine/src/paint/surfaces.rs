@@ -326,20 +326,36 @@ impl RoundedRect {
     }
 }
 
-/// A linear gradient paint node.
+/// How a gradient maps a point of its box to a position among the stops.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub enum GradientShape {
+    /// Along the line from `start` to `end`.
+    #[default]
+    Line,
+    /// A CSS radial gradient: an ellipse centered in `bounds` that reaches its farthest
+    /// corners.
+    Radial,
+    /// A CSS conic gradient centered in `bounds`: stops run clockwise through one full turn,
+    /// starting `from` whole degrees clockwise from straight up.
+    Conic {
+        /// Start angle in whole degrees, `0..360`.
+        from: u16,
+    },
+}
+
+/// A gradient paint node: a line, radial or conic gradient over `bounds`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Gradient {
     /// Gradient output geometry.
     pub bounds: PaintRect,
-    /// Start point.
+    /// Start point (the line gradient's only; unused by the other shapes).
     pub start: PaintPoint,
-    /// End point.
+    /// End point (the line gradient's only; unused by the other shapes).
     pub end: PaintPoint,
     /// Ordered normalized stops.
     pub stops: Vec<GradientStop>,
-    /// A CSS radial gradient: an ellipse centered in `bounds` that reaches
-    /// its farthest corners. `start` and `end` are unused.
-    pub radial: bool,
+    /// How the box maps to the stops.
+    pub shape: GradientShape,
     /// Metadata for a later stacking resolver.
     pub stacking: StackingMetadata,
 }
@@ -353,13 +369,20 @@ impl Gradient {
         end: PaintPoint,
         stops: Vec<GradientStop>,
     ) -> Self {
-        Self { bounds, start, end, stops, radial: false, stacking: StackingMetadata::default() }
+        Self {
+            bounds,
+            start,
+            end,
+            stops,
+            shape: GradientShape::Line,
+            stacking: StackingMetadata::default(),
+        }
     }
 
-    /// Paint a centered farthest-corner radial gradient instead of a line.
+    /// Replace the gradient shape.
     #[must_use]
-    pub const fn with_radial(mut self, radial: bool) -> Self {
-        self.radial = radial;
+    pub const fn with_shape(mut self, shape: GradientShape) -> Self {
+        self.shape = shape;
         self
     }
 

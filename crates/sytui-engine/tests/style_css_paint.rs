@@ -564,7 +564,7 @@ fn explicit_gradients_cover_directions_spaces_and_stop_resolution() -> TestResul
 #[test]
 fn gradient_rejections() {
     for (css, reason) in [
-        ("conic-gradient(red, blue)", Reason::UnsupportedValue),
+        ("repeating-conic-gradient(red, blue)", Reason::UnsupportedValue),
         ("repeating-linear-gradient(red, blue 10%)", Reason::UnsupportedValue),
         ("url(\"a.png\")", Reason::UnsupportedValue),
         ("linear-gradient(red)", Reason::InvalidValue),
@@ -588,4 +588,51 @@ fn gradient_rejections() {
     let stops = (0..257).map(|i| format!("red {i}%")).collect::<Vec<_>>().join(", ");
     let set = lower(&[("background-image", &format!("linear-gradient({stops})"))]);
     assert_eq!(set.diagnostics[0].reason, Reason::LimitExceeded);
+}
+
+#[test]
+fn conic_gradient_lowers_angle_centre_and_angular_stops() -> TestResult {
+    let set = lower(&[(
+        "background-image",
+        "conic-gradient(from 90deg at 50% 50%, red 0deg, blue 180deg, red)",
+    )]);
+    assert_eq!(set.diagnostics, []);
+    let LoweredValue::Gradient(Some(gradient)) = value(&set, "background-image")? else {
+        return Err("not a gradient".into());
+    };
+    let GradientKind::Conic(shape) = gradient.kind else { return Err("not conic".into()) };
+    assert_eq!((shape.from, shape.at), (90.0, (50.0, 50.0)));
+    let positions: Vec<f64> = gradient.stops.iter().map(|stop| stop.position).collect();
+    assert_close_f(positions[1], 50.0);
+    assert_close_f(positions[2], 100.0);
+    Ok(())
+}
+
+fn assert_close_f(got: f64, want: f64) {
+    assert!((got - want).abs() < 1e-9, "{got} != {want}");
+}
+
+#[test]
+fn filters_lower_colour_functions_and_report_route_limited_effects() -> TestResult {
+    let set = lower(&[("filter", "brightness(50%) blur(4px)")]);
+    assert!(
+        matches!(value(&set, "filter")?, LoweredValue::Filter(list) if list.functions.len() == 1)
+    );
+    assert_eq!(set.diagnostics.len(), 1);
+    assert_eq!(set.diagnostics[0].reason.code(), "SYTUI_STYLE_ROUTE_LIMITED");
+    for (property, css) in [
+        ("backdrop-filter", "blur(12px)"),
+        ("mix-blend-mode", "multiply"),
+        ("text-shadow", "0 1px 0 red"),
+    ] {
+        let set = lower(&[(property, css)]);
+        assert!(set.declarations.is_empty(), "{property}");
+        assert_eq!(set.diagnostics[0].reason, Reason::RouteLimited, "{property}");
+    }
+    for (property, css) in [("mix-blend-mode", "normal"), ("text-shadow", "none")] {
+        let set = lower(&[(property, css)]);
+        assert!(set.declarations.is_empty() && set.diagnostics.is_empty(), "{property}");
+    }
+    assert!(lower(&[("isolation", "isolate")]).diagnostics.is_empty());
+    Ok(())
 }

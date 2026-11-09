@@ -101,7 +101,7 @@ pub(super) fn build_paint_nodes(
                     })
                     .collect(),
             )
-            .with_radial(style.paint().gradient_radial()),
+            .with_shape(style.paint().gradient_shape()),
         )
         .with_stacking(stacking);
         body.push(gradient, rich_budget)?;

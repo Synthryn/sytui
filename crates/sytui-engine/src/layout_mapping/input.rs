@@ -501,6 +501,7 @@ impl LayoutMapper {
                 | "gradientDirection"
                 | "gradientShape"
                 | "shadowInset"
+                | "filter"
                 | "opacity"
                 // Painted by the stacking and visibility passes, not placed here.
                 | "z-index"

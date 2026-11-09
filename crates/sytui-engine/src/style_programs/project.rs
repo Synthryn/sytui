@@ -82,8 +82,8 @@ const CORNER_KEYS: [&str; 4] = [
 ];
 const RADIUS_KEYS: [&str; 4] =
     ["radiusTopLeft", "radiusTopRight", "radiusBottomRight", "radiusBottomLeft"];
-const NO_CELL_EFFECT: [&str; 5] =
-    ["line-height", "letter-spacing", "fill", "accent-color", "caret-color"];
+const NO_CELL_EFFECT: [&str; 6] =
+    ["line-height", "letter-spacing", "fill", "accent-color", "caret-color", "isolation"];
 const ZERO_WIDTH: &str = "sum(0,0,0,0,0,0)";
 
 /// Index (top, right, bottom, left) of a `border-<side><property>` key.
@@ -122,23 +122,32 @@ const fn paint_color(color: Color) -> Option<StylePaintColor> {
     }
 }
 
-/// Typed gradient plus its retained direction text (`None` for a radial one).
-fn gradient(gradient: &Gradient) -> Option<(StyleGradientValue, Option<String>)> {
-    let direction = match gradient.kind {
+/// Typed gradient plus its retained shape and direction text (a linear gradient's direction, a
+/// conic gradient's `from` angle, none for a radial one).
+fn gradient(gradient: &Gradient) -> Option<(StyleGradientValue, &'static str, Option<String>)> {
+    let (shape, direction) = match gradient.kind {
         GradientKind::Linear(LinearDirection::Angle(degrees)) =>
         {
             #[expect(
                 clippy::cast_possible_truncation,
                 reason = "an angle normalized to [0, 360) rounds to a small integer"
             )]
-            Some(format!("{}deg", (degrees.round() as i64).rem_euclid(360)))
+            ("linear", Some(format!("{}deg", (degrees.round() as i64).rem_euclid(360))))
         }
         GradientKind::Linear(LinearDirection::Corner(corner)) => {
-            Some(format!("to {}", corner.replace('-', " ")))
+            ("linear", Some(format!("to {}", corner.replace('-', " "))))
         }
         // Only a centred radial gradient has a retained shape.
-        GradientKind::Radial(shape) if shape.at == (50.0, 50.0) => None,
-        GradientKind::Radial(_) => return None,
+        GradientKind::Radial(shape) if shape.at == (50.0, 50.0) => ("radial", None),
+        GradientKind::Conic(shape) if shape.at == (50.0, 50.0) =>
+        {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "an angle normalized to [0, 360) rounds to a small integer"
+            )]
+            ("conic", Some(format!("{}deg", (shape.from.round() as i64).rem_euclid(360))))
+        }
+        GradientKind::Radial(_) | GradientKind::Conic(_) => return None,
     };
     let stops = gradient
         .stops
@@ -153,7 +162,7 @@ fn gradient(gradient: &Gradient) -> Option<(StyleGradientValue, Option<String>)>
             StyleGradientStop::new(position, paint_color(stop.color)?).ok()
         })
         .collect::<Option<Vec<_>>>()?;
-    Some((StyleGradientValue::new(stops).ok()?, direction))
+    Some((StyleGradientValue::new(stops).ok()?, shape, direction))
 }
 
 /// The retained single shadow: the first (outermost) of the list, with a negative spread
@@ -358,9 +367,8 @@ pub(crate) fn project_winners<'a>(
                 continue;
             }
             LoweredValue::Gradient(Some(lowered)) => match gradient(lowered) {
-                Some((value, direction)) => {
+                Some((value, shape, direction)) => {
                     out.styles.insert("gradient".to_owned(), PropertyValue::Gradient(Some(value)));
-                    let shape = if direction.is_some() { "linear" } else { "radial" };
                     out.styles.extend(text(shape).map(|v| ("gradientShape".to_owned(), v)));
                     if let Some(direction) = direction {
                         out.styles
@@ -370,6 +378,12 @@ pub(crate) fn project_winners<'a>(
                 }
                 None => None,
             },
+            LoweredValue::Filter(list) => {
+                if !list.functions.is_empty() {
+                    out.styles.extend(text(list.to_text()).map(|v| ("filter".to_owned(), v)));
+                }
+                continue;
+            }
             LoweredValue::Shadows(shadows) if shadows.is_empty() => {
                 out.styles.insert("shadow".to_owned(), PropertyValue::Shadow(None));
                 continue;

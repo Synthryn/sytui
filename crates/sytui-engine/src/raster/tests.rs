@@ -85,7 +85,11 @@ fn linear_and_radial_gradients_keep_rounded_scope_coverage() {
     for radial in [false, true] {
         let node = PaintNode::Gradient(
             Gradient::new(bounds, PaintPoint::new(0, 0), PaintPoint::new(12, 0), stops.clone())
-                .with_radial(radial),
+                .with_shape(if radial {
+                    crate::GradientShape::Radial
+                } else {
+                    crate::GradientShape::Line
+                }),
         );
         let surface = render(bounds, &node, &clips);
         assert_eq!(pixel(&surface, 0, 0), [0; 4]);

@@ -1,16 +1,18 @@
 use super::model::contains_rect;
 use crate::StyleUnitAxis;
 use crate::layout_mapping::PaintLengths;
-use crate::paint::style_color::ansi256_rgb;
+use crate::paint::style_color::{ansi256_rgb, filter_paint_color, filter_style_color};
+use crate::style_css::{FilterFn, parse_chain};
 use crate::style_ir::{
     GradientDirection, OpacityIntent, StyleBorder, StyleIR, StyleLayout, StylePaint,
 };
 use crate::{
-    EngineError, FramePipelineError, LayoutAxis, LayoutInsets, LayoutLength, LayoutOverflow,
-    NativeTextPolicy, PaintColor, PaintPoint, PaintRect, PaletteColor, StackingMetadata,
+    EngineError, FramePipelineError, GradientShape, LayoutAxis, LayoutInsets, LayoutLength,
+    LayoutOverflow, NativeTextPolicy, PaintColor, PaintPoint, PaintRect, PaletteColor,
+    StackingMetadata,
 };
 use sytui_protocol::PropertyValue;
-use sytui_protocol::{StyleGradientValue, StyleShadowValue};
+use sytui_protocol::{StyleGradientStop, StyleGradientValue, StyleShadowValue};
 
 /// Retained `background` literal for CSS `background-color: inherit`: the parent's
 /// computed background. It is distinct from the legacy `inherit` marker, which only
@@ -158,11 +160,15 @@ pub(super) fn computed_style(
         },
     )
     .map_err(style_error)?;
-    let background = if inherits_background(node) {
-        inherited_background
-    } else {
-        style_color(node, "background")?
-    };
+    let chain = node.resolved_filter.as_deref().map(parse_chain).unwrap_or_default();
+    let background = filter_paint_color(
+        if inherits_background(node) {
+            inherited_background
+        } else {
+            style_color(node, "background")?
+        },
+        &chain,
+    );
     let foreground = match node.resolved_foreground.as_deref() {
         Some(value) => parse_color(value).unwrap_or_default(),
         None => style_color(node, "foreground")?,
@@ -188,11 +194,14 @@ pub(super) fn computed_style(
     // CSS `border-color` is `currentcolor` until set: the (inherited) text color. With no text
     // color anywhere a bare width declares no line (the terminal's own foreground is not a
     // declared color).
-    let border_color =
-        if node.styles.contains_key("border") { style_color(node, "border")? } else { foreground };
+    let border_color = filter_paint_color(
+        if node.styles.contains_key("border") { style_color(node, "border")? } else { foreground },
+        &chain,
+    );
+    let foreground = filter_paint_color(foreground, &chain);
     let border = StyleBorder::try_new(border_widths, border_color).map_err(style_error)?;
-    let gradient = style_gradient(node, rich_budget)?;
-    let shadow = style_shadow(node)?;
+    let gradient = style_gradient(node, rich_budget, &chain)?;
+    let shadow = style_shadow(node, &chain)?;
     let opacity = match node.styles.get(STYLE_OPACITY) {
         None => OpacityIntent::default(),
         Some(PropertyValue::Integer(value)) => {
@@ -209,6 +218,7 @@ pub(super) fn computed_style(
             )));
         }
     };
+    let direction = style_gradient_direction(node)?;
     let paint = StylePaint::try_new(
         foreground,
         background,
@@ -221,12 +231,19 @@ pub(super) fn computed_style(
     .map_err(style_error)?
     .with_corner_radii(style_corner_radii(node)?)
     .map_err(style_error)?
-    .with_gradient_direction(style_gradient_direction(node)?)
-    .with_gradient_radial(match node.styles.get(STYLE_GRADIENT_SHAPE) {
-        None => false,
-        Some(PropertyValue::Text(value)) if value.as_str() == "linear" => false,
-        Some(PropertyValue::Text(value)) if value.as_str() == "radial" => true,
-        Some(_) => return Err(invalid_style(STYLE_GRADIENT_SHAPE, "linear or radial")),
+    .with_gradient_direction(direction)
+    .with_gradient_shape(match node.styles.get(STYLE_GRADIENT_SHAPE) {
+        None => GradientShape::Line,
+        Some(PropertyValue::Text(value)) if value.as_str() == "linear" => GradientShape::Line,
+        Some(PropertyValue::Text(value)) if value.as_str() == "radial" => GradientShape::Radial,
+        // The conic `from` angle rides in the direction.
+        Some(PropertyValue::Text(value)) if value.as_str() == "conic" => GradientShape::Conic {
+            from: match direction {
+                Some(GradientDirection::Angle(degrees)) => degrees % 360,
+                _ => 0,
+            },
+        },
+        Some(_) => return Err(invalid_style(STYLE_GRADIENT_SHAPE, "linear, radial or conic")),
     })
     .with_shadow_inset(match node.styles.get(STYLE_SHADOW_INSET) {
         None => false,
@@ -543,6 +560,7 @@ fn parse_hex_color(value: &str) -> Option<PaintColor> {
 fn style_gradient(
     node: &crate::node::RetainedNode,
     rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
+    chain: &[FilterFn],
 ) -> Result<Option<StyleGradientValue>, FramePipelineError> {
     let value = match node.styles.get(STYLE_GRADIENT) {
         None | Some(PropertyValue::Gradient(None)) => return Ok(None),
@@ -560,18 +578,43 @@ fn style_gradient(
         })?;
     crate::rich_style_budget::reserve_rich(rich_budget, bytes)
         .map_err(FramePipelineError::Engine)?;
-    Ok(Some(value.clone()))
+    if chain.is_empty() {
+        return Ok(Some(value.clone()));
+    }
+    let stops = value
+        .stops()
+        .iter()
+        .map(|stop| {
+            StyleGradientStop::new(stop.position(), filter_style_color(stop.color(), chain))
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| invalid_style(STYLE_GRADIENT, "a typed gradient"))?;
+    StyleGradientValue::new(stops)
+        .map(Some)
+        .map_err(|_| invalid_style(STYLE_GRADIENT, "a typed gradient"))
 }
 
 fn style_shadow(
     node: &crate::node::RetainedNode,
+    chain: &[FilterFn],
 ) -> Result<Option<StyleShadowValue>, FramePipelineError> {
     let value = match node.styles.get(STYLE_SHADOW) {
         None | Some(PropertyValue::Shadow(None)) => return Ok(None),
         Some(PropertyValue::Shadow(Some(value))) => value,
         Some(_) => return Err(invalid_style(STYLE_SHADOW, "a typed shadow")),
     };
-    Ok(Some(*value))
+    if chain.is_empty() {
+        return Ok(Some(*value));
+    }
+    StyleShadowValue::new(
+        value.offset_x(),
+        value.offset_y(),
+        value.blur_radius(),
+        value.spread(),
+        filter_style_color(value.color(), chain),
+    )
+    .map(Some)
+    .map_err(|_| invalid_style(STYLE_SHADOW, "a typed shadow"))
 }
 
 fn style_text_policy(

@@ -1,6 +1,7 @@
 //! Property table: CSS declaration -> retained fields (shorthands expand to longhands).
 use super::{
     color::parse_color,
+    filter::parse_filter,
     grid::{parse_auto_flow, parse_placement, parse_tracks},
     length::{
         BASIS, LenRule, MAX_SIZE, RADIUS, SIGNED_AUTO, SIGNED_NO_PERCENT, SIZE, UNSIGNED,
@@ -45,7 +46,7 @@ fn kw(key: &'static str, tokens: &[Tok], table: &[(&str, &'static str)]) -> Res<
 }
 
 /// Numeric token run (number or math evaluating to a number).
-fn number(tokens: &[Tok]) -> Res<f64> {
+pub(super) fn number(tokens: &[Tok]) -> Res<f64> {
     match tokens {
         [Tok::Num(value)] => Ok(*value),
         tokens if math::is_math(tokens) => match math::evaluate(tokens)? {
@@ -524,8 +525,9 @@ fn opacity(tokens: &[Tok]) -> Res<f64> {
 const TEXT_WRAP: &[(&str, &str)] =
     &[("wrap", "wrap"), ("nowrap", "nowrap"), ("balance", "balance"), ("pretty", "pretty")];
 
-/// Lower one declaration. `Ok(vec![])` is never returned for a consumed property except the
-/// documented `-webkit-box-orient: vertical` companion.
+/// Lower one declaration. `Ok(vec![])` is returned only for a consumed property with nothing to
+/// retain: the documented `-webkit-box-orient: vertical` companion and the neutral values of
+/// the route-limited effects (`mix-blend-mode: normal`, `text-shadow: none`, ...).
 #[expect(clippy::too_many_lines, reason = "one flat property table")]
 pub(super) fn lower_property(property: &str, tokens: &[Tok]) -> Res<Fields> {
     if let Some((family, targets)) = box_property(property) {
@@ -758,11 +760,36 @@ pub(super) fn lower_property(property: &str, tokens: &[Tok]) -> Res<Fields> {
                 "transitions execute in C8; only `transition-property: none` is lowered",
             ),
         },
+        "filter" => one("filter", LoweredValue::Filter(parse_filter(tokens)?)),
+        "isolation" => kw("isolation", tokens, &[("auto", "auto"), ("isolate", "isolate")]),
+        "backdrop-filter" | "-webkit-backdrop-filter" => route_limited(
+            is_none(tokens),
+            "backdrop-filter needs the pixels behind the element, which cells do not have",
+        ),
+        "mix-blend-mode" => route_limited(
+            matches!(tokens, [Tok::Ident(word)] if word == "normal"),
+            "mix-blend-mode needs per-pixel blending of the element with its backdrop",
+        ),
+        "text-shadow" => route_limited(
+            is_none(tokens),
+            "text-shadow needs sub-cell glyph offsets; cells draw glyphs on the grid",
+        ),
         other => fail(
             Reason::UnsupportedProperty,
             format!("property `{other}` is outside the C3.1 lowering set"),
         ),
     }
+}
+
+/// `none`, or a value `var()` emptied (invalid at computed-value time, so the initial value).
+fn is_none(tokens: &[Tok]) -> bool {
+    tokens.is_empty() || matches!(tokens, [Tok::Ident(word)] if word == "none")
+}
+
+/// An effect the cell route cannot draw: its neutral value lowers to nothing, anything else is
+/// reported as route-limited.
+fn route_limited(neutral: bool, detail: &str) -> Res<Fields> {
+    if neutral { Ok(Vec::new()) } else { fail(Reason::RouteLimited, detail) }
 }
 
 /// A colour property that also takes `auto` or `none`.

@@ -164,7 +164,7 @@ fn unsupported_properties_produce_complete_diagnostics() {
         ("cursor", "pointer"),
         ("transform", "translateX(1px)"),
         ("transition-duration", "150ms"),
-        ("filter", "blur(4px)"),
+        ("clip-path", "circle(50%)"),
         ("font-variant-numeric", "tabular-nums"),
         ("-webkit-font-smoothing", "antialiased"),
         ("aspect-ratio", "16 / 9"),

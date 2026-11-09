@@ -823,7 +823,7 @@ impl EngineState {
         &mut self,
         mut pending_dirty: BTreeMap<(NodeId, NodeGeneration), DirtyFlags>,
     ) -> EngineResult<()> {
-        self.refresh_resolved_foreground(&mut pending_dirty);
+        self.refresh_resolved_inheritance(&mut pending_dirty);
         self.render_cache.clear();
         let revision = self.next_revision()?;
         for ((node_id, generation), flags) in pending_dirty {
