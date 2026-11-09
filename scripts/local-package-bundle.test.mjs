@@ -119,12 +119,12 @@ function smokeFixture() {
     const exports =
       name === "sytui"
         ? {
-            ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
+            ".": { types: "./dist/index.d.ts", import: "./dist/index.bundle.js" },
             "./ui": { types: "./dist/ui.d.ts", import: "./dist/ui.js" },
             "./package.json": "./package.json",
           }
         : {
-            ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
+            ".": { types: "./dist/index.d.ts", import: "./dist/index.bundle.js" },
             "./package.json": "./package.json",
           };
     const manifest = {
@@ -133,7 +133,7 @@ function smokeFixture() {
       private: true,
       type: "module",
       files: ["dist"],
-      main: "./dist/index.js",
+      main: "./dist/index.bundle.js",
       types: "./dist/index.d.ts",
       exports,
       ...(name === "@sytui/react"
@@ -145,7 +145,7 @@ function smokeFixture() {
     };
     mkdirSync(join(directory, "dist"), { recursive: true });
     writeFileSync(path, `${JSON.stringify(manifest)}\n`);
-    writeFileSync(join(directory, "dist/index.js"), "export const ready = true;\n");
+    writeFileSync(join(directory, "dist/index.bundle.js"), "export const ready = true;\n");
     writeFileSync(join(directory, "dist/index.d.ts"), "export declare const ready: true;\n");
     if (name === "sytui") {
       writeFileSync(join(directory, "dist/ui.js"), "export const ui = true;\n");

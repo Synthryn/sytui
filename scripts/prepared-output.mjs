@@ -211,7 +211,10 @@ function compilerInputs(root, compilerPath) {
       manifest.scripts?.build === "npm run build:typescript && npm run build:native"
         ? manifest.scripts["build:typescript"]
         : manifest.scripts?.build;
-    const match = typeof script === "string" ? /^tsc -p ([\w./-]+)$/u.exec(script) : null;
+    const match =
+      typeof script === "string"
+        ? /^tsc -p ([\w./-]+)(?: && node \.\.\/sytui\/scripts\/bundle-package\.mjs)?$/u.exec(script)
+        : null;
     if (match === null) throw new Error("prepared output TypeScript build recipe is unsupported");
     const project = resolve(directory, match[1]);
     const query = (option, config = project) => {

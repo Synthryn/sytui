@@ -245,7 +245,7 @@ const REMOVAL_ASSERTION_PATHS = new Set([
   "packages/sytui-core/test/public-import.test.mjs",
 ]);
 const DIAGNOSTIC_CELL_WIDTH_PATH =
-  /(?:^|\/)(?:packages\/sytui-testing\/src\/diagnostics-(?:capture|visual|visual-types)|package\/dist\/diagnostics-(?:capture|visual|visual-types))\.(?:[cm]?(?:js|ts)|d\.[cm]?ts|map)$/u;
+  /(?:^|\/)(?:packages\/sytui-testing\/src\/diagnostics-(?:capture|visual|visual-types)|package\/dist\/diagnostics-(?:capture|visual|visual-types))\.(?:[cm]?(?:js|ts)|d\.[cm]?ts|map)$|^package\/dist\/(?:chunk-[^/]+|[^/]+\.(?:bundle|body))\.js$/u;
 const DIAGNOSTIC_CAPTURE_TEST_PATH = "packages/sytui-testing/test/diagnostics-capture.test.ts";
 const DIAGNOSTIC_CELL_WIDTH_LINES = Object.freeze([
   /^\s*(?:readonly\s+)?cellWidth\??:\s*number\s*[,;]?\s*$/u,
@@ -264,7 +264,7 @@ const DIAGNOSTIC_CAPTURE_TEST_CELL_WIDTH_LINES = Object.freeze([
 const CAPTURE_PROVENANCE_CELL_WIDTH_SOURCE_PATH =
   /^packages\/sytui-testing\/src\/capture-provenance\.ts$/u;
 const CAPTURE_PROVENANCE_CELL_WIDTH_PACKED_PATH =
-  /^package\/dist\/capture-provenance\.(?:js|d\.ts|js\.map|d\.ts\.map)$/u;
+  /^package\/dist\/(?:capture-provenance\.(?:js|d\.ts|js\.map|d\.ts\.map)|chunk-[^/]+\.js|[^/]+\.(?:bundle|body)\.js)$/u;
 const CAPTURE_PROVENANCE_CELL_WIDTH_LINES = Object.freeze([
   /^\s*cellWidth:\s*number,\s*$/u,
   /^\s*const\s+width\s*=\s*readPositiveNumber\(cellWidth,\s*["']cellGeometry\.width["']\);\s*$/u,
@@ -747,7 +747,9 @@ export function assertPackedRemoval(name, files, contents = new Map(), additiona
     const allowedStem = PACKED_MODULE_STEM_ALLOWLIST.get(name)?.has(stem) === true;
     const allowedPublicationBridge =
       name === "@sytui/host-node" &&
-      /^package\/dist\/render-publication-(?:private|control)\.(?:js|d\.ts)(?:\.map)?$/u.test(path);
+      /^package\/dist\/render-publication-(?:private|control)(?:\.bundle)?\.(?:js|d\.ts)(?:\.map)?$/u.test(
+        path,
+      );
     if (
       !allowedStem &&
       moduleNames.some((moduleName) => {

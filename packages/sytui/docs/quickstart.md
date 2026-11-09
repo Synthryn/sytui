@@ -281,3 +281,10 @@ input errors instead of being ignored.
   terminal route or sharing the package outside the checkout.
 - Keep the generated starter private; it is an extraction aid, not an install
   script or release artifact.
+
+## Packaging layout
+
+Published packages ship `dist/*.bundle.js` entries plus a few shared `dist/chunk-*.js` files
+(built by `packages/sytui/scripts/bundle-package.mjs` after `tsc`); `@sytui/*`, react, tailwindcss
+and postcss stay external, and the native addon stays a runtime file. The `sytui` entries enable
+the V8 compile cache before loading their bundle body.

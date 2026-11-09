@@ -88,7 +88,7 @@ function assertVersionConsistency(names, entries) {
 }
 
 function assertBuiltPackage(entry) {
-  for (const file of ["dist/index.js", "dist/index.d.ts"]) {
+  for (const file of ["dist/index.bundle.js", "dist/index.d.ts"]) {
     const path = join(entry.directory, file);
     if (!existsSync(path) || !statSync(path).isFile()) {
       throw new Error(

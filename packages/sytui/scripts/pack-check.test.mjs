@@ -54,9 +54,9 @@ function packedSourceManifest() {
     private: true,
     license: "MIT",
     type: "module",
-    main: "./dist/index.js",
+    main: "./dist/index.bundle.js",
     types: "./dist/index.d.ts",
-    exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } },
+    exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.bundle.js" } },
     dependencies: {},
     peerDependencies: {},
     files: ["LICENSE", "THIRD-PARTY-NOTICES"],
@@ -72,7 +72,7 @@ function writePackedSourceFixture(directory, notice) {
     `${JSON.stringify(packedSourceManifest())}\n`,
   );
   writeFileSync(join(packageDirectory, "README.md"), "# sytui\n");
-  writeFileSync(join(packageDirectory, "dist", "index.js"), "export {};\n");
+  writeFileSync(join(packageDirectory, "dist", "index.bundle.js"), "export {};\n");
   writeFileSync(join(packageDirectory, "dist", "index.d.ts"), "export {};\n");
   writeFileSync(join(packageDirectory, "LICENSE"), readFileSync(join(REPOSITORY_ROOT, "LICENSE")));
   writeFileSync(join(packageDirectory, "THIRD-PARTY-NOTICES"), notice);

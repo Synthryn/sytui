@@ -5,36 +5,39 @@
   "description": "SyTUI framework-neutral semantic host placeholder",
   "license": "MIT",
   "files": [
-    "dist",
+    "dist/*.bundle.js",
+    "dist/*.body.js",
+    "dist/chunk-*.js",
+    "dist/**/*.d.ts",
     "README.md",
     "LICENSE",
     "THIRD-PARTY-NOTICES"
   ],
   "type": "module",
   "sideEffects": false,
-  "main": "./dist/index.js",
+  "main": "./dist/index.bundle.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.bundle.js"
     },
     "./_private/custom-surface": {
       "types": "./dist/custom-surface-private.d.ts",
-      "import": "./dist/custom-surface-private.js"
+      "import": "./dist/custom-surface-private.bundle.js"
     },
     "./_private/native-background-trace": {
       "types": "./dist/native-background-trace-private.d.ts",
-      "import": "./dist/native-background-trace-private.js"
+      "import": "./dist/native-background-trace-private.bundle.js"
     },
     "./package.json": "./package.json",
     "./_private/interaction-admission": {
       "types": "./dist/interaction-admission-private.d.ts",
-      "import": "./dist/interaction-admission-private.js"
+      "import": "./dist/interaction-admission-private.bundle.js"
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node ../sytui/scripts/bundle-package.mjs",
     "lint": "oxlint --type-aware --deny-warnings src test",
     "format": "oxfmt --config ../../.oxfmtrc.json --write src test",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",

@@ -292,7 +292,7 @@ export function assertPackedArchive(
   for (const required of [
     "package/package.json",
     "package/README.md",
-    "package/dist/index.js",
+    "package/dist/index.bundle.js",
     "package/dist/index.d.ts",
     ...LEGAL_ASSETS.map((asset) => `package/${asset.path}`),
     ...(name === "@sytui/host-node"
@@ -312,6 +312,14 @@ export function assertPackedArchive(
   if ([...files].some((file) => /(?:^|\/)src(?:\/|$)/u.test(file))) {
     throw new Error(`packed ${name} includes source files`);
   }
+  const unbundled = [...files].find(
+    (file) =>
+      /^package\/dist\/.+\.js$/u.test(file) &&
+      !/^package\/dist\/(?:chunk-[^/]+|[^/]+\.(?:bundle|body))\.js$/u.test(file) &&
+      !file.startsWith("package/dist/native/"),
+  );
+  if (unbundled !== undefined)
+    throw new Error(`packed ${name} includes unbundled module ${unbundled}`);
   if (
     name === "@sytui/host-node" &&
     [...files].some((file) => /(?:^|\/)native-test(?:-helper)?(?:[./]|$)/u.test(file))

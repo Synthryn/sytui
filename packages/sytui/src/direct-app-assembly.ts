@@ -351,38 +351,42 @@ function recordingGenerations(
 }
 
 /**
- * The compiler the class policy delegates to: the default-theme one at once, or the application's
- * own once built. A tree held back before then renders when it lands.
+ * The compiler the class policy delegates to: the shared default-theme one or the application's
+ * own, built on first `ready()`. A tree held back before then renders when it lands.
  */
 function createCompilerSlot(tailwind: TailwindCompilerOptions | undefined) {
-  let current: TailwindCompiler = defaultTailwindCompiler;
-  let ready = tailwind === undefined;
+  let current: TailwindCompiler | undefined;
   let building: Promise<void> | undefined;
+  const active = (): TailwindCompiler => {
+    if (current === undefined) throw new Error("the Tailwind compiler is not ready yet");
+    return current;
+  };
   const compiler: TailwindCompiler = {
-    compileClasses: (source) => current.compileClasses(source),
-    compileInline: (source) => current.compileInline(source),
-    retain: (source) => current.retain(source),
-    release: (source) => current.release(source),
-    takeRetired: () => current.takeRetired(),
+    compileClasses: (source) => active().compileClasses(source),
+    compileInline: (source) => active().compileInline(source),
+    retain: (source) => active().retain(source),
+    release: (source) => active().release(source),
+    takeRetired: () => active().takeRetired(),
     get css() {
-      return current.css;
+      return active().css;
     },
     get stylesheet() {
-      return current.stylesheet;
+      return active().stylesheet;
     },
     get stats() {
-      return current.stats;
+      return active().stats;
     },
   };
   return {
     compiler,
-    isReady: () => ready,
+    isReady: () => current !== undefined,
     ready: (): Promise<void> => {
-      if (tailwind === undefined) return Promise.resolve();
       if (building === undefined) {
         building = (async (): Promise<void> => {
-          current = await createTailwindCompiler(tailwind);
-          ready = true;
+          current =
+            tailwind === undefined
+              ? await defaultTailwindCompiler()
+              : await createTailwindCompiler(tailwind);
         })();
         // The failure surfaces where `start` awaits it, not as an unhandled rejection.
         building.catch(() => undefined);

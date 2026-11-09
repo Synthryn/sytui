@@ -5,36 +5,39 @@
   "description": "SyTUI native JSX runtime and semantic authoring model",
   "license": "MIT",
   "files": [
-    "dist",
+    "dist/*.bundle.js",
+    "dist/*.body.js",
+    "dist/chunk-*.js",
+    "dist/**/*.d.ts",
     "README.md",
     "LICENSE",
     "THIRD-PARTY-NOTICES"
   ],
   "type": "module",
   "sideEffects": false,
-  "main": "./dist/index.js",
+  "main": "./dist/index.bundle.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.bundle.js"
     },
     "./jsx-runtime": {
       "types": "./dist/jsx-runtime.d.ts",
-      "import": "./dist/jsx-runtime.js"
+      "import": "./dist/jsx-runtime.bundle.js"
     },
     "./jsx-dev-runtime": {
       "types": "./dist/jsx-dev-runtime.d.ts",
-      "import": "./dist/jsx-dev-runtime.js"
+      "import": "./dist/jsx-dev-runtime.bundle.js"
     },
     "./_internal/semantic-projection": {
       "types": "./dist/semantic-projection-internal.d.ts",
-      "import": "./dist/semantic-projection-internal.js"
+      "import": "./dist/semantic-projection-internal.bundle.js"
     },
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node ../sytui/scripts/bundle-package.mjs",
     "lint": "oxlint --type-aware --deny-warnings src test",
     "format": "oxfmt --config ../../.oxfmtrc.json --write src test",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",

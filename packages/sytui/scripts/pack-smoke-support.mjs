@@ -337,7 +337,10 @@ export function assertPackedEntryMetadata(name, sourceManifest, packedManifest) 
   ) {
     throw new Error(`packed ${name} metadata has no import/types root entry`);
   }
-  if (rootExports.import !== "./dist/index.js" || rootExports.types !== "./dist/index.d.ts") {
+  if (
+    rootExports.import !== "./dist/index.bundle.js" ||
+    rootExports.types !== "./dist/index.d.ts"
+  ) {
     throw new Error(`packed ${name} metadata points its root entry outside dist`);
   }
 }

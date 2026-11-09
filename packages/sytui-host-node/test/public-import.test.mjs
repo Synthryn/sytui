@@ -24,7 +24,7 @@ test("keeps native bridge implementation types private to the host root", async 
 test("allows publication coordination only through the private host subpath", () => {
   assert.deepEqual(packageManifest.exports["./_private/native-input-publication"], {
     types: "./dist/native-input-publication-private.d.ts",
-    import: "./dist/native-input-publication-private.js",
+    import: "./dist/native-input-publication-private.bundle.js",
   });
   for (const name of [
     "MAX_NATIVE_INPUT_ADMISSIONS",
