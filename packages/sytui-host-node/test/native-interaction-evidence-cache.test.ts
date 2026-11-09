@@ -6,10 +6,8 @@ import type {
   NativeInteractionHitRegion,
   NativeInteractionTarget,
 } from "../src/index.ts";
-import {
-  projectNativeEvidence,
-  validateNativeEvidence,
-} from "../src/native-interaction-evidence.ts";
+import { validateNativeEvidence } from "../src/native-interaction-evidence.ts";
+import { projectNativeEvidence } from "../src/native-interaction-projection.ts";
 import {
   artifacts as baseArtifacts,
   evidence as baseEvidence,
@@ -131,5 +129,62 @@ describe("native evidence reuse", () => {
     expect(pairs.map(([cached]) => cached)).toEqual(pairs.map(([, fresh]) => fresh));
     expect(reused).toBeGreaterThan(500);
     expect(accepted).toBeGreaterThan(1000);
+  });
+});
+
+function runSharedArraySequence() {
+  const slots = Array.from({ length: NODES }, (_, index) => {
+    const node = index + 1;
+    return { region: region(node, 1, node), artifact: target(BigInt(node)) };
+  });
+  let targets = slots.map((slot) => slot.artifact);
+  let regions = slots.map((slot) => slot.region);
+  let witnesses = slots.map((slot) => slot.region.target);
+  const swaps = new Map<number, () => void>([
+    [
+      4,
+      () =>
+        (targets = targets.map((entry, i) =>
+          i === 2 ? target(entry.nodeId, entry.layer === "modal" ? "content" : "modal") : entry,
+        )),
+    ],
+    [8, () => (regions = regions.map((entry, i) => (i === 3 ? region(4, 1, 48) : entry)))],
+    [12, () => (witnesses = witnesses.map((entry, i) => (i === 1 ? identity(2, 1) : entry)))],
+  ]);
+  const inputs = [];
+  for (let step = 1; step <= 24; step += 1) {
+    swaps.get(step)?.();
+    const snapshot: InputInteractionArtifactSnapshot = {
+      ...baseArtifacts(),
+      focusOrder: [],
+      focusScopes: [],
+      hitRegions: [],
+      parents: [],
+      targets,
+    };
+    const native: NativeInteractionEvidence = {
+      ...baseEvidence(),
+      targets: witnesses,
+      hitRegions: regions,
+      focusCandidates: [],
+    };
+    inputs.push({ snapshot, native });
+  }
+  // One entry is cached per stage, so the warm pass runs alone before the cold copies.
+  const warm = inputs.map((i) => outcome(() => publish(i.snapshot, i.native)));
+  const cold = inputs.map((i) =>
+    outcome(() => publish(structuredClone(i.snapshot), structuredClone(i.native))),
+  );
+  const accepted = warm.filter((entry) => "value" in entry && entry.value.checked.ok).length;
+  return { warm, cold, accepted };
+}
+
+describe("native evidence array reuse", () => {
+  // A text-only commit publishes new envelopes around the previous commit's arrays; swapping one
+  // array at a time must give what a cold pass over copies of the same data gives.
+  it("matches a cold pass when envelopes are rebuilt around shared arrays", () => {
+    const { warm, cold, accepted } = runSharedArraySequence();
+    expect(warm).toEqual(cold);
+    expect(accepted).toBeGreaterThan(12);
   });
 });

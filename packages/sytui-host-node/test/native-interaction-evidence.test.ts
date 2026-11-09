@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { InteractionResult } from "@sytui/core";
-import {
-  projectNativeEvidence,
-  validateNativeEvidence,
-} from "../src/native-interaction-evidence.ts";
+import { validateNativeEvidence } from "../src/native-interaction-evidence.ts";
+import { projectNativeEvidence } from "../src/native-interaction-projection.ts";
 import { artifacts, evidence, identity } from "./native-interaction-fixtures.ts";
 
 function required<T>(value: T | undefined): T {

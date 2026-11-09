@@ -33,8 +33,8 @@ import {
   dispatchNativeInputRecordsBatchAsync,
   type NativeInputRecordRouteContext,
 } from "./native-input-record-route.ts";
+import { projectNativeEvidence } from "./native-interaction-projection.ts";
 import {
-  projectNativeEvidence,
   validateNativeEvidence,
   validateNativeTarget,
   type NativeInputAdmission,

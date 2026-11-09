@@ -1,7 +1,7 @@
 import type { FocusManager, InteractionError, InteractionResult } from "@sytui/core";
+import { projectNativeEvidence } from "./native-interaction-projection.ts";
 import {
   validateNativeEvidence,
-  projectNativeEvidence,
   type NativeIdentityIndex,
   type NativeInteractionEvidence,
 } from "./native-interaction-evidence.ts";

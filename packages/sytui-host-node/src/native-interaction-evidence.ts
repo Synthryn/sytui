@@ -1,3 +1,4 @@
+import { RecentMemo } from "./recent-memo.ts";
 import type {
   FocusDirection,
   FocusScopeDefinition,
@@ -6,20 +7,13 @@ import type {
   InteractionResult,
   VisualLayer,
 } from "@sytui/core";
-import { sameArtifactData } from "./interaction-artifacts.ts";
-import {
-  nativeRect,
-  projectedHitRegion,
-  safeInteger,
-} from "./native-interaction-hit-projection.ts";
+import { nativeRect, safeInteger } from "./native-interaction-hit-projection.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
 import type { SemanticEventTarget } from "./event-decoder.ts";
 import type { NativeFrameSnapshot, NativeInteractionGeometry } from "./native.ts";
-import { scrollRevealableNodeIds } from "./native-interaction-reveal.ts";
 import {
   artifactOwnerMatches,
   artifactTarget,
-  projectNativeModalFocusScopes,
   validateNativeModalGeometry,
 } from "./native-modal-scope.ts";
 
@@ -119,6 +113,47 @@ function canonicalTransaction(value: string): string {
   return parsed.toString(10);
 }
 
+const MODAL_SCOPE_PLACEMENTS = new WeakMap<object, boolean>();
+const MODAL_SCOPE_REGIONS = new WeakMap<object, boolean>();
+
+// The assembler reuses unchanged placement and hit-region arrays, so each is scanned once.
+function geometryHasModalScope(geometry: NativeInteractionGeometry | undefined): boolean {
+  if (geometry === undefined) return false;
+  let placements = MODAL_SCOPE_PLACEMENTS.get(geometry.placements);
+  if (placements === undefined) {
+    placements = geometry.placements.some(
+      (placement) => placement.modalScope !== undefined && placement.modalScope !== null,
+    );
+    MODAL_SCOPE_PLACEMENTS.set(geometry.placements, placements);
+  }
+  if (placements || geometry.hitRegions === undefined) return placements;
+  let regions = MODAL_SCOPE_REGIONS.get(geometry.hitRegions);
+  if (regions === undefined) {
+    regions = geometry.hitRegions.some(
+      (region) => region.modalScope !== undefined && region.modalScope !== null,
+    );
+    MODAL_SCOPE_REGIONS.set(geometry.hitRegions, regions);
+  }
+  return regions;
+}
+
+interface ValidatedEvidence {
+  readonly session: string;
+  readonly artifactTargets: InputInteractionArtifactSnapshot["targets"];
+  readonly artifactHitRegions: InputInteractionArtifactSnapshot["hitRegions"];
+  readonly artifactFocusScopes: InputInteractionArtifactSnapshot["focusScopes"];
+  readonly targets: NativeInteractionEvidence["targets"];
+  readonly hitRegions: NativeInteractionEvidence["hitRegions"];
+  readonly focusCandidates: NativeInteractionEvidence["focusCandidates"];
+  readonly placements: NativeInteractionGeometry["placements"] | undefined;
+  readonly geometryHitRegions: NativeInteractionGeometry["hitRegions"] | undefined;
+  readonly byNode: ReadonlyMap<string, NativeInteractionTarget>;
+}
+
+// A text-only commit republishes the same target, hit-region and focus arrays against the same
+// semantic arrays, which already passed; only the commit scalars are checked again.
+const recentValidations = new RecentMemo<ValidatedEvidence>(4);
+
 function validateCommitEvidence(
   evidence: NativeInteractionEvidence,
   expectedSession: string,
@@ -159,13 +194,7 @@ function validateCommitEvidence(
         `${columns}x${rows}`,
       );
     const witness = commit.geometry?.witness;
-    const hasModalScope =
-      commit.geometry?.placements.some(
-        (placement) => placement.modalScope !== undefined && placement.modalScope !== null,
-      ) === true ||
-      commit.geometry?.hitRegions?.some(
-        (region) => region.modalScope !== undefined && region.modalScope !== null,
-      ) === true;
+    const hasModalScope = geometryHasModalScope(commit.geometry);
     if (hasModalScope && witness === undefined) {
       return targetError(
         "interaction.native.evidence.commit",
@@ -262,7 +291,7 @@ function identityKey(target: NativeInteractionTarget): string {
   return `${target.node.toString(10)}:${target.generation.toString(10)}`;
 }
 
-function nodeKey(nodeId: bigint): string {
+export function nodeKey(nodeId: bigint): string {
   return nodeId.toString(10);
 }
 
@@ -273,7 +302,7 @@ const ARTIFACT_REGION_INDEXES = new WeakMap<
   ReadonlyMap<bigint, ReadonlyMap<bigint, ArtifactRegion>>
 >();
 
-function matchingArtifactRegion(
+export function matchingArtifactRegion(
   artifacts: InputInteractionArtifactSnapshot,
   target: NativeInteractionTarget,
   owner: NativeInteractionTarget,
@@ -589,6 +618,77 @@ function validateFocusCandidate(
   }
 }
 
+/** Target, modal, hit-region and focus checks; a repeat of the previous arrays is not rechecked. */
+function validateEvidenceContents(
+  artifacts: InputInteractionArtifactSnapshot,
+  evidence: NativeInteractionEvidence,
+  expectedSession: string,
+  sceneRevision: string,
+  commit: NativeCommitEvidence,
+): InteractionResult<NativeIdentityIndex> {
+  const placements = evidence.commit.geometry?.placements;
+  const geometryHitRegions = evidence.commit.geometry?.hitRegions;
+  const known = recentValidations.find(
+    (entry) =>
+      entry.session === expectedSession &&
+      entry.artifactTargets === artifacts.targets &&
+      entry.artifactHitRegions === artifacts.hitRegions &&
+      entry.artifactFocusScopes === artifacts.focusScopes &&
+      entry.targets === evidence.targets &&
+      entry.hitRegions === evidence.hitRegions &&
+      entry.focusCandidates === evidence.focusCandidates &&
+      entry.placements === placements &&
+      entry.geometryHitRegions === geometryHitRegions,
+  );
+  if (known !== undefined) {
+    return success({ byNode: known.byNode, sceneRevision, commit });
+  }
+  const targets = validateEvidenceTargets(
+    artifacts,
+    evidence,
+    expectedSession,
+    sceneRevision,
+    commit,
+  );
+  if (!targets.ok) return targets;
+  const modalGeometry = validateNativeModalGeometry(artifacts, evidence, targets.value);
+  if (!modalGeometry.ok) return modalGeometry;
+  for (const region of evidence.hitRegions ?? []) {
+    const valid = validateHitRegion(artifacts, region, expectedSession, targets.value);
+    if (!valid.ok) return valid;
+  }
+  const directional = new Set<string>();
+  for (const candidate of evidence.focusCandidates ?? []) {
+    const valid = validateFocusCandidate(artifacts, candidate, expectedSession, targets.value);
+    if (!valid.ok) return valid;
+    const key = `${candidate.source.node.toString(10)}:${candidate.direction}`;
+    if (directional.has(key))
+      return failure(
+        routeError(
+          "interaction-focus-invalid",
+          "interaction.native.evidence.focus",
+          "one directional candidate per source and direction",
+          key,
+          "deduplicate native focus candidates before publishing the frame",
+        ),
+      );
+    directional.add(key);
+  }
+  recentValidations.remember({
+    session: expectedSession,
+    artifactTargets: artifacts.targets,
+    artifactHitRegions: artifacts.hitRegions,
+    artifactFocusScopes: artifacts.focusScopes,
+    targets: evidence.targets,
+    hitRegions: evidence.hitRegions,
+    focusCandidates: evidence.focusCandidates,
+    placements,
+    geometryHitRegions,
+    byNode: targets.value.byNode,
+  });
+  return targets;
+}
+
 /** Validate target witnesses and native geometry for one committed TS frame. */
 export function validateNativeEvidence(
   artifacts: InputInteractionArtifactSnapshot,
@@ -649,151 +749,11 @@ export function validateNativeEvidence(
         "send one generation witness per current native target",
       ),
     );
-  const targets = validateEvidenceTargets(
+  return validateEvidenceContents(
     artifacts,
     evidence,
     expectedSession,
     sceneRevision,
     commit.value,
   );
-  if (!targets.ok) return targets;
-  const modalGeometry = validateNativeModalGeometry(artifacts, evidence, targets.value);
-  if (!modalGeometry.ok) return modalGeometry;
-  for (const region of evidence.hitRegions ?? []) {
-    const valid = validateHitRegion(artifacts, region, expectedSession, targets.value);
-    if (!valid.ok) return valid;
-  }
-  const directional = new Set<string>();
-  for (const candidate of evidence.focusCandidates ?? []) {
-    const valid = validateFocusCandidate(artifacts, candidate, expectedSession, targets.value);
-    if (!valid.ok) return valid;
-    const key = `${candidate.source.node.toString(10)}:${candidate.direction}`;
-    if (directional.has(key))
-      return failure(
-        routeError(
-          "interaction-focus-invalid",
-          "interaction.native.evidence.focus",
-          "one directional candidate per source and direction",
-          key,
-          "deduplicate native focus candidates before publishing the frame",
-        ),
-      );
-    directional.add(key);
-  }
-  return targets;
-}
-
-/** Project only native geometry into a TS artifact; semantic policy stays intact. */
-export function projectNativeEvidence(
-  artifacts: InputInteractionArtifactSnapshot,
-  evidence: NativeInteractionEvidence,
-  expectedSession: string,
-  index: NativeIdentityIndex,
-): InputInteractionArtifactSnapshot {
-  const nativeRegions = evidence.hitRegions;
-  const projectedTargets = projectNativeTargets(artifacts, evidence);
-  const { enabledTargetIds, targets } = projectedTargets;
-  const hitRegions =
-    nativeRegions === undefined
-      ? artifacts.hitRegions
-      : nativeRegions.map((region) => {
-          const targetWitness = index.byNode.get(nodeKey(region.target.node));
-          const ownerWitness = index.byNode.get(nodeKey(region.owner.node));
-          if (targetWitness === undefined || ownerWitness === undefined)
-            throw new Error("native hit region references an unregistered target");
-          const original = matchingArtifactRegion(artifacts, targetWitness, ownerWitness);
-          const targetArtifact = artifactTarget(artifacts, nodeKey(targetWitness.node));
-          if (targetArtifact === undefined) {
-            throw new Error("native hit region target is not in the semantic target map");
-          }
-          return projectedHitRegion(region, targetWitness, ownerWitness, original, targetArtifact);
-        });
-  const directional = new Map<string, bigint>();
-  for (const candidate of evidence.focusCandidates ?? []) {
-    directional.set(
-      `${candidate.source.node.toString(10)}:${candidate.direction}`,
-      candidate.target.node,
-    );
-  }
-  const projectedFocusScopes = artifacts.focusScopes.map((scope) => {
-    const values: Record<string, bigint> = {};
-    for (const [key, target] of Object.entries(scope.directional ?? {})) {
-      const source = key.slice(0, key.lastIndexOf(":"));
-      if (enabledTargetIds.has(source) && enabledTargetIds.has(target.toString(10))) {
-        values[key] = target;
-      }
-    }
-    for (const [key, target] of directional) {
-      const source = key.slice(0, key.lastIndexOf(":"));
-      if (enabledTargetIds.has(source) && enabledTargetIds.has(target.toString(10))) {
-        values[key] = target;
-      }
-    }
-    return Object.freeze({
-      ...scope,
-      nodeIds: Object.freeze(
-        scope.nodeIds.filter((nodeId) => enabledTargetIds.has(nodeId.toString(10))),
-      ),
-      ...(Object.keys(values).length === 0 ? {} : { directional: Object.freeze(values) }),
-    });
-  });
-  const focusScopes =
-    evidence.commit.geometry === undefined
-      ? Object.freeze(projectedFocusScopes)
-      : projectNativeModalFocusScopes(projectedFocusScopes, targets, evidence.commit.geometry);
-  // Unchanged parts keep the published objects so a steady scene republishes in O(parts).
-  return Object.freeze({
-    ...artifacts,
-    targets: sharedIfSame(targets, artifacts.targets),
-    focusOrder: sharedIfSame(
-      Object.freeze(
-        artifacts.focusOrder.filter((nodeId) => enabledTargetIds.has(nodeId.toString(10))),
-      ),
-      artifacts.focusOrder,
-    ),
-    hitRegions: sharedIfSame(Object.freeze(hitRegions), artifacts.hitRegions),
-    focusScopes: sharedIfSame(Object.freeze(focusScopes), artifacts.focusScopes),
-    sessionGeneration: expectedSession,
-  });
-}
-
-function sharedIfSame<Value extends readonly unknown[]>(next: Value, previous: Value): Value {
-  return sameArtifactData(next, previous) ? previous : next;
-}
-
-function projectNativeTargets(
-  artifacts: InputInteractionArtifactSnapshot,
-  evidence: NativeInteractionEvidence,
-): {
-  readonly enabledTargetIds: ReadonlySet<string>;
-  readonly targets: readonly InputInteractionArtifactSnapshot["targets"][number][];
-} {
-  const placements = new Map(
-    evidence.commit.geometry?.placements.map((placement) => [placement.node, placement]) ?? [],
-  );
-  const revealable = scrollRevealableNodeIds(placements);
-  const targets = Object.freeze(
-    artifacts.targets.map((target) => {
-      const placement = placements.get(target.nodeId.toString(10));
-      if (placement === undefined) {
-        return placements.size > 0 && (target.focusable || target.visible)
-          ? Object.freeze({ ...target, focusable: false, visible: false })
-          : target;
-      }
-      // A node a scroll owner merely clipped stays focusable: focusing it reveals it.
-      if (revealable.has(target.nodeId.toString(10))) {
-        return target.visible ? target : Object.freeze({ ...target, visible: true });
-      }
-      const focusable = target.focusable && placement.visible;
-      return focusable === target.focusable && placement.visible === target.visible
-        ? target
-        : Object.freeze({ ...target, focusable, visible: placement.visible });
-    }),
-  );
-  const enabledTargetIds = new Set(
-    targets
-      .filter((target) => target.focusable && !target.disabled && target.visible)
-      .map((target) => target.nodeId.toString(10)),
-  );
-  return Object.freeze({ enabledTargetIds, targets });
 }

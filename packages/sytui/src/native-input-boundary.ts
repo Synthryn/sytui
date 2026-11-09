@@ -355,18 +355,97 @@ function geometryWitnessMatches(
   );
 }
 
+interface EvidenceCore {
+  readonly targets: InputInteractionArtifactSnapshot["targets"];
+  readonly hitRegionSource: InputInteractionArtifactSnapshot["hitRegions"];
+  readonly focusScopes: InputInteractionArtifactSnapshot["focusScopes"];
+  readonly placements: readonly NativeGeometryPlacement[] | undefined;
+  readonly geometryHitRegions: readonly NativeGeometryHitRegion[] | undefined;
+  readonly bindings: readonly NativeTargetBinding[];
+  readonly session: bigint;
+  readonly boundPlacements: readonly NativeGeometryPlacement[] | undefined;
+  readonly boundHitRegions: readonly NativeGeometryHitRegion[] | undefined;
+  readonly nativeTargets: readonly NativeInteractionTarget[];
+  readonly nativeHitRegions: readonly NativeInteractionHitRegion[];
+  readonly focusCandidates: readonly NativeInteractionFocusCandidate[];
+}
+
+// A text-only commit hands in the same placement, hit-region, target and binding arrays it did
+// before (the assembler and artifact snapshots share unchanged arrays). Every array derived from
+// them is then identical too, so the previous commit's derived arrays are returned as they are.
+let lastEvidenceCore: EvidenceCore | undefined;
+
+function evidenceCoreMatches(
+  core: EvidenceCore | undefined,
+  artifacts: InputInteractionArtifactSnapshot,
+  geometry: NativeInteractionGeometry | undefined,
+  bindings: readonly NativeTargetBinding[],
+  session: bigint,
+): core is EvidenceCore {
+  return (
+    core !== undefined &&
+    core.session === session &&
+    core.targets === artifacts.targets &&
+    core.hitRegionSource === artifacts.hitRegions &&
+    core.focusScopes === artifacts.focusScopes &&
+    core.placements === geometry?.placements &&
+    core.geometryHitRegions === geometry?.hitRegions &&
+    core.bindings === bindings
+  );
+}
+
 export function nativeEvidence(
   commit: NativeCommitEvidence,
   artifacts: InputInteractionArtifactSnapshot,
   geometry: NativeInteractionGeometry | undefined = commit.geometry,
   targetBindings: readonly NativeTargetBinding[] = [],
 ): NativeInteractionEvidence {
-  const nativeGeometry = boundGeometry(geometry, targetBindings);
+  const session = BigInt(commit.sessionGeneration);
+  const reused = evidenceCoreMatches(lastEvidenceCore, artifacts, geometry, targetBindings, session)
+    ? lastEvidenceCore
+    : undefined;
+  const nativeGeometry =
+    reused === undefined
+      ? boundGeometry(geometry, targetBindings)
+      : geometry === undefined
+        ? undefined
+        : Object.freeze({
+            ...geometry,
+            placements: reused.boundPlacements ?? geometry.placements,
+            ...(reused.boundHitRegions === undefined ? {} : { hitRegions: reused.boundHitRegions }),
+          });
   if (nativeGeometry !== undefined && !geometryWitnessMatches(nativeGeometry, commit)) {
     if (nativeGeometry.witness !== undefined) {
       throw new Error("native geometry witness does not match its applied commit");
     }
   }
+  const core =
+    reused ??
+    deriveEvidenceCore(commit, artifacts, geometry, targetBindings, nativeGeometry, session);
+  lastEvidenceCore = core;
+  return Object.freeze({
+    sessionGeneration: commit.sessionGeneration,
+    sceneRevision: commit.sceneRevision,
+    targets: core.nativeTargets,
+    commit: Object.freeze({
+      ...commit,
+      ...(nativeGeometry === undefined ? {} : { geometry: nativeGeometry }),
+    }),
+    ...(nativeGeometry?.hitRegions !== undefined || artifacts.hitRegions.length > 0
+      ? { hitRegions: core.nativeHitRegions }
+      : {}),
+    focusCandidates: core.focusCandidates,
+  });
+}
+
+function deriveEvidenceCore(
+  commit: NativeCommitEvidence,
+  artifacts: InputInteractionArtifactSnapshot,
+  geometry: NativeInteractionGeometry | undefined,
+  bindings: readonly NativeTargetBinding[],
+  nativeGeometry: NativeInteractionGeometry | undefined,
+  session: bigint,
+): EvidenceCore {
   const targets = Object.freeze(
     artifacts.targets
       .filter((entry) => hasNativePlacement(nativeGeometry, entry.nodeId))
@@ -403,19 +482,20 @@ export function nativeEvidence(
       );
     }
   }
-  return Object.freeze({
-    sessionGeneration: commit.sessionGeneration,
-    sceneRevision: commit.sceneRevision,
-    targets,
-    commit: Object.freeze({
-      ...commit,
-      ...(nativeGeometry === undefined ? {} : { geometry: nativeGeometry }),
-    }),
-    ...(nativeGeometry?.hitRegions !== undefined || artifacts.hitRegions.length > 0
-      ? { hitRegions }
-      : {}),
+  return {
+    targets: artifacts.targets,
+    hitRegionSource: artifacts.hitRegions,
+    focusScopes: artifacts.focusScopes,
+    placements: geometry?.placements,
+    geometryHitRegions: geometry?.hitRegions,
+    bindings,
+    session,
+    boundPlacements: nativeGeometry?.placements,
+    boundHitRegions: nativeGeometry?.hitRegions,
+    nativeTargets: targets,
+    nativeHitRegions: hitRegions,
     focusCandidates: Object.freeze(focusCandidates),
-  });
+  };
 }
 
 function nativeHitRegions(

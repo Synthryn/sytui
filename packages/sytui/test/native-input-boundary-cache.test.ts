@@ -199,3 +199,70 @@ describe("native input boundary reuse", () => {
     expect(reused).toBeGreaterThan(500);
   });
 });
+
+function runEnvelopeSequence() {
+  let placements = [1, 2, 3, 4].map((node) => placement(node, 1, node));
+  let hitRegions = [1, 2, 3, 4].map((node) => hitRegion(node, 1, node));
+  let targets = [1, 2, 3, 4].map((node) => artifactTarget(BigInt(node), "content"));
+  const bindings: NativeTargetBinding[] = [2, 4].map((node) => ({
+    publicNode: String(node),
+    nativeNode: String(100 + node),
+    generation: "1",
+  }));
+  const base = baseArtifacts();
+  // Each swap replaces exactly one array, as a commit that touches one kind of data would.
+  const swaps = new Map<number, () => void>([
+    [5, () => (placements = placements.map((e, i) => (i === 2 ? placement(3, 1, 9) : e)))],
+    [8, () => (hitRegions = hitRegions.map((e, i) => (i === 0 ? hitRegion(1, 1, 7) : e)))],
+    [10, () => (targets = targets.map((e, i) => (i === 3 ? artifactTarget(4n, "modal") : e)))],
+  ]);
+  const inputs = [];
+  for (let step = 1; step <= 12; step += 1) {
+    swaps.get(step)?.();
+    const commit: NativeCommitEvidence = {
+      acknowledged: true,
+      transaction: String(step),
+      sessionGeneration: 9n,
+      sceneRevision: "4",
+      rootEpoch: "2",
+      viewport: { columns: 80, rows: 24 },
+    };
+    const geometry = { geometryHash: String(step), placements, hitRegions };
+    inputs.push({ commit, artifacts: { ...base, targets }, geometry });
+  }
+  // The cache holds one entry, so the warm pass runs alone before the cold copies.
+  const warm = inputs.map((i) =>
+    outcome(() => nativeEvidence(i.commit, i.artifacts, i.geometry, bindings)),
+  );
+  const cold = inputs.map((i) =>
+    outcome(() =>
+      nativeEvidence(
+        structuredClone(i.commit),
+        structuredClone(i.artifacts),
+        structuredClone(i.geometry),
+        structuredClone(bindings),
+      ),
+    ),
+  );
+  const sharedTargets = warm.filter((entry, index) => {
+    const before = warm[index - 1];
+    return (
+      before !== undefined &&
+      "value" in entry &&
+      "value" in before &&
+      entry.value.targets === before.value.targets
+    );
+  }).length;
+  return { warm, cold, sharedTargets, accepted: warm.filter((entry) => "value" in entry).length };
+}
+
+describe("native input boundary array reuse", () => {
+  // Text-only commits hand in new envelopes around the previous arrays; the evidence derived from
+  // them must equal a cold derivation over copies, and the derived arrays are shared.
+  it("matches a cold derivation when only the envelopes change", () => {
+    const { warm, cold, sharedTargets, accepted } = runEnvelopeSequence();
+    expect(warm).toEqual(cold);
+    expect(accepted).toBe(12);
+    expect(sharedTargets).toBeGreaterThanOrEqual(6);
+  });
+});
