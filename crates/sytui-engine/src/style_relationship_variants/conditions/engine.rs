@@ -65,6 +65,8 @@ pub(super) struct Environment {
     pub(super) reduced_motion: Option<bool>,
     pub(super) dark: Option<bool>,
     pub(super) hover_capable: Option<bool>,
+    pub(super) portrait: Option<bool>,
+    pub(super) high_contrast: Option<bool>,
     supports: BTreeMap<String, bool>,
 }
 
@@ -147,7 +149,12 @@ impl StyleConditionEngine {
     }
 
     pub(super) fn supports_verdict(&self, query: &str) -> Option<bool> {
-        self.environment.supports.get(query).copied()
+        // A published verdict wins; otherwise lowering decides what it can represent.
+        self.environment
+            .supports
+            .get(query)
+            .copied()
+            .or_else(|| crate::style_css::supports_query(query))
     }
 
     pub(super) fn parent_of(&self, node: NodeId) -> Option<NodeId> {
@@ -408,6 +415,18 @@ impl StyleConditionEngine {
     pub fn set_hover_capable(&mut self, value: Option<bool>) -> ConditionInvalidation {
         let changed = std::mem::replace(&mut self.environment.hover_capable, value) != value;
         self.finish(changed.then_some(Dep::HoverCapable))
+    }
+
+    /// Commit whether the viewport is taller than wide in pixels.
+    pub fn set_portrait(&mut self, value: Option<bool>) -> ConditionInvalidation {
+        let changed = std::mem::replace(&mut self.environment.portrait, value) != value;
+        self.finish(changed.then_some(Dep::Orientation))
+    }
+
+    /// Commit the host's high-contrast / forced-colors state.
+    pub fn set_high_contrast(&mut self, value: Option<bool>) -> ConditionInvalidation {
+        let changed = std::mem::replace(&mut self.environment.high_contrast, value) != value;
+        self.finish(changed.then_some(Dep::HighContrast))
     }
 
     /// Commit native lowering's verdict for one `@supports` query (`None`

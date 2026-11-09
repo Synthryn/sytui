@@ -12,6 +12,22 @@ export const RECORD_LIMITS = {
   children: 32,
   programs: 256,
 } as const;
+/** Media features the native condition engine evaluates (terminal evidence, not browser media). */
+export const MEDIA_FEATURES = [
+  "min-columns",
+  "max-columns",
+  "prefers-reduced-motion",
+  "dark",
+  "hover",
+  "pointer-fine",
+  "pointer-coarse",
+  "pointer-none",
+  "orientation-portrait",
+  "forced-colors",
+  "prefers-contrast-more",
+  "prefers-contrast-less",
+] as const;
+export type MediaFeature = (typeof MEDIA_FEATURES)[number];
 export const STATES = [
   "hover",
   "focus",
@@ -50,7 +66,7 @@ export type Condition =
   | { kind: "relation"; relation: Relation; name: string; inner: Condition }
   | {
       kind: "media";
-      feature: "min-columns" | "max-columns" | "prefers-reduced-motion" | "dark" | "hover";
+      feature: MediaFeature;
       value: number;
     }
   | { kind: "container"; name: string; minColumns: number; maxColumns: number }
@@ -198,13 +214,7 @@ function condition(value: unknown, depth: number, budget: { nodes: number }): Co
       keys(v, ["kind", "feature", "value"]);
       return {
         kind: "media",
-        feature: choice(v.feature, [
-          "min-columns",
-          "max-columns",
-          "prefers-reduced-motion",
-          "dark",
-          "hover",
-        ]),
+        feature: choice(v.feature, MEDIA_FEATURES),
         value: uint(v.value),
       };
     case "container": {

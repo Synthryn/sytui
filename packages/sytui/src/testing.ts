@@ -6,6 +6,7 @@ import type { SytuiApp, SytuiTerminalDimensions } from "./facade-types.ts";
 import { createSourceApp } from "./host-app.ts";
 import type { TailwindCompilerOptions } from "./tailwind/compiler.ts";
 import type { SytuiTheme } from "./public-types.ts";
+import type { StyleEnvironment } from "./public-types-style.ts";
 import { createScreen, frameText, type Screen } from "./testing-screen.ts";
 import { TestInputStream, TestOutputStream } from "./testing-streams.ts";
 import { createUser, type User } from "./testing-user.ts";
@@ -29,6 +30,8 @@ export interface RenderOptions {
   readonly strictUtilities?: boolean;
   /** The application's own Tailwind `@theme` and `@custom-variant` entries. */
   readonly tailwind?: TailwindCompilerOptions;
+  /** Terminal preferences and capabilities feeding `dark:`, `motion-*:`, `pointer-*:`, `forced-colors:` and similar variants. */
+  readonly styleEnvironment?: StyleEnvironment;
 }
 
 export interface RenderResult {
@@ -118,6 +121,9 @@ export async function render(
       resourceProfile: RESOURCE_PROFILE,
     },
     ...(options.theme === undefined ? {} : { theme: options.theme }),
+    ...(options.styleEnvironment === undefined
+      ? {}
+      : { render: { styleEnvironment: options.styleEnvironment } }),
     actions: assembly.actionRegistry,
     source: assembly.source,
   });

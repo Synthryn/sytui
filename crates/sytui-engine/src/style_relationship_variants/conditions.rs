@@ -339,6 +339,10 @@ pub(super) enum ConditionDependency {
     Dark,
     /// Hover capability.
     HoverCapable,
+    /// Viewport orientation.
+    Orientation,
+    /// High-contrast / forced-colors preference.
+    HighContrast,
     /// Native `@supports` verdict for one query.
     Supports(String),
 }

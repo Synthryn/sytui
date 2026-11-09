@@ -327,9 +327,53 @@ fn preference_media_compare_the_requested_boolean() {
 }
 
 #[test]
+fn terminal_media_features_follow_their_host_evidence() {
+    let mut engine = family();
+    engine.set_hover_capable(Some(true));
+    assert!(active(&mut engine, 1, &media("pointer-coarse", 1)), "a cell mouse is coarse");
+    assert!(!active(&mut engine, 1, &media("pointer-fine", 1)));
+    assert!(!active(&mut engine, 1, &media("pointer-none", 1)));
+    engine.set_hover_capable(Some(false));
+    assert!(active(&mut engine, 1, &media("pointer-none", 1)));
+    assert!(!active(&mut engine, 1, &media("pointer-coarse", 1)));
+    engine.set_hover_capable(None);
+    let unknown = engine.evaluate(target(node(1)), &media("pointer-none", 1)).expect("unknown");
+    assert!(!unknown.active && unknown.unknown);
+
+    engine.set_high_contrast(Some(true));
+    for feature in ["forced-colors", "prefers-contrast-more"] {
+        assert!(active(&mut engine, 1, &media(feature, 1)), "{feature}");
+    }
+    assert!(!active(&mut engine, 1, &media("prefers-contrast-less", 1)));
+    engine.set_high_contrast(Some(false));
+    assert!(!active(&mut engine, 1, &media("forced-colors", 1)));
+    assert!(active(&mut engine, 1, &media("forced-colors", 0)));
+
+    engine.set_portrait(Some(true));
+    assert!(active(&mut engine, 1, &media("orientation-portrait", 1)));
+    assert!(!active(&mut engine, 1, &media("orientation-portrait", 0)));
+    engine.set_portrait(Some(false));
+    assert!(active(&mut engine, 1, &media("orientation-portrait", 0)), "landscape");
+}
+
+#[test]
+fn supports_is_decided_by_what_lowering_accepts() {
+    use sytui_engine::style_css::supports_query;
+    assert_eq!(supports_query("(display: grid)"), Some(true));
+    assert_eq!(supports_query("(display: nonsense-keyword)"), Some(false));
+    assert_eq!(supports_query("(no-such-property: 1)"), Some(false));
+    assert_eq!(supports_query("not (display: grid)"), Some(false));
+    assert_eq!(supports_query("(display: grid) and (display: flex)"), Some(true));
+    assert_eq!(supports_query("(display: grid) and (no-such-property: 1)"), Some(false));
+    assert_eq!(supports_query("(no-such-property: 1) or (display: flex)"), Some(true));
+    assert_eq!(supports_query("selector(:has(a))"), None, "undecidable constructs stay undecided");
+    assert_eq!(supports_query("(display: grid) and selector(a)"), None);
+}
+
+#[test]
 fn supports_uses_native_verdicts_and_never_defaults_to_true() {
     let mut engine = family();
-    let query = "(background-image: linear-gradient(in lab, red, red))";
+    let query = "selector(:has(a))";
     let supports = Condition::Supports { query };
     let outcome = engine.evaluate(target(node(1)), &supports).expect("evaluate");
     assert!(!outcome.active && outcome.unknown);

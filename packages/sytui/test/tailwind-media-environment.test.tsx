@@ -1,0 +1,52 @@
+import { createElement as h, type ReactElement } from "react";
+import { describe, expect, it } from "vitest";
+import { render } from "../src/testing.ts";
+
+const probe = (variant: string): ReactElement =>
+  h("view", { className: `${variant}:pl-8` }, h("text", null, "P"));
+const indented = (mounted: Awaited<ReturnType<typeof render>>): boolean =>
+  (
+    mounted
+      .frame()
+      .split("\n")
+      .find((row) => row.includes("P")) ?? ""
+  ).indexOf("P") > 0;
+
+describe("terminal media features", () => {
+  it.each([
+    ["forced-colors", { noColor: true }, { noColor: false }],
+    ["contrast-more", { noColor: true }, { noColor: false }],
+    ["dark", { colorScheme: "dark" as const }, { colorScheme: "light" as const }],
+    ["motion-reduce", { reducedMotion: true }, { reducedMotion: false }],
+  ])("%s follows the host style environment", async (variant, on, off) => {
+    const enabled = await render(probe(variant), { columns: 40, rows: 6, styleEnvironment: on });
+    expect(indented(enabled)).toBe(true);
+    await enabled.unmount();
+    const disabled = await render(probe(variant), {
+      columns: 40,
+      rows: 6,
+      ...(off === undefined ? {} : { styleEnvironment: off }),
+    });
+    expect(indented(disabled)).toBe(false);
+    await disabled.unmount();
+  });
+
+  it("a negotiated terminal mouse is a coarse pointer, never a fine one", async () => {
+    const coarse = await render(probe("pointer-coarse"), { columns: 40, rows: 6 });
+    expect(indented(coarse)).toBe(true);
+    await coarse.unmount();
+    const fine = await render(probe("pointer-fine"), { columns: 40, rows: 6 });
+    expect(indented(fine)).toBe(false);
+    await fine.unmount();
+  });
+
+  it("orientation compares viewport pixels with the default 1:2 cell", async () => {
+    const wide = await render(probe("portrait"), { columns: 80, rows: 24 });
+    expect(indented(wide)).toBe(false);
+    await wide.user.resize(40, 24);
+    expect(indented(wide)).toBe(true);
+    await wide.user.resize(48, 24);
+    expect(indented(wide)).toBe(false);
+    await wide.unmount();
+  });
+});

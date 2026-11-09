@@ -20,6 +20,9 @@ pub struct ProgramEnvironment {
     pub reduced_motion: Option<bool>,
     /// `hover: hover`.
     pub hover_capable: Option<bool>,
+    /// High-contrast preference and forced colors (`NO_COLOR`-style hosts that strip author
+    /// palettes); drives `prefers-contrast: more` and `forced-colors: active`.
+    pub high_contrast: Option<bool>,
 }
 
 /// One structured style diagnostic, emitted once per `(program, code)`.
@@ -84,6 +87,8 @@ pub(crate) struct ProgramEval {
     /// Per targeted node: the filters evaluated for it and the `(owner, program)` pairs applied.
     pub(crate) inherited: BTreeMap<NodeId, InheritedPrograms>,
     pub(crate) scope_seen: BTreeMap<NodeId, ThemeScopeId>,
+    /// Custom properties each node's active programs declare, inherited by its descendants.
+    pub(crate) custom_properties: BTreeMap<NodeId, BTreeMap<String, String>>,
     pub(crate) projected: BTreeSet<NodeId>,
     seen: BTreeSet<(u32, String)>,
     pub(crate) diagnostics: Vec<StyleDiagnostic>,
@@ -106,6 +111,7 @@ impl Default for ProgramEval {
             targeting: BTreeMap::new(),
             inherited: BTreeMap::new(),
             scope_seen: BTreeMap::new(),
+            custom_properties: BTreeMap::new(),
             projected: BTreeSet::new(),
             seen: BTreeSet::new(),
             diagnostics: Vec::new(),

@@ -30,15 +30,11 @@ fn cascade_key(
     )
 }
 
-/// Custom-property environment of one candidate set: defaults, overridden by the cascade winner
-/// of every `--*` declaration across all programs of the set.
-fn environment(programs: &[&ProgramRecord<'_>]) -> BTreeMap<String, String> {
-    let mut raw = BTreeMap::new();
-    for program in programs {
-        for default in &program.custom_property_defaults {
-            raw.insert(default.name.to_owned(), default.value.to_owned());
-        }
-    }
+/// Custom properties declared by the cascade winners of one candidate set (`--*` declarations).
+///
+/// These are the values a node publishes to its descendants; the declaration-site text is kept
+/// raw and resolved against the consuming node's environment.
+pub fn declared_custom_properties(programs: &[&ProgramRecord<'_>]) -> BTreeMap<String, String> {
     let mut declared: Vec<_> = programs
         .iter()
         .enumerate()
@@ -52,9 +48,22 @@ fn environment(programs: &[&ProgramRecord<'_>]) -> BTreeMap<String, String> {
         })
         .collect();
     declared.sort_by(|a, b| a.0.cmp(&b.0));
-    for (_, declaration) in declared {
-        raw.insert(declaration.property.to_owned(), declaration.value.to_owned());
+    declared
+        .into_iter()
+        .map(|(_, declaration)| (declaration.property.to_owned(), declaration.value.to_owned()))
+        .collect()
+}
+
+/// Custom-property environment of one candidate set: defaults, overridden by the cascade winner
+/// of every `--*` declaration across all programs of the set.
+fn environment(programs: &[&ProgramRecord<'_>]) -> BTreeMap<String, String> {
+    let mut raw = BTreeMap::new();
+    for program in programs {
+        for default in &program.custom_property_defaults {
+            raw.insert(default.name.to_owned(), default.value.to_owned());
+        }
     }
+    raw.extend(declared_custom_properties(programs));
     raw
 }
 
@@ -79,7 +88,7 @@ fn lower_one(
 /// `programs` are the rule branches of one candidate whose conditions already passed (the
 /// caller evaluates conditions). `--tw-*` and theme variables resolve against one shared
 /// environment, so intermediate variables written by one branch are seen by all of them.
-/// `external` supplies late-bound theme values, overriding `customPropertyDefaults` but never a
+/// `external` supplies late-bound values (inherited custom properties, then theme scope), overriding `customPropertyDefaults` but never a
 /// variable declared by the set itself.
 ///
 /// Every declaration either appears in [`LoweredSet::declarations`] (shorthands expand to

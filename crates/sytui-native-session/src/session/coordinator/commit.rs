@@ -185,6 +185,7 @@ pub(in crate::session) fn apply_pending_commit(
         dark: pending.context.dark,
         reduced_motion: pending.context.reduced_motion,
         hover_capable: pending.context.hover_capable,
+        high_contrast: Some(pending.context.no_color),
     });
     candidate
         .set_style_state_evidence_in_place_with_rich_budget(

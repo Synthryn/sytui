@@ -49,6 +49,7 @@ fn hover_environment(engine: &mut Engine, dark: Option<bool>) {
         dark,
         reduced_motion: None,
         hover_capable: Some(true),
+        high_contrast: None,
     });
 }
 
@@ -258,6 +259,7 @@ fn diagnostics_are_reported_once_per_program_and_code() {
         dark: None,
         reduced_motion: Some(true),
         hover_capable: Some(true),
+        high_contrast: None,
     });
     // `rounded-full` is retained; `motion-reduce:transition-none` lowers to a declaration the
     // retained style cannot hold (transitions execute in C8).

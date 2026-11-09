@@ -1,5 +1,5 @@
 /** Maps official Tailwind selectors and at-rules onto the frozen record condition AST. */
-import type { Condition, STATES } from "./contract.ts";
+import type { Condition, MediaFeature, STATES } from "./contract.ts";
 import {
   complexSpecificity,
   parseSelectorList,
@@ -294,8 +294,25 @@ function features(query: string): string[] {
   return query.trim().split(/\s+and\s+/u);
 }
 
-const BOOLEAN_FEATURES = [
+/** `(query: yes)` is `feature = 1`; `(query: no)`, when present, is `feature = 0`. */
+const BOOLEAN_FEATURES: readonly {
+  query: string;
+  feature: MediaFeature;
+  yes: string;
+  no?: string;
+}[] = [
   { query: "hover", feature: "hover", yes: "hover", no: "none" },
+  { query: "any-hover", feature: "hover", yes: "hover", no: "none" },
+  { query: "pointer", feature: "pointer-fine", yes: "fine" },
+  { query: "pointer", feature: "pointer-coarse", yes: "coarse" },
+  { query: "pointer", feature: "pointer-none", yes: "none" },
+  { query: "any-pointer", feature: "pointer-fine", yes: "fine" },
+  { query: "any-pointer", feature: "pointer-coarse", yes: "coarse" },
+  { query: "any-pointer", feature: "pointer-none", yes: "none" },
+  { query: "orientation", feature: "orientation-portrait", yes: "portrait", no: "landscape" },
+  { query: "forced-colors", feature: "forced-colors", yes: "active", no: "none" },
+  { query: "prefers-contrast", feature: "prefers-contrast-more", yes: "more", no: "no-preference" },
+  { query: "prefers-contrast", feature: "prefers-contrast-less", yes: "less" },
   {
     query: "prefers-reduced-motion",
     feature: "prefers-reduced-motion",
@@ -303,7 +320,7 @@ const BOOLEAN_FEATURES = [
     no: "no-preference",
   },
   { query: "prefers-color-scheme", feature: "dark", yes: "dark", no: "light" },
-] as const;
+];
 
 function media(params: string): Condition[] {
   const query = params.trim();

@@ -13,7 +13,7 @@ use crate::{
     style_css::{
         LoweredDeclaration, LoweredSet,
         contract::{Condition, ProgramRecord, Subject},
-        lower_programs,
+        declared_custom_properties, lower_programs,
     },
     style_programs::{
         InheritedPrograms, OwnedProgramRecord, cascade_rank, condition_evidence, project_winners,
@@ -73,6 +73,7 @@ impl EngineState {
                 self.program_eval.scope_seen.remove(&id);
                 self.program_eval.targeting.remove(&id);
                 self.program_eval.inherited.remove(&id);
+                self.program_eval.custom_properties.remove(&id);
             }
         }
     }
@@ -210,13 +211,23 @@ impl EngineState {
         dirty: &mut BTreeSet<ConditionTarget>,
         new_frame: bool,
     ) -> EngineResult<()> {
-        let columns = self.style_cache_context.viewport().map(|viewport| viewport.columns);
+        let viewport = self.style_cache_context.viewport();
+        let columns = viewport.map(|viewport| viewport.columns);
+        // Pixel aspect of the viewport; an unmeasured cell is the conventional 1:2.
+        let (cell_width, cell_height) = self
+            .cell_pixel_metrics
+            .map_or((1, 2), |cell| (u64::from(cell.width()), u64::from(cell.height())));
+        let portrait = viewport.map(|viewport| {
+            u64::from(viewport.columns) * cell_width < u64::from(viewport.rows) * cell_height
+        });
         let environment = self.program_eval.environment;
         let engine = &mut self.program_eval.conditions;
         dirty.extend(engine.set_columns(columns).dirty);
         dirty.extend(engine.set_dark(environment.dark).dirty);
         dirty.extend(engine.set_reduced_motion(environment.reduced_motion).dirty);
         dirty.extend(engine.set_hover_capable(environment.hover_capable).dirty);
+        dirty.extend(engine.set_high_contrast(environment.high_contrast).dirty);
+        dirty.extend(engine.set_portrait(portrait).dirty);
         self.program_eval.environment_fed = Some((columns, environment));
 
         let wanted = self.program_eval.container_columns.clone();
@@ -264,6 +275,31 @@ impl EngineState {
             current = self.nodes.get(&id).and_then(|retained| retained.parent);
         }
         ROOT_THEME_SCOPE
+    }
+
+    fn node_depth(&self, node: NodeId) -> usize {
+        let mut depth = 0;
+        let mut current = self.nodes.get(&node).and_then(|retained| retained.parent);
+        while let Some(id) = current {
+            depth += 1;
+            current = self.nodes.get(&id).and_then(|retained| retained.parent);
+        }
+        depth
+    }
+
+    /// Nearest ancestor value of an inheritable custom property (CSS inheritance over the
+    /// retained tree; the node's own declarations are resolved before this is consulted).
+    fn inherited_custom_property(&self, node: NodeId, name: &str) -> Option<String> {
+        let mut current = self.nodes.get(&node).and_then(|retained| retained.parent);
+        while let Some(id) = current {
+            if let Some(value) =
+                self.program_eval.custom_properties.get(&id).and_then(|own| own.get(name))
+            {
+                return Some(value.clone());
+            }
+            current = self.nodes.get(&id).and_then(|retained| retained.parent);
+        }
+        None
     }
 
     fn program_nodes_below(&self, root: NodeId, out: &mut BTreeSet<NodeId>) {
@@ -415,9 +451,9 @@ impl EngineState {
         dirty: &BTreeSet<ConditionTarget>,
         pending_dirty: &mut BTreeMap<(NodeId, NodeGeneration), DirtyFlags>,
         budget: &mut Option<&mut dyn RichStyleBudget>,
-    ) -> EngineResult<()> {
+    ) -> EngineResult<bool> {
         let Some(handle) = self.nodes.get(&node_id).map(|node| node.handle) else {
-            return Ok(());
+            return Ok(false);
         };
         let relation = RelationshipNode::new(handle.node(), handle.generation());
         let shared = self.programs.attached_shared(node_id);
@@ -506,7 +542,7 @@ impl EngineState {
             self.program_eval.inherited.insert(node_id, InheritedPrograms { filtered, applied });
         }
         if !changed {
-            return Ok(());
+            return Ok(false);
         }
         self.program_eval.stats.node_restyles += 1;
 
@@ -528,16 +564,37 @@ impl EngineState {
         }
         let scope = self.effective_scope(node_id);
         let reads = RefCell::new(Vec::<ThemeRead>::new());
+        // One variable environment per node: Tailwind composes `--tw-*` across candidates.
+        let members: Vec<&ProgramRecord<'_>> =
+            groups.iter().flat_map(|(_, members)| members.iter().copied()).collect();
+        let own_properties = declared_custom_properties(&members);
+        let custom_changed = if own_properties.is_empty() {
+            self.program_eval.custom_properties.remove(&node_id).is_some()
+        } else {
+            self.program_eval.custom_properties.insert(node_id, own_properties.clone())
+                != Some(own_properties)
+        };
+        // `@property` registrations with `inherits: false` never take an ancestor's value.
+        let isolated: BTreeSet<&str> = members
+            .iter()
+            .flat_map(|record| record.custom_property_defaults.iter())
+            .filter(|default| !default.inherits)
+            .map(|default| default.name)
+            .collect();
         let set: LoweredSet = {
             let scopes = self.programs.scopes();
+            // Precedence: the node's own declarations (the evaluator's environment), the
+            // nearest ancestor's, the theme scope, then the `@property` initial value.
             let lookup = |name: &str| -> Option<String> {
+                if !isolated.contains(name) {
+                    if let Some(value) = self.inherited_custom_property(node_id, name) {
+                        return Some(value);
+                    }
+                }
                 let resolution = scopes.resolve_variable(scope, name).ok()?;
                 reads.borrow_mut().extend(resolution.reads);
                 resolution.value
             };
-            // One variable environment per node: Tailwind composes `--tw-*` across candidates.
-            let members: Vec<&ProgramRecord<'_>> =
-                groups.iter().flat_map(|(_, members)| members.iter().copied()).collect();
             lower_programs(&members, Some(&lookup))
         };
         let group_of = |program_id: u32| {
@@ -592,7 +649,7 @@ impl EngineState {
             .node_mut(&node_id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
         if node.class_styles == styles {
-            return Ok(());
+            return Ok(custom_changed);
         }
         node.class_styles = styles;
         rebuild_styles(node, budget)?;
@@ -600,7 +657,7 @@ impl EngineState {
             .invalidate_identity(crate::layout_mapping::SYNTHETIC_LAYOUT_ROOT_ID);
         self.invalidate_intrinsic_node_and_ancestors(node_id);
         self.collect_dirty(handle, STYLE_CLASS_DIRTY_FLAGS, pending_dirty);
-        Ok(())
+        Ok(custom_changed)
     }
 
     /// Re-evaluate the programs affected by attachment, evidence, environment, theme and
@@ -658,11 +715,22 @@ impl EngineState {
             }
         }
         targeted.retain(|id| !forced.contains(id));
-        for node in forced {
-            self.restyle_program_node(node, true, &dirty, pending_dirty, budget)?;
-        }
+        // Ancestors first: a changed custom property restyles the programs below it.
+        let mut queue: BTreeMap<(usize, NodeId), bool> = BTreeMap::new();
         for node in targeted {
-            self.restyle_program_node(node, false, &dirty, pending_dirty, budget)?;
+            queue.insert((self.node_depth(node), node), false);
+        }
+        for node in forced {
+            queue.insert((self.node_depth(node), node), true);
+        }
+        while let Some(((_, node), force)) = queue.pop_first() {
+            if self.restyle_program_node(node, force, &dirty, pending_dirty, budget)? {
+                let mut below = BTreeSet::new();
+                self.program_nodes_below(node, &mut below);
+                for id in below {
+                    queue.insert((self.node_depth(id), id), true);
+                }
+            }
         }
         Ok(())
     }

@@ -193,7 +193,14 @@ impl<'e> Walk<'e> {
             }
             "prefers-reduced-motion" => (Dep::ReducedMotion, env.reduced_motion),
             "dark" => (Dep::Dark, env.dark),
-            "hover" => (Dep::HoverCapable, env.hover_capable),
+            "hover" | "pointer-coarse" => (Dep::HoverCapable, env.hover_capable),
+            // A terminal mouse reports cell positions: a coarse pointer when present, never a
+            // pixel-accurate fine one, and no pointer at all otherwise.
+            "pointer-fine" => (Dep::HoverCapable, env.hover_capable.map(|_| false)),
+            "pointer-none" => (Dep::HoverCapable, env.hover_capable.map(|capable| !capable)),
+            "orientation-portrait" => (Dep::Orientation, env.portrait),
+            "forced-colors" | "prefers-contrast-more" => (Dep::HighContrast, env.high_contrast),
+            "prefers-contrast-less" => (Dep::HighContrast, env.high_contrast.map(|_| false)),
             _ => {
                 self.diagnose(ConditionDiagnosticCode::UnsupportedCondition, feature);
                 return Tri::Unknown;

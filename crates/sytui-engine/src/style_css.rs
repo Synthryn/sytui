@@ -11,10 +11,12 @@ mod lower;
 mod math;
 mod paint;
 mod props;
+mod supports;
 mod tokens;
 mod value;
 
-pub use lower::lower_programs;
+pub use lower::{declared_custom_properties, lower_programs};
+pub use supports::supports_query;
 pub use value::{
     Color, Diagnostic, Gradient, GradientKind, GradientStop, InterpolationSpace, Length,
     LengthExpr, LengthSum, LinearDirection, LoweredDeclaration, LoweredSet, LoweredValue,
