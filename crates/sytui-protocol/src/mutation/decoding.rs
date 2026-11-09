@@ -4,21 +4,19 @@ use super::decode_value::{read_property_value, read_style_parameter_value};
 
 use super::model::U64_BYTES;
 use super::model::{
-    MUTATION_HEADER_BYTES, MUTATION_MAGIC, MUTATION_TAG_APPEND, MUTATION_TAG_ATTACH_PROGRAMS,
-    MUTATION_TAG_CALLBACK_TOKEN, MUTATION_TAG_COMMIT, MUTATION_TAG_CREATE_ROOT,
-    MUTATION_TAG_CREATE_TEXT, MUTATION_TAG_CREATE_VIEW, MUTATION_TAG_DELETE,
-    MUTATION_TAG_DELETE_TEXT, MUTATION_TAG_INSERT_BEFORE, MUTATION_TAG_INSERT_TEXT,
-    MUTATION_TAG_REGISTER_PROGRAMS, MUTATION_TAG_REMOVE, MUTATION_TAG_REMOVE_PROPERTY,
-    MUTATION_TAG_REMOVE_STYLE, MUTATION_TAG_REMOVE_THEME_SCOPE, MUTATION_TAG_RETIRE_PROGRAMS,
-    MUTATION_TAG_SET_CUSTOM_PAINT, MUTATION_TAG_SET_PROPERTY, MUTATION_TAG_SET_STYLE,
-    MUTATION_TAG_SET_STYLE_AUTHORING, MUTATION_TAG_SET_STYLE_AUTHORING_THEME,
-    MUTATION_TAG_SET_STYLE_CLASSES, MUTATION_TAG_SET_STYLE_PARAMETER, MUTATION_TAG_SET_TEXT,
-    MUTATION_TAG_SET_THEME_SCOPE, Mutation, MutationBatch,
+    MUTATION_HEADER_BYTES, MUTATION_MAGIC, MUTATION_TAG_APPEND, MUTATION_TAG_CALLBACK_TOKEN,
+    MUTATION_TAG_COMMIT, MUTATION_TAG_CREATE_ROOT, MUTATION_TAG_CREATE_TEXT,
+    MUTATION_TAG_CREATE_VIEW, MUTATION_TAG_DELETE, MUTATION_TAG_DELETE_TEXT,
+    MUTATION_TAG_INSERT_BEFORE, MUTATION_TAG_INSERT_TEXT, MUTATION_TAG_REMOVE,
+    MUTATION_TAG_REMOVE_PROPERTY, MUTATION_TAG_REMOVE_STYLE, MUTATION_TAG_SET_CUSTOM_PAINT,
+    MUTATION_TAG_SET_PROPERTY, MUTATION_TAG_SET_STYLE, MUTATION_TAG_SET_STYLE_AUTHORING,
+    MUTATION_TAG_SET_STYLE_AUTHORING_THEME, MUTATION_TAG_SET_STYLE_CLASSES,
+    MUTATION_TAG_SET_STYLE_PARAMETER, MUTATION_TAG_SET_TEXT, Mutation, MutationBatch,
 };
 use super::validation::{
     require_custom_paint_revision, require_style_authoring_revision,
-    require_style_classes_revision, require_style_parameter_revision,
-    require_style_program_revision, usize_from_u32, validate_operations,
+    require_style_classes_revision, require_style_parameter_revision, usize_from_u32,
+    validate_operations,
 };
 use crate::{
     BoundedText, CURRENT_PROTOCOL_REVISION, CallbackToken, CodecError, HostHandle, Limits,
@@ -321,13 +319,6 @@ fn decode_operation(
             };
             Ok(Mutation::SetCustomPaint { handle, value })
         }
-        MUTATION_TAG_REGISTER_PROGRAMS
-        | MUTATION_TAG_ATTACH_PROGRAMS
-        | MUTATION_TAG_RETIRE_PROGRAMS
-        | MUTATION_TAG_SET_THEME_SCOPE
-        | MUTATION_TAG_REMOVE_THEME_SCOPE => {
-            super::programs::decode(bytes, cursor, maximum_text_bytes, tag)
-        }
         MUTATION_TAG_COMMIT => {
             Ok(Mutation::Commit { transaction: TransactionId::new(read_u64(bytes, cursor)?)? })
         }
@@ -341,17 +332,6 @@ pub(super) struct ScannedOperation {
     rich_queue_bytes: usize,
     rich_wire_bytes: usize,
     transaction: Option<TransactionId>,
-}
-
-fn is_program_tag(tag: u8) -> bool {
-    matches!(
-        tag,
-        MUTATION_TAG_REGISTER_PROGRAMS
-            | MUTATION_TAG_ATTACH_PROGRAMS
-            | MUTATION_TAG_RETIRE_PROGRAMS
-            | MUTATION_TAG_SET_THEME_SCOPE
-            | MUTATION_TAG_REMOVE_THEME_SCOPE
-    )
 }
 
 /// Validate one encoded operation without creating any owned values.
@@ -382,9 +362,6 @@ pub(super) fn scan_operation(
     }
     if matches!(tag, MUTATION_TAG_SET_STYLE_AUTHORING | MUTATION_TAG_SET_STYLE_AUTHORING_THEME) {
         require_style_authoring_revision(revision)?;
-    }
-    if is_program_tag(tag) {
-        require_style_program_revision(revision)?;
     }
     let mut transaction = None;
     let mut rich_queue_bytes = 0;
@@ -509,13 +486,6 @@ pub(super) fn scan_operation(
                 tag => return Err(CodecError::InvalidOperation { tag }.into()),
             }
         }
-        MUTATION_TAG_REGISTER_PROGRAMS
-        | MUTATION_TAG_ATTACH_PROGRAMS
-        | MUTATION_TAG_RETIRE_PROGRAMS
-        | MUTATION_TAG_SET_THEME_SCOPE
-        | MUTATION_TAG_REMOVE_THEME_SCOPE => {
-            super::programs::scan(bytes, cursor, maximum_text_bytes, tag)?
-        }
         MUTATION_TAG_COMMIT => {
             transaction = Some(TransactionId::new(read_u64(bytes, cursor)?)?);
             0
@@ -529,11 +499,7 @@ fn scan_handle(bytes: &[u8], cursor: &mut usize) -> Result<(), ProtocolError> {
     read_handle(bytes, cursor).map(|_| ())
 }
 
-pub(super) fn scan_text(
-    bytes: &[u8],
-    cursor: &mut usize,
-    maximum: u32,
-) -> Result<usize, ProtocolError> {
+fn scan_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<usize, ProtocolError> {
     let length = read_u32(bytes, cursor)?;
     if length > maximum {
         return Err(crate::LimitError::Exceeded {
@@ -731,7 +697,7 @@ fn read_style_parameter_id(
     )
 }
 
-pub(super) fn read_handle(bytes: &[u8], cursor: &mut usize) -> Result<HostHandle, ProtocolError> {
+fn read_handle(bytes: &[u8], cursor: &mut usize) -> Result<HostHandle, ProtocolError> {
     let session = SessionId::new(read_u64(bytes, cursor)?)?;
     let node = NodeId::new(read_u64(bytes, cursor)?)?;
     let generation = NodeGeneration::new(read_u64(bytes, cursor)?)?;

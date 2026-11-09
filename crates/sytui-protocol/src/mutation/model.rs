@@ -45,24 +45,6 @@ pub const MUTATION_TAG_SET_CUSTOM_PAINT: u8 = 19;
 pub const MUTATION_TAG_SET_STYLE_AUTHORING: u8 = 20;
 /// Replace or remove the owning session's original authoring theme.
 pub const MUTATION_TAG_SET_STYLE_AUTHORING_THEME: u8 = 21;
-/// Register (or atomically replace) official Tailwind program records.
-pub const MUTATION_TAG_REGISTER_PROGRAMS: u8 = 22;
-/// Replace one node's attached program set and theme scope.
-pub const MUTATION_TAG_ATTACH_PROGRAMS: u8 = 23;
-/// Retire unattached registered programs.
-pub const MUTATION_TAG_RETIRE_PROGRAMS: u8 = 24;
-/// Create or replace one scoped theme variable map.
-pub const MUTATION_TAG_SET_THEME_SCOPE: u8 = 25;
-/// Remove one leaf theme scope.
-pub const MUTATION_TAG_REMOVE_THEME_SCOPE: u8 = 26;
-/// Maximum program records or program identities carried by one program operation.
-pub const MAX_PROGRAM_OPERATION_ITEMS: usize = 256;
-/// Maximum bytes of one encoded program record packet.
-pub const MAX_PROGRAM_PACKET_BYTES: usize = 262_144;
-/// Maximum variables carried by one theme scope operation.
-pub const MAX_THEME_SCOPE_OPERATION_VARIABLES: usize = 1024;
-/// Packet magic every program record begins with.
-pub const PROGRAM_PACKET_MAGIC: [u8; 4] = *b"SYTP";
 
 pub(super) const U64_BYTES: usize = 8;
 
@@ -159,30 +141,6 @@ pub enum Mutation {
     SetStyleAuthoring {
         handle: HostHandle,
         source: Option<OwnedStyleAuthoring>,
-    },
-    /// Register official program record packets; an existing identity is replaced.
-    RegisterPrograms {
-        packets: Vec<Vec<u8>>,
-    },
-    /// Replace one node's complete attached program set; empty detaches.
-    AttachPrograms {
-        handle: HostHandle,
-        program_ids: Vec<u32>,
-        theme_scope_id: u32,
-    },
-    /// Retire registered programs that are no longer attached.
-    RetirePrograms {
-        program_ids: Vec<u32>,
-    },
-    /// Create or replace a theme scope (`parent_scope_id` 0 is the session root scope).
-    SetThemeScope {
-        scope_id: u32,
-        parent_scope_id: u32,
-        variables: Vec<(BoundedText, BoundedText)>,
-    },
-    /// Remove a leaf theme scope.
-    RemoveThemeScope {
-        scope_id: u32,
     },
     SetStyleAuthoringTheme {
         session: SessionId,

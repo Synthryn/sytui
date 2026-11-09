@@ -84,7 +84,6 @@ fn payload_bytes(operations: &[Mutation], limits: Limits) -> Result<(usize, usiz
             }
             Mutation::SetStyleParameter { value, .. } => (value.encoded_bytes(), 0),
             Mutation::SetStyleClasses { source, .. } => (source.len(), 0),
-            Mutation::SetThemeScope { .. } => (super::programs::text_bytes(operation), 0),
             Mutation::SetCustomPaint { value, .. } => {
                 (value.as_ref().map_or(0, CustomPaintNodeValue::text_bytes), 0)
             }
@@ -135,11 +134,6 @@ fn encoded_size(operations: &[Mutation]) -> Result<usize, ProtocolError> {
             }
             Mutation::InsertText { text, .. } => 1 + handle_size() + U32_BYTES + text_size(text),
             Mutation::DeleteText { .. } => 1 + handle_size() + 2 * U32_BYTES,
-            Mutation::RegisterPrograms { .. }
-            | Mutation::AttachPrograms { .. }
-            | Mutation::RetirePrograms { .. }
-            | Mutation::SetThemeScope { .. }
-            | Mutation::RemoveThemeScope { .. } => super::programs::encoded_size(operation),
             Mutation::Commit { .. } => 1 + U64_BYTES,
         };
         size = size.checked_add(operation_size).ok_or(CodecError::LengthOverflow)?;
@@ -314,11 +308,6 @@ fn encode_operation(bytes: &mut Vec<u8>, operation: &Mutation) -> Result<(), Pro
                 None => bytes.push(0),
             }
         }
-        Mutation::RegisterPrograms { .. }
-        | Mutation::AttachPrograms { .. }
-        | Mutation::RetirePrograms { .. }
-        | Mutation::SetThemeScope { .. }
-        | Mutation::RemoveThemeScope { .. } => super::programs::encode(bytes, operation)?,
         Mutation::Commit { transaction } => {
             bytes.push(MUTATION_TAG_COMMIT);
             put_u64(bytes, transaction.get());
@@ -429,7 +418,7 @@ fn put_style_parameter_value(
     Ok(())
 }
 
-pub(super) fn put_handle(bytes: &mut Vec<u8>, handle: HostHandle) {
+fn put_handle(bytes: &mut Vec<u8>, handle: HostHandle) {
     put_u64(bytes, handle.session().get());
     put_u64(bytes, handle.node().get());
     put_u64(bytes, handle.generation().get());
