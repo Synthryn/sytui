@@ -1,4 +1,4 @@
-# SyTUI
+# SyTUI Mission
 
 SyTUI makes terminal applications look, feel, and behave like modern web applications without Chromium, webviews, or browser engines.
 

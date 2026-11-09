@@ -209,7 +209,6 @@ pub(crate) struct LayoutSnapshot {
     pub(crate) containing_blocks: BTreeMap<u64, Option<NodeBox>>,
 }
 
-
 /// Whether two layout trees differ at most in `content_revision`. Shared subtrees compare by
 /// pointer; only nodes on a changed path are copied (children by reference count) to compare
 /// the remaining fields.

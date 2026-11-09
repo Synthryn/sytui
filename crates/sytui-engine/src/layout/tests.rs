@@ -222,8 +222,9 @@ fn dirty_leaf_with_only_a_new_content_revision_returns_the_retained_result_witho
 
     let mut edited = collision_request(2);
     edited.root.child_mut(0).content_revision = 7;
-    let actual =
-        adapter.solve_incremental(&edited, &mut cache, &[2]).expect("unchanged layout should solve");
+    let actual = adapter
+        .solve_incremental(&edited, &mut cache, &[2])
+        .expect("unchanged layout should solve");
     let expected = LayoutAdapter::new().solve(&edited).expect("fresh layout should solve");
 
     assert_eq!(actual, expected);
