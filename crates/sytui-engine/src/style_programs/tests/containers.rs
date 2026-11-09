@@ -37,7 +37,11 @@ fn scene(width: &str, programs: &[u32]) -> Engine {
         register(&[2, 3, 23]),
         attach(3, programs, 0),
     ];
-    if !width.is_empty() {
+    if width.is_empty() {
+        // A retained root now fills the screen and stretches its child; keep the container
+        // content-sized (`align-self: start`) so its width still depends on the query.
+        operations.push(set(2, "align-self", "start"));
+    } else {
         operations.push(set(2, "width", width));
     }
     run(&mut engine, operations).expect("scene");

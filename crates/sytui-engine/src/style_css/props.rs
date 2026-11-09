@@ -19,6 +19,7 @@ const MAX_FLEX_WEIGHT: f64 = 1_000_000.0;
 const MAX_Z_INDEX: f64 = 1_000_000.0;
 const MAX_FONT_FAMILY_BYTES: usize = 512;
 const MAX_LINE_CLAMP: f64 = 1_000.0;
+const MAX_ASPECT_TERM: f64 = 1_000_000.0;
 
 #[expect(clippy::unnecessary_wraps, reason = "uniform handler signature")]
 fn one(key: &'static str, value: LoweredValue) -> Res<Fields> {
@@ -616,6 +617,7 @@ pub(super) fn lower_property(property: &str, tokens: &[Tok]) -> Res<Fields> {
         "grid-column-end" => one("grid-column-end", LoweredValue::Text(parse_placement(tokens)?)),
         "grid-row-start" => one("grid-row-start", LoweredValue::Text(parse_placement(tokens)?)),
         "grid-row-end" => one("grid-row-end", LoweredValue::Text(parse_placement(tokens)?)),
+        "aspect-ratio" => one("aspect-ratio", LoweredValue::Text(aspect_ratio(tokens)?)),
         "width" | "inline-size" => length("width", tokens, SIZE),
         "height" | "block-size" => length("height", tokens, SIZE),
         "min-width" | "min-inline-size" => length("min-width", tokens, SIZE),
@@ -799,6 +801,47 @@ fn auto_color(key: &'static str, tokens: &[Tok]) -> Res<Fields> {
         [Tok::Ident(word)] if word == "none" => one(key, LoweredValue::Keyword("none")),
         _ => one(key, LoweredValue::Color(parse_color(tokens)?)),
     }
+}
+
+/// `auto`, `<number>` or `<number> / <number>` as canonical `numerator/denominator` integers
+/// (thousandths, reduced); a zero term is a degenerate ratio, which is `auto`.
+fn aspect_ratio(tokens: &[Tok]) -> Res<String> {
+    // `auto <ratio>` prefers the ratio on boxes without an intrinsic one, which is every box here.
+    let tokens = match tokens {
+        [first, rest @ ..] if first.is_ident("auto") && !rest.is_empty() => rest,
+        _ => tokens,
+    };
+    if matches!(tokens, [Tok::Ident(word)] if word == "auto") {
+        return Ok("auto".to_owned());
+    }
+    let mut parts = tokens.split(|tok| matches!(tok, Tok::Slash));
+    let (Some(numerator), denominator, None) = (parts.next(), parts.next(), parts.next()) else {
+        return invalid("aspect-ratio takes `auto` or `<number> [/ <number>]`");
+    };
+    let numerator = number(numerator)?;
+    let denominator = denominator.map_or(Ok(1.0), number)?;
+    if numerator < 0.0 || denominator < 0.0 {
+        return invalid("aspect-ratio terms cannot be negative");
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "bounded non-negative terms scaled to thousandths"
+    )]
+    let scaled = |value: f64| (value.min(MAX_ASPECT_TERM) * 1000.0).round() as u64;
+    let (numerator, denominator) = (scaled(numerator), scaled(denominator));
+    if numerator == 0 || denominator == 0 {
+        return Ok("auto".to_owned());
+    }
+    let divisor = gcd(numerator, denominator);
+    Ok(format!("{}/{}", numerator / divisor, denominator / divisor))
+}
+
+fn gcd(mut left: u64, mut right: u64) -> u64 {
+    while right != 0 {
+        (left, right) = (right, left % right);
+    }
+    left
 }
 
 fn single(tokens: &[Tok]) -> Res<&Tok> {

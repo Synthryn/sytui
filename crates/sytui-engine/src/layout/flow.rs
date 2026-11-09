@@ -38,7 +38,7 @@ impl SolveContext<'_, '_> {
         let mut bounds = ScrollBounds::new(content.width, content.height);
         for child in &node.children {
             if child.cell_fallback
-                || child.overlay
+                || child.is_viewport_rooted()
                 || child.display == super::style::LayoutDisplay::None
             {
                 continue;
@@ -72,7 +72,7 @@ impl SolveContext<'_, '_> {
                 self.place_fallback_root(child, node.id, content, child_clip)?;
                 continue;
             }
-            if child.overlay {
+            if child.is_viewport_rooted() {
                 self.place_overlay_root(child, node.id)?;
                 continue;
             }

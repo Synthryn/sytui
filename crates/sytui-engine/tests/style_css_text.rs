@@ -167,7 +167,6 @@ fn unsupported_properties_produce_complete_diagnostics() {
         ("clip-path", "circle(50%)"),
         ("font-variant-numeric", "tabular-nums"),
         ("-webkit-font-smoothing", "antialiased"),
-        ("aspect-ratio", "16 / 9"),
         ("background", "red"),
     ] {
         let set = lower(&[(property, css)]);

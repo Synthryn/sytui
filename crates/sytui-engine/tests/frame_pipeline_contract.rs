@@ -674,7 +674,7 @@ fn native_pipeline_updates_nested_text_after_layout() {
     engine.apply_batch(&first_frame("before")).expect("batch applies");
     let layout = engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("layout");
     let text_placement = layout.placements.iter().find(|placement| placement.id == 3).copied();
-    assert_eq!(text_placement.map(|placement| placement.rect.width), Some(6));
+    assert_eq!(text_placement.map(|placement| placement.rect.width), Some(20));
     let first = engine.commit_frame(20).expect("first frame");
     assert_eq!(first.screen().text_at(0, 0), Some("b"));
 

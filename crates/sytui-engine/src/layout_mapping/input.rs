@@ -5,9 +5,10 @@ use sytui_protocol::{NodeId, PropertyValue};
 use std::sync::Arc;
 
 use crate::layout::{
-    LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutDisplay, LayoutMargin, LayoutNode,
-    LayoutOverflowWrap, LayoutPositionInsets, LayoutSize, LayoutText, LayoutTextPolicy,
+    LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutDisplay, LayoutLength, LayoutMargin,
+    LayoutNode, LayoutOverflowWrap, LayoutPositionInsets, LayoutSize, LayoutText, LayoutTextPolicy,
     LayoutTextTransform, LayoutTextWrap, LayoutViewport, LayoutWhiteSpace, LayoutWordBreak,
+    PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 use crate::node::{NodeKind, RetainedNode};
 use crate::tree::EngineState;
@@ -187,7 +188,12 @@ impl LayoutMapper {
             .map(|value| parse_bool(value, PROPERTY_OVERLAY))
             .transpose()?
             .unwrap_or(false);
-        let containing = if is_overlay {
+        // A fixed box resolves percentages against the viewport, like an overlay root.
+        let is_fixed = matches!(
+            retained.styles.get(STYLE_POSITION),
+            Some(PropertyValue::Text(position)) if position.as_str() == "fixed"
+        );
+        let containing = if is_overlay || is_fixed {
             Some(LayoutSize { width: context.viewport.columns, height: context.viewport.rows })
         } else {
             context.containing
@@ -210,6 +216,18 @@ impl LayoutMapper {
             &style_context,
             containing.is_some(),
         )?;
+        if context.depth == 0
+            && !is_overlay
+            && retained
+                .children
+                .iter()
+                .any(|child| state.nodes.get(child).is_some_and(|node| node.kind == NodeKind::View))
+            && !retained.styles.contains_key(STYLE_WIDTH)
+        {
+            // A retained root is a block-level box of the screen: an unauthored width fills
+            // it, so percentages of descendants resolve against the viewport, not the content.
+            node.width = LayoutLength::percent(PERCENT_BASIS_POINTS_PER_HUNDRED);
+        }
         node.text = match node.text.take() {
             Some(authored) if retained.children.is_empty() => Self::node_text(retained)
                 .map(|content| LayoutText { content: Arc::from(content), policy: authored.policy }),
@@ -484,6 +502,9 @@ impl LayoutMapper {
                 STYLE_ALIGN_SELF | "alignSelf" => node.align_self = parse_align_self(value)?,
                 "textAlign" | "text-align" => {
                     parse_text_align(value)?;
+                }
+                "aspect-ratio" => {
+                    node.aspect_ratio = lowered::aspect_ratio(text_of(value, key)?, context)?;
                 }
                 STYLE_REVERSE => node.reverse = parse_bool(value, key)?,
                 "background"

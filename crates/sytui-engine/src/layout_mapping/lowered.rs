@@ -9,7 +9,8 @@
 //! from pixels a second time.
 
 use crate::layout::{
-    LayoutGridArea, LayoutGridBound, LayoutGridFlow, LayoutGridLine, LayoutGridTrack,
+    LayoutAspectRatio, LayoutGridArea, LayoutGridBound, LayoutGridFlow, LayoutGridLine,
+    LayoutGridTrack,
 };
 use crate::style_units::{StyleResolutionContext, StyleUnitAxis};
 
@@ -244,6 +245,36 @@ pub(super) fn cells_of(resolved: Resolved, basis: &Basis) -> Option<i64> {
         }
         Resolved::Auto | Resolved::Content => None,
     }
+}
+
+/// Decode the lowered `aspect-ratio` (`auto` or reduced `width/height` thousandths of a pixel
+/// ratio) into cell space: a pixel ratio `w / h` on cells of `cw x ch` pixels spans
+/// `w * ch / (h * cw)` cells wide per cell high.
+pub(super) fn aspect_ratio(
+    text: &str,
+    context: &StyleResolutionContext,
+) -> Result<Option<LayoutAspectRatio>, LayoutMappingError> {
+    if text == "auto" {
+        return Ok(None);
+    }
+    let invalid = || LayoutMappingError::invalid(format!("unsupported aspect-ratio {text:?}"));
+    let (width, height) = text.split_once('/').ok_or_else(invalid)?;
+    let (width, height): (u64, u64) =
+        (width.parse().map_err(|_| invalid())?, height.parse().map_err(|_| invalid())?);
+    let metric = |axis: StyleUnitAxis| {
+        u64::from(
+            context
+                .pixel_metrics
+                .map_or_else(|| axis.fallback_pixel_metric(), |metrics| axis.pixel_metric(metrics))
+                .max(1),
+        )
+    };
+    let width = width.checked_mul(metric(StyleUnitAxis::Height)).ok_or_else(invalid)?;
+    let height = height.checked_mul(metric(StyleUnitAxis::Width)).ok_or_else(invalid)?;
+    if width == 0 || height == 0 {
+        return Err(invalid());
+    }
+    Ok(Some(LayoutAspectRatio { width, height }))
 }
 
 fn track_bound(word: &str, basis: &Basis, min_side: bool) -> Option<LayoutGridBound> {

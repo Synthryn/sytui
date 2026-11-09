@@ -319,7 +319,8 @@ pub(crate) fn project_winners<'a>(
             },
             LoweredValue::Text(value) => match key {
                 "font-family" => text(value).map(|value| ("fontFamily", value)),
-                "grid-template-columns"
+                "aspect-ratio"
+                | "grid-template-columns"
                 | "grid-template-rows"
                 | "grid-auto-columns"
                 | "grid-auto-rows"

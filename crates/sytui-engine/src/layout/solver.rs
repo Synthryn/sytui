@@ -27,7 +27,9 @@ use super::model::{
     LayoutAlign, LayoutAxis, LayoutInset, LayoutJustify, LayoutLength, LayoutNode, LayoutOverflow,
     LayoutPosition, LayoutSize, LayoutViewport, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
-use super::style::{LayoutDisplay, LayoutGridBound, LayoutGridLine, LayoutGridTrack, LayoutText};
+use super::style::{
+    LayoutAspectRatio, LayoutDisplay, LayoutGridBound, LayoutGridLine, LayoutGridTrack, LayoutText,
+};
 use super::text_flow;
 
 /// Measurement context of one childless runtime node.
@@ -137,6 +139,15 @@ fn dimension(value: LayoutLength) -> Dimension {
         LayoutLength::Percent(points) => Dimension::percent(percent(points)),
         LayoutLength::Auto | LayoutLength::Flex { .. } => Dimension::auto(),
     }
+}
+
+#[expect(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    reason = "A ratio of two bounded terms is only used as an f32 factor."
+)]
+fn aspect_ratio(value: LayoutAspectRatio) -> f32 {
+    (value.width as f64 / value.height as f64) as f32
 }
 
 fn bound(value: Option<u32>) -> LengthPercentageAuto {
@@ -261,8 +272,6 @@ fn lower_style(node: &LayoutNode, parent: ParentContext, root: Option<LayoutView
     style.scrollbar_width = float(node.scrollbar_width);
     style.position = match node.position {
         LayoutPosition::Static => Position::Static,
-        // shortcut: fixed resolves against its parent's box and sticky does not adjust for
-        // scrolling yet; upgrade by hoisting fixed nodes to the viewport frame like overlays.
         LayoutPosition::Relative | LayoutPosition::Sticky => Position::Relative,
         LayoutPosition::Absolute | LayoutPosition::Fixed => Position::Absolute,
     };
@@ -276,6 +285,7 @@ fn lower_style(node: &LayoutNode, parent: ParentContext, root: Option<LayoutView
         bottom: inset(node.inset.bottom),
     };
     style.size = Size { width: dimension(node.width), height: dimension(node.height) };
+    style.aspect_ratio = node.aspect_ratio.map(aspect_ratio);
     style.min_size = Size { width: bound(node.min_width), height: bound(node.min_height) };
     style.max_size = Size { width: bound(node.max_width), height: bound(node.max_height) };
     style.margin = Rect {
@@ -684,7 +694,7 @@ impl LayoutTree {
         let mut kids = Vec::with_capacity(order.len());
         for child in order {
             let id = self.sync_node(child, own, depth + 1, None, visited)?;
-            if child.overlay {
+            if child.is_viewport_rooted() {
                 self.overlays.push(id);
             } else if !child.cell_fallback {
                 kids.push(id);

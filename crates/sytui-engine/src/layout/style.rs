@@ -5,6 +5,18 @@ use std::sync::Arc;
 /// Maximum expanded tracks per grid template and the largest line or span.
 pub(crate) const MAX_LAYOUT_GRID_TRACKS: usize = 256;
 
+/// Preferred width-to-height ratio of a node's box in cell space (`aspect-ratio`).
+///
+/// Cells are not square, so a pixel ratio is converted with the cell metrics before it reaches
+/// the layout: `16 / 9` pixels on 8x16 cells is `32 / 9` cells.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub struct LayoutAspectRatio {
+    /// Cell-space width term (non-zero).
+    pub width: u64,
+    /// Cell-space height term (non-zero).
+    pub height: u64,
+}
+
 /// Formatting context a node establishes for its in-flow children.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum LayoutDisplay {

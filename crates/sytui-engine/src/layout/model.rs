@@ -2,7 +2,8 @@ use super::helpers::{
     fingerprint_bool, fingerprint_i32, fingerprint_option_u64, fingerprint_rect, fingerprint_u64,
 };
 use super::style::{
-    LayoutAutoMargin, LayoutDisplay, LayoutGrid, LayoutGridArea, LayoutMargin, LayoutText,
+    LayoutAspectRatio, LayoutAutoMargin, LayoutDisplay, LayoutGrid, LayoutGridArea, LayoutMargin,
+    LayoutText,
 };
 use sytui_protocol::MAX_NESTING_DEPTH;
 
@@ -359,6 +360,8 @@ pub struct LayoutNode {
     pub width: LayoutLength,
     /// Requested height.
     pub height: LayoutLength,
+    /// Preferred box ratio used when exactly one size is automatic.
+    pub aspect_ratio: Option<LayoutAspectRatio>,
     /// Explicit flex base size. `Auto` keeps width/height as the base size.
     pub flex_basis: LayoutLength,
     /// Positive free-space weight independent of the base size.
@@ -472,6 +475,7 @@ impl LayoutNode {
             wrap_reverse: false,
             width: LayoutLength::default(),
             height: LayoutLength::default(),
+            aspect_ratio: None,
             flex_basis: LayoutLength::default(),
             flex_grow: 0,
             flex_shrink: DEFAULT_FLEX_SHRINK,
@@ -525,7 +529,7 @@ impl LayoutNode {
         if self.row_gap == 0 { self.gap } else { self.row_gap }
     }
 
-    /// Return the authored column gap or the shorthand fallback when it is unset.
+    /// Whether the node takes part in its parent's in-flow layout.
     #[must_use]
     pub(crate) const fn is_in_flow(&self) -> bool {
         !self.overlay
@@ -534,6 +538,14 @@ impl LayoutNode {
             && !matches!(self.display, LayoutDisplay::None)
     }
 
+    /// Whether the node is laid out in the viewport frame instead of its parent: overlay roots
+    /// and `position: fixed` boxes, whose containing block is the viewport.
+    pub(crate) const fn is_viewport_rooted(&self) -> bool {
+        self.overlay || matches!(self.position, LayoutPosition::Fixed)
+    }
+
+    /// Return the authored column gap or the shorthand fallback when it is unset.
+    #[must_use]
     pub const fn resolved_column_gap(&self) -> u32 {
         if self.column_gap == 0 { self.gap } else { self.column_gap }
     }

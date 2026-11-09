@@ -27,6 +27,7 @@ fn fingerprint_style_fields(hash: &mut u64, node: &LayoutNode) {
     fingerprint_i32(hash, node.margin.left);
     fingerprint_hashed(hash, &node.margin_auto);
     fingerprint_hashed(hash, &node.display);
+    fingerprint_hashed(hash, &node.aspect_ratio);
     fingerprint_bool(hash, node.content_box);
     fingerprint_i32(hash, node.order);
     fingerprint_hashed(hash, &node.grid);
