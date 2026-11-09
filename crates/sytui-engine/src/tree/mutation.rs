@@ -260,7 +260,7 @@ impl EngineState {
         let Some(transaction) = commit else {
             return Err(EngineError::invalid_input("mutation batch is missing commit"));
         };
-        self.refresh_program_styles(&mut pending_dirty, budget)?;
+        self.refresh_program_styles(&mut pending_dirty, budget, true)?;
         if self.authoring.changed
             || self.authoring.theme_changed
             || (self.authoring.theme.is_some()
@@ -272,16 +272,7 @@ impl EngineState {
             self.refresh_style_classes(&mut pending_dirty, budget)?;
         }
         if !pending_dirty.is_empty() || style_parameter_changed {
-            self.render_cache.clear();
-            let revision = self.next_revision()?;
-            for ((node_id, generation), flags) in pending_dirty {
-                if let Some(node) = self.node_mut(&node_id) {
-                    if node.handle.generation() == generation {
-                        node.dirty.mark(flags, revision);
-                    }
-                }
-            }
-            self.revision = revision;
+            self.mark_pending_dirty(pending_dirty)?;
         }
         self.finish_style_capture(transaction);
         self.last_transaction = Some(transaction);

@@ -161,6 +161,7 @@ impl EngineState {
     fn feed_condition_environment(
         &mut self,
         dirty: &mut BTreeSet<ConditionTarget>,
+        new_frame: bool,
     ) -> EngineResult<()> {
         let columns = self.style_cache_context.viewport().map(|viewport| viewport.columns);
         let environment = self.program_eval.environment;
@@ -174,7 +175,9 @@ impl EngineState {
         let wanted = self.program_eval.container_columns.clone();
         let fed = self.program_eval.container_fed.clone();
         let nodes: BTreeSet<NodeId> = wanted.keys().chain(fed.keys()).copied().collect();
-        self.program_eval.conditions.begin_frame();
+        if new_frame {
+            self.program_eval.conditions.begin_frame();
+        }
         for node in nodes {
             let value = wanted.get(&node).copied();
             if value == fed.get(&node).copied() {
@@ -188,6 +191,13 @@ impl EngineState {
                 .set_container_columns(relation, value)
                 .map_err(condition_error)?;
             dirty.extend(invalidation.dirty);
+            let frozen = !invalidation.diagnostics.is_empty();
+            for diagnostic in invalidation.diagnostics {
+                self.program_eval.report_condition(handle, "", 0, diagnostic);
+            }
+            if frozen {
+                continue;
+            }
             match value {
                 Some(columns) => self.program_eval.container_fed.insert(node, columns),
                 None => self.program_eval.container_fed.remove(&node),
@@ -386,6 +396,7 @@ impl EngineState {
         &mut self,
         pending_dirty: &mut BTreeMap<(NodeId, NodeGeneration), DirtyFlags>,
         budget: &mut Option<&mut dyn RichStyleBudget>,
+        new_frame: bool,
     ) -> EngineResult<()> {
         if !self.programs.any_attached() && self.program_eval.projected.is_empty() {
             self.program_eval.evidence_synced &= !self.style_state_changed;
@@ -401,7 +412,7 @@ impl EngineState {
             forced.extend(self.program_eval.projected.iter().copied());
             forced.extend(self.programs.attached_nodes());
         }
-        self.feed_condition_environment(&mut dirty)?;
+        self.feed_condition_environment(&mut dirty, new_frame)?;
         if rebuilt || !self.program_eval.evidence_synced || self.style_state_changed {
             self.feed_condition_evidence(&mut dirty)?;
         }
@@ -422,6 +433,62 @@ impl EngineState {
         for node in targeted {
             self.restyle_program_node(node, false, &dirty, pending_dirty, budget)?;
         }
+        Ok(())
+    }
+
+    /// Feed the solved content-box columns of query containers back into the condition engine
+    /// and restyle the programs that depend on them.
+    ///
+    /// Returns whether a restyle dirtied nodes, so the caller must solve layout again.
+    pub(super) fn settle_program_containers(
+        &mut self,
+        result: &crate::LayoutResult,
+    ) -> EngineResult<bool> {
+        if !self.programs.any_attached() {
+            return Ok(false);
+        }
+        let containers: BTreeSet<u64> = self
+            .style_state_evidence
+            .iter()
+            .filter(|(_, (_, context))| context.container().is_some())
+            .map(|(id, _)| *id)
+            .collect();
+        let mut measured = BTreeMap::new();
+        for placement in &result.placements {
+            if containers.contains(&placement.id) && !placement.is_overlay {
+                if let Ok(node) = NodeId::new(placement.id) {
+                    measured.insert(node, placement.content_rect.width);
+                }
+            }
+        }
+        if measured == self.program_eval.container_fed {
+            return Ok(false);
+        }
+        self.program_eval.container_columns = measured;
+        let mut pending_dirty = BTreeMap::new();
+        self.refresh_program_styles(&mut pending_dirty, &mut None, false)?;
+        if pending_dirty.is_empty() {
+            return Ok(false);
+        }
+        self.mark_pending_dirty(pending_dirty)?;
+        Ok(true)
+    }
+
+    /// Stamp a new revision on every node a restyle dirtied.
+    pub(super) fn mark_pending_dirty(
+        &mut self,
+        pending_dirty: BTreeMap<(NodeId, NodeGeneration), DirtyFlags>,
+    ) -> EngineResult<()> {
+        self.render_cache.clear();
+        let revision = self.next_revision()?;
+        for ((node_id, generation), flags) in pending_dirty {
+            if let Some(node) = self.node_mut(&node_id) {
+                if node.handle.generation() == generation {
+                    node.dirty.mark(flags, revision);
+                }
+            }
+        }
+        self.revision = revision;
         Ok(())
     }
 }

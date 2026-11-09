@@ -286,5 +286,6 @@ fn attach_requires_a_live_handle_and_marks_engine_style_dirty() {
     assert!(dirty.contains(crate::DirtyFlags::LAYOUT) && dirty.contains(crate::DirtyFlags::PAINT));
 }
 
+mod containers;
 mod eval;
 mod project;

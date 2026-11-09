@@ -156,6 +156,36 @@ impl Engine {
     ///
     /// Returns an error when retained nodes or the viewport violate layout bounds.
     pub fn layout(&mut self, viewport: LayoutViewport) -> Result<LayoutResult, LayoutError> {
+        self.settle_containers(|engine| engine.solve_layout(viewport))
+    }
+
+    /// Re-solve while measured `@container` widths change the program styles that depend on them.
+    ///
+    /// The condition engine freezes a container after four updates per frame, which bounds the
+    /// loop; the frozen update is reported as a style diagnostic.
+    fn settle_containers(
+        &mut self,
+        mut solve: impl FnMut(&mut Self) -> Result<LayoutResult, LayoutError>,
+    ) -> Result<LayoutResult, LayoutError> {
+        let mut result = solve(self)?;
+        if !self.state.programs.any_attached() {
+            return Ok(result);
+        }
+        self.state.program_eval.conditions.begin_frame();
+        for _ in 0..=crate::MAX_CONTAINER_UPDATES_PER_FRAME {
+            let dirtied = self
+                .state
+                .settle_program_containers(&result)
+                .map_err(|error| LayoutError::invalid_owned(error.message()))?;
+            if !dirtied {
+                break;
+            }
+            result = solve(self)?;
+        }
+        Ok(result)
+    }
+
+    fn solve_layout(&mut self, viewport: LayoutViewport) -> Result<LayoutResult, LayoutError> {
         self.diagnostics.enter(crate::FramePhase::Layout);
         let limits = self.state.layout_limits();
         let dirty_ids = self.state.layout_dirty_ids();
@@ -205,6 +235,16 @@ impl Engine {
     /// Returns an error when retained nodes, overlays, or the viewport violate
     /// layout bounds.
     pub fn layout_with_overlays(
+        &mut self,
+        viewport: LayoutViewport,
+        overlays: Vec<LayoutOverlay>,
+    ) -> Result<LayoutResult, LayoutError> {
+        self.settle_containers(|engine| {
+            engine.solve_layout_with_overlays(viewport, overlays.clone())
+        })
+    }
+
+    fn solve_layout_with_overlays(
         &mut self,
         viewport: LayoutViewport,
         overlays: Vec<LayoutOverlay>,
