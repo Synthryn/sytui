@@ -1,0 +1,93 @@
+// Frozen audit inventory, in original results[] order. The source has no explicit IDs.
+const families: readonly (readonly [string, string])[] = [
+  ["Spacing", "p-4 px-4 py-2 m-2 -mt-1 space-x-2 gap-2 gap-x-3 p-[3px] p-px ps-2"],
+  ["Sizing", "w-full w-64 w-1/2 h-screen min-w-0 max-w-md size-8 w-[37ch] w-dvw aspect-video"],
+  [
+    "Flexbox",
+    "flex flex-row flex-col flex-1 grow shrink-0 basis-1/3 items-center justify-between flex-wrap self-end order-2",
+  ],
+  [
+    "Grid",
+    "grid grid-cols-3 col-span-2 grid-rows-[auto_1fr] place-items-center grid-flow-col auto-rows-fr",
+  ],
+  ["Positioning", "relative absolute inset-0 top-2 z-10 fixed sticky translate-x-2 isolate"],
+  [
+    "Display/overflow",
+    "hidden block inline-flex overflow-hidden overflow-y-auto truncate line-clamp-2 visible invisible",
+  ],
+  [
+    "Typography",
+    "text-sm text-xl font-bold font-mono italic underline line-through uppercase tracking-wide leading-tight text-center text-right whitespace-nowrap break-words text-ellipsis font-[600]",
+  ],
+  [
+    "Colors",
+    "text-white bg-blue-600 bg-red-500/50 text-slate-400 border-zinc-700 bg-[#ff0000] bg-(--accent) bg-transparent text-current fill-current accent-pink-500 caret-blue-500",
+  ],
+  [
+    "Borders/radius",
+    "border border-2 border-t rounded rounded-xl rounded-full rounded-t-lg border-dashed outline-2 outline-offset-2 ring-2 ring-blue-500 divide-y",
+  ],
+  [
+    "Effects",
+    "shadow shadow-lg shadow-blue-500/50 inset-shadow-sm opacity-50 mix-blend-multiply drop-shadow-md text-shadow-sm",
+  ],
+  [
+    "Gradients",
+    "bg-linear-to-r from-blue-500 via-purple-500 to-pink-500 bg-radial bg-conic bg-linear-45",
+  ],
+  ["Filters", "blur-sm brightness-50 grayscale backdrop-blur-md saturate-150 invert"],
+  [
+    "Transforms",
+    "scale-105 hover:scale-105 rotate-45 translate-y-1 skew-x-3 origin-center transform-gpu perspective-normal rotate-x-12",
+  ],
+  [
+    "Transitions",
+    "transition transition-all transition-colors transition-opacity duration-200 delay-100 ease-in-out ease-[cubic-bezier(0.4,0,0.2,1)] transition-discrete starting:opacity-0",
+  ],
+  [
+    "Animations",
+    "animate-spin animate-pulse animate-bounce animate-ping animate-[wiggle_1s_ease-in-out_infinite]",
+  ],
+  [
+    "State variants",
+    "hover:bg-blue-500 focus:ring-2 focus-visible:outline active:scale-95 disabled:opacity-50 aria-selected:bg-blue-500 data-[state=open]:block group-hover:text-white peer-checked:bg-green-500 has-[:checked]:bg-blue-50 not-hover:opacity-75 in-focus:opacity-100 open:block invalid:border-red-500 first:mt-0 odd:bg-gray-50",
+  ],
+  [
+    "Responsive/container",
+    "sm:flex md:grid-cols-2 lg:p-8 max-md:hidden @container @md:flex @max-sm:hidden min-[40rem]:flex",
+  ],
+  [
+    "Dark/motion/media",
+    "dark:bg-black motion-reduce:transition-none motion-safe:animate-spin print:hidden contrast-more:border forced-colors:border portrait:hidden pointer-coarse:p-4",
+  ],
+  [
+    "Arbitrary",
+    "[mask-type:luminance] bg-[url(/x.png)] text-[length:var(--size)] w-(--sidebar) [--gap:4px] grid-cols-[200px_1fr]",
+  ],
+  ["Important/negation", "!p-4 p-4! -translate-x-2 *:p-2 **:text-sm"],
+];
+
+// Exclusions are frozen before any measurement. Everything else stays eligible.
+const BROWSER_ONLY = "Print stylesheet selection has no terminal print-document rendering context.";
+// D-30: font-size, font-family, line-height and letter-spacing are accepted on the cell route
+// without effect, so no cell can ever show them; they leave the C3 denominator.
+const CELL_NO_OP = (property: string): string =>
+  `D-30 cell no-op: ${property} is accepted without effect on the cell route.`;
+const excluded: Readonly<Record<string, string>> = {
+  "print:hidden": BROWSER_ONLY,
+  "text-sm": CELL_NO_OP("font-size"),
+  "text-xl": CELL_NO_OP("font-size"),
+  "text-[length:var(--size)]": CELL_NO_OP("font-size"),
+  "**:text-sm": CELL_NO_OP("font-size"),
+  "font-mono": CELL_NO_OP("font-family"),
+  "tracking-wide": CELL_NO_OP("letter-spacing"),
+  "leading-tight": CELL_NO_OP("line-height"),
+};
+
+export const inventory = Object.freeze(
+  families
+    .flatMap(([category, candidates]) =>
+      candidates.split(" ").map((className) => ({ category, className })),
+    )
+    .map((row, id) => Object.freeze({ id, ...row, exclusion: excluded[row.className] ?? null })),
+);
