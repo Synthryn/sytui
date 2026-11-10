@@ -92,14 +92,22 @@ export interface FocusScopeProps {
   ref?: Ref<DirectHandle>;
 }
 
+export interface UseFocusScopeProps {
+  contain?: boolean | undefined;
+  restoreFocus?: boolean | undefined;
+  autoFocus?: boolean | undefined;
+}
+
 /**
- * Scopes focus movement to a subtree. It renders one `view` (the walkers need a host element
- * to start from); give it layout through `className`/`style`.
+ * `FocusScope` for a component that owns its host element: scopes focus to the subtree of `root`
+ * and returns the props to spread on that element. A nested overlay inside `root` keeps its own
+ * Tab handling.
  */
-export function FocusScope(props: FocusScopeProps): ReactElement {
-  const { contain = false, restoreFocus = false, autoFocus = false } = props;
-  const root = useRef<DirectHandle | null>(null);
-  const ref = useMemo(() => mergeRefs<DirectHandle>(root, props.ref), [props.ref]);
+export function useFocusScope(
+  root: { readonly current: DirectHandle | null },
+  options: UseFocusScopeProps,
+): { onKeyDownCapture?: (event: DirectKeyEvent) => void } {
+  const { contain = false, restoreFocus = false, autoFocus = false } = options;
   // Read during the first render: a child's `autoFocus` runs before this component's layout effect.
   const [restoreTo] = useState(() => (restoreFocus ? getFocused() : null));
   const manager = useFocusManagerRef(root);
@@ -120,11 +128,37 @@ export function FocusScope(props: FocusScopeProps): ReactElement {
     const shift = key === "previous" || event.modifiers.includes("shift");
     if (key !== "tab" && key !== "previous") return;
     if (event.modifiers.some((name) => name !== "shift")) return;
+    if (inNestedOverlay(root.current, event.target)) return;
     event.preventDefault();
-    const options = { wrap: true, accept: tabStop };
-    if (shift) manager.focusPrevious(options);
-    else manager.focusNext(options);
+    const walk = { wrap: true, accept: tabStop };
+    if (shift) manager.focusPrevious(walk);
+    else manager.focusNext(walk);
   };
+  return contain ? { onKeyDownCapture } : {};
+}
+
+/** Whether `target` sits inside an overlay that is itself inside `root` (that overlay owns its Tab). */
+function inNestedOverlay(root: DirectHandle | null, target: DirectHandle): boolean {
+  const rootInstance = root === null ? undefined : instanceOfHandle(root);
+  for (
+    let node = instanceOfHandle(target)?.parent ?? null;
+    node !== null && node !== rootInstance;
+    node = node.parent
+  ) {
+    if (node.kind === "overlay") return true;
+  }
+  return false;
+}
+
+/**
+ * Scopes focus movement to a subtree. It renders one `view` (the walkers need a host element
+ * to start from); give it layout through `className`/`style`.
+ */
+export function FocusScope(props: FocusScopeProps): ReactElement {
+  const root = useRef<DirectHandle | null>(null);
+  const ref = useMemo(() => mergeRefs<DirectHandle>(root, props.ref), [props.ref]);
+  const manager = useFocusManagerRef(root);
+  const scopeProps = useFocusScope(root, props);
   return createElement(
     FocusManagerContext.Provider,
     { value: manager },
@@ -134,7 +168,7 @@ export function FocusScope(props: FocusScopeProps): ReactElement {
         ref,
         ...(props.className === undefined ? {} : { className: props.className }),
         ...(props.style === undefined ? {} : { style: props.style }),
-        ...(contain ? { onKeyDownCapture } : {}),
+        ...scopeProps,
       },
       props.children,
     ),

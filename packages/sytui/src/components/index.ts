@@ -130,3 +130,15 @@ export {
   type HeaderProps,
   type HeaderRenderProps,
 } from "./shared/collections/index.ts";
+export {
+  DialogTrigger,
+  OverlayArrow,
+  OverlayTriggerStateContext,
+  Popover,
+  PopoverContext,
+  type DialogTriggerProps,
+  type OverlayArrowProps,
+  type OverlayArrowRenderProps,
+  type PopoverProps,
+  type PopoverRenderProps,
+} from "./popover/index.ts";

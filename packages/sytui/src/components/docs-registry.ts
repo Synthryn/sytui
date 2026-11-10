@@ -12,6 +12,7 @@ import linkDoc from "./link/link.doc.ts";
 import meterDoc from "./meter/meter.doc.ts";
 import numberFieldDoc from "./number-field/number-field.doc.ts";
 import progressBarDoc from "./progress-bar/progress-bar.doc.ts";
+import popoverDoc from "./popover/popover.doc.ts";
 import radioGroupDoc from "./radio-group/radio-group.doc.ts";
 import radioDoc from "./radio-group/radio.doc.ts";
 import searchFieldDoc from "./search-field/search-field.doc.ts";
@@ -65,6 +66,7 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   textDoc,
   toggleButtonGroupDoc,
   toggleButtonDoc,
+  popoverDoc,
   toolbarDoc,
 ].toSorted(
   (a, b) =>
