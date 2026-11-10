@@ -290,6 +290,17 @@ impl NativeSession {
         state.ensure_output_synchronized()
     }
 
+    /// Test-only: freeze the engine motion clock and move it forward, so transitions and
+    /// animations advance only when a test says so.
+    pub fn test_advance_motion_clock_handle(&self, millis: u32) -> BindingResult<()> {
+        self.state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?
+            .motion_clock
+            .advance(u64::from(millis) * 1_000);
+        Ok(())
+    }
+
     pub fn is_disposed_handle(&self) -> BindingResult<bool> {
         let state = self
             .state

@@ -163,7 +163,7 @@ fn unsupported_properties_produce_complete_diagnostics() {
     for (property, css) in [
         ("cursor", "pointer"),
         ("transform", "translateX(1px)"),
-        ("transition-duration", "150ms"),
+        ("scale", "1.05"),
         ("clip-path", "circle(50%)"),
         ("font-variant-numeric", "tabular-nums"),
         ("-webkit-font-smoothing", "antialiased"),

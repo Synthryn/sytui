@@ -27,6 +27,7 @@ export function nativeAppliedCommit(
   const columns = value.columns;
   const rows = value.rows;
   const ansiSpansValue = value.ansi_spans ?? value.ansiSpans;
+  const motionWake = value.motion_wake_delay_micros ?? value.motionWakeDelayMicros;
   if (
     typeof transaction !== "string" ||
     typeof sessionGeneration !== "string" ||
@@ -35,7 +36,10 @@ export function nativeAppliedCommit(
     !isSafeCount(columns) ||
     !isSafeCount(rows) ||
     columns === 0 ||
-    rows === 0
+    rows === 0 ||
+    (motionWake !== undefined &&
+      motionWake !== null &&
+      (typeof motionWake !== "string" || !/^\d+$/u.test(motionWake)))
   ) {
     throw invalidArtifact(
       "the artifact returned malformed applied commit witness fields",
@@ -60,6 +64,7 @@ export function nativeAppliedCommit(
     rows,
     ...(typeof frame === "string" && frame.length > 0 ? { frame } : {}),
     ...(ansiSpans === undefined ? {} : { ansiSpans }),
+    ...(typeof motionWake === "string" ? { motionWakeDelayMicros: motionWake } : {}),
     ...(geometry === null ? {} : { geometry }),
     ...(nativeFrame === null ? {} : { nativeFrame }),
   });

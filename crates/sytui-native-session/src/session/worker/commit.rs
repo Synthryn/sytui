@@ -121,6 +121,9 @@ pub(crate) fn execute_commit(
         dispatcher: presented.then_some(&runtime.input_dispatcher),
         geometry: prior_geometry.as_ref().map(|(context, geometry)| (context.as_ref(), geometry)),
     };
+    if let Ok(guard) = state.lock() {
+        candidate.set_motion_clock(guard.motion_clock.now_micros());
+    }
     let applied = apply_pending_commit(
         &mut candidate,
         &pending,

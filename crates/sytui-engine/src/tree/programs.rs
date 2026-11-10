@@ -673,6 +673,10 @@ impl EngineState {
 
         let mut styles = projection.styles;
         self.apply_css_initial_flow(node_id, &mut styles);
+        let reduced = self.program_eval.environment.reduced_motion == Some(true);
+        let no_styles = BTreeMap::new();
+        let shown = self.nodes.get(&node_id).map_or(&no_styles, |node| &node.class_styles);
+        self.program_eval.motion.restyle(node_id, &projection.motion, reduced, &mut styles, shown);
         if styles.is_empty() && !self.programs.has_programs(node_id) {
             self.program_eval.projected.remove(&node_id);
         } else {
@@ -703,6 +707,54 @@ impl EngineState {
         self.invalidate_intrinsic_node_and_ancestors(node_id);
         self.collect_dirty(handle, STYLE_CLASS_DIRTY_FLAGS, pending_dirty);
         Ok(custom_changed)
+    }
+
+    /// Advance every transition and animation to the batch's clock reading.
+    pub(super) fn advance_program_motion(
+        &mut self,
+        pending_dirty: &mut BTreeMap<(NodeId, NodeGeneration), DirtyFlags>,
+        budget: &mut Option<&mut dyn RichStyleBudget>,
+    ) -> EngineResult<()> {
+        if self.program_eval.motion.is_empty() {
+            return Ok(());
+        }
+        for (node_id, shown) in self.program_eval.motion.frames() {
+            let Some(current) = self.nodes.get(&node_id).map(|node| node.text.clone()) else {
+                self.program_eval.motion.forget(node_id);
+                continue;
+            };
+            let text =
+                self.program_eval.motion.glyph_text(node_id, current.as_deref(), shown.glyph);
+            let Some(node) = self.node_mut(&node_id) else { continue };
+            let handle = node.handle;
+            let mut flags = DirtyFlags::NONE;
+            for (key, value) in shown.styles {
+                let changed = match value {
+                    Some(value) if node.class_styles.get(key) != Some(&value) => {
+                        node.class_styles.insert(key.to_owned(), value);
+                        true
+                    }
+                    None => node.class_styles.remove(key).is_some(),
+                    Some(_) => false,
+                };
+                if changed {
+                    flags |= STYLE_CLASS_DIRTY_FLAGS;
+                }
+            }
+            if let Some(text) = text {
+                node.text = text;
+                flags |= DirtyFlags::TEXT | DirtyFlags::LAYOUT | DirtyFlags::PAINT;
+            }
+            if flags == DirtyFlags::NONE {
+                continue;
+            }
+            rebuild_styles(node, budget)?;
+            self.intrinsic_measurements
+                .invalidate_identity(crate::layout_mapping::SYNTHETIC_LAYOUT_ROOT_ID);
+            self.invalidate_intrinsic_node_and_ancestors(node_id);
+            self.collect_dirty(handle, flags, pending_dirty);
+        }
+        Ok(())
     }
 
     /// Re-evaluate the programs affected by attachment, evidence, environment, theme and

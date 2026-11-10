@@ -529,11 +529,11 @@ fn box_sizing_container_and_transition_markers() -> TestResult {
         value(&lower(&[("container-name", "sidebar")]), "container-name")?,
         &text("sidebar")
     );
-    for (property, css) in [
-        ("box-sizing", "padding-box"),
-        ("transition-property", "opacity"),
-        ("container-type", "style"),
-    ] {
+    // Motion lowers named properties for the evaluator that plays them.
+    let motion = lower(&[("transition-property", "opacity")]);
+    assert!(motion.diagnostics.is_empty(), "{:?}", motion.diagnostics);
+    assert_eq!(value(&motion, "transition-property")?, &text("opacity"));
+    for (property, css) in [("box-sizing", "padding-box"), ("container-type", "style")] {
         assert_eq!(lower(&[(property, css)]).diagnostics.len(), 1, "{property}: {css}");
     }
     Ok(())

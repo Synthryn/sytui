@@ -90,6 +90,19 @@ impl Engine {
         self.state.program_eval.environment = environment;
     }
 
+    /// Publish the clock reading, in microseconds on one monotonic origin, that transitions
+    /// and animations are evaluated at by the next batch.
+    pub fn set_motion_clock(&mut self, now_micros: u64) {
+        self.state.program_eval.motion.now_micros = now_micros;
+    }
+
+    /// Microseconds until the next frame a transition or animation needs; `None` when nothing
+    /// plays, so the host schedules no work.
+    #[must_use]
+    pub fn motion_wake_delay_micros(&self) -> Option<u64> {
+        self.state.program_eval.motion.wake_delay()
+    }
+
     /// Publish a measured container's content-box columns; conditions see it at the next batch.
     ///
     /// # Errors

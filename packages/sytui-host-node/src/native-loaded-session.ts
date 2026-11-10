@@ -519,6 +519,14 @@ function installNativeLoadedMotionMethods(
       },
     });
   }
+  if (handle.testAdvanceMotionClock !== undefined) {
+    defineProperty(target, "testAdvanceMotionClock", {
+      value: function (this: unknown, millis: number) {
+        receiverGuard(this);
+        handle.testAdvanceMotionClock?.(millis);
+      },
+    });
+  }
 }
 
 function installNativeLoadedInputDeadlineMethods(

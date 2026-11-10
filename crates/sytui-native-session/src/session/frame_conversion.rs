@@ -441,6 +441,7 @@ pub(crate) struct CompactNativeAppliedCommit {
     pub(crate) geometry: Arc<NativeInteractionGeometry>,
     pub(crate) native_frame: CompactNativeFrame,
     ansi_spans: Vec<NativeAnsiSpan>,
+    motion_wake_delay_micros: Option<String>,
 }
 
 impl CompactNativeAppliedCommit {
@@ -456,6 +457,7 @@ impl CompactNativeAppliedCommit {
             geometry,
             native_frame,
             ansi_spans,
+            motion_wake_delay_micros,
         } = applied;
         Ok(Self {
             transaction,
@@ -468,6 +470,7 @@ impl CompactNativeAppliedCommit {
             geometry: Arc::new(geometry),
             native_frame: CompactNativeFrame::from_native(native_frame)?,
             ansi_spans,
+            motion_wake_delay_micros,
         })
     }
 
@@ -526,6 +529,7 @@ impl CompactNativeAppliedCommit {
             geometry,
             native_frame: self.native_frame.to_native()?,
             ansi_spans: self.ansi_spans.clone(),
+            motion_wake_delay_micros: self.motion_wake_delay_micros.clone(),
         })
     }
 }
@@ -542,6 +546,9 @@ pub(crate) fn compact_native_applied_resident_bytes(
         &applied.frame,
     ] {
         add_string_capacity(&mut total, value)?;
+    }
+    if let Some(wake) = &applied.motion_wake_delay_micros {
+        add_string_capacity(&mut total, wake)?;
     }
     add_resident_bytes(&mut total, native_interaction_geometry_resident_bytes(&applied.geometry)?)?;
     add_capacity::<NativeAnsiSpan>(&mut total, applied.ansi_spans.capacity())?;

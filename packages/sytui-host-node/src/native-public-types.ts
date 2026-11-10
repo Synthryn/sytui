@@ -188,6 +188,8 @@ export interface NativeAppliedCommit {
   readonly nativeFrame?: NativeFrameSnapshot;
   /** Native display-text ranges, excluding terminal control bytes. */
   readonly ansiSpans?: readonly NativeAnsiSpan[];
+  /** Microseconds until the next frame a transition or animation needs; absent when idle. */
+  readonly motionWakeDelayMicros?: string;
 }
 
 export interface NativeSceneNodeSnapshot {
@@ -509,6 +511,8 @@ export interface NativeSessionHandle {
     accepted: boolean,
   ) => NativeMotionCommitAcknowledgement;
   readonly cancelMotion?: (identity: string, generation: string) => boolean;
+  /** Test-only: freeze the engine motion clock and advance it by `millis`. */
+  readonly testAdvanceMotionClock?: (millis: number) => void;
   drainEvents(maximum: number): readonly NativeSemanticEvent[];
   pendingEvents(): number;
   /** Number of completed commit records available without waiting on the worker. */

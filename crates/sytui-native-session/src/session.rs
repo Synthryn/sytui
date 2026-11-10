@@ -37,7 +37,7 @@ pub use types::{
 pub(super) use types::{DEFAULT_PENDING_WORK_BYTES, DEFAULT_RESIDENT_WORK_BYTES, PendingWork};
 #[cfg(all(test, feature = "napi"))]
 pub(crate) use types::{WorkerPanicHook, WorkerPanicPoint};
-pub(super) use worker::{NativeInputDispatcher, WakeNotifier, WorkerHandle};
+pub(super) use worker::{NativeInputDispatcher, SessionMotionClock, WakeNotifier, WorkerHandle};
 pub use worker::{NativeReadyPublicationClock, NativeWorkerCompletionReceipt};
 
 #[cfg(test)]
@@ -2454,11 +2454,8 @@ mod viewport_tests {
             )
             .expect("program commit accepted");
         let events = drain_ready_events(&session, 1);
-        let diagnostics = events[0].style_diagnostics.as_ref().expect("diagnostics reported");
-        assert_eq!(diagnostics.len(), 1);
-        assert_eq!(diagnostics[0].code, "SYTUI_STYLE_NOT_RETAINED");
-        assert_eq!(diagnostics[0].candidate, "motion-reduce:transition-none");
-        assert_eq!(diagnostics[0].handle, "2");
+        // The motion evaluator owns `transition-none`, so nothing is left unretained.
+        assert!(events[0].style_diagnostics.is_none(), "{:?}", events[0].style_diagnostics);
         let hovered =
             String::from_utf8(session.drain_output_handle(u32::MAX).expect("hover output"))
                 .expect("UTF-8");

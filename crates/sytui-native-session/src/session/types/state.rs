@@ -39,6 +39,8 @@ pub(crate) struct SessionState {
     pub(crate) last_applied_commit_epoch: u64,
     pub(crate) inspection: crate::session::inspection::InspectionState,
     pub(crate) frame_inspection: crate::session::frame_inspection::FrameInspectionState,
+    /// Evaluation time of transitions and animations; advanced only by tests.
+    pub(crate) motion_clock: crate::session::SessionMotionClock,
     pub(crate) retained_observable_text_bytes: usize,
     pub(crate) last_input_observation: Option<NativeInputObservation>,
     pub(crate) last_event_observations: Vec<NativeEventObservation>,
@@ -115,6 +117,7 @@ impl SessionState {
             last_applied_commit_epoch: 0,
             inspection: crate::session::inspection::InspectionState::default(),
             frame_inspection: crate::session::frame_inspection::FrameInspectionState::default(),
+            motion_clock: crate::session::SessionMotionClock::new(),
             retained_observable_text_bytes: 0,
             last_input_observation: None,
             last_event_observations: Vec::new(),

@@ -261,6 +261,7 @@ impl EngineState {
             return Err(EngineError::invalid_input("mutation batch is missing commit"));
         };
         self.refresh_program_styles(&mut pending_dirty, budget, true)?;
+        self.advance_program_motion(&mut pending_dirty, budget)?;
         if self.authoring.changed
             || self.authoring.theme_changed
             || (self.authoring.theme.is_some()

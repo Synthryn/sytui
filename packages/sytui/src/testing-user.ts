@@ -23,6 +23,11 @@ export interface User {
   hover: (target: TestHandle) => Promise<void>;
   /** Wheel over the target: one notch per row, positive scrolls down and negative scrolls up. */
   scroll: (target: TestHandle, rows: number) => Promise<void>;
+  /**
+   * Move the native motion clock forward and render the frame at the new time. The clock only
+   * moves through this call, so transitions and animations are deterministic.
+   */
+  advanceTime: (milliseconds: number) => Promise<void>;
   /** Change the terminal size and let the app reflow. */
   resize: (columns: number, rows: number) => Promise<void>;
 }
@@ -176,6 +181,7 @@ export function createUser(
   settle: () => Promise<void>,
   /** Republish the frame: a native resize relayouts without a commit the host could capture. */
   redraw: () => Promise<void>,
+  clock: { advanceClock: (millis: number) => void; frame: () => Promise<void> },
 ): User {
   const send = async (bytes: string): Promise<void> => {
     input.feed(bytes);
@@ -203,6 +209,14 @@ export function createUser(
       if (!Number.isSafeInteger(rows)) throw new Error("user.scroll: rows must be an integer");
       const { column, row } = cellOf({ target });
       await send(wheel(rows > 0, column, row).repeat(Math.abs(rows)));
+    },
+    advanceTime: async (milliseconds: number) => {
+      if (!Number.isSafeInteger(milliseconds) || milliseconds < 0 || milliseconds > 4_294_967_295) {
+        throw new Error("user.advanceTime: milliseconds must be a non-negative integer");
+      }
+      clock.advanceClock(milliseconds);
+      await clock.frame();
+      await settle();
     },
     resize: async (columns: number, rows: number) => {
       for (const stream of [input, output]) {

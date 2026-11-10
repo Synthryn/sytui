@@ -118,6 +118,26 @@ export function withDefaultNativeSession(
   return { ...advanced, nativeSession: () => session };
 }
 
+/**
+ * The default headless session boundary, reporting the session it creates to `onSession`.
+ * `sytui/testing` uses it to reach the test-only motion clock; the configuration is only
+ * recognised through the owned-configuration registry, so the cast never reaches a caller.
+ */
+export function observedHeadlessNativeSession(
+  onSession: (session: NativeSessionHandle) => void,
+): NativeSessionHandle {
+  const configuration = ownedConfiguration({
+    sessionFactory: () => {
+      const session = createNativeSession({ headless: true });
+      onSession(session);
+      return session;
+    },
+    sessionOwnership: "app" as const,
+    terminalOwnership: "host" as const,
+  });
+  return configuration as unknown as NativeSessionHandle;
+}
+
 /** Resolve one bounded native-session boundary for a public app. */
 export function resolvePublicNativeSession(injection: unknown): PublicNativeSessionConfiguration {
   if (isPublicNativeSessionConfiguration(injection)) return injection;

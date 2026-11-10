@@ -58,6 +58,8 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly commitMotionFrame?: (...args: readonly unknown[]) => unknown;
   readonly cancel_motion?: (...args: readonly unknown[]) => unknown;
   readonly cancelMotion?: (...args: readonly unknown[]) => unknown;
+  readonly test_advance_motion_clock?: (...args: readonly unknown[]) => unknown;
+  readonly testAdvanceMotionClock?: (...args: readonly unknown[]) => unknown;
   readonly commit_with_context?: (...args: readonly unknown[]) => unknown;
   readonly commitWithContext?: (...args: readonly unknown[]) => unknown;
   readonly render_custom_surface?: (...args: readonly unknown[]) => unknown;
@@ -194,6 +196,7 @@ export type NativeOptionalSessionMethods = Pick<
   | "pendingMotion"
   | "commitMotionFrame"
   | "cancelMotion"
+  | "testAdvanceMotionClock"
   | "peekOutputWithProvenance"
   | "drainOutputWithProvenance"
 >;

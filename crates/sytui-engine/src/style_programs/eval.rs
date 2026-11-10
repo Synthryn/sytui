@@ -108,6 +108,8 @@ pub(crate) struct ProgramEval {
     /// Custom properties each node's active programs declare, inherited by its descendants.
     pub(crate) custom_properties: BTreeMap<NodeId, BTreeMap<String, String>>,
     pub(crate) projected: BTreeSet<NodeId>,
+    /// Colour and opacity transitions and keyframe animations of the nodes that declare them.
+    pub(crate) motion: super::ProgramMotion,
     seen: BTreeSet<(u32, String)>,
     pub(crate) diagnostics: Vec<StyleDiagnostic>,
     pub(crate) stats: ProgramStyleStats,
@@ -131,6 +133,7 @@ impl Default for ProgramEval {
             scope_seen: BTreeMap::new(),
             custom_properties: BTreeMap::new(),
             projected: BTreeSet::new(),
+            motion: super::ProgramMotion::default(),
             seen: BTreeSet::new(),
             diagnostics: Vec::new(),
             stats: ProgramStyleStats::default(),

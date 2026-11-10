@@ -434,6 +434,16 @@ impl NativeSession {
         self.inner.motion_wake_delay_micros_handle().map_err(Into::into)
     }
 
+    /// Test-only: advances the frozen engine motion clock by `millis`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the session state is unavailable.
+    #[napi]
+    pub fn test_advance_motion_clock(&self, millis: u32) -> napi::Result<()> {
+        self.inner.test_advance_motion_clock_handle(millis).map_err(Into::into)
+    }
+
     /// Returns the number of native transitions retained by this session.
     ///
     /// # Errors

@@ -318,8 +318,11 @@ pub(in crate::session) fn apply_pending_commit(
     let node_count = candidate.node_count();
     let mut event = NativeEvent::from(SemanticEvent { transaction, node_count });
     event.style_diagnostics = (!style_diagnostics.is_empty()).then_some(style_diagnostics);
-    event.applied =
-        Some(pending.context.applied(transaction, geometry, native_frame, frame.ansi().spans())?);
+    let mut applied =
+        pending.context.applied(transaction, geometry, native_frame, frame.ansi().spans())?;
+    applied.motion_wake_delay_micros =
+        candidate.motion_wake_delay_micros().map(|micros| micros.to_string());
+    event.applied = Some(applied);
     let focused_node =
         committed_focus(candidate, &pending.context.style_states, previous_focused_node)?;
     let patched = match (text_changes.as_deref(), previous.authority) {

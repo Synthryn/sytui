@@ -5,6 +5,37 @@ use sytui_engine::{FramePhase, FramePhaseNanos};
 #[cfg(feature = "napi")]
 use super::super::MonotonicClock;
 
+/// The session's engine motion clock: one monotonic origin, plus a test-only frozen reading
+/// that only an explicit advance moves.
+#[derive(Clone, Debug)]
+pub(crate) struct SessionMotionClock {
+    origin: Instant,
+    frozen_micros: Option<u64>,
+}
+
+impl SessionMotionClock {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The engine motion clock needs one process-local monotonic origin."
+    )]
+    pub(crate) fn new() -> Self {
+        Self { origin: Instant::now(), frozen_micros: None }
+    }
+
+    pub(crate) fn now_micros(&self) -> u64 {
+        self.frozen_micros.unwrap_or_else(|| self.real_micros())
+    }
+
+    fn real_micros(&self) -> u64 {
+        u64::try_from(self.origin.elapsed().as_micros()).unwrap_or(u64::MAX)
+    }
+
+    /// Freeze the clock at its current reading and move it forward by `delta_micros`.
+    pub(crate) fn advance(&mut self, delta_micros: u64) {
+        self.frozen_micros = Some(self.now_micros().saturating_add(delta_micros));
+    }
+}
+
 #[derive(Clone, Debug)]
 #[cfg(feature = "napi")]
 pub(crate) struct NativeMotionClock {

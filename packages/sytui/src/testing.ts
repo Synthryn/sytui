@@ -1,6 +1,7 @@
 import { setImmediate } from "node:timers/promises";
 import type { ReactNode } from "react";
 import type { LegacyUsageSnapshot } from "@sytui/react";
+import { observedHeadlessNativeSession } from "./native-public-bridge.ts";
 import { createDirectAppAssembly } from "./direct-app-assembly.ts";
 import type { SytuiApp, SytuiTerminalDimensions } from "./facade-types.ts";
 import { createSourceApp } from "./host-app.ts";
@@ -106,8 +107,12 @@ export async function render(
     throw cause;
   });
   assembly.render(element);
+  let advanceClock: ((millis: number) => void) | undefined;
   const app = createSourceApp({
     advanced: {
+      nativeSession: observedHeadlessNativeSession((session) => {
+        advanceClock = session.testAdvanceMotionClock?.bind(session);
+      }),
       environment: {
         inputIsTTY: true,
         noColor: false,
@@ -143,13 +148,21 @@ export async function render(
   try {
     await Promise.race([listening(input), running]);
     await settled();
+    // Freeze the motion clock at its current reading: from here only `user.advanceTime` moves it.
+    advanceClock?.(0);
   } catch (cause: unknown) {
     await unmount().catch(() => undefined);
     throw cause;
   }
   const screen = createScreen(app, settled);
   return Object.freeze({
-    user: createUser(input, output, settled, async () => void (await app.invalidate())),
+    user: createUser(input, output, settled, async () => void (await app.invalidate()), {
+      advanceClock: (millis) => {
+        if (advanceClock === undefined) throw new Error("user.advanceTime: no native session");
+        advanceClock(millis);
+      },
+      frame: async () => void (await app.invalidate()),
+    }),
     screen,
     ...screen,
     rerender: async (next: ReactNode) => {

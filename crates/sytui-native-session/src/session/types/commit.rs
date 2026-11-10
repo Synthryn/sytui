@@ -398,6 +398,7 @@ impl CommitContext {
                 .iter()
                 .map(native_ansi_span)
                 .collect::<BindingResult<Vec<_>>>()?,
+            motion_wake_delay_micros: None,
         })
     }
 }

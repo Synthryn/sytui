@@ -23,6 +23,8 @@ const MAX_RETAINED_TEXT_BYTES: u32 = 4096;
 pub(crate) struct Projection {
     pub(crate) styles: BTreeMap<String, PropertyValue>,
     pub(crate) unretained: Vec<(u32, &'static str, String)>,
+    /// Transition and animation declarations; the motion evaluator owns them.
+    pub(crate) motion: Vec<(&'static str, LoweredValue)>,
 }
 
 fn text(value: impl AsRef<str>) -> Option<PropertyValue> {
@@ -306,6 +308,10 @@ pub(crate) fn project_winners<'a>(
     let mut line_styles = [None::<&'static str>; 4];
     for declaration in winners {
         let key = declaration.key;
+        if key.starts_with("transition-") || key == "animation" {
+            out.motion.push((key, declaration.value.clone()));
+            continue;
+        }
         if let Some(slot) = CORNER_KEYS.iter().position(|corner| *corner == key) {
             match radius_px(&declaration.value) {
                 Some(px) => corners[slot] = Some(px),

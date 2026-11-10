@@ -675,6 +675,7 @@ mod tests {
                 cursor: None,
             },
             ansi_spans: Vec::new(),
+            motion_wake_delay_micros: None,
         }
     }
 

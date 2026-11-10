@@ -411,6 +411,7 @@ function nativeOptionalMotionMethods(
   | "pendingMotion"
   | "commitMotionFrame"
   | "cancelMotion"
+  | "testAdvanceMotionClock"
 > {
   const start = value.start_motion ?? value.startMotion;
   const poll = value.poll_motion ?? value.pollMotion;
@@ -419,6 +420,7 @@ function nativeOptionalMotionMethods(
   const pending = value.pending_motion ?? value.pendingMotion;
   const commit = value.commit_motion_frame ?? value.commitMotionFrame;
   const cancel = value.cancel_motion ?? value.cancelMotion;
+  const advanceClock = value.test_advance_motion_clock ?? value.testAdvanceMotionClock;
   return {
     ...(isFunction(start)
       ? {
@@ -492,6 +494,13 @@ function nativeOptionalMotionMethods(
               return result;
             },
           ),
+        }
+      : {}),
+    ...(isFunction(advanceClock)
+      ? {
+          testAdvanceMotionClock: guardedNativeMethod<[number], void>(receiverGuard, (millis) => {
+            advanceClock.call(value, millis);
+          }),
         }
       : {}),
   };

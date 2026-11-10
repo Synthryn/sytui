@@ -253,7 +253,7 @@ fn descendants_inherit_the_nearest_assigned_theme_scope() {
 }
 
 #[test]
-fn diagnostics_are_reported_once_per_program_and_code() {
+fn transition_declarations_belong_to_the_motion_evaluator_not_the_unretained_report() {
     let mut engine = group_scene();
     engine.set_program_environment(ProgramEnvironment {
         dark: None,
@@ -261,19 +261,12 @@ fn diagnostics_are_reported_once_per_program_and_code() {
         hover_capable: Some(true),
         high_contrast: None,
     });
-    // `rounded-full` is retained; `motion-reduce:transition-none` lowers to a declaration the
-    // retained style cannot hold (transitions execute in C8).
+    // `rounded-full` is retained; `motion-reduce:transition-none` lowers to a transition
+    // declaration that the motion evaluator consumes, so nothing is reported for it.
     run(&mut engine, vec![attach(3, &[16, 27], 0), attach(4, &[16, 27], 0)]).expect("attach");
-    let diagnostics = engine.take_style_diagnostics();
-    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
-    assert_eq!(diagnostics[0].code, "SYTUI_STYLE_NOT_RETAINED");
-    assert_eq!(diagnostics[0].candidate, "motion-reduce:transition-none");
-    assert_eq!(diagnostics[0].property, "transition-property");
-    assert_eq!(style(&engine, 3, "radius").as_deref(), Some("32768"));
-    // Re-evaluating (new evidence, new node) raises nothing further.
-    evidence(&mut engine, &[(3, StyleLocalVariantContext::new().with_hover(true))]);
-    run(&mut engine, vec![attach(5, &[16, 27], 0)]).expect("another node");
     assert!(engine.take_style_diagnostics().is_empty());
+    assert_eq!(style(&engine, 3, "radius").as_deref(), Some("32768"));
+    assert_eq!(engine.motion_wake_delay_micros(), None, "no transition plays");
 }
 
 #[test]
