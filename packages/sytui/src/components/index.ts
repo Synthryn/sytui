@@ -35,3 +35,32 @@ export {
   type ToolbarProps,
   type ToolbarRenderProps,
 } from "./toolbar/index.ts";
+export {
+  NumberField,
+  NumberFieldContext,
+  NumberFieldDecrement,
+  NumberFieldIncrement,
+  NumberFieldInput,
+  type NumberFieldInputProps,
+  type NumberFieldInputRenderProps,
+  type NumberFieldProps,
+  type NumberFieldRenderProps,
+  type NumberFieldStepperProps,
+  type NumberFieldStepperRenderProps,
+} from "./number-field/index.ts";
+export {
+  Slider,
+  SliderContext,
+  SliderOutput,
+  SliderThumb,
+  SliderTrack,
+  type SliderOrientation,
+  type SliderOutputProps,
+  type SliderOutputRenderProps,
+  type SliderProps,
+  type SliderRenderProps,
+  type SliderThumbProps,
+  type SliderThumbRenderProps,
+  type SliderTrackProps,
+  type SliderTrackRenderProps,
+} from "./slider/index.ts";
