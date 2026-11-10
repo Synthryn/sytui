@@ -170,6 +170,7 @@ describe("Slider", () => {
 
   it("a vertical slider runs bottom-up: ArrowUp raises and a press low on the track is low", async () => {
     const { view, rect } = await open({ defaultValue: 50, orientation: "vertical" });
+    expect(view.getByRole("slider", { name: "Volume", orientation: "vertical" })).toBeDefined();
     expect(view.getByRole("group", { name: "Volume" })).toBeDefined();
     await view.user.keyboard("{Tab}{ArrowUp}");
     expect(value(view)).toBe("51");

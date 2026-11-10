@@ -274,9 +274,9 @@ export default {
   a11y: {
     role: "tree",
     name: "aria-label",
-    states: ["disabled", "expanded", "selected"],
+    states: ["disabled", "expanded", "selected", "multiselectable"],
     notes: [
-      "Rows are flat `treeitem` elements, not nested groups; each carries `aria-level`, `aria-posinset`, `aria-setsize` and, when it has children, `aria-expanded`. The accessibility snapshot publishes only `expanded` and `selected` so far: level, position and set size are on the element props but not in the snapshot.",
+      "Rows are flat `treeitem` elements, not nested groups; each carries `aria-level`, `aria-posinset`, `aria-setsize` and, when it has children, `aria-expanded`. The accessibility snapshot publishes them as `level`, `posInSet` and `setSize`; the tree itself is `multiselectable` in multiple mode.",
       "Roving focus: one row is the Tab stop, the focused one else the first selected else the first.",
       'A `Button slot="chevron"` inside a row expands and collapses it and is named Expand or Collapse; it is off the Tab walk.',
       "Rows are indented two cells per level. Inside `<Virtualizer>` only the visible rows near the viewport are mounted (the tree scrolls itself; give it a height).",

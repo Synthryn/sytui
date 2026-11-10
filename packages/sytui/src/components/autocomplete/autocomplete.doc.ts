@@ -98,9 +98,9 @@ export default {
   a11y: {
     role: "the input's own (searchbox or textbox)",
     name: "the input's Label or aria-label",
-    states: [],
+    states: ["activeDescendant"],
     notes: [
-      'The input publishes aria-autocomplete="list" and aria-activedescendant naming the focused item; native focus never leaves it.',
+      'The input publishes aria-autocomplete="list" and aria-activedescendant naming the focused item (published as the `activeDescendant` state); native focus never leaves it.',
     ],
   },
   source: `const Demo = () =>

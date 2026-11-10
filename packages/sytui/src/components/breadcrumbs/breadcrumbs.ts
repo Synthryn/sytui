@@ -118,7 +118,7 @@ function BreadcrumbsView<T>(props: BreadcrumbsProps<T>): ReactElement {
       "aria-labelledby": props["aria-labelledby"],
       "aria-describedby": props["aria-describedby"],
       ...rest,
-      role: "list",
+      role: "navigation",
       ref: props.ref,
     }),
     ...steps,

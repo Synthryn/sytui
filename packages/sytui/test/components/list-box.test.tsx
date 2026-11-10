@@ -70,6 +70,17 @@ describe("ListBox", () => {
     expect(await checkDoc(sectionDoc, docPath("list-box-section"))).toBeDefined();
   });
 
+  it("publishes multiselectable only for multiple selection", async () => {
+    const single = await mountList(
+      h(ListBox, { "aria-label": "Fruit", selectionMode: "single" }, ...items()),
+    );
+    expect(single.queryByRole("listbox", { name: "Fruit", multiselectable: true })).toBeNull();
+    const multiple = await mountList(
+      h(ListBox, { "aria-label": "Fruit", selectionMode: "multiple" }, ...items()),
+    );
+    expect(multiple.getByRole("listbox", { name: "Fruit", multiselectable: true })).toBeDefined();
+  });
+
   it("publishes a named listbox of options without the legacy bridge", async () => {
     const view = await mountList(h(ListBox, { "aria-label": "Fruit" }, ...items()));
     expect(view.getByRole("listbox", { name: "Fruit" })).toBeDefined();

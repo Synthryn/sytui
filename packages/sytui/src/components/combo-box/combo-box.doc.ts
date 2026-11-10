@@ -318,7 +318,7 @@ export default {
     name: "the Label, or aria-label",
     states: ["expanded", "disabled", "invalid", "required"],
     notes: [
-      'The input publishes aria-expanded, aria-controls, aria-autocomplete="list" and aria-activedescendant naming the focused option; native focus never leaves it.',
+      'The input publishes aria-expanded, aria-controls, aria-autocomplete="list" and aria-activedescendant naming the focused option (published as the `activeDescendant` state); native focus never leaves it.',
       'The Button is out of the Tab order and named "Show suggestions".',
     ],
   },

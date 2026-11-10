@@ -54,6 +54,17 @@ describe("GridList", () => {
     expect((await checkDoc(itemDoc, docPath("grid-list-item"))).size).toBeGreaterThan(0);
   });
 
+  it("publishes multiselectable only for multiple selection", async () => {
+    const single = await mountList(
+      h(GridList, { "aria-label": "Fruit", selectionMode: "single" }, ...rows()),
+    );
+    expect(single.queryByRole("grid", { name: "Fruit", multiselectable: true })).toBeNull();
+    const multiple = await mountList(
+      h(GridList, { "aria-label": "Fruit", selectionMode: "multiple" }, ...rows()),
+    );
+    expect(multiple.getByRole("grid", { name: "Fruit", multiselectable: true })).toBeDefined();
+  });
+
   it("publishes grid, rows and gridcells", async () => {
     const view = await mountList(h(GridList, { "aria-label": "Fruit" }, ...rows()));
     expect(view.getByRole("grid", { name: "Fruit" })).toBeDefined();

@@ -147,9 +147,9 @@ export default {
   a11y: {
     role: "slider",
     name: "Label, aria-label or aria-labelledby",
-    states: ["disabled"],
+    states: ["disabled", "orientation"],
     notes: [
-      "Each thumb is a slider whose value is its formatted text.",
+      "Each thumb is a slider whose value is its formatted text and which publishes the slider's `orientation`.",
       "In a range, give every thumb its own aria-label.",
     ],
   },

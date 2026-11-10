@@ -163,9 +163,9 @@ export default {
   a11y: {
     role: "treeitem",
     name: "text content or aria-label",
-    states: ["disabled", "expanded", "selected"],
+    states: ["disabled", "expanded", "selected", "level", "posInSet", "setSize"],
     notes: [
-      "`aria-expanded` is set only on a row with nested items; `aria-level`, `aria-posinset` and `aria-setsize` describe its place among its siblings.",
+      "`aria-expanded` is set only on a row with nested items; `aria-level`, `aria-posinset` and `aria-setsize` describe its place among its siblings and are published as `level`, `posInSet` and `setSize`.",
       "A wrapper component that only forwards props to TreeItem works as an item type; one that uses hooks needs asCollectionItem(Wrapper, TreeItem).",
     ],
   },

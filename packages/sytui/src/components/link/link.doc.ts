@@ -145,9 +145,9 @@ export default {
   a11y: {
     role: "link",
     name: "aria-label, else the text of its children",
-    states: [],
+    states: ["current"],
     notes: [
-      "The accessibility contract gives a link no state, so disabled and current are style only.",
+      "`aria-current` (a token such as `page`, or bare) is published as the link's `current` state; disabled is style only.",
       "The link has no href: a terminal has nowhere to navigate, so onPress does the work.",
       "The host routes Space as text, which no key handler sees: the link drops a keyboard press that no Enter key down preceded.",
     ],

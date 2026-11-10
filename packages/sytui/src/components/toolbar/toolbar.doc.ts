@@ -99,10 +99,11 @@ export default {
   a11y: {
     role: "toolbar",
     name: "aria-label",
-    states: [],
+    states: ["orientation"],
     notes: [
       "A toolbar with neither aria-label nor text is not published.",
       "Arrow keys in a text field stay with the caret.",
+      "The toolbar publishes its `orientation` (horizontal by default).",
     ],
   },
   source: `const Demo = () =>

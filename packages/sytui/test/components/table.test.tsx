@@ -192,6 +192,8 @@ describe("Table", () => {
       );
       const sorts = () => nodes(view, "columnheader").map((node) => node.state.sort);
       expect(sorts()).toEqual(["ascending", undefined]);
+      expect(view.getByRole("columnheader", { name: "Name", sort: "ascending" })).toBeDefined();
+      expect(view.queryByRole("columnheader", { name: "Age", sort: "ascending" })).toBeNull();
       await view.user.keyboard("{Tab}{ArrowRight}{ArrowUp}");
       expect(focusedText()).toBe("Name");
       await view.user.keyboard("{Enter}");

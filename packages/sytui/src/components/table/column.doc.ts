@@ -188,7 +188,7 @@ export default {
     name: "text content, textValue or aria-label",
     states: ["sort"],
     notes: [
-      "A sortable header publishes `aria-sort`: `none`, `ascending` or `descending`.",
+      "A sortable header publishes `aria-sort`; the snapshot carries `sort` as `ascending` or `descending` and omits it for `none`.",
       "Resizing a column is not supported in Alpha (D-37): there is no `ColumnResizer`.",
     ],
   },

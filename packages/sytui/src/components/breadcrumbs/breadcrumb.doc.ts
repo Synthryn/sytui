@@ -54,7 +54,7 @@ export default {
     name: "The text of its Link",
     states: [],
     notes: [
-      'The Link of the current step gets aria-current="page" and is disabled; the step itself is never mounted by this element.',
+      'The Link of the current step gets aria-current="page" (published as the link\'s `current` state) and is disabled; the step itself is never mounted by this element.',
     ],
   },
   source: `const Demo = () =>

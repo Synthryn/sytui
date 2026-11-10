@@ -191,7 +191,7 @@ function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElem
     "view",
     toIntrinsicProps({
       ...host,
-      id: submenu?.id,
+      ...(submenu === undefined ? {} : { id: submenu.id }),
       "aria-label": itemProps["aria-label"],
       "aria-checked": manager.selectionMode === "none" ? undefined : selectable.isSelected,
       "aria-haspopup": isTrigger ? "menu" : undefined,

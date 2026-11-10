@@ -274,9 +274,9 @@ export default {
   a11y: {
     role: "grid",
     name: "aria-label",
-    states: ["disabled", "selected", "sort"],
+    states: ["disabled", "selected", "sort", "multiselectable"],
     notes: [
-      "Rows are `row` elements with `columnheader` and `gridcell` children; a sortable header publishes `aria-sort`, and `aria-multiselectable` is set in multiple mode.",
+      "Rows are `row` elements with `columnheader` and `gridcell` children; a sortable header publishes `aria-sort`, and `aria-multiselectable` is set in multiple mode and published as `multiselectable`.",
       "Roving focus: one row or cell is the Tab stop. Buttons inside cells are off the Tab walk and reached with the arrow keys.",
       "Unsupported in Alpha (D-37): column resizing (no `ResizableTableContainer` or `ColumnResizer`), `onCellAction` (actions belong to rows: `onRowAction`), and tree-grid child rows (a `Row` cannot nest rows).",
       "Below a `Virtualizer` with a `TableLayout` only the header and the rows near the viewport are mounted; the header stays at the top.",

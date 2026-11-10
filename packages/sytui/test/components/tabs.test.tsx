@@ -61,6 +61,7 @@ describe("Tabs", () => {
   it("publishes a tablist, tabs with the selected one, and the panel named by its tab", async () => {
     const view = await mountList(tabsOf());
     expect(view.getByRole("tablist", { name: "Letters" })).toBeDefined();
+    expect(view.getByRole("tablist", { name: "Letters", orientation: "horizontal" })).toBeDefined();
     expect(view.accessibility().nodes.filter((node) => node.role === "tab")).toHaveLength(3);
     expect(selectedNames(view, "tab")).toEqual(["Alpha"]);
     expect(view.getByRole("tabpanel", { name: "Alpha" })).toBeDefined();
@@ -132,7 +133,7 @@ describe("Tabs", () => {
 
   it("walks a vertical list with Up and Down and stacks the tabs beside the panel", async () => {
     const view = await mountList(tabsOf({ orientation: "vertical" }));
-    expect(view.getByRole("tablist").role).toBe("tablist");
+    expect(view.getByRole("tablist", { orientation: "vertical" })).toBeDefined();
     expect(await focusAfter(view, "{Tab}")).toBe("Alpha");
     expect(await focusAfter(view, "{ArrowDown}")).toBe("Beta");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("Beta");

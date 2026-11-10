@@ -148,10 +148,10 @@ export default {
   a11y: {
     role: "tablist",
     name: "aria-label or aria-labelledby on the TabList",
-    states: ["selected", "disabled"],
+    states: ["selected", "disabled", "orientation"],
     notes: [
       "Each tab is a `tab` that is selected or not; the shown panel is a `tabpanel` named by its tab.",
-      "The contract has no `aria-orientation`, `aria-controls` or `aria-posinset`: they are carried as props only.",
+      "The tablist publishes its `orientation`; `aria-controls` and `aria-posinset` are carried as props only.",
       "A Tab has no `href`: a terminal has nowhere to navigate, so selection and `onSelectionChange` do the work.",
     ],
   },

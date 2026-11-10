@@ -1,4 +1,4 @@
-import type { JsonValue } from "./json.ts";
+import type { JsonObject, JsonValue } from "./json.ts";
 import {
   asJsonArray,
   asJsonObject,
@@ -46,35 +46,8 @@ export function validateAccessibilitySnapshot(value: JsonValue): ValidationIssue
       if (children === undefined) return internalShapeIssue(`$.nodes[${index}]`);
       childrenByNode.set(parentId, [...children, id]);
     }
-    for (const relationship of relationships) {
-      if (typeof relationship !== "string" || !nodeIds.ids.has(relationship)) {
-        return crossReferenceIssue(
-          `$.nodes[${index}].relationships`,
-          "existing accessibility nodes",
-        );
-      }
-    }
-    const activeDescendant = asJsonObject(node.state)?.activeDescendant;
-    if (
-      activeDescendant !== undefined &&
-      (typeof activeDescendant !== "string" || !nodeIds.ids.has(activeDescendant))
-    ) {
-      return crossReferenceIssue(
-        `$.nodes[${index}].state.activeDescendant`,
-        "an existing accessibility node",
-      );
-    }
-    if (node.redacted === true && node.value !== null) {
-      return crossReferenceIssue(`$.nodes[${index}].value`, "null for a redacted sensitive value");
-    }
-    const textRange = asJsonObject(node.textRange);
-    if (textRange !== null) {
-      const start = numberField(textRange, "start");
-      const end = numberField(textRange, "end");
-      if (start === null || end === null || start > end) {
-        return crossReferenceIssue(`$.nodes[${index}].textRange`, "an ordered text range");
-      }
-    }
+    const referenceIssue = validateNodeReferences(node, relationships, index, nodeIds.ids);
+    if (referenceIssue !== null) return referenceIssue;
   }
   const cycleIssue = detectGraphCycle(childrenByNode, "$.nodes");
   if (cycleIssue !== null) return cycleIssue;
@@ -84,12 +57,19 @@ export function validateAccessibilitySnapshot(value: JsonValue): ValidationIssue
   ) {
     return crossReferenceIssue("$.focusedNodeId", "an existing accessibility node");
   }
+  return validateProjection(projection, nodeIds.ids) ?? validateLiveUpdates(updates, nodeIds.ids);
+}
+
+function validateProjection(
+  projection: readonly JsonValue[],
+  ids: ReadonlySet<string>,
+): ValidationIssue | null {
   const orders = new Set<number>();
   for (let index = 0; index < projection.length; index += 1) {
     const record = asJsonObject(projection[index]);
     const nodeId = stringField(record, "nodeId");
     const order = numberField(record, "order");
-    if (nodeId === null || order === null || !nodeIds.ids.has(nodeId) || orders.has(order)) {
+    if (nodeId === null || order === null || !ids.has(nodeId) || orders.has(order)) {
       return crossReferenceIssue(
         `$.textualProjection[${index}]`,
         "unique ordered records for existing nodes",
@@ -97,13 +77,55 @@ export function validateAccessibilitySnapshot(value: JsonValue): ValidationIssue
     }
     orders.add(order);
   }
+  return null;
+}
+
+function validateLiveUpdates(
+  updates: readonly JsonValue[],
+  ids: ReadonlySet<string>,
+): ValidationIssue | null {
   for (let index = 0; index < updates.length; index += 1) {
     const nodeId = stringField(asJsonObject(updates[index]), "nodeId");
-    if (nodeId === null || !nodeIds.ids.has(nodeId)) {
+    if (nodeId === null || !ids.has(nodeId)) {
       return crossReferenceIssue(
         `$.liveUpdates[${index}].nodeId`,
         "an existing accessibility node",
       );
+    }
+  }
+  return null;
+}
+
+function validateNodeReferences(
+  node: JsonObject,
+  relationships: readonly JsonValue[],
+  index: number,
+  ids: ReadonlySet<string>,
+): ValidationIssue | null {
+  for (const relationship of relationships) {
+    if (typeof relationship !== "string" || !ids.has(relationship)) {
+      return crossReferenceIssue(`$.nodes[${index}].relationships`, "existing accessibility nodes");
+    }
+  }
+  const activeDescendant = asJsonObject(node.state)?.activeDescendant;
+  if (
+    activeDescendant !== undefined &&
+    (typeof activeDescendant !== "string" || !ids.has(activeDescendant))
+  ) {
+    return crossReferenceIssue(
+      `$.nodes[${index}].state.activeDescendant`,
+      "an existing accessibility node",
+    );
+  }
+  if (node.redacted === true && node.value !== null) {
+    return crossReferenceIssue(`$.nodes[${index}].value`, "null for a redacted sensitive value");
+  }
+  const textRange = asJsonObject(node.textRange);
+  if (textRange !== null) {
+    const start = numberField(textRange, "start");
+    const end = numberField(textRange, "end");
+    if (start === null || end === null || start > end) {
+      return crossReferenceIssue(`$.nodes[${index}].textRange`, "an ordered text range");
     }
   }
   return null;

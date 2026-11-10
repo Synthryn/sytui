@@ -98,7 +98,7 @@ export default {
   a11y: {
     role: "tablist",
     name: "aria-label or aria-labelledby",
-    states: [],
+    states: ["orientation"],
     notes: ["A TabList belongs inside Tabs and throws outside it."],
   },
   source: `const Demo = () =>

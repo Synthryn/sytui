@@ -95,6 +95,9 @@ describe("Autocomplete", () => {
       expect(inputProps()["aria-autocomplete"]).toBe("list");
       await pressKeys(view, "{ArrowDown}");
       expect(activeKey()).toBe("cut");
+      expect(
+        view.getByRole("searchbox", { name: "Commands", activeDescendant: "Cut" }),
+      ).toBeDefined();
       await pressKeys(view, "{ArrowDown}");
       expect(activeKey()).toBe("copy");
       await pressKeys(view, "{ArrowUp}", "{ArrowUp}");

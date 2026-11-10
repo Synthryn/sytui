@@ -100,12 +100,12 @@ export default {
     { key: "Enter", action: "Presses the focused link and runs onAction." },
   ],
   a11y: {
-    role: "list",
+    role: "navigation",
     name: "aria-label or aria-labelledby",
     states: [],
     notes: [
       'Each step is a `listitem`; its Link is a `link`, and the current one carries aria-current="page" and is disabled.',
-      "The contract has no `navigation` role: the trail is a labelled `list`.",
+      'The trail is a labelled `navigation` whose steps are `listitem` elements; the Link of the last step publishes `current: "page"`.',
       "A Link has no href: a terminal has nowhere to navigate, so onAction does the work.",
     ],
   },

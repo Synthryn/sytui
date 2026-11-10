@@ -37,6 +37,7 @@ describe("Toolbar", () => {
   it("publishes a named toolbar that parents its controls", async () => {
     const view = await mount(h(Toolbar, { "aria-label": "Tools" }, ...buttons()));
     expect(view.getByRole("toolbar", { name: "Tools" })).toBeDefined();
+    expect(view.getByRole("toolbar", { name: "Tools", orientation: "horizontal" })).toBeDefined();
     const nodes = view.accessibility().nodes;
     const toolbar = nodes.find((node) => node.role === "toolbar");
     expect(nodes.filter((node) => node.parentId === toolbar?.id)).toHaveLength(3);
@@ -56,6 +57,7 @@ describe("Toolbar", () => {
     const view = await mount(
       page(h(Toolbar, { "aria-label": "T", orientation: "vertical" }, ...buttons())),
     );
+    expect(view.getByRole("toolbar", { name: "T", orientation: "vertical" })).toBeDefined();
     expect(await focusAfter(view, "{Tab}")).toBe("a");
     expect(await focusAfter(view, "{ArrowDown}")).toBe("b");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("b");

@@ -203,9 +203,9 @@ export default {
   a11y: {
     role: "grid",
     name: "aria-label",
-    states: ["disabled", "selected"],
+    states: ["disabled", "selected", "multiselectable"],
     notes: [
-      "Rows are `row` elements holding one `gridcell`; `aria-multiselectable` is set in multiple mode.",
+      "Rows are `row` elements holding one `gridcell`; `aria-multiselectable` is set in multiple mode and published as `multiselectable`.",
       "Roving focus: one row is the Tab stop. Buttons and the selection checkbox inside rows are off the Tab walk and reached with Left and Right.",
       'A `Checkbox slot="selection"` in a row selects that row and is named "Select" plus the row\'s text.',
     ],

@@ -146,6 +146,14 @@ describe("Tree", () => {
     expect(facts("Media")).toEqual(["1", "2", "3", false]);
     expect(facts("Readme")).toEqual(["1", "3", "3", undefined]);
     expect(rows.get("Plan")?.["data-level"]).toBe("2");
+    expect(
+      view.getByRole("treeitem", { name: "Draft", level: 3, posInSet: 1, setSize: 1 }),
+    ).toBeDefined();
+    expect(
+      view.getByRole("treeitem", { name: /Media$/u, level: 1, posInSet: 2, setSize: 3 }),
+    ).toBeDefined();
+    expect(view.queryByRole("treeitem", { name: /Media$/u, level: 2 })).toBeNull();
+    expect(view.queryByRole("tree", { name: "Files", multiselectable: true })).toBeNull();
   });
 
   it("Tab reaches one stop; arrows and Home/End walk the visible rows only", async () => {
@@ -240,6 +248,7 @@ describe("Tree", () => {
         onSelectionChange: (keys: Selection) => log.push(new Set(keys)),
       }),
     );
+    expect(view.getByRole("tree", { name: "Files", multiselectable: true })).toBeDefined();
     await view.user.press(view.getByText("Notes"));
     expect(selected(view)).toEqual(["Notes"]);
     await view.user.keyboard("{ArrowDown} ");

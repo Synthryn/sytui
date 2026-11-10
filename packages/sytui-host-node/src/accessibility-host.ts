@@ -487,11 +487,28 @@ function unsupportedRole<Value>(
 
 /** Accessibility 0.8 added the activeDescendant, current, level, modal, multiselectable, orientation, posInSet, setSize and sort state keys. */
 function hasState08(node: AccessibilitySnapshot["nodes"][number]): boolean {
-  const { activeDescendant, current, level, modal, multiselectable, orientation, posInSet, setSize, sort } =
-    node.state;
-  return [activeDescendant, current, level, modal, multiselectable, orientation, posInSet, setSize, sort].some(
-    (value) => value !== undefined,
-  );
+  const {
+    activeDescendant,
+    current,
+    level,
+    modal,
+    multiselectable,
+    orientation,
+    posInSet,
+    setSize,
+    sort,
+  } = node.state;
+  return [
+    activeDescendant,
+    current,
+    level,
+    modal,
+    multiselectable,
+    orientation,
+    posInSet,
+    setSize,
+    sort,
+  ].some((value) => value !== undefined);
 }
 
 /** Accessibility 0.7 added `mixed` checked and the pressed, invalid, readOnly and required state keys. */

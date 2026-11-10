@@ -162,9 +162,10 @@ export default {
   a11y: {
     role: "radiogroup",
     name: "its Label, else aria-label",
-    states: ["disabled"],
+    states: ["disabled", "orientation"],
     notes: [
       "A group with neither a Label nor aria-label is not published.",
+      "The group publishes its `orientation` (vertical by default).",
       "Disabled radios are skipped by Tab and the arrow keys.",
     ],
   },

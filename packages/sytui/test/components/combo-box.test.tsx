@@ -138,8 +138,11 @@ describe("ComboBox", () => {
     await pressKeys(view, "{ArrowDown}");
     expect(names(view, "option")).toEqual([...FRUIT]);
     expect(activeKey()).toBe("apple");
+    expect(view.getByRole("combobox", { name: "Fruit", activeDescendant: "Apple" })).toBeDefined();
     await pressKeys(view, "{ArrowDown}");
     expect(activeKey()).toBe("banana");
+    expect(view.getByRole("combobox", { name: "Fruit", activeDescendant: "Banana" })).toBeDefined();
+    expect(view.queryByRole("combobox", { name: "Fruit", activeDescendant: "Apple" })).toBeNull();
     await pressKeys(view, "{ArrowUp}");
     expect(activeKey()).toBe("apple");
     expect(getFocused()).toBe(input);

@@ -217,6 +217,7 @@ describe("RadioGroup", () => {
       ),
     );
     expect(log.at(-1)).toBe("horizontal");
+    expect(view.getByRole("radiogroup", { name: "Size", orientation: "horizontal" })).toBeDefined();
     expect(view.frame()).toMatch(/Alpha.*Beta/u);
   });
 

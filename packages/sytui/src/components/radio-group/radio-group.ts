@@ -108,6 +108,7 @@ export function RadioGroup(props: RadioGroupProps): ReactElement {
       toIntrinsicProps({
         id: merged.id,
         role: "radiogroup",
+        "aria-orientation": orientation,
         ...group.hostProps,
         ...resolved,
         ...(state.isInvalid ? { isInvalid: true, "aria-invalid": true } : {}),
