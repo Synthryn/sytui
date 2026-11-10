@@ -220,3 +220,39 @@ export {
   type SelectValueProps,
   type SelectValueRenderProps,
 } from "./select/index.ts";
+export {
+  Tabs,
+  TabList,
+  Tab,
+  TabPanel,
+  TabsContext,
+  type TabsProps,
+  type TabsRenderProps,
+  type TabListProps,
+  type TabListRenderProps,
+  type TabProps,
+  type TabRenderProps,
+  type TabPanelProps,
+  type TabPanelRenderProps,
+} from "./tabs/index.ts";
+export {
+  Breadcrumbs,
+  Breadcrumb,
+  type BreadcrumbsProps,
+  type BreadcrumbsRenderProps,
+  type BreadcrumbProps,
+  type BreadcrumbRenderProps,
+} from "./breadcrumbs/index.ts";
+export {
+  Disclosure,
+  DisclosurePanel,
+  DisclosureGroup,
+  DisclosurePanelContext,
+  DisclosureGroupStateContext,
+  type DisclosureProps,
+  type DisclosureRenderProps,
+  type DisclosurePanelProps,
+  type DisclosurePanelRenderProps,
+  type DisclosureGroupProps,
+  type DisclosureGroupRenderProps,
+} from "./disclosure/index.ts";

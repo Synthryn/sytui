@@ -1,4 +1,13 @@
 import type { ComponentDoc, ComponentGroup } from "./shared/doc.ts";
+import breadcrumbDoc from "./breadcrumbs/breadcrumb.doc.ts";
+import breadcrumbsDoc from "./breadcrumbs/breadcrumbs.doc.ts";
+import disclosureGroupDoc from "./disclosure/disclosure-group.doc.ts";
+import disclosurePanelDoc from "./disclosure/disclosure-panel.doc.ts";
+import disclosureDoc from "./disclosure/disclosure.doc.ts";
+import tabListDoc from "./tabs/tab-list.doc.ts";
+import tabPanelDoc from "./tabs/tab-panel.doc.ts";
+import tabDoc from "./tabs/tab.doc.ts";
+import tabsDoc from "./tabs/tabs.doc.ts";
 import buttonDoc from "./button/button.doc.ts";
 import calendarDoc from "./calendar/calendar.doc.ts";
 import checkboxGroupDoc from "./checkbox-group/checkbox-group.doc.ts";
@@ -52,6 +61,7 @@ import toolbarDoc from "./toolbar/toolbar.doc.ts";
 export const GROUP_ORDER: readonly ComponentGroup[] = [
   "Actions",
   "Selection",
+  "Navigation",
   "Forms",
   "Text input",
   "Number",
@@ -111,6 +121,15 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   menuTriggerDoc,
   submenuTriggerDoc,
   toolbarDoc,
+  breadcrumbDoc,
+  breadcrumbsDoc,
+  disclosureGroupDoc,
+  disclosurePanelDoc,
+  disclosureDoc,
+  tabListDoc,
+  tabPanelDoc,
+  tabDoc,
+  tabsDoc,
 ].toSorted(
   (a, b) =>
     GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.name.localeCompare(b.name),

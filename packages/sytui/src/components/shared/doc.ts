@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 export type ComponentGroup =
   | "Actions"
   | "Selection"
+  | "Navigation"
   | "Text input"
   | "Number"
   | "Date and time"

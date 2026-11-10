@@ -1,0 +1,43 @@
+import { createElement, useContext, type ReactElement, type Ref } from "react";
+import type { DirectHandle } from "@sytui/react";
+import { content } from "../shared/list-collection.ts";
+import {
+  toIntrinsicProps,
+  useRenderProps,
+  type RenderProps,
+  type RenderValues,
+} from "../shared/props-render.ts";
+import { DisclosurePanelContext } from "./disclosure.ts";
+
+export type DisclosurePanelRenderProps = RenderValues;
+
+export interface DisclosurePanelProps extends RenderProps<DisclosurePanelRenderProps> {
+  /** Default `"group"`. */
+  role?: "group" | "region";
+  ref?: Ref<DirectHandle>;
+}
+
+export const DISCLOSURE_PANEL_CLASS_NAME = "flex flex-col";
+
+/** The content a `Disclosure` shows while expanded; collapsed, it is not mounted. */
+export function DisclosurePanel(props: DisclosurePanelProps): ReactElement | null {
+  const disclosure = useContext(DisclosurePanelContext);
+  if (disclosure === null) throw new Error("A DisclosurePanel belongs inside a Disclosure");
+  const { children, ...resolved } = useRenderProps({
+    ...props,
+    values: {},
+    defaultClassName: DISCLOSURE_PANEL_CLASS_NAME,
+  });
+  if (!disclosure.isExpanded) return null;
+  return createElement(
+    "view",
+    toIntrinsicProps({
+      ...resolved,
+      id: disclosure.panelId,
+      "aria-labelledby": disclosure.triggerId,
+      role: props.role ?? "group",
+      ref: props.ref,
+    }),
+    content(children),
+  );
+}

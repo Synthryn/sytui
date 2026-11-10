@@ -1,0 +1,106 @@
+import {
+  createContext,
+  createElement,
+  useContext,
+  useId,
+  type ReactElement,
+  type Ref,
+} from "react";
+import { useDisclosureState, type Key } from "react-stately";
+import type { DirectHandle } from "@sytui/react";
+import { ButtonContext } from "../button/button.ts";
+import { content } from "../shared/list-collection.ts";
+import {
+  toIntrinsicProps,
+  useRenderProps,
+  type RenderProps,
+  type RenderValues,
+} from "../shared/props-render.ts";
+import { DEFAULT_SLOT, provide, Provider } from "../shared/slots.ts";
+import { DisclosureGroupStateContext } from "./disclosure-group.ts";
+
+export interface DisclosureRenderProps extends RenderValues {
+  isExpanded: boolean;
+  isDisabled: boolean;
+  /** `"expanded"` or `"collapsed"`. */
+  state: "expanded" | "collapsed";
+}
+
+export interface DisclosureProps extends RenderProps<DisclosureRenderProps> {
+  /** The key a `DisclosureGroup` tracks this disclosure by. */
+  id?: Key;
+  isExpanded?: boolean;
+  defaultExpanded?: boolean;
+  onExpandedChange?: (isExpanded: boolean) => void;
+  isDisabled?: boolean;
+  ref?: Ref<DirectHandle>;
+}
+
+/** What a `DisclosurePanel` reads from its `Disclosure`. */
+export interface DisclosurePanelValue {
+  isExpanded: boolean;
+  panelId: string;
+  triggerId: string;
+}
+
+export const DisclosurePanelContext = createContext<DisclosurePanelValue | null>(null);
+
+export const DISCLOSURE_CLASS_NAME = "flex flex-col";
+
+/**
+ * A heading with content that expands and collapses: a `Button slot="trigger"` toggles the
+ * `DisclosurePanel`. Inside a `DisclosureGroup` its `id` is what the group tracks.
+ */
+export function Disclosure(props: DisclosureProps): ReactElement {
+  const group = useContext(DisclosureGroupStateContext);
+  const generated = useId();
+  const key = props.id ?? generated;
+  const state = useDisclosureState({
+    isExpanded: group === null ? props.isExpanded : group.expandedKeys.has(key),
+    defaultExpanded: props.defaultExpanded,
+    onExpandedChange: (isExpanded) => {
+      props.onExpandedChange?.(isExpanded);
+      group?.toggleKey(key);
+    },
+  });
+  const isDisabled = props.isDisabled === true || group?.isDisabled === true;
+  const panel: DisclosurePanelValue = {
+    isExpanded: state.isExpanded,
+    panelId: `${generated}-panel`,
+    triggerId: `${generated}-trigger`,
+  };
+  const trigger = provide(ButtonContext, {
+    slots: {
+      [DEFAULT_SLOT]: {},
+      trigger: {
+        id: panel.triggerId,
+        "aria-expanded": state.isExpanded,
+        isDisabled,
+        onPress: () => state.toggle(),
+      },
+    },
+  });
+  const { children, ...resolved } = useRenderProps({
+    ...props,
+    values: {
+      isExpanded: state.isExpanded,
+      isDisabled,
+      state: state.isExpanded ? "expanded" : "collapsed",
+    },
+    defaultClassName: DISCLOSURE_CLASS_NAME,
+  });
+  return createElement(
+    DisclosurePanelContext.Provider,
+    { value: panel },
+    createElement(
+      "view",
+      toIntrinsicProps({
+        ...resolved,
+        ...(state.isExpanded ? { "data-expanded": "true" } : {}),
+        id: typeof props.id === "string" ? props.id : undefined,
+        ref: props.ref,
+      }),
+      createElement(Provider, { values: [trigger] }, content(children)),
+    ),
+  );
+}
