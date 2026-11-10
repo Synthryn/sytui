@@ -24,6 +24,8 @@ import colorWheelDoc from "./color-wheel/color-wheel.doc.ts";
 import dateFieldDoc from "./date-field/date-field.doc.ts";
 import dateInputDoc from "./date-field/date-input.doc.ts";
 import dateSegmentDoc from "./date-field/date-segment.doc.ts";
+import datePickerDoc from "./date-picker/date-picker.doc.ts";
+import dateRangePickerDoc from "./date-range-picker/date-range-picker.doc.ts";
 import fieldErrorDoc from "./field-error/field-error.doc.ts";
 import formDoc from "./form/form.doc.ts";
 import gridListItemDoc from "./grid-list/grid-list-item.doc.ts";
@@ -109,6 +111,8 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   dateFieldDoc,
   dateInputDoc,
   dateSegmentDoc,
+  datePickerDoc,
+  dateRangePickerDoc,
   fieldErrorDoc,
   formDoc,
   gridListDoc,

@@ -315,6 +315,10 @@ export function CalendarCell(props: CalendarCellProps): ReactElement {
     if (isTabStop && !isDisabled && state.isFocused) handle.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isTabStop]);
+  // A calendar in an overlay mounts before the host placed it, which drops the focus above: take it on the first placement.
+  const onLayoutChange = useEvent(() => {
+    if (isTabStop && !isDisabled && state.isFocused && !isFocused) handle.current?.focus();
+  });
 
   const isToday = isSameDay(date, today(timeZone));
   const formattedDate = formatDay(locale, date.day);
@@ -355,6 +359,7 @@ export function CalendarCell(props: CalendarCellProps): ReactElement {
       ...hoverProps,
       ...pressProps,
       ...focusableProps,
+      onLayoutChange,
       role: "gridcell",
       "aria-label": name,
       "aria-selected": isSelected,

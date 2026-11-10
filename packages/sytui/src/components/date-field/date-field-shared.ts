@@ -8,6 +8,13 @@ export const DateFieldStateContext = createContext<DateFieldState | null>(null);
 /** Moves focus between the segments of a `DateInput`; the segments of other inputs are not reached. */
 export const DateInputFocusContext = createContext<FocusManager | null>(null);
 
+/**
+ * Moves focus between the segments of every input of a date picker (a range picker has two), so
+ * typing or arrowing past the last segment of the start date lands on the end date. A `DateInput`
+ * outside a picker moves between its own segments only.
+ */
+export const DateInputPeersContext = createContext<FocusManager | null>(null);
+
 /** The state of the field around `part`; throws a readable error outside one. */
 export function useDateFieldStateOf(part: string): DateFieldState {
   const state = useContext(DateFieldStateContext);

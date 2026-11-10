@@ -4,6 +4,7 @@ import type { DirectHandle } from "@sytui/react";
 import {
   useDateFieldState,
   type DateFieldProps as StatelyDateFieldProps,
+  type DateFieldState,
   type DateValue,
 } from "react-stately/useDateFieldState";
 import { useLocale } from "../shared/i18n.ts";
@@ -44,12 +45,10 @@ export interface DateFieldProps<T extends DateValue>
 export const DateFieldContext = createSlotContext<DateFieldProps<DateValue>, DirectHandle>();
 
 /**
- * A date (and optionally time) typed in segments: `DateField` > `Label`, `DateInput`,
- * `Text slot="description"` and `FieldError`. React Stately owns the segments, the value and the
- * locale's calendar system and field order; each segment is edited with digits and the arrow keys.
+ * The React Stately state of a date field from its props: `DateField`'s own, or the ones a date
+ * picker provides through `DateFieldContext` to a bare `DateInput`.
  */
-export function DateField<T extends DateValue = DateValue>(props: DateFieldProps<T>): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, DateFieldContext);
+export function useDateFieldOf<T extends DateValue>(merged: DateFieldProps<T>): DateFieldState {
   const { locale } = useLocale();
   // Stately validates by `name` (server errors) without declaring it, so the options are not a fresh literal.
   const options = {
@@ -74,7 +73,17 @@ export function DateField<T extends DateValue = DateValue>(props: DateFieldProps
     locale,
     createCalendar,
   };
-  const state = useDateFieldState<T>(options);
+  return useDateFieldState<T>(options);
+}
+
+/**
+ * A date (and optionally time) typed in segments: `DateField` > `Label`, `DateInput`,
+ * `Text slot="description"` and `FieldError`. React Stately owns the segments, the value and the
+ * locale's calendar system and field order; each segment is edited with digits and the arrow keys.
+ */
+export function DateField<T extends DateValue = DateValue>(props: DateFieldProps<T>): ReactElement {
+  const [merged, ref] = useContextProps(props, props.ref, DateFieldContext);
+  const state = useDateFieldOf<T>(merged);
   return createElement(DateFieldFrame, {
     props: merged,
     frameRef: ref,

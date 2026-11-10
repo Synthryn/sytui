@@ -1,6 +1,7 @@
 import {
   createElement,
   Fragment,
+  useContext,
   useMemo,
   useRef,
   useState,
@@ -9,7 +10,7 @@ import {
   type Ref,
 } from "react";
 import type { DirectHandle } from "@sytui/react";
-import type { DateSegment as DateSegmentData } from "react-stately/useDateFieldState";
+import type { DateSegment as DateSegmentData, DateValue } from "react-stately/useDateFieldState";
 import { useHover } from "../shared/hover.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import { useFocusManagerRef } from "../shared/focus-scope.ts";
@@ -21,7 +22,13 @@ import {
 } from "../shared/props-render.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { mergeRefs, useEvent } from "../shared/utils.ts";
-import { DateInputFocusContext, useDateFieldStateOf } from "./date-field-shared.ts";
+import { DateFieldContext, useDateFieldOf } from "./date-field.ts";
+import {
+  DateFieldStateContext,
+  DateInputFocusContext,
+  DateInputPeersContext,
+  useDateFieldStateOf,
+} from "./date-field-shared.ts";
 import { DateSegment } from "./date-segment.ts";
 
 export interface DateInputRenderProps extends RenderValues {
@@ -48,17 +55,51 @@ const defaultSegment = (segment: DateSegmentData): ReactNode =>
   createElement(DateSegment, { segment });
 
 /**
- * The row of segments of a `DateField` or `TimeField`: `children` is called once per segment, in
- * the order the locale writes them (reversed on screen in a right-to-left locale). Leaving the
- * input fills the segments left unset with their placeholder values.
+ * The row of segments of a `DateField`, `TimeField`, `DatePicker` or `DateRangePicker`: `children`
+ * is called once per segment, in the order the locale writes them (reversed on screen in a
+ * right-to-left locale). Leaving the input fills the segments left unset with their placeholder
+ * values. Inside a picker, `slot="start"` and `slot="end"` pick the input of a range.
  */
 export function DateInput(props: DateInputProps): ReactElement {
-  const [merged, ref] = useContextProps(props, props.ref, DateInputContext);
+  const inField = useContext(DateFieldStateContext) !== null;
+  return inField ? createElement(DateInputRow, props) : createElement(StandaloneDateInput, props);
+}
+
+/** A `DateInput` of a picker: builds the state of the field the picker describes in `DateFieldContext`, and is a named `group`. */
+function StandaloneDateInput(props: DateInputProps): ReactElement {
+  if (useContext(DateFieldContext) === null) {
+    throw new Error("DateInput must be rendered inside a DateField, TimeField or date picker");
+  }
+  const [field] = useContextProps({ slot: props.slot }, undefined, DateFieldContext);
+  const state = useDateFieldOf<DateValue>(field);
+  const named = field["aria-label"] !== undefined || field["aria-labelledby"] !== undefined;
+  const naming = {
+    "aria-label": field["aria-label"],
+    "aria-labelledby": field["aria-labelledby"],
+    "aria-describedby": field["aria-describedby"],
+    ...(named ? { role: "group" } : {}),
+  };
+  return createElement(
+    DateFieldStateContext.Provider,
+    { value: state },
+    createElement(DateInputRow, { ...props, naming }),
+  );
+}
+
+interface DateInputRowProps extends DateInputProps {
+  /** Host props that name the row; a picker's input is a `group`. */
+  naming?: Record<string, unknown>;
+}
+
+function DateInputRow(props: DateInputRowProps): ReactElement {
+  const { naming, ...own } = props;
+  const [merged, ref] = useContextProps(own, own.ref, DateInputContext);
   const state = useDateFieldStateOf("DateInput");
   const { direction } = useLocale();
   const root = useRef<DirectHandle | null>(null);
   const hostRef = useMemo(() => mergeRefs<DirectHandle>(root, ref), [ref]);
-  const focus = useFocusManagerRef(root);
+  const ownFocus = useFocusManagerRef(root);
+  const focus = useContext(DateInputPeersContext) ?? ownFocus;
   const { hoverProps, isHovered } = useHover({ isDisabled: state.isDisabled });
   const [within, setWithin] = useState(false);
   const onFocusWithin = useEvent(() => setWithin(true));
@@ -87,6 +128,7 @@ export function DateInput(props: DateInputProps): ReactElement {
       "view",
       toIntrinsicProps({
         ...resolved,
+        ...naming,
         ...hoverProps,
         onFocusWithin,
         onBlurWithin,

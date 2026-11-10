@@ -24,6 +24,7 @@ export interface GroupProps extends RenderProps<GroupRenderProps> {
   /** A group publishes to accessibility only with a name. */
   "aria-label"?: string;
   "aria-labelledby"?: string;
+  "aria-describedby"?: string;
   slot?: string | null;
   ref?: Ref<DirectHandle>;
 }

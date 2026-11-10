@@ -53,6 +53,20 @@ export function hasTabStop(root: DirectHandle | null): boolean {
   return start !== undefined && visit(start);
 }
 
+/** Whether the element holding focus is `root` or inside it. */
+export function holdsFocus(root: DirectHandle | null): boolean {
+  const focused = getFocused();
+  const start = root === null ? undefined : instanceOfHandle(root);
+  for (
+    let node = focused === null ? undefined : instanceOfHandle(focused);
+    node !== undefined && node !== null;
+    node = node.parent
+  ) {
+    if (node === start) return true;
+  }
+  return false;
+}
+
 /**
  * The focus manager of the nearest `FocusScope`; outside one, it walks the whole application
  * (the `DirectFocusContext` walkers).

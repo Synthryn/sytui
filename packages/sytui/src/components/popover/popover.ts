@@ -14,7 +14,7 @@ import type { DirectHandle } from "@sytui/react";
 import type { PlacementSide } from "../../overlay-placement.ts";
 import { ButtonContext } from "../button/button.ts";
 import type { LayoutEvent } from "../shared/events.ts";
-import { tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
+import { holdsFocus, tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
 import { useOverlay, useOverlayPosition, type OverlayPosition } from "../shared/overlay/index.ts";
 import {
   useRenderProps,
@@ -114,13 +114,14 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
     isKeyboardDismissDisabled: props.isKeyboardDismissDisabled,
   });
   const scopeProps = useFocusScope(root, { contain: !isNonModal, restoreFocus: true });
-  // The overlay's content only exists natively once the host placed it, so focus moves in on the first placement.
+  // The overlay's content only exists natively once the host placed it, so focus moves in on the
+  // first placement, unless something inside (a calendar's date) already took it.
   const focused = useRef(isNonModal);
   const onLayoutChange = (event: LayoutEvent): void => {
     position.onLayoutChange(event);
     if (!focused.current) {
       focused.current = true;
-      manager.focusFirst({ accept: tabStop });
+      if (!holdsFocus(root.current)) manager.focusFirst({ accept: tabStop });
     }
   };
   const values: PopoverRenderProps = {
