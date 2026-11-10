@@ -11,6 +11,10 @@ fn policy_state(policy: sytui_protocol::SemanticRolePolicy, key: &str) -> Semant
         "disabled" => policy.disabled(),
         "expanded" => policy.expanded(),
         "selected" => policy.selected(),
+        "invalid" => policy.invalid(),
+        "pressed" => policy.pressed(),
+        "readOnly" => policy.read_only(),
+        "required" => policy.required(),
         _ => SemanticStateSupport::Unsupported,
     }
 }
@@ -21,6 +25,10 @@ fn state_key(value: Option<&str>) -> Option<SemanticStateKey> {
         "disabled" => Some(SemanticStateKey::Disabled),
         "expanded" => Some(SemanticStateKey::Expanded),
         "selected" => Some(SemanticStateKey::Selected),
+        "invalid" => Some(SemanticStateKey::Invalid),
+        "pressed" => Some(SemanticStateKey::Pressed),
+        "readOnly" => Some(SemanticStateKey::ReadOnly),
+        "required" => Some(SemanticStateKey::Required),
         _ => None,
     }
 }
@@ -39,7 +47,9 @@ fn generated_artifact_matches_the_rust_role_policy() {
         let policy = expected_role.policy();
         assert_eq!(policy.role(), expected_role);
         assert_eq!(state_key(role_value["primaryState"].as_str()), policy.primary_state());
-        for key in ["checked", "disabled", "expanded", "selected"] {
+        for key in
+            ["checked", "disabled", "expanded", "invalid", "pressed", "readOnly", "required", "selected"]
+        {
             assert_eq!(
                 role_value["state"][key],
                 policy_state(policy, key).as_str(),

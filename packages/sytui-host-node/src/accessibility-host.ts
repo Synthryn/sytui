@@ -31,6 +31,7 @@ export type AccessibilityNativeHostContractRevision =
   | "0.3"
   | "0.4"
   | "0.5"
+  | "0.6"
   | typeof ACCESSIBILITY_REVISION;
 
 type AccessibilityNativeHostRevision02Role = (typeof ACCESSIBILITY_REVISION_02_ROLES)[number];
@@ -61,7 +62,7 @@ type AccessibilityNativeHostRevision04Snapshot = Omit<AccessibilitySnapshot, "sp
   Readonly<{
     readonly spec: Readonly<{
       readonly contractId: "accessibility";
-      readonly revision: "0.4" | "0.5";
+      readonly revision: "0.4" | "0.5" | "0.6";
     }>;
   }>;
 
@@ -115,7 +116,7 @@ const ACCESSIBILITY_HOST_ERROR_SUMMARIES = Object.freeze({
   SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED: Object.freeze({
     expected: "the current bridge revision and a representable accessibility projection",
     received: "optional accessibility host revision or projection vocabulary is incompatible",
-    remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract ${ACCESSIBILITY_REVISION}, 0.5, 0.4, 0.3, or 0.2, or remove unsupported semantic roles`,
+    remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract ${ACCESSIBILITY_REVISION}, 0.6, 0.5, 0.4, 0.3, or 0.2, or remove unsupported semantic roles`,
   }),
   SYTUI_ACCESSIBILITY_HOST_LINE_LIMIT: Object.freeze({
     expected: "a bounded UTF-8 accessibility protocol line",
@@ -454,7 +455,7 @@ function makeSnapshotMessage(
   const snapshot =
     contractRevision === ACCESSIBILITY_REVISION
       ? contractSuccess(projection.snapshot)
-      : contractRevision === "0.4" || contractRevision === "0.5"
+      : contractRevision === "0.4" || contractRevision === "0.5" || contractRevision === "0.6"
         ? downgradeAccessibilitySnapshot04(projection.snapshot, contractRevision)
         : contractRevision === "0.3"
           ? downgradeAccessibilitySnapshot03(projection.snapshot)
@@ -473,11 +474,12 @@ function makeSnapshotMessage(
 
 function downgradeAccessibilitySnapshot04(
   snapshot: AccessibilitySnapshot,
-  revision: "0.4" | "0.5",
+  revision: "0.4" | "0.5" | "0.6",
 ): ContractResult<AccessibilityNativeHostRevision04Snapshot> {
   for (const node of snapshot.nodes) {
-    if (!ACCESSIBILITY_REVISION_04_ROLE_SET.has(node.role))
+    if (revision !== "0.6" && !ACCESSIBILITY_REVISION_04_ROLE_SET.has(node.role))
       return unsupportedRole(revision, node.role);
+    if (hasExtendedState(node)) return unsupportedState(revision, node.role);
   }
   return contractSuccess(
     Object.freeze({
@@ -500,6 +502,7 @@ function downgradeAccessibilitySnapshot02(
   for (const node of snapshot.nodes) {
     const role = node.role;
     if (!isAccessibilityRevision02Role(role)) return unsupportedRole("0.2", role);
+    if (hasExtendedState(node)) return unsupportedState("0.2", role);
     nodes.push(Object.freeze({ ...node, role }));
   }
   return contractSuccess(
@@ -518,6 +521,7 @@ function downgradeAccessibilitySnapshot03(
   for (const node of snapshot.nodes) {
     const role = node.role;
     if (!isAccessibilityRevision03Role(role)) return unsupportedRole("0.3", role);
+    if (hasExtendedState(node)) return unsupportedState("0.3", role);
     nodes.push(Object.freeze({ ...node, role }));
   }
   return contractSuccess(
@@ -530,7 +534,7 @@ function downgradeAccessibilitySnapshot03(
 }
 
 function unsupportedRole<Value>(
-  contractRevision: "0.2" | "0.3" | "0.4" | "0.5",
+  contractRevision: "0.2" | "0.3" | "0.4" | "0.5" | "0.6",
   role: AccessibilitySnapshot["nodes"][number]["role"],
 ): ContractResult<Value> {
   return contractFailure({
@@ -540,6 +544,37 @@ function unsupportedRole<Value>(
     expected: [`an accessibility snapshot representable by contract ${contractRevision}`],
     received: [`role ${role} is unavailable in accessibility contract ${contractRevision}`],
     remedy: `advertise accessibility contract ${ACCESSIBILITY_REVISION} or remove unsupported semantic roles`,
+    retryability: "after-correction",
+    terminalOutcome: "unavailable",
+    context: contractErrorContext({ contractId: "accessibility", contractRevision }),
+  });
+}
+
+/** Accessibility 0.7 added `mixed` checked and the pressed, invalid, readOnly and required state keys. */
+function hasExtendedState(node: AccessibilitySnapshot["nodes"][number]): boolean {
+  const { checked, invalid, pressed, readOnly, required } = node.state;
+  return (
+    checked === "mixed" ||
+    invalid !== undefined ||
+    pressed !== undefined ||
+    readOnly !== undefined ||
+    required !== undefined
+  );
+}
+
+function unsupportedState<Value>(
+  contractRevision: "0.2" | "0.3" | "0.4" | "0.5" | "0.6",
+  role: AccessibilitySnapshot["nodes"][number]["role"],
+): ContractResult<Value> {
+  return contractFailure({
+    code: "SYTUI_CONTRACT_REVISION_UNSUPPORTED",
+    class: "contract-mismatch",
+    operation: "compatibility.negotiate",
+    expected: [`an accessibility snapshot representable by contract ${contractRevision}`],
+    received: [
+      `a ${role} state field is unavailable in accessibility contract ${contractRevision}`,
+    ],
+    remedy: `advertise accessibility contract ${ACCESSIBILITY_REVISION} or remove checked mixed, pressed, invalid, readOnly and required state`,
     retryability: "after-correction",
     terminalOutcome: "unavailable",
     context: contractErrorContext({ contractId: "accessibility", contractRevision }),
@@ -801,6 +836,7 @@ function isAccessibilityContractRevision(
     value === "0.3" ||
     value === "0.4" ||
     value === "0.5" ||
+    value === "0.6" ||
     value === ACCESSIBILITY_REVISION
   );
 }

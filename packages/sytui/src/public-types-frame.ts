@@ -53,9 +53,18 @@ export interface SytuiAccessibilityNode {
   readonly description: string | null;
   readonly value: string | null;
   readonly state: Readonly<{
-    readonly checked: boolean | null;
+    /** `"mixed"` is an indeterminate checkbox. */
+    readonly checked: boolean | "mixed" | null;
     readonly disabled: boolean;
     readonly expanded: boolean | null;
+    /** Published only when true. */
+    readonly invalid?: boolean;
+    /** Toggle-button state; published only on a toggle. */
+    readonly pressed?: boolean | "mixed" | null;
+    /** Published only when true. */
+    readonly readOnly?: boolean;
+    /** Published only when true. */
+    readonly required?: boolean;
     readonly selected: boolean;
   }>;
   readonly relationships: readonly SytuiUint64String[];

@@ -16,7 +16,7 @@ import {
   string,
 } from "./schema-builders.ts";
 import { SEMANTIC_ROLE_VALUES } from "./semantic-roles.ts";
-import type { JsonSchemaMap } from "./schema-types.ts";
+import type { JsonSchemaMap, JsonSchemaNode } from "./schema-types.ts";
 
 export const COMMON_DEFINITIONS: JsonSchemaMap = {
   Uint64: string({ minLength: 1, maxLength: 20, pattern: UINT64_PATTERN }),
@@ -29,12 +29,24 @@ export const COMMON_DEFINITIONS: JsonSchemaMap = {
   Viewport: object({ columns: integer(0, MAX_DIMENSION), rows: integer(0, MAX_DIMENSION) }),
 };
 
-export const SEMANTIC_STATE = object({
-  checked: nullable({ type: "boolean" }),
-  disabled: { type: "boolean" },
-  expanded: nullable({ type: "boolean" }),
-  selected: { type: "boolean" },
-});
+const MIXED_STATE: JsonSchemaNode = {
+  oneOf: [{ type: "boolean" }, literal("mixed"), { type: "null" }],
+};
+
+/** The last four keys are optional: absent means false (invalid, readOnly, required) or null (pressed). */
+export const SEMANTIC_STATE = object(
+  {
+    checked: MIXED_STATE,
+    disabled: { type: "boolean" },
+    expanded: nullable({ type: "boolean" }),
+    invalid: { type: "boolean" },
+    pressed: MIXED_STATE,
+    readOnly: { type: "boolean" },
+    required: { type: "boolean" },
+    selected: { type: "boolean" },
+  },
+  ["checked", "disabled", "expanded", "selected"],
+);
 
 export const SEMANTIC_ROLE = enumeration(...SEMANTIC_ROLE_VALUES);
 
@@ -146,6 +158,7 @@ export const CONTRACT_REVISION_RECORD = object({
     "0.11",
     "0.12",
     "0.13",
+    "0.14",
   ),
   semanticHash: reference("Sha256"),
   schemaHash: reference("Sha256"),
@@ -169,7 +182,7 @@ export const CONTRACT_ARTIFACT_DIGESTS = object({
 
 export const CONTRACT_MANIFEST = object({
   contractId: literal("sytui.core"),
-  revision: literal("0.13"),
+  revision: literal("0.14"),
   hashAlgorithm: literal("sha256"),
   semanticHash: reference("Sha256"),
   schemaHashes: object({

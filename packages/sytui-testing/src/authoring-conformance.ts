@@ -670,7 +670,7 @@ function fixtureStyle(): JsonValue {
 
 function createFixtureScenario(): Scenario {
   return Object.freeze({
-    spec: Object.freeze({ contractId: "scenarios", revision: "0.4" }),
+    spec: Object.freeze({ contractId: "scenarios", revision: "0.5" }),
     scenarioId: "adapter-shell-replay",
     contractHash: "b718ca0cbb5278a92242918ab56e6870ebced64184760a6be317bce11a69f876",
     seed: "11",

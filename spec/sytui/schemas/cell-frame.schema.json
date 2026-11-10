@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://sytui.dev/spec/0.4/CellFrame.schema.json",
+  "$id": "https://sytui.dev/spec/0.5/CellFrame.schema.json",
   "title": "SyTUI complete cell frame contract",
   "$ref": "#/$defs/CellFrame",
   "$defs": {
@@ -59,7 +59,7 @@
           "const": "CellFrame"
         },
         "revision": {
-          "const": "0.4"
+          "const": "0.5"
         }
       },
       "required": ["contractId", "revision"],

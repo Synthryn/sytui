@@ -3,7 +3,7 @@
   "authority": {
     "contractId": "accessibility",
     "owner": "sytui-protocol",
-    "revision": "0.4",
+    "revision": "0.7",
     "schema": "spec/sytui/schemas/accessibility.schema.json"
   },
   "roles": [
@@ -14,6 +14,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -25,6 +29,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "assertive"
@@ -36,6 +44,10 @@
         "checked": "unsupported",
         "disabled": "optional",
         "expanded": "optional",
+        "invalid": "unsupported",
+        "pressed": "optional",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "optional"
       },
       "defaultLive": "off"
@@ -47,6 +59,10 @@
         "checked": "required",
         "disabled": "optional",
         "expanded": "unsupported",
+        "invalid": "optional",
+        "pressed": "unsupported",
+        "readOnly": "optional",
+        "required": "optional",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -58,6 +74,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -69,6 +89,10 @@
         "checked": "unsupported",
         "disabled": "optional",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "optional"
       },
       "defaultLive": "off"
@@ -80,6 +104,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -91,6 +119,10 @@
         "checked": "unsupported",
         "disabled": "optional",
         "expanded": "required",
+        "invalid": "optional",
+        "pressed": "unsupported",
+        "readOnly": "optional",
+        "required": "optional",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -102,6 +134,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -113,6 +149,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -124,6 +164,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -135,6 +179,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "optional",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -146,6 +194,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -157,6 +209,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -168,6 +224,10 @@
         "checked": "unsupported",
         "disabled": "optional",
         "expanded": "optional",
+        "invalid": "optional",
+        "pressed": "unsupported",
+        "readOnly": "optional",
+        "required": "optional",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -179,6 +239,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -190,6 +254,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "optional"
       },
       "defaultLive": "off"
@@ -201,6 +269,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "polite"
@@ -212,6 +284,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -223,6 +299,10 @@
         "checked": "unsupported",
         "disabled": "optional",
         "expanded": "optional",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "optional"
       },
       "defaultLive": "off"
@@ -234,6 +314,10 @@
         "checked": "unsupported",
         "disabled": "optional",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "required"
       },
       "defaultLive": "off"
@@ -245,6 +329,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -256,6 +344,10 @@
         "checked": "required",
         "disabled": "optional",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "optional"
       },
       "defaultLive": "off"
@@ -267,6 +359,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -278,6 +374,10 @@
         "checked": "unsupported",
         "disabled": "optional",
         "expanded": "optional",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "optional"
       },
       "defaultLive": "off"
@@ -289,6 +389,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -300,6 +404,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "polite"
@@ -311,6 +419,10 @@
         "checked": "required",
         "disabled": "optional",
         "expanded": "unsupported",
+        "invalid": "optional",
+        "pressed": "unsupported",
+        "readOnly": "optional",
+        "required": "optional",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -322,6 +434,10 @@
         "checked": "unsupported",
         "disabled": "optional",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "required"
       },
       "defaultLive": "off"
@@ -333,6 +449,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -344,6 +464,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -355,6 +479,10 @@
         "checked": "unsupported",
         "disabled": "optional",
         "expanded": "unsupported",
+        "invalid": "optional",
+        "pressed": "unsupported",
+        "readOnly": "optional",
+        "required": "optional",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -366,6 +494,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -377,6 +509,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -388,6 +524,10 @@
         "checked": "unsupported",
         "disabled": "optional",
         "expanded": "optional",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "optional"
       },
       "defaultLive": "off"
@@ -399,6 +539,10 @@
         "checked": "unsupported",
         "disabled": "optional",
         "expanded": "unsupported",
+        "invalid": "optional",
+        "pressed": "unsupported",
+        "readOnly": "optional",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -410,6 +554,10 @@
         "checked": "unsupported",
         "disabled": "optional",
         "expanded": "unsupported",
+        "invalid": "optional",
+        "pressed": "unsupported",
+        "readOnly": "optional",
+        "required": "optional",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -421,6 +569,10 @@
         "checked": "unsupported",
         "disabled": "optional",
         "expanded": "unsupported",
+        "invalid": "optional",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -432,6 +584,10 @@
         "checked": "unsupported",
         "disabled": "optional",
         "expanded": "unsupported",
+        "invalid": "optional",
+        "pressed": "unsupported",
+        "readOnly": "optional",
+        "required": "optional",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -443,6 +599,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -454,6 +614,10 @@
         "checked": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
+        "invalid": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -465,6 +629,10 @@
         "checked": "unsupported",
         "disabled": "optional",
         "expanded": "unsupported",
+        "invalid": "optional",
+        "pressed": "unsupported",
+        "readOnly": "optional",
+        "required": "optional",
         "selected": "unsupported"
       },
       "defaultLive": "off"
@@ -476,6 +644,10 @@
         "checked": "unsupported",
         "disabled": "optional",
         "expanded": "unsupported",
+        "invalid": "optional",
+        "pressed": "unsupported",
+        "readOnly": "optional",
+        "required": "unsupported",
         "selected": "optional"
       },
       "defaultLive": "off"
@@ -532,6 +704,34 @@
           "disabled": false,
           "expanded": null,
           "selected": false
+        },
+        "value": null
+      }
+    },
+    {
+      "component": "Checkbox",
+      "disclosure": {
+        "cell": true,
+        "copyText": "Select all",
+        "nativeText": true,
+        "raster": true,
+        "searchText": "Select all",
+        "semanticText": "Select all"
+      },
+      "id": "checkbox-indeterminate",
+      "semantic": {
+        "description": null,
+        "live": "off",
+        "name": "Select all",
+        "relationships": [],
+        "role": "checkbox",
+        "sensitive": false,
+        "state": {
+          "checked": "mixed",
+          "disabled": false,
+          "expanded": null,
+          "selected": false,
+          "required": true
         },
         "value": null
       }
@@ -618,6 +818,36 @@
       }
     },
     {
+      "component": "Input",
+      "disclosure": {
+        "cell": true,
+        "copyText": "abc",
+        "nativeText": true,
+        "raster": true,
+        "searchText": "abc",
+        "semanticText": "abc"
+      },
+      "id": "textbox-invalid",
+      "semantic": {
+        "description": null,
+        "live": "off",
+        "name": "Port",
+        "relationships": [],
+        "role": "textbox",
+        "sensitive": false,
+        "state": {
+          "checked": null,
+          "disabled": false,
+          "expanded": null,
+          "selected": false,
+          "invalid": true,
+          "readOnly": false,
+          "required": true
+        },
+        "value": "abc"
+      }
+    },
+    {
       "component": "Combobox",
       "disclosure": {
         "cell": true,
@@ -632,7 +862,9 @@
         "description": null,
         "live": "off",
         "name": "Environment",
-        "relationships": ["option-production"],
+        "relationships": [
+          "option-production"
+        ],
         "role": "combobox",
         "sensitive": false,
         "state": {
@@ -686,7 +918,9 @@
         "description": null,
         "live": "off",
         "name": "Environments",
-        "relationships": ["option-production"],
+        "relationships": [
+          "option-production"
+        ],
         "role": "listbox",
         "sensitive": false,
         "state": {
@@ -713,7 +947,9 @@
         "description": null,
         "live": "off",
         "name": "Production",
-        "relationships": ["listbox-environments"],
+        "relationships": [
+          "listbox-environments"
+        ],
         "role": "option",
         "sensitive": false,
         "state": {
@@ -740,7 +976,10 @@
         "description": null,
         "live": "off",
         "name": "Jobs",
-        "relationships": ["row-build", "cell-build-status"],
+        "relationships": [
+          "row-build",
+          "cell-build-status"
+        ],
         "role": "grid",
         "sensitive": false,
         "state": {
@@ -767,7 +1006,10 @@
         "description": null,
         "live": "off",
         "name": "Build",
-        "relationships": ["grid-jobs", "cell-build-status"],
+        "relationships": [
+          "grid-jobs",
+          "cell-build-status"
+        ],
         "role": "row",
         "sensitive": false,
         "state": {
@@ -794,7 +1036,9 @@
         "description": null,
         "live": "off",
         "name": "Status",
-        "relationships": ["row-build"],
+        "relationships": [
+          "row-build"
+        ],
         "role": "cell",
         "sensitive": false,
         "state": {

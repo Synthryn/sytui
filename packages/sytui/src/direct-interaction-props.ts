@@ -80,6 +80,11 @@ function ariaBoolean(props: DirectInstance["props"], name: string): boolean | nu
   return value === "true" ? true : value === "false" ? false : null;
 }
 
+/** `aria-checked`/`aria-pressed` style value: true, false or "mixed". */
+function ariaTristate(props: DirectInstance["props"], name: string): boolean | "mixed" | null {
+  return props[name] === "mixed" ? "mixed" : ariaBoolean(props, name);
+}
+
 /** Finds a mounted element by its `id` prop; `aria-labelledby`/`aria-describedby` resolve through it. */
 export type InstanceLookup = (id: string) => DirectInstance | undefined;
 
@@ -154,10 +159,17 @@ export function accessibilitySource(
     .trim();
   if (name.length === 0 && !input) return null;
   const support = semanticRoleSemantics(role).state;
-  const flag = (key: "checked" | "expanded", aria: string): boolean | null => {
+  const flag = (key: "expanded", aria: string): boolean | null => {
     if (support[key] === "unsupported") return null;
     return ariaBoolean(props, aria) ?? (support[key] === "required" ? false : null);
   };
+  const checked =
+    support.checked === "unsupported"
+      ? null
+      : (ariaTristate(props, "aria-checked") ?? (support.checked === "required" ? false : null));
+  const pressed = support.pressed === "unsupported" ? null : ariaTristate(props, "aria-pressed");
+  const on = (key: "invalid" | "readOnly" | "required", aria: string): boolean =>
+    support[key] !== "unsupported" && ariaBoolean(props, aria) === true;
   const disabled =
     support.disabled !== "unsupported" &&
     (isDisabled(instance) || ariaBoolean(props, "aria-disabled") === true);
@@ -178,9 +190,13 @@ export function accessibilitySource(
     description: describedBy.text.length > 0 ? describedBy.text : null,
     value: valueText(instance),
     state: Object.freeze({
-      checked: flag("checked", "aria-checked"),
+      checked,
       disabled,
       expanded: flag("expanded", "aria-expanded"),
+      ...(on("invalid", "aria-invalid") ? { invalid: true } : {}),
+      ...(pressed === null ? {} : { pressed }),
+      ...(on("readOnly", "aria-readonly") ? { readOnly: true } : {}),
+      ...(on("required", "aria-required") ? { required: true } : {}),
       selected,
     }),
     relationships: Object.freeze([...labelledBy.nodes, ...describedBy.nodes]),

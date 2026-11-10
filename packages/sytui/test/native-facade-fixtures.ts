@@ -865,7 +865,7 @@ const renderContext: SytuiRenderContext = {
 
 function nativeFrame(frameId: string): SytuiCellFrame {
   return {
-    spec: { contractId: "CellFrame", revision: "0.4" },
+    spec: { contractId: "CellFrame", revision: "0.5" },
     frameId,
     sceneRevision: frameId,
     columns: 1,

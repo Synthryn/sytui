@@ -9,6 +9,16 @@ const sourcePath = resolve(repositoryRoot, "spec/sytui/semantic-contract.json");
 const outputPaths = {
   typescript: resolve(repositoryRoot, "packages/sytui-spec/src/generated/semantic-contract.ts"),
 };
+const SEMANTIC_STATE_KEYS = [
+  "checked",
+  "disabled",
+  "expanded",
+  "invalid",
+  "pressed",
+  "readOnly",
+  "required",
+  "selected",
+];
 const mode = process.argv[2] ?? "--write";
 if (mode !== "--write" && mode !== "--check") {
   throw new Error("use --write to regenerate semantic artifacts or --check to verify them");
@@ -51,7 +61,7 @@ function validateSource(value) {
     !isRecord(value.authority) ||
     value.authority.contractId !== "accessibility" ||
     value.authority.owner !== "sytui-protocol" ||
-    value.authority.revision !== "0.4" ||
+    value.authority.revision !== "0.7" ||
     typeof value.authority.schema !== "string" ||
     !existsSync(resolve(repositoryRoot, value.authority.schema))
   ) {
@@ -67,9 +77,7 @@ function validateSource(value) {
       typeof policy.role !== "string" ||
       roles.has(policy.role) ||
       !isRecord(policy.state) ||
-      !["checked", "disabled", "expanded", "selected"].every(
-        (key) => typeof policy.state[key] === "string",
-      ) ||
+      !SEMANTIC_STATE_KEYS.every((key) => typeof policy.state[key] === "string") ||
       !(policy.primaryState === null || typeof policy.primaryState === "string") ||
       !["assertive", "off", "polite"].includes(policy.defaultLive)
     ) {
@@ -113,7 +121,7 @@ function renderTypeScript(artifact) {
 
 export const SEMANTIC_ROLE_VALUES = Object.freeze(${JSON.stringify(roles)} as const);
 export type SemanticRole = (typeof SEMANTIC_ROLE_VALUES)[number];
-export type SemanticStateKey = "checked" | "disabled" | "expanded" | "selected";
+export type SemanticStateKey = ${SEMANTIC_STATE_KEYS.map((key) => JSON.stringify(key)).join(" | ")};
 export type SemanticStateSupport = "optional" | "required" | "unsupported";
 export interface SemanticRoleSemantics {
   readonly role: SemanticRole;

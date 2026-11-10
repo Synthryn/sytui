@@ -84,8 +84,13 @@ const CORE_REVISION_HISTORY = Object.freeze([
   }),
   Object.freeze({
     revision: "0.13",
-    manifest: CORE_SPEC_MANIFEST,
+    manifest: "spec/sytui/manifest-0.13.json",
     manifestDigest: "e9615dc63f892e6c0d784b329dd3f0cfeacf438b76d2fda4dc878848db786702",
+  }),
+  Object.freeze({
+    revision: "0.14",
+    manifest: CORE_SPEC_MANIFEST,
+    manifestDigest: "ea1e5ab57f8975df964879b618f534257b4e7fd491d97bcf600a1f8bbb071cff",
   }),
 ]);
 const NATIVE_REVISION_HISTORY = Object.freeze([
@@ -222,8 +227,16 @@ const NATIVE_REVISION_HISTORY = Object.freeze([
     revision: "0.17",
     specRevision: "0.13",
     protocolRevision: Object.freeze({ major: 0, minor: 7 }),
-    manifest: NATIVE_SPEC_MANIFEST,
+    manifest: "spec/sytui/native-slice-manifest-0.17.json",
     manifestDigest: "52249210fd8ff3be165eb3d15fc6788f8232412addc4f3c36d2723ac20a619fa",
+  }),
+  Object.freeze({
+    contractId: "sytui.native.slice",
+    revision: "0.18",
+    specRevision: "0.14",
+    protocolRevision: Object.freeze({ major: 0, minor: 7 }),
+    manifest: NATIVE_SPEC_MANIFEST,
+    manifestDigest: "4ee00e21a43143ca94f9253d04006fd0e8cf2eb87e03bee1da8a93b8d93843b7",
   }),
 ]);
 const CORE_MANIFEST_KEYS = Object.freeze([

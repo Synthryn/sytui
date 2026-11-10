@@ -29,7 +29,7 @@ const frame: CellSurfaceFrame = {
       hitOwner: null,
     },
   ],
-  spec: { contractId: "CellFrame", revision: "0.4" },
+  spec: { contractId: "CellFrame", revision: "0.5" },
   styles: [{ attributes: [], background: "default", foreground: "default", id: "1" }],
   themeProfileHash: DIGEST,
   unicodeProfileHash: DIGEST,

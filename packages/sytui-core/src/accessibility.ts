@@ -396,11 +396,16 @@ function uint64(value: bigint, label: string): string {
   return String(value);
 }
 
+/** Optional keys keep one canonical form: false flags and a null pressed state are omitted. */
 function freezeState(state: SemanticState): SemanticState {
   return Object.freeze({
     checked: state.checked,
     disabled: state.disabled,
     expanded: state.expanded,
+    ...(state.invalid === true ? { invalid: true } : {}),
+    ...(state.pressed === undefined || state.pressed === null ? {} : { pressed: state.pressed }),
+    ...(state.readOnly === true ? { readOnly: true } : {}),
+    ...(state.required === true ? { required: true } : {}),
     selected: state.selected,
   });
 }

@@ -385,7 +385,7 @@ async function withSshTty(callback: () => Promise<void>): Promise<void> {
 function frame(): CellFrame {
   const spanId = "0";
   return {
-    spec: { contractId: "CellFrame", revision: "0.4" },
+    spec: { contractId: "CellFrame", revision: "0.5" },
     frameId: "1",
     sceneRevision: "1",
     columns: 1,

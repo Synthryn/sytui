@@ -11,7 +11,7 @@ use alloc::{borrow::ToOwned, collections::BTreeMap, string::String};
 use crate::mutation::PropertyValue;
 
 /// Accessibility contract revision represented by the semantic policy.
-pub const ACCESSIBILITY_CONTRACT_REVISION: &str = "0.4";
+pub const ACCESSIBILITY_CONTRACT_REVISION: &str = "0.7";
 
 /// State fields shared by semantic projections.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -24,6 +24,14 @@ pub enum SemanticStateKey {
     Expanded,
     /// Selection state used by collection members.
     Selected,
+    /// Validation failure state used by editable controls.
+    Invalid,
+    /// Toggle state used by toggle buttons.
+    Pressed,
+    /// Read-only state used by editable controls.
+    ReadOnly,
+    /// Required-value state used by editable controls.
+    Required,
 }
 
 impl SemanticStateKey {
@@ -35,6 +43,10 @@ impl SemanticStateKey {
             Self::Disabled => "disabled",
             Self::Expanded => "expanded",
             Self::Selected => "selected",
+            Self::Invalid => "invalid",
+            Self::Pressed => "pressed",
+            Self::ReadOnly => "readOnly",
+            Self::Required => "required",
         }
     }
 }
@@ -544,6 +556,30 @@ impl SemanticRolePolicy {
         self.default_live
     }
 
+    /// Return support for the invalid state field.
+    #[must_use]
+    pub const fn invalid(self) -> SemanticStateSupport {
+        extended_support(self.role, SemanticStateKey::Invalid)
+    }
+
+    /// Return support for the pressed state field.
+    #[must_use]
+    pub const fn pressed(self) -> SemanticStateSupport {
+        extended_support(self.role, SemanticStateKey::Pressed)
+    }
+
+    /// Return support for the read-only state field.
+    #[must_use]
+    pub const fn read_only(self) -> SemanticStateSupport {
+        extended_support(self.role, SemanticStateKey::ReadOnly)
+    }
+
+    /// Return support for the required state field.
+    #[must_use]
+    pub const fn required(self) -> SemanticStateSupport {
+        extended_support(self.role, SemanticStateKey::Required)
+    }
+
     /// Return support for a state field.
     #[must_use]
     pub const fn state(self, key: SemanticStateKey) -> SemanticStateSupport {
@@ -552,8 +588,64 @@ impl SemanticRolePolicy {
             SemanticStateKey::Disabled => self.disabled,
             SemanticStateKey::Expanded => self.expanded,
             SemanticStateKey::Selected => self.selected,
+            SemanticStateKey::Invalid
+            | SemanticStateKey::Pressed
+            | SemanticStateKey::ReadOnly
+            | SemanticStateKey::Required => extended_support(self.role, key),
         }
     }
+}
+
+/// Support for the optional state fields added at accessibility 0.7. They are
+/// accepted wherever ARIA defines the matching attribute and never required.
+const fn extended_support(role: SemanticRole, key: SemanticStateKey) -> SemanticStateSupport {
+    let supported = match key {
+        SemanticStateKey::Pressed => matches!(role, SemanticRole::Button),
+        SemanticStateKey::Invalid => matches!(
+            role,
+            SemanticRole::Checkbox
+                | SemanticRole::Combobox
+                | SemanticRole::Gridcell
+                | SemanticRole::Group
+                | SemanticRole::Listbox
+                | SemanticRole::Radiogroup
+                | SemanticRole::Searchbox
+                | SemanticRole::Slider
+                | SemanticRole::Spinbutton
+                | SemanticRole::Switch
+                | SemanticRole::Textbox
+        ),
+        SemanticStateKey::ReadOnly => matches!(
+            role,
+            SemanticRole::Checkbox
+                | SemanticRole::Combobox
+                | SemanticRole::Grid
+                | SemanticRole::Gridcell
+                | SemanticRole::Listbox
+                | SemanticRole::Radiogroup
+                | SemanticRole::Searchbox
+                | SemanticRole::Slider
+                | SemanticRole::Spinbutton
+                | SemanticRole::Switch
+                | SemanticRole::Textbox
+        ),
+        SemanticStateKey::Required => matches!(
+            role,
+            SemanticRole::Checkbox
+                | SemanticRole::Combobox
+                | SemanticRole::Listbox
+                | SemanticRole::Radiogroup
+                | SemanticRole::Searchbox
+                | SemanticRole::Spinbutton
+                | SemanticRole::Switch
+                | SemanticRole::Textbox
+        ),
+        SemanticStateKey::Checked
+        | SemanticStateKey::Disabled
+        | SemanticStateKey::Expanded
+        | SemanticStateKey::Selected => false,
+    };
+    if supported { SemanticStateSupport::Optional } else { SemanticStateSupport::Unsupported }
 }
 
 #[cfg(test)]

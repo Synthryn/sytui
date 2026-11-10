@@ -39,6 +39,22 @@ describe("Checkbox", () => {
     expect(checkbox(view, "Accept")?.state).toMatchObject({ checked: false, disabled: false });
   });
 
+  it("publishes indeterminate, read-only and required state through the contract", async () => {
+    const view = await mount(
+      h(Checkbox, { isIndeterminate: true, isReadOnly: true, isRequired: true }, "All"),
+    );
+    expect(checkbox(view, "All")?.state).toMatchObject({
+      checked: "mixed",
+      readOnly: true,
+      required: true,
+    });
+    expect(
+      view.getByRole("checkbox", { name: "All", checked: "mixed", required: true }),
+    ).toBeDefined();
+    expect(() => view.getByRole("checkbox", { name: "All", checked: true })).toThrow();
+    expect(view.getByRole("checkbox", { name: "All", invalid: false })).toBeDefined();
+  });
+
   it("toggles on Space and on click, and Enter does nothing", async () => {
     const changes: boolean[] = [];
     const view = await mount(h(Checkbox, { onChange: (on) => changes.push(on) }, "Accept"));

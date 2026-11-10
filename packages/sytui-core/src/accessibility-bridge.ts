@@ -6,6 +6,7 @@ import {
   isSemanticRole,
   normalizeJsonValue,
   parseJsonStrict,
+  SEMANTIC_ROLE_VALUES,
   serializeCanonicalJson,
   sha256Text,
   validateContractValue,
@@ -21,7 +22,7 @@ import { createAccessibilitySnapshot, type AccessibilityProjectionInput } from "
 
 const UINT64_MAX = 18_446_744_073_709_551_615n;
 const ACCESSIBILITY_CONTRACT_REVISION = ACCESSIBILITY_REVISION;
-const LEGACY_ACCESSIBILITY_CONTRACT_REVISIONS = ["0.2", "0.3", "0.4", "0.5"] as const;
+const LEGACY_ACCESSIBILITY_CONTRACT_REVISIONS = ["0.2", "0.3", "0.4", "0.5", "0.6"] as const;
 
 type LegacyAccessibilityContractRevision = (typeof LEGACY_ACCESSIBILITY_CONTRACT_REVISIONS)[number];
 
@@ -66,6 +67,7 @@ const ACCESSIBILITY_ROLES_BY_LEGACY_REVISION: Readonly<
   "0.3": ACCESSIBILITY_ROLES_03,
   "0.4": ACCESSIBILITY_ROLES_04,
   "0.5": ACCESSIBILITY_ROLES_04,
+  "0.6": new Set<string>(SEMANTIC_ROLE_VALUES),
 });
 
 const SUPPORTED_ACCESSIBILITY_CONTRACT_REVISIONS = Object.freeze([
@@ -555,6 +557,7 @@ function upgradeAccessibilityContractRevision(
   if (value.spec.revision === ACCESSIBILITY_CONTRACT_REVISION) return value;
   if (!isLegacyAccessibilityContractRevision(value.spec.revision)) return null;
   if (!hasLegacyAccessibilityRoles(value.nodes, value.spec.revision)) return null;
+  if (!hasLegacySemanticState(value.nodes)) return null;
   if (value.spec.revision === "0.4") {
     if (!hasOnlyKeys(value.spec, ["contractId", "revision"])) return null;
     if (schemaId === "BridgeAction") {
@@ -612,7 +615,9 @@ function upgradeAccessibilityContractRevision(
 function isLegacyAccessibilityContractRevision(
   value: JsonValue,
 ): value is LegacyAccessibilityContractRevision {
-  return value === "0.2" || value === "0.3" || value === "0.4" || value === "0.5";
+  return (
+    value === "0.2" || value === "0.3" || value === "0.4" || value === "0.5" || value === "0.6"
+  );
 }
 
 function unsupportedAccessibilityRevision(value: JsonValue): ContractResult<never> | null {
@@ -651,6 +656,20 @@ function hasLegacyAccessibilityRoles(
   const roles = ACCESSIBILITY_ROLES_BY_LEGACY_REVISION[revision];
   return nodes.every(
     (node) => isJsonObject(node) && isSemanticRole(node.role) && roles.has(node.role),
+  );
+}
+
+/** Accessibility 0.7 added `mixed` checked and the pressed, invalid, readOnly and required state keys. */
+const EXTENDED_STATE_KEYS = Object.freeze(["invalid", "pressed", "readOnly", "required"]);
+
+function hasLegacySemanticState(nodes: JsonValue | undefined): boolean {
+  if (!Array.isArray(nodes)) return true;
+  return nodes.every(
+    (node) =>
+      !isJsonObject(node) ||
+      !isJsonObject(node.state) ||
+      (node.state.checked !== "mixed" &&
+        EXTENDED_STATE_KEYS.every((key) => !(key in (node.state as JsonObject)))),
   );
 }
 

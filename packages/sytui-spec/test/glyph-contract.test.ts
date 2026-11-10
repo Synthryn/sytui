@@ -7,7 +7,7 @@ function sceneWithTextProps(
   foreground = "default",
 ): unknown {
   return {
-    spec: { contractId: "sytui.core", revision: "0.13" },
+    spec: { contractId: "sytui.core", revision: "0.14" },
     sessionGeneration: "1",
     baseRevision: null,
     revision: "1",
@@ -44,7 +44,7 @@ function sceneWithTextProps(
 
 function cellFrameWithColor(color: string): unknown {
   return {
-    spec: { contractId: "CellFrame", revision: "0.4" },
+    spec: { contractId: "CellFrame", revision: "0.5" },
     frameId: "1",
     sceneRevision: "1",
     columns: 1,

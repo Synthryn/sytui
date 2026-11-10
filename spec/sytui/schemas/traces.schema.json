@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://sytui.dev/spec/0.4/traces.schema.json",
+  "$id": "https://sytui.dev/spec/0.5/traces.schema.json",
   "title": "SyTUI trace and benchmark evidence contract",
   "$ref": "#/$defs/TraceRecord",
   "$defs": {
@@ -59,7 +59,7 @@
           "const": "traces"
         },
         "revision": {
-          "const": "0.4"
+          "const": "0.5"
         }
       },
       "required": ["contractId", "revision"],

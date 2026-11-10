@@ -23,7 +23,7 @@ const firstCapability = scenario.capabilitySnapshot.evidence.at(0);
 if (firstCapability === undefined) throw new Error("scenario fixture has no capability evidence");
 
 const traceRecord: TraceRecord = {
-  spec: { contractId: "traces", revision: "0.4" },
+  spec: { contractId: "traces", revision: "0.5" },
   traceSchema: "0.1",
   contractHash: "a".repeat(64),
   buildHash: "b".repeat(64),

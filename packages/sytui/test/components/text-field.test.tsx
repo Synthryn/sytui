@@ -153,6 +153,20 @@ describe("TextField", () => {
     await view.unmount();
   });
 
+  it("publishes invalid, read-only and required state on the textbox through the contract", async () => {
+    const view = await mount(field({ isRequired: true, isInvalid: true, isReadOnly: true }));
+    expect(
+      view.getByRole("textbox", { invalid: true, readOnly: true, required: true }),
+    ).toBeDefined();
+    await view.unmount();
+    const plain = await mount(field());
+    expect(
+      plain.getByRole("textbox", { invalid: false, readOnly: false, required: false }),
+    ).toBeDefined();
+    expect(() => plain.getByRole("textbox", { required: true })).toThrow();
+    await plain.unmount();
+  });
+
   it("reports focus-visible after a key and a plain focus after a pointer press", async () => {
     const log: string[] = [];
     const view = await mount(

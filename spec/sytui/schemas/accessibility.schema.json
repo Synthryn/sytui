@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://sytui.dev/spec/0.6/accessibility.schema.json",
+  "$id": "https://sytui.dev/spec/0.7/accessibility.schema.json",
   "title": "SyTUI accessibility projection contract",
   "$ref": "#/$defs/AccessibilitySnapshot",
   "$defs": {
@@ -61,6 +61,9 @@
               "type": "boolean"
             },
             {
+              "const": "mixed"
+            },
+            {
               "type": "null"
             }
           ]
@@ -78,6 +81,28 @@
             }
           ]
         },
+        "invalid": {
+          "type": "boolean"
+        },
+        "pressed": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "const": "mixed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "readOnly": {
+          "type": "boolean"
+        },
+        "required": {
+          "type": "boolean"
+        },
         "selected": {
           "type": "boolean"
         }
@@ -92,7 +117,7 @@
           "const": "accessibility"
         },
         "revision": {
-          "const": "0.6"
+          "const": "0.7"
         }
       },
       "required": ["contractId", "revision"],

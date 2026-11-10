@@ -65,7 +65,7 @@ describe("line accessibility current contract revision", () => {
     const transport = createLineAccessibilityTransport({ writeLine: () => undefined });
 
     expect(
-      transport.receiveLine(peerHello([ACCESSIBILITY_BRIDGE_REVISION], ["0.7"])),
+      transport.receiveLine(peerHello([ACCESSIBILITY_BRIDGE_REVISION], ["0.8"])),
     ).toMatchObject({
       ok: false,
       error: { code: "SYTUI_ACCESSIBILITY_HOST_PROTOCOL_MALFORMED" },

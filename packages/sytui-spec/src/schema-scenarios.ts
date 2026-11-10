@@ -72,7 +72,7 @@ export const SCENARIOS_SCHEMA: JsonSchemaDocument = document(
   "Scenario",
   {
     ...COMMON_DEFINITIONS,
-    ScenarioIdentity: object({ contractId: literal("scenarios"), revision: literal("0.4") }),
+    ScenarioIdentity: object({ contractId: literal("scenarios"), revision: literal("0.5") }),
     RouteHop: ROUTE_HOP,
     RouteEvidence: ROUTE_EVIDENCE,
     CapabilityEvidence: CAPABILITY_EVIDENCE,
@@ -98,5 +98,5 @@ export const SCENARIOS_SCHEMA: JsonSchemaDocument = document(
       ),
     }),
   },
-  "0.4",
+  "0.5",
 );

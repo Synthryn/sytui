@@ -4,6 +4,7 @@ import {
   SEMANTIC_ROLE_SEMANTICS,
   SEMANTIC_ROLE_VALUES,
   semanticRoleSemantics,
+  validateContractValue,
 } from "../src/index.ts";
 
 describe("semantic role policy", () => {
@@ -15,7 +16,16 @@ describe("semantic role policy", () => {
       const policy = semanticRoleSemantics(role);
       expect(policy.role).toBe(role);
       expect(Object.keys(policy.state).toSorted()).toEqual(
-        ["checked", "disabled", "expanded", "selected"].toSorted(),
+        [
+          "checked",
+          "disabled",
+          "expanded",
+          "invalid",
+          "pressed",
+          "readOnly",
+          "required",
+          "selected",
+        ].toSorted(),
       );
     }
   });
@@ -79,6 +89,61 @@ describe("semantic role policy", () => {
     const policy = semanticRoleSemantics("radio");
     expect(Object.isFrozen(policy)).toBe(true);
     expect(Object.isFrozen(policy.state)).toBe(true);
-    expect(Object.keys(policy.state)).toHaveLength(4);
+    expect(Object.keys(policy.state)).toHaveLength(8);
+  });
+});
+
+describe("accessibility 0.7 state extension", () => {
+  it("accepts invalid, readOnly and required on editable roles and pressed on button only", () => {
+    for (const role of ["textbox", "searchbox", "checkbox", "combobox", "spinbutton"] as const) {
+      const { state } = semanticRoleSemantics(role);
+      expect([role, state.invalid, state.readOnly, state.required]).toEqual([
+        role,
+        "optional",
+        "optional",
+        "optional",
+      ]);
+    }
+    expect(semanticRoleSemantics("button").state.pressed).toBe("optional");
+    expect(semanticRoleSemantics("checkbox").state.pressed).toBe("unsupported");
+    expect(semanticRoleSemantics("link").state.invalid).toBe("unsupported");
+  });
+
+  it("admits mixed checked state and optional keys, and rejects unknown checked values", () => {
+    const node = (state: Record<string, unknown>) => ({
+      spec: { contractId: "accessibility", revision: "0.7" },
+      sessionGeneration: "1",
+      revision: "1",
+      focusedNodeId: null,
+      nodes: [
+        {
+          id: "1",
+          parentId: null,
+          role: "checkbox",
+          name: "All",
+          description: null,
+          value: null,
+          state: { checked: "mixed", disabled: false, expanded: null, selected: false, ...state },
+          relationships: [],
+          actions: ["activate"],
+          textRange: null,
+          bounds: null,
+          redacted: false,
+        },
+      ],
+      textualProjection: [{ nodeId: "1", order: 0, text: "All, checkbox" }],
+      liveUpdates: [],
+      fullResync: true,
+    });
+    expect(
+      validateContractValue(
+        "AccessibilitySnapshot",
+        node({ invalid: true, pressed: null, readOnly: false, required: true }),
+      ).ok,
+    ).toBe(true);
+    expect(validateContractValue("AccessibilitySnapshot", node({ checked: "partial" })).ok).toBe(
+      false,
+    );
+    expect(validateContractValue("AccessibilitySnapshot", node({ invalid: "yes" })).ok).toBe(false);
   });
 });

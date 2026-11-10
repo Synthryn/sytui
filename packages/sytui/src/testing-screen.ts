@@ -12,6 +12,46 @@ export interface TextQueryOptions {
 export interface RoleQueryOptions {
   /** The accessible name, matched exactly (string) or by pattern. */
   readonly name?: TextMatcher;
+  /** Match the published `checked` state; `"mixed"` is indeterminate. */
+  readonly checked?: boolean | "mixed";
+  readonly pressed?: boolean | "mixed";
+  readonly expanded?: boolean;
+  readonly selected?: boolean;
+  readonly disabled?: boolean;
+  /** Absent state counts as false. */
+  readonly invalid?: boolean;
+  readonly readOnly?: boolean;
+  readonly required?: boolean;
+}
+
+type StateOption =
+  | "checked"
+  | "pressed"
+  | "expanded"
+  | "selected"
+  | "disabled"
+  | "invalid"
+  | "readOnly"
+  | "required";
+const STATE_OPTIONS: readonly StateOption[] = [
+  "checked",
+  "pressed",
+  "expanded",
+  "selected",
+  "disabled",
+  "invalid",
+  "readOnly",
+  "required",
+];
+
+function stateMatches(node: SytuiAccessibilityNode, options: RoleQueryOptions): boolean {
+  return STATE_OPTIONS.every((key) => {
+    const wanted = options[key];
+    if (wanted === undefined) return true;
+    const actual = node.state[key];
+    // Absent invalid/readOnly/required mean false.
+    return actual === wanted || (wanted === false && actual === undefined);
+  });
 }
 
 /**
@@ -147,7 +187,9 @@ function queryRole(
   const nodes = app.interaction.artifacts?.accessibility.nodes ?? [];
   const found = nodes.filter(
     (node) =>
-      node.role === role && (options.name === undefined || matches(node.name, options.name, true)),
+      node.role === role &&
+      (options.name === undefined || matches(node.name, options.name, true)) &&
+      stateMatches(node, options),
   );
   const label = `${role}${options.name === undefined ? "" : ` named ${describe(options.name)}`}`;
   if (found.length > 1) {

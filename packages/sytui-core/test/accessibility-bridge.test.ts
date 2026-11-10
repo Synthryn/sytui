@@ -61,7 +61,7 @@ function projection(
 
 function action(overrides: Readonly<Partial<BridgeAction>> = {}): BridgeAction {
   return {
-    spec: { contractId: "accessibility", revision: "0.6" },
+    spec: { contractId: "accessibility", revision: "0.7" },
     sessionGeneration: "7",
     revision: "1",
     nodeId: "3",
@@ -110,7 +110,7 @@ describe("AccessibilityBridge", () => {
   it("accepts current bridge actions through the complete accessibility contract", () => {
     const parsed = requireValue(parseAccessibilityBridgeAction(action()));
 
-    expect(parsed.spec.revision).toBe("0.6");
+    expect(parsed.spec.revision).toBe("0.7");
     expect(validateContractValue("BridgeAction", parsed)).toMatchObject({ ok: true });
   });
 
@@ -118,7 +118,7 @@ describe("AccessibilityBridge", () => {
     const bridge = createAccessibilityBridge(7n);
     const result = requireValue(bridge.publish(projection()));
 
-    expect(result.snapshot.spec.revision).toBe("0.6");
+    expect(result.snapshot.spec.revision).toBe("0.7");
     expect(validateContractValue("AccessibilitySnapshot", result.snapshot)).toMatchObject({
       ok: true,
     });
@@ -182,7 +182,7 @@ describe("AccessibilityBridge", () => {
       error: {
         code: "SYTUI_STALE_GENERATION",
         class: "stale-generation",
-        contractRevision: "0.6",
+        contractRevision: "0.7",
       },
     });
     expect(staleRevision).toMatchObject({
@@ -313,7 +313,7 @@ describe("AccessibilityBridge", () => {
     const decodedAction = decodeAccessibilityBridgeMessage(actionMessage(legacyAction));
     expect(decodedAction).toMatchObject({
       ok: true,
-      value: { action: { spec: { contractId: "accessibility", revision: "0.6" } } },
+      value: { action: { spec: { contractId: "accessibility", revision: "0.7" } } },
     });
 
     const previousCurrentAction = {
@@ -322,7 +322,7 @@ describe("AccessibilityBridge", () => {
     };
     expect(parseAccessibilityBridgeAction(previousCurrentAction)).toMatchObject({
       ok: true,
-      value: { spec: { contractId: "accessibility", revision: "0.6" } },
+      value: { spec: { contractId: "accessibility", revision: "0.7" } },
     });
 
     const bridge = new AccessibilityBridge(7n);
@@ -340,7 +340,7 @@ describe("AccessibilityBridge", () => {
     });
     expect(decodedSnapshot).toMatchObject({
       ok: true,
-      value: { snapshot: { spec: { contractId: "accessibility", revision: "0.6" } } },
+      value: { snapshot: { spec: { contractId: "accessibility", revision: "0.7" } } },
     });
 
     const previousCurrentSnapshot = {
@@ -356,7 +356,7 @@ describe("AccessibilityBridge", () => {
     });
     expect(decodedPreviousCurrentSnapshot).toMatchObject({
       ok: true,
-      value: { snapshot: { spec: { contractId: "accessibility", revision: "0.6" } } },
+      value: { snapshot: { spec: { contractId: "accessibility", revision: "0.7" } } },
     });
 
     const legacyCheckboxSnapshotV02 = {
@@ -389,7 +389,7 @@ describe("AccessibilityBridge", () => {
     });
     expect(decodedCheckbox).toMatchObject({
       ok: true,
-      value: { snapshot: { spec: { contractId: "accessibility", revision: "0.6" } } },
+      value: { snapshot: { spec: { contractId: "accessibility", revision: "0.7" } } },
     });
 
     const expandedRoles = [
