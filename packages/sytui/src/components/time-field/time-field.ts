@@ -6,7 +6,11 @@ import {
   type TimePickerProps as StatelyTimeFieldProps,
   type TimeValue,
 } from "react-stately/useTimeFieldState";
-import { DateFieldFrame, type DateFieldFrameProps } from "../date-field/date-field-frame.ts";
+import {
+  DateFieldFrame,
+  useValidationBehavior,
+  type DateFieldFrameProps,
+} from "../date-field/date-field-frame.ts";
 import { useLocale } from "../shared/i18n.ts";
 import { createSlotContext, provide, useContextProps } from "../shared/slots.ts";
 
@@ -48,7 +52,8 @@ export const TimeFieldStateContext = createContext<TimeFieldState | null>(null);
 export function TimeField<T extends TimeValue = TimeValue>(props: TimeFieldProps<T>): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, TimeFieldContext);
   const { locale } = useLocale();
-  const state = useTimeFieldState<T>({
+  // Stately validates by `name` (server errors) without declaring it, so the options are not a fresh literal.
+  const options = {
     value: merged.value,
     defaultValue: merged.defaultValue,
     onChange: merged.onChange,
@@ -64,12 +69,16 @@ export function TimeField<T extends TimeValue = TimeValue>(props: TimeFieldProps
     isRequired: merged.isRequired,
     isInvalid: merged.isInvalid,
     validate: merged.validate,
+    name: merged.name,
+    validationBehavior: useValidationBehavior(merged.validationBehavior),
     locale,
-  });
+  };
+  const state = useTimeFieldState<T>(options);
   return createElement(DateFieldFrame, {
     props: merged,
     frameRef: ref,
     state,
+    formValue: state.timeValue?.toString() ?? "",
     provided: [provide(TimeFieldStateContext, state)],
   });
 }

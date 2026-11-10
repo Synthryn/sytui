@@ -8,7 +8,11 @@ import {
 } from "react-stately/useDateFieldState";
 import { useLocale } from "../shared/i18n.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
-import { DateFieldFrame, type DateFieldFrameProps } from "./date-field-frame.ts";
+import {
+  DateFieldFrame,
+  useValidationBehavior,
+  type DateFieldFrameProps,
+} from "./date-field-frame.ts";
 
 export interface DateFieldProps<T extends DateValue>
   extends
@@ -47,7 +51,8 @@ export const DateFieldContext = createSlotContext<DateFieldProps<DateValue>, Dir
 export function DateField<T extends DateValue = DateValue>(props: DateFieldProps<T>): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, DateFieldContext);
   const { locale } = useLocale();
-  const state = useDateFieldState<T>({
+  // Stately validates by `name` (server errors) without declaring it, so the options are not a fresh literal.
+  const options = {
     value: merged.value,
     defaultValue: merged.defaultValue,
     onChange: merged.onChange,
@@ -64,8 +69,16 @@ export function DateField<T extends DateValue = DateValue>(props: DateFieldProps
     isRequired: merged.isRequired,
     isInvalid: merged.isInvalid,
     validate: merged.validate,
+    name: merged.name,
+    validationBehavior: useValidationBehavior(merged.validationBehavior),
     locale,
     createCalendar,
+  };
+  const state = useDateFieldState<T>(options);
+  return createElement(DateFieldFrame, {
+    props: merged,
+    frameRef: ref,
+    state,
+    formValue: state.value?.toString() ?? "",
   });
-  return createElement(DateFieldFrame, { props: merged, frameRef: ref, state });
 }

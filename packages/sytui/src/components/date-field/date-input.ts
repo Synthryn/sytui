@@ -65,6 +65,7 @@ export function DateInput(props: DateInputProps): ReactElement {
   const onBlurWithin = useEvent(() => {
     setWithin(false);
     state.confirmPlaceholder();
+    state.commitValidation();
   });
   const values: DateInputRenderProps = {
     isHovered,

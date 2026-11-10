@@ -3,6 +3,9 @@ import buttonDoc from "./button/button.doc.ts";
 import calendarDoc from "./calendar/calendar.doc.ts";
 import checkboxGroupDoc from "./checkbox-group/checkbox-group.doc.ts";
 import checkboxDoc from "./checkbox/checkbox.doc.ts";
+import dateFieldDoc from "./date-field/date-field.doc.ts";
+import dateInputDoc from "./date-field/date-input.doc.ts";
+import dateSegmentDoc from "./date-field/date-segment.doc.ts";
 import fieldErrorDoc from "./field-error/field-error.doc.ts";
 import formDoc from "./form/form.doc.ts";
 import gridListItemDoc from "./grid-list/grid-list-item.doc.ts";
@@ -33,6 +36,7 @@ import textAreaDoc from "./text-area/text-area.doc.ts";
 import inputDoc from "./text-field/input.doc.ts";
 import textFieldDoc from "./text-field/text-field.doc.ts";
 import textDoc from "./text/text.doc.ts";
+import timeFieldDoc from "./time-field/time-field.doc.ts";
 import toggleButtonGroupDoc from "./toggle-button-group/toggle-button-group.doc.ts";
 import toggleButtonDoc from "./toggle-button/toggle-button.doc.ts";
 import toolbarDoc from "./toolbar/toolbar.doc.ts";
@@ -56,6 +60,9 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   calendarDoc,
   checkboxGroupDoc,
   checkboxDoc,
+  dateFieldDoc,
+  dateInputDoc,
+  dateSegmentDoc,
   fieldErrorDoc,
   formDoc,
   gridListDoc,
@@ -85,6 +92,7 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   inputDoc,
   textFieldDoc,
   textDoc,
+  timeFieldDoc,
   toggleButtonGroupDoc,
   toggleButtonDoc,
   popoverDoc,
