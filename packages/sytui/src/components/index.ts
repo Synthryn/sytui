@@ -171,3 +171,22 @@ export {
   type ListBoxSectionProps,
   type ListBoxSectionRenderProps,
 } from "./list-box/index.ts";
+export {
+  GridList,
+  GridListItem,
+  type GridListProps,
+  type GridListRenderProps,
+  type GridListItemProps,
+  type GridListItemRenderProps,
+} from "./grid-list/index.ts";
+export {
+  TagGroup,
+  TagList,
+  Tag,
+  type TagGroupProps,
+  type TagGroupRenderProps,
+  type TagListProps,
+  type TagListRenderProps,
+  type TagProps,
+  type TagRenderProps,
+} from "./tag-group/index.ts";

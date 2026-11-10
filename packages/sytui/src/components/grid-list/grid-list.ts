@@ -1,0 +1,227 @@
+import { createElement, useMemo, useRef, type ReactElement, type ReactNode, type Ref } from "react";
+import type { Key, ListState, Node } from "react-stately";
+import type { DirectHandle } from "@sytui/react";
+import type { DirectKeyEvent } from "../../direct-events.ts";
+import { focusNext, focusPrevious, getFocused } from "../../direct-focus.ts";
+import { ButtonContext } from "../button/button.ts";
+import { CheckboxContext } from "../checkbox/checkbox.ts";
+import { mirrorRow, useLocale } from "../shared/i18n.ts";
+import {
+  content,
+  isWithin,
+  propsOf,
+  useListBehavior,
+  useListCollectionState,
+  useListItem,
+  type ListBehaviorProps,
+  type ListCollectionProps,
+} from "../shared/list-collection.ts";
+import {
+  toIntrinsicProps,
+  useRenderProps,
+  type ClassNameProp,
+  type RenderValues,
+  type StyleProp,
+} from "../shared/props-render.ts";
+import { DEFAULT_SLOT, provide, Provider } from "../shared/slots.ts";
+import { defineStrings } from "../shared/strings.ts";
+import { mergeRefs } from "../shared/utils.ts";
+import { GRID_LIST_ITEM_CLASS_NAME, type GridListItemProps } from "./grid-list-item.ts";
+
+export interface GridListRenderProps extends RenderValues {
+  /** The list has no items. */
+  isEmpty: boolean;
+  /** Focus is on one of the rows or something inside one. */
+  isFocused: boolean;
+  isFocusWithin: boolean;
+}
+
+export interface GridListProps<T = object> extends ListCollectionProps<T>, ListBehaviorProps {
+  id?: string;
+  /** Runs with the key of a row that is pressed (or Enter) when it has an action rather than a selection. */
+  onAction?: (key: Key) => void;
+  /** What to show while there are no items. */
+  renderEmptyState?: (values: GridListRenderProps) => ReactNode;
+  className?: ClassNameProp<GridListRenderProps>;
+  style?: StyleProp<GridListRenderProps>;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
+  ref?: Ref<DirectHandle>;
+}
+
+export const GRID_LIST_CLASS_NAME = "flex flex-col";
+
+/** The cell holding a row's content. */
+const GRID_CELL_CLASS_NAME = "flex flex-row gap-1";
+
+const gridListString = defineStrings<"select">({
+  en: { select: "Select" },
+  de: { select: "Auswählen" },
+  ja: { select: "選択" },
+  he: { select: "בחר" },
+});
+
+function GridListRow(props: {
+  node: Node<unknown>;
+  state: ListState<unknown>;
+  tabStopKey: Key | null;
+  onAction: ((key: Key) => void) | undefined;
+  itemRef: Ref<DirectHandle>;
+}): ReactElement {
+  const { node, state } = props;
+  const manager = state.selectionManager;
+  const { direction, locale } = useLocale();
+  const itemProps = propsOf<GridListItemProps>(node);
+  const row = useRef<DirectHandle | null>(null);
+  const ref = useMemo(() => mergeRefs<DirectHandle>(row, props.itemRef), [props.itemRef]);
+  const item = useListItem({
+    manager,
+    node,
+    props: itemProps,
+    isTabStop: props.tabStopKey === node.key,
+    onAction: props.onAction,
+    ref,
+    // Focus already inside the row (a button or the checkbox) stays where it is.
+    focus: () => {
+      if (!isWithin(getFocused(), row.current)) row.current?.focus();
+    },
+    defaultClassName: mirrorRow(GRID_LIST_ITEM_CLASS_NAME, direction),
+  });
+  const { children, ...resolved } = item.resolved;
+  const { isDisabled } = item.values;
+  const contexts = [
+    provide(CheckboxContext, {
+      slots: {
+        [DEFAULT_SLOT]: {},
+        selection: {
+          isSelected: item.values.isSelected,
+          isDisabled: isDisabled || !item.values.allowsSelection,
+          excludeFromTabOrder: true,
+          "aria-label": `${gridListString(locale, "select")} ${node.textValue}`.trim(),
+          onChange: () => manager.toggleSelection(node.key),
+        },
+      },
+    }),
+    // The row is the one Tab stop: its buttons are reached with Left and Right.
+    provide(ButtonContext, { slots: { [DEFAULT_SLOT]: { excludeFromTabOrder: true } } }),
+  ];
+  return createElement(
+    "view",
+    toIntrinsicProps({
+      ...item.hostProps,
+      "aria-label": itemProps["aria-label"],
+      "aria-selected": manager.selectionMode === "none" ? undefined : item.values.isSelected,
+      ...resolved,
+      // Focus inside the row (a click on its button) makes it the collection's focused row.
+      onFocusWithin: () => {
+        if (manager.focusedKey !== node.key) manager.setFocusedKey(node.key);
+      },
+      role: "row",
+      ref: item.ref,
+    }),
+    createElement(
+      "view",
+      { role: "gridcell", className: mirrorRow(GRID_CELL_CLASS_NAME, direction) },
+      createElement(Provider, { values: contexts }, content(children)),
+    ),
+  );
+}
+
+function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }): ReactElement {
+  const { props: merged, state } = props;
+  const { direction } = useLocale();
+  const manager = state.selectionManager;
+  const behavior = useListBehavior(state, {
+    autoFocus: merged.autoFocus,
+    shouldFocusWrap: merged.shouldFocusWrap,
+    escapeKeyBehavior: merged.escapeKeyBehavior,
+    disallowTypeAhead: merged.disallowTypeAhead,
+    disallowSelectAll: merged.disallowSelectAll,
+    disabledBehavior: merged.disabledBehavior,
+    ref: merged.ref,
+  });
+  const isEmpty = state.collection.size === 0;
+  const values: GridListRenderProps = {
+    isEmpty,
+    isFocused: manager.isFocused,
+    isFocusWithin: manager.isFocused,
+  };
+  const resolved = useRenderProps({
+    className: merged.className,
+    style: merged.style,
+    values,
+    defaultClassName: GRID_LIST_CLASS_NAME,
+  });
+  const { children: _children, ...rest } = resolved;
+  // Left and Right walk the focused row's own focusable content, mirrored in right-to-left.
+  const onKeyDown = (event: DirectKeyEvent): void => {
+    const key = event.key.toLowerCase();
+    const focusedRow =
+      manager.focusedKey === null ? undefined : behavior.items.get(manager.focusedKey);
+    if (
+      (key === "arrowleft" || key === "arrowright") &&
+      event.modifiers.length === 0 &&
+      event.target.kind !== "input" &&
+      focusedRow !== undefined &&
+      isWithin(getFocused(), focusedRow)
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      if ((key === "arrowright") === (direction === "ltr")) focusNext(focusedRow);
+      else focusPrevious(focusedRow);
+      return;
+    }
+    behavior.collectionProps.onKeyDown?.(event);
+  };
+  const rows: ReactElement[] = [];
+  for (const node of state.collection) {
+    if (node.type !== "item") continue;
+    rows.push(
+      createElement(GridListRow, {
+        key: node.key,
+        node,
+        state,
+        tabStopKey: behavior.tabStopKey,
+        onAction: merged.onAction,
+        itemRef: behavior.itemRef(node.key),
+      }),
+    );
+  }
+  if (isEmpty && merged.renderEmptyState !== undefined) {
+    rows.push(
+      createElement(
+        "view",
+        { key: "empty", role: "row" },
+        createElement("view", { role: "gridcell" }, content(merged.renderEmptyState(values))),
+      ),
+    );
+  }
+  return createElement(
+    "view",
+    toIntrinsicProps({
+      id: merged.id,
+      "aria-label": merged["aria-label"],
+      "aria-labelledby": merged["aria-labelledby"],
+      "aria-describedby": merged["aria-describedby"],
+      "aria-multiselectable": merged.selectionMode === "multiple" ? true : undefined,
+      ...rest,
+      ...behavior.collectionProps,
+      onKeyDown,
+      role: "grid",
+      ref: behavior.rootRef,
+    }),
+    ...rows,
+  );
+}
+
+/**
+ * A list of rows that can hold focusable content. Tab reaches one row; Up, Down, Home, End,
+ * PageUp, PageDown and typing move between rows, Left and Right between a row and the buttons
+ * and checkbox inside it. Space or a press selects per `selectionMode` and `selectionBehavior`;
+ * Enter or a press runs `onAction`.
+ */
+export function GridList<T = object>(props: GridListProps<T>): ReactElement {
+  const state = useListCollectionState<T>(props);
+  return createElement(GridListView<T>, { props, state });
+}

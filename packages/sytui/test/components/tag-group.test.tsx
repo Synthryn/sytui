@@ -1,0 +1,213 @@
+import { createElement as h, useState, type ReactElement } from "react";
+import type { Key } from "react-stately";
+import { afterEach, describe, expect, it } from "vitest";
+import { Button } from "../../src/components/button/index.ts";
+import { Label } from "../../src/components/label/index.ts";
+import { I18nProvider } from "../../src/components/shared/i18n.ts";
+import { Tag, TagGroup, TagList } from "../../src/components/tag-group/index.ts";
+import { Text } from "../../src/components/text/index.ts";
+import { focusAfter, focusedText, FRUIT, mountList, selectedNames } from "./list-support.ts";
+import doc from "../../src/components/tag-group/tag-group.doc.ts";
+import listDoc from "../../src/components/tag-group/tag-list.doc.ts";
+import tagDoc from "../../src/components/tag-group/tag.doc.ts";
+import { checkDoc } from "./check-doc.ts";
+import { defineLeafCells } from "./matrix.ts";
+import { cellOf, lineOf } from "./grid-support.ts";
+import { unmountAll } from "./support.ts";
+
+const docPath = (name: string): string =>
+  new URL(`../../src/components/tag-group/${name}.doc.ts`, import.meta.url).pathname;
+
+const tags = (): ReactElement[] =>
+  FRUIT.map((name) => h(Tag, { id: name.toLowerCase(), key: name }, name));
+
+function Removable(props: { initial?: readonly string[]; log?: Key[][] }): ReactElement {
+  const [items, setItems] = useState(props.initial ?? FRUIT);
+  return h(
+    TagGroup,
+    {
+      "aria-label": "Fruit",
+      selectionMode: "multiple",
+      onRemove: (keys: Set<Key>) => {
+        props.log?.push([...keys]);
+        setItems((before) => before.filter((name) => !keys.has(name.toLowerCase())));
+      },
+    },
+    h(TagList<{ name: string }>, {
+      items: items.map((name) => ({ name })),
+      children: (item) =>
+        h(
+          Tag,
+          { id: item.name.toLowerCase(), textValue: item.name },
+          h("text", null, item.name),
+          h(Button, { slot: "remove", children: "x" }),
+        ),
+    }),
+  );
+}
+
+describe("TagGroup", () => {
+  afterEach(unmountAll);
+  defineLeafCells({
+    doc,
+    docFile: docPath("tag-group"),
+    element: h(
+      TagGroup,
+      { "aria-label": "Fruit", defaultSelectedKeys: ["a"], selectionMode: "single" },
+      h(TagList, null, h(Tag, { id: "a" }, "Alpha")),
+    ),
+    text: "Alpha",
+    token: "primary",
+    property: "background",
+    long: h(
+      TagGroup,
+      { "aria-label": "L" },
+      h(TagList, null, h(Tag, { id: "a" }, "x".repeat(1000))),
+    ),
+  });
+
+  it("documents TagList and Tag", async () => {
+    expect((await checkDoc(listDoc, docPath("tag-list"))).size).toBeGreaterThan(0);
+    expect((await checkDoc(tagDoc, docPath("tag"))).size).toBeGreaterThan(0);
+  });
+
+  it("names the grid from its Label and describes it; tags are rows", async () => {
+    const view = await mountList(
+      h(
+        TagGroup,
+        {},
+        h(Label, null, "Fruit"),
+        h(TagList, null, ...tags()),
+        h(Text, { slot: "description" }, "Pick some"),
+      ),
+    );
+    expect(view.getByRole("grid", { name: "Fruit" })).toBeDefined();
+    expect(view.accessibility().nodes.filter((node) => node.role === "row")).toHaveLength(5);
+    expect(view.legacyUsage().bridgeMounts).toBe(0);
+  });
+
+  it("is one Tab stop and the arrows walk the tags", async () => {
+    const view = await mountList(
+      h(TagGroup, { "aria-label": "Fruit" }, h(TagList, null, ...tags())),
+    );
+    expect(await focusAfter(view, "{Tab}")).toBe("Apple");
+    expect(await focusAfter(view, "{ArrowRight}")).toBe("Banana");
+    expect(await focusAfter(view, "{ArrowRight}")).toBe("Cherry");
+    expect(await focusAfter(view, "{ArrowLeft}")).toBe("Banana");
+    expect(await focusAfter(view, "{End}")).toBe("Elderberry");
+    expect(await focusAfter(view, "{Tab}")).toBe("after");
+    expect(await focusAfter(view, "{Shift+Tab}")).toBe("Elderberry");
+  });
+
+  it("wraps onto lines; Up and Down move by line", async () => {
+    const view = await mountList(
+      h(
+        "view",
+        { className: "w-[200px]" },
+        h(
+          TagGroup,
+          { "aria-label": "Fruit" },
+          h(
+            TagList,
+            null,
+            ...["One", "Two", "Three", "Four", "Five", "Six"].map((name) =>
+              h(Tag, { id: name, key: name }, name),
+            ),
+          ),
+        ),
+      ),
+      { columns: 30 },
+    );
+    expect(lineOf(view, "Six")).toBeGreaterThan(lineOf(view, "One"));
+    expect(lineOf(view, "Two")).toBe(lineOf(view, "One"));
+    await view.user.keyboard("{Tab}");
+    expect(focusedText()).toBe("One");
+    await view.user.keyboard("{ArrowDown}");
+    expect(lineOf(view, focusedText())).toBeGreaterThan(lineOf(view, "One"));
+    await view.user.keyboard("{ArrowUp}");
+    expect(lineOf(view, focusedText())).toBe(lineOf(view, "One"));
+  });
+
+  it("mirrors the row and the arrows in a right-to-left locale", async () => {
+    const view = await mountList(
+      h(
+        I18nProvider,
+        { locale: "ar-EG" },
+        h(TagGroup, { "aria-label": "Fruit" }, h(TagList, null, ...tags())),
+      ),
+    );
+    expect(cellOf(view, "Apple", "Apple").column).toBeGreaterThan(
+      cellOf(view, "Apple", "Banana").column,
+    );
+    await view.user.keyboard("{Tab}");
+    expect(await focusAfter(view, "{ArrowLeft}")).toBe("Banana");
+    expect(await focusAfter(view, "{ArrowRight}")).toBe("Apple");
+  });
+
+  it("selects with Space and a press", async () => {
+    const view = await mountList(
+      h(
+        TagGroup,
+        { "aria-label": "Fruit", selectionMode: "multiple" },
+        h(TagList, null, ...tags()),
+      ),
+    );
+    await view.user.keyboard("{Tab}{Space}{ArrowRight}{Space}");
+    expect(selectedNames(view, "row")).toEqual(["Apple", "Banana"]);
+    await view.user.press(view.getByText("Cherry"));
+    expect(selectedNames(view, "row")).toEqual(["Apple", "Banana", "Cherry"]);
+  });
+
+  it("Backspace and Delete call onRemove with the focused tag, or every selected tag", async () => {
+    const log: Key[][] = [];
+    const view = await mountList(h(Removable, { log }));
+    await view.user.keyboard("{Tab}{ArrowRight}{Backspace}");
+    expect(log).toEqual([["banana"]]);
+    expect(focusedText()).toContain("Cherry");
+    await view.user.keyboard("{Space}{ArrowRight}{Space}{Delete}");
+    expect(log.at(-1)).toEqual(["cherry", "date"]);
+  });
+
+  it("moves focus to the neighbour after a removal, also from the last tag", async () => {
+    const view = await mountList(h(Removable, { initial: ["Apple", "Banana", "Cherry"] }));
+    await view.user.keyboard("{Tab}{ArrowRight}{Delete}");
+    expect(focusedText()).toContain("Cherry");
+    await view.user.keyboard("{Delete}");
+    expect(focusedText()).toContain("Apple");
+    await view.user.keyboard("{Delete}");
+    expect(view.queryByText("Apple")).toBeNull();
+  });
+
+  it("the remove button removes its tag and focus lands on a neighbour", async () => {
+    const log: Key[][] = [];
+    const view = await mountList(h(Removable, { initial: ["Apple", "Banana", "Cherry"], log }));
+    await view.user.keyboard("{Tab}");
+    await view.user.pointer(cellOf(view, "Banana", "x", true));
+    expect(log).toEqual([["banana"]]);
+    expect(view.queryByText("Banana", { exact: false })).toBeNull();
+    expect(focusedText()).toContain("Cherry");
+  });
+
+  it("without onRemove Backspace does nothing", async () => {
+    const view = await mountList(
+      h(TagGroup, { "aria-label": "Fruit" }, h(TagList, null, ...tags())),
+    );
+    await view.user.keyboard("{Tab}{Backspace}");
+    expect(focusedText()).toBe("Apple");
+  });
+
+  it("renders renderEmptyState while empty", async () => {
+    const view = await mountList(
+      h(
+        TagGroup,
+        { "aria-label": "Fruit" },
+        h(TagList, { renderEmptyState: () => "No tags", children: [] }),
+      ),
+    );
+    expect(view.getByText("No tags")).toBeDefined();
+  });
+
+  it("needs a TagGroup", async () => {
+    await expect(mountList(h(TagList, null, ...tags()))).rejects.toThrow(/TagGroup/);
+  });
+});

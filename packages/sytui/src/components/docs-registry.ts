@@ -5,6 +5,8 @@ import checkboxGroupDoc from "./checkbox-group/checkbox-group.doc.ts";
 import checkboxDoc from "./checkbox/checkbox.doc.ts";
 import fieldErrorDoc from "./field-error/field-error.doc.ts";
 import formDoc from "./form/form.doc.ts";
+import gridListItemDoc from "./grid-list/grid-list-item.doc.ts";
+import gridListDoc from "./grid-list/grid-list.doc.ts";
 import groupDoc from "./group/group.doc.ts";
 import headingDoc from "./heading/heading.doc.ts";
 import keyboardDoc from "./keyboard/keyboard.doc.ts";
@@ -24,6 +26,9 @@ import searchFieldDoc from "./search-field/search-field.doc.ts";
 import separatorDoc from "./separator/separator.doc.ts";
 import sliderDoc from "./slider/slider.doc.ts";
 import switchDoc from "./switch/switch.doc.ts";
+import tagGroupDoc from "./tag-group/tag-group.doc.ts";
+import tagListDoc from "./tag-group/tag-list.doc.ts";
+import tagDoc from "./tag-group/tag.doc.ts";
 import textAreaDoc from "./text-area/text-area.doc.ts";
 import inputDoc from "./text-field/input.doc.ts";
 import textFieldDoc from "./text-field/text-field.doc.ts";
@@ -53,6 +58,8 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   checkboxDoc,
   fieldErrorDoc,
   formDoc,
+  gridListDoc,
+  gridListItemDoc,
   groupDoc,
   headingDoc,
   keyboardDoc,
@@ -71,6 +78,9 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   separatorDoc,
   sliderDoc,
   switchDoc,
+  tagGroupDoc,
+  tagListDoc,
+  tagDoc,
   textAreaDoc,
   inputDoc,
   textFieldDoc,

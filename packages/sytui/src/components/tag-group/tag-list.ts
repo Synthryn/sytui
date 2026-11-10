@@ -1,0 +1,246 @@
+import {
+  createElement,
+  useContext,
+  useMemo,
+  useRef,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from "react";
+import type { DirectHandle } from "@sytui/react";
+import type { Key, ListState, Node } from "react-stately";
+import type { DirectKeyEvent } from "../../direct-events.ts";
+import { getFocused } from "../../direct-focus.ts";
+import { ButtonContext } from "../button/button.ts";
+import type { CollectionSourceProps } from "../shared/collections/index.ts";
+import { mirrorRow, useLocale } from "../shared/i18n.ts";
+import {
+  content,
+  isWithin,
+  propsOf,
+  useListBehavior,
+  useListCollectionState,
+  useListItem,
+  type ListCollectionProps,
+} from "../shared/list-collection.ts";
+import {
+  toIntrinsicProps,
+  useRenderProps,
+  type ClassNameProp,
+  type RenderValues,
+  type StyleProp,
+} from "../shared/props-render.ts";
+import { DEFAULT_SLOT, provide, Provider } from "../shared/slots.ts";
+import { defineStrings } from "../shared/strings.ts";
+import { mergeRefs } from "../shared/utils.ts";
+import { TagGroupContext, type TagGroupValue } from "./tag-group.ts";
+import { TAG_CLASS_NAME, type TagProps } from "./tag.ts";
+
+export interface TagListRenderProps extends RenderValues {
+  /** The list has no tags. */
+  isEmpty: boolean;
+  /** Focus is on one of the tags. */
+  isFocused: boolean;
+  isFocusWithin: boolean;
+}
+
+export interface TagListProps<T = object> extends CollectionSourceProps<T> {
+  /** What to show while there are no tags. */
+  renderEmptyState?: (values: TagListRenderProps) => ReactNode;
+  className?: ClassNameProp<TagListRenderProps>;
+  style?: StyleProp<TagListRenderProps>;
+}
+
+/** The tags wrap onto further lines; right-to-left mirrors each line. */
+export const TAG_LIST_CLASS_NAME = "flex flex-row flex-wrap gap-1";
+
+/** The cell holding a tag's content. */
+const TAG_CELL_CLASS_NAME = "flex flex-row gap-1";
+
+const tagString = defineStrings<"remove">({
+  en: { remove: "Remove" },
+  de: { remove: "Entfernen" },
+  ja: { remove: "削除" },
+  he: { remove: "הסר" },
+});
+
+function TagRow(props: {
+  node: Node<unknown>;
+  state: ListState<unknown>;
+  tabStopKey: Key | null;
+  itemRef: Ref<DirectHandle>;
+  remove: ((key: Key) => void) | undefined;
+}): ReactElement {
+  const { node, state } = props;
+  const { direction, locale } = useLocale();
+  const tagProps = propsOf<TagProps>(node);
+  const row = useRef<DirectHandle | null>(null);
+  const ref = useMemo(() => mergeRefs<DirectHandle>(row, props.itemRef), [props.itemRef]);
+  const item = useListItem({
+    manager: state.selectionManager,
+    node,
+    props: tagProps,
+    isTabStop: props.tabStopKey === node.key,
+    ref,
+    // Focus already on the remove button stays there.
+    focus: () => {
+      if (!isWithin(getFocused(), row.current)) row.current?.focus();
+    },
+    defaultClassName: mirrorRow(TAG_CLASS_NAME, direction),
+  });
+  const { children, ...resolved } = item.resolved;
+  const { remove } = props;
+  const label = `${tagString(locale, "remove")} ${node.textValue}`.trim();
+  const buttons = provide(ButtonContext, {
+    slots: {
+      [DEFAULT_SLOT]: { excludeFromTabOrder: true },
+      remove: {
+        excludeFromTabOrder: true,
+        "aria-label": label,
+        isDisabled: item.values.isDisabled || remove === undefined,
+        onPress: () => remove?.(node.key),
+      },
+    },
+  });
+  return createElement(
+    "view",
+    toIntrinsicProps({
+      ...item.hostProps,
+      "aria-label": tagProps["aria-label"],
+      "aria-selected":
+        state.selectionManager.selectionMode === "none" ? undefined : item.values.isSelected,
+      ...resolved,
+      // Focus on the remove button (a click) makes its tag the collection's focused one.
+      onFocusWithin: () => {
+        if (state.selectionManager.focusedKey !== node.key) {
+          state.selectionManager.setFocusedKey(node.key);
+        }
+      },
+      role: "row",
+      ref: item.ref,
+    }),
+    createElement(
+      "view",
+      { role: "gridcell", className: mirrorRow(TAG_CELL_CLASS_NAME, direction) },
+      createElement(Provider, { values: [buttons] }, content(children)),
+    ),
+  );
+}
+
+function TagListView<T>(props: {
+  props: TagListProps<T>;
+  state: ListState<T>;
+  group: TagGroupValue;
+}): ReactElement {
+  const { props: merged, state, group } = props;
+  const { direction } = useLocale();
+  const manager = state.selectionManager;
+  const settings = group.props;
+  const behavior = useListBehavior(state, {
+    orientation: "both",
+    layout: "grid",
+    autoFocus: settings.autoFocus,
+    shouldFocusWrap: settings.shouldFocusWrap,
+    escapeKeyBehavior: settings.escapeKeyBehavior,
+    disallowTypeAhead: settings.disallowTypeAhead,
+    disallowSelectAll: settings.disallowSelectAll,
+    disabledBehavior: settings.disabledBehavior,
+  });
+  const isEmpty = state.collection.size === 0;
+  const values: TagListRenderProps = {
+    isEmpty,
+    isFocused: manager.isFocused,
+    isFocusWithin: manager.isFocused,
+  };
+  const resolved = useRenderProps({
+    className: merged.className,
+    style: merged.style,
+    values,
+    defaultClassName: mirrorRow(TAG_LIST_CLASS_NAME, direction),
+  });
+  const { children: _children, ...rest } = resolved;
+  const { onRemove } = settings;
+  // A selected tag takes every selected tag with it; any other goes alone.
+  const remove =
+    onRemove === undefined
+      ? undefined
+      : (key: Key): void => {
+          onRemove(manager.isSelected(key) ? new Set(manager.selectedKeys) : new Set([key]));
+        };
+  const onKeyDown = (event: DirectKeyEvent): void => {
+    const key = event.key.toLowerCase();
+    const focused = manager.focusedKey;
+    if (
+      (key === "backspace" || key === "delete") &&
+      remove !== undefined &&
+      focused !== null &&
+      event.modifiers.length === 0 &&
+      event.target.kind !== "input" &&
+      !manager.isDisabled(focused)
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      remove(focused);
+      return;
+    }
+    behavior.collectionProps.onKeyDown?.(event);
+  };
+  const tags: ReactElement[] = [];
+  for (const node of state.collection) {
+    if (node.type !== "item") continue;
+    tags.push(
+      createElement(TagRow, {
+        key: node.key,
+        node,
+        state,
+        tabStopKey: behavior.tabStopKey,
+        itemRef: behavior.itemRef(node.key),
+        remove,
+      }),
+    );
+  }
+  if (isEmpty && merged.renderEmptyState !== undefined) {
+    tags.push(
+      createElement(
+        "view",
+        { key: "empty", role: "row" },
+        createElement("view", { role: "gridcell" }, content(merged.renderEmptyState(values))),
+      ),
+    );
+  }
+  return createElement(
+    "view",
+    toIntrinsicProps({
+      ...group.naming,
+      "aria-multiselectable": settings.selectionMode === "multiple" ? true : undefined,
+      ...rest,
+      ...behavior.collectionProps,
+      onKeyDown,
+      role: "grid",
+      ref: behavior.rootRef,
+    }),
+    ...tags,
+  );
+}
+
+function OwnedTagList<T>(props: { props: TagListProps<T>; group: TagGroupValue }): ReactElement {
+  const settings: ListCollectionProps<T> = {
+    ...props.group.props,
+    items: props.props.items,
+    dependencies: props.props.dependencies,
+    children: props.props.children,
+  };
+  const state = useListCollectionState<T>(settings);
+  return createElement(TagListView<T>, { props: props.props, state, group: props.group });
+}
+
+/**
+ * The tags of a `TagGroup`: static `Tag`s, or `items` with a function child. Tab reaches one
+ * tag; the arrow keys move between tags (Up and Down by visual line), Backspace and Delete
+ * remove the focused (or every selected) tag when the group has `onRemove`.
+ */
+export function TagList<T = object>(props: TagListProps<T>): ReactElement {
+  const group = useContext(TagGroupContext);
+  if (group === null) throw new Error("A TagList belongs inside a TagGroup");
+  return createElement(OwnedTagList<T>, { props, group });
+}
