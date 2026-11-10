@@ -12,7 +12,7 @@ Unknown critical features refuse with a stable code and remedy; unavailable
 optional features remain explicit. Stale capability observations become typed
 unknown evidence tied to their route generation.
 
-The `sytui.core:0.13` boundary has seven closed JSON Schema 2020-12 documents
+The `sytui.core:0.14` boundary has seven closed JSON Schema 2020-12 documents
 and explicit entrypoints for scene, semantic, cell, terminal, capability,
 accessibility, extension, scenario, trace, and benchmark records. Every object
 schema denies additional properties. Abstract 64-bit values use bounded

@@ -14,8 +14,8 @@ import {
   type JsonValue,
   type BridgeAction,
 } from "@sytui/spec";
+import { AccessibilityNativeHostError } from "./accessibility-host-error.ts";
 import {
-  AccessibilityNativeHostError,
   createOptionalAccessibilityHost,
   type AccessibilityHostUnavailable,
   type AccessibilityNativeHost,

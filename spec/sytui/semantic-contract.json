@@ -862,9 +862,7 @@
         "description": null,
         "live": "off",
         "name": "Environment",
-        "relationships": [
-          "option-production"
-        ],
+        "relationships": ["option-production"],
         "role": "combobox",
         "sensitive": false,
         "state": {
@@ -918,9 +916,7 @@
         "description": null,
         "live": "off",
         "name": "Environments",
-        "relationships": [
-          "option-production"
-        ],
+        "relationships": ["option-production"],
         "role": "listbox",
         "sensitive": false,
         "state": {
@@ -947,9 +943,7 @@
         "description": null,
         "live": "off",
         "name": "Production",
-        "relationships": [
-          "listbox-environments"
-        ],
+        "relationships": ["listbox-environments"],
         "role": "option",
         "sensitive": false,
         "state": {
@@ -976,10 +970,7 @@
         "description": null,
         "live": "off",
         "name": "Jobs",
-        "relationships": [
-          "row-build",
-          "cell-build-status"
-        ],
+        "relationships": ["row-build", "cell-build-status"],
         "role": "grid",
         "sensitive": false,
         "state": {
@@ -1006,10 +997,7 @@
         "description": null,
         "live": "off",
         "name": "Build",
-        "relationships": [
-          "grid-jobs",
-          "cell-build-status"
-        ],
+        "relationships": ["grid-jobs", "cell-build-status"],
         "role": "row",
         "sensitive": false,
         "state": {
@@ -1036,9 +1024,7 @@
         "description": null,
         "live": "off",
         "name": "Status",
-        "relationships": [
-          "row-build"
-        ],
+        "relationships": ["row-build"],
         "role": "cell",
         "sensitive": false,
         "state": {

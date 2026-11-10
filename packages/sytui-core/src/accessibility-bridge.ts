@@ -26,30 +26,14 @@ const LEGACY_ACCESSIBILITY_CONTRACT_REVISIONS = ["0.2", "0.3", "0.4", "0.5", "0.
 
 type LegacyAccessibilityContractRevision = (typeof LEGACY_ACCESSIBILITY_CONTRACT_REVISIONS)[number];
 
-const ACCESSIBILITY_ROLES_02 = new Set([
-  "application",
-  "button",
-  "chart",
-  "dialog",
-  "document",
-  "grid",
-  "heading",
-  "link",
-  "list",
-  "listitem",
-  "log",
-  "menu",
-  "menuitem",
-  "progressbar",
-  "region",
-  "status",
-  "tab",
-  "tablist",
-  "tabpanel",
-  "textbox",
-  "tree",
-  "treeitem",
-]);
+const ACCESSIBILITY_ROLES_02 = new Set(
+  [
+    "application button chart dialog document grid heading link list listitem log menu menuitem",
+    "progressbar region status tab tablist tabpanel textbox tree treeitem",
+  ]
+    .join(" ")
+    .split(" "),
+);
 const ACCESSIBILITY_ROLES_03 = new Set([...ACCESSIBILITY_ROLES_02, "checkbox"]);
 const ACCESSIBILITY_ROLES_04 = new Set(
   [
@@ -664,13 +648,12 @@ const EXTENDED_STATE_KEYS = Object.freeze(["invalid", "pressed", "readOnly", "re
 
 function hasLegacySemanticState(nodes: JsonValue | undefined): boolean {
   if (!Array.isArray(nodes)) return true;
-  return nodes.every(
-    (node) =>
-      !isJsonObject(node) ||
-      !isJsonObject(node.state) ||
-      (node.state.checked !== "mixed" &&
-        EXTENDED_STATE_KEYS.every((key) => !(key in (node.state as JsonObject)))),
-  );
+  return nodes.every((node) => {
+    if (!isJsonObject(node)) return true;
+    const state = node.state;
+    if (!isJsonObject(state)) return true;
+    return state.checked !== "mixed" && EXTENDED_STATE_KEYS.every((key) => !(key in state));
+  });
 }
 
 function isAccessibilitySnapshot(value: unknown): value is AccessibilitySnapshot {

@@ -123,6 +123,41 @@ function valueText(instance: DirectInstance): string | null {
   return input ?? numberText(props["aria-valuenow"]) ?? numberText(props.value);
 }
 
+/** The accessibility state of an element: only keys the role supports, absent optional keys omitted. */
+function accessibilityState(
+  instance: DirectInstance,
+  role: SemanticRole,
+): AccessibilitySourceNode["state"] {
+  const { props } = instance;
+  const support = semanticRoleSemantics(role).state;
+  const flag = (key: "expanded", aria: string): boolean | null => {
+    if (support[key] === "unsupported") return null;
+    return ariaBoolean(props, aria) ?? (support[key] === "required" ? false : null);
+  };
+  const checked =
+    support.checked === "unsupported"
+      ? null
+      : (ariaTristate(props, "aria-checked") ?? (support.checked === "required" ? false : null));
+  const pressed = support.pressed === "unsupported" ? null : ariaTristate(props, "aria-pressed");
+  const on = (key: "invalid" | "readOnly" | "required", aria: string): boolean =>
+    support[key] !== "unsupported" && ariaBoolean(props, aria) === true;
+  const disabled =
+    support.disabled !== "unsupported" &&
+    (isDisabled(instance) || ariaBoolean(props, "aria-disabled") === true);
+  const selected =
+    support.selected !== "unsupported" && ariaBoolean(props, "aria-selected") === true;
+  return Object.freeze({
+    checked,
+    disabled,
+    expanded: flag("expanded", "aria-expanded"),
+    ...(on("invalid", "aria-invalid") ? { invalid: true } : {}),
+    ...(pressed === null ? {} : { pressed }),
+    ...(on("readOnly", "aria-readonly") ? { readOnly: true } : {}),
+    ...(on("required", "aria-required") ? { required: true } : {}),
+    selected,
+  });
+}
+
 /**
  * The accessibility record of one element, or null when it has no role or no
  * name to publish. `role`/`aria-*` follow the web names; `isDisabled` wins.
@@ -158,23 +193,6 @@ export function accessibilitySource(
     .slice(0, MAX_NAME)
     .trim();
   if (name.length === 0 && !input) return null;
-  const support = semanticRoleSemantics(role).state;
-  const flag = (key: "expanded", aria: string): boolean | null => {
-    if (support[key] === "unsupported") return null;
-    return ariaBoolean(props, aria) ?? (support[key] === "required" ? false : null);
-  };
-  const checked =
-    support.checked === "unsupported"
-      ? null
-      : (ariaTristate(props, "aria-checked") ?? (support.checked === "required" ? false : null));
-  const pressed = support.pressed === "unsupported" ? null : ariaTristate(props, "aria-pressed");
-  const on = (key: "invalid" | "readOnly" | "required", aria: string): boolean =>
-    support[key] !== "unsupported" && ariaBoolean(props, aria) === true;
-  const disabled =
-    support.disabled !== "unsupported" &&
-    (isDisabled(instance) || ariaBoolean(props, "aria-disabled") === true);
-  const selected =
-    support.selected !== "unsupported" && ariaBoolean(props, "aria-selected") === true;
   const focusable = isFocusable(instance);
   const live = props["aria-live"];
   return {
@@ -189,16 +207,7 @@ export function accessibilitySource(
         : name,
     description: describedBy.text.length > 0 ? describedBy.text : null,
     value: valueText(instance),
-    state: Object.freeze({
-      checked,
-      disabled,
-      expanded: flag("expanded", "aria-expanded"),
-      ...(on("invalid", "aria-invalid") ? { invalid: true } : {}),
-      ...(pressed === null ? {} : { pressed }),
-      ...(on("readOnly", "aria-readonly") ? { readOnly: true } : {}),
-      ...(on("required", "aria-required") ? { required: true } : {}),
-      selected,
-    }),
+    state: accessibilityState(instance, role),
     relationships: Object.freeze([...labelledBy.nodes, ...describedBy.nodes]),
     ...(live === "polite" || live === "assertive" || live === "off" ? { live } : {}),
     actions: Object.freeze([

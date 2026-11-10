@@ -93,6 +93,32 @@ describe("semantic role policy", () => {
   });
 });
 
+const node = (state: Record<string, unknown>) => ({
+  spec: { contractId: "accessibility", revision: "0.7" },
+  sessionGeneration: "1",
+  revision: "1",
+  focusedNodeId: null,
+  nodes: [
+    {
+      id: "1",
+      parentId: null,
+      role: "checkbox",
+      name: "All",
+      description: null,
+      value: null,
+      state: { checked: "mixed", disabled: false, expanded: null, selected: false, ...state },
+      relationships: [],
+      actions: ["activate"],
+      textRange: null,
+      bounds: null,
+      redacted: false,
+    },
+  ],
+  textualProjection: [{ nodeId: "1", order: 0, text: "All, checkbox" }],
+  liveUpdates: [],
+  fullResync: true,
+});
+
 describe("accessibility 0.7 state extension", () => {
   it("accepts invalid, readOnly and required on editable roles and pressed on button only", () => {
     for (const role of ["textbox", "searchbox", "checkbox", "combobox", "spinbutton"] as const) {
@@ -110,31 +136,6 @@ describe("accessibility 0.7 state extension", () => {
   });
 
   it("admits mixed checked state and optional keys, and rejects unknown checked values", () => {
-    const node = (state: Record<string, unknown>) => ({
-      spec: { contractId: "accessibility", revision: "0.7" },
-      sessionGeneration: "1",
-      revision: "1",
-      focusedNodeId: null,
-      nodes: [
-        {
-          id: "1",
-          parentId: null,
-          role: "checkbox",
-          name: "All",
-          description: null,
-          value: null,
-          state: { checked: "mixed", disabled: false, expanded: null, selected: false, ...state },
-          relationships: [],
-          actions: ["activate"],
-          textRange: null,
-          bounds: null,
-          redacted: false,
-        },
-      ],
-      textualProjection: [{ nodeId: "1", order: 0, text: "All, checkbox" }],
-      liveUpdates: [],
-      fullResync: true,
-    });
     expect(
       validateContractValue(
         "AccessibilitySnapshot",

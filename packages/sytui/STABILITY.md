@@ -126,7 +126,7 @@ access, install script, or hidden state directory.
 
 ## Compatibility contract
 
-- The current core contract is `sytui.core:0.13`. Contract `major.minor` is
+- The current core contract is `sytui.core:0.14`. Contract `major.minor` is
   independent from package build versions; migrations branch on the contract
   revision, not the package patch number.
 - Import package roots only. Internal source paths, workspace links, and
