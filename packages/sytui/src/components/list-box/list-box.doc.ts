@@ -225,6 +225,7 @@ export default {
     notes: [
       "Items are options; `aria-multiselectable` is set in multiple mode (the accessibility snapshot carries no such state yet).",
       "Roving focus: one item is the Tab stop, the focused one else the first selected else the first.",
+      "Inside `<Virtualizer layout={ListLayout}>` only the rows near the viewport are mounted (the list scrolls itself; give it a height). Rows are one cell high unless `layoutOptions.rowHeight` says otherwise; the focused row, the Tab stop and the first row stay mounted.",
     ],
   },
   source: `const Demo = () =>

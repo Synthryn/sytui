@@ -1,8 +1,10 @@
 import {
   createContext,
   createElement,
+  memo,
   useContext,
   useId,
+  useMemo,
   type Context,
   type ReactElement,
   type ReactNode,
@@ -10,14 +12,17 @@ import {
 } from "react";
 import type { Key, ListState, Node } from "react-stately";
 import type { DirectHandle } from "@sytui/react";
-import { HeaderContext } from "../shared/collections/index.ts";
+import { HeaderContext, type CollectionSelectionManager } from "../shared/collections/index.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import {
   content,
+  itemSignature,
   propsOf,
   useListBehavior,
   useListCollectionState,
   useListItem,
+  useLiveManager,
+  useWindowedList,
   type ListBehaviorProps,
   type ListCollectionProps,
 } from "../shared/list-collection.ts";
@@ -29,6 +34,13 @@ import {
   type StyleProp,
 } from "../shared/props-render.ts";
 import { createSlotContext, useContextProps, type ContextValue } from "../shared/slots.ts";
+import { mergeRefs, useEvent } from "../shared/utils.ts";
+import {
+  VirtualRows,
+  cellHeight,
+  useVirtualizerContext,
+  type VirtualCollection,
+} from "../shared/virtualizer/index.ts";
 import { LIST_BOX_ITEM_CLASS_NAME, type ListBoxItemProps } from "./list-box-item.ts";
 import { LIST_BOX_SECTION_CLASS_NAME, type ListBoxSectionProps } from "./list-box-section.ts";
 
@@ -66,25 +78,33 @@ export const ListStateContext = createContext<ListState<unknown> | null>(null);
 
 export const LIST_BOX_CLASS_NAME = { vertical: "flex flex-col", horizontal: "flex flex-row gap-1" };
 
-function ListBoxOption(props: {
+/**
+ * Memoised: a keypress changes the signature of the rows whose focus or selection changed, so
+ * only those render. `manager` is the live manager, so it never forces a render itself.
+ */
+const ListBoxOption = memo(function ListBoxOption(props: {
   node: Node<unknown>;
-  state: ListState<unknown>;
-  tabStopKey: Key | null;
+  manager: CollectionSelectionManager;
+  /** {@link itemSignature} of the item: what else it reads from `manager`. */
+  signature: string;
+  isTabStop: boolean;
   onAction: ((key: Key) => void) | undefined;
   itemRef: Ref<DirectHandle>;
+  /** Rows of a windowed item; null in a list that renders every item. */
+  height: number | null;
 }): ReactElement {
-  const { node, state } = props;
+  const { node } = props;
   const itemProps = propsOf<ListBoxItemProps>(node);
   const item = useListItem({
-    manager: state.selectionManager,
+    manager: props.manager,
     node,
     props: itemProps,
-    isTabStop: props.tabStopKey === node.key,
+    isTabStop: props.isTabStop,
     onAction: props.onAction,
     ref: props.itemRef,
     defaultClassName: LIST_BOX_ITEM_CLASS_NAME,
   });
-  const { children, ...resolved } = item.resolved;
+  const { children, style, ...resolved } = item.resolved;
   return createElement(
     "view",
     toIntrinsicProps({
@@ -92,14 +112,20 @@ function ListBoxOption(props: {
       "aria-label": itemProps["aria-label"],
       "aria-selected": item.values.isSelected,
       ...resolved,
+      style: props.height === null ? style : { ...style, ...cellHeight(props.height) },
       role: "option",
       ref: item.ref,
     }),
     content(children),
   );
-}
+});
 
-function ListBoxSectionView(props: { node: Node<unknown>; children?: ReactNode }): ReactElement {
+function ListBoxSectionView(props: {
+  node: Node<unknown>;
+  /** Rows of a windowed section; null in a list that renders every item. */
+  height: number | null;
+  children?: ReactNode;
+}): ReactElement {
   const { node } = props;
   const headerId = useId();
   const sectionProps = propsOf<ListBoxSectionProps>(node);
@@ -110,11 +136,12 @@ function ListBoxSectionView(props: { node: Node<unknown>; children?: ReactNode }
     values: {},
     defaultClassName: LIST_BOX_SECTION_CLASS_NAME,
   });
-  const { children: _children, ...rest } = resolved;
+  const { children: _children, style, ...rest } = resolved;
   return createElement(
     "view",
     toIntrinsicProps({
       ...rest,
+      style: props.height === null ? style : { ...style, ...cellHeight(props.height) },
       "aria-label": sectionProps["aria-label"],
       "aria-labelledby": hasHeader ? headerId : undefined,
       role: "group",
@@ -124,12 +151,16 @@ function ListBoxSectionView(props: { node: Node<unknown>; children?: ReactNode }
   );
 }
 
-function ListBoxView<T>(props: {
+interface ListBoxViewProps<T> {
   props: ListBoxProps<T>;
   state: ListState<T>;
   forwardedRef: Ref<DirectHandle> | undefined;
-}): ReactElement {
-  const { props: merged, state } = props;
+}
+
+function ListBoxBody<T>(
+  props: ListBoxViewProps<T> & { virtual?: VirtualCollection<T> },
+): ReactElement {
+  const { props: merged, state, virtual } = props;
   const { direction } = useLocale();
   const orientation = merged.orientation ?? "vertical";
   const behavior = useListBehavior(state, {
@@ -141,7 +172,10 @@ function ListBoxView<T>(props: {
     disallowSelectAll: merged.disallowSelectAll,
     disabledBehavior: merged.disabledBehavior,
     ref: props.forwardedRef,
+    itemLayout: virtual?.itemLayout,
   });
+  const manager = useLiveManager(state.selectionManager);
+  const onAction = useEvent(merged.onAction);
   const isEmpty = state.collection.size === 0;
   const values: ListBoxRenderProps = {
     isEmpty,
@@ -153,26 +187,50 @@ function ListBoxView<T>(props: {
     className: merged.className,
     style: merged.style,
     values,
-    defaultClassName: mirrorRow(LIST_BOX_CLASS_NAME[orientation], direction),
+    defaultClassName: `${mirrorRow(LIST_BOX_CLASS_NAME[orientation], direction)}${virtual === undefined ? "" : " overflow-y-auto"}`,
   });
   const { children: _children, ...rest } = resolved;
-  const option = (node: Node<unknown>): ReactElement =>
+  const option = (node: Node<unknown>, height: number | null): ReactElement =>
     createElement(ListBoxOption, {
       key: node.key,
       node,
-      state,
-      tabStopKey: behavior.tabStopKey,
-      onAction: merged.onAction,
+      manager,
+      signature: itemSignature(state.selectionManager, node.key),
+      isTabStop: behavior.tabStopKey === node.key,
+      onAction: merged.onAction === undefined ? undefined : onAction,
       itemRef: behavior.itemRef(node.key),
+      height,
     });
-  const nodes: ReactElement[] = [];
-  for (const node of state.collection) {
-    if (node.type !== "section") {
-      nodes.push(option(node));
-      continue;
+  const nodes: ReactNode[] = [];
+  if (virtual !== undefined) {
+    nodes.push(
+      createElement(VirtualRows<T>, {
+        virtual,
+        renderItem: (view, children) =>
+          view.node.type === "section"
+            ? createElement(
+                ListBoxSectionView,
+                { key: view.key, node: view.node, height: view.height },
+                children,
+              )
+            : option(view.node, view.height),
+      }),
+    );
+  } else {
+    for (const node of state.collection) {
+      if (node.type !== "section") {
+        nodes.push(option(node, null));
+        continue;
+      }
+      const children = [...(state.collection.getChildren?.(node.key) ?? [])];
+      nodes.push(
+        createElement(
+          ListBoxSectionView,
+          { key: node.key, node, height: null },
+          ...children.map((child) => option(child, null)),
+        ),
+      );
     }
-    const children = [...(state.collection.getChildren?.(node.key) ?? [])];
-    nodes.push(createElement(ListBoxSectionView, { key: node.key, node }, ...children.map(option)));
   }
   if (isEmpty && merged.renderEmptyState !== undefined) {
     nodes.push(createElement("view", { key: "empty" }, content(merged.renderEmptyState(values))));
@@ -188,11 +246,26 @@ function ListBoxView<T>(props: {
       "aria-orientation": orientation === "horizontal" ? "horizontal" : undefined,
       ...rest,
       ...behavior.collectionProps,
+      ...(virtual === undefined ? {} : { onLayoutChange: virtual.scrollProps.onLayoutChange }),
       role: "listbox",
       ref: behavior.rootRef,
     }),
     ...nodes,
   );
+}
+
+/** A list below a `Virtualizer`: it scrolls and mounts only the rows near its viewport. */
+function WindowedListBox<T>(props: ListBoxViewProps<T>): ReactElement {
+  const virtual = useWindowedList(props.state);
+  const { forwardedRef } = props;
+  const { ref } = virtual.scrollProps;
+  const merged = useMemo(() => mergeRefs<DirectHandle>(forwardedRef, ref), [forwardedRef, ref]);
+  return createElement(ListBoxBody<T>, { ...props, forwardedRef: merged, virtual });
+}
+
+function ListBoxView<T>(props: ListBoxViewProps<T>): ReactElement {
+  const windowed = useVirtualizerContext() !== null;
+  return createElement(windowed ? WindowedListBox<T> : ListBoxBody<T>, props);
 }
 
 function OwnedListBox<T>(props: {

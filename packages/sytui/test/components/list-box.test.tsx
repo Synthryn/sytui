@@ -25,7 +25,9 @@ import {
   rootProps,
   selectedNames,
 } from "./list-support.ts";
-import { unmountAll } from "./support.ts";
+import { Virtualizer } from "../../src/components/shared/virtualizer/index.ts";
+import { OVERSCAN_PAGES } from "../../src/components/shared/virtualizer/layouts.ts";
+import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const items = (): ReactElement[] =>
   FRUIT.map((name) => h(ListBoxItem, { id: name.toLowerCase(), key: name }, name));
@@ -421,5 +423,93 @@ describe("ListBox", () => {
       expect.arrayContaining(["data-focused", "data-focus-visible", "data-hovered"]),
     );
     expect(dataAttributesOf("listbox", "Banana")).toEqual(["data-selected"]);
+  });
+});
+
+const mountedRows = (view: Mounted): number => names(view, "option").length;
+const lines = (view: Mounted): string[] =>
+  view
+    .frame()
+    .split("\n")
+    .map((line) => line.trim());
+describe("ListBox in a Virtualizer", () => {
+  afterEach(unmountAll);
+  const rowItems = Array.from({ length: 10_000 }, (_, index) => ({
+    id: `n${index}`,
+    name: `n${index}`,
+  }));
+  const windowed = (extra: object = {}): ReactElement =>
+    h(
+      Virtualizer,
+      null,
+      h(
+        ListBox,
+        { "aria-label": "Rows", items: rowItems, selectionMode: "multiple", ...extra },
+        (item: { id: string; name: string }) => h(ListBoxItem, { id: item.id }, item.name),
+      ),
+    );
+  /** Three pages of rows, plus the focused, selected and first rows kept mounted outside them. */
+  const WINDOW = 10 * (1 + 2 * OVERSCAN_PAGES) + 3;
+
+  it("mounts only the rows near the viewport of 10,000 items and keeps the focused row visible", async () => {
+    const began = performance.now();
+    const view = await mount(windowed(), { columns: 20, rows: 10 });
+    expect(performance.now() - began).toBeLessThan(3_000);
+    expect(lines(view)[0]).toBe("n0");
+    expect(mountedRows(view)).toBeLessThanOrEqual(WINDOW);
+    expect(await focusAfter(view, "{Tab}")).toBe("n0");
+    for (let step = 1; step <= 25; step += 1) await view.user.keyboard("{ArrowDown}");
+    expect(focusedText()).toBe("n25");
+    expect(lines(view)).toContain("n25");
+    expect(mountedRows(view)).toBeLessThanOrEqual(WINDOW);
+    expect(await focusAfter(view, "{End}")).toBe("n9999");
+    expect(lines(view).at(-1)).toBe("n9999");
+    expect(await focusAfter(view, "{PageUp}")).toBe("n9990");
+    expect(await focusAfter(view, "{Home}")).toBe("n0");
+    expect(lines(view)[0]).toBe("n0");
+    expect(mountedRows(view)).toBeLessThanOrEqual(WINDOW);
+  });
+
+  it("selects through the window, keeps the selected row Tab reaches mounted, and finds a row by typing", async () => {
+    const view = await mount(windowed(), { columns: 20, rows: 10 });
+    await view.user.keyboard("{Tab}{ArrowDown}{ArrowDown}");
+    await view.user.keyboard(" ");
+    expect(selectedNames(view, "option")).toEqual(["n2"]);
+    await view.user.keyboard("{End}");
+    await view.user.keyboard(" ");
+    expect(selectedNames(view, "option")).toEqual(["n2", "n9999"]);
+    for (const character of "n5000") await view.user.keyboard(character);
+    expect(focusedText()).toBe("n5000");
+    expect(lines(view)).toContain("n5000");
+    await view.user.keyboard("{Control>}a{/Control}");
+    expect(selectedNames(view, "option")).toHaveLength(mountedRows(view));
+    expect(mountedRows(view)).toBeLessThanOrEqual(WINDOW);
+  });
+
+  it("windows sections with their headers and rows from layoutOptions", async () => {
+    const view = await mount(
+      h(
+        Virtualizer,
+        null,
+        h(
+          ListBox,
+          { "aria-label": "Grouped" },
+          ...["a", "b"].map((id) =>
+            h(
+              ListBoxSection,
+              { id, key: id },
+              h(Header, null, id.toUpperCase()),
+              ...Array.from({ length: 40 }, (_, index) =>
+                h(ListBoxItem, { id: `${id}${index}`, key: `${id}${index}` }, `${id}${index}`),
+              ),
+            ),
+          ),
+        ),
+      ),
+      { columns: 20, rows: 6 },
+    );
+    expect(lines(view)).toEqual(["A", "a0", "a1", "a2", "a3", "a4"]);
+    await focusAfter(view, "{Tab}{End}");
+    expect(lines(view).at(-1)).toBe("b39");
   });
 });

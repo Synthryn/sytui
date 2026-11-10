@@ -70,7 +70,7 @@ export function useVirtualizerContext(): VirtualizerSettings | null {
   return useContext(VirtualizerContext);
 }
 
-export interface VirtualCollectionOptions<T extends object> {
+export interface VirtualCollectionOptions<T> {
   collection: Collection<Node<T>>;
   /** The layout class and options; default the enclosing `Virtualizer`'s, else `ListLayout`. */
   layout?: VirtualizerLayoutClass;
@@ -86,7 +86,7 @@ export interface VirtualScrollProps {
   readonly onLayoutChange: (event: LayoutEvent) => void;
 }
 
-export interface VirtualCollection<T extends object> {
+export interface VirtualCollection<T> {
   /** The views to render, in row order; give them to `VirtualRows`. */
   readonly views: readonly VirtualView<T>[];
   /** The geometry: `positionOf(key)`, `contentHeight`; also an `ItemLayout` for `ListKeyboardDelegate`. */
@@ -99,7 +99,7 @@ export interface VirtualCollection<T extends object> {
   /** Scrolls the viewport to start at `row` (clamped) and moves the mounted window in the same commit. */
   scrollToRow(row: number): void;
   /** Scrolls the least that shows the row of `key`; false when the key is not reachable. */
-  scrollToKey(key: Key): boolean;
+  readonly scrollToKey: (key: Key) => boolean;
 }
 
 interface Range {
@@ -116,7 +116,7 @@ const warned = new WeakSet<object>();
  * widened by {@link OVERSCAN_PAGES} pages each way, so React renders about once per page of
  * scrolling, not once per row.
  */
-export function useVirtualCollection<T extends object>(
+export function useVirtualCollection<T>(
   options: VirtualCollectionOptions<T>,
 ): VirtualCollection<T> {
   const context = useVirtualizerContext();
@@ -206,7 +206,7 @@ export function cellHeight(rows: number): { readonly height: string; readonly fl
   return { height: `${rows}ch`, flexShrink: 0 };
 }
 
-export interface VirtualRowsProps<T extends object> {
+export interface VirtualRowsProps<T> {
   readonly virtual: VirtualCollection<T>;
   /**
    * Renders one mounted view. `children` is what a section contains (its mounted rows between
@@ -221,7 +221,7 @@ export interface VirtualRowsProps<T extends object> {
  * adjacent (before the first, around a persisted row, after the last), so the container scrolls
  * over the whole collection.
  */
-export function VirtualRows<T extends object>(props: VirtualRowsProps<T>): ReactElement {
+export function VirtualRows<T>(props: VirtualRowsProps<T>): ReactElement {
   const { virtual, renderItem } = props;
   return createElement(
     Fragment,
@@ -235,7 +235,7 @@ export function VirtualRows<T extends object>(props: VirtualRowsProps<T>): React
  * scroll container fixed across commits, and a spacer under the viewport that moves its top would
  * drag the scroll offset with it. A moved spacer is a new node and anchors nothing.
  */
-function flow<T extends object>(
+function flow<T>(
   views: readonly VirtualView<T>[],
   start: number,
   end: number,

@@ -1,9 +1,18 @@
-import { createElement, useMemo, useRef, type ReactNode, type Ref } from "react";
+import {
+  createElement,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { useListState, type Key, type ListState, type Node, type Selection } from "react-stately";
 import { instanceOfHandle, type DirectHandle } from "@sytui/react";
 import {
   ListKeyboardDelegate,
   assertUniqueKeys,
+  type ItemLayout,
   itemLayoutOf,
   useCollator,
   useCollectionSource,
@@ -22,6 +31,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "./props-render.ts";
+import { useVirtualCollection, type VirtualCollection } from "./virtualizer/virtualizer.ts";
 import { mergeRefs } from "./utils.ts";
 
 /** What the state of a list-like collection (ListBox, GridList, TagList) is built from. */
@@ -81,6 +91,8 @@ export interface ListBehaviorOptions extends ListBehaviorProps {
   disabledBehavior?: "all" | "selection" | undefined;
   /** The caller's ref to the root element. */
   ref?: Ref<DirectHandle> | undefined;
+  /** The item geometry when rows are not all mounted (a windowed list); default measured from the mounted items. */
+  itemLayout?: ItemLayout | undefined;
 }
 
 export interface ListBehavior {
@@ -110,7 +122,8 @@ export function useListBehavior<Item>(
   const callbacks = useRef(new Map<Key, Ref<DirectHandle>>());
   const external = options.ref;
   const rootRef = useMemo(() => mergeRefs<DirectHandle>(root, external), [external]);
-  const itemLayout = useMemo(() => itemLayoutOf(handles.current, root), []);
+  const measured = useMemo(() => itemLayoutOf(handles.current, root), []);
+  const itemLayout = options.itemLayout ?? measured;
   const delegate = useMemo(
     () =>
       new ListKeyboardDelegate({
@@ -267,6 +280,65 @@ export function useListItem(input: ListItemInput): ListItem {
     values,
     resolved,
   };
+}
+
+/**
+ * A selection manager of constant identity that always answers from the latest one. A memoised
+ * item holds it, so its press handlers act on the current selection although the item did not
+ * re-render; pair it with {@link itemSignature}, which says when the item must.
+ */
+export function useLiveManager(manager: CollectionSelectionManager): CollectionSelectionManager {
+  const latest = useRef(manager);
+  latest.current = manager;
+  // The proxy never reads its target; the first manager only gives it the type.
+  const [live] = useState(
+    () =>
+      new Proxy(manager, {
+        get: (_target, name) => {
+          const value: unknown = Reflect.get(latest.current, name);
+          return typeof value === "function"
+            ? (...args: unknown[]): unknown => Reflect.apply(value, latest.current, args)
+            : value;
+        },
+      }),
+  );
+  return live;
+}
+
+/**
+ * Everything {@link useListItem} reads from the manager for `key` that can change without the
+ * item's node changing: an item whose signature is unchanged renders the same, so a list
+ * re-renders only the rows a keypress touched.
+ */
+export function itemSignature(manager: CollectionSelectionManager, key: Key): string {
+  const focused = manager.isFocused && manager.focusedKey === key;
+  return [
+    focused ? manager.childFocusStrategy : "",
+    manager.isSelected(key),
+    manager.isDisabled(key),
+    manager.canSelectItem(key),
+    manager.selectionMode,
+    manager.selectionBehavior,
+    manager.isEmpty,
+  ].join("|");
+}
+
+/**
+ * The windowed view of a list under a `Virtualizer`: only the rows near the viewport are
+ * mounted, plus the focused row, the selected row Tab reaches and the first row. Focus moving
+ * to a row outside the viewport scrolls to it.
+ */
+export function useWindowedList<Item>(state: ListState<Item>): VirtualCollection<Item> {
+  const { collection, selectionManager: manager } = state;
+  const { focusedKey } = manager;
+  const virtual = useVirtualCollection<Item>({
+    collection,
+    persistedKeys: [focusedKey, manager.firstSelectedKey, collection.getFirstKey()],
+  });
+  useLayoutEffect(() => {
+    if (focusedKey !== null) virtual.scrollToKey(focusedKey);
+  }, [focusedKey, virtual.scrollToKey]);
+  return virtual;
 }
 
 /** Text content as a `text` element; elements and fragments pass through. */
