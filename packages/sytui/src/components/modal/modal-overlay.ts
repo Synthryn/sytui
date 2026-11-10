@@ -53,11 +53,8 @@ export interface ModalOverlayProps
 /** Slot context of `ModalOverlay` and `Modal`: `DialogTrigger` provides `invokerId`. */
 export const ModalContext = createSlotContext<ModalOverlayProps, DirectHandle>();
 
-/**
- * The overlay root is the viewport; it centres its content vertically and `Modal` centres itself
- * across. The host ignores `align-items` on an overlay root, so both centrings are main-axis ones.
- */
-export const MODAL_OVERLAY_CLASS_NAME = "w-full h-full flex flex-col justify-center";
+/** The overlay root is the viewport; it centres its content on both axes. */
+export const MODAL_OVERLAY_CLASS_NAME = "w-full h-full flex flex-col items-center justify-center";
 
 /**
  * The surface of the `ModalOverlay` above, for the `Modal` (or `Sheet` panel) that fills it: null

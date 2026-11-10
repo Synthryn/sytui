@@ -23,8 +23,6 @@ export interface LeafCells {
   themeLabel?: string;
   /** Long content for the narrow-terminal cell; omitted for elements without content. */
   long?: ReactElement;
-  /** Why the engine cannot remove the element from a live tree; the cycles cell is then expected to fail, and starts failing the suite once the engine can. */
-  removalLimit?: string;
 }
 
 export function defineLeafCells(cells: LeafCells): void {
@@ -57,7 +55,7 @@ export function defineLeafCells(cells: LeafCells): void {
     },
   );
 
-  (cells.removalLimit === undefined ? it : it.fails)(
+  it(
     "survives 100 mount/unmount cycles without the legacy bridge",
     async () => {
       const view = await mount(h("view", null, cells.element));

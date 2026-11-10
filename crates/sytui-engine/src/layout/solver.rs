@@ -150,9 +150,11 @@ fn aspect_ratio(value: LayoutAspectRatio) -> f32 {
     (value.width as f64 / value.height as f64) as f32
 }
 
-fn bound(value: Option<u32>) -> LengthPercentageAuto {
-    value
-        .map_or_else(LengthPercentageAuto::auto, |cells| LengthPercentageAuto::length(float(cells)))
+fn bound(cells: Option<u32>, percent_points: Option<u32>) -> LengthPercentageAuto {
+    if let Some(points) = percent_points {
+        return LengthPercentageAuto::percent(percent(points));
+    }
+    cells.map_or_else(LengthPercentageAuto::auto, |cells| LengthPercentageAuto::length(float(cells)))
 }
 
 fn inset(value: LayoutInset) -> LengthPercentageAuto {
@@ -292,8 +294,15 @@ fn lower_style(node: &LayoutNode, parent: ParentContext, root: Option<LayoutView
     };
     style.size = Size { width: dimension(node.width), height: dimension(node.height) };
     style.aspect_ratio = node.aspect_ratio.map(aspect_ratio);
-    style.min_size = Size { width: bound(node.min_width), height: bound(node.min_height) };
-    style.max_size = Size { width: bound(node.max_width), height: bound(node.max_height) };
+    let percent_bounds = node.percent_bounds;
+    style.min_size = Size {
+        width: bound(node.min_width, percent_bounds.min_width),
+        height: bound(node.min_height, percent_bounds.min_height),
+    };
+    style.max_size = Size {
+        width: bound(node.max_width, percent_bounds.max_width),
+        height: bound(node.max_height, percent_bounds.max_height),
+    };
     style.margin = Rect {
         left: margin(node.margin.left, node.margin_auto.left),
         right: margin(node.margin.right, node.margin_auto.right),
@@ -433,11 +442,12 @@ fn lower_flex_item(style: &mut Style, node: &LayoutNode, parent: ParentContext) 
         LayoutAxis::Column => child_y,
     }
     .contains();
-    let (minimum, maximum) = match parent.axis {
-        LayoutAxis::Row => (node.min_width, node.max_width),
-        LayoutAxis::Column => (node.min_height, node.max_height),
+    let (minimum, maximum, percent_minimum) = match parent.axis {
+        LayoutAxis::Row => (node.min_width, node.max_width, node.percent_bounds.min_width),
+        LayoutAxis::Column => (node.min_height, node.max_height, node.percent_bounds.min_height),
     };
-    let fills_container = matches!(main_length, LayoutLength::Flex { .. }) && minimum.is_some();
+    let fills_container = matches!(main_length, LayoutLength::Flex { .. })
+        && (minimum.is_some() || percent_minimum.is_some());
     if parent.scrolls_main && !fills_container {
         shrink = 0;
     }
@@ -449,7 +459,7 @@ fn lower_flex_item(style: &mut Style, node: &LayoutNode, parent: ParentContext) 
         LayoutLength::Auto if child_scrolls_main => Some(0),
         LayoutLength::Auto => None,
     };
-    if let Some(minimum) = minimum.or(automatic) {
+    if let Some(minimum) = minimum.or(automatic).filter(|_| percent_minimum.is_none()) {
         let value = LengthPercentageAuto::length(float(minimum));
         match parent.axis {
             LayoutAxis::Row => style.min_size.width = value,

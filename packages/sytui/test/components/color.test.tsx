@@ -413,8 +413,6 @@ describe("ColorArea", () => {
     element: area(),
     text: "◆",
     token: null,
-    removalLimit:
-      "native rich execution reservation underflowed when a gradient-class element is removed from a live tree",
   });
 
   it("is a 2D slider naming both channels, the values and the colour", async () => {

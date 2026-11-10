@@ -91,7 +91,7 @@ export default {
     name: "the Dialog inside",
     states: [],
     notes: [
-      "The host ignores align-items on an overlay root, so the default centres with main-axis justification only.",
+      "The default class name centres the Modal on both axes of the viewport with items-center and justify-center.",
       "Presses on the page below are dropped; a press anywhere outside the Modal closes it with isDismissable.",
     ],
   },

@@ -317,6 +317,10 @@ impl LayoutMapper {
             retained.dirty.layout_revision().max(retained.dirty.text_revision());
         let measured = self.measured_intrinsic(id, measurements, retained)?;
         node.intrinsic = measured.map(|measurement| measurement.size);
+        if is_overlay {
+            // Overlay content packs at the start unless the root authors `align-items`.
+            node.align = LayoutAlign::Start;
+        }
         let mut style_context =
             StyleResolutionContext::with_sizes(containing.unwrap_or_default(), context.viewport);
         if let Some(metrics) = self.pixel_metrics {
@@ -354,7 +358,6 @@ impl LayoutMapper {
         };
         node.cell_fallback = crate::rich_media::is_cell_fallback(&retained.properties);
         if is_overlay {
-            node.align = LayoutAlign::Start;
             node.overlay = true;
         }
         node.scroll.columns = self.property_dimension(
@@ -485,16 +488,16 @@ impl LayoutMapper {
                     )?;
                 }
                 STYLE_MIN_HEIGHT | "min-height" => {
-                    node.min_height = self.optional_cells(value, key, context, StyleUnitAxis::Height, containing_available)?;
+                    (node.min_height, node.percent_bounds.min_height) = self.bound(value, key, context, StyleUnitAxis::Height, containing_available)?;
                 }
                 STYLE_MAX_HEIGHT | "max-height" => {
-                    node.max_height = self.optional_cells(value, key, context, StyleUnitAxis::Height, containing_available)?;
+                    (node.max_height, node.percent_bounds.max_height) = self.bound(value, key, context, StyleUnitAxis::Height, containing_available)?;
                 }
                 STYLE_MIN_WIDTH | "min-width" => {
-                    node.min_width = self.optional_cells(value, key, context, StyleUnitAxis::Width, containing_available)?;
+                    (node.min_width, node.percent_bounds.min_width) = self.bound(value, key, context, StyleUnitAxis::Width, containing_available)?;
                 }
                 STYLE_MAX_WIDTH | "max-width" => {
-                    node.max_width = self.optional_cells(value, key, context, StyleUnitAxis::Width, containing_available)?;
+                    (node.max_width, node.percent_bounds.max_width) = self.bound(value, key, context, StyleUnitAxis::Width, containing_available)?;
                 }
                 STYLE_OVERFLOW => overflow = Some(parse_overflow(value)?),
                 STYLE_OVERFLOW_X | "overflowX" => overflow_x = Some(parse_overflow(value)?),

@@ -213,6 +213,34 @@ impl LayoutMapper {
         }
     }
 
+    /// Minimum or maximum size as `(cells, basis points)`. A pure percentage is left to the
+    /// solver, which resolves it against the containing block even where mapping has none.
+    pub(super) fn bound(
+        &self,
+        value: &PropertyValue,
+        key: &str,
+        context: &StyleResolutionContext,
+        axis: StyleUnitAxis,
+        containing_available: bool,
+    ) -> Result<(Option<u32>, Option<u32>), LayoutMappingError> {
+        if let PropertyValue::Text(text) = value {
+            if lowered::is_lowered(text.as_str()) {
+                if let Resolved::Percent(points) =
+                    self.lowered(text.as_str(), key, context, axis, containing_available)?
+                {
+                    if points > 100_000 {
+                        return Err(LayoutMappingError::limit(format!(
+                            "style {key:?} percentage exceeds 100000 basis points"
+                        )));
+                    }
+                    return Ok((None, Some(points)));
+                }
+            }
+        }
+        self.optional_cells(value, key, context, axis, containing_available)
+            .map(|cells| (cells, None))
+    }
+
     pub(super) fn margin_side(
         &self,
         value: &PropertyValue,

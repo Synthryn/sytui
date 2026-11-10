@@ -32,7 +32,7 @@ export interface SheetProps
   ref?: Ref<DirectHandle>;
 }
 
-/** The overlay root docks the panel along its main axis: the host ignores `align-items` there. */
+/** The overlay root docks the panel along its main axis; the panel spans the cross axis itself. */
 const OVERLAY_CLASS_NAMES: Readonly<Record<SheetSide, string>> = {
   left: "w-full h-full flex flex-row justify-start",
   right: "w-full h-full flex flex-row justify-end",

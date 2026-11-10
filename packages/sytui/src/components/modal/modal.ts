@@ -38,12 +38,8 @@ function ModalSurface(props: ModalProps): ReactElement {
   });
   return createElement(
     "view",
-    { className: "w-full flex flex-row justify-center" },
-    createElement(
-      "view",
-      toIntrinsicProps({ ...resolved, ref: mergeRefs(surface ?? undefined, props.ref) }),
-      createElement(Provider, { values: [provide(ModalSurfaceContext, null)] }, children),
-    ),
+    toIntrinsicProps({ ...resolved, ref: mergeRefs(surface ?? undefined, props.ref) }),
+    createElement(Provider, { values: [provide(ModalSurfaceContext, null)] }, children),
   );
 }
 

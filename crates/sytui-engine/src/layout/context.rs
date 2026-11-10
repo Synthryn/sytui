@@ -208,6 +208,19 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         Self::validate_flex_weight(node.flex_shrink, "flex shrink weight")?;
         self.validate_bounds(node.min_width, node.max_width, "width")?;
         self.validate_bounds(node.min_height, node.max_height, "height")?;
+        for percent in [
+            node.percent_bounds.min_width,
+            node.percent_bounds.max_width,
+            node.percent_bounds.min_height,
+            node.percent_bounds.max_height,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if percent > MAX_PERCENT_BASIS_POINTS {
+                return Err(LayoutError::invalid("layout bound percentage exceeds 1000%"));
+            }
+        }
         self.validate_style_fields(node)?;
         self.validate_insets(node.padding)?;
         self.validate_insets(node.border)?;
@@ -274,6 +287,10 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         fingerprint_option_u32(&mut hash, node.max_width);
         fingerprint_option_u32(&mut hash, node.min_height);
         fingerprint_option_u32(&mut hash, node.max_height);
+        fingerprint_option_u32(&mut hash, node.percent_bounds.min_width);
+        fingerprint_option_u32(&mut hash, node.percent_bounds.max_width);
+        fingerprint_option_u32(&mut hash, node.percent_bounds.min_height);
+        fingerprint_option_u32(&mut hash, node.percent_bounds.max_height);
         fingerprint_style_fields(&mut hash, node);
         fingerprint_insets(&mut hash, node.padding);
         fingerprint_insets(&mut hash, node.border);

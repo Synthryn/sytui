@@ -3,7 +3,7 @@ use super::helpers::{
 };
 use super::style::{
     LayoutAspectRatio, LayoutAutoMargin, LayoutDisplay, LayoutGrid, LayoutGridArea, LayoutMargin,
-    LayoutText,
+    LayoutPercentBounds, LayoutText,
 };
 use sytui_protocol::MAX_NESTING_DEPTH;
 
@@ -377,6 +377,8 @@ pub struct LayoutNode {
     pub min_height: Option<u32>,
     /// Optional maximum height.
     pub max_height: Option<u32>,
+    /// Percentage bounds that take the place of the fixed bounds above.
+    pub percent_bounds: LayoutPercentBounds,
     /// Outer insets in signed cells; negative values overlap neighbours.
     pub margin: LayoutMargin,
     /// Sides whose margin is `auto` and absorbs free space.
@@ -498,6 +500,7 @@ impl LayoutNode {
             max_width: None,
             min_height: None,
             max_height: None,
+            percent_bounds: LayoutPercentBounds::default(),
             margin: LayoutMargin::default(),
             margin_auto: LayoutAutoMargin::default(),
             display: LayoutDisplay::default(),

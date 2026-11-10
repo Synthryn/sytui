@@ -195,19 +195,17 @@ fn gradient(gradient: &Gradient) -> Option<(StyleGradientValue, &'static str, Op
         }
         GradientKind::Radial(_) | GradientKind::Conic(_) => return None,
     };
-    let stops = gradient
-        .stops
-        .iter()
-        .map(|stop| {
-            #[expect(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "stop positions are clamped to the retained 0..=10000 range"
-            )]
-            let position = (stop.position * 100.0).round().clamp(0.0, 10_000.0) as u16;
-            StyleGradientStop::new(position, paint_color(stop.color)?).ok()
-        })
-        .collect::<Option<Vec<_>>>()?;
+    // Exact capacity: spare backing would be resident in a node but absent from a clone's reservation.
+    let mut stops = Vec::with_capacity(gradient.stops.len());
+    for stop in &gradient.stops {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "stop positions are clamped to the retained 0..=10000 range"
+        )]
+        let position = (stop.position * 100.0).round().clamp(0.0, 10_000.0) as u16;
+        stops.push(StyleGradientStop::new(position, paint_color(stop.color)?).ok()?);
+    }
     Some((StyleGradientValue::new(stops).ok()?, shape, direction))
 }
 

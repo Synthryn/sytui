@@ -43,7 +43,7 @@ pub(crate) use style::MAX_LAYOUT_GRID_TRACKS;
 pub use style::{
     LayoutAspectRatio, LayoutAutoMargin, LayoutDisplay, LayoutGrid, LayoutGridArea,
     LayoutGridBound, LayoutGridFlow, LayoutGridLine, LayoutGridTrack, LayoutMargin,
-    LayoutOverflowWrap, LayoutText, LayoutTextPolicy, LayoutTextTransform, LayoutTextWrap,
+    LayoutOverflowWrap, LayoutPercentBounds, LayoutText, LayoutTextPolicy, LayoutTextTransform, LayoutTextWrap,
     LayoutWhiteSpace, LayoutWordBreak,
 };
 pub(crate) use text_flow::paint_text;

@@ -59,6 +59,21 @@ pub struct LayoutAutoMargin {
     pub left: bool,
 }
 
+/// Percentage minimum/maximum sizes in basis points of the containing block. The solver resolves
+/// them against the definite containing size, so they need no containing context while mapping;
+/// a side set here replaces the fixed bound of the same name on [`super::LayoutNode`].
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub struct LayoutPercentBounds {
+    /// Minimum width.
+    pub min_width: Option<u32>,
+    /// Maximum width.
+    pub max_width: Option<u32>,
+    /// Minimum height.
+    pub min_height: Option<u32>,
+    /// Maximum height.
+    pub max_height: Option<u32>,
+}
+
 /// One bound of a grid track.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum LayoutGridBound {

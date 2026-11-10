@@ -716,3 +716,56 @@ fn text_transform_programs_retain_every_keyword_for_layout_and_paint() {
         assert_eq!(styles.get("text-transform"), Some(&PropertyValue::Text(text(word))), "{word}");
     }
 }
+
+struct Quota {
+    held: usize,
+}
+
+impl sytui_engine::RichStyleBudget for Quota {
+    fn reserve(&mut self, bytes: usize) -> sytui_engine::EngineResult<()> {
+        self.held += bytes;
+        Ok(())
+    }
+    fn release_after_drop(&mut self, bytes: usize) -> sytui_engine::EngineResult<()> {
+        self.held = self
+            .held
+            .checked_sub(bytes)
+            .ok_or_else(|| sytui_engine::EngineError::internal("underflow"))?;
+        Ok(())
+    }
+}
+
+/// A projected gradient owns exactly its stops, so a clone's reservation covers what deleting
+/// the node later releases.
+#[test]
+fn a_projected_gradient_is_released_as_charged_after_a_rich_clone() {
+    let mut scene = boxed(5, 1);
+    scene.push(style(2, "background", word("default")));
+    let gradient = record(
+        105,
+        "bg-linear-to-r from-red-500 via-green-500 to-blue-500",
+        &[("background-image", "linear-gradient(to right, #fb2c36, #00ff00, #2b7fff)")],
+    );
+    let mut engine = engine_for(vec![gradient], scene, &[(2, &[105])], 20, 8);
+    let _ = commit(&mut engine, 20);
+    let mut quota = Quota { held: 0 };
+    let mut clone = engine.try_clone_rich(&mut quota).expect("clone");
+    assert_eq!(quota.held, engine.rich_style_resident_bytes().expect("resident"));
+    clone
+        .apply_batch_with_rich_budget(
+            &MutationBatch::new(
+                CURRENT_PROTOCOL_REVISION,
+                vec![
+                    Mutation::Remove { parent: handle(1), child: handle(2) },
+                    Mutation::Delete { handle: handle(2) },
+                    Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+                ],
+            )
+            .expect("batch"),
+            &mut quota,
+        )
+        .expect("delete releases what the clone charged");
+    let remaining = clone.rich_style_resident_bytes().expect("resident");
+    drop(clone);
+    sytui_engine::RichStyleBudget::release_after_drop(&mut quota, remaining).expect("retirement");
+}

@@ -213,7 +213,7 @@ pub use layout::{
     LayoutCondition, LayoutDisplay, LayoutError, LayoutErrorKind, LayoutGrid, LayoutGridArea,
     LayoutGridBound, LayoutGridFlow, LayoutGridLine, LayoutGridTrack, LayoutInset, LayoutInsets,
     LayoutJustify, LayoutLength, LayoutLimits, LayoutMargin, LayoutNode, LayoutOverflow,
-    LayoutOverflowWrap, LayoutOverlay, LayoutOverlayGeometry, LayoutPlacement, LayoutPosition,
+    LayoutOverflowWrap, LayoutOverlay, LayoutOverlayGeometry, LayoutPercentBounds, LayoutPlacement, LayoutPosition,
     LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutResult, LayoutScroll, LayoutScrollAxes,
     LayoutScrollIntent, LayoutSize, LayoutText, LayoutTextPolicy, LayoutTextTransform,
     LayoutTextWrap, LayoutViewport, LayoutVisibleChildAnchor, LayoutWhiteSpace, LayoutWordBreak,
