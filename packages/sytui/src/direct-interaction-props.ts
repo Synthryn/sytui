@@ -167,11 +167,15 @@ function accessibilityState(
     key: "invalid" | "modal" | "multiselectable" | "readOnly" | "required",
     aria: string,
   ): boolean => support[key] !== "unsupported" && ariaBoolean(props, aria) === true;
-  const supported = <Value>(
-    key: "level" | "orientation" | "posInSet" | "setSize" | "sort",
-    value: Value | null,
-  ): { [Name in typeof key]?: Value } =>
-    support[key] === "unsupported" || value === null ? {} : { [key]: value };
+  const admits = (key: "level" | "orientation" | "posInSet" | "setSize" | "sort"): boolean =>
+    support[key] !== "unsupported";
+  const level = admits("level") ? ariaPosition(props, "aria-level") : null;
+  const orientation = admits("orientation")
+    ? ariaToken(props, "aria-orientation", ORIENTATIONS)
+    : null;
+  const posInSet = admits("posInSet") ? ariaPosition(props, "aria-posinset") : null;
+  const setSize = admits("setSize") ? ariaPosition(props, "aria-setsize") : null;
+  const sort = admits("sort") ? ariaToken(props, "aria-sort", SORT_DIRECTIONS) : null;
   const activeId = props["aria-activedescendant"];
   const active =
     support.activeDescendant === "unsupported" || typeof activeId !== "string"
@@ -191,16 +195,16 @@ function accessibilityState(
     ...(active === undefined ? {} : { activeDescendant: active.handle.node.toString(10) }),
     ...(support.current === "unsupported" || current === null ? {} : { current }),
     ...(on("invalid", "aria-invalid") ? { invalid: true } : {}),
-    ...supported("level", ariaPosition(props, "aria-level")),
+    ...(level === null ? {} : { level }),
     ...(on("modal", "aria-modal") ? { modal: true } : {}),
     ...(on("multiselectable", "aria-multiselectable") ? { multiselectable: true } : {}),
-    ...supported("orientation", ariaToken(props, "aria-orientation", ORIENTATIONS)),
-    ...supported("posInSet", ariaPosition(props, "aria-posinset")),
+    ...(orientation === null ? {} : { orientation }),
+    ...(posInSet === null ? {} : { posInSet }),
     ...(pressed === null ? {} : { pressed }),
     ...(on("readOnly", "aria-readonly") ? { readOnly: true } : {}),
     ...(on("required", "aria-required") ? { required: true } : {}),
-    ...supported("setSize", ariaPosition(props, "aria-setsize")),
-    ...supported("sort", ariaToken(props, "aria-sort", SORT_DIRECTIONS)),
+    ...(setSize === null ? {} : { setSize }),
+    ...(sort === null ? {} : { sort }),
     selected,
   });
 }
