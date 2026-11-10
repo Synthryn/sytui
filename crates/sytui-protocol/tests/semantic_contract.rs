@@ -47,9 +47,10 @@ fn generated_artifact_matches_the_rust_role_policy() {
         let policy = expected_role.policy();
         assert_eq!(policy.role(), expected_role);
         assert_eq!(state_key(role_value["primaryState"].as_str()), policy.primary_state());
-        for key in
-            ["checked", "disabled", "expanded", "invalid", "pressed", "readOnly", "required", "selected"]
-        {
+        for key in [
+            "checked", "disabled", "expanded", "invalid", "pressed", "readOnly", "required",
+            "selected",
+        ] {
             assert_eq!(
                 role_value["state"][key],
                 policy_state(policy, key).as_str(),
