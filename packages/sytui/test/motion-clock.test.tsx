@@ -10,19 +10,7 @@ import { TestOutputStream } from "../src/testing-streams.ts";
 let written = "";
 const ESC = String.fromCharCode(27);
 const FIRST_CELL = new RegExp(`${ESC}\\[1;1H${ESC}\\[([0-9;]*)m`, "u");
-
-beforeEach(() => {
-  written = "";
-  vi.spyOn(TestOutputStream.prototype, "write").mockImplementation((...args: unknown[]) => {
-    const bytes = args[0];
-    written += typeof bytes === "string" ? bytes : new TextDecoder().decode(bytes as Uint8Array);
-    return true;
-  });
-});
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
+const decoder = new TextDecoder();
 
 /** The style the first cell was last painted with since the previous sample; null when unpainted. */
 function sample(): string | null {
@@ -48,11 +36,6 @@ const scene = (classes: string): ReactElement =>
     ),
   );
 
-// shortcut: a transition on a node nested under another view does not progress yet (it jumps
-// to its end state); hover transitions are verified on a root-level probe until that is fixed.
-const rootScene = (classes: string): ReactElement =>
-  h("view", { className: `w-[160px] h-[64px] ${classes}` }, h("text", {}, "x"));
-
 const HOVER = "bg-red-500 hover:bg-blue-500 transition-colors duration-200 ease-linear";
 
 async function withScene(
@@ -60,10 +43,7 @@ async function withScene(
   options: RenderOptions,
   body: (mounted: Awaited<ReturnType<typeof render>>) => Promise<void>,
 ): Promise<void> {
-  const mounted = await render(
-    classes.includes("transition") ? rootScene(classes) : scene(classes),
-    options,
-  );
+  const mounted = await render(scene(classes), options);
   try {
     await body(mounted);
   } finally {
@@ -72,6 +52,20 @@ async function withScene(
 }
 
 describe("native motion clock", () => {
+  beforeEach(() => {
+    written = "";
+    vi.spyOn(TestOutputStream.prototype, "write").mockImplementation((...args: unknown[]) => {
+      const [bytes] = args;
+      if (typeof bytes === "string") written += bytes;
+      else if (bytes instanceof Uint8Array) written += decoder.decode(bytes);
+      return true;
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("passes through a hover colour transition at its midpoint", async () => {
     await withScene(HOVER, {}, async ({ user }) => {
       const resting = sample();
@@ -109,7 +103,7 @@ describe("native motion clock", () => {
       const cycle = sample();
       expect(half).not.toBeNull();
       expect(half).not.toBe(start);
-      expect(cycle ?? start).toBe(start);
+      expect([null, start]).toContain(cycle);
     });
   });
 

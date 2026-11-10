@@ -24,7 +24,11 @@ import {
 } from "./native-facade.ts";
 import type * as PublicTypes from "./public-types.ts";
 import type { FrameSource } from "./host-source.ts";
-import type { SytuiAdvancedAppOptions, SytuiApp } from "./facade-types.ts";
+import type {
+  SytuiAdvancedAppOptions,
+  SytuiApp,
+  SytuiNativeSessionInjection,
+} from "./facade-types.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { TextSelectionController } from "@sytui/controllers";
 import type { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts";
@@ -121,11 +125,11 @@ export function withDefaultNativeSession(
 /**
  * The default headless session boundary, reporting the session it creates to `onSession`.
  * `sytui/testing` uses it to reach the test-only motion clock; the configuration is only
- * recognised through the owned-configuration registry, so the cast never reaches a caller.
+ * recognised through the owned-configuration registry, which the guard below checks.
  */
 export function observedHeadlessNativeSession(
   onSession: (session: NativeSessionHandle) => void,
-): NativeSessionHandle {
+): SytuiNativeSessionInjection {
   const configuration = ownedConfiguration({
     sessionFactory: () => {
       const session = createNativeSession({ headless: true });
@@ -135,7 +139,13 @@ export function observedHeadlessNativeSession(
     sessionOwnership: "app" as const,
     terminalOwnership: "host" as const,
   });
-  return configuration as unknown as NativeSessionHandle;
+  if (!isInjection(configuration))
+    throw invalidNativeSession("owned configuration is not registered");
+  return configuration;
+}
+
+function isInjection(value: unknown): value is SytuiNativeSessionInjection {
+  return isPublicNativeSessionConfiguration(value);
 }
 
 /** Resolve one bounded native-session boundary for a public app. */

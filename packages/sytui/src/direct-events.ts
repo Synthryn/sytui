@@ -549,7 +549,7 @@ class Events implements DirectInputHooks {
     if (receipt === null) return;
     let hover = this.#styleHover;
     if (!receipt.terminalFocused) hover = null;
-    else if (receipt.pointer !== null) hover = receipt.pointer.ownerId;
+    else if (receipt.pointer !== null) hover = receipt.pointer.targetId;
     let active = this.#styleActive;
     if (input.phase === "press") active = receipt.pointer?.targetId ?? receipt.targetId;
     else if (input.phase === "release" || input.phase === "cancel") active = null;

@@ -343,7 +343,6 @@ export class NativeFacadeOperations<State> {
     const runtime = this.#runtime;
     if (runtime.disposeResourcesOperation !== null) return runtime.disposeResourcesOperation;
     runtime.disposed = true;
-    runtime.cancelMotionWake();
     this.retirePublicationObservers();
     const operation = this.disposeResources().catch((error: unknown) =>
       ignoreNativeCommitAdmissionObserverError(error, runtime.failure),

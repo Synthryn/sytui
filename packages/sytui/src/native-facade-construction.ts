@@ -1,6 +1,6 @@
+import { NativeMotionWake } from "./native-motion-wake.ts";
 import { failNativeRenderLayout } from "@sytui/host-node/_private/render-publication";
 import {
-  type NativeAppliedCommit,
   createNativeSession,
   type InputInteractionHost,
   type NativeCommitEvidence,
@@ -105,7 +105,10 @@ export class NativeFacadeRuntime<State> {
   removeInputIngress: (() => void) | null = null;
   nativeMouseModeLeaseRelease: (() => Promise<void>) | null = null;
   notifySourceCommit: ((source: string) => void) | null = null;
-  motionWake: ReturnType<typeof setTimeout> | null = null;
+  readonly motionWake = new NativeMotionWake(
+    () => !this.disposed && !this.disposing,
+    () => this.notifySourceCommit?.("native-motion"),
+  );
   disposed = false;
   disposing = false;
   started = false;
@@ -157,7 +160,7 @@ export class NativeFacadeRuntime<State> {
     this.sessionOwnership = options.sessionOwnership ?? "app";
     this.nativeOutputOwnership = options.nativeOutputOwnership ?? "host";
     this.onAcceptedAppliedCommit = (commit) => {
-      this.scheduleMotionWake(commit);
+      this.motionWake.schedule(commit);
       options.onAcceptedAppliedCommit?.(commit);
     };
     this.onAcceptedMotionCommit = options.onAcceptedMotionCommit;
@@ -238,28 +241,6 @@ export class NativeFacadeRuntime<State> {
     });
     this.sourceBoundary = sourceBoundary.source;
     this.notifySourceCommit = sourceBoundary.notifySourceCommit;
-  }
-
-  /**
-   * Native evaluates transitions and animations; the next frame is scheduled only while the
-   * last applied commit reports a wake delay, so an idle session schedules nothing.
-   */
-  scheduleMotionWake(commit: NativeAppliedCommit | null): void {
-    this.cancelMotionWake();
-    const delay = commit?.motionWakeDelayMicros;
-    if (delay === undefined || this.disposed || this.disposing) return;
-    const millis = Math.min(2_147_483_647, Math.max(1, Math.ceil(Number(delay) / 1000)));
-    this.motionWake = setTimeout(() => {
-      this.motionWake = null;
-      if (!this.disposed && !this.disposing) this.notifySourceCommit?.("native-motion");
-    }, millis);
-    this.motionWake.unref();
-  }
-
-  cancelMotionWake(): void {
-    if (this.motionWake === null) return;
-    clearTimeout(this.motionWake);
-    this.motionWake = null;
   }
 
   recordError(error: unknown): void {

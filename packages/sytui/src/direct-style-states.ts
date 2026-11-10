@@ -102,6 +102,19 @@ function ariaTrue(evidence: DirectStyleEvidence | undefined, key: string): boole
   return evidence?.aria.some((entry) => entry.key === key && entry.value === "true") === true;
 }
 
+/** The hit node and its ancestors: like CSS `:hover`, every element under the pointer is hovered. */
+function hoverChain(
+  hit: bigint | null,
+  artifacts: InputInteractionArtifactSnapshot,
+): ReadonlySet<string> {
+  const parents = new Map(artifacts.parents.map((entry) => [entry.childId, entry.parentId]));
+  const chain = new Set<string>();
+  for (let at = hit; at !== null && !chain.has(at.toString(10)); at = parents.get(at) ?? null) {
+    chain.add(at.toString(10));
+  }
+  return chain;
+}
+
 export function directStyleStates(
   bindings: readonly {
     readonly publicNode: string;
@@ -116,7 +129,7 @@ export function directStyleStates(
 ): readonly NativeStyleStateEvidence[] {
   const nodes = withInitialFocus(styleNodes, artifacts, defaultFocusTarget);
   const focused = nodes.focused?.toString(10) ?? null;
-  const hovered = nodes.hovered?.toString(10);
+  const hovered = hoverChain(nodes.hovered, artifacts);
   const active = nodes.active?.toString(10);
   const state = new Map(artifacts.accessibility.nodes.map((node) => [node.id, node.state]));
   const bound = new Set(bindings.map((binding) => binding.nativeNode));
@@ -130,7 +143,7 @@ export function directStyleStates(
       focus: binding.nativeNode === focused,
       focusVisible: binding.nativeNode === focused && nodes.focusVisible === true,
       focusWithin: within,
-      ...(binding.publicNode === hovered ? { hover: true } : {}),
+      ...(hovered.has(binding.publicNode) ? { hover: true } : {}),
       ...(binding.publicNode === active ? { active: true } : {}),
       ...(flags?.selected === true ? { selected: true } : {}),
       ...(flags?.disabled === true ? { disabled: true } : {}),
