@@ -2,7 +2,7 @@
   "name": "@example/sytui-showcase",
   "version": "0.1.0",
   "private": true,
-  "description": "A complete public SyTUI catalogue showcase",
+  "description": "SyTUI component documentation: the showcase is the docs",
   "license": "MIT",
   "files": [
     "dist",
@@ -22,7 +22,6 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "run": "tsx src/main.ts",
-    "tour": "npm run build && node dist/main.js --tour",
     "smoke": "node test/runtime-smoke.mjs",
     "smoke:bun": "npm run build && bun run test/runtime-smoke.mjs",
     "pty": "node --test --test-concurrency=1 --test-timeout=70000 test/pty-smoke.test.mjs",
