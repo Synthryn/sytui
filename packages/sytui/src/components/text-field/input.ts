@@ -1,0 +1,144 @@
+import { createElement, type ReactElement, type Ref } from "react";
+import { useControlledState } from "react-stately/useControlledState";
+import type { DirectHandle } from "@sytui/react";
+import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
+import { useFocusable } from "../shared/focus.ts";
+import { useHover } from "../shared/hover.ts";
+import {
+  useRenderProps,
+  toIntrinsicProps,
+  type RenderProps,
+  type RenderValues,
+} from "../shared/props-render.ts";
+import { createSlotContext, useContextProps } from "../shared/slots.ts";
+
+export interface InputRenderProps extends RenderValues {
+  isHovered: boolean;
+  isFocused: boolean;
+  isFocusVisible: boolean;
+  isDisabled: boolean;
+  isInvalid: boolean;
+}
+
+/** Caret and selection of an input, in UTF-16 offsets. */
+export interface SelectionEvent {
+  readonly cursor: number;
+  readonly selectionStart: number;
+  readonly selectionEnd: number;
+}
+
+export interface InputProps extends RenderProps<InputRenderProps> {
+  id?: string;
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  placeholder?: string;
+  isDisabled?: boolean;
+  isReadOnly?: boolean;
+  isRequired?: boolean;
+  isInvalid?: boolean;
+  autoFocus?: boolean;
+  excludeFromTabOrder?: boolean;
+  role?: string;
+  onFocus?: (event: StateEvent) => void;
+  onBlur?: (event: StateEvent) => void;
+  onFocusChange?: (isFocused: boolean) => void;
+  onKeyDown?: (event: KeyboardEvent) => void;
+  onKeyUp?: (event: KeyboardEvent) => void;
+  onHoverStart?: (event: StateEvent) => void;
+  onHoverEnd?: (event: StateEvent) => void;
+  onHoverChange?: (isHovering: boolean) => void;
+  onSelectionChange?: (event: SelectionEvent) => void;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
+  slot?: string | null;
+  ref?: Ref<DirectHandle>;
+}
+
+/** Slot context of `Input`: a field provides the value, `onChange` and the aria wiring. */
+export const InputContext = createSlotContext<InputProps, DirectHandle>();
+
+/** Default utilities (theme tokens only). */
+export const INPUT_CLASS_NAME =
+  "border border-border bg-background text-foreground px-1 data-[focused]:border-ring data-[invalid]:border-destructive data-[disabled]:text-muted-foreground";
+
+/** The host `input` props that are not `aria-*`/handlers (`toIntrinsicProps` allow-list extras). */
+const INPUT_EXTRA = ["value", "defaultValue", "placeholder", "multiline", "readOnly"] as const;
+
+/**
+ * The one implementation of a native text input element, shared by `Input` and `TextArea`.
+ * The caller merges its context first; `multiline` selects the host's multi-line editing.
+ */
+export function useInputElement(
+  props: InputProps,
+  ref: Ref<DirectHandle> | undefined,
+  options: { multiline: boolean; defaultClassName: string },
+): ReactElement {
+  const [value, setValue] = useControlledState(
+    props.value,
+    props.defaultValue ?? "",
+    props.onChange,
+  );
+  const { isDisabled = false, isInvalid = false, isReadOnly = false, isRequired = false } = props;
+  const { hoverProps, isHovered } = useHover({
+    isDisabled,
+    ...(props.onHoverStart === undefined ? {} : { onHoverStart: props.onHoverStart }),
+    ...(props.onHoverEnd === undefined ? {} : { onHoverEnd: props.onHoverEnd }),
+    ...(props.onHoverChange === undefined ? {} : { onHoverChange: props.onHoverChange }),
+  });
+  const {
+    focusableProps,
+    isFocused,
+    isFocusVisible,
+    ref: focusRef,
+  } = useFocusable({
+    isDisabled,
+    ref,
+    ...(props.autoFocus === undefined ? {} : { autoFocus: props.autoFocus }),
+    ...(props.excludeFromTabOrder === undefined
+      ? {}
+      : { excludeFromTabOrder: props.excludeFromTabOrder }),
+    ...(props.onFocus === undefined ? {} : { onFocus: props.onFocus }),
+    ...(props.onBlur === undefined ? {} : { onBlur: props.onBlur }),
+    ...(props.onFocusChange === undefined ? {} : { onFocusChange: props.onFocusChange }),
+    ...(props.onKeyDown === undefined ? {} : { onKeyDown: props.onKeyDown }),
+    ...(props.onKeyUp === undefined ? {} : { onKeyUp: props.onKeyUp }),
+  });
+  const values: InputRenderProps = { isHovered, isFocused, isFocusVisible, isDisabled, isInvalid };
+  const resolved = useRenderProps({
+    ...props,
+    values,
+    defaultClassName: options.defaultClassName,
+  });
+  return createElement(
+    "input",
+    toIntrinsicProps(
+      {
+        ...props,
+        ...resolved,
+        ...hoverProps,
+        ...focusableProps,
+        // Always controlled: the host applies an uncontrolled edit only where the app wires it. A
+        // read-only input never reports an edit, so the host puts an attempt back.
+        value,
+        defaultValue: undefined,
+        onChange: isReadOnly ? undefined : setValue,
+        multiline: options.multiline ? true : undefined,
+        readOnly: isReadOnly ? true : undefined,
+        isInvalid: isInvalid ? true : undefined,
+        "aria-invalid": isInvalid ? true : undefined,
+        "aria-readonly": isReadOnly ? true : undefined,
+        "aria-required": isRequired ? true : undefined,
+        ref: focusRef,
+      },
+      INPUT_EXTRA,
+    ),
+  );
+}
+
+/** A single-line text input. Inside a `TextField` or `SearchField` it takes its value, validation and naming from the field. */
+export function Input(props: InputProps): ReactElement {
+  const [merged, ref] = useContextProps(props, props.ref, InputContext);
+  return useInputElement(merged, ref, { multiline: false, defaultClassName: INPUT_CLASS_NAME });
+}

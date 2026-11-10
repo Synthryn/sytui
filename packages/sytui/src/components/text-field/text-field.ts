@@ -1,0 +1,172 @@
+import { createElement, type ReactElement, type Ref } from "react";
+import type { DirectHandle } from "@sytui/react";
+import { FieldErrorContext } from "../field-error/field-error.ts";
+import { LabelContext } from "../label/label.ts";
+import { TextContext } from "../text/text.ts";
+import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
+import { FieldContext, useField } from "../shared/field.ts";
+import {
+  useRenderProps,
+  toIntrinsicProps,
+  type RenderProps,
+  type RenderValues,
+} from "../shared/props-render.ts";
+import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
+import { TextAreaContext } from "../text-area/text-area.ts";
+import { InputContext, type InputProps } from "./input.ts";
+import { useTextFieldState, type TextFieldState } from "./text-field-state.ts";
+import type { ValidationBehavior } from "../form/form-context.ts";
+import type { ValidationResult } from "../form/form-validation.ts";
+
+export interface TextFieldRenderProps extends RenderValues {
+  isEmpty: boolean;
+  isDisabled: boolean;
+  isInvalid: boolean;
+  isReadOnly: boolean;
+  isRequired: boolean;
+}
+
+/** The props `TextField`, `TextArea` fields and `SearchField` share. */
+export interface TextFieldBaseProps {
+  id?: string;
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  isDisabled?: boolean;
+  isReadOnly?: boolean;
+  isRequired?: boolean;
+  isInvalid?: boolean;
+  /** Returns the error message(s) of an invalid value; nothing or `true` when valid. */
+  validate?: (value: string) => ValidationResult;
+  validationBehavior?: ValidationBehavior;
+  /** The key of the value in `Form`'s submitted data. */
+  name?: string;
+  autoFocus?: boolean;
+  excludeFromTabOrder?: boolean;
+  onFocus?: (event: StateEvent) => void;
+  onBlur?: (event: StateEvent) => void;
+  onFocusChange?: (isFocused: boolean) => void;
+  onKeyDown?: (event: KeyboardEvent) => void;
+  onKeyUp?: (event: KeyboardEvent) => void;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
+  slot?: string | null;
+  ref?: Ref<DirectHandle>;
+}
+
+export interface TextFieldProps extends TextFieldBaseProps, RenderProps<TextFieldRenderProps> {}
+
+export const TextFieldContext = createSlotContext<TextFieldProps, DirectHandle>();
+
+export const TEXT_FIELD_CLASS_NAME = "flex-col";
+
+/** What a field passes its input(s): value, naming, focus and validation state. */
+export function fieldInputProps(
+  props: TextFieldBaseProps,
+  state: TextFieldState,
+  field: ReturnType<typeof useField>,
+): InputProps {
+  const { ref, ...naming } = field.fieldProps;
+  return {
+    ...naming,
+    ref,
+    value: state.value,
+    onChange: state.onChange,
+    isDisabled: props.isDisabled === true,
+    isReadOnly: props.isReadOnly === true,
+    isRequired: props.isRequired === true,
+    isInvalid: state.isInvalid,
+    ...(props.autoFocus === undefined ? {} : { autoFocus: props.autoFocus }),
+    ...(props.excludeFromTabOrder === undefined
+      ? {}
+      : { excludeFromTabOrder: props.excludeFromTabOrder }),
+    ...(props.onFocus === undefined ? {} : { onFocus: props.onFocus }),
+    onBlur: (event) => {
+      state.onBlur(event);
+      props.onBlur?.(event);
+    },
+    ...(props.onFocusChange === undefined ? {} : { onFocusChange: props.onFocusChange }),
+    ...(props.onKeyUp === undefined ? {} : { onKeyUp: props.onKeyUp }),
+    ...(props.onKeyDown === undefined ? {} : { onKeyDown: props.onKeyDown }),
+  };
+}
+
+/** The root element and contexts every field shares; `children` is what `renderProps` resolved. */
+export function renderField(options: {
+  props: TextFieldBaseProps & RenderProps<TextFieldRenderProps>;
+  ref: Ref<DirectHandle> | undefined;
+  state: TextFieldState;
+  field: ReturnType<typeof useField>;
+  /** The `InputContext`/`TextAreaContext` entries the field provides. */
+  inputs: readonly ReturnType<typeof provide>[];
+  defaultClassName: string;
+}): ReactElement {
+  const { props, state, field } = options;
+  const values: TextFieldRenderProps = {
+    isEmpty: state.value === "",
+    isDisabled: props.isDisabled === true,
+    isInvalid: state.isInvalid,
+    isReadOnly: props.isReadOnly === true,
+    isRequired: props.isRequired === true,
+  };
+  const resolved = useRenderProps({
+    ...props,
+    values,
+    defaultClassName: options.defaultClassName,
+  });
+  const root = createElement(
+    "view",
+    toIntrinsicProps({ id: props.id, ...resolved, ref: options.ref }),
+  );
+  return createElement(
+    FieldContext.Provider,
+    { value: field.context },
+    createElement(Provider, {
+      values: [
+        provide(LabelContext, field.labelProps),
+        provide(TextContext, {
+          slots: {
+            description: field.descriptionProps,
+            errorMessage: field.errorMessageProps,
+          },
+        }),
+        provide(FieldErrorContext, {
+          isInvalid: state.isInvalid,
+          validationErrors: state.validationErrors,
+        }),
+        ...options.inputs,
+      ],
+      children: root,
+    }),
+  );
+}
+
+/**
+ * A labelled text entry: compose `Label`, `Input`, `Text slot="description"` and `FieldError`
+ * inside it. Enter submits the enclosing `Form`.
+ */
+export function TextField(props: TextFieldProps): ReactElement {
+  const [merged, ref] = useContextProps(props, props.ref, TextFieldContext);
+  const field = useField({ ...merged, ref: undefined });
+  const state = useTextFieldState({ ...merged, focus: field.context.focusControl });
+  const input = fieldInputProps(merged, state, field);
+  const onKeyDown = input.onKeyDown;
+  return renderField({
+    props: merged,
+    ref,
+    state,
+    field,
+    defaultClassName: TEXT_FIELD_CLASS_NAME,
+    inputs: [
+      provide(TextAreaContext, input),
+      provide(InputContext, {
+        ...input,
+        onKeyDown: (event: KeyboardEvent) => {
+          onKeyDown?.(event);
+          state.submitOnEnter(event);
+        },
+      }),
+    ],
+  });
+}
