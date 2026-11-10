@@ -40,12 +40,7 @@ async function mount(columns: number, rows = 60, slug?: string): Promise<RenderR
 
 /** The shortest query of at most two letters whose first result is `doc`. */
 function twoLetterQuery(doc: ComponentDoc): string | undefined {
-<<<<<<< ours
   const queries = LETTERS.flatMap((first) => [first, ...LETTERS.map((second) => first + second)]);
-=======
-  const letters = Array.from(LETTERS);
-  const queries = letters.flatMap((first) => [first, ...letters.map((second) => first + second)]);
->>>>>>> theirs
   return queries.find((query) => filterDocs(COMPONENT_DOCS, query)[0] === doc);
 }
 
