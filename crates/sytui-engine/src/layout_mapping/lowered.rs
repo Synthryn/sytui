@@ -463,6 +463,18 @@ mod tests {
         assert_eq!(cells("sum(0,0,0,0,10000,0)", 21), Resolved::Cells(7_619));
     }
 
+    /// Virtualizer spacers are written in `ch`, exact at every observed cell height; `em` quantises
+    /// through the metric and drifts.
+    #[test]
+    fn ch_spacers_are_exact_at_every_cell_height_and_em_is_not() {
+        for metric in [16, 19, 21] {
+            assert_eq!(cells("sum(0,0,0,0,0,10000)", metric), Resolved::Cells(10_000));
+        }
+        assert_eq!(cells("sum(0,0,0,0,10000,0)", 16), Resolved::Cells(10_000));
+        assert_eq!(cells("sum(0,0,0,0,10000,0)", 19), Resolved::Cells(8_421));
+        assert_eq!(cells("sum(0,0,0,0,10000,0)", 21), Resolved::Cells(7_619));
+    }
+
     #[test]
     fn percent_and_nested_expressions_resolve_in_cells() {
         assert_eq!(cells("sum(0,50,0,0,0,0)", 8), Resolved::Percent(5_000));

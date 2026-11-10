@@ -1,0 +1,425 @@
+import { createElement as h, useState, type ReactElement } from "react";
+import { useListState, type Key, type Selection } from "react-stately";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  ListBox,
+  ListBoxItem,
+  ListBoxSection,
+  ListStateContext,
+} from "../../src/components/list-box/index.ts";
+import { I18nProvider } from "../../src/components/shared/i18n.ts";
+import { Header, useCollectionSource } from "../../src/components/shared/collections/index.ts";
+import doc from "../../src/components/list-box/list-box.doc.ts";
+import itemDoc from "../../src/components/list-box/list-box-item.doc.ts";
+import sectionDoc from "../../src/components/list-box/list-box-section.doc.ts";
+import { checkDoc } from "./check-doc.ts";
+import { defineLeafCells } from "./matrix.ts";
+import {
+  between,
+  dataAttributesOf,
+  focusAfter,
+  focusedText,
+  FRUIT,
+  mountList,
+  names,
+  rootProps,
+  selectedNames,
+} from "./list-support.ts";
+import { unmountAll } from "./support.ts";
+
+const items = (): ReactElement[] =>
+  FRUIT.map((name) => h(ListBoxItem, { id: name.toLowerCase(), key: name }, name));
+
+const keysOf = (selection: Selection | undefined): Key[] =>
+  selection === undefined || selection === "all" ? [] : [...selection];
+
+const DATA = [
+  { id: "x", label: "Xray" },
+  { id: "y", label: "Yankee" },
+];
+const itemClass = ({ isSelected }: { isSelected: boolean }): string =>
+  isSelected ? "text-primary" : "text-foreground";
+const itemLabel = ({ isSelected }: { isSelected: boolean }, label: string): string =>
+  isSelected ? `* ${label}` : label;
+const emptyState = ({ isEmpty }: { isEmpty: boolean }): string | null =>
+  isEmpty ? "Nothing here" : null;
+
+const docPath = (name: string): string =>
+  new URL(`../../src/components/list-box/${name}.doc.ts`, import.meta.url).pathname;
+
+describe("ListBox", () => {
+  afterEach(unmountAll);
+  defineLeafCells({
+    doc,
+    docFile: docPath("list-box"),
+    element: h(
+      ListBox,
+      { "aria-label": "Fruit", defaultSelectedKeys: ["a"], selectionMode: "single" },
+      h(ListBoxItem, { id: "a" }, "Alpha"),
+    ),
+    text: "Alpha",
+    token: "primary",
+    property: "background",
+    long: h(ListBox, { "aria-label": "L" }, h(ListBoxItem, { id: "a" }, "x".repeat(1000))),
+  });
+
+  it("documents ListBoxItem and ListBoxSection", async () => {
+    expect((await checkDoc(itemDoc, docPath("list-box-item"))).size).toBeGreaterThan(0);
+    expect(await checkDoc(sectionDoc, docPath("list-box-section"))).toBeDefined();
+  });
+
+  it("publishes a named listbox of options without the legacy bridge", async () => {
+    const view = await mountList(h(ListBox, { "aria-label": "Fruit" }, ...items()));
+    expect(view.getByRole("listbox", { name: "Fruit" })).toBeDefined();
+    expect(names(view, "option")).toEqual([...FRUIT]);
+    expect(view.legacyUsage().bridgeMounts).toBe(0);
+  });
+
+  it("Tab reaches one stop; arrows, Home, End and wrapping move focus; disabled items are skipped", async () => {
+    const view = await mountList(
+      h(
+        ListBox,
+        { "aria-label": "Fruit", disabledKeys: ["banana"], shouldFocusWrap: true },
+        ...items(),
+      ),
+    );
+    expect(focusedText()).toBe("lead");
+    expect(await focusAfter(view, "{Tab}")).toBe("Apple");
+    expect(await focusAfter(view, "{ArrowDown}")).toBe("Cherry");
+    expect(await focusAfter(view, "{End}")).toBe("Elderberry");
+    expect(await focusAfter(view, "{ArrowDown}")).toBe("Apple");
+    expect(await focusAfter(view, "{ArrowUp}")).toBe("Elderberry");
+    expect(await focusAfter(view, "{Home}")).toBe("Apple");
+    expect(await focusAfter(view, "{Tab}")).toBe("after");
+    expect(await focusAfter(view, "{Shift+Tab}")).toBe("Apple");
+  });
+
+  it("PageDown and PageUp move by the visible rows", async () => {
+    const many = Array.from({ length: 30 }, (_, index) => `Row ${String(index)}`);
+    const view = await mountList(
+      h(
+        ListBox,
+        { "aria-label": "Rows", className: "h-[80px] overflow-y-auto flex-col" },
+        ...many.map((name) => h(ListBoxItem, { id: name, key: name }, name)),
+      ),
+      { rows: 10 },
+    );
+    expect(await focusAfter(view, "{Tab}")).toBe("Row 0");
+    expect(await focusAfter(view, "{PageDown}")).toBe("Row 4");
+    expect(await focusAfter(view, "{PageDown}")).toBe("Row 8");
+    expect(await focusAfter(view, "{PageUp}")).toBe("Row 4");
+  });
+
+  it("typeahead focuses the matching item", async () => {
+    const view = await mountList(h(ListBox, { "aria-label": "Fruit" }, ...items()));
+    await view.user.keyboard("{Tab}");
+    expect(await focusAfter(view, "e")).toBe("Elderberry");
+    expect(await focusAfter(view, "{Home}")).toBe("Apple");
+    const off = await mountList(
+      h(ListBox, { "aria-label": "Fruit", disallowTypeAhead: true }, ...items()),
+    );
+    await off.user.keyboard("{Tab}");
+    expect(await focusAfter(off, "d")).toBe("Apple");
+  });
+
+  it("single selection replaces on a press and Space; toggle mode deselects", async () => {
+    const log: Selection[] = [];
+    const view = await mountList(
+      h(
+        ListBox,
+        { "aria-label": "Fruit", selectionMode: "single", onSelectionChange: (k) => log.push(k) },
+        ...items(),
+      ),
+    );
+    await view.user.press(view.getByRole("option", { name: "Cherry" }));
+    expect(selectedNames(view, "option")).toEqual(["Cherry"]);
+    await view.user.keyboard("{ArrowUp}{Space}");
+    expect(selectedNames(view, "option")).toEqual(["Banana"]);
+    await view.user.keyboard("{Space}");
+    expect(selectedNames(view, "option")).toEqual([]);
+    expect(log.map(keysOf)).toEqual([["cherry"], ["banana"], []]);
+  });
+
+  it("multiple selection toggles, Shift extends, Ctrl+A selects all, Escape clears; multiselectable is published", async () => {
+    const log: Selection[] = [];
+    const view = await mountList(
+      h(
+        ListBox,
+        { "aria-label": "Fruit", selectionMode: "multiple", onSelectionChange: (k) => log.push(k) },
+        ...items(),
+      ),
+    );
+    await view.user.keyboard("{Tab}{Space}{ArrowDown}{Space}");
+    expect(selectedNames(view, "option")).toEqual(["Apple", "Banana"]);
+    await view.user.keyboard("{Escape}");
+    expect(selectedNames(view, "option")).toEqual([]);
+    await view.user.keyboard("{Ctrl+a}");
+    expect(log.at(-1)).toBe("all");
+    expect(selectedNames(view, "option")).toHaveLength(5);
+    expect(rootProps("listbox")["aria-multiselectable"]).toBe(true);
+  });
+
+  it("replace behaviour selects with focus and Shift extends the range", async () => {
+    const view = await mountList(
+      h(
+        ListBox,
+        { "aria-label": "Fruit", selectionMode: "multiple", selectionBehavior: "replace" },
+        ...items(),
+      ),
+    );
+    await view.user.keyboard("{Tab}{ArrowDown}");
+    expect(selectedNames(view, "option")).toEqual(["Banana"]);
+    await view.user.keyboard("{Shift+ArrowDown}");
+    expect(selectedNames(view, "option")).toEqual(["Banana", "Cherry"]);
+    await view.user.keyboard("{ArrowDown}");
+    expect(selectedNames(view, "option")).toEqual(["Date"]);
+  });
+
+  it("selectionMode none selects nothing and Enter runs onAction; an item's own action runs too", async () => {
+    const actions: Key[] = [];
+    const own: string[] = [];
+    const view = await mountList(
+      h(
+        ListBox,
+        { "aria-label": "Fruit", onAction: (key) => actions.push(key) },
+        h(ListBoxItem, { id: "a", onAction: () => own.push("a") }, "Alpha"),
+        h(ListBoxItem, { id: "b" }, "Beta"),
+      ),
+    );
+    await view.user.keyboard("{Tab}{Enter}{ArrowDown}{Enter}");
+    expect(actions).toEqual(["a", "b"]);
+    expect(own).toEqual(["a"]);
+    await view.user.press(view.getByRole("option", { name: "Beta" }));
+    expect(actions).toEqual(["a", "b", "b"]);
+    expect(selectedNames(view, "option")).toEqual([]);
+  });
+
+  it("disallowEmptySelection keeps the last selected item", async () => {
+    const view = await mountList(
+      h(
+        ListBox,
+        {
+          "aria-label": "Fruit",
+          selectionMode: "single",
+          defaultSelectedKeys: ["apple"],
+          disallowEmptySelection: true,
+        },
+        ...items(),
+      ),
+    );
+    await view.user.keyboard("{Tab}{Space}");
+    expect(selectedNames(view, "option")).toEqual(["Apple"]);
+  });
+
+  it("controlled selection follows selectedKeys", async () => {
+    function Controlled(): ReactElement {
+      const [keys, setKeys] = useState<Selection>(new Set(["banana"]));
+      return h(
+        ListBox,
+        {
+          "aria-label": "Fruit",
+          selectionMode: "single",
+          selectedKeys: keys,
+          onSelectionChange: setKeys,
+        },
+        ...items(),
+      );
+    }
+    const view = await mountList(h(Controlled));
+    expect(selectedNames(view, "option")).toEqual(["Banana"]);
+    await view.user.press(view.getByRole("option", { name: "Date" }));
+    expect(selectedNames(view, "option")).toEqual(["Date"]);
+  });
+
+  it("disabled items cannot be selected by a press; disabledBehavior selection keeps them focusable", async () => {
+    const log: Selection[] = [];
+    const view = await mountList(
+      h(
+        ListBox,
+        {
+          "aria-label": "Fruit",
+          selectionMode: "multiple",
+          disabledKeys: ["banana"],
+          disabledBehavior: "selection",
+          onSelectionChange: (k) => log.push(k),
+        },
+        ...items(),
+      ),
+    );
+    await view.user.keyboard("{Tab}{ArrowDown}");
+    expect(focusedText()).toBe("Banana");
+    await view.user.keyboard("{Space}");
+    expect(log).toEqual([]);
+    await view.user.press(view.getByRole("option", { name: "Banana" }));
+    expect(log).toEqual([]);
+  });
+
+  it("an item's isDisabled prop disables it", async () => {
+    const view = await mountList(
+      h(
+        ListBox,
+        { "aria-label": "Fruit", selectionMode: "single" },
+        h(ListBoxItem, { id: "a" }, "Alpha"),
+        h(ListBoxItem, { id: "b", isDisabled: true }, "Beta"),
+        h(ListBoxItem, { id: "c" }, "Gamma"),
+      ),
+    );
+    await view.user.keyboard("{Tab}");
+    expect(await focusAfter(view, "{ArrowDown}")).toBe("Gamma");
+    const beta = view.accessibility().nodes.find((node) => node.name === "Beta");
+    expect(beta?.state?.disabled).toBe(true);
+  });
+
+  it("renders dynamic items with render-prop className and children", async () => {
+    const view = await mountList(
+      h(ListBox<{ id: string; label: string }>, {
+        "aria-label": "Dynamic",
+        items: DATA,
+        selectionMode: "single",
+        defaultSelectedKeys: ["y"],
+        children: (item) =>
+          h(ListBoxItem, {
+            id: item.id,
+            textValue: item.label,
+            className: itemClass,
+            children: (values) => itemLabel(values, item.label),
+          }),
+      }),
+    );
+    expect(names(view, "option")).toEqual(["Xray", "* Yankee"]);
+    expect(await focusAfter(view, "{Tab}")).toBe("* Yankee");
+    expect(await focusAfter(view, "x")).toBe("Xray");
+  });
+
+  it("sections: navigation crosses them and each group is named by its header", async () => {
+    const view = await mountList(
+      h(
+        ListBox,
+        { "aria-label": "Grouped" },
+        h(
+          ListBoxSection,
+          { id: "s1" },
+          h(Header, null, "First"),
+          h(ListBoxItem, { id: "a" }, "Alpha"),
+        ),
+        h(
+          ListBoxSection,
+          { id: "s2" },
+          h(Header, null, "Second"),
+          h(ListBoxItem, { id: "b" }, "Beta"),
+          h(ListBoxItem, { id: "c" }, "Gamma"),
+        ),
+      ),
+    );
+    expect(view.getByRole("group", { name: "First" })).toBeDefined();
+    expect(view.getByRole("group", { name: "Second" })).toBeDefined();
+    expect(await focusAfter(view, "{Tab}")).toBe("Alpha");
+    expect(await focusAfter(view, "{ArrowDown}")).toBe("Beta");
+    expect(await focusAfter(view, "{ArrowDown}{ArrowDown}")).toBe("Gamma");
+    expect(await focusAfter(view, "{ArrowUp}{ArrowUp}")).toBe("Alpha");
+  });
+
+  it("renders the empty state and publishes data-empty", async () => {
+    const view = await mountList(
+      h(ListBox, {
+        "aria-label": "None",
+        renderEmptyState: emptyState,
+        children: [],
+      }),
+    );
+    expect(view.getByText("Nothing here")).toBeDefined();
+    const filled = await mountList(
+      h(
+        ListBox,
+        { "aria-label": "Some", renderEmptyState: () => "Nothing here" },
+        h(ListBoxItem, { id: "a" }, "Alpha"),
+      ),
+    );
+    expect(filled.queryByText("Nothing here")).toBeNull();
+  });
+
+  it("horizontal lists navigate with Left/Right and mirror in a right-to-left locale", async () => {
+    const list = (): ReactElement =>
+      h(ListBox, { "aria-label": "Row", orientation: "horizontal" }, ...items());
+    const ltr = await mountList(list());
+    await ltr.user.keyboard("{Tab}");
+    expect(await focusAfter(ltr, "{ArrowRight}")).toBe("Banana");
+    expect(await focusAfter(ltr, "{ArrowDown}")).toBe("Banana");
+    expect(await focusAfter(ltr, "{ArrowLeft}")).toBe("Apple");
+    await ltr.unmount();
+    const rtl = await mountList(h(I18nProvider, { locale: "ar-EG" }, list()));
+    await rtl.user.keyboard("{Tab}");
+    expect(await focusAfter(rtl, "{ArrowLeft}")).toBe("Banana");
+    expect(await focusAfter(rtl, "{ArrowRight}")).toBe("Apple");
+    const mirrored = rtl
+      .frame()
+      .split("\n")
+      .filter((text) => text.includes("Apple"))
+      .map((text) => text.indexOf("Apple") > text.indexOf("Banana"));
+    expect(mirrored).toEqual([true]);
+  });
+
+  it("moves focus on when the focused item is removed", async () => {
+    const view = await mountList(h(ListBox, { "aria-label": "Fruit" }, ...items()));
+    await view.user.keyboard("{Tab}{ArrowDown}");
+    expect(focusedText()).toBe("Banana");
+    await view.rerender(
+      between(h(ListBox, { "aria-label": "Fruit" }, ...items().filter((_, i) => i !== 1))),
+    );
+    expect(focusedText()).toBe("Cherry");
+  });
+
+  it("walks 1,000 items with the keyboard", { timeout: 60_000 }, async () => {
+    const rows = Array.from({ length: 1000 }, (_, index) => ({ id: `r${String(index)}` }));
+    const view = await mountList(
+      h(ListBox<{ id: string }>, {
+        "aria-label": "Many",
+        items: rows,
+        selectionMode: "multiple",
+        children: (item) => h(ListBoxItem, { id: item.id }, item.id),
+      }),
+      { rows: 10 },
+    );
+    await view.user.keyboard("{Tab}");
+    for (let step = 0; step < 3; step += 1) await view.user.keyboard("{ArrowDown}");
+    expect(focusedText()).toBe("r3");
+    await view.user.keyboard("{End}");
+    expect(focusedText()).toBe("r999");
+    await view.user.keyboard("{Home}");
+    expect(focusedText()).toBe("r0");
+    await view.user.keyboard("{Shift+End}");
+    expect(focusedText()).toBe("r999");
+    await view.user.keyboard("{Ctrl+a}");
+    expect(selectedNames(view, "option")).toHaveLength(1000);
+  });
+
+  it("renders from an external list state (ListStateContext)", async () => {
+    function Host(): ReactElement {
+      const source = useCollectionSource<object>({ children: items() });
+      const state = useListState<object>({ ...source, selectionMode: "single" });
+      return h(ListStateContext.Provider, { value: state }, h(ListBox, { "aria-label": "Ext" }));
+    }
+    const view = await mountList(h(Host));
+    expect(names(view, "option")).toEqual([...FRUIT]);
+    await view.user.press(view.getByRole("option", { name: "Date" }));
+    expect(selectedNames(view, "option")).toEqual(["Date"]);
+  });
+
+  it("shows hover, focus and selection through data attributes", async () => {
+    const view = await mountList(
+      h(
+        ListBox,
+        { "aria-label": "Fruit", selectionMode: "single", defaultSelectedKeys: ["banana"] },
+        ...items(),
+      ),
+    );
+    expect(await focusAfter(view, "{Tab}")).toBe("Banana");
+    await view.user.keyboard("{ArrowDown}");
+    const option = view.getByRole("option", { name: "Cherry" });
+    await view.user.hover(option);
+    expect(dataAttributesOf("listbox", "Cherry")).toEqual(
+      expect.arrayContaining(["data-focused", "data-focus-visible", "data-hovered"]),
+    );
+    expect(dataAttributesOf("listbox", "Banana")).toEqual(["data-selected"]);
+  });
+});

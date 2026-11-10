@@ -3,7 +3,7 @@
  * Input-to-output latency of a terminal app in a real PTY (design C2 5.1).
  *
  * usage: node scripts/bench/pty-latency/run.mjs --scenario showcase-tab|showcase-page|leaf-2000|leaf-2000-direct
- *          |counter [--route cell|kitty] [--keys N] [--budget p50=33,p95=50] [--cols N --rows N]
+ *          |list-10k|counter [--route cell|kitty] [--keys N] [--budget p50=33,p95=50] [--cols N --rows N]
  *          [--idle SECONDS] [--profile]
  *
  * Besides latency it reports the first complete frame (the end of the output burst holding
@@ -63,6 +63,13 @@ const SCENARIOS = {
     command: ["scripts/bench/pty-latency/fixtures/leaf-2000-direct.mjs"],
     ready: "keys: ",
     key: () => "j",
+  },
+  // 10,000-row windowed list: ArrowDown x30, PageDown x30, then End/Home jumps.
+  "list-10k": {
+    command: ["scripts/bench/pty-latency/fixtures/list-10k.mjs"],
+    ready: "Item 0",
+    key: (index) =>
+      index < 30 ? "\x1b[B" : index < 60 ? "\x1b[6~" : index % 2 === 0 ? "\x1b[F" : "\x1b[H",
   },
 };
 

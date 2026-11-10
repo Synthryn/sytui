@@ -70,6 +70,12 @@ class Scroll implements DirectScroll {
   #index: ReadonlyMap<string, NativeGeometryPlacement> | null = null;
   /** Rows requested since the commit that last showed them; a burst of wheel reports lands before its frame. */
   readonly #pending = new Map<string, { row: number; frames: number }>();
+  /**
+   * The container a gesture last scrolled and the commits since. A burst targets the node under
+   * the pointer when it arrived; a virtual list unmounts that node while scrolling, and the rest
+   * of the burst continues in the container instead of landing on nothing.
+   */
+  #recent: { node: string; frames: number } | null = null;
 
   constructor(options: DirectScrollOptions) {
     this.#graph = options.graph;
@@ -79,6 +85,10 @@ class Scroll implements DirectScroll {
   accept(commit: NativeAppliedCommit | null): void {
     this.#placements = commit?.geometry?.placements ?? [];
     this.#index = null;
+    if (this.#recent !== null) {
+      this.#recent.frames += 1;
+      if (this.#recent.frames >= PENDING_FRAMES) this.#recent = null;
+    }
     if (this.#pending.size === 0) return;
     const index = this.#lookup();
     for (const [node, request] of this.#pending) {
@@ -124,11 +134,15 @@ class Scroll implements DirectScroll {
   scroll(node: bigint, step: ScrollStep): boolean {
     const index = this.#lookup();
     const seen = new Set<string>();
-    let at = index.get(String(node));
+    let at =
+      index.get(String(node)) ?? (this.#recent === null ? undefined : index.get(this.#recent.node));
     // The owner chain is the native layout parentage; a repeated owner would loop forever.
     for (; at !== undefined && !seen.has(at.nativeNode); at = this.#owner(index, at)) {
       seen.add(at.nativeNode);
-      if (this.#scrollOne(at, step)) return true;
+      if (this.#scrollOne(at, step)) {
+        this.#recent = { node: at.nativeNode, frames: 0 };
+        return true;
+      }
     }
     return false;
   }

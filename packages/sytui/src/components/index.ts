@@ -144,3 +144,30 @@ export {
 } from "./popover/index.ts";
 export * from "./calendar/index.ts";
 export * from "./range-calendar/index.ts";
+export {
+  ListLayout,
+  TableLayout,
+  VirtualRows,
+  Virtualizer,
+  VirtualizerContext,
+  cellHeight,
+  useVirtualCollection,
+  type ListLayoutOptions,
+  type VirtualCollection,
+  type VirtualCollectionOptions,
+  type VirtualRowsProps,
+  type VirtualizerProps,
+} from "./shared/virtualizer/index.ts";
+export {
+  ListBox,
+  ListBoxContext,
+  ListBoxItem,
+  ListBoxSection,
+  ListStateContext,
+  type ListBoxItemProps,
+  type ListBoxItemRenderProps,
+  type ListBoxProps,
+  type ListBoxRenderProps,
+  type ListBoxSectionProps,
+  type ListBoxSectionRenderProps,
+} from "./list-box/index.ts";

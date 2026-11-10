@@ -1,0 +1,300 @@
+import { createElement, useMemo, useRef, type ReactNode, type Ref } from "react";
+import { useListState, type Key, type ListState, type Node, type Selection } from "react-stately";
+import { instanceOfHandle, type DirectHandle } from "@sytui/react";
+import {
+  ListKeyboardDelegate,
+  assertUniqueKeys,
+  itemLayoutOf,
+  useCollator,
+  useCollectionSource,
+  useSelectableCollection,
+  useSelectableItem,
+  type CollectionSelectionManager,
+  type CollectionSourceProps,
+  type SelectableCollectionResult,
+} from "./collections/index.ts";
+import type { StateEvent } from "./events.ts";
+import { useHover } from "./hover.ts";
+import { useLocale } from "./i18n.ts";
+import {
+  useRenderProps,
+  type ResolvedRenderProps,
+  type RenderProps,
+  type RenderValues,
+} from "./props-render.ts";
+import { mergeRefs } from "./utils.ts";
+
+/** What the state of a list-like collection (ListBox, GridList, TagList) is built from. */
+export interface ListCollectionProps<Item> extends CollectionSourceProps<Item> {
+  /** Default `"none"`. */
+  selectionMode?: "none" | "single" | "multiple";
+  /** `"toggle"` (default) toggles an item on a press; `"replace"` selects only the pressed item, a modifier extends. */
+  selectionBehavior?: "toggle" | "replace";
+  selectedKeys?: "all" | Iterable<Key>;
+  defaultSelectedKeys?: "all" | Iterable<Key>;
+  onSelectionChange?: (keys: Selection) => void;
+  /** Items that cannot be focused or selected (see `disabledBehavior`). */
+  disabledKeys?: Iterable<Key>;
+  /** `"all"` (default) also removes disabled items from keyboard navigation; `"selection"` only blocks selecting them. */
+  disabledBehavior?: "all" | "selection";
+  /** The last selected item cannot be deselected. */
+  disallowEmptySelection?: boolean;
+}
+
+/** The keyboard options of a list-like collection. */
+export interface ListBehaviorProps {
+  /** Focus an item when the collection mounts: `true` the first (or first selected), `"last"` the last. */
+  autoFocus?: boolean | "first" | "last";
+  /** Moving past the last item continues at the first, and the reverse. */
+  shouldFocusWrap?: boolean;
+  /** What Escape does with a selection. Default `"clearSelection"`. */
+  escapeKeyBehavior?: "clearSelection" | "none";
+  /** Typing does not move focus to a matching item. */
+  disallowTypeAhead?: boolean;
+  /** Ctrl+A does not select every item. */
+  disallowSelectAll?: boolean;
+}
+
+/** The state of a list-like collection built from its props (children, `items`, selection). */
+export function useListCollectionState<Item>(props: ListCollectionProps<Item>): ListState<Item> {
+  const source = useCollectionSource<Item>(props);
+  const state = useListState<Item>({
+    ...source,
+    selectionMode: props.selectionMode ?? "none",
+    selectionBehavior: props.selectionBehavior,
+    selectedKeys: props.selectedKeys,
+    defaultSelectedKeys: props.defaultSelectedKeys,
+    onSelectionChange: props.onSelectionChange,
+    disabledKeys: props.disabledKeys,
+    disabledBehavior: props.disabledBehavior,
+    disallowEmptySelection: props.disallowEmptySelection,
+  });
+  useMemo(() => assertUniqueKeys(state.collection), [state.collection]);
+  return state;
+}
+
+export interface ListBehaviorOptions extends ListBehaviorProps {
+  /** The arrow keys the collection takes (`"both"` for rows that wrap, like tags). */
+  orientation?: "vertical" | "horizontal" | "both";
+  /** `"grid"`: items fill rows of several columns, so Up/Down move by visual row. */
+  layout?: "stack" | "grid";
+  disabledBehavior?: "all" | "selection" | undefined;
+  /** The caller's ref to the root element. */
+  ref?: Ref<DirectHandle> | undefined;
+}
+
+export interface ListBehavior {
+  /** Spread on the root element. */
+  collectionProps: SelectableCollectionResult["collectionProps"];
+  /** The one item Tab reaches. */
+  tabStopKey: Key | null;
+  /** Attach to the root element. */
+  rootRef: Ref<DirectHandle> | undefined;
+  /** The root's handle once mounted. */
+  root: { readonly current: DirectHandle | null };
+  /** The handles of the mounted items by key: attach `itemRef(key)` to each item element. */
+  items: ReadonlyMap<Key, DirectHandle>;
+  itemRef(key: Key): Ref<DirectHandle>;
+}
+
+/** Keyboard navigation, focus and item geometry of a list-like collection over its `state`. */
+export function useListBehavior<Item>(
+  state: ListState<Item>,
+  options: ListBehaviorOptions = {},
+): ListBehavior {
+  const { orientation = "vertical", layout = "stack" } = options;
+  const { direction } = useLocale();
+  const collator = useCollator();
+  const root = useRef<DirectHandle | null>(null);
+  const handles = useRef(new Map<Key, DirectHandle>());
+  const callbacks = useRef(new Map<Key, Ref<DirectHandle>>());
+  const external = options.ref;
+  const rootRef = useMemo(() => mergeRefs<DirectHandle>(root, external), [external]);
+  const itemLayout = useMemo(() => itemLayoutOf(handles.current, root), []);
+  const delegate = useMemo(
+    () =>
+      new ListKeyboardDelegate({
+        collection: state.collection,
+        disabledKeys: state.disabledKeys,
+        disabledBehavior: options.disabledBehavior,
+        collator,
+        direction,
+        layout,
+        orientation: orientation === "horizontal" ? "horizontal" : "vertical",
+        itemLayout,
+        getPageSize: () => Math.max(1, root.current?.getRect()?.height ?? 1),
+      }),
+    [
+      state.collection,
+      state.disabledKeys,
+      options.disabledBehavior,
+      collator,
+      direction,
+      layout,
+      orientation,
+      itemLayout,
+    ],
+  );
+  const { collectionProps, tabStopKey } = useSelectableCollection({
+    selectionManager: state.selectionManager,
+    keyboardDelegate: delegate,
+    autoFocus: options.autoFocus,
+    shouldFocusWrap: options.shouldFocusWrap,
+    escapeKeyBehavior: options.escapeKeyBehavior,
+    disallowTypeAhead: options.disallowTypeAhead,
+    disallowSelectAll: options.disallowSelectAll,
+    orientation,
+    direction,
+  });
+  const itemRef = (key: Key): Ref<DirectHandle> => {
+    const known = callbacks.current.get(key);
+    if (known !== undefined) return known;
+    const callback = (handle: DirectHandle | null): void => {
+      if (handle === null) {
+        handles.current.delete(key);
+        callbacks.current.delete(key);
+      } else {
+        handles.current.set(key, handle);
+      }
+    };
+    callbacks.current.set(key, callback);
+    return callback;
+  };
+  return { collectionProps, tabStopKey, rootRef, root, items: handles.current, itemRef };
+}
+
+/** What a list item's `className`, `style` and `children` functions receive. */
+export interface ListItemRenderValues extends RenderValues {
+  isHovered: boolean;
+  isPressed: boolean;
+  isSelected: boolean;
+  isFocused: boolean;
+  isFocusVisible: boolean;
+  isDisabled: boolean;
+  selectionMode: "none" | "single" | "multiple";
+  selectionBehavior: "toggle" | "replace";
+  /** A press selects the item. */
+  allowsSelection: boolean;
+  /** A press (or Enter) runs the item's action. */
+  hasAction: boolean;
+}
+
+/** The props every list item (`ListBoxItem`, `GridListItem`, `Tag`) accepts. */
+export interface ListItemProps extends RenderProps<ListItemRenderValues> {
+  /** The item's key; unique in the collection. */
+  id?: Key;
+  /** The text typeahead matches; defaults to string children, then `aria-label`. */
+  textValue?: string;
+  "aria-label"?: string;
+  isDisabled?: boolean;
+  /** Runs when the item is pressed or Enter is pressed on it (alongside the collection's `onAction`). */
+  onAction?: () => void;
+  onHoverStart?: (event: StateEvent) => void;
+  onHoverEnd?: (event: StateEvent) => void;
+  onHoverChange?: (isHovering: boolean) => void;
+}
+
+export interface ListItemInput {
+  manager: CollectionSelectionManager;
+  node: Node<unknown>;
+  /** The element props of the item (`node.props`). */
+  props: ListItemProps;
+  isTabStop: boolean;
+  /** The collection's own `onAction`. */
+  onAction?: ((key: Key) => void) | undefined;
+  ref?: Ref<DirectHandle> | undefined;
+  /** Moves native focus to the item; rows with focusable content override it. */
+  focus?: (() => void) | undefined;
+  defaultClassName: string;
+}
+
+export interface ListItem {
+  /** Press, focus and hover props for the item's host element. */
+  hostProps: Record<string, unknown>;
+  ref: Ref<DirectHandle> | undefined;
+  values: ListItemRenderValues;
+  /** `className`, `style`, `children` and the `data-*` attributes of `values`. */
+  resolved: ResolvedRenderProps;
+}
+
+/** Selection, press, hover and render props of one item of a list-like collection. */
+export function useListItem(input: ListItemInput): ListItem {
+  const { manager, node, props } = input;
+  const own = props.onAction;
+  const collection = input.onAction;
+  const selectable = useSelectableItem({
+    selectionManager: manager,
+    key: node.key,
+    isTabStop: input.isTabStop,
+    onAction:
+      own === undefined && collection === undefined
+        ? undefined
+        : () => {
+            own?.();
+            collection?.(node.key);
+          },
+    focus: input.focus,
+    ref: input.ref,
+  });
+  const { hoverProps, isHovered } = useHover({
+    isDisabled: selectable.isDisabled,
+    onHoverStart: props.onHoverStart,
+    onHoverEnd: props.onHoverEnd,
+    onHoverChange: props.onHoverChange,
+  });
+  const values: ListItemRenderValues = {
+    isHovered,
+    isPressed: selectable.isPressed,
+    isSelected: selectable.isSelected,
+    isFocused: selectable.isFocused,
+    isFocusVisible: selectable.isFocusVisible,
+    isDisabled: selectable.isDisabled,
+    selectionMode: manager.selectionMode,
+    selectionBehavior: manager.selectionBehavior,
+    allowsSelection: selectable.allowsSelection,
+    hasAction: selectable.hasAction,
+  };
+  const resolved = useRenderProps({
+    className: props.className,
+    style: props.style,
+    children: props.children,
+    values,
+    defaultClassName: input.defaultClassName,
+  });
+  return {
+    hostProps: { ...selectable.itemProps, ...hoverProps },
+    ref: selectable.ref,
+    values,
+    resolved,
+  };
+}
+
+/** Text content as a `text` element; elements and fragments pass through. */
+export function content(children: ReactNode): ReactNode {
+  return typeof children === "string" || typeof children === "number"
+    ? createElement("text", null, String(children))
+    : children;
+}
+
+/** Whether `inner` is `outer` or inside it. */
+export function isWithin(
+  inner: DirectHandle | null,
+  outer: DirectHandle | null | undefined,
+): boolean {
+  const target = outer === null || outer === undefined ? undefined : instanceOfHandle(outer);
+  if (target === undefined) return false;
+  let at = inner === null ? null : (instanceOfHandle(inner) ?? null);
+  while (at !== null) {
+    if (at === target) return true;
+    at = at.parent;
+  }
+  return false;
+}
+
+/** The element props of an item or section node, as the props type its component declares. */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- the caller names the props type its component declares
+export function propsOf<Props extends object>(node: Node<unknown>): Props {
+  const props: unknown = node.props;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the builder stored the element's own props on the node
+  return (typeof props === "object" && props !== null ? props : {}) as Props;
+}

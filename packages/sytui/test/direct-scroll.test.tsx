@@ -1,5 +1,5 @@
 /** @jsxImportSource @sytui/react */
-import { createElement, type ReactElement } from "react";
+import { createElement, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { render, type RenderResult } from "../src/testing.ts";
 
@@ -145,5 +145,27 @@ describe("direct scrolling", () => {
     expect(shown(result)).toEqual(["HEAD", "row00", "row01", "row02"]);
     await result.user.scroll(result.getByText("row00"), 3);
     expect(shown(result)).toEqual(["HEAD", "row03", "row04", "row05"]);
+  });
+
+  it("a wheel burst continues after its target row was unmounted by the scrolling it caused", async () => {
+    // The rows are re-keyed every 20 rows of scroll, as a virtual list swaps its window.
+    const Remounting = (): ReactElement => {
+      const [epoch, setEpoch] = useState(0);
+      return createElement(
+        "view",
+        {
+          className: "h-[64px] overflow-y-auto",
+          onLayoutChange: ({ scrollOffset }: { scrollOffset: { row: number } }) =>
+            setEpoch(Math.floor(scrollOffset.row / 20)),
+        },
+        Array.from({ length: 400 }, (_, index) =>
+          createElement("text", { key: `${epoch}:${index}` }, label(index, "row")),
+        ),
+      );
+    };
+    const result = await mount(createElement(Remounting));
+    await result.user.scroll(result.getByText("row01"), 150);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(shown(result)[0]).toBe("row150");
   });
 });

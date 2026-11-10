@@ -10,6 +10,9 @@ import headingDoc from "./heading/heading.doc.ts";
 import keyboardDoc from "./keyboard/keyboard.doc.ts";
 import labelDoc from "./label/label.doc.ts";
 import linkDoc from "./link/link.doc.ts";
+import listBoxItemDoc from "./list-box/list-box-item.doc.ts";
+import listBoxSectionDoc from "./list-box/list-box-section.doc.ts";
+import listBoxDoc from "./list-box/list-box.doc.ts";
 import meterDoc from "./meter/meter.doc.ts";
 import numberFieldDoc from "./number-field/number-field.doc.ts";
 import progressBarDoc from "./progress-bar/progress-bar.doc.ts";
@@ -55,6 +58,9 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   keyboardDoc,
   labelDoc,
   linkDoc,
+  listBoxDoc,
+  listBoxItemDoc,
+  listBoxSectionDoc,
   meterDoc,
   numberFieldDoc,
   progressBarDoc,

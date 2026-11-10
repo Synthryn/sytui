@@ -7,6 +7,16 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
+- `Virtualizer`, `ListLayout({rowHeight, headingHeight, padding})`, `TableLayout` (header row stays mounted),
+  `useVirtualCollection` and `VirtualRows` (`components/shared/virtualizer`): fixed-row windowing in cells.
+  The mounted range comes from the host scroll offset in O(log n) (section offsets are a prefix array),
+  one page of overscan each way, exact `ch` spacers, the focused key stays mounted, `scrollToKey`.
+  Limits: rows are a whole number of cells high; content past 32,768 rows is unreachable (logged once as
+  `sytui.virtualizer.row-limit`); a spacer is keyed by its start row because the native layout anchors the
+  first visible child. The input parser takes about 250 wheel reports per read.
+- A wheel burst whose target row was unmounted by its own scrolling now continues in the container it was
+  scrolling (within three commits) instead of being dropped.
+- PTY bench `list-10k` (+ `list-10k-frame`) in `check:perf`.
 - C5 components: Label, Text, Heading, Keyboard, Separator, FieldError, Group, ProgressBar, Meter,
   Button, ToggleButton(Group), Link, Toolbar, NumberField, Slider, Checkbox(Group), Switch,
   RadioGroup, TextField and SearchField, with render props, data attributes and slot contexts.
