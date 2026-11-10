@@ -4,13 +4,16 @@ import type { SemanticArtifacts } from "@sytui/jsx";
 import {
   bindInstanceFocus,
   type DirectFocusHost,
+  type DirectPointerObservation,
   type DirectInstance,
   type DirectRect,
+  type DirectScrollInfo,
   type InteractionGraph,
 } from "@sytui/react";
 import { hasHandler, isDisabled, propFunction } from "./direct-interaction-props.ts";
 import { buildSnapshot, instanceTarget, plainTarget } from "./direct-interaction-snapshot.ts";
 
+const LAYOUT_PROP = "onLayoutChange";
 const KEY_PROPS: readonly string[] = ["onKeyDown", "onKeyDownCapture", "onKeyUp", "onKeyUpCapture"];
 
 /** The prop names one propagating event reads: `capture` on the way down, `bubble` on the way up. */
@@ -49,6 +52,15 @@ export interface DirectInteractionGraph
   focusedNode(): bigint | null;
   /** Where `ref.getRect()` reads an element's placement; the geometry of accepted commits. Without it every rect is null. */
   bindGeometry(rectOf: (node: bigint) => DirectRect | null): void;
+  /** Where `ref.getScroll()` and `ref.scrollTo(row)` go: the accepted commits' scroll state and the root's scroll operation. */
+  bindScroll(
+    scrollOf: (node: bigint) => DirectScrollInfo | null,
+    scrollTo: (instance: DirectInstance, row: number) => void,
+  ): void;
+  /** Hands one pointer report to the global observers, in subscription order. */
+  observePointer(event: DirectPointerObservation): void;
+  /** The mounted elements with an `onLayoutChange` handler, by native node. */
+  layoutWatchers(): ReadonlyMap<bigint, DirectInstance>;
   /** Runs `event` capture -> target -> bubble from `node`; rethrows the first error a handler threw. */
   dispatch(node: bigint, names: PropagationNames, event: PropagatingEvent): void;
   /**
@@ -88,6 +100,10 @@ class Graph implements DirectInteractionGraph {
   #pendingFocus: bigint | null = null;
   #focusFlushes = 0;
   #rectOf: (node: bigint) => DirectRect | null = () => null;
+  #scrollOf: (node: bigint) => DirectScrollInfo | null = () => null;
+  #scrollTo: (instance: DirectInstance, row: number) => void = () => {};
+  readonly #layoutWatchers = new Map<bigint, DirectInstance>();
+  readonly #pointerListeners = new Set<(event: DirectPointerObservation) => void>();
 
   constructor(options: DirectInteractionGraphOptions) {
     this.#options = options;
@@ -119,8 +135,31 @@ class Graph implements DirectInteractionGraph {
     this.#rectOf = rectOf;
   }
 
+  bindScroll(
+    scrollOf: (node: bigint) => DirectScrollInfo | null,
+    scrollTo: (instance: DirectInstance, row: number) => void,
+  ): void {
+    this.#scrollOf = scrollOf;
+    this.#scrollTo = scrollTo;
+  }
+
+  layoutWatchers(): ReadonlyMap<bigint, DirectInstance> {
+    return this.#layoutWatchers;
+  }
+
   roots(): readonly DirectInstance[] {
     return this.#top();
+  }
+
+  subscribePointer(listener: (event: DirectPointerObservation) => void): () => void {
+    this.#pointerListeners.add(listener);
+    return () => {
+      this.#pointerListeners.delete(listener);
+    };
+  }
+
+  observePointer(event: DirectPointerObservation): void {
+    for (const listener of [...this.#pointerListeners]) listener(event);
   }
 
   focused(): DirectInstance | undefined {
@@ -159,13 +198,18 @@ class Graph implements DirectInteractionGraph {
         if (this.focusedNode() === node) releaseFocus?.();
       },
       rect: (): DirectRect | null => this.#rectOf(node),
+      scroll: (): DirectScrollInfo | null => this.#scrollOf(node),
+      scrollTo: (row: number): void => this.#scrollTo(instance, row),
       host: this,
     });
     this.#syncListeners(instance);
+    this.#syncLayoutWatcher(instance);
   }
 
   update(instance: DirectInstance): void {
-    if (this.#mounted.has(instance.handle.node)) this.#syncListeners(instance);
+    if (!this.#mounted.has(instance.handle.node)) return;
+    this.#syncListeners(instance);
+    this.#syncLayoutWatcher(instance);
   }
 
   unmount(instance: DirectInstance): void {
@@ -173,6 +217,7 @@ class Graph implements DirectInteractionGraph {
     if (!this.#mounted.delete(node)) return;
     if (this.#pendingFocus === node) this.#pendingFocus = null;
     this.#listening.delete(instance);
+    this.#layoutWatchers.delete(node);
     this.#dispatcher.unregisterTarget(node);
   }
 
@@ -251,6 +296,12 @@ class Graph implements DirectInteractionGraph {
     if (parent === null) return null;
     const node = parent.handle.node;
     return this.#mounted.has(node) || this.#bridges.has(parent) ? node : null;
+  }
+
+  #syncLayoutWatcher(instance: DirectInstance): void {
+    const node = instance.handle.node;
+    if (hasHandler(instance, [LAYOUT_PROP])) this.#layoutWatchers.set(node, instance);
+    else this.#layoutWatchers.delete(node);
   }
 
   #syncListeners(instance: DirectInstance): void {

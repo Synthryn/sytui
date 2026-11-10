@@ -1,4 +1,5 @@
 import type { BridgeOverlay, DirectStyleEvidence, NativeStyleProblem } from "@sytui/react";
+import type { DirectOverlays } from "./direct-overlay-plan.ts";
 import type { NativeMutationTransactionAllocator } from "@sytui/host-node";
 import type { DirectInputHooks, DirectStyleNodes } from "./direct-events.ts";
 import type { SytuiAppOptions, SytuiRenderRoot } from "./facade-types.ts";
@@ -12,6 +13,11 @@ import type {
   SytuiTheme,
   UIElement,
 } from "./public-types.ts";
+
+/** What the facade plans overlays from after a natural commit: a legacy bridge subtree, or the direct tree's own overlays (planned together). */
+export type DirectOverlayRequest =
+  | { readonly kind: "bridge"; readonly overlay: BridgeOverlay }
+  | { readonly kind: "direct"; readonly overlays: DirectOverlays; readonly key: string };
 
 /** What the running application tells its direct React source once the host exists. */
 export interface DirectHostBindings {
@@ -39,8 +45,8 @@ export interface DirectFrameHost {
   generationOf(node: bigint): bigint;
   /** The application's preferred initial focus target, null when it has none. */
   defaultFocusTarget(): bigint | null;
-  /** The overlay-holding bridge subtrees currently mounted, which the facade plans after each natural commit. */
-  overlays(): readonly BridgeOverlay[];
+  /** The overlays currently mounted (bridge subtrees and the direct tree's), which the facade plans after each natural commit. */
+  overlays(): readonly DirectOverlayRequest[];
   /** The attribute and marker evidence of every direct node that has some, by native node id. */
   styleEvidence(): ReadonlyMap<bigint, DirectStyleEvidence>;
   /** Attributes the native evaluator's refused declarations to their components; strict policies throw the first. */

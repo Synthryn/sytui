@@ -80,7 +80,7 @@ async function overlayEvidence(rootOverlay: boolean) {
     const natural = required((await native.flush()).commits[0]?.applied);
     const followup = required(
       directOverlayFollowup({
-        overlays: h.mounter.overlays(),
+        overlays: h.mounter.overlays().map((overlay) => ({ kind: "bridge" as const, overlay })),
         context,
         artifacts,
         emptyCommit: () =>

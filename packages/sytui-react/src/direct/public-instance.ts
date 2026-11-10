@@ -10,6 +10,24 @@ export interface DirectRect {
   readonly height: number;
 }
 
+/** The scroll state of an element: its offset, and the size of everything it can scroll through, in cells. */
+export interface DirectScrollInfo {
+  readonly offset: { readonly row: number; readonly column: number };
+  readonly extent: { readonly width: number; readonly height: number };
+}
+
+/** What `onLayoutChange` receives: the element's placement and scroll state after an accepted commit changed any of them. */
+export interface DirectLayoutEvent {
+  readonly type: "layoutchange";
+  readonly scrollOffset: DirectScrollInfo["offset"];
+  readonly scrollExtent: DirectScrollInfo["extent"];
+  /** The border box. */
+  readonly rect: DirectRect;
+  /** The box inside border and padding: the viewport of a scroll container. */
+  readonly contentRect: DirectRect;
+  readonly target: DirectHandle;
+}
+
 /** What `ref.current` holds for a direct host element. */
 export interface DirectHandle extends ReactPrimitiveHandle {
   /** Asks the host to move native focus to this element. */
@@ -21,6 +39,29 @@ export interface DirectHandle extends ReactPrimitiveHandle {
    * commit that placed it (or while it has no placement, e.g. `hidden`).
    */
   getRect(): DirectRect | null;
+  /** The scroll offset and extent as of the last accepted commit; null while the element has no placement. */
+  getScroll(): DirectScrollInfo | null;
+  /**
+   * Moves a `view`/`scroll-area` to an absolute row (the layout clamps it) and asks for the frame that
+   * shows it. `getScroll()` reports it after that frame is accepted.
+   */
+  scrollTo(row: number): void;
+}
+
+/** One pointer report as global observers see it, before any element receives it. */
+export interface DirectPointerObservation {
+  readonly phase: "press" | "move" | "release" | "cancel" | "wheel";
+  /** The pointer's cell in the terminal window. */
+  readonly column: number;
+  readonly row: number;
+  readonly button: string;
+  /** The element under the pointer, null over nothing the tree owns. */
+  readonly target: DirectHandle | null;
+  /**
+   * Keeps the press (and its release) from reaching elements: no `onPointerDown`, `onPressStart` or
+   * `onPress`, and no pointer capture. Only a press can be consumed; hover and focus are unaffected.
+   */
+  consume(): void;
 }
 
 /** The application an instance belongs to, as the focus tree-walkers see it. */
@@ -29,6 +70,8 @@ export interface DirectFocusHost {
   roots(): readonly DirectInstance[];
   /** The element that holds native focus, if the host has one for it. */
   focused(): DirectInstance | undefined;
+  /** Observes every pointer report, in subscription order, ahead of the elements; returns the unsubscribe. */
+  subscribePointer(listener: (event: DirectPointerObservation) => void): () => void;
 }
 
 /** The focus and geometry paths of one instance; the interaction graph binds them when the instance mounts. */
@@ -36,6 +79,8 @@ export interface DirectFocusTarget {
   focus(): void;
   blur(): void;
   rect(): DirectRect | null;
+  scroll(): DirectScrollInfo | null;
+  scrollTo(row: number): void;
   readonly host: DirectFocusHost;
 }
 
@@ -91,6 +136,8 @@ export function publicInstanceOf(instance: DirectInstance): DirectHandle {
     focus: (): void => focusTargets.get(instance)?.focus(),
     blur: (): void => focusTargets.get(instance)?.blur(),
     getRect: (): DirectRect | null => focusTargets.get(instance)?.rect() ?? null,
+    getScroll: (): DirectScrollInfo | null => focusTargets.get(instance)?.scroll() ?? null,
+    scrollTo: (row: number): void => focusTargets.get(instance)?.scrollTo(row),
   });
   handles.set(instance, handle);
   instances.set(handle, instance);

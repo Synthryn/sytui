@@ -1,5 +1,4 @@
 import { cloneNativeCommitContext } from "@sytui/host-node/_private/native-input-publication";
-import type { BridgeOverlay } from "@sytui/react";
 import {
   directOverlayFollowup,
   directOverlayKey,
@@ -37,7 +36,7 @@ import type { NativeFacadePendingCommit } from "./native-facade-commit.ts";
 import { nativeTargetBindings } from "./native-output-boundary.ts";
 import { projectNativeRoot } from "./native-facade-theme.ts";
 import type { UIElement } from "./public-types.ts";
-import type { DirectFrameHost, FrameSource } from "./host-source.ts";
+import type { DirectFrameHost, DirectOverlayRequest, FrameSource } from "./host-source.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 
 export interface NativeFacadeReconcilerOptions<State> {
@@ -80,8 +79,8 @@ interface NativeOverlayReuse {
   readonly key: string;
   readonly plan: NativeOverlayPlan;
   readonly rootEpoch: string;
-  /** Set by the direct path: the bridge subtrees the plan was made for. */
-  readonly overlays?: readonly BridgeOverlay[];
+  /** Set by the direct path: the overlay requests the plan was made for. */
+  readonly overlays?: readonly DirectOverlayRequest[];
 }
 
 interface NativeOverlaySelection {

@@ -1,4 +1,4 @@
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle, DirectLayoutEvent } from "@sytui/react";
 import type {
   DirectKeyEvent,
   DirectPointerEvent,
@@ -16,6 +16,9 @@ export type StateEvent = DirectStateEvent;
 
 /** `onPointerDown/Move/Up/Cancel`: cell coordinates, window-relative and element-relative. */
 export type PointerEvent = DirectPointerEvent;
+
+/** `onLayoutChange`: border box, content box, scroll offset and extent, in cells, after an accepted commit changed any of them. */
+export type LayoutEvent = DirectLayoutEvent;
 
 /**
  * A key event for a component handler. Like React Aria, a handler that receives the

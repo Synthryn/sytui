@@ -49,9 +49,12 @@ export {
 } from "./direct/public-instance.ts";
 export type {
   DirectFocusHost,
+  DirectPointerObservation,
   DirectFocusTarget,
   DirectHandle,
+  DirectLayoutEvent,
   DirectRect,
+  DirectScrollInfo,
 } from "./direct/public-instance.ts";
 export { UnsupportedClassError, createClassPolicy } from "./direct/classes.ts";
 export type {

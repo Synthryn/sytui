@@ -19,9 +19,9 @@ const subtree = (show: boolean): ReactElement => (
 const overlayTree = (overlay: boolean): ReactElement => (
   <view>
     {overlay ? (
-      <overlay>
+      <portal>
         <text>inside</text>
-      </overlay>
+      </portal>
     ) : null}
     <text>outside</text>
   </view>
@@ -30,7 +30,7 @@ const overlayTree = (overlay: boolean): ReactElement => (
 const headTree = (head: boolean): ReactElement => (
   <view>
     {head ? <text key="h">head</text> : null}
-    <overlay key="o" />
+    <portal key="o" />
     <text key="t">tail</text>
   </view>
 );
@@ -312,7 +312,7 @@ describe("direct renderer operation streams", () => {
       'create-text n3 in n2 "outside"',
       "commit 1",
     ]);
-    expect([...h.root.bridges].map((instance) => instance.type)).toEqual(["overlay"]);
+    expect([...h.root.bridges].map((instance) => instance.type)).toEqual(["portal"]);
     h.root.render(overlayTree(false));
     expect(h.take()).toBeNull();
     expect(h.root.bridges.size).toBe(0);

@@ -1,5 +1,5 @@
 import type { NativeAppliedCommit, NativeGeometryPlacement } from "@sytui/host-node";
-import type { DirectInstance, DirectRect } from "@sytui/react";
+import type { DirectInstance, DirectRect, DirectScrollInfo } from "@sytui/react";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 
 export interface DirectScrollOptions {
@@ -30,6 +30,10 @@ export interface DirectScroll {
   rect(node: bigint): DirectRect | null;
   /** The size of a node's content box (inside border and padding) in the last accepted commit, or null. */
   contentSize(node: bigint): { readonly width: number; readonly height: number } | null;
+  /** The scroll offset and extent of a node in the last accepted commit, or null when that commit did not place it. */
+  scrollInfo(node: bigint): DirectScrollInfo | null;
+  /** The content box of a node in the last accepted commit, or null. */
+  contentRect(node: bigint): DirectRect | null;
 }
 
 /** Whole rows to move by a wheel report. */
@@ -100,6 +104,21 @@ class Scroll implements DirectScroll {
     const placement = this.#lookup().get(String(node));
     if (placement === undefined) return null;
     return { width: placement.contentRect.width, height: placement.contentRect.height };
+  }
+
+  scrollInfo(node: bigint): DirectScrollInfo | null {
+    const placement = this.#lookup().get(String(node));
+    if (placement === undefined) return null;
+    const { rows, columns } = placement.scrollOffset;
+    const { width, height } = placement.scrollExtent;
+    return { offset: { row: rows, column: columns }, extent: { width, height } };
+  }
+
+  contentRect(node: bigint): DirectRect | null {
+    const placement = this.#lookup().get(String(node));
+    if (placement === undefined) return null;
+    const { column, row, width, height } = placement.contentRect;
+    return { column, row, width, height };
   }
 
   scroll(node: bigint, step: ScrollStep): boolean {

@@ -1,12 +1,18 @@
 import type { InputInteractionArtifactSnapshot, NativeAppliedCommit } from "@sytui/host-node";
 import type { NativeOverlayPlan } from "@sytui/jsx";
-import { planBridgeOverlays, type BridgeOverlay } from "@sytui/react";
+import { planBridgeOverlays } from "@sytui/react";
+import {
+  directOverlaysKey,
+  planDirectOverlays,
+  type DirectOverlays,
+} from "./direct-overlay-plan.ts";
+import type { DirectOverlayRequest } from "./host-source.ts";
 import type { NativeFacadePendingCommit } from "./native-facade-commit.ts";
 
 /** The overlay plan last sent for a set of bridge subtrees, valid while that set and the viewport (`key`) stay as they were. */
 export interface DirectOverlayReuse {
   readonly key: string;
-  readonly overlays: readonly BridgeOverlay[];
+  readonly overlays: readonly DirectOverlayRequest[];
   readonly plan: NativeOverlayPlan;
 }
 
@@ -17,6 +23,18 @@ export function directOverlayKey(viewport: {
   return `${viewport.columns}x${viewport.rows}`;
 }
 
+function sameRequest(a: DirectOverlayRequest, b: DirectOverlayRequest | undefined): boolean {
+  if (b === undefined || a.kind !== b.kind) return false;
+  return a.kind === "bridge"
+    ? a.overlay === (b as typeof a).overlay
+    : a.key === (b as typeof a).key;
+}
+
+/** The direct tree's overlay request for this frame; it replans when `key` changes. */
+export function directOverlayRequest(overlays: DirectOverlays): DirectOverlayRequest {
+  return Object.freeze({ kind: "direct" as const, overlays, key: directOverlaysKey(overlays) });
+}
+
 /**
  * The plan a frame without native changes sends again: overlays live in the commit
  * context, so a commit that omits them would drop the ones the previous frame showed.
@@ -24,10 +42,10 @@ export function directOverlayKey(viewport: {
 export function reusableDirectOverlay(
   reuse: {
     readonly key: string;
-    readonly overlays?: readonly BridgeOverlay[];
+    readonly overlays?: readonly DirectOverlayRequest[];
     readonly plan: NativeOverlayPlan;
   } | null,
-  overlays: readonly BridgeOverlay[],
+  overlays: readonly DirectOverlayRequest[],
   key: string,
 ): NativeOverlayPlan | null {
   const previous = reuse?.overlays;
@@ -36,7 +54,7 @@ export function reusableDirectOverlay(
     previous === undefined ||
     reuse.key !== key ||
     previous.length !== overlays.length ||
-    previous.some((overlay, index) => overlay !== overlays[index])
+    previous.some((overlay, index) => !sameRequest(overlay, overlays[index]))
   ) {
     return null;
   }
@@ -48,7 +66,7 @@ export function reusableDirectOverlay(
  * reports its geometry, an empty commit carries the overlays planned from it. Runs once.
  */
 export function directOverlayFollowup(options: {
-  readonly overlays: readonly BridgeOverlay[];
+  readonly overlays: readonly DirectOverlayRequest[];
   readonly emptyCommit: () => Uint8Array;
   readonly context: NativeFacadePendingCommit["context"];
   readonly artifacts: InputInteractionArtifactSnapshot;
@@ -58,7 +76,7 @@ export function directOverlayFollowup(options: {
   return (applied) => {
     if (attempted) return null;
     attempted = true;
-    const plan = planBridgeOverlays(options.overlays, { applied });
+    const plan = planOverlays(options.overlays, applied, options.context);
     if (plan === null) return null;
     options.remember({
       key: directOverlayKey(options.context),
@@ -72,4 +90,25 @@ export function directOverlayFollowup(options: {
       nativeOverlayPlan: plan,
     });
   };
+}
+
+/** Bridge subtrees plan from their own scenes, the direct tree's overlays from its instances; their descriptors join one plan. */
+function planOverlays(
+  requests: readonly DirectOverlayRequest[],
+  applied: NativeAppliedCommit,
+  viewport: { readonly columns: number; readonly rows: number },
+): NativeOverlayPlan | null {
+  const bridge = planBridgeOverlays(
+    requests.flatMap((request) => (request.kind === "bridge" ? [request.overlay] : [])),
+    { applied },
+  );
+  const direct = requests.find((request) => request.kind === "direct");
+  const own =
+    direct === undefined ? null : planDirectOverlays(direct.overlays, { applied }, viewport);
+  if (bridge === null || own === null) return bridge ?? own;
+  return Object.freeze({
+    overlays: Object.freeze([...bridge.overlays, ...own.overlays]),
+    bindings: new Map([...bridge.bindings, ...own.bindings]),
+    retainedNativeNodes: new Set([...bridge.retainedNativeNodes, ...own.retainedNativeNodes]),
+  });
 }

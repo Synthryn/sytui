@@ -5,6 +5,7 @@ import {
 import type { BridgeMounter, DirectCommit, DirectRoot, NativeStyleProblem } from "@sytui/react";
 import type { DirectEnvironment } from "@sytui/react/_internal/host";
 import type { DirectFramePublisher } from "./direct-frame-publisher.ts";
+import { directOverlayRequest } from "./direct-overlay-followup.ts";
 import { predictedFocus } from "./direct-style-states.ts";
 import type { DirectInputHooks } from "./direct-events.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
@@ -130,7 +131,12 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
       emptyCommit: () => publisher.emptyCommit(),
       generationOf: (node: bigint) => options.generations.get(node) ?? 1n,
       defaultFocusTarget: options.defaultFocusTarget,
-      overlays: () => bridgeMounter.overlays(),
+      overlays: () => [
+        ...bridgeMounter.overlays().map((overlay) => ({ kind: "bridge" as const, overlay })),
+        ...(root.overlays.size === 0
+          ? []
+          : [directOverlayRequest({ roots: root.overlays, handles: root.handles })]),
+      ],
       styleNodes: () => events.styleNodes(),
       styleEvidence: () => root.styleEvidence,
       reportStyleDiagnostics: (problems: readonly NativeStyleProblem[]) =>

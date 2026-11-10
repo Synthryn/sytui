@@ -1,0 +1,165 @@
+/** A rectangle in terminal cells. */
+export interface PlacementRect {
+  readonly column: number;
+  readonly row: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export type PlacementSide = "top" | "bottom" | "left" | "right";
+export type PlacementAlign = "start" | "end" | "center";
+
+export interface OverlayPlacementInput {
+  /** The anchor's border box. */
+  readonly trigger: PlacementRect;
+  /** The overlay's natural size. */
+  readonly size: { readonly width: number; readonly height: number };
+  readonly viewport: { readonly columns: number; readonly rows: number };
+  /** `bottom`, `top`, `left` or `right`, each optionally followed by ` start` or ` end`; bare centres on the anchor. */
+  readonly placement?: string | undefined;
+  /** Cells between the anchor and the overlay along the placement axis. */
+  readonly offset?: number | undefined;
+  /** Cells the overlay moves along the cross axis. */
+  readonly crossOffset?: number | undefined;
+  /** Whether the opposite side is used when the preferred one overflows. Default true. */
+  readonly shouldFlip?: boolean | undefined;
+  /** Cells kept free at each viewport edge. Default 0. */
+  readonly containerPadding?: number | undefined;
+}
+
+export interface OverlayPlacement {
+  readonly x: number;
+  readonly y: number;
+  /** The placement used after flipping, in the same notation as the input. */
+  readonly placement: string;
+}
+
+const SIDES: ReadonlySet<string> = new Set(["top", "bottom", "left", "right"]);
+const OPPOSITE: Readonly<Record<PlacementSide, PlacementSide>> = {
+  top: "bottom",
+  bottom: "top",
+  left: "right",
+  right: "left",
+};
+
+/** Splits a placement string; a malformed one throws, since the application authored it. */
+export function parsePlacement(placement: string): {
+  readonly side: PlacementSide;
+  readonly align: PlacementAlign;
+} {
+  const [side, align, extra] = placement.split(" ");
+  if (
+    side === undefined ||
+    !SIDES.has(side) ||
+    extra !== undefined ||
+    (align !== undefined && align !== "start" && align !== "end")
+  ) {
+    throw new TypeError(
+      `overlay placement ${JSON.stringify(placement)} must be top, bottom, left or right, optionally followed by start or end`,
+    );
+  }
+  return { side: side as PlacementSide, align: align ?? "center" };
+}
+
+function vertical(side: PlacementSide): boolean {
+  return side === "top" || side === "bottom";
+}
+
+/** The room a side leaves for an overlay: between the anchor (and offset) and the padded viewport edge. */
+function room(
+  side: PlacementSide,
+  trigger: PlacementRect,
+  viewport: OverlayPlacementInput["viewport"],
+  offset: number,
+  padding: number,
+): number {
+  switch (side) {
+    case "bottom":
+      return viewport.rows - padding - (trigger.row + trigger.height + offset);
+    case "top":
+      return trigger.row - offset - padding;
+    case "right":
+      return viewport.columns - padding - (trigger.column + trigger.width + offset);
+    case "left":
+      return trigger.column - offset - padding;
+  }
+}
+
+function mainOrigin(
+  side: PlacementSide,
+  trigger: PlacementRect,
+  size: OverlayPlacementInput["size"],
+  offset: number,
+): number {
+  switch (side) {
+    case "bottom":
+      return trigger.row + trigger.height + offset;
+    case "top":
+      return trigger.row - size.height - offset;
+    case "right":
+      return trigger.column + trigger.width + offset;
+    case "left":
+      return trigger.column - size.width - offset;
+  }
+}
+
+function crossOrigin(
+  align: PlacementAlign,
+  triggerStart: number,
+  triggerSize: number,
+  size: number,
+): number {
+  if (align === "start") return triggerStart;
+  if (align === "end") return triggerStart + triggerSize - size;
+  return triggerStart + Math.floor((triggerSize - size) / 2);
+}
+
+/** Keeps `[origin, origin + size)` inside `[padding, limit - padding)`, preferring the start edge when it cannot fit. */
+function keepInside(origin: number, size: number, limit: number, padding: number): number {
+  const maximum = limit - padding - size;
+  return Math.max(padding, Math.min(origin, maximum));
+}
+
+/**
+ * Where an overlay of `size` goes next to `trigger`, in cells. The preferred side is used unless it
+ * overflows and the opposite side leaves more room (`shouldFlip`); the cross axis then shifts to
+ * stay inside the viewport, and an overlay larger than the room clamps to the start edge.
+ */
+export function placeOverlay(input: OverlayPlacementInput): OverlayPlacement {
+  const { trigger, size, viewport } = input;
+  const offset = input.offset ?? 0;
+  const padding = input.containerPadding ?? 0;
+  const parsed = parsePlacement(input.placement ?? "bottom");
+  let side = parsed.side;
+  if (input.shouldFlip !== false) {
+    const wanted = vertical(side) ? size.height : size.width;
+    const opposite = OPPOSITE[side];
+    const preferredRoom = room(side, trigger, viewport, offset, padding);
+    if (
+      wanted > preferredRoom &&
+      room(opposite, trigger, viewport, offset, padding) > preferredRoom
+    ) {
+      side = opposite;
+    }
+  }
+  const alongRows = vertical(side);
+  const main = mainOrigin(side, trigger, size, offset);
+  const cross =
+    crossOrigin(
+      parsed.align,
+      alongRows ? trigger.column : trigger.row,
+      alongRows ? trigger.width : trigger.height,
+      alongRows ? size.width : size.height,
+    ) + (input.crossOffset ?? 0);
+  const x = alongRows
+    ? keepInside(cross, size.width, viewport.columns, padding)
+    : keepInside(main, size.width, viewport.columns, padding);
+  const y = alongRows
+    ? keepInside(main, size.height, viewport.rows, padding)
+    : keepInside(cross, size.height, viewport.rows, padding);
+  return {
+    x,
+    y,
+    placement: parsed.align === "center" ? side : `${side} ${parsed.align}`,
+  };
+}

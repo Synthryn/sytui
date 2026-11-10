@@ -251,6 +251,8 @@ class Events implements DirectInputHooks {
   readonly #pressed = new Map<number, DirectInstance>();
   /** The element each pressed pointer is captured by until its release or cancel. */
   readonly #captured = new Map<number, DirectInstance>();
+  /** Pointers whose press an observer consumed, until their release or cancel. */
+  readonly #consumed = new Set<number>();
   #hovered: readonly DirectInstance[] = [];
   /** The hover owner and pressed node bridge subtrees are styled from (native node ids). */
   #styleHover: bigint | null = null;
@@ -259,6 +261,8 @@ class Events implements DirectInputHooks {
   #focused: bigint | null;
   readonly #input: DirectInput;
   readonly #scroll: DirectScroll;
+  /** What each `onLayoutChange` watcher last saw, as a comparable string. */
+  readonly #seenLayouts = new Map<bigint, string>();
   #keyboardFocus = false;
 
   constructor(options: DirectEventsOptions) {
@@ -277,11 +281,48 @@ class Events implements DirectInputHooks {
       ...(options.scrollTo === undefined ? {} : { scrollTo: options.scrollTo }),
     });
     options.graph.bindGeometry((node) => this.#scroll.rect(node));
+    options.graph.bindScroll(
+      (node) => this.#scroll.scrollInfo(node),
+      (instance, row) => options.scrollTo?.(instance, row),
+    );
   }
 
   acceptCommit(commit: NativeAppliedCommit | null): void {
     this.#scroll.accept(commit);
     this.#graph.flushFocus();
+    this.#fireLayoutChanges();
+  }
+
+  /** Once per accepted commit, `onLayoutChange` on each watcher whose placement or scroll state differs from what it last saw. */
+  #fireLayoutChanges(): void {
+    const watchers = this.#graph.layoutWatchers();
+    for (const node of this.#seenLayouts.keys()) {
+      if (!watchers.has(node)) this.#seenLayouts.delete(node);
+    }
+    for (const [node, instance] of watchers) {
+      const rect = this.#scroll.rect(node);
+      const contentRect = this.#scroll.contentRect(node);
+      const scroll = this.#scroll.scrollInfo(node);
+      if (rect === null || contentRect === null || scroll === null) {
+        this.#seenLayouts.delete(node);
+        continue;
+      }
+      const { offset, extent } = scroll;
+      const seen = JSON.stringify([rect, contentRect, offset, extent]);
+      if (this.#seenLayouts.get(node) === seen) continue;
+      this.#seenLayouts.set(node, seen);
+      const handler = propFunction(instance, "onLayoutChange");
+      if (handler === null || isDisabled(instance)) continue;
+      const event = Object.freeze({
+        type: "layoutchange",
+        rect,
+        contentRect,
+        scrollOffset: offset,
+        scrollExtent: extent,
+        target: publicInstanceOf(instance),
+      });
+      this.#batch(() => handler(event));
+    }
   }
 
   preRouteEvent(event: SemanticEvent): boolean {
@@ -563,12 +604,40 @@ class Events implements DirectInputHooks {
     return at ?? null;
   }
 
+  /** Tells the global pointer observers; true when one consumed a press, or this is the release of one that did. */
+  #observe(input: NativePointer): boolean {
+    let consumed = false;
+    const at = input.target === null ? undefined : this.#graph.resolve(input.target);
+    this.#batch(() =>
+      this.#graph.observePointer({
+        phase: input.phase,
+        column: input.column,
+        row: input.row,
+        button: input.button,
+        target: at === undefined ? null : publicInstanceOf(at),
+        consume: () => {
+          consumed = true;
+        },
+      }),
+    );
+    if (input.phase === "press") {
+      if (consumed) this.#consumed.add(input.pointer);
+      return consumed;
+    }
+    return (
+      (input.phase === "release" || input.phase === "cancel") &&
+      this.#consumed.delete(input.pointer)
+    );
+  }
+
   #postPointer(input: NativePointer | null, receipt: InputInteractionReceipt | null): void {
     this.syncFocus();
     if (input === null) return;
+    const swallowed = this.#observe(input);
     this.#trackStyleNodes(input, receipt);
     if (input.phase !== "wheel") this.#hover(input.target);
     else this.#scrollByWheel(input, receipt);
+    if (swallowed) return;
     this.#pointerEvents(input);
     if (input.phase === "press") {
       if (input.button !== "primary" || receipt?.route !== "pointer") return;

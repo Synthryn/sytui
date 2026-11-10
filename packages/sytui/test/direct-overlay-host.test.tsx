@@ -1,0 +1,291 @@
+import { createElement as h, useState, type ReactElement, type ReactNode } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { latestFocusHost, type DirectHandle, type DirectPointerObservation } from "@sytui/react";
+import { getFocused } from "../src/direct-focus.ts";
+import { render, type RenderResult } from "../src/testing.ts";
+
+let mounted: RenderResult | null = null;
+
+afterEach(async () => {
+  await mounted?.unmount();
+  mounted = null;
+});
+
+const SIZE = { columns: 30, rows: 10 };
+type Refs = Record<string, DirectHandle | null>;
+
+const refTo = (refs: Refs, name: string) => (next: DirectHandle | null) => {
+  refs[name] = next;
+};
+
+/** A one-row anchor `gap` rows and `indent` columns into the viewport, with an overlay anchored to it. */
+function anchored(
+  refs: Refs,
+  options: { gap?: number; indent?: number; overlay?: Record<string, unknown>; body?: ReactNode },
+): ReactElement {
+  return h(
+    "view",
+    { className: "flex-col" },
+    ...Array.from({ length: options.gap ?? 0 }, (_, index) => h("text", { key: index }, " ")),
+    h(
+      "view",
+      {
+        key: "trigger",
+        id: "trigger",
+        className: "w-[32px] h-[16px]",
+        style: { marginLeft: `${(options.indent ?? 0) * 8}px` },
+        ref: refTo(refs, "trigger"),
+      },
+      h("text", null, "open"),
+    ),
+    h(
+      "overlay",
+      {
+        key: "pop",
+        layer: "popover",
+        anchorId: "trigger",
+        ref: refTo(refs, "overlay"),
+        ...options.overlay,
+      },
+      options.body ?? h("text", null, "popover"),
+    ),
+  );
+}
+
+describe("direct overlay host", () => {
+  it("places an overlay below its anchor without legacy bridge usage", async () => {
+    const refs: Refs = {};
+    mounted = await render(anchored(refs, { gap: 1 }), SIZE);
+    expect(refs.trigger?.getRect()).toEqual({ column: 0, row: 1, width: 4, height: 1 });
+    // Centred on the anchor and clamped into the viewport.
+    expect(refs.overlay?.getRect()).toMatchObject({ column: 0, row: 2, width: 7, height: 1 });
+    expect(mounted.frame()).toContain("popover");
+    expect(mounted.legacyUsage()).toMatchObject({ bridgeMounts: 0, bridgeUpdates: 0 });
+  });
+
+  it("flips above the anchor near the bottom edge", async () => {
+    const refs: Refs = {};
+    const body = h("view", { className: "flex-col" }, h("text", null, "a"), h("text", null, "b"));
+    mounted = await render(
+      anchored(refs, { gap: 9, overlay: { placement: "bottom" }, body }),
+      SIZE,
+    );
+    expect(refs.trigger?.getRect()?.row).toBe(9);
+    expect(refs.overlay?.getRect()).toMatchObject({ row: 7, height: 2 });
+  });
+
+  it("does not flip when shouldFlip is false", async () => {
+    const refs: Refs = {};
+    const body = h("view", { className: "flex-col" }, h("text", null, "a"), h("text", null, "b"));
+    mounted = await render(anchored(refs, { gap: 9, overlay: { shouldFlip: false }, body }), SIZE);
+    // Clamped to the last rows instead.
+    expect(refs.overlay?.getRect()).toMatchObject({ row: 8, height: 2 });
+  });
+
+  it("shifts along the cross axis to stay inside the viewport", async () => {
+    const refs: Refs = {};
+    mounted = await render(
+      anchored(refs, { indent: 27, overlay: { placement: "bottom start" } }),
+      SIZE,
+    );
+    expect(refs.trigger?.getRect()?.column).toBe(27);
+    const rect = refs.overlay?.getRect();
+    expect(rect?.column).toBe(30 - (rect?.width ?? 0));
+  });
+
+  it("places on the side of the anchor with offsets", async () => {
+    const refs: Refs = {};
+    mounted = await render(
+      anchored(refs, { gap: 3, overlay: { placement: "right", offset: 2, crossOffset: 1 } }),
+      SIZE,
+    );
+    expect(refs.overlay?.getRect()).toMatchObject({ column: 6, row: 4 });
+  });
+
+  it("keeps an owner-relative overlay at its offsets", async () => {
+    const refs: Refs = {};
+    mounted = await render(
+      h(
+        "view",
+        { className: "flex-col" },
+        h("overlay", {
+          layer: "system",
+          placementRight: 1,
+          placementBottom: 1,
+          ref: refTo(refs, "overlay"),
+        }),
+      ),
+      SIZE,
+    );
+    expect(mounted.legacyUsage().bridgeMounts).toBe(0);
+  });
+
+  it("follows the anchor when it moves", async () => {
+    const refs: Refs = {};
+    mounted = await render(anchored(refs, { gap: 1 }), SIZE);
+    expect(refs.overlay?.getRect()?.row).toBe(2);
+    await mounted.rerender(anchored(refs, { gap: 3 }));
+    expect(refs.overlay?.getRect()?.row).toBe(4);
+  });
+
+  it("removes the overlay with its element", async () => {
+    const refs: Refs = {};
+    mounted = await render(anchored(refs, { gap: 1 }), SIZE);
+    expect(mounted.frame()).toContain("popover");
+    await mounted.rerender(h("view", null, h("text", null, "gone")));
+    expect(mounted.frame()).not.toContain("popover");
+  });
+
+  it("rejects a missing anchor", async () => {
+    await expect(
+      render(h("overlay", { layer: "popover", anchorId: "nothing" }, h("text", null, "x")), SIZE),
+    ).rejects.toThrow();
+  });
+});
+
+/** A modal overlay: a full-viewport container with a passive backdrop and its content. */
+function modal(content: ReactNode, props: Record<string, unknown> = {}): ReactElement {
+  return h(
+    "overlay",
+    { layer: "modal", className: "w-full h-full flex items-center justify-center", ...props },
+    h("view", { stacking: "backdrop", className: "absolute inset-0" }),
+    h("view", { className: "flex-col" }, content),
+  );
+}
+
+describe("direct overlay layers and scopes", () => {
+  it("paints a popover opened inside a modal above it and keeps the modal scope", async () => {
+    const refs: Refs = {};
+    const page = (open: boolean): ReactElement =>
+      h(
+        "view",
+        { className: "flex-col" },
+        h("text", null, "page"),
+        open
+          ? modal([
+              h(
+                "view",
+                { key: "row", className: "flex-col" },
+                h(
+                  "view",
+                  { key: "b", id: "inner", focusable: true, ref: refTo(refs, "inner") },
+                  h("text", null, "inner"),
+                ),
+                h("text", null, "dialog body line one"),
+                h("text", null, "dialog body line two"),
+              ),
+              h(
+                "overlay",
+                { key: "pop", layer: "popover", anchorId: "inner", ref: refTo(refs, "pop") },
+                h("text", null, "POPOVER"),
+              ),
+            ])
+          : null,
+      );
+    mounted = await render(page(true), SIZE);
+    const rect = refs.pop?.getRect();
+    expect(rect).not.toBeNull();
+    // The popover covers part of the dialog's first line instead of being painted under it.
+    const lines = mounted.frame().split("\n");
+    expect(lines.some((line) => line.includes("POPOVER"))).toBe(true);
+    expect(lines.filter((line) => line.includes("dialog body line one"))).toHaveLength(0);
+    expect(lines.filter((line) => line.includes("dialog body line two"))).toHaveLength(1);
+    // The modal scope holds: focus stays inside it.
+    refs.inner?.focus();
+    await mounted.user.keyboard("{Tab}{Tab}");
+    expect(getFocused()).toBe(refs.inner);
+  });
+
+  it("returns focus to the explicit invoker when a modal closes", async () => {
+    const refs: Refs = {};
+    function Page(): ReactElement {
+      const [open, setOpen] = useState(false);
+      return h(
+        "view",
+        { className: "flex-col" },
+        h(
+          "view",
+          {
+            id: "opener",
+            focusable: true,
+            onKeyDown: (event: { key: string }) => event.key === "o" && setOpen(true),
+            ref: refTo(refs, "opener"),
+          },
+          h("text", null, "opener"),
+        ),
+        h(
+          "view",
+          { id: "other", focusable: true, ref: refTo(refs, "other") },
+          h("text", null, "other"),
+        ),
+        open
+          ? modal(
+              h(
+                "view",
+                {
+                  id: "close",
+                  focusable: true,
+                  ref: refTo(refs, "close"),
+                  onKeyDown: (event: { key: string }) => event.key === "x" && setOpen(false),
+                },
+                h("text", null, "close"),
+              ),
+              { invokerId: "opener" },
+            )
+          : null,
+      );
+    }
+    mounted = await render(h(Page), SIZE);
+    refs.other?.focus();
+    refs.opener?.focus();
+    await mounted.user.keyboard("o");
+    refs.close?.focus();
+    expect(getFocused()).toBe(refs.close);
+    // Focus cannot leave the modal.
+    await mounted.user.keyboard("{Tab}{Tab}");
+    expect(getFocused()).toBe(refs.close);
+    await mounted.user.keyboard("x");
+    expect(getFocused()).toBe(refs.opener);
+  });
+});
+
+describe("global pointer observer", () => {
+  it("reports presses and keeps a consumed one from the element under it", async () => {
+    const seen: string[] = [];
+    const log: string[] = [];
+    mounted = await render(
+      h(
+        "view",
+        { className: "flex-col" },
+        h(
+          "view",
+          {
+            id: "button",
+            onPress: () => log.push("press"),
+            onPointerDown: () => log.push("down"),
+          },
+          h("text", null, "button"),
+        ),
+      ),
+      SIZE,
+    );
+    const host = latestFocusHost();
+    if (host === undefined) throw new Error("no host");
+    let consuming = true;
+    const stop = host.subscribePointer((event: DirectPointerObservation) => {
+      if (event.phase === "press" || event.phase === "release") {
+        seen.push(`${event.phase}:${event.target?.kind ?? "none"}`);
+      }
+      if (consuming && event.phase === "press") event.consume();
+    });
+    await mounted.user.pointer({ column: 1, row: 0 });
+    expect(seen).toEqual(["press:text", "release:text"]);
+    expect(log).toEqual([]);
+    consuming = false;
+    await mounted.user.pointer({ column: 1, row: 0 });
+    expect(log).toEqual(["down", "press"]);
+    stop();
+    await mounted.user.pointer({ column: 1, row: 0 });
+    expect(seen).toHaveLength(4);
+  });
+});

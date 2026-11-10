@@ -1,5 +1,6 @@
 import { createContext, type ReactNode } from "react";
 import ReactReconciler from "react-reconciler";
+import type { SliceHandle } from "@sytui/jsx";
 import {
   ConcurrentRoot,
   DefaultEventPriority,
@@ -114,6 +115,10 @@ export interface DirectRoot extends DirectCommitSource {
   scrollTo(instance: DirectInstance, row: number): void;
   /** Bridge instances currently attached, for the bridge slice to mount. */
   readonly bridges: ReadonlySet<DirectInstance>;
+  /** Overlay instances currently emitted; the host plans their placement after each natural commit. */
+  readonly overlays: ReadonlySet<DirectInstance>;
+  /** The native handle of every emitted node with an `id` prop, by that id (decimal text). Live. */
+  readonly handles: ReadonlyMap<string, SliceHandle>;
   /** Lowers a bridge wrapper again on the next `take`, for host state its subtree reads (focus). */
   invalidateBridge(wrapper: DirectInstance): void;
   /** The committed attribute and marker evidence of every emitted node that has some, by native node id. */
@@ -335,6 +340,8 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
 
   return Object.freeze({
     bridges: sink.bridges,
+    overlays: sink.overlays,
+    handles: sink.handles,
     styleEvidence: sink.styleEvidence,
     reportStyleDiagnostics: (problems: readonly NativeStyleProblem[]): void => {
       for (const { handle, candidate: token, ...rest } of problems) {

@@ -87,6 +87,8 @@ export class DirectSink {
   readonly handles = new Map<string, SliceHandle>();
   /** Bridge instances currently attached to the tree, for the bridge slice to mount. */
   readonly bridges = new Set<DirectInstance>();
+  /** Overlay instances currently emitted, for the host to plan their placement. */
+  readonly overlays = new Set<DirectInstance>();
   /** Attribute, group, peer and container evidence of the emitted nodes, by native node id. */
   readonly styleEvidence = new Map<bigint, DirectStyleEvidence>();
   /** Who each emitted node's class diagnostics are attributed to, by native node id. */
@@ -589,6 +591,7 @@ export class DirectSink {
       });
     } else operations.push({ kind: "create-view", handle, parent: owner.handle });
     instance.emitted = true;
+    if (kind === "overlay") this.overlays.add(instance);
     const before = this.#nextShown(instance);
     if (before !== null) {
       operations.push({
@@ -614,6 +617,7 @@ export class DirectSink {
   #release(instance: DirectInstance): void {
     for (const child of instance.children) this.#release(child);
     this.bridges.delete(instance);
+    this.overlays.delete(instance);
     this.#dirty.delete(instance);
     if (!instance.emitted) return;
     instance.emitted = false;

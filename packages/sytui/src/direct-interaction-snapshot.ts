@@ -45,6 +45,8 @@ interface ModalScope {
   readonly id: string;
   readonly parentId: string;
   readonly nodeIds: bigint[];
+  /** The control that opened the modal (its `invokerId` prop), where focus returns on close. */
+  readonly invokerId: bigint | null;
 }
 
 /** The ancestry a visit inherits. */
@@ -143,11 +145,13 @@ class SnapshotBuilder {
     if (!this.#source.mounted(instance)) return;
     const node = instance.handle.node;
     const focusable = isFocusable(instance);
+    const inner = this.#enter(instance, context);
     this.targets.push(
       target(
         node,
         context.parentId,
-        context.layer,
+        // An overlay root is itself on the layer it opens.
+        instance.kind === "overlay" ? inner.layer : context.layer,
         focusable,
         isDisabled(instance),
         instance.props.pointerEvents === "none" ? "none" : "auto",
@@ -158,7 +162,6 @@ class SnapshotBuilder {
     if (isPressable(instance)) this.#press(instance);
     const source = accessibilitySource(instance, context.a11yParent, this.#lookup);
     if (source !== null) this.accessibility.push(source);
-    const inner = this.#enter(instance, context);
     const next: Context = {
       parentId: node,
       a11yParent: source === null ? context.a11yParent : node,
@@ -175,10 +178,13 @@ class SnapshotBuilder {
       return { layer, scopes: context.scopes };
     }
     if (layer !== "modal") return context;
+    const invokerId = instance.props.invokerId;
+    const invoker = typeof invokerId === "string" ? this.#lookup(invokerId) : undefined;
     const scope: ModalScope = {
       id: this.modals.length === 0 ? "modal" : `modal:${instance.handle.node.toString(10)}`,
       parentId: context.scopes.at(-1)?.id ?? "root",
       nodeIds: [],
+      invokerId: invoker !== undefined && isFocusable(invoker) ? invoker.handle.node : null,
     };
     this.modals.push(scope);
     return { layer: "modal", scopes: [...context.scopes, scope] };
@@ -304,6 +310,7 @@ class SnapshotBuilder {
           modal: true,
           nodeIds: Object.freeze(scope.nodeIds),
           parentId: scope.parentId,
+          ...(scope.invokerId === null ? {} : { invokerId: scope.invokerId }),
         }),
       ),
       ...this.extraScopes,

@@ -244,6 +244,9 @@ export function emitCreateProperties(
     const value = scalar(name, props[name]);
     if (value !== null) operations.push({ kind: "set-property", handle, name, value });
   }
+  // The native layout takes a retained root out of flow only with this property.
+  if (kind === "overlay")
+    operations.push({ kind: "set-property", handle, name: "overlay", value: TRUE });
   if (kind === "input") {
     operations.push({ kind: "set-property", handle, name: "inputFocused", value: FALSE });
     diffMaps(handle, new Map(), semanticProperties(props.semantics), operations);
@@ -251,6 +254,7 @@ export function emitCreateProperties(
 }
 
 const FALSE: SlicePropertyValue = Object.freeze({ kind: "bool", value: false });
+const TRUE: SlicePropertyValue = Object.freeze({ kind: "bool", value: true });
 
 /**
  * Properties emitted for a prop change; shallow by reference, no clones.
