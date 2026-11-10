@@ -7,6 +7,11 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
+- C5 components: Label, Text, Heading, Keyboard, Separator, FieldError, Group, ProgressBar, Meter,
+  Button, ToggleButton(Group), Link, Toolbar, NumberField, Slider, Checkbox(Group), Switch,
+  RadioGroup, TextField and SearchField, with render props, data attributes and slot contexts.
+  Accessibility 0.7 (core 0.14, events 0.8, native slice 0.18) publishes `mixed` checked and the
+  `pressed`, `invalid`, `readOnly` and `required` states.
 - `defineConfig` and `sytui.config.ts|mts|js|mjs`: typed project settings (theme, logging,
   profiling, strict utilities, renderer, colour depth, frame budget, mouse) auto-loaded by
   `run()`. Precedence: `run()` argument > `SYTUI_LOG`/`SYTUI_PROFILE`/`SYTUI_RENDERER` > file >
