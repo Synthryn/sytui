@@ -180,6 +180,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "useField",
     "useFieldSlot",
     "useFocusManager",
+    "useFocusManagerRef",
     "useFocusRing",
     "useFocusable",
     "useHover",
