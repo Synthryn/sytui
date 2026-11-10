@@ -74,6 +74,72 @@ function tidy(value: number): number {
   return Number(value.toPrecision(12));
 }
 
+type NumberState = ReturnType<typeof useNumberFieldState>;
+
+/** Arrow, Page, Home and End step the number; Enter commits the text. */
+function handleKey(
+  state: NumberState,
+  event: KeyboardEvent,
+  {
+    isReadOnly,
+    isDisabled,
+    pageStep,
+  }: { isReadOnly: boolean; isDisabled: boolean; pageStep: number },
+): void {
+  const { minValue, maxValue } = state;
+  const page = (direction: 1 | -1): void => {
+    const current = state.numberValue;
+    const base = Number.isNaN(current) ? ((direction > 0 ? minValue : maxValue) ?? 0) : current;
+    let next = tidy(base + direction * PAGE_STEPS * pageStep);
+    if (minValue !== undefined) next = Math.max(next, minValue);
+    if (maxValue !== undefined) next = Math.min(next, maxValue);
+    state.setNumberValue(next);
+  };
+  const plain = !event.modifiers.some((modifier) =>
+    ["ctrl", "alt", "meta", "super"].includes(modifier),
+  );
+  const edit = plain && !isReadOnly && !isDisabled;
+  const handled = (run: () => void): void => {
+    event.preventDefault();
+    run();
+  };
+  if (event.key === "Enter") state.commit();
+  else if (edit && event.key === "ArrowUp") handled(() => state.increment());
+  else if (edit && event.key === "ArrowDown") handled(() => state.decrement());
+  else if (edit && event.key === "PageUp") handled(() => page(1));
+  else if (edit && event.key === "PageDown") handled(() => page(-1));
+  else if (edit && event.key === "Home" && minValue !== undefined)
+    handled(() => state.decrementToMin());
+  else if (edit && event.key === "End" && maxValue !== undefined)
+    handled(() => state.incrementToMax());
+  event.continuePropagation();
+}
+
+/** The Stately options a `NumberField` forwards; unset props stay absent. */
+function stateOptions(
+  merged: NumberFieldProps,
+  locale: string,
+): Parameters<typeof useNumberFieldState>[0] {
+  const { formatOptions, step, validate } = merged;
+  return {
+    ...(merged.value === undefined ? {} : { value: merged.value }),
+    ...(merged.defaultValue === undefined ? {} : { defaultValue: merged.defaultValue }),
+    ...(merged.onChange === undefined ? {} : { onChange: merged.onChange }),
+    ...(merged.minValue === undefined ? {} : { minValue: merged.minValue }),
+    ...(merged.maxValue === undefined ? {} : { maxValue: merged.maxValue }),
+    ...(step === undefined ? {} : { step }),
+    ...(formatOptions === undefined ? {} : { formatOptions }),
+    ...(merged.commitBehavior === undefined ? {} : { commitBehavior: merged.commitBehavior }),
+    ...(validate === undefined ? {} : { validate }),
+    isDisabled: merged.isDisabled ?? false,
+    isReadOnly: merged.isReadOnly ?? false,
+    isRequired: merged.isRequired ?? false,
+    // A defined `isInvalid` (even false) takes over from `validate`.
+    ...(merged.isInvalid === undefined ? {} : { isInvalid: merged.isInvalid }),
+    locale,
+  };
+}
+
 /**
  * A text field for a number: `NumberField` > `Group` > `Input` + `Button slot="decrement"` and
  * `Button slot="increment"`, plus `Label`, `Text slot="description"` and `FieldError`. It owns
@@ -84,24 +150,8 @@ function tidy(value: number): number {
 export function NumberField(props: NumberFieldProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, NumberFieldContext);
   const { isDisabled = false, isReadOnly = false, isRequired = false } = merged;
-  const { locale = DEFAULT_LOCALE, formatOptions, step, validate } = merged;
-  const state = useNumberFieldState({
-    ...(merged.value === undefined ? {} : { value: merged.value }),
-    ...(merged.defaultValue === undefined ? {} : { defaultValue: merged.defaultValue }),
-    ...(merged.onChange === undefined ? {} : { onChange: merged.onChange }),
-    ...(merged.minValue === undefined ? {} : { minValue: merged.minValue }),
-    ...(merged.maxValue === undefined ? {} : { maxValue: merged.maxValue }),
-    ...(step === undefined ? {} : { step }),
-    ...(formatOptions === undefined ? {} : { formatOptions }),
-    ...(merged.commitBehavior === undefined ? {} : { commitBehavior: merged.commitBehavior }),
-    ...(validate === undefined ? {} : { validate }),
-    isDisabled,
-    isReadOnly,
-    isRequired,
-    // A defined `isInvalid` (even false) takes over from `validate`.
-    ...(merged.isInvalid === undefined ? {} : { isInvalid: merged.isInvalid }),
-    locale,
-  });
+  const { locale = DEFAULT_LOCALE, formatOptions, step } = merged;
+  const state = useNumberFieldState(stateOptions(merged, locale));
   const validation = state.displayValidation;
   const isInvalid = merged.isInvalid === true || validation.isInvalid;
   const { labelProps, fieldProps, descriptionProps, errorMessageProps, context } = useField({
@@ -125,36 +175,12 @@ export function NumberField(props: NumberFieldProps): ReactElement {
     defaultClassName: NUMBER_FIELD_CLASS_NAME,
   });
 
-  const { minValue, maxValue } = state;
-  const pageStep = step ?? (formatOptions?.style === "percent" ? 0.01 : 1);
-  const page = (direction: 1 | -1): void => {
-    const current = state.numberValue;
-    const base = Number.isNaN(current) ? ((direction > 0 ? minValue : maxValue) ?? 0) : current;
-    let next = tidy(base + direction * PAGE_STEPS * pageStep);
-    if (minValue !== undefined) next = Math.max(next, minValue);
-    if (maxValue !== undefined) next = Math.min(next, maxValue);
-    state.setNumberValue(next);
-  };
-  const onKeyDown = (event: KeyboardEvent): void => {
-    const plain = !event.modifiers.some((modifier) =>
-      ["ctrl", "alt", "meta", "super"].includes(modifier),
-    );
-    const edit = plain && !isReadOnly && !isDisabled;
-    const handled = (run: () => void): void => {
-      event.preventDefault();
-      run();
-    };
-    if (event.key === "Enter") state.commit();
-    else if (edit && event.key === "ArrowUp") handled(() => state.increment());
-    else if (edit && event.key === "ArrowDown") handled(() => state.decrement());
-    else if (edit && event.key === "PageUp") handled(() => page(1));
-    else if (edit && event.key === "PageDown") handled(() => page(-1));
-    else if (edit && event.key === "Home" && minValue !== undefined)
-      handled(() => state.decrementToMin());
-    else if (edit && event.key === "End" && maxValue !== undefined)
-      handled(() => state.incrementToMax());
-    event.continuePropagation();
-  };
+  const onKeyDown = (event: KeyboardEvent): void =>
+    handleKey(state, event, {
+      isReadOnly,
+      isDisabled,
+      pageStep: step ?? (formatOptions?.style === "percent" ? 0.01 : 1),
+    });
   const { ref: inputRef, ...naming } = fieldProps;
   const input: InputProps = {
     ...naming,

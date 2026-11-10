@@ -11,7 +11,7 @@ import {
   useSelectionRoot,
   type SelectionGlyphSet,
   type SelectionInteractionProps,
-} from "./selection-control.ts";
+} from "../shared/selection-control.ts";
 
 export interface CheckboxRenderProps extends RenderValues {
   isSelected: boolean;

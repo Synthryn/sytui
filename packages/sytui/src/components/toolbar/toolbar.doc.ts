@@ -90,7 +90,11 @@ export default {
       key: "ArrowDown / ArrowUp",
       action: "Moves focus to the next or previous control, wrapping (vertical).",
     },
-    { key: "Tab", action: "Leaves the toolbar; Shift+Tab leaves it backwards." },
+    {
+      key: "Tab",
+      action:
+        "Leaves the toolbar; Shift+Tab leaves it backwards. Tab back in returns to the control that was focused.",
+    },
   ],
   a11y: {
     role: "toolbar",

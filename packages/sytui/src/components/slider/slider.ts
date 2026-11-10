@@ -252,13 +252,14 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
   const percents = state.values.map((_, index) => state.getThumbPercent(index));
   const start = percents.length > 1 ? Math.min(...percents) : 0;
   const end = Math.max(...percents);
-  // Positions are class names, not inline styles: an inline style that changes every commit
-  // fails in the native host when several key events arrive in one input chunk.
   const span = percent(end - start);
   const fill = createElement("view", {
     className: horizontal
-      ? `absolute top-0 h-full bg-primary left-[${percent(start)}] w-[${span}]`
-      : `absolute left-0 w-full bg-primary bottom-[${percent(start)}] h-[${span}]`,
+      ? "absolute top-0 h-full bg-primary"
+      : "absolute left-0 w-full bg-primary",
+    style: horizontal
+      ? { left: percent(start), width: span }
+      : { bottom: percent(start), height: span },
   });
   // Thumbs sit in a box one cell shorter than the track: 100% is the last cell, not past it.
   const thumbsBox = createElement(
@@ -378,7 +379,7 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
     defaultChildren: THUMB_GLYPH,
   });
   const along = state.getThumbPercent(index);
-  const position = horizontal ? `left-[${percent(along)}]` : `top-[${percent(1 - along)}]`;
+  const position = horizontal ? { left: percent(along) } : { top: percent(1 - along) };
   const own = props["aria-label"];
   const naming =
     own === undefined
@@ -400,7 +401,8 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
         : { "aria-describedby": fieldProps["aria-describedby"] }),
       ...props,
       ...resolved,
-      className: `absolute ${position} ${resolved.className ?? ""}`,
+      className: `absolute ${resolved.className ?? ""}`,
+      style: { ...resolved.style, ...position },
       ...focusableProps,
       ...hoverProps,
       role: "slider",

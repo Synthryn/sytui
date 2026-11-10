@@ -2,7 +2,7 @@ import { createElement, useMemo, type ReactElement, type Ref } from "react";
 import { useRadioGroupState } from "react-stately/useRadioGroupState";
 import type { DirectHandle } from "@sytui/react";
 import { focusNext, focusPrevious } from "../../direct-focus.ts";
-import { useFieldGroup } from "../checkbox-group/field-group.ts";
+import { useFieldGroup } from "../shared/field-group.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
@@ -108,7 +108,8 @@ export function RadioGroup(props: RadioGroupProps): ReactElement {
         role: "radiogroup",
         ...group.hostProps,
         ...resolved,
-        ...(state.isInvalid ? { isInvalid: true } : {}),
+        ...(state.isInvalid ? { isInvalid: true, "aria-invalid": true } : {}),
+        ...(state.isRequired ? { "aria-required": true } : {}),
         ...(isDisabled ? { isDisabled: true } : {}),
       }),
     ),

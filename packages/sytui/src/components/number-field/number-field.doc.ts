@@ -17,9 +17,17 @@ const Demo = () =>
     createElement(
       Group,
       { className: "flex data-[focus-within]:bg-muted" },
-      createElement(Button, { slot: "decrement", className: "px-1 bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[disabled]:text-muted-foreground" }),
+      createElement(Button, {
+        slot: "decrement",
+        className:
+          "px-1 bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[disabled]:text-muted-foreground",
+      }),
       createElement(Input),
-      createElement(Button, { slot: "increment", className: "px-1 bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[disabled]:text-muted-foreground" }),
+      createElement(Button, {
+        slot: "increment",
+        className:
+          "px-1 bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[disabled]:text-muted-foreground",
+      }),
     ),
     createElement(Text, { slot: "description" }, "Between 0 and 10"),
     createElement(FieldError),
@@ -136,7 +144,8 @@ export default {
     {
       name: "children",
       type: "ReactNode | (values) => ReactNode",
-      description: "Label, Group with Input and Buttons in the increment and decrement slots, description, FieldError.",
+      description:
+        "Label, Group with Input and Buttons in the increment and decrement slots, description, FieldError.",
     },
     { name: "ref", type: "Ref<DirectHandle>", description: "The field's host element." },
   ],
@@ -177,9 +186,17 @@ export default {
     createElement(
       Group,
       { className: "flex data-[focus-within]:bg-muted" },
-      createElement(Button, { slot: "decrement", className: "px-1 bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[disabled]:text-muted-foreground" }),
+      createElement(Button, {
+        slot: "decrement",
+        className:
+          "px-1 bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[disabled]:text-muted-foreground",
+      }),
       createElement(Input),
-      createElement(Button, { slot: "increment", className: "px-1 bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[disabled]:text-muted-foreground" }),
+      createElement(Button, {
+        slot: "increment",
+        className:
+          "px-1 bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[disabled]:text-muted-foreground",
+      }),
     ),
     createElement(Text, { slot: "description" }, "Between 0 and 10"),
     createElement(FieldError),

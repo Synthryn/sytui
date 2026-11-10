@@ -163,7 +163,7 @@ describe("TextField", () => {
     expect(
       plain.getByRole("textbox", { invalid: false, readOnly: false, required: false }),
     ).toBeDefined();
-    expect(() => plain.getByRole("textbox", { required: true })).toThrow();
+    expect(() => plain.getByRole("textbox", { required: true })).toThrow(/not found/u);
     await plain.unmount();
   });
 

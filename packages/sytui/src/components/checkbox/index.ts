@@ -10,4 +10,4 @@ export {
   SELECTION_GLYPHS,
   type SelectionGlyphSet,
   type SelectionInteractionProps,
-} from "./selection-control.ts";
+} from "../shared/selection-control.ts";

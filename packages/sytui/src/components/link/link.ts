@@ -1,10 +1,9 @@
-import { createElement, useRef, type ReactElement, type Ref } from "react";
+import { createElement, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "@sytui/react";
-import type { DirectKeyEvent } from "../../direct-events.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useHover } from "../shared/hover.ts";
-import { usePress, type PressProps } from "../shared/press.ts";
+import { usePress } from "../shared/press.ts";
 import {
   useRenderProps,
   toIntrinsicProps,
@@ -55,34 +54,6 @@ export const LinkContext = createSlotContext<LinkProps, DirectHandle>();
 export const LINK_CLASS_NAME =
   "text-primary underline data-[hovered]:text-primary/80 data-[pressed]:text-primary/60 data-[focus-visible]:bg-muted data-[current]:font-bold data-[disabled]:text-muted-foreground";
 
-/**
- * Keeps keyboard presses that came from Enter. The host turns Space into a press from the text
- * route, which no key handler sees, so an Enter key down is the only proof of an Enter press:
- * it arms `armed`, and the press that follows spends it. A Space press arrives unarmed and is dropped.
- */
-function enterOnly(
-  pressProps: Partial<PressProps>,
-  armed: { current: boolean },
-): Partial<PressProps> {
-  const guard =
-    (run: ((event: PressEvent) => void) | undefined, last: boolean) =>
-    (event: PressEvent): void => {
-      if (event.pointerType === "keyboard") {
-        if (!armed.current) return;
-        armed.current = armed.current && !last;
-      }
-      run?.(event);
-    };
-  const { onPressStart, onPressEnd, onPress } = pressProps;
-  return onPress === undefined
-    ? pressProps
-    : {
-        onPressStart: guard(onPressStart, false),
-        onPressEnd: guard(onPressEnd, false),
-        onPress: guard(onPress, true),
-      };
-}
-
 /** A pressable `link`: Enter or a click presses it, Space does not. */
 export function Link(props: LinkProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, LinkContext);
@@ -90,9 +61,11 @@ export function Link(props: LinkProps): ReactElement {
   const current = merged["aria-current"];
   const isCurrent = current !== undefined && current !== "false";
   const { hoverProps, isHovered } = useHover({ ...merged, isDisabled });
-  const armed = useRef(false);
-  const onEnter = (event: DirectKeyEvent): void => {
-    armed.current = event.key === "Enter";
+  // The host presses on Space as well as Enter; a link is Enter-only, so Space is stopped here.
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key === " " || event.key.toLowerCase() === "space") event.preventDefault();
+    if (merged.onKeyDown === undefined) event.continuePropagation();
+    else merged.onKeyDown(event);
   };
   const { pressProps, isPressed } = usePress({ ...merged, isDisabled });
   const {
@@ -100,7 +73,7 @@ export function Link(props: LinkProps): ReactElement {
     ref: focusRef,
     isFocused,
     isFocusVisible,
-  } = useFocusable({ ...merged, isDisabled, ref });
+  } = useFocusable({ ...merged, isDisabled, onKeyDown, ref });
   const values: LinkRenderProps = {
     isHovered,
     isPressed,
@@ -121,9 +94,8 @@ export function Link(props: LinkProps): ReactElement {
       ...(isCurrent ? { "data-current": "true" } : {}),
       ...resolved,
       ...hoverProps,
-      ...enterOnly(pressProps, armed),
+      ...pressProps,
       ...focusableProps,
-      onKeyDownCapture: onEnter,
       role: "link",
       ref: focusRef,
     }),

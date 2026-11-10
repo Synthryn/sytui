@@ -45,6 +45,7 @@ export {
 export {
   FocusScope,
   useFocusManager,
+  useFocusManagerRef,
   type FocusManager,
   type FocusManagerOptions,
   type FocusScopeProps,

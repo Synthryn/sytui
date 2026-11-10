@@ -1,17 +1,17 @@
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
 import type { DirectHandle } from "@sytui/react";
-import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
-import { useFocusable } from "../shared/focus.ts";
-import { useLabel } from "../shared/field.ts";
-import { useHover } from "../shared/hover.ts";
-import { usePress } from "../shared/press.ts";
+import type { KeyboardEvent, PressEvent, StateEvent } from "./events.ts";
+import { useFocusable } from "./focus.ts";
+import { useLabel } from "./field.ts";
+import { useHover } from "./hover.ts";
+import { usePress } from "./press.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
   type ChildrenProp,
   type RenderProps,
   type RenderValues,
-} from "../shared/props-render.ts";
+} from "./props-render.ts";
 
 /**
  * The default indicator of every selection control. `unicode` is the default; pass

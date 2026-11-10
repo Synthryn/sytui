@@ -55,6 +55,13 @@ describe("CheckboxGroup", () => {
     expect(members.every((node) => node.parentId === group?.id)).toBe(true);
   });
 
+  it("accepts a bare Text beside the named description slot", async () => {
+    const view = await mount(
+      h(CheckboxGroup, { "aria-label": "Letters" }, h(Text, null, "Plain note")),
+    );
+    expect(view.getByText("Plain note")).toBeDefined();
+  });
+
   it("names the group by aria-label and describes it by its description Text", async () => {
     const view = await mount(
       h(

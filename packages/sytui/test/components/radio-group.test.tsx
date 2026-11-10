@@ -4,6 +4,7 @@ import { Radio, RadioGroup } from "../../src/components/radio-group/index.ts";
 import radioDoc from "../../src/components/radio-group/radio.doc.ts";
 import groupDoc from "../../src/components/radio-group/radio-group.doc.ts";
 import { FieldError } from "../../src/components/field-error/index.ts";
+import { Text } from "../../src/components/text/index.ts";
 import { Label } from "../../src/components/label/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import { defineLeafCells } from "./matrix.ts";
@@ -293,6 +294,15 @@ describe("RadioGroup", () => {
     expect(log).toContain("true/true");
     expect(log).toContain("radio:true/true");
     expect(view.getByText("Choose one")).toBeDefined();
+    const group = view.accessibility().nodes.find((node) => node.role === "radiogroup");
+    expect(group?.state).toMatchObject({ invalid: true, required: true });
+  });
+
+  it("accepts a bare Text beside the named description slot", async () => {
+    const view = await mount(
+      h(RadioGroup, { "aria-label": "Letters" }, h(Text, null, "Plain note"), ...choices()),
+    );
+    expect(view.getByText("Plain note")).toBeDefined();
   });
 
   it("a Radio outside a RadioGroup throws", async () => {

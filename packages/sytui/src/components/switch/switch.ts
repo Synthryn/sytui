@@ -7,7 +7,7 @@ import {
   useSelectionRoot,
   type SelectionGlyphSet,
   type SelectionInteractionProps,
-} from "../checkbox/selection-control.ts";
+} from "../shared/selection-control.ts";
 import type { PressEvent } from "../shared/events.ts";
 import type { RenderProps, RenderValues } from "../shared/props-render.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";

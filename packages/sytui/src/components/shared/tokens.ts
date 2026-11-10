@@ -9,8 +9,14 @@
  * | `primary` / `primary-foreground` | the main action, selected and checked fills, and the text on them |
  * | `muted` / `muted-foreground` | quiet surfaces (tracks, keycaps) and secondary text (descriptions) |
  * | `border` | outlines and separators |
- * | `ring` | the focus ring (`focus-visible:ring-ring`) |
+ * | `ring` | the focus indicator colour (`text-ring`) |
  * | `destructive` / `destructive-foreground` | invalid state, error messages, and the text on them |
+ *
+ * Focus is shown with `data-[focus-visible]:` text/background/underline utilities, not `ring-*` or
+ * `outline-*`. Both paint on the cell route (a probe with `ring-1 ring-primary` tints the cells
+ * around the box; `outline outline-primary` draws a box-drawing frame outside it), but they paint
+ * outside the border box, so a default ring would overlap the neighbours of a tight toolbar or
+ * button row; an app with room around its controls can add them through `className`.
  *
  * Apps declare these in their `@theme` (`tailwind.theme` of `run`/`render`, plus a
  * `ThemeProvider` to swap values at runtime); `componentThemeCss()` is a ready dark default.

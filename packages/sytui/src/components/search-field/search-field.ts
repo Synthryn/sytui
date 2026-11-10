@@ -1,4 +1,4 @@
-import { createElement, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import type { DirectHandle } from "@sytui/react";
 import { ButtonContext } from "../button/button.ts";
 import type { KeyboardEvent } from "../shared/events.ts";

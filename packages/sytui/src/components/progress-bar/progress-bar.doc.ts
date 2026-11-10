@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { Label } from "../label/label.ts";
 import type { ComponentDoc } from "../shared/doc.ts";
-import { BarTrack } from "./gauge.ts";
+import { BarTrack } from "../shared/bar-track.ts";
 import { ProgressBar } from "./progress-bar.ts";
 
 // #region demo

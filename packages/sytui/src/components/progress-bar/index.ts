@@ -10,4 +10,4 @@ export {
   BAR_TRACK_CLASS_NAME,
   trackGlyphs,
   type BarTrackProps,
-} from "./gauge.ts";
+} from "../shared/bar-track.ts";

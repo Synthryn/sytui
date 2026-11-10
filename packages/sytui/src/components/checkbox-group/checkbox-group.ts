@@ -9,7 +9,7 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
-import { useFieldGroup } from "./field-group.ts";
+import { useFieldGroup } from "../shared/field-group.ts";
 
 export interface CheckboxGroupRenderProps extends RenderValues {
   isDisabled: boolean;

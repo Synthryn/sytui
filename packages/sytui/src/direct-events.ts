@@ -90,7 +90,7 @@ export interface DirectPressEvent {
 export interface DirectStateEvent {
   readonly type: "hoverstart" | "hoverend" | "focus" | "blur" | "focuswithin" | "blurwithin";
   readonly target: DirectHandle;
-  /** On `focus`: whether the last input was the keyboard (the host's `focus-visible`); false on `blur`. */
+  /** On `focus` and `focuswithin`: whether the last input was the keyboard (the host's `focus-visible`); false on `blur`. */
   readonly focusVisible?: boolean;
 }
 
@@ -388,8 +388,8 @@ class Events implements DirectInputHooks {
     const event = Object.freeze(
       pointerType !== undefined
         ? { type, pointerType, target }
-        : type === "focus" || type === "blur"
-          ? { type, target, focusVisible: type === "focus" && this.#keyboardFocus }
+        : type === "focus" || type === "blur" || type === "focuswithin"
+          ? { type, target, focusVisible: type !== "blur" && this.#keyboardFocus }
           : { type, target },
     );
     this.#batch(() => handler(event));

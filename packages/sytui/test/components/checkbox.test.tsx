@@ -51,7 +51,7 @@ describe("Checkbox", () => {
     expect(
       view.getByRole("checkbox", { name: "All", checked: "mixed", required: true }),
     ).toBeDefined();
-    expect(() => view.getByRole("checkbox", { name: "All", checked: true })).toThrow();
+    expect(() => view.getByRole("checkbox", { name: "All", checked: true })).toThrow(/not found/u);
     expect(view.getByRole("checkbox", { name: "All", invalid: false })).toBeDefined();
   });
 

@@ -1,7 +1,7 @@
 import { createElement, useMemo, useRef, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "@sytui/react";
-import { focusFirst, focusLast, focusNext, focusPrevious } from "../../direct-focus.ts";
-import type { KeyboardEvent } from "../shared/events.ts";
+import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
+import { useFocusManagerRef } from "../shared/focus-scope.ts";
 import { useKeyboard } from "../shared/keyboard.ts";
 import {
   useRenderProps,
@@ -41,33 +41,45 @@ const ARROWS = {
 
 /**
  * A `toolbar` whose controls share one Tab stop's worth of travel: the arrow keys of its
- * orientation move focus between them (wrapping), and Tab leaves the toolbar from either end.
+ * orientation move focus between them (wrapping), and Tab leaves the toolbar from either end;
+ * Tab back in returns to the control that was focused.
  */
 export function Toolbar(props: ToolbarProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, ToolbarContext);
   const orientation = merged.orientation ?? "horizontal";
   const root = useRef<DirectHandle | null>(null);
   const rootRef = useMemo(() => mergeRefs<DirectHandle>(root, ref), [ref]);
+  const focus = useFocusManagerRef(root);
+  // The control that held focus when it left the toolbar: Tab comes back to it.
+  const last = useRef<DirectHandle | null>(null);
+  const onBlurWithin = (event: StateEvent): void => {
+    last.current = event.target;
+  };
+  const onFocusWithin = (event: StateEvent): void => {
+    const remembered = last.current;
+    // Only a keyboard entry lands on an end control; a click focuses what it hit.
+    if (remembered === null || event.focusVisible !== true || event.target === remembered) return;
+    focus.focusFirst({ accept: (handle) => handle === remembered });
+  };
   const { keyboardProps } = useKeyboard({
     onKeyDown: (event: KeyboardEvent) => {
-      const toolbar = root.current;
       const key = event.key.toLowerCase();
       const arrows = ARROWS[orientation];
       const shift = key === "previous" || event.modifiers.includes("shift");
       event.continuePropagation();
-      if (toolbar === null || event.modifiers.some((name) => name !== "shift")) return;
+      if (event.modifiers.some((name) => name !== "shift")) return;
       if (key === "tab" || key === "previous") {
         // Focus the end Tab would leave from, then let the host's own Tab step past it.
-        if (shift) focusFirst(toolbar);
-        else focusLast(toolbar);
+        if (shift) focus.focusFirst();
+        else focus.focusLast();
         return;
       }
       // Arrow keys belong to a text field's caret.
       if (event.target.kind === "input" || event.modifiers.length > 0) return;
       if (key !== arrows.next && key !== arrows.previous) return;
       event.preventDefault();
-      const walk = key === arrows.next ? focusNext : focusPrevious;
-      walk(toolbar, { wrap: true });
+      if (key === arrows.next) focus.focusNext({ wrap: true });
+      else focus.focusPrevious({ wrap: true });
     },
   });
   const resolved = useRenderProps({
@@ -84,6 +96,8 @@ export function Toolbar(props: ToolbarProps): ReactElement {
       "aria-orientation": orientation,
       ...resolved,
       ...keyboardProps,
+      onFocusWithin,
+      onBlurWithin,
       role: "toolbar",
       ref: rootRef,
     }),

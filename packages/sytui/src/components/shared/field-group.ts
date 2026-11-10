@@ -2,9 +2,9 @@ import { useMemo, useRef, useState, type Ref } from "react";
 import type { DirectHandle } from "@sytui/react";
 import { focusFirst } from "../../direct-focus.ts";
 import { FieldErrorContext } from "../field-error/field-error.ts";
-import { FieldContext, useField } from "../shared/field.ts";
-import { provide, type ProvidedValue } from "../shared/slots.ts";
-import { mergeRefs, useEvent } from "../shared/utils.ts";
+import { FieldContext, useField } from "./field.ts";
+import { DEFAULT_SLOT, provide, type ProvidedValue } from "./slots.ts";
+import { mergeRefs, useEvent } from "./utils.ts";
 import { LabelContext } from "../label/label.ts";
 import { TextContext } from "../text/text.ts";
 
@@ -63,6 +63,8 @@ export function useFieldGroup(input: UseFieldGroupInput): FieldGroup {
       provide(LabelContext, { id: field.labelProps.id, onPointerDown: focusControl }),
       provide(TextContext, {
         slots: {
+          // A bare `<Text>` in the group is allowed and unnamed.
+          [DEFAULT_SLOT]: {},
           description: field.descriptionProps,
           errorMessage: field.errorMessageProps,
         },

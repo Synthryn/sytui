@@ -62,6 +62,23 @@ export function useFocusManager(): FocusManager {
   );
 }
 
+/**
+ * A focus manager over the subtree of the element `root` holds, for a component that owns its
+ * own host element (a toolbar). Each walker returns null until `root` is attached.
+ */
+export function useFocusManagerRef(root: { readonly current: DirectHandle | null }): FocusManager {
+  return useMemo<FocusManager>(() => {
+    const within = <Result>(walk: (handle: DirectHandle) => Result | null): Result | null =>
+      root.current === null ? null : walk(root.current);
+    return {
+      focusNext: (options) => within((handle) => focusNext(handle, options)),
+      focusPrevious: (options) => within((handle) => focusPrevious(handle, options)),
+      focusFirst: (options) => within((handle) => focusFirst(handle, options)),
+      focusLast: (options) => within((handle) => focusLast(handle, options)),
+    };
+  }, [root]);
+}
+
 export interface FocusScopeProps {
   /** Tab and Shift+Tab wrap inside the scope and never leave it. */
   contain?: boolean;
@@ -85,16 +102,7 @@ export function FocusScope(props: FocusScopeProps): ReactElement {
   const ref = useMemo(() => mergeRefs<DirectHandle>(root, props.ref), [props.ref]);
   // Read during the first render: a child's `autoFocus` runs before this component's layout effect.
   const [restoreTo] = useState(() => (restoreFocus ? getFocused() : null));
-  const manager = useMemo<FocusManager>(() => {
-    const within = <Result>(walk: (handle: DirectHandle) => Result | null): Result | null =>
-      root.current === null ? null : walk(root.current);
-    return {
-      focusNext: (options) => within((handle) => focusNext(handle, options)),
-      focusPrevious: (options) => within((handle) => focusPrevious(handle, options)),
-      focusFirst: (options) => within((handle) => focusFirst(handle, options)),
-      focusLast: (options) => within((handle) => focusLast(handle, options)),
-    };
-  }, []);
+  const manager = useFocusManagerRef(root);
   useLayoutEffect(() => {
     if (autoFocus) manager.focusFirst();
     // Mount only: a later change of the prop does not steal focus.
