@@ -61,6 +61,11 @@ export function declaredProps(file: string, name: string): ReadonlySet<string> {
 async function interact(view: Mounted, into: Set<string>): Promise<void> {
   await view.user.keyboard("{Tab}");
   for (const name of emitted()) into.add(name);
+  // A lone tab stop holds focus from mount (no focus event on Tab): an arrow moves keyboard focus within it.
+  if (!into.has("data-focus-visible")) {
+    await view.user.keyboard("{ArrowRight}");
+    for (const name of emitted()) into.add(name);
+  }
   const first = view
     .frame()
     .split("\n")

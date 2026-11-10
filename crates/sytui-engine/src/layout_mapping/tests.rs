@@ -257,3 +257,57 @@ fn remembered_non_ascii_measurements_stay_exact_past_the_memo_bound() {
         }
     }
 }
+
+#[test]
+fn percentage_bounds_map_to_basis_points_instead_of_cells() {
+    // `max-w-full` and `style={{ maxWidth: '100%' }}` reach the engine as `full` / a pure percent sum.
+    for (value, points) in [("full", 10_000), ("sum(0,50,0,0,0,0)", 5_000)] {
+        let styles = BTreeMap::from([(String::from("maxWidth"), text(value))]);
+        let mut node = LayoutNode::new(2);
+        mapper()
+            .map_styles_for_parent(&styles, &mut node, LayoutAxis::Row)
+            .expect("percentage bound maps");
+        assert_eq!(node.percent_bounds.max_width, Some(points), "{value}");
+        assert_eq!(node.max_width, None, "{value}");
+    }
+    let fixed = BTreeMap::from([(String::from("maxWidth"), PropertyValue::Integer(12))]);
+    let mut node = LayoutNode::new(2);
+    mapper().map_styles_for_parent(&fixed, &mut node, LayoutAxis::Row).expect("cell bound maps");
+    assert_eq!((node.max_width, node.percent_bounds.max_width), (Some(12), None));
+}
+
+fn overlay_root_align(align_items: Option<&str>) -> crate::layout::LayoutAlign {
+    let session = SessionId::new(1).expect("session");
+    let generation = NodeGeneration::new(1).expect("generation");
+    let (root_id, overlay_id) = (NodeId::new(1).expect("root"), NodeId::new(2).expect("overlay"));
+    let mut root = RetainedNode::new(
+        HostHandle::new(session, root_id, generation),
+        crate::NodeKind::Root,
+        None,
+    );
+    root.children.push(overlay_id);
+    let mut overlay = RetainedNode::new(
+        HostHandle::new(session, overlay_id, generation),
+        crate::NodeKind::View,
+        None,
+    );
+    overlay.parent = Some(root_id);
+    overlay.properties.insert(String::from("overlay"), PropertyValue::Bool(true));
+    if let Some(value) = align_items {
+        overlay.styles.insert(String::from("align-items"), text(value));
+    }
+    let mut state = EngineState::default();
+    state.nodes.insert(root_id, std::sync::Arc::new(root));
+    state.nodes.insert(overlay_id, std::sync::Arc::new(overlay));
+    state.roots.push(root_id);
+    let mapped = mapper()
+        .map_state(&state, &BTreeMap::new(), LayoutViewport { columns: 20, rows: 8 })
+        .expect("overlay maps");
+    mapped.children[0].children[0].align
+}
+
+#[test]
+fn overlay_root_packs_at_the_start_unless_it_authors_align_items() {
+    assert_eq!(overlay_root_align(None), crate::layout::LayoutAlign::Start);
+    assert_eq!(overlay_root_align(Some("center")), crate::layout::LayoutAlign::Center);
+}

@@ -19,6 +19,7 @@ import {
   isDisabled,
   isFocusable,
   isPressable,
+  isTabStop,
   pressCommandId,
 } from "./direct-interaction-props.ts";
 
@@ -98,7 +99,9 @@ export function instanceTarget(
 class SnapshotBuilder {
   readonly targets: InteractionTarget[] = [];
   readonly parents: InputInteractionParent[] = [];
+  /** Tab stops in tree order; `focusOrder` appends `skippedByTab`, so the first entry is the first tab stop. */
   readonly focusOrder: bigint[] = [];
+  readonly skippedByTab: bigint[] = [];
   readonly rootNodes: bigint[] = [];
   readonly modals: ModalScope[] = [];
   readonly extraScopes: FocusScopeDefinition[] = [];
@@ -158,7 +161,7 @@ class SnapshotBuilder {
       ),
     );
     this.parents.push(Object.freeze({ childId: node, parentId: context.parentId }));
-    if (focusable) this.#focusable(node, context.scopes);
+    if (focusable) this.#focusable(node, context.scopes, isTabStop(instance));
     if (isPressable(instance)) this.#press(instance);
     const source = accessibilitySource(instance, context.a11yParent, this.#lookup);
     if (source !== null) this.accessibility.push(source);
@@ -190,8 +193,8 @@ class SnapshotBuilder {
     return { layer: "modal", scopes: [...context.scopes, scope] };
   }
 
-  #focusable(node: bigint, scopes: readonly ModalScope[]): void {
-    this.focusOrder.push(node);
+  #focusable(node: bigint, scopes: readonly ModalScope[], tabStop: boolean): void {
+    (tabStop ? this.focusOrder : this.skippedByTab).push(node);
     if (scopes.length === 0) this.rootNodes.push(node);
     for (const scope of scopes) scope.nodeIds.push(node);
   }
@@ -291,7 +294,8 @@ class SnapshotBuilder {
     return this.accessibility.map((record) => {
       const { activeDescendant, ...state } = record.state;
       const dropActive = activeDescendant !== undefined && !ids.has(BigInt(activeDescendant));
-      const cutRelationships = record.relationships !== undefined && record.relationships.length > 0;
+      const cutRelationships =
+        record.relationships !== undefined && record.relationships.length > 0;
       if (!dropActive && !cutRelationships) return record;
       return {
         ...record,
@@ -352,7 +356,7 @@ export function buildSnapshot(
     accessibility: accessibility.value,
     bindings: Object.freeze(builder.bindings),
     commandTargets: Object.freeze(builder.commandTargets),
-    focusOrder: Object.freeze(builder.focusOrder),
+    focusOrder: Object.freeze([...builder.focusOrder, ...builder.skippedByTab]),
     focusScopes: builder.scopes(),
     hitRegions: Object.freeze([]),
     parents: Object.freeze(builder.parents),

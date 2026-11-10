@@ -1033,3 +1033,44 @@ fn fractional_flex_children_preserve_insets_for_every_indivisible_split() {
         }
     }
 }
+
+#[test]
+fn percentage_max_width_resolves_against_the_containing_block() {
+    for (points, expected) in [(10_000_u32, 40_u32), (5_000, 20)] {
+        let mut child = LayoutNode::new(2);
+        child.width = LayoutLength::fixed(60);
+        child.height = LayoutLength::fixed(1);
+        child.percent_bounds.max_width = Some(points);
+        let mut parent = LayoutNode::new(1);
+        parent.direction = LayoutAxis::Column;
+        parent.width = LayoutLength::fixed(40);
+        parent.height = LayoutLength::fixed(4);
+        parent.set_children(vec![child]);
+        let result = LayoutAdapter::new()
+            .solve(&LayoutRequest::new(LayoutViewport { columns: 40, rows: 4 }, parent))
+            .expect("percentage bound solves");
+        assert_eq!(placement(&result, 2).rect.width, expected, "{points} basis points");
+    }
+}
+
+#[test]
+fn overlay_root_align_center_centres_children_across_the_main_axis() {
+    let mut content = LayoutNode::new(3);
+    content.width = LayoutLength::fixed(10);
+    content.height = LayoutLength::fixed(2);
+    let mut overlay = LayoutNode::new(2);
+    overlay.overlay = true;
+    overlay.direction = LayoutAxis::Column;
+    overlay.align = LayoutAlign::Center;
+    overlay.width = LayoutLength::fixed(30);
+    overlay.height = LayoutLength::fixed(4);
+    overlay.set_children(vec![content]);
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(
+            LayoutViewport { columns: 40, rows: 12 },
+            root(vec![overlay], 40, 12),
+        ))
+        .expect("overlay solves");
+    let overlay = placement(&result, 2).rect;
+    assert_eq!(placement(&result, 3).rect.x, overlay.x + 10);
+}
