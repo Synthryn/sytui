@@ -1196,3 +1196,37 @@ fn delta_drain_of_a_shared_geometry_is_empty_and_carries_the_new_witness() {
     assert_eq!(geometry(2).witness.transaction, "3");
     assert_ne!(geometry(3).geometry_hash, geometry(2).geometry_hash);
 }
+
+#[test]
+fn delta_drain_sends_a_full_snapshot_when_a_repeated_key_leaves_the_host_without_a_baseline() {
+    use crate::session::CompletedCommit;
+
+    let session = NativeSession::with_event_limit(4);
+    for bytes in [root_batch(1), child_batch(2), set_child_text_batch(3, "reedy")] {
+        session.commit_handle(&bytes).expect("commit accepted");
+    }
+    wait_for_ready_events_count(&session, 3);
+    {
+        // A repeated key cannot be addressed by a host delta, so the host holds no baseline for it.
+        let mut state = session.state.lock().assert_value("state lock");
+        let mut repeated = None;
+        for completed in &mut state.completed {
+            let CompletedCommit::Event { event, .. } = completed else { continue };
+            let shared = repeated.get_or_insert_with(|| {
+                let mut geometry =
+                    event.applied.as_ref().assert_value("applied").geometry.as_ref().clone();
+                let placement = geometry.placements.first().assert_value("placement").clone();
+                geometry.placements.push(placement);
+                std::sync::Arc::new(geometry)
+            });
+            event.share_geometry(std::sync::Arc::clone(shared));
+        }
+    }
+    for event in session.drain_events_delta_handle(3).expect("delta drain") {
+        assert!(
+            !event.applied.as_ref().assert_value("applied").geometry.delta,
+            "transaction {} must be a full snapshot",
+            event.transaction,
+        );
+    }
+}

@@ -13,7 +13,7 @@ mod semantic_observables;
 mod types;
 mod worker;
 
-#[cfg(feature = "standalone")]
+#[cfg(any(feature = "standalone", test))]
 pub(super) use types::CompletedCommit;
 pub(crate) use types::NativeTerminalControl;
 #[cfg(test)]

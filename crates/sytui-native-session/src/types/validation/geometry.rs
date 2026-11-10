@@ -112,6 +112,18 @@ impl NativeInteractionGeometry {
             && self.witness.rows == u32::from(rows)
     }
 
+    /// True when every placement and hit-region key is unique, so a host that
+    /// received this snapshot in full can apply keyed deltas against it.
+    pub(crate) fn is_delta_baseline(&self) -> bool {
+        let mut placements = std::collections::HashSet::with_capacity(self.placements.len());
+        let mut hit_regions = std::collections::HashSet::with_capacity(self.hit_regions.len());
+        !self.delta
+            && self.placements.iter().all(|placement| placements.insert(&placement.native_node))
+            && self.hit_regions.iter().all(|region| {
+                hit_regions.insert((&region.target.native_node, &region.owner.native_node))
+            })
+    }
+
     /// Reduces this full snapshot to the entries that differ from `baseline`,
     /// the geometry the host last received. Returns `None` (send a full
     /// snapshot) when either side repeats a key, because a keyed delta could

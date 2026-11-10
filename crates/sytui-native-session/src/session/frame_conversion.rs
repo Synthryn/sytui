@@ -614,8 +614,11 @@ impl CompactNativeEvent {
             .as_ref()
             .map(|applied| applied.to_native_delta(baseline.as_ref()))
             .transpose()?;
-        if let Some(applied) = self.applied.as_ref() {
-            *baseline = Some(Arc::clone(&applied.geometry));
+        // A repeated key leaves the host without a baseline it can address, so the
+        // next drain must be a full snapshot rather than a delta against it.
+        if let (Some(source), Some(native)) = (self.applied.as_ref(), applied.as_ref()) {
+            *baseline = (native.geometry.delta || native.geometry.is_delta_baseline())
+                .then(|| Arc::clone(&source.geometry));
         }
         Ok(NativeEvent {
             kind: self.kind,
