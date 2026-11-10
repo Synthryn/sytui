@@ -1,4 +1,6 @@
 import type { ComponentDoc, ComponentGroup } from "./shared/doc.ts";
+import autocompleteDoc from "./autocomplete/autocomplete.doc.ts";
+import comboBoxDoc from "./combo-box/combo-box.doc.ts";
 import breadcrumbDoc from "./breadcrumbs/breadcrumb.doc.ts";
 import breadcrumbsDoc from "./breadcrumbs/breadcrumbs.doc.ts";
 import disclosureGroupDoc from "./disclosure/disclosure-group.doc.ts";
@@ -138,6 +140,8 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   toggleButtonDoc,
   popoverDoc,
   selectDoc,
+  comboBoxDoc,
+  autocompleteDoc,
   selectValueDoc,
   menuDoc,
   menuItemDoc,

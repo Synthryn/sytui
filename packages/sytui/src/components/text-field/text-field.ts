@@ -57,6 +57,9 @@ export interface TextFieldBaseProps {
   "aria-label"?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
+  /** Set by an `Autocomplete`: the item of its collection that has virtual focus, and that it filters as the text changes. */
+  "aria-activedescendant"?: string;
+  "aria-autocomplete"?: "list" | "none";
   slot?: string | null;
   ref?: Ref<DirectHandle>;
 }
@@ -76,6 +79,12 @@ export function fieldInputProps(
   const { ref, ...naming } = field.fieldProps;
   return {
     ...naming,
+    ...(props["aria-activedescendant"] === undefined
+      ? {}
+      : { "aria-activedescendant": props["aria-activedescendant"] }),
+    ...(props["aria-autocomplete"] === undefined
+      ? {}
+      : { "aria-autocomplete": props["aria-autocomplete"] }),
     ref,
     value: state.value,
     onChange: state.onChange,

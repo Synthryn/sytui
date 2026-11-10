@@ -52,6 +52,12 @@ export interface InputProps extends RenderProps<InputRenderProps> {
   "aria-label"?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
+  /** Set by a combo box or autocomplete: the popup and the item the collection's virtual focus is on. */
+  "aria-expanded"?: boolean;
+  "aria-haspopup"?: "listbox" | "menu";
+  "aria-controls"?: string;
+  "aria-activedescendant"?: string;
+  "aria-autocomplete"?: "list" | "none";
   slot?: string | null;
   ref?: Ref<DirectHandle>;
 }

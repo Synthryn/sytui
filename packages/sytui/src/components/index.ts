@@ -345,3 +345,13 @@ export {
   type TooltipRenderProps,
   type TooltipTriggerComponentProps,
 } from "./tooltip/index.ts";
+export {
+  ComboBox,
+  ComboBoxContext,
+  ComboBoxStateContext,
+  type ComboBoxOpenTrigger,
+  type ComboBoxProps,
+  type ComboBoxRenderProps,
+  type ComboBoxValue,
+} from "./combo-box/index.ts";
+export { Autocomplete, type AutocompleteProps } from "./autocomplete/index.ts";

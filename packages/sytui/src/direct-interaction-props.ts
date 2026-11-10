@@ -32,7 +32,8 @@ export function isPressable(instance: DirectInstance): boolean {
 }
 
 export function isFocusable(instance: DirectInstance): boolean {
-  if (isDisabled(instance)) return false;
+  // An item with virtual focus is pressable but never takes native focus from its input.
+  if (isDisabled(instance) || instance.props.focusable === false) return false;
   return (
     instance.kind === "input" ||
     isPressable(instance) ||

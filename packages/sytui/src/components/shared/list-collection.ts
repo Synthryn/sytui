@@ -1,5 +1,6 @@
 import {
   createElement,
+  useContext,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -16,6 +17,8 @@ import {
   itemLayoutOf,
   useCollator,
   useCollectionSource,
+  CollectionFilterContext,
+  filterNodes,
   useSelectableCollection,
   useSelectableItem,
   type CollectionSelectionManager,
@@ -68,8 +71,17 @@ export interface ListBehaviorProps {
 /** The state of a list-like collection built from its props (children, `items`, selection). */
 export function useListCollectionState<Item>(props: ListCollectionProps<Item>): ListState<Item> {
   const source = useCollectionSource<Item>(props);
+  const matches = useContext(CollectionFilterContext);
+  const filter = useMemo(
+    () =>
+      matches === null
+        ? undefined
+        : (nodes: Iterable<Node<Item>>): Iterable<Node<Item>> => filterNodes(nodes, matches),
+    [matches],
+  );
   const state = useListState<Item>({
     ...source,
+    filter,
     selectionMode: props.selectionMode ?? "none",
     selectionBehavior: props.selectionBehavior,
     selectedKeys: props.selectedKeys,

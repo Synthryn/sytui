@@ -18,9 +18,9 @@ export function useCollator(options: Intl.CollatorOptions = {}): Intl.Collator {
 
 /** Locale-aware string matching (RAC `useFilter`): `string` has `substring` at its start, end or anywhere. */
 export interface Filter {
-  startsWith(string: string, substring: string): boolean;
-  endsWith(string: string, substring: string): boolean;
-  contains(string: string, substring: string): boolean;
+  startsWith: (string: string, substring: string) => boolean;
+  endsWith: (string: string, substring: string) => boolean;
+  contains: (string: string, substring: string) => boolean;
 }
 
 /**

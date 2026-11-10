@@ -1,4 +1,4 @@
-import { useEffect, useRef, type Ref } from "react";
+import { useContext, useEffect, useRef, type Ref } from "react";
 import type { Key } from "react-stately";
 import type { DirectHandle } from "@sytui/react";
 import type { KeyboardEvent, PressEvent } from "../events.ts";
@@ -7,6 +7,7 @@ import { usePress } from "../press.ts";
 import { useEvent } from "../utils.ts";
 import { hasNonContiguousModifier, hasPrimaryModifier } from "./modifiers.ts";
 import type { CollectionSelectionManager } from "./use-selectable-collection.ts";
+import { VirtualFocusContext, virtualItemId } from "./virtual-focus.ts";
 
 /** What selects an item: a press, with the modifiers held (a pointer press carries none until the host reports them). */
 export interface SelectGesture {
@@ -45,7 +46,7 @@ export interface UseSelectableItemProps {
   isTabStop?: boolean | undefined;
   /** Select (or act) when the press is released instead of when it starts: menus and select lists. */
   shouldSelectOnPressUp?: boolean | undefined;
-  /** Focus stays in another element (a combo box input); the item is never focused natively. */
+  /** Focus stays in another element (a combo box input); the item is never focused natively. Default: inside a `VirtualFocusContext`. */
   shouldUseVirtualFocus?: boolean | undefined;
   /** The item's primary or secondary action (see `hasAction`). */
   onAction?: (() => void) | undefined;
@@ -86,12 +87,13 @@ function isSpace(key: string): boolean {
  * in replace mode the action is secondary (Enter) and Space still selects.
  */
 export function useSelectableItem(props: UseSelectableItemProps): SelectableItemResult {
+  const virtual = useContext(VirtualFocusContext);
   const {
     selectionManager: manager,
     key,
     isTabStop = false,
     shouldSelectOnPressUp = false,
-    shouldUseVirtualFocus = false,
+    shouldUseVirtualFocus = virtual !== null,
     onAction,
     actionKeys = ["enter"],
   } = props;
@@ -164,9 +166,22 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
   ]);
 
   const isFocused = isFocusedKey && manager.isFocused;
+  // What Enter does to the focused item when the input that holds focus forwards it.
+  useEffect(() => {
+    if (virtual === null || !isFocusedKey) return undefined;
+    const press = (): void => {
+      if (hasAction) act();
+      else if (allowsSelection) selectItem(manager, key, { pointerType: "keyboard" });
+    };
+    virtual.press.current = press;
+    return () => {
+      if (virtual.press.current === press) virtual.press.current = null;
+    };
+  });
   return {
     itemProps: {
       ...focusable.focusableProps,
+      ...(virtual === null ? {} : { id: virtualItemId(virtual.idPrefix, key) }),
       ...(shouldUseVirtualFocus ? { focusable: false } : {}),
       ...pressProps,
     },

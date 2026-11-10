@@ -56,3 +56,7 @@ export type {
 export { useCollator, useFilter } from "./use-filter.ts";
 export type { Filter } from "./use-filter.ts";
 export { assertUniqueKeys } from "./unique-keys.ts";
+export { CollectionFilterContext, filterNodes } from "./filter.ts";
+export type { ItemFilter } from "./filter.ts";
+export { VirtualFocusContext, createVirtualFocus, virtualItemId } from "./virtual-focus.ts";
+export type { VirtualFocus } from "./virtual-focus.ts";

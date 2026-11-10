@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useContext, useEffect, useLayoutEffect } from "react";
 import type { Key, ListState } from "react-stately";
 import type { DirectKeyEvent } from "../../../direct-events.ts";
 import type { KeyboardEvent, StateEvent } from "../events.ts";
@@ -7,6 +7,7 @@ import { useEvent } from "../utils.ts";
 import type { KeyboardDelegate } from "./keyboard-delegate.ts";
 import { hasNonContiguousModifier, hasPrimaryModifier } from "./modifiers.ts";
 import { useTypeSelect } from "./use-type-select.ts";
+import { VirtualFocusContext, virtualItemId } from "./virtual-focus.ts";
 
 /** The selection manager every collection state hook returns (`useListState().selectionManager`). */
 export type CollectionSelectionManager = ListState<unknown>["selectionManager"];
@@ -121,7 +122,12 @@ function handleArrow(context: KeyContext, arrow: Arrow, event: KeyboardEvent): b
   if (!arrow.supported || (arrow.vertical ? !context.vertical : !context.horizontal)) return false;
   event.preventDefault();
   const from = manager.focusedKey;
-  let next = from === null ? (delegate.getFirstKey?.() ?? null) : arrow.step(from);
+  // Nothing focused (only so with virtual focus): Down starts at the first item, Up at the last.
+  const fromEnd = arrow.vertical && arrow.wrapTo === "last";
+  let next =
+    from === null
+      ? ((fromEnd ? delegate.getLastKey?.() : delegate.getFirstKey?.()) ?? null)
+      : arrow.step(from);
   if (next === null && context.shouldFocusWrap) {
     next =
       arrow.wrapTo === "first"
@@ -194,6 +200,16 @@ function handleKey(context: KeyContext, event: KeyboardEvent): boolean {
   return handleSelectionKey(context, key, event);
 }
 
+/** The keys a collection with virtual focus takes from its input. */
+const VIRTUAL_KEYS: Readonly<Record<string, true>> = {
+  arrowdown: true,
+  arrowup: true,
+  arrowleft: true,
+  arrowright: true,
+  pagedown: true,
+  pageup: true,
+};
+
 /**
  * Keyboard and focus for a collection of items with roving focus (react-aria's
  * `useSelectableCollection`): arrows, Home/End, PageUp/PageDown, typeahead, Shift to extend a
@@ -226,16 +242,55 @@ export function useSelectableCollection(
     horizontal: orientation !== "vertical",
     direction: props.direction ?? "ltr",
   };
+  const virtual = useContext(VirtualFocusContext);
   const { keyboardProps } = useKeyboard({
     onKeyDown: (event) => {
-      // Arrow keys, Home/End and typing belong to a text field inside an item.
-      const handled =
-        event.target.kind !== "input" &&
-        (handleKey(context, event) ||
-          (props.disallowTypeAhead !== true && typeSelectProps.onKeyDown?.(event) === true));
+      let handled: boolean;
+      if (virtual === null) {
+        // Arrow keys, Home/End and typing belong to a text field inside an item.
+        handled =
+          event.target.kind !== "input" &&
+          (handleKey(context, event) ||
+            (props.disallowTypeAhead !== true && typeSelectProps.onKeyDown?.(event) === true));
+      } else {
+        // The keys come from the input that holds focus: it keeps typing, Home/End, Ctrl+A and Escape.
+        const key = event.key.toLowerCase();
+        handled = Object.hasOwn(VIRTUAL_KEYS, key) && handleKey(context, event);
+      }
       if (!handled) event.continuePropagation();
     },
   });
+  const onKeys = keyboardProps.onKeyDown;
+  useLayoutEffect(() => {
+    if (virtual === null || onKeys === undefined) return undefined;
+    virtual.keys.current = onKeys;
+    return () => {
+      if (virtual.keys.current === onKeys) virtual.keys.current = null;
+    };
+  }, [virtual, onKeys]);
+  const clearFocus = useEvent((): void => manager.setFocusedKey(null));
+  const { focusedKey } = manager;
+  const activeId =
+    virtual === null || focusedKey === null || manager.collection.getItem(focusedKey) === null
+      ? null
+      : virtualItemId(virtual.idPrefix, focusedKey);
+  useLayoutEffect(() => {
+    if (virtual === null) return undefined;
+    virtual.clear.current = clearFocus;
+    return () => {
+      if (virtual.clear.current === clearFocus) virtual.clear.current = null;
+    };
+  }, [virtual, clearFocus]);
+  useLayoutEffect(() => {
+    if (virtual === null) return undefined;
+    virtual.setActiveId(activeId);
+    return () => virtual.setActiveId(null);
+  }, [virtual, activeId]);
+  // The input holds focus for as long as the collection shows its focused item.
+  const setFocused = useEvent((): void => manager.setFocused(true));
+  useEffect(() => {
+    if (virtual !== null) setFocused();
+  }, [virtual, setFocused]);
 
   const onFocusWithin = useEvent((): void => manager.setFocused(true));
   const onBlurWithin = useEvent((): void => manager.setFocused(false));

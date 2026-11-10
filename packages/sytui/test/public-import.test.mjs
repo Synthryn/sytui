@@ -53,6 +53,7 @@ const ui = await import("sytui/ui");
 
 test("compiled facade entrypoint exposes the application lifecycle", () => {
   assert.deepEqual(Object.keys(facade).toSorted(), [
+    "Autocomplete",
     "BarTrack",
     "Breadcrumb",
     "Breadcrumbs",
@@ -93,6 +94,9 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "ColorWheelContext",
     "ColorWheelStateContext",
     "ColorWheelTrack",
+    "ComboBox",
+    "ComboBoxContext",
+    "ComboBoxStateContext",
     "DEFAULT_COMPONENT_THEME",
     "DEFAULT_FOOTER_HEIGHT",
     "DEFAULT_RESOURCE_PROFILE",

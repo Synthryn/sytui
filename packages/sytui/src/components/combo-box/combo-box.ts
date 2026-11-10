@@ -1,0 +1,456 @@
+import {
+  createElement,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from "react";
+import { useComboBoxState, type ComboBoxState, type Key } from "react-stately";
+import type { DirectHandle } from "@sytui/react";
+import { ButtonContext, type ButtonProps } from "../button/button.ts";
+import { FieldErrorContext } from "../field-error/field-error.ts";
+import { FormStateContext, useFormField, type ValidationBehavior } from "../form/form-context.ts";
+import {
+  useFormValidationState,
+  type FormValidationState,
+  type ValidationResult,
+} from "../form/form-validation.ts";
+import { LabelContext } from "../label/label.ts";
+import { findListBox } from "../list-box/find-list-box.ts";
+import { ListBoxContext, ListStateContext, type ListBoxProps } from "../list-box/list-box.ts";
+import { OverlayTriggerStateContext } from "../popover/overlay-trigger-state.ts";
+import { PopoverContext, type PopoverProps } from "../popover/popover.ts";
+import { TextContext } from "../text/text.ts";
+import { InputContext, type InputProps } from "../text-field/input.ts";
+import {
+  VirtualFocusContext,
+  type VirtualFocus,
+  createVirtualFocus,
+  useCollectionSource,
+  useFilter,
+  virtualItemId,
+} from "../shared/collections/index.ts";
+import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
+import { FieldContext, useField } from "../shared/field.ts";
+import { useLocale } from "../shared/i18n.ts";
+import {
+  toIntrinsicProps,
+  useRenderProps,
+  type ClassNameProp,
+  type RenderValues,
+  type StyleProp,
+} from "../shared/props-render.ts";
+import {
+  DEFAULT_SLOT,
+  Provider,
+  createSlotContext,
+  provide,
+  useContextProps,
+} from "../shared/slots.ts";
+import { defineStrings } from "../shared/strings.ts";
+import { mergeRefs, useEvent } from "../shared/utils.ts";
+import { ComboBoxStateContext } from "./combo-box-state.ts";
+
+export interface ComboBoxRenderProps extends RenderValues {
+  isOpen: boolean;
+  isDisabled: boolean;
+  isInvalid: boolean;
+  isRequired: boolean;
+  /** The input has focus. */
+  isFocused: boolean;
+}
+
+/** What `validate` receives: the text in the input and the chosen key. */
+export interface ComboBoxValue {
+  inputValue: string;
+  selectedKey: Key | null;
+}
+
+/** What opened the popup: focus, typing, or the button / arrow keys. */
+export type ComboBoxOpenTrigger = "focus" | "input" | "manual";
+
+export interface ComboBoxProps {
+  id?: string;
+  /** A `Label`, a `Group` with an `Input` and a `Button`, `Text slot="description"`, `FieldError`, and a `Popover` holding a literal `ListBox`: the options are read from it. */
+  children?: ReactNode;
+  className?: ClassNameProp<ComboBoxRenderProps>;
+  style?: StyleProp<ComboBoxRenderProps>;
+  /** The options when they come from outside (controlled): they are shown unfiltered. Default: the `ListBox`'s own. */
+  items?: Iterable<unknown>;
+  /** The options (uncontrolled): the combo box filters them. */
+  defaultItems?: Iterable<unknown>;
+  /** The chosen key (controlled); null for none. */
+  selectedKey?: Key | null;
+  defaultSelectedKey?: Key | null;
+  onSelectionChange?: (key: Key | null) => void;
+  /** The text in the input (controlled). */
+  inputValue?: string;
+  defaultInputValue?: string;
+  onInputChange?: (value: string) => void;
+  /** Called when the popup opens or closes, with what opened it. */
+  onOpenChange?: (isOpen: boolean, trigger?: ComboBoxOpenTrigger) => void;
+  /** What opens the popup: typing (`"input"`, default), focusing the input (`"focus"`), or only the button and arrow keys (`"manual"`). */
+  menuTrigger?: ComboBoxOpenTrigger;
+  /** The input may hold text that matches no option; it is committed instead of being reverted. */
+  allowsCustomValue?: boolean;
+  /** The popup stays open with no matching option (show an empty state). */
+  allowsEmptyCollection?: boolean;
+  /** Decides which options match the input; default: the text contains the input, ignoring case and accents. */
+  defaultFilter?: (textValue: string, inputValue: string) => boolean;
+  /** Options that cannot be chosen; defaults to the `ListBox`'s `disabledKeys`. */
+  disabledKeys?: Iterable<Key>;
+  isDisabled?: boolean;
+  isReadOnly?: boolean;
+  isRequired?: boolean;
+  isInvalid?: boolean;
+  /** Returns the error message(s) of an invalid value; nothing or `true` when valid. */
+  validate?: (value: ComboBoxValue) => ValidationResult;
+  validationBehavior?: ValidationBehavior;
+  /** The key of the value in `Form`'s submitted data. */
+  name?: string;
+  /** What `name` submits: the chosen option's key, or the text in the input. Default `"text"` with `allowsCustomValue`, else `"key"`. */
+  formValue?: "key" | "text";
+  autoFocus?: boolean;
+  onFocus?: (event: StateEvent) => void;
+  onBlur?: (event: StateEvent) => void;
+  onFocusChange?: (isFocused: boolean) => void;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
+  slot?: string | null;
+  ref?: Ref<DirectHandle>;
+}
+
+/** Slot context of `ComboBox`. */
+export const ComboBoxContext = createSlotContext<ComboBoxProps, DirectHandle>();
+
+export const COMBO_BOX_CLASS_NAME = "flex-col";
+
+const comboBoxString = defineStrings<"showSuggestions">({
+  en: { showSuggestions: "Show suggestions" },
+  de: { showSuggestions: "Vorschläge anzeigen" },
+  ja: { showSuggestions: "候補を表示" },
+  he: { showSuggestions: "הצג הצעות" },
+});
+
+/** What a browser says about a required empty field. */
+const VALUE_MISSING = {
+  isInvalid: true,
+  validationErrors: ["Please fill out this field."],
+} as const;
+
+interface InputInput {
+  merged: ComboBoxProps;
+  state: ComboBoxState<unknown>;
+  validation: FormValidationState;
+  inputId: string;
+  listId: string;
+  controlRef: Ref<DirectHandle> | undefined;
+  naming: { "aria-label"?: string; "aria-labelledby"?: string; "aria-describedby"?: string };
+  virtual: VirtualFocus;
+  /** Whether a change of the text or the choice is waiting for its validation to show. */
+  dirty: { current: boolean };
+  /** Whether the popup was open when the input lost focus (a press on the button blurs it). */
+  openOnBlur: { current: boolean };
+}
+
+/** The props of the `Input`: the text, the combobox wiring and the keys that drive the popup. */
+function comboBoxInputProps(input: InputInput): InputProps {
+  const { merged, state, validation, virtual, dirty, openOnBlur } = input;
+  const editable = merged.isDisabled !== true && merged.isReadOnly !== true;
+  const focusedKey = state.selectionManager.focusedKey;
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (!editable) {
+      event.continuePropagation();
+      return;
+    }
+    const { key } = event;
+    const plain = event.modifiers.length === 0;
+    if ((key === "ArrowDown" || key === "ArrowUp") && plain) {
+      event.preventDefault();
+      if (state.isOpen) virtual.keys.current?.(event);
+      else state.open(key === "ArrowDown" ? "first" : "last", "manual");
+    } else if ((key === "PageDown" || key === "PageUp") && plain && state.isOpen) {
+      virtual.keys.current?.(event);
+    } else if (key === "Enter" && plain) {
+      // An open popup is choosing: the key must not also submit the form.
+      if (state.isOpen) event.preventDefault();
+      state.commit();
+    } else if (key === "Escape" && plain) {
+      // Nothing chosen to revert to and nothing typed: let Escape close what contains the field.
+      if (
+        state.selectedKey !== null ||
+        state.inputValue === "" ||
+        merged.allowsCustomValue === true
+      ) {
+        event.continuePropagation();
+      }
+      state.revert();
+    } else {
+      // The caret moves: the focused option no longer follows the text.
+      if (key === "Home" || key === "End" || key === "ArrowLeft" || key === "ArrowRight") {
+        state.selectionManager.setFocusedKey(null);
+      }
+      event.continuePropagation();
+    }
+  };
+  return {
+    id: input.inputId,
+    ref: input.controlRef,
+    role: "combobox",
+    "aria-expanded": state.isOpen,
+    "aria-haspopup": "listbox",
+    "aria-autocomplete": "list",
+    "aria-controls": state.isOpen ? input.listId : undefined,
+    "aria-activedescendant":
+      state.isOpen && focusedKey !== null ? virtualItemId(virtual.idPrefix, focusedKey) : undefined,
+    ...input.naming,
+    value: state.inputValue,
+    onChange: (value: string) => {
+      dirty.current = true;
+      state.setInputValue(value);
+    },
+    isDisabled: merged.isDisabled === true,
+    isReadOnly: merged.isReadOnly === true,
+    isRequired: merged.isRequired === true,
+    isInvalid: validation.displayValidation.isInvalid,
+    ...(merged.autoFocus === undefined ? {} : { autoFocus: merged.autoFocus }),
+    onFocus: (event: StateEvent) => {
+      openOnBlur.current = false;
+      state.setFocused(true);
+      merged.onFocus?.(event);
+    },
+    onBlur: (event: StateEvent) => {
+      openOnBlur.current = state.isOpen;
+      state.setFocused(false);
+      if (dirty.current) {
+        dirty.current = false;
+        validation.commitValidation();
+      }
+      merged.onBlur?.(event);
+    },
+    ...(merged.onFocusChange === undefined ? {} : { onFocusChange: merged.onFocusChange }),
+    onKeyDown,
+  };
+}
+
+/** Validation of the value and its registration with the enclosing `Form`. */
+function useComboBoxValidation(
+  merged: ComboBoxProps,
+  state: ComboBoxState<unknown>,
+  dirty: { current: boolean },
+  focus: () => void,
+): FormValidationState {
+  const form = useContext(FormStateContext);
+  const behavior = merged.validationBehavior ?? form?.validationBehavior ?? "native";
+  const { selectedKey, inputValue } = state;
+  const asText =
+    (merged.formValue ?? (merged.allowsCustomValue === true ? "text" : "key")) === "text";
+  const value = asText ? inputValue : selectedKey === null ? "" : String(selectedKey);
+  const { validate } = merged;
+  const validation = useFormValidationState({
+    isInvalid: merged.isInvalid,
+    validate: validate === undefined ? undefined : () => validate({ inputValue, selectedKey }),
+    validationBehavior: behavior,
+    name: merged.name,
+    value,
+    ...(behavior === "native" && merged.isRequired === true && value === ""
+      ? { builtinValidation: VALUE_MISSING }
+      : {}),
+  });
+  // A choice is what the user commits: its validation shows once the new value has rendered.
+  const commit = useEvent((): void => validation.commitValidation());
+  useEffect(() => {
+    if (!dirty.current) return;
+    dirty.current = false;
+    commit();
+  }, [selectedKey, dirty, commit]);
+  useFormField(form, {
+    name: merged.name,
+    validationBehavior: behavior,
+    value: () => value,
+    commit: () => {
+      validation.commitValidation();
+      return validation.realtimeValidation;
+    },
+    reset: () => {
+      if (merged.selectedKey === undefined) state.setSelectedKey(state.defaultSelectedKey);
+      if (merged.inputValue === undefined) state.setInputValue(state.defaultInputValue);
+      validation.resetValidation();
+    },
+    focus,
+  });
+  return validation;
+}
+
+interface ToggleInput {
+  state: ComboBoxState<unknown>;
+  locale: string;
+  inputRef: { current: DirectHandle | null };
+  openOnBlur: { current: boolean };
+  isUnavailable: boolean;
+}
+
+/** The props of the `Button` that opens and closes the popup. */
+function toggleButtonProps(input: ToggleInput): ButtonProps {
+  const { state, inputRef, openOnBlur } = input;
+  return {
+    excludeFromTabOrder: true,
+    isDisabled: input.isUnavailable,
+    "aria-label": comboBoxString(input.locale, "showSuggestions"),
+    "aria-haspopup": "listbox",
+    "aria-expanded": state.isOpen,
+    onPress: () => {
+      // The press moved focus off the input, which closed an open popup: that press closes it.
+      const wasOpen = state.isOpen || openOnBlur.current;
+      openOnBlur.current = false;
+      inputRef.current?.focus();
+      if (!wasOpen) state.open(null, "manual");
+    },
+  };
+}
+
+/** The props of the `Popover`: anchored under the input, which keeps focus. */
+function popupProps(inputRef: { current: DirectHandle | null }): PopoverProps {
+  return {
+    triggerRef: inputRef,
+    trigger: "ComboBox",
+    placement: "bottom start",
+    // The input keeps focus; a press outside moves it, which closes the popup.
+    isNonModal: true,
+    // The list is at least as wide as the input (a cell is 8px wide).
+    style: ({ defaultStyle }) => {
+      const width = inputRef.current?.getRect()?.width;
+      return width === undefined
+        ? { ...defaultStyle }
+        : { ...defaultStyle, minWidth: `${width * 8}px` };
+    },
+  };
+}
+
+/**
+ * A labelled text input with a popup list of suggestions: compose `Label`, a `Group` holding an
+ * `Input` and a `Button`, `Text slot="description"`, `FieldError` and a `Popover` holding a
+ * `ListBox` (a literal element: the combo box builds its items from it, so give it `items`,
+ * `children` or both). Typing filters the options (`defaultFilter`); focus stays in the input
+ * while ArrowDown and ArrowUp move a virtual focus through the list, published as
+ * `aria-activedescendant`. Enter chooses the focused option, Escape reverts the text to the
+ * choice. Put the `ListBox` in a `Virtualizer` to window large option sets, and bound its height
+ * (`className="flex flex-col overflow-y-auto max-h-20"`): the popup has none, so every row would show.
+ */
+export function ComboBox(props: ComboBoxProps): ReactElement {
+  const [merged, ref] = useContextProps(props, props.ref, ComboBoxContext);
+  const { locale } = useLocale();
+  const listBox = findListBox(merged.children);
+  if (listBox === undefined) {
+    throw new Error("A ComboBox needs a ListBox among its children (inside its Popover)");
+  }
+  const source = useCollectionSource<unknown>(listBox.props);
+  const { contains } = useFilter();
+  const dirty = useRef(false);
+  const openOnBlur = useRef(false);
+  const state = useComboBoxState<unknown>({
+    ...source,
+    items: merged.items,
+    defaultItems: merged.defaultItems ?? listBox.props.items,
+    disabledKeys: merged.disabledKeys ?? listBox.props.disabledKeys,
+    selectedKey: merged.selectedKey,
+    defaultSelectedKey: merged.defaultSelectedKey,
+    onSelectionChange: (key) => {
+      dirty.current = true;
+      merged.onSelectionChange?.(key);
+    },
+    inputValue: merged.inputValue,
+    defaultInputValue: merged.defaultInputValue,
+    onInputChange: merged.onInputChange,
+    onOpenChange: merged.onOpenChange,
+    menuTrigger: merged.menuTrigger,
+    allowsCustomValue: merged.allowsCustomValue,
+    allowsEmptyCollection: merged.allowsEmptyCollection,
+    defaultFilter: merged.defaultFilter ?? contains,
+    isDisabled: merged.isDisabled,
+    isReadOnly: merged.isReadOnly,
+  });
+  const field = useField({ ...merged, ref: undefined });
+  const validation = useComboBoxValidation(merged, state, dirty, field.context.focusControl);
+  const inputId = useId();
+  const listId = useId();
+  const virtual = useMemo(() => createVirtualFocus(listId), [listId]);
+  const inputRef = useRef<DirectHandle | null>(null);
+  const { ref: fieldRef, ...naming } = field.fieldProps;
+  const controlRef = useMemo(() => mergeRefs<DirectHandle>(inputRef, fieldRef), [fieldRef]);
+  const inputProps = comboBoxInputProps({
+    merged,
+    state,
+    validation,
+    inputId,
+    listId,
+    controlRef,
+    naming,
+    virtual,
+    dirty,
+    openOnBlur,
+  });
+  const buttonProps = toggleButtonProps({
+    state,
+    locale,
+    inputRef,
+    openOnBlur,
+    isUnavailable: merged.isDisabled === true || merged.isReadOnly === true,
+  });
+  const popoverProps = popupProps(inputRef);
+  const listBoxProps: ListBoxProps<never> = {
+    id: listId,
+    autoFocus: state.focusStrategy ?? false,
+    escapeKeyBehavior: "none",
+    ...(naming["aria-label"] === undefined
+      ? { "aria-labelledby": naming["aria-labelledby"] }
+      : { "aria-label": naming["aria-label"] }),
+  };
+  const values: ComboBoxRenderProps = {
+    isOpen: state.isOpen,
+    isDisabled: merged.isDisabled === true,
+    isInvalid: validation.displayValidation.isInvalid,
+    isRequired: merged.isRequired === true,
+    isFocused: state.isFocused,
+    ...(state.isOpen ? { state: "open" } : {}),
+  };
+  const resolved = useRenderProps({
+    ...merged,
+    values,
+    defaultClassName: COMBO_BOX_CLASS_NAME,
+  });
+  return createElement(
+    FieldContext.Provider,
+    { value: field.context },
+    createElement(Provider, {
+      values: [
+        provide(LabelContext, field.labelProps),
+        provide(TextContext, {
+          slots: {
+            [DEFAULT_SLOT]: {},
+            description: field.descriptionProps,
+            errorMessage: field.errorMessageProps,
+          },
+        }),
+        provide(FieldErrorContext, {
+          isInvalid: validation.displayValidation.isInvalid,
+          validationErrors: validation.displayValidation.validationErrors,
+        }),
+        provide(ComboBoxStateContext, state),
+        provide(OverlayTriggerStateContext, state),
+        provide(InputContext, inputProps),
+        provide(ButtonContext, buttonProps),
+        provide(PopoverContext, popoverProps),
+        provide(VirtualFocusContext, virtual),
+        provide(ListStateContext, state),
+        provide(ListBoxContext, listBoxProps),
+      ],
+      children: createElement("view", toIntrinsicProps({ id: merged.id, ...resolved, ref })),
+    }),
+  );
+}

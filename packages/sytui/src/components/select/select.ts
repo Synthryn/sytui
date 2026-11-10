@@ -1,6 +1,5 @@
 import {
   createElement,
-  isValidElement,
   useContext,
   useEffect,
   useId,
@@ -21,12 +20,8 @@ import {
   type ValidationResult,
 } from "../form/form-validation.ts";
 import { LabelContext } from "../label/label.ts";
-import {
-  ListBox,
-  ListBoxContext,
-  ListStateContext,
-  type ListBoxProps,
-} from "../list-box/list-box.ts";
+import { ListBoxContext, ListStateContext, type ListBoxProps } from "../list-box/list-box.ts";
+import { findListBox } from "../list-box/find-list-box.ts";
 import { OverlayTriggerStateContext } from "../popover/overlay-trigger-state.ts";
 import { PopoverContext, type PopoverProps } from "../popover/popover.ts";
 import { TextContext } from "../text/text.ts";
@@ -36,7 +31,6 @@ import {
   useCollectionSource,
   useTypeSelect,
 } from "../shared/collections/index.ts";
-import { childrenOf } from "../shared/collections/resolve-children.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { FieldContext, useField } from "../shared/field.ts";
 import { useLocale } from "../shared/i18n.ts";
@@ -120,23 +114,6 @@ const VALUE_MISSING = {
   isInvalid: true,
   validationErrors: ["Please select an item in the list."],
 } as const;
-
-function isListBox(node: unknown): node is ReactElement<ListBoxProps<unknown>> {
-  return isValidElement(node) && node.type === ListBox;
-}
-
-/** The `ListBox` element among `node` and its descendants: it holds the items the select's state is built from. */
-function findListBox(node: unknown): ReactElement<ListBoxProps<unknown>> | undefined {
-  if (Array.isArray(node)) {
-    for (const child of node) {
-      const found = findListBox(child);
-      if (found !== undefined) return found;
-    }
-    return undefined;
-  }
-  if (isListBox(node)) return node;
-  return isValidElement(node) ? findListBox(childrenOf(node)) : undefined;
-}
 
 interface TriggerInput {
   merged: SelectProps;
