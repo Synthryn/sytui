@@ -62,7 +62,7 @@ function Sidebar(props: {
     <Toolbar
       orientation="vertical"
       aria-label="Components"
-      className={`${props.className} flex-col overflow-y-auto`}
+      className={`${props.className} flex flex-col overflow-y-auto`}
     >
       {props.filtering ? (
         props.docs.length === 0 ? (
@@ -112,7 +112,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
   };
   return (
     <ThemeProvider theme={THEMES[mode]} mode={mode}>
-      <view className="flex-col h-full w-full bg-background text-foreground">
+      <view className="flex flex-col h-full w-full bg-background text-foreground">
         <view className="flex flex-row gap-2 px-2 items-center">
           <Heading level={1} className="text-foreground font-bold">
             SyTUI showcase

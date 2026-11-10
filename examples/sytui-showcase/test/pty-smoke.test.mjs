@@ -9,6 +9,7 @@ import { loadGuardedNodePty } from "../../sytui-pty-smoke/test/node-pty-test-hel
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const COLUMNS = 80;
 const ROWS = 32;
+const { COMPONENT_DOCS } = await import("sytui/_internal/docs");
 const nodePty = await loadGuardedNodePty();
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -44,8 +45,21 @@ test(
       terminal.write(key);
       await wait(150);
     }
-    await until("Slider");
-    await until("Props");
+    await until("Picks a number or a range");
+    await until("Examples");
+    // The page is taller than the terminal: wheel it down to the Source section, then click.
+    terminal.write("\u001b[<65;60;15M".repeat(300));
+    await until("Copy source");
+    await wait(1500);
+    const rows = model.snapshot();
+    const row = rows.findIndex((line) => line.includes("Copy source"));
+    const column = rows[row].indexOf("Copy source") + 1;
+    terminal.write(`\u001b[<0;${column + 1};${row + 1}M\u001b[<0;${column + 1};${row + 1}m`);
+    await until("Copied");
+    const source = COMPONENT_DOCS.find((doc) => doc.slug === "slider")?.source;
+    assert.ok(source, "the Slider doc has a source");
+    const sequence = `\u001b]52;c;${Buffer.from(source).toString("base64")}\u0007`;
+    assert.ok(output.includes(sequence), "Copy source emits the exact OSC 52 sequence");
     terminal.write("\u0003");
     const { exitCode } = await exited;
     assert.equal(exitCode, 0);

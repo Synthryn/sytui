@@ -81,6 +81,7 @@ function SourceBlock({
           ? `Copied ${String(doc.source.length)} characters (OSC 52, ${receipt.acceptance})`
           : `Copy failed: ${receipt.message}`,
       );
+      return undefined;
     });
   };
   return (
@@ -97,11 +98,7 @@ function SourceBlock({
         </text>
       </view>
       <view className="flex-col bg-muted px-2">
-        {doc.source.split("\n").map((line, index) => (
-          <text key={index} className="whitespace-pre text-foreground">
-            {line === "" ? " " : line}
-          </text>
-        ))}
+        <text className="whitespace-pre text-foreground">{doc.source}</text>
       </view>
     </Section>
   );

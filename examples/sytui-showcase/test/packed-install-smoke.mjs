@@ -86,49 +86,32 @@ async function main() {
     );
 
     const probe = `
-      import { createShowcaseModel } from "@example/sytui-showcase";
-      import { testRender } from "@sytui/testing";
-      import { Button, ResponsiveShell, createRoot } from "@sytui/react";
-      import { run } from "sytui";
+      import { createElement } from "react";
+      import { Showcase, filterDocs } from "@example/sytui-showcase";
+      import { render } from "sytui/testing";
+      import { componentThemeCss } from "sytui";
+      import { COMPONENT_DOCS } from "sytui/_internal/docs";
 
-      for (const value of [
-        createShowcaseModel,
-        testRender,
-        createRoot,
-        Button,
-        ResponsiveShell,
-        run,
-      ]) {
-        if (typeof value !== "function") throw new Error("packed public export is not callable");
+      if (typeof Showcase !== "function" || typeof render !== "function") {
+        throw new Error("packed public export is not callable");
       }
-      const model = createShowcaseModel();
-      const root = createRoot({ actions: model.actions });
-      root.render(model.element);
-      const renderer = testRender(root, {
-        actionRegistry: root.actionRegistry,
-        viewport: { columns: 20, rows: 16 },
+      if (filterDocs(COMPONENT_DOCS, "sl")[0]?.slug !== "slider") {
+        throw new Error("packed consumer filter did not find Slider");
+      }
+      const view = await render(createElement(Showcase, { initialSlug: "button" }), {
+        columns: 80,
+        rows: 32,
+        tailwind: { theme: componentThemeCss() },
       });
-      if (!renderer.screen.text.includes("SyTUI showcase")) {
+      if (!view.frame().includes("SyTUI showcase")) {
         throw new Error("packed consumer did not render the showcase shell");
       }
-      const button = renderer.screen.getByRole("button", { name: "open nav" });
-      const nodeId = button.nodeId;
-      if (nodeId === null) throw new Error("packed consumer button has no semantic ID");
-      const region = renderer.output.interaction.hitRegions.find(
-        (candidate) => candidate.ownerId.toString() === nodeId || candidate.targetId.toString() === nodeId,
-      );
-      if (region === undefined) throw new Error("packed consumer button is not hit-testable");
-      const pointer = await renderer.user.click(region.rect.column, region.rect.row);
-      if (!pointer.ok || !model.store.getState().drawerOpen) {
-        throw new Error("packed consumer pointer route did not open the drawer");
+      await view.user.keyboard("sw");
+      await view.user.keyboard("{Enter}");
+      if (view.queryByRole("document", { name: "Switch" }) === null) {
+        throw new Error("packed consumer keyboard route did not open the Switch page");
       }
-      const keyboard = await renderer.user.keyboard("Escape");
-      if (!keyboard.ok || model.store.getState().drawerOpen) {
-        throw new Error("packed consumer keyboard route did not close the drawer");
-      }
-      if (!renderer.dispose().ok) throw new Error("packed consumer renderer did not dispose");
-      root.unmount();
-      model.dispose();
+      await view.unmount();
     `;
     const probePath = path.join(temporaryDirectory, "probe.mjs");
     await writeFile(probePath, probe);

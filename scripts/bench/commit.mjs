@@ -4,8 +4,8 @@
 //   node scripts/bench/commit.mjs [--iterations N] [--warmup N] [--transcript N] [--out FILE]
 //
 // Scenarios (each iteration is one state change followed by `user.idle()`, i.e. one commit):
-//   dashboard      the showcase dashboard at 140x44; the progress value changes every iteration
-//   dashboard-nav  the same app, but every iteration navigates to another page
+//   dashboard      the showcase component docs at 140x44; the theme switches every iteration
+//   dashboard-nav  the same app, but every iteration navigates to another component page
 //   transcript  N wrapped RichText entries (default 40; the renderer rejects ~60 unscrolled entries) in a column; each iteration streams one
 //               more word into the last entry, and every 10th appends a new entry
 // Reports wall ms per commit (median and mean), process CPU ms per commit (all threads, so the
@@ -28,7 +28,9 @@ const TRANSCRIPT_ENTRIES = Number(arg("transcript", 40));
 const { createRoot, Column, RichText, Row, Text } = await import("@sytui/react");
 const { testRender } = await import("@sytui/testing");
 const { NativeLayoutProbe } = await import("@sytui/host-node");
-const { createShowcaseModel, SHOWCASE_THEME } = await import(
+const { render } = await import("sytui/testing");
+const { componentThemeCss } = await import("sytui");
+const { Showcase } = await import(
   new URL("examples/sytui-showcase/dist/index.js", `file://${ROOT}/`).href
 );
 
@@ -52,9 +54,11 @@ async function run(name, renderer, step) {
     const before = probes;
     const cpuBefore = process.cpuUsage();
     const start = performance.now();
-    step(i);
-    const idle = await renderer.user.idle();
-    if (!idle.ok) throw new Error(`${name}: idle failed`);
+    await step(i);
+    if (renderer.user.idle !== undefined) {
+      const idle = await renderer.user.idle();
+      if (!idle.ok) throw new Error(`${name}: idle failed`);
+    }
     if (i >= WARMUP) {
       times.push(performance.now() - start);
       const used = process.cpuUsage(cpuBefore);
@@ -73,28 +77,23 @@ async function run(name, renderer, step) {
   };
 }
 
-const NAV_PAGES = ["dashboard", "data", "forms", "dashboard", "actions", "code"];
+const NAV_PAGES = ["button", "slider", "switch", "button", "checkbox", "link"];
 
 async function dashboard(nav) {
-  const model = createShowcaseModel();
-  const root = createRoot({ actions: model.actions });
-  root.render(model.element);
-  const renderer = testRender(root, {
-    viewport: { columns: 140, rows: 44 },
-    theme: SHOWCASE_THEME,
-    actionRegistry: root.actionRegistry,
+  const showcase = (slug) => createElement(Showcase, { key: slug, initialSlug: slug });
+  const view = await render(showcase(NAV_PAGES[0]), {
+    columns: 140,
+    rows: 44,
+    tailwind: { theme: componentThemeCss() },
   });
   try {
-    return await run(nav ? "dashboard-nav" : "dashboard", renderer, (i) =>
-      model.store.update((s) =>
-        nav
-          ? { ...s, page: NAV_PAGES[i % NAV_PAGES.length] }
-          : { ...s, progress: (s.progress + 1) % 100 },
-      ),
+    return await run(nav ? "dashboard-nav" : "dashboard", view, (i) =>
+      nav
+        ? view.rerender(showcase(NAV_PAGES[i % NAV_PAGES.length]))
+        : view.user.press(view.getByRole("button", { name: i % 2 === 0 ? "light" : "dark" })),
     );
   } finally {
-    renderer.dispose();
-    model.dispose();
+    await view.unmount();
   }
 }
 

@@ -40,7 +40,12 @@ async function mount(columns: number, rows = 60, slug?: string): Promise<RenderR
 
 /** The shortest query of at most two letters whose first result is `doc`. */
 function twoLetterQuery(doc: ComponentDoc): string | undefined {
+<<<<<<< ours
   const queries = LETTERS.flatMap((first) => [first, ...LETTERS.map((second) => first + second)]);
+=======
+  const letters = Array.from(LETTERS);
+  const queries = letters.flatMap((first) => [first, ...letters.map((second) => first + second)]);
+>>>>>>> theirs
   return queries.find((query) => filterDocs(COMPONENT_DOCS, query)[0] === doc);
 }
 
@@ -139,6 +144,16 @@ describe("copy source", () => {
     const doc = COMPONENT_DOCS.find((entry) => entry.slug === "button");
     expect(written).toEqual([doc?.source]);
     expect(view.queryByText(/Copied \d+ characters \(OSC 52, unconfirmed\)/u)).not.toBeNull();
+  });
+});
+
+describe("short terminals", () => {
+  it("keeps the footer visible and scrolls the page to its source", async () => {
+    const view = await mount(80, 24, "slider");
+    expect(view.frame()).toContain("Ctrl+C quits");
+    const doc = view.getByRole("document", { name: "Slider" });
+    for (let step = 0; step < 6; step += 1) await view.user.scroll(doc, 50);
+    expect(view.frame()).toContain("Copy source");
   });
 });
 

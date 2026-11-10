@@ -143,6 +143,11 @@ rerender }`.
 
 ### Fixed
 
+- Showcase (component docs): the root column now sets `flex`, so the page and the sidebar scroll
+  inside the viewport instead of overflowing it and hiding the footer and "Copy source". PTY
+  smoke scrolls to the Source section and asserts the exact OSC 52 sequence; the packed-install
+  probe, `scripts/bench/commit.mjs`, the `showcase-page` click rows and the Kitty-route
+  qualification (`showcase.test.mjs`, 80x24) follow the rebuilt app.
 - Direct host input: terminal text (including the space bar) runs `onKeyDown` and `onKeyDownCapture`
   handlers per character before an input inserts it or a node presses, and `preventDefault()`
   drops it; focus and blur callbacks publish after every consumed key; uncontrolled
