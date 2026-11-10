@@ -34,7 +34,7 @@ export interface OverlayPlacement {
   readonly placement: string;
 }
 
-const SIDES: ReadonlySet<string> = new Set(["top", "bottom", "left", "right"]);
+const SIDES: readonly PlacementSide[] = ["top", "bottom", "left", "right"];
 const OPPOSITE: Readonly<Record<PlacementSide, PlacementSide>> = {
   top: "bottom",
   bottom: "top",
@@ -50,7 +50,7 @@ export function parsePlacement(placement: string): {
   const [side, align, extra] = placement.split(" ");
   if (
     side === undefined ||
-    !SIDES.has(side) ||
+    !isSide(side) ||
     extra !== undefined ||
     (align !== undefined && align !== "start" && align !== "end")
   ) {
@@ -58,7 +58,11 @@ export function parsePlacement(placement: string): {
       `overlay placement ${JSON.stringify(placement)} must be top, bottom, left or right, optionally followed by start or end`,
     );
   }
-  return { side: side as PlacementSide, align: align ?? "center" };
+  return { side, align: align ?? "center" };
+}
+
+function isSide(value: string): value is PlacementSide {
+  return SIDES.some((side) => side === value);
 }
 
 function vertical(side: PlacementSide): boolean {

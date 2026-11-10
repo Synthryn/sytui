@@ -148,7 +148,7 @@ export class InputInteractionPublicationState {
   /** The committed snapshot at the revision an `unchanged` publication names, or null when it cannot stand in. */
   #restamped(artifacts: InputInteractionArtifactSnapshot): InputInteractionArtifactSnapshot | null {
     const base = this.#snapshot;
-    if (artifacts.unchanged !== true || base === null) return null;
+    if (base === null || artifacts.unchanged !== base.sceneRevision) return null;
     if (artifacts.accessibility.revision !== artifacts.sceneRevision) return null;
     return Object.freeze({
       ...base,

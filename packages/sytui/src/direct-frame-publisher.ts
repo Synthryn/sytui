@@ -173,7 +173,7 @@ export class DirectFramePublisher {
       ...this.#previous,
       sceneRevision: stamp,
       accessibility: Object.freeze({ ...this.#previous.accessibility, revision: stamp }),
-      unchanged: true as const,
+      unchanged: this.#previous.sceneRevision,
     });
   }
 

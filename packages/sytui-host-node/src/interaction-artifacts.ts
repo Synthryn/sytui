@@ -76,11 +76,12 @@ export interface InputInteractionArtifactSnapshot extends InputInteractionArtifa
   readonly sessionGeneration: Uint64String;
   readonly targets: readonly InteractionTarget[];
   /**
-   * Internal: this publication changes nothing but the revision, so the host re-stamps the
-   * snapshot it has committed instead of freezing, validating and reapplying a copy. Only
-   * `sceneRevision` and `accessibility.revision` are read from it.
+   * Internal: this publication changes nothing but the revision. It names the scene revision
+   * of the snapshot it restamps; when the host committed exactly that snapshot it re-stamps it
+   * instead of freezing, validating and reapplying a copy, and otherwise applies the full
+   * snapshot. Only `sceneRevision` and `accessibility.revision` are read from it.
    */
-  readonly unchanged?: true;
+  readonly unchanged?: Uint64String;
 }
 
 /**

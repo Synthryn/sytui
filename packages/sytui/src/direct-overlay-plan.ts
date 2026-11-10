@@ -268,7 +268,7 @@ function pathOf(instance: DirectInstance): readonly number[] | null {
     path.push(parent.children.indexOf(at));
     at = parent;
   }
-  return path.reverse();
+  return path.toReversed();
 }
 
 function cells(value: unknown, name: string): number | undefined {
@@ -347,12 +347,14 @@ function solveOrigin(
   const anchor = typeof anchorId === "string" ? overlays.handles.get(anchorId) : undefined;
   if (anchor === undefined) {
     throw new Error(
-      `native overlay ${group.root.handle.node} references a missing anchor ${String(anchorId)}`,
+      `native overlay ${group.root.handle.node} references a missing anchor ${JSON.stringify(anchorId)}`,
     );
   }
   const trigger = rectOf(anchor.node.toString(10));
   if (trigger === undefined) {
-    throw new Error(`native overlay anchor ${String(anchorId)} is missing natural geometry`);
+    throw new Error(
+      `native overlay anchor ${JSON.stringify(anchorId)} is missing natural geometry`,
+    );
   }
   const placement = props.placement;
   const shouldFlip = props.shouldFlip;

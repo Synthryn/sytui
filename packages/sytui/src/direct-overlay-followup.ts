@@ -25,9 +25,8 @@ export function directOverlayKey(viewport: {
 
 function sameRequest(a: DirectOverlayRequest, b: DirectOverlayRequest | undefined): boolean {
   if (b === undefined || a.kind !== b.kind) return false;
-  return a.kind === "bridge"
-    ? a.overlay === (b as typeof a).overlay
-    : a.key === (b as typeof a).key;
+  if (a.kind === "bridge") return b.kind === "bridge" && a.overlay === b.overlay;
+  return b.kind === "direct" && a.key === b.key;
 }
 
 /** The direct tree's overlay request for this frame; it replans when `key` changes. */

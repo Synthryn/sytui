@@ -139,9 +139,11 @@ export function directStyleStates(
       ...(markered === undefined ? {} : markers(markered)),
     };
   });
+  // Evidence and focus ownership are live; the frame being committed may predate nodes they name.
+  const alive = new Set(artifacts.parents.map((parent) => parent.childId));
   for (const [node, markered] of evidence) {
     const id = node.toString(10);
-    if (!bound.has(id)) {
+    if (!bound.has(id) && alive.has(node)) {
       states.push({
         node: id,
         generation: generationOf(node).toString(10),
@@ -153,7 +155,7 @@ export function directStyleStates(
   const present = new Set(states.map((entry) => entry.node));
   for (const node of nodes.focusWithin ?? []) {
     const id = node.toString(10);
-    if (!present.has(id)) {
+    if (!present.has(id) && alive.has(node)) {
       states.push({ node: id, generation: generationOf(node).toString(10), focusWithin: true });
     }
   }

@@ -5,7 +5,7 @@ import { COMPONENT_DOCS, GROUP_ORDER } from "sytui/_internal/docs";
 import { Showcase, filterDocs } from "../src/index.tsx";
 
 const SIZES = [40, 80, 150] as const;
-const LETTERS = "abcdefghijklmnopqrstuvwxyz";
+const LETTERS = Array.from({ length: 26 }, (_, index) => String.fromCodePoint(97 + index));
 
 const mounted: RenderResult[] = [];
 afterEach(async () => {
@@ -40,10 +40,7 @@ async function mount(columns: number, rows = 60, slug?: string): Promise<RenderR
 
 /** The shortest query of at most two letters whose first result is `doc`. */
 function twoLetterQuery(doc: ComponentDoc): string | undefined {
-  const queries = [...LETTERS].flatMap((first) => [
-    first,
-    ...[...LETTERS].map((second) => first + second),
-  ]);
+  const queries = LETTERS.flatMap((first) => [first, ...LETTERS.map((second) => first + second)]);
   return queries.find((query) => filterDocs(COMPONENT_DOCS, query)[0] === doc);
 }
 
@@ -162,6 +159,13 @@ describe("narrow terminals", () => {
     expect(view.queryByRole("link", { name: /^› Switch$/u })).not.toBeNull();
     await view.user.keyboard("{Enter}");
     expect(page(view, "Switch")).toBe(true);
+  });
+
+  it("opens the first match when the query and Enter arrive in one call", async () => {
+    const view = await mount(80, 60);
+    await view.user.keyboard("b{Enter}");
+    const first = filterDocs(COMPONENT_DOCS, "b")[0];
+    expect(page(view, first?.name ?? "")).toBe(true);
   });
 
   it("reflows when the terminal is resized", async () => {

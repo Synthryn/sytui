@@ -159,7 +159,7 @@ class Graph implements DirectInteractionGraph {
   }
 
   observePointer(event: DirectPointerObservation): void {
-    for (const listener of [...this.#pointerListeners]) listener(event);
+    for (const listener of Array.from(this.#pointerListeners)) listener(event);
   }
 
   focused(): DirectInstance | undefined {

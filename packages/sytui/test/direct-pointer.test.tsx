@@ -1,4 +1,4 @@
-import { createElement, type ReactElement } from "react";
+import { createElement, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DirectPointerEvent } from "../src/direct-events.ts";
 import { render, type RenderResult } from "../src/testing.ts";
@@ -35,6 +35,28 @@ const track = (
 async function mount(element: ReactElement): Promise<RenderResult> {
   mounted = await render(element, { columns: 40, rows: 8 });
   return mounted;
+}
+
+/** Rows of a roving collection: pressing one makes it the only tab stop. */
+function Roving({ pressed }: { pressed: string[] }): ReactElement {
+  const [roving, setRoving] = useState("a");
+  return createElement(
+    "view",
+    { className: "flex-col" },
+    ...["a", "b"].map((id) =>
+      createElement(
+        "view",
+        {
+          key: id,
+          id,
+          tabIndex: roving === id ? 0 : -1,
+          onPressStart: () => setRoving(id),
+          onPress: () => pressed.push(id),
+        },
+        createElement("text", null, id),
+      ),
+    ),
+  );
 }
 
 describe("pointer events", () => {
@@ -114,5 +136,13 @@ describe("pointer events", () => {
       "pointerdown",
       "pointerup",
     ]);
+  });
+
+  it("completes a press when the tab order changes between press and release", async () => {
+    const pressed: string[] = [];
+    const { user, getByText } = await mount(createElement(Roving, { pressed }));
+    await user.pointer({ target: getByText("b"), action: "down" });
+    await user.pointer({ target: getByText("b"), action: "up" });
+    expect(pressed).toEqual(["b"]);
   });
 });

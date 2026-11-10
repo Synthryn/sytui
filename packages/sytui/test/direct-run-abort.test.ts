@@ -76,6 +76,6 @@ describe("direct frame publisher", () => {
     expect(requestFrame).not.toHaveBeenCalled();
     const quiet = publisher.publish(context);
     expect(texts(quiet)).toEqual([]);
-    expect(quiet.artifacts).toMatchObject({ unchanged: true });
+    expect(quiet.artifacts).toMatchObject({ unchanged: "1" });
   });
 });

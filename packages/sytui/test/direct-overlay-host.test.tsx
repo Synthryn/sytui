@@ -6,10 +6,10 @@ import { render, type RenderResult } from "../src/testing.ts";
 
 let mounted: RenderResult | null = null;
 
-afterEach(async () => {
+async function unmountAll(): Promise<void> {
   await mounted?.unmount();
   mounted = null;
-});
+}
 
 const SIZE = { columns: 30, rows: 10 };
 type Refs = Record<string, DirectHandle | null>;
@@ -53,6 +53,8 @@ function anchored(
 }
 
 describe("direct overlay host", () => {
+  afterEach(unmountAll);
+
   it("places an overlay below its anchor without legacy bridge usage", async () => {
     const refs: Refs = {};
     mounted = await render(anchored(refs, { gap: 1 }), SIZE);
@@ -90,7 +92,7 @@ describe("direct overlay host", () => {
     );
     expect(refs.trigger?.getRect()?.column).toBe(27);
     const rect = refs.overlay?.getRect();
-    expect(rect?.column).toBe(30 - (rect?.width ?? 0));
+    expect(rect?.column).toBe(30 - Number(rect?.width));
   });
 
   it("places on the side of the anchor with offsets", async () => {
@@ -139,7 +141,7 @@ describe("direct overlay host", () => {
   it("rejects a missing anchor", async () => {
     await expect(
       render(h("overlay", { layer: "popover", anchorId: "nothing" }, h("text", null, "x")), SIZE),
-    ).rejects.toThrow();
+    ).rejects.toThrow("SyTUI operation failed");
   });
 });
 
@@ -153,36 +155,90 @@ function modal(content: ReactNode, props: Record<string, unknown> = {}): ReactEl
   );
 }
 
-describe("direct overlay layers and scopes", () => {
-  it("paints a popover opened inside a modal above it and keeps the modal scope", async () => {
-    const refs: Refs = {};
-    const page = (open: boolean): ReactElement =>
+/** A page whose "o" key opens a modal invoked from the opener and whose "x" key closes it. */
+function InvokerPage({ refs }: { refs: Refs }): ReactElement {
+  const [open, setOpen] = useState(false);
+  return h(
+    "view",
+    { className: "flex-col" },
+    h(
+      "view",
+      {
+        id: "opener",
+        focusable: true,
+        onKeyDown: (event: { key: string }) => event.key === "o" && setOpen(true),
+        ref: refTo(refs, "opener"),
+      },
+      h("text", null, "opener"),
+    ),
+    h(
+      "view",
+      { id: "other", focusable: true, ref: refTo(refs, "other") },
+      h("text", null, "other"),
+    ),
+    open
+      ? modal(
+          h(
+            "view",
+            {
+              id: "close",
+              focusable: true,
+              ref: refTo(refs, "close"),
+              onKeyDown: (event: { key: string }) => event.key === "x" && setOpen(false),
+            },
+            h("text", null, "close"),
+          ),
+          { invokerId: "opener" },
+        )
+      : null,
+  );
+}
+
+/** A modal holding a focusable row, a popover anchored to it and two body lines. */
+function dialogWithPopover(refs: Refs): ReactElement {
+  return h(
+    "view",
+    { className: "flex-col" },
+    h("text", null, "page"),
+    modal([
       h(
         "view",
-        { className: "flex-col" },
-        h("text", null, "page"),
-        open
-          ? modal([
-              h(
-                "view",
-                { key: "row", className: "flex-col" },
-                h(
-                  "view",
-                  { key: "b", id: "inner", focusable: true, ref: refTo(refs, "inner") },
-                  h("text", null, "inner"),
-                ),
-                h("text", null, "dialog body line one"),
-                h("text", null, "dialog body line two"),
-              ),
-              h(
-                "overlay",
-                { key: "pop", layer: "popover", anchorId: "inner", ref: refTo(refs, "pop") },
-                h("text", null, "POPOVER"),
-              ),
-            ])
-          : null,
-      );
-    mounted = await render(page(true), SIZE);
+        { key: "row", className: "flex-col" },
+        h(
+          "view",
+          { key: "b", id: "inner", focusable: true, ref: refTo(refs, "inner") },
+          h("text", null, "inner"),
+        ),
+        h("text", null, "dialog body line one"),
+        h("text", null, "dialog body line two"),
+      ),
+      h(
+        "overlay",
+        { key: "pop", layer: "popover", anchorId: "inner", ref: refTo(refs, "pop") },
+        h("text", null, "POPOVER"),
+      ),
+    ]),
+  );
+}
+
+/** Records press and release observations; consumes presses while `state.consuming` holds. */
+function observePointer(seen: string[], state: { consuming: boolean }): () => void {
+  const host = latestFocusHost();
+  if (host === undefined) throw new Error("no host");
+  return host.subscribePointer((event: DirectPointerObservation) => {
+    if (event.phase === "press" || event.phase === "release") {
+      seen.push(`${event.phase}:${event.target?.kind ?? "none"}`);
+    }
+    if (state.consuming && event.phase === "press") event.consume();
+  });
+}
+
+describe("direct overlay layers and scopes", () => {
+  afterEach(unmountAll);
+
+  it("paints a popover opened inside a modal above it and keeps the modal scope", async () => {
+    const refs: Refs = {};
+    mounted = await render(dialogWithPopover(refs), SIZE);
     const rect = refs.pop?.getRect();
     expect(rect).not.toBeNull();
     // The popover covers part of the dialog's first line instead of being painted under it.
@@ -198,44 +254,7 @@ describe("direct overlay layers and scopes", () => {
 
   it("returns focus to the explicit invoker when a modal closes", async () => {
     const refs: Refs = {};
-    function Page(): ReactElement {
-      const [open, setOpen] = useState(false);
-      return h(
-        "view",
-        { className: "flex-col" },
-        h(
-          "view",
-          {
-            id: "opener",
-            focusable: true,
-            onKeyDown: (event: { key: string }) => event.key === "o" && setOpen(true),
-            ref: refTo(refs, "opener"),
-          },
-          h("text", null, "opener"),
-        ),
-        h(
-          "view",
-          { id: "other", focusable: true, ref: refTo(refs, "other") },
-          h("text", null, "other"),
-        ),
-        open
-          ? modal(
-              h(
-                "view",
-                {
-                  id: "close",
-                  focusable: true,
-                  ref: refTo(refs, "close"),
-                  onKeyDown: (event: { key: string }) => event.key === "x" && setOpen(false),
-                },
-                h("text", null, "close"),
-              ),
-              { invokerId: "opener" },
-            )
-          : null,
-      );
-    }
-    mounted = await render(h(Page), SIZE);
+    mounted = await render(h(InvokerPage, { refs }), SIZE);
     refs.other?.focus();
     refs.opener?.focus();
     await mounted.user.keyboard("o");
@@ -250,6 +269,8 @@ describe("direct overlay layers and scopes", () => {
 });
 
 describe("global pointer observer", () => {
+  afterEach(unmountAll);
+
   it("reports presses and keeps a consumed one from the element under it", async () => {
     const seen: string[] = [];
     const log: string[] = [];
@@ -269,19 +290,12 @@ describe("global pointer observer", () => {
       ),
       SIZE,
     );
-    const host = latestFocusHost();
-    if (host === undefined) throw new Error("no host");
-    let consuming = true;
-    const stop = host.subscribePointer((event: DirectPointerObservation) => {
-      if (event.phase === "press" || event.phase === "release") {
-        seen.push(`${event.phase}:${event.target?.kind ?? "none"}`);
-      }
-      if (consuming && event.phase === "press") event.consume();
-    });
+    const state = { consuming: true };
+    const stop = observePointer(seen, state);
     await mounted.user.pointer({ column: 1, row: 0 });
     expect(seen).toEqual(["press:text", "release:text"]);
     expect(log).toEqual([]);
-    consuming = false;
+    state.consuming = false;
     await mounted.user.pointer({ column: 1, row: 0 });
     expect(log).toEqual(["down", "press"]);
     stop();

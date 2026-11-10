@@ -71,7 +71,7 @@ describe("onLayoutChange and the public scroll handle", () => {
   });
 
   it("scrollTo(row) moves the container and getScroll() reports it after the commit", async () => {
-    let handle: DirectHandle | null = null;
+    const held: { handle: DirectHandle | null } = { handle: null };
     const Probe = (): ReactElement => {
       const ref = useRef<DirectHandle | null>(null);
       return createElement(
@@ -79,7 +79,7 @@ describe("onLayoutChange and the public scroll handle", () => {
         {
           ref: (node: DirectHandle | null) => {
             ref.current = node;
-            handle = node;
+            held.handle = node;
           },
           className: "h-[64px] overflow-y-auto",
         },
@@ -87,17 +87,17 @@ describe("onLayoutChange and the public scroll handle", () => {
       );
     };
     const result = await mount(createElement(Probe));
-    expect(handle?.getScroll()).toEqual({
+    expect(held.handle?.getScroll()).toEqual({
       offset: { row: 0, column: 0 },
       extent: { width: 30, height: 10 },
     });
-    handle?.scrollTo(5);
+    held.handle?.scrollTo(5);
     await sleep(50);
-    expect(handle?.getScroll()?.offset.row).toBe(5);
+    expect(held.handle?.getScroll()?.offset.row).toBe(5);
     expect(result.frame().split("\n")[0]).toBe("row05");
-    handle?.scrollTo(500);
+    held.handle?.scrollTo(500);
     await sleep(50);
-    expect(handle?.getScroll()?.offset.row).toBe(6);
+    expect(held.handle?.getScroll()?.offset.row).toBe(6);
   });
 });
 
@@ -108,23 +108,22 @@ describe("S1: cell lengths", () => {
   });
 
   it("ch is exactly one cell and em is not (spacer heights use ch)", async () => {
-    let ch: DirectHandle | null = null;
-    let em: DirectHandle | null = null;
+    const held: { ch: DirectHandle | null; em: DirectHandle | null } = { ch: null, em: null };
     await mount(
       createElement(
         "view",
         { className: "overflow-y-auto" },
         createElement("view", {
-          ref: (node: DirectHandle | null) => (ch = node),
+          ref: (node: DirectHandle | null) => (held.ch = node),
           style: { height: "10000ch", flexShrink: 0 },
         }),
         createElement("view", {
-          ref: (node: DirectHandle | null) => (em = node),
+          ref: (node: DirectHandle | null) => (held.em = node),
           style: { height: "10000em", flexShrink: 0 },
         }),
       ),
     );
-    expect(ch?.getRect()?.height).toBe(10_000);
-    expect(em?.getRect()?.height).toBe(10_000);
+    expect(held.ch?.getRect()?.height).toBe(10_000);
+    expect(held.em?.getRect()?.height).toBe(10_000);
   });
 });
