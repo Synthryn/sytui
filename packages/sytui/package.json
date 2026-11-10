@@ -46,6 +46,10 @@
       "types": "./dist/host-internal.d.ts",
       "import": "./dist/host-internal.bundle.js"
     },
+    "./_internal/docs": {
+      "types": "./dist/docs-internal.d.ts",
+      "import": "./dist/docs-internal.bundle.js"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {

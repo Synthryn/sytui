@@ -333,6 +333,7 @@ test("keeps the facade export map on its canonical public roots", () => {
     "./ui",
     "./testing",
     "./_internal/host",
+    "./_internal/docs",
     "./package.json",
   ]);
   assert.deepEqual(facade.exports["."], {
@@ -351,6 +352,11 @@ test("keeps the facade export map on its canonical public roots", () => {
   assert.deepEqual(facade.exports["./_internal/host"], {
     types: "./dist/host-internal.d.ts",
     import: "./dist/host-internal.bundle.js",
+  });
+  // Showcase only (every component's doc module); not an application entry point.
+  assert.deepEqual(facade.exports["./_internal/docs"], {
+    types: "./dist/docs-internal.d.ts",
+    import: "./dist/docs-internal.bundle.js",
   });
 });
 

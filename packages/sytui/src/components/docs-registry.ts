@@ -1,0 +1,72 @@
+import type { ComponentDoc, ComponentGroup } from "./shared/doc.ts";
+import buttonDoc from "./button/button.doc.ts";
+import checkboxGroupDoc from "./checkbox-group/checkbox-group.doc.ts";
+import checkboxDoc from "./checkbox/checkbox.doc.ts";
+import fieldErrorDoc from "./field-error/field-error.doc.ts";
+import formDoc from "./form/form.doc.ts";
+import groupDoc from "./group/group.doc.ts";
+import headingDoc from "./heading/heading.doc.ts";
+import keyboardDoc from "./keyboard/keyboard.doc.ts";
+import labelDoc from "./label/label.doc.ts";
+import linkDoc from "./link/link.doc.ts";
+import meterDoc from "./meter/meter.doc.ts";
+import numberFieldDoc from "./number-field/number-field.doc.ts";
+import progressBarDoc from "./progress-bar/progress-bar.doc.ts";
+import radioGroupDoc from "./radio-group/radio-group.doc.ts";
+import radioDoc from "./radio-group/radio.doc.ts";
+import searchFieldDoc from "./search-field/search-field.doc.ts";
+import separatorDoc from "./separator/separator.doc.ts";
+import sliderDoc from "./slider/slider.doc.ts";
+import switchDoc from "./switch/switch.doc.ts";
+import textAreaDoc from "./text-area/text-area.doc.ts";
+import inputDoc from "./text-field/input.doc.ts";
+import textFieldDoc from "./text-field/text-field.doc.ts";
+import textDoc from "./text/text.doc.ts";
+import toggleButtonGroupDoc from "./toggle-button-group/toggle-button-group.doc.ts";
+import toggleButtonDoc from "./toggle-button/toggle-button.doc.ts";
+import toolbarDoc from "./toolbar/toolbar.doc.ts";
+
+
+/** The order the showcase sidebar lists groups in; one entry per `ComponentGroup`. */
+export const GROUP_ORDER: readonly ComponentGroup[] = [
+  "Actions",
+  "Selection",
+  "Forms",
+  "Text input",
+  "Number",
+  "Status",
+  "Typography",
+  "Layout",
+];
+
+/** Every component's doc module, in group then name order: the showcase renders its pages from this list. */
+export const COMPONENT_DOCS: readonly ComponentDoc[] = [
+  buttonDoc,
+  checkboxGroupDoc,
+  checkboxDoc,
+  fieldErrorDoc,
+  formDoc,
+  groupDoc,
+  headingDoc,
+  keyboardDoc,
+  labelDoc,
+  linkDoc,
+  meterDoc,
+  numberFieldDoc,
+  progressBarDoc,
+  radioGroupDoc,
+  radioDoc,
+  searchFieldDoc,
+  separatorDoc,
+  sliderDoc,
+  switchDoc,
+  textAreaDoc,
+  inputDoc,
+  textFieldDoc,
+  textDoc,
+  toggleButtonGroupDoc,
+  toggleButtonDoc,
+  toolbarDoc,
+].toSorted(
+  (a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.name.localeCompare(b.name),
+);
