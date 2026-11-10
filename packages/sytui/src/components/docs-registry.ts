@@ -12,6 +12,13 @@ import buttonDoc from "./button/button.doc.ts";
 import calendarDoc from "./calendar/calendar.doc.ts";
 import checkboxGroupDoc from "./checkbox-group/checkbox-group.doc.ts";
 import checkboxDoc from "./checkbox/checkbox.doc.ts";
+import colorAreaDoc from "./color-area/color-area.doc.ts";
+import colorFieldDoc from "./color-field/color-field.doc.ts";
+import colorPickerDoc from "./color-picker/color-picker.doc.ts";
+import colorSliderDoc from "./color-slider/color-slider.doc.ts";
+import colorSwatchPickerDoc from "./color-swatch-picker/color-swatch-picker.doc.ts";
+import colorSwatchDoc from "./color-swatch/color-swatch.doc.ts";
+import colorWheelDoc from "./color-wheel/color-wheel.doc.ts";
 import dateFieldDoc from "./date-field/date-field.doc.ts";
 import dateInputDoc from "./date-field/date-input.doc.ts";
 import dateSegmentDoc from "./date-field/date-segment.doc.ts";
@@ -66,6 +73,7 @@ export const GROUP_ORDER: readonly ComponentGroup[] = [
   "Text input",
   "Number",
   "Date and time",
+  "Color",
   "Status",
   "Typography",
   "Layout",
@@ -77,6 +85,13 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   calendarDoc,
   checkboxGroupDoc,
   checkboxDoc,
+  colorAreaDoc,
+  colorFieldDoc,
+  colorPickerDoc,
+  colorSliderDoc,
+  colorSwatchPickerDoc,
+  colorSwatchDoc,
+  colorWheelDoc,
   dateFieldDoc,
   dateInputDoc,
   dateSegmentDoc,

@@ -149,6 +149,25 @@ describe("Slider", () => {
     expect(ends).toEqual([55, 50, 45, 50, 45, 55, 45, 35, 100, 100, 0]);
   });
 
+  it("Shift+Arrow moves by a page and still ends the change once per key", async () => {
+    const ends: unknown[] = [];
+    const { view } = await open({
+      defaultValue: 50,
+      step: 5,
+      onChangeEnd: (next) => ends.push(next),
+    });
+    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Shift>}{ArrowRight}{/Shift}");
+    expect(value(view)).toBe("60");
+    await view.user.keyboard("{Shift>}{ArrowDown}{/Shift}");
+    expect(value(view)).toBe("50");
+    await view.user.keyboard("{Shift>}{ArrowLeft}{ArrowLeft}{/Shift}");
+    expect(value(view)).toBe("30");
+    await view.user.keyboard("{Shift>}{ArrowUp}{/Shift}{ArrowUp}");
+    expect(value(view)).toBe("45");
+    expect(ends).toEqual([60, 50, 40, 30, 40, 45]);
+  });
+
   it("a vertical slider runs bottom-up: ArrowUp raises and a press low on the track is low", async () => {
     const { view, rect } = await open({ defaultValue: 50, orientation: "vertical" });
     expect(view.getByRole("group", { name: "Volume" })).toBeDefined();

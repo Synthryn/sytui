@@ -256,3 +256,54 @@ export {
   type DisclosureGroupProps,
   type DisclosureGroupRenderProps,
 } from "./disclosure/index.ts";
+export {
+  ColorArea,
+  ColorAreaContext,
+  ColorAreaStateContext,
+  type ColorAreaProps,
+  type ColorAreaRenderProps,
+} from "./color-area/index.ts";
+export {
+  ColorField,
+  ColorFieldContext,
+  type ColorFieldProps,
+  type ColorFieldRenderProps,
+} from "./color-field/index.ts";
+export {
+  ColorPicker,
+  ColorPickerStateContext,
+  type ColorPickerProps,
+} from "./color-picker/index.ts";
+export {
+  ColorSlider,
+  ColorSliderContext,
+  ColorSliderStateContext,
+  type ColorSliderProps,
+  type ColorSliderRenderProps,
+} from "./color-slider/index.ts";
+export {
+  ColorSwatch,
+  ColorSwatchContext,
+  type ColorSwatchProps,
+  type ColorSwatchRenderProps,
+} from "./color-swatch/index.ts";
+export {
+  ColorSwatchPicker,
+  ColorSwatchPickerContext,
+  ColorSwatchPickerItem,
+  type ColorSwatchPickerProps,
+  type ColorSwatchPickerRenderProps,
+  type ColorSwatchPickerItemProps,
+  type ColorSwatchPickerItemRenderProps,
+} from "./color-swatch-picker/index.ts";
+export {
+  ColorWheel,
+  ColorWheelContext,
+  ColorWheelStateContext,
+  ColorWheelTrack,
+  ColorThumb,
+  type ColorWheelProps,
+  type ColorWheelRenderProps,
+  type ColorWheelTrackProps,
+  type ColorWheelTrackRenderProps,
+} from "./color-wheel/index.ts";

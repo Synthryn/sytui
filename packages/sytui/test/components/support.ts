@@ -15,6 +15,8 @@ export type Mounted = RenderResult & {
   readonly accessibility: () => AccessibilitySnapshot;
   /** The painted cell of the label's first character; only with `{ painted: true }`. */
   readonly cell: (label: string) => VirtualCell;
+  /** The painted cell at a terminal position; only with `{ painted: true }`. */
+  readonly cellAt: (row: number, column: number) => VirtualCell;
 };
 
 const open: RenderResult[] = [];
@@ -66,6 +68,12 @@ export async function mount(
         const row = rows.findIndex((text) => text.includes(label));
         const found = cells[row]?.[rows[row]?.indexOf(label) ?? -1];
         if (found === undefined) throw new Error(`label ${label} is not painted`);
+        return found;
+      },
+      cellAt: (row, column) => {
+        if (screen === null) throw new Error("nothing painted (mount with { painted: true })");
+        const found = screen.snapshot().cells[row]?.[column];
+        if (found === undefined) throw new Error(`no cell at row ${row}, column ${column}`);
         return found;
       },
     };

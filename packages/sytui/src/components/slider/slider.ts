@@ -71,7 +71,7 @@ export const SLIDER_OUTPUT_CLASS_NAME = "text-foreground";
 /** The glyph a thumb draws: one full cell. */
 const THUMB_GLYPH = "█";
 
-interface Parts {
+export interface SliderParts {
   state: SliderState;
   isDisabled: boolean;
   orientation: SliderOrientation;
@@ -79,12 +79,16 @@ interface Parts {
   mirrored: boolean;
   fieldProps: FieldResult["fieldProps"];
   thumbs: MutableRefObject<Map<number, DirectHandle>>;
+  /** A track painted by its own gradient: this utility class is appended and the fill is not drawn. */
+  paint?: string;
+  /** The accessible value text of a thumb, instead of the formatted number. */
+  valueText?: (index: number) => string;
 }
 
-const PartsContext = createContext<Parts | null>(null);
+const SliderPartsContext = createContext<SliderParts | null>(null);
 
-function useParts(part: string): Parts {
-  const parts = useContext(PartsContext);
+function useParts(part: string): SliderParts {
+  const parts = useContext(SliderPartsContext);
   if (parts === null) throw new Error(`${part} must be rendered inside a Slider`);
   return parts;
 }
@@ -115,6 +119,32 @@ export function Slider(props: SliderProps): ReactElement {
     orientation,
     numberFormatter,
   });
+  return createElement(SliderFrame, { merged, frameRef: ref, state, orientation, isDisabled });
+}
+
+/** What a frame needs from the props of the slider that renders it. */
+export interface SliderFrameProps extends RenderProps<SliderRenderProps> {
+  id?: string;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
+}
+
+/**
+ * The group element, field naming and parts context around a slider state. `Slider` renders one
+ * over `useSliderState`; `ColorSlider` renders one over a colour state, with `paint` for the
+ * track and `valueText` for the thumb.
+ */
+export function SliderFrame(options: {
+  merged: SliderFrameProps;
+  frameRef: Ref<DirectHandle> | undefined;
+  state: SliderState;
+  orientation: SliderOrientation;
+  isDisabled: boolean;
+  paint?: string;
+  valueText?: (index: number) => string;
+}): ReactElement {
+  const { merged, frameRef, state, orientation, isDisabled, paint, valueText } = options;
   const { labelProps, fieldProps, context } = useField({
     "aria-label": merged["aria-label"],
     "aria-labelledby": merged["aria-labelledby"],
@@ -123,20 +153,30 @@ export function Slider(props: SliderProps): ReactElement {
   const thumbs = useRef(new Map<number, DirectHandle>());
   const values: SliderRenderProps = { orientation, isDisabled };
   const resolved = useRenderProps({ ...merged, values, defaultClassName: SLIDER_CLASS_NAME });
-  const mirrored = orientation === "horizontal" && inherited.direction === "rtl";
-  const parts: Parts = { state, isDisabled, orientation, mirrored, fieldProps, thumbs };
+  const { direction } = useLocale();
+  const mirrored = orientation === "horizontal" && direction === "rtl";
+  const parts: SliderParts = {
+    state,
+    isDisabled,
+    orientation,
+    mirrored,
+    fieldProps,
+    thumbs,
+    ...(paint === undefined ? {} : { paint }),
+    ...(valueText === undefined ? {} : { valueText }),
+  };
   const { ref: _control, ...naming } = fieldProps;
   return createElement(
     FieldContext.Provider,
     { value: context },
     createElement(
-      PartsContext.Provider,
+      SliderPartsContext.Provider,
       { value: parts },
       createElement(Provider, {
         values: [provide(LabelContext, labelProps)],
         children: createElement(
           "view",
-          toIntrinsicProps({ ...merged, ...naming, ...resolved, role: "group", ref }),
+          toIntrinsicProps({ ...merged, ...naming, ...resolved, role: "group", ref: frameRef }),
         ),
       }),
     ),
@@ -189,7 +229,7 @@ const percent = (fraction: number): string => `${String(Number((fraction * 100).
  * nearest thumb under the pointer and the thumb follows the pointer until release, wherever it is.
  */
 export function SliderTrack(props: SliderTrackProps): ReactElement {
-  const { state, orientation, isDisabled, mirrored, thumbs } = useParts("SliderTrack");
+  const { state, orientation, isDisabled, mirrored, thumbs, paint } = useParts("SliderTrack");
   const horizontal = orientation === "horizontal";
   const handle = useRef<DirectHandle | null>(null);
   const ref = useMemo(() => mergeRefs<DirectHandle>(handle, props.ref), [props.ref]);
@@ -285,14 +325,14 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
       ...props,
       ...resolved,
       ...hoverProps,
-      className: `relative ${resolved.className ?? ""}`,
+      className: `relative ${resolved.className ?? ""}${paint === undefined ? "" : ` ${paint}`}`,
       onPointerDown,
       onPointerMove,
       onPointerUp: release,
       onPointerCancel: release,
       ref,
     }),
-    fill,
+    ...(paint === undefined ? [fill] : []),
     thumbsBox,
   );
 }
@@ -324,6 +364,7 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
     mirrored,
     isDisabled: sliderDisabled,
     thumbs,
+    valueText,
     fieldProps,
   } = useParts("SliderThumb");
   const { index = 0 } = props;
@@ -341,10 +382,12 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
     if (plain && !isDisabled) {
       const increase = mirrored ? "ArrowLeft" : "ArrowRight";
       const decrease = mirrored ? "ArrowRight" : "ArrowLeft";
+      // Shift makes an arrow key as large as a Page key.
+      const big = event.modifiers.includes("shift") ? state.pageSize : undefined;
       if (event.key === increase || event.key === "ArrowUp")
-        move(() => state.incrementThumb(index));
+        move(() => state.incrementThumb(index, big));
       else if (event.key === decrease || event.key === "ArrowDown")
-        move(() => state.decrementThumb(index));
+        move(() => state.decrementThumb(index, big));
       else if (event.key === "PageUp") move(() => state.incrementThumb(index, state.pageSize));
       else if (event.key === "PageDown") move(() => state.decrementThumb(index, state.pageSize));
       else if (event.key === "Home")
@@ -420,7 +463,7 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
       ...hoverProps,
       role: "slider",
       "aria-valuenow": state.getThumbValue(index),
-      "aria-valuetext": state.getThumbValueLabel(index),
+      "aria-valuetext": valueText?.(index) ?? state.getThumbValueLabel(index),
       "aria-orientation": orientation,
       ref,
     }),

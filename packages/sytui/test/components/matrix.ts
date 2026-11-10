@@ -16,19 +16,22 @@ export interface LeafCells {
   /** The element under test and the text it shows. */
   element: ReactElement;
   text: string;
-  /** The theme variable (`--color-<token>`) that colours the element. */
-  token: string;
+  /** The theme variable (`--color-<token>`) that colours the element; `null` where the colour is the element's data (the colour components). */
+  token: string | null;
   property?: "foreground" | "background";
   /** The text the theme cell reads when it differs from `text` (a border glyph). */
   themeLabel?: string;
   /** Long content for the narrow-terminal cell; omitted for elements without content. */
   long?: ReactElement;
+  /** Why the engine cannot remove the element from a live tree; the cycles cell is then expected to fail, and starts failing the suite once the engine can. */
+  removalLimit?: string;
 }
 
 export function defineLeafCells(cells: LeafCells): void {
   const label = cells.themeLabel ?? cells.text;
   const property = cells.property ?? "foreground";
   const alternate = [null, cells.element];
+  const variable = `--color-${cells.token ?? ""}`;
   afterEach(unmountAll);
 
   it("matches its doc module", async () => {
@@ -38,29 +41,34 @@ export function defineLeafCells(cells: LeafCells): void {
     );
   });
 
-  it("is coloured by its theme token: swapping the value repaints the same tree", async () => {
-    const variable = `--color-${cells.token}`;
-    const themed = (color: string): ReactElement =>
-      h(ThemeProvider, { theme: { [variable]: color } }, cells.element);
-    const view = await mount(themed("#ff0000"), {
-      painted: true,
-      tailwind: { theme: `@theme { ${variable}: #ff0000; }` },
-    });
-    const before = view.cell(label)[property];
-    expect(before).not.toBeNull();
-    await view.rerender(themed("#0000ff"));
-    expect(view.cell(label)[property]).not.toEqual(before);
-  });
+  it.runIf(cells.token !== null)(
+    "is coloured by its theme token: swapping the value repaints the same tree",
+    async () => {
+      const themed = (color: string): ReactElement =>
+        h(ThemeProvider, { theme: { [variable]: color } }, cells.element);
+      const view = await mount(themed("#ff0000"), {
+        painted: true,
+        tailwind: { theme: `@theme { ${variable}: #ff0000; }` },
+      });
+      const before = view.cell(label)[property];
+      expect(before).not.toBeNull();
+      await view.rerender(themed("#0000ff"));
+      expect(view.cell(label)[property]).not.toEqual(before);
+    },
+  );
 
-  it("survives 100 mount/unmount cycles without the legacy bridge", async () => {
-    const view = await mount(h("view", null, cells.element));
-    for (let index = 0; index < 100; index += 1) {
-      await view.rerender(h("view", null, alternate[index % 2]));
-    }
-    await view.rerender(h("view", null, cells.element));
-    expect(view.getByText(cells.text)).toBeDefined();
-    expect(view.legacyUsage().bridgeMounts).toBe(0);
-  });
+  (cells.removalLimit === undefined ? it : it.fails)(
+    "survives 100 mount/unmount cycles without the legacy bridge",
+    async () => {
+      const view = await mount(h("view", null, cells.element));
+      for (let index = 0; index < 100; index += 1) {
+        await view.rerender(h("view", null, alternate[index % 2]));
+      }
+      await view.rerender(h("view", null, cells.element));
+      expect(view.getByText(cells.text)).toBeDefined();
+      expect(view.legacyUsage().bridgeMounts).toBe(0);
+    },
+  );
 
   it.runIf(cells.long !== undefined)(
     "survives long content and a 10-column terminal without overflowing",

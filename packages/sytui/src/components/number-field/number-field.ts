@@ -77,7 +77,7 @@ function tidy(value: number): number {
 type NumberState = ReturnType<typeof useNumberFieldState>;
 
 /** Arrow, Page, Home and End step the number; Enter commits the text. */
-function handleKey(
+export function handleKey(
   state: NumberState,
   event: KeyboardEvent,
   {

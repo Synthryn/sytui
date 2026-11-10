@@ -140,6 +140,7 @@ export default {
   keys: [
     { key: "ArrowRight / ArrowUp", action: "Moves the thumb up by one step." },
     { key: "ArrowLeft / ArrowDown", action: "Moves the thumb down by one step." },
+    { key: "Shift + Arrow", action: "Moves the thumb by a page instead of a step." },
     { key: "PageUp / PageDown", action: "Moves the thumb by a tenth of the range." },
     { key: "Home / End", action: "Moves the thumb to its minimum or maximum." },
   ],

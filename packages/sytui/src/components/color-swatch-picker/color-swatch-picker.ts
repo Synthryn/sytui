@@ -1,0 +1,215 @@
+import {
+  createContext,
+  createElement,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type Ref,
+} from "react";
+import type { DirectHandle } from "@sytui/react";
+import { useControlledState } from "react-stately/useControlledState";
+import { ColorSwatch } from "../color-swatch/color-swatch.ts";
+import { sameColor, toColor, type Color, type ColorValue } from "../shared/color.ts";
+import type { KeyboardEvent } from "../shared/events.ts";
+import { useFocusable } from "../shared/focus.ts";
+import { useFocusManagerRef } from "../shared/focus-scope.ts";
+import { useHover } from "../shared/hover.ts";
+import { mirrorRow, useLocale } from "../shared/i18n.ts";
+import { useKeyboard } from "../shared/keyboard.ts";
+import { usePress } from "../shared/press.ts";
+import {
+  useRenderProps,
+  toIntrinsicProps,
+  type RenderProps,
+  type RenderValues,
+} from "../shared/props-render.ts";
+import { createSlotContext, useContextProps } from "../shared/slots.ts";
+import { mergeRefs } from "../shared/utils.ts";
+
+export type ColorSwatchPickerLayout = "grid" | "stack";
+
+export interface ColorSwatchPickerRenderProps extends RenderValues {
+  layout: ColorSwatchPickerLayout;
+  isDisabled: boolean;
+}
+
+export interface ColorSwatchPickerProps extends RenderProps<ColorSwatchPickerRenderProps> {
+  id?: string;
+  value?: ColorValue;
+  defaultValue?: ColorValue;
+  /** Called with the colour of the swatch that was chosen. */
+  onChange?: (color: Color) => void;
+  /** `"grid"` (default) wraps the swatches onto rows; `"stack"` keeps them on one row. */
+  layout?: ColorSwatchPickerLayout;
+  isDisabled?: boolean;
+  /** Names the list; give it one. */
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  slot?: string | null;
+  ref?: Ref<DirectHandle>;
+}
+
+export const ColorSwatchPickerContext = createSlotContext<ColorSwatchPickerProps, DirectHandle>();
+
+const LAYOUT_CLASS_NAMES = {
+  grid: "flex flex-row flex-wrap gap-1",
+  stack: "flex flex-row",
+} as const satisfies Record<ColorSwatchPickerLayout, string>;
+
+interface PickerState {
+  selected: Color | null;
+  /** The item that last held focus: the one Tab lands on. */
+  activeKey: string | null;
+  isDisabled: boolean;
+  select(color: Color): void;
+  setActive(key: string | null): void;
+}
+
+const PickerStateContext = createContext<PickerState | null>(null);
+
+/** The identity of a swatch: its colour and alpha in one spelling. */
+const keyOf = (color: Color): string => color.toString("hexa");
+
+/**
+ * A single choice among colour swatches: a `listbox` of `ColorSwatchPickerItem`s. One Tab stop;
+ * the arrow keys move focus between swatches, and Enter or Space (or a click) picks one.
+ */
+export function ColorSwatchPicker(props: ColorSwatchPickerProps): ReactElement {
+  const [merged, ref] = useContextProps(props, props.ref, ColorSwatchPickerContext);
+  const { layout = "grid", isDisabled = false } = merged;
+  const { direction } = useLocale();
+  const [selected, select] = useControlledState<Color | null, Color>(
+    merged.value === undefined ? undefined : toColor(merged.value),
+    merged.defaultValue === undefined ? null : toColor(merged.defaultValue),
+    (next) => merged.onChange?.(next),
+  );
+  const [activeKey, setActive] = useState<string | null>(null);
+  const root = useRef<DirectHandle | null>(null);
+  const rootRef = useMemo(() => mergeRefs<DirectHandle>(root, ref), [ref]);
+  const focus = useFocusManagerRef(root);
+  const { keyboardProps } = useKeyboard({
+    onKeyDown: (event: KeyboardEvent) => {
+      event.continuePropagation();
+      if (event.modifiers.length > 0) return;
+      const rtl = direction === "rtl";
+      const forward = event.key === (rtl ? "ArrowLeft" : "ArrowRight") || event.key === "ArrowDown";
+      const backward = event.key === (rtl ? "ArrowRight" : "ArrowLeft") || event.key === "ArrowUp";
+      if (forward || backward) {
+        event.preventDefault();
+        if (forward) focus.focusNext({ wrap: true });
+        else focus.focusPrevious({ wrap: true });
+      } else if (event.key === "Home" || event.key === "End") {
+        event.preventDefault();
+        if (event.key === "Home") focus.focusFirst();
+        else focus.focusLast();
+      }
+    },
+  });
+  const state: PickerState = { selected, activeKey, isDisabled, select, setActive };
+  const resolved = useRenderProps({
+    ...merged,
+    values: { layout, isDisabled },
+    defaultClassName: mirrorRow(LAYOUT_CLASS_NAMES[layout], direction),
+  });
+  return createElement(
+    PickerStateContext.Provider,
+    { value: state },
+    createElement(
+      "view",
+      toIntrinsicProps({
+        ...merged,
+        ...resolved,
+        ...keyboardProps,
+        role: "listbox",
+        "aria-orientation": "horizontal",
+        isDisabled: isDisabled ? true : undefined,
+        ref: rootRef,
+      }),
+    ),
+  );
+}
+
+export interface ColorSwatchPickerItemRenderProps extends RenderValues {
+  isHovered: boolean;
+  isPressed: boolean;
+  isFocused: boolean;
+  isFocusVisible: boolean;
+  isSelected: boolean;
+  isDisabled: boolean;
+  color: Color;
+}
+
+export interface ColorSwatchPickerItemProps extends RenderProps<ColorSwatchPickerItemRenderProps> {
+  id?: string;
+  /** The colour this swatch picks. */
+  color: ColorValue;
+  isDisabled?: boolean;
+  "aria-label"?: string;
+  ref?: Ref<DirectHandle>;
+}
+
+export const COLOR_SWATCH_PICKER_ITEM_CLASS_NAME = "flex";
+
+/** One choice: an `option` showing its colour, a check while it is picked and a dot while it has keyboard focus. */
+export function ColorSwatchPickerItem(props: ColorSwatchPickerItemProps): ReactElement {
+  const picker = useContext(PickerStateContext);
+  if (picker === null)
+    throw new Error("ColorSwatchPickerItem must be rendered inside a ColorSwatchPicker");
+  const color = toColor(props.color);
+  const key = keyOf(color);
+  const isSelected = picker.selected !== null && sameColor(picker.selected, color);
+  const isDisabled = picker.isDisabled || props.isDisabled === true;
+  const { locale } = useLocale();
+  const { hoverProps, isHovered } = useHover({ isDisabled });
+  const { pressProps, isPressed } = usePress({ isDisabled, onPress: () => picker.select(color) });
+  const { focusableProps, ref, isFocused, isFocusVisible } = useFocusable({
+    isDisabled,
+    onFocusChange: (focused) => {
+      if (focused) picker.setActive(key);
+    },
+    // The one swatch Tab lands on: the last focused, else the picked one; with neither, all of them.
+    excludeFromTabOrder:
+      picker.activeKey === null
+        ? picker.selected !== null && !isSelected
+        : picker.activeKey !== key,
+    ref: props.ref,
+  });
+  const values: ColorSwatchPickerItemRenderProps = {
+    isHovered,
+    isPressed,
+    isFocused,
+    isFocusVisible,
+    isSelected,
+    isDisabled,
+    color,
+  };
+  const swatch = createElement(ColorSwatch, {
+    slot: null,
+    color,
+    children: isSelected ? "✓" : isFocusVisible ? "•" : undefined,
+  });
+  const resolved = useRenderProps({
+    ...props,
+    values,
+    defaultClassName: COLOR_SWATCH_PICKER_ITEM_CLASS_NAME,
+    defaultChildren: swatch,
+  });
+  const own = props["aria-label"];
+  const name = color.getColorName(locale);
+  return createElement(
+    "view",
+    toIntrinsicProps({
+      ...props,
+      ...resolved,
+      ...hoverProps,
+      ...pressProps,
+      ...focusableProps,
+      role: "option",
+      "aria-selected": isSelected,
+      "aria-label": own === undefined ? name : `${own}, ${name}`,
+      ref,
+    }),
+  );
+}
