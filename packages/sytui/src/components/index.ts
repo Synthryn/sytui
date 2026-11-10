@@ -311,3 +311,37 @@ export {
   type ColorThumbProps,
   type ColorThumbRenderProps,
 } from "./color-thumb/index.ts";
+export { Dialog, DialogContext, type DialogProps, type DialogRenderProps } from "./dialog/index.ts";
+export {
+  Modal,
+  ModalContext,
+  ModalOverlay,
+  type ModalProps,
+  type ModalRenderProps,
+  type ModalOverlayProps,
+  type ModalOverlayRenderProps,
+} from "./modal/index.ts";
+export { Sheet, type SheetProps, type SheetRenderProps, type SheetSide } from "./sheet/index.ts";
+export {
+  ToastRegion,
+  ToastRegionContext,
+  ToastQueue,
+  Toast,
+  ToastContent,
+  ToastContext,
+  ToastStateContext,
+  type ToastRegionProps,
+  type ToastRegionRenderProps,
+  type ToastContentProps,
+  type ToastProps,
+  type ToastRenderProps,
+} from "./toast/index.ts";
+export {
+  Tooltip,
+  TooltipContext,
+  TooltipTrigger,
+  TooltipTriggerStateContext,
+  type TooltipProps,
+  type TooltipRenderProps,
+  type TooltipTriggerComponentProps,
+} from "./tooltip/index.ts";

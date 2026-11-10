@@ -1,0 +1,149 @@
+import { createElement as h } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Button } from "../../src/components/button/index.ts";
+import { Tooltip, TooltipTrigger } from "../../src/components/tooltip/index.ts";
+import { getFocused } from "../../src/direct-focus.ts";
+import { mount, unmountAll, type Mounted } from "./support.ts";
+
+const SIZE = { columns: 40, rows: 10 };
+
+function page(props: Record<string, unknown> = {}) {
+  return h(
+    "view",
+    { className: "flex-col" },
+    h("text", null, " "),
+    h(TooltipTrigger, props, h(Button, { id: "a" }, "alpha"), h(Tooltip, null, "tip-a")),
+    h(TooltipTrigger, props, h(Button, { id: "b" }, "beta"), h(Tooltip, null, "tip-b")),
+  );
+}
+
+/** Moves the fake clock, then lets the host paint what the timers changed. */
+async function tick(view: Mounted, element: ReturnType<typeof page>, ms: number): Promise<void> {
+  await vi.advanceTimersByTimeAsync(ms);
+  await view.rerender(element);
+}
+
+const away = { column: 39, row: 9 };
+
+// The clock also follows real time, so the harness's own waits resolve; steps keep a wide margin around each delay.
+const FAKE: Parameters<typeof vi.useFakeTimers>[0] = {
+  toFake: ["setTimeout", "clearTimeout", "Date"],
+  shouldAdvanceTime: true,
+};
+
+function rowOf(row: number | null): number {
+  if (row === null) throw new Error("the element is not on screen");
+  return row;
+}
+
+describe("Tooltip", () => {
+  afterEach(async () => {
+    // Close anything open so the global warm-up state does not leak into the next test.
+    if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(5000);
+    vi.useRealTimers();
+    await unmountAll();
+  });
+
+  it("shows after the hover delay and hides when the pointer leaves", async () => {
+    const element = page();
+    const view = await mount(element, SIZE);
+    vi.useFakeTimers(FAKE);
+    await view.user.hover(view.getByText("alpha"));
+    await tick(view, element, 400);
+    expect(view.queryByText("tip-a")).toBeNull();
+    await tick(view, element, 250);
+    expect(view.getByText("tip-a")).toBeDefined();
+    await view.user.pointer({ ...away, action: "move" });
+    await tick(view, element, 50);
+    expect(view.queryByText("tip-a")).toBeNull();
+  });
+
+  it("honours delay and closeDelay", async () => {
+    const element = page({ delay: 100, closeDelay: 300 });
+    const view = await mount(element, SIZE);
+    vi.useFakeTimers(FAKE);
+    await view.user.hover(view.getByText("alpha"));
+    await tick(view, element, 150);
+    expect(view.getByText("tip-a")).toBeDefined();
+    await view.user.pointer({ ...away, action: "move" });
+    await tick(view, element, 100);
+    expect(view.getByText("tip-a")).toBeDefined();
+    await tick(view, element, 400);
+    expect(view.queryByText("tip-a")).toBeNull();
+  });
+
+  it("shows at once on keyboard focus and hides on blur", async () => {
+    const view = await mount(page(), SIZE);
+    // The first button holds focus from mount, without focus-visible.
+    expect(getFocused()?.id).toBe("a");
+    expect(view.queryByText("tip-a")).toBeNull();
+    await view.user.keyboard("{Tab}");
+    expect(getFocused()?.id).toBe("b");
+    expect(view.getByText("tip-b")).toBeDefined();
+    await view.user.keyboard("{Shift+Tab}");
+    expect(view.queryByText("tip-b")).toBeNull();
+    expect(view.getByText("tip-a")).toBeDefined();
+  });
+
+  it("hides on Escape", async () => {
+    const view = await mount(page(), SIZE);
+    await view.user.keyboard("{Tab}");
+    expect(view.getByText("tip-b")).toBeDefined();
+    await view.user.keyboard("{Escape}");
+    expect(view.queryByText("tip-b")).toBeNull();
+  });
+
+  it("describes the trigger while open", async () => {
+    const view = await mount(page(), SIZE);
+    const node = () => view.accessibility().nodes.find((entry) => entry.name === "beta");
+    expect(node()?.description).toBeNull();
+    await view.user.keyboard("{Tab}");
+    expect(node()?.description).toBe("tip-b");
+    expect(view.accessibility().nodes.some((entry) => entry.role === "tooltip")).toBe(true);
+  });
+
+  it("with trigger focus ignores hover; isDisabled shows nothing", async () => {
+    const element = page({ trigger: "focus" });
+    const view = await mount(element, SIZE);
+    vi.useFakeTimers(FAKE);
+    await view.user.hover(view.getByText("alpha"));
+    await tick(view, element, 2000);
+    expect(view.queryByText("tip-a")).toBeNull();
+    await view.unmount();
+    const disabled = await mount(page({ isDisabled: true }), SIZE);
+    await disabled.user.keyboard("{Tab}");
+    expect(disabled.queryByText("tip-b")).toBeNull();
+  });
+
+  it("opens the next tooltip at once while warmed up", async () => {
+    const element = page();
+    const view = await mount(element, SIZE);
+    vi.useFakeTimers(FAKE);
+    await view.user.hover(view.getByText("alpha"));
+    await tick(view, element, 600);
+    await view.user.hover(view.getByText("beta"));
+    await tick(view, element, 50);
+    expect(view.getByText("tip-b")).toBeDefined();
+    expect(view.queryByText("tip-a")).toBeNull();
+  });
+
+  it("sits above its trigger", async () => {
+    const view = await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        h("text", null, "row0"),
+        h(
+          TooltipTrigger,
+          { defaultOpen: true },
+          h(Button, { id: "a" }, "alpha"),
+          h(Tooltip, { placement: "top", defaultOpen: true }, "tip"),
+        ),
+      ),
+      SIZE,
+    );
+    const tip = rowOf(view.getByText("tip").row);
+    const trigger = rowOf(view.getByText("alpha").row);
+    expect(tip).toBeLessThan(trigger);
+  });
+});

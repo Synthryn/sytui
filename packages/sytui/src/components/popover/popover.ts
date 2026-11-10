@@ -66,13 +66,13 @@ export const PopoverContext = createSlotContext<PopoverProps, DirectHandle>();
 export const POPOVER_CLASS_NAME =
   "flex flex-col border border-border bg-background text-foreground";
 
-/** What an `OverlayArrow` reads from its popover. */
-interface ArrowPlacement {
+/** What an `OverlayArrow` reads from its popover or tooltip. */
+export interface ArrowPlacement {
   placement: PlacementSide;
   offset: number | null;
 }
 
-const ArrowContext = createContext<ArrowPlacement | null>(null);
+export const ArrowContext = createContext<ArrowPlacement | null>(null);
 
 const HOST_PROPS = [
   "layer",

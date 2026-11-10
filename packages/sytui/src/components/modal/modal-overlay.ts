@@ -1,0 +1,175 @@
+import {
+  createContext,
+  createElement,
+  useContext,
+  useMemo,
+  useRef,
+  type ReactElement,
+  type Ref,
+  type RefObject,
+} from "react";
+import { instanceOfHandle, type DirectHandle } from "@sytui/react";
+import {
+  useOverlayTriggerState,
+  type OverlayTriggerProps,
+  type OverlayTriggerState,
+} from "react-stately";
+import { getFocused } from "../../direct-focus.ts";
+import { ButtonContext } from "../button/button.ts";
+import type { LayoutEvent } from "../shared/events.ts";
+import { tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
+import { useOverlay } from "../shared/overlay/index.ts";
+import {
+  useRenderProps,
+  toIntrinsicProps,
+  type RenderProps,
+  type RenderValues,
+} from "../shared/props-render.ts";
+import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
+import { mergeRefs } from "../shared/utils.ts";
+import { OverlayTriggerStateContext } from "../popover/overlay-trigger-state.ts";
+import { PopoverContext } from "../popover/popover.ts";
+
+export interface ModalOverlayRenderProps extends RenderValues {
+  /** Reserved for enter animations; always false. */
+  isEntering: boolean;
+  /** Reserved for exit animations; always false. */
+  isExiting: boolean;
+}
+
+export interface ModalOverlayProps
+  extends RenderProps<ModalOverlayRenderProps>, OverlayTriggerProps {
+  id?: string;
+  /** A press on the backdrop closes the modal. Default false; Escape closes it either way. */
+  isDismissable?: boolean;
+  /** Escape no longer closes the modal. */
+  isKeyboardDismissDisabled?: boolean;
+  /** The id of the element that opened the modal: focus returns to it on close. A `DialogTrigger` provides it. */
+  invokerId?: string;
+  slot?: string | null;
+  ref?: Ref<DirectHandle>;
+}
+
+/** Slot context of `ModalOverlay` and `Modal`: `DialogTrigger` provides `invokerId`. */
+export const ModalContext = createSlotContext<ModalOverlayProps, DirectHandle>();
+
+/**
+ * The overlay root is the viewport; it centres its content vertically and `Modal` centres itself
+ * across. The host ignores `align-items` on an overlay root, so both centrings are main-axis ones.
+ */
+export const MODAL_OVERLAY_CLASS_NAME = "w-full h-full flex flex-col justify-center";
+
+/**
+ * The surface of the `ModalOverlay` above, for the `Modal` (or `Sheet` panel) that fills it: null
+ * outside an overlay. A press outside the surface is a press on the backdrop or the page below.
+ */
+export const ModalSurfaceContext = createContext<RefObject<DirectHandle | null> | null>(null);
+
+const HOST_PROPS = ["layer", "invokerId"];
+
+interface OverlayInnerProps extends ModalOverlayProps {
+  state: OverlayTriggerState;
+}
+
+/** Whether `inner` is `outer` or inside it. */
+function contains(outer: DirectHandle | null, inner: DirectHandle | null): boolean {
+  const root = outer === null ? undefined : instanceOfHandle(outer);
+  if (root === undefined) return false;
+  for (
+    let node = inner === null ? null : (instanceOfHandle(inner) ?? null);
+    node !== null;
+    node = node.parent
+  ) {
+    if (node === root) return true;
+  }
+  return false;
+}
+
+/** Whether `target` is inside a system-layer overlay (a toast), which the modal's outside presses leave alone. */
+function inSystemLayer(target: DirectHandle | null): boolean {
+  for (
+    let node = target === null ? null : (instanceOfHandle(target) ?? null);
+    node !== null;
+    node = node.parent
+  ) {
+    if (node.kind === "overlay" && node.props.layer === "system") return true;
+  }
+  return false;
+}
+
+function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
+  const { state, isDismissable = false, isKeyboardDismissDisabled = false } = props;
+  const root = useRef<DirectHandle | null>(null);
+  const surface = useRef<DirectHandle | null>(null);
+  const { overlayProps } = useOverlay({
+    ref: surface,
+    onClose: () => state.close(),
+    isDismissable,
+    isKeyboardDismissDisabled,
+    shouldCloseOnInteractOutside: (target) => !inSystemLayer(target),
+  });
+  const ref = useMemo(() => mergeRefs<DirectHandle>(root, props.ref), [props.ref]);
+  const manager = useFocusManagerRef(root);
+  const scopeProps = useFocusScope(root, { restoreFocus: true });
+  // The content only exists natively once the host placed it, so focus moves in on the first layout,
+  // unless a child (`autoFocus`) already took it. A dialog with nothing to tab to takes it itself.
+  const focused = useRef(false);
+  const onLayoutChange = (_event: LayoutEvent): void => {
+    if (focused.current) return;
+    focused.current = true;
+    if (contains(root.current, getFocused())) return;
+    if (manager.focusFirst({ accept: tabStop }) === null) manager.focusFirst();
+  };
+  const values: ModalOverlayRenderProps = { isEntering: false, isExiting: false };
+  const { children, ...resolved } = useRenderProps({
+    ...props,
+    values,
+    defaultClassName: MODAL_OVERLAY_CLASS_NAME,
+  });
+  return createElement(
+    "overlay",
+    toIntrinsicProps(
+      {
+        id: props.id,
+        ...resolved,
+        ...scopeProps,
+        ...overlayProps,
+        onLayoutChange,
+        layer: "modal",
+        invokerId: props.invokerId,
+        ref,
+      },
+      HOST_PROPS,
+    ),
+    // Passive: the host requires the backdrop to be non-focusable. Presses on it dismiss through `useOverlay`.
+    createElement("view", { stacking: "backdrop", className: "absolute inset-0" }),
+    createElement(
+      Provider,
+      {
+        values: [
+          provide(OverlayTriggerStateContext, state),
+          provide(ModalSurfaceContext, surface),
+          provide(ButtonContext, null),
+          provide(PopoverContext, null),
+          provide(ModalContext, null),
+        ],
+      },
+      children,
+    ),
+  );
+}
+
+/**
+ * The full-viewport layer of a modal: a backdrop and the focus scope around a `Modal`. It sits
+ * above the page, which becomes inert (no hits, no focus) while it is open; Escape, or a press
+ * on the backdrop with `isDismissable`, closes it, and focus returns to the invoker. Controlled
+ * by `isOpen`, or by the enclosing `DialogTrigger`.
+ */
+export function ModalOverlay(props: ModalOverlayProps): ReactElement | null {
+  const [merged, ref] = useContextProps(props, props.ref, ModalContext);
+  const contextState = useContext(OverlayTriggerStateContext);
+  const localState = useOverlayTriggerState(merged);
+  const own = merged.isOpen !== undefined || merged.defaultOpen !== undefined;
+  const state = own || contextState === null ? localState : contextState;
+  return state.isOpen ? createElement(ModalOverlayInner, { ...merged, state, ref }) : null;
+}

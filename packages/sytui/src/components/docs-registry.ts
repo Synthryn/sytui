@@ -63,6 +63,15 @@ import timeFieldDoc from "./time-field/time-field.doc.ts";
 import toggleButtonGroupDoc from "./toggle-button-group/toggle-button-group.doc.ts";
 import toggleButtonDoc from "./toggle-button/toggle-button.doc.ts";
 import toolbarDoc from "./toolbar/toolbar.doc.ts";
+import dialogDoc from "./dialog/dialog.doc.ts";
+import modalDoc from "./modal/modal.doc.ts";
+import modalOverlayDoc from "./modal/modal-overlay.doc.ts";
+import dialogTriggerDoc from "./popover/dialog-trigger.doc.ts";
+import sheetDoc from "./sheet/sheet.doc.ts";
+import toastRegionDoc from "./toast/toast-region.doc.ts";
+import toastDoc from "./toast/toast.doc.ts";
+import tooltipTriggerDoc from "./tooltip/tooltip-trigger.doc.ts";
+import tooltipDoc from "./tooltip/tooltip.doc.ts";
 
 /** The order the showcase sidebar lists groups in; one entry per `ComponentGroup`. */
 export const GROUP_ORDER: readonly ComponentGroup[] = [
@@ -145,6 +154,15 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   tabPanelDoc,
   tabDoc,
   tabsDoc,
+  dialogDoc,
+  modalDoc,
+  modalOverlayDoc,
+  dialogTriggerDoc,
+  sheetDoc,
+  toastRegionDoc,
+  toastDoc,
+  tooltipTriggerDoc,
+  tooltipDoc,
 ].toSorted(
   (a, b) =>
     GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.name.localeCompare(b.name),

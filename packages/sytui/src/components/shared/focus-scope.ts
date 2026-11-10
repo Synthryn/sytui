@@ -11,7 +11,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { instanceOfHandle, type DirectHandle } from "@sytui/react";
+import { instanceOfHandle, type DirectHandle, type DirectInstance } from "@sytui/react";
 import {
   DirectFocusContext,
   focusFirst,
@@ -41,6 +41,16 @@ const FocusManagerContext = createContext<FocusManager | null>(null);
 export function tabStop(handle: DirectHandle): boolean {
   const instance = instanceOfHandle(handle);
   return instance !== undefined && isTabStop(instance);
+}
+
+/** Whether the subtree of `root` holds an element Tab walks onto. */
+export function hasTabStop(root: DirectHandle | null): boolean {
+  const start = root === null ? undefined : instanceOfHandle(root);
+  const visit = (node: DirectInstance): boolean =>
+    node.hidden || node.kind === "bridge"
+      ? false
+      : (node !== start && node.kind !== "scope" && isTabStop(node)) || node.children.some(visit);
+  return start !== undefined && visit(start);
 }
 
 /**
