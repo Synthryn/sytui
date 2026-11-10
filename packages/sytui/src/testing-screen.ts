@@ -202,7 +202,7 @@ function queryRole(
   const span = spans.find((candidate) => candidate.text.trim() === node.name.trim());
   // An `aria-label` that differs from the visible text names no span: the node's own rectangle places it.
   const rect = app.interaction.artifacts?.hitRegions.find(
-    (region) => region.visible && String(region.targetId) === String(node.id),
+    (region) => region.visible && String(region.targetId) === node.id,
   )?.rect;
   const at =
     span !== undefined

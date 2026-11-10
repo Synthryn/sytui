@@ -52,15 +52,16 @@ function anchored(
   );
 }
 
+const popoverRow = (view: RenderResult): number =>
+  view
+    .frame()
+    .split("\n")
+    .findIndex((line) => line.includes("popover"));
+
 describe("direct overlay host", () => {
   afterEach(unmountAll);
 
   it("follows an anchor inside a natively scrolled container without a commit of the tree", async () => {
-    const rowOf = (): number =>
-      mounted
-        ?.frame()
-        .split("\n")
-        .findIndex((line) => line.includes("popover")) ?? -1;
     mounted = await render(
       h(
         "view",
@@ -83,10 +84,11 @@ describe("direct overlay host", () => {
       ),
       SIZE,
     );
-    const before = rowOf();
+    const view = mounted;
+    const before = popoverRow(view);
     expect(before).toBeGreaterThan(0);
-    await mounted.user.scroll(mounted.getByText("row0"), 2);
-    expect(rowOf()).toBe(before - 2);
+    await view.user.scroll(view.getByText("row0"), 2);
+    expect(popoverRow(view)).toBe(before - 2);
   });
 
   it("places an overlay below its anchor without legacy bridge usage", async () => {

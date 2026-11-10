@@ -55,18 +55,15 @@ export function defineLeafCells(cells: LeafCells): void {
     },
   );
 
-  it(
-    "survives 100 mount/unmount cycles without the legacy bridge",
-    async () => {
-      const view = await mount(h("view", null, cells.element));
-      for (let index = 0; index < 100; index += 1) {
-        await view.rerender(h("view", null, alternate[index % 2]));
-      }
-      await view.rerender(h("view", null, cells.element));
-      expect(view.getByText(cells.text)).toBeDefined();
-      expect(view.legacyUsage().bridgeMounts).toBe(0);
-    },
-  );
+  it("survives 100 mount/unmount cycles without the legacy bridge", async () => {
+    const view = await mount(h("view", null, cells.element));
+    for (let index = 0; index < 100; index += 1) {
+      await view.rerender(h("view", null, alternate[index % 2]));
+    }
+    await view.rerender(h("view", null, cells.element));
+    expect(view.getByText(cells.text)).toBeDefined();
+    expect(view.legacyUsage().bridgeMounts).toBe(0);
+  });
 
   it.runIf(cells.long !== undefined)(
     "survives long content and a 10-column terminal without overflowing",
