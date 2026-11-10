@@ -154,7 +154,8 @@ fn bound(cells: Option<u32>, percent_points: Option<u32>) -> LengthPercentageAut
     if let Some(points) = percent_points {
         return LengthPercentageAuto::percent(percent(points));
     }
-    cells.map_or_else(LengthPercentageAuto::auto, |cells| LengthPercentageAuto::length(float(cells)))
+    cells
+        .map_or_else(LengthPercentageAuto::auto, |cells| LengthPercentageAuto::length(float(cells)))
 }
 
 fn inset(value: LayoutInset) -> LengthPercentageAuto {

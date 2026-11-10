@@ -40,6 +40,11 @@ impl LengthScale {
         u32::try_from(scaled).unwrap_or(u32::MAX)
     }
 
+    /// Authored pixels (fractional, signed) in device pixels, unrounded.
+    pub(crate) fn device(self, value: f64) -> f64 {
+        value * f64::from(self.cell_height) / f64::from(Self::LOGICAL_PIXELS_PER_CELL_HEIGHT)
+    }
+
     pub(crate) fn signed_px(self, value: i32) -> i32 {
         let magnitude = i32::try_from(self.px(value.unsigned_abs())).unwrap_or(i32::MAX);
         if value < 0 { -magnitude } else { magnitude }

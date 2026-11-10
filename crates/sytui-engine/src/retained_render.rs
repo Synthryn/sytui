@@ -19,6 +19,7 @@ mod raster_key;
 mod rasterize;
 mod rich_nodes;
 mod text;
+mod transform;
 mod validation;
 
 #[cfg(test)]

@@ -639,6 +639,8 @@ impl LayoutMapper {
                 | "shadowInset"
                 | "filter"
                 | "opacity"
+                | "translate"
+                | "scale"
                 // Painted by the stacking and visibility passes, not placed here.
                 | "z-index"
                 | "visibility"

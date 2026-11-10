@@ -407,7 +407,10 @@ pub(crate) fn project_winners<'a>(
                 | "grid-column-start"
                 | "grid-column-end"
                 | "grid-row-start"
-                | "grid-row-end" => text(value).map(|retained| (key, retained)),
+                | "grid-row-end"
+                // Moved and scaled by the pixel route only; cells ignore them.
+                | "translate"
+                | "scale" => text(value).map(|retained| (key, retained)),
                 _ => None,
             },
             LoweredValue::Integer(value) => match key {

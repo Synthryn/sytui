@@ -771,6 +771,8 @@ pub(super) fn lower_property(property: &str, tokens: &[Tok]) -> Res<Fields> {
         // Discrete behaviour changes nothing for the interpolated colour and opacity tracks.
         "transition-behavior" => Ok(Vec::new()),
         "animation" => animation(tokens),
+        "translate" => one("translate", super::transform::translate(tokens)?),
+        "scale" => one("scale", super::transform::scale(tokens)?),
         "filter" => one("filter", LoweredValue::Filter(parse_filter(tokens)?)),
         "isolation" => kw("isolation", tokens, &[("auto", "auto"), ("isolate", "isolate")]),
         "backdrop-filter" | "-webkit-backdrop-filter" => route_limited(

@@ -159,11 +159,25 @@ fn alignment_decoration_and_transform() -> TestResult {
 }
 
 #[test]
+fn translate_and_scale_lower_to_canonical_numbers() -> TestResult {
+    let text = |word: &str| LoweredValue::Text(word.to_owned());
+    assert_eq!(value(&lower(&[("translate", "8px 50%")]), "translate")?, &text("8 0 0 0 50 0"));
+    assert_eq!(value(&lower(&[("translate", "2ch")]), "translate")?, &text("0 0 2 0 0 0"));
+    assert_eq!(value(&lower(&[("translate", "none")]), "translate")?, &text("0 0 0 0 0 0"));
+    assert_eq!(value(&lower(&[("scale", "105%")]), "scale")?, &text("1.05 1.05"));
+    assert_eq!(value(&lower(&[("scale", "1 0.5")]), "scale")?, &text("1 0.5"));
+    for (property, css) in [("translate", "1px 2px 3px"), ("scale", "wide")] {
+        assert_eq!(lower(&[(property, css)]).diagnostics.len(), 1, "{property}: {css}");
+    }
+    Ok(())
+}
+
+#[test]
 fn unsupported_properties_produce_complete_diagnostics() {
     for (property, css) in [
         ("cursor", "pointer"),
         ("transform", "translateX(1px)"),
-        ("scale", "1.05"),
+        ("rotate", "45deg"),
         ("clip-path", "circle(50%)"),
         ("font-variant-numeric", "tabular-nums"),
         ("-webkit-font-smoothing", "antialiased"),

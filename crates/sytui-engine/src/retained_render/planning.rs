@@ -395,6 +395,18 @@ pub(crate) fn build_retained_paint(
             }
         }
     }
+    // Cells keep the layout box: only the pixel route moves and scales.
+    if geometry.is_some() {
+        for index in 0..records.len() {
+            let is_child = records.get(index).is_some_and(|record| {
+                record.placement.owner_id.is_some_and(|owner_id| normal_ids.contains(&owner_id))
+                    && !record.placement.is_overlay
+            });
+            if !is_child {
+                super::transform::apply(state, &mut records, &children, index, None);
+            }
+        }
+    }
     let mut paint_nodes = RichPaintNodes::new();
     // CSS canvas propagation: the root element's background paints every
     // viewport cell that no element paints, beneath all other content.

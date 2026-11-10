@@ -1,5 +1,5 @@
-//! Cell-route motion owned by the style evaluator: colour and opacity transitions, and
-//! Tailwind's four default keyframe animations with their cell fallbacks.
+//! Cell-route motion owned by the style evaluator: colour, opacity, translate and scale
+//! transitions, and Tailwind's four default keyframe animations with their cell fallbacks.
 //!
 //! Time is injected ([`ProgramMotion::now_micros`]); nothing here reads a clock. A node costs
 //! state only while it declares a transition or animation, and [`ProgramMotion::wake_delay`] is
@@ -17,10 +17,19 @@ use crate::{
 /// Target cadence of animated frames (the native frame clock), in microseconds.
 const FRAME_MICROS: u64 = 16_000;
 /// Retained keys a transition interpolates, with the CSS property that names each.
-const TRANSITIONED: [(&str, &str); 3] =
-    [("color", "foreground"), ("background-color", "background"), ("opacity", "opacity")];
+const TRANSITIONED: [(&str, &str); 5] = [
+    ("color", "foreground"),
+    ("background-color", "background"),
+    ("opacity", "opacity"),
+    ("translate", "translate"),
+    ("scale", "scale"),
+];
 /// Retained keys the evaluator remembers to restore after an animation.
-const REMEMBERED: [&str; 5] = ["foreground", "background", "opacity", "top", "position"];
+const REMEMBERED: [&str; 7] =
+    ["foreground", "background", "opacity", "top", "position", "translate", "scale"];
+/// Numbers of a retained `translate` (`px percent ch` per axis) and `scale` (`x y`).
+const TRANSLATE_NUMBERS: usize = 6;
+const SCALE_NUMBERS: usize = 2;
 const SPIN_GLYPHS: [char; 4] = ['◜', '◝', '◞', '◟'];
 /// One cell row in logical pixels: the bounce hop.
 const BOUNCE_HOP: &str = "sum(-16,0,0,0,0,0)";
@@ -45,6 +54,8 @@ struct Declared {
 enum Value {
     Color(Rgba),
     Alpha(u8),
+    /// The numbers of a retained `translate` or `scale`, interpolated one by one.
+    Numbers(Vec<f64>),
 }
 
 #[derive(Clone, Debug)]
@@ -208,6 +219,14 @@ fn endpoint(key: &str, value: Option<&PropertyValue>) -> Option<Value> {
         ("background" | "foreground", Some(PropertyValue::Text(text))) => {
             parse_color(text.as_str()).map(Value::Color)
         }
+        ("translate", None) => Some(Value::Numbers(vec![0.0; TRANSLATE_NUMBERS])),
+        ("scale", None) => Some(Value::Numbers(vec![1.0; SCALE_NUMBERS])),
+        ("translate" | "scale", Some(PropertyValue::Text(text))) => {
+            let numbers: Vec<f64> =
+                text.as_str().split(' ').filter_map(|part| part.parse().ok()).collect();
+            let expected = if key == "scale" { SCALE_NUMBERS } else { TRANSLATE_NUMBERS };
+            (numbers.len() == expected).then_some(Value::Numbers(numbers))
+        }
         _ => None,
     }
 }
@@ -242,6 +261,14 @@ impl Track {
                     a: mix(from.a, to.a, progress),
                 })
             }
+            (Value::Numbers(from), Value::Numbers(to)) => Value::Numbers(
+                from.iter()
+                    .zip(to)
+                    .map(|(from, to)| {
+                        from + (to - from) * f64::from(progress) / f64::from(MOTION_PROGRESS_MAX)
+                    })
+                    .collect(),
+            ),
             _ => self.to.clone(),
         };
         (value, sample.is_terminal())
@@ -253,6 +280,14 @@ fn retained(value: &Value) -> Option<PropertyValue> {
         Value::Alpha(alpha) => Some(PropertyValue::Integer(i64::from(*alpha))),
         Value::Color(color) => {
             BoundedText::try_from_str(&color_text(*color), 64).ok().map(PropertyValue::Text)
+        }
+        Value::Numbers(numbers) => {
+            // Four decimals keep the retained text stable and well inside the bound.
+            let parts: Vec<String> = numbers
+                .iter()
+                .map(|number| ((number * 10_000.0).round() / 10_000.0).to_string())
+                .collect();
+            text(&parts.join(" "))
         }
     }
 }

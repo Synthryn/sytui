@@ -14,6 +14,7 @@ mod paint;
 mod props;
 mod supports;
 mod tokens;
+mod transform;
 mod value;
 
 pub use filter::{FilterFn, FilterList};

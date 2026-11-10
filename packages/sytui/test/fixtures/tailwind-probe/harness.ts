@@ -9,6 +9,7 @@ import { createTailwindCompiler, type TailwindCompiler } from "../../../src/tail
 import { render, type RenderResult } from "../../../src/testing.ts";
 import { TestOutputStream } from "../../../src/testing-streams.ts";
 import { inventory } from "./inventory.ts";
+import { motionVerifiers } from "./motion.ts";
 import { recipe, type Channel, type Recipe, type Row } from "./recipes.ts";
 
 interface Evidence {
@@ -43,16 +44,15 @@ const C8_FAMILIES: Readonly<Record<string, true>> = {
   Animations: true,
 };
 // D-29 scopes by feature, not by inventory category: these rows exercise transforms,
-// transitions or animations through another family's variant or property.
+// transitions or animations through another family's variant or property. Rows with a
+// `motionVerifiers` entry execute on the native motion clock and leave the deferred set.
 const C8_ROWS: Readonly<Record<string, true>> = {
   "translate-x-2": true,
   "-translate-x-2": true,
   "active:scale-95": true,
-  "motion-reduce:transition-none": true,
-  "motion-safe:animate-spin": true,
 };
 const isC8 = (row: { readonly category: string; readonly className: string }): boolean =>
-  row.category in C8_FAMILIES || row.className in C8_ROWS;
+  (row.category in C8_FAMILIES || row.className in C8_ROWS) && !(row.className in motionVerifiers);
 const SGR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
 let outputBytes = "";
 
@@ -197,6 +197,15 @@ async function verify(
   diagnostics: string[],
   seen: { -readonly [Key in keyof Outcome]: Outcome[Key] },
 ): Promise<void> {
+  const motion = motionVerifiers[row.className];
+  if (motion !== undefined) {
+    await motion(() => {
+      const bytes = outputBytes;
+      outputBytes = "";
+      return bytes;
+    });
+    return;
+  }
   if (isC8(row)) {
     throw new Error("C8-deferred motion/transform execution; not browser-only");
   }
