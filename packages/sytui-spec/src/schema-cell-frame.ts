@@ -35,7 +35,7 @@ export const CELL_FRAME_SCHEMA: JsonSchemaDocument = document(
   "CellFrame",
   {
     ...COMMON_DEFINITIONS,
-    CellFrameIdentity: object({ contractId: literal("CellFrame"), revision: literal("0.5") }),
+    CellFrameIdentity: object({ contractId: literal("CellFrame"), revision: literal("0.6") }),
     CellStyle: object({
       id: reference("Uint64"),
       foreground: reference("Identifier"),
@@ -82,5 +82,5 @@ export const CELL_FRAME_SCHEMA: JsonSchemaDocument = document(
       frameHash: reference("Sha256"),
     }),
   },
-  "0.5",
+  "0.6",
 );

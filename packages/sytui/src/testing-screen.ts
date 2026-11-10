@@ -22,6 +22,19 @@ export interface RoleQueryOptions {
   readonly invalid?: boolean;
   readonly readOnly?: boolean;
   readonly required?: boolean;
+  /** `true` is a bare `aria-current`; absent counts as false. */
+  readonly current?: boolean | "date" | "location" | "page" | "step" | "time";
+  readonly level?: number;
+  readonly posInSet?: number;
+  readonly setSize?: number;
+  /** Absent counts as false. */
+  readonly modal?: boolean;
+  /** Absent counts as false. */
+  readonly multiselectable?: boolean;
+  readonly orientation?: "horizontal" | "vertical";
+  readonly sort?: "ascending" | "descending" | "other";
+  /** The accessible name of the node that holds virtual focus (`aria-activedescendant`, resolved by id). */
+  readonly activeDescendant?: TextMatcher;
 }
 
 type StateOption =
@@ -32,7 +45,15 @@ type StateOption =
   | "disabled"
   | "invalid"
   | "readOnly"
-  | "required";
+  | "required"
+  | "current"
+  | "level"
+  | "posInSet"
+  | "setSize"
+  | "modal"
+  | "multiselectable"
+  | "orientation"
+  | "sort";
 const STATE_OPTIONS: readonly StateOption[] = [
   "checked",
   "pressed",
@@ -42,14 +63,31 @@ const STATE_OPTIONS: readonly StateOption[] = [
   "invalid",
   "readOnly",
   "required",
+  "current",
+  "level",
+  "posInSet",
+  "setSize",
+  "modal",
+  "multiselectable",
+  "orientation",
+  "sort",
 ];
 
-function stateMatches(node: SytuiAccessibilityNode, options: RoleQueryOptions): boolean {
+function stateMatches(
+  node: SytuiAccessibilityNode,
+  options: RoleQueryOptions,
+  nodes: readonly SytuiAccessibilityNode[],
+): boolean {
+  const { activeDescendant } = options;
+  if (activeDescendant !== undefined) {
+    const target = nodes.find((candidate) => candidate.id === node.state.activeDescendant);
+    if (target === undefined || !matches(target.name, activeDescendant, true)) return false;
+  }
   return STATE_OPTIONS.every((key) => {
     const wanted = options[key];
     if (wanted === undefined) return true;
     const actual = node.state[key];
-    // Absent invalid/readOnly/required mean false.
+    // Absent invalid/readOnly/required/current/modal/multiselectable mean false.
     return actual === wanted || (wanted === false && actual === undefined);
   });
 }
@@ -189,7 +227,7 @@ function queryRole(
     (node) =>
       node.role === role &&
       (options.name === undefined || matches(node.name, options.name, true)) &&
-      stateMatches(node, options),
+      stateMatches(node, options, nodes),
   );
   const label = `${role}${options.name === undefined ? "" : ` named ${describe(options.name)}`}`;
   if (found.length > 1) {

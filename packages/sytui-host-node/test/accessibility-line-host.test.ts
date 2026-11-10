@@ -147,7 +147,7 @@ describe("line accessibility host adapter", () => {
       }),
     );
     expect(result).toMatchObject({ ok: true, value: { kind: "action-accepted" } });
-    expect(actions).toEqual([{ ...action, spec: { ...action.spec, revision: "0.7" } }]);
+    expect(actions).toEqual([{ ...action, spec: { ...action.spec, revision: "0.8" } }]);
     await host.close();
   });
 

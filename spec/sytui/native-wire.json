@@ -135,15 +135,15 @@
     "core": {
       "contractId": "sytui.core",
       "hashAlgorithm": "sha256",
-      "manifestDigest": "ea1e5ab57f8975df964879b618f534257b4e7fd491d97bcf600a1f8bbb071cff",
-      "revision": "0.14"
+      "manifestDigest": "be4a6e81335c6138713cebb4fd8292c609547ce2b9803c95afebf4ac26a58e78",
+      "revision": "0.15"
     },
     "native": {
       "contractId": "sytui.native.slice",
       "hashAlgorithm": "sha256",
-      "manifestDigest": "4ee00e21a43143ca94f9253d04006fd0e8cf2eb87e03bee1da8a93b8d93843b7",
-      "revision": "0.18",
-      "specRevision": "0.14"
+      "manifestDigest": "31552b335a0b157690ec11d307e0562a1230938bbb667d3da15546e441ef49ab",
+      "revision": "0.19",
+      "specRevision": "0.15"
     }
   }
 }

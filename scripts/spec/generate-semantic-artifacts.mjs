@@ -10,14 +10,23 @@ const outputPaths = {
   typescript: resolve(repositoryRoot, "packages/sytui-spec/src/generated/semantic-contract.ts"),
 };
 const SEMANTIC_STATE_KEYS = [
+  "activeDescendant",
   "checked",
+  "current",
   "disabled",
   "expanded",
   "invalid",
+  "level",
+  "modal",
+  "multiselectable",
+  "orientation",
+  "posInSet",
   "pressed",
   "readOnly",
   "required",
   "selected",
+  "setSize",
+  "sort",
 ];
 const mode = process.argv[2] ?? "--write";
 if (mode !== "--write" && mode !== "--check") {
@@ -61,7 +70,7 @@ function validateSource(value) {
     !isRecord(value.authority) ||
     value.authority.contractId !== "accessibility" ||
     value.authority.owner !== "sytui-protocol" ||
-    value.authority.revision !== "0.7" ||
+    value.authority.revision !== "0.8" ||
     typeof value.authority.schema !== "string" ||
     !existsSync(resolve(repositoryRoot, value.authority.schema))
   ) {

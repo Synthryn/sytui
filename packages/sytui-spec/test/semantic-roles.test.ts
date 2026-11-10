@@ -17,14 +17,23 @@ describe("semantic role policy", () => {
       expect(policy.role).toBe(role);
       expect(Object.keys(policy.state).toSorted()).toEqual(
         [
+          "activeDescendant",
           "checked",
+          "current",
           "disabled",
           "expanded",
           "invalid",
+          "level",
+          "modal",
+          "multiselectable",
+          "orientation",
+          "posInSet",
           "pressed",
           "readOnly",
           "required",
           "selected",
+          "setSize",
+          "sort",
         ].toSorted(),
       );
     }
@@ -89,12 +98,12 @@ describe("semantic role policy", () => {
     const policy = semanticRoleSemantics("radio");
     expect(Object.isFrozen(policy)).toBe(true);
     expect(Object.isFrozen(policy.state)).toBe(true);
-    expect(Object.keys(policy.state)).toHaveLength(8);
+    expect(Object.keys(policy.state)).toHaveLength(17);
   });
 });
 
 const node = (state: Record<string, unknown>) => ({
-  spec: { contractId: "accessibility", revision: "0.7" },
+  spec: { contractId: "accessibility", revision: "0.8" },
   sessionGeneration: "1",
   revision: "1",
   focusedNodeId: null,
@@ -133,6 +142,30 @@ describe("accessibility 0.7 state extension", () => {
     expect(semanticRoleSemantics("button").state.pressed).toBe("optional");
     expect(semanticRoleSemantics("checkbox").state.pressed).toBe("unsupported");
     expect(semanticRoleSemantics("link").state.invalid).toBe("unsupported");
+    expect(semanticRoleSemantics("link").state.disabled).toBe("optional");
+  });
+
+  it("admits the 0.8 roles and state keys only where ARIA defines them", () => {
+    for (const role of ["menuitemcheckbox", "menuitemradio"] as const) {
+      expect(semanticRoleSemantics(role)).toMatchObject({
+        primaryState: "checked",
+        state: { checked: "required", posInSet: "optional" },
+      });
+    }
+    expect(semanticRoleSemantics("alertdialog").state.modal).toBe("optional");
+    expect(semanticRoleSemantics("navigation").state.modal).toBe("unsupported");
+    expect(semanticRoleSemantics("combobox").state.activeDescendant).toBe("optional");
+    expect(semanticRoleSemantics("columnheader").state.sort).toBe("optional");
+    expect(semanticRoleSemantics("button").state.sort).toBe("unsupported");
+    const ok = (state: Record<string, unknown>) =>
+      validateContractValue(
+        "AccessibilitySnapshot",
+        node({ activeDescendant: "1", level: 2, ...state }),
+      ).ok;
+    expect(ok({ current: "page", orientation: "vertical", sort: "other" })).toBe(true);
+    expect(ok({ activeDescendant: "9" })).toBe(false);
+    expect(ok({ level: 0 })).toBe(false);
+    expect(ok({ orientation: "diagonal" })).toBe(false);
   });
 
   it("admits mixed checked state and optional keys, and rejects unknown checked values", () => {

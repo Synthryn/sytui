@@ -79,7 +79,7 @@ describe("scene accessibility projection", () => {
 
     expect(failure).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_CROSS_REFERENCE_INVALID", contractRevision: "0.7" },
+      error: { code: "SYTUI_CROSS_REFERENCE_INVALID", contractRevision: "0.8" },
     });
     expect(JSON.stringify(failure)).not.toContain("secret-token");
   });
@@ -88,7 +88,7 @@ describe("scene accessibility projection", () => {
     const initial = requireSnapshot(createAccessibilitySnapshot(projection(1n, 2n)));
     const initialNode = accessibilityNode(initial, 2n);
 
-    expect(initial.spec.revision).toBe("0.7");
+    expect(initial.spec.revision).toBe("0.8");
     expect(validateContractValue("AccessibilitySnapshot", initial)).toMatchObject({ ok: true });
     expect(initial.revision).toBe("1");
     expect(initial.focusedNodeId).toBe("2");

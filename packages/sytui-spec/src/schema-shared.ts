@@ -33,17 +33,31 @@ const MIXED_STATE: JsonSchemaNode = {
   oneOf: [{ type: "boolean" }, literal("mixed"), { type: "null" }],
 };
 
-/** The last four keys are optional: absent means false (invalid, readOnly, required) or null (pressed). */
+const SET_POSITION = integer(1, 65_535);
+
+/**
+ * Only checked, disabled, expanded and selected are required. Absent means false (invalid, modal,
+ * multiselectable, readOnly, required), null (pressed) or "not published" (every other key).
+ */
 export const SEMANTIC_STATE = object(
   {
+    activeDescendant: reference("Uint64"),
     checked: MIXED_STATE,
+    current: { oneOf: [literal(true), enumeration("date", "location", "page", "step", "time")] },
     disabled: { type: "boolean" },
     expanded: nullable({ type: "boolean" }),
     invalid: { type: "boolean" },
+    level: SET_POSITION,
+    modal: { type: "boolean" },
+    multiselectable: { type: "boolean" },
+    orientation: enumeration("horizontal", "vertical"),
+    posInSet: SET_POSITION,
     pressed: MIXED_STATE,
     readOnly: { type: "boolean" },
     required: { type: "boolean" },
     selected: { type: "boolean" },
+    setSize: SET_POSITION,
+    sort: enumeration("ascending", "descending", "other"),
   },
   ["checked", "disabled", "expanded", "selected"],
 );
@@ -159,6 +173,7 @@ export const CONTRACT_REVISION_RECORD = object({
     "0.12",
     "0.13",
     "0.14",
+    "0.15",
   ),
   semanticHash: reference("Sha256"),
   schemaHash: reference("Sha256"),
@@ -182,7 +197,7 @@ export const CONTRACT_ARTIFACT_DIGESTS = object({
 
 export const CONTRACT_MANIFEST = object({
   contractId: literal("sytui.core"),
-  revision: literal("0.14"),
+  revision: literal("0.15"),
   hashAlgorithm: literal("sha256"),
   semanticHash: reference("Sha256"),
   schemaHashes: object({

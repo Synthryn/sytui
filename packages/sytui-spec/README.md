@@ -12,7 +12,7 @@ Unknown critical features refuse with a stable code and remedy; unavailable
 optional features remain explicit. Stale capability observations become typed
 unknown evidence tied to their route generation.
 
-The `sytui.core:0.14` boundary has seven closed JSON Schema 2020-12 documents
+The `sytui.core:0.15` boundary has seven closed JSON Schema 2020-12 documents
 and explicit entrypoints for scene, semantic, cell, terminal, capability,
 accessibility, extension, scenario, trace, and benchmark records. Every object
 schema denies additional properties. Abstract 64-bit values use bounded
@@ -29,9 +29,12 @@ alongside `schemaId`, `canonicalJson`, and `sha256`. Rejected candidates are
 never mutated.
 
 The structural schema catalog and canonical vectors are immutable artifacts
-under `spec/sytui`. Revision `0.13` extends the closed semantic role vocabulary
-with slider, spinbutton, group, radiogroup, tooltip, meter, searchbox and gridcell,
-while retaining immutable history through `0.12` and bounded canonical `Uint64` values.
+under `spec/sytui`. Revision `0.15` (accessibility `0.8`) extends the closed semantic role
+vocabulary with menuitemcheckbox, menuitemradio, alertdialog and navigation, and the optional
+semantic state with activeDescendant, current, level, modal, multiselectable, orientation,
+posInSet, setSize and sort. Revision `0.13` added slider, spinbutton, group, radiogroup, tooltip,
+meter, searchbox and gridcell. Immutable history is retained through `0.14`, with bounded
+canonical `Uint64` values.
 This package does not infer a contract revision from a package version,
 adapter, profile, or observed terminal capability.
 

@@ -22,6 +22,14 @@ All notable changes to SyTUI are recorded here. Every package is a private
   RadioGroup, TextField and SearchField, with render props, data attributes and slot contexts.
   Accessibility 0.7 (core 0.14, events 0.8, native slice 0.18) publishes `mixed` checked and the
   `pressed`, `invalid`, `readOnly` and `required` states.
+- Accessibility 0.8 (core 0.15, events 0.9, native slice 0.19) adds the `menuitemcheckbox`,
+  `menuitemradio`, `alertdialog` and `navigation` roles, `disabled` on `link`, and the optional
+  state keys `activeDescendant` (from `aria-activedescendant`, resolved by id to a published node),
+  `current`, `level`, `posInSet`, `setSize`, `modal`, `multiselectable`, `orientation` and `sort`,
+  each admitted only on the roles ARIA defines it for. `getByRole` filters on all of them
+  (`activeDescendant` matches the referenced node's name). Menu items with a selection mode,
+  Dialog (`alertdialog`), Breadcrumbs (`navigation`), Tree, ComboBox/Autocomplete and ListBox publish
+  through the contract.
 - `I18nProvider`/`useLocale` (locale and text direction): NumberField, Slider, ProgressBar and Meter format for
   the provider's locale (the `locale` prop still overrides it); right-to-left locales mirror Slider,
   Toolbar and RadioGroup arrow keys, row layouts (`flex-row-reverse`) and bar fills. `run()` mounts a

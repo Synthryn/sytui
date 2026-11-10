@@ -54,6 +54,16 @@ export function validateAccessibilitySnapshot(value: JsonValue): ValidationIssue
         );
       }
     }
+    const activeDescendant = asJsonObject(node.state)?.activeDescendant;
+    if (
+      activeDescendant !== undefined &&
+      (typeof activeDescendant !== "string" || !nodeIds.ids.has(activeDescendant))
+    ) {
+      return crossReferenceIssue(
+        `$.nodes[${index}].state.activeDescendant`,
+        "an existing accessibility node",
+      );
+    }
     if (node.redacted === true && node.value !== null) {
       return crossReferenceIssue(`$.nodes[${index}].value`, "null for a redacted sensitive value");
     }

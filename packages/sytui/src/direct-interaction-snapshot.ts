@@ -280,20 +280,27 @@ class SnapshotBuilder {
     }
   }
 
-  /** The records with relationships cut down to the nodes that are published (the projection rejects others). */
+  /** The records with relationships and `activeDescendant` cut down to the nodes that are published (the projection rejects others). */
   publishedAccessibility(): AccessibilitySourceNode[] {
-    if (!this.accessibility.some((record) => (record.relationships?.length ?? 0) > 0)) {
-      return this.accessibility;
-    }
-    const ids = new Set(this.accessibility.map((record) => record.id));
-    return this.accessibility.map((record) =>
-      record.relationships === undefined || record.relationships.length === 0
-        ? record
-        : {
-            ...record,
-            relationships: record.relationships.filter((id) => id !== record.id && ids.has(id)),
-          },
+    const needsCut = this.accessibility.some(
+      (record) =>
+        (record.relationships?.length ?? 0) > 0 || record.state.activeDescendant !== undefined,
     );
+    if (!needsCut) return this.accessibility;
+    const ids = new Set(this.accessibility.map((record) => record.id));
+    return this.accessibility.map((record) => {
+      const { activeDescendant, ...state } = record.state;
+      const dropActive = activeDescendant !== undefined && !ids.has(BigInt(activeDescendant));
+      const cutRelationships = record.relationships !== undefined && record.relationships.length > 0;
+      if (!dropActive && !cutRelationships) return record;
+      return {
+        ...record,
+        ...(dropActive ? { state } : {}),
+        ...(cutRelationships
+          ? { relationships: record.relationships?.filter((id) => id !== record.id && ids.has(id)) }
+          : {}),
+      };
+    });
   }
 
   scopes(): readonly FocusScopeDefinition[] {

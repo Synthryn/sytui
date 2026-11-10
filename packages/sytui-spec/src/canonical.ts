@@ -96,7 +96,8 @@ function schemaRevision(
   | "0.11"
   | "0.12"
   | "0.13"
-  | "0.14" {
+  | "0.14"
+  | "0.15" {
   if (
     [
       "CapabilityRequest",
@@ -111,11 +112,11 @@ function schemaRevision(
       "TaskOutcome",
     ].some((coreId) => coreId === schemaId)
   ) {
-    return "0.14";
+    return "0.15";
   }
   if (schemaId === "SemanticSnapshot") {
-    return "0.8";
+    return "0.9";
   }
-  if (schemaId === "AccessibilitySnapshot" || schemaId === "BridgeAction") return "0.7";
-  return "0.5";
+  if (schemaId === "AccessibilitySnapshot" || schemaId === "BridgeAction") return "0.8";
+  return "0.6";
 }

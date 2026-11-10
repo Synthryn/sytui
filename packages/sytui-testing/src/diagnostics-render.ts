@@ -53,6 +53,10 @@ const ROLE_NAMES = Object.freeze([
   "meter",
   "searchbox",
   "gridcell",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "alertdialog",
+  "navigation",
 ] as const);
 const TRACE_KINDS = Object.freeze([
   "action",

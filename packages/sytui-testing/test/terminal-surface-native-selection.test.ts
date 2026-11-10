@@ -179,7 +179,7 @@ function terminalFrame(): TerminalSurfaceFrame {
     rows: 1,
     sceneRevision: "1",
     spans,
-    spec: { contractId: "CellFrame", revision: "0.5" },
+    spec: { contractId: "CellFrame", revision: "0.6" },
     styles: [{ attributes: [], background: "default", foreground: "default", id: "0" }],
     themeProfileHash: "0".repeat(64),
     unicodeProfileHash: "0".repeat(64),

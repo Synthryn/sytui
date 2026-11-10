@@ -48,7 +48,11 @@ export interface SytuiAccessibilityNode {
     | "tooltip"
     | "meter"
     | "searchbox"
-    | "gridcell";
+    | "gridcell"
+    | "menuitemcheckbox"
+    | "menuitemradio"
+    | "alertdialog"
+    | "navigation";
   readonly name: string;
   readonly description: string | null;
   readonly value: string | null;
@@ -57,8 +61,19 @@ export interface SytuiAccessibilityNode {
     readonly checked: boolean | "mixed" | null;
     readonly disabled: boolean;
     readonly expanded: boolean | null;
+    /** Native id of the node that holds virtual focus (`aria-activedescendant`). */
+    readonly activeDescendant?: SytuiUint64String;
+    /** `true` or the `aria-current` token; absent when not current. */
+    readonly current?: true | "date" | "location" | "page" | "step" | "time";
     /** Published only when true. */
     readonly invalid?: boolean;
+    readonly level?: number;
+    /** Published only when true. */
+    readonly modal?: boolean;
+    /** Published only when true. */
+    readonly multiselectable?: boolean;
+    readonly orientation?: "horizontal" | "vertical";
+    readonly posInSet?: number;
     /** Toggle-button state; published only on a toggle. */
     readonly pressed?: boolean | "mixed" | null;
     /** Published only when true. */
@@ -66,6 +81,8 @@ export interface SytuiAccessibilityNode {
     /** Published only when true. */
     readonly required?: boolean;
     readonly selected: boolean;
+    readonly setSize?: number;
+    readonly sort?: "ascending" | "descending" | "other";
   }>;
   readonly relationships: readonly SytuiUint64String[];
   readonly actions: readonly ("activate" | "decrement" | "focus" | "increment" | "set-value")[];

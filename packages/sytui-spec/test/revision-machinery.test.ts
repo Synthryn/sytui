@@ -378,7 +378,7 @@ function runFixtureCase(manifest: ContractManifest, fixture: FixtureCase): strin
     case "remove-manifest-field": {
       if (value !== "revision") throw new Error(`unsupported manifest field fixture ${value}`);
       const { revision: omittedRevision, ...malformed } = manifest;
-      if (omittedRevision !== "0.14") throw new Error("fixture removed an unexpected revision");
+      if (omittedRevision !== "0.15") throw new Error("fixture removed an unexpected revision");
       return resultOutcome(verifyManifest(malformed));
     }
     case "semantic-hash":
@@ -626,7 +626,7 @@ describe("SyTUI contract manifest", () => {
       IMMUTABLE_0_4_MANIFEST_DIGEST,
     );
     expect(reportPreviousManifestDigest(readJson(closedSchemaReportUrl))).toBe(
-      "e9615dc63f892e6c0d784b329dd3f0cfeacf438b76d2fda4dc878848db786702",
+      "ea1e5ab57f8975df964879b618f534257b4e7fd491d97bcf600a1f8bbb071cff",
     );
   });
 
@@ -655,7 +655,7 @@ describe("SyTUI contract manifest", () => {
     for (const record of historicalSchemas) {
       expect(computeRevisionDigest(record)).toMatch(/^[0-9a-f]{64}$/u);
     }
-    expect(loadManifest().revision).toBe("0.14");
+    expect(loadManifest().revision).toBe("0.15");
     const coreEntry = TRUSTED_REVISION_LEDGER.entries.find(
       (entry) => entry.contractId === "sytui.core",
     );
@@ -671,9 +671,9 @@ describe("SyTUI contract manifest", () => {
     expect(previousEntry?.manifestDigest).toBe(
       "e2865871bb376847b249d207da7b29bdadbd1c8c13a68a9d1b3aacb7e2e8125a",
     );
-    const currentEntry = TRUSTED_REVISION_LEDGER.entries.find((entry) => entry.revision === "0.14");
+    const currentEntry = TRUSTED_REVISION_LEDGER.entries.find((entry) => entry.revision === "0.15");
     expect(currentEntry?.manifestDigest).toBe(
-      "ea1e5ab57f8975df964879b618f534257b4e7fd491d97bcf600a1f8bbb071cff",
+      "be4a6e81335c6138713cebb4fd8292c609547ce2b9803c95afebf4ac26a58e78",
     );
   });
 
@@ -708,7 +708,7 @@ describe("SyTUI compatibility negotiation", () => {
 
     expect(result.spec).toEqual({
       contractId: "sytui.core",
-      revision: "0.14",
+      revision: "0.15",
       semanticHash: manifest.semanticHash,
     });
     expect(result.package).toEqual({ packageId: "@sytui/spec", version: "0.0.0" });

@@ -1,36 +1,10 @@
 use serde_json::Value;
-use sytui_protocol::{
-    ACCESSIBILITY_CONTRACT_REVISION, SemanticRole, SemanticStateKey, SemanticStateSupport,
-};
+use sytui_protocol::{ACCESSIBILITY_CONTRACT_REVISION, SemanticRole, SemanticStateKey};
 
 const ARTIFACT: &str = include_str!("../../../spec/sytui/semantic-contract.json");
 
-fn policy_state(policy: sytui_protocol::SemanticRolePolicy, key: &str) -> SemanticStateSupport {
-    match key {
-        "checked" => policy.checked(),
-        "disabled" => policy.disabled(),
-        "expanded" => policy.expanded(),
-        "selected" => policy.selected(),
-        "invalid" => policy.invalid(),
-        "pressed" => policy.pressed(),
-        "readOnly" => policy.read_only(),
-        "required" => policy.required(),
-        _ => SemanticStateSupport::Unsupported,
-    }
-}
-
 fn state_key(value: Option<&str>) -> Option<SemanticStateKey> {
-    match value.unwrap_or("") {
-        "checked" => Some(SemanticStateKey::Checked),
-        "disabled" => Some(SemanticStateKey::Disabled),
-        "expanded" => Some(SemanticStateKey::Expanded),
-        "selected" => Some(SemanticStateKey::Selected),
-        "invalid" => Some(SemanticStateKey::Invalid),
-        "pressed" => Some(SemanticStateKey::Pressed),
-        "readOnly" => Some(SemanticStateKey::ReadOnly),
-        "required" => Some(SemanticStateKey::Required),
-        _ => None,
-    }
+    SemanticStateKey::ALL.into_iter().find(|key| Some(key.as_str()) == value)
 }
 
 #[test]
@@ -47,14 +21,16 @@ fn generated_artifact_matches_the_rust_role_policy() {
         let policy = expected_role.policy();
         assert_eq!(policy.role(), expected_role);
         assert_eq!(state_key(role_value["primaryState"].as_str()), policy.primary_state());
-        for key in [
-            "checked", "disabled", "expanded", "invalid", "pressed", "readOnly", "required",
-            "selected",
-        ] {
+        assert_eq!(
+            role_value["state"].as_object().map(serde_json::Map::len),
+            Some(SemanticStateKey::ALL.len())
+        );
+        for key in SemanticStateKey::ALL {
             assert_eq!(
-                role_value["state"][key],
-                policy_state(policy, key).as_str(),
-                "state support for {role_name}.{key}"
+                role_value["state"][key.as_str()],
+                policy.state(key).as_str(),
+                "state support for {role_name}.{}",
+                key.as_str()
             );
         }
         assert_eq!(role_value["defaultLive"], policy.default_live().as_str());

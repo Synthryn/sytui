@@ -22,7 +22,7 @@ import { createAccessibilitySnapshot, type AccessibilityProjectionInput } from "
 
 const UINT64_MAX = 18_446_744_073_709_551_615n;
 const ACCESSIBILITY_CONTRACT_REVISION = ACCESSIBILITY_REVISION;
-const LEGACY_ACCESSIBILITY_CONTRACT_REVISIONS = ["0.2", "0.3", "0.4", "0.5", "0.6"] as const;
+const LEGACY_ACCESSIBILITY_CONTRACT_REVISIONS = ["0.2", "0.3", "0.4", "0.5", "0.6", "0.7"] as const;
 
 type LegacyAccessibilityContractRevision = (typeof LEGACY_ACCESSIBILITY_CONTRACT_REVISIONS)[number];
 
@@ -44,6 +44,16 @@ const ACCESSIBILITY_ROLES_04 = new Set(
     .join(" ")
     .split(" "),
 );
+/** Accessibility 0.8 added these roles; every other current role predates it. */
+const ACCESSIBILITY_ROLES_ADDED_08: readonly string[] = [
+  "menuitemcheckbox",
+  "menuitemradio",
+  "alertdialog",
+  "navigation",
+];
+const ACCESSIBILITY_ROLES_07 = new Set<string>(
+  SEMANTIC_ROLE_VALUES.filter((role) => !ACCESSIBILITY_ROLES_ADDED_08.includes(role)),
+);
 const ACCESSIBILITY_ROLES_BY_LEGACY_REVISION: Readonly<
   Record<LegacyAccessibilityContractRevision, ReadonlySet<string>>
 > = Object.freeze({
@@ -51,7 +61,8 @@ const ACCESSIBILITY_ROLES_BY_LEGACY_REVISION: Readonly<
   "0.3": ACCESSIBILITY_ROLES_03,
   "0.4": ACCESSIBILITY_ROLES_04,
   "0.5": ACCESSIBILITY_ROLES_04,
-  "0.6": new Set<string>(SEMANTIC_ROLE_VALUES),
+  "0.6": ACCESSIBILITY_ROLES_07,
+  "0.7": ACCESSIBILITY_ROLES_07,
 });
 
 const SUPPORTED_ACCESSIBILITY_CONTRACT_REVISIONS = Object.freeze([
@@ -541,7 +552,7 @@ function upgradeAccessibilityContractRevision(
   if (value.spec.revision === ACCESSIBILITY_CONTRACT_REVISION) return value;
   if (!isLegacyAccessibilityContractRevision(value.spec.revision)) return null;
   if (!hasLegacyAccessibilityRoles(value.nodes, value.spec.revision)) return null;
-  if (!hasLegacySemanticState(value.nodes)) return null;
+  if (!hasLegacySemanticState(value.nodes, value.spec.revision)) return null;
   if (value.spec.revision === "0.4") {
     if (!hasOnlyKeys(value.spec, ["contractId", "revision"])) return null;
     if (schemaId === "BridgeAction") {
@@ -599,9 +610,7 @@ function upgradeAccessibilityContractRevision(
 function isLegacyAccessibilityContractRevision(
   value: JsonValue,
 ): value is LegacyAccessibilityContractRevision {
-  return (
-    value === "0.2" || value === "0.3" || value === "0.4" || value === "0.5" || value === "0.6"
-  );
+  return LEGACY_ACCESSIBILITY_CONTRACT_REVISIONS.some((revision) => revision === value);
 }
 
 function unsupportedAccessibilityRevision(value: JsonValue): ContractResult<never> | null {
@@ -644,15 +653,32 @@ function hasLegacyAccessibilityRoles(
 }
 
 /** Accessibility 0.7 added `mixed` checked and the pressed, invalid, readOnly and required state keys. */
-const EXTENDED_STATE_KEYS = Object.freeze(["invalid", "pressed", "readOnly", "required"]);
+const STATE_KEYS_ADDED_07 = Object.freeze(["invalid", "pressed", "readOnly", "required"]);
+/** Accessibility 0.8 added these state keys. */
+const STATE_KEYS_ADDED_08 = Object.freeze([
+  "activeDescendant",
+  "current",
+  "level",
+  "modal",
+  "multiselectable",
+  "orientation",
+  "posInSet",
+  "setSize",
+  "sort",
+]);
 
-function hasLegacySemanticState(nodes: JsonValue | undefined): boolean {
+function hasLegacySemanticState(
+  nodes: JsonValue | undefined,
+  revision: LegacyAccessibilityContractRevision,
+): boolean {
   if (!Array.isArray(nodes)) return true;
+  const has07 = revision === "0.7";
+  const forbidden = has07 ? STATE_KEYS_ADDED_08 : [...STATE_KEYS_ADDED_07, ...STATE_KEYS_ADDED_08];
   return nodes.every((node) => {
     if (!isJsonObject(node)) return true;
     const state = node.state;
     if (!isJsonObject(state)) return true;
-    return state.checked !== "mixed" && EXTENDED_STATE_KEYS.every((key) => !(key in state));
+    return (has07 || state.checked !== "mixed") && forbidden.every((key) => !(key in state));
   });
 }
 

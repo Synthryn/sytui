@@ -13,7 +13,7 @@ export type OverflowValue = "clip" | "hidden" | "scroll" | "visible";
 
 export interface ContractIdentity {
   readonly contractId: "sytui.core";
-  readonly revision: "0.14";
+  readonly revision: "0.15";
 }
 
 export type SurfaceKind = "fixed" | "fullscreen" | "inline" | "virtual";
@@ -169,14 +169,32 @@ export interface SemanticState {
   readonly disabled: boolean;
   /** Canonical state for expandable controls and tree or grid rows. */
   readonly expanded: boolean | null;
+  /** Id of the node that holds virtual focus inside a composite widget. Absent means none. */
+  readonly activeDescendant?: Uint64String;
+  /** The item that is current within its set. Absent means not current. */
+  readonly current?: true | "date" | "location" | "page" | "step" | "time";
   /** The value fails validation. Absent means false. */
   readonly invalid?: boolean;
+  /** One-based hierarchy level of a heading, row, tree item or list item. */
+  readonly level?: number;
+  /** The dialog blocks interaction outside itself. Absent means false. */
+  readonly modal?: boolean;
+  /** The collection allows several selected items. Absent means false. */
+  readonly multiselectable?: boolean;
+  /** Layout axis of a composite widget or separator. */
+  readonly orientation?: "horizontal" | "vertical";
+  /** One-based position within the set. */
+  readonly posInSet?: number;
   /** Toggle-button state: pressed, not pressed, or `"mixed"`. Absent means null (not a toggle). */
   readonly pressed?: boolean | "mixed" | null;
   /** The value is visible but not editable. Absent means false. */
   readonly readOnly?: boolean;
   /** A value is required before the form can be submitted. Absent means false. */
   readonly required?: boolean;
+  /** Number of items in the set that contains the node. */
+  readonly setSize?: number;
+  /** Sort direction of a column header. */
+  readonly sort?: "ascending" | "descending" | "other";
   /** Canonical state for options, tabs, rows, cells, and tree items. */
   readonly selected: boolean;
 }
@@ -324,7 +342,7 @@ export type SemanticEvent =
     }>;
 
 export interface SemanticSnapshot {
-  readonly spec: Readonly<{ readonly contractId: "events"; readonly revision: "0.8" }>;
+  readonly spec: Readonly<{ readonly contractId: "events"; readonly revision: "0.9" }>;
   readonly sessionGeneration: Uint64String;
   readonly revision: Uint64String;
   readonly focusedNodeId: Uint64String | null;
@@ -373,7 +391,7 @@ export type FrameCell =
     }>;
 
 export interface CellFrame {
-  readonly spec: Readonly<{ readonly contractId: "CellFrame"; readonly revision: "0.5" }>;
+  readonly spec: Readonly<{ readonly contractId: "CellFrame"; readonly revision: "0.6" }>;
   readonly frameId: Uint64String;
   readonly sceneRevision: Uint64String;
   readonly columns: number;
@@ -459,7 +477,7 @@ export type TerminalOperation =
 export interface TerminalTransaction {
   readonly spec: Readonly<{
     readonly contractId: "TerminalTransaction";
-    readonly revision: "0.5";
+    readonly revision: "0.6";
   }>;
   readonly transactionId: Uint64String;
   readonly baselineFrameId: Uint64String | null;
@@ -506,7 +524,7 @@ export interface AccessibilityNode {
 }
 
 export interface AccessibilitySnapshot {
-  readonly spec: Readonly<{ readonly contractId: "accessibility"; readonly revision: "0.7" }>;
+  readonly spec: Readonly<{ readonly contractId: "accessibility"; readonly revision: "0.8" }>;
   readonly sessionGeneration: Uint64String;
   readonly revision: Uint64String;
   readonly focusedNodeId: Uint64String | null;
@@ -525,7 +543,7 @@ export interface AccessibilitySnapshot {
 }
 
 export interface BridgeAction {
-  readonly spec: Readonly<{ readonly contractId: "accessibility"; readonly revision: "0.7" }>;
+  readonly spec: Readonly<{ readonly contractId: "accessibility"; readonly revision: "0.8" }>;
   readonly sessionGeneration: Uint64String;
   readonly revision: Uint64String;
   readonly nodeId: Uint64String;
@@ -545,7 +563,7 @@ export interface ExtensionManifest {
   readonly artifactVersion: string;
   readonly artifactDigest: Sha256Digest;
   readonly contractId: "sytui.core";
-  readonly contractRevision: "0.14";
+  readonly contractRevision: "0.15";
   readonly semanticHash: Sha256Digest;
   readonly contributionId: string;
   readonly displayName: string;
@@ -618,7 +636,7 @@ export type TaskOutcome =
     }>;
 
 export interface Scenario {
-  readonly spec: Readonly<{ readonly contractId: "scenarios"; readonly revision: "0.5" }>;
+  readonly spec: Readonly<{ readonly contractId: "scenarios"; readonly revision: "0.6" }>;
   readonly scenarioId: string;
   readonly contractHash: Sha256Digest;
   readonly seed: Uint64String;
@@ -677,7 +695,7 @@ export type ScenarioEvent =
     }>;
 
 export interface TraceRecord {
-  readonly spec: Readonly<{ readonly contractId: "traces"; readonly revision: "0.5" }>;
+  readonly spec: Readonly<{ readonly contractId: "traces"; readonly revision: "0.6" }>;
   readonly traceSchema: "0.1";
   readonly contractHash: Sha256Digest;
   readonly buildHash: Sha256Digest;
@@ -705,7 +723,7 @@ export interface TraceRecord {
 }
 
 export interface TraceGap {
-  readonly spec: Readonly<{ readonly contractId: "traces"; readonly revision: "0.5" }>;
+  readonly spec: Readonly<{ readonly contractId: "traces"; readonly revision: "0.6" }>;
   readonly traceSchema: "0.1";
   readonly sessionId: Uint64String;
   readonly runId: Uint64String;

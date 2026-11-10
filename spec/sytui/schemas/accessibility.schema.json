@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://sytui.dev/spec/0.7/accessibility.schema.json",
+  "$id": "https://sytui.dev/spec/0.8/accessibility.schema.json",
   "title": "SyTUI accessibility projection contract",
   "$ref": "#/$defs/AccessibilitySnapshot",
   "$defs": {
@@ -55,6 +55,9 @@
     "SemanticState": {
       "type": "object",
       "properties": {
+        "activeDescendant": {
+          "$ref": "#/$defs/Uint64"
+        },
         "checked": {
           "oneOf": [
             {
@@ -65,6 +68,17 @@
             },
             {
               "type": "null"
+            }
+          ]
+        },
+        "current": {
+          "oneOf": [
+            {
+              "const": true
+            },
+            {
+              "type": "string",
+              "enum": ["date", "location", "page", "step", "time"]
             }
           ]
         },
@@ -83,6 +97,26 @@
         },
         "invalid": {
           "type": "boolean"
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "modal": {
+          "type": "boolean"
+        },
+        "multiselectable": {
+          "type": "boolean"
+        },
+        "orientation": {
+          "type": "string",
+          "enum": ["horizontal", "vertical"]
+        },
+        "posInSet": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
         },
         "pressed": {
           "oneOf": [
@@ -105,6 +139,15 @@
         },
         "selected": {
           "type": "boolean"
+        },
+        "setSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "sort": {
+          "type": "string",
+          "enum": ["ascending", "descending", "other"]
         }
       },
       "required": ["checked", "disabled", "expanded", "selected"],
@@ -117,7 +160,7 @@
           "const": "accessibility"
         },
         "revision": {
-          "const": "0.7"
+          "const": "0.8"
         }
       },
       "required": ["contractId", "revision"],
@@ -184,7 +227,11 @@
             "tooltip",
             "meter",
             "searchbox",
-            "gridcell"
+            "gridcell",
+            "menuitemcheckbox",
+            "menuitemradio",
+            "alertdialog",
+            "navigation"
           ]
         },
         "name": {

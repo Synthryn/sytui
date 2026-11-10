@@ -39,7 +39,7 @@ test("packed facade projects a UIElement through the native CellFrame path", asy
     viewport: { columns: 20, rows: 4 },
   });
 
-  assert.deepEqual(frame.spec, { contractId: "CellFrame", revision: "0.5" });
+  assert.deepEqual(frame.spec, { contractId: "CellFrame", revision: "0.6" });
   assert.deepEqual(Object.keys(frame).toSorted(), [
     "cells",
     "columns",

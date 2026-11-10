@@ -782,6 +782,7 @@ function isAccessibilityContractRevision(
     value === "0.4" ||
     value === "0.5" ||
     value === "0.6" ||
+    value === "0.7" ||
     value === ACCESSIBILITY_REVISION
   );
 }

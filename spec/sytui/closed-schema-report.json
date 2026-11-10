@@ -1,63 +1,63 @@
 {
-  "reportRevision": "0.14",
-  "contractRevision": "sytui.core:0.14",
+  "reportRevision": "0.15",
+  "contractRevision": "sytui.core:0.15",
   "schemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "canonicalization": "RFC8785",
   "closure": "additionalProperties-false-on-every-object-schema",
-  "manifestDigest": "ea1e5ab57f8975df964879b618f534257b4e7fd491d97bcf600a1f8bbb071cff",
+  "manifestDigest": "be4a6e81335c6138713cebb4fd8292c609547ce2b9803c95afebf4ac26a58e78",
   "identityDecision": {
     "kind": "new-minor-revision",
-    "from": "sytui.core:0.13",
-    "to": "sytui.core:0.14",
-    "previousManifestDigest": "e9615dc63f892e6c0d784b329dd3f0cfeacf438b76d2fda4dc878848db786702",
-    "reason": "Extend the closed semantic state with a mixed checked value and the optional pressed, invalid, readOnly, and required fields"
+    "from": "sytui.core:0.14",
+    "to": "sytui.core:0.15",
+    "previousManifestDigest": "ea1e5ab57f8975df964879b618f534257b4e7fd491d97bcf600a1f8bbb071cff",
+    "reason": "Extend the closed semantic vocabulary with the menuitemcheckbox, menuitemradio, alertdialog, and navigation roles and the optional activeDescendant, current, level, modal, multiselectable, orientation, posInSet, setSize, and sort state fields"
   },
   "documents": [
     {
       "contractId": "CellFrame",
-      "revision": "0.5",
+      "revision": "0.6",
       "path": "schemas/cell-frame.schema.json",
-      "canonicalSha256": "7dd5060a55dd4e5134fb5c175c4f86ac30de20757b5542ff898da5af55572b03",
+      "canonicalSha256": "0a7e8127e56bf47c83600b38856ca4d43d7a848fbbdf28f241d800798d3387fa",
       "closedObjectSchemas": 11,
       "entrypoints": ["CellFrame"]
     },
     {
       "contractId": "TerminalTransaction",
-      "revision": "0.5",
+      "revision": "0.6",
       "path": "schemas/terminal-transaction.schema.json",
-      "canonicalSha256": "d31ad711cf3b53132af1cedaa3645e8c0388e90407199b06dfd047316e287c9a",
+      "canonicalSha256": "86cb29253c1534a4b305a3751d916a3a27f9930c88c4123eb1f38b12922d5bb7",
       "closedObjectSchemas": 16,
       "entrypoints": ["CapabilitySnapshot", "ModeLease", "RouteEvidence", "TerminalTransaction"]
     },
     {
       "contractId": "accessibility",
-      "revision": "0.7",
+      "revision": "0.8",
       "path": "schemas/accessibility.schema.json",
-      "canonicalSha256": "0e16250c09230cf5dd1074bb44166f0a16a8ba95536d68537d7790e354278606",
+      "canonicalSha256": "65f4736d0a2c238e72b763e2453c90dcfb07cf6f65cc3010f053cfe0af70b02f",
       "closedObjectSchemas": 11,
       "entrypoints": ["AccessibilitySnapshot", "BridgeAction"]
     },
     {
       "contractId": "events",
-      "revision": "0.8",
+      "revision": "0.9",
       "path": "schemas/events.schema.json",
-      "canonicalSha256": "1a5d6b9f8799c612332965f5aabe433c7d3f3311296cecd6a73b78640c23b321",
+      "canonicalSha256": "c09dac96bdc00462f351a9dc276881a0f09f9cd567b059edc9a75feab6c36dc8",
       "closedObjectSchemas": 12,
       "entrypoints": ["SemanticSnapshot"]
     },
     {
       "contractId": "scenarios",
-      "revision": "0.5",
+      "revision": "0.6",
       "path": "schemas/scenarios.schema.json",
-      "canonicalSha256": "164b0b569348510ef5d2308f00386675e808d4ae822b3d5428630aa6afc3ff05",
+      "canonicalSha256": "35a75b0f3a5eae98bb7d82038535eaea9887b29a56cf2a764b47096c3bc1b30b",
       "closedObjectSchemas": 14,
       "entrypoints": ["Scenario"]
     },
     {
       "contractId": "sytui.core",
-      "revision": "0.14",
+      "revision": "0.15",
       "path": "schemas/sytui.core.schema.json",
-      "canonicalSha256": "3be9143893f6fdc860d35bff7972fc45a5bec859ed86a1e043baa408e3fbd880",
+      "canonicalSha256": "9104dbd1f22c15c4bd906537d5dd3c7160b49f12bf179a18d30816bef3c762c9",
       "closedObjectSchemas": 42,
       "entrypoints": [
         "CapabilityRequest",
@@ -74,12 +74,12 @@
     },
     {
       "contractId": "traces",
-      "revision": "0.5",
+      "revision": "0.6",
       "path": "schemas/traces.schema.json",
-      "canonicalSha256": "20f4688abf56501f9ba6a29b025546cd1d1cfbb00f8670e19ee4bbe800efbe73",
+      "canonicalSha256": "e2f3eb8c7529253fd6a6724df3f7cdede62620af645f31e9be22243330154942",
       "closedObjectSchemas": 7,
       "entrypoints": ["BenchmarkEnvironment", "BenchmarkResult", "TraceGap", "TraceRecord"]
     }
   ],
-  "catalogDigest": "28d79d3876ddae0027401752ae9fc28bde679055fb951575194a68c451b4ec50"
+  "catalogDigest": "dfda3fcb572f5f5694fbc0324a88571eefd77c8cbfbb41205029d3b53b9e9c17"
 }

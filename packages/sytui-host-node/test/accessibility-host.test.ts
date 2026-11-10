@@ -272,7 +272,7 @@ describe("optional native accessibility host seam", () => {
     await host.close();
   });
 
-  it("emits and accepts the exact negotiated current 0.7 revision", async () => {
+  it("emits and accepts the exact negotiated current 0.8 revision", async () => {
     const sent: unknown[] = [];
     const actions: BridgeAction[] = [];
     const host = requireAvailable(
@@ -296,7 +296,7 @@ describe("optional native accessibility host seam", () => {
 
     expect(published).toMatchObject({
       ok: true,
-      value: { snapshot: { spec: { revision: "0.7" } } },
+      value: { snapshot: { spec: { revision: "0.8" } } },
     });
     expect(sent[0]).toMatchObject({ snapshot: { spec: { revision: ACCESSIBILITY_REVISION } } });
     expect(accepted).toMatchObject({ ok: true, value: { kind: "action-accepted" } });
@@ -315,7 +315,7 @@ describe("optional native accessibility host seam", () => {
     Object.defineProperty(transport, "accessibilityContractRevision", {
       configurable: true,
       enumerable: true,
-      value: "0.8",
+      value: "0.9",
     });
 
     const result = createOptionalAccessibilityHost({ sessionGeneration: 7n, transport });
@@ -386,7 +386,7 @@ describe("optional native accessibility host seam", () => {
         }),
       ),
     );
-    const unsupported = await host.receive(message(host, actionForRevision("0.8")));
+    const unsupported = await host.receive(message(host, actionForRevision("0.9")));
 
     expect(published).toMatchObject({ ok: true });
     expect(sent[0]).toMatchObject({
@@ -434,7 +434,7 @@ describe("optional native accessibility host seam", () => {
       error: {
         code: "SYTUI_CONTRACT_REVISION_UNSUPPORTED",
         class: "contract-mismatch",
-        remedy: "send accessibility contract 0.7 or a supported legacy revision",
+        remedy: "send accessibility contract 0.8 or a supported legacy revision",
       },
     });
     await host.close();

@@ -25,6 +25,14 @@ export const ACCESSIBILITY_REVISION_02_ROLES = [
   "treeitem",
 ] as const satisfies readonly AccessibilitySnapshot["nodes"][number]["role"][];
 
+/** Accessibility 0.8 added these roles; every other current role predates it. */
+export const ACCESSIBILITY_ROLES_ADDED_08: ReadonlySet<string> = new Set([
+  "menuitemcheckbox",
+  "menuitemradio",
+  "alertdialog",
+  "navigation",
+]);
+
 export const ACCESSIBILITY_REVISION_04_ROLE_SET: ReadonlySet<string> = new Set(
   [
     "application alert button checkbox chart cell columnheader combobox dialog document form grid",

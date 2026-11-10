@@ -11,7 +11,7 @@ use alloc::{borrow::ToOwned, collections::BTreeMap, string::String};
 use crate::mutation::PropertyValue;
 
 /// Accessibility contract revision represented by the semantic policy.
-pub const ACCESSIBILITY_CONTRACT_REVISION: &str = "0.7";
+pub const ACCESSIBILITY_CONTRACT_REVISION: &str = "0.8";
 
 /// State fields shared by semantic projections.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -32,9 +32,48 @@ pub enum SemanticStateKey {
     ReadOnly,
     /// Required-value state used by editable controls.
     Required,
+    /// Virtual-focus target of a composite widget, published as a node id.
+    ActiveDescendant,
+    /// Current item within a set, such as the current page.
+    Current,
+    /// Hierarchical level of a heading, row, tree item or list item.
+    Level,
+    /// Whether the dialog blocks interaction outside itself.
+    Modal,
+    /// Whether the collection allows more than one selected item.
+    Multiselectable,
+    /// Layout axis of a composite widget or separator.
+    Orientation,
+    /// One-based position of an item within its set.
+    PosInSet,
+    /// Number of items in the set that contains the item.
+    SetSize,
+    /// Sort direction of a column header.
+    Sort,
 }
 
 impl SemanticStateKey {
+    /// Every state field in canonical artifact order.
+    pub const ALL: [Self; 17] = [
+        Self::ActiveDescendant,
+        Self::Checked,
+        Self::Current,
+        Self::Disabled,
+        Self::Expanded,
+        Self::Invalid,
+        Self::Level,
+        Self::Modal,
+        Self::Multiselectable,
+        Self::Orientation,
+        Self::PosInSet,
+        Self::Pressed,
+        Self::ReadOnly,
+        Self::Required,
+        Self::Selected,
+        Self::SetSize,
+        Self::Sort,
+    ];
+
     /// Return the stable schema spelling.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -47,6 +86,15 @@ impl SemanticStateKey {
             Self::Pressed => "pressed",
             Self::ReadOnly => "readOnly",
             Self::Required => "required",
+            Self::ActiveDescendant => "activeDescendant",
+            Self::Current => "current",
+            Self::Level => "level",
+            Self::Modal => "modal",
+            Self::Multiselectable => "multiselectable",
+            Self::Orientation => "orientation",
+            Self::PosInSet => "posInSet",
+            Self::SetSize => "setSize",
+            Self::Sort => "sort",
         }
     }
 }
@@ -143,11 +191,15 @@ pub enum SemanticRole {
     Meter,
     Searchbox,
     Gridcell,
+    MenuItemCheckbox,
+    MenuItemRadio,
+    AlertDialog,
+    Navigation,
 }
 
 impl SemanticRole {
     /// Every admitted role in canonical artifact order.
-    pub const ALL: [Self; 43] = [
+    pub const ALL: [Self; 47] = [
         Self::Application,
         Self::Alert,
         Self::Button,
@@ -191,6 +243,10 @@ impl SemanticRole {
         Self::Meter,
         Self::Searchbox,
         Self::Gridcell,
+        Self::MenuItemCheckbox,
+        Self::MenuItemRadio,
+        Self::AlertDialog,
+        Self::Navigation,
     ];
 
     /// Return the stable role spelling.
@@ -240,6 +296,10 @@ impl SemanticRole {
             Self::Meter => "meter",
             Self::Searchbox => "searchbox",
             Self::Gridcell => "gridcell",
+            Self::MenuItemCheckbox => "menuitemcheckbox",
+            Self::MenuItemRadio => "menuitemradio",
+            Self::AlertDialog => "alertdialog",
+            Self::Navigation => "navigation",
         }
     }
 
@@ -290,6 +350,10 @@ impl SemanticRole {
             "meter" => Self::Meter,
             "searchbox" => Self::Searchbox,
             "gridcell" => Self::Gridcell,
+            "menuitemcheckbox" => Self::MenuItemCheckbox,
+            "menuitemradio" => Self::MenuItemRadio,
+            "alertdialog" => Self::AlertDialog,
+            "navigation" => Self::Navigation,
             _ => return None,
         })
     }
@@ -315,7 +379,6 @@ impl SemanticRole {
             | Self::Form
             | Self::Grid
             | Self::Heading
-            | Self::Link
             | Self::List
             | Self::Menu
             | Self::Progressbar
@@ -326,7 +389,18 @@ impl SemanticRole {
             | Self::Toolbar
             | Self::Tree
             | Self::Tooltip
-            | Self::Meter => base_policy(self, SemanticLive::Off),
+            | Self::Meter
+            | Self::AlertDialog
+            | Self::Navigation => base_policy(self, SemanticLive::Off),
+            Self::Link => state_policy(self, None, unsupported, optional, unsupported, unsupported),
+            Self::MenuItemCheckbox | Self::MenuItemRadio => state_policy(
+                self,
+                Some(SemanticStateKey::Checked),
+                required,
+                optional,
+                unsupported,
+                unsupported,
+            ),
             Self::Button | Self::MenuItem => {
                 state_policy(self, None, unsupported, optional, optional, optional)
             }
@@ -556,30 +630,6 @@ impl SemanticRolePolicy {
         self.default_live
     }
 
-    /// Return support for the invalid state field.
-    #[must_use]
-    pub const fn invalid(self) -> SemanticStateSupport {
-        extended_support(self.role, SemanticStateKey::Invalid)
-    }
-
-    /// Return support for the pressed state field.
-    #[must_use]
-    pub const fn pressed(self) -> SemanticStateSupport {
-        extended_support(self.role, SemanticStateKey::Pressed)
-    }
-
-    /// Return support for the read-only state field.
-    #[must_use]
-    pub const fn read_only(self) -> SemanticStateSupport {
-        extended_support(self.role, SemanticStateKey::ReadOnly)
-    }
-
-    /// Return support for the required state field.
-    #[must_use]
-    pub const fn required(self) -> SemanticStateSupport {
-        extended_support(self.role, SemanticStateKey::Required)
-    }
-
     /// Return support for a state field.
     #[must_use]
     pub const fn state(self, key: SemanticStateKey) -> SemanticStateSupport {
@@ -591,13 +641,26 @@ impl SemanticRolePolicy {
             SemanticStateKey::Invalid
             | SemanticStateKey::Pressed
             | SemanticStateKey::ReadOnly
-            | SemanticStateKey::Required => extended_support(self.role, key),
+            | SemanticStateKey::Required
+            | SemanticStateKey::ActiveDescendant
+            | SemanticStateKey::Current
+            | SemanticStateKey::Level
+            | SemanticStateKey::Modal
+            | SemanticStateKey::Multiselectable
+            | SemanticStateKey::Orientation
+            | SemanticStateKey::PosInSet
+            | SemanticStateKey::SetSize
+            | SemanticStateKey::Sort => extended_support(self.role, key),
         }
     }
 }
 
-/// Support for the optional state fields added at accessibility 0.7. They are
+/// Support for the optional state fields added at accessibility 0.7 and 0.8. They are
 /// accepted wherever ARIA defines the matching attribute and never required.
+#[expect(
+    clippy::too_many_lines,
+    reason = "Each optional field lists its admitted roles in one exhaustive match."
+)]
 const fn extended_support(role: SemanticRole, key: SemanticStateKey) -> SemanticStateSupport {
     let supported = match key {
         SemanticStateKey::Pressed => matches!(role, SemanticRole::Button),
@@ -640,6 +703,74 @@ const fn extended_support(role: SemanticRole, key: SemanticStateKey) -> Semantic
                 | SemanticRole::Switch
                 | SemanticRole::Textbox
         ),
+        SemanticStateKey::ActiveDescendant => matches!(
+            role,
+            SemanticRole::Application
+                | SemanticRole::Combobox
+                | SemanticRole::Grid
+                | SemanticRole::Group
+                | SemanticRole::Listbox
+                | SemanticRole::Menu
+                | SemanticRole::Radiogroup
+                | SemanticRole::Row
+                | SemanticRole::Searchbox
+                | SemanticRole::Spinbutton
+                | SemanticRole::Tablist
+                | SemanticRole::Textbox
+                | SemanticRole::Toolbar
+                | SemanticRole::Tree
+        ),
+        SemanticStateKey::Current => matches!(
+            role,
+            SemanticRole::Button
+                | SemanticRole::Cell
+                | SemanticRole::Gridcell
+                | SemanticRole::Link
+                | SemanticRole::ListItem
+                | SemanticRole::MenuItem
+                | SemanticRole::MenuItemCheckbox
+                | SemanticRole::MenuItemRadio
+                | SemanticRole::Option
+                | SemanticRole::Row
+                | SemanticRole::Tab
+                | SemanticRole::TreeItem
+        ),
+        SemanticStateKey::Level => matches!(
+            role,
+            SemanticRole::Heading
+                | SemanticRole::ListItem
+                | SemanticRole::Row
+                | SemanticRole::TreeItem
+        ),
+        SemanticStateKey::Modal => matches!(role, SemanticRole::Dialog | SemanticRole::AlertDialog),
+        SemanticStateKey::Multiselectable => matches!(
+            role,
+            SemanticRole::Listbox | SemanticRole::Grid | SemanticRole::Tablist | SemanticRole::Tree
+        ),
+        SemanticStateKey::Orientation => matches!(
+            role,
+            SemanticRole::Listbox
+                | SemanticRole::Menu
+                | SemanticRole::Radiogroup
+                | SemanticRole::Separator
+                | SemanticRole::Slider
+                | SemanticRole::Tablist
+                | SemanticRole::Toolbar
+                | SemanticRole::Tree
+        ),
+        SemanticStateKey::PosInSet | SemanticStateKey::SetSize => matches!(
+            role,
+            SemanticRole::ListItem
+                | SemanticRole::MenuItem
+                | SemanticRole::MenuItemCheckbox
+                | SemanticRole::MenuItemRadio
+                | SemanticRole::Option
+                | SemanticRole::Radio
+                | SemanticRole::Row
+                | SemanticRole::Tab
+                | SemanticRole::TreeItem
+        ),
+        SemanticStateKey::Sort => matches!(role, SemanticRole::ColumnHeader),
         SemanticStateKey::Checked
         | SemanticStateKey::Disabled
         | SemanticStateKey::Expanded
@@ -702,6 +833,37 @@ mod tests {
             Some(SemanticStateKey::Selected)
         );
         assert_eq!(SemanticRole::Gridcell.policy().selected(), SemanticStateSupport::Optional);
+    }
+
+    #[test]
+    fn accessibility_0_8_roles_and_fields_follow_aria() {
+        for role in [SemanticRole::MenuItemCheckbox, SemanticRole::MenuItemRadio] {
+            let policy = role.policy();
+            assert_eq!(policy.primary_state(), Some(SemanticStateKey::Checked));
+            assert_eq!(policy.checked(), SemanticStateSupport::Required);
+            assert_eq!(policy.state(SemanticStateKey::PosInSet), SemanticStateSupport::Optional);
+        }
+        assert_eq!(SemanticRole::Link.policy().disabled(), SemanticStateSupport::Optional);
+        assert_eq!(
+            SemanticRole::AlertDialog.policy().state(SemanticStateKey::Modal),
+            SemanticStateSupport::Optional
+        );
+        assert_eq!(
+            SemanticRole::Navigation.policy().state(SemanticStateKey::Modal),
+            SemanticStateSupport::Unsupported
+        );
+        assert_eq!(
+            SemanticRole::Combobox.policy().state(SemanticStateKey::ActiveDescendant),
+            SemanticStateSupport::Optional
+        );
+        assert_eq!(
+            SemanticRole::ColumnHeader.policy().state(SemanticStateKey::Sort),
+            SemanticStateSupport::Optional
+        );
+        assert_eq!(
+            SemanticRole::Button.policy().state(SemanticStateKey::Sort),
+            SemanticStateSupport::Unsupported
+        );
     }
 
     #[test]

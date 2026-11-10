@@ -81,6 +81,10 @@ function ariaBoolean(props: DirectInstance["props"], name: string): boolean | nu
   return value === "true" ? true : value === "false" ? false : null;
 }
 
+const CURRENT_TOKENS = ["page", "step", "location", "date", "time"] as const;
+const ORIENTATIONS = ["horizontal", "vertical"] as const;
+const SORT_DIRECTIONS = ["ascending", "descending", "other"] as const;
+
 /** `aria-checked`/`aria-pressed` style value: true, false or "mixed". */
 function ariaTristate(props: DirectInstance["props"], name: string): boolean | "mixed" | null {
   return props[name] === "mixed" ? "mixed" : ariaBoolean(props, name);
@@ -124,10 +128,29 @@ function valueText(instance: DirectInstance): string | null {
   return input ?? numberText(props["aria-valuenow"]) ?? numberText(props.value);
 }
 
+/** A positive integer prop (`aria-level`, `aria-posinset`, `aria-setsize`), else null; -1 (unknown set size) is null. */
+function ariaPosition(props: DirectInstance["props"], name: string): number | null {
+  const value = props[name];
+  const number = typeof value === "string" ? Number(value) : value;
+  return typeof number === "number" && Number.isInteger(number) && number >= 1 && number <= 65_535
+    ? number
+    : null;
+}
+
+function ariaToken<Token extends string>(
+  props: DirectInstance["props"],
+  name: string,
+  tokens: readonly Token[],
+): Token | null {
+  const value = props[name];
+  return tokens.find((token) => token === value) ?? null;
+}
+
 /** The accessibility state of an element: only keys the role supports, absent optional keys omitted. */
 function accessibilityState(
   instance: DirectInstance,
   role: SemanticRole,
+  lookup: InstanceLookup,
 ): AccessibilitySourceNode["state"] {
   const { props } = instance;
   const support = semanticRoleSemantics(role).state;
@@ -140,8 +163,22 @@ function accessibilityState(
       ? null
       : (ariaTristate(props, "aria-checked") ?? (support.checked === "required" ? false : null));
   const pressed = support.pressed === "unsupported" ? null : ariaTristate(props, "aria-pressed");
-  const on = (key: "invalid" | "readOnly" | "required", aria: string): boolean =>
-    support[key] !== "unsupported" && ariaBoolean(props, aria) === true;
+  const on = (
+    key: "invalid" | "modal" | "multiselectable" | "readOnly" | "required",
+    aria: string,
+  ): boolean => support[key] !== "unsupported" && ariaBoolean(props, aria) === true;
+  const supported = <Value>(
+    key: "level" | "orientation" | "posInSet" | "setSize" | "sort",
+    value: Value | null,
+  ): { [Name in typeof key]?: Value } =>
+    support[key] === "unsupported" || value === null ? {} : { [key]: value };
+  const activeId = props["aria-activedescendant"];
+  const active =
+    support.activeDescendant === "unsupported" || typeof activeId !== "string"
+      ? undefined
+      : lookup(activeId);
+  const currentToken = ariaToken(props, "aria-current", CURRENT_TOKENS);
+  const current = ariaBoolean(props, "aria-current") === true ? true : currentToken;
   const disabled =
     support.disabled !== "unsupported" &&
     (isDisabled(instance) || ariaBoolean(props, "aria-disabled") === true);
@@ -151,10 +188,19 @@ function accessibilityState(
     checked,
     disabled,
     expanded: flag("expanded", "aria-expanded"),
+    ...(active === undefined ? {} : { activeDescendant: active.handle.node.toString(10) }),
+    ...(support.current === "unsupported" || current === null ? {} : { current }),
     ...(on("invalid", "aria-invalid") ? { invalid: true } : {}),
+    ...supported("level", ariaPosition(props, "aria-level")),
+    ...(on("modal", "aria-modal") ? { modal: true } : {}),
+    ...(on("multiselectable", "aria-multiselectable") ? { multiselectable: true } : {}),
+    ...supported("orientation", ariaToken(props, "aria-orientation", ORIENTATIONS)),
+    ...supported("posInSet", ariaPosition(props, "aria-posinset")),
     ...(pressed === null ? {} : { pressed }),
     ...(on("readOnly", "aria-readonly") ? { readOnly: true } : {}),
     ...(on("required", "aria-required") ? { required: true } : {}),
+    ...supported("setSize", ariaPosition(props, "aria-setsize")),
+    ...supported("sort", ariaToken(props, "aria-sort", SORT_DIRECTIONS)),
     selected,
   });
 }
@@ -208,7 +254,7 @@ export function accessibilitySource(
         : name,
     description: describedBy.text.length > 0 ? describedBy.text : null,
     value: valueText(instance),
-    state: accessibilityState(instance, role),
+    state: accessibilityState(instance, role, lookup),
     relationships: Object.freeze([...labelledBy.nodes, ...describedBy.nodes]),
     ...(live === "polite" || live === "assertive" || live === "off" ? { live } : {}),
     actions: Object.freeze([

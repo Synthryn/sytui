@@ -23,6 +23,7 @@ import { AccessibilityNativeHostError } from "./accessibility-host-error.ts";
 import {
   ACCESSIBILITY_REVISION_02_ROLES,
   ACCESSIBILITY_REVISION_04_ROLE_SET,
+  ACCESSIBILITY_ROLES_ADDED_08,
 } from "./accessibility-legacy-roles.ts";
 
 export type AccessibilityNativeHostContractRevision =
@@ -31,6 +32,7 @@ export type AccessibilityNativeHostContractRevision =
   | "0.4"
   | "0.5"
   | "0.6"
+  | "0.7"
   | typeof ACCESSIBILITY_REVISION;
 
 type AccessibilityNativeHostRevision02Role = (typeof ACCESSIBILITY_REVISION_02_ROLES)[number];
@@ -61,7 +63,7 @@ type AccessibilityNativeHostRevision04Snapshot = Omit<AccessibilitySnapshot, "sp
   Readonly<{
     readonly spec: Readonly<{
       readonly contractId: "accessibility";
-      readonly revision: "0.4" | "0.5" | "0.6";
+      readonly revision: "0.4" | "0.5" | "0.6" | "0.7";
     }>;
   }>;
 
@@ -380,7 +382,10 @@ function makeSnapshotMessage(
   const snapshot =
     contractRevision === ACCESSIBILITY_REVISION
       ? contractSuccess(projection.snapshot)
-      : contractRevision === "0.4" || contractRevision === "0.5" || contractRevision === "0.6"
+      : contractRevision === "0.4" ||
+          contractRevision === "0.5" ||
+          contractRevision === "0.6" ||
+          contractRevision === "0.7"
         ? downgradeAccessibilitySnapshot04(projection.snapshot, contractRevision)
         : contractRevision === "0.3"
           ? downgradeAccessibilitySnapshot03(projection.snapshot)
@@ -399,12 +404,17 @@ function makeSnapshotMessage(
 
 function downgradeAccessibilitySnapshot04(
   snapshot: AccessibilitySnapshot,
-  revision: "0.4" | "0.5" | "0.6",
+  revision: "0.4" | "0.5" | "0.6" | "0.7",
 ): ContractResult<AccessibilityNativeHostRevision04Snapshot> {
+  const keepsAllButNewest = revision === "0.6" || revision === "0.7";
   for (const node of snapshot.nodes) {
-    if (revision !== "0.6" && !ACCESSIBILITY_REVISION_04_ROLE_SET.has(node.role))
-      return unsupportedRole(revision, node.role);
-    if (hasExtendedState(node)) return unsupportedState(revision, node.role);
+    const roleKnown = keepsAllButNewest
+      ? !ACCESSIBILITY_ROLES_ADDED_08.has(node.role)
+      : ACCESSIBILITY_REVISION_04_ROLE_SET.has(node.role);
+    if (!roleKnown) return unsupportedRole(revision, node.role);
+    if (revision === "0.7" ? hasState08(node) : hasExtendedState(node)) {
+      return unsupportedState(revision, node.role);
+    }
   }
   return contractSuccess(
     Object.freeze({
@@ -459,7 +469,7 @@ function downgradeAccessibilitySnapshot03(
 }
 
 function unsupportedRole<Value>(
-  contractRevision: "0.2" | "0.3" | "0.4" | "0.5" | "0.6",
+  contractRevision: "0.2" | "0.3" | "0.4" | "0.5" | "0.6" | "0.7",
   role: AccessibilitySnapshot["nodes"][number]["role"],
 ): ContractResult<Value> {
   return contractFailure({
@@ -475,6 +485,15 @@ function unsupportedRole<Value>(
   });
 }
 
+/** Accessibility 0.8 added the activeDescendant, current, level, modal, multiselectable, orientation, posInSet, setSize and sort state keys. */
+function hasState08(node: AccessibilitySnapshot["nodes"][number]): boolean {
+  const { activeDescendant, current, level, modal, multiselectable, orientation, posInSet, setSize, sort } =
+    node.state;
+  return [activeDescendant, current, level, modal, multiselectable, orientation, posInSet, setSize, sort].some(
+    (value) => value !== undefined,
+  );
+}
+
 /** Accessibility 0.7 added `mixed` checked and the pressed, invalid, readOnly and required state keys. */
 function hasExtendedState(node: AccessibilitySnapshot["nodes"][number]): boolean {
   const { checked, invalid, pressed, readOnly, required } = node.state;
@@ -483,12 +502,13 @@ function hasExtendedState(node: AccessibilitySnapshot["nodes"][number]): boolean
     invalid !== undefined ||
     pressed !== undefined ||
     readOnly !== undefined ||
-    required !== undefined
+    required !== undefined ||
+    hasState08(node)
   );
 }
 
 function unsupportedState<Value>(
-  contractRevision: "0.2" | "0.3" | "0.4" | "0.5" | "0.6",
+  contractRevision: "0.2" | "0.3" | "0.4" | "0.5" | "0.6" | "0.7",
   role: AccessibilitySnapshot["nodes"][number]["role"],
 ): ContractResult<Value> {
   return contractFailure({
@@ -499,7 +519,7 @@ function unsupportedState<Value>(
     received: [
       `a ${role} state field is unavailable in accessibility contract ${contractRevision}`,
     ],
-    remedy: `advertise accessibility contract ${ACCESSIBILITY_REVISION} or remove checked mixed, pressed, invalid, readOnly and required state`,
+    remedy: `advertise accessibility contract ${ACCESSIBILITY_REVISION} or remove checked mixed, pressed, invalid, readOnly, required, activeDescendant, current, level, modal, multiselectable, orientation, posInSet, setSize and sort state`,
     retryability: "after-correction",
     terminalOutcome: "unavailable",
     context: contractErrorContext({ contractId: "accessibility", contractRevision }),
@@ -762,6 +782,7 @@ function isAccessibilityContractRevision(
     value === "0.4" ||
     value === "0.5" ||
     value === "0.6" ||
+    value === "0.7" ||
     value === ACCESSIBILITY_REVISION
   );
 }

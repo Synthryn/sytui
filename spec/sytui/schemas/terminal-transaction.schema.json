@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://sytui.dev/spec/0.5/TerminalTransaction.schema.json",
+  "$id": "https://sytui.dev/spec/0.6/TerminalTransaction.schema.json",
   "title": "SyTUI terminal transaction contract",
   "$ref": "#/$defs/TerminalTransaction",
   "$defs": {
@@ -59,7 +59,7 @@
           "const": "TerminalTransaction"
         },
         "revision": {
-          "const": "0.5"
+          "const": "0.6"
         }
       },
       "required": ["contractId", "revision"],

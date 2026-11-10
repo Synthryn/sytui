@@ -146,8 +146,8 @@ function loadVectors(): ContractVectors {
   const artifact = readJson(vectorsUrl);
   if (
     !isUnknownObject(artifact) ||
-    artifact.fixtureRevision !== "0.14" ||
-    artifact.contractRevision !== "sytui.core:0.14" ||
+    artifact.fixtureRevision !== "0.15" ||
+    artifact.contractRevision !== "sytui.core:0.15" ||
     artifact.canonicalization !== "RFC8785-after-closed-schema-validation" ||
     typeof artifact.schemaCatalogDigest !== "string" ||
     !Array.isArray(artifact.cases) ||
@@ -228,8 +228,8 @@ function loadSchemaReport(): SchemaReport {
   const report = readJson(reportUrl);
   if (
     !isUnknownObject(report) ||
-    report.reportRevision !== "0.14" ||
-    report.contractRevision !== "sytui.core:0.14" ||
+    report.reportRevision !== "0.15" ||
+    report.contractRevision !== "sytui.core:0.15" ||
     report.schemaDialect !== "https://json-schema.org/draft/2020-12/schema" ||
     report.closure !== "additionalProperties-false-on-every-object-schema" ||
     typeof report.catalogDigest !== "string" ||
@@ -485,18 +485,18 @@ describe("SyTUI closed JSON Schema contract", () => {
     );
   });
 
-  it("records the 0.13 to extended semantic state 0.14 identity transition against the revision ledger", () => {
-    expect(schemaReport.contractRevision).toBe("sytui.core:0.14");
+  it("records the 0.14 to accessibility 0.8 core 0.15 identity transition against the revision ledger", () => {
+    expect(schemaReport.contractRevision).toBe("sytui.core:0.15");
     expect(schemaReport.identityDecision).toEqual({
       kind: "new-minor-revision",
-      from: "sytui.core:0.13",
-      to: "sytui.core:0.14",
-      previousManifestDigest: "e9615dc63f892e6c0d784b329dd3f0cfeacf438b76d2fda4dc878848db786702",
+      from: "sytui.core:0.14",
+      to: "sytui.core:0.15",
+      previousManifestDigest: "ea1e5ab57f8975df964879b618f534257b4e7fd491d97bcf600a1f8bbb071cff",
       reason:
-        "Extend the closed semantic state with a mixed checked value and the optional pressed, invalid, readOnly, and required fields",
+        "Extend the closed semantic vocabulary with the menuitemcheckbox, menuitemradio, alertdialog, and navigation roles and the optional activeDescendant, current, level, modal, multiselectable, orientation, posInSet, setSize, and sort state fields",
     });
     expect(schemaReport.identityDecision.previousManifestDigest).toBe(
-      requireLedgerDigest(readJson(revisionLedgerUrl), "0.13"),
+      requireLedgerDigest(readJson(revisionLedgerUrl), "0.14"),
     );
     expect(vectors.schemaCatalogDigest).toBe(schemaReport.catalogDigest);
   });
@@ -1004,7 +1004,7 @@ describe("SyTUI malformed boundary rejection", () => {
       remedy: "correct the input",
       context: contractErrorContext({
         contractId: "sytui.core",
-        contractRevision: "0.14",
+        contractRevision: "0.15",
         instanceId: "7",
         generation: "8",
         correlationId: "9",
@@ -1015,7 +1015,7 @@ describe("SyTUI malformed boundary rejection", () => {
     const error = requireContractError(result);
     expect(error).toMatchObject({
       contractId: "sytui.core",
-      contractRevision: "0.14",
+      contractRevision: "0.15",
       instanceId: "7",
       generation: "8",
       correlationId: "9",

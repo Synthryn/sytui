@@ -11,7 +11,7 @@ import {
 
 describe("semantic disclosure artifact", () => {
   it("keeps the Rust-owned role policy and all projections aligned", () => {
-    expect(SEMANTIC_CONTRACT_REVISION).toBe("0.7");
+    expect(SEMANTIC_CONTRACT_REVISION).toBe("0.8");
     expect(SEMANTIC_CONFORMANCE_ARTIFACT.authority.owner).toBe("sytui-protocol");
     expect(Object.keys(SEMANTIC_ROLE_SEMANTICS).toSorted()).toEqual(
       [...SEMANTIC_ROLE_VALUES].toSorted(),
@@ -48,7 +48,7 @@ describe("semantic disclosure artifact", () => {
       SEMANTIC_CONFORMANCE_FIXTURES.map((fixture, index) => [fixture.id, String(index + 1)]),
     );
     const snapshot = {
-      spec: { contractId: "accessibility" as const, revision: "0.7" as const },
+      spec: { contractId: "accessibility" as const, revision: "0.8" as const },
       sessionGeneration: "1",
       revision: "1",
       focusedNodeId: "1",

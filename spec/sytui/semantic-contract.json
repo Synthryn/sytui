@@ -3,7 +3,7 @@
   "authority": {
     "contractId": "accessibility",
     "owner": "sytui-protocol",
-    "revision": "0.7",
+    "revision": "0.8",
     "schema": "spec/sytui/schemas/accessibility.schema.json"
   },
   "roles": [
@@ -11,14 +11,23 @@
       "role": "application",
       "primaryState": null,
       "state": {
+        "activeDescendant": "optional",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -26,14 +35,23 @@
       "role": "alert",
       "primaryState": null,
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "assertive"
     },
@@ -41,14 +59,23 @@
       "role": "button",
       "primaryState": null,
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "optional",
         "disabled": "optional",
         "expanded": "optional",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "optional",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "optional"
+        "selected": "optional",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -56,14 +83,23 @@
       "role": "checkbox",
       "primaryState": "checked",
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "required",
+        "current": "unsupported",
         "disabled": "optional",
         "expanded": "unsupported",
         "invalid": "optional",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "optional",
         "required": "optional",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -71,14 +107,23 @@
       "role": "chart",
       "primaryState": null,
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -86,14 +131,23 @@
       "role": "cell",
       "primaryState": "selected",
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "optional",
         "disabled": "optional",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "optional"
+        "selected": "optional",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -101,14 +155,23 @@
       "role": "columnheader",
       "primaryState": null,
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "optional"
       },
       "defaultLive": "off"
     },
@@ -116,14 +179,23 @@
       "role": "combobox",
       "primaryState": null,
       "state": {
+        "activeDescendant": "optional",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "optional",
         "expanded": "required",
         "invalid": "optional",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "optional",
         "required": "optional",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -131,14 +203,23 @@
       "role": "dialog",
       "primaryState": null,
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "optional",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -146,14 +227,23 @@
       "role": "document",
       "primaryState": null,
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -161,14 +251,23 @@
       "role": "form",
       "primaryState": null,
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -176,14 +275,23 @@
       "role": "grid",
       "primaryState": null,
       "state": {
+        "activeDescendant": "optional",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "optional",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "optional",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -191,14 +299,23 @@
       "role": "heading",
       "primaryState": null,
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "optional",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -206,14 +323,23 @@
       "role": "link",
       "primaryState": null,
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
-        "disabled": "unsupported",
+        "current": "optional",
+        "disabled": "optional",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -221,14 +347,23 @@
       "role": "listbox",
       "primaryState": null,
       "state": {
+        "activeDescendant": "optional",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "optional",
         "expanded": "optional",
         "invalid": "optional",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "optional",
+        "orientation": "optional",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "optional",
         "required": "optional",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -236,14 +371,23 @@
       "role": "list",
       "primaryState": null,
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -251,14 +395,23 @@
       "role": "listitem",
       "primaryState": "selected",
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "optional",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "optional",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "optional",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "optional"
+        "selected": "optional",
+        "setSize": "optional",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -266,14 +419,23 @@
       "role": "log",
       "primaryState": null,
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "polite"
     },
@@ -281,14 +443,23 @@
       "role": "menu",
       "primaryState": null,
       "state": {
+        "activeDescendant": "optional",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "optional",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -296,14 +467,23 @@
       "role": "menuitem",
       "primaryState": null,
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "optional",
         "disabled": "optional",
         "expanded": "optional",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "optional",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "optional"
+        "selected": "optional",
+        "setSize": "optional",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -311,14 +491,23 @@
       "role": "option",
       "primaryState": "selected",
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "optional",
         "disabled": "optional",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "optional",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "required"
+        "selected": "required",
+        "setSize": "optional",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -326,14 +515,23 @@
       "role": "progressbar",
       "primaryState": null,
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -341,14 +539,23 @@
       "role": "radio",
       "primaryState": "checked",
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "required",
+        "current": "unsupported",
         "disabled": "optional",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "optional",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "optional"
+        "selected": "optional",
+        "setSize": "optional",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -356,14 +563,23 @@
       "role": "region",
       "primaryState": null,
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -371,14 +587,23 @@
       "role": "row",
       "primaryState": "selected",
       "state": {
+        "activeDescendant": "optional",
         "checked": "unsupported",
+        "current": "optional",
         "disabled": "optional",
         "expanded": "optional",
         "invalid": "unsupported",
+        "level": "optional",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "optional",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "optional"
+        "selected": "optional",
+        "setSize": "optional",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -386,14 +611,23 @@
       "role": "separator",
       "primaryState": null,
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "optional",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -401,14 +635,23 @@
       "role": "status",
       "primaryState": null,
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "polite"
     },
@@ -416,14 +659,23 @@
       "role": "switch",
       "primaryState": "checked",
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "required",
+        "current": "unsupported",
         "disabled": "optional",
         "expanded": "unsupported",
         "invalid": "optional",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "optional",
         "required": "optional",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -431,14 +683,23 @@
       "role": "tab",
       "primaryState": "selected",
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "optional",
         "disabled": "optional",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "optional",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "required"
+        "selected": "required",
+        "setSize": "optional",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -446,14 +707,23 @@
       "role": "tablist",
       "primaryState": null,
       "state": {
+        "activeDescendant": "optional",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "optional",
+        "orientation": "optional",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -461,14 +731,23 @@
       "role": "tabpanel",
       "primaryState": null,
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -476,14 +755,23 @@
       "role": "textbox",
       "primaryState": null,
       "state": {
+        "activeDescendant": "optional",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "optional",
         "expanded": "unsupported",
         "invalid": "optional",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "optional",
         "required": "optional",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -491,14 +779,23 @@
       "role": "toolbar",
       "primaryState": null,
       "state": {
+        "activeDescendant": "optional",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "optional",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -506,14 +803,23 @@
       "role": "tree",
       "primaryState": null,
       "state": {
+        "activeDescendant": "optional",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "optional",
+        "orientation": "optional",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -521,14 +827,23 @@
       "role": "treeitem",
       "primaryState": "selected",
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "optional",
         "disabled": "optional",
         "expanded": "optional",
         "invalid": "unsupported",
+        "level": "optional",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "optional",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "optional"
+        "selected": "optional",
+        "setSize": "optional",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -536,14 +851,23 @@
       "role": "slider",
       "primaryState": null,
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "optional",
         "expanded": "unsupported",
         "invalid": "optional",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "optional",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "optional",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -551,14 +875,23 @@
       "role": "spinbutton",
       "primaryState": null,
       "state": {
+        "activeDescendant": "optional",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "optional",
         "expanded": "unsupported",
         "invalid": "optional",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "optional",
         "required": "optional",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -566,14 +899,23 @@
       "role": "group",
       "primaryState": null,
       "state": {
+        "activeDescendant": "optional",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "optional",
         "expanded": "unsupported",
         "invalid": "optional",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -581,14 +923,23 @@
       "role": "radiogroup",
       "primaryState": null,
       "state": {
+        "activeDescendant": "optional",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "optional",
         "expanded": "unsupported",
         "invalid": "optional",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "optional",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "optional",
         "required": "optional",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -596,14 +947,23 @@
       "role": "tooltip",
       "primaryState": null,
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -611,14 +971,23 @@
       "role": "meter",
       "primaryState": null,
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "unsupported",
         "expanded": "unsupported",
         "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "unsupported",
         "required": "unsupported",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -626,14 +995,23 @@
       "role": "searchbox",
       "primaryState": null,
       "state": {
+        "activeDescendant": "optional",
         "checked": "unsupported",
+        "current": "unsupported",
         "disabled": "optional",
         "expanded": "unsupported",
         "invalid": "optional",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "optional",
         "required": "optional",
-        "selected": "unsupported"
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     },
@@ -641,14 +1019,119 @@
       "role": "gridcell",
       "primaryState": "selected",
       "state": {
+        "activeDescendant": "unsupported",
         "checked": "unsupported",
+        "current": "optional",
         "disabled": "optional",
         "expanded": "unsupported",
         "invalid": "optional",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
         "pressed": "unsupported",
         "readOnly": "optional",
         "required": "unsupported",
-        "selected": "optional"
+        "selected": "optional",
+        "setSize": "unsupported",
+        "sort": "unsupported"
+      },
+      "defaultLive": "off"
+    },
+    {
+      "role": "menuitemcheckbox",
+      "primaryState": "checked",
+      "state": {
+        "activeDescendant": "unsupported",
+        "checked": "required",
+        "current": "optional",
+        "disabled": "optional",
+        "expanded": "unsupported",
+        "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "optional",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
+        "selected": "unsupported",
+        "setSize": "optional",
+        "sort": "unsupported"
+      },
+      "defaultLive": "off"
+    },
+    {
+      "role": "menuitemradio",
+      "primaryState": "checked",
+      "state": {
+        "activeDescendant": "unsupported",
+        "checked": "required",
+        "current": "optional",
+        "disabled": "optional",
+        "expanded": "unsupported",
+        "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "optional",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
+        "selected": "unsupported",
+        "setSize": "optional",
+        "sort": "unsupported"
+      },
+      "defaultLive": "off"
+    },
+    {
+      "role": "alertdialog",
+      "primaryState": null,
+      "state": {
+        "activeDescendant": "unsupported",
+        "checked": "unsupported",
+        "current": "unsupported",
+        "disabled": "unsupported",
+        "expanded": "unsupported",
+        "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "optional",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
+      },
+      "defaultLive": "off"
+    },
+    {
+      "role": "navigation",
+      "primaryState": null,
+      "state": {
+        "activeDescendant": "unsupported",
+        "checked": "unsupported",
+        "current": "unsupported",
+        "disabled": "unsupported",
+        "expanded": "unsupported",
+        "invalid": "unsupported",
+        "level": "unsupported",
+        "modal": "unsupported",
+        "multiselectable": "unsupported",
+        "orientation": "unsupported",
+        "posInSet": "unsupported",
+        "pressed": "unsupported",
+        "readOnly": "unsupported",
+        "required": "unsupported",
+        "selected": "unsupported",
+        "setSize": "unsupported",
+        "sort": "unsupported"
       },
       "defaultLive": "off"
     }
