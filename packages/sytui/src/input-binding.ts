@@ -45,6 +45,7 @@ import {
   type SytuiInputClipboardWriter,
 } from "./input-clipboard.ts";
 import { isPrintableControllerKey, supportedControllerInputModifiers } from "./input-text-utils.ts";
+import { pressCommandNode } from "./direct-interaction-props.ts";
 import { inputFailure, missingActionHandler } from "./input-binding-errors.ts";
 import { copyKeySequence } from "./input-binding-sequence.ts";
 export type {
@@ -197,9 +198,7 @@ export function createActionInteractionOptions(
   if (actions === undefined && !hasInputBindings && resolvedActionPolicy === "allow-unmanaged") {
     return existing;
   }
-  const options: MutablePartial<SytuiInputInteractionOptions> = {
-    ...existing,
-  };
+  const options: MutablePartial<SytuiInputInteractionOptions> = { ...existing };
   const pointerSelections = new WeakMap<SytuiTextInputController, PointerSelectionState>();
   if (actions !== undefined || hasInputBindings || resolvedActionPolicy !== "allow-unmanaged") {
     options.onCommandAsync = async (invocation, interactionContext) => {
@@ -254,7 +253,8 @@ export function createActionInteractionOptions(
         resolvedActionPolicy === "strict" &&
         !pointerHandled &&
         // An uncontrolled <Input> has no controller to focus; the host already moved focus.
-        !(context.commandId === "input.focus" && binding === undefined)
+        !(context.commandId === "input.focus" && binding === undefined) &&
+        pressCommandNode(context.commandId) === null
       ) {
         throw missingActionHandler(context);
       }

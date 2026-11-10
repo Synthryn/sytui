@@ -30,7 +30,7 @@ use sytui_engine::{
 };
 
 use sytui_protocol::MutationBatch;
-use workloads::{Dashboard, Transcript};
+use workloads::{Dashboard, Leaves, Transcript};
 /// Forwards to the system allocator and counts requested bytes, so a frame's allocation is a measured number.
 struct CountingAllocator;
 
@@ -445,9 +445,35 @@ fn resize_storm(route: Route, frames: usize) -> Report {
     })
 }
 
+const LEAVES: usize = 2_000;
+
+fn leaves_session(route: Route) -> (Session, Leaves) {
+    let (leaves, initial) = Leaves::build(COLUMNS, ROWS, LEAVES);
+    (Session::new(route, COLUMNS, ROWS, &initial), leaves)
+}
+
+/// The counter text keeps its width: the node's box does not move.
+fn leaf_same_width(route: Route, frames: usize) -> Report {
+    let (mut session, mut leaves) = leaves_session(route);
+    measure("leaf-same-width", &mut session, frames, |index, session| {
+        Some(session.frame(Some(&leaves.set_counter(&format!("keys: {}", index % 10)))))
+    })
+}
+
+/// The counter text alternates between one and two digits: its width changes every frame.
+fn leaf_width_change(route: Route, frames: usize) -> Report {
+    let (mut session, mut leaves) = leaves_session(route);
+    measure("leaf-width-change", &mut session, frames, |index, session| {
+        let value = if index % 2 == 0 { "keys: 9" } else { "keys: 10" };
+        Some(session.frame(Some(&leaves.set_counter(value))))
+    })
+}
+
 type Scenario = fn(Route, usize) -> Report;
 
-const SCENARIOS: [(&str, Scenario); 7] = [
+const SCENARIOS: [(&str, Scenario); 9] = [
+    ("leaf-same-width", leaf_same_width),
+    ("leaf-width-change", leaf_width_change),
     ("stream", streaming),
     ("typing-while-streaming", typing),
     ("dashboard-idle", dashboard_idle),

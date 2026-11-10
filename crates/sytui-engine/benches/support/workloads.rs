@@ -381,3 +381,37 @@ fn shadow() -> PropertyValue {
         StyleShadowValue::new(0, 0, 1, 0, StylePaintColor::Ansi16(0)).expect("shadow"),
     ))
 }
+
+/// A counter text above many plain text leaves, like the PTY `leaf-2000-direct` fixture.
+#[derive(Clone, Debug)]
+pub(crate) struct Leaves {
+    ids: Ids,
+    counter: HostHandle,
+}
+
+impl Leaves {
+    pub(crate) fn build(columns: u16, rows: u16, leaves: usize) -> (Self, Vec<MutationBatch>) {
+        let mut ids = Ids::new();
+        let mut ops = Vec::new();
+        let root = ids.node();
+        ops.push(Mutation::CreateRoot { handle: root });
+        ops.push(word(root, "direction", "column"));
+        ops.push(int(root, "width", i64::from(columns)));
+        ops.push(int(root, "height", i64::from(rows)));
+        let counter = label(&mut ops, &mut ids, root, "keys: 0", &[]);
+        for index in 0..leaves {
+            label(&mut ops, &mut ids, root, &format!("leaf {index}"), &[]);
+        }
+        let initial = chunked(&mut ids, ops);
+        (Self { ids, counter }, initial)
+    }
+
+    /// Replace the counter text; callers choose whether the new text changes the node's width.
+    pub(crate) fn set_counter(&mut self, value: &str) -> MutationBatch {
+        let ops = vec![
+            Mutation::SetText { handle: self.counter, text: text(value) },
+            self.ids.transaction(),
+        ];
+        batch(ops)
+    }
+}

@@ -30,10 +30,19 @@ import {
 } from "./interaction-commands-serialization.ts";
 
 export class CommandRegistryModel {
-  readonly #commands = new Map<string, StoredCommand>();
+  #commands = new Map<string, StoredCommand>();
+  #order = new Map<string, number>();
+  #keyboardIndex: RouteIndex = new Map();
+  /** Signature prefix -> commands holding a longer signature that starts with it. */
+  #keyboardExtensions: RouteIndex = new Map();
+  #pointerIndex: RouteIndex = new Map();
   readonly #conflicts: CommandConflictDiagnostic[] = [];
   readonly #maxCommands: number;
   readonly #maxBindings: number;
+  #nextOrder = 0;
+  #bindingCount = 0;
+  /** The frozen definition array the registry was last replaced with, until anything else changes it. */
+  #source: readonly CommandDefinition[] | null = null;
   #revision = 0;
 
   constructor(
@@ -106,20 +115,20 @@ export class CommandRegistryModel {
     }
     const pointer = (snapshot.pointerRoutes ?? []).map(pointerSignature);
     const bindingCount = keyboard.length + pointer.length;
-    if (this.totalBindingCount() + bindingCount > this.#maxBindings) {
+    if (this.#bindingCount + bindingCount > this.#maxBindings) {
       return failure(
         errorRecord(
           "interaction-limit-exceeded",
           "interaction.command.register",
           [`at most ${this.#maxBindings} bindings`],
-          [String(this.totalBindingCount() + bindingCount)],
+          [String(this.#bindingCount + bindingCount)],
           "remove unused bindings before registering another command",
         ),
       );
     }
     const stored = freezeStoredCommand(snapshot, keyboard, keyboardSequences, pointer);
     const pendingConflicts: CommandConflictDiagnostic[] = [];
-    for (const existing of this.#commands.values()) {
+    for (const existing of this.#candidates(keyboard, pointer, snapshot.targetId)) {
       const sameKeyboard = [...new Set(keyboard)].filter((s) => existing.keyboard.includes(s));
       for (const signature of sameKeyboard) {
         if (
@@ -172,7 +181,8 @@ export class CommandRegistryModel {
   }
 
   unregister(commandId: string): InteractionResult<boolean> {
-    if (!this.#commands.delete(commandId)) {
+    const stored = this.#commands.get(commandId);
+    if (stored === undefined) {
       return failure(
         errorRecord(
           "interaction-command-missing",
@@ -183,12 +193,21 @@ export class CommandRegistryModel {
         ),
       );
     }
-    this.#rebuildConflicts();
+    this.#commands.delete(commandId);
+    this.#unindex(commandId, stored);
+    const kept = this.#conflicts.filter(
+      (conflict) => conflict.winner !== commandId && conflict.loser !== commandId,
+    );
+    this.#conflicts.length = 0;
+    this.#conflicts.push(...kept);
+    this.#source = null;
     this.#revision += 1;
     return success(true);
   }
 
   replace(definitions: readonly CommandDefinition[]): InteractionResult<boolean> {
+    // A frozen array the registry already holds cannot have changed.
+    if (definitions === this.#source && Object.isFrozen(definitions)) return success(true);
     const candidate = new CommandRegistryModel({
       maxBindings: this.#maxBindings,
       maxCommands: this.#maxCommands,
@@ -197,10 +216,16 @@ export class CommandRegistryModel {
       const registered = candidate.register(definition);
       if (!registered.ok) return registered;
     }
-    this.#commands.clear();
-    for (const [key, command] of candidate.#commands) this.#commands.set(key, command);
+    this.#commands = candidate.#commands;
+    this.#order = candidate.#order;
+    this.#nextOrder = candidate.#nextOrder;
+    this.#keyboardIndex = candidate.#keyboardIndex;
+    this.#keyboardExtensions = candidate.#keyboardExtensions;
+    this.#pointerIndex = candidate.#pointerIndex;
+    this.#bindingCount = candidate.#bindingCount;
     this.#conflicts.length = 0;
     this.#conflicts.push(...candidate.#conflicts);
+    this.#source = definitions;
     this.#revision += 1;
     return success(true);
   }
@@ -211,19 +236,12 @@ export class CommandRegistryModel {
   }
 
   list(): readonly CommandDefinition[] {
-    const definitions: CommandDefinition[] = [];
-    for (const stored of this.#commands.values()) {
-      let index = definitions.length;
-      for (let candidate = 0; candidate < definitions.length; candidate += 1) {
-        const current = definitions[candidate];
-        if (current !== undefined && stored.definition.id.localeCompare(current.id) < 0) {
-          index = candidate;
-          break;
-        }
-      }
-      definitions.splice(index, 0, stored.definition);
-    }
-    return Object.freeze(definitions.map(snapshotCommandDefinition));
+    return Object.freeze(
+      [...this.#commands.values()]
+        .map((stored) => stored.definition)
+        .toSorted((left, right) => left.id.localeCompare(right.id))
+        .map(snapshotCommandDefinition),
+    );
   }
 
   legend(): readonly CommandLegendEntry[] {
@@ -235,15 +253,16 @@ export class CommandRegistryModel {
   }
 
   commit(commandId: string, command: StoredCommand): void {
+    const previous = this.#commands.get(commandId);
+    if (previous !== undefined) this.#unindex(commandId, previous);
     this.#commands.set(commandId, command);
+    this.#index(commandId, command);
+    this.#source = null;
     this.#revision += 1;
   }
 
   totalBindingCount(): number {
-    let count = 0;
-    for (const stored of this.#commands.values())
-      count += stored.keyboard.length + stored.pointer.length;
-    return count;
+    return this.#bindingCount;
   }
 
   conflict(
@@ -310,53 +329,104 @@ export class CommandRegistryModel {
     return conflicts;
   }
 
-  #rebuildConflicts(): void {
-    this.#conflicts.length = 0;
-    const values = [...this.#commands.values()];
-    for (let leftIndex = 0; leftIndex < values.length; leftIndex += 1) {
-      const left = values[leftIndex];
-      if (left === undefined) continue;
-      for (let rightIndex = leftIndex + 1; rightIndex < values.length; rightIndex += 1) {
-        const right = values[rightIndex];
-        if (right === undefined) continue;
-        for (const signature of new Set(left.keyboard)) {
-          if (
-            right.keyboard.includes(signature) &&
-            commandsOverlap(left.definition, right.definition)
-          ) {
-            this.#conflicts.push(
-              this.conflict("keyboard", signature, left.definition, right.definition),
-            );
-          }
-        }
-        if (commandsOverlap(left.definition, right.definition)) {
-          for (const leftSignature of new Set(left.keyboard)) {
-            for (const rightSignature of new Set(right.keyboard)) {
-              if (leftSignature === rightSignature) continue;
-              const shorter = shorterPrefix(leftSignature, rightSignature);
-              if (shorter === null) continue;
-              this.#conflicts.push(
-                this.prefixConflict(
-                  shorter,
-                  shorter === leftSignature ? rightSignature : leftSignature,
-                  left.definition,
-                  right.definition,
-                ),
-              );
-            }
-          }
-        }
-        for (const signature of new Set(left.pointer)) {
-          if (
-            right.pointer.includes(signature) &&
-            commandsOverlap(left.definition, right.definition)
-          ) {
-            this.#conflicts.push(
-              this.conflict("pointer", signature, left.definition, right.definition),
-            );
-          }
-        }
+  #index(id: string, command: StoredCommand): void {
+    this.#order.set(id, this.#nextOrder);
+    this.#nextOrder += 1;
+    this.#bindingCount += command.keyboard.length + command.pointer.length;
+    const target = targetKey(command.definition.targetId);
+    for (const signature of command.keyboard) {
+      addTo(this.#keyboardIndex, signature, target, id);
+      for (const prefix of keyPrefixes(signature))
+        addTo(this.#keyboardExtensions, prefix, target, id);
+    }
+    for (const signature of command.pointer) addTo(this.#pointerIndex, signature, target, id);
+  }
+
+  #unindex(id: string, command: StoredCommand): void {
+    this.#order.delete(id);
+    this.#bindingCount -= command.keyboard.length + command.pointer.length;
+    const target = targetKey(command.definition.targetId);
+    for (const signature of command.keyboard) {
+      removeFrom(this.#keyboardIndex, signature, target, id);
+      for (const prefix of keyPrefixes(signature)) {
+        removeFrom(this.#keyboardExtensions, prefix, target, id);
       }
     }
+    for (const signature of command.pointer) removeFrom(this.#pointerIndex, signature, target, id);
   }
+
+  /**
+   * Existing commands that share a signature or a `>`-prefix relation with the incoming routes and
+   * can overlap its target, in registration order.
+   */
+  #candidates(
+    keyboard: readonly string[],
+    pointer: readonly string[],
+    targetId: CommandDefinition["targetId"],
+  ): StoredCommand[] {
+    const ids = new Set<string>();
+    const target = targetKey(targetId);
+    const collect = (index: RouteIndex, signature: string): void => {
+      const byTarget = index.get(signature);
+      if (byTarget === undefined) return;
+      if (target === ANY_TARGET) {
+        for (const bucket of byTarget.values()) for (const id of bucket) ids.add(id);
+        return;
+      }
+      for (const key of [target, ANY_TARGET]) {
+        for (const id of byTarget.get(key) ?? []) ids.add(id);
+      }
+    };
+    for (const signature of keyboard) {
+      collect(this.#keyboardIndex, signature);
+      collect(this.#keyboardExtensions, signature);
+      for (const prefix of keyPrefixes(signature)) collect(this.#keyboardIndex, prefix);
+    }
+    for (const signature of pointer) collect(this.#pointerIndex, signature);
+    const candidates: { readonly order: number; readonly command: StoredCommand }[] = [];
+    for (const id of ids) {
+      const command = this.#commands.get(id);
+      const order = this.#order.get(id);
+      if (command !== undefined && order !== undefined) candidates.push({ order, command });
+    }
+    return candidates
+      .toSorted((left, right) => left.order - right.order)
+      .map((entry) => entry.command);
+  }
+}
+
+/** Signature -> target key -> command IDs; a missing target overlaps every target (`commandsOverlap`). */
+type RouteIndex = Map<string, Map<string, Set<string>>>;
+
+const ANY_TARGET = "*";
+
+function targetKey(targetId: CommandDefinition["targetId"]): string {
+  return targetId === undefined ? ANY_TARGET : `t${String(targetId)}`;
+}
+
+function addTo(index: RouteIndex, signature: string, target: string, id: string): void {
+  let byTarget = index.get(signature);
+  if (byTarget === undefined) index.set(signature, (byTarget = new Map<string, Set<string>>()));
+  const bucket = byTarget.get(target);
+  if (bucket === undefined) byTarget.set(target, new Set([id]));
+  else bucket.add(id);
+}
+
+function removeFrom(index: RouteIndex, signature: string, target: string, id: string): void {
+  const byTarget = index.get(signature);
+  const bucket = byTarget?.get(target);
+  if (byTarget === undefined || bucket === undefined) return;
+  bucket.delete(id);
+  if (bucket.size > 0) return;
+  byTarget.delete(target);
+  if (byTarget.size === 0) index.delete(signature);
+}
+
+/** Every `>`-delimited proper prefix of a key sequence signature, as `shorterPrefix` reads them. */
+function keyPrefixes(signature: string): string[] {
+  const prefixes: string[] = [];
+  for (let at = signature.indexOf(">"); at >= 0; at = signature.indexOf(">", at + 1)) {
+    prefixes.push(signature.slice(0, at));
+  }
+  return prefixes;
 }

@@ -38,7 +38,6 @@ import {
   createDirectInteractionGraph,
   type DirectInteractionGraph,
 } from "./direct-interaction-graph.ts";
-import { isPressable, pressCommandId } from "./direct-interaction-props.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
 import type { SytuiActionHandlers } from "./input-binding.ts";
@@ -97,30 +96,24 @@ export interface DirectAppAssembly {
 }
 
 /**
- * Keeps one no-op command per pressable element, so a press the host routes to
- * `@sytui/react/<node>/press` finds a handler (the press events call `onPress`),
- * and hands bridge wrappers to the graph through its bridge calls instead of `mount`.
+ * Hands bridge wrappers to the graph through its bridge calls instead of `mount`. A press the
+ * host routes to `@sytui/react/<node>/press` needs no registered handler: the press events call `onPress`.
  */
 class DirectGraphAdapter implements InteractionGraph<InputInteractionArtifactSnapshot> {
   readonly #graph: DirectInteractionGraph;
-  readonly #registry: UIActionRegistry;
-  readonly #leases = new Map<DirectInstance, () => void>();
 
-  constructor(graph: DirectInteractionGraph, registry: UIActionRegistry) {
+  constructor(graph: DirectInteractionGraph) {
     this.#graph = graph;
-    this.#registry = registry;
   }
 
   mount(instance: DirectInstance): void {
     if (instance.kind === "bridge") return;
     this.#graph.mount(instance);
-    this.#syncPress(instance);
   }
 
   update(instance: DirectInstance, previous: Readonly<Record<string, unknown>>): void {
     if (instance.kind === "bridge") return;
     this.#graph.update(instance, previous);
-    this.#syncPress(instance);
   }
 
   unmount(instance: DirectInstance): void {
@@ -128,30 +121,11 @@ class DirectGraphAdapter implements InteractionGraph<InputInteractionArtifactSna
       this.#graph.removeBridge(instance);
       return;
     }
-    this.#leases.get(instance)?.();
-    this.#leases.delete(instance);
     this.#graph.unmount(instance);
   }
 
   snapshot(revision: bigint, sessionGeneration: bigint): InputInteractionArtifactSnapshot {
     return this.#graph.snapshot(revision, sessionGeneration);
-  }
-
-  #syncPress(instance: DirectInstance): void {
-    const pressable = isPressable(instance);
-    const held = this.#leases.has(instance);
-    if (pressable === held) return;
-    if (!pressable) {
-      this.#leases.get(instance)?.();
-      this.#leases.delete(instance);
-      return;
-    }
-    const registered = this.#registry.registerLease(
-      pressCommandId(instance.handle.node),
-      (): void => undefined,
-    );
-    if (!registered.ok) throw new TypeError(`press command registration: ${registered.error.code}`);
-    this.#leases.set(instance, () => registered.value.release());
   }
 }
 
@@ -462,7 +436,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     nodeAllocator,
     transactionAllocator,
     classPolicy: createDirectClassPolicy(compilers.compiler, options.strictUtilities),
-    interactionGraph: new DirectGraphAdapter(graph, env.actionRegistry),
+    interactionGraph: new DirectGraphAdapter(graph),
     legacyUsage,
     bridgeMounter,
     gate: { active: () => signals.listeners.size > 0, requestFrame: signals.requestFrame },
