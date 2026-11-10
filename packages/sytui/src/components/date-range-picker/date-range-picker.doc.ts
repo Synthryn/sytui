@@ -117,7 +117,6 @@ export default {
     "A span of dates typed in a start and an end input or chosen from a range calendar popover. The button, Alt+ArrowDown and Alt+ArrowUp open it, the second date chosen commits the range and closes it.",
   Demo,
   variants: [
-    { title: "Open", Demo: variant({ defaultOpen: true }) },
     { title: "Invalid and disabled", Demo: variant({ isInvalid: true, isDisabled: true }) },
     { title: "Read only and required", Demo: variant({ isReadOnly: true, isRequired: true }) },
   ],

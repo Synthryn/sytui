@@ -8,9 +8,9 @@ import { TooltipTrigger } from "./tooltip-trigger.ts";
 const Demo = () =>
   createElement(
     TooltipTrigger,
-    { defaultOpen: true },
+    null,
     createElement(Button, null, "Save"),
-    createElement(Tooltip, { defaultOpen: true }, "Writes the file"),
+    createElement(Tooltip, null, "Writes the file"),
   );
 // #endregion
 
@@ -90,8 +90,8 @@ export default {
   source: `const Demo = () =>
   createElement(
     TooltipTrigger,
-    { defaultOpen: true },
+    null,
     createElement(Button, null, "Save"),
-    createElement(Tooltip, { defaultOpen: true }, "Writes the file"),
+    createElement(Tooltip, null, "Writes the file"),
   );`,
 } satisfies ComponentDoc;

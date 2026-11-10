@@ -11,7 +11,7 @@ import { SubmenuTrigger } from "./submenu-trigger.ts";
 const Demo = () =>
   createElement(
     MenuTrigger,
-    { defaultOpen: true },
+    null,
     createElement(Button, null, "File"),
     createElement(
       Popover,
@@ -81,7 +81,7 @@ export default {
   source: `const Demo = () =>
   createElement(
     MenuTrigger,
-    { defaultOpen: true },
+    null,
     createElement(Button, null, "File"),
     createElement(
       Popover,

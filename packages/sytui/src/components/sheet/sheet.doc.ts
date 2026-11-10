@@ -10,7 +10,7 @@ import { Sheet } from "./sheet.ts";
 const Demo = () =>
   createElement(
     DialogTrigger,
-    { defaultOpen: true },
+    null,
     createElement(Button, null, "Settings"),
     createElement(
       Sheet,
@@ -99,7 +99,7 @@ export default {
   source: `const Demo = () =>
   createElement(
     DialogTrigger,
-    { defaultOpen: true },
+    null,
     createElement(Button, null, "Settings"),
     createElement(
       Sheet,

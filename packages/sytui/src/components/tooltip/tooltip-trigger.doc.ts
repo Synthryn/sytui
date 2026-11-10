@@ -8,7 +8,7 @@ import { TooltipTrigger } from "./tooltip-trigger.ts";
 const Demo = () =>
   createElement(
     TooltipTrigger,
-    { delay: 300, defaultOpen: true },
+    { delay: 300 },
     createElement(Button, null, "Save"),
     createElement(Tooltip, null, "Writes the file"),
   );
@@ -68,7 +68,7 @@ export default {
   source: `const Demo = () =>
   createElement(
     TooltipTrigger,
-    { delay: 300, defaultOpen: true },
+    { delay: 300 },
     createElement(Button, null, "Save"),
     createElement(Tooltip, null, "Writes the file"),
   );`,

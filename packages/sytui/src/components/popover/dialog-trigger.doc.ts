@@ -10,7 +10,7 @@ import { DialogTrigger } from "./dialog-trigger.ts";
 const Demo = () =>
   createElement(
     DialogTrigger,
-    { defaultOpen: true },
+    null,
     createElement(Button, null, "Remove"),
     createElement(
       Modal,
@@ -58,7 +58,7 @@ export default {
   source: `const Demo = () =>
   createElement(
     DialogTrigger,
-    { defaultOpen: true },
+    null,
     createElement(Button, null, "Remove"),
     createElement(
       Modal,

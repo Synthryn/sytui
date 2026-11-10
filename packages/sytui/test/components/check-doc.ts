@@ -4,6 +4,7 @@ import { API, SignatureKind } from "typescript/unstable/sync";
 import { expect } from "vitest";
 import { latestFocusHost, type DirectInstance } from "@sytui/react";
 import { DEMO_REGION, type ComponentDoc } from "../../src/components/shared/doc.ts";
+import { DEFAULT_TOOLTIP_DELAY } from "../../src/components/tooltip/tooltip-trigger.ts";
 import { mount, type Mounted } from "./support.ts";
 
 const COLUMNS = [40, 80, 150] as const;
@@ -57,8 +58,17 @@ export function declaredProps(file: string, name: string): ReadonlySet<string> {
   }
 }
 
-/** Reaches the states a static render does not show: focus (Tab), hover and a held pointer press over the first text. */
-async function interact(view: Mounted, into: Set<string>): Promise<void> {
+/** The only button on screen; null when there is none or several (a query for one throws on several). */
+function soleButton(view: Mounted): ReturnType<Mounted["queryByRole"]> {
+  try {
+    return view.queryByRole("button");
+  } catch {
+    return null;
+  }
+}
+
+/** Reaches the states a static render does not show: focus (Tab), hover, a held pointer press over the first text, its release (a trigger opens its overlay) and the first button pressed. */
+async function interact(view: Mounted, into: Set<string>, hoverDelay: number): Promise<void> {
   await view.user.keyboard("{Tab}");
   for (const name of emitted()) into.add(name);
   // A lone tab stop holds focus from mount (no focus event on Tab): an arrow moves keyboard focus within it.
@@ -74,10 +84,16 @@ async function interact(view: Mounted, into: Set<string>): Promise<void> {
   const target = first === undefined ? null : view.queryByText(first, { exact: false });
   if (target === null) return;
   await view.user.hover(target);
+  if (hoverDelay > 0) await new Promise((resolve) => setTimeout(resolve, hoverDelay));
   for (const name of emitted()) into.add(name);
   await view.user.pointer({ target, action: "down" });
   for (const name of emitted()) into.add(name);
   await view.user.pointer({ target, action: "up" });
+  for (const name of emitted()) into.add(name);
+  const button = soleButton(view);
+  if (button === null) return;
+  await view.user.press(button);
+  for (const name of emitted()) into.add(name);
 }
 
 /**
@@ -85,7 +101,7 @@ async function interact(view: Mounted, into: Set<string>): Promise<void> {
  * component's type (resolved with the TypeScript compiler API, so nothing is redeclared), `source`
  * equals the demo region of `file`, every demo renders at 40, 80 and 150 columns without the legacy
  * bridge, and every documented `data-*` attribute is emitted by the demos (statically, after Tab,
- * on hover, or while a pointer press is held). `file` is the doc module (`<name>.doc.ts`).
+ * on hover, while a pointer press is held, or after a press opened an overlay). `file` is the doc module (`<name>.doc.ts`).
  */
 export async function checkDoc(doc: ComponentDoc, file: string): Promise<ReadonlySet<string>> {
   expect(doc.name).not.toBe("");
@@ -114,7 +130,12 @@ export async function checkDoc(doc: ComponentDoc, file: string): Promise<Readonl
         legacy.byComponent,
       ]).toEqual([0, 0, 0, {}]);
       for (const name of emitted()) seen.add(name);
-      if (columns === 80) await interact(view, seen);
+      if (columns === 80)
+        await interact(
+          view,
+          seen,
+          doc.name.startsWith("Tooltip") ? DEFAULT_TOOLTIP_DELAY + 100 : 0,
+        );
       await view.unmount();
     }
   }

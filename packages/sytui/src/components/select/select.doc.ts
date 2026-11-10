@@ -59,10 +59,6 @@ export default {
     "A labelled choice of one option from a popup list. Enter, Space, a press or ArrowDown opens it, typing on the closed button picks a match, and focus returns to the button when it closes.",
   Demo,
   variants: [
-    {
-      title: "Open",
-      Demo: variant({ defaultOpen: true }),
-    },
     { title: "Invalid", Demo: variant({ isInvalid: true }) },
     { title: "Disabled", Demo: variant({ isDisabled: true }) },
   ],
@@ -174,7 +170,7 @@ export default {
   ],
   keys: [
     {
-      key: "Enter / Space",
+      key: "Enter / Space on the button",
       action: "On the button, opens the list at the selected (else first) option.",
     },
     {
@@ -186,7 +182,10 @@ export default {
       action:
         "On the closed button, selects the next option whose text starts with what was typed.",
     },
-    { key: "Enter / Space", action: "In the list, chooses the focused option and closes it." },
+    {
+      key: "Enter / Space in the list",
+      action: "In the list, chooses the focused option and closes it.",
+    },
     { key: "Escape", action: "Closes the list without choosing and focuses the button." },
   ],
   a11y: {

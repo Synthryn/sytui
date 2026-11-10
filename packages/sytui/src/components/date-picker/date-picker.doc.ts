@@ -107,10 +107,6 @@ export default {
   Demo,
   variants: [
     {
-      title: "Open",
-      Demo: variant({ defaultValue: new CalendarDate(2026, 6, 10), defaultOpen: true }),
-    },
-    {
       title: "With a time",
       Demo: variant({ defaultValue: new CalendarDateTime(2026, 6, 10, 14, 30), hourCycle: 24 }),
     },

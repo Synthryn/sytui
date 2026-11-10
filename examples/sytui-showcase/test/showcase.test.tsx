@@ -7,9 +7,6 @@ import { Showcase, filterDocs } from "../src/index.tsx";
 const SIZES = [40, 80, 150] as const;
 const LETTERS = Array.from({ length: 26 }, (_, index) => String.fromCodePoint(97 + index));
 
-/** Pages whose open demo popover is drawn over the description's cells. */
-const OPEN_DEMO_COVERS_DESCRIPTION = new Set(["Select"]);
-
 const mounted: RenderResult[] = [];
 afterEach(async () => {
   written.length = 0;
@@ -100,10 +97,9 @@ describe("sidebar", () => {
 });
 
 describe("filter field", () => {
-  it("opens every component with its shortest query and Enter", async () => {
+  it("opens every component with its shortest query and Enter, keeping focus in the filter", async () => {
+    const view = await mount(80);
     for (const doc of COMPONENT_DOCS) {
-      // A fresh app per page: a page whose demo is open (a menu, a dialog) keeps focus in it.
-      const view = await mount(80);
       const query = twoLetterQuery(doc) ?? doc.name;
       await submit(view, query);
       expect(page(view, doc.name), `${doc.name} via "${query}"`).toBe(true);
@@ -213,11 +209,7 @@ describe("every documentation page", () => {
             view.queryByRole("region", { name: section }),
             `${doc.name} ${section}`,
           ).not.toBeNull();
-        expect(
-          view.frame().includes(doc.description.slice(0, 20)) ||
-            OPEN_DEMO_COVERS_DESCRIPTION.has(doc.name),
-          doc.name,
-        ).toBe(true);
+        expect(view.frame().includes(doc.description.slice(0, 20)), doc.name).toBe(true);
       }
       expect(view.legacyUsage()).toMatchObject({
         bridgeMounts: 0,

@@ -10,7 +10,7 @@ import { ModalOverlay } from "./modal-overlay.ts";
 const Demo = () =>
   createElement(
     ModalOverlay,
-    { defaultOpen: true, isDismissable: true },
+    { isDismissable: true },
     createElement(
       Modal,
       null,
@@ -98,7 +98,7 @@ export default {
   source: `const Demo = () =>
   createElement(
     ModalOverlay,
-    { defaultOpen: true, isDismissable: true },
+    { isDismissable: true },
     createElement(
       Modal,
       null,

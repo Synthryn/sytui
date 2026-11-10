@@ -10,7 +10,7 @@ import { MenuTrigger } from "./menu-trigger.ts";
 const Demo = () =>
   createElement(
     MenuTrigger,
-    { defaultOpen: true },
+    null,
     createElement(Button, null, "Actions"),
     createElement(
       Popover,
@@ -69,7 +69,7 @@ export default {
   source: `const Demo = () =>
   createElement(
     MenuTrigger,
-    { defaultOpen: true },
+    null,
     createElement(Button, null, "Actions"),
     createElement(
       Popover,

@@ -8,7 +8,7 @@ import { OverlayArrow, Popover } from "./popover.ts";
 const Demo = () =>
   createElement(
     DialogTrigger,
-    { defaultOpen: true },
+    null,
     createElement(Button, null, "Details"),
     createElement(
       Popover,
@@ -22,7 +22,7 @@ const Demo = () =>
 const Beside = () =>
   createElement(
     DialogTrigger,
-    { defaultOpen: true },
+    null,
     createElement(Button, null, "Details"),
     createElement(
       Popover,
@@ -148,7 +148,7 @@ export default {
   source: `const Demo = () =>
   createElement(
     DialogTrigger,
-    { defaultOpen: true },
+    null,
     createElement(Button, null, "Details"),
     createElement(
       Popover,
