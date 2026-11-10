@@ -51,6 +51,12 @@ export default {
     },
     { name: "autoFocus", type: "boolean", description: "Takes focus when it mounts." },
     {
+      name: "type",
+      type: '"button" | "submit" | "reset"',
+      default: '"button"',
+      description: "submit and reset press the enclosing Form's submit or reset after onPress.",
+    },
+    {
       name: "excludeFromTabOrder",
       type: "boolean",
       description: "Leaves the button reachable by ref.focus() but off the Tab walk.",
@@ -150,6 +156,7 @@ export default {
   ],
   dataAttributes: [
     { name: "data-hovered", description: "Present while the pointer is over the button." },
+    { name: "data-pressed", description: "Present while a mouse press is held." },
     { name: "data-focused", description: "Present while the button holds focus." },
     { name: "data-focus-visible", description: "Present while focused after a key press." },
     { name: "data-disabled", description: "Present while disabled." },

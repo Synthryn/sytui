@@ -1,16 +1,9 @@
-import { createContext, createElement, useContext, type ReactElement, type Ref } from "react";
+import { createElement, type ReactElement } from "react";
 import type { DirectHandle } from "@sytui/react";
-import type { KeyboardEvent, PressEvent } from "../shared/events.ts";
+import { ButtonContext } from "../button/button.ts";
+import type { KeyboardEvent } from "../shared/events.ts";
 import { useField } from "../shared/field.ts";
-import { useFocusable } from "../shared/focus.ts";
-import { useHover } from "../shared/hover.ts";
-import { usePress } from "../shared/press.ts";
-import {
-  useRenderProps,
-  toIntrinsicProps,
-  type RenderProps,
-  type RenderValues,
-} from "../shared/props-render.ts";
+import type { RenderProps } from "../shared/props-render.ts";
 import { createSlotContext, provide, useContextProps } from "../shared/slots.ts";
 import { InputContext } from "../text-field/input.ts";
 import {
@@ -38,19 +31,9 @@ export const SearchFieldContext = createSlotContext<SearchFieldProps, DirectHand
 
 export const SEARCH_FIELD_CLASS_NAME = "flex-col";
 
-/** What `SearchFieldClearButton` reads from its field. */
-export interface SearchFieldClearValue {
-  readonly isEmpty: boolean;
-  readonly isDisabled: boolean;
-  /** Clears a non-empty value, calls `onClear` and puts focus back in the input. */
-  readonly clear: () => void;
-}
-
-export const SearchFieldClearContext = createContext<SearchFieldClearValue | null>(null);
-
 /**
  * A text field for queries: Escape clears a non-empty value (an empty one lets Escape travel on),
- * Enter calls `onSubmit` (and submits the enclosing `Form`), and `SearchFieldClearButton` clears.
+ * Enter calls `onSubmit` (and submits the enclosing `Form`), and a `Button` inside it clears (`ButtonContext` gives it the clear press, `aria-label="Clear search"` and no Tab stop).
  */
 export function SearchField(props: SearchFieldProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, SearchFieldContext);
@@ -74,83 +57,20 @@ export function SearchField(props: SearchFieldProps): ReactElement {
       state.submitOnEnter(event);
     }
   };
-  const rendered = renderField({
+  return renderField({
     props: merged,
     ref,
     state,
     field,
     defaultClassName: SEARCH_FIELD_CLASS_NAME,
-    inputs: [provide(InputContext, { ...input, role: "searchbox", onKeyDown })],
+    contexts: [
+      provide(InputContext, { ...input, role: "searchbox", onKeyDown }),
+      provide(ButtonContext, {
+        onPress: clear,
+        isDisabled: !editable,
+        excludeFromTabOrder: true,
+        "aria-label": "Clear search",
+      }),
+    ],
   });
-  return createElement(
-    SearchFieldClearContext.Provider,
-    {
-      value: { isEmpty: state.value === "", isDisabled: !editable, clear },
-    },
-    rendered,
-  );
-}
-
-export interface SearchFieldClearButtonRenderProps extends RenderValues {
-  isHovered: boolean;
-  isPressed: boolean;
-  isFocused: boolean;
-  isFocusVisible: boolean;
-  isDisabled: boolean;
-}
-
-export interface SearchFieldClearButtonProps extends RenderProps<SearchFieldClearButtonRenderProps> {
-  id?: string;
-  "aria-label"?: string;
-  onPress?: (event: PressEvent) => void;
-  ref?: Ref<DirectHandle>;
-}
-
-export const SEARCH_FIELD_CLEAR_BUTTON_CLASS_NAME =
-  "text-muted-foreground px-1 data-[hovered]:text-foreground data-[pressed]:text-primary data-[focus-visible]:text-foreground";
-
-/** Clears the `SearchField` it sits in. It renders nothing while the field is empty, and Tab skips it (Escape clears from the keyboard). */
-export function SearchFieldClearButton(props: SearchFieldClearButtonProps): ReactElement | null {
-  const field = useContext(SearchFieldClearContext);
-  const isDisabled = field?.isDisabled === true;
-  const { pressProps, isPressed } = usePress({
-    isDisabled,
-    onPress: (event) => {
-      props.onPress?.(event);
-      field?.clear();
-    },
-  });
-  const { hoverProps, isHovered } = useHover({ isDisabled });
-  const { focusableProps, isFocused, isFocusVisible, ref } = useFocusable({
-    isDisabled,
-    excludeFromTabOrder: true,
-    ref: props.ref,
-  });
-  const values: SearchFieldClearButtonRenderProps = {
-    isHovered,
-    isPressed,
-    isFocused,
-    isFocusVisible,
-    isDisabled,
-  };
-  const resolved = useRenderProps({
-    ...props,
-    values,
-    defaultClassName: SEARCH_FIELD_CLEAR_BUTTON_CLASS_NAME,
-    defaultChildren: "✕",
-  });
-  if (field === null || field.isEmpty) return null;
-  return createElement(
-    "view",
-    toIntrinsicProps({
-      ...props,
-      ...resolved,
-      ...pressProps,
-      ...hoverProps,
-      ...focusableProps,
-      role: "button",
-      "aria-label": props["aria-label"] ?? "Clear search",
-      ref,
-    }),
-  );
 }

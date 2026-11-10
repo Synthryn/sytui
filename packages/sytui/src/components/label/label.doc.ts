@@ -1,9 +1,17 @@
 import { createElement } from "react";
 import type { ComponentDoc } from "../shared/doc.ts";
+import { Input } from "../text-field/input.ts";
+import { TextField } from "../text-field/text-field.ts";
 import { Label } from "./label.ts";
 
 // #region demo
-const Demo = () => createElement(Label, null, "Email");
+const Demo = () =>
+  createElement(
+    TextField,
+    null,
+    createElement(Label, null, "Email"),
+    createElement(Input, { placeholder: "you@example.com" }),
+  );
 // #endregion
 
 export default {
@@ -55,5 +63,11 @@ export default {
       "Pressing the label moves focus to the control without making the label a button.",
     ],
   },
-  source: `const Demo = () => createElement(Label, null, "Email");`,
+  source: `const Demo = () =>
+  createElement(
+    TextField,
+    null,
+    createElement(Label, null, "Email"),
+    createElement(Input, { placeholder: "you@example.com" }),
+  );`,
 } satisfies ComponentDoc;

@@ -1,13 +1,18 @@
 import { createElement } from "react";
 import type { ComponentDoc } from "../shared/doc.ts";
-import { FieldError, FieldErrorContext } from "./field-error.ts";
+import { Label } from "../label/label.ts";
+import { Input } from "../text-field/input.ts";
+import { TextField } from "../text-field/text-field.ts";
+import { FieldError } from "./field-error.ts";
 
 // #region demo
 const Demo = () =>
   createElement(
-    FieldErrorContext.Provider,
-    { value: { isInvalid: true, validationErrors: ["Enter a valid email address"] } },
-    createElement(FieldError),
+    TextField,
+    { isInvalid: true, defaultValue: "ada@" },
+    createElement(Label, null, "Email"),
+    createElement(Input),
+    createElement(FieldError, null, "Enter a valid email address"),
   );
 // #endregion
 
@@ -63,8 +68,10 @@ export default {
   },
   source: `const Demo = () =>
   createElement(
-    FieldErrorContext.Provider,
-    { value: { isInvalid: true, validationErrors: ["Enter a valid email address"] } },
-    createElement(FieldError),
+    TextField,
+    { isInvalid: true, defaultValue: "ada@" },
+    createElement(Label, null, "Email"),
+    createElement(Input),
+    createElement(FieldError, null, "Enter a valid email address"),
   );`,
 } satisfies ComponentDoc;

@@ -1,6 +1,6 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
-import { Text, TextContext } from "../../src/components/index.ts";
+import { Input, Label, Text, TextContext, TextField } from "../../src/components/index.ts";
 import doc from "../../src/components/text/text.doc.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount } from "./support.ts";
@@ -51,6 +51,15 @@ describe("Text", () => {
       ),
     );
     expect(view.getByText("From slot")).toBeDefined();
+  });
+});
+
+describe("Text in a field", () => {
+  it("renders a bare Text (the default slot) inside a TextField", async () => {
+    const view = await mount(
+      h(TextField, null, h(Label, null, "Name"), h(Input), h(Text, null, "Plain note")),
+    );
+    expect(view.getByText("Plain note")).toBeDefined();
   });
 });
 

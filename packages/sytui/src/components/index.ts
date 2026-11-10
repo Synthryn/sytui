@@ -38,15 +38,8 @@ export {
 export {
   NumberField,
   NumberFieldContext,
-  NumberFieldDecrement,
-  NumberFieldIncrement,
-  NumberFieldInput,
-  type NumberFieldInputProps,
-  type NumberFieldInputRenderProps,
   type NumberFieldProps,
   type NumberFieldRenderProps,
-  type NumberFieldStepperProps,
-  type NumberFieldStepperRenderProps,
 } from "./number-field/index.ts";
 export {
   Slider,
@@ -116,9 +109,6 @@ export { TextArea, TextAreaContext, type TextAreaProps } from "./text-area/index
 export {
   SearchField,
   SearchFieldContext,
-  SearchFieldClearButton,
   type SearchFieldProps,
   type SearchFieldRenderProps,
-  type SearchFieldClearButtonProps,
-  type SearchFieldClearButtonRenderProps,
 } from "./search-field/index.ts";

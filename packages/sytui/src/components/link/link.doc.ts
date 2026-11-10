@@ -132,6 +132,7 @@ export default {
   ],
   dataAttributes: [
     { name: "data-hovered", description: "Present while the pointer is over the link." },
+    { name: "data-pressed", description: "Present while a mouse press is held." },
     { name: "data-focused", description: "Present while the link holds focus." },
     { name: "data-focus-visible", description: "Present while focused after a key press." },
     { name: "data-disabled", description: "Present while disabled." },

@@ -1,22 +1,32 @@
 import { createElement } from "react";
 import type { ComponentDoc } from "../shared/doc.ts";
+import { Button } from "../button/button.ts";
 import { Label } from "../label/label.ts";
 import { Input } from "../text-field/input.ts";
-import { SearchField, SearchFieldClearButton } from "./search-field.ts";
+import { SearchField } from "./search-field.ts";
 
 // #region demo
 const Demo = () =>
-  createElement(
-    SearchField,
-    { defaultValue: "kitty", onSubmit: () => undefined, className: "flex-col" },
-    createElement(Label, null, "Search"),
-    createElement(
-      "view",
-      { className: "flex" },
-      createElement(Input, { placeholder: "Find a component" }),
-      createElement(SearchFieldClearButton),
-    ),
-  );
+  createElement(SearchField, {
+    defaultValue: "kitty",
+    onSubmit: () => undefined,
+    className: "flex-col",
+    children: ({ isEmpty }) => [
+      createElement(Label, { key: "label" }, "Search"),
+      createElement(
+        "view",
+        { key: "row", className: "flex" },
+        createElement(Input, { placeholder: "Find a component" }),
+        isEmpty
+          ? null
+          : createElement(Button, {
+              className:
+                "text-muted-foreground px-1 data-[hovered]:text-foreground data-[pressed]:text-primary",
+              children: "✕",
+            }),
+      ),
+    ],
+  });
 // #endregion
 
 export default {
@@ -24,7 +34,7 @@ export default {
   slug: "search-field",
   group: "Text input",
   description:
-    "A text field for queries: Escape clears it, Enter submits it and a clear button empties it.",
+    "A text field for queries: Escape clears it, Enter submits it and a Button inside it empties it.",
   Demo,
   variants: [
     {
@@ -34,7 +44,6 @@ export default {
           SearchField,
           { "aria-label": "Search" },
           createElement(Input, { placeholder: "Find a component" }),
-          createElement(SearchFieldClearButton),
         ),
     },
     {
@@ -69,7 +78,7 @@ export default {
     {
       name: "onClear",
       type: "() => void",
-      description: "Called when Escape or the clear button emptied the value.",
+      description: "Called when Escape or the clear Button emptied the value.",
     },
     {
       name: "name",
@@ -131,7 +140,8 @@ export default {
     {
       name: "children",
       type: "ReactNode | (values) => ReactNode",
-      description: "Label, Input, SearchFieldClearButton, description and FieldError.",
+      description:
+        "Label, Input, a Button that clears, description and FieldError; a function receives isEmpty.",
     },
     { name: "ref", type: "Ref<DirectHandle>", description: "The field's root element." },
   ],
@@ -155,27 +165,37 @@ export default {
       action: "Clears a non-empty value; on an empty one it travels on to ancestors.",
     },
     { key: "Enter", action: "Calls onSubmit with the value and submits the enclosing Form." },
-    { key: "Press the clear button", action: "Clears the value and returns focus to the input." },
+    { key: "Press the clear Button", action: "Clears the value and returns focus to the input." },
   ],
   a11y: {
     role: "searchbox",
     name: "its Label, else aria-label, else the placeholder",
     states: ["disabled", "value"],
     notes: [
-      "The clear button is a button named Clear search, rendered only while the field has a value; Tab skips it and Escape clears from the keyboard.",
+      "A Button inside the field clears it through ButtonContext: it is named Clear search, Tab skips it and Escape clears from the keyboard.",
+      "Render the clear Button only while isEmpty is false; the field does not hide it.",
       "Invalid, read-only and required are published as aria-* props only.",
     ],
   },
   source: `const Demo = () =>
-  createElement(
-    SearchField,
-    { defaultValue: "kitty", onSubmit: () => undefined, className: "flex-col" },
-    createElement(Label, null, "Search"),
-    createElement(
-      "view",
-      { className: "flex" },
-      createElement(Input, { placeholder: "Find a component" }),
-      createElement(SearchFieldClearButton),
-    ),
-  );`,
+  createElement(SearchField, {
+    defaultValue: "kitty",
+    onSubmit: () => undefined,
+    className: "flex-col",
+    children: ({ isEmpty }) => [
+      createElement(Label, { key: "label" }, "Search"),
+      createElement(
+        "view",
+        { key: "row", className: "flex" },
+        createElement(Input, { placeholder: "Find a component" }),
+        isEmpty
+          ? null
+          : createElement(Button, {
+              className:
+                "text-muted-foreground px-1 data-[hovered]:text-foreground data-[pressed]:text-primary",
+              children: "✕",
+            }),
+      ),
+    ],
+  });`,
 } satisfies ComponentDoc;

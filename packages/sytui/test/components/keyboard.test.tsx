@@ -1,6 +1,6 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
-import { Keyboard } from "../../src/components/index.ts";
+import { Keyboard, KeyboardContext } from "../../src/components/index.ts";
 import doc from "../../src/components/keyboard/keyboard.doc.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount } from "./support.ts";
@@ -24,6 +24,17 @@ describe("Keyboard", () => {
 
   it("takes className and children as functions of the render values", async () => {
     const view = await mount(h(Keyboard, { className: () => "px-2", children: () => "Esc" }));
+    expect(view.getByText("Esc")).toBeDefined();
+  });
+
+  it("reads its props from KeyboardContext", async () => {
+    const view = await mount(
+      h(
+        KeyboardContext.Provider,
+        { value: { slots: { hint: { children: "Esc" } } } },
+        h(Keyboard, { slot: "hint" }),
+      ),
+    );
     expect(view.getByText("Esc")).toBeDefined();
   });
 });

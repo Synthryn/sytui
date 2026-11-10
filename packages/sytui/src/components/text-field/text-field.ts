@@ -11,7 +11,13 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
-import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
+import {
+  DEFAULT_SLOT,
+  Provider,
+  createSlotContext,
+  provide,
+  useContextProps,
+} from "../shared/slots.ts";
 import { TextAreaContext } from "../text-area/text-area.ts";
 import { InputContext, type InputProps } from "./input.ts";
 import { useTextFieldState, type TextFieldState } from "./text-field-state.ts";
@@ -98,8 +104,8 @@ export function renderField(options: {
   ref: Ref<DirectHandle> | undefined;
   state: TextFieldState;
   field: ReturnType<typeof useField>;
-  /** The `InputContext`/`TextAreaContext` entries the field provides. */
-  inputs: readonly ReturnType<typeof provide>[];
+  /** The field's own contexts: `InputContext`, `TextAreaContext`, `ButtonContext`. */
+  contexts: readonly ReturnType<typeof provide>[];
   defaultClassName: string;
 }): ReactElement {
   const { props, state, field } = options;
@@ -127,6 +133,7 @@ export function renderField(options: {
         provide(LabelContext, field.labelProps),
         provide(TextContext, {
           slots: {
+            [DEFAULT_SLOT]: {},
             description: field.descriptionProps,
             errorMessage: field.errorMessageProps,
           },
@@ -135,7 +142,7 @@ export function renderField(options: {
           isInvalid: state.isInvalid,
           validationErrors: state.validationErrors,
         }),
-        ...options.inputs,
+        ...options.contexts,
       ],
       children: root,
     }),
@@ -158,7 +165,7 @@ export function TextField(props: TextFieldProps): ReactElement {
     state,
     field,
     defaultClassName: TEXT_FIELD_CLASS_NAME,
-    inputs: [
+    contexts: [
       provide(TextAreaContext, input),
       provide(InputContext, {
         ...input,

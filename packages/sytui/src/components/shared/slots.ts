@@ -9,8 +9,8 @@ import {
 } from "react";
 import { mergeProps, mergeRefs } from "./utils.ts";
 
-/** The `slot` value a component without a `slot` prop reads. */
-const DEFAULT_SLOT = Symbol("default slot");
+/** The `slot` value a component without a `slot` prop reads; a context that names slots adds `[DEFAULT_SLOT]` to allow the bare component. */
+export const DEFAULT_SLOT: unique symbol = Symbol("default slot");
 
 /** A context value that lets a parent address its children by `slot` name. */
 export interface SlottedValue<Value> {

@@ -40,3 +40,19 @@ describe("Heading", () => {
     expect(view.getByRole("heading", { name: "Own" })).toBeDefined();
   });
 });
+
+describe("Heading slots", () => {
+  it("reads a named slot of HeadingContext and rejects an unknown one", async () => {
+    const view = await mount(
+      h(
+        HeadingContext.Provider,
+        { value: { slots: { title: { children: "Slotted", level: 1 } } } },
+        h(Heading, { slot: "title" }),
+      ),
+    );
+    expect(view.getByRole("heading", { name: "Slotted" })).toBeDefined();
+    await expect(
+      mount(h(HeadingContext.Provider, { value: { slots: { title: {} } } }, h(Heading, null, "x"))),
+    ).rejects.toThrow(/Invalid slot/u);
+  });
+});

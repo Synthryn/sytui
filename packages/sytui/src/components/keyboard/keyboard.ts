@@ -6,18 +6,24 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
+import { createSlotContext, useContextProps } from "../shared/slots.ts";
 
 export type KeyboardRenderProps = RenderValues;
 
 export interface KeyboardProps extends RenderProps<KeyboardRenderProps> {
   id?: string;
+  slot?: string | null;
   ref?: Ref<DirectHandle>;
 }
+
+/** Slot context of `Keyboard`: a parent (a menu, a command list) supplies the props of its key legends. */
+export const KeyboardContext = createSlotContext<KeyboardProps, DirectHandle>();
 
 export const KEYBOARD_CLASS_NAME = "bg-muted text-muted-foreground px-1";
 
 /** A key legend (`Ctrl+K`): text styled as a keycap. It publishes nothing to accessibility. */
 export function Keyboard(props: KeyboardProps): ReactElement {
-  const resolved = useRenderProps({ ...props, values: {}, defaultClassName: KEYBOARD_CLASS_NAME });
-  return createElement("text", toIntrinsicProps({ ...props, ...resolved }));
+  const [merged, ref] = useContextProps(props, props.ref, KeyboardContext);
+  const resolved = useRenderProps({ ...merged, values: {}, defaultClassName: KEYBOARD_CLASS_NAME });
+  return createElement("text", toIntrinsicProps({ ...merged, ...resolved, ref }));
 }

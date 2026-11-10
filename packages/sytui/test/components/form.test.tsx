@@ -1,6 +1,6 @@
 import { createElement as h, useContext, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { FieldError, Label, Text } from "../../src/components/index.ts";
+import { Button, FieldError, Label, Text } from "../../src/components/index.ts";
 import { Form, FormContext, FormStateContext } from "../../src/components/form/index.ts";
 import { Input, TextField } from "../../src/components/text-field/index.ts";
 import { TextArea } from "../../src/components/text-area/index.ts";
@@ -275,6 +275,32 @@ describe("Form", () => {
     );
     await view.user.press(view.getByText("Submit"));
     expect(submitted).toEqual([{ name: "kit" }]);
+  });
+
+  it("submits and resets through Button type=submit and type=reset, and ignores type=button", async () => {
+    const log: unknown[] = [];
+    const view = await mount(
+      h(
+        Form,
+        {
+          "aria-label": "F",
+          onSubmit: (event) => log.push(event.data),
+          onReset: () => log.push("reset"),
+        },
+        labelled("Name", { defaultValue: "kit" }),
+        h(Button, { type: "submit", onPress: () => log.push("press") }, "Send"),
+        h(Button, { type: "reset" }, "Clear"),
+        h(Button, null, "Plain"),
+      ),
+    );
+    await view.user.press(view.getByText("Plain"));
+    expect(log).toEqual([]);
+    await view.user.press(view.getByText("Send"));
+    expect(log).toEqual(["press", { name: "kit" }]);
+    await view.user.type("ten");
+    await view.user.press(view.getByText("Clear"));
+    expect(log.at(-1)).toBe("reset");
+    expect(inputProps().value).toBe("kit");
   });
 
   it("registers and unregisters fields as they mount and unmount", async () => {

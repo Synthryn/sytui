@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { API, SignatureKind } from "typescript/unstable/sync";
 import { expect } from "vitest";
 import { latestFocusHost, type DirectInstance } from "@sytui/react";
 import { DEMO_REGION, type ComponentDoc } from "../../src/components/shared/doc.ts";
@@ -27,7 +29,35 @@ function emitted(): Set<string> {
   return names;
 }
 
-/** Reaches the states a static render does not show: focus (Tab) and hover over the first text. */
+const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
+
+/**
+ * Every prop of the component `name` exported from `file`, resolved through the type of its first
+ * parameter (TypeScript's checker), so inherited props (`className`, `children`) count and nothing
+ * needs redeclaring.
+ */
+export function declaredProps(file: string, name: string): ReadonlySet<string> {
+  const api = new API({ cwd: PACKAGE });
+  try {
+    const project = api.updateSnapshot({ openProject: "tsconfig.json" }).getProjects()[0];
+    if (project === undefined) throw new Error("tsconfig.json opened no project");
+    const { checker, program } = project;
+    const source = program.getSourceFile(file);
+    const module = source === undefined ? undefined : checker.getSymbolAtLocation(source);
+    const exported = module === undefined ? [] : checker.getExportsOfModule(module);
+    const component = exported.find((symbol) => symbol.name === name);
+    const type = component === undefined ? undefined : checker.getTypeOfSymbol(component);
+    const [signature] =
+      type === undefined ? [] : checker.getSignaturesOfType(type, SignatureKind.Call);
+    const props = signature === undefined ? undefined : checker.getParameterType(signature, 0);
+    if (props === undefined) throw new Error(`${file} does not export a component ${name}`);
+    return new Set(checker.getPropertiesOfType(props).map((property) => property.name));
+  } finally {
+    api.close();
+  }
+}
+
+/** Reaches the states a static render does not show: focus (Tab), hover and a held pointer press over the first text. */
 async function interact(view: Mounted, into: Set<string>): Promise<void> {
   await view.user.keyboard("{Tab}");
   for (const name of emitted()) into.add(name);
@@ -40,13 +70,17 @@ async function interact(view: Mounted, into: Set<string>): Promise<void> {
   if (target === null) return;
   await view.user.hover(target);
   for (const name of emitted()) into.add(name);
+  await view.user.pointer({ target, action: "down" });
+  for (const name of emitted()) into.add(name);
+  await view.user.pointer({ target, action: "up" });
 }
 
 /**
- * Verifies a `ComponentDoc` against its files: required fields are filled, `props` are declared in
- * the component source, `source` equals the demo region of `file`, every demo renders at 40, 80 and
- * 150 columns without the legacy bridge, and every documented `data-*` attribute is emitted by the
- * demos (statically, after Tab, or on hover). `file` is the doc module (`<name>.doc.ts`).
+ * Verifies a `ComponentDoc` against its files: required fields are filled, `props` are props of the
+ * component's type (resolved with the TypeScript compiler API, so nothing is redeclared), `source`
+ * equals the demo region of `file`, every demo renders at 40, 80 and 150 columns without the legacy
+ * bridge, and every documented `data-*` attribute is emitted by the demos (statically, after Tab,
+ * on hover, or while a pointer press is held). `file` is the doc module (`<name>.doc.ts`).
  */
 export async function checkDoc(doc: ComponentDoc, file: string): Promise<ReadonlySet<string>> {
   expect(doc.name).not.toBe("");
@@ -56,16 +90,10 @@ export async function checkDoc(doc: ComponentDoc, file: string): Promise<Readonl
   expect(doc.a11y.role).not.toBe("");
   expect(doc.source.trim()).not.toBe("");
   expect(doc.source).toBe(regionText(file));
-  // `className`/`style`/`children` are inherited from the shared `RenderProps`.
-  const component =
-    readFileSync(file.replace(/\.doc\.ts$/u, ".ts"), "utf8") +
-    readFileSync(new URL("../../src/components/shared/props-render.ts", import.meta.url), "utf8");
+  const declared = declaredProps(file.replace(/\.doc\.ts$/u, ".ts"), doc.name);
   for (const prop of doc.props) {
     expect(prop.description.trim(), prop.name).not.toBe("");
-    expect(
-      new RegExp(`\\b${prop.name}\\b`, "u").test(component),
-      `prop ${prop.name} is declared`,
-    ).toBe(true);
+    expect(declared.has(prop.name), `prop ${prop.name} is declared`).toBe(true);
   }
 
   const seen = new Set<string>();

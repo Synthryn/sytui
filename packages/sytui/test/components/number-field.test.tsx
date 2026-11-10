@@ -4,13 +4,9 @@ import { FieldError } from "../../src/components/field-error/field-error.ts";
 import { Group } from "../../src/components/group/group.ts";
 import { Label } from "../../src/components/label/label.ts";
 import { Text } from "../../src/components/text/text.ts";
-import {
-  NumberField,
-  NumberFieldDecrement,
-  NumberFieldIncrement,
-  NumberFieldInput,
-  type NumberFieldProps,
-} from "../../src/components/number-field/index.ts";
+import { Button } from "../../src/components/button/button.ts";
+import { Input } from "../../src/components/text-field/input.ts";
+import { NumberField, type NumberFieldProps } from "../../src/components/number-field/index.ts";
 import doc from "../../src/components/number-field/number-field.doc.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import { defineLeafCells } from "./matrix.ts";
@@ -23,9 +19,9 @@ const field = (props: NumberFieldProps = {}, steppers = true): ReactElement =>
     h(
       Group,
       null,
-      steppers ? h(NumberFieldDecrement) : null,
-      h(NumberFieldInput),
-      steppers ? h(NumberFieldIncrement) : null,
+      steppers ? h(Button, { slot: "decrement" }) : null,
+      h(Input),
+      steppers ? h(Button, { slot: "increment" }) : null,
     ),
   );
 
@@ -62,7 +58,7 @@ describe("NumberField", () => {
         NumberField,
         { defaultValue: 1234.5 },
         h(Label, null, "Price"),
-        h(Group, { "aria-label": "Price input" }, h(NumberFieldInput)),
+        h(Group, { "aria-label": "Price input" }, h(Input)),
         h(Text, { slot: "description" }, "In euros"),
       ),
     );
@@ -291,7 +287,7 @@ describe("NumberField", () => {
           defaultValue: 4,
           validate: (value) => [null, "Must be even"][value % 2],
         },
-        h(Group, null, h(NumberFieldInput)),
+        h(Group, null, h(Input)),
         h(FieldError),
       ),
     );
@@ -313,7 +309,7 @@ describe("NumberField", () => {
         isRequired: true,
         className: (values) => (seen.push(`${values.isRequired}/${values.isFocusWithin}`), "flex"),
         style: () => ({}),
-        children: () => h(Group, null, h(NumberFieldInput, { className: () => "text-foreground" })),
+        children: () => h(Group, null, h(Input, { className: () => "text-foreground" })),
       }),
     );
     await view.user.keyboard("{Tab}");

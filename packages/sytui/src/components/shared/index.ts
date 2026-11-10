@@ -50,6 +50,13 @@ export {
   type FocusScopeProps,
 } from "./focus-scope.ts";
 export {
+  useStepperRepeat,
+  REPEAT_DELAY_MS,
+  REPEAT_INTERVAL_MS,
+  type StepperRepeat,
+  type UseStepperRepeatProps,
+} from "./stepper-repeat.ts";
+export {
   FieldContext,
   useField,
   useFieldSlot,
@@ -62,6 +69,7 @@ export {
   type UseLabelProps,
 } from "./field.ts";
 export {
+  DEFAULT_SLOT,
   createSlotContext,
   Provider,
   provide,

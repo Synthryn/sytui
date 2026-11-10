@@ -72,6 +72,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "HeadingContext",
     "KEYBOARD_CLASS_NAME",
     "Keyboard",
+    "KeyboardContext",
     "LABEL_CLASS_NAME",
     "Label",
     "LabelContext",

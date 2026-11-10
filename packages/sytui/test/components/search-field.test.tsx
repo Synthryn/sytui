@@ -1,11 +1,7 @@
 import { createElement as h, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { Label } from "../../src/components/index.ts";
-import {
-  SearchField,
-  SearchFieldClearButton,
-  SearchFieldContext,
-} from "../../src/components/search-field/index.ts";
+import { Button, Label } from "../../src/components/index.ts";
+import { SearchField, SearchFieldContext } from "../../src/components/search-field/index.ts";
 import { Form } from "../../src/components/form/index.ts";
 import { Input } from "../../src/components/text-field/index.ts";
 import doc from "../../src/components/search-field/search-field.doc.ts";
@@ -16,14 +12,20 @@ import { mount, unmountAll } from "./support.ts";
 
 type Props = Parameters<typeof SearchField>[0];
 
-const search = (props: Props = {}, ...rest: ReactElement[]): ReactElement =>
-  h(
-    SearchField,
-    props,
-    h(Label, null, "Search"),
-    h("view", { className: "flex" }, h(Input), h(SearchFieldClearButton)),
-    ...rest,
-  );
+/** A field whose clear Button shows only while there is text (RAC: the app decides from `isEmpty`). */
+const search = (props: Props = {}): ReactElement =>
+  h(SearchField, {
+    ...props,
+    children: ({ isEmpty }) => [
+      h(Label, { key: "label" }, "Search"),
+      h(
+        "view",
+        { key: "row", className: "flex" },
+        h(Input),
+        isEmpty ? null : h(Button, { children: "✕" }),
+      ),
+    ],
+  });
 
 /** A lone Escape byte is held back by the key parser until nothing follows it. */
 const escape = async (view: Awaited<ReturnType<typeof mount>>): Promise<void> => {
@@ -126,7 +128,7 @@ describe("SearchField", () => {
         SearchField,
         { defaultValue: "x", "aria-label": "Find" },
         h(Input),
-        h(SearchFieldClearButton, { "aria-label": "Reset" }),
+        h(Button, { "aria-label": "Reset", children: "✕" }),
       ),
     );
     expect(view.getByRole("button", { name: "Reset" })).toBeDefined();

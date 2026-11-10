@@ -1,6 +1,7 @@
-import { createElement, type ReactElement, type Ref } from "react";
+import { createElement, useContext, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "@sytui/react";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
+import { FormStateContext } from "../form/form-context.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useHover } from "../shared/hover.ts";
 import { usePress } from "../shared/press.ts";
@@ -27,6 +28,8 @@ export interface ButtonProps extends RenderProps<ButtonRenderProps> {
   /** A pending button keeps focus but ignores presses and reports `isPending`. */
   isPending?: boolean;
   autoFocus?: boolean;
+  /** `"submit"` submits and `"reset"` resets the enclosing `Form` on a press; the default `"button"` does neither. */
+  type?: "button" | "submit" | "reset";
   excludeFromTabOrder?: boolean;
   /** The name when the children carry no text. */
   "aria-label"?: string;
@@ -58,9 +61,18 @@ export const BUTTON_CLASS_NAME =
 /** A pressable control: Enter, Space and a mouse click press it. */
 export function Button(props: ButtonProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, ButtonContext);
-  const { isDisabled = false, isPending = false } = merged;
+  const { isDisabled = false, isPending = false, type = "button" } = merged;
+  const form = useContext(FormStateContext);
   const { hoverProps, isHovered } = useHover({ ...merged, isDisabled });
-  const { pressProps, isPressed } = usePress({ ...merged, isDisabled: isDisabled || isPending });
+  const { pressProps, isPressed } = usePress({
+    ...merged,
+    isDisabled: isDisabled || isPending,
+    onPress: (event) => {
+      merged.onPress?.(event);
+      if (type === "submit") form?.submit();
+      else if (type === "reset") form?.reset();
+    },
+  });
   const {
     focusableProps,
     ref: focusRef,

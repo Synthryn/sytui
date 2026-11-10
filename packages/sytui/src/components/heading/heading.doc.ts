@@ -11,7 +11,7 @@ export default {
   slug: "heading",
   group: "Typography",
   description:
-    "A heading-role text. HeadingContext lets a parent such as a dialog supply its props.",
+    "A heading-role text whose props a parent such as a dialog can supply through HeadingContext.",
   Demo,
   props: [
     { name: "id", type: "string", description: "Element id." },
@@ -20,6 +20,11 @@ export default {
       type: "1 | 2 | 3 | 4 | 5 | 6",
       default: "3",
       description: "Heading level, published as aria-level.",
+    },
+    {
+      name: "slot",
+      type: "string | null",
+      description: "Names the slot of HeadingContext to read; null opts out.",
     },
     {
       name: "className",

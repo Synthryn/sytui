@@ -1,20 +1,7 @@
-import {
-  createContext,
-  createElement,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactElement,
-  type Ref,
-} from "react";
+import { createElement, useState, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "@sytui/react";
-import { useNumberFieldState, type NumberFieldState } from "react-stately/useNumberFieldState";
-import { FieldContext, useField, type FieldResult } from "../shared/field.ts";
-import { useFocusable } from "../shared/focus.ts";
-import { useHover } from "../shared/hover.ts";
-import { usePress } from "../shared/press.ts";
+import { useNumberFieldState } from "react-stately/useNumberFieldState";
+import { FieldContext, useField } from "../shared/field.ts";
 import {
   useRenderProps,
   toIntrinsicProps,
@@ -23,16 +10,19 @@ import {
 } from "../shared/props-render.ts";
 import {
   createSlotContext,
+  DEFAULT_SLOT,
   provide,
   Provider,
   useContextProps,
-  type SlottedContextValue,
 } from "../shared/slots.ts";
-import { mergeRefs, useEvent } from "../shared/utils.ts";
+import { useStepperRepeat, type StepperRepeat } from "../shared/stepper-repeat.ts";
+import { useEvent } from "../shared/utils.ts";
 import type { KeyboardEvent } from "../shared/events.ts";
+import { ButtonContext, type ButtonProps } from "../button/button.ts";
 import { FieldErrorContext } from "../field-error/field-error.ts";
-import { GroupContext, type GroupProps } from "../group/group.ts";
+import { GroupContext } from "../group/group.ts";
 import { LabelContext } from "../label/label.ts";
+import { InputContext, type InputProps } from "../text-field/input.ts";
 import { TextContext } from "../text/text.ts";
 
 export interface NumberFieldRenderProps extends RenderValues {
@@ -74,43 +64,26 @@ export interface NumberFieldProps extends RenderProps<NumberFieldRenderProps> {
 export const NumberFieldContext = createSlotContext<NumberFieldProps, DirectHandle>();
 
 export const NUMBER_FIELD_CLASS_NAME = "flex-col w-full";
-export const NUMBER_FIELD_INPUT_CLASS_NAME =
-  "px-1 text-foreground data-[disabled]:text-muted-foreground data-[invalid]:text-destructive";
-export const NUMBER_FIELD_STEPPER_CLASS_NAME =
-  "px-1 bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[disabled]:text-muted-foreground";
 
 const DEFAULT_LOCALE = "en-US";
 /** PageUp and PageDown move ten steps. */
 const PAGE_STEPS = 10;
-
-interface Parts {
-  state: NumberFieldState;
-  step: number;
-  isDisabled: boolean;
-  isReadOnly: boolean;
-  isInvalid: boolean;
-  autoFocus: boolean;
-  fieldProps: FieldResult["fieldProps"];
-  focusControl: () => void;
-}
-
-const PartsContext = createContext<Parts | null>(null);
-
-function useParts(part: string): Parts {
-  const parts = useContext(PartsContext);
-  if (parts === null) throw new Error(`${part} must be rendered inside a NumberField`);
-  return parts;
-}
 
 /** Trims binary noise off a decimal sum (`0.1 * 3`). */
 function tidy(value: number): number {
   return Number(value.toPrecision(12));
 }
 
-/** The text field: it owns the input text, the step buttons and the label; React Stately owns the parsing. */
+/**
+ * A text field for a number: `NumberField` > `Group` > `Input` + `Button slot="decrement"` and
+ * `Button slot="increment"`, plus `Label`, `Text slot="description"` and `FieldError`. It owns
+ * the input text and the stepping; React Stately owns the parsing. The `Input` is a
+ * `spinbutton` whose text is Stately's `inputValue`: edits the locale cannot start a number
+ * with are refused, the rest stay as typed until blur or Enter.
+ */
 export function NumberField(props: NumberFieldProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, NumberFieldContext);
-  const { isDisabled = false, isReadOnly = false, isRequired = false, autoFocus = false } = merged;
+  const { isDisabled = false, isReadOnly = false, isRequired = false } = merged;
   const { locale = DEFAULT_LOCALE, formatOptions, step, validate } = merged;
   const state = useNumberFieldState({
     ...(merged.value === undefined ? {} : { value: merged.value }),
@@ -151,81 +124,13 @@ export function NumberField(props: NumberFieldProps): ReactElement {
     values,
     defaultClassName: NUMBER_FIELD_CLASS_NAME,
   });
-  const pageStep = step ?? (formatOptions?.style === "percent" ? 0.01 : 1);
-  const parts: Parts = {
-    state,
-    step: pageStep,
-    isDisabled,
-    isReadOnly,
-    isInvalid,
-    autoFocus,
-    fieldProps,
-    focusControl: context.focusControl,
-  };
-  const groupProps: SlottedContextValue<GroupProps & { ref?: Ref<DirectHandle> | undefined }> = {
-    isDisabled,
-    isInvalid,
-  };
-  return createElement(
-    FieldContext.Provider,
-    { value: context },
-    createElement(
-      PartsContext.Provider,
-      { value: parts },
-      createElement(Provider, {
-        values: [
-          provide(LabelContext, labelProps),
-          provide(TextContext, {
-            slots: { description: descriptionProps, errorMessage: errorMessageProps },
-          }),
-          provide(FieldErrorContext, {
-            isInvalid,
-            validationErrors: validation.validationErrors,
-          }),
-          provide(GroupContext, groupProps),
-        ],
-        children: createElement(
-          "view",
-          toIntrinsicProps({
-            ...merged,
-            ...resolved,
-            onFocusWithin,
-            onBlurWithin,
-            ref,
-          }),
-        ),
-      }),
-    ),
-  );
-}
 
-export interface NumberFieldInputRenderProps extends RenderValues {
-  isHovered: boolean;
-  isFocused: boolean;
-  isFocusVisible: boolean;
-  isDisabled: boolean;
-  isInvalid: boolean;
-  isReadOnly: boolean;
-}
-
-export interface NumberFieldInputProps extends RenderProps<NumberFieldInputRenderProps> {
-  id?: string;
-  placeholder?: string;
-  ref?: Ref<DirectHandle>;
-}
-
-/**
- * The editable text of a number field, a `spinbutton`. The text is Stately's `inputValue`: edits
- * the locale cannot start a number with are refused, the rest stay as typed until blur or Enter.
- */
-export function NumberFieldInput(props: NumberFieldInputProps): ReactElement {
-  const { state, step, isDisabled, isReadOnly, isInvalid, autoFocus, fieldProps } =
-    useParts("NumberFieldInput");
   const { minValue, maxValue } = state;
+  const pageStep = step ?? (formatOptions?.style === "percent" ? 0.01 : 1);
   const page = (direction: 1 | -1): void => {
     const current = state.numberValue;
     const base = Number.isNaN(current) ? ((direction > 0 ? minValue : maxValue) ?? 0) : current;
-    let next = tidy(base + direction * PAGE_STEPS * step);
+    let next = tidy(base + direction * PAGE_STEPS * pageStep);
     if (minValue !== undefined) next = Math.max(next, minValue);
     if (maxValue !== undefined) next = Math.min(next, maxValue);
     state.setNumberValue(next);
@@ -250,144 +155,90 @@ export function NumberFieldInput(props: NumberFieldInputProps): ReactElement {
       handled(() => state.incrementToMax());
     event.continuePropagation();
   };
-  const external = useMemo(
-    () => mergeRefs<DirectHandle>(fieldProps.ref, props.ref),
-    [fieldProps.ref, props.ref],
-  );
-  const { focusableProps, ref, isFocused, isFocusVisible } = useFocusable({
+  const { ref: inputRef, ...naming } = fieldProps;
+  const input: InputProps = {
+    ...naming,
+    ref: inputRef,
+    role: "spinbutton",
+    value: state.inputValue,
+    onChange: (next) => {
+      if (!isReadOnly && state.validate(next)) state.setInputValue(next);
+    },
     isDisabled,
-    autoFocus,
+    isReadOnly,
+    isRequired,
+    isInvalid,
+    ...(merged.autoFocus === undefined ? {} : { autoFocus: merged.autoFocus }),
     onKeyDown,
     onBlur: () => state.commit(),
-    ref: external,
-  });
-  const { hoverProps, isHovered } = useHover({ isDisabled });
-  const values: NumberFieldInputRenderProps = {
-    isHovered,
-    isFocused,
-    isFocusVisible,
-    isDisabled,
-    isInvalid,
-    isReadOnly,
+    // The text needs room in the group even when a className replaces the defaults.
+    style: { flexGrow: 1, minWidth: 8 },
   };
-  const resolved = useRenderProps({
-    ...props,
-    values,
-    defaultClassName: NUMBER_FIELD_INPUT_CLASS_NAME,
-  });
-  const onChange = (next: string): void => {
-    if (!isReadOnly && state.validate(next)) state.setInputValue(next);
-  };
-  return createElement(
-    "input",
-    toIntrinsicProps(
-      {
-        ...fieldProps,
-        ...props,
-        ...resolved,
-        // The text needs room even when a className replaces the defaults.
-        className: `grow min-w-[32px] ${resolved.className ?? ""}`,
-        ...focusableProps,
-        ...hoverProps,
-        role: "spinbutton",
-        value: state.inputValue,
-        onChange,
-        ref,
-      },
-      ["value", "placeholder"],
-    ),
-  );
-}
 
-export interface NumberFieldStepperRenderProps extends RenderValues {
-  isHovered: boolean;
-  isPressed: boolean;
-  isDisabled: boolean;
-}
-
-export interface NumberFieldStepperProps extends RenderProps<NumberFieldStepperRenderProps> {
-  id?: string;
-  isDisabled?: boolean;
-  "aria-label"?: string;
-  ref?: Ref<DirectHandle>;
-}
-
-/** Delay before a held press starts repeating, and the gap between repeats. */
-const REPEAT_DELAY_MS = 400;
-const REPEAT_INTERVAL_MS = 60;
-
-function Stepper(props: NumberFieldStepperProps, kind: "increment" | "decrement"): ReactElement {
-  const {
-    state,
-    isDisabled: fieldDisabled,
-    focusControl,
-  } = useParts(kind === "increment" ? "NumberFieldIncrement" : "NumberFieldDecrement");
-  const can = kind === "increment" ? state.canIncrement : state.canDecrement;
-  const isDisabled = fieldDisabled || props.isDisabled === true || !can;
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const stop = (): void => {
-    clearTimeout(timer.current ?? undefined);
-    timer.current = null;
-  };
-  const step = useEvent((): void => {
-    if (kind === "increment") state.increment();
-    else state.decrement();
-  });
-  const repeat = (delay: number): void => {
-    timer.current = setTimeout(() => {
-      step();
-      repeat(REPEAT_INTERVAL_MS);
-    }, delay);
-  };
-  // A held press ends where the button can no longer step, and with the component.
-  useEffect(() => {
-    if (isDisabled) stop();
-  }, [isDisabled]);
-  useEffect(() => stop, []);
-  const { pressProps, isPressed } = usePress({
-    isDisabled,
-    onPressStart: (event) => {
-      step();
-      // The text keeps the caret: a press never moves focus off it.
-      focusControl();
-      if (event.pointerType === "mouse") repeat(REPEAT_DELAY_MS);
+  // A press steps and leaves the caret in the text.
+  const increase = useStepperRepeat({
+    step: () => {
+      state.increment();
+      context.focusControl();
     },
-    onPressEnd: stop,
+    isDisabled: isDisabled || !state.canIncrement,
   });
-  const { focusableProps, ref } = useFocusable({
-    isDisabled,
+  const decrease = useStepperRepeat({
+    step: () => {
+      state.decrement();
+      context.focusControl();
+    },
+    isDisabled: isDisabled || !state.canDecrement,
+  });
+  const stepper = (
+    repeat: StepperRepeat,
+    label: string,
+    glyph: string,
+    can: boolean,
+  ): ButtonProps => ({
+    ...repeat,
+    "aria-label": label,
+    children: glyph,
+    isDisabled: isDisabled || !can,
     excludeFromTabOrder: true,
-    ref: props.ref,
-  });
-  const { hoverProps, isHovered } = useHover({ isDisabled });
-  const values: NumberFieldStepperRenderProps = { isHovered, isPressed, isDisabled };
-  const resolved = useRenderProps({
-    ...props,
-    values,
-    defaultClassName: NUMBER_FIELD_STEPPER_CLASS_NAME,
-    defaultChildren: kind === "increment" ? "+" : "-",
   });
   return createElement(
-    "view",
-    toIntrinsicProps({
-      "aria-label": kind === "increment" ? "Increase" : "Decrease",
-      ...props,
-      ...resolved,
-      ...focusableProps,
-      ...hoverProps,
-      ...pressProps,
-      role: "button",
-      ref,
+    FieldContext.Provider,
+    { value: context },
+    createElement(Provider, {
+      values: [
+        provide(LabelContext, labelProps),
+        provide(TextContext, {
+          slots: {
+            [DEFAULT_SLOT]: {},
+            description: descriptionProps,
+            errorMessage: errorMessageProps,
+          },
+        }),
+        provide(FieldErrorContext, {
+          isInvalid,
+          validationErrors: validation.validationErrors,
+        }),
+        provide(GroupContext, { isDisabled, isInvalid }),
+        provide(InputContext, input),
+        provide(ButtonContext, {
+          slots: {
+            [DEFAULT_SLOT]: {},
+            increment: stepper(increase, "Increase", "+", state.canIncrement),
+            decrement: stepper(decrease, "Decrease", "-", state.canDecrement),
+          },
+        }),
+      ],
+      children: createElement(
+        "view",
+        toIntrinsicProps({
+          ...merged,
+          ...resolved,
+          onFocusWithin,
+          onBlurWithin,
+          ref,
+        }),
+      ),
     }),
   );
-}
-
-/** Steps the number up; held, it repeats. Disabled at the maximum. */
-export function NumberFieldIncrement(props: NumberFieldStepperProps): ReactElement {
-  return Stepper(props, "increment");
-}
-
-/** Steps the number down; held, it repeats. Disabled at the minimum. */
-export function NumberFieldDecrement(props: NumberFieldStepperProps): ReactElement {
-  return Stepper(props, "decrement");
 }

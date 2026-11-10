@@ -4,12 +4,9 @@ import { Group } from "../group/group.ts";
 import { Label } from "../label/label.ts";
 import { Text } from "../text/text.ts";
 import { FieldError } from "../field-error/field-error.ts";
-import {
-  NumberField,
-  NumberFieldDecrement,
-  NumberFieldIncrement,
-  NumberFieldInput,
-} from "./number-field.ts";
+import { Button } from "../button/button.ts";
+import { Input } from "../text-field/input.ts";
+import { NumberField } from "./number-field.ts";
 
 // #region demo
 const Demo = () =>
@@ -20,9 +17,9 @@ const Demo = () =>
     createElement(
       Group,
       { className: "flex data-[focus-within]:bg-muted" },
-      createElement(NumberFieldDecrement),
-      createElement(NumberFieldInput),
-      createElement(NumberFieldIncrement),
+      createElement(Button, { slot: "decrement", className: "px-1 bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[disabled]:text-muted-foreground" }),
+      createElement(Input),
+      createElement(Button, { slot: "increment", className: "px-1 bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[disabled]:text-muted-foreground" }),
     ),
     createElement(Text, { slot: "description" }, "Between 0 and 10"),
     createElement(FieldError),
@@ -33,7 +30,7 @@ const variant = (props: Record<string, unknown>) => () =>
   createElement(
     NumberField,
     { defaultValue: 1, "aria-label": "Count", ...props },
-    createElement(Group, null, createElement(NumberFieldInput)),
+    createElement(Group, null, createElement(Input)),
   );
 
 export default {
@@ -139,7 +136,7 @@ export default {
     {
       name: "children",
       type: "ReactNode | (values) => ReactNode",
-      description: "Label, Group with NumberFieldInput and steppers, description, FieldError.",
+      description: "Label, Group with Input and Buttons in the increment and decrement slots, description, FieldError.",
     },
     { name: "ref", type: "Ref<DirectHandle>", description: "The field's host element." },
   ],
@@ -169,7 +166,7 @@ export default {
     states: ["disabled"],
     notes: [
       "The value is the text shown, formatted for the locale.",
-      "The step buttons are named Increase and Decrease and stay out of the Tab order.",
+      "The Buttons in the increment and decrement slots are named Increase and Decrease and stay out of the Tab order.",
     ],
   },
   source: `const Demo = () =>
@@ -180,9 +177,9 @@ export default {
     createElement(
       Group,
       { className: "flex data-[focus-within]:bg-muted" },
-      createElement(NumberFieldDecrement),
-      createElement(NumberFieldInput),
-      createElement(NumberFieldIncrement),
+      createElement(Button, { slot: "decrement", className: "px-1 bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[disabled]:text-muted-foreground" }),
+      createElement(Input),
+      createElement(Button, { slot: "increment", className: "px-1 bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[disabled]:text-muted-foreground" }),
     ),
     createElement(Text, { slot: "description" }, "Between 0 and 10"),
     createElement(FieldError),

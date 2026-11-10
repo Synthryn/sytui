@@ -10,10 +10,16 @@ export default {
   name: "Keyboard",
   slug: "keyboard",
   group: "Typography",
-  description: "A key legend such as Ctrl+K, drawn as a keycap.",
+  description:
+    "A key legend such as Ctrl+K, drawn as a keycap. KeyboardContext lets a parent supply its props.",
   Demo,
   props: [
     { name: "id", type: "string", description: "Element id." },
+    {
+      name: "slot",
+      type: "string | null",
+      description: "Names the slot of KeyboardContext to read; null opts out.",
+    },
     {
       name: "className",
       type: "string | (values) => string",
