@@ -192,3 +192,31 @@ export {
 } from "./tag-group/index.ts";
 export * from "./date-field/index.ts";
 export * from "./time-field/index.ts";
+export {
+  Menu,
+  MenuContext,
+  MenuItem,
+  MenuSection,
+  MenuTrigger,
+  SubmenuTrigger,
+  RootMenuTriggerStateContext,
+  type MenuProps,
+  type MenuRenderProps,
+  type MenuItemProps,
+  type MenuItemRenderProps,
+  type MenuSectionProps,
+  type MenuSectionRenderProps,
+  type MenuTriggerProps,
+  type SubmenuTriggerProps,
+} from "./menu/index.ts";
+export {
+  Select,
+  SelectContext,
+  SelectStateContext,
+  SelectValue,
+  SelectValueContext,
+  type SelectProps,
+  type SelectRenderProps,
+  type SelectValueProps,
+  type SelectValueRenderProps,
+} from "./select/index.ts";

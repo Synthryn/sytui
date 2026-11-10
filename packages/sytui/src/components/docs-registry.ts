@@ -18,6 +18,11 @@ import linkDoc from "./link/link.doc.ts";
 import listBoxItemDoc from "./list-box/list-box-item.doc.ts";
 import listBoxSectionDoc from "./list-box/list-box-section.doc.ts";
 import listBoxDoc from "./list-box/list-box.doc.ts";
+import menuItemDoc from "./menu/menu-item.doc.ts";
+import menuSectionDoc from "./menu/menu-section.doc.ts";
+import menuTriggerDoc from "./menu/menu-trigger.doc.ts";
+import menuDoc from "./menu/menu.doc.ts";
+import submenuTriggerDoc from "./menu/submenu-trigger.doc.ts";
 import meterDoc from "./meter/meter.doc.ts";
 import numberFieldDoc from "./number-field/number-field.doc.ts";
 import progressBarDoc from "./progress-bar/progress-bar.doc.ts";
@@ -26,6 +31,8 @@ import rangeCalendarDoc from "./range-calendar/range-calendar.doc.ts";
 import radioGroupDoc from "./radio-group/radio-group.doc.ts";
 import radioDoc from "./radio-group/radio.doc.ts";
 import searchFieldDoc from "./search-field/search-field.doc.ts";
+import selectValueDoc from "./select/select-value.doc.ts";
+import selectDoc from "./select/select.doc.ts";
 import separatorDoc from "./separator/separator.doc.ts";
 import sliderDoc from "./slider/slider.doc.ts";
 import switchDoc from "./switch/switch.doc.ts";
@@ -96,6 +103,13 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   toggleButtonGroupDoc,
   toggleButtonDoc,
   popoverDoc,
+  selectDoc,
+  selectValueDoc,
+  menuDoc,
+  menuItemDoc,
+  menuSectionDoc,
+  menuTriggerDoc,
+  submenuTriggerDoc,
   toolbarDoc,
 ].toSorted(
   (a, b) =>

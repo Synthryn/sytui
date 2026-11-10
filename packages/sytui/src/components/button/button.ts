@@ -35,6 +35,11 @@ export interface ButtonProps extends RenderProps<ButtonRenderProps> {
   "aria-label"?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
+  /** Set by a trigger (menu, select) while its popup is open. */
+  "aria-expanded"?: boolean;
+  "aria-haspopup"?: "menu" | "listbox" | "dialog" | boolean;
+  /** `"combobox"` for a select's trigger. */
+  role?: "button" | "combobox";
   onPress?: (event: PressEvent) => void;
   onPressStart?: (event: PressEvent) => void;
   onPressEnd?: (event: PressEvent) => void;
@@ -99,12 +104,14 @@ export function Button(props: ButtonProps): ReactElement {
       "aria-label": merged["aria-label"],
       "aria-labelledby": merged["aria-labelledby"],
       "aria-describedby": merged["aria-describedby"],
+      "aria-expanded": merged["aria-expanded"],
+      "aria-haspopup": merged["aria-haspopup"],
       ...(isPending ? { "aria-disabled": "true" } : {}),
       ...resolved,
       ...hoverProps,
       ...pressProps,
       ...focusableProps,
-      role: "button",
+      role: merged.role ?? "button",
       ref: focusRef,
     }),
   );

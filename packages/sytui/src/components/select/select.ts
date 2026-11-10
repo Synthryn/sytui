@@ -1,0 +1,373 @@
+import {
+  createElement,
+  isValidElement,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from "react";
+import { useSelectState, type Key, type SelectState } from "react-stately";
+import type { DirectHandle } from "@sytui/react";
+import { ButtonContext, type ButtonProps } from "../button/button.ts";
+import { FieldErrorContext } from "../field-error/field-error.ts";
+import { FormStateContext, useFormField, type ValidationBehavior } from "../form/form-context.ts";
+import {
+  useFormValidationState,
+  type FormValidationState,
+  type ValidationResult,
+} from "../form/form-validation.ts";
+import { LabelContext } from "../label/label.ts";
+import {
+  ListBox,
+  ListBoxContext,
+  ListStateContext,
+  type ListBoxProps,
+} from "../list-box/list-box.ts";
+import { OverlayTriggerStateContext } from "../popover/overlay-trigger-state.ts";
+import { PopoverContext, type PopoverProps } from "../popover/popover.ts";
+import { TextContext } from "../text/text.ts";
+import {
+  ListKeyboardDelegate,
+  useCollator,
+  useCollectionSource,
+  useTypeSelect,
+} from "../shared/collections/index.ts";
+import { childrenOf } from "../shared/collections/resolve-children.ts";
+import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
+import { FieldContext, useField } from "../shared/field.ts";
+import { useLocale } from "../shared/i18n.ts";
+import {
+  toIntrinsicProps,
+  useRenderProps,
+  type ClassNameProp,
+  type RenderValues,
+  type StyleProp,
+} from "../shared/props-render.ts";
+import {
+  DEFAULT_SLOT,
+  Provider,
+  createSlotContext,
+  provide,
+  useContextProps,
+} from "../shared/slots.ts";
+import { defineStrings } from "../shared/strings.ts";
+import { mergeRefs, useEvent } from "../shared/utils.ts";
+import { SelectStateContext } from "./select-state.ts";
+import { SelectValueContext, type SelectValueProps } from "./select-value.ts";
+
+export interface SelectRenderProps extends RenderValues {
+  isOpen: boolean;
+  isDisabled: boolean;
+  isInvalid: boolean;
+  isRequired: boolean;
+  isFocused: boolean;
+}
+
+export interface SelectProps {
+  id?: string;
+  /** A `Label`, the trigger `Button` holding a `SelectValue`, and the `Popover` with the `ListBox` of the options. */
+  children?: ReactNode;
+  className?: ClassNameProp<SelectRenderProps>;
+  style?: StyleProp<SelectRenderProps>;
+  /** The selected key (controlled); null for none. */
+  selectedKey?: Key | null;
+  defaultSelectedKey?: Key | null;
+  onSelectionChange?: (key: Key | null) => void;
+  isOpen?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (isOpen: boolean) => void;
+  /** Shown by `SelectValue` while nothing is selected. */
+  placeholder?: string;
+  isDisabled?: boolean;
+  isRequired?: boolean;
+  isInvalid?: boolean;
+  /** Returns the error message(s) of an invalid selection; nothing or `true` when valid. */
+  validate?: (key: Key) => ValidationResult;
+  validationBehavior?: ValidationBehavior;
+  /** Items that cannot be focused or selected; defaults to the `ListBox`'s `disabledKeys`. */
+  disabledKeys?: Iterable<Key>;
+  /** The key of the selected key in `Form`'s submitted data. */
+  name?: string;
+  autoFocus?: boolean;
+  onFocus?: (event: StateEvent) => void;
+  onBlur?: (event: StateEvent) => void;
+  onFocusChange?: (isFocused: boolean) => void;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
+  slot?: string | null;
+  ref?: Ref<DirectHandle>;
+}
+
+/** Slot context of `Select`. */
+export const SelectContext = createSlotContext<SelectProps, DirectHandle>();
+
+export const SELECT_CLASS_NAME = "flex-col";
+
+const selectString = defineStrings<"placeholder">({
+  en: { placeholder: "Select an item" },
+  de: { placeholder: "Element auswählen" },
+  ja: { placeholder: "項目を選択" },
+  he: { placeholder: "בחר פריט" },
+});
+
+/** What a browser says about a required empty field. */
+const VALUE_MISSING = {
+  isInvalid: true,
+  validationErrors: ["Please select an item in the list."],
+} as const;
+
+function isListBox(node: unknown): node is ReactElement<ListBoxProps<unknown>> {
+  return isValidElement(node) && node.type === ListBox;
+}
+
+/** The `ListBox` element among `node` and its descendants: it holds the items the select's state is built from. */
+function findListBox(node: unknown): ReactElement<ListBoxProps<unknown>> | undefined {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findListBox(child);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  }
+  if (isListBox(node)) return node;
+  return isValidElement(node) ? findListBox(childrenOf(node)) : undefined;
+}
+
+interface TriggerInput {
+  merged: SelectProps;
+  state: SelectState<unknown>;
+  triggerId: string;
+  valueId: string;
+  controlRef: Ref<DirectHandle> | undefined;
+  naming: { "aria-label"?: string; "aria-labelledby"?: string; "aria-describedby"?: string };
+}
+
+/** The props of the trigger `Button`: open and close keys, typeahead on the closed button, focus and naming. */
+function useSelectTrigger(
+  input: TriggerInput,
+): ButtonProps & { ref: Ref<DirectHandle> | undefined } {
+  const { merged, state, triggerId, valueId, controlRef, naming } = input;
+  const { direction } = useLocale();
+  const { selectedKey } = state;
+  const collator = useCollator();
+  const delegate = useMemo(
+    () =>
+      new ListKeyboardDelegate({
+        collection: state.collection,
+        disabledKeys: state.disabledKeys,
+        collator,
+        direction,
+      }),
+    [state.collection, state.disabledKeys, collator, direction],
+  );
+  const { typeSelectProps } = useTypeSelect({
+    keyboardDelegate: delegate,
+    selectionManager: { focusedKey: selectedKey, setFocusedKey: () => undefined },
+    onTypeSelect: (key) => state.setSelectedKey(key),
+  });
+
+  // The list mounts with its focus target already chosen, so the popover focuses that item when it is placed.
+  const openList = (strategy: "first" | "last" | null, toggle: boolean): void => {
+    const key =
+      strategy === "last" ? delegate.getLastKey?.() : (selectedKey ?? delegate.getFirstKey?.());
+    if (!state.isOpen && key !== undefined) state.selectionManager.setFocusedKey(key);
+    if (toggle) state.toggle(strategy);
+    else state.open(strategy);
+  };
+  const labelledby =
+    naming["aria-labelledby"] === undefined ? undefined : `${valueId} ${naming["aria-labelledby"]}`;
+  const triggerProps: ButtonProps & { ref: typeof controlRef } = {
+    id: triggerId,
+    ref: controlRef,
+    role: "combobox",
+    "aria-haspopup": "listbox",
+    "aria-expanded": state.isOpen,
+    ...(naming["aria-label"] === undefined ? {} : { "aria-label": naming["aria-label"] }),
+    ...(labelledby === undefined ? {} : { "aria-labelledby": labelledby }),
+    ...(naming["aria-describedby"] === undefined
+      ? {}
+      : { "aria-describedby": naming["aria-describedby"] }),
+    isDisabled: merged.isDisabled === true,
+    ...(merged.autoFocus === undefined ? {} : { autoFocus: merged.autoFocus }),
+    onPress: (event: PressEvent) =>
+      openList(event.pointerType === "keyboard" ? "first" : null, true),
+    onFocus: (event: StateEvent) => {
+      state.setFocused(true);
+      merged.onFocus?.(event);
+    },
+    onBlur: (event: StateEvent) => {
+      state.setFocused(false);
+      merged.onBlur?.(event);
+    },
+    ...(merged.onFocusChange === undefined ? {} : { onFocusChange: merged.onFocusChange }),
+    onKeyDown: (event: KeyboardEvent) => {
+      if (state.isOpen) {
+        event.continuePropagation();
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key === "arrowdown" || key === "arrowup") {
+        event.preventDefault();
+        openList(key === "arrowdown" ? "first" : "last", false);
+      } else if (typeSelectProps.onKeyDown?.(event) !== true) event.continuePropagation();
+    },
+  };
+  return triggerProps;
+}
+
+/** Validation of the choice and its registration with the enclosing `Form`. */
+function useSelectValidation(
+  merged: SelectProps,
+  state: SelectState<unknown>,
+  dirty: { current: boolean },
+  focus: () => void,
+): FormValidationState {
+  const form = useContext(FormStateContext);
+  const behavior = merged.validationBehavior ?? form?.validationBehavior ?? "native";
+  const { selectedKey } = state;
+  const value = selectedKey === null ? "" : String(selectedKey);
+  const { validate } = merged;
+  const validation = useFormValidationState({
+    isInvalid: merged.isInvalid,
+    validate:
+      validate === undefined || selectedKey === null ? undefined : () => validate(selectedKey),
+    validationBehavior: behavior,
+    name: merged.name,
+    value,
+    ...(behavior === "native" && merged.isRequired === true && value === ""
+      ? { builtinValidation: VALUE_MISSING }
+      : {}),
+  });
+  // A choice is what the user commits: its validation shows once the new value has rendered.
+  const commit = useEvent((): void => validation.commitValidation());
+  useEffect(() => {
+    if (!dirty.current) return;
+    dirty.current = false;
+    commit();
+  }, [selectedKey, dirty, commit]);
+  useFormField(form, {
+    name: merged.name,
+    validationBehavior: behavior,
+    value: () => value,
+    commit: () => {
+      validation.commitValidation();
+      return validation.realtimeValidation;
+    },
+    reset: () => {
+      if (merged.selectedKey === undefined) state.setSelectedKey(state.defaultSelectedKey);
+      validation.resetValidation();
+    },
+    focus,
+  });
+  return validation;
+}
+
+/**
+ * A labelled choice of one option from a popup list: compose `Label`, a `Button` with a
+ * `SelectValue`, `Text slot="description"`, `FieldError` and a `Popover` holding a `ListBox`
+ * (a literal element: the select builds its items from it). Enter, Space, a press, ArrowDown and
+ * ArrowUp open the list; typing on the closed trigger selects the matching option. Focus returns
+ * to the trigger when the list closes; the selected key joins `Form`'s data under `name`.
+ */
+export function Select(props: SelectProps): ReactElement {
+  const [merged, ref] = useContextProps(props, props.ref, SelectContext);
+  const { locale } = useLocale();
+  const listBox = findListBox(merged.children);
+  if (listBox === undefined) {
+    throw new Error("A Select needs a ListBox among its children (inside its Popover)");
+  }
+  const source = useCollectionSource<unknown>(listBox.props);
+  const dirty = useRef(false);
+  const state = useSelectState<unknown>({
+    ...source,
+    disabledKeys: merged.disabledKeys ?? listBox.props.disabledKeys,
+    selectedKey: merged.selectedKey,
+    defaultSelectedKey: merged.defaultSelectedKey,
+    onSelectionChange: (key) => {
+      dirty.current = true;
+      merged.onSelectionChange?.(key);
+    },
+    isOpen: merged.isOpen,
+    defaultOpen: merged.defaultOpen,
+    onOpenChange: merged.onOpenChange,
+    isDisabled: merged.isDisabled,
+  });
+  const field = useField({ ...merged, ref: undefined });
+  const validation = useSelectValidation(merged, state, dirty, field.context.focusControl);
+  const triggerId = useId();
+  const valueId = useId();
+  const triggerRef = useRef<DirectHandle | null>(null);
+  const { ref: fieldRef, ...naming } = field.fieldProps;
+  const controlRef = useMemo(() => mergeRefs<DirectHandle>(triggerRef, fieldRef), [fieldRef]);
+  const triggerProps = useSelectTrigger({ merged, state, triggerId, valueId, controlRef, naming });
+  const valueProps: SelectValueProps = {
+    id: valueId,
+    placeholder: merged.placeholder ?? selectString(locale, "placeholder"),
+  };
+  const popoverProps: PopoverProps = {
+    triggerRef,
+    trigger: "Select",
+    placement: "bottom start",
+    // The list is at least as wide as the trigger (a cell is 8px wide).
+    style: ({ defaultStyle }) => {
+      const width = triggerRef.current?.getRect()?.width;
+      return width === undefined
+        ? { ...defaultStyle }
+        : { ...defaultStyle, minWidth: `${width * 8}px` };
+    },
+  };
+  const listBoxProps: ListBoxProps<never> = {
+    autoFocus: state.focusStrategy ?? true,
+    shouldFocusWrap: true,
+    escapeKeyBehavior: "none",
+    ...(naming["aria-label"] === undefined
+      ? { "aria-labelledby": naming["aria-labelledby"] ?? triggerId }
+      : { "aria-label": naming["aria-label"] }),
+  };
+  const values: SelectRenderProps = {
+    isOpen: state.isOpen,
+    isDisabled: merged.isDisabled === true,
+    isInvalid: validation.displayValidation.isInvalid,
+    isRequired: merged.isRequired === true,
+    isFocused: state.isFocused,
+    ...(state.isOpen ? { state: "open" } : {}),
+  };
+  const resolved = useRenderProps({
+    ...merged,
+    values,
+    defaultClassName: SELECT_CLASS_NAME,
+  });
+  return createElement(
+    FieldContext.Provider,
+    { value: field.context },
+    createElement(Provider, {
+      values: [
+        provide(LabelContext, field.labelProps),
+        provide(TextContext, {
+          slots: {
+            [DEFAULT_SLOT]: {},
+            description: field.descriptionProps,
+            errorMessage: field.errorMessageProps,
+          },
+        }),
+        provide(FieldErrorContext, {
+          isInvalid: validation.displayValidation.isInvalid,
+          validationErrors: validation.displayValidation.validationErrors,
+        }),
+        provide(SelectStateContext, state),
+        provide(OverlayTriggerStateContext, state),
+        provide(ButtonContext, triggerProps),
+        provide(SelectValueContext, valueProps),
+        provide(PopoverContext, popoverProps),
+        provide(ListStateContext, state),
+        provide(ListBoxContext, listBoxProps),
+      ],
+      children: createElement("view", toIntrinsicProps({ id: merged.id, ...resolved, ref })),
+    }),
+  );
+}

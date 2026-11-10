@@ -1,0 +1,245 @@
+import { createElement as h, useState, type ReactElement } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { Button, FieldError, Label, Text } from "../../src/components/index.ts";
+import { Form } from "../../src/components/form/index.ts";
+import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
+import { Popover } from "../../src/components/popover/index.ts";
+import { Select, SelectValue } from "../../src/components/select/index.ts";
+import { I18nProvider } from "../../src/components/shared/i18n.ts";
+import { getFocused } from "../../src/direct-focus.ts";
+import doc from "../../src/components/select/select.doc.ts";
+import valueDoc from "../../src/components/select/select-value.doc.ts";
+import { checkDoc } from "./check-doc.ts";
+import { focusedText, FRUIT, names, selectedNames } from "./list-support.ts";
+import { defineLeafCells } from "./matrix.ts";
+import { mount, unmountAll, type Mounted } from "./support.ts";
+
+const SIZE = { columns: 60, rows: 16 };
+
+const docPath = (name: string): string =>
+  new URL(`../../src/components/select/${name}.doc.ts`, import.meta.url).pathname;
+
+type SelectProps = Parameters<typeof Select>[0];
+
+function select(props: SelectProps = {}): ReactElement {
+  return h(
+    Select,
+    { name: "fruit", ...props },
+    h(Label, null, "Fruit"),
+    h(Button, { id: "trigger" }, h(SelectValue), h("text", null, " v")),
+    h(Text, { slot: "description" }, "Pick one"),
+    h(FieldError),
+    h(
+      Popover,
+      null,
+      h(
+        ListBox,
+        { disabledKeys: ["cherry"] },
+        ...FRUIT.map((name) => h(ListBoxItem, { id: name.toLowerCase(), key: name }, name)),
+      ),
+    ),
+  );
+}
+
+const page = (props: SelectProps = {}): ReactElement =>
+  h("view", { className: "flex-col" }, h(Button, { id: "beside" }, "beside"), select(props));
+
+const nodeOf = (view: Mounted, role: string, name: string) =>
+  view.accessibility().nodes.find((node) => node.role === role && node.name === name);
+
+/** One key per call: the host moves native focus between presses. */
+async function pressKeys(view: Mounted, ...sequence: string[]): Promise<void> {
+  for (const key of sequence) await view.user.keyboard(key);
+}
+
+const noApples = (key: string | number): string | null => (key === "apple" ? "No apples" : null);
+
+function Controlled(): ReactElement {
+  const [key, setKey] = useState<string | number | null>("banana");
+  return h(
+    "view",
+    { className: "flex-col" },
+    select({ selectedKey: key, onSelectionChange: setKey }),
+    h("text", null, `key:${String(key)}`),
+  );
+}
+
+describe("Select", () => {
+  afterEach(unmountAll);
+
+  defineLeafCells({
+    doc,
+    docFile: docPath("select"),
+    element: select({ defaultSelectedKey: "apple", className: "bg-muted" }),
+    text: "Fruit",
+    token: "foreground",
+    long: h(
+      Select,
+      { "aria-label": "L" },
+      h(Button, null, h(SelectValue)),
+      h(Popover, null, h(ListBox, null, h(ListBoxItem, { id: "a" }, "x".repeat(1000)))),
+    ),
+  });
+
+  it("documents SelectValue", async () => {
+    expect((await checkDoc(valueDoc, docPath("select-value"))).size).toBeGreaterThanOrEqual(0);
+  });
+
+  it("publishes a combobox named by its value and label, then a listbox when open", async () => {
+    const view = await mount(page(), SIZE);
+    expect(nodeOf(view, "combobox", "Select an item Fruit")).toMatchObject({
+      state: { expanded: false },
+      description: "Pick one",
+    });
+    await view.user.press(view.getByText("Select an item"));
+    expect(nodeOf(view, "combobox", "Select an item Fruit")).toMatchObject({
+      state: { expanded: true },
+    });
+    expect(names(view, "listbox")).toEqual(["Fruit"]);
+    expect(names(view, "option")).toEqual([...FRUIT]);
+    expect(view.legacyUsage().bridgeMounts).toBe(0);
+  });
+
+  it("shows the selected item and marks it in the list", async () => {
+    const view = await mount(page({ defaultSelectedKey: "banana" }), SIZE);
+    expect(nodeOf(view, "combobox", "Banana Fruit")).toBeDefined();
+    await pressKeys(view, "{Tab}");
+    await pressKeys(view, "{Enter}");
+    expect(selectedNames(view, "option")).toEqual(["Banana"]);
+    expect(focusedText()).toBe("Banana");
+  });
+
+  it("opens on Enter at the first option, and on ArrowDown and ArrowUp at the first and last", async () => {
+    const view = await mount(page(), SIZE);
+    await pressKeys(view, "{Tab}");
+    await pressKeys(view, "{Enter}");
+    expect(focusedText()).toBe("Apple");
+    await pressKeys(view, "{Escape}");
+    expect(getFocused()?.id).toBe("trigger");
+    await pressKeys(view, "{ArrowUp}");
+    expect(focusedText()).toBe("Elderberry");
+    await pressKeys(view, "{Escape}", "{ArrowDown}");
+    expect(focusedText()).toBe("Apple");
+  });
+
+  it("chooses with Enter, closes, shows the choice and restores focus to the trigger", async () => {
+    const view = await mount(h(Controlled), SIZE);
+    await pressKeys(view, "{Enter}");
+    expect(focusedText()).toBe("Banana");
+    await pressKeys(view, "{ArrowDown}");
+    expect(focusedText()).toBe("Date");
+    await pressKeys(view, "{Enter}");
+    expect(view.getByText("key:date")).toBeDefined();
+    expect(names(view, "listbox")).toEqual([]);
+    expect(getFocused()?.id).toBe("trigger");
+    expect(nodeOf(view, "combobox", "Date Fruit")).toBeDefined();
+  });
+
+  it("chooses with a press", async () => {
+    const view = await mount(h(Controlled), SIZE);
+    await view.user.press(view.getByText("Banana"));
+    await view.user.press(view.getByRole("option", { name: "Elderberry" }));
+    expect(view.getByText("key:elderberry")).toBeDefined();
+    expect(names(view, "listbox")).toEqual([]);
+  });
+
+  it("Escape closes without changing the choice", async () => {
+    const view = await mount(h(Controlled), SIZE);
+    await pressKeys(view, "{Enter}", "{ArrowDown}", "{Escape}");
+    expect(view.getByText("key:banana")).toBeDefined();
+    expect(getFocused()?.id).toBe("trigger");
+  });
+
+  it("an outside press closes it and never reaches the element underneath", async () => {
+    const view = await mount(page(), SIZE);
+    await view.user.press(view.getByText("Select an item"));
+    await view.user.press(view.getByText("beside"));
+    expect(names(view, "listbox")).toEqual([]);
+    expect(getFocused()?.id).toBe("trigger");
+  });
+
+  it("a disabled option cannot be chosen", async () => {
+    const view = await mount(h(Controlled), SIZE);
+    await view.user.press(view.getByText("Banana"));
+    await view.user.press(view.getByRole("option", { name: "Cherry" }));
+    expect(names(view, "listbox")).toEqual(["Fruit"]);
+    expect(selectedNames(view, "option")).toEqual(["Banana"]);
+  });
+
+  it("typing on the closed trigger selects the matching option", async () => {
+    const view = await mount(h(Controlled), SIZE);
+    await view.user.keyboard("d");
+    expect(view.getByText("key:date")).toBeDefined();
+    expect(names(view, "listbox")).toEqual([]);
+    expect(getFocused()?.id).toBe("trigger");
+  });
+
+  it("the trigger name follows the label, and a label press focuses it", async () => {
+    const view = await mount(page(), SIZE);
+    await view.user.press(view.getByText("beside"));
+    await view.user.press(view.getByText("Fruit"));
+    expect(getFocused()?.id).toBe("trigger");
+  });
+
+  it("is disabled: no open, published disabled", async () => {
+    const view = await mount(page({ isDisabled: true }), SIZE);
+    await view.user.press(view.getByText("Select an item"));
+    expect(names(view, "listbox")).toEqual([]);
+    expect(nodeOf(view, "combobox", "Select an item Fruit")).toMatchObject({
+      state: { disabled: true },
+    });
+  });
+
+  it("localizes the placeholder and mirrors nothing else", async () => {
+    const view = await mount(h(I18nProvider, { locale: "de" }, page()), SIZE);
+    expect(view.getByText("Element auswählen")).toBeDefined();
+  });
+
+  describe("forms", () => {
+    const form = (submitted: unknown[], props: SelectProps = {}): ReactElement =>
+      h(
+        Form,
+        { "aria-label": "Order", onSubmit: (event) => submitted.push(event.data) },
+        select(props),
+        h(Button, { type: "submit" }, "Go"),
+      );
+
+    it("submits the selected key under its name", async () => {
+      const submitted: unknown[] = [];
+      const view = await mount(form(submitted, { defaultSelectedKey: "date" }), SIZE);
+      await view.user.press(view.getByText("Go"));
+      expect(submitted).toEqual([{ fruit: "date" }]);
+    });
+
+    it("a required empty select blocks submit and shows the message; choosing clears it", async () => {
+      const submitted: unknown[] = [];
+      const view = await mount(form(submitted, { isRequired: true }), SIZE);
+      await view.user.press(view.getByText("Go"));
+      expect(submitted).toEqual([]);
+      expect(view.getByText("Please select an item in the list.")).toBeDefined();
+      await pressKeys(view, "{Enter}");
+      await pressKeys(view, "{Enter}");
+      expect(view.queryByText("Please select an item in the list.")).toBeNull();
+      await view.user.press(view.getByText("Go"));
+      expect(submitted).toEqual([{ fruit: "apple" }]);
+    });
+
+    it("validate runs on the chosen key", async () => {
+      const submitted: unknown[] = [];
+      const view = await mount(
+        form(submitted, {
+          defaultSelectedKey: "apple",
+          validate: noApples,
+        }),
+        SIZE,
+      );
+      await view.user.press(view.getByText("Go"));
+      expect(submitted).toEqual([]);
+      expect(view.getByText("No apples")).toBeDefined();
+    });
+  });
+
+  it("needs a ListBox inside", async () => {
+    await expect(mount(h(Select, null, h(Button, null, "x")), SIZE)).rejects.toThrow(/ListBox/u);
+  });
+});

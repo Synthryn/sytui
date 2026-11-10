@@ -1,0 +1,383 @@
+import {
+  Fragment,
+  createElement,
+  useContext,
+  useId,
+  useMemo,
+  useRef,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from "react";
+import { useSubmenuTriggerState, type Key, type ListState, type Node } from "react-stately";
+import { instanceOfHandle, type DirectHandle } from "@sytui/react";
+import type { DirectKeyEvent } from "../../direct-events.ts";
+import { HeaderContext, useSelectableItem } from "../shared/collections/index.ts";
+import type { LayoutEvent, PressEvent, StateEvent } from "../shared/events.ts";
+import { useHover } from "../shared/hover.ts";
+import { mirrorRow, useLocale } from "../shared/i18n.ts";
+import {
+  content,
+  propsOf,
+  useListBehavior,
+  useListCollectionState,
+  type ListBehaviorProps,
+  type ListCollectionProps,
+} from "../shared/list-collection.ts";
+import {
+  toIntrinsicProps,
+  useRenderProps,
+  type ClassNameProp,
+  type RenderValues,
+  type StyleProp,
+} from "../shared/props-render.ts";
+import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
+import { mergeRefs, useEvent } from "../shared/utils.ts";
+import { OverlayTriggerStateContext } from "../popover/overlay-trigger-state.ts";
+import { PopoverContext, type PopoverProps } from "../popover/popover.ts";
+import { MENU_ITEM_CLASS_NAME, type MenuItemRenderProps } from "./menu-item.ts";
+import { MENU_SECTION_CLASS_NAME, type MenuSectionProps } from "./menu-section.ts";
+import { RootMenuTriggerStateContext, SubmenuStateContext } from "./menu-state.ts";
+import type { SubmenuItemProps } from "./submenu-trigger.ts";
+
+export interface MenuRenderProps extends RenderValues {
+  /** The menu has no items. */
+  isEmpty: boolean;
+  /** Focus is on one of the items. */
+  isFocused: boolean;
+  isFocusWithin: boolean;
+}
+
+export interface MenuProps<T = object> extends ListCollectionProps<T>, ListBehaviorProps {
+  id?: string;
+  /** Runs with the key of an item that is pressed (or Enter or Space) when it has an action rather than a selection. */
+  onAction?: (key: Key) => void;
+  /** Asks the enclosing `MenuTrigger` to close the menu: called after an item is chosen. */
+  onClose?: () => void;
+  /** What to show while there are no items. */
+  renderEmptyState?: (values: MenuRenderProps) => ReactNode;
+  className?: ClassNameProp<MenuRenderProps>;
+  style?: StyleProp<MenuRenderProps>;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
+  slot?: string | null;
+  ref?: Ref<DirectHandle>;
+}
+
+/** Slot context of `Menu`: `MenuTrigger` and `SubmenuTrigger` supply the props of their menu. */
+export const MenuContext = createSlotContext<MenuProps<never>, DirectHandle>();
+
+export const MENU_CLASS_NAME = "flex flex-col";
+
+/** Whether `target` sits inside an overlay that is itself inside `root` (a submenu owns its own keys). */
+function inNestedOverlay(root: DirectHandle | null, target: DirectHandle): boolean {
+  const rootInstance = root === null ? undefined : instanceOfHandle(root);
+  for (
+    let node = instanceOfHandle(target)?.parent ?? null;
+    node !== null && node !== rootInstance;
+    node = node.parent
+  ) {
+    if (node.kind === "overlay") return true;
+  }
+  return false;
+}
+
+/** Calls a handler a hook put in a plain props record. */
+function callProp(props: Readonly<Record<string, unknown>>, name: string, event: unknown): void {
+  const handler = props[name];
+  if (typeof handler === "function") Reflect.apply(handler, undefined, [event]);
+}
+
+interface OptionProps {
+  node: Node<unknown>;
+  state: ListState<unknown>;
+  tabStopKey: Key | null;
+  onAction: ((key: Key) => void) | undefined;
+  onClose: (() => void) | undefined;
+  itemRef: Ref<DirectHandle> | undefined;
+}
+
+interface SubmenuLink {
+  state: ReturnType<typeof useSubmenuTriggerState>;
+  /** The id of the item the submenu is anchored to. */
+  id: string;
+}
+
+function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElement {
+  const { node, state, submenu } = props;
+  const manager = state.selectionManager;
+  const itemProps = propsOf<SubmenuItemProps>(node);
+  const { direction } = useLocale();
+  const isTrigger = submenu !== undefined;
+  const own = itemProps.onAction;
+  const menuAction = props.onAction;
+  // An item with nothing to select still presses (and closes the menu).
+  const acts =
+    own !== undefined || menuAction !== undefined || isTrigger || manager.selectionMode === "none";
+  const selectable = useSelectableItem({
+    selectionManager: manager,
+    key: node.key,
+    isTabStop: props.tabStopKey === node.key,
+    shouldSelectOnPressUp: true,
+    actionKeys: ["enter", "space"],
+    onAction: acts
+      ? () => {
+          own?.();
+          menuAction?.(node.key);
+        }
+      : undefined,
+    ref: props.itemRef,
+  });
+  const { hoverProps, isHovered } = useHover({
+    isDisabled: selectable.isDisabled,
+    onHoverStart: (event: StateEvent) => {
+      // Hovering an item focuses it, as moving the arrow keys does.
+      manager.setFocused(true);
+      manager.setFocusedKey(node.key);
+      itemProps.onHoverStart?.(event);
+    },
+    onHoverEnd: itemProps.onHoverEnd,
+    onHoverChange: itemProps.onHoverChange,
+  });
+  const isOpen = submenu?.state.isOpen ?? false;
+  const values: MenuItemRenderProps = {
+    isHovered,
+    isPressed: selectable.isPressed,
+    isSelected: selectable.isSelected,
+    isFocused: selectable.isFocused,
+    isFocusVisible: selectable.isFocusVisible,
+    isDisabled: selectable.isDisabled,
+    selectionMode: manager.selectionMode,
+    selectionBehavior: manager.selectionBehavior,
+    allowsSelection: selectable.allowsSelection,
+    hasAction: selectable.hasAction,
+    hasSubmenu: isTrigger,
+    isOpen,
+    ...(isOpen ? { state: "open" } : {}),
+  };
+  const resolved = useRenderProps({
+    className: itemProps.className,
+    style: itemProps.style,
+    children: itemProps.children,
+    values,
+    defaultClassName: MENU_ITEM_CLASS_NAME,
+  });
+  const host: Record<string, unknown> = { ...selectable.itemProps, ...hoverProps };
+  if (!selectable.isDisabled) {
+    if (submenu !== undefined) {
+      const openKey = direction === "rtl" ? "arrowleft" : "arrowright";
+      host.onPressStart = (event: PressEvent): void => {
+        if (event.pointerType !== "keyboard") manager.setFocusedKey(node.key);
+      };
+      host.onPress = (event: PressEvent): void =>
+        submenu.state.open(event.pointerType === "keyboard" ? "first" : null);
+      host.onKeyDown = (event: DirectKeyEvent): void => {
+        if (event.key.toLowerCase() !== openKey) return;
+        event.preventDefault();
+        event.stopPropagation();
+        submenu.state.open("first");
+      };
+    } else {
+      const closes = itemProps.closeOnSelect ?? manager.selectionMode !== "multiple";
+      host.onPress = (event: PressEvent): void => {
+        callProp(selectable.itemProps, "onPress", event);
+        if (closes) props.onClose?.();
+      };
+    }
+  }
+  const { children, ...rest } = resolved;
+  return createElement(
+    "view",
+    toIntrinsicProps({
+      ...host,
+      id: submenu?.id,
+      "aria-label": itemProps["aria-label"],
+      "aria-selected": manager.selectionMode === "none" ? undefined : selectable.isSelected,
+      "aria-haspopup": isTrigger ? "menu" : undefined,
+      "aria-expanded": isTrigger ? isOpen : undefined,
+      ...rest,
+      role: "menuitem",
+      ref: selectable.ref,
+    }),
+    content(children),
+  );
+}
+
+/** A submenu trigger: the item, and the submenu's popover anchored to it. */
+function SubmenuOption(props: OptionProps): ReactElement {
+  const root = useContext(RootMenuTriggerStateContext);
+  if (root === null) throw new Error("A SubmenuTrigger needs a MenuTrigger around its Menu");
+  const submenu = useSubmenuTriggerState({ triggerKey: props.node.key }, root);
+  const id = useId();
+  const anchor = useRef<DirectHandle | null>(null);
+  const itemRef = useMemo(() => mergeRefs<DirectHandle>(anchor, props.itemRef), [props.itemRef]);
+  const popover = propsOf<SubmenuItemProps>(props.node).submenu;
+  // Non-modal: the root menu's popover dismisses on an outside press, and Escape closes one level.
+  const popoverProps: PopoverProps = {
+    triggerRef: anchor,
+    trigger: "SubmenuTrigger",
+    placement: "end start",
+    isNonModal: true,
+  };
+  const menuProps: MenuProps<never> = {
+    "aria-labelledby": id,
+    autoFocus: submenu.focusStrategy ?? true,
+    onClose: root.close,
+  };
+  return createElement(
+    Fragment,
+    null,
+    createElement(MenuItemView, { ...props, itemRef, submenu: { state: submenu, id } }),
+    createElement(
+      Provider,
+      {
+        values: [
+          provide(OverlayTriggerStateContext, submenu),
+          provide(SubmenuStateContext, submenu),
+          provide(PopoverContext, popoverProps),
+          provide(MenuContext, menuProps),
+        ],
+      },
+      popover,
+    ),
+  );
+}
+
+function MenuOption(props: OptionProps): ReactElement {
+  const submenu = propsOf<SubmenuItemProps>(props.node).submenu;
+  return submenu === undefined
+    ? createElement(MenuItemView, props)
+    : createElement(SubmenuOption, props);
+}
+
+function MenuSectionView(props: { node: Node<unknown>; children?: ReactNode }): ReactElement {
+  const { node } = props;
+  const headerId = useId();
+  const sectionProps = propsOf<MenuSectionProps>(node);
+  const hasHeader = node.rendered !== undefined && node.rendered !== null;
+  const resolved = useRenderProps({
+    className: sectionProps.className,
+    style: sectionProps.style,
+    values: {},
+    defaultClassName: MENU_SECTION_CLASS_NAME,
+  });
+  const { children: _children, ...rest } = resolved;
+  return createElement(
+    "view",
+    toIntrinsicProps({
+      ...rest,
+      "aria-label": sectionProps["aria-label"],
+      "aria-labelledby": hasHeader ? headerId : undefined,
+      role: "group",
+    }),
+    createElement(HeaderContext.Provider, { value: { id: headerId } }, node.rendered),
+    props.children,
+  );
+}
+
+function OwnedMenu<T>(props: {
+  props: MenuProps<T>;
+  forwardedRef: Ref<DirectHandle> | undefined;
+}): ReactElement {
+  const state = useListCollectionState<T>(props.props);
+  const { direction } = useLocale();
+  const submenu = useContext(SubmenuStateContext);
+  const merged = props.props;
+  const behavior = useListBehavior(state, {
+    autoFocus: merged.autoFocus,
+    shouldFocusWrap: merged.shouldFocusWrap ?? true,
+    escapeKeyBehavior: merged.escapeKeyBehavior ?? "none",
+    disallowTypeAhead: merged.disallowTypeAhead,
+    disallowSelectAll: merged.disallowSelectAll,
+    disabledBehavior: merged.disabledBehavior,
+    ref: props.forwardedRef,
+  });
+  const isEmpty = state.collection.size === 0;
+  const values: MenuRenderProps = {
+    isEmpty,
+    isFocused: state.selectionManager.isFocused,
+    isFocusWithin: state.selectionManager.isFocused,
+  };
+  const resolved = useRenderProps({
+    className: merged.className,
+    style: merged.style,
+    values,
+    defaultClassName: mirrorRow(MENU_CLASS_NAME, direction),
+  });
+  // A popover places its content after mounting, when native focus can first reach an item.
+  const placed = useRef(false);
+  const focusOnPlacement = useEvent((_event: LayoutEvent): void => {
+    if (placed.current) return;
+    placed.current = true;
+    const { autoFocus } = merged;
+    if (autoFocus === undefined || autoFocus === false) return;
+    const key = state.selectionManager.focusedKey;
+    if (key !== null) behavior.items.get(key)?.focus();
+  });
+  const closeKey = direction === "rtl" ? "arrowright" : "arrowleft";
+  const onKeyDown = (event: DirectKeyEvent): void => {
+    if (inNestedOverlay(behavior.root.current, event.target)) return;
+    if (submenu !== null && event.key.toLowerCase() === closeKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      submenu.close();
+      return;
+    }
+    behavior.collectionProps.onKeyDown?.(event);
+  };
+  const option = (node: Node<unknown>): ReactElement =>
+    createElement(MenuOption, {
+      key: node.key,
+      node,
+      state,
+      tabStopKey: behavior.tabStopKey,
+      onAction: merged.onAction,
+      onClose: merged.onClose,
+      itemRef: behavior.itemRef(node.key),
+    });
+  const nodes: ReactElement[] = [];
+  for (const node of state.collection) {
+    if (node.type !== "section") {
+      nodes.push(option(node));
+      continue;
+    }
+    const children = [...(state.collection.getChildren?.(node.key) ?? [])];
+    nodes.push(createElement(MenuSectionView, { key: node.key, node }, ...children.map(option)));
+  }
+  if (isEmpty && merged.renderEmptyState !== undefined) {
+    nodes.push(createElement("view", { key: "empty" }, content(merged.renderEmptyState(values))));
+  }
+  const { children: _children, ...rest } = resolved;
+  return createElement(
+    "view",
+    toIntrinsicProps({
+      id: merged.id,
+      "aria-label": merged["aria-label"],
+      "aria-labelledby": merged["aria-labelledby"],
+      "aria-describedby": merged["aria-describedby"],
+      ...rest,
+      ...behavior.collectionProps,
+      onKeyDown,
+      onLayoutChange: focusOnPlacement,
+      role: "menu",
+      ref: behavior.rootRef,
+    }),
+    ...nodes,
+  );
+}
+
+/**
+ * A list of commands: static `MenuItem`s, `MenuSection`s and `SubmenuTrigger`s, or `items` with a
+ * function child. Arrows, Home, End and typing move focus; Enter, Space or a press runs the item's
+ * action or selects it (per `selectionMode`) and closes the menu. Put it in a `Popover` under a
+ * `MenuTrigger`; ArrowLeft (ArrowRight in right-to-left locales) closes a submenu.
+ */
+export function Menu<T = object>(props: MenuProps<T>): ReactElement {
+  const [merged, ref] = useContextProps<MenuProps<T>, DirectHandle, MenuProps<never>>(
+    props,
+    props.ref,
+    MenuContext,
+  );
+  return createElement(OwnedMenu<T>, { props: merged, forwardedRef: ref });
+}

@@ -38,7 +38,7 @@ export interface FocusManager {
 const FocusManagerContext = createContext<FocusManager | null>(null);
 
 /** Whether Tab walks onto the element; the `accept` filter of a contained scope. */
-function tabStop(handle: DirectHandle): boolean {
+export function tabStop(handle: DirectHandle): boolean {
   const instance = instanceOfHandle(handle);
   return instance !== undefined && isTabStop(instance);
 }

@@ -14,7 +14,7 @@ import type { DirectHandle } from "@sytui/react";
 import type { PlacementSide } from "../../overlay-placement.ts";
 import { ButtonContext } from "../button/button.ts";
 import type { LayoutEvent } from "../shared/events.ts";
-import { useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
+import { tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
 import { useOverlay, useOverlayPosition, type OverlayPosition } from "../shared/overlay/index.ts";
 import {
   useRenderProps,
@@ -120,7 +120,7 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
     position.onLayoutChange(event);
     if (!focused.current) {
       focused.current = true;
-      manager.focusFirst();
+      manager.focusFirst({ accept: tabStop });
     }
   };
   const values: PopoverRenderProps = {

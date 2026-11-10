@@ -130,6 +130,26 @@ describe("Button", () => {
     expect(states.find((node) => node.name === "Save")?.state).toMatchObject({ disabled: false });
   });
 
+  it("publishes aria-expanded, aria-haspopup and a combobox role for a trigger", async () => {
+    const view = await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        h(Button, { "aria-expanded": true, "aria-haspopup": "menu" }, "Menu"),
+        h(Button, { role: "combobox", "aria-expanded": false, "aria-haspopup": "listbox" }, "Pick"),
+      ),
+    );
+    const nodes = view.accessibility().nodes;
+    expect(nodes.find((node) => node.name === "Menu")).toMatchObject({
+      role: "button",
+      state: { expanded: true },
+    });
+    expect(nodes.find((node) => node.name === "Pick")).toMatchObject({
+      role: "combobox",
+      state: { expanded: false },
+    });
+  });
+
   it("disabled: no events, skipped by Tab, published disabled", async () => {
     const log: string[] = [];
     const view = await mount(
