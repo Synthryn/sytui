@@ -103,11 +103,31 @@ class SnapshotBuilder {
   readonly bindings: CommandDefinition[] = [];
   readonly commandTargets: InputInteractionCommandTarget[] = [];
   readonly accessibility: AccessibilitySourceNode[] = [];
+  #byId: Map<string, DirectInstance> | null = null;
   readonly #source: SnapshotSource;
 
   constructor(source: SnapshotSource) {
     this.#source = source;
   }
+
+  /** Resolves `id` props for `aria-labelledby`/`aria-describedby`; the index is built on first use. */
+  readonly #lookup = (id: string): DirectInstance | undefined => {
+    if (this.#byId === null) {
+      const byId = new Map<string, DirectInstance>();
+      const index = (instance: DirectInstance): void => {
+        if (instance.hidden) return;
+        if (typeof instance.props.id === "string" && !byId.has(instance.props.id)) {
+          if (instance.kind !== "scope" && instance.kind !== "bridge") {
+            if (this.#source.mounted(instance)) byId.set(instance.props.id, instance);
+          }
+        }
+        for (const child of instance.children) index(child);
+      };
+      for (const child of this.#source.top) index(child);
+      this.#byId = byId;
+    }
+    return this.#byId.get(id);
+  };
 
   visit(instance: DirectInstance, context: Context): void {
     if (instance.hidden) return;
@@ -136,7 +156,7 @@ class SnapshotBuilder {
     this.parents.push(Object.freeze({ childId: node, parentId: context.parentId }));
     if (focusable) this.#focusable(node, context.scopes);
     if (isPressable(instance)) this.#press(instance);
-    const source = accessibilitySource(instance, context.a11yParent);
+    const source = accessibilitySource(instance, context.a11yParent, this.#lookup);
     if (source !== null) this.accessibility.push(source);
     const inner = this.#enter(instance, context);
     const next: Context = {
@@ -254,6 +274,22 @@ class SnapshotBuilder {
     }
   }
 
+  /** The records with relationships cut down to the nodes that are published (the projection rejects others). */
+  publishedAccessibility(): AccessibilitySourceNode[] {
+    if (!this.accessibility.some((record) => (record.relationships?.length ?? 0) > 0)) {
+      return this.accessibility;
+    }
+    const ids = new Set(this.accessibility.map((record) => record.id));
+    return this.accessibility.map((record) =>
+      record.relationships === undefined || record.relationships.length === 0
+        ? record
+        : {
+            ...record,
+            relationships: record.relationships.filter((id) => id !== record.id && ids.has(id)),
+          },
+    );
+  }
+
   scopes(): readonly FocusScopeDefinition[] {
     const modal = this.modals.length > 0 || this.extraScopes.some((scope) => scope.modal === true);
     return Object.freeze([
@@ -291,7 +327,7 @@ export function buildSnapshot(
         ? focused
         : null,
     fullResync: true,
-    nodes: builder.accessibility,
+    nodes: builder.publishedAccessibility(),
     revision,
     sessionGeneration,
   });

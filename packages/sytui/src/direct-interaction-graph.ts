@@ -70,6 +70,9 @@ function must<Value>(result: InteractionResult<Value>): Value {
   return result.value;
 }
 
+/** Publications a refused focus request survives; a node that never becomes focusable stops retrying. */
+const FOCUS_FLUSH_ATTEMPTS = 8;
+
 class Graph implements DirectInteractionGraph {
   readonly #options: DirectInteractionGraphOptions;
   /** Propagation engine over the instance tree; its listeners read props at call time. */
@@ -83,6 +86,7 @@ class Graph implements DirectInteractionGraph {
   readonly #owned = new Map<DirectInstance, bigint[]>();
   #active: Active | null = null;
   #pendingFocus: bigint | null = null;
+  #focusFlushes = 0;
   #rectOf: (node: bigint) => DirectRect | null = () => null;
 
   constructor(options: DirectInteractionGraphOptions) {
@@ -91,12 +95,19 @@ class Graph implements DirectInteractionGraph {
 
   flushFocus(): void {
     const node = this.#pendingFocus;
-    this.#pendingFocus = null;
-    if (node === null || !this.#mounted.has(node)) return;
+    if (node === null) return;
+    if (!this.#mounted.has(node)) {
+      this.#pendingFocus = null;
+      return;
+    }
     try {
       this.#options.requestFocus?.(node);
+      this.#pendingFocus = null;
     } catch {
-      // Still refused after a publication: the element is not focusable.
+      // The publication that just landed may predate the node (the request is made while the
+      // commit that creates it renders), or have been overtaken by other focus moves: retry on the
+      // next ones, up to the cap.
+      if (++this.#focusFlushes >= FOCUS_FLUSH_ATTEMPTS) this.#pendingFocus = null;
     }
   }
 
@@ -140,6 +151,7 @@ class Graph implements DirectInteractionGraph {
         } catch {
           // Not focusable yet; the latest request wins and the next publication retries it.
           this.#pendingFocus = node;
+          this.#focusFlushes = 0;
         }
       },
       blur: (): void => {

@@ -80,17 +80,61 @@ function ariaBoolean(props: DirectInstance["props"], name: string): boolean | nu
   return value === "true" ? true : value === "false" ? false : null;
 }
 
+/** Finds a mounted element by its `id` prop; `aria-labelledby`/`aria-describedby` resolve through it. */
+export type InstanceLookup = (id: string) => DirectInstance | undefined;
+
+interface Referenced {
+  readonly text: string;
+  readonly nodes: readonly bigint[];
+}
+
+/** The text and native ids of the elements a space-separated `id` list names. */
+function referenced(value: unknown, lookup: InstanceLookup): Referenced {
+  const texts: string[] = [];
+  const nodes: bigint[] = [];
+  if (typeof value === "string") {
+    for (const id of value.split(/\s+/u)) {
+      const target = id.length === 0 ? undefined : lookup(id);
+      if (target === undefined) continue;
+      const text = textOf(target, { left: MAX_NAME }).trim();
+      if (text.length > 0) texts.push(text);
+      nodes.push(target.handle.node);
+    }
+  }
+  return { text: texts.join(" ").slice(0, MAX_NAME), nodes };
+}
+
+function numberText(value: unknown): string | null {
+  if (typeof value === "number") return Number.isFinite(value) ? String(value) : null;
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+/** The value text of a non-input: `aria-valuetext`, else `aria-valuenow`, else a string `value`. */
+function valueText(instance: DirectInstance): string | null {
+  const { props } = instance;
+  const text = props["aria-valuetext"];
+  if (typeof text === "string" && text.length > 0) return text;
+  const input = instance.kind === "input" && typeof props.value === "string" ? props.value : null;
+  return input ?? numberText(props["aria-valuenow"]) ?? numberText(props.value);
+}
+
 /**
  * The accessibility record of one element, or null when it has no role or no
  * name to publish. `role`/`aria-*` follow the web names; `isDisabled` wins.
+ * The name is `aria-labelledby`, else `aria-label`, else the element's text;
+ * `aria-describedby` is the description; both name the elements they resolve
+ * in `relationships` (the caller keeps the ones it publishes).
  */
 export function accessibilitySource(
   instance: DirectInstance,
   parentId: bigint | null,
+  lookup: InstanceLookup,
 ): AccessibilitySourceNode | null {
   const props = instance.props;
   const explicit = typeof props.role === "string" && isSemanticRole(props.role) ? props.role : null;
   const label = typeof props["aria-label"] === "string" ? props["aria-label"] : null;
+  const labelledBy = referenced(props["aria-labelledby"], lookup);
+  const describedBy = referenced(props["aria-describedby"], lookup);
   const pressable = isPressable(instance);
   const role: SemanticRole | null =
     explicit ??
@@ -98,12 +142,16 @@ export function accessibilitySource(
       ? "textbox"
       : pressable
         ? "button"
-        : label !== null
+        : label !== null || labelledBy.text.length > 0
           ? "group"
           : null);
   if (role === null) return null;
   const input = instance.kind === "input";
-  const name = (label ?? textOf(instance, { left: MAX_NAME })).slice(0, MAX_NAME).trim();
+  const name = (
+    labelledBy.text.length > 0 ? labelledBy.text : (label ?? textOf(instance, { left: MAX_NAME }))
+  )
+    .slice(0, MAX_NAME)
+    .trim();
   if (name.length === 0 && !input) return null;
   const support = semanticRoleSemantics(role).state;
   const flag = (key: "checked" | "expanded", aria: string): boolean | null => {
@@ -116,6 +164,7 @@ export function accessibilitySource(
   const selected =
     support.selected !== "unsupported" && ariaBoolean(props, "aria-selected") === true;
   const focusable = isFocusable(instance);
+  const live = props["aria-live"];
   return {
     id: instance.handle.node,
     parentId,
@@ -126,13 +175,16 @@ export function accessibilitySource(
           ? props.placeholder
           : role
         : name,
-    value: input && typeof props.value === "string" ? props.value : null,
+    description: describedBy.text.length > 0 ? describedBy.text : null,
+    value: valueText(instance),
     state: Object.freeze({
       checked: flag("checked", "aria-checked"),
       disabled,
       expanded: flag("expanded", "aria-expanded"),
       selected,
     }),
+    relationships: Object.freeze([...labelledBy.nodes, ...describedBy.nodes]),
+    ...(live === "polite" || live === "assertive" || live === "off" ? { live } : {}),
     actions: Object.freeze([
       ...(pressable ? (["activate"] as const) : []),
       ...(focusable ? (["focus"] as const) : []),

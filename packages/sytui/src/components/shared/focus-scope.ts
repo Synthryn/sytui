@@ -1,0 +1,134 @@
+import {
+  createContext,
+  createElement,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from "react";
+import { instanceOfHandle, type DirectHandle } from "@sytui/react";
+import {
+  DirectFocusContext,
+  focusFirst,
+  focusLast,
+  focusNext,
+  focusPrevious,
+  getFocused,
+  type DirectFocusMoveOptions,
+} from "../../direct-focus.ts";
+import { isTabStop } from "../../direct-interaction-props.ts";
+import type { DirectKeyEvent } from "../../direct-events.ts";
+import { mergeRefs } from "./utils.ts";
+
+export type FocusManagerOptions = DirectFocusMoveOptions;
+
+/** Moves focus between the focusable elements of a scope; each returns the element it focused. */
+export interface FocusManager {
+  focusNext(options?: FocusManagerOptions): DirectHandle | null;
+  focusPrevious(options?: FocusManagerOptions): DirectHandle | null;
+  focusFirst(options?: FocusManagerOptions): DirectHandle | null;
+  focusLast(options?: FocusManagerOptions): DirectHandle | null;
+}
+
+const FocusManagerContext = createContext<FocusManager | null>(null);
+
+/** Whether Tab walks onto the element; the `accept` filter of a contained scope. */
+function tabStop(handle: DirectHandle): boolean {
+  const instance = instanceOfHandle(handle);
+  return instance !== undefined && isTabStop(instance);
+}
+
+/**
+ * The focus manager of the nearest `FocusScope`; outside one, it walks the whole application
+ * (the `DirectFocusContext` walkers).
+ */
+export function useFocusManager(): FocusManager {
+  const scoped = useContext(FocusManagerContext);
+  const app = useContext(DirectFocusContext);
+  return useMemo(
+    () =>
+      scoped ?? {
+        focusNext: (options) => app.focusNext(undefined, options),
+        focusPrevious: (options) => app.focusPrevious(undefined, options),
+        focusFirst: (options) => app.focusFirst(undefined, options),
+        focusLast: (options) => app.focusLast(undefined, options),
+      },
+    [scoped, app],
+  );
+}
+
+export interface FocusScopeProps {
+  /** Tab and Shift+Tab wrap inside the scope and never leave it. */
+  contain?: boolean;
+  /** Focus returns to the previously focused element when the scope unmounts. */
+  restoreFocus?: boolean;
+  /** Focus the first focusable element when the scope mounts. */
+  autoFocus?: boolean;
+  className?: string;
+  style?: CSSProperties;
+  children?: ReactNode;
+  ref?: Ref<DirectHandle>;
+}
+
+/**
+ * Scopes focus movement to a subtree. It renders one `view` (the walkers need a host element
+ * to start from); give it layout through `className`/`style`.
+ */
+export function FocusScope(props: FocusScopeProps): ReactElement {
+  const { contain = false, restoreFocus = false, autoFocus = false } = props;
+  const root = useRef<DirectHandle | null>(null);
+  const ref = useMemo(() => mergeRefs<DirectHandle>(root, props.ref), [props.ref]);
+  // Read during the first render: a child's `autoFocus` runs before this component's layout effect.
+  const [restoreTo] = useState(() => (restoreFocus ? getFocused() : null));
+  const manager = useMemo<FocusManager>(() => {
+    const within = <Result>(walk: (handle: DirectHandle) => Result | null): Result | null =>
+      root.current === null ? null : walk(root.current);
+    return {
+      focusNext: (options) => within((handle) => focusNext(handle, options)),
+      focusPrevious: (options) => within((handle) => focusPrevious(handle, options)),
+      focusFirst: (options) => within((handle) => focusFirst(handle, options)),
+      focusLast: (options) => within((handle) => focusLast(handle, options)),
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (autoFocus) manager.focusFirst();
+    // Mount only: a later change of the prop does not steal focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useLayoutEffect(
+    () => () => {
+      if (restoreTo !== null) restoreTo.focus();
+    },
+    [restoreTo],
+  );
+  const onKeyDownCapture = (event: DirectKeyEvent): void => {
+    // The host names keys in lower case; a terminal's Shift+Tab arrives as `previous`.
+    const key = event.key.toLowerCase();
+    const shift = key === "previous" || event.modifiers.includes("shift");
+    if (key !== "tab" && key !== "previous") return;
+    if (event.modifiers.some((name) => name !== "shift")) return;
+    event.preventDefault();
+    const options = { wrap: true, accept: tabStop };
+    if (shift) manager.focusPrevious(options);
+    else manager.focusNext(options);
+  };
+  return createElement(
+    FocusManagerContext.Provider,
+    { value: manager },
+    createElement(
+      "view",
+      {
+        ref,
+        ...(props.className === undefined ? {} : { className: props.className }),
+        ...(props.style === undefined ? {} : { style: props.style }),
+        ...(contain ? { onKeyDownCapture } : {}),
+      },
+      props.children,
+    ),
+  );
+}

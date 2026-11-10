@@ -68,6 +68,7 @@ export {
 } from "./input-attachment.ts";
 export * from "./theme.ts";
 export { ThemeProvider, useThemeScope } from "./theme-provider/index.ts";
+export * from "./components/index.ts";
 export type { ThemeProviderProps, ThemeVariables } from "./theme-provider/index.ts";
 
 export { DEFAULT_RESOURCE_PROFILE };

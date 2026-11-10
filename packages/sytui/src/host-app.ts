@@ -232,10 +232,13 @@ function bindDirectHost<State>(
       const app = interactionState.app;
       if (app === undefined || app === null) throw new TypeError("the application has not started");
       // A node created in the commit being rendered is not published yet, and focus moves are
-      // refused while a publication finalizes: the request waits for the next publication.
+      // refused while a publication finalizes: the host applies the request at the next
+      // publication, and the throw makes the graph retry it after publications that still lack
+      // the node or were overtaken by other focus moves.
       if (app.interaction.focus(node).ok) return;
       app.interaction.focusOnPublish(node);
       source.invalidate?.("controller");
+      throw new TypeError("focus is waiting for the next publication");
     },
     style: () => ({ theme, styleEnvironment: assemblyState.assembled?.app.styleEnvironment }),
   });

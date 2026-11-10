@@ -1,0 +1,79 @@
+import type { ReactElement } from "react";
+import { vi } from "vitest";
+import type { AccessibilitySnapshot } from "@sytui/spec";
+import {
+  createVirtualScreen,
+  type VirtualCell,
+  type VirtualScreen,
+} from "../../../sytui-host-node/test/virtual-screen.ts";
+import * as host from "../../src/host-app.ts";
+import type { SytuiApp } from "../../src/facade-types.ts";
+import { render, type RenderOptions, type RenderResult } from "../../src/testing.ts";
+
+export type Mounted = RenderResult & {
+  /** The accessibility snapshot the native session last published. */
+  readonly accessibility: () => AccessibilitySnapshot;
+  /** The painted cell of the label's first character; only with `{ painted: true }`. */
+  readonly cell: (label: string) => VirtualCell;
+};
+
+const open: RenderResult[] = [];
+
+/**
+ * `render` plus read access to the published accessibility snapshot, and with `painted` the
+ * terminal cells read back from the written bytes. Pair with `unmountAll`.
+ */
+export async function mount(
+  element: ReactElement,
+  options?: RenderOptions & { readonly painted?: boolean },
+): Promise<Mounted> {
+  const create = host.createSourceApp;
+  const apps: SytuiApp<unknown>[] = [];
+  let screen: VirtualScreen | null = null;
+  let size = "";
+  const spy = vi.spyOn(host, "createSourceApp").mockImplementation((appOptions) => {
+    const output = appOptions.advanced?.output;
+    if (options?.painted === true && output !== undefined) {
+      output.write = (chunk?: unknown, ...rest: unknown[]): boolean => {
+        const bytes = chunk instanceof Uint8Array ? chunk : new TextEncoder().encode(String(chunk));
+        const key = `${output.columns ?? 80}x${output.rows ?? 24}`;
+        if (screen === null || key !== size)
+          screen = createVirtualScreen(output.columns ?? 80, output.rows ?? 24);
+        size = key;
+        screen.apply(bytes);
+        for (const argument of rest)
+          if (typeof argument === "function") Reflect.apply(argument, undefined, []);
+        return true;
+      };
+    }
+    const app = create(appOptions);
+    apps.push(app);
+    return app;
+  });
+  try {
+    const result = await render(element, options);
+    open.push(result);
+    return {
+      ...result,
+      accessibility: () => {
+        const snapshot = apps.at(-1)?.interaction.artifacts?.accessibility;
+        if (snapshot === undefined) throw new Error("no accessibility snapshot published");
+        return snapshot;
+      },
+      cell: (label) => {
+        if (screen === null) throw new Error("nothing painted (mount with { painted: true })");
+        const { rows, cells } = screen.snapshot();
+        const row = rows.findIndex((text) => text.includes(label));
+        const found = cells[row]?.[rows[row]?.indexOf(label) ?? -1];
+        if (found === undefined) throw new Error(`label ${label} is not painted`);
+        return found;
+      },
+    };
+  } finally {
+    spy.mockRestore();
+  }
+}
+
+export async function unmountAll(): Promise<void> {
+  for (const result of open.splice(0)) await result.unmount();
+}

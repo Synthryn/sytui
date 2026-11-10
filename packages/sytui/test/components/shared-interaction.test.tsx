@@ -1,0 +1,456 @@
+import { createElement as h, useState, type ReactElement } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  FocusScope,
+  useFocusManager,
+  useFocusable,
+  useHover,
+  useKeyboard,
+  usePress,
+  type FocusManager,
+  type KeyboardEvent,
+  type PressEvent,
+} from "../../src/components/shared/index.ts";
+import { getFocused } from "../../src/direct-focus.ts";
+import { mount, unmountAll } from "./support.ts";
+
+function RapidPress({ onPress }: { onPress: () => void }): ReactElement {
+  const { pressProps, isPressed } = usePress({ onPress });
+  return h("view", { focusable: true, ...pressProps }, h("text", null, isPressed ? "down" : "up"));
+}
+
+function Removable({
+  log,
+  onRemove,
+}: {
+  log: string[];
+  onRemove: (remove: () => void) => void;
+}): ReactElement {
+  const [shown, setShown] = useState(true);
+  onRemove(() => setShown(false));
+  return h(
+    "view",
+    { className: "flex-col" },
+    shown ? h(Pressable, { id: "a", log }) : null,
+    h("text", null, "tail"),
+  );
+}
+
+function Disclosure(): ReactElement {
+  const [open, setOpen] = useState(false);
+  return h(
+    "view",
+    { className: "flex-col" },
+    h("view", { id: "opener", onPress: () => setOpen(true) }, h("text", null, "open")),
+    open
+      ? h(
+          FocusScope,
+          { restoreFocus: true, autoFocus: true },
+          h("view", { id: "closer", onPress: () => setOpen(false) }, h("text", null, "close")),
+        )
+      : null,
+  );
+}
+
+function Hoverable({
+  log,
+  isDisabled = false,
+}: {
+  log: string[];
+  isDisabled?: boolean;
+}): ReactElement {
+  const { hoverProps, isHovered } = useHover({
+    isDisabled,
+    onHoverStart: () => log.push("start"),
+    onHoverEnd: () => log.push("end"),
+    onHoverChange: (hovering) => log.push(`change:${String(hovering)}`),
+  });
+  return h(
+    "view",
+    { className: "flex-col" },
+    h("view", { ...hoverProps }, h("text", null, isHovered ? "hot" : "cold")),
+    h("text", null, "elsewhere"),
+  );
+}
+function Focusable({
+  id,
+  log,
+  ...rest
+}: {
+  id: string;
+  log?: string[];
+  isDisabled?: boolean;
+  autoFocus?: boolean;
+  excludeFromTabOrder?: boolean;
+}): ReactElement {
+  const { focusableProps, ref, isFocused, isFocusVisible } = useFocusable({
+    ...rest,
+    onFocus: () => log?.push(`${id}:focus`),
+    onBlur: () => log?.push(`${id}:blur`),
+    onFocusChange: (focused) => log?.push(`${id}:change:${String(focused)}`),
+  });
+  const state = `${id}-${isFocused ? "focused" : "idle"}${isFocusVisible ? "-visible" : ""}`;
+  return h("view", { id, ref, ...focusableProps, onPress: undefined }, h("text", null, state));
+}
+function Keys({
+  log,
+  continues = false,
+  prevent = false,
+}: {
+  log: string[];
+  continues?: boolean;
+  prevent?: boolean;
+}): ReactElement {
+  const outer = useKeyboard({
+    onKeyDown: (event: KeyboardEvent) => log.push(`outer:${event.key}`),
+  });
+  const inner = useKeyboard({
+    onKeyDown: (event: KeyboardEvent) => {
+      log.push(`inner:${event.key}:${event.modifiers.join("+")}`);
+      if (continues) event.continuePropagation();
+      if (prevent) event.preventDefault();
+    },
+  });
+  const { pressProps } = usePress({ onPress: () => log.push("press") });
+  return h(
+    "view",
+    { ...outer.keyboardProps },
+    h(
+      "view",
+      { focusable: true, ...pressProps, ...inner.keyboardProps },
+      h("text", null, "target"),
+    ),
+  );
+}
+function Manager({ onManager }: { onManager: (manager: FocusManager) => void }): ReactElement {
+  onManager(useFocusManager());
+  return h("text", null, "manager");
+}
+
+const stop = (id: string): ReactElement =>
+  h("view", { key: id, id, focusable: true }, h("text", null, id));
+
+interface PressableProps {
+  id: string;
+  log: string[];
+  isDisabled?: boolean;
+}
+
+/** A pressable that shows its pressed state as text, so a held press is observable. */
+function Pressable({ id, log, isDisabled = false }: PressableProps): ReactElement {
+  const { pressProps, isPressed } = usePress({
+    isDisabled,
+    onPress: (event: PressEvent) => log.push(`${id}:press:${event.pointerType}`),
+    onPressStart: () => log.push(`${id}:start`),
+    onPressEnd: () => log.push(`${id}:end`),
+    onPressChange: (pressed) => log.push(`${id}:change:${String(pressed)}`),
+  });
+  const { focusableProps } = useFocusable({ isDisabled });
+  return h(
+    "view",
+    { id, ...focusableProps, ...pressProps },
+    h("text", null, `${id}-${isPressed ? "down" : "up"}`),
+  );
+}
+
+describe("usePress", () => {
+  afterEach(unmountAll);
+
+  it("reports a mouse press from button down to release and presses once", async () => {
+    const log: string[] = [];
+    const { user, getByText } = await mount(
+      h("view", { className: "flex-col" }, h(Pressable, { id: "a", log })),
+    );
+    const target = getByText("a-up");
+    await user.pointer({ target, action: "down" });
+    expect(getByText("a-down")).toBeDefined();
+    await user.pointer({ target, action: "up" });
+    expect(getByText("a-up")).toBeDefined();
+    expect(log).toEqual(["a:start", "a:change:true", "a:end", "a:change:false", "a:press:mouse"]);
+  });
+
+  it("ends the press without onPress when released away from the element", async () => {
+    const log: string[] = [];
+    const { user, getByText } = await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        h(Pressable, { id: "a", log }),
+        h(Pressable, { id: "b", log }),
+      ),
+    );
+    await user.pointer({ target: getByText("a-up"), action: "down" });
+    await user.pointer({ target: getByText("b-up"), action: "up" });
+    expect(log).toContain("a:end");
+    expect(log.some((entry) => entry.includes(":press:"))).toBe(false);
+    expect(getByText("a-up")).toBeDefined();
+  });
+
+  it("presses with Enter as a keyboard press with no pressed render", async () => {
+    const log: string[] = [];
+    const { user } = await mount(h(Pressable, { id: "a", log }));
+    await user.keyboard("{Enter}{Enter}");
+    expect(log.filter((entry) => entry.includes(":press:"))).toEqual([
+      "a:press:keyboard",
+      "a:press:keyboard",
+    ]);
+    expect(log.filter((entry) => entry.startsWith("a:change"))).toEqual([
+      "a:change:true",
+      "a:change:false",
+      "a:change:true",
+      "a:change:false",
+    ]);
+  });
+
+  it("is not pressable or tabbable while disabled", async () => {
+    const log: string[] = [];
+    const { user, getByText } = await mount(h(Pressable, { id: "a", log, isDisabled: true }));
+    await user.press(getByText("a-up"));
+    await user.keyboard("{Tab}{Enter}");
+    expect(log).toEqual([]);
+    expect(getFocused()).toBeNull();
+  });
+
+  it("survives 200 rapid keyboard presses and ends unpressed", async () => {
+    let presses = 0;
+    const { user, getByText } = await mount(h(RapidPress, { onPress: () => (presses += 1) }));
+    for (let count = 0; count < 200; count += 1) await user.keyboard("{Enter}");
+    expect(presses).toBe(200);
+    expect(getByText("up")).toBeDefined();
+  });
+
+  it("clears pressed state when the element unmounts mid-press", async () => {
+    const log: string[] = [];
+    const removers: (() => void)[] = [];
+    const { user, getByText, queryByText } = await mount(
+      h(Removable, { log, onRemove: (remove) => removers.push(remove) }),
+    );
+    await user.pointer({ target: getByText("a-up"), action: "down" });
+    expect(getByText("a-down")).toBeDefined();
+    removers.at(-1)?.();
+    await user.pointer({ column: 70, row: 20, action: "up" });
+    expect(queryByText("a-down")).toBeNull();
+    expect(queryByText("a-up")).toBeNull();
+    expect(getByText("tail")).toBeDefined();
+  });
+});
+
+describe("useHover", () => {
+  afterEach(unmountAll);
+
+  it("tracks the pointer entering and leaving", async () => {
+    const log: string[] = [];
+    const { user, getByText } = await mount(h(Hoverable, { log }));
+    await user.hover(getByText("cold"));
+    expect(getByText("hot")).toBeDefined();
+    await user.hover(getByText("elsewhere"));
+    expect(getByText("cold")).toBeDefined();
+    expect(log).toEqual(["start", "change:true", "end", "change:false"]);
+  });
+
+  it("reports nothing while disabled", async () => {
+    const log: string[] = [];
+    const { user, getByText } = await mount(h(Hoverable, { log, isDisabled: true }));
+    await user.hover(getByText("cold"));
+    expect(getByText("cold")).toBeDefined();
+    expect(log).toEqual([]);
+  });
+});
+
+describe("useFocusable", () => {
+  afterEach(unmountAll);
+
+  it("takes focus from Tab with a visible ring and reports the change", async () => {
+    const log: string[] = [];
+    const { user, getByText } = await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        h(Focusable, { id: "lead" }),
+        h(Focusable, { id: "a", log }),
+      ),
+    );
+    await user.keyboard("{Tab}");
+    expect(getByText("a-focused-visible")).toBeDefined();
+    expect(log).toEqual(["a:focus", "a:change:true"]);
+    await user.keyboard("{Tab}");
+    expect(log.slice(2)).toEqual(["a:blur", "a:change:false"]);
+    expect(getByText("a-idle")).toBeDefined();
+  });
+
+  it("is focused without a visible ring after a pointer press", async () => {
+    const { user, getByText, queryByText } = await mount(
+      h("view", { className: "flex-col" }, h(Focusable, { id: "lead" }), h(Focusable, { id: "a" })),
+    );
+    await user.press(getByText("a-idle"));
+    expect(getByText("a-focused")).toBeDefined();
+    expect(queryByText("a-focused-visible")).toBeNull();
+  });
+
+  it("focuses on mount with autoFocus", async () => {
+    const { getByText } = await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        h(Focusable, { id: "a" }),
+        h(Focusable, { id: "b", autoFocus: true }),
+      ),
+    );
+    expect(getByText("b-focused")).toBeDefined();
+    expect(getByText("a-idle")).toBeDefined();
+    expect(getFocused()?.id).toBe("b");
+  });
+
+  it("keeps an excluded element off the Tab walk but focusable by ref", async () => {
+    const { user, getByText } = await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        h(Focusable, { id: "a" }),
+        h(Focusable, { id: "b", excludeFromTabOrder: true }),
+        h(Focusable, { id: "c" }),
+      ),
+    );
+    await user.keyboard("{Tab}");
+    expect(getByText("c-focused-visible")).toBeDefined();
+    expect(getByText("b-idle")).toBeDefined();
+  });
+
+  it("skips a disabled element in the Tab walk", async () => {
+    const { user, getByText } = await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        h(Focusable, { id: "lead" }),
+        h(Focusable, { id: "a", isDisabled: true }),
+        h(Focusable, { id: "b" }),
+      ),
+    );
+    await user.keyboard("{Tab}");
+    expect(getByText("b-focused-visible")).toBeDefined();
+  });
+});
+
+describe("useKeyboard", () => {
+  afterEach(unmountAll);
+
+  it("owns the key it handles: ancestors do not see it", async () => {
+    const log: string[] = [];
+    const { user } = await mount(h(Keys, { log }));
+    await user.keyboard("{ArrowDown}");
+    expect(log).toEqual(["inner:ArrowDown:"]);
+  });
+
+  it("lets ancestors see the key after continuePropagation, in inner-to-outer order", async () => {
+    const log: string[] = [];
+    const { user } = await mount(h(Keys, { log, continues: true }));
+    await user.keyboard("{ArrowDown}");
+    expect(log).toEqual(["inner:ArrowDown:", "outer:ArrowDown"]);
+  });
+
+  it("reports modifiers", async () => {
+    const log: string[] = [];
+    const { user } = await mount(h(Keys, { log }));
+    await user.keyboard("{Ctrl+k}");
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatch(/^inner:.*:.*ctrl/u);
+  });
+
+  it("preventDefault stops the host press of Enter", async () => {
+    const log: string[] = [];
+    const { user } = await mount(h(Keys, { log, prevent: true }));
+    await user.keyboard("{Enter}");
+    expect(log).not.toContain("press");
+    const plain: string[] = [];
+    const second = await mount(h(Keys, { log: plain, continues: true }));
+    await second.user.keyboard("{Enter}");
+    expect(plain).toContain("press");
+  });
+});
+
+describe("FocusScope", () => {
+  afterEach(unmountAll);
+
+  it("contains Tab and Shift+Tab inside the scope and wraps", async () => {
+    const { user } = await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        stop("before"),
+        h(FocusScope, { contain: true, className: "flex-col" }, stop("one"), stop("two")),
+        stop("after"),
+      ),
+    );
+    await user.keyboard("{Tab}");
+    expect(getFocused()?.id).toBe("one");
+    await user.keyboard("{Tab}");
+    expect(getFocused()?.id).toBe("two");
+    await user.keyboard("{Tab}");
+    expect(getFocused()?.id).toBe("one");
+    await user.type("\u001b[Z");
+    expect(getFocused()?.id).toBe("two");
+  });
+
+  it("autoFocus focuses the first focusable of the scope", async () => {
+    await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        stop("outside"),
+        h(FocusScope, { autoFocus: true }, stop("in1"), stop("in2")),
+      ),
+    );
+    expect(getFocused()?.id).toBe("in1");
+  });
+
+  it("restores the previous focus when the scope unmounts", async () => {
+    const { user } = await mount(h(Disclosure));
+    await user.keyboard("{Enter}");
+    expect(getFocused()?.id).toBe("closer");
+    await user.keyboard("{Enter}");
+    expect(getFocused()?.id).toBe("opener");
+  });
+
+  it("useFocusManager moves within the scope with wrap and accept", async () => {
+    const managers: FocusManager[] = [];
+    await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        stop("outside"),
+        h(
+          FocusScope,
+          null,
+          h(Manager, { onManager: (value) => managers.push(value) }),
+          stop("a"),
+          stop("b"),
+          stop("c"),
+        ),
+      ),
+    );
+    const manager = managers.at(0);
+    expect(manager?.focusFirst()?.id).toBe("a");
+    expect(manager?.focusNext()?.id).toBe("b");
+    expect(manager?.focusLast()?.id).toBe("c");
+    expect(manager?.focusNext()).toBeNull();
+    expect(manager?.focusNext({ wrap: true })?.id).toBe("a");
+    expect(manager?.focusPrevious({ wrap: true })?.id).toBe("c");
+    expect(manager?.focusFirst({ accept: (handle) => handle.id === "b" })?.id).toBe("b");
+  });
+
+  it("nested scopes contain independently", async () => {
+    const { user } = await mount(
+      h(
+        FocusScope,
+        { contain: true },
+        stop("outer1"),
+        h(FocusScope, { contain: true }, stop("inner1"), stop("inner2")),
+        stop("outer2"),
+      ),
+    );
+    await user.keyboard("{Tab}");
+    expect(getFocused()?.id).toBe("inner1");
+    await user.keyboard("{Tab}{Tab}");
+    expect(getFocused()?.id).toBe("inner1");
+  });
+});

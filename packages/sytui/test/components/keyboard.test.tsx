@@ -1,0 +1,29 @@
+import { createElement as h } from "react";
+import { describe, expect, it } from "vitest";
+import { Keyboard } from "../../src/components/index.ts";
+import doc from "../../src/components/keyboard/keyboard.doc.ts";
+import { defineLeafCells } from "./matrix.ts";
+import { mount } from "./support.ts";
+
+describe("Keyboard", () => {
+  defineLeafCells({
+    doc,
+    docFile: new URL("../../src/components/keyboard/keyboard.doc.ts", import.meta.url).pathname,
+    element: h(Keyboard, null, "K"),
+    text: "K",
+    token: "muted",
+    property: "background",
+    long: h(Keyboard, null, "x".repeat(1000)),
+  });
+
+  it("publishes nothing to accessibility", async () => {
+    const view = await mount(h(Keyboard, null, "Ctrl+K"));
+    expect(view.getByText("Ctrl+K")).toBeDefined();
+    expect(view.accessibility().nodes.some((node) => node.name === "Ctrl+K")).toBe(false);
+  });
+
+  it("takes className and children as functions of the render values", async () => {
+    const view = await mount(h(Keyboard, { className: () => "px-2", children: () => "Esc" }));
+    expect(view.getByText("Esc")).toBeDefined();
+  });
+});
