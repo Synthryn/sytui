@@ -58,7 +58,8 @@ export function holdsFocus(root: DirectHandle | null): boolean {
   const focused = getFocused();
   const start = root === null ? undefined : instanceOfHandle(root);
   for (
-    let node = focused === null ? undefined : instanceOfHandle(focused);
+    let node: DirectInstance | null | undefined =
+      focused === null ? undefined : instanceOfHandle(focused);
     node !== undefined && node !== null;
     node = node.parent
   ) {
