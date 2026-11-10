@@ -1,12 +1,12 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use super::context::{ReuseInputs, SolveContext, SolveScratch};
 use super::flow::committed_scroll_anchors;
-use super::helpers::IdSet;
+use super::helpers::{IdMap, IdSet};
 use super::limits::{
     IntrinsicMeasurementLimits, IntrinsicMeasurementStats, LayoutError, LayoutLimits,
 };
@@ -507,9 +507,10 @@ impl LayoutAdapter {
     ) -> Result<SolveOutput, LayoutError> {
         self.limits.validate()?;
         cache.limits().validate()?;
+        let previous_root = reuse.previous.map(|snapshot| &snapshot.request.root);
         let mut context =
             SolveContext::new(self.limits, cache, tree, request.viewport, reuse, scratch)?;
-        context.validate_node(&request.root, 0)?;
+        context.validate_node(&request.root, previous_root, 0)?;
         context.validate_conditions(&request.conditions)?;
         context.validate_overlays(&request.overlays)?;
         context.tree.sync(&request.root, request.viewport)?;
@@ -554,15 +555,15 @@ impl LayoutAdapter {
 
 fn complete_node_metadata<T: Copy>(
     placements: &[LayoutPlacement],
-    computed: BTreeMap<u64, T>,
-    previous: Option<&BTreeMap<u64, T>>,
+    computed: IdMap<u64, T>,
+    previous: Option<&IdMap<u64, T>>,
     missing_message: &'static str,
-) -> Result<BTreeMap<u64, T>, LayoutError> {
+) -> Result<IdMap<u64, T>, LayoutError> {
     let Some(previous) = previous else {
         return Ok(computed);
     };
 
-    let mut complete = BTreeMap::new();
+    let mut complete = IdMap::default();
     for placement in placements.iter().filter(|placement| !placement.is_overlay) {
         let value = computed
             .get(&placement.id)

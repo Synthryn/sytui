@@ -40,7 +40,7 @@ impl SolveContext<'_, '_> {
         let Some(previous_node) = node_at_path(&previous.request.root, path) else {
             return Ok(false);
         };
-        if previous_node != node {
+        if !std::ptr::eq(previous_node, node) && previous_node != node {
             return Ok(false);
         }
         let Some(fingerprint) = self.subtree_fingerprints.get(&key).copied() else {

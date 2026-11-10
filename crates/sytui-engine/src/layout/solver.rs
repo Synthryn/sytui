@@ -7,7 +7,7 @@
 //! leaves are measured through [`IntrinsicMeasurementCache`] so measurement keeps
 //! the injected entry, weight, visit and depth budgets.
 
-use std::collections::HashMap;
+use std::sync::Arc;
 
 use taffy::geometry::Point;
 use taffy::prelude::{
@@ -21,6 +21,7 @@ use taffy::{
     Baselines, GridTemplateComponent, Line, compute_leaf_layout, style_helpers::TaffyGridLine,
 };
 
+use super::helpers::IdMap;
 use super::limits::LayoutError;
 use super::measurement::{IntrinsicMeasurementCache, IntrinsicMeasurementKey};
 use super::model::{
@@ -53,10 +54,15 @@ struct Entry {
     leaf: Option<Leaf>,
     kids: Vec<NodeId>,
     epoch: u64,
+    /// The shared request leaf this entry mirrors; the same allocation under the same parent
+    /// context and depth needs no re-lowering.
+    source: Option<Arc<LayoutNode>>,
+    parent: ParentContext,
+    depth: usize,
 }
 
 /// What a node's style depends on in its parent.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct ParentContext {
     flex: bool,
     axis: LayoutAxis,
@@ -87,7 +93,7 @@ pub(crate) struct LayoutTree {
     frame: NodeId,
     frame_style: Style,
     frame_kids: Vec<NodeId>,
-    entries: HashMap<u64, Entry>,
+    entries: IdMap<u64, Entry>,
     epoch: u64,
     overlays: Vec<NodeId>,
 }
@@ -632,7 +638,7 @@ impl LayoutTree {
             frame,
             frame_style: Style::default(),
             frame_kids: Vec::new(),
-            entries: HashMap::new(),
+            entries: IdMap::default(),
             epoch: 0,
             overlays: Vec::new(),
         })
@@ -647,7 +653,7 @@ impl LayoutTree {
         self.epoch = self.epoch.wrapping_add(1);
         self.overlays.clear();
         let mut visited = 0_usize;
-        let root_node = self.sync_node(root, FRAME, 0, Some(viewport), &mut visited)?;
+        let root_node = self.sync_node(root, None, FRAME, 0, Some(viewport), &mut visited)?;
         let mut kids = Vec::with_capacity(1 + self.overlays.len());
         kids.push(root_node);
         kids.extend(self.overlays.iter().copied());
@@ -697,20 +703,31 @@ impl LayoutTree {
     fn sync_node(
         &mut self,
         node: &LayoutNode,
+        shared: Option<&Arc<LayoutNode>>,
         parent: ParentContext,
         depth: usize,
         root: Option<LayoutViewport>,
         visited: &mut usize,
     ) -> Result<NodeId, LayoutError> {
         *visited += 1;
-        let mut order: Vec<&LayoutNode> = node.children.iter().map(|child| &**child).collect();
+        if let (true, Some(shared)) = (node.children.is_empty(), shared) {
+            if let Some(entry) = self.entries.get_mut(&node.id).filter(|entry| {
+                entry.parent == parent
+                    && entry.depth == depth
+                    && entry.source.as_ref().is_some_and(|source| Arc::ptr_eq(source, shared))
+            }) {
+                entry.epoch = self.epoch;
+                return Ok(entry.node);
+            }
+        }
+        let mut order: Vec<&Arc<LayoutNode>> = node.children.iter().collect();
         if order.iter().any(|child| child.order != 0) {
             order.sort_by_key(|child| child.order);
         }
         let own = parent_context(node);
         let mut kids = Vec::with_capacity(order.len());
         for child in order {
-            let id = self.sync_node(child, own, depth + 1, None, visited)?;
+            let id = self.sync_node(child, Some(child), own, depth + 1, None, visited)?;
             if child.is_viewport_rooted() {
                 self.overlays.push(id);
             } else if !child.cell_fallback {
@@ -738,6 +755,9 @@ impl LayoutTree {
         }
         if let Some(entry) = self.entries.get_mut(&node.id) {
             entry.epoch = epoch;
+            entry.parent = parent;
+            entry.depth = depth;
+            entry.source = shared.filter(|_| node.children.is_empty()).cloned();
             if entry.style != style {
                 Self::runtime(self.tree.set_style(entry.node, style.clone()))?;
                 entry.style = style;
@@ -760,7 +780,17 @@ impl LayoutTree {
         };
         self.entries.insert(
             node.id,
-            Entry { node: created, generation: node.generation, style, leaf, kids, epoch },
+            Entry {
+                node: created,
+                generation: node.generation,
+                style,
+                leaf,
+                kids,
+                epoch,
+                source: shared.filter(|_| node.children.is_empty()).cloned(),
+                parent,
+                depth,
+            },
         );
         Ok(created)
     }

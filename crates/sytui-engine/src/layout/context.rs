@@ -1,5 +1,5 @@
 use std::cell::Cell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use super::helpers::{
     IdMap, IdSet, fingerprint_bool, fingerprint_hashed, fingerprint_i32, fingerprint_insets,
@@ -102,8 +102,8 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) subtree_fingerprints: IdMap<(u64, u64), u64>,
     pub(crate) subtree_counts: IdMap<(u64, u64), usize>,
     pub(crate) subtree_dirty: IdMap<(u64, u64), bool>,
-    pub(crate) inherited_clips: BTreeMap<u64, Option<LayoutRect>>,
-    pub(crate) containing_blocks: BTreeMap<u64, Option<NodeBox>>,
+    pub(crate) inherited_clips: IdMap<u64, Option<LayoutRect>>,
+    pub(crate) containing_blocks: IdMap<u64, Option<NodeBox>>,
     pub(crate) seen: IdSet<u64>,
     pub(crate) node_count: usize,
     pub(crate) placements: Vec<LayoutPlacement>,
@@ -154,8 +154,8 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             subtree_fingerprints: fingerprints,
             subtree_counts: counts,
             subtree_dirty: dirty,
-            inherited_clips: BTreeMap::new(),
-            containing_blocks: BTreeMap::new(),
+            inherited_clips: IdMap::default(),
+            containing_blocks: IdMap::default(),
             seen,
             node_count: 0,
             placements: Vec::with_capacity(
@@ -169,6 +169,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
     pub(crate) fn validate_node(
         &mut self,
         node: &LayoutNode,
+        previous: Option<&LayoutNode>,
         depth: usize,
     ) -> Result<(), LayoutError> {
         if depth >= self.limits.max_depth {
@@ -195,6 +196,47 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             ));
         }
         self.work.validated_nodes = self.work.validated_nodes.saturating_add(1);
+        // The same allocation as the retained leaf was validated and fingerprinted before.
+        let retained_fingerprint = previous
+            .filter(|previous| node.children.is_empty() && std::ptr::eq(*previous, node))
+            .and(self.previous)
+            .and_then(|snapshot| snapshot.fingerprints.get(&(node.id, node.generation)).copied());
+        if retained_fingerprint.is_none() {
+            self.validate_fields(node)?;
+        }
+        for (index, child) in node.children.iter().enumerate() {
+            let previous_child = previous.and_then(|previous| previous.children.get(index));
+            self.validate_node(child, previous_child.map(|child| &**child), depth + 1)?;
+        }
+        let fingerprint = match retained_fingerprint {
+            Some(fingerprint) => fingerprint,
+            None => self.subtree_fingerprint(node)?,
+        };
+        let key = (node.id, node.generation);
+        let child_count = node.children.iter().try_fold(0_usize, |count, child| {
+            let child_key = (child.id, child.generation);
+            let child_count = self
+                .subtree_counts
+                .get(&child_key)
+                .copied()
+                .ok_or_else(|| LayoutError::invalid("layout subtree count is missing"))?;
+            count.checked_add(child_count).ok_or_else(LayoutError::overflow)
+        })?;
+        let subtree_count = child_count.checked_add(1).ok_or_else(LayoutError::overflow)?;
+        // A sticky box and its ancestors depend on their scrollports, not only on their own
+        // fingerprints, so they are never copied from the previous solve.
+        let subtree_dirty = self.dirty_ids.contains(&node.id)
+            || node.position == LayoutPosition::Sticky
+            || node.children.iter().any(|child| {
+                self.subtree_dirty.get(&(child.id, child.generation)).copied().unwrap_or(true)
+            });
+        self.subtree_fingerprints.insert(key, fingerprint);
+        self.subtree_counts.insert(key, subtree_count);
+        self.subtree_dirty.insert(key, subtree_dirty);
+        Ok(())
+    }
+
+    fn validate_fields(&self, node: &LayoutNode) -> Result<(), LayoutError> {
         self.validate_length(node.width)?;
         self.validate_length(node.height)?;
         self.validate_length(node.flex_basis)?;
@@ -237,31 +279,6 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         if let Some(baseline) = node.baseline {
             self.validate_dimension(baseline, "baseline metric")?;
         }
-        for child in &node.children {
-            self.validate_node(child, depth + 1)?;
-        }
-        let fingerprint = self.subtree_fingerprint(node)?;
-        let key = (node.id, node.generation);
-        let child_count = node.children.iter().try_fold(0_usize, |count, child| {
-            let child_key = (child.id, child.generation);
-            let child_count = self
-                .subtree_counts
-                .get(&child_key)
-                .copied()
-                .ok_or_else(|| LayoutError::invalid("layout subtree count is missing"))?;
-            count.checked_add(child_count).ok_or_else(LayoutError::overflow)
-        })?;
-        let subtree_count = child_count.checked_add(1).ok_or_else(LayoutError::overflow)?;
-        // A sticky box and its ancestors depend on their scrollports, not only on their own
-        // fingerprints, so they are never copied from the previous solve.
-        let subtree_dirty = self.dirty_ids.contains(&node.id)
-            || node.position == LayoutPosition::Sticky
-            || node.children.iter().any(|child| {
-                self.subtree_dirty.get(&(child.id, child.generation)).copied().unwrap_or(true)
-            });
-        self.subtree_fingerprints.insert(key, fingerprint);
-        self.subtree_counts.insert(key, subtree_count);
-        self.subtree_dirty.insert(key, subtree_dirty);
         Ok(())
     }
 

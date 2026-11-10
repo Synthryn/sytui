@@ -299,6 +299,35 @@ fn large_tree_leaf_update_bounds_fresh_geometry_and_accounts_mapping() {
 }
 
 #[test]
+fn shared_leaves_follow_a_sibling_that_changes_width() {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    let initial = wide_request(64, None);
+    adapter.solve_incremental(&initial, &mut cache, &[1]).expect("initial solve");
+
+    // Every other leaf keeps its allocation but moves right: reuse must not copy stale boxes.
+    let mut changed = initial.clone();
+    let mut grown = (*changed.root.children[10]).clone();
+    grown.width = LayoutLength::fixed(3);
+    let grown_id = grown.id;
+    changed.root.width = LayoutLength::fixed(66);
+    changed.root.children[10] = std::sync::Arc::new(grown);
+    let partial =
+        adapter.solve_incremental(&changed, &mut cache, &[1, grown_id]).expect("shared leaf solve");
+    assert_eq!(partial, adapter.solve(&changed).expect("full solve"));
+
+    let mut shrunk = changed.clone();
+    let mut restored = (*shrunk.root.children[10]).clone();
+    restored.width = LayoutLength::fixed(1);
+    shrunk.root.width = LayoutLength::fixed(64);
+    shrunk.root.children[10] = std::sync::Arc::new(restored);
+    let partial = adapter
+        .solve_incremental(&shrunk, &mut cache, &[1, grown_id])
+        .expect("restored leaf solve");
+    assert_eq!(partial, adapter.solve(&shrunk).expect("full solve"));
+}
+
+#[test]
 fn malformed_partial_requests_reject_atomically_before_dirty_membership() {
     let sized_limits = LayoutLimits::new(3, 8, 32).expect("sized layout limits");
     let sized_adapter = LayoutAdapter::with_limits(sized_limits);

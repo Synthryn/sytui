@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::context::SolveContext;
-use super::helpers::scroll_axes;
+use super::helpers::{IdMap, scroll_axes};
 use super::limits::LayoutError;
 use super::model::{
     LayoutInset, LayoutNode, LayoutPlacement, LayoutPosition, LayoutRect, LayoutVisibleChildAnchor,
@@ -234,7 +234,7 @@ impl SolveContext<'_, '_> {
 pub(super) fn committed_scroll_anchors(
     root: &LayoutNode,
     placements: &[LayoutPlacement],
-    ranges: &BTreeMap<u64, (usize, usize)>,
+    ranges: &IdMap<u64, (usize, usize)>,
     overlays: &[super::model::LayoutOverlay],
 ) -> Result<Vec<LayoutVisibleChildAnchor>, LayoutError> {
     if !placements.iter().any(|placement| !placement.is_overlay && placement.scroll_axes.rows) {

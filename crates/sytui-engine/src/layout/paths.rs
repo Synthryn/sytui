@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use super::helpers::IdMap;
 
 use super::limits::LayoutError;
 use super::model::{LayoutNode, LayoutPlacement};
@@ -6,12 +6,12 @@ use super::model::{LayoutNode, LayoutPlacement};
 pub(crate) fn build_placement_ranges(
     node: &LayoutNode,
     placements: &[LayoutPlacement],
-) -> Result<BTreeMap<u64, (usize, usize)>, LayoutError> {
+) -> Result<IdMap<u64, (usize, usize)>, LayoutError> {
     fn visit(
         node: &LayoutNode,
         placements: &[LayoutPlacement],
         cursor: &mut usize,
-        ranges: &mut BTreeMap<u64, (usize, usize)>,
+        ranges: &mut IdMap<u64, (usize, usize)>,
     ) -> Result<(), LayoutError> {
         let start = *cursor;
         let placement = placements
@@ -29,18 +29,18 @@ pub(crate) fn build_placement_ranges(
     }
 
     let mut cursor = 0;
-    let mut ranges = BTreeMap::new();
+    let mut ranges = IdMap::default();
     visit(node, placements, &mut cursor, &mut ranges)?;
     Ok(ranges)
 }
 
 pub(crate) fn build_node_paths(
     node: &LayoutNode,
-) -> Result<BTreeMap<(u64, u64), Vec<usize>>, LayoutError> {
+) -> Result<IdMap<(u64, u64), Vec<usize>>, LayoutError> {
     fn visit(
         node: &LayoutNode,
         path: &mut Vec<usize>,
-        paths: &mut BTreeMap<(u64, u64), Vec<usize>>,
+        paths: &mut IdMap<(u64, u64), Vec<usize>>,
     ) -> Result<(), LayoutError> {
         let key = (node.id, node.generation);
         if paths.insert(key, path.clone()).is_some() {
@@ -54,7 +54,7 @@ pub(crate) fn build_node_paths(
         Ok(())
     }
 
-    let mut paths = BTreeMap::new();
+    let mut paths = IdMap::default();
     visit(node, &mut Vec::new(), &mut paths)?;
     Ok(paths)
 }

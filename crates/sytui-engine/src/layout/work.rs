@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -209,11 +208,11 @@ pub(crate) struct LayoutSnapshot {
     pub(crate) request: LayoutRequest,
     pub(crate) result: LayoutResult,
     pub(crate) fingerprints: IdMap<(u64, u64), u64>,
-    pub(crate) node_paths: Arc<BTreeMap<(u64, u64), Vec<usize>>>,
-    pub(crate) placement_ranges: Arc<BTreeMap<u64, (usize, usize)>>,
+    pub(crate) node_paths: Arc<IdMap<(u64, u64), Vec<usize>>>,
+    pub(crate) placement_ranges: Arc<IdMap<u64, (usize, usize)>>,
     pub(crate) visible_scroll_anchors: Vec<LayoutVisibleChildAnchor>,
-    pub(crate) inherited_clips: BTreeMap<u64, Option<LayoutRect>>,
-    pub(crate) containing_blocks: BTreeMap<u64, Option<NodeBox>>,
+    pub(crate) inherited_clips: IdMap<u64, Option<LayoutRect>>,
+    pub(crate) containing_blocks: IdMap<u64, Option<NodeBox>>,
 }
 
 /// Whether two layout trees differ at most in `content_revision`. Shared subtrees compare by
