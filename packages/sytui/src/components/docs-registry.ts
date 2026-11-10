@@ -26,7 +26,6 @@ import toggleButtonGroupDoc from "./toggle-button-group/toggle-button-group.doc.
 import toggleButtonDoc from "./toggle-button/toggle-button.doc.ts";
 import toolbarDoc from "./toolbar/toolbar.doc.ts";
 
-
 /** The order the showcase sidebar lists groups in; one entry per `ComponentGroup`. */
 export const GROUP_ORDER: readonly ComponentGroup[] = [
   "Actions",
@@ -68,5 +67,6 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   toggleButtonDoc,
   toolbarDoc,
 ].toSorted(
-  (a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.name.localeCompare(b.name),
+  (a, b) =>
+    GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.name.localeCompare(b.name),
 );
