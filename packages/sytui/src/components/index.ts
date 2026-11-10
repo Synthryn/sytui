@@ -119,3 +119,14 @@ export {
   type I18nProviderProps,
   type Locale,
 } from "./shared/i18n.ts";
+export {
+  Collection,
+  Header,
+  HeaderContext,
+  asCollectionItem,
+  useFilter,
+  type CollectionProps,
+  type Filter,
+  type HeaderProps,
+  type HeaderRenderProps,
+} from "./shared/collections/index.ts";

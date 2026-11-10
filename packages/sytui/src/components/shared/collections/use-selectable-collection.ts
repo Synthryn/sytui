@@ -1,0 +1,271 @@
+import { useEffect } from "react";
+import type { Key, ListState } from "react-stately";
+import type { DirectKeyEvent } from "../../../direct-events.ts";
+import type { KeyboardEvent, StateEvent } from "../events.ts";
+import { useKeyboard } from "../keyboard.ts";
+import { useEvent } from "../utils.ts";
+import type { KeyboardDelegate } from "./keyboard-delegate.ts";
+import { hasNonContiguousModifier, hasPrimaryModifier } from "./modifiers.ts";
+import { useTypeSelect } from "./use-type-select.ts";
+
+/** The selection manager every collection state hook returns (`useListState().selectionManager`). */
+export type CollectionSelectionManager = ListState<unknown>["selectionManager"];
+
+export interface UseSelectableCollectionProps {
+  selectionManager: CollectionSelectionManager;
+  keyboardDelegate: KeyboardDelegate;
+  /** Focus an item when the collection mounts: its first or last, or the first selected one. */
+  autoFocus?: boolean | "first" | "last" | undefined;
+  /** Up at the first item goes to the last, and the reverse. */
+  shouldFocusWrap?: boolean | undefined;
+  /** Ctrl+A does nothing. */
+  disallowSelectAll?: boolean | undefined;
+  /** Moving focus replaces the selection. Default: `selectionBehavior === "replace"`. */
+  selectOnFocus?: boolean | undefined;
+  disallowTypeAhead?: boolean | undefined;
+  /** What Escape does with a non-empty selection. Default `"clearSelection"`. */
+  escapeKeyBehavior?: "clearSelection" | "none" | undefined;
+  /**
+   * The arrow keys the collection takes: `"vertical"` (default) Up/Down, `"horizontal"`
+   * Left/Right, `"both"` all four (grids, tag groups). Others run on to the item and ancestors.
+   */
+  orientation?: "vertical" | "horizontal" | "both" | undefined;
+  /** Left and Right swap in `"rtl"`. */
+  direction?: "ltr" | "rtl" | undefined;
+}
+
+export interface SelectableCollectionResult {
+  /** Spread on the collection's root element: key handling and focus-within tracking. */
+  collectionProps: {
+    onKeyDown?: (event: DirectKeyEvent) => void;
+    onFocusWithin: (event: StateEvent) => void;
+    onBlurWithin: (event: StateEvent) => void;
+  };
+  /**
+   * The one item Tab reaches (`useSelectableItem({ isTabStop })`): the focused item, else the
+   * first selected one, else the first. Null for an empty collection.
+   */
+  tabStopKey: Key | null;
+}
+
+interface KeyContext {
+  manager: CollectionSelectionManager;
+  delegate: KeyboardDelegate;
+  shouldFocusWrap: boolean;
+  selectOnFocus: boolean;
+  disallowSelectAll: boolean;
+  escapeKeyBehavior: "clearSelection" | "none";
+  vertical: boolean;
+  horizontal: boolean;
+  direction: "ltr" | "rtl";
+}
+
+/** Moves focus to `key`: Shift extends the range, otherwise focus replaces the selection when it follows focus. */
+function navigateTo(context: KeyContext, key: Key | null, event: KeyboardEvent): void {
+  const { manager, selectOnFocus } = context;
+  if (key === null) return;
+  manager.setFocusedKey(key);
+  if (event.modifiers.includes("shift") && manager.selectionMode === "multiple") {
+    manager.extendSelection(key);
+  } else if (selectOnFocus && !hasNonContiguousModifier(event.modifiers)) {
+    manager.replaceSelection(key);
+  }
+}
+
+interface Arrow {
+  vertical: boolean;
+  supported: boolean;
+  step: (from: Key) => Key | null;
+  /** Where a step off the end wraps to. */
+  wrapTo: "first" | "last";
+}
+
+function arrowOf(key: string, delegate: KeyboardDelegate, direction: "ltr" | "rtl"): Arrow | null {
+  const rtl = direction === "rtl";
+  switch (key) {
+    case "arrowdown":
+      return {
+        vertical: true,
+        supported: delegate.getKeyBelow !== undefined,
+        step: (from) => delegate.getKeyBelow?.(from) ?? null,
+        wrapTo: "first",
+      };
+    case "arrowup":
+      return {
+        vertical: true,
+        supported: delegate.getKeyAbove !== undefined,
+        step: (from) => delegate.getKeyAbove?.(from) ?? null,
+        wrapTo: "last",
+      };
+    case "arrowleft":
+      return {
+        vertical: false,
+        supported: delegate.getKeyLeftOf !== undefined,
+        step: (from) => delegate.getKeyLeftOf?.(from) ?? null,
+        wrapTo: rtl ? "first" : "last",
+      };
+    case "arrowright":
+      return {
+        vertical: false,
+        supported: delegate.getKeyRightOf !== undefined,
+        step: (from) => delegate.getKeyRightOf?.(from) ?? null,
+        wrapTo: rtl ? "last" : "first",
+      };
+    default:
+      return null;
+  }
+}
+
+function handleArrow(context: KeyContext, arrow: Arrow, event: KeyboardEvent): boolean {
+  const { manager, delegate } = context;
+  if (!arrow.supported || (arrow.vertical ? !context.vertical : !context.horizontal)) return false;
+  event.preventDefault();
+  const from = manager.focusedKey;
+  let next = from === null ? (delegate.getFirstKey?.() ?? null) : arrow.step(from);
+  if (next === null && context.shouldFocusWrap) {
+    next =
+      arrow.wrapTo === "first"
+        ? (delegate.getFirstKey?.(from) ?? null)
+        : (delegate.getLastKey?.(from) ?? null);
+  }
+  navigateTo(context, next, event);
+  return true;
+}
+
+function handleEdgeOrPage(context: KeyContext, key: string, event: KeyboardEvent): boolean {
+  const { manager, delegate } = context;
+  const focused = manager.focusedKey;
+  const global = hasPrimaryModifier(event.modifiers);
+  let target: Key | null | undefined;
+  if (key === "home" || key === "end") {
+    // Shift+Home with nothing focused has no anchor to extend from.
+    if (focused === null && event.modifiers.includes("shift")) return false;
+    target =
+      key === "home"
+        ? delegate.getFirstKey?.(focused, global)
+        : delegate.getLastKey?.(focused, global);
+  } else if (focused !== null) {
+    target =
+      key === "pagedown"
+        ? delegate.getKeyPageBelow?.(focused)
+        : delegate.getKeyPageAbove?.(focused);
+  }
+  if (target === undefined) return false;
+  event.preventDefault();
+  navigateTo(context, target, event);
+  return true;
+}
+
+function handleSelectionKey(context: KeyContext, key: string, event: KeyboardEvent): boolean {
+  const { manager } = context;
+  if (key === "a") {
+    if (
+      !hasPrimaryModifier(event.modifiers) ||
+      manager.selectionMode !== "multiple" ||
+      context.disallowSelectAll
+    ) {
+      return false;
+    }
+    event.preventDefault();
+    manager.selectAll();
+    return true;
+  }
+  if (
+    key !== "escape" ||
+    context.escapeKeyBehavior !== "clearSelection" ||
+    manager.disallowEmptySelection ||
+    manager.selectedKeys.size === 0
+  ) {
+    return false;
+  }
+  event.preventDefault();
+  manager.clearSelection();
+  return true;
+}
+
+/** Whether the collection took `event`; a key it takes is prevented (so the host does not scroll or press). */
+function handleKey(context: KeyContext, event: KeyboardEvent): boolean {
+  const key = event.key.toLowerCase();
+  const arrow = arrowOf(key, context.delegate, context.direction);
+  if (arrow !== null) return handleArrow(context, arrow, event);
+  if (key === "home" || key === "end" || key === "pagedown" || key === "pageup") {
+    return handleEdgeOrPage(context, key, event);
+  }
+  return handleSelectionKey(context, key, event);
+}
+
+/**
+ * Keyboard and focus for a collection of items with roving focus (react-aria's
+ * `useSelectableCollection`): arrows, Home/End, PageUp/PageDown, typeahead, Shift to extend a
+ * range, Ctrl to move without selecting, Ctrl+A, Escape; Tab leaves because only the tab stop
+ * is in the tab order. A key the collection does not take is left to run on.
+ */
+export function useSelectableCollection(
+  props: UseSelectableCollectionProps,
+): SelectableCollectionResult {
+  const {
+    selectionManager: manager,
+    keyboardDelegate: delegate,
+    orientation = "vertical",
+    autoFocus = false,
+  } = props;
+  const selectOnFocus = props.selectOnFocus ?? manager.selectionBehavior === "replace";
+  const { typeSelectProps } = useTypeSelect({
+    keyboardDelegate: delegate,
+    selectionManager: manager,
+    onTypeSelect: selectOnFocus ? (key) => manager.replaceSelection(key) : undefined,
+  });
+  const context: KeyContext = {
+    manager,
+    delegate,
+    shouldFocusWrap: props.shouldFocusWrap ?? false,
+    selectOnFocus,
+    disallowSelectAll: props.disallowSelectAll ?? false,
+    escapeKeyBehavior: props.escapeKeyBehavior ?? "clearSelection",
+    vertical: orientation !== "horizontal",
+    horizontal: orientation !== "vertical",
+    direction: props.direction ?? "ltr",
+  };
+  const { keyboardProps } = useKeyboard({
+    onKeyDown: (event) => {
+      // Arrow keys, Home/End and typing belong to a text field inside an item.
+      const handled =
+        event.target.kind !== "input" &&
+        (handleKey(context, event) ||
+          (props.disallowTypeAhead !== true && typeSelectProps.onKeyDown?.(event) === true));
+      if (!handled) event.continuePropagation();
+    },
+  });
+
+  const onFocusWithin = useEvent((): void => manager.setFocused(true));
+  const onBlurWithin = useEvent((): void => manager.setFocused(false));
+  const focusOnMount = useEvent((): void => {
+    if (autoFocus === false) return;
+    let key: Key | null = null;
+    if (autoFocus === "first") key = delegate.getFirstKey?.() ?? null;
+    else if (autoFocus === "last") key = delegate.getLastKey?.() ?? null;
+    const selected = manager.firstSelectedKey;
+    if (selected !== null && manager.canSelectItem(selected)) key = selected;
+    manager.setFocused(true);
+    manager.setFocusedKey(key ?? tabStopOf(manager, delegate));
+  });
+  useEffect(() => focusOnMount(), [focusOnMount]);
+
+  return {
+    collectionProps: { ...keyboardProps, onFocusWithin, onBlurWithin },
+    tabStopKey: tabStopOf(manager, delegate),
+  };
+}
+
+function tabStopOf(manager: CollectionSelectionManager, delegate: KeyboardDelegate): Key | null {
+  const { focusedKey, firstSelectedKey } = manager;
+  if (focusedKey !== null && manager.collection.getItem(focusedKey) !== null) return focusedKey;
+  if (
+    firstSelectedKey !== null &&
+    manager.collection.getItem(firstSelectedKey) !== null &&
+    !manager.isDisabled(firstSelectedKey)
+  ) {
+    return firstSelectedKey;
+  }
+  return delegate.getFirstKey?.() ?? null;
+}

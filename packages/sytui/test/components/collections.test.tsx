@@ -1,0 +1,370 @@
+import { createElement as h, useState, type ReactElement } from "react";
+import { useListState, type Key, type Selection } from "react-stately";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  ListKeyboardDelegate,
+  assertUniqueKeys,
+  asCollectionItem,
+  resolveCollectionChildren,
+  selectItem,
+  useCollectionSource,
+  useFilter,
+  type Filter,
+  type ItemLayout,
+} from "../../src/components/shared/collections/index.ts";
+import { getFocused } from "../../src/direct-focus.ts";
+import {
+  Collection,
+  Header,
+  HarnessItem,
+  HarnessListBox,
+  HarnessSection,
+} from "./collections-harness.ts";
+import { mount, unmountAll } from "./support.ts";
+
+const Pure = (props: { id: string; children?: string }): ReactElement =>
+  h(HarnessItem, { ...props });
+const Hooked = (): ReactElement => {
+  useState(0);
+  return h(HarnessItem, { id: "h" }, "H");
+};
+const keysOf = (selection: Selection | undefined): Key[] =>
+  selection === undefined || selection === "all" ? [] : Array.from(selection);
+const GRID: Record<string, { x: number; y: number }> = {
+  a: { x: 0, y: 0 },
+  b: { x: 1, y: 0 },
+  c: { x: 0, y: 1 },
+  d: { x: 1, y: 1 },
+};
+const fruit = ["Apple", "Banana", "Cherry", "Éclair"];
+const staticItems = (): ReactElement[] =>
+  fruit.map((name) => h(HarnessItem, { id: name.toLowerCase(), key: name }, name));
+const focusAfter = async (
+  view: Awaited<ReturnType<typeof mount>>,
+  keys: string,
+): Promise<string | null | undefined> => {
+  await view.user.keyboard(keys);
+  return getFocused()?.id;
+};
+
+describe("collections: builder", () => {
+  afterEach(unmountAll);
+
+  it("renders static items as options with names", async () => {
+    const view = await mount(h(HarnessListBox, { "aria-label": "Fruit" }, ...staticItems()));
+    expect(view.getByRole("listbox", { name: "Fruit" })).toBeDefined();
+    expect(view.getByRole("option", { name: "Banana" })).toBeDefined();
+    expect(view.legacyUsage().bridgeMounts).toBe(0);
+  });
+
+  it("builds dynamic items from objects and keeps cached nodes for the same objects", async () => {
+    const items = fruit.map((name) => ({ id: name.toLowerCase(), name }));
+    let calls = 0;
+    const render = (item: { id: string; name: string }): ReactElement => {
+      calls += 1;
+      return h(HarnessItem, { id: item.id }, item.name);
+    };
+    const view = await mount(h(HarnessListBox, { items, children: render }));
+    const first = calls;
+    expect(first).toBe(4);
+    await view.rerender(h(HarnessListBox, { items: [...items], children: render }));
+    expect(calls).toBe(first);
+    expect(view.getByRole("option", { name: "Cherry" })).toBeDefined();
+  });
+
+  it("dependencies invalidate the cached nodes", async () => {
+    const items = [{ id: "a", name: "A" }];
+    let calls = 0;
+    const make =
+      (suffix: string) =>
+      (item: { id: string; name: string }): ReactElement => {
+        calls += 1;
+        return h(HarnessItem, { id: item.id }, `${item.name}${suffix}`);
+      };
+    const view = await mount(
+      h(HarnessListBox, { items, dependencies: ["x"], children: make("x") }),
+    );
+    await view.rerender(h(HarnessListBox, { items, dependencies: ["x"], children: make("x") }));
+    expect(calls).toBe(1);
+    await view.rerender(h(HarnessListBox, { items, dependencies: ["y"], children: make("y") }));
+    expect(calls).toBe(2);
+    expect(view.getByText("Ay")).toBeDefined();
+  });
+
+  it("sections: Header becomes the section's rendered content and navigation crosses sections", async () => {
+    const view = await mount(
+      h(
+        HarnessListBox,
+        { "aria-label": "Grouped" },
+        h(
+          HarnessSection,
+          { id: "s1", "aria-label": "First" },
+          h(Header, null, "First"),
+          h(HarnessItem, { id: "a" }, "A"),
+        ),
+        h(
+          HarnessSection,
+          { id: "s2", "aria-label": "Second" },
+          h(Header, null, "Second"),
+          h(Collection<{ id: string }>, {
+            items: [{ id: "b" }, { id: "c" }],
+            children: (item: { id: string }) => h(HarnessItem, { id: item.id }, item.id),
+          }),
+        ),
+      ),
+    );
+    expect(view.getByRole("group", { name: "Second" })).toBeDefined();
+    expect(await focusAfter(view, "{Tab}")).toBe("opt-a");
+    expect(await focusAfter(view, "{ArrowDown}")).toBe("opt-b");
+    expect(await focusAfter(view, "{ArrowDown}")).toBe("opt-c");
+    expect(await focusAfter(view, "{ArrowUp}{ArrowUp}")).toBe("opt-a");
+  });
+
+  it("expands pure wrapper item types and reports hook wrappers actionably", async () => {
+    const view = await mount(h(HarnessListBox, null, h(Pure, { id: "p", key: "p" }, "Pure")));
+    expect(view.getByRole("option", { name: "Pure" })).toBeDefined();
+
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let message = "";
+    function Probe(): ReactElement {
+      const [count] = useState(7);
+      try {
+        void resolveCollectionChildren(h(Hooked));
+      } catch (error) {
+        message = String(error);
+      }
+      return h("text", null, `count ${String(count)}`);
+    }
+    const probe = await mount(h(Probe));
+    spy.mockRestore();
+    expect(message).toMatch(/<Hooked> cannot be resolved as a collection item type/u);
+    expect(message).toMatch(/cannot use hooks/u);
+    expect(probe.getByText("count 7")).toBeDefined();
+  });
+
+  it("asCollectionItem lets a hook wrapper be an item type", async () => {
+    const Wrapped = asCollectionItem(function Wrapped(props: { id: string; children?: string }) {
+      useState(0);
+      return h(HarnessItem, props);
+    }, HarnessItem);
+    const view = await mount(h(HarnessListBox, null, h(Wrapped, { id: "w", key: "w" }, "Wrapped")));
+    expect(view.getByRole("option", { name: "Wrapped" })).toBeDefined();
+  });
+
+  it("rejects duplicate keys", async () => {
+    let keys: Key[] = [];
+    function Probe(): ReactElement {
+      const source = useCollectionSource<unknown>({
+        children: [
+          h(HarnessItem, { id: "d", key: "1" }, "One"),
+          h(HarnessItem, { id: "d", key: "2" }, "Two"),
+        ],
+      });
+      const state = useListState<unknown>(source);
+      keys = [...state.collection.getKeys()];
+      expect(() => assertUniqueKeys(state.collection)).toThrow(/Duplicate key "d"/u);
+      return h("text", null, "ok");
+    }
+    await mount(h(Probe));
+    expect(keys).toEqual(["d"]);
+  });
+});
+
+describe("collections: keyboard, typeahead and selection", () => {
+  afterEach(unmountAll);
+
+  it("Tab reaches one stop; arrows, Home, End, wrap and paging move focus; disabled keys are skipped", async () => {
+    const view = await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        h("view", { id: "lead", focusable: true }, h("text", null, "lead")),
+        h(
+          HarnessListBox,
+          { disabledKeys: ["banana"], pageSize: 2, shouldFocusWrap: true },
+          ...staticItems(),
+        ),
+        h("view", { id: "after", focusable: true }, h("text", null, "after")),
+      ),
+    );
+    expect(await focusAfter(view, "{Tab}")).toBe("opt-apple");
+    expect(await focusAfter(view, "{ArrowDown}")).toBe("opt-cherry");
+    expect(await focusAfter(view, "{End}")).toBe("opt-éclair");
+    expect(await focusAfter(view, "{ArrowDown}")).toBe("opt-apple");
+    expect(await focusAfter(view, "{ArrowUp}")).toBe("opt-éclair");
+    expect(await focusAfter(view, "{Home}")).toBe("opt-apple");
+    expect(await focusAfter(view, "{PageDown}")).toBe("opt-éclair");
+    expect(await focusAfter(view, "{Tab}")).toBe("after");
+  });
+
+  it("disabledBehavior selection keeps disabled items focusable but unselectable", async () => {
+    const picks: Selection[] = [];
+    const view = await mount(
+      h(
+        HarnessListBox,
+        {
+          disabledKeys: ["banana"],
+          disabledBehavior: "selection",
+          selectionMode: "multiple",
+          onSelectionChange: (keys) => picks.push(keys),
+        },
+        ...staticItems(),
+      ),
+    );
+    await view.user.keyboard("{Tab}{ArrowDown}");
+    expect(getFocused()?.id).toBe("opt-banana");
+    await view.user.keyboard("{Space}");
+    expect(picks).toEqual([]);
+  });
+
+  it("typeahead matches prefixes, ignores case and accents, and resets after a pause", async () => {
+    const view = await mount(h(HarnessListBox, null, ...staticItems()));
+    await view.user.keyboard("{Tab}");
+    expect(await focusAfter(view, "c")).toBe("opt-cherry");
+    expect(await focusAfter(view, "e")).toBe("opt-cherry");
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    expect(await focusAfter(view, "e")).toBe("opt-éclair");
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    expect(await focusAfter(view, "b")).toBe("opt-banana");
+  });
+
+  it("selection: single replaces, toggle multiple toggles, replace behaviour follows focus, Shift extends, Ctrl+A and Escape", async () => {
+    const single: Selection[] = [];
+    const view = await mount(
+      h(HarnessListBox, { onSelectionChange: (keys) => single.push(keys) }, ...staticItems()),
+    );
+    await view.user.press(view.getByRole("option", { name: "Cherry" }));
+    expect(view.getByRole("option", { name: "Cherry", selected: true })).toBeDefined();
+    await view.unmount();
+
+    const multi: Selection[] = [];
+    const toggled = await mount(
+      h(
+        HarnessListBox,
+        { selectionMode: "multiple", onSelectionChange: (keys) => multi.push(keys) },
+        ...staticItems(),
+      ),
+    );
+    await toggled.user.keyboard("{Tab}{Space}{ArrowDown}{Space}");
+    expect(toggled.getByRole("option", { selected: true, name: "Apple" })).toBeDefined();
+    expect(toggled.getByRole("option", { selected: true, name: "Banana" })).toBeDefined();
+    await toggled.user.keyboard("{Escape}");
+    expect(keysOf(multi.at(-1))).toEqual([]);
+    await toggled.user.keyboard("{Ctrl+a}");
+    expect(multi.at(-1)).toEqual("all");
+    await toggled.unmount();
+
+    const replace = await mount(
+      h(
+        HarnessListBox,
+        { selectionMode: "multiple", selectionBehavior: "replace" },
+        ...staticItems(),
+      ),
+    );
+    await replace.user.keyboard("{Tab}{ArrowDown}");
+    expect(replace.getByRole("option", { selected: true, name: "Banana" })).toBeDefined();
+    await replace.user.keyboard("{Shift+ArrowDown}");
+    expect(replace.getByRole("option", { selected: true, name: "Cherry" })).toBeDefined();
+    expect(replace.getByRole("option", { selected: true, name: "Banana" })).toBeDefined();
+  });
+
+  it("disallowEmptySelection keeps the last selection; selectionMode none selects nothing; Enter runs onAction", async () => {
+    const actions: Key[] = [];
+    const view = await mount(
+      h(
+        HarnessListBox,
+        { selectionMode: "none", onAction: (key) => actions.push(key) },
+        ...staticItems(),
+      ),
+    );
+    await view.user.keyboard("{Tab}{ArrowDown}{Enter}");
+    expect(actions).toEqual(["banana"]);
+    await view.unmount();
+
+    const kept = await mount(
+      h(
+        HarnessListBox,
+        { defaultSelectedKeys: new Set(["apple"]), disallowEmptySelection: true },
+        ...staticItems(),
+      ),
+    );
+    await kept.user.keyboard("{Tab}{Space}");
+    expect(kept.getByRole("option", { name: "Apple", selected: true })).toBeDefined();
+  });
+
+  it("moves focus on when the focused item disappears", async () => {
+    const view = await mount(h(HarnessListBox, null, ...staticItems()));
+    await view.user.keyboard("{Tab}{ArrowDown}");
+    expect(getFocused()?.id).toBe("opt-banana");
+    await view.rerender(h(HarnessListBox, null, ...staticItems().filter((_, i) => i !== 1)));
+    await view.user.keyboard("{ArrowDown}");
+    expect(getFocused()?.id).toBe("opt-éclair");
+  });
+});
+
+describe("collections: delegate, selectItem and useFilter", () => {
+  it("grid layout keeps Up/Down in the column; rtl swaps Left/Right; rect paging", async () => {
+    let probe: ListKeyboardDelegate | undefined;
+    const itemLayout: ItemLayout = {
+      getItemRect: (key) => ({ ...GRID[String(key)], width: 1, height: 1 }),
+      getVisibleRect: () => ({ x: 0, y: 0, width: 2, height: 2 }),
+    };
+    function Probe(): ReactElement {
+      const source = useCollectionSource<unknown>({
+        children: [
+          ["a", "b", "c", "d"].map((id) => h(HarnessItem, { id, key: id, textValue: id }, id)),
+        ],
+      });
+      const state = useListState<unknown>(source);
+      probe = new ListKeyboardDelegate({
+        collection: state.collection,
+        layout: "grid",
+        itemLayout,
+        direction: "rtl",
+      });
+      return h("text", null, "x");
+    }
+    const view = await mount(h(Probe));
+    {
+      expect(probe?.getKeyBelow("a")).toBe("c");
+      expect(probe?.getKeyAbove("d")).toBe("b");
+      expect(probe?.getKeyRightOf("b")).toBe("a");
+      expect(probe?.getKeyLeftOf("a")).toBe("b");
+      expect(probe?.getKeyPageBelow("a")).toBe("c");
+      await view.unmount();
+    }
+  });
+
+  it("selectItem honours modifiers", () => {
+    const calls: string[] = [];
+    const manager = {
+      selectionMode: "multiple",
+      selectionBehavior: "replace",
+      toggleSelection: () => calls.push("toggle"),
+      extendSelection: () => calls.push("extend"),
+      replaceSelection: () => calls.push("replace"),
+      select: () => calls.push("select"),
+    };
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a stub with the methods selectItem calls
+    const stub = manager as unknown as Parameters<typeof selectItem>[0];
+    selectItem(stub, "k", { pointerType: "mouse" });
+    selectItem(stub, "k", { pointerType: "mouse", modifiers: ["shift"] });
+    selectItem(stub, "k", { pointerType: "mouse", modifiers: ["ctrl"] });
+    selectItem(stub, "k", { pointerType: "keyboard", modifiers: ["ctrl"] });
+    expect(calls).toEqual(["replace", "extend", "toggle", "toggle"]);
+  });
+
+  it("useFilter matches case- and accent-insensitively", async () => {
+    let filter: Filter | undefined;
+    function Probe(): ReactElement {
+      filter = useFilter();
+      return h("text", null, "f");
+    }
+    await mount(h(Probe));
+    expect(filter?.contains("Crème brûlée", "BRULEE")).toBe(true);
+    expect(filter?.startsWith("Apple", "app")).toBe(true);
+    expect(filter?.endsWith("Apple", "PLE")).toBe(true);
+    expect(filter?.contains("Apple", "z")).toBe(false);
+    await unmountAll();
+  });
+});

@@ -1,0 +1,82 @@
+import { useEffect, useRef } from "react";
+import type { Key } from "react-stately";
+import type { KeyboardEvent } from "../events.ts";
+import { hasPrimaryModifier } from "./modifiers.ts";
+import type { KeyboardDelegate } from "./keyboard-delegate.ts";
+
+/** How long a pause ends the typed prefix. */
+export const TYPE_SELECT_TIMEOUT_MS = 1000;
+
+export interface UseTypeSelectProps {
+  keyboardDelegate: KeyboardDelegate;
+  selectionManager: {
+    readonly focusedKey: Key | null;
+    setFocusedKey(key: Key | null): void;
+  };
+  /** Called with the key typeahead moved focus to. */
+  onTypeSelect?: ((key: Key) => void) | undefined;
+}
+
+export interface TypeSelectResult {
+  /**
+   * Feed key events to it (from `useKeyboard`): returns whether the key was typeahead's. A key
+   * that was not is left to run on; a handled Space inside a word is not a press.
+   */
+  typeSelectProps: { onKeyDown?: (event: KeyboardEvent) => boolean };
+}
+
+/** The character a key stroke types, if it types one (printable keys arrive as `text`). */
+function characterOf(event: KeyboardEvent): string | null {
+  const text = event.text ?? (event.key.length === 1 ? event.key : null);
+  return text !== null && text.length > 0 && !/\p{Cc}/u.test(text) ? text : null;
+}
+
+/**
+ * Typeahead: typed characters accumulate into a prefix that expires after a second of silence,
+ * and focus moves to the next item whose text starts with it (the whole collection is searched
+ * when nothing after the focused item matches). Nothing happens without
+ * `keyboardDelegate.getKeyForSearch`.
+ */
+export function useTypeSelect(props: UseTypeSelectProps): TypeSelectResult {
+  const { keyboardDelegate, selectionManager, onTypeSelect } = props;
+  const search = useRef<{ text: string; timer: NodeJS.Timeout | undefined }>({
+    text: "",
+    timer: undefined,
+  });
+  useEffect(
+    () => () => {
+      clearTimeout(search.current.timer);
+    },
+    [],
+  );
+  if (keyboardDelegate.getKeyForSearch === undefined) return { typeSelectProps: {} };
+  const onKeyDown = (event: KeyboardEvent): boolean => {
+    const character = characterOf(event);
+    const state = search.current;
+    if (
+      character === null ||
+      event.target.kind === "input" ||
+      hasPrimaryModifier(event.modifiers) ||
+      // A leading space is a press, not a search.
+      (state.text.length === 0 && character === " ")
+    ) {
+      return false;
+    }
+    if (character === " " && state.text.trim().length > 0) event.preventDefault();
+    state.text += character;
+    const key =
+      keyboardDelegate.getKeyForSearch?.(state.text, selectionManager.focusedKey) ??
+      keyboardDelegate.getKeyForSearch?.(state.text) ??
+      null;
+    if (key !== null) {
+      selectionManager.setFocusedKey(key);
+      onTypeSelect?.(key);
+    }
+    clearTimeout(state.timer);
+    state.timer = setTimeout(() => {
+      state.text = "";
+    }, TYPE_SELECT_TIMEOUT_MS);
+    return true;
+  };
+  return { typeSelectProps: { onKeyDown } };
+}

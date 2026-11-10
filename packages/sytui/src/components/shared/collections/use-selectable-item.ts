@@ -1,0 +1,182 @@
+import { useEffect, useRef, type Ref } from "react";
+import type { Key } from "react-stately";
+import type { DirectHandle } from "@sytui/react";
+import type { KeyboardEvent, PressEvent } from "../events.ts";
+import { useFocusable } from "../focus.ts";
+import { usePress } from "../press.ts";
+import { useEvent } from "../utils.ts";
+import { hasNonContiguousModifier, hasPrimaryModifier } from "./modifiers.ts";
+import type { CollectionSelectionManager } from "./use-selectable-collection.ts";
+
+/** What selects an item: a press, with the modifiers held (a pointer press carries none until the host reports them). */
+export interface SelectGesture {
+  pointerType: "keyboard" | "mouse";
+  modifiers?: readonly string[] | undefined;
+}
+
+/**
+ * Selects `key` the way React Aria does for a press: Shift extends the range, Ctrl toggles, a
+ * plain press toggles in `selectionBehavior: "toggle"` and replaces in `"replace"`, and a single
+ * selection replaces (or toggles the selected one off unless the selection cannot be empty).
+ * Ctrl or Alt with a key press toggles in any mode.
+ */
+export function selectItem(
+  manager: CollectionSelectionManager,
+  key: Key,
+  gesture: SelectGesture,
+): void {
+  const modifiers = gesture.modifiers ?? [];
+  if (gesture.pointerType === "keyboard" && hasNonContiguousModifier(modifiers)) {
+    manager.toggleSelection(key);
+  } else if (manager.selectionMode === "single") {
+    manager.select(key);
+  } else if (manager.selectionMode === "multiple") {
+    if (modifiers.includes("shift")) manager.extendSelection(key);
+    else if (manager.selectionBehavior === "toggle" || hasPrimaryModifier(modifiers)) {
+      manager.toggleSelection(key);
+    } else manager.replaceSelection(key);
+  }
+}
+
+export interface UseSelectableItemProps {
+  selectionManager: CollectionSelectionManager;
+  key: Key;
+  /** This item is the one Tab reaches (`useSelectableCollection().tabStopKey === key`). */
+  isTabStop?: boolean | undefined;
+  /** Select (or act) when the press is released instead of when it starts: menus and select lists. */
+  shouldSelectOnPressUp?: boolean | undefined;
+  /** Focus stays in another element (a combo box input); the item is never focused natively. */
+  shouldUseVirtualFocus?: boolean | undefined;
+  /** The item's primary or secondary action (see `hasAction`). */
+  onAction?: (() => void) | undefined;
+  /** Keys that run the action of an item that has one. Default `["enter"]`; menus add `"space"`. */
+  actionKeys?: readonly ("enter" | "space")[] | undefined;
+  /** Moves native focus to the item. Default: `ref.focus()`; rows with focusable cells override. */
+  focus?: (() => void) | undefined;
+  ref?: Ref<DirectHandle> | undefined;
+}
+
+export interface SelectableItemResult {
+  /** Spread on the item's host element. */
+  itemProps: Record<string, unknown>;
+  /** Attach to the host element: it fills the caller's ref as well. */
+  ref: Ref<DirectHandle> | undefined;
+  isPressed: boolean;
+  isSelected: boolean;
+  /** The collection's focused item, while the collection has focus. */
+  isFocused: boolean;
+  isFocusVisible: boolean;
+  /** Not focusable, not selectable: in `disabledKeys` (or `isDisabled`) with `disabledBehavior: "all"`. */
+  isDisabled: boolean;
+  allowsSelection: boolean;
+  /** Pressing the item runs `onAction`. */
+  hasAction: boolean;
+}
+
+function isSpace(key: string): boolean {
+  return key === " " || key === "space";
+}
+
+/**
+ * Press, selection and focus of one collection item (react-aria's `useSelectableItem`).
+ * Roving focus: only the tab stop is in the tab order, and moving the collection's focused
+ * key moves native focus to the item. A press selects (or, with `onAction`, acts) the way
+ * RAC does for `selectionMode` and `selectionBehavior`: with an action and nothing to select,
+ * or in toggle mode with an empty selection, the action is primary and replaces selecting;
+ * in replace mode the action is secondary (Enter) and Space still selects.
+ */
+export function useSelectableItem(props: UseSelectableItemProps): SelectableItemResult {
+  const {
+    selectionManager: manager,
+    key,
+    isTabStop = false,
+    shouldSelectOnPressUp = false,
+    shouldUseVirtualFocus = false,
+    onAction,
+    actionKeys = ["enter"],
+  } = props;
+  const isDisabled = manager.isDisabled(key);
+  const allowsSelection = !isDisabled && manager.canSelectItem(key);
+  const allowsActions = onAction !== undefined && !isDisabled;
+  const replaces = manager.selectionBehavior === "replace";
+  const hasPrimaryAction =
+    allowsActions && (replaces ? !allowsSelection : !allowsSelection || manager.isEmpty);
+  const hasAction = hasPrimaryAction || (allowsActions && allowsSelection && replaces);
+  // The key stroke a keyboard press comes from: the host reports a press without it.
+  const stroke = useRef<{ key: string; modifiers: readonly string[] }>({ key: "", modifiers: [] });
+  const isFocusedKey = manager.focusedKey === key;
+
+  const focusable = useFocusable({
+    isDisabled,
+    excludeFromTabOrder: !isTabStop,
+    ref: props.ref,
+    onFocus: () => manager.setFocusedKey(key),
+    onKeyDown: (event: KeyboardEvent) => {
+      stroke.current = { key: event.key.toLowerCase(), modifiers: event.modifiers };
+      event.continuePropagation();
+    },
+  });
+
+  const act = (): void => onAction?.();
+  const select = (event: PressEvent): void => {
+    selectItem(manager, key, {
+      pointerType: event.pointerType,
+      modifiers: event.pointerType === "keyboard" ? stroke.current.modifiers : undefined,
+    });
+  };
+  const { pressProps, isPressed } = usePress({
+    isDisabled: !allowsSelection && !allowsActions,
+    onPressStart: (event) => {
+      if (event.pointerType === "keyboard") {
+        if ((!hasAction || isSpace(stroke.current.key)) && allowsSelection) select(event);
+      } else {
+        if (!shouldUseVirtualFocus) manager.setFocusedKey(key);
+        if (!shouldSelectOnPressUp && allowsSelection && !hasPrimaryAction) select(event);
+      }
+    },
+    onPress: (event) => {
+      if (event.pointerType === "keyboard") {
+        const pressed = stroke.current.key;
+        // Space selects what can be selected; it acts only on an item that cannot.
+        const runs = isSpace(pressed)
+          ? actionKeys.includes("space") && !allowsSelection
+          : pressed === "enter";
+        if (hasAction && runs) act();
+      } else if (hasPrimaryAction) act();
+      else if (shouldSelectOnPressUp && allowsSelection) select(event);
+    },
+  });
+
+  const handle = focusable.handle;
+  const customFocus = useEvent(props.focus);
+  const hasCustomFocus = props.focus !== undefined;
+  useEffect(() => {
+    if (!isFocusedKey || !manager.isFocused || shouldUseVirtualFocus || isDisabled) return;
+    if (hasCustomFocus) customFocus();
+    else handle.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    isFocusedKey,
+    manager.isFocused,
+    manager.childFocusStrategy,
+    shouldUseVirtualFocus,
+    isDisabled,
+  ]);
+
+  const isFocused = isFocusedKey && manager.isFocused;
+  return {
+    itemProps: {
+      ...focusable.focusableProps,
+      ...(shouldUseVirtualFocus ? { focusable: false } : {}),
+      ...pressProps,
+    },
+    ref: focusable.ref,
+    isPressed,
+    isSelected: manager.isSelected(key),
+    isFocused,
+    isFocusVisible: shouldUseVirtualFocus ? isFocused : focusable.isFocusVisible,
+    isDisabled,
+    allowsSelection,
+    hasAction,
+  };
+}
