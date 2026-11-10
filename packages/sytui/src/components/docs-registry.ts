@@ -56,6 +56,12 @@ import selectDoc from "./select/select.doc.ts";
 import separatorDoc from "./separator/separator.doc.ts";
 import sliderDoc from "./slider/slider.doc.ts";
 import switchDoc from "./switch/switch.doc.ts";
+import cellDoc from "./table/cell.doc.ts";
+import columnDoc from "./table/column.doc.ts";
+import rowDoc from "./table/row.doc.ts";
+import tableBodyDoc from "./table/table-body.doc.ts";
+import tableHeaderDoc from "./table/table-header.doc.ts";
+import tableDoc from "./table/table.doc.ts";
 import tagGroupDoc from "./tag-group/tag-group.doc.ts";
 import tagListDoc from "./tag-group/tag-list.doc.ts";
 import tagDoc from "./tag-group/tag.doc.ts";
@@ -177,6 +183,12 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   treeDoc,
   treeItemDoc,
   treeItemContentDoc,
+  tableDoc,
+  tableHeaderDoc,
+  columnDoc,
+  tableBodyDoc,
+  rowDoc,
+  cellDoc,
 ].toSorted(
   (a, b) =>
     GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.name.localeCompare(b.name),

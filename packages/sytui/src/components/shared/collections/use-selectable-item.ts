@@ -42,6 +42,8 @@ export function selectItem(
 export interface UseSelectableItemProps {
   selectionManager: CollectionSelectionManager;
   key: Key;
+  /** The key that is selected, disabled and acted on when it differs from the focus `key`: a table cell stands for its row. Default `key`. */
+  selectionKey?: Key | undefined;
   /** This item is the one Tab reaches (`useSelectableCollection().tabStopKey === key`). */
   isTabStop?: boolean | undefined;
   /** Select (or act) when the press is released instead of when it starts: menus and select lists. */
@@ -91,14 +93,15 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
   const {
     selectionManager: manager,
     key,
+    selectionKey = key,
     isTabStop = false,
     shouldSelectOnPressUp = false,
     shouldUseVirtualFocus = virtual !== null,
     onAction,
     actionKeys = ["enter"],
   } = props;
-  const isDisabled = manager.isDisabled(key);
-  const allowsSelection = !isDisabled && manager.canSelectItem(key);
+  const isDisabled = manager.isDisabled(selectionKey);
+  const allowsSelection = !isDisabled && manager.canSelectItem(selectionKey);
   const allowsActions = onAction !== undefined && !isDisabled;
   const replaces = manager.selectionBehavior === "replace";
   const hasPrimaryAction =
@@ -121,7 +124,7 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
 
   const act = (): void => onAction?.();
   const select = (event: PressEvent): void => {
-    selectItem(manager, key, {
+    selectItem(manager, selectionKey, {
       pointerType: event.pointerType,
       modifiers: event.pointerType === "keyboard" ? stroke.current.modifiers : undefined,
     });
@@ -171,7 +174,7 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
     if (virtual === null || !isFocusedKey) return undefined;
     const press = (): void => {
       if (hasAction) act();
-      else if (allowsSelection) selectItem(manager, key, { pointerType: "keyboard" });
+      else if (allowsSelection) selectItem(manager, selectionKey, { pointerType: "keyboard" });
     };
     virtual.press.current = press;
     return () => {
@@ -187,7 +190,7 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
     },
     ref: focusable.ref,
     isPressed,
-    isSelected: manager.isSelected(key),
+    isSelected: manager.isSelected(selectionKey),
     isFocused,
     isFocusVisible: shouldUseVirtualFocus ? isFocused : focusable.isFocusVisible,
     isDisabled,

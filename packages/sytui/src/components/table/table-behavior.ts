@@ -1,0 +1,96 @@
+import { useMemo, useRef, type Ref } from "react";
+import type { Key, TableState } from "react-stately";
+import type { DirectHandle } from "@sytui/react";
+import {
+  itemLayoutOf,
+  useCollator,
+  useSelectableCollection,
+  type ItemLayout,
+  type SelectableCollectionResult,
+} from "../shared/collections/index.ts";
+import { useLocale } from "../shared/i18n.ts";
+import type { ListBehaviorProps } from "../shared/list-collection.ts";
+import { mergeRefs } from "../shared/utils.ts";
+import { TableKeyboardDelegate, rowsOnly } from "./table-collection.ts";
+
+export interface TableBehaviorOptions extends ListBehaviorProps {
+  disabledBehavior?: "all" | "selection" | undefined;
+  /** The caller's ref to the root element. */
+  ref?: Ref<DirectHandle> | undefined;
+  /** The row geometry when rows are not all mounted (a windowed table); default measured from the mounted rows. */
+  itemLayout?: ItemLayout | undefined;
+}
+
+export interface TableBehavior {
+  /** Spread on the root element. */
+  collectionProps: SelectableCollectionResult["collectionProps"];
+  /** The one row, cell or header Tab reaches. */
+  tabStopKey: Key | null;
+  /** Attach to the root element. */
+  rootRef: Ref<DirectHandle> | undefined;
+  /** The handles of the mounted rows by key: attach `rowRef(key)` to each row element. */
+  rows: ReadonlyMap<Key, DirectHandle>;
+  rowRef(key: Key): Ref<DirectHandle>;
+}
+
+/** Keyboard navigation, focus and row geometry of a table over its `state`. */
+export function useTableBehavior<Item extends object>(
+  state: TableState<Item>,
+  options: TableBehaviorOptions = {},
+): TableBehavior {
+  const { direction } = useLocale();
+  const collator = useCollator();
+  const root = useRef<DirectHandle | null>(null);
+  const handles = useRef(new Map<Key, DirectHandle>());
+  const callbacks = useRef(new Map<Key, Ref<DirectHandle>>());
+  const external = options.ref;
+  const rootRef = useMemo(() => mergeRefs<DirectHandle>(root, external), [external]);
+  const measured = useMemo(() => itemLayoutOf(handles.current, root), []);
+  const itemLayout = options.itemLayout ?? measured;
+  const delegate = useMemo(
+    () =>
+      new TableKeyboardDelegate({
+        collection: state.collection,
+        disabledKeys: state.disabledKeys,
+        disabledBehavior: options.disabledBehavior,
+        collator,
+        direction,
+        itemLayout,
+        getPageSize: () => Math.max(1, root.current?.getRect()?.height ?? 1),
+      }),
+    [
+      state.collection,
+      state.disabledKeys,
+      options.disabledBehavior,
+      collator,
+      direction,
+      itemLayout,
+    ],
+  );
+  const { collectionProps, tabStopKey } = useSelectableCollection({
+    selectionManager: rowsOnly(state.selectionManager, state.collection),
+    keyboardDelegate: delegate,
+    autoFocus: options.autoFocus,
+    shouldFocusWrap: options.shouldFocusWrap,
+    escapeKeyBehavior: options.escapeKeyBehavior,
+    disallowTypeAhead: options.disallowTypeAhead,
+    disallowSelectAll: options.disallowSelectAll,
+    orientation: "both",
+    direction,
+  });
+  const rowRef = (key: Key): Ref<DirectHandle> => {
+    const known = callbacks.current.get(key);
+    if (known !== undefined) return known;
+    const callback = (handle: DirectHandle | null): void => {
+      if (handle === null) {
+        handles.current.delete(key);
+        callbacks.current.delete(key);
+      } else {
+        handles.current.set(key, handle);
+      }
+    };
+    callbacks.current.set(key, callback);
+    return callback;
+  };
+  return { collectionProps, tabStopKey, rootRef, rows: handles.current, rowRef };
+}

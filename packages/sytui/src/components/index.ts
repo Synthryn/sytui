@@ -379,3 +379,23 @@ export {
   DateRangePickerStateContext,
   type DateRangePickerProps,
 } from "./date-range-picker/index.ts";
+export {
+  Table,
+  TableContext,
+  TableHeader,
+  Column,
+  TableBody,
+  Row,
+  Cell,
+  type TableProps,
+  type TableRenderProps,
+  type TableHeaderProps,
+  type ColumnProps,
+  type ColumnRenderProps,
+  type ColumnSize,
+  type ColumnStaticSize,
+  type RowProps,
+  type RowRenderProps,
+  type CellProps,
+  type CellRenderProps,
+} from "./table/index.ts";
