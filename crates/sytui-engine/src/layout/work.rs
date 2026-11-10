@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use super::context::ScratchSlot;
@@ -66,7 +67,7 @@ impl LayoutWorkStats {
 #[derive(Clone, Debug, Default)]
 pub struct LayoutCache {
     pub(crate) snapshot: Option<LayoutSnapshot>,
-    pub(crate) tree: Option<LayoutTree>,
+    pub(crate) tree: Option<Rc<LayoutTree>>,
     pub(crate) scratch: ScratchSlot,
     pub(crate) stats: LayoutWorkStats,
 }

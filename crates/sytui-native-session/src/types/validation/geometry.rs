@@ -80,6 +80,21 @@ impl NativeInteractionGeometry {
         })
     }
 
+    /// The header of this snapshot under `witness`, with no entries: the stand-in for a
+    /// snapshot that is shared with an earlier commit instead of rebuilt.
+    pub(crate) fn without_entries(&self, witness: NativeGeometryWitness) -> Self {
+        Self {
+            geometry_hash: self.geometry_hash.clone(),
+            witness,
+            active_conditions: self.active_conditions.clone(),
+            placements: Vec::new(),
+            hit_regions: Vec::new(),
+            delta: false,
+            removed_placements: Vec::new(),
+            removed_hit_regions: Vec::new(),
+        }
+    }
+
     pub(crate) fn witness_matches(
         &self,
         transaction: u64,

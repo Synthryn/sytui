@@ -164,6 +164,32 @@ pub(in crate::session) struct PreviousReceipt<'a> {
     pub(in crate::session) authority: Option<&'a AuthoritySnapshot>,
     /// The presented input dispatcher, when it belongs to that same engine.
     pub(in crate::session) dispatcher: Option<&'a NativeInputDispatcher>,
+    /// The geometry the presented engine's last commit delivered and the context it was built
+    /// under; `None` when the base engine is not the presented one.
+    pub(in crate::session) geometry:
+        Option<(&'a CommitContext, &'a std::sync::Arc<NativeInteractionGeometry>)>,
+}
+
+impl PreviousReceipt<'_> {
+    /// The previous geometry when a text-only commit that solved nothing must reproduce it:
+    /// every input of the geometry assembly is unchanged and no rounded hit mask was layered
+    /// onto it after the commit.
+    fn reusable_geometry(
+        &self,
+        context: &CommitContext,
+    ) -> Option<&std::sync::Arc<NativeInteractionGeometry>> {
+        let (previous, geometry) = self.geometry?;
+        (!context.reveal_focus
+            && !geometry.delta
+            && previous.session_generation == context.session_generation
+            && previous.columns == context.columns
+            && previous.rows == context.rows
+            && previous.target_bindings == context.target_bindings
+            && previous.overlays == context.overlays
+            && previous.overlay_backdrops == context.overlay_backdrops
+            && geometry.hit_regions.iter().all(|region| region.rounded_mask.is_none()))
+        .then_some(geometry)
+    }
 }
 
 /// The dispatcher is `None` when the presented one is still valid for the candidate.
@@ -175,6 +201,7 @@ pub(in crate::session) type AppliedPendingCommit = (
     HitTestIndex,
     Option<HostHandle>,
     bool,
+    Option<std::sync::Arc<NativeInteractionGeometry>>,
 );
 
 pub(in crate::session) fn apply_pending_commit(
@@ -233,31 +260,50 @@ pub(in crate::session) fn apply_pending_commit(
             remedy: diagnostic.remedy,
         })
         .collect();
+    let solves_before = candidate.layout_work_stats();
     let mut layout = solve_layout(candidate, pending.viewport, &pending.context)?;
-    if pending.context.reveal_focus {
-        layout = reveal_focused_node(candidate, pending, transaction, layout, rich_budget)?;
-    }
-    let scroll_anchors = candidate.visible_scroll_anchors(&layout).ok_or_else(|| {
-        BindingError::internal("native layout anchors do not match the committed geometry")
-    })?;
-    let geometry = NativeInteractionGeometry::from_layout(
-        &layout,
-        scroll_anchors,
-        transaction,
-        pending.context.session_generation,
-        pending.context.scene_revision,
-        pending.context.root_epoch,
-        (&pending.context.overlay_backdrops, &pending.context.overlays),
-    )?;
-    let modal_scope = topmost_modal_scope(candidate, &geometry)?;
-    candidate.set_modal_scope(modal_scope).map_err(|error| {
-        BindingError::invalid_input(format!("native modal scope assembly failed: {error}"))
-    })?;
-    let geometry = geometry.bind_targets(&pending.context.target_bindings)?;
-    let hit_regions = native_hit_regions(candidate, &geometry, modal_scope.is_some())?;
-    candidate.replace_hit_regions(&hit_regions).map_err(|error| {
-        BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))
-    })?;
+    let solves_after = candidate.layout_work_stats();
+    // A batch that only rewrote text leaves structure, callbacks and focus order alone.
+    let text_changes = text_only_changes(&pending.batch);
+    let solved_nothing = solves_after.solves > solves_before.solves
+        && solves_after.solves - solves_before.solves
+            == solves_after.no_op_solves - solves_before.no_op_solves;
+    let reused_geometry = if text_changes.is_some() && solved_nothing {
+        previous.reusable_geometry(&pending.context).map(std::sync::Arc::clone)
+    } else {
+        None
+    };
+    let geometry = if let Some(shared) = reused_geometry.as_ref() {
+        // The retained hit map and modal scope of the cloned engine are still current. This
+        // entry-less header carries the witness; the worker swaps in the shared snapshot.
+        shared.without_entries(pending.context.geometry_witness(transaction))
+    } else {
+        if pending.context.reveal_focus {
+            layout = reveal_focused_node(candidate, pending, transaction, layout, rich_budget)?;
+        }
+        let scroll_anchors = candidate.visible_scroll_anchors(&layout).ok_or_else(|| {
+            BindingError::internal("native layout anchors do not match the committed geometry")
+        })?;
+        let geometry = NativeInteractionGeometry::from_layout(
+            &layout,
+            scroll_anchors,
+            transaction,
+            pending.context.session_generation,
+            pending.context.scene_revision,
+            pending.context.root_epoch,
+            (&pending.context.overlay_backdrops, &pending.context.overlays),
+        )?;
+        let modal_scope = topmost_modal_scope(candidate, &geometry)?;
+        candidate.set_modal_scope(modal_scope).map_err(|error| {
+            BindingError::invalid_input(format!("native modal scope assembly failed: {error}"))
+        })?;
+        let geometry = geometry.bind_targets(&pending.context.target_bindings)?;
+        let hit_regions = native_hit_regions(candidate, &geometry, modal_scope.is_some())?;
+        candidate.replace_hit_regions(&hit_regions).map_err(|error| {
+            BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))
+        })?;
+        geometry
+    };
     let (frame, cursor_requires_physical_proof) = commit_frame_for(
         candidate,
         terminal,
@@ -276,8 +322,6 @@ pub(in crate::session) fn apply_pending_commit(
         Some(pending.context.applied(transaction, geometry, native_frame, frame.ansi().spans())?);
     let focused_node =
         committed_focus(candidate, &pending.context.style_states, previous_focused_node)?;
-    // A batch that only rewrote text leaves structure, callbacks and focus order alone.
-    let text_changes = text_only_changes(&pending.batch);
     let patched = match (text_changes.as_deref(), previous.authority) {
         (Some(changed), Some(snapshot)) => snapshot.with_text_updates(
             candidate,
@@ -310,6 +354,7 @@ pub(in crate::session) fn apply_pending_commit(
         candidate.hit_test_snapshot(),
         focused_node,
         cursor_requires_physical_proof,
+        reused_geometry,
     ))
 }
 

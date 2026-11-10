@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use crate::{
     BindingError, BindingResult, NativeAnsiSpan, NativeAppliedCommit, NativeEvent, NativeFrameCell,
-    NativeFrameSnapshot, NativeFrameSpan, NativeInteractionGeometry,
+    NativeFrameSnapshot, NativeFrameSpan, NativeGeometryWitness, NativeInteractionGeometry,
 };
 
 use super::types::{
@@ -478,9 +478,10 @@ impl CompactNativeAppliedCommit {
     /// Converts with only the geometry entries that differ from `baseline`, the
     /// geometry last delivered to the host. A baseline from another session,
     /// (the root epoch advances with every commit), or an absent one, yields a full snapshot.
+    /// The same shared snapshot as the baseline differs in nothing.
     fn to_native_delta(
         &self,
-        baseline: Option<&NativeInteractionGeometry>,
+        baseline: Option<&Arc<NativeInteractionGeometry>>,
     ) -> BindingResult<NativeAppliedCommit> {
         let delta = baseline
             .filter(|baseline| {
@@ -488,14 +489,32 @@ impl CompactNativeAppliedCommit {
                     && baseline.witness.columns == self.geometry.witness.columns
                     && baseline.witness.rows == self.geometry.witness.rows
             })
-            .and_then(|baseline| self.geometry.delta_from(baseline));
+            .and_then(|baseline| {
+                if Arc::ptr_eq(baseline, &self.geometry) {
+                    Some(NativeInteractionGeometry {
+                        delta: true,
+                        ..self.geometry.without_entries(self.geometry.witness.clone())
+                    })
+                } else {
+                    self.geometry.delta_from(baseline)
+                }
+            });
         self.to_native_with_geometry(delta.unwrap_or_else(|| self.geometry.as_ref().clone()))
     }
 
+    /// The shared geometry may predate this commit, so the witness is always this commit's.
     fn to_native_with_geometry(
         &self,
-        geometry: NativeInteractionGeometry,
+        mut geometry: NativeInteractionGeometry,
     ) -> BindingResult<NativeAppliedCommit> {
+        geometry.witness = NativeGeometryWitness {
+            transaction: self.transaction.clone(),
+            session_generation: self.session_generation.clone(),
+            scene_revision: self.scene_revision.clone(),
+            root_epoch: self.root_epoch.clone(),
+            columns: self.columns,
+            rows: self.rows,
+        };
         Ok(NativeAppliedCommit {
             transaction: self.transaction.clone(),
             session_generation: self.session_generation.clone(),
@@ -557,6 +576,14 @@ impl CompactNativeEvent {
         })
     }
 
+    /// Replaces the geometry of this freshly converted event with a snapshot shared with an
+    /// earlier commit.
+    pub(crate) fn share_geometry(&mut self, geometry: Arc<NativeInteractionGeometry>) {
+        if let Some(applied) = self.applied.as_mut().and_then(Arc::get_mut) {
+            applied.geometry = geometry;
+        }
+    }
+
     pub(crate) fn to_native(&self) -> BindingResult<NativeEvent> {
         Ok(NativeEvent {
             kind: self.kind.clone(),
@@ -585,7 +612,7 @@ impl CompactNativeEvent {
         let applied = self
             .applied
             .as_ref()
-            .map(|applied| applied.to_native_delta(baseline.as_deref()))
+            .map(|applied| applied.to_native_delta(baseline.as_ref()))
             .transpose()?;
         if let Some(applied) = self.applied.as_ref() {
             *baseline = Some(Arc::clone(&applied.geometry));

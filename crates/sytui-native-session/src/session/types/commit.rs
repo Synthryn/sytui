@@ -1,5 +1,6 @@
 use super::super::*;
 use super::*;
+use crate::NativeGeometryWitness;
 use sytui_terminal::CapabilityEvidence;
 
 #[derive(Debug, Clone, Copy)]
@@ -349,6 +350,17 @@ impl CommitContext {
             selection,
         };
         Ok((context, next_base))
+    }
+
+    pub(crate) fn geometry_witness(&self, transaction: u64) -> NativeGeometryWitness {
+        NativeGeometryWitness {
+            transaction: transaction.to_string(),
+            session_generation: self.session_generation.to_string(),
+            scene_revision: self.scene_revision.to_string(),
+            root_epoch: self.root_epoch.to_string(),
+            columns: u32::from(self.columns),
+            rows: u32::from(self.rows),
+        }
     }
 
     /// `geometry` is already bound to `target_bindings`; the witness check below

@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use super::context::{ReuseInputs, SolveContext, SolveScratch};
@@ -292,9 +293,10 @@ impl LayoutAdapter {
         // The measurement cache is a bounded memo keyed by its full inputs, so entries a failed
         // solve leaves behind are still correct; it is updated in place instead of cloned per solve.
         if layout_cache.tree.is_none() {
-            layout_cache.tree = Some(LayoutTree::new()?);
+            layout_cache.tree = Some(Rc::new(LayoutTree::new()?));
         }
-        let Some(tree) = layout_cache.tree.as_mut() else {
+        // The tree is shared with the engine this one was cloned from until a solve edits it.
+        let Some(tree) = layout_cache.tree.as_mut().map(Rc::make_mut) else {
             return Err(LayoutError::invalid("layout runtime tree is missing"));
         };
         let mut output = self.solve_internal(

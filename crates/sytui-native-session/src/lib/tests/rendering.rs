@@ -1122,3 +1122,77 @@ fn applied_commit_epoch_and_transaction_follow_the_witness_without_reads_advanci
     session.last_applied_commit_handle().expect("witness read");
     assert_eq!(session.last_applied_commit_epoch_handle().expect("epoch after read"), after);
 }
+
+fn last_applied_geometry(
+    session: &NativeSession,
+) -> std::sync::Arc<crate::NativeInteractionGeometry> {
+    let state = session.state.lock().assert_value("state lock");
+    std::sync::Arc::clone(
+        &state.last_applied_commit.as_ref().assert_value("applied commit").applied.geometry,
+    )
+}
+
+#[test]
+fn text_only_commit_that_solves_nothing_shares_the_previous_geometry_and_restamps_the_witness() {
+    let session = NativeSession::with_event_limit(4);
+    let mut events = Vec::new();
+    let mut shared = Vec::new();
+    for (transaction, bytes) in [
+        (1, root_batch(1)),
+        (2, child_batch(2)),
+        (3, set_child_text_batch(3, "reedy")),
+        (4, set_child_text_batch(4, "ready")),
+        (5, set_child_text_batch(5, "a much longer line of text")),
+    ] {
+        session.commit_handle(&bytes).expect("commit accepted");
+        let event = drain_ready_events(&session, 1).remove(0);
+        assert_eq!(event.transaction, transaction.to_string());
+        shared.push(last_applied_geometry(&session));
+        events.push(event);
+    }
+    assert!(
+        std::sync::Arc::ptr_eq(&shared[1], &shared[2])
+            && std::sync::Arc::ptr_eq(&shared[2], &shared[3]),
+        "an unchanged-size text rewrite reuses the geometry",
+    );
+    assert!(!std::sync::Arc::ptr_eq(&shared[3], &shared[4]), "a resized text rebuilds it");
+    // The reused snapshot equals the one a full assembly produced, under this commit's witness.
+    let full = &events[1].applied.as_ref().expect("full applied").geometry;
+    for (index, transaction) in [(2, "3"), (3, "4")] {
+        let reused = &events[index].applied.as_ref().expect("reused applied").geometry;
+        assert_eq!(reused.witness.transaction, transaction);
+        assert_eq!(reused.geometry_hash, full.geometry_hash);
+        assert_eq!(reused.placements, full.placements);
+        assert_eq!(reused.hit_regions, full.hit_regions);
+        assert_eq!(reused.active_conditions, full.active_conditions);
+        assert!(!reused.delta);
+    }
+}
+
+#[test]
+fn delta_drain_of_a_shared_geometry_is_empty_and_carries_the_new_witness() {
+    let session = NativeSession::with_event_limit(4);
+    let mut deltas = Vec::new();
+    for bytes in [
+        root_batch(1),
+        child_batch(2),
+        set_child_text_batch(3, "reedy"),
+        set_child_text_batch(4, "a much longer line of text"),
+    ] {
+        session.commit_handle(&bytes).expect("commit accepted");
+        wait_for_ready_events(&session);
+        deltas.push(session.drain_events_delta_handle(1).expect("delta drain").remove(0));
+    }
+    let geometry = |index: usize| &deltas[index].applied.as_ref().expect("applied").geometry;
+    assert!(!geometry(0).delta, "the first snapshot is full");
+    assert!(geometry(2).delta, "the host baseline is current");
+    assert!(
+        geometry(2).placements.is_empty()
+            && geometry(2).hit_regions.is_empty()
+            && geometry(2).removed_placements.is_empty()
+            && geometry(2).removed_hit_regions.is_empty(),
+        "the shared snapshot differs from the baseline in nothing",
+    );
+    assert_eq!(geometry(2).witness.transaction, "3");
+    assert_ne!(geometry(3).geometry_hash, geometry(2).geometry_hash);
+}

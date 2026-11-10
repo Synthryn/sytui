@@ -102,6 +102,16 @@ pub(crate) fn execute_commit(
     candidate
         .set_frame_inspection(state.lock().is_ok_and(|guard| guard.frame_inspection.enabled()));
     let presented = runtime.pending_engine.is_none();
+    // The presented engine's last commit is the one whose geometry a text-only commit can share.
+    let prior_geometry = presented
+        .then(|| {
+            state.lock().ok().and_then(|guard| {
+                guard.last_applied_commit.as_ref().map(|applied| {
+                    (Arc::clone(&applied.context), Arc::clone(&applied.applied.geometry))
+                })
+            })
+        })
+        .flatten();
     let previous = PreviousReceipt {
         authority: if presented {
             runtime.authority.as_ref()
@@ -109,6 +119,7 @@ pub(crate) fn execute_commit(
             runtime.pending_authority.as_ref()
         },
         dispatcher: presented.then_some(&runtime.input_dispatcher),
+        geometry: prior_geometry.as_ref().map(|(context, geometry)| (context.as_ref(), geometry)),
     };
     let applied = apply_pending_commit(
         &mut candidate,
@@ -127,6 +138,7 @@ pub(crate) fn execute_commit(
         hit_test,
         focused_node,
         cursor_requires_physical_proof,
+        shared_geometry,
     ) = match applied {
         Ok(applied) => applied,
         Err(error) => {
@@ -168,7 +180,12 @@ pub(crate) fn execute_commit(
     let observable_text_bytes = observables.text_bytes();
     let authority = observables.clone();
     let event = match CompactNativeEvent::from_native(event) {
-        Ok(event) => event,
+        Ok(mut event) => {
+            if let Some(shared) = shared_geometry {
+                event.share_geometry(shared);
+            }
+            event
+        }
         Err(error) => {
             publish_worker_outcome(
                 state,
