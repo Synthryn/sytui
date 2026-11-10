@@ -52,6 +52,14 @@ const CSI_KEYS: Readonly<Record<string, { final: string; code?: number }>> = {
   end: { final: "F" },
   pageup: { final: "~", code: 5 },
   pagedown: { final: "~", code: 6 },
+  f5: { final: "~", code: 15 },
+  f6: { final: "~", code: 17 },
+  f7: { final: "~", code: 18 },
+  f8: { final: "~", code: 19 },
+  f9: { final: "~", code: 20 },
+  f10: { final: "~", code: 21 },
+  f11: { final: "~", code: 23 },
+  f12: { final: "~", code: 24 },
 };
 
 const MODIFIER_BITS: Readonly<Record<string, number>> = { shift: 1, alt: 2, ctrl: 4, control: 4 };

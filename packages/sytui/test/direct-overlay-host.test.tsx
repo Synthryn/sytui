@@ -55,6 +55,40 @@ function anchored(
 describe("direct overlay host", () => {
   afterEach(unmountAll);
 
+  it("follows an anchor inside a natively scrolled container without a commit of the tree", async () => {
+    const rowOf = (): number =>
+      mounted
+        ?.frame()
+        .split("\n")
+        .findIndex((line) => line.includes("popover")) ?? -1;
+    mounted = await render(
+      h(
+        "view",
+        { className: "h-[80px] overflow-y-auto flex-col" },
+        h("text", { key: "a" }, "row0"),
+        h("text", { key: "b" }, "row1"),
+        h(
+          "view",
+          { key: "trigger", id: "trigger", className: "w-[32px] h-[16px]" },
+          h("text", null, "open"),
+        ),
+        h(
+          "overlay",
+          { key: "pop", layer: "popover", anchorId: "trigger" },
+          h("text", null, "popover"),
+        ),
+        ...Array.from({ length: 10 }, (_, index) =>
+          h("text", { key: `t${index}` }, `tail${index}`),
+        ),
+      ),
+      SIZE,
+    );
+    const before = rowOf();
+    expect(before).toBeGreaterThan(0);
+    await mounted.user.scroll(mounted.getByText("row0"), 2);
+    expect(rowOf()).toBe(before - 2);
+  });
+
   it("places an overlay below its anchor without legacy bridge usage", async () => {
     const refs: Refs = {};
     mounted = await render(anchored(refs, { gap: 1 }), SIZE);

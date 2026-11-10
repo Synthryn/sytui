@@ -59,6 +59,11 @@ export default {
       key: "Tab",
       action: "Reaches a toast's close button; keyboard focus inside holds the timeouts.",
     },
+    {
+      key: "F6",
+      action:
+        "Moves focus into the region; pressed inside it, returns focus to where it came from.",
+    },
   ],
   a11y: {
     role: "region",
@@ -66,7 +71,6 @@ export default {
     states: [],
     notes: [
       "Render it directly in the application root: it is pinned to the corner of its container.",
-      "F6 region navigation is not available: components cannot observe global keys yet.",
       "It renders nothing while the queue is empty.",
     ],
   },

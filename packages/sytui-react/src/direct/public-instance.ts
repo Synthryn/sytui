@@ -64,6 +64,17 @@ export interface DirectPointerObservation {
   consume(): void;
 }
 
+/** One key stroke as the global key observers see it, before it reaches any element. */
+export interface DirectKeyObservation {
+  readonly phase: "press" | "repeat" | "release";
+  readonly key: string;
+  readonly modifiers: readonly string[];
+  /** The element holding focus, null when nothing does. */
+  readonly target: DirectHandle | null;
+  /** Keeps the stroke from reaching elements and the host's own key handling. */
+  consume(): void;
+}
+
 /** The application an instance belongs to, as the focus tree-walkers see it. */
 export interface DirectFocusHost {
   /** The elements at the top of the tree. */
@@ -72,6 +83,8 @@ export interface DirectFocusHost {
   focused(): DirectInstance | undefined;
   /** Observes every pointer report, in subscription order, ahead of the elements; returns the unsubscribe. */
   subscribePointer(listener: (event: DirectPointerObservation) => void): () => void;
+  /** Observes every key stroke, in subscription order, ahead of the elements; returns the unsubscribe. */
+  subscribeKey(listener: (event: DirectKeyObservation) => void): () => void;
 }
 
 /** The focus and geometry paths of one instance; the interaction graph binds them when the instance mounts. */

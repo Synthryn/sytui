@@ -4,6 +4,7 @@ import type { SemanticArtifacts } from "@sytui/jsx";
 import {
   bindInstanceFocus,
   type DirectFocusHost,
+  type DirectKeyObservation,
   type DirectPointerObservation,
   type DirectInstance,
   type DirectRect,
@@ -57,6 +58,8 @@ export interface DirectInteractionGraph
     scrollOf: (node: bigint) => DirectScrollInfo | null,
     scrollTo: (instance: DirectInstance, row: number) => void,
   ): void;
+  /** Hands one key stroke to the global observers, in subscription order. */
+  observeKey(event: DirectKeyObservation): void;
   /** Hands one pointer report to the global observers, in subscription order. */
   observePointer(event: DirectPointerObservation): void;
   /** The mounted elements with an `onLayoutChange` handler, by native node. */
@@ -103,6 +106,7 @@ class Graph implements DirectInteractionGraph {
   #scrollOf: (node: bigint) => DirectScrollInfo | null = () => null;
   #scrollTo: (instance: DirectInstance, row: number) => void = () => {};
   readonly #layoutWatchers = new Map<bigint, DirectInstance>();
+  readonly #keyListeners = new Set<(event: DirectKeyObservation) => void>();
   readonly #pointerListeners = new Set<(event: DirectPointerObservation) => void>();
 
   constructor(options: DirectInteractionGraphOptions) {
@@ -156,6 +160,17 @@ class Graph implements DirectInteractionGraph {
     return () => {
       this.#pointerListeners.delete(listener);
     };
+  }
+
+  subscribeKey(listener: (event: DirectKeyObservation) => void): () => void {
+    this.#keyListeners.add(listener);
+    return () => {
+      this.#keyListeners.delete(listener);
+    };
+  }
+
+  observeKey(event: DirectKeyObservation): void {
+    for (const listener of Array.from(this.#keyListeners)) listener(event);
   }
 
   observePointer(event: DirectPointerObservation): void {

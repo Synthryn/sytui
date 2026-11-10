@@ -200,13 +200,23 @@ function queryRole(
   const spans = runsOf(app);
   // The node's own text names where it sits; a node named only by role has no text to find.
   const span = spans.find((candidate) => candidate.text.trim() === node.name.trim());
+  // An `aria-label` that differs from the visible text names no span: the node's own rectangle places it.
+  const rect = app.interaction.artifacts?.hitRegions.find(
+    (region) => region.visible && String(region.targetId) === String(node.id),
+  )?.rect;
+  const at =
+    span !== undefined
+      ? center(span)
+      : rect === undefined
+        ? null
+        : center({ ...rect, text: node.name });
   return Object.freeze({
     nodeId: node.id,
     role: node.role,
     name: node.name,
     text: node.name,
-    column: span === undefined ? null : center(span).column,
-    row: span === undefined ? null : center(span).row,
+    column: at?.column ?? null,
+    row: at?.row ?? null,
   });
 }
 

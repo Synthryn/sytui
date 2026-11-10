@@ -2,13 +2,16 @@ import {
   Fragment,
   createElement,
   useLayoutEffect,
+  useMemo,
+  useRef,
   useState,
   type ReactElement,
   type ReactNode,
   type Ref,
 } from "react";
 import { ToastQueue, useToastQueue, type QueuedToast } from "react-stately";
-import type { DirectHandle } from "@sytui/react";
+import { focusHostOf, instanceOfHandle, latestFocusHost, type DirectHandle } from "@sytui/react";
+import { focusFirst } from "../../direct-focus.ts";
 import type { StateEvent } from "../shared/events.ts";
 import { useLocale } from "../shared/i18n.ts";
 import {
@@ -17,6 +20,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
+import { mergeRefs } from "../shared/utils.ts";
 import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
 import { ToastStateContext } from "./toast-state.ts";
@@ -63,7 +67,9 @@ const regionString = defineStrings<"label">({
  * It renders nothing while the queue is empty.
  */
 export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactElement | null {
-  const [merged, ref] = useContextProps(props, props.ref, ToastRegionContext);
+  const [merged, contextRef] = useContextProps(props, props.ref, ToastRegionContext);
+  const region = useRef<DirectHandle | null>(null);
+  const ref = useMemo(() => mergeRefs(contextRef, region), [contextRef]);
   const { queue } = props;
   const state = useToastQueue(queue);
   const { locale } = useLocale();
@@ -77,6 +83,39 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
     if (!hovered && !within) state.resumeAll();
     // pauseAll/resumeAll are stable methods of the queue state; the toasts changing is the trigger.
   }, [state, visibleToasts, hovered, within]);
+  const shown = visibleToasts.length > 0;
+  // F6 is the landmark key: from outside it moves focus into the region, from inside it returns
+  // to where it came from.
+  useLayoutEffect(() => {
+    const handle = region.current;
+    const instance = handle === null ? undefined : instanceOfHandle(handle);
+    const host = (instance === undefined ? undefined : focusHostOf(instance)) ?? latestFocusHost();
+    if (!shown || host === undefined) return undefined;
+    let origin: DirectHandle | null = null;
+    return host.subscribeKey((event) => {
+      const own = region.current;
+      if (own === null || event.phase === "release" || event.key.toLowerCase() !== "f6") return;
+      if (event.modifiers.some((modifier) => modifier !== "shift")) return;
+      const ownInstance = instanceOfHandle(own);
+      let inside = false;
+      for (
+        let at = event.target === null ? undefined : instanceOfHandle(event.target);
+        at;
+        at = at.parent ?? undefined
+      ) {
+        if (at === ownInstance) inside = true;
+      }
+      if (inside) {
+        if (origin === null || instanceOfHandle(origin) === undefined) return;
+        origin.focus();
+      } else {
+        const entered = focusFirst(own);
+        if (entered === null) return;
+        origin = event.target;
+      }
+      event.consume();
+    });
+  }, [shown]);
   const onHoverStart = (): void => {
     setHovered(true);
   };

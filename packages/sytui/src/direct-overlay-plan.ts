@@ -14,6 +14,8 @@ export interface DirectOverlays {
   readonly roots: Iterable<DirectInstance>;
   /** Native handle by `id` prop, which `anchorId` resolves through. */
   readonly handles: ReadonlyMap<string, SliceHandle>;
+  /** The host's scroll requests so far; a plan made before one has the anchors in the wrong place. */
+  readonly scrollRequests: number;
 }
 
 type Binding = NonNullable<ReturnType<NativeOverlayPlan["bindings"]["get"]>>;
@@ -25,7 +27,7 @@ const ROOT_TYPE = "#root";
 
 /** The props whose change moves an overlay: the host replans only when this key differs. */
 export function directOverlaysKey(overlays: DirectOverlays): string {
-  const parts: string[] = [];
+  const parts: string[] = [String(overlays.scrollRequests)];
   for (const root of orderedRoots(overlays.roots)) {
     const props = root.props;
     parts.push(
@@ -61,8 +63,7 @@ export function planDirectOverlays(
   natural: NativeOverlayNaturalCommit,
   viewport: { readonly columns: number; readonly rows: number },
 ): NativeOverlayPlan | null {
-  const roots = orderedRoots(overlays.roots);
-  if (roots.length === 0) return null;
+  if (orderedRoots(overlays.roots).length === 0) return null;
   const geometry = natural.applied.geometry;
   if (geometry === undefined) {
     throw new Error("native overlay planning requires natural geometry evidence");
@@ -72,7 +73,18 @@ export function planDirectOverlays(
   const placements = new Map(
     geometry.placements.map((placement) => [placement.nativeNode, placement] as const),
   );
-  const groups = roots.map((root) => collectGroup(root));
+  // The plan runs after the commit that reported the geometry, and React may have mounted more
+  // nodes since (a windowed list scrolling, a popup growing): those are not in this commit, so
+  // they join the plan of the commit that carries them.
+  const groups = orderedRoots(overlays.roots)
+    .filter((root) => placements.has(root.handle.node.toString(10)))
+    .map((root) => {
+      const group = collectGroup(root);
+      return {
+        ...group,
+        entries: group.entries.filter((entry) => placements.has(entry.handle.node.toString(10))),
+      };
+    });
   const groupOfNode = new Map<string, Group>();
   for (const group of groups) {
     for (const entry of group.entries) groupOfNode.set(entry.handle.node.toString(10), group);

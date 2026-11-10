@@ -340,8 +340,7 @@ describe("ComboBox", () => {
     expect(names(view, "option").length).toBeLessThan(40);
     await pressKeys(view, "{PageDown}");
     expect(Number(String(activeKey()).slice(1))).toBeGreaterThan(15);
-    // One key per call: several keys in one call race the overlay's first placement under a windowed list.
-    for (const digit of "999") await view.user.type(digit);
+    await view.user.type("999");
     expect(names(view, "option").every((name) => name.includes("999"))).toBe(true);
     expect(names(view, "option")[0]).toBe("n999");
     await pressKeys(view, "{ArrowDown}", "{Enter}");

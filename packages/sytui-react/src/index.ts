@@ -49,6 +49,7 @@ export {
 } from "./direct/public-instance.ts";
 export type {
   DirectFocusHost,
+  DirectKeyObservation,
   DirectPointerObservation,
   DirectFocusTarget,
   DirectHandle,

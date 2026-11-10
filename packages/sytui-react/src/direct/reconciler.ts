@@ -117,6 +117,8 @@ export interface DirectRoot extends DirectCommitSource {
   readonly bridges: ReadonlySet<DirectInstance>;
   /** Overlay instances currently emitted; the host plans their placement after each natural commit. */
   readonly overlays: ReadonlySet<DirectInstance>;
+  /** How many scroll requests the host has made; overlay plans anchored in a scrolled container are stale once it moves. */
+  scrollRequests(): number;
   /** The native handle of every emitted node with an `id` prop, by that id (decimal text). Live. */
   readonly handles: ReadonlyMap<string, SliceHandle>;
   /** Lowers a bridge wrapper again on the next `take`, for host state its subtree reads (focus). */
@@ -341,6 +343,7 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
   return Object.freeze({
     bridges: sink.bridges,
     overlays: sink.overlays,
+    scrollRequests: () => sink.scrollRequests,
     handles: sink.handles,
     styleEvidence: sink.styleEvidence,
     reportStyleDiagnostics: (problems: readonly NativeStyleProblem[]): void => {

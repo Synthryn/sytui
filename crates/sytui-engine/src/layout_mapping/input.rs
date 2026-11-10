@@ -847,8 +847,10 @@ impl LayoutMapper {
         let Some(text) = Self::node_text(node) else { return Ok(None) };
         if text.is_empty() {
             // Input leaves still need one terminal row for their caret and padding.
+            // A controlled input carries `value`; an uncontrolled one only the focus marker every input has.
             let is_input = node.kind == NodeKind::Text
-                && matches!(node.properties.get("value"), Some(PropertyValue::Text(_)));
+                && (matches!(node.properties.get("value"), Some(PropertyValue::Text(_)))
+                    || matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(_))));
             return Ok(Some(MeasuredIntrinsic {
                 size: LayoutSize { width: 0, height: u32::from(is_input) },
                 baseline: is_input.then_some(1),

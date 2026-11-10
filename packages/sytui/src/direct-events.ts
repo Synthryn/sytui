@@ -441,6 +441,10 @@ class Events implements DirectInputHooks {
     if (input.phase !== "release") this.#setKeyboardFocus(true);
     const node = this.#graph.focusedNode();
     const target = node === null ? undefined : this.#graph.resolve(node);
+    if (this.#observeKey(input, target)) {
+      this.syncFocus();
+      return true;
+    }
     if (target === undefined) return false;
     const event = new KeyEvent(input, target);
     const names = input.phase === "release" ? KEY_UP : KEY_DOWN;
@@ -452,6 +456,23 @@ class Events implements DirectInputHooks {
       this.#scrollByKey(input, target);
     // A consumed key skips the post-route hook, which is where focus moves made by handlers publish.
     if (consumed) this.syncFocus();
+    return consumed;
+  }
+
+  /** Tells the global key observers; true when one consumed the stroke. */
+  #observeKey(input: NativeKey, target: DirectInstance | undefined): boolean {
+    let consumed = false;
+    this.#batch(() =>
+      this.#graph.observeKey({
+        phase: input.phase,
+        key: input.key,
+        modifiers: input.modifiers,
+        target: target === undefined ? null : publicInstanceOf(target),
+        consume: () => {
+          consumed = true;
+        },
+      }),
+    );
     return consumed;
   }
 

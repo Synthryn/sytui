@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { Text } from "../../src/components/text/index.ts";
 import { Toast, ToastContent, ToastQueue, ToastRegion } from "../../src/components/toast/index.ts";
+import { focusedText } from "./list-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
 interface Content {
@@ -131,5 +132,33 @@ describe("Toast", () => {
     queue.close(second);
     await tick(view, queue, 0);
     expect(view.getByText("First", { exact: false })).toBeDefined();
+  });
+
+  it("moves focus into the region on F6 and back out on the next F6", async () => {
+    const queue = new ToastQueue<Content>();
+    const view = await mount(
+      h(
+        "view",
+        { className: "w-full h-full flex-col" },
+        h(Button, null, "Main"),
+        h(ToastRegion<Content>, { queue, children: Item }),
+      ),
+      SIZE,
+    );
+    await view.user.keyboard("{Tab}");
+    expect(focusedText()).toBe("Main");
+    queue.add({ title: "Saved" });
+    await view.rerender(
+      h(
+        "view",
+        { className: "w-full h-full flex-col" },
+        h(Button, null, "Main"),
+        h(ToastRegion<Content>, { queue, children: Item }),
+      ),
+    );
+    await view.user.keyboard("{F6}");
+    expect(focusedText()).toBe("x");
+    await view.user.keyboard("{F6}");
+    expect(focusedText()).toBe("Main");
   });
 });

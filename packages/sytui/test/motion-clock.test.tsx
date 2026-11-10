@@ -38,7 +38,12 @@ const scene = (classes: string): ReactElement =>
     { className: "w-[640px] h-[384px] bg-zinc-800 text-zinc-400" },
     h(
       "view",
-      { className: `w-[160px] h-[64px] ${classes}`, onPress: () => undefined, role: "region", "aria-label": "probe" },
+      {
+        className: `w-[160px] h-[64px] ${classes}`,
+        onPress: () => undefined,
+        role: "region",
+        "aria-label": "probe",
+      },
       h("text", {}, "x"),
     ),
   );
@@ -120,10 +125,14 @@ describe("native motion clock", () => {
   });
 
   it("does not animate under reduced motion", async () => {
-    await withScene("bg-red-500 animate-pulse", { styleEnvironment: { reducedMotion: true } }, async ({ user }) => {
-      sample();
-      await user.advanceTime(1000);
-      expect(sample()).toBeNull();
-    });
+    await withScene(
+      "bg-red-500 animate-pulse",
+      { styleEnvironment: { reducedMotion: true } },
+      async ({ user }) => {
+        sample();
+        await user.advanceTime(1000);
+        expect(sample()).toBeNull();
+      },
+    );
   });
 });

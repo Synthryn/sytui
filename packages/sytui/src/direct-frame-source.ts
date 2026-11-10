@@ -135,7 +135,13 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
         ...bridgeMounter.overlays().map((overlay) => ({ kind: "bridge" as const, overlay })),
         ...(root.overlays.size === 0
           ? []
-          : [directOverlayRequest({ roots: root.overlays, handles: root.handles })]),
+          : [
+              directOverlayRequest({
+                roots: root.overlays,
+                handles: root.handles,
+                scrollRequests: root.scrollRequests(),
+              }),
+            ]),
       ],
       styleNodes: () => events.styleNodes(),
       styleEvidence: () => root.styleEvidence,

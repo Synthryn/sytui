@@ -89,6 +89,8 @@ export class DirectSink {
   readonly bridges = new Set<DirectInstance>();
   /** Overlay instances currently emitted, for the host to plan their placement. */
   readonly overlays = new Set<DirectInstance>();
+  /** Host scroll requests so far: a scroll moves what an overlay is anchored to without any commit of the tree. */
+  scrollRequests = 0;
   /** Attribute, group, peer and container evidence of the emitted nodes, by native node id. */
   readonly styleEvidence = new Map<bigint, DirectStyleEvidence>();
   /** Who each emitted node's class diagnostics are attributed to, by native node id. */
@@ -274,6 +276,7 @@ export class DirectSink {
   /** Sets the scroll row the host chose (wheel, keys); it outlives re-renders until the author changes `offsetRow`. */
   scrollTo(instance: DirectInstance, row: number): void {
     if (!instance.emitted || instance.hidden || !Number.isSafeInteger(row) || row < 0) return;
+    this.scrollRequests += 1;
     this.#operations.push({
       kind: "set-property",
       handle: instance.handle,
