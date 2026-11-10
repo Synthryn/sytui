@@ -39,7 +39,7 @@ export default {
       name: "role",
       type: '"dialog" | "alertdialog"',
       default: '"dialog"',
-      description: "alertdialog is for a dialog that needs an answer; both publish as dialog.",
+      description: "alertdialog is for a dialog that needs an answer; it publishes as alertdialog.",
     },
     {
       name: "aria-label",
@@ -72,7 +72,7 @@ export default {
     states: [],
     notes: [
       "A dialog with nothing to tab to takes focus itself.",
-      "The contract has no alertdialog, so role alertdialog publishes as dialog.",
+      "In a Modal the dialog publishes modal; in a Popover it does not.",
       'Button slot="close" closes the overlay.',
     ],
   },

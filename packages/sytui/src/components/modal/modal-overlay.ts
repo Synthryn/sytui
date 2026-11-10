@@ -27,7 +27,10 @@ import {
 } from "../shared/props-render.ts";
 import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
 import { mergeRefs } from "../shared/utils.ts";
-import { OverlayTriggerStateContext } from "../popover/overlay-trigger-state.ts";
+import {
+  OverlayModalContext,
+  OverlayTriggerStateContext,
+} from "../popover/overlay-trigger-state.ts";
 import { PopoverContext } from "../popover/popover.ts";
 
 export interface ModalOverlayRenderProps extends RenderValues {
@@ -145,6 +148,7 @@ function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
       {
         values: [
           provide(OverlayTriggerStateContext, state),
+          provide(OverlayModalContext, true),
           provide(ModalSurfaceContext, surface),
           provide(ButtonContext, null),
           provide(PopoverContext, null),

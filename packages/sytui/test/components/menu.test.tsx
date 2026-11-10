@@ -18,7 +18,7 @@ import sectionDoc from "../../src/components/menu/menu-section.doc.ts";
 import triggerDoc from "../../src/components/menu/menu-trigger.doc.ts";
 import submenuDoc from "../../src/components/menu/submenu-trigger.doc.ts";
 import { checkDoc } from "./check-doc.ts";
-import { focusedText, names, selectedNames } from "./list-support.ts";
+import { focusedText, names } from "./list-support.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
@@ -305,7 +305,9 @@ describe("Menu", () => {
     it("a single-selection menu selects the item and closes", async () => {
       const view = await mount(h(Selecting), SIZE);
       await view.user.press(view.getByText("View"));
-      expect(selectedNames(view, "menuitem")).toEqual(["List"]);
+      expect(view.getByRole("menuitemradio", { name: "List", checked: true })).toBeDefined();
+      expect(view.getByRole("menuitemradio", { name: "Grid", checked: false })).toBeDefined();
+      expect(names(view, "menuitem")).toEqual([]);
       await view.user.press(view.getByText("Grid"));
       expect(view.getByText("picked:grid")).toBeDefined();
       expect(names(view, "menu")).toEqual([]);
@@ -335,7 +337,9 @@ describe("Menu", () => {
       await view.user.press(view.getByText("Alpha"));
       await view.user.press(view.getByText("Beta"));
       expect(names(view, "menu")).toEqual(["Show"]);
-      expect(selectedNames(view, "menuitem")).toEqual(["Alpha", "Beta"]);
+      expect(view.getByRole("menuitemcheckbox", { name: "Alpha", checked: true })).toBeDefined();
+      expect(view.getByRole("menuitemcheckbox", { name: "Beta", checked: true })).toBeDefined();
+      expect(view.getByRole("menuitemcheckbox", { name: "Gamma", checked: false })).toBeDefined();
       await view.user.press(view.getByText("Gamma"));
       expect(names(view, "menu")).toEqual([]);
     });

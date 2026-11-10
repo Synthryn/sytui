@@ -146,7 +146,7 @@ export default {
     name: "aria-label, or the trigger that opened it",
     states: [],
     notes: [
-      "Items are menuitems with selected, disabled and expanded (submenu items); checkbox and radio menu items are published as menuitem with selected until the semantic contract has those roles.",
+      "Items are menuitems with disabled and expanded (submenu items); in a menu with selectionMode single they are menuitemradio, in multiple menuitemcheckbox, both with checked.",
     ],
   },
   source: `const Demo = () =>

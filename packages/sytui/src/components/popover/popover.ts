@@ -24,7 +24,7 @@ import {
 } from "../shared/props-render.ts";
 import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
 import { mergeRefs } from "../shared/utils.ts";
-import { OverlayTriggerStateContext } from "./overlay-trigger-state.ts";
+import { OverlayModalContext, OverlayTriggerStateContext } from "./overlay-trigger-state.ts";
 
 export interface PopoverRenderProps extends RenderValues {
   /** The side of the trigger the popover is on, after flipping. */
@@ -163,6 +163,7 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
       {
         values: [
           provide(OverlayTriggerStateContext, state),
+          provide(OverlayModalContext, false),
           provide(ButtonContext, null),
           provide(PopoverContext, null),
           provide(ArrowContext, arrow),

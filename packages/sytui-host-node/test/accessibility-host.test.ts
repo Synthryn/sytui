@@ -96,7 +96,7 @@ describe("optional native accessibility host seam", () => {
       reason: "bridge-revision-unsupported",
       error: {
         code: "SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED",
-        remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract ${ACCESSIBILITY_REVISION}, 0.6, 0.5, 0.4, 0.3, or 0.2, or remove unsupported semantic roles`,
+        remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract ${ACCESSIBILITY_REVISION}, 0.7, 0.6, 0.5, 0.4, 0.3, or 0.2, or remove unsupported semantic roles`,
       },
     });
   });
@@ -220,7 +220,7 @@ describe("optional native accessibility host seam", () => {
       ok: false,
       error: {
         code: "SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED",
-        remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract ${ACCESSIBILITY_REVISION}, 0.6, 0.5, 0.4, 0.3, or 0.2, or remove unsupported semantic roles`,
+        remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract ${ACCESSIBILITY_REVISION}, 0.7, 0.6, 0.5, 0.4, 0.3, or 0.2, or remove unsupported semantic roles`,
       },
     });
     expect(sent).toHaveLength(1);
@@ -264,6 +264,58 @@ describe("optional native accessibility host seam", () => {
           })),
         }),
       ).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED" },
+      });
+    }
+    expect(sent).toHaveLength(1);
+    await host.close();
+  });
+
+  it("downgrades 0.8 snapshots to 0.7: keeps the 0.7 state, refuses the 0.8 roles and state", async () => {
+    const sent: unknown[] = [];
+    const host = requireAvailable(
+      createOptionalAccessibilityHost({
+        sessionGeneration: 7n,
+        transport: {
+          bridgeRevision: ACCESSIBILITY_BRIDGE_REVISION,
+          accessibilityContractRevision: "0.7",
+          send: (value) => {
+            sent.push(value);
+          },
+        },
+      }),
+    );
+    const publish = (revision: bigint, role: "button" | "navigation", extra: object) =>
+      host.publish({
+        ...input,
+        revision,
+        nodes: input.nodes.map((node) => ({ ...node, role, state: { ...state, ...extra } })),
+      });
+
+    expect(
+      await publish(1n, "button", { checked: "mixed", pressed: true, invalid: true }),
+    ).toMatchObject({
+      ok: true,
+    });
+    expect(sent[0]).toMatchObject({ snapshot: { spec: { revision: "0.7" } } });
+
+    expect(await publish(2n, "navigation", {})).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED" },
+    });
+    for (const extra of [
+      { level: 1 },
+      { posInSet: 1 },
+      { setSize: 2 },
+      { current: "page" },
+      { modal: true },
+      { multiselectable: true },
+      { orientation: "vertical" },
+      { sort: "ascending" },
+      { activeDescendant: "1" },
+    ]) {
+      expect(await publish(3n, "button", extra)).toMatchObject({
         ok: false,
         error: { code: "SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED" },
       });
@@ -325,7 +377,7 @@ describe("optional native accessibility host seam", () => {
       reason: "bridge-revision-unsupported",
       error: {
         code: "SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED",
-        remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract ${ACCESSIBILITY_REVISION}, 0.6, 0.5, 0.4, 0.3, or 0.2, or remove unsupported semantic roles`,
+        remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract ${ACCESSIBILITY_REVISION}, 0.7, 0.6, 0.5, 0.4, 0.3, or 0.2, or remove unsupported semantic roles`,
       },
     });
   });

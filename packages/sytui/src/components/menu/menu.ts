@@ -193,11 +193,16 @@ function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElem
       ...host,
       id: submenu?.id,
       "aria-label": itemProps["aria-label"],
-      "aria-selected": manager.selectionMode === "none" ? undefined : selectable.isSelected,
+      "aria-checked": manager.selectionMode === "none" ? undefined : selectable.isSelected,
       "aria-haspopup": isTrigger ? "menu" : undefined,
       "aria-expanded": isTrigger ? isOpen : undefined,
       ...rest,
-      role: "menuitem",
+      role:
+        manager.selectionMode === "single"
+          ? "menuitemradio"
+          : manager.selectionMode === "multiple"
+            ? "menuitemcheckbox"
+            : "menuitem",
       ref: selectable.ref,
     }),
     content(children),

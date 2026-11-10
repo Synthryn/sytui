@@ -12,7 +12,10 @@ import {
 import type { DirectHandle } from "@sytui/react";
 import { ButtonContext } from "../button/button.ts";
 import { HeadingContext } from "../heading/heading.ts";
-import { OverlayTriggerStateContext } from "../popover/overlay-trigger-state.ts";
+import {
+  OverlayModalContext,
+  OverlayTriggerStateContext,
+} from "../popover/overlay-trigger-state.ts";
 import { hasTabStop } from "../shared/focus-scope.ts";
 import {
   useRenderProps,
@@ -37,8 +40,7 @@ export interface DialogRenderProps extends RenderValues {
 export interface DialogProps extends RenderProps<DialogRenderProps> {
   id?: string;
   /**
-   * `"alertdialog"` is for a dialog that interrupts and needs an answer. The native accessibility
-   * contract has no alert dialog, so both publish as `dialog`.
+   * `"alertdialog"` is for a dialog that interrupts and needs an answer; it publishes as `alertdialog`.
    */
   role?: "dialog" | "alertdialog";
   /** Names the dialog; without it, a `Heading slot="title"` inside names it. */
@@ -62,6 +64,7 @@ export const DIALOG_CLASS_NAME = "flex flex-col px-2";
 export function Dialog(props: DialogProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, DialogContext);
   const state = useContext(OverlayTriggerStateContext);
+  const modal = useContext(OverlayModalContext);
   const titleId = useId();
   const close = useMemo(() => () => state?.close(), [state]);
   const root = useRef<DirectHandle | null>(null);
@@ -83,10 +86,10 @@ export function Dialog(props: DialogProps): ReactElement {
       "aria-label": merged["aria-label"],
       "aria-labelledby": merged["aria-labelledby"] ?? (named ? undefined : titleId),
       "aria-describedby": merged["aria-describedby"],
+      "aria-modal": modal ? true : undefined,
       ...resolved,
       ...(bare ? { focusable: true, excludeFromTabOrder: true } : {}),
-      // Both roles publish as the contract's `dialog`.
-      role: "dialog",
+      role: merged.role ?? "dialog",
       ref: mergedRef,
     }),
     createElement(

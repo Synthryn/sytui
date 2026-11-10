@@ -130,10 +130,11 @@ export default {
     { key: "ArrowRight", action: "On a submenu item, opens the submenu." },
   ],
   a11y: {
-    role: "menuitem",
+    role: "menuitem, or menuitemradio (single selection) / menuitemcheckbox (multiple selection)",
     name: "its text, or aria-label",
-    states: ["selected", "disabled", "expanded"],
+    states: ["checked", "disabled", "expanded"],
     notes: [
+      "In a menu with a selectionMode the item publishes checked: true while it is selected.",
       'An item with a submenu is expanded or collapsed and carries data-state="open" while the submenu is open.',
     ],
   },

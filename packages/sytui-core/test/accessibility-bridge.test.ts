@@ -461,6 +461,54 @@ describe("AccessibilityBridge", () => {
     },
   );
 
+  it("accepts accessibility 0.7 messages with the 0.7 state and refuses the 0.8 roles and state", () => {
+    const bridge = new AccessibilityBridge(7n);
+    const published = requireValue(bridge.publish(projection()));
+    const decode = (role: string, extra: object, revision = "0.7") =>
+      decodeAccessibilityBridgeMessage({
+        bridgeRevision: ACCESSIBILITY_BRIDGE_REVISION,
+        kind: "snapshot",
+        projectionEpoch: published.projectionEpoch,
+        projectionIdentity: published.projectionIdentity,
+        snapshot: {
+          ...published.snapshot,
+          spec: { contractId: "accessibility", revision },
+          nodes: published.snapshot.nodes.map((node) => ({
+            ...node,
+            role,
+            state: { ...node.state, ...extra },
+          })),
+        },
+      });
+    expect(decode("button", { checked: "mixed", pressed: true, invalid: true })).toMatchObject({
+      ok: true,
+      value: { snapshot: { spec: { contractId: "accessibility", revision: "0.8" } } },
+    });
+    expect(decode("button", { pressed: true }, "0.6")).toMatchObject({ ok: false });
+    for (const role of ["menuitemcheckbox", "menuitemradio", "alertdialog", "navigation"]) {
+      expect(decode(role, {})).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+      });
+    }
+    for (const extra of [
+      { activeDescendant: "1" },
+      { current: "page" },
+      { level: 1 },
+      { modal: true },
+      { multiselectable: true },
+      { orientation: "vertical" },
+      { posInSet: 1 },
+      { setSize: 2 },
+      { sort: "ascending" },
+    ]) {
+      expect(decode("button", extra)).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+      });
+    }
+  });
+
   it("rejects an incompatible bridge revision even when its embedded snapshot is current", () => {
     const bridge = new AccessibilityBridge(7n);
     const published = requireValue(bridge.publish(projection()));

@@ -6,6 +6,7 @@ import { Calendar } from "../../src/components/calendar/index.ts";
 import { Dialog } from "../../src/components/dialog/dialog.ts";
 import { FieldError } from "../../src/components/field-error/field-error.ts";
 import { Form } from "../../src/components/form/form.ts";
+import { Label } from "../../src/components/label/label.ts";
 import { Group } from "../../src/components/group/group.ts";
 import { Popover } from "../../src/components/popover/popover.ts";
 import { Text } from "../../src/components/text/text.ts";
@@ -76,6 +77,22 @@ describe("DatePicker", () => {
     );
     await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}{Enter}");
     expect(data).toEqual({ day: "2026-06-10" });
+  });
+
+  it("names the button and the dialog 'Calendar' plus the Label although aria-labelledby holds the button's own id", async () => {
+    const view = await mount(
+      h(
+        DatePicker<DateValue>,
+        { defaultValue: june10 },
+        h(Label, null, "Date"),
+        h(Group, { className: "flex" }, input(), h(Button, null, "v")),
+        h(Popover, null, h(Dialog, null, h(Calendar, null, ...calendarParts()))),
+      ),
+      SIZE,
+    );
+    expect(view.getByRole("button", { name: "Calendar Date" })).toBeDefined();
+    await view.user.keyboard("{Alt+ArrowDown}");
+    expect(view.getByRole("dialog", { name: "Calendar Date" })).toBeDefined();
   });
 
   it("orders segments by locale", async () => {

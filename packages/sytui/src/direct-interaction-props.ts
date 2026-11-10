@@ -98,7 +98,10 @@ interface Referenced {
   readonly nodes: readonly bigint[];
 }
 
-/** The text and native ids of the elements a space-separated `id` list names. */
+/**
+ * The text and native ids of the elements a space-separated `id` list names. A referenced
+ * element reads as its own `aria-label`, else its text (accname 2C), the element itself included.
+ */
 function referenced(value: unknown, lookup: InstanceLookup): Referenced {
   const texts: string[] = [];
   const nodes: bigint[] = [];
@@ -106,7 +109,10 @@ function referenced(value: unknown, lookup: InstanceLookup): Referenced {
     for (const id of value.split(/\s+/u)) {
       const target = id.length === 0 ? undefined : lookup(id);
       if (target === undefined) continue;
-      const text = textOf(target, { left: MAX_NAME }).trim();
+      const own = target.props["aria-label"];
+      const text = (
+        typeof own === "string" && own.trim().length > 0 ? own : textOf(target, { left: MAX_NAME })
+      ).trim();
       if (text.length > 0) texts.push(text);
       nodes.push(target.handle.node);
     }

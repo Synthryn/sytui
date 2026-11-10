@@ -181,10 +181,10 @@ describe("Modal and Dialog", () => {
       );
     });
 
-    it("publishes an alert dialog as the contract's dialog", async () => {
+    it("publishes an alert dialog as alertdialog and a modal dialog as modal", async () => {
       const view = await mount(page({ dialog: { role: "alertdialog" } }), SIZE);
       await open(view);
-      expect(view.accessibility().nodes.some((entry) => entry.role === "dialog")).toBe(true);
+      expect(view.getByRole("alertdialog", { modal: true })).toBeDefined();
     });
 
     it("reports the open state on the trigger", async () => {

@@ -188,7 +188,7 @@ describe("line accessibility host adapter", () => {
       error: {
         code: "SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED",
         remedy:
-          "advertise bridge 0.1 and accessibility contract 0.7, 0.6, 0.5, 0.4, 0.3, or 0.2, or remove unsupported semantic roles",
+          "advertise bridge 0.1 and accessibility contract 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, or 0.2, or remove unsupported semantic roles",
       },
     });
     expect(transport.negotiation).toBe("rejected");
