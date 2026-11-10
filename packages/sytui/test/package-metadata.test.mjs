@@ -187,7 +187,7 @@ function assertRuntimeDependencyDeclarations(entries) {
   for (const [name, entry] of entries) {
     const imports = sourcePackageImports(
       entry.directory,
-      [...packageNames, "react-reconciler", "postcss", "tailwindcss"],
+      [...packageNames, "react-reconciler", "postcss", "react-stately", "tailwindcss"],
       name,
     );
     const declared = new Set(Object.keys(entry.manifest.dependencies || {}));
@@ -283,7 +283,11 @@ function assertPackedGraph() {
     assert.notEqual(position, undefined);
     for (const dependency of Object.keys(entries.get(name)?.manifest.dependencies || {})) {
       if (name === "@sytui/react" && dependency === "react-reconciler") continue;
-      if (name === "sytui" && (dependency === "postcss" || dependency === "tailwindcss")) continue;
+      if (
+        name === "sytui" &&
+        (dependency === "postcss" || dependency === "react-stately" || dependency === "tailwindcss")
+      )
+        continue;
       const dependencyPosition = positions.get(dependency);
       assert.notEqual(dependencyPosition, undefined);
       assert.ok(dependencyPosition < position, `${dependency} must build before ${name}`);

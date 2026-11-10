@@ -49,6 +49,13 @@ const localToolPackages = Object.freeze([
   "node_modules/nanoid",
   "node_modules/picocolors",
   "node_modules/source-map-js",
+  "node_modules/react-stately",
+  "node_modules/@internationalized/date",
+  "node_modules/@internationalized/number",
+  "node_modules/@internationalized/string",
+  "node_modules/@react-types/shared",
+  "node_modules/@swc/helpers",
+  "node_modules/use-sync-external-store",
   `node_modules/@typescript/typescript-${process.platform}-${process.arch}`,
 ]);
 const bunAvailable = commandAvailable("bun");

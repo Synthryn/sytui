@@ -210,7 +210,7 @@ describe("RadioGroup", () => {
         {
           "aria-label": "Size",
           orientation: "horizontal",
-          className: (values) => (log.push(values.orientation), values.defaultClassName),
+          className: (values) => (log.push(values.orientation), String(values.defaultClassName)),
         },
         ...choices(),
       ),

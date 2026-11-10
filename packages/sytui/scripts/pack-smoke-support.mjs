@@ -102,7 +102,11 @@ export function assertPackageInventory(
   }
 }
 
-const SYTUI_EXTERNAL_DEPENDENCIES = Object.freeze({ postcss: "8.5.32", tailwindcss: "4.3.5" });
+const SYTUI_EXTERNAL_DEPENDENCIES = Object.freeze({
+  postcss: "8.5.32",
+  "react-stately": "3.51.0",
+  tailwindcss: "4.3.5",
+});
 
 export function assertRuntimeDependencyGraph(
   packageNames = PUBLIC_PACKAGE_NAMES,
