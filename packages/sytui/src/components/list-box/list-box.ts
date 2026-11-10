@@ -2,6 +2,7 @@ import {
   createContext,
   createElement,
   memo,
+  Fragment,
   useContext,
   useId,
   useMemo,
@@ -19,6 +20,7 @@ import {
   itemSignature,
   propsOf,
   useListBehavior,
+  useListDnd,
   useListCollectionState,
   useListItem,
   useLiveManager,
@@ -26,6 +28,8 @@ import {
   type ListBehaviorProps,
   type ListCollectionProps,
 } from "../shared/list-collection.ts";
+import { dragNodes, type CollectionDnd, type DragAndDropHooks } from "../shared/dnd/index.ts";
+import { ButtonContext } from "../button/button.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
@@ -33,7 +37,14 @@ import {
   type RenderValues,
   type StyleProp,
 } from "../shared/props-render.ts";
-import { createSlotContext, useContextProps, type ContextValue } from "../shared/slots.ts";
+import {
+  createSlotContext,
+  DEFAULT_SLOT,
+  provide,
+  Provider,
+  useContextProps,
+  type ContextValue,
+} from "../shared/slots.ts";
 import { mergeRefs, useEvent } from "../shared/utils.ts";
 import {
   VirtualRows,
@@ -47,6 +58,8 @@ import { LIST_BOX_SECTION_CLASS_NAME, type ListBoxSectionProps } from "./list-bo
 export interface ListBoxRenderProps extends RenderValues {
   /** The collection has no items. */
   isEmpty: boolean;
+  /** A drag would drop on the list itself. */
+  isDropTarget: boolean;
   /** Focus is on one of the items. */
   isFocused: boolean;
   isFocusWithin: boolean;
@@ -59,6 +72,8 @@ export interface ListBoxProps<T = object> extends ListCollectionProps<T>, ListBe
   orientation?: "horizontal" | "vertical";
   /** Runs with the key of an item that is pressed (or Enter) when it has an action rather than a selection. */
   onAction?: (key: Key) => void;
+  /** Drag and drop of the items from `useDragAndDrop`. */
+  dragAndDropHooks?: DragAndDropHooks;
   /** What to show while there are no items. */
   renderEmptyState?: (values: ListBoxRenderProps) => ReactNode;
   className?: ClassNameProp<ListBoxRenderProps>;
@@ -90,10 +105,11 @@ const ListBoxOption = memo(function ListBoxOption(props: {
   isTabStop: boolean;
   onAction: ((key: Key) => void) | undefined;
   itemRef: Ref<DirectHandle>;
+  dnd: CollectionDnd;
   /** Rows of a windowed item; null in a list that renders every item. */
   height: number | null;
 }): ReactElement {
-  const { node } = props;
+  const { node, dnd } = props;
   const itemProps = propsOf<ListBoxItemProps>(node);
   const item = useListItem({
     manager: props.manager,
@@ -103,6 +119,13 @@ const ListBoxOption = memo(function ListBoxOption(props: {
     onAction: props.onAction,
     ref: props.itemRef,
     defaultClassName: LIST_BOX_ITEM_CLASS_NAME,
+    dnd: dnd.enabled
+      ? {
+          hostProps: dnd.itemProps(node.key),
+          isDragging: dnd.isDragging(node.key),
+          isDropTarget: dnd.isDropOn(node.key),
+        }
+      : undefined,
   });
   const { children, style, ...resolved } = item.resolved;
   return createElement(
@@ -116,7 +139,22 @@ const ListBoxOption = memo(function ListBoxOption(props: {
       role: "option",
       ref: item.ref,
     }),
-    content(children),
+    dnd.enabled
+      ? createElement(
+          Provider,
+          {
+            values: [
+              provide(ButtonContext, {
+                slots: {
+                  [DEFAULT_SLOT]: {},
+                  drag: { ...dnd.dragButtonProps(node.key), excludeFromTabOrder: true },
+                },
+              }),
+            ],
+          },
+          content(children),
+        )
+      : content(children),
   );
 });
 
@@ -175,10 +213,17 @@ function ListBoxBody<T>(
     itemLayout: virtual?.itemLayout,
   });
   const manager = useLiveManager(state.selectionManager);
+  const dnd = useListDnd(state, behavior, {
+    hooks: merged.dragAndDropHooks,
+    orientation,
+    label: merged["aria-label"],
+    hasAction: merged.onAction !== undefined,
+  });
   const onAction = useEvent(merged.onAction);
   const isEmpty = state.collection.size === 0;
   const values: ListBoxRenderProps = {
     isEmpty,
+    isDropTarget: dnd.target?.type === "root",
     isFocused: state.selectionManager.isFocused,
     isFocusWithin: state.selectionManager.isFocused,
     orientation,
@@ -190,17 +235,27 @@ function ListBoxBody<T>(
     defaultClassName: `${mirrorRow(LIST_BOX_CLASS_NAME[orientation], direction)}${virtual === undefined ? "" : " overflow-y-auto"}`,
   });
   const { children: _children, ...rest } = resolved;
-  const option = (node: Node<unknown>, height: number | null): ReactElement =>
-    createElement(ListBoxOption, {
+  const option = (node: Node<unknown>, height: number | null): ReactElement => {
+    const row = createElement(ListBoxOption, {
       key: node.key,
       node,
       manager,
-      signature: itemSignature(state.selectionManager, node.key),
+      signature: `${itemSignature(state.selectionManager, node.key)}|${String(dnd.isDragging(node.key))}${String(dnd.isDropOn(node.key))}`,
       isTabStop: behavior.tabStopKey === node.key,
       onAction: merged.onAction === undefined ? undefined : onAction,
       itemRef: behavior.itemRef(node.key),
       height,
+      dnd,
     });
+    if (!dnd.enabled) return row;
+    return createElement(
+      Fragment,
+      { key: node.key },
+      dnd.indicator(node.key, "before"),
+      row,
+      dnd.indicator(node.key, "after"),
+    );
+  };
   const nodes: ReactNode[] = [];
   if (virtual !== undefined) {
     nodes.push(
@@ -251,6 +306,7 @@ function ListBoxBody<T>(
       ref: behavior.rootRef,
     }),
     ...nodes,
+    ...dragNodes(dnd),
   );
 }
 

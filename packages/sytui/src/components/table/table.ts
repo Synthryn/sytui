@@ -1,5 +1,6 @@
 import {
   createElement,
+  Fragment,
   useLayoutEffect,
   useMemo,
   type ReactElement,
@@ -20,6 +21,13 @@ import {
   useCollectionSource,
   type CollectionSelectionManager,
 } from "../shared/collections/index.ts";
+import {
+  dragNodes,
+  useCollectionDnd,
+  type CollectionDnd,
+  type DragAndDropHooks,
+} from "../shared/dnd/index.ts";
+import { useLocale } from "../shared/i18n.ts";
 import {
   content,
   propsOf,
@@ -56,10 +64,13 @@ import {
 import { HeaderRow, TableRow } from "./table-parts.ts";
 import { TableHeader } from "./table-header.ts";
 import type { ColumnProps } from "./column.ts";
+import type { RowProps } from "./row.ts";
 
 export interface TableRenderProps extends RenderValues {
   /** The table has no rows. */
   isEmpty: boolean;
+  /** A drag would drop on the table itself. */
+  isDropTarget: boolean;
   /** Focus is on a row, a cell or a column header. */
   isFocused: boolean;
   isFocusWithin: boolean;
@@ -76,6 +87,8 @@ export interface TableProps
   onSortChange?: (descriptor: SortDescriptor) => void;
   /** Runs with the key of a row that is pressed (or Enter) when it has an action rather than a selection. */
   onRowAction?: (key: Key) => void;
+  /** Drag and drop of the rows from `useDragAndDrop`. */
+  dragAndDropHooks?: DragAndDropHooks;
   className?: ClassNameProp<TableRenderProps>;
   style?: StyleProp<TableRenderProps>;
   "aria-label"?: string;
@@ -134,6 +147,35 @@ interface TableViewProps {
   forwardedRef: Ref<DirectHandle> | undefined;
 }
 
+/** Drag and drop of the table's rows; inert without `dragAndDropHooks`. */
+function useTableDnd(
+  state: TableState<object>,
+  behavior: ReturnType<typeof useTableBehavior>,
+  props: TableProps,
+): CollectionDnd {
+  const { locale } = useLocale();
+  const { collection } = state;
+  return useCollectionDnd({
+    hooks: props.dragAndDropHooks,
+    keys: () => [...collection.body.childNodes].map((node) => node.key),
+    handleOf: (key) => behavior.rows.get(key),
+    root: () => behavior.root.current,
+    textOf: (key) => collection.getTextValue?.(key) ?? String(key),
+    isDisabled: (key) => state.selectionManager.isDisabled(key),
+    hasAction: (key) => {
+      const node = collection.getItem(key);
+      return (
+        props.onRowAction !== undefined ||
+        (node !== null && propsOf<RowProps>(node).onAction !== undefined)
+      );
+    },
+    manager: state.selectionManager,
+    orientation: "vertical",
+    label: props["aria-label"] ?? "",
+    locale,
+  });
+}
+
 function TableContent(
   props: TableViewProps & { virtual?: VirtualCollection<object> },
 ): ReactElement {
@@ -151,6 +193,7 @@ function TableContent(
   });
   const manager = useLiveManager(state.selectionManager);
   const onAction = useEvent(merged.onRowAction);
+  const dnd = useTableDnd(state, behavior, merged);
   const sort = useEvent((column: Key): void => {
     state.sort(column, undefined);
   });
@@ -162,6 +205,7 @@ function TableContent(
       .isSelectionCell === true;
   const values: TableRenderProps = {
     isEmpty,
+    isDropTarget: dnd.target?.type === "root",
     isFocused: state.selectionManager.isFocused,
     isFocusWithin: state.selectionManager.isFocused,
   };
@@ -191,16 +235,13 @@ function TableContent(
       height,
       top: index * (height ?? 1),
     });
-  const row = (
-    node: (typeof collection.headerRows)[number],
-    height: number | null,
-  ): ReactElement => {
+  const row = (node: (typeof collection.headerRows)[number], height: number | null): ReactNode => {
     const hasFocus = focusRow === node.key;
-    return createElement(TableRow, {
+    const element = createElement(TableRow, {
       key: node.key,
       node,
       manager,
-      signature: rowSignature(state.selectionManager, node.key, hasFocus),
+      signature: `${rowSignature(state.selectionManager, node.key, hasFocus)}|${String(dnd.isDragging(node.key))}${String(dnd.isDropOn(node.key))}`,
       focusedKey: hasFocus ? focusedKey : null,
       tabStopKey: tabRow === node.key ? behavior.tabStopKey : null,
       rowText: hasSelectionColumn ? (collection.getTextValue?.(node.key) ?? "") : "",
@@ -208,7 +249,16 @@ function TableContent(
       onAction: merged.onRowAction === undefined ? undefined : onAction,
       rowRef: behavior.rowRef(node.key),
       height,
+      dnd,
     });
+    if (!dnd.enabled) return element;
+    return createElement(
+      Fragment,
+      { key: node.key },
+      dnd.indicator(node.key, "before"),
+      element,
+      dnd.indicator(node.key, "after"),
+    );
   };
   const nodes: ReactNode[] =
     virtual === undefined
@@ -243,6 +293,7 @@ function TableContent(
       ref: behavior.rootRef,
     }),
     ...nodes,
+    ...dragNodes(dnd),
   );
 }
 

@@ -1,4 +1,4 @@
-import { useMemo, useRef, type Ref } from "react";
+import { useMemo, useRef, type Ref, type RefObject } from "react";
 import type { Key, TableState } from "react-stately";
 import type { DirectHandle } from "@sytui/react";
 import {
@@ -28,6 +28,8 @@ export interface TableBehavior {
   tabStopKey: Key | null;
   /** Attach to the root element. */
   rootRef: Ref<DirectHandle> | undefined;
+  /** The root element's handle once mounted. */
+  root: RefObject<DirectHandle | null>;
   /** The handles of the mounted rows by key: attach `rowRef(key)` to each row element. */
   rows: ReadonlyMap<Key, DirectHandle>;
   rowRef(key: Key): Ref<DirectHandle>;
@@ -92,5 +94,5 @@ export function useTableBehavior<Item extends object>(
     callbacks.current.set(key, callback);
     return callback;
   };
-  return { collectionProps, tabStopKey, rootRef, rows: handles.current, rowRef };
+  return { collectionProps, tabStopKey, rootRef, root, rows: handles.current, rowRef };
 }

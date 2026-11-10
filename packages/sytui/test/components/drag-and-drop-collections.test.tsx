@@ -1,0 +1,222 @@
+import { createElement as h, useState, type ReactElement } from "react";
+import type { Key } from "react-stately";
+import { afterEach, describe, expect, it } from "vitest";
+import { Button } from "../../src/components/button/index.ts";
+import { GridList, GridListItem } from "../../src/components/grid-list/index.ts";
+import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
+import { useDragAndDrop, type DropTarget } from "../../src/components/shared/dnd/index.ts";
+import { Virtualizer } from "../../src/components/shared/virtualizer/index.ts";
+import { Cell } from "../../src/components/table/cell.ts";
+import { Column } from "../../src/components/table/column.ts";
+import { Row } from "../../src/components/table/row.ts";
+import { Table } from "../../src/components/table/table.ts";
+import { TableBody } from "../../src/components/table/table-body.ts";
+import { TableHeader } from "../../src/components/table/table-header.ts";
+import { Tree, TreeItem, TreeItemContent } from "../../src/components/tree/index.ts";
+import { names } from "./list-support.ts";
+import { mount, unmountAll, type Mounted } from "./support.ts";
+
+const ORDER = ["Apple", "Banana", "Cherry", "Date"];
+
+/** `order` after moving `keys` before or after `target`. */
+function moved(order: readonly string[], keys: ReadonlySet<Key>, target: DropTarget): string[] {
+  if (target.type !== "item") return [...order];
+  const rest = order.filter((name) => !keys.has(name));
+  const at = rest.indexOf(String(target.key));
+  return rest.toSpliced(
+    at + (target.dropPosition === "after" ? 1 : 0),
+    0,
+    ...order.filter((name) => keys.has(name)),
+  );
+}
+
+interface Log {
+  targets: string[];
+}
+
+/** The reorder hooks of a collection over `order`: the new order is state, the targets are logged. */
+function useReorder(order: readonly string[], setOrder: (order: string[]) => void, log: Log) {
+  return useDragAndDrop({
+    getItems: (keys) =>
+      order.filter((name) => keys.has(name)).map((name) => ({ "text/plain": name })),
+    onReorder: (event) => {
+      log.targets.push(`${event.target.dropPosition} ${String(event.target.key)}`);
+      setOrder(moved(order, event.keys, event.target));
+    },
+  });
+}
+
+const live = (view: Mounted): string =>
+  view
+    .accessibility()
+    .liveUpdates.filter((update) => update.politeness === "assertive")
+    .map((update) => update.text)
+    .join(" ");
+const labels = (view: Mounted): string[] => view.accessibility().nodes.map((node) => node.name);
+
+function TreeDemo(props: { log: Log }): ReactElement {
+  const [order, setOrder] = useState(ORDER);
+  const { dragAndDropHooks } = useReorder(order, setOrder, props.log);
+  return h(
+    Tree,
+    { "aria-label": "Fruit", dragAndDropHooks },
+    ...order.map((name) =>
+      h(
+        TreeItem,
+        { id: name, key: name, textValue: name },
+        h(TreeItemContent, null, h(Button, { slot: "drag" }, "≡"), h("text", null, name)),
+      ),
+    ),
+  );
+}
+
+function GridDemo(props: { log: Log }): ReactElement {
+  const [order, setOrder] = useState(ORDER);
+  const { dragAndDropHooks } = useReorder(order, setOrder, props.log);
+  return h(
+    GridList,
+    { "aria-label": "Fruit", dragAndDropHooks },
+    ...order.map((name) =>
+      h(
+        GridListItem,
+        { id: name, key: name, textValue: name },
+        h(Button, { slot: "drag" }, "≡"),
+        h("text", null, name),
+      ),
+    ),
+  );
+}
+
+function TableDemo(props: { log: Log }): ReactElement {
+  const [order, setOrder] = useState(ORDER);
+  const { dragAndDropHooks } = useReorder(order, setOrder, props.log);
+  return h(
+    Table,
+    { "aria-label": "Fruit", dragAndDropHooks },
+    h(
+      TableHeader,
+      null,
+      h(Column, { id: "drag" }, ""),
+      h(Column, { id: "name", isRowHeader: true }, "Name"),
+    ),
+    h(
+      TableBody,
+      null,
+      ...order.map((name) =>
+        h(
+          Row,
+          { id: name, key: name, textValue: name },
+          h(Cell, null, h(Button, { slot: "drag" }, "≡")),
+          h(Cell, null, name),
+        ),
+      ),
+    ),
+  );
+}
+
+const rowNames = (view: Mounted, role: string): string[] =>
+  view
+    .accessibility()
+    .nodes.filter((node) => node.role === role)
+    .map((node) => node.name.replace("≡", "").trim());
+
+describe("drag and drop in Tree, Table and windowed lists", () => {
+  afterEach(unmountAll);
+
+  it("reorders a Tree by pointer and by keyboard", async () => {
+    const log: Log = { targets: [] };
+    const view = await mount(h(TreeDemo, { log }), { columns: 30, rows: 10 });
+    await view.user.pointer({ column: 3, row: 0, action: "down" });
+    await view.user.pointer({ column: 3, row: 1, action: "move" });
+    await view.user.pointer({ column: 3, row: 2, action: "move" });
+    expect(labels(view)).toContain("Insert before Cherry");
+    await view.user.pointer({ column: 3, row: 2, action: "up" });
+    expect(rowNames(view, "treeitem")).toEqual(["Banana", "Apple", "Cherry", "Date"]);
+    await view.user.keyboard("{Tab}{Enter}");
+    expect(live(view)).toContain("Started dragging Apple.");
+    await view.user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    expect(log.targets).toEqual(["before Cherry", "before Date"]);
+    expect(rowNames(view, "treeitem")).toEqual(["Banana", "Cherry", "Apple", "Date"]);
+  });
+
+  it("reorders a GridList by pointer", async () => {
+    const log: Log = { targets: [] };
+    const view = await mount(h(GridDemo, { log }), { columns: 30, rows: 10 });
+    await view.user.pointer({ column: 5, row: 3, action: "down" });
+    await view.user.pointer({ column: 5, row: 2, action: "move" });
+    await view.user.pointer({ column: 5, row: 1, action: "move" });
+    expect(labels(view)).toContain("Insert before Banana");
+    await view.user.pointer({ column: 5, row: 1, action: "up" });
+    expect(rowNames(view, "row")).toEqual(["Apple", "Date", "Banana", "Cherry"]);
+  });
+
+  it("reorders a Table by pointer", async () => {
+    const log: Log = { targets: [] };
+    const view = await mount(h(TableDemo, { log }), { columns: 30, rows: 10 });
+    // Row 0 is the header.
+    await view.user.pointer({ column: 8, row: 1, action: "down" });
+    await view.user.pointer({ column: 8, row: 2, action: "move" });
+    await view.user.pointer({ column: 8, row: 3, action: "move" });
+    expect(labels(view)).toContain("Insert before Cherry");
+    await view.user.pointer({ column: 8, row: 3, action: "up" });
+    expect(rowNames(view, "row").slice(1)).toEqual(["Banana", "Apple", "Cherry", "Date"]);
+  });
+
+  it("reorders a Table by keyboard with Enter on its row", async () => {
+    const log: Log = { targets: [] };
+    const view = await mount(h(TableDemo, { log }), { columns: 30, rows: 10 });
+    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Enter}");
+    expect(live(view)).toContain("Started dragging Apple.");
+    await view.user.keyboard("{ArrowDown}{Enter}");
+    expect(log.targets).toEqual(["before Cherry"]);
+    expect(rowNames(view, "row").slice(1)).toEqual(["Banana", "Apple", "Cherry", "Date"]);
+  });
+
+  it("cancels a drag on Escape in a Tree and on a release over nothing in a Table", async () => {
+    const log: Log = { targets: [] };
+    const tree = await mount(h(TreeDemo, { log }), { columns: 30, rows: 10 });
+    await tree.user.keyboard("{Tab}{Enter}");
+    await tree.user.keyboard("{ArrowDown}{Escape}");
+    expect(live(tree)).toContain("Drag cancelled.");
+    expect(rowNames(tree, "treeitem")).toEqual(ORDER);
+    await unmountAll();
+    const table = await mount(h(TableDemo, { log }), { columns: 30, rows: 12 });
+    await table.user.pointer({ column: 8, row: 1, action: "down" });
+    await table.user.pointer({ column: 8, row: 3, action: "move" });
+    await table.user.pointer({ column: 8, row: 11, action: "move" });
+    await table.user.pointer({ column: 8, row: 11, action: "up" });
+    expect(rowNames(table, "row").slice(1)).toEqual(ORDER);
+    expect(log.targets).toEqual([]);
+  });
+
+  it("shows the drop indicator in a windowed ListBox", async () => {
+    const rows = Array.from({ length: 10_000 }, (_, index) => ({ id: `n${index}` }));
+    const dropped: string[] = [];
+    function Windowed(): ReactElement {
+      const { dragAndDropHooks } = useDragAndDrop({
+        getItems: (keys) => [...keys].map((key) => ({ "text/plain": String(key) })),
+        onReorder: (event) =>
+          dropped.push(`${event.target.dropPosition} ${String(event.target.key)}`),
+      });
+      return h(
+        Virtualizer,
+        null,
+        h(ListBox<{ id: string }>, {
+          "aria-label": "Rows",
+          items: rows,
+          dragAndDropHooks,
+          children: (item) => h(ListBoxItem, { id: item.id }, item.id),
+        }),
+      );
+    }
+    const view = await mount(h(Windowed), { columns: 20, rows: 10 });
+    await view.user.pointer({ column: 2, row: 0, action: "down" });
+    await view.user.pointer({ column: 2, row: 2, action: "move" });
+    await view.user.pointer({ column: 2, row: 4, action: "move" });
+    expect(labels(view)).toContain("Insert before n4");
+    expect(names(view, "option").slice(0, 6)).toEqual(["n0", "n1", "n2", "n3", "n4", "n5"]);
+    await view.user.pointer({ column: 2, row: 4, action: "up" });
+    expect(dropped).toEqual(["before n4"]);
+  });
+});

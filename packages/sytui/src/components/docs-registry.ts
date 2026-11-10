@@ -74,6 +74,7 @@ import toggleButtonGroupDoc from "./toggle-button-group/toggle-button-group.doc.
 import toggleButtonDoc from "./toggle-button/toggle-button.doc.ts";
 import toolbarDoc from "./toolbar/toolbar.doc.ts";
 import dialogDoc from "./dialog/dialog.doc.ts";
+import dropIndicatorDoc from "./shared/dnd/drop-indicator.doc.ts";
 import modalDoc from "./modal/modal.doc.ts";
 import modalOverlayDoc from "./modal/modal-overlay.doc.ts";
 import dialogTriggerDoc from "./popover/dialog-trigger.doc.ts";
@@ -189,6 +190,7 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   tableBodyDoc,
   rowDoc,
   cellDoc,
+  dropIndicatorDoc,
 ].toSorted(
   (a, b) =>
     GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.name.localeCompare(b.name),

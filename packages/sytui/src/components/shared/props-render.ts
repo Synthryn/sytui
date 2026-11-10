@@ -20,6 +20,7 @@ export interface RenderValues {
   isRequired?: boolean;
   isEmpty?: boolean;
   isDragging?: boolean;
+  isDropTarget?: boolean;
   isPending?: boolean;
   orientation?: "horizontal" | "vertical";
   state?: string;
@@ -39,6 +40,7 @@ const FLAG_ATTRIBUTES = [
   ["isRequired", "data-required"],
   ["isEmpty", "data-empty"],
   ["isDragging", "data-dragging"],
+  ["isDropTarget", "data-drop-target"],
   ["isPending", "data-pending"],
 ] as const satisfies readonly (readonly [keyof RenderValues, `data-${string}`])[];
 

@@ -1,4 +1,12 @@
-import { createElement, useMemo, useRef, type ReactElement, type ReactNode, type Ref } from "react";
+import {
+  createElement,
+  Fragment,
+  useMemo,
+  useRef,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from "react";
 import type { Key, ListState, Node } from "react-stately";
 import type { DirectHandle } from "@sytui/react";
 import type { DirectKeyEvent } from "../../direct-events.ts";
@@ -11,11 +19,13 @@ import {
   isWithin,
   propsOf,
   useListBehavior,
+  useListDnd,
   useListCollectionState,
   useListItem,
   type ListBehaviorProps,
   type ListCollectionProps,
 } from "../shared/list-collection.ts";
+import { dragNodes, type CollectionDnd, type DragAndDropHooks } from "../shared/dnd/index.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
@@ -31,6 +41,8 @@ import { GRID_LIST_ITEM_CLASS_NAME, type GridListItemProps } from "./grid-list-i
 export interface GridListRenderProps extends RenderValues {
   /** The list has no items. */
   isEmpty: boolean;
+  /** A drag would drop on the list itself. */
+  isDropTarget: boolean;
   /** Focus is on one of the rows or something inside one. */
   isFocused: boolean;
   isFocusWithin: boolean;
@@ -40,6 +52,8 @@ export interface GridListProps<T = object> extends ListCollectionProps<T>, ListB
   id?: string;
   /** Runs with the key of a row that is pressed (or Enter) when it has an action rather than a selection. */
   onAction?: (key: Key) => void;
+  /** Drag and drop of the rows from `useDragAndDrop`. */
+  dragAndDropHooks?: DragAndDropHooks;
   /** What to show while there are no items. */
   renderEmptyState?: (values: GridListRenderProps) => ReactNode;
   className?: ClassNameProp<GridListRenderProps>;
@@ -68,8 +82,9 @@ function GridListRow(props: {
   tabStopKey: Key | null;
   onAction: ((key: Key) => void) | undefined;
   itemRef: Ref<DirectHandle>;
+  dnd: CollectionDnd;
 }): ReactElement {
-  const { node, state } = props;
+  const { node, state, dnd } = props;
   const manager = state.selectionManager;
   const { direction, locale } = useLocale();
   const itemProps = propsOf<GridListItemProps>(node);
@@ -87,6 +102,13 @@ function GridListRow(props: {
       if (!isWithin(getFocused(), row.current)) row.current?.focus();
     },
     defaultClassName: mirrorRow(GRID_LIST_ITEM_CLASS_NAME, direction),
+    dnd: dnd.enabled
+      ? {
+          hostProps: dnd.itemProps(node.key),
+          isDragging: dnd.isDragging(node.key),
+          isDropTarget: dnd.isDropOn(node.key),
+        }
+      : undefined,
   });
   const { children, ...resolved } = item.resolved;
   const { isDisabled } = item.values;
@@ -104,7 +126,12 @@ function GridListRow(props: {
       },
     }),
     // The row is the one Tab stop: its buttons are reached with Left and Right.
-    provide(ButtonContext, { slots: { [DEFAULT_SLOT]: { excludeFromTabOrder: true } } }),
+    provide(ButtonContext, {
+      slots: {
+        [DEFAULT_SLOT]: { excludeFromTabOrder: true },
+        drag: { ...dnd.dragButtonProps(node.key), excludeFromTabOrder: true },
+      },
+    }),
   ];
   return createElement(
     "view",
@@ -142,8 +169,14 @@ function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }
     ref: merged.ref,
   });
   const isEmpty = state.collection.size === 0;
+  const dnd = useListDnd(state, behavior, {
+    hooks: merged.dragAndDropHooks,
+    label: merged["aria-label"],
+    hasAction: merged.onAction !== undefined,
+  });
   const values: GridListRenderProps = {
     isEmpty,
+    isDropTarget: dnd.target?.type === "root",
     isFocused: manager.isFocused,
     isFocusWithin: manager.isFocused,
   };
@@ -174,18 +207,28 @@ function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }
     }
     behavior.collectionProps.onKeyDown?.(event);
   };
-  const rows: ReactElement[] = [];
+  const rows: ReactNode[] = [];
   for (const node of state.collection) {
     if (node.type !== "item") continue;
+    const row = createElement(GridListRow, {
+      key: node.key,
+      node,
+      state,
+      tabStopKey: behavior.tabStopKey,
+      onAction: merged.onAction,
+      itemRef: behavior.itemRef(node.key),
+      dnd,
+    });
     rows.push(
-      createElement(GridListRow, {
-        key: node.key,
-        node,
-        state,
-        tabStopKey: behavior.tabStopKey,
-        onAction: merged.onAction,
-        itemRef: behavior.itemRef(node.key),
-      }),
+      dnd.enabled
+        ? createElement(
+            Fragment,
+            { key: node.key },
+            dnd.indicator(node.key, "before"),
+            row,
+            dnd.indicator(node.key, "after"),
+          )
+        : row,
     );
   }
   if (isEmpty && merged.renderEmptyState !== undefined) {
@@ -212,6 +255,7 @@ function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }
       ref: behavior.rootRef,
     }),
     ...rows,
+    ...dragNodes(dnd),
   );
 }
 

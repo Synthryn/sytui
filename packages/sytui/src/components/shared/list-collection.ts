@@ -27,6 +27,7 @@ import {
 } from "./collections/index.ts";
 import type { StateEvent } from "./events.ts";
 import { useHover } from "./hover.ts";
+import { useCollectionDnd, type CollectionDnd, type DragAndDropHooks } from "./dnd/index.ts";
 import { useLocale } from "./i18n.ts";
 import {
   useRenderProps,
@@ -234,6 +235,10 @@ export interface ListItemInput {
   ref?: Ref<DirectHandle> | undefined;
   /** Moves native focus to the item; rows with focusable content override it. */
   focus?: (() => void) | undefined;
+  /** Drag and drop of the item: the host props that start a drag, and whether it is dragged or the drop would land on it. */
+  dnd?:
+    | { hostProps: Record<string, unknown>; isDragging: boolean; isDropTarget: boolean }
+    | undefined;
   defaultClassName: string;
 }
 
@@ -273,6 +278,8 @@ export function useListItem(input: ListItemInput): ListItem {
   });
   const values: ListItemRenderValues = {
     isHovered,
+    isDragging: input.dnd?.isDragging ?? false,
+    isDropTarget: input.dnd?.isDropTarget ?? false,
     isPressed: selectable.isPressed,
     isSelected: selectable.isSelected,
     isFocused: selectable.isFocused,
@@ -291,7 +298,7 @@ export function useListItem(input: ListItemInput): ListItem {
     defaultClassName: input.defaultClassName,
   });
   return {
-    hostProps: { ...selectable.itemProps, ...hoverProps },
+    hostProps: { ...selectable.itemProps, ...hoverProps, ...input.dnd?.hostProps },
     ref: selectable.ref,
     values,
     resolved,
@@ -390,4 +397,49 @@ export function propsOf<Props extends object>(node: Node<unknown>): Props {
   const props: unknown = node.props;
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the builder stored the element's own props on the node
   return (typeof props === "object" && props !== null ? props : {}) as Props;
+}
+
+/** The keys of a collection's items in order, those inside sections included. */
+function itemKeys<Item>(collection: ListState<Item>["collection"]): Key[] {
+  const keys: Key[] = [];
+  for (const node of collection) {
+    if (node.type === "item") keys.push(node.key);
+    else for (const child of collection.getChildren?.(node.key) ?? []) keys.push(child.key);
+  }
+  return keys;
+}
+
+/** Drag and drop of a list-like collection over its `state` and `behavior`; inert without `hooks`. */
+export function useListDnd<Item>(
+  state: ListState<Item>,
+  behavior: ListBehavior,
+  input: {
+    hooks: DragAndDropHooks | undefined;
+    orientation?: "horizontal" | "vertical";
+    label: string | undefined;
+    /** The collection has an `onAction`. */
+    hasAction: boolean;
+    /** The keys of the rendered items in order, when they are not the collection's items (a tree's visible rows). */
+    keys?: () => readonly Key[];
+  },
+): CollectionDnd {
+  const { locale } = useLocale();
+  return useCollectionDnd({
+    hooks: input.hooks,
+    keys: input.keys ?? ((): readonly Key[] => itemKeys(state.collection)),
+    handleOf: (key) => behavior.items.get(key),
+    root: () => behavior.root.current,
+    textOf: (key) => state.collection.getItem(key)?.textValue ?? String(key),
+    isDisabled: (key) => state.selectionManager.isDisabled(key),
+    hasAction: (key) => {
+      const node = state.collection.getItem(key);
+      return (
+        input.hasAction || (node !== null && propsOf<ListItemProps>(node).onAction !== undefined)
+      );
+    },
+    manager: state.selectionManager,
+    orientation: input.orientation ?? "vertical",
+    label: input.label ?? "",
+    locale,
+  });
 }

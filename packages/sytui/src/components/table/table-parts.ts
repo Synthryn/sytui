@@ -16,6 +16,7 @@ import { useSelectableItem, type CollectionSelectionManager } from "../shared/co
 import { useFocusable } from "../shared/focus.ts";
 import { useHover } from "../shared/hover.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
+import type { CollectionDnd } from "../shared/dnd/index.ts";
 import { content, isWithin, propsOf, useListItem } from "../shared/list-collection.ts";
 import { usePress } from "../shared/press.ts";
 import { toIntrinsicProps, useRenderProps } from "../shared/props-render.ts";
@@ -55,6 +56,8 @@ interface CellViewProps {
   isTabStop: boolean;
   sizings: readonly Sizing[];
   onAction: ((key: Key) => void) | undefined;
+  /** The props of the row's `Button slot="drag"`, when the table has drag and drop. */
+  drag: Record<string, unknown> | undefined;
 }
 
 /** One cell of a body row: a focus stop that selects and acts for its row. */
@@ -113,7 +116,12 @@ function TableCell(props: CellViewProps): ReactElement {
         },
       },
     }),
-    provide(ButtonContext, { slots: { [DEFAULT_SLOT]: {} } }),
+    provide(ButtonContext, {
+      slots: {
+        [DEFAULT_SLOT]: {},
+        ...(props.drag === undefined ? {} : { drag: { ...props.drag, excludeFromTabOrder: true } }),
+      },
+    }),
   ];
   return createElement(
     "view",
@@ -153,6 +161,7 @@ export interface RowViewProps {
   rowRef: Ref<DirectHandle>;
   /** Rows of a windowed row; null in a table that renders every row. */
   height: number | null;
+  dnd: CollectionDnd | undefined;
 }
 
 /**
@@ -160,7 +169,7 @@ export interface RowViewProps {
  * the rows whose focus or selection changed, so only those render.
  */
 export const TableRow = memo(function TableRow(props: RowViewProps): ReactElement {
-  const { node, manager } = props;
+  const { node, manager, dnd } = props;
   const { direction } = useLocale();
   const rowProps = propsOf<RowProps>(node);
   const item = useListItem({
@@ -171,6 +180,14 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
     onAction: props.onAction,
     ref: props.rowRef,
     defaultClassName: mirrorRow(ROW_CLASS_NAME, direction),
+    dnd:
+      dnd?.enabled === true
+        ? {
+            hostProps: dnd.itemProps(node.key),
+            isDragging: dnd.isDragging(node.key),
+            isDropTarget: dnd.isDropOn(node.key),
+          }
+        : undefined,
   });
   const { children: _children, className, style, ...data } = item.resolved;
   return createElement(
@@ -195,6 +212,7 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
         isTabStop: props.tabStopKey === cell.key,
         sizings: props.sizings,
         onAction: props.onAction,
+        drag: dnd?.enabled === true ? dnd.dragButtonProps(node.key) : undefined,
       }),
     ),
   );

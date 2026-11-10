@@ -1,5 +1,6 @@
 import {
   createElement,
+  Fragment,
   isValidElement,
   memo,
   useMemo,
@@ -25,6 +26,7 @@ import {
   itemSignature,
   propsOf,
   useListBehavior,
+  useListDnd,
   useListItem,
   useLiveManager,
   useWindowedList,
@@ -32,6 +34,7 @@ import {
   type ListBehaviorProps,
   type ListCollectionProps,
 } from "../shared/list-collection.ts";
+import { dragNodes, type CollectionDnd, type DragAndDropHooks } from "../shared/dnd/index.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
@@ -68,6 +71,8 @@ import type { TreeItemContentProps } from "./tree-item-content.ts";
 export interface TreeRenderProps extends RenderValues {
   /** The tree has no items. */
   isEmpty: boolean;
+  /** A drag would drop on the tree itself. */
+  isDropTarget: boolean;
   /** Focus is on one of the rows or something inside one. */
   isFocused: boolean;
   isFocusWithin: boolean;
@@ -82,6 +87,8 @@ export interface TreeProps<T = object> extends ListCollectionProps<T>, ListBehav
   onExpandedChange?: (keys: Set<Key>) => void;
   /** Runs with the key of a row that is pressed (or Enter) when it has an action rather than a selection. */
   onAction?: (key: Key) => void;
+  /** Drag and drop of the rows from `useDragAndDrop`. */
+  dragAndDropHooks?: DragAndDropHooks;
   /** What to show while there are no items. */
   renderEmptyState?: (values: TreeRenderProps) => ReactNode;
   className?: ClassNameProp<TreeRenderProps>;
@@ -131,8 +138,9 @@ const TreeRow = memo(function TreeRow(props: {
   itemRef: Ref<DirectHandle>;
   /** Rows of a windowed row; null in a tree that renders every row. */
   height: number | null;
+  dnd: CollectionDnd;
 }): ReactElement {
-  const { node, manager, isExpanded } = props;
+  const { node, manager, isExpanded, dnd } = props;
   const { direction, locale } = useLocale();
   const itemProps = propsOf<TreeItemProps>(node);
   const row = useRef<DirectHandle | null>(null);
@@ -153,6 +161,13 @@ const TreeRow = memo(function TreeRow(props: {
     focus: () => {
       if (!isWithin(getFocused(), row.current)) row.current?.focus();
     },
+    dnd: dnd.enabled
+      ? {
+          hostProps: dnd.itemProps(node.key),
+          isDragging: dnd.isDragging(node.key),
+          isDropTarget: dnd.isDropOn(node.key),
+        }
+      : undefined,
     defaultClassName: "",
   });
   const hasChildItems = node.hasChildNodes;
@@ -184,6 +199,7 @@ const TreeRow = memo(function TreeRow(props: {
           "aria-label": treeString(locale, values.isExpanded ? "collapse" : "expand"),
           onPress: () => props.toggle(node.key),
         },
+        drag: { ...dnd.dragButtonProps(node.key), excludeFromTabOrder: true },
       },
     }),
   ];
@@ -290,6 +306,12 @@ function TreeBody<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> 
   const manager = useLiveManager(state.selectionManager);
   const onAction = useEvent(merged.onAction);
   const rows = useMemo(() => visibleNodes(state.collection), [state.collection]);
+  const dnd = useListDnd(state, behavior, {
+    hooks: merged.dragAndDropHooks,
+    label: merged["aria-label"],
+    hasAction: merged.onAction !== undefined,
+    keys: () => rows.map((node) => node.key),
+  });
   const positions = useMemo(() => treePositions(rows), [rows]);
   // Collapsing an ancestor of the focused row takes focus to the ancestor instead of dropping it.
   const toggle = useEvent((key: Key): void => {
@@ -308,6 +330,7 @@ function TreeBody<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> 
   const isEmpty = state.collection.size === 0;
   const values: TreeRenderProps = {
     isEmpty,
+    isDropTarget: dnd.target?.type === "root",
     isFocused: state.selectionManager.isFocused,
     isFocusWithin: state.selectionManager.isFocused,
   };
@@ -332,13 +355,13 @@ function TreeBody<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> 
     }
     behavior.collectionProps.onKeyDown?.(event);
   };
-  const row = (node: Node<unknown>, height: number | null): ReactElement => {
+  const row = (node: Node<unknown>, height: number | null): ReactNode => {
     const position = positions.get(node.key);
-    return createElement(TreeRow, {
+    const element = createElement(TreeRow, {
       key: node.key,
       node,
       manager,
-      signature: itemSignature(state.selectionManager, node.key),
+      signature: `${itemSignature(state.selectionManager, node.key)}|${String(dnd.isDragging(node.key))}${String(dnd.isDropOn(node.key))}`,
       isTabStop: behavior.tabStopKey === node.key,
       isExpanded: state.expandedKeys.has(node.key),
       posInSet: position?.posInSet ?? 1,
@@ -347,7 +370,16 @@ function TreeBody<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> 
       toggle,
       itemRef: behavior.itemRef(node.key),
       height,
+      dnd,
     });
+    if (!dnd.enabled) return element;
+    return createElement(
+      Fragment,
+      { key: node.key },
+      dnd.indicator(node.key, "before"),
+      element,
+      dnd.indicator(node.key, "after"),
+    );
   };
   const nodes: ReactNode[] =
     virtual === undefined
@@ -377,6 +409,7 @@ function TreeBody<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> 
       ref: behavior.rootRef,
     }),
     ...nodes,
+    ...dragNodes(dnd),
   );
 }
 
