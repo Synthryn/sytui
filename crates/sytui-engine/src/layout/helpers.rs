@@ -28,12 +28,55 @@ pub(crate) fn is_visible(rect: Option<LayoutRect>) -> bool {
     rect.is_some_and(|rect| rect.width > 0 && rect.height > 0)
 }
 
+const MIX: u64 = 0x517c_c1b7_2722_0a95;
+
+/// Folds one word into `hash`. Fingerprints only gate reuse that still compares the nodes, so
+/// they need spread, not collision resistance.
 pub(crate) fn fingerprint_u64(hash: &mut u64, value: u64) {
-    for byte in value.to_le_bytes() {
-        *hash ^= u64::from(byte);
-        *hash = hash.wrapping_mul(1_099_511_628_211);
+    *hash = (hash.rotate_left(5) ^ value).wrapping_mul(MIX);
+}
+
+/// Multiplicative hasher for engine-local integer keys, which no caller chooses adversarially.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct IdHasher(u64);
+
+impl std::hash::Hasher for IdHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for chunk in bytes.chunks(8) {
+            let mut word = [0_u8; 8];
+            word[..chunk.len()].copy_from_slice(chunk);
+            fingerprint_u64(&mut self.0, u64::from_le_bytes(word));
+        }
+    }
+
+    fn write_u8(&mut self, value: u8) {
+        fingerprint_u64(&mut self.0, u64::from(value));
+    }
+
+    fn write_u16(&mut self, value: u16) {
+        fingerprint_u64(&mut self.0, u64::from(value));
+    }
+
+    fn write_u32(&mut self, value: u32) {
+        fingerprint_u64(&mut self.0, u64::from(value));
+    }
+
+    fn write_u64(&mut self, value: u64) {
+        fingerprint_u64(&mut self.0, value);
+    }
+
+    fn write_usize(&mut self, value: usize) {
+        fingerprint_u64(&mut self.0, u64::try_from(value).unwrap_or(u64::MAX));
     }
 }
+
+pub(crate) type IdMap<K, V> =
+    std::collections::HashMap<K, V, std::hash::BuildHasherDefault<IdHasher>>;
+pub(crate) type IdSet<K> = std::collections::HashSet<K, std::hash::BuildHasherDefault<IdHasher>>;
 
 pub(crate) fn fingerprint_bool(hash: &mut u64, value: bool) {
     fingerprint_u64(hash, u64::from(value));
@@ -266,7 +309,7 @@ pub(crate) fn policy_code(policy: &super::style::LayoutTextPolicy) -> u64 {
 
 pub(crate) fn fingerprint_hashed_value<T: std::hash::Hash>(value: &T) -> u64 {
     use std::hash::Hasher;
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    let mut hasher = IdHasher::default();
     value.hash(&mut hasher);
     hasher.finish()
 }

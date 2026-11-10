@@ -1,4 +1,6 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
+
+use super::helpers::IdMap;
 
 use super::model::{LayoutRect, LayoutResult, LayoutScroll, LayoutSize};
 
@@ -19,7 +21,7 @@ pub(crate) struct SolveWork {
 pub(crate) struct SolveOutput {
     pub(crate) result: LayoutResult,
     pub(crate) work: SolveWork,
-    pub(crate) fingerprints: HashMap<(u64, u64), u64>,
+    pub(crate) fingerprints: IdMap<(u64, u64), u64>,
     pub(crate) inherited_clips: BTreeMap<u64, Option<LayoutRect>>,
     pub(crate) containing_blocks: BTreeMap<u64, Option<NodeBox>>,
 }

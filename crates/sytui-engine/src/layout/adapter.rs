@@ -1,11 +1,12 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use super::context::{ReuseInputs, SolveContext, SolveScratch};
 use super::flow::committed_scroll_anchors;
+use super::helpers::IdSet;
 use super::limits::{
     IntrinsicMeasurementLimits, IntrinsicMeasurementStats, LayoutError, LayoutLimits,
 };
@@ -392,7 +393,7 @@ impl LayoutAdapter {
         dirty_ids: &[u64],
         requested_scroll_intents: &BTreeSet<(u64, u64)>,
         previous_root: Option<&super::model::LayoutNode>,
-        admitted_ids: &mut HashSet<u64>,
+        admitted_ids: &mut IdSet<u64>,
     ) -> Result<ValidatedDirtyIds, LayoutError> {
         self.limits.validate()?;
 

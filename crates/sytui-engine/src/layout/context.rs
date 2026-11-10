@@ -1,8 +1,8 @@
 use std::cell::Cell;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::helpers::{
-    fingerprint_bool, fingerprint_hashed, fingerprint_i32, fingerprint_insets,
+    IdMap, IdSet, fingerprint_bool, fingerprint_hashed, fingerprint_i32, fingerprint_insets,
     fingerprint_layout_align, fingerprint_layout_axis, fingerprint_layout_justify,
     fingerprint_layout_length, fingerprint_layout_overflow, fingerprint_layout_position,
     fingerprint_option_layout_align, fingerprint_option_layout_overflow, fingerprint_option_u32,
@@ -42,11 +42,11 @@ fn fingerprint_style_fields(hash: &mut u64, node: &LayoutNode) {
 /// buckets instead of allocating them again.
 #[derive(Debug, Default)]
 pub(crate) struct SolveScratch {
-    pub(crate) fingerprints: HashMap<(u64, u64), u64>,
-    pub(crate) counts: HashMap<(u64, u64), usize>,
-    pub(crate) dirty: HashMap<(u64, u64), bool>,
-    pub(crate) seen: HashSet<u64>,
-    pub(crate) admitted: HashSet<u64>,
+    pub(crate) fingerprints: IdMap<(u64, u64), u64>,
+    pub(crate) counts: IdMap<(u64, u64), usize>,
+    pub(crate) dirty: IdMap<(u64, u64), bool>,
+    pub(crate) seen: IdSet<u64>,
+    pub(crate) admitted: IdSet<u64>,
 }
 
 /// Holds the retained [`SolveScratch`] of a cache.
@@ -99,12 +99,12 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) measurement_visits: usize,
     /// Content boxes of the scroll containers enclosing the node being placed, innermost last.
     pub(crate) scrollports: Vec<NodeBox>,
-    pub(crate) subtree_fingerprints: HashMap<(u64, u64), u64>,
-    pub(crate) subtree_counts: HashMap<(u64, u64), usize>,
-    pub(crate) subtree_dirty: HashMap<(u64, u64), bool>,
+    pub(crate) subtree_fingerprints: IdMap<(u64, u64), u64>,
+    pub(crate) subtree_counts: IdMap<(u64, u64), usize>,
+    pub(crate) subtree_dirty: IdMap<(u64, u64), bool>,
     pub(crate) inherited_clips: BTreeMap<u64, Option<LayoutRect>>,
     pub(crate) containing_blocks: BTreeMap<u64, Option<NodeBox>>,
-    pub(crate) seen: HashSet<u64>,
+    pub(crate) seen: IdSet<u64>,
     pub(crate) node_count: usize,
     pub(crate) placements: Vec<LayoutPlacement>,
     pub(crate) work: SolveWork,

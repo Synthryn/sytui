@@ -1,8 +1,9 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use super::context::ScratchSlot;
+use super::helpers::IdMap;
 use super::model::{
     LayoutNode, LayoutRect, LayoutRequest, LayoutResult, LayoutViewport, LayoutVisibleChildAnchor,
 };
@@ -207,7 +208,7 @@ impl LayoutCache {
 pub(crate) struct LayoutSnapshot {
     pub(crate) request: LayoutRequest,
     pub(crate) result: LayoutResult,
-    pub(crate) fingerprints: HashMap<(u64, u64), u64>,
+    pub(crate) fingerprints: IdMap<(u64, u64), u64>,
     pub(crate) node_paths: Arc<BTreeMap<(u64, u64), Vec<usize>>>,
     pub(crate) placement_ranges: Arc<BTreeMap<u64, (usize, usize)>>,
     pub(crate) visible_scroll_anchors: Vec<LayoutVisibleChildAnchor>,
