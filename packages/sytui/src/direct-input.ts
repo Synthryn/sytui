@@ -33,6 +33,10 @@ export interface DirectInputOptions {
   readonly batch: (run: () => void) => void;
   /** Applies the edited text of an uncontrolled input (`DirectRoot.setInputValue`). */
   readonly setValue?: (instance: DirectInstance, value: string) => void;
+  /** The content box of a node as of the last commit; a multiline input wraps and moves its caret by lines of that width. */
+  readonly contentSize?: (
+    node: bigint,
+  ) => { readonly width: number; readonly height: number } | null;
 }
 
 /**
@@ -79,11 +83,13 @@ class Input implements DirectInput {
   readonly #batch: (run: () => void) => void;
   readonly #setValue: ((instance: DirectInstance, value: string) => void) | undefined;
   readonly #controllers = new WeakMap<DirectInstance, TextInputController>();
+  readonly #contentSize: DirectInputOptions["contentSize"];
 
   constructor(options: DirectInputOptions) {
     this.#graph = options.graph;
     this.#batch = options.batch;
     this.#setValue = options.setValue;
+    this.#contentSize = options.contentSize;
   }
 
   key(input: DirectInputKey, insertText: boolean): boolean {
@@ -96,7 +102,7 @@ class Input implements DirectInput {
       if (!input.modifiers.every((modifier) => modifier === "shift")) return false;
       command = { kind: "command", commandId: "input.insert", text };
     } else {
-      command = keyboardControllerInput(keyEvent(input), false);
+      command = keyboardControllerInput(keyEvent(input), target.props.multiline === true);
     }
     return command !== undefined && this.#edit(target, command);
   }
@@ -146,13 +152,31 @@ class Input implements DirectInput {
   }
 
   #controller(instance: DirectInstance): TextInputController {
+    const multiline = instance.props.multiline === true;
     let controller = this.#controllers.get(instance);
-    if (controller === undefined) {
-      const initial = controlled(instance) ?? instance.props.defaultValue;
-      controller = new TextInputController({ value: typeof initial === "string" ? initial : "" });
+    // The line model is fixed at construction: a flipped `multiline` starts over from the current text.
+    if (controller === undefined || controller.snapshot.wrap !== multiline) {
+      const initial =
+        controller?.snapshot.value ?? controlled(instance) ?? instance.props.defaultValue;
+      controller = new TextInputController({
+        value: typeof initial === "string" ? initial : "",
+        multiline,
+      });
       this.#controllers.set(instance, controller);
     }
+    if (multiline) this.#fit(instance, controller);
     return controller;
+  }
+
+  /** Wraps a multiline input at the width its content box has now. */
+  #fit(instance: DirectInstance, controller: TextInputController): void {
+    const size = this.#contentSize?.(instance.handle.node);
+    const { width, height } = controller.snapshot.viewport;
+    if (size !== null && size !== undefined && size.width >= 1 && size.height >= 1) {
+      if (size.width !== width || size.height !== height) {
+        controller.resizeViewport(size.width, size.height);
+      }
+    }
   }
 
   /** Puts the controller on `value`, keeping the caret where it was when the text allows. */
@@ -171,15 +195,30 @@ class Input implements DirectInput {
       this.#restore(controller, current, controller.snapshot.cursor);
     }
     const before = controller.snapshot.value;
-    const cursor = controller.snapshot.cursor;
+    const { cursor, selectionStart, selectionEnd } = controller.snapshot;
     dispatchInputController(controller, command);
     const after = controller.snapshot.value;
-    if (after === before) return true;
-    const onChange = propFunction(instance, "onChange");
-    if (onChange !== null) this.#batch(() => onChange(after));
-    const settled = controlled(instance);
-    if (settled === null) this.#setValue?.(instance, after);
-    else if (settled !== after) this.#restore(controller, settled, cursor);
+    if (after !== before) {
+      const onChange = propFunction(instance, "onChange");
+      if (onChange !== null) this.#batch(() => onChange(after));
+      const settled = controlled(instance);
+      if (settled === null) this.#setValue?.(instance, after);
+      else if (settled !== after) this.#restore(controller, settled, cursor);
+    }
+    const now = controller.snapshot;
+    if (
+      now.cursor !== cursor ||
+      now.selectionStart !== selectionStart ||
+      now.selectionEnd !== selectionEnd
+    ) {
+      const onSelectionChange = propFunction(instance, "onSelectionChange");
+      const event = Object.freeze({
+        cursor: now.cursor,
+        selectionStart: now.selectionStart,
+        selectionEnd: now.selectionEnd,
+      });
+      if (onSelectionChange !== null) this.#batch(() => onSelectionChange(event));
+    }
     return true;
   }
 }

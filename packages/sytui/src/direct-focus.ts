@@ -1,0 +1,169 @@
+import { createContext } from "react";
+import {
+  focusHostOf,
+  instanceOfHandle,
+  latestFocusHost,
+  publicInstanceOf,
+  type DirectFocusHost,
+  type DirectHandle,
+  type DirectInstance,
+} from "@sytui/react";
+import { isFocusable, isTabStop } from "./direct-interaction-props.ts";
+
+/** What the tree-walkers take beside the root. */
+export interface DirectFocusMoveOptions {
+  /** Continue from the other end when the walk runs off the tree; default false. */
+  readonly wrap?: boolean;
+  /** Only elements this accepts can take focus; default every focusable element. */
+  readonly accept?: (handle: DirectHandle) => boolean;
+}
+
+/**
+ * The focus tree-walkers. Without `root` they act on the application that mounted an element
+ * last (an app has exactly one); with one they walk that element's subtree, in tree order.
+ * Each returns the element it focused, or null when nothing accepted it (focus does not move).
+ * Elements inside a legacy bridge subtree are not walked.
+ */
+export interface DirectFocusApi {
+  focusNext(root?: DirectHandle, options?: DirectFocusMoveOptions): DirectHandle | null;
+  focusPrevious(root?: DirectHandle, options?: DirectFocusMoveOptions): DirectHandle | null;
+  focusFirst(root?: DirectHandle, options?: DirectFocusMoveOptions): DirectHandle | null;
+  focusLast(root?: DirectHandle, options?: DirectFocusMoveOptions): DirectHandle | null;
+  /** The element holding native focus, or null. */
+  getFocused(): DirectHandle | null;
+}
+
+function collect(
+  instance: DirectInstance,
+  skipModals: boolean,
+  out: DirectInstance[],
+  modals: DirectInstance[],
+): void {
+  if (instance.hidden || instance.kind === "bridge") return;
+  if (instance.kind === "overlay" && instance.props.layer === "modal") {
+    modals.push(instance);
+    if (skipModals) return;
+  }
+  if (instance.kind !== "scope" && isFocusable(instance)) out.push(instance);
+  for (const child of instance.children) collect(child, skipModals, out, modals);
+}
+
+/** The focusable elements of a subtree in tree order. */
+function focusables(roots: readonly DirectInstance[], skipModals: boolean): DirectInstance[] {
+  const out: DirectInstance[] = [];
+  const modals: DirectInstance[] = [];
+  for (const root of roots) collect(root, skipModals, out, modals);
+  return out;
+}
+
+/** Native focus scoping: while a modal overlay is open, only its subtree takes focus. */
+function activeScope(host: DirectFocusHost): { roots: readonly DirectInstance[]; skip: boolean } {
+  const modals: DirectInstance[] = [];
+  for (const root of host.roots()) collect(root, false, [], modals);
+  const top = modals.at(-1);
+  return top === undefined ? { roots: host.roots(), skip: true } : { roots: [top], skip: false };
+}
+
+function walk(
+  host: DirectFocusHost,
+  root: DirectInstance | null,
+  forward: boolean,
+  from: "focused" | "end",
+  options: DirectFocusMoveOptions,
+): DirectInstance | null {
+  const scope = root === null ? activeScope(host) : { roots: [root], skip: false };
+  const all = focusables(scope.roots, scope.skip);
+  const { accept, wrap = false } = options;
+  const take = (instance: DirectInstance): boolean =>
+    accept === undefined || accept(publicInstanceOf(instance));
+  const current = host.focused();
+  const at = from === "end" || current === undefined ? -1 : all.indexOf(current);
+  // Position -1 starts a forward walk before the first element and a backward walk after the last.
+  const start = at < 0 ? (forward ? -1 : all.length) : at;
+  const step = forward ? 1 : -1;
+  for (let count = 1; count <= all.length; count += 1) {
+    let index = start + step * count;
+    const outside = index < 0 || index >= all.length;
+    if (outside && !wrap) return null;
+    index = ((index % all.length) + all.length) % all.length;
+    const candidate = all[index];
+    if (candidate !== undefined && take(candidate)) return candidate;
+  }
+  return null;
+}
+
+function hostFor(root: DirectHandle | undefined): {
+  host: DirectFocusHost;
+  instance: DirectInstance | null;
+} | null {
+  if (root === undefined) {
+    const host = latestFocusHost();
+    return host === undefined ? null : { host, instance: null };
+  }
+  const instance = instanceOfHandle(root);
+  const host = instance === undefined ? undefined : focusHostOf(instance);
+  if (instance === undefined || host === undefined) {
+    throw new TypeError("the focus root is not a mounted direct element");
+  }
+  return { host, instance };
+}
+
+function move(
+  root: DirectHandle | undefined,
+  forward: boolean,
+  from: "focused" | "end",
+  options: DirectFocusMoveOptions = {},
+): DirectHandle | null {
+  const where = hostFor(root);
+  if (where === null) return null;
+  const found = walk(where.host, where.instance, forward, from, options);
+  if (found === null) return null;
+  const handle = publicInstanceOf(found);
+  if (where.host.focused() !== found) handle.focus();
+  return handle;
+}
+
+export const focusNext: DirectFocusApi["focusNext"] = (root, options) =>
+  move(root, true, "focused", options);
+export const focusPrevious: DirectFocusApi["focusPrevious"] = (root, options) =>
+  move(root, false, "focused", options);
+export const focusFirst: DirectFocusApi["focusFirst"] = (root, options) =>
+  move(root, true, "end", options);
+export const focusLast: DirectFocusApi["focusLast"] = (root, options) =>
+  move(root, false, "end", options);
+
+export const getFocused: DirectFocusApi["getFocused"] = () => {
+  const focused = latestFocusHost()?.focused();
+  return focused === undefined ? null : publicInstanceOf(focused);
+};
+
+/** The walkers as React context, so components reach them without importing module state. */
+export const DirectFocusContext = createContext<DirectFocusApi>({
+  focusNext,
+  focusPrevious,
+  focusFirst,
+  focusLast,
+  getFocused,
+});
+
+/**
+ * Tab and Shift+Tab when some focusable element is kept out of the tab order. Native focus moves
+ * through every focusable element; this walks the tab stops only. False means native routing
+ * should handle the key (nothing is excluded, or the focus sits in a bridge subtree).
+ */
+export function tabStep(host: DirectFocusHost, forward: boolean): boolean {
+  const current = host.focused();
+  if (current === undefined || current.kind === "bridge") return false;
+  const scope = activeScope(host);
+  if (focusables(scope.roots, scope.skip).every(isTabStop)) return false;
+  const found = walk(host, null, forward, "focused", {
+    wrap: true,
+    accept: (handle) => {
+      const instance = instanceOfHandle(handle);
+      return instance !== undefined && isTabStop(instance);
+    },
+  });
+  if (found === null) return false;
+  if (found !== current) publicInstanceOf(found).focus();
+  return true;
+}

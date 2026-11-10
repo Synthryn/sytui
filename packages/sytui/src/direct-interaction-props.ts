@@ -41,6 +41,15 @@ export function isFocusable(instance: DirectInstance): boolean {
   );
 }
 
+/** Focusable, and reached by Tab: `excludeFromTabOrder` and `tabIndex={-1}` leave only `ref.focus()`. */
+export function isTabStop(instance: DirectInstance): boolean {
+  return (
+    isFocusable(instance) &&
+    instance.props.excludeFromTabOrder !== true &&
+    instance.props.tabIndex !== -1
+  );
+}
+
 export function hasHandler(instance: DirectInstance, names: readonly string[]): boolean {
   return names.some((name) => propFunction(instance, name) !== null);
 }

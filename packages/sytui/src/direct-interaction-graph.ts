@@ -1,7 +1,13 @@
 import { EventDispatcher, type InteractionResult } from "@sytui/core";
 import type { InputInteractionArtifactSnapshot } from "@sytui/host-node";
 import type { SemanticArtifacts } from "@sytui/jsx";
-import { bindInstanceFocus, type DirectInstance, type InteractionGraph } from "@sytui/react";
+import {
+  bindInstanceFocus,
+  type DirectFocusHost,
+  type DirectInstance,
+  type DirectRect,
+  type InteractionGraph,
+} from "@sytui/react";
 import { hasHandler, isDisabled, propFunction } from "./direct-interaction-props.ts";
 import { buildSnapshot, instanceTarget, plainTarget } from "./direct-interaction-snapshot.ts";
 
@@ -29,7 +35,8 @@ export interface DirectInteractionGraphOptions {
   readonly releaseFocus?: () => void;
 }
 
-export interface DirectInteractionGraph extends InteractionGraph<InputInteractionArtifactSnapshot> {
+export interface DirectInteractionGraph
+  extends InteractionGraph<InputInteractionArtifactSnapshot>, DirectFocusHost {
   /**
    * Merges the legacy-bridge artifacts of one wrapper at its tree position.
    * `null` keeps the previous artifacts. Node ids are native handle ids.
@@ -40,6 +47,8 @@ export interface DirectInteractionGraph extends InteractionGraph<InputInteractio
   /** The React-visible instance for a native node; bridge-owned nodes resolve to their wrapper. */
   resolve(node: bigint): DirectInstance | undefined;
   focusedNode(): bigint | null;
+  /** Where `ref.getRect()` reads an element's placement; the geometry of accepted commits. Without it every rect is null. */
+  bindGeometry(rectOf: (node: bigint) => DirectRect | null): void;
   /** Runs `event` capture -> target -> bubble from `node`; rethrows the first error a handler threw. */
   dispatch(node: bigint, names: PropagationNames, event: PropagatingEvent): void;
 }
@@ -67,6 +76,7 @@ class Graph implements DirectInteractionGraph {
   readonly #bridgeOwners = new Map<bigint, DirectInstance>();
   readonly #owned = new Map<DirectInstance, bigint[]>();
   #active: Active | null = null;
+  #rectOf: (node: bigint) => DirectRect | null = () => null;
 
   constructor(options: DirectInteractionGraphOptions) {
     this.#options = options;
@@ -74,6 +84,19 @@ class Graph implements DirectInteractionGraph {
 
   focusedNode(): bigint | null {
     return this.#options.focusedNode?.() ?? null;
+  }
+
+  bindGeometry(rectOf: (node: bigint) => DirectRect | null): void {
+    this.#rectOf = rectOf;
+  }
+
+  roots(): readonly DirectInstance[] {
+    return this.#top();
+  }
+
+  focused(): DirectInstance | undefined {
+    const node = this.focusedNode();
+    return node === null ? undefined : this.resolve(node);
   }
 
   resolve(node: bigint): DirectInstance | undefined {
@@ -98,6 +121,8 @@ class Graph implements DirectInteractionGraph {
       blur: (): void => {
         if (this.focusedNode() === node) releaseFocus?.();
       },
+      rect: (): DirectRect | null => this.#rectOf(node),
+      host: this,
     });
     this.#syncListeners(instance);
   }

@@ -1,11 +1,11 @@
 import type { NativeAppliedCommit, NativeGeometryPlacement } from "@sytui/host-node";
-import type { DirectInstance } from "@sytui/react";
+import type { DirectInstance, DirectRect } from "@sytui/react";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 
 export interface DirectScrollOptions {
   readonly graph: DirectInteractionGraph;
-  /** Moves a scroll container to an absolute row; `DirectRoot.scrollTo` plus a frame request. */
-  readonly scrollTo: (instance: DirectInstance, row: number) => void;
+  /** Moves a scroll container to an absolute row; `DirectRoot.scrollTo` plus a frame request. Without it nothing scrolls. */
+  readonly scrollTo?: (instance: DirectInstance, row: number) => void;
 }
 
 /** What one scroll container offers a gesture: where it is, where it ends, and how big a page is. */
@@ -26,6 +26,10 @@ export interface DirectScroll {
   accept(commit: NativeAppliedCommit | null): void;
   /** Scrolls the innermost container at or above `node` that can move under `step`; false when none can. */
   scroll(node: bigint, step: ScrollStep): boolean;
+  /** The border box of a node in the last accepted commit, or null when that commit did not place it. */
+  rect(node: bigint): DirectRect | null;
+  /** The size of a node's content box (inside border and padding) in the last accepted commit, or null. */
+  contentSize(node: bigint): { readonly width: number; readonly height: number } | null;
 }
 
 /** Whole rows to move by a wheel report. */
@@ -85,6 +89,19 @@ class Scroll implements DirectScroll {
     }
   }
 
+  rect(node: bigint): DirectRect | null {
+    const placement = this.#lookup().get(String(node));
+    if (placement === undefined) return null;
+    const { column, row, width, height } = placement.rect;
+    return { column, row, width, height };
+  }
+
+  contentSize(node: bigint): { readonly width: number; readonly height: number } | null {
+    const placement = this.#lookup().get(String(node));
+    if (placement === undefined) return null;
+    return { width: placement.contentRect.width, height: placement.contentRect.height };
+  }
+
   scroll(node: bigint, step: ScrollStep): boolean {
     const index = this.#lookup();
     const seen = new Set<string>();
@@ -119,7 +136,7 @@ class Scroll implements DirectScroll {
     );
     if (row === current) return false;
     const instance = this.#target(placement);
-    if (instance === null) return false;
+    if (instance === null || this.#scrollTo === undefined) return false;
     this.#pending.set(placement.nativeNode, { row, frames: 0 });
     this.#scrollTo(instance, row);
     return true;

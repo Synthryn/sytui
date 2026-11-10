@@ -1,0 +1,118 @@
+import { createElement, type ReactElement } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import type { DirectPointerEvent } from "../src/direct-events.ts";
+import { render, type RenderResult } from "../src/testing.ts";
+
+let mounted: RenderResult | null = null;
+const seen: string[] = [];
+
+const describeEvent = (event: DirectPointerEvent): string =>
+  `${event.type} ${event.target.id} @${String(event.column)},${String(event.row)} local ${String(event.localColumn)},${String(event.localRow)} ${event.pointerType}/${event.button}`;
+
+const pointerProps = (): Record<string, unknown> => ({
+  onPointerDown: (event: DirectPointerEvent) => seen.push(describeEvent(event)),
+  onPointerMove: (event: DirectPointerEvent) => seen.push(describeEvent(event)),
+  onPointerUp: (event: DirectPointerEvent) => seen.push(describeEvent(event)),
+  onPointerCancel: (event: DirectPointerEvent) => seen.push(describeEvent(event)),
+});
+
+/** A 20 x 1 cell track on row 1 under a line of text. */
+const track = (
+  extra: Record<string, unknown> = {},
+  inner: ReactElement | null = null,
+): ReactElement =>
+  createElement(
+    "view",
+    { className: "flex-col" },
+    createElement("text", { key: "above" }, "above"),
+    createElement(
+      "view",
+      { key: "track", id: "track", className: "w-[160px] h-[16px]", ...extra },
+      inner,
+    ),
+  );
+
+async function mount(element: ReactElement): Promise<RenderResult> {
+  mounted = await render(element, { columns: 40, rows: 8 });
+  return mounted;
+}
+
+describe("pointer events", () => {
+  afterEach(async () => {
+    await mounted?.unmount();
+    mounted = null;
+    seen.length = 0;
+  });
+
+  it("delivers down with window and element-local cells", async () => {
+    const { user } = await mount(track(pointerProps()));
+    await user.pointer({ column: 5, row: 1, action: "down" });
+    expect(seen).toEqual(["pointerdown track @5,1 local 5,0 mouse/primary"]);
+  });
+
+  it("keeps delivering move, up to the pressed element after the pointer left it", async () => {
+    const { user } = await mount(track(pointerProps()));
+    await user.pointer({ column: 5, row: 1, action: "down" });
+    seen.length = 0;
+    await user.pointer({ column: 33, row: 6, action: "move" });
+    await user.pointer({ column: 39, row: 7, action: "up" });
+    expect(seen).toEqual([
+      // `user.pointer` reports motion without the held button.
+      "pointermove track @33,6 local 33,5 mouse/none",
+      "pointerup track @39,7 local 39,6 mouse/primary",
+    ]);
+  });
+
+  it("stops following after the release", async () => {
+    const { user } = await mount(
+      createElement(
+        "view",
+        { className: "flex-col" },
+        track(pointerProps()),
+        createElement("text", null, "below"),
+      ),
+    );
+    await user.pointer({ column: 5, row: 1, action: "down" });
+    await user.pointer({ column: 30, row: 5, action: "up" });
+    seen.length = 0;
+    await user.pointer({ column: 30, row: 5, action: "move" });
+    expect(seen).toEqual([]);
+  });
+
+  it("sends an unpressed move to the element under the pointer that has onPointerMove", async () => {
+    const { user } = await mount(track({ onPointerMove: pointerProps().onPointerMove }));
+    await user.pointer({ column: 7, row: 1, action: "move" });
+    expect(seen).toEqual(["pointermove track @7,1 local 7,0 mouse/none"]);
+  });
+
+  it("gives a press on a descendant to the nearest ancestor with a pointer handler", async () => {
+    const { user } = await mount(track(pointerProps(), createElement("text", null, "inner")));
+    await user.pointer({ column: 1, row: 1, action: "down" });
+    expect(seen).toEqual(["pointerdown track @1,1 local 1,0 mouse/primary"]);
+  });
+
+  it("does not deliver to a disabled element", async () => {
+    const { user } = await mount(track({ ...pointerProps(), isDisabled: true }));
+    await user.pointer({ column: 5, row: 1, action: "down" });
+    await user.pointer({ column: 6, row: 1, action: "move" });
+    await user.pointer({ column: 6, row: 1, action: "up" });
+    expect(seen).toEqual([]);
+  });
+
+  it("still presses a pressable element that also handles pointers", async () => {
+    const pressed: string[] = [];
+    const { user, getByText } = await mount(
+      track(
+        { ...pointerProps(), onPress: () => pressed.push("press") },
+        createElement("text", null, "go"),
+      ),
+    );
+    await user.press(getByText("go"));
+    expect(pressed).toEqual(["press"]);
+    expect(seen.map((line) => line.split(" ")[0])).toEqual([
+      "pointermove",
+      "pointerdown",
+      "pointerup",
+    ]);
+  });
+});

@@ -7,6 +7,7 @@ import type {
 } from "@sytui/host-node";
 import { publicInstanceOf, type DirectHandle, type DirectInstance } from "@sytui/react";
 import type { DirectInteractionGraph, PropagatingEvent } from "./direct-interaction-graph.ts";
+import { tabStep } from "./direct-focus.ts";
 import { createDirectInput, type DirectInput } from "./direct-input.ts";
 import { createDirectScroll, keyStep, wheelStep, type DirectScroll } from "./direct-scroll.ts";
 import {
@@ -81,9 +82,34 @@ export interface DirectPressEvent {
   readonly target: DirectHandle;
 }
 
-/** The event `onHoverStart`/`onHoverEnd`/`onFocus`/`onBlur` receive. */
+/**
+ * The event `onHoverStart`/`onHoverEnd`/`onFocus`/`onBlur` receive; `onFocusWithin`/`onBlurWithin`
+ * get the same shape with the descendant (or the element itself) that gained or lost focus as `target`.
+ */
 export interface DirectStateEvent {
-  readonly type: "hoverstart" | "hoverend" | "focus" | "blur";
+  readonly type: "hoverstart" | "hoverend" | "focus" | "blur" | "focuswithin" | "blurwithin";
+  readonly target: DirectHandle;
+  /** On `focus`: whether the last input was the keyboard (the host's `focus-visible`); false on `blur`. */
+  readonly focusVisible?: boolean;
+}
+
+/**
+ * The event `onPointerDown/Move/Up/Cancel` receive. A pointer press goes to the nearest element
+ * at or above the hit one that has any pointer handler, and that element captures the pointer:
+ * `Move`, `Up` and `Cancel` follow to it until release, wherever the pointer is. Without a
+ * capture, `Move` goes to the nearest element under the pointer with `onPointerMove`.
+ */
+export interface DirectPointerEvent {
+  readonly type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel";
+  /** The pointer's cell in the terminal window. */
+  readonly column: number;
+  readonly row: number;
+  /** The cell relative to the receiving element's border box (the window cell until that element has a placement). Negative or past the size outside it. */
+  readonly localColumn: number;
+  readonly localRow: number;
+  readonly pointerType: "keyboard" | "mouse";
+  readonly button: string;
+  /** The element receiving the event: the capturing one while captured. */
   readonly target: DirectHandle;
 }
 
@@ -100,6 +126,8 @@ type NativePointer = Readonly<{
   phase: "cancel" | "move" | "press" | "release" | "wheel";
   button: string;
   pointer: number;
+  column: number;
+  row: number;
   target: bigint | null;
   /** Wheel rows, positive downward; zero for every other phase. */
   deltaRow: number;
@@ -152,6 +180,18 @@ class KeyEvent implements DirectKeyEvent, PropagatingEvent {
 const KEY_DOWN = Object.freeze({ capture: "onKeyDownCapture", bubble: "onKeyDown" });
 const KEY_UP = Object.freeze({ capture: "onKeyUpCapture", bubble: "onKeyUp" });
 const HOVER_PROPS: readonly string[] = ["onHoverStart", "onHoverEnd"];
+const POINTER_PROPS: readonly string[] = [
+  "onPointerDown",
+  "onPointerMove",
+  "onPointerUp",
+  "onPointerCancel",
+];
+const POINTER_EVENTS = Object.freeze({
+  press: Object.freeze({ type: "pointerdown", name: "onPointerDown" }),
+  move: Object.freeze({ type: "pointermove", name: "onPointerMove" }),
+  release: Object.freeze({ type: "pointerup", name: "onPointerUp" }),
+  cancel: Object.freeze({ type: "pointercancel", name: "onPointerCancel" }),
+} as const);
 
 function keyOf(event: SemanticEvent): NativeKey | null {
   if (event.kind !== "key") return null;
@@ -179,6 +219,8 @@ function pointerOf(event: SemanticEvent): NativePointer | null {
     phase: event.phase,
     button: event.button,
     pointer: Number(event.pointer),
+    column: event.column,
+    row: event.row,
     target: event.target?.node ?? null,
     deltaRow: event.deltaRow,
   };
@@ -191,6 +233,8 @@ function pointerOfRecord(record: NativeInputRecord): NativePointer | null {
     phase: event.action,
     button: event.button ?? "none",
     pointer: event.pointerId ?? 0,
+    column: event.column,
+    row: event.row,
     target: record.target === null ? null : BigInt(record.target.node),
     deltaRow: event.delta,
   };
@@ -200,6 +244,8 @@ class Events implements DirectInputHooks {
   readonly #graph: DirectInteractionGraph;
   readonly #batch: (run: () => void) => void;
   readonly #pressed = new Map<number, DirectInstance>();
+  /** The element each pressed pointer is captured by until its release or cancel. */
+  readonly #captured = new Map<number, DirectInstance>();
   #hovered: readonly DirectInstance[] = [];
   /** The hover owner and pressed node bridge subtrees are styled from (native node ids). */
   #styleHover: bigint | null = null;
@@ -207,7 +253,7 @@ class Events implements DirectInputHooks {
   readonly #onStyleNodes: (() => void) | undefined;
   #focused: bigint | null;
   readonly #input: DirectInput;
-  readonly #scroll: DirectScroll | null;
+  readonly #scroll: DirectScroll;
   #keyboardFocus = false;
 
   constructor(options: DirectEventsOptions) {
@@ -218,15 +264,18 @@ class Events implements DirectInputHooks {
     this.#input = createDirectInput({
       graph: options.graph,
       batch: this.#batch,
+      contentSize: (node) => this.#scroll.contentSize(node),
       ...(options.setInputValue === undefined ? {} : { setValue: options.setInputValue }),
     });
-    const { scrollTo } = options;
-    this.#scroll =
-      scrollTo === undefined ? null : createDirectScroll({ graph: options.graph, scrollTo });
+    this.#scroll = createDirectScroll({
+      graph: options.graph,
+      ...(options.scrollTo === undefined ? {} : { scrollTo: options.scrollTo }),
+    });
+    options.graph.bindGeometry((node) => this.#scroll.rect(node));
   }
 
   acceptCommit(commit: NativeAppliedCommit | null): void {
-    this.#scroll?.accept(commit);
+    this.#scroll.accept(commit);
   }
 
   preRouteEvent(event: SemanticEvent): boolean {
@@ -286,16 +335,40 @@ class Events implements DirectInputHooks {
     this.#focused = now;
     if (before !== null) this.#input.blur(before);
     const blurred = before === null ? undefined : this.#graph.resolve(before);
-    if (blurred?.handle.node === before) this.#fire(blurred, "onBlur", "blur");
     const focusing = now === null ? undefined : this.#graph.resolve(now);
-    if (focusing?.handle.node === now) this.#fire(focusing, "onFocus", "focus");
+    const leaving = blurred?.handle.node === before ? blurred : undefined;
+    const entering = focusing?.handle.node === now ? focusing : undefined;
+    if (leaving !== undefined) this.#fire(leaving, "onBlur", "blur");
+    this.#fireWithin(leaving, entering, "onBlurWithin", "blurwithin");
+    if (entering !== undefined) this.#fire(entering, "onFocus", "focus");
+    this.#fireWithin(entering, leaving, "onFocusWithin", "focuswithin");
   };
+
+  /** `name` on each ancestor-or-self of `target` that the focus move did not stay inside (`other`'s side), innermost first. */
+  #fireWithin(
+    target: DirectInstance | undefined,
+    other: DirectInstance | undefined,
+    name: string,
+    type: DirectStateEvent["type"],
+  ): void {
+    if (target === undefined) return;
+    const stays = new Set<DirectInstance>();
+    for (let at = other; at !== undefined; at = at.parent ?? undefined) stays.add(at);
+    for (
+      let at: DirectInstance | undefined = target;
+      at !== undefined;
+      at = at.parent ?? undefined
+    ) {
+      if (!stays.has(at)) this.#fire(at, name, type, undefined, target);
+    }
+  }
 
   #fire(
     instance: DirectInstance,
     name: string,
     type: DirectPressEvent["type"] | DirectStateEvent["type"],
     pointerType?: DirectPressEvent["pointerType"],
+    source: DirectInstance = instance,
   ): void {
     const handler = propFunction(instance, name);
     if (
@@ -305,9 +378,13 @@ class Events implements DirectInputHooks {
     ) {
       return;
     }
-    const target = publicInstanceOf(instance);
+    const target = publicInstanceOf(source);
     const event = Object.freeze(
-      pointerType === undefined ? { type, target } : { type, pointerType, target },
+      pointerType !== undefined
+        ? { type, pointerType, target }
+        : type === "focus" || type === "blur"
+          ? { type, target, focusVisible: type === "focus" && this.#keyboardFocus }
+          : { type, target },
     );
     this.#batch(() => handler(event));
   }
@@ -322,7 +399,18 @@ class Events implements DirectInputHooks {
     const names = input.phase === "release" ? KEY_UP : KEY_DOWN;
     this.#batch(() => this.#graph.dispatch(target.handle.node, names, event));
     if (event.defaultPrevented || this.#input.key(input, insertText)) return true;
-    return this.#scrollByKey(input, target);
+    return this.#tab(input) || this.#scrollByKey(input, target);
+  }
+
+  /** Tab and Shift+Tab, when elements kept out of the tab order mean native focus movement would land on them. */
+  #tab(input: NativeKey): boolean {
+    if (input.phase === "release") return false;
+    const key = input.key.toLowerCase();
+    const shift = input.modifiers.length === 1 && input.modifiers[0] === "shift";
+    if (key === "tab" && (input.modifiers.length === 0 || shift)) {
+      return tabStep(this.#graph, !shift);
+    }
+    return key === "previous" && input.modifiers.length === 0 && tabStep(this.#graph, false);
   }
 
   /** Navigation keys scroll the container around the focused node, unless the node edits text with them. */
@@ -331,7 +419,7 @@ class Events implements DirectInputHooks {
       return false;
     }
     const step = keyStep(input.key);
-    return step !== null && this.#scroll?.scroll(target.handle.node, step) === true;
+    return step !== null && this.#scroll.scroll(target.handle.node, step);
   }
 
   /** The nearest element at or above the native target that has a press callback. */
@@ -392,7 +480,50 @@ class Events implements DirectInputHooks {
   #scrollByWheel(input: NativePointer, receipt: InputInteractionReceipt | null): void {
     if (input.target === null || input.deltaRow === 0 || (receipt?.command ?? null) !== null)
       return;
-    this.#scroll?.scroll(input.target, wheelStep(input.deltaRow));
+    this.#scroll.scroll(input.target, wheelStep(input.deltaRow));
+  }
+
+  /** Pointer events: the press picks and captures the receiver, later reports of that pointer follow it. */
+  #pointerEvents(input: NativePointer): void {
+    if (input.phase === "wheel") return;
+    const done = input.phase === "release" || input.phase === "cancel";
+    let receiver = this.#captured.get(input.pointer) ?? null;
+    if (input.phase === "press") {
+      receiver = this.#pointerReceiver(input.target, POINTER_PROPS);
+      if (receiver !== null && !isDisabled(receiver)) this.#captured.set(input.pointer, receiver);
+    } else if (receiver === null && input.phase === "move") {
+      receiver = this.#pointerReceiver(input.target, [POINTER_EVENTS.move.name]);
+    }
+    if (done) this.#captured.delete(input.pointer);
+    if (receiver === null) return;
+    const { type, name } = POINTER_EVENTS[input.phase];
+    const handler = propFunction(receiver, name);
+    if (
+      handler === null ||
+      isDisabled(receiver) ||
+      this.#graph.resolve(receiver.handle.node) !== receiver
+    ) {
+      return;
+    }
+    const rect = this.#scroll.rect(receiver.handle.node);
+    const event: DirectPointerEvent = Object.freeze({
+      type,
+      column: input.column,
+      row: input.row,
+      localColumn: input.column - (rect?.column ?? 0),
+      localRow: input.row - (rect?.row ?? 0),
+      pointerType: "mouse",
+      button: input.button,
+      target: publicInstanceOf(receiver),
+    });
+    this.#batch(() => handler(event));
+  }
+
+  /** The nearest element at or above the native target with one of the handlers. */
+  #pointerReceiver(node: bigint | null, names: readonly string[]): DirectInstance | null {
+    let at = node === null ? undefined : this.#graph.resolve(node);
+    while (at !== undefined && !hasHandler(at, names)) at = at.parent ?? undefined;
+    return at ?? null;
   }
 
   #postPointer(input: NativePointer | null, receipt: InputInteractionReceipt | null): void {
@@ -401,6 +532,7 @@ class Events implements DirectInputHooks {
     this.#trackStyleNodes(input, receipt);
     if (input.phase !== "wheel") this.#hover(input.target);
     else this.#scrollByWheel(input, receipt);
+    this.#pointerEvents(input);
     if (input.phase === "press") {
       if (input.button !== "primary" || receipt?.route !== "pointer") return;
       const instance = this.#pressTarget(input.target);

@@ -40,8 +40,19 @@ export { createLegacyUsage } from "./legacy-usage.ts";
 export type { DirectRoot, DirectRootOptions, NativeStyleProblem } from "./direct/reconciler.ts";
 export type { ComponentTiming } from "./direct/fiber-timings.ts";
 export type { DirectStyleEvidence } from "./direct/style-evidence.ts";
-export { bindInstanceFocus, publicInstanceOf } from "./direct/public-instance.ts";
-export type { DirectFocusTarget, DirectHandle } from "./direct/public-instance.ts";
+export {
+  bindInstanceFocus,
+  focusHostOf,
+  instanceOfHandle,
+  latestFocusHost,
+  publicInstanceOf,
+} from "./direct/public-instance.ts";
+export type {
+  DirectFocusHost,
+  DirectFocusTarget,
+  DirectHandle,
+  DirectRect,
+} from "./direct/public-instance.ts";
 export { UnsupportedClassError, createClassPolicy } from "./direct/classes.ts";
 export type {
   ProgramCompileResult,
