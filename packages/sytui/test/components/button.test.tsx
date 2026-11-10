@@ -1,0 +1,215 @@
+import { createElement as h, useState, type ReactElement } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { Button, ButtonContext } from "../../src/components/button/index.ts";
+import { Provider, provide } from "../../src/components/shared/index.ts";
+import doc from "../../src/components/button/button.doc.ts";
+import { getFocused } from "../../src/direct-focus.ts";
+import { defineLeafCells } from "./matrix.ts";
+import { mount, unmountAll } from "./support.ts";
+
+const stop = (id: string): ReactElement =>
+  h("view", { key: id, id, focusable: true }, h("text", null, id));
+
+const pressText = ({ isPressed }: { isPressed: boolean }) =>
+  h("text", null, isPressed ? "down" : "up");
+
+const ringText = ({ isFocused, isFocusVisible }: { isFocused: boolean; isFocusVisible: boolean }) =>
+  h("text", null, `${isFocused ? "focused" : "idle"}${isFocusVisible ? "-visible" : ""}`);
+
+function Saving({ log }: { log: string[] }): ReactElement {
+  const [pending, setPending] = useState(false);
+  return h(Button, {
+    isPending: pending,
+    onPress: () => {
+      log.push("press");
+      setPending(true);
+    },
+    children: ({ isPending }) => h("text", null, isPending ? "Saving" : "Save"),
+  });
+}
+
+describe("Button", () => {
+  afterEach(unmountAll);
+  defineLeafCells({
+    doc,
+    docFile: new URL("../../src/components/button/button.doc.ts", import.meta.url).pathname,
+    element: h(Button, null, "Save"),
+    text: "Save",
+    token: "primary",
+    property: "background",
+    long: h(Button, null, "x".repeat(1000)),
+  });
+
+  it("presses with Enter and Space and publishes a named button", async () => {
+    const presses: string[] = [];
+    const view = await mount(
+      h(Button, { onPress: (event) => presses.push(event.pointerType) }, "Save"),
+    );
+    expect(view.getByRole("button", { name: "Save" })).toBeDefined();
+    await view.user.keyboard("{Enter} ");
+    expect(presses).toEqual(["keyboard", "keyboard"]);
+  });
+
+  it("presses with a click, and not when released away from it", async () => {
+    const log: string[] = [];
+    const view = await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        h(Button, {
+          onPress: () => log.push("press"),
+          onPressStart: () => log.push("start"),
+          onPressEnd: () => log.push("end"),
+          onPressChange: (pressed) => log.push(`change:${String(pressed)}`),
+          children: pressText,
+        }),
+        h("text", null, "away"),
+      ),
+    );
+    await view.user.press(view.getByText("up"));
+    expect(log).toEqual(["start", "change:true", "end", "change:false", "press"]);
+    log.length = 0;
+    await view.user.pointer({ target: view.getByText("up"), action: "down" });
+    expect(view.getByText("down")).toBeDefined();
+    await view.user.pointer({ target: view.getByText("away"), action: "up" });
+    expect(log).toEqual(["start", "change:true", "end", "change:false"]);
+    expect(view.getByText("up")).toBeDefined();
+  });
+
+  it("reports hover to className and the callbacks", async () => {
+    const log: string[] = [];
+    const view = await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        h(Button, {
+          onHoverChange: (hovering) => log.push(String(hovering)),
+          className: (values) => (log.push(`class:${values.isHovered}`), "bg-muted"),
+          children: "Save",
+        }),
+        h("text", null, "away"),
+      ),
+    );
+    await view.user.hover(view.getByText("Save"));
+    expect(log).toContain("class:true");
+    await view.user.hover(view.getByText("away"));
+    expect(log.at(-1)).toBe("class:false");
+    expect(log).toContain("true");
+    expect(log).toContain("false");
+  });
+
+  it("shows the focus ring for keyboard focus and not after a mouse press", async () => {
+    const view = await mount(
+      h("view", { className: "flex-col" }, stop("lead"), h(Button, { children: ringText })),
+    );
+    expect(getFocused()?.id).toBe("lead");
+    await view.user.keyboard("{Tab}");
+    expect(view.getByText("focused-visible")).toBeDefined();
+    await view.user.keyboard("{Tab}");
+    expect(view.getByText("idle")).toBeDefined();
+    await view.user.press(view.getByText("idle"));
+    expect(view.getByText("focused")).toBeDefined();
+    expect(view.queryByText("focused-visible")).toBeNull();
+  });
+
+  it("emits data attributes for its states", async () => {
+    const view = await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        stop("lead"),
+        h(Button, { className: "data-[focus-visible]:underline" }, "Save"),
+        h(Button, { isDisabled: true }, "Off"),
+        h(Button, { isPending: true }, "Busy"),
+      ),
+    );
+    await view.user.keyboard("{Tab}");
+    const states = view.accessibility().nodes;
+    expect(states.find((node) => node.name === "Off")?.state).toMatchObject({ disabled: true });
+    expect(states.find((node) => node.name === "Busy")?.state).toMatchObject({ disabled: true });
+    expect(states.find((node) => node.name === "Save")?.state).toMatchObject({ disabled: false });
+  });
+
+  it("disabled: no events, skipped by Tab, published disabled", async () => {
+    const log: string[] = [];
+    const view = await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        stop("lead"),
+        h(
+          Button,
+          {
+            isDisabled: true,
+            onPress: () => log.push("press"),
+            onHoverStart: () => log.push("hover"),
+            onFocus: () => log.push("focus"),
+            className: (values) => (log.push(`class:${values.isDisabled}`), "bg-muted"),
+          },
+          "Off",
+        ),
+        stop("tail"),
+      ),
+    );
+    await view.user.hover(view.getByText("Off"));
+    await view.user.press(view.getByText("Off"));
+    await view.user.keyboard("{Tab}{Enter}");
+    expect(getFocused()?.id).toBe("tail");
+    expect(log.filter((entry) => !entry.startsWith("class:"))).toEqual([]);
+    expect(log.at(-1)).toBe("class:true");
+    expect(view.getByRole("button", { name: "Off" })).toBeDefined();
+  });
+
+  it("pending: stays focusable, ignores presses, reports isPending", async () => {
+    const log: string[] = [];
+    const view = await mount(h(Saving, { log }));
+    await view.user.keyboard("{Enter}");
+    expect(view.getByText("Saving")).toBeDefined();
+    await view.user.keyboard("{Enter}");
+    await view.user.press(view.getByText("Saving"));
+    expect(log).toEqual(["press"]);
+    expect(getFocused()).not.toBeNull();
+  });
+
+  it("className, style and children replace the defaults and receive the render props", async () => {
+    const seen: unknown[] = [];
+    const view = await mount(
+      h(Button, {
+        className: (values) => (seen.push(values.defaultClassName), "bg-muted"),
+        style: (values) => (seen.push(values.isDisabled), {}),
+        children: (values) =>
+          h("text", null, `has-default:${String(values.defaultChildren === undefined)}`),
+      }),
+    );
+    expect(view.getByText("has-default:true")).toBeDefined();
+    expect(seen[0]).toContain("bg-primary");
+    expect(seen).toContain(false);
+  });
+
+  it("reads props from ButtonContext by slot", async () => {
+    const log: string[] = [];
+    const view = await mount(
+      h(
+        Provider,
+        {
+          values: [
+            provide(ButtonContext, {
+              slots: { close: { onPress: () => log.push("close"), "aria-label": "Close" } },
+            }),
+          ],
+        },
+        h(Button, { slot: "close" }, "x"),
+      ),
+    );
+    await view.user.keyboard("{Enter}");
+    expect(log).toEqual(["close"]);
+    expect(view.getByRole("button", { name: "Close" })).toBeDefined();
+  });
+
+  it("survives 200 rapid presses", async () => {
+    let presses = 0;
+    const view = await mount(h(Button, { onPress: () => (presses += 1) }, "Go"));
+    for (let count = 0; count < 200; count += 1) await view.user.keyboard("{Enter}");
+    expect(presses).toBe(200);
+  });
+});

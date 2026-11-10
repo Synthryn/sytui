@@ -1,0 +1,182 @@
+import { createElement } from "react";
+import type { ComponentDoc } from "../shared/doc.ts";
+import { Button } from "./button.ts";
+
+// #region demo
+const Demo = () =>
+  createElement(
+    "view",
+    { className: "flex-col gap-1" },
+    createElement(Button, { onPress: () => undefined }, "Save"),
+    createElement(
+      Button,
+      { className: "px-2 bg-muted text-foreground data-[focus-visible]:underline" },
+      "Cancel",
+    ),
+  );
+// #endregion
+
+export default {
+  name: "Button",
+  slug: "button",
+  group: "Actions",
+  description:
+    "A pressable control activated by Enter, Space or a click. It reports hover, press, focus, disabled and pending state for styling.",
+  Demo,
+  variants: [
+    {
+      title: "Disabled and pending",
+      Demo: () =>
+        createElement(
+          "view",
+          { className: "flex-col gap-1" },
+          createElement(Button, { isDisabled: true }, "Disabled"),
+          createElement(Button, { isPending: true }, "Saving"),
+        ),
+    },
+  ],
+  props: [
+    { name: "id", type: "string", description: "Element id." },
+    {
+      name: "isDisabled",
+      type: "boolean",
+      default: "false",
+      description: "Removes the button from the Tab order and ignores every press.",
+    },
+    {
+      name: "isPending",
+      type: "boolean",
+      default: "false",
+      description: "Keeps focus but ignores presses and publishes the disabled state.",
+    },
+    { name: "autoFocus", type: "boolean", description: "Takes focus when it mounts." },
+    {
+      name: "excludeFromTabOrder",
+      type: "boolean",
+      description: "Leaves the button reachable by ref.focus() but off the Tab walk.",
+    },
+    {
+      name: "aria-label",
+      type: "string",
+      description: "Names a button whose children have no text.",
+    },
+    {
+      name: "aria-labelledby",
+      type: "string",
+      description: "Id of the element naming the button.",
+    },
+    {
+      name: "aria-describedby",
+      type: "string",
+      description: "Id of the element describing the button.",
+    },
+    { name: "onPress", type: "(event: PressEvent) => void", description: "Called on a press." },
+    {
+      name: "onPressStart",
+      type: "(event: PressEvent) => void",
+      description: "Called when a press begins.",
+    },
+    {
+      name: "onPressEnd",
+      type: "(event: PressEvent) => void",
+      description: "Called when a press ends, also away from the button.",
+    },
+    {
+      name: "onPressChange",
+      type: "(isPressed: boolean) => void",
+      description: "Called with true on press start and false on press end.",
+    },
+    {
+      name: "onHoverStart",
+      type: "(event: StateEvent) => void",
+      description: "Called when the pointer enters.",
+    },
+    {
+      name: "onHoverEnd",
+      type: "(event: StateEvent) => void",
+      description: "Called when the pointer leaves.",
+    },
+    {
+      name: "onHoverChange",
+      type: "(isHovering: boolean) => void",
+      description: "Called when hover starts or ends.",
+    },
+    { name: "onFocus", type: "(event: StateEvent) => void", description: "Called on focus." },
+    { name: "onBlur", type: "(event: StateEvent) => void", description: "Called on blur." },
+    {
+      name: "onFocusChange",
+      type: "(isFocused: boolean) => void",
+      description: "Called when focus is gained or lost.",
+    },
+    {
+      name: "onKeyDown",
+      type: "(event: KeyboardEvent) => void",
+      description: "Called on key down.",
+    },
+    { name: "onKeyUp", type: "(event: KeyboardEvent) => void", description: "Called on key up." },
+    {
+      name: "slot",
+      type: "string | null",
+      description: "Names the slot of ButtonContext to read.",
+    },
+    {
+      name: "className",
+      type: "string | (values) => string",
+      description: "Replaces the default utilities.",
+    },
+    {
+      name: "style",
+      type: "CSSProperties | (values) => CSSProperties",
+      description: "Inline declarations.",
+    },
+    {
+      name: "children",
+      type: "ReactNode | (values) => ReactNode",
+      description: "The button's content.",
+    },
+    { name: "ref", type: "Ref<DirectHandle>", description: "The button's host element." },
+  ],
+  renderProps: [
+    { name: "isHovered", type: "boolean", description: "The pointer is over the button." },
+    {
+      name: "isPressed",
+      type: "boolean",
+      description: "A mouse press is held (data-pressed); a key press is instant and never held.",
+    },
+    { name: "isFocused", type: "boolean", description: "The button holds focus." },
+    { name: "isFocusVisible", type: "boolean", description: "It holds focus after a key press." },
+    { name: "isDisabled", type: "boolean", description: "The button is disabled." },
+    { name: "isPending", type: "boolean", description: "The button is pending." },
+  ],
+  dataAttributes: [
+    { name: "data-hovered", description: "Present while the pointer is over the button." },
+    { name: "data-focused", description: "Present while the button holds focus." },
+    { name: "data-focus-visible", description: "Present while focused after a key press." },
+    { name: "data-disabled", description: "Present while disabled." },
+    { name: "data-pending", description: "Present while pending." },
+  ],
+  keys: [
+    { key: "Enter", action: "Presses the button." },
+    { key: "Space", action: "Presses the button." },
+  ],
+  a11y: {
+    role: "button",
+    name: "aria-label, else the text of its children",
+    states: ["disabled"],
+    notes: [
+      "A pending button publishes the disabled state and stays focusable.",
+      "data-pressed is present only during a mouse press.",
+    ],
+  },
+  source: `const Demo = () =>
+  createElement(
+    "view",
+    { className: "flex-col gap-1" },
+    createElement(Button, { onPress: () => undefined }, "Save"),
+    createElement(
+      Button,
+      { className: "px-2 bg-muted text-foreground data-[focus-visible]:underline" },
+      "Cancel",
+    ),
+  );`,
+} satisfies ComponentDoc;

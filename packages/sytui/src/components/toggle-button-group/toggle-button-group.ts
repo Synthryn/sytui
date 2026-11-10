@@ -1,0 +1,90 @@
+import { createContext, createElement, type ReactElement, type Ref } from "react";
+import { useToggleGroupState, type ToggleGroupState } from "react-stately/useToggleGroupState";
+import type { DirectHandle } from "@sytui/react";
+import {
+  useRenderProps,
+  toIntrinsicProps,
+  type RenderProps,
+  type RenderValues,
+} from "../shared/props-render.ts";
+import { createSlotContext, useContextProps } from "../shared/slots.ts";
+
+export interface ToggleButtonGroupRenderProps extends RenderValues {
+  isDisabled: boolean;
+  orientation: "horizontal" | "vertical";
+}
+
+export interface ToggleButtonGroupProps extends RenderProps<ToggleButtonGroupRenderProps> {
+  id?: string;
+  /** `"single"` selects at most one button, `"multiple"` any number. Default `"single"`. */
+  selectionMode?: "single" | "multiple";
+  /** The `id`s of the selected buttons (controlled). */
+  selectedKeys?: Iterable<string>;
+  /** The `id`s of the initially selected buttons (uncontrolled). */
+  defaultSelectedKeys?: Iterable<string>;
+  onSelectionChange?: (keys: Set<string>) => void;
+  /** The last selected button cannot be toggled off. */
+  disallowEmptySelection?: boolean;
+  isDisabled?: boolean;
+  /** Default `"horizontal"`. */
+  orientation?: "horizontal" | "vertical";
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  slot?: string | null;
+  ref?: Ref<DirectHandle>;
+}
+
+export const ToggleButtonGroupContext = createSlotContext<ToggleButtonGroupProps, DirectHandle>();
+
+/** The selection state the `ToggleButton`s of a group read; `null` outside a group. */
+export const ToggleGroupStateContext = createContext<ToggleGroupState | null>(null);
+
+export const TOGGLE_BUTTON_GROUP_CLASS_NAMES = {
+  horizontal: "flex flex-row gap-1",
+  vertical: "flex flex-col gap-1",
+} as const;
+
+/** The keys the group holds, as strings: `ToggleButton`s are keyed by their `id`. */
+function strings(keys: Set<string | number>): Set<string> {
+  return new Set([...keys].map(String));
+}
+
+/** Groups `ToggleButton`s and owns their selection (React Stately `useToggleGroupState`). */
+export function ToggleButtonGroup(props: ToggleButtonGroupProps): ReactElement {
+  const [merged, ref] = useContextProps(props, props.ref, ToggleButtonGroupContext);
+  const orientation = merged.orientation ?? "horizontal";
+  const state = useToggleGroupState({
+    selectionMode: merged.selectionMode,
+    selectedKeys: merged.selectedKeys,
+    defaultSelectedKeys: merged.defaultSelectedKeys,
+    disallowEmptySelection: merged.disallowEmptySelection,
+    isDisabled: merged.isDisabled,
+    onSelectionChange:
+      merged.onSelectionChange === undefined
+        ? undefined
+        : (keys) => merged.onSelectionChange?.(strings(keys)),
+  });
+  const values: ToggleButtonGroupRenderProps = { isDisabled: state.isDisabled, orientation };
+  const resolved = useRenderProps({
+    ...merged,
+    values,
+    defaultClassName: TOGGLE_BUTTON_GROUP_CLASS_NAMES[orientation],
+  });
+  return createElement(
+    ToggleGroupStateContext.Provider,
+    { value: state },
+    createElement(
+      "view",
+      toIntrinsicProps({
+        id: merged.id,
+        "aria-label": merged["aria-label"],
+        "aria-labelledby": merged["aria-labelledby"],
+        "aria-orientation": orientation,
+        ...(state.isDisabled ? { isDisabled: true } : {}),
+        ...resolved,
+        role: "group",
+        ref,
+      }),
+    ),
+  );
+}
