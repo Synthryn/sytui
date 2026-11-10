@@ -301,9 +301,13 @@ export {
   ColorWheelContext,
   ColorWheelStateContext,
   ColorWheelTrack,
-  ColorThumb,
   type ColorWheelProps,
   type ColorWheelRenderProps,
   type ColorWheelTrackProps,
   type ColorWheelTrackRenderProps,
 } from "./color-wheel/index.ts";
+export {
+  ColorThumb,
+  type ColorThumbProps,
+  type ColorThumbRenderProps,
+} from "./color-thumb/index.ts";
