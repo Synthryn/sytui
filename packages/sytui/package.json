@@ -65,6 +65,7 @@
     "test": "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/docs-contract.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs test/public-cell-frame-projection.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs && npm run test:native-selection:pty && npm run test:terminal:pty && npm run test:lifecycle:pty"
   },
   "dependencies": {
+    "@internationalized/date": "3.12.4",
     "@sytui/controllers": "0.0.0",
     "@sytui/core": "0.0.0",
     "@sytui/host-node": "0.0.0",

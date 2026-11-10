@@ -1,0 +1,366 @@
+import {
+  createContext,
+  createElement,
+  Fragment,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from "react";
+import {
+  endOfMonth,
+  endOfWeek,
+  isSameDay,
+  isSameMonth,
+  startOfWeek,
+  today,
+  type CalendarDate,
+  type DateDuration,
+} from "@internationalized/date";
+import type { DirectHandle } from "@sytui/react";
+import type { KeyboardEvent } from "../shared/events.ts";
+import { useFocusable } from "../shared/focus.ts";
+import { useHover } from "../shared/hover.ts";
+import { useKeyboard } from "../shared/keyboard.ts";
+import { usePress } from "../shared/press.ts";
+import {
+  toIntrinsicProps,
+  useRenderProps,
+  type RenderProps,
+  type RenderValues,
+} from "../shared/props-render.ts";
+import { useEvent } from "../shared/utils.ts";
+import {
+  describeDate,
+  flag,
+  formatDay,
+  formatterFor,
+  GridPartsContext,
+  isRangeState,
+  useCalendarParts,
+  useGridParts,
+  visibleRangeDescription,
+  type GridParts,
+} from "./calendar-shared.ts";
+
+export const CALENDAR_GRID_CLASS_NAME = "flex-col";
+export const CALENDAR_GRID_HEADER_CLASS_NAME = "flex";
+export const CALENDAR_GRID_BODY_CLASS_NAME = "flex-col";
+/** One day column: four cells wide (w-8: a cell is 8px), centred. */
+export const CALENDAR_HEADER_CELL_CLASS_NAME = "flex justify-center w-8 text-muted-foreground";
+export const CALENDAR_CELL_CLASS_NAME =
+  "flex justify-center w-8 text-foreground data-[outside-month]:text-muted-foreground data-[hovered]:bg-muted data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[today]:underline data-[focus-visible]:bg-ring data-[focus-visible]:text-primary-foreground data-[unavailable]:text-destructive data-[disabled]:text-muted-foreground data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground";
+/** The width of a day column, for the blank cells of a short week. */
+const BLANK_CELL_CLASS_NAME = "w-8";
+
+export interface CalendarGridProps extends RenderProps<RenderValues> {
+  id?: string;
+  /** Shifts the month shown from the calendar's first visible month (`{ months: 1 }` for a second grid). */
+  offset?: DateDuration;
+  /** The weekday names of the header: `"narrow"` ("S"), `"short"` ("Su") or `"long"`. */
+  weekdayStyle?: "narrow" | "short" | "long";
+  ref?: Ref<DirectHandle>;
+}
+
+function stepKey(event: KeyboardEvent): string | null {
+  if (event.modifiers.some((name) => name !== "shift")) return null;
+  const key = event.key.toLowerCase();
+  // Shift only turns a page step into a year step.
+  return event.modifiers.length > 0 && key !== "pageup" && key !== "pagedown" ? null : key;
+}
+
+/**
+ * The days of the month at `offset`: a `grid` named by the calendar's label and the month, with the
+ * RAC keys (arrows move days or weeks, PageUp/PageDown months, Shift+Page years, Home/End the week).
+ */
+export function CalendarGrid(props: CalendarGridProps): ReactElement {
+  const { state, locale, direction, firstDayOfWeek, label } = useCalendarParts("CalendarGrid");
+  const { offset, weekdayStyle = "narrow" } = props;
+  const startDate =
+    offset === undefined ? state.visibleRange.start : state.visibleRange.start.add(offset);
+  const endDate = endOfMonth(startDate);
+  const description = visibleRangeDescription(startDate, endDate, locale, state.timeZone);
+  const resolved = useRenderProps({
+    ...props,
+    values: {},
+    defaultClassName: CALENDAR_GRID_CLASS_NAME,
+  });
+  const rtl = direction === "rtl";
+  const { keyboardProps } = useKeyboard({
+    onKeyDown: (event) => {
+      const key = stepKey(event);
+      const shift = event.modifiers.includes("shift");
+      const week = (edge: typeof startOfWeek): void =>
+        state.setFocusedDate(edge(state.focusedDate, locale, firstDayOfWeek));
+      const moves: Record<string, () => void> = {
+        arrowleft: () => (rtl ? state.focusNextDay() : state.focusPreviousDay()),
+        arrowright: () => (rtl ? state.focusPreviousDay() : state.focusNextDay()),
+        arrowup: () => state.focusPreviousRow(),
+        arrowdown: () => state.focusNextRow(),
+        pageup: () => state.focusPreviousSection(shift),
+        pagedown: () => state.focusNextSection(shift),
+        home: () => week(startOfWeek),
+        end: () => week(endOfWeek),
+      };
+      const move = key !== null && Object.hasOwn(moves, key) ? moves[key] : undefined;
+      if (move !== undefined) {
+        event.preventDefault();
+        move();
+      } else if (key === "escape" && isRangeState(state) && state.anchorDate !== null) {
+        event.preventDefault();
+        state.setAnchorDate(null);
+      } else {
+        // Every other key (Tab, a dialog's Escape) belongs to the ancestors.
+        event.continuePropagation();
+      }
+    },
+  });
+  const onFocusWithin = useEvent(() => state.setFocused(true));
+  const onBlurWithin = useEvent(() => state.setFocused(false));
+  const grid: GridParts = { startDate, weekdayStyle };
+  return createElement(
+    GridPartsContext.Provider,
+    { value: grid },
+    createElement(
+      "view",
+      toIntrinsicProps({
+        ...resolved,
+        ...(props.id === undefined ? {} : { id: props.id }),
+        ...keyboardProps,
+        onFocusWithin,
+        onBlurWithin,
+        role: "grid",
+        "aria-label": label === undefined ? description : `${label}, ${description}`,
+        "aria-readonly": state.isReadOnly,
+        ref: props.ref,
+      }),
+    ),
+  );
+}
+
+const HeaderNameContext = createContext<string | undefined>(undefined);
+
+export interface CalendarGridHeaderProps extends Omit<RenderProps<RenderValues>, "children"> {
+  /** Maps each weekday name (in week order) to a `CalendarHeaderCell`. */
+  children?: (day: string) => ReactNode;
+  ref?: Ref<DirectHandle>;
+}
+
+/** The row of weekday names; `children` is called once per weekday. */
+export function CalendarGridHeader(props: CalendarGridHeaderProps): ReactElement {
+  const { state, locale, firstDayOfWeek } = useCalendarParts("CalendarGridHeader");
+  const { weekdayStyle } = useGridParts("CalendarGridHeader");
+  const { timeZone } = state;
+  const days = useMemo(() => {
+    const first = startOfWeek(today(timeZone), locale, firstDayOfWeek);
+    const short = formatterFor(locale, { weekday: weekdayStyle }, timeZone);
+    const long = formatterFor(locale, { weekday: "long" }, timeZone);
+    return Array.from({ length: 7 }, (_, index) => {
+      const day = first.add({ days: index }).toDate(timeZone);
+      return { text: short.format(day), name: long.format(day) };
+    });
+  }, [timeZone, locale, firstDayOfWeek, weekdayStyle]);
+  const resolved = useRenderProps({
+    className: props.className,
+    style: props.style,
+    values: {},
+    defaultClassName: CALENDAR_GRID_HEADER_CLASS_NAME,
+  });
+  const cells = days.map(({ text, name }, index) =>
+    createElement(HeaderNameContext.Provider, { key: index, value: name }, props.children?.(text)),
+  );
+  return createElement(
+    "view",
+    toIntrinsicProps({ ...resolved, children: cells, role: "row", ref: props.ref }),
+  );
+}
+
+export interface CalendarHeaderCellProps extends RenderProps<RenderValues> {
+  ref?: Ref<DirectHandle>;
+}
+
+/** One weekday name; named by the full weekday. */
+export function CalendarHeaderCell(props: CalendarHeaderCellProps): ReactElement {
+  const name = useContext(HeaderNameContext);
+  const resolved = useRenderProps({
+    ...props,
+    values: {},
+    defaultClassName: CALENDAR_HEADER_CELL_CLASS_NAME,
+  });
+  return createElement(
+    "view",
+    toIntrinsicProps({
+      ...resolved,
+      role: "columnheader",
+      ...(name === undefined ? {} : { "aria-label": name }),
+      ref: props.ref,
+    }),
+  );
+}
+
+export interface CalendarGridBodyProps extends Omit<RenderProps<RenderValues>, "children"> {
+  /** Maps each date of the month to a `CalendarCell`. */
+  children?: (date: CalendarDate) => ReactNode;
+  ref?: Ref<DirectHandle>;
+}
+
+/** The weeks of the month: one `row` per week, `children` called per date. */
+export function CalendarGridBody(props: CalendarGridBodyProps): ReactElement {
+  const { state } = useCalendarParts("CalendarGridBody");
+  const { startDate } = useGridParts("CalendarGridBody");
+  const resolved = useRenderProps({
+    className: props.className,
+    style: props.style,
+    values: {},
+    defaultClassName: CALENDAR_GRID_BODY_CLASS_NAME,
+  });
+  const weeks = Array.from({ length: state.getWeeksInMonth(startDate) }, (_, weekIndex) =>
+    createElement(
+      "view",
+      { key: weekIndex, role: "row", className: "flex" },
+      state
+        .getDatesInWeek(weekIndex, startDate)
+        .map((date, index) =>
+          date === null
+            ? createElement("view", { key: index, className: BLANK_CELL_CLASS_NAME })
+            : createElement(Fragment, { key: index }, props.children?.(date)),
+        ),
+    ),
+  );
+  return createElement("view", toIntrinsicProps({ ...resolved, children: weeks, ref: props.ref }));
+}
+
+export interface CalendarCellRenderProps extends RenderValues {
+  /** The date this cell stands for. */
+  date: CalendarDate;
+  /** The day number in the digits of the locale. */
+  formattedDate: string;
+  isHovered: boolean;
+  isPressed: boolean;
+  isSelected: boolean;
+  isFocused: boolean;
+  isFocusVisible: boolean;
+  isDisabled: boolean;
+  /** The date is today in the calendar's time zone. */
+  isToday: boolean;
+  /** The date is outside the months the calendar shows. */
+  isOutsideVisibleRange: boolean;
+  /** The date belongs to another month than the grid's. */
+  isOutsideMonth: boolean;
+  /** `isDateUnavailable` marks the date: it can be focused but not selected. */
+  isUnavailable: boolean;
+  isInvalid: boolean;
+  /** The first date of the selected range (`RangeCalendar`). */
+  isSelectionStart: boolean;
+  /** The last date of the selected range (`RangeCalendar`). */
+  isSelectionEnd: boolean;
+}
+
+export interface CalendarCellProps extends RenderProps<CalendarCellRenderProps> {
+  /** The date of this cell. */
+  date: CalendarDate;
+  ref?: Ref<DirectHandle>;
+}
+
+/**
+ * One day: a `gridcell` named by the full date. Press or Enter/Space selects it; only the focused
+ * date of the visible months is a Tab stop and the arrow keys move focus between cells.
+ */
+export function CalendarCell(props: CalendarCellProps): ReactElement {
+  const { state, locale } = useCalendarParts("CalendarCell");
+  const { startDate } = useGridParts("CalendarCell");
+  const { date } = props;
+  const { timeZone, visibleRange } = state;
+  const isOutsideVisibleRange =
+    date.compare(visibleRange.start) < 0 || date.compare(visibleRange.end) > 0;
+  const isOutsideMonth = !isSameMonth(startDate, date);
+  const isDisabled = state.isCellDisabled(date);
+  const isUnavailable = state.isCellUnavailable(date);
+  const isSelected = state.isSelected(date);
+  const isSelectable = !isDisabled && !isUnavailable;
+  const range = isRangeState(state) ? (state.highlightedRange ?? state.value) : null;
+  const rangeStart = range !== null && isSelected && isSameDay(date, range.start);
+  const rangeEnd = range !== null && isSelected && isSameDay(date, range.end);
+  // An unavailable selection is not shown selected, so invalidity follows the value, not `isSelected`.
+  const holdsValue = isRangeState(state)
+    ? range !== null && date.compare(range.start) >= 0 && date.compare(range.end) <= 0
+    : state.value !== null && isSameDay(state.value, date);
+  const isTabStop = !isOutsideMonth && isSameDay(date, state.focusedDate);
+
+  const { hoverProps, isHovered } = useHover({
+    isDisabled,
+    onHoverStart: () => {
+      if (isRangeState(state)) state.highlightDate(date);
+    },
+  });
+  const { pressProps, isPressed } = usePress({
+    isDisabled,
+    // The focused date (the one Tab stop) moves when the press ends: moving it earlier would change the
+    // tab order between press and release, and the host then drops the release.
+    onPressEnd: () => state.setFocusedDate(date),
+    onPress: () => {
+      if (isSelectable) state.selectDate(date);
+    },
+  });
+  const { focusableProps, ref, handle, isFocused, isFocusVisible } = useFocusable({
+    isDisabled,
+    excludeFromTabOrder: !isTabStop,
+    ref: props.ref,
+  });
+  // The focused date moved here (a key, a page) while the calendar holds focus: follow it. Only the
+  // move triggers this, not the calendar gaining focus, so a press that focuses another cell is left alone.
+  useLayoutEffect(() => {
+    if (isTabStop && !isDisabled && state.isFocused) handle.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isTabStop]);
+
+  const isToday = isSameDay(date, today(timeZone));
+  const formattedDate = formatDay(locale, date.day);
+  const values: CalendarCellRenderProps = {
+    date,
+    formattedDate,
+    isHovered,
+    isPressed,
+    isSelected,
+    isFocused,
+    isFocusVisible,
+    isDisabled,
+    isToday,
+    isOutsideVisibleRange,
+    isOutsideMonth,
+    isUnavailable,
+    isInvalid: state.isValueInvalid && holdsValue,
+    isSelectionStart: rangeStart,
+    isSelectionEnd: rangeEnd,
+  };
+  const resolved = useRenderProps({
+    ...props,
+    values,
+    defaultClassName: CALENDAR_CELL_CLASS_NAME,
+    defaultChildren: formattedDate,
+  });
+  const name = describeDate(date, locale, timeZone);
+  return createElement(
+    "view",
+    toIntrinsicProps({
+      ...resolved,
+      "data-today": flag(isToday),
+      "data-outside-month": flag(isOutsideMonth),
+      "data-outside-visible-range": flag(isOutsideVisibleRange),
+      "data-unavailable": flag(isUnavailable),
+      "data-selection-start": flag(rangeStart),
+      "data-selection-end": flag(rangeEnd),
+      ...hoverProps,
+      ...pressProps,
+      ...focusableProps,
+      role: "gridcell",
+      "aria-label": name,
+      "aria-selected": isSelected,
+      ...(isUnavailable ? { "aria-disabled": true } : {}),
+      ...(values.isInvalid ? { "aria-invalid": true } : {}),
+      ref,
+    }),
+  );
+}

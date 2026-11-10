@@ -1,0 +1,58 @@
+import type { DateSegmentType } from "react-stately/useDateFieldState";
+import { defineStrings } from "../shared/strings.ts";
+
+/** The names a date segment is announced by and the value text of an unfilled one. */
+export const dateString = defineStrings<DateSegmentType | "empty">({
+  en: {
+    era: "Era",
+    year: "Year",
+    month: "Month",
+    day: "Day",
+    hour: "Hour",
+    minute: "Minute",
+    second: "Second",
+    dayPeriod: "AM/PM",
+    timeZoneName: "Time zone",
+    literal: "",
+    empty: "Empty",
+  },
+  de: {
+    era: "Epoche",
+    year: "Jahr",
+    month: "Monat",
+    day: "Tag",
+    hour: "Stunde",
+    minute: "Minute",
+    second: "Sekunde",
+    dayPeriod: "AM/PM",
+    timeZoneName: "Zeitzone",
+    literal: "",
+    empty: "Leer",
+  },
+  ja: {
+    era: "時代",
+    year: "年",
+    month: "月",
+    day: "日",
+    hour: "時",
+    minute: "分",
+    second: "秒",
+    dayPeriod: "午前/午後",
+    timeZoneName: "タイムゾーン",
+    literal: "",
+    empty: "空",
+  },
+  he: {
+    era: "עידן",
+    year: "שנה",
+    month: "חודש",
+    day: "יום",
+    hour: "שעה",
+    minute: "דקה",
+    second: "שנייה",
+    dayPeriod: 'לפנה"צ/אחה"צ',
+    timeZoneName: "אזור זמן",
+    literal: "",
+    empty: "ריק",
+  },
+});

@@ -65,13 +65,17 @@ export function useSlottedContext<Value>(
  * `className` concatenates, `style` merges, everything else the component sets wins.
  * Returns the merged props and one ref that fills both refs.
  */
-export function useContextProps<Props extends { slot?: string | null | undefined }, RefValue>(
+export function useContextProps<
+  Props extends { slot?: string | null | undefined },
+  RefValue,
+  ContextProps extends object = Props,
+>(
   props: Props,
   ref: Ref<RefValue> | undefined,
-  context: Context<ContextValue<Props, RefValue>>,
-): [Props, Ref<RefValue> | undefined] {
+  context: Context<ContextValue<ContextProps, RefValue>>,
+): [Props & Partial<ContextProps>, Ref<RefValue> | undefined] {
   const { ref: contextRef, ...rest } = { ...useSlottedContext(context, props.slot) };
-  const merged: Props = mergeProps(rest, props);
+  const merged = mergeProps(rest, props);
   const mergedRef = useMemo(() => mergeRefs(contextRef, ref), [contextRef, ref]);
   return [merged, mergedRef];
 }

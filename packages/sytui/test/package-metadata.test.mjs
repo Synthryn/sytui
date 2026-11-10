@@ -187,7 +187,14 @@ function assertRuntimeDependencyDeclarations(entries) {
   for (const [name, entry] of entries) {
     const imports = sourcePackageImports(
       entry.directory,
-      [...packageNames, "react-reconciler", "postcss", "react-stately", "tailwindcss"],
+      [
+        ...packageNames,
+        "react-reconciler",
+        "@internationalized/date",
+        "postcss",
+        "react-stately",
+        "tailwindcss",
+      ],
       name,
     );
     const declared = new Set(Object.keys(entry.manifest.dependencies || {}));
@@ -285,7 +292,10 @@ function assertPackedGraph() {
       if (name === "@sytui/react" && dependency === "react-reconciler") continue;
       if (
         name === "sytui" &&
-        (dependency === "postcss" || dependency === "react-stately" || dependency === "tailwindcss")
+        (dependency === "@internationalized/date" ||
+          dependency === "postcss" ||
+          dependency === "react-stately" ||
+          dependency === "tailwindcss")
       )
         continue;
       const dependencyPosition = positions.get(dependency);

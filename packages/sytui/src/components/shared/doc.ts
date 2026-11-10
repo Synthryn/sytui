@@ -5,6 +5,7 @@ export type ComponentGroup =
   | "Selection"
   | "Text input"
   | "Number"
+  | "Date and time"
   | "Status"
   | "Typography"
   | "Layout"

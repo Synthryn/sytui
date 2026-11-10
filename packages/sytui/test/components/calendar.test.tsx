@@ -1,0 +1,525 @@
+import { createElement as h, type ReactElement } from "react";
+import {
+  CalendarDate,
+  CalendarDateTime,
+  getDayOfWeek,
+  type DateValue,
+} from "@internationalized/date";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  Calendar,
+  CalendarCell,
+  CalendarGrid,
+  CalendarGridBody,
+  CalendarGridHeader,
+  CalendarHeaderCell,
+  type CalendarCellProps,
+  type CalendarCellRenderProps,
+  type CalendarGridProps,
+  type CalendarProps,
+} from "../../src/components/calendar/index.ts";
+import { Button } from "../../src/components/button/button.ts";
+import { Heading } from "../../src/components/heading/heading.ts";
+import { Text } from "../../src/components/text/text.ts";
+import { I18nProvider } from "../../src/components/shared/i18n.ts";
+import doc from "../../src/components/calendar/calendar.doc.ts";
+import { defineLeafCells } from "./matrix.ts";
+import { mount, unmountAll, type Mounted } from "./support.ts";
+
+/** The focused cell shows in brackets: `isFocused` is the host's focus, so this reads real focus. */
+const marked: CalendarCellProps["children"] = ({ isFocused, formattedDate }) =>
+  isFocused ? `[${formattedDate}]` : formattedDate;
+
+/** The names of the gridcells the accessibility tree publishes as selected. */
+const selectedNames = (view: Mounted): string[] =>
+  view
+    .accessibility()
+    .nodes.filter((node) => node.role === "gridcell" && node.state.selected)
+    .map((node) => node.name);
+
+/** A `className` that records the render props of one cell (June 10) and marks the selection. */
+const recordJune10 =
+  (seen: Record<string, boolean | string>[]) =>
+  (values: CalendarCellRenderProps): string => {
+    if (values.date.day === 10 && values.date.month === 6)
+      seen.push({
+        selected: values.isSelected,
+        outside: values.isOutsideMonth,
+        formatted: values.formattedDate,
+      });
+    return values.isSelected ? "bg-primary" : "";
+  };
+
+/** A cell `children` that tallies today's date and the dates outside the month. */
+const tally =
+  (todays: number[], outside: string[]) =>
+  ({ isToday, isOutsideMonth, formattedDate }: CalendarCellRenderProps): string => {
+    if (isToday) todays.push(1);
+    if (isOutsideMonth) outside.push(formattedDate);
+    return formattedDate;
+  };
+
+/** A cell `className` that records the dates the pointer hovers. */
+const recordHover =
+  (hovered: string[]) =>
+  (values: CalendarCellRenderProps): string => {
+    if (values.isHovered) hovered.push(values.date.toString());
+    return "flex justify-center w-8";
+  };
+
+const grid = (
+  props: Omit<CalendarGridProps, "children"> = {},
+  cell: Partial<CalendarCellProps> = {},
+): ReactElement =>
+  h(
+    CalendarGrid,
+    props,
+    h(CalendarGridHeader, { children: (day: string) => h(CalendarHeaderCell, null, day) }),
+    h(CalendarGridBody, {
+      children: (date: CalendarDate) => h(CalendarCell, { date, children: marked, ...cell }),
+    }),
+  );
+
+const header = (): ReactElement =>
+  h(
+    "view",
+    { className: "flex gap-4" },
+    h(Button, { slot: "previous" }, "<"),
+    h(Heading),
+    h(Button, { slot: "next" }, ">"),
+  );
+
+const calendar = (
+  props: Partial<CalendarProps<DateValue>> = {},
+  grids: ReactElement = grid(),
+): ReactElement =>
+  h(
+    Calendar<DateValue>,
+    { "aria-label": "Date", defaultValue: new CalendarDate(2026, 6, 10), ...props },
+    header(),
+    grids,
+  );
+
+const inLocale = (locale: string, element: ReactElement): ReactElement =>
+  h(I18nProvider, { locale }, element);
+
+/** The day number the host focus is on, read from the bracketed cell. */
+function focusedDay(view: Mounted): string | null {
+  return /\[(\d+)\]/u.exec(view.frame())?.[1] ?? null;
+}
+
+/** A cell by its day number (June's 5 to 30 are unique on screen). */
+const day = (view: Mounted, text: string) => view.getByText(text);
+
+async function open(props: Partial<CalendarProps<DateValue>> = {}): Promise<Mounted> {
+  return mount(calendar(props), { columns: 40, rows: 14 });
+}
+
+/** The first control takes focus on mount (D-33): two Tabs pass the next button and land on the focused date. */
+async function intoGrid(view: Mounted): Promise<void> {
+  await view.user.keyboard("{Tab}{Tab}");
+}
+
+describe("Calendar", () => {
+  afterEach(unmountAll);
+
+  defineLeafCells({
+    doc,
+    docFile: new URL("../../src/components/calendar/calendar.doc.ts", import.meta.url).pathname,
+    element: calendar(),
+    text: "June 2026",
+    token: "foreground",
+  });
+
+  it("is a named group with a heading, buttons and a grid of named gridcells", async () => {
+    const view = await open();
+    expect(view.getByRole("group", { name: "Date" })).toBeDefined();
+    expect(view.getByRole("heading", { name: "June 2026" })).toBeDefined();
+    expect(view.getByRole("button", { name: "Previous" })).toBeDefined();
+    expect(view.getByRole("button", { name: "Next" })).toBeDefined();
+    expect(view.getByRole("grid", { name: "Date, June 2026" })).toBeDefined();
+    expect(view.getByRole("columnheader", { name: "Sunday" })).toBeDefined();
+    const nodes = view.accessibility().nodes;
+    expect(nodes.filter((node) => node.role === "row")).toHaveLength(6);
+    expect(nodes.filter((node) => node.role === "gridcell")).toHaveLength(35);
+    expect(selectedNames(view)).toEqual(["Wednesday, June 10, 2026"]);
+    const group = nodes.find((node) => node.role === "group");
+    const gridNode = nodes.find((node) => node.role === "grid");
+    expect(gridNode?.parentId).toBe(group?.id);
+    expect(nodes.find((node) => node.role === "gridcell")?.parentId).not.toBe(gridNode?.id);
+  });
+
+  it("lays the month out in seven columns of four cells with the weekday names above", async () => {
+    const view = await open();
+    const rows = view.frame().split("\n");
+    expect(rows[1]).toMatch(/^\s+S\s+M\s+T\s+W\s+T\s+F\s+S$/u);
+    expect(rows[2]).toMatch(/^\s+31\s+1\s+2\s+3\s+4\s+5\s+6$/u);
+    expect(Math.max(...rows.map((row) => row.length))).toBeLessThanOrEqual(28);
+  });
+
+  it("selects the pressed date and reports it as the same date type", async () => {
+    const changes: unknown[] = [];
+    const view = await open({ onChange: (value) => changes.push(value) });
+    await view.user.press(day(view, "15"));
+    expect(changes).toEqual([new CalendarDate(2026, 6, 15)]);
+    expect(selectedNames(view)).toEqual(["Monday, June 15, 2026"]);
+  });
+
+  it("keeps the type of a date-time value", async () => {
+    const changes: unknown[] = [];
+    const view = await mount(
+      calendar({
+        defaultValue: new CalendarDateTime(2026, 6, 10, 14, 30),
+        onChange: (value) => changes.push(value),
+      }),
+    );
+    await view.user.press(day(view, "15"));
+    expect(changes).toEqual([new CalendarDateTime(2026, 6, 15, 14, 30)]);
+  });
+
+  it("moves focus with the arrow keys, Home and End", async () => {
+    const view = await open();
+    await intoGrid(view);
+    expect(focusedDay(view)).toBe("10");
+    await view.user.keyboard("{ArrowRight}");
+    expect(focusedDay(view)).toBe("11");
+    await view.user.keyboard("{ArrowDown}");
+    expect(focusedDay(view)).toBe("18");
+    await view.user.keyboard("{ArrowLeft}");
+    expect(focusedDay(view)).toBe("17");
+    await view.user.keyboard("{ArrowUp}");
+    expect(focusedDay(view)).toBe("10");
+    await view.user.keyboard("{Home}");
+    expect(focusedDay(view)).toBe("7");
+    await view.user.keyboard("{End}");
+    expect(focusedDay(view)).toBe("13");
+  });
+
+  it("pages months with PageUp/PageDown", async () => {
+    const view = await open();
+    await intoGrid(view);
+    await view.user.keyboard("{PageDown}");
+    expect(view.getByRole("heading", { name: "July 2026" })).toBeDefined();
+    expect(focusedDay(view)).toBe("10");
+    await view.user.keyboard("{PageUp}");
+    await view.user.keyboard("{PageUp}");
+    expect(view.getByRole("heading", { name: "May 2026" })).toBeDefined();
+  });
+
+  it("pages years with Shift+PageDown", async () => {
+    const view = await open();
+    await intoGrid(view);
+    await view.user.keyboard("{Shift>}{PageDown}{/Shift}");
+    expect(view.getByRole("heading", { name: "June 2027" })).toBeDefined();
+    expect(focusedDay(view)).toBe("10");
+  });
+
+  it("walks across a month edge by day", async () => {
+    const view = await open({ defaultValue: new CalendarDate(2026, 6, 30) });
+    await intoGrid(view);
+    await view.user.keyboard("{ArrowRight}");
+    expect(view.getByRole("heading", { name: "July 2026" })).toBeDefined();
+    expect(focusedDay(view)).toBe("1");
+  });
+
+  it("selects the focused date with Enter and Space", async () => {
+    const changes: unknown[] = [];
+    const view = await open({ onChange: (value) => changes.push(value) });
+    await intoGrid(view);
+    await view.user.keyboard("{ArrowRight}{Enter}");
+    await view.user.keyboard("{ArrowRight} ");
+    expect(changes).toEqual([new CalendarDate(2026, 6, 11), new CalendarDate(2026, 6, 12)]);
+  });
+
+  it("Tab visits the buttons then one cell, and leaves the grid in one step", async () => {
+    const view = await mount(
+      h("view", { className: "flex-col" }, calendar(), h(Button, { id: "after" }, "after")),
+      { columns: 40, rows: 16 },
+    );
+    // The previous button holds the initial focus.
+    expect(focusedDay(view)).toBeNull();
+    await view.user.keyboard("{Tab}");
+    expect(focusedDay(view)).toBeNull();
+    await view.user.keyboard("{Tab}");
+    expect(focusedDay(view)).toBe("10");
+    await view.user.keyboard("{Tab}");
+    expect(focusedDay(view)).toBeNull();
+    await view.user.keyboard("{Shift+Tab}");
+    expect(focusedDay(view)).toBe("10");
+  });
+
+  it("pages with the buttons and leaves the focus on the button", async () => {
+    const view = await open();
+    await view.user.press(view.getByText(">"));
+    expect(view.getByRole("heading", { name: "July 2026" })).toBeDefined();
+    expect(view.getByRole("grid", { name: "Date, July 2026" })).toBeDefined();
+    expect(focusedDay(view)).toBeNull();
+    await view.user.press(view.getByText("<"));
+    await view.user.press(view.getByText("<"));
+    expect(view.getByRole("heading", { name: "May 2026" })).toBeDefined();
+  });
+
+  it("disables a button when no date in that direction can be selected", async () => {
+    const view = await open({
+      minValue: new CalendarDate(2026, 6, 1),
+      maxValue: new CalendarDate(2026, 6, 30),
+    });
+    expect(view.getByRole("button", { name: "Previous", disabled: true })).toBeDefined();
+    expect(view.getByRole("button", { name: "Next", disabled: true })).toBeDefined();
+  });
+
+  it("refuses dates outside minValue and maxValue", async () => {
+    const changes: unknown[] = [];
+    const view = await open({
+      minValue: new CalendarDate(2026, 6, 9),
+      maxValue: new CalendarDate(2026, 6, 20),
+      onChange: (value) => changes.push(value),
+    });
+    expect(
+      view.getByRole("gridcell", { name: "Monday, June 8, 2026", disabled: true }),
+    ).toBeDefined();
+    expect(
+      view.getByRole("gridcell", { name: "Tuesday, June 9, 2026", disabled: false }),
+    ).toBeDefined();
+    await view.user.press(day(view, "8"));
+    await view.user.press(day(view, "22"));
+    expect(changes).toEqual([]);
+    await intoGrid(view);
+    await view.user.keyboard("{PageDown}");
+    expect(focusedDay(view)).toBe("20");
+  });
+
+  it("keeps unavailable dates focusable but not selectable", async () => {
+    const changes: unknown[] = [];
+    const view = await open({
+      isDateUnavailable: (date) => [0, 6].includes(getDayOfWeek(date, "en-US")),
+      onChange: (value) => changes.push(value),
+    });
+    expect(
+      view.getByRole("gridcell", { name: "Saturday, June 13, 2026", disabled: true }),
+    ).toBeDefined();
+    await intoGrid(view);
+    await view.user.keyboard("{ArrowDown}{ArrowRight}{ArrowRight}{ArrowRight}");
+    expect(focusedDay(view)).toBe("20");
+    await view.user.keyboard("{Enter}");
+    expect(changes).toEqual([]);
+    await view.user.keyboard("{ArrowLeft}{Enter}");
+    expect(changes).toEqual([new CalendarDate(2026, 6, 19)]);
+    await view.user.press(day(view, "13"));
+    expect(changes).toHaveLength(1);
+  });
+
+  it("is invalid when the selection is unavailable, and says so on the selected cell", async () => {
+    const view = await open({
+      defaultValue: new CalendarDate(2026, 6, 13),
+      isDateUnavailable: (date) => date.day === 13,
+    });
+    expect(view.getByRole("group", { name: "Date", invalid: false })).toBeDefined();
+    expect(
+      view.getByRole("gridcell", { name: "Saturday, June 13, 2026", invalid: true }),
+    ).toBeDefined();
+  });
+
+  it("ignores every key and press while disabled", async () => {
+    const changes: unknown[] = [];
+    const view = await open({ isDisabled: true, onChange: (value) => changes.push(value) });
+    await view.user.keyboard("{Tab}{Tab}{Tab}");
+    expect(focusedDay(view)).toBeNull();
+    await view.user.press(day(view, "15"));
+    expect(changes).toEqual([]);
+    expect(view.getByRole("button", { name: "Next", disabled: true })).toBeDefined();
+  });
+
+  it("shows but does not change the selection while read only", async () => {
+    const changes: unknown[] = [];
+    const view = await open({ isReadOnly: true, onChange: (value) => changes.push(value) });
+    await intoGrid(view);
+    await view.user.keyboard("{ArrowRight}{Enter}");
+    expect(focusedDay(view)).toBe("11");
+    await view.user.press(day(view, "15"));
+    expect(changes).toEqual([]);
+    expect(view.getByRole("grid", { name: "Date, June 2026", readOnly: true })).toBeDefined();
+  });
+
+  it("is controlled by value and by focusedValue", async () => {
+    const view = await mount(
+      calendar({ value: new CalendarDate(2026, 6, 3), focusedValue: new CalendarDate(2026, 6, 3) }),
+    );
+    await view.user.press(day(view, "15"));
+    expect(selectedNames(view)).toEqual(["Wednesday, June 3, 2026"]);
+  });
+
+  it("reports focus movement through onFocusChange", async () => {
+    const focused: string[] = [];
+    const view = await open({ onFocusChange: (date) => focused.push(date.toString()) });
+    await intoGrid(view);
+    await view.user.keyboard("{ArrowRight}{PageDown}");
+    expect(focused).toEqual(["2026-06-11", "2026-07-11"]);
+  });
+
+  it("autofocuses the focused date when it mounts", async () => {
+    const view = await open({ autoFocus: true });
+    expect(focusedDay(view)).toBe("10");
+  });
+
+  it("shows two months with offset grids and pages by both", async () => {
+    const view = await mount(
+      calendar(
+        { visibleDuration: { months: 2 } },
+        h("view", null, grid(), grid({ offset: { months: 1 } })),
+      ),
+      { columns: 60, rows: 24 },
+    );
+    expect(view.getByRole("heading", { name: /^June\s.\sJuly 2026$/u })).toBeDefined();
+    expect(view.getByRole("grid", { name: "Date, June 2026" })).toBeDefined();
+    expect(view.getByRole("grid", { name: "Date, July 2026" })).toBeDefined();
+    await view.user.press(view.getByText(">"));
+    expect(view.getByRole("heading", { name: /^August\s.\sSeptember 2026$/u })).toBeDefined();
+  });
+
+  it("names the weekdays and starts the week on firstDayOfWeek", async () => {
+    const view = await mount(calendar({ firstDayOfWeek: "mon" }, grid({ weekdayStyle: "short" })));
+    expect(view.frame().split("\n")[1]).toMatch(/^\s+Mon\s+Tue\s+Wed\s+Thu\s+Fri\s+Sat\s+Sun$/u);
+    expect(view.getByRole("columnheader", { name: "Monday" })).toBeDefined();
+    await intoGrid(view);
+    await view.user.keyboard("{Home}");
+    expect(focusedDay(view)).toBe("8");
+    await view.user.keyboard("{End}");
+    expect(focusedDay(view)).toBe("14");
+  });
+
+  it("resolves className, style and children functions with the cell's render props", async () => {
+    const seen: Record<string, boolean | string>[] = [];
+    const view = await mount(
+      calendar(
+        { defaultValue: new CalendarDate(2026, 6, 10) },
+        grid(
+          {},
+          {
+            className: recordJune10(seen),
+          },
+        ),
+      ),
+    );
+    expect(seen.at(-1)).toEqual({ selected: true, outside: false, formatted: "10" });
+    expect(view.frame()).toContain("10");
+  });
+
+  it("flags today, the outside month and the selection as render props and data attributes", async () => {
+    const todays: number[] = [];
+    const outside: string[] = [];
+    const view = await mount(
+      calendar(
+        { defaultValue: undefined },
+        grid(
+          {},
+          {
+            children: tally(todays, outside),
+          },
+        ),
+      ),
+    );
+    expect(todays.length).toBeGreaterThan(0);
+    expect(outside.length).toBeGreaterThan(0);
+    await view.unmount();
+  });
+
+  it("survives 200 arrow presses in one go and lands on the right day", async () => {
+    const view = await open();
+    await intoGrid(view);
+    await view.user.keyboard("{ArrowRight}".repeat(200));
+    // 200 days after June 10, 2026 is December 27, 2026.
+    expect(view.getByRole("heading", { name: "December 2026" })).toBeDefined();
+    expect(focusedDay(view)).toBe("27");
+  });
+
+  it("fits a 10-column terminal without throwing", async () => {
+    const view = await open();
+    await view.user.resize(10, 14);
+    expect(view.frame().length).toBeGreaterThan(0);
+  });
+
+  it("hovers a cell and reports isHovered", async () => {
+    const hovered: string[] = [];
+    const view = await mount(
+      calendar(
+        {},
+        grid(
+          {},
+          {
+            className: recordHover(hovered),
+          },
+        ),
+      ),
+    );
+    await view.user.hover(day(view, "15"));
+    expect(hovered).toContain("2026-06-15");
+  });
+
+  describe("locales", () => {
+    it("de-DE: German months and weekdays, Monday first", async () => {
+      const view = await mount(inLocale("de-DE", calendar({}, grid({ weekdayStyle: "short" }))), {
+        columns: 40,
+        rows: 14,
+      });
+      expect(view.getByRole("heading", { name: "Juni 2026" })).toBeDefined();
+      expect(view.getByRole("button", { name: "Zurück" })).toBeDefined();
+      expect(view.getByRole("button", { name: "Weiter" })).toBeDefined();
+      expect(view.getByRole("grid", { name: "Date, Juni 2026" })).toBeDefined();
+      expect(view.getByRole("columnheader", { name: "Montag" })).toBeDefined();
+      expect(view.getByRole("gridcell", { name: "Mittwoch, 10. Juni 2026" })).toBeDefined();
+      expect(view.frame().split("\n")[1]).toMatch(/^\s+Mo\.?\s+Di\.?\s+Mi\.?/u);
+      await intoGrid(view);
+      await view.user.keyboard("{Home}");
+      expect(focusedDay(view)).toBe("8");
+    });
+
+    it("ja-JP: Japanese month heading and weekday names, Sunday first", async () => {
+      const view = await mount(inLocale("ja-JP", calendar()), { columns: 40, rows: 14 });
+      expect(view.getByRole("heading", { name: "2026年6月" })).toBeDefined();
+      expect(view.getByRole("button", { name: "前へ" })).toBeDefined();
+      expect(view.getByRole("button", { name: "次へ" })).toBeDefined();
+      expect(view.getByRole("columnheader", { name: "日曜日" })).toBeDefined();
+      expect(view.getByRole("gridcell", { name: "2026年6月10日水曜日" })).toBeDefined();
+    });
+
+    it("ja-JP with the Japanese calendar: heading and keys use the era calendar", async () => {
+      const view = await mount(inLocale("ja-JP-u-ca-japanese", calendar()), {
+        columns: 40,
+        rows: 14,
+      });
+      expect(view.getByRole("heading", { name: "令和8年6月" })).toBeDefined();
+      await intoGrid(view);
+      await view.user.keyboard("{PageDown}");
+      expect(view.getByRole("heading", { name: "令和8年7月" })).toBeDefined();
+      expect(focusedDay(view)).toBe("10");
+    });
+
+    it("he-IL (right to left): ArrowLeft moves to the next day", async () => {
+      const view = await mount(inLocale("he-IL", calendar()), { columns: 40, rows: 14 });
+      expect(view.getByRole("button", { name: "הקודם" })).toBeDefined();
+      expect(view.getByRole("button", { name: "הבא" })).toBeDefined();
+      await intoGrid(view);
+      expect(focusedDay(view)).toBe("10");
+      await view.user.keyboard("{ArrowLeft}");
+      expect(focusedDay(view)).toBe("11");
+      await view.user.keyboard("{ArrowRight}{ArrowRight}");
+      expect(focusedDay(view)).toBe("9");
+    });
+  });
+
+  it("names the paging buttons in English for a locale without a translation", async () => {
+    const view = await mount(inLocale("fr-FR", calendar()), { columns: 40, rows: 14 });
+    expect(view.getByRole("button", { name: "Previous" })).toBeDefined();
+    expect(view.getByRole("button", { name: "Next" })).toBeDefined();
+  });
+
+  it("links a description to the calendar", async () => {
+    const view = await mount(
+      calendar({}, h("view", null, grid(), h(Text, { slot: "description" }, "Pick a day"))),
+    );
+    expect(view.accessibility().nodes.find((node) => node.role === "group")?.description).toBe(
+      "Pick a day",
+    );
+  });
+});

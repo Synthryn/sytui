@@ -1,5 +1,6 @@
 import type { ComponentDoc, ComponentGroup } from "./shared/doc.ts";
 import buttonDoc from "./button/button.doc.ts";
+import calendarDoc from "./calendar/calendar.doc.ts";
 import checkboxGroupDoc from "./checkbox-group/checkbox-group.doc.ts";
 import checkboxDoc from "./checkbox/checkbox.doc.ts";
 import fieldErrorDoc from "./field-error/field-error.doc.ts";
@@ -13,6 +14,7 @@ import meterDoc from "./meter/meter.doc.ts";
 import numberFieldDoc from "./number-field/number-field.doc.ts";
 import progressBarDoc from "./progress-bar/progress-bar.doc.ts";
 import popoverDoc from "./popover/popover.doc.ts";
+import rangeCalendarDoc from "./range-calendar/range-calendar.doc.ts";
 import radioGroupDoc from "./radio-group/radio-group.doc.ts";
 import radioDoc from "./radio-group/radio.doc.ts";
 import searchFieldDoc from "./search-field/search-field.doc.ts";
@@ -34,6 +36,7 @@ export const GROUP_ORDER: readonly ComponentGroup[] = [
   "Forms",
   "Text input",
   "Number",
+  "Date and time",
   "Status",
   "Typography",
   "Layout",
@@ -42,6 +45,7 @@ export const GROUP_ORDER: readonly ComponentGroup[] = [
 /** Every component's doc module, in group then name order: the showcase renders its pages from this list. */
 export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   buttonDoc,
+  calendarDoc,
   checkboxGroupDoc,
   checkboxDoc,
   fieldErrorDoc,
@@ -54,6 +58,7 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   meterDoc,
   numberFieldDoc,
   progressBarDoc,
+  rangeCalendarDoc,
   radioGroupDoc,
   radioDoc,
   searchFieldDoc,

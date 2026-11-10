@@ -1,0 +1,75 @@
+import { createContext, createElement, type ReactElement, type Ref } from "react";
+import type { DirectHandle } from "@sytui/react";
+import {
+  useTimeFieldState,
+  type TimeFieldState,
+  type TimePickerProps as StatelyTimeFieldProps,
+  type TimeValue,
+} from "react-stately/useTimeFieldState";
+import { DateFieldFrame, type DateFieldFrameProps } from "../date-field/date-field-frame.ts";
+import { useLocale } from "../shared/i18n.ts";
+import { createSlotContext, provide, useContextProps } from "../shared/slots.ts";
+
+export interface TimeFieldProps<T extends TimeValue>
+  extends
+    Pick<
+      StatelyTimeFieldProps<T>,
+      | "value"
+      | "defaultValue"
+      | "onChange"
+      | "minValue"
+      | "maxValue"
+      | "placeholderValue"
+      | "hourCycle"
+      | "granularity"
+      | "hideTimeZone"
+      | "shouldForceLeadingZeros"
+      | "isDisabled"
+      | "isReadOnly"
+      | "isRequired"
+      | "isInvalid"
+      | "validate"
+    >,
+    DateFieldFrameProps {
+  slot?: string | null;
+  ref?: Ref<DirectHandle>;
+}
+
+/** Slot context of `TimeField`: a date picker with a time provides the props of its field. */
+export const TimeFieldContext = createSlotContext<TimeFieldProps<TimeValue>, DirectHandle>();
+
+/** The state of the nearest `TimeField`; `DateInput` and `DateSegment` read it through `DateFieldStateContext`. */
+export const TimeFieldStateContext = createContext<TimeFieldState | null>(null);
+
+/**
+ * A time typed in segments: `TimeField` > `Label`, `DateInput`, `Text slot="description"` and
+ * `FieldError`. The segments are the hour, minute (and second) and, in a 12-hour locale, AM/PM.
+ */
+export function TimeField<T extends TimeValue = TimeValue>(props: TimeFieldProps<T>): ReactElement {
+  const [merged, ref] = useContextProps(props, props.ref, TimeFieldContext);
+  const { locale } = useLocale();
+  const state = useTimeFieldState<T>({
+    value: merged.value,
+    defaultValue: merged.defaultValue,
+    onChange: merged.onChange,
+    minValue: merged.minValue,
+    maxValue: merged.maxValue,
+    placeholderValue: merged.placeholderValue,
+    hourCycle: merged.hourCycle,
+    granularity: merged.granularity,
+    hideTimeZone: merged.hideTimeZone,
+    shouldForceLeadingZeros: merged.shouldForceLeadingZeros,
+    isDisabled: merged.isDisabled,
+    isReadOnly: merged.isReadOnly,
+    isRequired: merged.isRequired,
+    isInvalid: merged.isInvalid,
+    validate: merged.validate,
+    locale,
+  });
+  return createElement(DateFieldFrame, {
+    props: merged,
+    frameRef: ref,
+    state,
+    provided: [provide(TimeFieldStateContext, state)],
+  });
+}

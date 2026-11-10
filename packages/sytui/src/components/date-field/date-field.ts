@@ -1,0 +1,71 @@
+import { createElement, type ReactElement, type Ref } from "react";
+import { createCalendar } from "@internationalized/date";
+import type { DirectHandle } from "@sytui/react";
+import {
+  useDateFieldState,
+  type DateFieldProps as StatelyDateFieldProps,
+  type DateValue,
+} from "react-stately/useDateFieldState";
+import { useLocale } from "../shared/i18n.ts";
+import { createSlotContext, useContextProps } from "../shared/slots.ts";
+import { DateFieldFrame, type DateFieldFrameProps } from "./date-field-frame.ts";
+
+export interface DateFieldProps<T extends DateValue>
+  extends
+    Pick<
+      StatelyDateFieldProps<T>,
+      | "value"
+      | "defaultValue"
+      | "onChange"
+      | "minValue"
+      | "maxValue"
+      | "isDateUnavailable"
+      | "placeholderValue"
+      | "hourCycle"
+      | "granularity"
+      | "hideTimeZone"
+      | "shouldForceLeadingZeros"
+      | "isDisabled"
+      | "isReadOnly"
+      | "isRequired"
+      | "isInvalid"
+      | "validate"
+    >,
+    DateFieldFrameProps {
+  slot?: string | null;
+  ref?: Ref<DirectHandle>;
+}
+
+/** Slot context of `DateField`: a date picker provides the props of its field. */
+export const DateFieldContext = createSlotContext<DateFieldProps<DateValue>, DirectHandle>();
+
+/**
+ * A date (and optionally time) typed in segments: `DateField` > `Label`, `DateInput`,
+ * `Text slot="description"` and `FieldError`. React Stately owns the segments, the value and the
+ * locale's calendar system and field order; each segment is edited with digits and the arrow keys.
+ */
+export function DateField<T extends DateValue = DateValue>(props: DateFieldProps<T>): ReactElement {
+  const [merged, ref] = useContextProps(props, props.ref, DateFieldContext);
+  const { locale } = useLocale();
+  const state = useDateFieldState<T>({
+    value: merged.value,
+    defaultValue: merged.defaultValue,
+    onChange: merged.onChange,
+    minValue: merged.minValue,
+    maxValue: merged.maxValue,
+    isDateUnavailable: merged.isDateUnavailable,
+    placeholderValue: merged.placeholderValue,
+    hourCycle: merged.hourCycle,
+    granularity: merged.granularity,
+    hideTimeZone: merged.hideTimeZone,
+    shouldForceLeadingZeros: merged.shouldForceLeadingZeros,
+    isDisabled: merged.isDisabled,
+    isReadOnly: merged.isReadOnly,
+    isRequired: merged.isRequired,
+    isInvalid: merged.isInvalid,
+    validate: merged.validate,
+    locale,
+    createCalendar,
+  });
+  return createElement(DateFieldFrame, { props: merged, frameRef: ref, state });
+}
