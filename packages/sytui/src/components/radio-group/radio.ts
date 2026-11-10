@@ -17,6 +17,7 @@ import {
 } from "../shared/selection-control.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import type { RenderProps, RenderValues } from "../shared/props-render.ts";
+import { useLocale } from "../shared/i18n.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { chain } from "../shared/utils.ts";
 
@@ -78,6 +79,7 @@ export function Radio(props: RadioProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, RadioContext);
   const state = useContext(RadioGroupStateContext);
   const roving = useContext(RadioRovingContext);
+  const rtl = useLocale().direction === "rtl";
   if (state === null || roving === null) throw new Error("A Radio must be inside a RadioGroup");
   const { value } = merged;
   const isDisabled = merged.isDisabled === true || state.isDisabled;
@@ -90,8 +92,11 @@ export function Radio(props: RadioProps): ReactElement {
   const onFocus = (): void => state.setLastFocusedValue(value);
   const onKeyDown = (event: KeyboardEvent): void => {
     const key = event.key.toLowerCase();
-    const forward = FORWARD_KEYS.has(key);
-    if (!forward && !BACKWARD_KEYS.has(key)) return;
+    // Right-to-left locales swap the horizontal arrows only.
+    const flipped =
+      rtl && (key === "arrowright" || key === "right" || key === "arrowleft" || key === "left");
+    const forward = FORWARD_KEYS.has(key) !== flipped;
+    if (!FORWARD_KEYS.has(key) && !BACKWARD_KEYS.has(key)) return;
     // No preventDefault: the host publishes focus changes (and the focus ring) only for keys it routes.
     const target = roving.move(forward);
     const next = target === null ? undefined : roving.values.get(target);

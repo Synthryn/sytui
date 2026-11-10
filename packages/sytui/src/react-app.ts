@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
 import type { AppServices, ReactRootCommittedObserver } from "@sytui/react";
+import { I18nProvider } from "./components/shared/i18n.ts";
 import { createSourceApp, runSourceApp } from "./host-app.ts";
 import type { SourceAppOptions } from "./host-source.ts";
 import { createDirectAppAssembly } from "./direct-app-assembly.ts";
@@ -9,7 +10,7 @@ import { resolveProfile } from "./profile/index.ts";
 import type { SytuiApp, SytuiAppOptions, SytuiRunReceipt } from "./facade-types.ts";
 import type { SytuiConfig, SytuiResolvedConfig } from "./config/types.ts";
 import { discoverConfigFile, loadConfigFile } from "./config/load.ts";
-import { configFromEnvironment, resolveConfig } from "./config/resolve.ts";
+import { configFromEnvironment, localeFromSystem, resolveConfig } from "./config/resolve.ts";
 import { validateConfigArgument } from "./config/validate.ts";
 
 /** Options for `run`: the application options plus every `SytuiConfig` setting. */
@@ -41,10 +42,15 @@ interface MountedRoot {
 }
 
 /** Merge the layers for one run: the options argument, the environment, then the project file. */
-function mergeConfig(options: RunOptions, file: SytuiConfig | undefined): SytuiResolvedConfig {
+function mergeConfig(
+  options: RunOptions,
+  file: SytuiConfig | undefined,
+  system?: string,
+): SytuiResolvedConfig {
   return resolveConfig({
     argument: validateConfigArgument(options),
     env: configFromEnvironment(process.env),
+    ...(system === undefined ? {} : { system }),
     ...(file === undefined ? {} : { file }),
   });
 }
@@ -106,7 +112,11 @@ export function getResolvedConfig(): SytuiResolvedConfig | null {
 }
 
 /** Create the root without rendering, so the caller decides when the tree first runs. */
-function createReactRoot(options: RunOptions, app: AppServices | undefined): MountedRoot {
+function createReactRoot(
+  options: RunOptions,
+  app: AppServices | undefined,
+  locale: string,
+): MountedRoot {
   const { actions, onCommitted, profile, strictUtilities, tailwind, ...hostOptions } = options;
   const resolvedProfile = resolveProfile(profile, process.env.SYTUI_PROFILE);
   const assembly = createDirectAppAssembly({
@@ -122,7 +132,7 @@ function createReactRoot(options: RunOptions, app: AppServices | undefined): Mou
       assembly.profiler?.finish();
     },
     hostOptions: { ...hostOptions, actions: assembly.actionRegistry, source: assembly.source },
-    render: assembly.render,
+    render: (element) => assembly.render(createElement(I18nProvider, { locale }, element)),
     unmount: assembly.unmount,
     logLegacyUsage: () => {
       const { byComponent, ...counts } = assembly.legacyUsage.snapshot;
@@ -169,11 +179,11 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   let pending = element;
   let mounted: MountedRoot | null = null;
   const start = (file: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
-    const config = mergeConfig(options, file);
+    const config = mergeConfig(options, file, localeFromSystem(process.env));
     const restoreLogging = publishLogging(config);
     const restoreRenderer = publishRenderer(config);
     activeConfig = config;
-    mounted = createReactRoot(applyConfig(options, config), services);
+    mounted = createReactRoot(applyConfig(options, config), services, config.locale);
     const root = mounted;
     return runSourceApp(root.hostOptions, (running) => {
       app = running;
@@ -221,9 +231,11 @@ export interface HostedAppOptions extends RunOptions {
  */
 export function createHostedApp(options: HostedAppOptions): SytuiApp<null> {
   const { element, ...runOptions } = options;
+  const config = mergeConfig(runOptions, undefined);
   const { hostOptions, render, unmount } = createReactRoot(
-    applyConfig(runOptions, mergeConfig(runOptions, undefined)),
+    applyConfig(runOptions, config),
     undefined,
+    config.locale,
   );
   try {
     render(element);

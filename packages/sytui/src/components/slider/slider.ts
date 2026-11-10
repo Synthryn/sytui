@@ -22,6 +22,7 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { createSlotContext, provide, Provider, useContextProps } from "../shared/slots.ts";
+import { useLocale } from "../shared/i18n.ts";
 import { mergeRefs, useEvent } from "../shared/utils.ts";
 import { LabelContext } from "../label/label.ts";
 
@@ -67,7 +68,6 @@ export const SLIDER_THUMB_CLASS_NAME =
   "text-foreground data-[hovered]:text-primary data-[focus-visible]:text-ring data-[dragging]:text-primary data-[disabled]:text-muted-foreground";
 export const SLIDER_OUTPUT_CLASS_NAME = "text-foreground";
 
-const DEFAULT_LOCALE = "en-US";
 /** The glyph a thumb draws: one full cell. */
 const THUMB_GLYPH = "█";
 
@@ -75,6 +75,8 @@ interface Parts {
   state: SliderState;
   isDisabled: boolean;
   orientation: SliderOrientation;
+  /** A horizontal slider in a right-to-left locale runs from the right edge. */
+  mirrored: boolean;
   fieldProps: FieldResult["fieldProps"];
   thumbs: MutableRefObject<Map<number, DirectHandle>>;
 }
@@ -90,7 +92,9 @@ function useParts(part: string): Parts {
 /** A value or a range chosen by dragging or stepping thumbs along a track. */
 export function Slider(props: SliderProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, SliderContext);
-  const { isDisabled = false, orientation = "horizontal", locale = DEFAULT_LOCALE } = merged;
+  const { isDisabled = false, orientation = "horizontal" } = merged;
+  const inherited = useLocale();
+  const locale = merged.locale ?? inherited.locale;
   const { formatOptions } = merged;
   const formatKey = JSON.stringify(formatOptions ?? null);
   const numberFormatter = useMemo(
@@ -119,7 +123,8 @@ export function Slider(props: SliderProps): ReactElement {
   const thumbs = useRef(new Map<number, DirectHandle>());
   const values: SliderRenderProps = { orientation, isDisabled };
   const resolved = useRenderProps({ ...merged, values, defaultClassName: SLIDER_CLASS_NAME });
-  const parts: Parts = { state, isDisabled, orientation, fieldProps, thumbs };
+  const mirrored = orientation === "horizontal" && inherited.direction === "rtl";
+  const parts: Parts = { state, isDisabled, orientation, mirrored, fieldProps, thumbs };
   const { ref: _control, ...naming } = fieldProps;
   return createElement(
     FieldContext.Provider,
@@ -184,7 +189,7 @@ const percent = (fraction: number): string => `${String(Number((fraction * 100).
  * nearest thumb under the pointer and the thumb follows the pointer until release, wherever it is.
  */
 export function SliderTrack(props: SliderTrackProps): ReactElement {
-  const { state, orientation, isDisabled, thumbs } = useParts("SliderTrack");
+  const { state, orientation, isDisabled, mirrored, thumbs } = useParts("SliderTrack");
   const horizontal = orientation === "horizontal";
   const handle = useRef<DirectHandle | null>(null);
   const ref = useMemo(() => mergeRefs<DirectHandle>(handle, props.ref), [props.ref]);
@@ -200,7 +205,7 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
     const length = horizontal ? rect.width : rect.height;
     const cell = horizontal ? event.column - rect.column : event.row - rect.row;
     const along = length > 1 ? Math.min(1, Math.max(0, cell / (length - 1))) : 0;
-    return { fraction: horizontal ? along : 1 - along, cell, length };
+    return { fraction: horizontal !== mirrored ? along : 1 - along, cell, length };
   };
   const onPointerDown = useEvent((event: PointerEvent): void => {
     if (isDisabled || event.button !== "primary") return;
@@ -223,7 +228,8 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
     state.setThumbDragging(index, true);
     thumbs.current.get(index)?.focus();
     // A press on the thumb's own cell grabs it where it is rather than snapping it to the cell centre.
-    const along = horizontal ? state.getThumbPercent(index) : 1 - state.getThumbPercent(index);
+    const percentOf = state.getThumbPercent(index);
+    const along = horizontal !== mirrored ? percentOf : 1 - percentOf;
     if (Math.round(along * (at.length - 1)) !== at.cell) state.setThumbPercent(index, at.fraction);
   });
   const onPointerMove = useEvent((event: PointerEvent): void => {
@@ -258,7 +264,7 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
       ? "absolute top-0 h-full bg-primary"
       : "absolute left-0 w-full bg-primary",
     style: horizontal
-      ? { left: percent(start), width: span }
+      ? { [mirrored ? "right" : "left"]: percent(start), width: span }
       : { bottom: percent(start), height: span },
   });
   // Thumbs sit in a box one cell shorter than the track: 100% is the last cell, not past it.
@@ -266,7 +272,9 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
     "view",
     {
       className: horizontal
-        ? "absolute top-0 left-0 bottom-0 right-[8px]"
+        ? mirrored
+          ? "absolute top-0 left-[8px] bottom-0 right-0"
+          : "absolute top-0 left-0 bottom-0 right-[8px]"
         : "absolute top-0 left-0 right-0 bottom-[16px]",
     },
     resolved.children,
@@ -313,6 +321,7 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
   const {
     state,
     orientation,
+    mirrored,
     isDisabled: sliderDisabled,
     thumbs,
     fieldProps,
@@ -330,9 +339,11 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
       state.setThumbDragging(index, false);
     };
     if (plain && !isDisabled) {
-      if (event.key === "ArrowRight" || event.key === "ArrowUp")
+      const increase = mirrored ? "ArrowLeft" : "ArrowRight";
+      const decrease = mirrored ? "ArrowRight" : "ArrowLeft";
+      if (event.key === increase || event.key === "ArrowUp")
         move(() => state.incrementThumb(index));
-      else if (event.key === "ArrowLeft" || event.key === "ArrowDown")
+      else if (event.key === decrease || event.key === "ArrowDown")
         move(() => state.decrementThumb(index));
       else if (event.key === "PageUp") move(() => state.incrementThumb(index, state.pageSize));
       else if (event.key === "PageDown") move(() => state.decrementThumb(index, state.pageSize));
@@ -379,7 +390,9 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
     defaultChildren: THUMB_GLYPH,
   });
   const along = state.getThumbPercent(index);
-  const position = horizontal ? { left: percent(along) } : { top: percent(1 - along) };
+  const position = horizontal
+    ? { [mirrored ? "right" : "left"]: percent(along) }
+    : { top: percent(1 - along) };
   const own = props["aria-label"];
   const naming =
     own === undefined

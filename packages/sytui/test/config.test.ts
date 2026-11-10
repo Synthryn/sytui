@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineConfig, run, type SytuiConfig } from "../src/index.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 import { discoverConfigFile, findProjectRoot, loadConfigFile } from "../src/config/load.ts";
-import { configFromEnvironment, resolveConfig } from "../src/config/resolve.ts";
+import { configFromEnvironment, localeFromSystem, resolveConfig } from "../src/config/resolve.ts";
 import { validateConfig, validateConfigArgument } from "../src/config/validate.ts";
 
 const directories: string[] = [];
@@ -67,6 +67,7 @@ describe("config", () => {
         renderer: "auto",
         frameBudgetMs: 16,
         mouse: "auto",
+        locale: "en-US",
       });
     });
     it("parses the environment one-offs", () => {
@@ -86,6 +87,35 @@ describe("config", () => {
       expect(() => configFromEnvironment({ SYTUI_LOG: "loud" })).toThrow(/SYTUI_LOG: expected/u);
       expect(() => configFromEnvironment({ SYTUI_PROFILE: "fast" })).toThrow(/SYTUI_PROFILE/u);
       expect(() => configFromEnvironment({ SYTUI_RENDERER: "gpu" })).toThrow(/SYTUI_RENDERER/u);
+      expect(() => configFromEnvironment({ SYTUI_LOCALE: "not a tag" })).toThrow(/SYTUI_LOCALE/u);
+    });
+  });
+
+  describe("locale", () => {
+    it("reads the terminal environment as a BCP 47 tag, LC_ALL first", () => {
+      expect(localeFromSystem({ LANG: "de_DE.UTF-8" })).toBe("de-DE");
+      expect(localeFromSystem({ LC_ALL: "fr_CA.UTF-8", LANG: "de_DE.UTF-8" })).toBe("fr-CA");
+      expect(localeFromSystem({ LANG: "ar_EG@calendar=islamic" })).toBe("ar-EG");
+      expect(localeFromSystem({ LC_ALL: "C", LANG: "de_DE.UTF-8" })).toBeUndefined();
+      expect(localeFromSystem({ LANG: "POSIX" })).toBeUndefined();
+      expect(localeFromSystem({ LANG: "" })).toBeUndefined();
+    });
+    it("takes argument, then SYTUI_LOCALE, then file, then the system, then en-US", () => {
+      const env = configFromEnvironment({ SYTUI_LOCALE: "fr-FR" });
+      expect(resolveConfig({ argument: { locale: "ja-JP" }, env, system: "de-DE" }).locale).toBe(
+        "ja-JP",
+      );
+      expect(resolveConfig({ env, file: { locale: "es-ES" }, system: "de-DE" }).locale).toBe(
+        "fr-FR",
+      );
+      expect(resolveConfig({ file: { locale: "es-ES" }, system: "de-DE" }).locale).toBe("es-ES");
+      expect(resolveConfig({ system: "de-DE" }).locale).toBe("de-DE");
+      expect(resolveConfig({}).locale).toBe("en-US");
+    });
+    it("rejects an invalid tag with its key path", () => {
+      expect(() => validateConfig({ locale: "x y" })).toThrow(
+        /^config\.locale: expected a BCP 47/u,
+      );
     });
   });
 

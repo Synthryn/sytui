@@ -18,6 +18,7 @@ export const CONFIG_KEYS = [
   "colorDepth",
   "frameBudgetMs",
   "mouse",
+  "locale",
 ] as const;
 
 type Record_ = Readonly<Record<string, unknown>>;
@@ -69,6 +70,15 @@ function boolean(value: unknown, path: string): boolean {
 function text(value: unknown, path: string): string {
   if (typeof value === "string" && value.length > 0 && value.length <= MAX_TEXT) return value;
   throw configError(path, `expected a non-empty string of at most ${MAX_TEXT} characters`);
+}
+
+function locale(value: unknown, path: string): string {
+  const source = text(value, path);
+  try {
+    return Intl.getCanonicalLocales(source)[0] ?? source;
+  } catch {
+    throw configError(path, 'expected a BCP 47 language tag such as "en-US" or "de-DE"');
+  }
 }
 
 function keyChord(value: unknown, path: string): string {
@@ -125,6 +135,7 @@ export function validateConfig(value: unknown, root = "config"): SytuiConfig {
   if (input.frameBudgetMs !== undefined)
     out.frameBudgetMs = positive(input.frameBudgetMs, `${root}.frameBudgetMs`);
   if (input.mouse !== undefined) out.mouse = oneOf(input.mouse, `${root}.mouse`, MOUSE_POLICIES);
+  if (input.locale !== undefined) out.locale = locale(input.locale, `${root}.locale`);
   return out;
 }
 

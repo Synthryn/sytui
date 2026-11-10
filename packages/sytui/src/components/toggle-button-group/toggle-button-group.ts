@@ -7,6 +7,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
+import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 
 export interface ToggleButtonGroupRenderProps extends RenderValues {
@@ -53,6 +54,7 @@ function strings(keys: Set<string | number>): Set<string> {
 export function ToggleButtonGroup(props: ToggleButtonGroupProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, ToggleButtonGroupContext);
   const orientation = merged.orientation ?? "horizontal";
+  const { direction } = useLocale();
   const state = useToggleGroupState({
     selectionMode: merged.selectionMode,
     selectedKeys: merged.selectedKeys,
@@ -68,7 +70,7 @@ export function ToggleButtonGroup(props: ToggleButtonGroupProps): ReactElement {
   const resolved = useRenderProps({
     ...merged,
     values,
-    defaultClassName: TOGGLE_BUTTON_GROUP_CLASS_NAMES[orientation],
+    defaultClassName: mirrorRow(TOGGLE_BUTTON_GROUP_CLASS_NAMES[orientation], direction),
   });
   return createElement(
     ToggleGroupStateContext.Provider,

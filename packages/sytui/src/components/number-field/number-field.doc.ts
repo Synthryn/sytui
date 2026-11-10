@@ -78,7 +78,7 @@ export default {
     {
       name: "locale",
       type: "string",
-      default: '"en-US"',
+      default: "the I18nProvider locale",
       description: "The locale that parses and formats the text.",
     },
     {

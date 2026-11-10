@@ -56,7 +56,7 @@ export default {
     {
       name: "locale",
       type: "string",
-      description: "Locale of the value text; default is the runtime's.",
+      description: "Locale of the value text; default is the `I18nProvider` locale.",
     },
     { name: "barWidth", type: "number", default: "20", description: "Cells of the default track." },
     {

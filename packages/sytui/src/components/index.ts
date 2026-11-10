@@ -112,3 +112,10 @@ export {
   type SearchFieldProps,
   type SearchFieldRenderProps,
 } from "./search-field/index.ts";
+export {
+  I18nProvider,
+  useLocale,
+  type Direction,
+  type I18nProviderProps,
+  type Locale,
+} from "./shared/i18n.ts";

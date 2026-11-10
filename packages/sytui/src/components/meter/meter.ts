@@ -17,7 +17,7 @@ export interface MeterProps extends RenderProps<MeterRenderProps> {
   valueLabel?: ReactNode;
   /** `Intl.NumberFormat` options of the value text. Default `{ style: "percent" }`. */
   formatOptions?: Intl.NumberFormatOptions;
-  /** `Intl.NumberFormat` locale; default is the runtime's. */
+  /** `Intl.NumberFormat` locale; default is the `I18nProvider` locale. */
   locale?: string;
   /** Cells of the default track. Default 20. */
   barWidth?: number;

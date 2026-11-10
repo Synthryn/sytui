@@ -94,7 +94,7 @@ export default {
     {
       name: "locale",
       type: "string",
-      default: '"en-US"',
+      default: "the I18nProvider locale",
       description: "The locale that formats the value text.",
     },
     { name: "isDisabled", type: "boolean", default: "false", description: "Disables the slider." },

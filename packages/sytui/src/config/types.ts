@@ -45,6 +45,12 @@ export interface SytuiConfig {
   readonly frameBudgetMs?: number;
   /** Physical mouse reporting policy. Default `auto`. */
   readonly mouse?: SytuiMouseCapturePolicy;
+  /**
+   * BCP 47 locale (`"de-DE"`) that components format and navigate for, as `I18nProvider` does for a
+   * subtree; `SYTUI_LOCALE` overrides it for one run. Default: the terminal environment's
+   * `LC_ALL`, `LC_MESSAGES` or `LANG`, else `en-US`.
+   */
+  readonly locale?: string;
 }
 
 /** Every setting after merging; `theme` and `colorDepth` stay absent when nobody set them. */
@@ -62,4 +68,5 @@ export interface SytuiResolvedConfig {
   readonly colorDepth?: SytuiColorDepth;
   readonly frameBudgetMs: number;
   readonly mouse: SytuiMouseCapturePolicy;
+  readonly locale: string;
 }

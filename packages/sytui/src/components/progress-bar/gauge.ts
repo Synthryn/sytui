@@ -8,6 +8,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
+import { useLocale } from "../shared/i18n.ts";
 import { Provider, provide } from "../shared/slots.ts";
 import { BarContext, BarTrack, type BarValue } from "../shared/bar-track.ts";
 
@@ -32,7 +33,7 @@ export interface GaugeProps extends RenderProps<GaugeRenderProps> {
   valueLabel?: ReactNode;
   /** `Intl.NumberFormat` options of the value text. Default `{ style: "percent" }`. */
   formatOptions?: Intl.NumberFormatOptions;
-  /** `Intl.NumberFormat` locale; default is the runtime's. */
+  /** `Intl.NumberFormat` locale; default is the `I18nProvider` locale. */
   locale?: string;
   /** Cells of the default track. Default 20. */
   barWidth?: number;
@@ -62,7 +63,9 @@ export function Gauge(
   const value = Math.min(maxValue, Math.max(minValue, props.value ?? 0));
   const span = maxValue - minValue;
   const percentage = indeterminate ? undefined : span > 0 ? ((value - minValue) / span) * 100 : 0;
-  const { formatOptions, locale } = props;
+  const { formatOptions } = props;
+  const inherited = useLocale();
+  const locale = props.locale ?? inherited.locale;
   const options = formatOptions ?? { style: "percent" };
   const formatter = useMemo(
     () => new Intl.NumberFormat(locale, options),

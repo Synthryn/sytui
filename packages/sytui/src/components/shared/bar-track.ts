@@ -1,4 +1,5 @@
 import { createContext, createElement, useContext, type ReactElement } from "react";
+import { useLocale } from "./i18n.ts";
 
 /** The glyphs of 1/8 to 7/8 of a cell, filling from the left. */
 const PARTIAL = ["▏", "▎", "▍", "▌", "▋", "▊", "▉"] as const;
@@ -26,6 +27,12 @@ export function trackGlyphs(
     filled: "█".repeat(full) + partial,
     rest: " ".repeat(cells - full - (partial === "" ? 0 : 1)),
   };
+}
+
+/** Whole-cell glyphs: a right-to-left track fills from the right, and the partial glyphs only fill from the left. */
+function wholeCells(fraction: number, width: number): { filled: string; rest: string } {
+  const { filled, rest } = trackGlyphs(fraction, width, "ascii");
+  return { filled: "█".repeat(filled.length), rest: " ".repeat(rest.length) };
 }
 
 export interface BarValue {
@@ -59,6 +66,7 @@ const ASCII_REST_CLASS_NAME = "text-muted-foreground";
 export function BarTrack(props: BarTrackProps): ReactElement {
   const { percentage, barWidth, glyphs } = useContext(BarContext);
   const ascii = glyphs === "ascii";
+  const rtl = useLocale().direction === "rtl";
   const segment = Math.max(1, Math.floor(barWidth / 4));
   const before = Math.floor((barWidth - segment) / 2);
   // Indeterminate: a centred segment of the same glyphs a determinate fill uses.
@@ -68,13 +76,13 @@ export function BarTrack(props: BarTrackProps): ReactElement {
           filled: (ascii ? "#" : "█").repeat(segment),
           rest: (ascii ? "-" : " ").repeat(Math.max(0, barWidth - segment - before)),
         }
-      : trackGlyphs(percentage / 100, barWidth, glyphs);
+      : rtl && !ascii
+        ? wholeCells(percentage / 100, barWidth)
+        : trackGlyphs(percentage / 100, barWidth, glyphs);
   const lead = percentage === undefined ? (ascii ? "-" : " ").repeat(before) : "";
   const trackClass = props.className ?? BAR_TRACK_CLASS_NAME;
   const restClass = ascii ? ASCII_REST_CLASS_NAME : trackClass;
-  return createElement(
-    "view",
-    { ...(props.id === undefined ? {} : { id: props.id }), className: "flex flex-row" },
+  const parts = [
     createElement("text", { key: "lead", className: restClass }, lead),
     createElement(
       "text",
@@ -82,5 +90,10 @@ export function BarTrack(props: BarTrackProps): ReactElement {
       filled,
     ),
     createElement("text", { key: "rest", className: restClass }, rest),
+  ];
+  return createElement(
+    "view",
+    { ...(props.id === undefined ? {} : { id: props.id }), className: "flex flex-row" },
+    ...(rtl ? parts.toReversed() : parts),
   );
 }

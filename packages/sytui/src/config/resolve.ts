@@ -1,3 +1,4 @@
+import { DEFAULT_LOCALE } from "../components/shared/i18n.ts";
 import type { SytuiConfig, SytuiProfileConfig, SytuiResolvedConfig } from "./types.ts";
 import { configError, LOG_LEVELS, validateConfig } from "./validate.ts";
 
@@ -15,7 +16,24 @@ type Environment = Readonly<Record<string, string | undefined>>;
 
 const DEFAULT_BUDGET_MS = 16;
 
-/** The one-off `SYTUI_LOG`, `SYTUI_PROFILE` and `SYTUI_RENDERER` overrides as a config layer. */
+/** The terminal environment's locale (`LC_ALL`, `LC_MESSAGES`, `LANG`, such as `de_DE.UTF-8`) as a BCP 47 tag, if it names one. */
+export function localeFromSystem(env: Environment): string | undefined {
+  for (const name of ["LC_ALL", "LC_MESSAGES", "LANG"]) {
+    const value = env[name];
+    if (value === undefined || value === "") continue;
+    const tag = value.replace(/[.@].*$/u, "").replace("_", "-");
+    // "C" and "POSIX" mean no locale: stop, as the C library does.
+    if (tag === "C" || tag === "POSIX") return undefined;
+    try {
+      return Intl.getCanonicalLocales(tag)[0];
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+/** The one-off `SYTUI_LOG`, `SYTUI_PROFILE`, `SYTUI_RENDERER` and `SYTUI_LOCALE` overrides as a config layer. */
 export function configFromEnvironment(env: Environment): SytuiConfig {
   const layer: Record<string, unknown> = {};
   const log = env.SYTUI_LOG;
@@ -42,6 +60,14 @@ export function configFromEnvironment(env: Environment): SytuiConfig {
       layer.profile = { enabled: true, budgetMs: Number(profile) };
     } else throw configError("SYTUI_PROFILE", "expected 1, 0, or a frame budget in milliseconds");
   }
+  const tag = env.SYTUI_LOCALE;
+  if (tag !== undefined && tag !== "") {
+    try {
+      layer.locale = Intl.getCanonicalLocales(tag)[0];
+    } catch {
+      throw configError("SYTUI_LOCALE", 'expected a BCP 47 language tag such as "de-DE"');
+    }
+  }
   if (env.SYTUI_RENDERER !== undefined && env.SYTUI_RENDERER !== "")
     layer.renderer = env.SYTUI_RENDERER;
   try {
@@ -56,6 +82,8 @@ export function resolveConfig(layers: {
   readonly argument?: SytuiConfig;
   readonly env?: SytuiConfig;
   readonly file?: SytuiConfig;
+  /** The terminal environment's locale: used when no layer sets one. */
+  readonly system?: string;
 }): SytuiResolvedConfig {
   const ordered = [layers.argument, layers.env, layers.file].filter(
     (layer): layer is SytuiConfig => layer !== undefined,
@@ -91,5 +119,6 @@ export function resolveConfig(layers: {
     ...(colorDepth === undefined ? {} : { colorDepth }),
     frameBudgetMs: pick((layer) => layer.frameBudgetMs) ?? DEFAULT_BUDGET_MS,
     mouse: pick((layer) => layer.mouse) ?? "auto",
+    locale: pick((layer) => layer.locale) ?? layers.system ?? DEFAULT_LOCALE,
   };
 }

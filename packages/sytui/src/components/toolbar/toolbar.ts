@@ -9,6 +9,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
+import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { mergeRefs } from "../shared/utils.ts";
 
@@ -34,6 +35,8 @@ export const TOOLBAR_CLASS_NAMES = {
   vertical: "flex flex-col gap-1",
 } as const;
 
+const RTL_ARROWS = { next: "arrowleft", previous: "arrowright" } as const;
+
 const ARROWS = {
   horizontal: { next: "arrowright", previous: "arrowleft" },
   vertical: { next: "arrowdown", previous: "arrowup" },
@@ -47,6 +50,7 @@ const ARROWS = {
 export function Toolbar(props: ToolbarProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, ToolbarContext);
   const orientation = merged.orientation ?? "horizontal";
+  const { direction } = useLocale();
   const root = useRef<DirectHandle | null>(null);
   const rootRef = useMemo(() => mergeRefs<DirectHandle>(root, ref), [ref]);
   const focus = useFocusManagerRef(root);
@@ -64,7 +68,9 @@ export function Toolbar(props: ToolbarProps): ReactElement {
   const { keyboardProps } = useKeyboard({
     onKeyDown: (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
-      const arrows = ARROWS[orientation];
+      // A right-to-left locale walks a horizontal toolbar from the right.
+      const arrows =
+        direction === "rtl" && orientation === "horizontal" ? RTL_ARROWS : ARROWS[orientation];
       const shift = key === "previous" || event.modifiers.includes("shift");
       event.continuePropagation();
       if (event.modifiers.some((name) => name !== "shift")) return;
@@ -85,7 +91,7 @@ export function Toolbar(props: ToolbarProps): ReactElement {
   const resolved = useRenderProps({
     ...merged,
     values: { orientation },
-    defaultClassName: TOOLBAR_CLASS_NAMES[orientation],
+    defaultClassName: mirrorRow(TOOLBAR_CLASS_NAMES[orientation], direction),
   });
   return createElement(
     "view",

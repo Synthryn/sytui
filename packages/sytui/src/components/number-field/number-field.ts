@@ -15,6 +15,7 @@ import {
   Provider,
   useContextProps,
 } from "../shared/slots.ts";
+import { useLocale } from "../shared/i18n.ts";
 import { useStepperRepeat, type StepperRepeat } from "../shared/stepper-repeat.ts";
 import { useEvent } from "../shared/utils.ts";
 import type { KeyboardEvent } from "../shared/events.ts";
@@ -43,7 +44,7 @@ export interface NumberFieldProps extends RenderProps<NumberFieldRenderProps> {
   maxValue?: number;
   step?: number;
   formatOptions?: Intl.NumberFormatOptions;
-  /** The locale that parses and formats the text (`"en-US"`, `"de-DE"`). */
+  /** The locale that parses and formats the text (`"en-US"`, `"de-DE"`); default is the `I18nProvider` locale. */
   locale?: string;
   /** `"snap"` clamps and rounds to the step on commit; `"validate"` keeps the typed value and reports it invalid. */
   commitBehavior?: "snap" | "validate";
@@ -65,7 +66,6 @@ export const NumberFieldContext = createSlotContext<NumberFieldProps, DirectHand
 
 export const NUMBER_FIELD_CLASS_NAME = "flex-col w-full";
 
-const DEFAULT_LOCALE = "en-US";
 /** PageUp and PageDown move ten steps. */
 const PAGE_STEPS = 10;
 
@@ -150,7 +150,9 @@ function stateOptions(
 export function NumberField(props: NumberFieldProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, NumberFieldContext);
   const { isDisabled = false, isReadOnly = false, isRequired = false } = merged;
-  const { locale = DEFAULT_LOCALE, formatOptions, step } = merged;
+  const { formatOptions, step } = merged;
+  const inherited = useLocale();
+  const locale = merged.locale ?? inherited.locale;
   const state = useNumberFieldState(stateOptions(merged, locale));
   const validation = state.displayValidation;
   const isInvalid = merged.isInvalid === true || validation.isInvalid;

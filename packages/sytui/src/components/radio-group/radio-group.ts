@@ -9,6 +9,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
+import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
 import { useEvent } from "../shared/utils.ts";
 import { RadioGroupStateContext, RadioRovingContext, type RadioRoving } from "./radio.ts";
@@ -56,6 +57,7 @@ export const RADIO_GROUP_CLASS_NAME = Object.freeze({
 export function RadioGroup(props: RadioGroupProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, RadioGroupContext);
   const orientation = merged.orientation ?? "vertical";
+  const { direction } = useLocale();
   const isDisabled = merged.isDisabled === true;
   const state = useRadioGroupState({
     isDisabled,
@@ -90,7 +92,7 @@ export function RadioGroup(props: RadioGroupProps): ReactElement {
   const resolved = useRenderProps({
     ...merged,
     values,
-    defaultClassName: RADIO_GROUP_CLASS_NAME[orientation],
+    defaultClassName: mirrorRow(RADIO_GROUP_CLASS_NAME[orientation], direction),
   });
   return createElement(
     Provider,
