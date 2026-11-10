@@ -204,6 +204,10 @@ function keyOf(event: SemanticEvent): NativeKey | null {
 }
 
 function keyOfRecord(event: InputParserEvent): NativeKey | null {
+  // A plain terminal sends the space bar as text; the host replays it as a key stroke and routes the press.
+  if (event.type === "text") {
+    return { key: event.text, text: event.text, modifiers: [], phase: "press" };
+  }
   if (event.type !== "key") return null;
   return {
     key: event.key,
@@ -276,6 +280,7 @@ class Events implements DirectInputHooks {
 
   acceptCommit(commit: NativeAppliedCommit | null): void {
     this.#scroll.accept(commit);
+    this.#graph.flushFocus();
   }
 
   preRouteEvent(event: SemanticEvent): boolean {

@@ -219,19 +219,23 @@ export function createSourceApp<State>(options: SourceAppOptions<State>): SytuiA
 
 /** Tells the direct React source about the running host: its focus, `ref.focus()` and presentation inputs. */
 function bindDirectHost<State>(
-  direct: DirectFrameHost | undefined,
+  source: Pick<FrameSource<State>, "direct" | "invalidate">,
   interactionState: FacadeState<State>,
   assemblyState: AssemblyState<State>,
   { theme }: { readonly theme?: PublicTypes.SytuiTheme | undefined },
   { interactionOptions }: Pick<SourceAppOptions<State>, "interactionOptions">,
 ): void {
-  direct?.bind({
+  source.direct?.bind({
     defaultFocusTarget: () => interactionOptions?.defaultFocusTarget?.() ?? null,
     focusedNode: () => interactionState.current?.snapshot.focusedNodeId ?? null,
     focus: (node) => {
-      const result = interactionState.app?.interaction.focus(node);
-      if (result === undefined) throw new TypeError("the application has not started");
-      if (!result.ok) throw new TypeError(`focus refused: ${result.error.code}`);
+      const app = interactionState.app;
+      if (app === undefined || app === null) throw new TypeError("the application has not started");
+      // A node created in the commit being rendered is not published yet, and focus moves are
+      // refused while a publication finalizes: the request waits for the next publication.
+      if (app.interaction.focus(node).ok) return;
+      app.interaction.focusOnPublish(node);
+      source.invalidate?.("controller");
     },
     style: () => ({ theme, styleEnvironment: assemblyState.assembled?.app.styleEnvironment }),
   });
@@ -419,7 +423,7 @@ function createSourceAppInternal<State>(
       layout.measure,
       source.direct,
     );
-    bindDirectHost(source.direct, interactionState, assemblyState, canonicalRenderOptions, options);
+    bindDirectHost(source, interactionState, assemblyState, canonicalRenderOptions, options);
     const { dimensions, terminalDimensions } = preparePublicViewport(options, render);
     let nativeResize: NativeResize | null = null,
       lifecycle = createInterruptLifecycle(advanced?.interrupts?.enabled !== false);

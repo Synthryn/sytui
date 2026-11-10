@@ -51,6 +51,12 @@ export interface DirectInteractionGraph
   bindGeometry(rectOf: (node: bigint) => DirectRect | null): void;
   /** Runs `event` capture -> target -> bubble from `node`; rethrows the first error a handler threw. */
   dispatch(node: bigint, names: PropagationNames, event: PropagatingEvent): void;
+  /**
+   * Applies the focus request that could not be honoured when it was made (the host was not
+   * bound, or the node was not in a published snapshot yet). Called after an accepted publication;
+   * a request the node cannot satisfy then is dropped, as is one for a node that unmounted.
+   */
+  flushFocus(): void;
 }
 
 interface Active {
@@ -76,10 +82,22 @@ class Graph implements DirectInteractionGraph {
   readonly #bridgeOwners = new Map<bigint, DirectInstance>();
   readonly #owned = new Map<DirectInstance, bigint[]>();
   #active: Active | null = null;
+  #pendingFocus: bigint | null = null;
   #rectOf: (node: bigint) => DirectRect | null = () => null;
 
   constructor(options: DirectInteractionGraphOptions) {
     this.#options = options;
+  }
+
+  flushFocus(): void {
+    const node = this.#pendingFocus;
+    this.#pendingFocus = null;
+    if (node === null || !this.#mounted.has(node)) return;
+    try {
+      this.#options.requestFocus?.(node);
+    } catch {
+      // Still refused after a publication: the element is not focusable.
+    }
   }
 
   focusedNode(): bigint | null {
@@ -116,9 +134,16 @@ class Graph implements DirectInteractionGraph {
         if (requestFocus === undefined) {
           throw new TypeError("this host does not accept focus requests");
         }
-        requestFocus(node);
+        try {
+          requestFocus(node);
+          this.#pendingFocus = null;
+        } catch {
+          // Not focusable yet; the latest request wins and the next publication retries it.
+          this.#pendingFocus = node;
+        }
       },
       blur: (): void => {
+        if (this.#pendingFocus === node) this.#pendingFocus = null;
         if (this.focusedNode() === node) releaseFocus?.();
       },
       rect: (): DirectRect | null => this.#rectOf(node),
@@ -134,6 +159,7 @@ class Graph implements DirectInteractionGraph {
   unmount(instance: DirectInstance): void {
     const node = instance.handle.node;
     if (!this.#mounted.delete(node)) return;
+    if (this.#pendingFocus === node) this.#pendingFocus = null;
     this.#listening.delete(instance);
     this.#dispatcher.unregisterTarget(node);
   }
