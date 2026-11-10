@@ -16,7 +16,7 @@ export interface User {
   press: (target: TestHandle) => Promise<void>;
   /** Type printable text into the focused input, one character at a time. */
   type: (text: string) => Promise<void>;
-  /** Send keys: plain characters and `{Enter}`, `{Tab}`, `{Escape}`, `{ArrowUp}`, `{Ctrl+c}`... (`{{` is a brace). */
+  /** Send keys: plain characters and `{Enter}`, `{Tab}`, `{Escape}`, `{ArrowUp}`, `{Ctrl+c}`, `{Shift+Tab}`, or held modifiers (`{Shift>}{Tab}{/Shift}`)... (`{{` is a brace). */
   keyboard: (keys: string) => Promise<void>;
   pointer: (input: PointerInput) => Promise<void>;
   /** Move the pointer onto the target. */
@@ -30,37 +30,122 @@ export interface User {
 const KEYS: Readonly<Record<string, string>> = {
   enter: "\r",
   tab: "\t",
-  escape: "\u001b",
+  // CSI-u, unlike a bare ESC byte, needs no ambiguity wait and never combines with the next key into Alt+key.
+  escape: "\u001b[27u",
   backspace: "\u007f",
   space: " ",
-  delete: "\u001b[3~",
-  arrowup: "\u001b[A",
-  arrowdown: "\u001b[B",
-  arrowright: "\u001b[C",
-  arrowleft: "\u001b[D",
-  home: "\u001b[H",
-  end: "\u001b[F",
-  pageup: "\u001b[5~",
-  pagedown: "\u001b[6~",
 };
 
+/** Cursor and editing keys: the CSI final (with a `1;mod` parameter) or the `~` code (`code;mod~`). */
+const CSI_KEYS: Readonly<Record<string, { final: string; code?: number }>> = {
+  delete: { final: "~", code: 3 },
+  arrowup: { final: "A" },
+  arrowdown: { final: "B" },
+  arrowright: { final: "C" },
+  arrowleft: { final: "D" },
+  home: { final: "H" },
+  end: { final: "F" },
+  pageup: { final: "~", code: 5 },
+  pagedown: { final: "~", code: 6 },
+};
+
+const MODIFIER_BITS: Readonly<Record<string, number>> = { shift: 1, alt: 2, ctrl: 4, control: 4 };
 const KEY_TOKEN = /\{([^{}]+)\}/gu;
 
-function keyBytes(name: string): string {
-  const key = name.toLowerCase();
-  const named = KEYS[key];
-  if (named !== undefined) return named;
-  const control = /^ctrl\+([a-z])$/u.exec(key);
-  if (control?.[1] !== undefined) return String.fromCharCode(control[1].charCodeAt(0) - 96);
-  throw new Error(`user.keyboard: unknown key {${name}}`);
+function modifierBits(names: readonly string[]): number {
+  return names.reduce((bits, name) => bits | (MODIFIER_BITS[name] ?? 0), 0);
 }
 
-/** Terminal bytes for a key string: `{Name}` tokens become sequences, the rest is text. */
-function encodeKeys(keys: string): string {
-  return keys
-    .replaceAll("{{", "\u0000")
-    .replace(KEY_TOKEN, (_token, name: string) => keyBytes(name))
-    .replaceAll("\u0000", "{");
+/** Terminal bytes of one key with modifier names (lower case) held. */
+function keyBytes(name: string, held: readonly string[]): string {
+  const key = name.toLowerCase();
+  const bits = modifierBits(held);
+  const csi = CSI_KEYS[key];
+  if (csi !== undefined) {
+    if (bits === 0) return `\u001b[${csi.code === undefined ? "" : String(csi.code)}${csi.final}`;
+    const mod = String(1 + bits);
+    return csi.code === undefined
+      ? `\u001b[1;${mod}${csi.final}`
+      : `\u001b[${String(csi.code)};${mod}${csi.final}`;
+  }
+  if (key === "tab" && bits === 1) return "\u001b[Z";
+  const named = KEYS[key];
+  const base = named ?? (name.length === 1 ? name : undefined);
+  if (base === undefined) throw new Error(`user.keyboard: unknown key {${name}}`);
+  if (bits === 0) return base;
+  if (named === undefined || key === "space") {
+    // A printable character: Ctrl makes a control code, Shift upper-cases, Alt prefixes ESC.
+    let character = base;
+    if (bits & 4) {
+      if (!/^[a-z]$/u.test(key))
+        throw new Error(`user.keyboard: unsupported key combination {${name}}`);
+      character = String.fromCharCode(key.charCodeAt(0) - 96);
+    } else if (bits & 1) character = base.toUpperCase();
+    return bits & 2 ? `\u001b${character}` : character;
+  }
+  if (bits === 2) return `\u001b${named}`;
+  throw new Error(`user.keyboard: unsupported key combination {${name}}`);
+}
+
+interface KeyChunk {
+  readonly bytes: string;
+  /** Sent on its own, the application settling before the next chunk (the terminal would not merge it). */
+  readonly alone: boolean;
+}
+
+/** A `{Name}` token with `+`-joined modifiers (`{Shift+Tab}`), or a hold (`{Shift>}`) / release (`{/Shift}`). */
+function tokenChunk(token: string, held: Set<string>): KeyChunk | null {
+  if (token.endsWith(">") && token.length > 1) {
+    held.add(modifierName(token.slice(0, -1)));
+    return null;
+  }
+  if (token.startsWith("/")) {
+    held.delete(modifierName(token.slice(1)));
+    return null;
+  }
+  const parts = token.split("+");
+  const name = parts.pop() ?? "";
+  const mods = [...held, ...parts.map(modifierName)];
+  const lower = name.toLowerCase();
+  return { bytes: keyBytes(name, mods), alone: lower === "space" || lower === "escape" };
+}
+
+function modifierName(name: string): string {
+  const lower = name.toLowerCase();
+  if (MODIFIER_BITS[lower] === undefined)
+    throw new Error(`user.keyboard: unknown modifier {${name}}`);
+  return lower;
+}
+
+/** Terminal chunks for a key string: `{Name}` tokens become sequences, the rest is text. */
+function encodeKeys(keys: string): readonly string[] {
+  const chunks: KeyChunk[] = [];
+  const held = new Set<string>();
+  const text = (run: string): void => {
+    if (held.size === 0) {
+      if (run.length > 0) chunks.push({ bytes: run, alone: false });
+    } else {
+      for (const character of run)
+        chunks.push({ bytes: keyBytes(character, [...held]), alone: false });
+    }
+  };
+  let last = 0;
+  const source = keys.replaceAll("{{", "\u0000");
+  for (const match of source.matchAll(KEY_TOKEN)) {
+    text(source.slice(last, match.index).replaceAll("\u0000", "{"));
+    const chunk = tokenChunk(match[1] ?? "", held);
+    if (chunk !== null) chunks.push(chunk);
+    last = match.index + match[0].length;
+  }
+  text(source.slice(last).replaceAll("\u0000", "{"));
+  const out: string[] = [];
+  let open = false;
+  for (const chunk of chunks) {
+    if (open && !chunk.alone) out[out.length - 1] += chunk.bytes;
+    else out.push(chunk.bytes);
+    open = !chunk.alone;
+  }
+  return out;
 }
 
 /** SGR mouse report for a zero-based cell. */
@@ -109,7 +194,9 @@ export function createUser(
       for (const character of text) input.feed(character);
       await settle();
     },
-    keyboard: (keys: string) => send(encodeKeys(keys)),
+    keyboard: async (keys: string) => {
+      for (const bytes of encodeKeys(keys)) await send(bytes);
+    },
     pointer,
     hover: (target: TestHandle) => pointer({ target, action: "move" }),
     scroll: async (target: TestHandle, rows: number) => {

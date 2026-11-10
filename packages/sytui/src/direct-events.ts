@@ -1,5 +1,6 @@
 import type {
   InputInteractionReceipt,
+  InputTextEvent,
   NativeAppliedCommit,
   InputParserEvent,
   NativeInputRecord,
@@ -291,7 +292,7 @@ class Events implements DirectInputHooks {
   preRouteRecord(record: NativeInputRecord): boolean {
     const event = record.event;
     if (event.type === "mouse" && event.action === "press") this.#setKeyboardFocus(false);
-    if (event.type === "text") return this.#input.text(event);
+    if (event.type === "text") return this.#text(event);
     if (event.type === "paste") return this.#input.paste(event);
     return this.#preRoute(keyOfRecord(event), false);
   }
@@ -403,8 +404,39 @@ class Events implements DirectInputHooks {
     const event = new KeyEvent(input, target);
     const names = input.phase === "release" ? KEY_UP : KEY_DOWN;
     this.#batch(() => this.#graph.dispatch(target.handle.node, names, event));
-    if (event.defaultPrevented || this.#input.key(input, insertText)) return true;
-    return this.#tab(input) || this.#scrollByKey(input, target);
+    const consumed =
+      event.defaultPrevented ||
+      this.#input.key(input, insertText) ||
+      this.#tab(input) ||
+      this.#scrollByKey(input, target);
+    // A consumed key skips the post-route hook, which is where focus moves made by handlers publish.
+    if (consumed) this.syncFocus();
+    return consumed;
+  }
+
+  /**
+   * Terminal text reaches the application as a key stroke per character first (a plain terminal sends
+   * the space bar this way): `onKeyDown` runs before the input inserts or the node presses, and
+   * `preventDefault()` drops that character. IME composition is not key input and goes straight to the input.
+   */
+  #text(event: InputTextEvent): boolean {
+    const node = this.#graph.focusedNode();
+    const target = node === null ? undefined : this.#graph.resolve(node);
+    if (event.composition !== undefined || target === undefined || event.text.length === 0) {
+      return this.#input.text(event);
+    }
+    this.#setKeyboardFocus(true);
+    let kept = "";
+    for (const character of event.text) {
+      const input: NativeKey = { key: character, text: character, modifiers: [], phase: "press" };
+      const keyEvent = new KeyEvent(input, target);
+      this.#batch(() => this.#graph.dispatch(target.handle.node, KEY_DOWN, keyEvent));
+      if (!keyEvent.defaultPrevented) kept += character;
+    }
+    const inserted = kept.length > 0 && this.#input.text({ ...event, text: kept });
+    const consumed = kept !== event.text || inserted;
+    if (consumed) this.syncFocus();
+    return consumed;
   }
 
   /** Tab and Shift+Tab, when elements kept out of the tab order mean native focus movement would land on them. */

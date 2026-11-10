@@ -362,6 +362,8 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     setInputValue(instance: DirectInstance, value: string): void {
       sink.setInputValue(instance, value);
       settle();
+      // The edit is a native text change no React commit carries: ask for the frame that shows it.
+      if (sink.pending) for (const listener of listeners) listener();
     },
     scrollTo(instance: DirectInstance, row: number): void {
       sink.scrollTo(instance, row);

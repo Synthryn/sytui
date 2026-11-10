@@ -56,6 +56,28 @@ describe("class policy", () => {
     expect(policy.flush().retire).toEqual([{ kind: "retire-programs", programIds: ids }]);
   });
 
+  it("registers a program released within its first commit, so an attach of that commit resolves", () => {
+    const { compiler } = scriptedCompiler();
+    const policy = createClassPolicy({ compiler, encode });
+    const source = '[{"property":"padding-left","value":"8px"}]';
+    const ids = policy.admitInline(source, box);
+    policy.releaseInline(source);
+    const flush = policy.flush();
+    expect(flush.register).toHaveLength(1);
+    expect(flush.retire).toEqual([{ kind: "retire-programs", programIds: ids }]);
+  });
+
+  it("keeps a program registered when it is admitted again before the flush that retires it", () => {
+    const { compiler } = scriptedCompiler();
+    const policy = createClassPolicy({ compiler, encode });
+    const source = '[{"property":"padding-left","value":"8px"}]';
+    policy.admitInline(source, box);
+    policy.flush();
+    policy.releaseInline(source);
+    policy.admitInline(source, box);
+    expect(policy.flush().retire).toEqual([]);
+  });
+
   it("warns once per (token, component) with structured fields", () => {
     const { compiler } = scriptedCompiler();
     const { entries, log } = logs();

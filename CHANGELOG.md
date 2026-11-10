@@ -124,6 +124,13 @@ rerender }`.
 
 ### Fixed
 
+- Direct host input: terminal text (including the space bar) runs `onKeyDown` and `onKeyDownCapture`
+  handlers per character before an input inserts it or a node presses, and `preventDefault()`
+  drops it; focus and blur callbacks publish after every consumed key; uncontrolled
+  `<input defaultValue>` edits render; inline `style` changing every commit no longer fails with
+  "attached style program is not registered". `user.keyboard` gains `{Shift+Tab}` and
+  `{Shift>}…{/Shift}` holds, sends each `{Space}` and `{Escape}` on its own, and a lone `{Escape}`
+  needs no wait.
 - `run()` caps V8 old-space growth at 25 % (`--heap-growing-percent`, unless set on the node
   command line) and style cache keys are serialized once per frozen input: the showcase no
   longer peaks at 416 MB RSS over 30 page switches (about 270 MB now). The heap was never

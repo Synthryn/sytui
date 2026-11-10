@@ -260,14 +260,21 @@ export function createClassPolicy<Program extends ProgramIdentity>(
         }
         stale = false;
       }
-      const retire: number[] = [];
-      for (const id of [...compiler.takeRetired(), ...retiredInline.splice(0)]) {
-        if (pending.delete(id)) continue;
-        if (registered.delete(id)) retire.push(id);
+      // A program released and admitted again before this flush is still attached: keep it registered.
+      const live = new Set<number>();
+      for (const entry of [...retained.values(), ...inline.values()]) {
+        for (const id of entry.ids) live.add(id);
       }
+      const dead = [...compiler.takeRetired(), ...retiredInline.splice(0)].filter(
+        (id) => !live.has(id),
+      );
       const owed = [...pending];
       for (const [id, bytes] of owed) registered.set(id, bytes);
       pending.clear();
+      // Registered first even when retired right away: an attach of this commit may still name it.
+      const retire = dead.filter(
+        (id, index) => dead.indexOf(id) === index && registered.delete(id),
+      );
       return {
         register: registerOperations(owed.map(([, bytes]) => bytes)),
         retire: retire.length === 0 ? [] : [{ kind: "retire-programs", programIds: retire }],
