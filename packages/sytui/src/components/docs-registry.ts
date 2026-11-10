@@ -74,6 +74,9 @@ import toastRegionDoc from "./toast/toast-region.doc.ts";
 import toastDoc from "./toast/toast.doc.ts";
 import tooltipTriggerDoc from "./tooltip/tooltip-trigger.doc.ts";
 import tooltipDoc from "./tooltip/tooltip.doc.ts";
+import treeItemContentDoc from "./tree/tree-item-content.doc.ts";
+import treeItemDoc from "./tree/tree-item.doc.ts";
+import treeDoc from "./tree/tree.doc.ts";
 
 /** The order the showcase sidebar lists groups in; one entry per `ComponentGroup`. */
 export const GROUP_ORDER: readonly ComponentGroup[] = [
@@ -167,6 +170,9 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   toastDoc,
   tooltipTriggerDoc,
   tooltipDoc,
+  treeDoc,
+  treeItemDoc,
+  treeItemContentDoc,
 ].toSorted(
   (a, b) =>
     GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.name.localeCompare(b.name),

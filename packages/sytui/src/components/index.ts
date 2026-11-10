@@ -355,3 +355,14 @@ export {
   type ComboBoxValue,
 } from "./combo-box/index.ts";
 export { Autocomplete, type AutocompleteProps } from "./autocomplete/index.ts";
+export {
+  Tree,
+  TreeContext,
+  TreeItem,
+  TreeItemContent,
+  type TreeProps,
+  type TreeRenderProps,
+  type TreeItemProps,
+  type TreeItemRenderProps,
+  type TreeItemContentProps,
+} from "./tree/index.ts";

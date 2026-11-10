@@ -34,7 +34,11 @@ import {
   type RenderProps,
   type RenderValues,
 } from "./props-render.ts";
-import { useVirtualCollection, type VirtualCollection } from "./virtualizer/virtualizer.ts";
+import {
+  useVirtualCollection,
+  type VirtualCollection,
+  type VirtualizerLayoutClass,
+} from "./virtualizer/virtualizer.ts";
 import { mergeRefs } from "./utils.ts";
 
 /** What the state of a list-like collection (ListBox, GridList, TagList) is built from. */
@@ -340,11 +344,16 @@ export function itemSignature(manager: CollectionSelectionManager, key: Key): st
  * mounted, plus the focused row, the selected row Tab reaches and the first row. Focus moving
  * to a row outside the viewport scrolls to it.
  */
-export function useWindowedList<Item>(state: ListState<Item>): VirtualCollection<Item> {
+export function useWindowedList<Item>(
+  state: ListState<Item>,
+  /** The layout when the rows are not the collection's top-level nodes (a tree's visible rows); default the enclosing `Virtualizer`'s. */
+  layout?: VirtualizerLayoutClass,
+): VirtualCollection<Item> {
   const { collection, selectionManager: manager } = state;
   const { focusedKey } = manager;
   const virtual = useVirtualCollection<Item>({
     collection,
+    ...(layout === undefined ? {} : { layout }),
     persistedKeys: [focusedKey, manager.firstSelectedKey, collection.getFirstKey()],
   });
   useLayoutEffect(() => {
