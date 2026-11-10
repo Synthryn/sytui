@@ -166,8 +166,9 @@ describe("RangeCalendar", () => {
               h(CalendarCell, {
                 date,
                 children: ({ isSelectionStart, isSelectionEnd, formattedDate }) => {
-                  if (isSelectionStart) seen.push(`start ${formattedDate}`);
-                  if (isSelectionEnd) seen.push(`end ${formattedDate}`);
+                  seen.push(
+                    `${String(isSelectionStart)}/${String(isSelectionEnd)} ${formattedDate}`,
+                  );
                   return formattedDate;
                 },
               }),
@@ -176,10 +177,10 @@ describe("RangeCalendar", () => {
       ),
       { columns: 40, rows: 14 },
     );
-    expect(seen).toContain("start 8");
-    expect(seen).toContain("end 12");
-    expect(new Set(seen.filter((entry) => entry.startsWith("start")))).toEqual(
-      new Set(["start 8"]),
+    expect(seen).toContain("true/false 8");
+    expect(seen).toContain("false/true 12");
+    expect(new Set(seen.filter((entry) => entry.startsWith("true/")))).toEqual(
+      new Set(["true/false 8"]),
     );
     await view.unmount();
   });

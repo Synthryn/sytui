@@ -8,19 +8,30 @@ function subsequence(query: string, text: string): boolean {
 }
 
 /**
- * How well `query` finds `doc`, lower is better, `null` for no match: a name prefix, the initials
- * of its words (`tg` finds ToggleButtonGroup, `ta` TextArea), the start of any word, then any
- * part of the name.
+ * How well `query` finds `doc`, lower is better, `null` for no match: its exact initials, a name
+ * prefix, the initials of its words (`tg` finds ToggleButtonGroup, `ta` TextArea) or its first and
+ * last letter (`bs` finds Breadcrumbs), the start of any word, any part of the name, then its
+ * letters in order.
  */
 function rank(doc: ComponentDoc, query: string): number | null {
   const name = doc.name.toLowerCase();
   const words = (doc.name.match(/[A-Z][a-z0-9]*/gu) ?? [doc.name]).map((word) =>
     word.toLowerCase(),
   );
+  const initials = words.map((word) => word[0]).join("");
+  if (query.length > 1 && query === initials) return -1;
   if (name.startsWith(query)) return 0;
-  if (subsequence(query, words.map((word) => word[0]).join(""))) return 1;
+  if (subsequence(query, initials)) return 1;
+  if (
+    query.length > 1 &&
+    query[0] === name[0] &&
+    query.at(-1) === name.at(-1) &&
+    subsequence(query, name)
+  )
+    return 1;
   if (words.some((word) => word.startsWith(query))) return 2;
-  return name.includes(query) ? 3 : null;
+  if (name.includes(query)) return 3;
+  return subsequence(query, name) ? 4 : null;
 }
 
 /**

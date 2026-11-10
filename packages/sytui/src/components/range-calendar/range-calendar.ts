@@ -13,7 +13,7 @@ import { createSlotContext, useContextProps } from "../shared/slots.ts";
 
 export interface RangeCalendarProps<T extends DateValue>
   extends
-    Omit<StatelyRangeCalendarProps<T>, "validationState" | "errorMessage">,
+    Omit<StatelyRangeCalendarProps<T>, "validationState" | "errorMessage" | "firstDayOfWeek">,
     CalendarFrameProps {
   /** How many days or months show at once (`{ months: 2 }`); every month needs a `CalendarGrid` with its `offset`. */
   visibleDuration?: DateDuration;

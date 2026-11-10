@@ -442,11 +442,13 @@ describe("ListBox in a Virtualizer", () => {
     h(
       Virtualizer,
       null,
-      h(
-        ListBox,
-        { "aria-label": "Rows", items: rowItems, selectionMode: "multiple", ...extra },
-        (item: { id: string; name: string }) => h(ListBoxItem, { id: item.id }, item.name),
-      ),
+      h(ListBox<{ id: string; name: string }>, {
+        "aria-label": "Rows",
+        items: rowItems,
+        selectionMode: "multiple",
+        ...extra,
+        children: (item) => h(ListBoxItem, { id: item.id }, item.name),
+      }),
     );
   /** Three pages of rows, plus the focused, selected and first rows kept mounted outside them. */
   const WINDOW = 10 * (1 + 2 * OVERSCAN_PAGES) + 3;

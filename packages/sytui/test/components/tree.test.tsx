@@ -297,30 +297,29 @@ describe("Tree", () => {
   });
 
   it("builds from items with nested Collections and rejects a key used twice at any depth", async () => {
-    const nested = h(
-      Tree<{ id: string; kids: { id: string }[] }>,
-      {
-        "aria-label": "Dynamic",
-        items: [
-          { id: "a", kids: [{ id: "a1" }] },
-          { id: "b", kids: [] },
-        ],
-        defaultExpandedKeys: ["a"],
-      },
-      (entry: { id: string; kids: { id: string }[] }) =>
+    const nested = h(Tree<{ id: string; kids: { id: string }[] }>, {
+      "aria-label": "Dynamic",
+      items: [
+        { id: "a", kids: [{ id: "a1" }] },
+        { id: "b", kids: [] },
+      ],
+      defaultExpandedKeys: ["a"],
+      children: (entry) =>
         h(
           TreeItem,
           { id: entry.id, textValue: entry.id },
           h(TreeItemContent, { children: entry.id }),
-          h(Collection, { items: entry.kids }, (kid: { id: string }) =>
-            h(
-              TreeItem,
-              { id: kid.id, textValue: kid.id },
-              h(TreeItemContent, { children: kid.id }),
-            ),
-          ),
+          h(Collection<{ id: string }>, {
+            items: entry.kids,
+            children: (kid) =>
+              h(
+                TreeItem,
+                { id: kid.id, textValue: kid.id },
+                h(TreeItemContent, { children: kid.id }),
+              ),
+          }),
         ),
-    );
+    });
     const view = await mount(nested);
     expect(names(view, "treeitem")).toEqual(["a", "a1", "b"]);
     await expect(
@@ -346,28 +345,27 @@ describe("Tree at scale", () => {
   afterEach(unmountAll);
 
   const dynamic = (branches: number, leaves: number, extra: object = {}): ReactElement =>
-    h(
-      Tree<{ id: string; kids: { id: string }[] }>,
-      {
-        "aria-label": "Forest",
-        items: forest(branches, leaves),
-        defaultExpandedKeys: forest(branches, 0).map((entry) => entry.id),
-        ...extra,
-      },
-      (entry: { id: string; kids: { id: string }[] }) =>
+    h(Tree<{ id: string; kids: { id: string }[] }>, {
+      "aria-label": "Forest",
+      items: forest(branches, leaves),
+      defaultExpandedKeys: forest(branches, 0).map((entry) => entry.id),
+      ...extra,
+      children: (entry) =>
         h(
           TreeItem,
           { id: entry.id, textValue: entry.id },
           h(TreeItemContent, { children: entry.id }),
-          h(Collection, { items: entry.kids }, (kid: { id: string }) =>
-            h(
-              TreeItem,
-              { id: kid.id, textValue: kid.id },
-              h(TreeItemContent, { children: kid.id }),
-            ),
-          ),
+          h(Collection<{ id: string }>, {
+            items: entry.kids,
+            children: (kid) =>
+              h(
+                TreeItem,
+                { id: kid.id, textValue: kid.id },
+                h(TreeItemContent, { children: kid.id }),
+              ),
+          }),
         ),
-    );
+    });
 
   it("walks every one of 1,000 nodes down and back up in bounded time", async () => {
     let walked = 0;
@@ -380,13 +378,15 @@ describe("Tree at scale", () => {
             TreeItem,
             { id: entry.id, textValue: entry.id },
             h(TreeItemContent, { children: entry.id }),
-            h(Collection, { items: entry.kids }, (kid: { id: string }) =>
-              h(
-                TreeItem,
-                { id: kid.id, textValue: kid.id },
-                h(TreeItemContent, { children: kid.id }),
-              ),
-            ),
+            h(Collection<{ id: string }>, {
+              items: entry.kids,
+              children: (kid) =>
+                h(
+                  TreeItem,
+                  { id: kid.id, textValue: kid.id },
+                  h(TreeItemContent, { children: kid.id }),
+                ),
+            }),
           ),
       });
       const state = useTreeState({

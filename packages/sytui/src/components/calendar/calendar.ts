@@ -14,7 +14,10 @@ import { CalendarFrame, type CalendarFrameProps } from "./calendar-frame.ts";
 
 export interface CalendarProps<T extends DateValue>
   extends
-    Omit<StatelyCalendarProps<T>, "selectionMode" | "validationState" | "errorMessage">,
+    Omit<
+      StatelyCalendarProps<T>,
+      "selectionMode" | "validationState" | "errorMessage" | "firstDayOfWeek"
+    >,
     CalendarFrameProps {
   /** How many days or months show at once (`{ months: 2 }`); every month needs a `CalendarGrid` with its `offset`. */
   visibleDuration?: DateDuration;

@@ -14,7 +14,7 @@ const nodePty = await loadGuardedNodePty();
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-test(
+void test(
   "renders the docs, opens a page from the filter and exits cleanly",
   { timeout: 40_000, skip: nodePty === null ? "node-pty unavailable" : false },
   async () => {

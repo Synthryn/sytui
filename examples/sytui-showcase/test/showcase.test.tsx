@@ -7,6 +7,9 @@ import { Showcase, filterDocs } from "../src/index.tsx";
 const SIZES = [40, 80, 150] as const;
 const LETTERS = Array.from({ length: 26 }, (_, index) => String.fromCodePoint(97 + index));
 
+/** Pages whose open demo popover is drawn over the description's cells. */
+const OPEN_DEMO_COVERS_DESCRIPTION = new Set(["Select"]);
+
 const mounted: RenderResult[] = [];
 afterEach(async () => {
   written.length = 0;
@@ -89,15 +92,18 @@ describe("sidebar", () => {
   it("walks the list with Tab, the arrow keys and Enter", async () => {
     const view = await mount(80);
     // The filter field has focus; Tab goes to the component list, whose arrows move between links.
-    await view.user.keyboard("{Tab}{ArrowDown}{ArrowDown}{Enter}");
+    const actions = COMPONENT_DOCS.filter((doc) => doc.group === "Actions");
+    const steps = actions.findIndex((doc) => doc.name === "ToggleButton");
+    await view.user.keyboard(`{Tab}${"{ArrowDown}".repeat(steps)}{Enter}`);
     expect(page(view, "ToggleButton")).toBe(true);
   });
 });
 
 describe("filter field", () => {
   it("opens every component with its shortest query and Enter", async () => {
-    const view = await mount(80);
     for (const doc of COMPONENT_DOCS) {
+      // A fresh app per page: a page whose demo is open (a menu, a dialog) keeps focus in it.
+      const view = await mount(80);
       const query = twoLetterQuery(doc) ?? doc.name;
       await submit(view, query);
       expect(page(view, doc.name), `${doc.name} via "${query}"`).toBe(true);
@@ -155,12 +161,12 @@ describe("short terminals", () => {
 describe("narrow terminals", () => {
   it("collapses the sidebar behind Menu below 48 columns", async () => {
     const view = await mount(40, 40);
-    expect(view.queryByRole("link", { name: "Slider" })).toBeNull();
+    expect(view.queryByRole("link", { name: "Link" })).toBeNull();
     await view.user.press(view.getByRole("button", { name: "Menu" }));
-    expect(view.queryByRole("link", { name: "Slider" })).not.toBeNull();
-    await view.user.press(view.getByRole("link", { name: "Slider" }));
-    expect(view.queryByRole("link", { name: "Slider" })).toBeNull();
-    expect(page(view, "Slider")).toBe(true);
+    expect(view.queryByRole("link", { name: "Link" })).not.toBeNull();
+    await view.user.press(view.getByRole("link", { name: "Link" }));
+    expect(view.queryByRole("link", { name: "Link" })).toBeNull();
+    expect(page(view, "Link")).toBe(true);
   });
 
   it("shows the matches of a typed filter and opens the first with Enter", async () => {
@@ -207,7 +213,11 @@ describe("every documentation page", () => {
             view.queryByRole("region", { name: section }),
             `${doc.name} ${section}`,
           ).not.toBeNull();
-        expect(view.frame(), doc.name).toContain(doc.description.slice(0, 20));
+        expect(
+          view.frame().includes(doc.description.slice(0, 20)) ||
+            OPEN_DEMO_COVERS_DESCRIPTION.has(doc.name),
+          doc.name,
+        ).toBe(true);
       }
       expect(view.legacyUsage()).toMatchObject({
         bridgeMounts: 0,

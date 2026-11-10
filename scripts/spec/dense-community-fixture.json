@@ -82,7 +82,7 @@
           "columns": 80,
           "rows": 24,
           "frameHash": "2157108893950611992",
-          "geometryHash": "7710861966495838806"
+          "geometryHash": "17577722571616142147"
         },
         "sourceTransaction": "1"
       }
@@ -103,7 +103,7 @@
           "columns": 80,
           "rows": 24,
           "frameHash": "13963175997115894877",
-          "geometryHash": "7710861966495838806"
+          "geometryHash": "17577722571616142147"
         },
         "sourceTransaction": "2"
       }
@@ -124,7 +124,7 @@
           "columns": 80,
           "rows": 24,
           "frameHash": "16356479151775593144",
-          "geometryHash": "5604471261736073037"
+          "geometryHash": "2520687262558883528"
         },
         "sourceTransaction": "3"
       }
@@ -146,7 +146,7 @@
           "columns": 20,
           "rows": 24,
           "frameHash": "3690688525429307670",
-          "geometryHash": "939092194086566003"
+          "geometryHash": "9732119600722979951"
         },
         "sourceTransaction": "4"
       }
@@ -168,7 +168,7 @@
           "columns": 40,
           "rows": 24,
           "frameHash": "12194390116215257395",
-          "geometryHash": "10725155951718793010"
+          "geometryHash": "9589561576683566421"
         },
         "sourceTransaction": "5"
       }
@@ -190,7 +190,7 @@
           "columns": 80,
           "rows": 24,
           "frameHash": "16320233853293501627",
-          "geometryHash": "15054182371895388818"
+          "geometryHash": "11685218250506463107"
         },
         "sourceTransaction": "6"
       }
@@ -212,7 +212,7 @@
           "columns": 120,
           "rows": 24,
           "frameHash": "18268334782258860195",
-          "geometryHash": "8358415313734432402"
+          "geometryHash": "8465648136385227369"
         },
         "sourceTransaction": "7"
       }
