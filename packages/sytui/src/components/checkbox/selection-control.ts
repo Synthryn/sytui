@@ -1,0 +1,202 @@
+import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
+import type { DirectHandle } from "@sytui/react";
+import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
+import { useFocusable } from "../shared/focus.ts";
+import { useLabel } from "../shared/field.ts";
+import { useHover } from "../shared/hover.ts";
+import { usePress } from "../shared/press.ts";
+import {
+  toIntrinsicProps,
+  useRenderProps,
+  type ChildrenProp,
+  type RenderProps,
+  type RenderValues,
+} from "../shared/props-render.ts";
+
+/**
+ * The default indicator of every selection control. `unicode` is the default; pass
+ * `glyphs="ascii"` to a control for terminals whose font lacks the geometric shapes.
+ */
+export const SELECTION_GLYPHS = Object.freeze({
+  unicode: Object.freeze({
+    checkboxOff: "□",
+    checkboxOn: "■",
+    checkboxMixed: "▣",
+    switchOff: "○─",
+    switchOn: "─●",
+    radioOff: "○",
+    radioOn: "●",
+  }),
+  ascii: Object.freeze({
+    checkboxOff: "[ ]",
+    checkboxOn: "[x]",
+    checkboxMixed: "[-]",
+    switchOff: "(o-)",
+    switchOn: "(-o)",
+    radioOff: "( )",
+    radioOn: "(*)",
+  }),
+});
+
+export type SelectionGlyphSet = keyof typeof SELECTION_GLYPHS;
+
+/** The handlers and focus options every selection control (Checkbox, Switch, Radio) accepts. */
+export interface SelectionInteractionProps {
+  autoFocus?: boolean;
+  excludeFromTabOrder?: boolean;
+  onPress?: (event: PressEvent) => void;
+  onPressStart?: (event: PressEvent) => void;
+  onPressEnd?: (event: PressEvent) => void;
+  onPressChange?: (isPressed: boolean) => void;
+  onHoverStart?: (event: StateEvent) => void;
+  onHoverEnd?: (event: StateEvent) => void;
+  onHoverChange?: (isHovering: boolean) => void;
+  onFocus?: (event: StateEvent) => void;
+  onBlur?: (event: StateEvent) => void;
+  onFocusChange?: (isFocused: boolean) => void;
+  onKeyDown?: (event: KeyboardEvent) => void;
+  onKeyUp?: (event: KeyboardEvent) => void;
+}
+
+export interface SelectionControl {
+  /** Focus, press, hover and key props for the host element. */
+  hostProps: Record<string, unknown>;
+  ref: Ref<DirectHandle> | undefined;
+  handle: { readonly current: DirectHandle | null };
+  isHovered: boolean;
+  isPressed: boolean;
+  isFocused: boolean;
+  isFocusVisible: boolean;
+}
+
+export interface UseSelectionControlInput {
+  props: SelectionInteractionProps;
+  isDisabled: boolean;
+  /** Runs when Space or a click activates the control; the caller guards read-only. */
+  onActivate: () => void;
+  ref?: Ref<DirectHandle> | undefined;
+}
+
+/**
+ * Interaction of a selection control. The host presses on Enter as well as Space; a checkbox,
+ * switch or radio activates on Space only (as in React Aria), so Enter is stopped here.
+ */
+export function useSelectionControl(input: UseSelectionControlInput): SelectionControl {
+  const { props, isDisabled, onActivate } = input;
+  const { pressProps, isPressed } = usePress({
+    isDisabled,
+    onPress: (event) => {
+      onActivate();
+      props.onPress?.(event);
+    },
+    ...(props.onPressStart === undefined ? {} : { onPressStart: props.onPressStart }),
+    ...(props.onPressEnd === undefined ? {} : { onPressEnd: props.onPressEnd }),
+    ...(props.onPressChange === undefined ? {} : { onPressChange: props.onPressChange }),
+  });
+  const { hoverProps, isHovered } = useHover({
+    isDisabled,
+    ...(props.onHoverStart === undefined ? {} : { onHoverStart: props.onHoverStart }),
+    ...(props.onHoverEnd === undefined ? {} : { onHoverEnd: props.onHoverEnd }),
+    ...(props.onHoverChange === undefined ? {} : { onHoverChange: props.onHoverChange }),
+  });
+  const onKeyDown = (event: KeyboardEvent): void => {
+    const key = event.key.toLowerCase();
+    if (key === "enter" || key === "return") event.preventDefault();
+    props.onKeyDown?.(event);
+    // A selection control owns no key: Tab and the rest keep travelling.
+    event.continuePropagation();
+  };
+  const focusable = useFocusable({
+    isDisabled,
+    onKeyDown,
+    ...(props.autoFocus === undefined ? {} : { autoFocus: props.autoFocus }),
+    ...(props.excludeFromTabOrder === undefined
+      ? {}
+      : { excludeFromTabOrder: props.excludeFromTabOrder }),
+    ...(props.onFocus === undefined ? {} : { onFocus: props.onFocus }),
+    ...(props.onBlur === undefined ? {} : { onBlur: props.onBlur }),
+    ...(props.onFocusChange === undefined ? {} : { onFocusChange: props.onFocusChange }),
+    ...(props.onKeyUp === undefined ? {} : { onKeyUp: props.onKeyUp }),
+    ref: input.ref,
+  });
+  return {
+    hostProps: { ...focusable.focusableProps, ...pressProps, ...hoverProps },
+    ref: focusable.ref,
+    handle: focusable.handle,
+    isHovered,
+    isPressed,
+    isFocused: focusable.isFocused,
+    isFocusVisible: focusable.isFocusVisible,
+  };
+}
+
+/** The props of the root element a selection control renders. */
+export interface SelectionRootProps<Values extends RenderValues> extends RenderProps<Values> {
+  id?: string | undefined;
+  "aria-label"?: string | undefined;
+  "aria-labelledby"?: string | undefined;
+  "aria-describedby"?: string | undefined;
+}
+
+export interface UseSelectionRootInput<Values extends RenderValues> {
+  role: "checkbox" | "switch" | "radio";
+  props: SelectionRootProps<Values>;
+  values: Values;
+  defaultClassName: string;
+  /** The default glyph element; a `children` function receives it as `defaultChildren`. */
+  indicator: ReactNode;
+  control: SelectionControl;
+  /** `aria-checked` and other state props of the root. */
+  state: Record<string, unknown>;
+}
+
+function labelContent(children: ReactNode, id: string): ReactElement {
+  if (typeof children === "string" || typeof children === "number") {
+    return createElement("text", { key: "label", id }, String(children));
+  }
+  return createElement("view", { key: "label", id }, children);
+}
+
+/**
+ * Renders the root element: indicator, then the plain `children` as the label (the control is
+ * named by it through `aria-labelledby`, so the glyph never joins the accessible name). A
+ * `children` function draws everything itself and names the control with `aria-label`.
+ */
+export function useSelectionRoot<Values extends RenderValues>(
+  input: UseSelectionRootInput<Values>,
+): ReactElement {
+  const { props, values, control } = input;
+  const children: ChildrenProp<Values> = props.children;
+  const draws = typeof children === "function";
+  const hasContent =
+    !draws && children !== undefined && children !== null && children !== false && children !== "";
+  const { labelProps, fieldProps } = useLabel(
+    props,
+    hasContent && props["aria-label"] === undefined,
+  );
+  const resolved = useRenderProps<Values>({
+    className: props.className,
+    style: props.style,
+    children: draws
+      ? children
+      : hasContent
+        ? [input.indicator, labelContent(children, labelProps.id)]
+        : input.indicator,
+    values,
+    defaultClassName: input.defaultClassName,
+    defaultChildren: input.indicator,
+  });
+  return createElement(
+    "view",
+    toIntrinsicProps({
+      id: props.id,
+      role: input.role,
+      "aria-describedby": props["aria-describedby"],
+      ...fieldProps,
+      ...input.state,
+      ...control.hostProps,
+      ...resolved,
+      ref: control.ref,
+    }),
+  );
+}
