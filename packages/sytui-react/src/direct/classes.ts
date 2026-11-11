@@ -31,6 +31,8 @@ export interface ProgramIdentity {
 
 export interface ProgramCompiler<Program extends ProgramIdentity> {
   compileClasses(source: string): ProgramCompileResult<Program>;
+  /** Compiles the new tokens of all `sources` with one sheet rebuild; results stay those of `compileClasses`. */
+  prime(sources: readonly string[]): void;
   /** Serialized `{property,value}[]` from the intrinsic style prop; uses the same native lowering. */
   compileInline(source: string): readonly Program[];
   retain(source: string): void;
@@ -201,6 +203,10 @@ export function createClassPolicy<Program extends ProgramIdentity>(
 
   return {
     report,
+    prime(sources) {
+      compiler.prime(sources);
+    },
+
     admit(source, context) {
       const result = compiler.compileClasses(source);
       diagnostics(source, result, context);

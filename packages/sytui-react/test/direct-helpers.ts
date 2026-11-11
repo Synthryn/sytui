@@ -276,12 +276,14 @@ const UNREPRESENTABLE = new Map([["mono:nope", "unknown mono utility"]]);
 export function scriptedCompiler(): {
   readonly compiler: ProgramCompiler<ScriptedProgram>;
   readonly compiled: string[];
+  readonly primed: (readonly string[])[];
   readonly retained: string[];
   readonly released: string[];
   readonly retired: number[];
   readonly id: (candidate: string) => number;
 } {
   const compiled: string[] = [];
+  const primed: (readonly string[])[] = [];
   const retained: string[] = [];
   const released: string[] = [];
   const retired: number[] = [];
@@ -295,6 +297,7 @@ export function scriptedCompiler(): {
     return known;
   };
   const compiler: ProgramCompiler<ScriptedProgram> = {
+    prime: (sources) => void primed.push(sources),
     compileClasses(source) {
       compiled.push(source);
       const tokens = source.split(" ").filter((token) => token !== "");
@@ -317,7 +320,7 @@ export function scriptedCompiler(): {
     release: (source) => void released.push(source),
     takeRetired: () => retired.splice(0),
   };
-  return { compiler, compiled, retained, released, retired, id };
+  return { compiler, compiled, primed, retained, released, retired, id };
 }
 
 export const encodeScripted = (record: ScriptedProgram): Uint8Array =>

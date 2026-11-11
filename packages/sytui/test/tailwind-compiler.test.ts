@@ -454,3 +454,38 @@ describe("caches", () => {
     await expect(createTailwindCompiler({ maxStrings: 1.5 })).rejects.toThrow(RangeError);
   });
 });
+
+describe("batch priming", () => {
+  const sources = [
+    "p-2 flex bogus",
+    "hover:bg-red-500 md:p-4 dark:text-white",
+    "w-[13px] bg-[#123456] group-hover:underline",
+    "flex p-2 focus:ring-2 not-a-class",
+  ];
+
+  it("yields the records of the per-string path with one sheet rebuild", async () => {
+    const single = await createTailwindCompiler();
+    const batch = await createTailwindCompiler();
+    for (const s of sources) single.compileClasses(s);
+    // Rule order is cumulative: compare against the single path's records at the final sheet.
+    const expected = sources.map((s) => single.compileClasses(s));
+    const buildsBefore = batch.stats.builds;
+    batch.prime(sources);
+    expect(batch.stats.builds - buildsBefore).toBe(1);
+    const actual = sources.map((s) => batch.compileClasses(s));
+    expect(batch.stats.builds - buildsBefore).toBe(1);
+    expect(single.stats.builds).toBeGreaterThan(batch.stats.builds);
+    expect(actual.map((r) => ({ ...r, generation: 0 }))).toEqual(
+      expected.map((r) => ({ ...r, generation: 0 })),
+    );
+    expect(batch.css).toBe(single.css);
+  });
+
+  it("does not rebuild for tokens already known", async () => {
+    const compiler = await createTailwindCompiler();
+    compiler.prime(sources);
+    const { builds } = compiler.stats;
+    compiler.prime(sources);
+    expect(compiler.stats.builds).toBe(builds);
+  });
+});

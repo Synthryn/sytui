@@ -37,6 +37,20 @@ function keyed(keys: readonly string[]): ReactElement {
 }
 
 describe("direct renderer operation streams", () => {
+  it("primes the class strings of one commit (React creates children first) together before the first admit", () => {
+    const { policy, primed } = scriptedPolicy();
+    const h = createHarness({ classPolicy: policy });
+    h.root.render(
+      <view className="p-1">
+        <text className="font-bold">a</text>
+        <text className="font-bold">b</text>
+        <text className="p-2">c</text>
+      </view>,
+    );
+    h.take();
+    expect(primed).toEqual([["font-bold", "p-2", "p-1"]]);
+  });
+
   it("mounts a tree parents-first with classes, properties and an explicit id", () => {
     const { policy } = scriptedPolicy();
     const h = createHarness({ classPolicy: policy });

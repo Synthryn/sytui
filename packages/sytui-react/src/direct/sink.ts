@@ -86,6 +86,8 @@ export class DirectSink {
   /** `remove-theme-scope` operations; sent last, after the nodes that used the scope are gone. */
   #scopeTail: SliceMutation[] = [];
   readonly #typed = new WeakMap<DirectInstance, string>();
+  /** Class strings of instances created since the last prime: the compiler builds them in one pass. */
+  readonly #unprimed = new Set<string>();
   #disposed = false;
 
   constructor(options: DirectSinkOptions) {
@@ -125,6 +127,8 @@ export class DirectSink {
     let text: string | null = null;
     if (kind === "text") text = textOfChildren(props.children);
     else if (kind === "input") text = inputText(props);
+    const className = classNameOf(props);
+    if (className !== "") this.#unprimed.add(className);
     return createInstance(this.#options.nodeAllocator, type, kind, props, text, owner);
   }
 
@@ -510,6 +514,10 @@ export class DirectSink {
     )
       return;
     const policy = this.#options.classPolicy;
+    if (source !== "" && this.#unprimed.size > 0) {
+      policy.prime([...this.#unprimed]);
+      this.#unprimed.clear();
+    }
     const context = contextOf(instance);
     const classes = source === "" ? NO_PROGRAMS : policy.admit(source, context);
     const programs = inline === "" ? classes : [...classes, ...policy.admitInline(inline, context)];

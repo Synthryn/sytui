@@ -55,6 +55,8 @@ export interface TailwindCompilerStats {
 
 export interface TailwindCompiler {
   compileClasses(source: string): TailwindCompileResult;
+  /** Batch form of `compileClasses`: one sheet rebuild covers every new token of `sources`. */
+  prime(sources: readonly string[]): void;
   /** Inline declaration data serialized by the direct host; never parsed as a stylesheet. */
   compileInline(source: string): readonly TailwindRecord[];
   /** Pins the candidates/programs of `source` against eviction; balanced by `release`. */
@@ -493,6 +495,19 @@ class Session implements TailwindCompiler {
         source: { compiler: COMPILER, stylesheet: this.stylesheet, selector: "" },
       });
     });
+  }
+
+  /** Compiles every class string's new tokens with one sheet rebuild; later `compileClasses` calls then find them known. */
+  prime(sources: readonly string[]): void {
+    const fresh = new Set<string>();
+    for (const source of sources) {
+      for (const token of source.split(/\s+/u)) {
+        if (token !== "" && !this.candidates.has(token)) fresh.add(token);
+      }
+    }
+    if (fresh.size === 0) return;
+    this.rebuildSheet([...fresh]);
+    for (const token of fresh) this.touch(token, this.build(token));
   }
 
   compileClasses(source: string): TailwindCompileResult {

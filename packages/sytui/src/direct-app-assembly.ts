@@ -168,6 +168,7 @@ function createCompilerSlot(tailwind: TailwindCompilerOptions | undefined) {
   };
   const compiler: TailwindCompiler = {
     compileClasses: (source) => active().compileClasses(source),
+    prime: (sources) => active().prime(sources),
     compileInline: (source) => active().compileInline(source),
     retain: (source) => active().retain(source),
     release: (source) => active().release(source),
