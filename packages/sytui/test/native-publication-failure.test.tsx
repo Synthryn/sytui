@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { Button } from "./support/native-elements.ts"
+import { createElement } from "react";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import { type SytuiApp } from "../src/index.ts";
 import { FramedFakeNativeSession, withTimeout } from "./native-facade-fixtures.ts";
-import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
+import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 import { createSourceApp } from "../src/host-app.ts";
+import { createHostedApp } from "../src/react-app.ts";
 
 function failCommit(session: FramedFakeNativeSession): void {
   session.throwOnCommit = true;
@@ -20,6 +21,10 @@ function failWitness(session: FramedFakeNativeSession): void {
     rootEpoch: context.rootEpoch,
     sceneRevision: "999",
   });
+}
+
+async function settle(): Promise<void> {
+  for (let turn = 0; turn < 8; turn += 1) await setImmediate();
 }
 
 async function closeFromCallback(app: SytuiApp<null>, wait: boolean): Promise<unknown> {
@@ -75,38 +80,30 @@ describe("facade callback close ownership", () => {
     let called = false;
     const input = new TestInput();
     const output = new TestOutput();
-    app = createSourceApp({
-      ...appOptions(input, output),
-      source: {
-        getSnapshot: () => null,
-        render: () => (
-          <Button id={901n} commandId="close">
-            close
-          </Button>
-        ),
-        subscribe: () => () => undefined,
-        dispose: () => undefined,
-      },
+    app = createHostedApp({
+      advanced: appOptions(input, output).advanced,
       actions: {
         close: async () => {
           called = true;
           waitFailure = await closeFromCallback(app, wait);
         },
       },
+      keymap: [{ id: "close", title: "close", source: "application", keys: "F2" }],
+      element: createElement("text", null, "ready"),
     });
     try {
       await app.start();
-      const pointer = {
-        type: "mouse" as const,
-        button: "primary" as const,
-        column: 0,
-        row: 0,
-        delta: 0 as const,
-        modifiers: [],
-        routeGeneration: "1",
-      };
-      await app.interaction.dispatchAsync({ ...pointer, action: "press" });
-      await withTimeout(app.interaction.dispatchAsync({ ...pointer, action: "release" }));
+      // The callback starts the close, so the dispatch that ran it settles into a closed lifecycle.
+      await expect(
+        withTimeout(
+          app.interaction.dispatchAsync({
+            type: "key",
+            key: "F2",
+            modifiers: [],
+            routeGeneration: "1",
+          }),
+        ),
+      ).rejects.toMatchObject({ code: "SYTUI_APP_INVALID_STATE" });
       expect(called).toBe(true);
       expect(waitFailure).toEqual(expected);
       await expect(withTimeout(app.close())).resolves.toMatchObject({ outcome: "closed" });

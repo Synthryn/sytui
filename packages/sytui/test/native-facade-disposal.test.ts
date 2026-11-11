@@ -14,7 +14,7 @@ import {
   markNativeSessionHostClosed,
   registerNativeSessionLease,
 } from "../src/native-session-lease.ts";
-import { appFixture, FakeNativeSession, sourceFixture } from "./native-facade-fixtures.ts";
+import { appFixture, FakeNativeSession, directSource } from "./native-facade-fixtures.ts";
 
 interface ScheduledRouteTimer {
   readonly cancel: () => void;
@@ -316,7 +316,7 @@ describe("native facade disposal", () => {
       };
       const fixture = appFixture("closed");
       const bridge = createNativeFacadeBridge({
-        source: sourceFixture({ current: null }),
+        ...directSource({ current: null }),
         viewport: { columns: 80, rows: 24 },
         sessionFactory: () => session,
         nativeOutputOwnership: "native",

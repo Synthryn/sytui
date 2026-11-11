@@ -21,7 +21,7 @@ import {
   nativeInteractionArtifacts,
   nativeOutputReceipt,
   renderContext,
-  sourceFixture,
+  directSource,
 } from "./native-facade-fixtures.ts";
 import { frame } from "../../sytui-host-node/test/frame-fixture.ts";
 
@@ -58,7 +58,6 @@ function realConsumer(
     source,
     interaction,
     viewport: { columns: 80, rows: 24 },
-    rootProvider: tracked.rootProvider,
     rootCommitSource:
       foreignRoots === undefined
         ? tracked

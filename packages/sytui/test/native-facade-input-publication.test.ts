@@ -23,7 +23,7 @@ import type { SytuiApp } from "../src/facade-types.ts";
 import { createSytuiRenderRoot } from "../src/index.ts";
 import {
   requireNativeIngress,
-  sourceFixture,
+  directSource,
   FakeNativeSession,
   appFixture,
   renderContext,
@@ -213,9 +213,8 @@ function createPublicationFixture(onKey: (key: string) => void | Promise<void>):
   const session = new ControlledInputSession();
   let inputIngress: NodeTerminalNativeInputIngress | null = null;
   const bridge = createNativeFacadeBridge({
-    source: sourceFixture({ current: null }),
+    ...directSource({ current: null }),
     viewport: { columns: 80, rows: 24 },
-    rootProvider: tracked.rootProvider,
     rootCommitSource: tracked,
     interaction,
     motionAuthoring: {

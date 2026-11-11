@@ -12,7 +12,7 @@ import {
   FakeNativeSession,
   nativeOutputReceipt,
   renderContext,
-  sourceFixture,
+  directSource,
 } from "./native-facade-fixtures.ts";
 import {
   decodeSliceMutationBatch,
@@ -77,9 +77,8 @@ async function nativeInputUpdate(
     hitTester: new HitTester(),
   });
   const bridge = createNativeFacadeBridge({
-    source: sourceFixture({ current: null }),
+    ...directSource({ current: null }),
     viewport,
-    rootProvider: tracked.rootProvider,
     rootCommitSource: tracked,
     interaction,
     profile: { kind: "ansi", colorDepth: "truecolor", noColor: false, osc8: false },
@@ -140,9 +139,8 @@ describe("native facade input overlay clearing", () => {
     const controller = new TextInputController();
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport,
-      rootProvider: tracked.rootProvider,
       rootCommitSource: tracked,
       sessionFactory: () => session,
     });
@@ -201,9 +199,8 @@ describe("native facade input overlay clearing", () => {
     const tracked = trackNativeRoot(renderRoot);
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport,
-      rootProvider: tracked.rootProvider,
       rootCommitSource: tracked,
       sessionFactory: () => session,
     });

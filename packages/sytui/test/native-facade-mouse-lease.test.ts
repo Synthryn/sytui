@@ -15,7 +15,7 @@ import {
   FakeNativeSession,
   nativeInteractionArtifacts,
   requireNativeIngress,
-  sourceFixture,
+  directSource,
 } from "./native-facade-fixtures.ts";
 
 const routeSettlementControl = vi.hoisted(() => ({
@@ -202,7 +202,7 @@ function createBridge(
   const events: string[] = [];
   const ingress = { current: null as NodeTerminalNativeInputIngress | null };
   const bridge = createNativeFacadeBridge({
-    source: sourceFixture({ current: null }),
+    ...directSource({ current: null }),
     viewport: { columns: 80, rows: 24 },
     interaction: options.interaction ?? interactionHost(),
     routeGeneration: "route-3",

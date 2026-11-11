@@ -63,7 +63,7 @@ import {
   renderContext,
   ScriptedFramedNativeSession,
   type ScriptedOutputStep,
-  sourceFixture,
+  directSource,
   sourceWithSubscribeFailure,
   throwForCommitPhase,
   withTimeout,
@@ -133,9 +133,8 @@ describe("native public facade bridge", () => {
       nativeRoot: element,
     }));
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
-      rootProvider: tracked.rootProvider,
       rootCommitSource: tracked,
       sessionFactory: () => session,
     });
@@ -150,7 +149,7 @@ describe("native public facade bridge", () => {
   it("detaches from a caller-owned native session without disposing it", async () => {
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
       sessionOwnership: "caller",
@@ -213,9 +212,8 @@ describe("native public facade bridge", () => {
     fixture.host.enableNativeOutputAuthority();
     await fixture.host.open();
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
-      rootProvider: tracked.rootProvider,
       rootCommitSource: tracked,
       interaction,
       routeGeneration: "1",
@@ -274,7 +272,7 @@ describe("native public facade bridge", () => {
       mouse: false,
     };
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
       styleEnvironment: { colorDepth: "ansi16", noColor: true },
@@ -636,9 +634,8 @@ describe("native public facade bridge", () => {
     const session = new FakeNativeSession();
     const writes: Uint8Array[] = [];
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 20, rows: 4 },
-      rootProvider: tracked.rootProvider,
       rootCommitSource: tracked,
       sessionFactory: () => session,
       onOutput: (bytes) => {
@@ -671,9 +668,8 @@ describe("native public facade bridge", () => {
     const session = new FakeNativeSession();
     const writes: Uint8Array[] = [];
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 20, rows: 4 },
-      rootProvider: tracked.rootProvider,
       rootCommitSource: tracked,
       sessionFactory: () => session,
       onOutput: (bytes) => {
@@ -726,7 +722,6 @@ describe("native public facade bridge", () => {
     const bridge = createNativeFacadeBridge({
       source,
       viewport: { columns: 20, rows: 8 },
-      rootProvider: tracked.rootProvider,
       rootCommitSource: tracked,
       sessionFactory: () => session,
     });
@@ -754,7 +749,7 @@ describe("native public facade bridge", () => {
     const errors: unknown[] = [];
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture(listener),
+      ...directSource(listener),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
       onError: (error) => {
@@ -783,7 +778,7 @@ describe("native public facade bridge", () => {
     const observerFailure = new Error("native output correlation observer failed");
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
       onNativeOutputCorrelation: () => {
@@ -862,7 +857,7 @@ describe("native public facade bridge", () => {
     const releaseOutput = Promise.withResolvers<void>();
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
       onOutput: async (bytes) => {
@@ -905,7 +900,7 @@ describe("native public facade bridge", () => {
     const session = new FakeNativeSession();
     let outputSequence = 0;
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture(listener),
+      ...directSource(listener),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
       onOutput: (bytes, watermark): NodeHostWriteReceipt => {
@@ -934,7 +929,7 @@ describe("native public facade bridge", () => {
     const output: number[] = [];
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture(listener),
+      ...directSource(listener),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
       onOutput: (bytes, _watermark): NodeHostWriteReceipt => {
@@ -974,7 +969,7 @@ describe("native public facade bridge", () => {
   it("refuses a legacy session when native output owns the physical writer", async () => {
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
       nativeOutputAuthority: true,
@@ -1202,7 +1197,6 @@ describe("native public facade bridge", () => {
     const bridge = createNativeFacadeBridge({
       source,
       viewport: { columns: 80, rows: 24 },
-      rootProvider: tracked.rootProvider,
       rootCommitSource: tracked,
       interaction,
       sessionFactory: () => session,
@@ -1272,7 +1266,7 @@ describe("native public facade bridge", () => {
     });
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
       interaction,
       routeGeneration: "native-1",
@@ -1307,7 +1301,7 @@ describe("native public facade bridge", () => {
     const session = new FakeNativeSession();
     session.emitAppliedCommit = false;
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
       interaction,
       routeGeneration: "native-1",
@@ -1385,7 +1379,7 @@ describe("native public facade bridge", () => {
     let outputSequence = 0;
     let outputCompletions = 0;
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture(listener),
+      ...directSource(listener),
       viewport: { columns: 80, rows: 24 },
       interaction,
       routeGeneration: "native-1",
@@ -1435,7 +1429,7 @@ describe("native public facade bridge", () => {
       });
       const session = new FakeNativeSession();
       const bridge = createNativeFacadeBridge({
-        source: sourceFixture({ current: null }),
+        ...directSource({ current: null }),
         viewport: { columns: 80, rows: 24 },
         interaction,
         routeGeneration: "native-1",
@@ -1814,7 +1808,7 @@ describe("native public facade bridge", () => {
     let ingress: NodeTerminalNativeInputIngress | null = null;
     const ingressEvents: string[] = [];
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
       inputIngressHost: {
@@ -1849,7 +1843,7 @@ describe("native public facade bridge", () => {
     const listener = { current: null as (() => void) | null };
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture(listener),
+      ...directSource(listener),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
     });
@@ -1866,7 +1860,7 @@ describe("native public facade bridge", () => {
     const session = new FakeNativeSession();
     session.throwOnCommit = true;
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture(listener),
+      ...directSource(listener),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
     });
@@ -1885,7 +1879,7 @@ describe("native public facade bridge", () => {
     const listener = { current: null as (() => void) | null };
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture(listener),
+      ...directSource(listener),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
     });
@@ -1910,7 +1904,7 @@ describe("native public facade bridge", () => {
   it("surfaces native teardown failures instead of reporting disposal success", async () => {
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
     });
@@ -1934,7 +1928,7 @@ describe("native public facade bridge", () => {
       return nativeOutputReceipt(bytes, outputSequence);
     };
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
       onOutput: (bytes): NodeHostWriteReceipt => writeOutput(bytes),
@@ -1979,7 +1973,7 @@ describe("native public facade bridge", () => {
     const disposalFailure = new Error("native disposal failed");
     session.disposeError = disposalFailure;
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
     });
@@ -2003,7 +1997,7 @@ describe("native public facade bridge", () => {
   it("returns a failed close report after native disposal completes with an error", async () => {
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
     });
@@ -2079,7 +2073,7 @@ describe("native public facade bridge", () => {
     const order: string[] = [];
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
     });
@@ -2113,7 +2107,7 @@ describe("native public facade bridge", () => {
     const outputStates: SytuiAppSnapshot["state"][] = [];
     let outputSequence = 0;
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
       onOutput: (bytes, _watermark): NodeHostWriteReceipt => {
@@ -2233,7 +2227,7 @@ describe("native public facade bridge", () => {
     const staged: Array<{ readonly frame: string; readonly rootEpoch: string }> = [];
     const canceled: Array<{ readonly frame: string; readonly rootEpoch: string }> = [];
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
       rootCommitSource: tracked,
       onNativeRootPrepared: (correlation) => staged.push(correlation),
@@ -2326,9 +2320,8 @@ describe("native public facade bridge", () => {
     const writes: Uint8Array[] = [];
     let outputSequence = 0;
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
-      rootProvider: tracked.rootProvider,
       rootCommitSource: tracked,
       sessionFactory: () => session,
       onOutput: (bytes) => {
@@ -2371,9 +2364,8 @@ describe("native public facade bridge", () => {
     fixture.host.enableNativeOutputAuthority();
     await fixture.host.open();
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
-      rootProvider: tracked.rootProvider,
       rootCommitSource: tracked,
       sessionFactory: () => session,
       nativeOutputAuthority: true,
@@ -2423,9 +2415,8 @@ describe("native public facade bridge", () => {
     const writes: Uint8Array[] = [];
     let outputSequence = 0;
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
-      rootProvider: tracked.rootProvider,
       rootCommitSource: tracked,
       sessionFactory: () => session,
       onOutput: (bytes) => {
@@ -2453,7 +2444,7 @@ describe("native public facade bridge", () => {
     const tracked = trackNativeRoot(() => ({ frame: nativeFrame("dispose-frame") }));
     const canceled: Array<{ readonly frame: string; readonly rootEpoch: string }> = [];
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
       rootCommitSource: tracked,
       onNativeRootAborted: (correlation) => canceled.push(correlation),

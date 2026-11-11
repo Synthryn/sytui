@@ -14,7 +14,7 @@ import {
   FakeNativeSession,
   nativeOutputReceipt,
   renderContext,
-  sourceFixture,
+  directSource,
 } from "./native-facade-fixtures.ts";
 
 function movingTrailingCommit(
@@ -149,9 +149,8 @@ describe("native facade trailing overlay reuse", () => {
       hitTester,
     });
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 20, rows: 8 },
-      rootProvider: tracked.rootProvider,
       rootCommitSource: tracked,
       interaction,
       routeGeneration: "native-trailing-overlay",
