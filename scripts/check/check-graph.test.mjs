@@ -89,7 +89,13 @@ void test("static checks have no deps, post-build gates wait for TypeScript, tes
         named("check-prepared.mjs capture").id,
         typescript.id,
         named("build-native.mjs").id,
+        named("native-packages.mjs").id,
       ]),
+    );
+    assert.deepEqual(
+      new Set(named("native-packages.mjs").deps),
+      new Set([typescript.id, named("build-native.mjs").id]),
+      "staged native packages are rewritten after every build that changes host provenance",
     );
     const before = graphOf(root).tasks.find(
       (entry) =>
@@ -257,7 +263,7 @@ void test("skipping a task removes it and releases its dependents", () => {
     );
     assert.equal(remaining.length, tasks.length - 1);
     const record = remaining.find((entry) => entry.command.endsWith("check-prepared.mjs record"));
-    assert.equal(record.deps.length, 2);
+    assert.equal(record.deps.length, 3);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

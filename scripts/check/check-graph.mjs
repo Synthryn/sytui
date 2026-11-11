@@ -252,9 +252,15 @@ export function buildCheckGraph({ root, env = process.env, cpus }) {
   });
   const native = nativeCommand(graph, nativeJobs);
   const nativeId = graph.leaf(native.host, native.command, { ...plain, deps: [] });
+  // The serial build stages the per-platform native packages after both builds; a different
+  // `--cargo-jobs` changes provenance.json, so stale staged copies must be rewritten here too.
+  const staged = graph.leaf(rootLocation, "node scripts/build/native-packages.mjs", {
+    ...plain,
+    deps: [typescript, nativeId],
+  });
   const record = graph.leaf(rootLocation, stateCommand("record"), {
     ...plain,
-    deps: [capture, typescript, nativeId],
+    deps: [capture, typescript, nativeId, staged],
   });
   const assertBefore = graph.leaf(rootLocation, stateCommand("assert"), {
     ...plain,
