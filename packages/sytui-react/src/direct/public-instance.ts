@@ -101,7 +101,6 @@ const PUBLIC_TYPES: Readonly<Record<string, true>> = {
   "custom-surface": true,
   input: true,
   overlay: true,
-  portal: true,
   "scroll-area": true,
   text: true,
   view: true,

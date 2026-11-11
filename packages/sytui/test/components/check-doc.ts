@@ -122,13 +122,6 @@ export async function checkDoc(doc: ComponentDoc, file: string): Promise<Readonl
   for (const Demo of demos) {
     for (const columns of COLUMNS) {
       const view = await mount(Demo(), { columns, rows: 12 });
-      const legacy = view.legacyUsage();
-      expect([
-        legacy.bridgeMounts,
-        legacy.bridgeUpdates,
-        legacy.rootFallbacks,
-        legacy.byComponent,
-      ]).toEqual([0, 0, 0, {}]);
       for (const name of emitted()) seen.add(name);
       if (columns === 80)
         await interact(

@@ -1,8 +1,7 @@
 import { createRef } from "react";
 import { describe, expect, it } from "vitest";
-import { createAccessibilitySnapshot, type InteractionTarget } from "@sytui/core";
-import type { DirectHandle, DirectInstance } from "@sytui/react";
-import { createFixture, defined, h, unwrap } from "./direct-events-helpers.ts";
+import type { DirectHandle } from "@sytui/react";
+import { createFixture, defined, h } from "./direct-events-helpers.ts";
 
 const trace = (log: string[], label: string) => (): void => void log.push(label);
 
@@ -24,16 +23,6 @@ function preventTree(log: string[], prevent: boolean) {
 
 const list = (order: string[]) =>
   h("view", null, ...order.map((id) => h("view", { key: id, id, onPress: () => undefined })));
-
-const bridgeTarget = (nodeId: bigint, parentId: bigint | null): InteractionTarget => ({
-  nodeId,
-  parentId,
-  layer: "content",
-  visible: true,
-  pointerEvents: "auto",
-  focusable: nodeId === 901n,
-  disabled: false,
-});
 
 describe("direct press", () => {
   it("orders PressStart, PressEnd, Press on a click", async () => {
@@ -357,81 +346,5 @@ describe("direct interaction snapshot", () => {
     fixture.render(list(["b"]));
     expect(fixture.snapshots.at(-1)?.focusOrder).toEqual([b]);
     expect(fixture.graph.resolve(a)).toBeUndefined();
-  });
-});
-
-describe("direct bridge artifacts", () => {
-  it("merges a wrapper's artifacts at its tree position and resolves its nodes to the wrapper", () => {
-    const fixture = createFixture();
-    fixture.render(
-      h(
-        "view",
-        { id: "host" },
-        h("view", { id: "before", onPress: () => undefined }),
-        h("view", { id: "after", onPress: () => undefined }),
-      ),
-    );
-    const host = defined(fixture.graph.resolve(fixture.node("host")), "host");
-    const wrapper: DirectInstance = {
-      handle: { session: 1n, node: 900n, generation: 1n },
-      native: null,
-      kind: "bridge",
-      owner: "",
-      type: "catalogue",
-      parent: host,
-      children: [],
-      props: {},
-      text: null,
-      classes: "",
-      inline: "",
-      programs: [],
-      scopeId: 0,
-      emitted: false,
-      hidden: false,
-    };
-    host.children.splice(1, 0, wrapper);
-    const accessibility = createAccessibilitySnapshot({
-      focusedNodeId: null,
-      fullResync: true,
-      nodes: [
-        {
-          id: 901n,
-          parentId: null,
-          role: "button",
-          name: "Legacy",
-          state: { checked: null, disabled: false, expanded: null, selected: false },
-        },
-      ],
-      revision: 1n,
-      sessionGeneration: 1n,
-    });
-    fixture.graph.setBridgeArtifacts(wrapper, {
-      accessibility: unwrap(accessibility),
-      interaction: {
-        bindings: [],
-        commandTargets: [],
-        focusOrder: [901n],
-        focusScopes: [{ id: "root", nodeIds: [901n] }],
-        hitRegions: [],
-        parents: [
-          { childId: 901n, parentId: null },
-          { childId: 902n, parentId: 901n },
-        ],
-        targets: [bridgeTarget(901n, null), bridgeTarget(902n, 901n)],
-      },
-    });
-    const snapshot = fixture.graph.snapshot(5n, 1n);
-    const [before, after] = [fixture.node("before"), fixture.node("after")];
-    expect(snapshot.focusOrder).toEqual([before, 901n, after]);
-    expect(snapshot.focusScopes).toEqual([{ id: "root", nodeIds: [before, 901n, after] }]);
-    // The wrapper has no native node: its subtree roots hang from the wrapper's parent.
-    expect(snapshot.parents).toContainEqual({ childId: 901n, parentId: fixture.node("host") });
-    expect(snapshot.parents.some((parent) => parent.childId === 900n)).toBe(false);
-    expect(snapshot.accessibility.nodes.map((node) => node.name)).toContain("Legacy");
-    expect(fixture.graph.resolve(902n)).toBe(wrapper);
-    expect(fixture.host.replaceArtifacts(snapshot)).toMatchObject({ ok: true });
-    fixture.graph.removeBridge(wrapper);
-    expect(fixture.graph.resolve(902n)).toBeUndefined();
-    expect(fixture.graph.snapshot(6n, 1n).focusOrder).toEqual([before, after]);
   });
 });

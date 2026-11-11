@@ -7,7 +7,6 @@ import {
   type UIActionRegistrationLease,
   type UIActionRegistry,
 } from "@sytui/jsx";
-import type { ReactActionResolver } from "../host-actions.ts";
 import {
   RenderContextProvider,
   RenderContextStore,
@@ -30,8 +29,6 @@ export interface DirectEnvironmentOptions {
 export interface DirectEnvironment {
   readonly store: RenderContextStore;
   readonly actionRegistry: UIActionRegistry;
-  /** The bridge's command source: one stable command per callback owner. */
-  readonly resolveAction: ReactActionResolver;
   /** Binds the root whose synchronous flush runs handlers; call once, before any dispatch. */
   attach(root: Pick<DirectRoot, "flush" | "flushSync">): void;
   /** Runs `action` and its React updates synchronously, outside any host frame. */
@@ -47,15 +44,10 @@ interface Owned {
   lease: UIActionRegistrationLease | null;
 }
 
-let nextCommand = 0n;
-
 export function createDirectEnvironment(options: DirectEnvironmentOptions = {}): DirectEnvironment {
   const store = new RenderContextStore();
   const actionRegistry = options.actionRegistry ?? createActionRegistry();
   const owned = new Map<string, Owned>();
-  const commands = new WeakMap<object, string>();
-  // A removed element's handler must not outlive it: its command is refused, as a retired one.
-  const retired = new FinalizationRegistry<string>((commandId) => unregister(commandId));
   let root: Pick<DirectRoot, "flush" | "flushSync"> | null = null;
   let disposed = false;
 
@@ -114,28 +106,9 @@ export function createDirectEnvironment(options: DirectEnvironmentOptions = {}):
   };
   const app = options.app ?? null;
 
-  const resolveAction: ReactActionResolver = (owner, handler, disabled) => {
-    const existing = commands.get(owner);
-    if (disabled === true) {
-      if (existing !== undefined) {
-        unregister(existing);
-        commands.delete(owner);
-      }
-      return "retired";
-    }
-    const commandId = existing ?? `@sytui/react/${(nextCommand++).toString(10)}`;
-    if (existing === undefined) {
-      commands.set(owner, commandId);
-      retired.register(owner, commandId);
-    }
-    register(commandId, handler);
-    return commandId;
-  };
-
   return {
     store,
     actionRegistry,
-    resolveAction,
     attach: (next) => {
       root = next;
     },

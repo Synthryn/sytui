@@ -90,7 +90,6 @@ export class DirectFramePublisher {
           revision: SLICE_PROTOCOL_REVISION,
           operations: [...operations, ...decodeSliceMutationCommit(next.encoded).operations],
         }),
-        bridgeArtifacts: new Map([...first.bridgeArtifacts, ...next.bridgeArtifacts]),
         interaction: mergedDelta(first.interaction, next.interaction),
       }),
     );
@@ -160,12 +159,7 @@ export class DirectFramePublisher {
 
   #artifacts(commit: DirectCommit | null, revision: bigint): InputInteractionArtifactSnapshot {
     const { graph, sessionGeneration } = this.#options;
-    let changed = false;
-    for (const [wrapper, bridge] of commit?.bridgeArtifacts ?? []) {
-      graph.setBridgeArtifacts(wrapper, bridge);
-      changed = true;
-    }
-    if (this.#previous === null || changed || (commit?.interaction ?? null) !== null) {
+    if (this.#previous === null || (commit?.interaction ?? null) !== null) {
       return graph.snapshot(revision, sessionGeneration);
     }
     const stamp = revision.toString(10);

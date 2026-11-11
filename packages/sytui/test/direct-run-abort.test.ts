@@ -34,7 +34,6 @@ function setup() {
     revision: 1n,
     handles: new Map(),
     interaction: null,
-    bridgeArtifacts: new Map(),
   });
   return { publisher, commit, requestFrame };
 }

@@ -1,5 +1,5 @@
-import type { SemanticArtifacts, SliceHandle, SliceMutation } from "@sytui/jsx";
-import type { BridgeMounter } from "../bridge/contract.ts";
+import type { SliceHandle, SliceMutation } from "@sytui/jsx";
+
 import { styleEvidenceOf, type DirectStyleEvidence } from "./style-evidence.ts";
 import { MAX_CHILDREN, MAX_DEPTH, ReactHostError, validateText } from "../host-props.ts";
 import { sameIds } from "./classes.ts";
@@ -9,10 +9,8 @@ import type {
   ClassPolicy,
   DirectCommit,
   DirectInstance,
-  DirectTakeContext,
   InteractionDelta,
   InteractionGraph,
-  LegacyUsage,
   NodeAllocator,
   TransactionAllocator,
 } from "./contract.ts";
@@ -31,50 +29,12 @@ import {
 
 type Props = Readonly<Record<string, unknown>>;
 const NO_PROGRAMS: readonly number[] = Object.freeze([]);
-function shallowEqual(previous: Props, next: Props): boolean {
-  const keys = Object.keys(previous);
-  return (
-    keys.length === Object.keys(next).length &&
-    keys.every((key) => Object.hasOwn(next, key) && Object.is(previous[key], next[key]))
-  );
-}
-
-function unchangedBridgeProps(previous: Props, next: Props): boolean {
-  const keys = Object.keys(previous);
-  return (
-    keys.length === Object.keys(next).length &&
-    keys.every((key) => {
-      if (!Object.hasOwn(next, key)) return false;
-      const before = previous[key];
-      const after = next[key];
-      if (Object.is(before, after)) return true;
-      if (key === "children" && Array.isArray(before) && Array.isArray(after)) {
-        return (
-          before.length === after.length &&
-          before.every((child, index) => Object.is(child, after[index]))
-        );
-      }
-      if (
-        (key === "componentProps" || key === "references") &&
-        typeof before === "object" &&
-        before !== null &&
-        typeof after === "object" &&
-        after !== null
-      ) {
-        return shallowEqual(before as Props, after as Props);
-      }
-      return false;
-    })
-  );
-}
 
 export interface DirectSinkOptions {
   readonly nodeAllocator: NodeAllocator;
   readonly transactionAllocator: TransactionAllocator;
   readonly classPolicy: ClassPolicy;
   readonly interactionGraph: InteractionGraph | undefined;
-  readonly legacyUsage: LegacyUsage | undefined;
-  readonly bridgeMounter: BridgeMounter | undefined;
 }
 
 /**
@@ -85,8 +45,7 @@ export interface DirectSinkOptions {
 export class DirectSink {
   readonly root: DirectInstance;
   readonly handles = new Map<string, SliceHandle>();
-  /** Bridge instances currently attached to the tree, for the bridge slice to mount. */
-  readonly bridges = new Set<DirectInstance>();
+
   /** Overlay instances currently emitted, for the host to plan their placement. */
   readonly overlays = new Set<DirectInstance>();
   /** Host scroll requests so far: a scroll moves what an overlay is anchored to without any commit of the tree. */
@@ -96,8 +55,7 @@ export class DirectSink {
   /** Who each emitted node's class diagnostics are attributed to, by native node id. */
   readonly classContexts = new Map<bigint, ClassContext>();
   readonly #options: DirectSinkOptions;
-  /** Emitted bridge wrappers whose subtree changed since the last take. */
-  readonly #dirty = new Set<DirectInstance>();
+
   #operations: SliceMutation[] = [];
   #revision = 0n;
   #mounted = 0;
@@ -108,8 +66,6 @@ export class DirectSink {
   #scopeHead: SliceMutation[] = [];
   /** `remove-theme-scope` operations; sent last, after the nodes that used the scope are gone. */
   #scopeTail: SliceMutation[] = [];
-  /** Focused, hovered and pressed native nodes of the last take. */
-  #styleNodes: readonly (bigint | null)[] = [null, null, null];
   readonly #typed = new WeakMap<DirectInstance, string>();
   #disposed = false;
 
@@ -124,7 +80,6 @@ export class DirectSink {
       this.#operations.length +
         this.#scopeHead.length +
         this.#scopeTail.length +
-        this.#dirty.size +
         this.#mounted +
         this.#unmounted +
         this.#moved +
@@ -181,10 +136,7 @@ export class DirectSink {
     const index = before === null ? -1 : parent.children.indexOf(before);
     if (index < 0) parent.children.push(child);
     else parent.children.splice(index, 0, child);
-    if (this.#bridgeOwner(parent) !== null) {
-      this.#touchBridge(parent);
-      return;
-    }
+
     if (parent !== this.root && !parent.emitted) return;
     if (parent === this.root) this.#ensureRoot();
     if (child.emitted) {
@@ -213,7 +165,7 @@ export class DirectSink {
 
   remove(parent: DirectInstance, child: DirectInstance): void {
     const index = parent.children.indexOf(child);
-    if (!child.emitted) this.#touchBridge(parent);
+
     if (index >= 0) parent.children.splice(index, 1);
     child.parent = null;
     if (child.emitted) {
@@ -225,10 +177,7 @@ export class DirectSink {
 
   update(instance: DirectInstance, previous: Props, next: Props): void {
     instance.props = next;
-    if (instance.kind === "bridge") {
-      if (!unchangedBridgeProps(previous, next)) this.#touchBridge(instance);
-      return;
-    }
+
     if (instance.kind === "scope") {
       if (previous.scopeId !== next.scopeId) {
         throw new ReactHostError("a theme scope keeps its identity for its whole life");
@@ -241,10 +190,7 @@ export class DirectSink {
     else if (instance.kind === "input") {
       instance.text = this.#syncText(instance, inputText(next, this.#typed.get(instance)));
     }
-    if (!instance.emitted) {
-      this.#touchBridge(instance);
-      return;
-    }
+    if (!instance.emitted) return;
     if (previous.className !== next.className || previous.style !== next.style)
       this.#syncClasses(instance);
     this.#noteEvidence(instance);
@@ -288,7 +234,6 @@ export class DirectSink {
   updateText(instance: DirectInstance, text: string): void {
     validateText(text);
     instance.text = this.#syncText(instance, text);
-    if (!instance.emitted) this.#touchBridge(instance);
   }
 
   hide(instance: DirectInstance): void {
@@ -299,14 +244,8 @@ export class DirectSink {
       return;
     }
     const owner = instance.parent === null ? null : this.#owner(instance.parent);
-    if (!instance.emitted || owner === null) {
-      this.#touchBridge(instance);
-      return;
-    }
-    // A bridge wrapper not mounted yet has no node to detach; its mount honours `hidden`.
-    if (instance.native !== null) {
-      this.#operations.push({ kind: "remove", parent: owner.handle, child: instance.native });
-    }
+    if (!instance.emitted || owner === null) return;
+    this.#operations.push({ kind: "remove", parent: owner.handle, child: instance.handle });
     this.#moved += 1;
   }
 
@@ -317,25 +256,15 @@ export class DirectSink {
       for (const member of instance.children) this.unhide(member);
       return;
     }
-    if (!instance.emitted || instance.parent === null || this.#owner(instance.parent) === null) {
-      this.#touchBridge(instance);
+    if (!instance.emitted || instance.parent === null || this.#owner(instance.parent) === null)
       return;
-    }
     this.#place(instance);
     this.#moved += 1;
   }
 
-  /** Lowers `wrapper` again on the next take, for state the subtree reads from the host (focus). */
-  invalidateBridge(wrapper: DirectInstance): void {
-    if (wrapper.kind === "bridge" && wrapper.emitted) this.#dirty.add(wrapper);
-  }
-
   /** The commit for everything since the last take, or null when nothing changed. */
-  take(context: DirectTakeContext): DirectCommit | null {
-    this.#restyleBridges(context);
-    if (!this.pending || this.#disposed) return null;
-    const artifacts = this.#mountBridges(context);
-    return this.pending ? this.#seal(artifacts) : null;
+  take(): DirectCommit | null {
+    return this.pending && !this.#disposed ? this.#seal() : null;
   }
 
   /** The delete-root commit, after any pending operations. No further commits follow. */
@@ -343,99 +272,10 @@ export class DirectSink {
     this.#ensureRoot();
     this.#operations.push({ kind: "delete", handle: this.root.handle });
     this.#disposed = true;
-    this.#dirty.clear();
-    // The root delete removes the wrapper subtrees; the mounter only drops its state.
-    for (const wrapper of this.bridges) {
-      if (wrapper.emitted) this.#options.bridgeMounter?.unmount(wrapper);
-    }
-    return this.#seal(new Map());
+    return this.#seal();
   }
 
-  /** Lowers every changed bridge subtree and appends its operations before the commit op. */
-  #mountBridges(context: DirectTakeContext): Map<DirectInstance, SemanticArtifacts> {
-    const artifacts = new Map<DirectInstance, SemanticArtifacts>();
-    const mounter = this.#options.bridgeMounter;
-    if (mounter === undefined || this.#dirty.size === 0) return artifacts;
-    const wrappers = [...this.#dirty];
-    this.#dirty.clear();
-    for (const wrapper of wrappers) {
-      if (!wrapper.emitted) continue;
-      const result = mounter.mount(wrapper, {
-        viewport: context.viewport,
-        focusedNode: context.focusedNode ?? null,
-        hoveredNode: context.hoveredNode ?? null,
-        activeNode: context.activeNode ?? null,
-      });
-      for (const operation of result.mutations) this.#operations.push(operation);
-      this.#placeBridgeRoot(wrapper, result.root);
-      if (result.artifacts === null) continue;
-      artifacts.set(wrapper, result.artifacts);
-      this.#updated += 1;
-    }
-    return artifacts;
-  }
-
-  /**
-   * Puts a newly created bridge subtree root at the wrapper's position among its siblings. The
-   * mounter created it as the parent's last child (or detached it when the wrapper is hidden).
-   */
-  #placeBridgeRoot(wrapper: DirectInstance, root: SliceHandle): void {
-    const owner = wrapper.parent === null ? null : this.#owner(wrapper.parent);
-    if (wrapper.native === root || owner === null) return;
-    wrapper.native = root;
-    if (wrapper.hidden) {
-      this.#operations.push({ kind: "remove", parent: owner.handle, child: root });
-      return;
-    }
-    const before = this.#nextShown(wrapper);
-    if (before === null) return;
-    this.#operations.push({ kind: "insert-before", parent: owner.handle, child: root, before });
-  }
-
-  /** Lowers a bridge again when the focus, hover owner or pressed node moved into or out of it. */
-  #restyleBridges(context: DirectTakeContext): void {
-    const mounter = this.#options.bridgeMounter;
-    const next = [
-      context.focusedNode ?? null,
-      context.hoveredNode ?? null,
-      context.activeNode ?? null,
-    ] as const;
-    const previous = this.#styleNodes;
-    this.#styleNodes = next;
-    if (mounter === undefined) return;
-    for (let index = 0; index < next.length; index += 1) {
-      const was = previous[index] ?? null;
-      const now = next[index] ?? null;
-      if (was === now) continue;
-      for (const wrapper of this.bridges) {
-        if (!wrapper.emitted) continue;
-        if (
-          (was !== null && mounter.owns(wrapper, was)) ||
-          (now !== null && mounter.owns(wrapper, now))
-        ) {
-          this.#dirty.add(wrapper);
-        }
-      }
-    }
-  }
-
-  /** The outermost bridge instance at or above `instance`, once a mounter owns bridges. */
-  #bridgeOwner(instance: DirectInstance): DirectInstance | null {
-    if (this.#options.bridgeMounter === undefined) return null;
-    let owner: DirectInstance | null = null;
-    for (let at: DirectInstance | null = instance; at !== null; at = at.parent) {
-      if (at.kind === "bridge") owner = at;
-    }
-    return owner;
-  }
-
-  /** A change at or below an emitted wrapper means its subtree must be lowered again. */
-  #touchBridge(instance: DirectInstance): void {
-    const owner = this.#bridgeOwner(instance);
-    if (owner?.emitted === true) this.#dirty.add(owner);
-  }
-
-  #seal(bridgeArtifacts: ReadonlyMap<DirectInstance, SemanticArtifacts>): DirectCommit {
+  #seal(): DirectCommit {
     this.#revision += 1n;
     const delta: InteractionDelta | null =
       this.#mounted + this.#unmounted + this.#moved + this.#updated === 0
@@ -466,7 +306,6 @@ export class DirectSink {
       this.#revision,
       this.handles,
       delta,
-      bridgeArtifacts,
     );
   }
 
@@ -559,12 +398,6 @@ export class DirectSink {
 
   /** Creates the native nodes of a detached subtree, parents before children. */
   #emit(instance: DirectInstance, parent: DirectInstance, depth: number): void {
-    const bridge = instance.kind === "bridge";
-    if (bridge) {
-      this.bridges.add(instance);
-      // Without a mounter a bridge subtree is only recorded.
-      if (this.#options.bridgeMounter === undefined) return;
-    }
     if (depth > MAX_DEPTH) throw new ReactHostError("element tree depth exceeds the limit");
     if (instance.kind === "scope") {
       // A theme scope has no node: its members go straight under the native parent.
@@ -576,14 +409,7 @@ export class DirectSink {
     if (owner === null) return;
     const { handle, kind } = instance;
     const operations = this.#operations;
-    if (bridge) {
-      // No node of its own: the mounter creates the lowered subtree under `parent` and the root takes this place.
-      instance.emitted = true;
-      this.#dirty.add(instance);
-      this.#mounted += 1;
-      this.#options.interactionGraph?.mount(instance);
-      return;
-    }
+
     instance.native = handle;
     if (kind === "text" || kind === "input") {
       operations.push({
@@ -619,9 +445,9 @@ export class DirectSink {
   /** Marks a removed subtree as gone, children first. */
   #release(instance: DirectInstance): void {
     for (const child of instance.children) this.#release(child);
-    this.bridges.delete(instance);
+
     this.overlays.delete(instance);
-    this.#dirty.delete(instance);
+
     if (!instance.emitted) return;
     instance.emitted = false;
     if (instance.kind === "scope") return;
@@ -636,11 +462,6 @@ export class DirectSink {
     instance.classes = "";
     instance.inline = "";
     instance.programs = [];
-    if (instance.kind === "bridge") {
-      for (const operation of this.#options.bridgeMounter?.unmount(instance) ?? []) {
-        this.#operations.push(operation);
-      }
-    }
   }
 
   #syncText(instance: DirectInstance, text: string): string {

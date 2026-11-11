@@ -202,7 +202,7 @@ await user.keyboard("{Tab}{Enter}");
 `render(element, { columns, rows, theme, strictUtilities })` resolves once the first
 frame is settled and returns `user`, `screen`, the `getBy*`, `queryBy*` and `findBy*`
 queries (text and role over the live frame and accessibility snapshot), `rerender`,
-`unmount`, `frame()` (the visible text rows) and `legacyUsage()`. Queries return handles
+`unmount` and `frame()` (the visible text rows). Queries return handles
 that `user` accepts as targets. `user` offers `press`, `type`, `keyboard("{Enter}")`,
 `pointer`, `hover` and `resize`; each resolves after the frame has settled.
 

@@ -1,9 +1,8 @@
-import type { BridgeOverlay, DirectStyleEvidence, NativeStyleProblem } from "@sytui/react";
+import type { DirectStyleEvidence, NativeStyleProblem } from "@sytui/react";
 import type { DirectOverlays } from "./direct-overlay-plan.ts";
 import type { NativeMutationTransactionAllocator } from "@sytui/host-node";
 import type { DirectInputHooks, DirectStyleNodes } from "./direct-events.ts";
 import type { SytuiAppOptions, SytuiRenderRoot } from "./facade-types.ts";
-import type { SytuiInputBinding } from "./input-binding.ts";
 import type { FrameProfiler } from "./profile/index.ts";
 import type {
   RenderContext,
@@ -14,10 +13,12 @@ import type {
   UIElement,
 } from "./public-types.ts";
 
-/** What the facade plans overlays from after a natural commit: a legacy bridge subtree, or the direct tree's own overlays (planned together). */
-export type DirectOverlayRequest =
-  | { readonly kind: "bridge"; readonly overlay: BridgeOverlay }
-  | { readonly kind: "direct"; readonly overlays: DirectOverlays; readonly key: string };
+/** What the facade plans overlays from after a natural commit: the direct tree's own overlays. */
+export interface DirectOverlayRequest {
+  readonly kind: "direct";
+  readonly overlays: DirectOverlays;
+  readonly key: string;
+}
 
 /** What the running application tells its direct React source once the host exists. */
 export interface DirectHostBindings {
@@ -27,7 +28,7 @@ export interface DirectHostBindings {
   readonly defaultFocusTarget: () => bigint | null;
   /** Moves host focus to a native node (`ref.focus()`); throws when refused. */
   readonly focus: (node: bigint) => void;
-  /** The presentation inputs the legacy bridge lowers catalogue subtrees with. */
+  /** The presentation inputs the host styles with. */
   readonly style: () => Readonly<{
     theme: SytuiTheme | undefined;
     styleEnvironment: Readonly<StyleEnvironment> | undefined;
@@ -37,21 +38,20 @@ export interface DirectHostBindings {
 /** What a direct React source gives the native facade and the host that runs it. */
 export interface DirectFrameHost {
   readonly transactionAllocator: NativeMutationTransactionAllocator;
-  /** Catalogue controller bindings remapped into the direct root's native id space. */
-  inputBindings(): readonly SytuiInputBinding[];
+
   /** A SYC1 envelope whose only operation is the commit, for a frame with no native changes. */
   emptyCommit(): Uint8Array;
-  /** The native generation of a node the direct root or a bridge subtree created. */
+  /** The native generation of a node the direct root created. */
   generationOf(node: bigint): bigint;
   /** The application's preferred initial focus target, null when it has none. */
   defaultFocusTarget(): bigint | null;
-  /** The overlays currently mounted (bridge subtrees and the direct tree's), which the facade plans after each natural commit. */
+  /** The overlays currently mounted, which the facade plans after each natural commit. */
   overlays(): readonly DirectOverlayRequest[];
   /** The attribute and marker evidence of every direct node that has some, by native node id. */
   styleEvidence(): ReadonlyMap<bigint, DirectStyleEvidence>;
   /** Attributes the native evaluator's refused declarations to their components; strict policies throw the first. */
   reportStyleDiagnostics(problems: readonly NativeStyleProblem[]): void;
-  /** The hover owner and pressed node the bridge subtrees were last styled with. */
+  /** The hover owner and pressed node the tree was last styled with. */
   styleNodes(): DirectStyleNodes;
   /** Replaces the semantic render root: yields each frame's artifacts and mutations. */
   readonly renderRoot: SytuiRenderRoot;

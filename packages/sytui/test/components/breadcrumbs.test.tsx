@@ -79,7 +79,6 @@ describe("Breadcrumbs", () => {
     ]);
     const published = nodes.filter((node) => node.role === "link");
     expect(published.map((node) => node.name)).toEqual(["Home", "Docs", "Tabs"]);
-    expect(view.legacyUsage().bridgeMounts).toBe(0);
   });
 
   it("marks the current link aria-current=page and no other", async () => {

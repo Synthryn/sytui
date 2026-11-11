@@ -97,7 +97,6 @@ describe("Select", () => {
     });
     expect(names(view, "listbox")).toEqual(["Fruit"]);
     expect(names(view, "option")).toEqual([...FRUIT]);
-    expect(view.legacyUsage().bridgeMounts).toBe(0);
   });
 
   it("shows the selected item and marks it in the list", async () => {

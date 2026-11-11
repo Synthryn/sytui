@@ -66,7 +66,6 @@ describe("Tabs", () => {
     expect(selectedNames(view, "tab")).toEqual(["Alpha"]);
     expect(view.getByRole("tabpanel", { name: "Alpha" })).toBeDefined();
     expect(shown(view)).toEqual(["a"]);
-    expect(view.legacyUsage().bridgeMounts).toBe(0);
   });
 
   it("selects the defaultSelectedKey", async () => {

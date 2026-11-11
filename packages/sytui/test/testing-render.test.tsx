@@ -112,14 +112,12 @@ describe("sytui/testing render", () => {
     expect(frame()).toBe("alpha beta gamma delta");
   });
 
-  it("presses a Button from the component set and reports no legacy usage", async () => {
+  it("presses a Button from the component set", async () => {
     const pressed: string[] = [];
-    const { user, getByText, legacyUsage } = await mount(
+    const { user, getByText } = await mount(
       <Button onPress={() => void pressed.push("save")}>Save it</Button>,
     );
     await user.press(getByText("Save it", { exact: false }));
     expect(pressed).toEqual(["save"]);
-    expect(legacyUsage().bridgeMounts).toBe(0);
-    expect(legacyUsage().byComponent).toEqual({});
   });
 });

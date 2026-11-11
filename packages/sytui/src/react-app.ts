@@ -5,7 +5,6 @@ import { createSourceApp, runSourceApp } from "./host-app.ts";
 import type { SourceAppOptions } from "./host-source.ts";
 import { createDirectAppAssembly } from "./direct-app-assembly.ts";
 import type { TailwindCompilerOptions } from "./tailwind/compiler.ts";
-import { logEvent } from "./logging.ts";
 import { resolveProfile } from "./profile/index.ts";
 import type { SytuiApp, SytuiAppOptions, SytuiRunReceipt } from "./facade-types.ts";
 import type { SytuiConfig, SytuiResolvedConfig } from "./config/types.ts";
@@ -35,8 +34,7 @@ interface MountedRoot {
   readonly hostOptions: SourceAppOptions<null>;
   readonly render: (element: ReactNode) => void;
   readonly unmount: () => void;
-  /** Reports what still ran through the legacy pipeline. */
-  readonly logLegacyUsage: () => void;
+
   /** Writes the profile summary, when profiling; call after the terminal is restored. */
   readonly finishProfile: () => void;
 }
@@ -134,13 +132,6 @@ function createReactRoot(
     hostOptions: { ...hostOptions, actions: assembly.actionRegistry, source: assembly.source },
     render: (element) => assembly.render(createElement(I18nProvider, { locale }, element)),
     unmount: assembly.unmount,
-    logLegacyUsage: () => {
-      const { byComponent, ...counts } = assembly.legacyUsage.snapshot;
-      logEvent("info", "sytui.legacy.usage", {
-        ...counts,
-        byComponent: JSON.stringify(byComponent),
-      });
-    },
   };
 }
 
@@ -192,7 +183,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
       if (exitRequested) exit();
     }).finally(() => {
       root.unmount();
-      root.logLegacyUsage();
+
       root.finishProfile();
       restoreRenderer();
       restoreLogging();

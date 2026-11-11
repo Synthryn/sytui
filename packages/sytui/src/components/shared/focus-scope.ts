@@ -47,7 +47,7 @@ export function tabStop(handle: DirectHandle): boolean {
 export function hasTabStop(root: DirectHandle | null): boolean {
   const start = root === null ? undefined : instanceOfHandle(root);
   const visit = (node: DirectInstance): boolean =>
-    node.hidden || node.kind === "bridge"
+    node.hidden
       ? false
       : (node !== start && node.kind !== "scope" && isTabStop(node)) || node.children.some(visit);
   return start !== undefined && visit(start);

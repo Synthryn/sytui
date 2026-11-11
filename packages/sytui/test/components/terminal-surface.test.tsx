@@ -83,12 +83,6 @@ describe("TerminalSurface", () => {
     const styles = mountedInstances().map((instance) => JSON.stringify(instance.props.style));
     expect(styles).toContainEqual(expect.stringContaining('"color":"red"'));
     expect(spokenValue(view, "region", "shell")).toBe("running 10x2");
-    expect(view.legacyUsage()).toMatchObject({
-      bridgeMounts: 0,
-      bridgeUpdates: 0,
-      rootFallbacks: 0,
-    });
-    expect(view.legacyUsage().byComponent).toEqual({});
   });
 
   it("shows the next frame, a scrollback window and the state labels", async () => {

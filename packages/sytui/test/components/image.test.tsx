@@ -43,7 +43,6 @@ describe("Image", () => {
     );
     expect(authored.frame()).toContain("FALLIMG");
     expect(authored.frame()).not.toContain("Swatch");
-    expect(authored.legacyUsage().bridgeMounts).toBe(0);
     await authored.unmount();
     const plain = await mount(h(Image, { alt: "Swatch", bounds, source }));
     expect(plain.frame()).toContain("Swatch");

@@ -150,7 +150,6 @@ describe("Modal and Dialog", () => {
       const row = dialog.row + dialog.height / 2;
       expect(Math.abs(column - SIZE.columns / 2)).toBeLessThanOrEqual(1);
       expect(Math.abs(row - SIZE.rows / 2)).toBeLessThanOrEqual(1);
-      expect(view.legacyUsage().bridgeMounts).toBe(0);
     });
 
     it("stays centred when its trigger is nested in other views", async () => {

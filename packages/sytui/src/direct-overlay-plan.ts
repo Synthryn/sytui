@@ -20,7 +20,7 @@ export interface DirectOverlays {
 
 type Binding = NonNullable<ReturnType<NativeOverlayPlan["bindings"]["get"]>>;
 
-/** Descriptor ids count down from here: node ids count up from 1 and bridge overlay ids count down from 2^64 - 2. */
+/** Descriptor ids count down from here: node ids count up from 1. */
 const FIRST_DIRECT_OVERLAY_ID = 1n << 63n;
 const MAX_OVERLAYS = 65_536;
 const ROOT_TYPE = "#root";
@@ -194,11 +194,7 @@ function collectGroup(root: DirectInstance): Group {
         visit(child);
         continue;
       }
-      if (child.kind === "bridge") {
-        throw new Error(
-          "catalogue components cannot render inside a direct overlay; use direct components",
-        );
-      }
+
       // A nested overlay is its own group.
       if (child.kind === "overlay") continue;
       const stacking = child.props.stacking;

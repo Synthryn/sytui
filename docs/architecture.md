@@ -46,7 +46,8 @@ writes. Pointer, keyboard, focus and clipboard input comes back as semantic
 records, which the facade routes to React handlers. The components in
 `packages/sytui/src/components/**` are built on this path and share a
 `ComponentDoc` contract (`docs-registry.ts`) that feeds the showcase and the
-component checks. The older catalogue bridge is a legacy route being removed.
+component checks. The direct root rejects catalogue and `portal` host elements
+with `unsupported React host element`.
 
 ## Tailwind v4 programs
 

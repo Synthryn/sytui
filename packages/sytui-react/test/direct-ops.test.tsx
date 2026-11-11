@@ -1,6 +1,6 @@
 import { Activity, StrictMode, createElement, useState, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { DirectInstance, InteractionGraph, LegacyUsage } from "@sytui/react";
+import type { DirectInstance, InteractionGraph } from "@sytui/react";
 import { createHarness, decode, MirrorTree, scriptedPolicy } from "./direct-helpers.ts";
 
 const labelled = (label: string): ReactElement => <view>{label}</view>;
@@ -13,25 +13,6 @@ const subtree = (show: boolean): ReactElement => (
         <text>y</text>
       </view>
     ) : null}
-  </view>
-);
-
-const overlayTree = (overlay: boolean): ReactElement => (
-  <view>
-    {overlay ? (
-      <portal>
-        <text>inside</text>
-      </portal>
-    ) : null}
-    <text>outside</text>
-  </view>
-);
-
-const headTree = (head: boolean): ReactElement => (
-  <view>
-    {head ? <text key="h">head</text> : null}
-    <portal key="o" />
-    <text key="t">tail</text>
   </view>
 );
 
@@ -303,31 +284,13 @@ describe("direct renderer operation streams", () => {
     expect(calls.slice(-2)).toEqual(["unmount text", "unmount view"]);
   });
 
-  it("emits nothing for bridge host types or their subtrees and records them", () => {
-    const h = createHarness();
-    h.root.render(overlayTree(true));
-    expect(h.lines(h.take())).toEqual([
-      "create-root n1",
-      "create-view n2 in n1",
-      'create-text n3 in n2 "outside"',
-      "commit 1",
-    ]);
-    expect([...h.root.bridges].map((instance) => instance.type)).toEqual(["portal"]);
-    h.root.render(overlayTree(false));
-    expect(h.take()).toBeNull();
-    expect(h.root.bridges.size).toBe(0);
-  });
-
-  it("keeps order when a new sibling precedes a bridge", () => {
-    const h = createHarness();
-    h.root.render(headTree(false));
-    h.take();
-    h.root.render(headTree(true));
-    expect(h.lines(h.take())).toEqual([
-      'create-text n4 in n2 "head"',
-      "insert n4 in n2 before n3",
-      "commit 2",
-    ]);
+  it("rejects portal and catalogue host elements with a clear error", () => {
+    for (const type of ["portal", "sytui-catalogue", "sytui-catalogue-slot"]) {
+      const h = createHarness();
+      h.root.render(createElement("view", null, createElement(type)));
+      h.take();
+      expect(String(h.errors[0])).toContain(`unsupported React host element ${type}`);
+    }
   });
 
   it("hides and restores Activity content in place without recreating it", () => {
@@ -349,20 +312,9 @@ describe("direct renderer operation streams", () => {
     expect(h.errors).toEqual([]);
   });
 
-  it("does not warn or count inline styles as legacy usage", () => {
+  it("does not warn about inline styles", () => {
     const warn = vi.spyOn(process, "emitWarning").mockImplementation(() => undefined);
-    const recorded: string[] = [];
-    const legacy: LegacyUsage = {
-      record: (component) => recorded.push(component),
-      snapshot: {
-        bridgeMounts: 0,
-        bridgeUpdates: 0,
-        rootFallbacks: 0,
-        styleProps: 0,
-        byComponent: {},
-      },
-    };
-    const h = createHarness({ legacyUsage: legacy, classPolicy: scriptedPolicy().policy });
+    const h = createHarness({ classPolicy: scriptedPolicy().policy });
     const render = (): void =>
       h.root.render(
         <view>
@@ -374,7 +326,6 @@ describe("direct renderer operation streams", () => {
     const ops = h.lines(h.take());
     expect(ops.filter((line) => line.startsWith("attach "))).toHaveLength(2);
     expect(warn).not.toHaveBeenCalled();
-    expect(recorded).toEqual([]);
   });
 });
 

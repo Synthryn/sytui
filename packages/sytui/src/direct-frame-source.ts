@@ -1,15 +1,12 @@
-import {
-  DEFAULT_TERMINAL_DIMENSIONS,
-  type NativeMutationTransactionAllocator,
-} from "@sytui/host-node";
-import type { BridgeMounter, DirectCommit, DirectRoot, NativeStyleProblem } from "@sytui/react";
+import type { NativeMutationTransactionAllocator } from "@sytui/host-node";
+import type { DirectCommit, DirectRoot, NativeStyleProblem } from "@sytui/react";
 import type { DirectEnvironment } from "@sytui/react/_internal/host";
 import type { DirectFramePublisher } from "./direct-frame-publisher.ts";
 import { directOverlayRequest } from "./direct-overlay-followup.ts";
 import { predictedFocus } from "./direct-style-states.ts";
 import type { DirectInputHooks } from "./direct-events.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
-import { synchronizeBoundInputFocus, type SytuiInputBinding } from "./input-binding.ts";
+
 import type { DirectHostBindings, FrameSource } from "./host-source.ts";
 import type * as PublicTypes from "./public-types.ts";
 import type { FrameProfiler } from "./profile/index.ts";
@@ -52,12 +49,12 @@ export interface DirectFrameSourceOptions {
   readonly signals: DirectFrameSignals;
   readonly publisher: DirectFramePublisher;
   readonly events: DirectInputHooks;
-  readonly bridgeMounter: BridgeMounter;
+
   readonly transactionAllocator: NativeMutationTransactionAllocator;
-  readonly generations: ReadonlyMap<bigint, bigint>;
+
   readonly focusedNode: () => bigint | null;
   readonly defaultFocusTarget: () => bigint | null;
-  readonly inputBindings: () => readonly SytuiInputBinding[];
+
   readonly bind: (host: DirectHostBindings) => void;
   readonly prepare: () => Promise<void>;
   readonly renderRoot: SytuiRenderRoot;
@@ -68,7 +65,7 @@ export interface DirectFrameSourceOptions {
 
 /** The frame source the host drives: it flushes React, then stages the commit `renderRoot` publishes. */
 export function createDirectFrameSource(options: DirectFrameSourceOptions): FrameSource<null> {
-  const { root, env, signals, publisher, events, bridgeMounter } = options;
+  const { root, env, signals, publisher, events } = options;
   /** Renders until no work is left, up to `MAX_FRAME_PASSES`; what remains wakes a frame of its own. */
   const flushPasses = (): void => {
     for (let pass = 0; pass < MAX_FRAME_PASSES; pass += 1) {
@@ -77,25 +74,18 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
       if (!signals.wake) break;
     }
   };
-  /**
-   * Publication focuses the first focusable control when nothing is focused: bound inputs and
-   * focus-styled bridges lower for it in this frame, and the second take joins the first.
-   */
-  const settleInitialFocus = (
-    takeAt: (focusedNode: bigint | null) => DirectCommit | null,
-  ): void => {
+  /** Publication focuses the first focusable control when nothing is focused; the second take joins the first. */
+  const settleInitialFocus = (takeAt: () => DirectCommit | null): void => {
     if (options.focusedNode() !== null || publisher.staged === null) return;
     const artifacts = publisher.peek();
     const predicted = predictedFocus(artifacts, options.defaultFocusTarget());
     if (predicted === null) return;
     const outstanding = signals.wake;
-    // Controller focus invalidates its bridge; this take lowers it.
-    synchronizeBoundInputFocus(options.inputBindings(), artifacts, predicted);
     // `onFocus` state (focus rings, `isFocused` render props) renders into this frame too.
     events.focusAhead(predicted);
     flushPasses();
     if (signals.failure !== null) throw signals.failure.error;
-    publisher.restage(takeAt(predicted));
+    publisher.restage(takeAt());
     publisher.paintFocus(predicted);
     signals.wake = outstanding;
   };
@@ -113,17 +103,14 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
       };
     },
     render: (_state: null, context?: PublicTypes.RenderContext) => {
-      const viewport = context?.viewport ?? DEFAULT_TERMINAL_DIMENSIONS;
       signals.framing = true;
       options.profiler?.renderBegin();
       try {
         if (context !== undefined) env.store.update(context);
         flushPasses();
         if (signals.failure !== null) throw signals.failure.error;
-        const { hovered, active } = events.styleNodes();
-        const takeAt = (focusedNode: bigint | null) =>
-          root.take({ viewport, focusedNode, hoveredNode: hovered, activeNode: active });
-        publisher.stage(takeAt(options.focusedNode()));
+        const takeAt = (): DirectCommit | null => root.take();
+        publisher.stage(takeAt());
         settleInitialFocus(takeAt);
       } finally {
         signals.framing = false;
@@ -135,13 +122,12 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
     },
     direct: Object.freeze({
       transactionAllocator: options.transactionAllocator,
-      inputBindings: options.inputBindings,
+
       emptyCommit: () => publisher.emptyCommit(),
-      generationOf: (node: bigint) => options.generations.get(node) ?? 1n,
+      generationOf: () => 1n,
       defaultFocusTarget: options.defaultFocusTarget,
-      overlays: () => [
-        ...bridgeMounter.overlays().map((overlay) => ({ kind: "bridge" as const, overlay })),
-        ...(root.overlays.size === 0
+      overlays: () =>
+        root.overlays.size === 0
           ? []
           : [
               directOverlayRequest({
@@ -149,8 +135,7 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
                 handles: root.handles,
                 scrollRequests: root.scrollRequests(),
               }),
-            ]),
-      ],
+            ],
       styleNodes: () => events.styleNodes(),
       styleEvidence: () => root.styleEvidence,
       reportStyleDiagnostics: (problems: readonly NativeStyleProblem[]) =>

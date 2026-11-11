@@ -57,8 +57,6 @@ describe("app pages", () => {
             columns,
           );
       }
-      expect(view.legacyUsage()).toMatchObject({ bridgeMounts: 0, bridgeUpdates: 0 });
-      expect(view.legacyUsage().byComponent).toEqual({});
     });
   }
 

@@ -1,6 +1,6 @@
 import { EventDispatcher, type InteractionResult } from "@sytui/core";
 import type { InputInteractionArtifactSnapshot } from "@sytui/host-node";
-import type { SemanticArtifacts } from "@sytui/jsx";
+
 import {
   bindInstanceFocus,
   type DirectFocusHost,
@@ -12,7 +12,7 @@ import {
   type InteractionGraph,
 } from "@sytui/react";
 import { hasHandler, isDisabled, propFunction } from "./direct-interaction-props.ts";
-import { buildSnapshot, instanceTarget, plainTarget } from "./direct-interaction-snapshot.ts";
+import { buildSnapshot, instanceTarget } from "./direct-interaction-snapshot.ts";
 
 const LAYOUT_PROP = "onLayoutChange";
 const KEY_PROPS: readonly string[] = ["onKeyDown", "onKeyDownCapture", "onKeyUp", "onKeyUpCapture"];
@@ -41,14 +41,7 @@ export interface DirectInteractionGraphOptions {
 
 export interface DirectInteractionGraph
   extends InteractionGraph<InputInteractionArtifactSnapshot>, DirectFocusHost {
-  /**
-   * Merges the legacy-bridge artifacts of one wrapper at its tree position.
-   * `null` keeps the previous artifacts. Node ids are native handle ids.
-   */
-  setBridgeArtifacts(wrapper: DirectInstance, artifacts: SemanticArtifacts | null): void;
-  /** Forgets a wrapper whose bridge subtree is unmounted or whose wrapper left the tree. */
-  removeBridge(wrapper: DirectInstance): void;
-  /** The React-visible instance for a native node; bridge-owned nodes resolve to their wrapper. */
+  /** The React-visible instance for a native node. */
   resolve(node: bigint): DirectInstance | undefined;
   focusedNode(): bigint | null;
   /** Where `ref.getRect()` reads an element's placement; the geometry of accepted commits. Without it every rect is null. */
@@ -95,10 +88,7 @@ class Graph implements DirectInteractionGraph {
   readonly #mounted = new Map<bigint, DirectInstance>();
   /** Key-handler listener removers per instance that has handlers. */
   readonly #listening = new Map<DirectInstance, (() => void)[]>();
-  readonly #bridges = new Map<DirectInstance, SemanticArtifacts | null>();
-  /** Every node a bridge owns, and the wrapper itself, to the wrapper. */
-  readonly #bridgeOwners = new Map<bigint, DirectInstance>();
-  readonly #owned = new Map<DirectInstance, bigint[]>();
+
   #active: Active | null = null;
   #pendingFocus: bigint | null = null;
   #focusFlushes = 0;
@@ -183,7 +173,7 @@ class Graph implements DirectInteractionGraph {
   }
 
   resolve(node: bigint): DirectInstance | undefined {
-    return this.#mounted.get(node) ?? this.#bridgeOwners.get(node);
+    return this.#mounted.get(node);
   }
 
   mount(instance: DirectInstance): void {
@@ -236,32 +226,6 @@ class Graph implements DirectInteractionGraph {
     this.#dispatcher.unregisterTarget(node);
   }
 
-  setBridgeArtifacts(wrapper: DirectInstance, artifacts: SemanticArtifacts | null): void {
-    if (!this.#bridges.has(wrapper)) {
-      must(
-        this.#dispatcher.registerTarget(
-          plainTarget(wrapper.handle.node, this.#registeredParent(wrapper)),
-        ),
-      );
-      this.#bridges.set(wrapper, null);
-      this.#bridgeOwners.set(wrapper.handle.node, wrapper);
-    }
-    if (artifacts === null) return;
-    for (const id of this.#owned.get(wrapper) ?? []) this.#bridgeOwners.delete(id);
-    const owned = artifacts.interaction.targets.map((entry) => entry.nodeId);
-    for (const id of owned) this.#bridgeOwners.set(id, wrapper);
-    this.#owned.set(wrapper, owned);
-    this.#bridges.set(wrapper, artifacts);
-  }
-
-  removeBridge(wrapper: DirectInstance): void {
-    if (!this.#bridges.delete(wrapper)) return;
-    for (const id of this.#owned.get(wrapper) ?? []) this.#bridgeOwners.delete(id);
-    this.#owned.delete(wrapper);
-    this.#bridgeOwners.delete(wrapper.handle.node);
-    this.#dispatcher.unregisterTarget(wrapper.handle.node);
-  }
-
   dispatch(node: bigint, names: PropagationNames, event: PropagatingEvent): void {
     const target = this.resolve(node);
     if (target === undefined) return;
@@ -287,7 +251,7 @@ class Graph implements DirectInteractionGraph {
       {
         top: this.#top(),
         mounted: (instance) => this.#mounted.get(instance.handle.node) === instance,
-        bridges: this.#bridges,
+
         focused: this.focusedNode(),
       },
       revision,
@@ -297,7 +261,7 @@ class Graph implements DirectInteractionGraph {
 
   /** The container's children: the topmost ancestor of anything the graph knows. */
   #top(): readonly DirectInstance[] {
-    const known = this.#mounted.values().next().value ?? this.#bridges.keys().next().value;
+    const known = this.#mounted.values().next().value;
     let at = known;
     while (at?.parent !== null && at?.parent !== undefined) at = at.parent;
     return at?.children ?? [];
@@ -310,7 +274,7 @@ class Graph implements DirectInteractionGraph {
     while (parent?.kind === "scope") parent = parent.parent;
     if (parent === null) return null;
     const node = parent.handle.node;
-    return this.#mounted.has(node) || this.#bridges.has(parent) ? node : null;
+    return this.#mounted.has(node) ? node : null;
   }
 
   #syncLayoutWatcher(instance: DirectInstance): void {

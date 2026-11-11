@@ -9,14 +9,13 @@ import {
 import { assertReactCompatibility } from "../compatibility.ts";
 import { ReactHostError } from "../host-props.ts";
 import type { ReactHostFrameGate, ReactPrimitiveHandle } from "../host-types.ts";
-import type { BridgeMounter } from "../bridge/contract.ts";
+
 import type {
   ClassContext,
   ClassPolicy,
   DirectCommitSource,
   DirectInstance,
   InteractionGraph,
-  LegacyUsage,
   NodeAllocator,
   TransactionAllocator,
 } from "./contract.ts";
@@ -87,12 +86,6 @@ export interface DirectRootOptions {
   /** Defaults to attaching no programs: classes style nothing without a compiler. */
   readonly classPolicy?: ClassPolicy;
   readonly interactionGraph?: InteractionGraph;
-  readonly legacyUsage?: LegacyUsage;
-  /**
-   * Mounts bridge subtrees (catalogue, portal): each gets a wrapper
-   * view and the mounter's operations. Without one, bridge instances emit nothing.
-   */
-  readonly bridgeMounter?: BridgeMounter;
   /**
    * Holds React's scheduled work until the host renders a frame; the host
    * config's `requestFrame` must make the host call `take`. Defaults to
@@ -113,16 +106,14 @@ export interface DirectRoot extends DirectCommitSource {
   setInputValue(instance: DirectInstance, value: string): void;
   /** Moves a `view` or `scroll-area` to an absolute scroll row; the layout clamps it to the content. */
   scrollTo(instance: DirectInstance, row: number): void;
-  /** Bridge instances currently attached, for the bridge slice to mount. */
-  readonly bridges: ReadonlySet<DirectInstance>;
+
   /** Overlay instances currently emitted; the host plans their placement after each natural commit. */
   readonly overlays: ReadonlySet<DirectInstance>;
   /** How many scroll requests the host has made; overlay plans anchored in a scrolled container are stale once it moves. */
   scrollRequests(): number;
   /** The native handle of every emitted node with an `id` prop, by that id (decimal text). Live. */
   readonly handles: ReadonlyMap<string, SliceHandle>;
-  /** Lowers a bridge wrapper again on the next `take`, for host state its subtree reads (focus). */
-  invalidateBridge(wrapper: DirectInstance): void;
+
   /** The committed attribute and marker evidence of every emitted node that has some, by native node id. */
   readonly styleEvidence: ReadonlyMap<bigint, DirectStyleEvidence>;
   /** Attributes the native evaluator's diagnostics to the component that owns each node; strict policies throw the first. */
@@ -296,8 +287,6 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     transactionAllocator: options.transactionAllocator,
     classPolicy,
     interactionGraph: options.interactionGraph,
-    legacyUsage: options.legacyUsage,
-    bridgeMounter: options.bridgeMounter,
   });
   const listeners = new Set<() => void>();
   const deferred: Array<() => void> = [];
@@ -341,7 +330,6 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
   }
 
   return Object.freeze({
-    bridges: sink.bridges,
     overlays: sink.overlays,
     scrollRequests: () => sink.scrollRequests,
     handles: sink.handles,
@@ -352,7 +340,7 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
         classPolicy.report({ token, ...rest }, context);
       }
     },
-    invalidateBridge: (wrapper: DirectInstance): void => sink.invalidateBridge(wrapper),
+
     renderTimings: (): readonly ComponentTiming[] => collectComponentTimings(root.current),
     setThemeScope: (
       scopeId: number,
@@ -386,9 +374,9 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    take(context: Parameters<DirectCommitSource["take"]>[0]) {
+    take() {
       settle();
-      return sink.take(context);
+      return sink.take();
     },
     dispose() {
       listeners.clear();

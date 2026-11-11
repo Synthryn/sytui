@@ -138,7 +138,6 @@ describe("Table", () => {
     expect(nodes(view, "columnheader").map((node) => node.name)).toEqual(["Name", "Age"]);
     expect(nodes(view, "row")).toHaveLength(4);
     expect(nodes(view, "gridcell")).toHaveLength(6);
-    expect(view.legacyUsage().bridgeMounts).toBe(0);
   });
 
   it("walks rows and cells with the keyboard", async () => {

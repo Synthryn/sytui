@@ -91,7 +91,7 @@ await runPackedPhase(setupDiagnostics, "package build setup", () =>
 async function assertStarterRenderAtColumns(app, columns) {
   const { createElement } = await import("react");
   const { render } = await import("sytui/testing");
-  const { frame, getByRole, legacyUsage, unmount } = await render(createElement(app.StarterApp), {
+  const { frame, getByRole, unmount } = await render(createElement(app.StarterApp), {
     columns,
     rows: 24,
     tailwind: { theme: app.STARTER_THEME },
@@ -99,7 +99,6 @@ async function assertStarterRenderAtColumns(app, columns) {
   try {
     assert.ok(getByRole("textbox", { name: "task name input" }));
     assert.match(frame(), columns >= 80 ? /sytui \/ starter/u : /left\/right tabs/u);
-    assert.equal(legacyUsage().bridgeMounts, 0);
   } finally {
     await unmount();
   }

@@ -39,7 +39,7 @@ function collect(
   out: DirectInstance[],
   modals: DirectInstance[],
 ): void {
-  if (instance.hidden || instance.kind === "bridge") return;
+  if (instance.hidden) return;
   if (instance.kind === "overlay" && instance.props.layer === "modal") {
     modals.push(instance);
     if (skipModals) return;
@@ -153,7 +153,7 @@ export const DirectFocusContext = createContext<DirectFocusApi>({
  */
 export function tabStep(host: DirectFocusHost, forward: boolean): boolean {
   const current = host.focused();
-  if (current === undefined || current.kind === "bridge") return false;
+  if (current === undefined) return false;
   const scope = activeScope(host);
   if (focusables(scope.roots, scope.skip).every(isTabStop)) return false;
   const found = walk(host, null, forward, "focused", {

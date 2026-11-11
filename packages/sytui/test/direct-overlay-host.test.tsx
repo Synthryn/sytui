@@ -98,7 +98,6 @@ describe("direct overlay host", () => {
     // Centred on the anchor and clamped into the viewport.
     expect(refs.overlay?.getRect()).toMatchObject({ column: 0, row: 2, width: 7, height: 1 });
     expect(mounted.frame()).toContain("popover");
-    expect(mounted.legacyUsage()).toMatchObject({ bridgeMounts: 0, bridgeUpdates: 0 });
   });
 
   it("flips above the anchor near the bottom edge", async () => {
@@ -155,7 +154,7 @@ describe("direct overlay host", () => {
       ),
       SIZE,
     );
-    expect(mounted.legacyUsage().bridgeMounts).toBe(0);
+    expect(refs.overlay?.getRect()).not.toBeNull();
   });
 
   it("follows the anchor when it moves", async () => {

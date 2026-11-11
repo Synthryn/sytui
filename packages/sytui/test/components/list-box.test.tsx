@@ -85,7 +85,6 @@ describe("ListBox", () => {
     const view = await mountList(h(ListBox, { "aria-label": "Fruit" }, ...items()));
     expect(view.getByRole("listbox", { name: "Fruit" })).toBeDefined();
     expect(names(view, "option")).toEqual([...FRUIT]);
-    expect(view.legacyUsage().bridgeMounts).toBe(0);
   });
 
   it("Tab reaches one stop; arrows, Home, End and wrapping move focus; disabled items are skipped", async () => {

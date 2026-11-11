@@ -342,6 +342,5 @@ describe("Form", () => {
     await view.rerender(tree(true));
     await view.user.type("a".repeat(200));
     expect(String(inputProps().value)).toBe("a".repeat(200));
-    expect(view.legacyUsage().bridgeMounts).toBe(0);
   });
 });

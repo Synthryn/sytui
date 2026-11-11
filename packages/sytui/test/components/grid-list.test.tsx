@@ -70,7 +70,6 @@ describe("GridList", () => {
     expect(view.getByRole("grid", { name: "Fruit" })).toBeDefined();
     expect(view.accessibility().nodes.filter((node) => node.role === "row")).toHaveLength(5);
     expect(view.accessibility().nodes.filter((node) => node.role === "gridcell")).toHaveLength(5);
-    expect(view.legacyUsage().bridgeMounts).toBe(0);
   });
 
   it("is one Tab stop; arrows move between rows; Left and Right walk the row's buttons", async () => {

@@ -7,7 +7,6 @@ import {
   type DirectCommit,
   type DirectRoot,
   type InteractionGraph,
-  type LegacyUsage,
 } from "@sytui/react";
 
 export interface DirectHarness {
@@ -23,7 +22,6 @@ export function createHarness(
   options: {
     classPolicy?: ClassPolicy;
     interactionGraph?: InteractionGraph;
-    legacyUsage?: LegacyUsage;
   } = {},
 ): DirectHarness {
   let node = 1n;
@@ -48,7 +46,7 @@ export function createHarness(
     root,
     errors,
     take: () => {
-      const commit = root.take({ viewport: { columns: 80, rows: 24 } });
+      const commit = root.take();
       // Name nodes when they are created, so later commits read the same labels.
       if (commit !== null) {
         for (const op of decode(commit)) {

@@ -12,7 +12,7 @@ import {
   type InputInteractionCommandTarget,
   type InputInteractionParent,
 } from "@sytui/host-node";
-import type { SemanticArtifacts } from "@sytui/jsx";
+
 import type { DirectInstance } from "@sytui/react";
 import {
   accessibilitySource,
@@ -37,8 +37,7 @@ export interface SnapshotSource {
   readonly top: readonly DirectInstance[];
   /** True for instances the graph mounted. */
   readonly mounted: (instance: DirectInstance) => boolean;
-  /** Artifacts per legacy-bridge wrapper; null until the bridge reports any. */
-  readonly bridges: ReadonlyMap<DirectInstance, SemanticArtifacts | null>;
+
   readonly focused: bigint | null;
 }
 
@@ -77,11 +76,6 @@ function target(
   });
 }
 
-/** The graph-level target for a node that has no props of its own (a bridge wrapper). */
-export function plainTarget(nodeId: bigint, parentId: bigint | null): InteractionTarget {
-  return target(nodeId, parentId, "content", false, false, "auto");
-}
-
 export function instanceTarget(
   instance: DirectInstance,
   parentId: bigint | null,
@@ -104,7 +98,7 @@ class SnapshotBuilder {
   readonly skippedByTab: bigint[] = [];
   readonly rootNodes: bigint[] = [];
   readonly modals: ModalScope[] = [];
-  readonly extraScopes: FocusScopeDefinition[] = [];
+
   readonly bindings: CommandDefinition[] = [];
   readonly commandTargets: InputInteractionCommandTarget[] = [];
   readonly accessibility: AccessibilitySourceNode[] = [];
@@ -122,8 +116,8 @@ class SnapshotBuilder {
       const index = (instance: DirectInstance): void => {
         if (instance.hidden) return;
         if (typeof instance.props.id === "string" && !byId.has(instance.props.id)) {
-          if (instance.kind !== "scope" && instance.kind !== "bridge") {
-            if (this.#source.mounted(instance)) byId.set(instance.props.id, instance);
+          if (instance.kind !== "scope" && this.#source.mounted(instance)) {
+            byId.set(instance.props.id, instance);
           }
         }
         for (const child of instance.children) index(child);
@@ -141,10 +135,7 @@ class SnapshotBuilder {
       for (const child of instance.children) this.visit(child, context);
       return;
     }
-    if (instance.kind === "bridge") {
-      if (this.#source.bridges.has(instance)) this.#bridge(instance, context);
-      return;
-    }
+
     if (!this.#source.mounted(instance)) return;
     const node = instance.handle.node;
     const focusable = isFocusable(instance);
@@ -219,70 +210,6 @@ class SnapshotBuilder {
     );
   }
 
-  #bridge(wrapper: DirectInstance, context: Context): void {
-    // The wrapper has no native node: its subtree's roots hang from the wrapper's parent.
-    const node = wrapper.handle.node;
-    const artifacts = this.#source.bridges.get(wrapper);
-    if (artifacts === null || artifacts === undefined) return;
-    const interaction = artifacts.interaction;
-    for (const entry of interaction.targets) {
-      this.targets.push(
-        entry.parentId === null ? Object.freeze({ ...entry, parentId: context.parentId }) : entry,
-      );
-    }
-    for (const parent of interaction.parents) {
-      this.parents.push(
-        parent.parentId === null
-          ? Object.freeze({ childId: parent.childId, parentId: context.parentId })
-          : parent,
-      );
-    }
-    this.focusOrder.push(...interaction.focusOrder);
-    this.#bridgeScopes(node, interaction.focusScopes, context.scopes);
-    this.bindings.push(...interaction.bindings);
-    this.commandTargets.push(...interaction.commandTargets);
-    for (const record of artifacts.accessibility.nodes) {
-      this.accessibility.push({
-        id: BigInt(record.id),
-        parentId: record.parentId === null ? context.a11yParent : BigInt(record.parentId),
-        role: record.role,
-        name: record.name,
-        description: record.description,
-        value: record.value,
-        state: record.state,
-        relationships: record.relationships.map((id) => BigInt(id)),
-        actions: record.actions,
-        textRange: record.textRange,
-        bounds: record.bounds,
-        sensitive: record.redacted,
-      });
-    }
-  }
-
-  /** Bridge scopes keep their shape; ids are namespaced per wrapper, and its "root" scope joins ours. */
-  #bridgeScopes(
-    wrapper: bigint,
-    scopes: readonly FocusScopeDefinition[],
-    enclosing: readonly ModalScope[],
-  ): void {
-    const prefix = `bridge:${wrapper.toString(10)}:`;
-    for (const scope of scopes) {
-      if (scope.id === "root") {
-        if (enclosing.length === 0) this.rootNodes.push(...scope.nodeIds);
-        for (const outer of enclosing) outer.nodeIds.push(...scope.nodeIds);
-        continue;
-      }
-      const parent = scope.parentId ?? "root";
-      this.extraScopes.push(
-        Object.freeze({
-          ...scope,
-          id: `${prefix}${scope.id}`,
-          parentId: parent === "root" ? (enclosing.at(-1)?.id ?? "root") : `${prefix}${parent}`,
-        }),
-      );
-    }
-  }
-
   /** The records with relationships and `activeDescendant` cut down to the nodes that are published (the projection rejects others). */
   publishedAccessibility(): AccessibilitySourceNode[] {
     const needsCut = this.accessibility.some(
@@ -308,7 +235,7 @@ class SnapshotBuilder {
   }
 
   scopes(): readonly FocusScopeDefinition[] {
-    const modal = this.modals.length > 0 || this.extraScopes.some((scope) => scope.modal === true);
+    const modal = this.modals.length > 0;
     return Object.freeze([
       Object.freeze({
         id: "root",
@@ -324,7 +251,6 @@ class SnapshotBuilder {
           ...(scope.invokerId === null ? {} : { invokerId: scope.invokerId }),
         }),
       ),
-      ...this.extraScopes,
     ]);
   }
 }

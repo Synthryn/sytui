@@ -128,7 +128,6 @@ describe("Tree", () => {
     const view = await mountList(tree({ defaultExpandedKeys: ["docs", "plan"] }));
     expect(view.getByRole("tree", { name: "Files" })).toBeDefined();
     expect(labels(view)).toEqual(["Docs", "Notes", "Plan", "Draft", "Media", "Readme"]);
-    expect(view.legacyUsage().bridgeMounts).toBe(0);
     const rows = rowProps();
     const facts = (label: string): unknown[] => {
       const props = rows.get(label);

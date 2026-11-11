@@ -23,13 +23,6 @@ describe("agent product packed fixture", () => {
       decision: "approved",
     });
     expect(rendered.frame()).toContain("no pending approvals");
-    expect(rendered.legacyUsage()).toEqual({
-      bridgeMounts: 0,
-      bridgeUpdates: 0,
-      rootFallbacks: 0,
-      styleProps: 0,
-      byComponent: {},
-    });
     await rendered.unmount();
     model.dispose();
   });

@@ -25,7 +25,6 @@ describe("Chart", () => {
     expect(view.frame()).toContain("Alpha");
     expect(view.frame()).toContain("9ms");
     expect(spokenValue(view, "chart", "Counts")).toContain("Beta: 9ms");
-    expect(view.legacyUsage().bridgeMounts).toBe(0);
   });
 
   it("shows the empty and invalid labels", async () => {
@@ -58,7 +57,6 @@ describe("Chart", () => {
       mountedInstances().some((instance) => instance.props["canvas.paths"] instanceof Uint8Array),
     ).toBe(true);
     expect(paint.frame()).toMatch(/[▁▂▃▄▅▆▇█]/u);
-    expect(paint.legacyUsage().bridgeMounts).toBe(0);
   });
 
   it("replaces the generated rows with an authored fallback", async () => {

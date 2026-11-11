@@ -132,7 +132,6 @@ describe("Popover", () => {
     expect(instanceOfHandle(handleOf(refs, "popover"))?.props["data-trigger"]).toBe(
       "DialogTrigger",
     );
-    expect(view.legacyUsage().bridgeMounts).toBe(0);
   });
 
   describe("placement", () => {

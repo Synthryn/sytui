@@ -54,7 +54,6 @@ describe("collections: builder", () => {
     const view = await mount(h(HarnessListBox, { "aria-label": "Fruit" }, ...staticItems()));
     expect(view.getByRole("listbox", { name: "Fruit" })).toBeDefined();
     expect(view.getByRole("option", { name: "Banana" })).toBeDefined();
-    expect(view.legacyUsage().bridgeMounts).toBe(0);
   });
 
   it("builds dynamic items from objects and keeps cached nodes for the same objects", async () => {

@@ -32,14 +32,6 @@ export function defined<Value>(value: Value | undefined, what: string): Value {
   return value;
 }
 
-/** The value of a contract result, or its error code as an error. */
-export function unwrap<Value>(
-  result: { ok: true; value: Value } | { ok: false; error: { code: string } },
-): Value {
-  if (!result.ok) throw new Error(result.error.code);
-  return result.value;
-}
-
 export interface DirectFixture {
   readonly root: DirectRoot;
   readonly graph: DirectInteractionGraph;
@@ -127,7 +119,7 @@ export function createFixture(): DirectFixture {
     snapshots,
     render(element) {
       root.render(element);
-      const commit = root.take({ viewport: { columns: 80, rows: 24 } });
+      const commit = root.take();
       if (commit === null) return;
       for (const [id, handle] of commit.handles) ids.set(id, handle.node);
       scene = commit.revision;

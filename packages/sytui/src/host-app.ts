@@ -87,7 +87,6 @@ function trackedApplicationRoot<State>(
   interactionState: FacadeState<State>,
   measured: ReturnType<typeof createNativeMeasuredScrollContext>,
   measureLayout: LayoutMeasure,
-  direct?: DirectFrameHost,
 ): ReturnType<typeof trackNativeRoot> {
   return trackNativeRoot(
     createApplicationRenderRoot(
@@ -99,7 +98,6 @@ function trackedApplicationRoot<State>(
       measured.recordArtifacts,
       measured.forViewport,
       measureLayout,
-      direct === undefined ? undefined : () => direct.inputBindings(),
     ),
   );
 }
@@ -424,7 +422,6 @@ function createSourceAppInternal<State>(
       interactionState,
       measured,
       layout.measure,
-      source.direct,
     );
     bindDirectHost(source, interactionState, assemblyState, canonicalRenderOptions, options);
     const { dimensions, terminalDimensions } = preparePublicViewport(options, render);
@@ -433,7 +430,7 @@ function createSourceAppInternal<State>(
     const interactionAssembly = createSytuiAppInteraction({
       actions,
       actionPolicy,
-      bindings: () => [...inputAttachments.bindings(), ...(source.direct?.inputBindings() ?? [])],
+      bindings: () => inputAttachments.bindings(),
       currentArtifacts: () => interactionState.current?.artifacts ?? measured.artifacts,
       currentFocusedNodeId: () => interactionState.current?.snapshot.focusedNodeId ?? null,
       dimensions,

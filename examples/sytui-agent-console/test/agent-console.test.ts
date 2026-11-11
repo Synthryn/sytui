@@ -50,13 +50,6 @@ async function mountConsole(
 
 afterEach(async () => {
   for (const { model, rendered } of mounted.splice(0)) {
-    expect(rendered.legacyUsage()).toEqual({
-      bridgeMounts: 0,
-      bridgeUpdates: 0,
-      rootFallbacks: 0,
-      styleProps: 0,
-      byComponent: {},
-    });
     await rendered.unmount();
     model.dispose();
   }
@@ -79,9 +72,7 @@ describe("agent console consumer", () => {
     burst.appendStreamChunk("first\nsecond\npartial");
     burst.flushStream();
 
-    expect(oneByte.transcript.snapshot.entries).toEqual(
-      burst.transcript.snapshot.entries,
-    );
+    expect(oneByte.transcript.snapshot.entries).toEqual(burst.transcript.snapshot.entries);
     expect(oneByte.store.getState().status).toBe("streaming");
     oneByte.dispose();
     burst.dispose();
@@ -109,9 +100,7 @@ describe("agent console consumer", () => {
     burst.appendStreamChunk(oversized);
     burst.flushStream();
 
-    expect(oneByte.transcript.snapshot.entries).toEqual(
-      burst.transcript.snapshot.entries,
-    );
+    expect(oneByte.transcript.snapshot.entries).toEqual(burst.transcript.snapshot.entries);
     const marker = oneByte.transcript.snapshot.entries.at(-1);
     expect(marker).toMatchObject({
       content: STREAM_OVERFLOW_MARKER,
@@ -122,9 +111,7 @@ describe("agent console consumer", () => {
     expect(oneByte.transcript.snapshot.bytes).toBeLessThanOrEqual(
       oneByte.transcript.snapshot.maxBytes,
     );
-    expect(burst.transcript.snapshot.bytes).toBeLessThanOrEqual(
-      burst.transcript.snapshot.maxBytes,
-    );
+    expect(burst.transcript.snapshot.bytes).toBeLessThanOrEqual(burst.transcript.snapshot.maxBytes);
     const rendered = await mountConsole(oneByte, { columns: 120, rows: 32 });
     expect(rendered.frame()).toContain(STREAM_OVERFLOW_MARKER);
 
@@ -144,9 +131,7 @@ describe("agent console consumer", () => {
     const burst = createAgentConsoleModel();
     burst.appendStreamChunk(chunk);
 
-    expect(oneByte.transcript.snapshot.entries).toEqual(
-      burst.transcript.snapshot.entries,
-    );
+    expect(oneByte.transcript.snapshot.entries).toEqual(burst.transcript.snapshot.entries);
     expect(oneByte.transcript.snapshot.entries.at(-2)).toMatchObject({
       content: STREAM_OVERFLOW_MARKER,
       kind: "plain",
@@ -166,17 +151,13 @@ describe("agent console consumer", () => {
 
     model.appendStreamChunk(oversized);
     expect(
-      model.transcript.snapshot.entries.filter(
-        (entry) => entry.content === STREAM_OVERFLOW_MARKER,
-      ),
+      model.transcript.snapshot.entries.filter((entry) => entry.content === STREAM_OVERFLOW_MARKER),
     ).toHaveLength(1);
 
     model.flushStream();
     model.flushStream();
     expect(
-      model.transcript.snapshot.entries.filter(
-        (entry) => entry.content === STREAM_OVERFLOW_MARKER,
-      ),
+      model.transcript.snapshot.entries.filter((entry) => entry.content === STREAM_OVERFLOW_MARKER),
     ).toHaveLength(1);
 
     model.appendStreamChunk("replacement");
@@ -188,9 +169,7 @@ describe("agent console consumer", () => {
       { content: "next", role: "assistant" },
     ]);
     expect(
-      model.transcript.snapshot.entries.filter(
-        (entry) => entry.content === STREAM_OVERFLOW_MARKER,
-      ),
+      model.transcript.snapshot.entries.filter((entry) => entry.content === STREAM_OVERFLOW_MARKER),
     ).toHaveLength(1);
     model.dispose();
   });
@@ -203,12 +182,8 @@ describe("agent console consumer", () => {
     const burst = createAgentConsoleModel();
     burst.appendStreamChunk("prefix\u{1F600}tail\n");
 
-    expect(oneByte.transcript.snapshot.entries).toEqual(
-      burst.transcript.snapshot.entries,
-    );
-    expect(oneByte.transcript.snapshot.entries.at(-1)?.content).toBe(
-      "prefix\u{1F600}tail",
-    );
+    expect(oneByte.transcript.snapshot.entries).toEqual(burst.transcript.snapshot.entries);
+    expect(oneByte.transcript.snapshot.entries.at(-1)?.content).toBe("prefix\u{1F600}tail");
     oneByte.dispose();
     burst.dispose();
   });
@@ -509,7 +484,7 @@ describe("agent console consumer", () => {
     await rendered.screen.findByText("first tail");
 
     model.appendStreamChunk("latest tail\n");
-    await rendered.screen.findByText("latest tail");
+    expect(await rendered.screen.findByText("latest tail")).toBeDefined();
   });
 
   it("scrolls the virtualized activity list with the wheel", async () => {
@@ -584,21 +559,5 @@ describe("agent console consumer", () => {
       streamTrimmed: 0,
     });
     await rendered.screen.findByText("recovered");
-  });
-
-  it("records no legacy catalogue use for the whole console", async () => {
-    const rendered = await mountConsole();
-
-    await rendered.user.keyboard("{Enter}");
-    await rendered.user.keyboard("{Escape}");
-    await rendered.user.press(jobsRow(rendered, "release"));
-
-    expect(rendered.legacyUsage()).toEqual({
-      bridgeMounts: 0,
-      bridgeUpdates: 0,
-      rootFallbacks: 0,
-      styleProps: 0,
-      byComponent: {},
-    });
   });
 });

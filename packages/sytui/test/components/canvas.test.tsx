@@ -38,7 +38,6 @@ describe("Canvas", () => {
     );
     expect(authored.frame()).toContain("FALLCANVAS");
     expect(authored.getByRole("region", { name: "Box" })).toBeDefined();
-    expect(authored.legacyUsage().bridgeMounts).toBe(0);
     await authored.unmount();
     const plain = await mount(h(Canvas, { width: 16, height: 3, alt: "Box", shapes }));
     expect(plain.frame()).toContain("Box");

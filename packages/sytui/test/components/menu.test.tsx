@@ -154,7 +154,6 @@ describe("Menu", () => {
     expect(names(view, "menuitem")).toEqual(["Cut", "Copy", "Paste", "Share"]);
     expect(nodeOf(view, "button", "Actions")).toMatchObject({ state: { expanded: true } });
     expect(nodeOf(view, "menuitem", "Paste")).toMatchObject({ state: { disabled: true } });
-    expect(view.legacyUsage().bridgeMounts).toBe(0);
   });
 
   it("opens on Enter at the first item, and on ArrowDown and ArrowUp at the first and last", async () => {

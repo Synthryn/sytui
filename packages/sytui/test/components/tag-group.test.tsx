@@ -83,7 +83,6 @@ describe("TagGroup", () => {
     );
     expect(view.getByRole("grid", { name: "Fruit" })).toBeDefined();
     expect(view.accessibility().nodes.filter((node) => node.role === "row")).toHaveLength(5);
-    expect(view.legacyUsage().bridgeMounts).toBe(0);
   });
 
   it("is one Tab stop and the arrows walk the tags", async () => {

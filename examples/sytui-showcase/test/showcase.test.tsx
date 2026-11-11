@@ -211,13 +211,6 @@ describe("every documentation page", () => {
           ).not.toBeNull();
         expect(view.frame().includes(doc.description.slice(0, 20)), doc.name).toBe(true);
       }
-      expect(view.legacyUsage()).toMatchObject({
-        bridgeMounts: 0,
-        bridgeUpdates: 0,
-        rootFallbacks: 0,
-        styleProps: 0,
-      });
-      expect(view.legacyUsage().byComponent).toEqual({});
     });
   }
 });

@@ -76,7 +76,6 @@ describe("Disclosure", () => {
       false,
     );
     expect(view.queryByText("Body text")).toBeNull();
-    expect(view.legacyUsage().bridgeMounts).toBe(0);
   });
 
   it("opens with Enter and Space and closes again; the panel is a group named by the trigger", async () => {

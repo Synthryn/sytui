@@ -1,6 +1,6 @@
 import { setImmediate } from "node:timers/promises";
 import type { ReactNode } from "react";
-import type { LegacyUsageSnapshot } from "@sytui/react";
+
 import { observedHeadlessNativeSession } from "./native-public-bridge.ts";
 import { createDirectAppAssembly } from "./direct-app-assembly.ts";
 import type { SytuiApp, SytuiTerminalDimensions } from "./facade-types.ts";
@@ -50,8 +50,6 @@ export interface RenderResult {
   unmount: () => Promise<void>;
   /** The visible text of the current frame, one line per row, trailing blanks removed. */
   frame: () => string;
-  /** What still ran through the legacy catalogue bridge. */
-  readonly legacyUsage: () => LegacyUsageSnapshot;
 }
 
 const DEFAULT_SIZE: SytuiTerminalDimensions = { columns: 80, rows: 24 };
@@ -172,6 +170,5 @@ export async function render(
     },
     unmount,
     frame: () => frameText(app),
-    legacyUsage: () => assembly.legacyUsage.snapshot,
   });
 }

@@ -257,7 +257,6 @@ describe("CheckboxGroup", () => {
       await view.rerender(h("view", null, alternate[index % 2]));
     }
     await view.rerender(h("view", null, h(Controlled)));
-    expect(view.legacyUsage().bridgeMounts).toBe(0);
     expect(view.getByRole("group", { name: "Cycle" })).toBeDefined();
   });
 });

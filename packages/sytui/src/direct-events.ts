@@ -359,8 +359,8 @@ class Events implements DirectInputHooks {
     const focused = this.#graph.focusedNode();
     let at = focused === null ? undefined : this.#graph.resolve(focused);
     for (; at !== undefined; at = at.parent ?? undefined) {
-      // Scopes and bridges have no native node of their own.
-      if (at.kind !== "scope" && at.kind !== "bridge") focusWithin.push(at.handle.node);
+      // Scopes have no native node of their own.
+      if (at.kind !== "scope") focusWithin.push(at.handle.node);
     }
     return {
       hovered: this.#styleHover,
