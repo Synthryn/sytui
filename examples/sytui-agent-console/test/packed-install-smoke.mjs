@@ -57,7 +57,6 @@ const packageDirectories = [
   "packages/sytui-host-node",
   "packages/sytui-jsx",
   "packages/sytui-testing",
-  "packages/sytui-ui",
   "packages/sytui-react",
   "packages/sytui",
   "examples/sytui-agent-console",
@@ -69,7 +68,6 @@ const packagedClosureNames = Object.freeze([
   "@sytui/host-node",
   "@sytui/jsx",
   "@sytui/testing",
-  "@sytui/ui",
   "@sytui/react",
   "sytui",
   "@example/sytui-agent-console",
@@ -1119,11 +1117,8 @@ async function assertFixtureContract() {
   if (packageFile.dependencies?.sytui !== "0.0.0") {
     throw new Error("agent-console runtime must depend on the public sytui package");
   }
-  if (Object.hasOwn(packageFile.dependencies ?? {}, "@sytui/ui")) {
-    throw new Error("agent-console must not depend directly on the internal @sytui/ui package");
-  }
-  if (packageFile.devDependencies?.["@sytui/testing"] !== "0.0.0") {
-    throw new Error("agent-console testing helpers must remain development-only");
+  if (Object.hasOwn(packageFile.devDependencies ?? {}, "@sytui/testing")) {
+    throw new Error("agent-console tests use sytui/testing, not the @sytui/testing package");
   }
 
   const manifest = JSON.parse(
@@ -1131,7 +1126,7 @@ async function assertFixtureContract() {
   );
   if (
     JSON.stringify(manifest.publicImports) !==
-    JSON.stringify(["@sytui/react", "@sytui/testing", "sytui", "sytui/ui"])
+    JSON.stringify(["@sytui/react", "sytui", "sytui/testing"])
   ) {
     throw new Error("agent-console manifest must name only public SyTUI roots");
   }
@@ -1196,13 +1191,13 @@ async function assertTypoPropRejected(
     }
   };
   const validDiagnostics = await runProbe(
-    'import { Text } from "@sytui/react";\n\nexport const valid = <Text text="valid" />;\n',
+    'import { Button } from "sytui";\n\nexport const valid = <Button>valid</Button>;\n',
   );
   if (validDiagnostics.length > 0) {
     throw new Error(`packed consumer valid type control failed: ${validDiagnostics}`);
   }
   const negativeDiagnostics = await runProbe(
-    'import { Text } from "@sytui/react";\n\nexport const typo = <Text text="valid" typoProp />;\n',
+    'import { Button } from "sytui";\n\nexport const typo = <Button typoProp>valid</Button>;\n',
   );
   const codes = [...negativeDiagnostics.matchAll(/\bTS\d{4}\b/gu)].map(([code]) => code);
   if (
@@ -1397,22 +1392,17 @@ async function main() {
         createAgentConsoleModel,
         createAgentProductModel,
       } from "@example/sytui-agent-console";
-      import { testRender } from "@sytui/testing";
-      import { AgentStream, ApprovalQueue, Text, createRoot } from "@sytui/react";
-      import { AgentStreamController, ApprovalQueueController } from "sytui/ui";
-      import { run } from "sytui";
+      import { Button, componentThemeCss, run } from "sytui";
+      import { render } from "sytui/testing";
+      import { useRenderContext } from "@sytui/react";
 
       for (const value of [
         createAgentConsoleModel,
         createAgentProductModel,
-        testRender,
-        createRoot,
-        AgentStream,
-        AgentStreamController,
-        ApprovalQueue,
-        ApprovalQueueController,
-        Text,
+        Button,
+        render,
         run,
+        useRenderContext,
       ]) {
         if (typeof value !== "function") throw new Error("packed public export is not callable");
       }
@@ -1420,57 +1410,41 @@ async function main() {
       for (const packageName of [
         "@example/sytui-agent-console",
         "@sytui/react",
-        "@sytui/testing",
         "sytui",
-        "sytui/ui",
+        "sytui/testing",
       ]) {
         const resolved = await import.meta.resolve(packageName);
         if (!resolved.startsWith(nodeModulesUrl)) {
           throw new Error("packed consumer resolved outside its local node_modules");
         }
       }
+      const tailwind = { theme: componentThemeCss() };
       const model = createAgentConsoleModel();
-      const root = createRoot({ actions: model.actions });
-      root.render(model.element);
-      const renderer = testRender(root, {
-        actionRegistry: root.actionRegistry,
-        viewport: { columns: 80, rows: 24 },
-      });
-      if (renderer.scene.nodes.length === 0 || !renderer.screen.text.includes("agent console")) {
-        throw new Error("packed consumer did not render a semantic surface");
+      const rendered = await render(model.element, { columns: 80, rows: 24, tailwind });
+      if (!rendered.frame().includes("agent console")) {
+        throw new Error("packed consumer did not render the console");
       }
-      const keyboard = await renderer.user.keyboard("Enter");
-      if (!keyboard.ok || !model.store.getState().paletteOpen) {
+      await rendered.user.keyboard("{Enter}");
+      if (!model.store.getState().paletteOpen) {
         throw new Error("packed consumer keyboard dispatch did not open the palette");
       }
-      const close = await renderer.user.keyboard("Escape");
-      if (!close.ok || model.store.getState().paletteOpen) {
+      await rendered.user.keyboard("{Escape}");
+      if (model.store.getState().paletteOpen) {
         throw new Error("packed consumer keyboard dispatch did not close the palette");
       }
-      const dialogButton = renderer.screen.getByRole("button", {
-        name: "open confirmation dialog",
-      });
-      const dialogNodeId = dialogButton.nodeId;
-      if (dialogNodeId === null) throw new Error("packed consumer dialog button was not identified");
-      const dialogRegion = renderer.output.interaction.hitRegions.find(
-        (region) =>
-          region.ownerId.toString() === dialogNodeId || region.targetId.toString() === dialogNodeId,
+      await rendered.user.press(
+        rendered.screen.getByRole("button", { name: "open confirmation dialog" }),
       );
-      if (dialogRegion === undefined) throw new Error("packed consumer dialog button was not rendered");
-      const pointer = await renderer.user.click(
-        dialogRegion.rect.column,
-        dialogRegion.rect.row,
-      );
-      if (!pointer.ok || !model.controllers.dialog.snapshot.open) {
+      if (!model.store.getState().dialogOpen) {
         throw new Error("packed consumer pointer dispatch did not open the dialog");
       }
-      const invalidKeyboard = await renderer.user.keyboard("");
-      if (invalidKeyboard.ok || invalidKeyboard.error.code !== "component-test-invalid-input") {
-        throw new Error("packed consumer did not expose a typed keyboard input error");
+      await rendered.user.keyboard("{Escape}");
+      if (model.store.getState().dialogOpen) {
+        throw new Error("packed consumer keyboard dispatch did not close the dialog");
       }
       model.appendStreamChunk("packed\\n");
       model.flushStream();
-      const transcript = model.controllers.transcript.snapshot;
+      const transcript = model.transcript.snapshot;
       if (transcript.entries.at(-1)?.content !== "packed") {
         throw new Error("packed consumer did not append stream content");
       }
@@ -1478,38 +1452,26 @@ async function main() {
         throw new Error("packed consumer did not append stream content");
       }
       const product = createAgentProductModel();
-      const productRoot = createRoot({ actions: product.actions });
-      productRoot.render(product.element);
-      const productRenderer = testRender(productRoot, {
-        actionRegistry: productRoot.actionRegistry,
-        viewport: { columns: 80, rows: 24 },
-      });
-      if (!productRenderer.screen.text.includes("Inspecting the repository")) {
+      const productRendered = await render(product.element, { columns: 80, rows: 24, tailwind });
+      if (!productRendered.frame().includes("Inspecting the repository")) {
         throw new Error("packed consumer did not render the agent stream");
       }
-      const approval = productRenderer.screen.getByRole("button", { name: "approve" });
-      const approved = await productRenderer.user.clickTarget(approval);
-      if (
-        !approved.ok ||
-        product.approvals.snapshot.pending.length !== 0 ||
-        product.approvals.snapshot.history.at(-1)?.decision !== "approved"
-      ) {
+      await productRendered.user.press(
+        productRendered.screen.getByRole("button", { name: "approve" }),
+      );
+      const approvals = product.store.getState();
+      if (approvals.pending.length !== 0 || approvals.history.at(-1)?.decision !== "approved") {
         throw new Error("packed consumer approval action did not dispatch");
       }
-      if (!productRenderer.dispose().ok) throw new Error("packed agent product did not dispose");
-      productRoot.unmount();
+      await productRendered.unmount();
       product.dispose();
-      if (!renderer.dispose().ok) throw new Error("packed consumer renderer did not dispose");
-      root.unmount();
+      await rendered.unmount();
       model.dispose();
-      const disposedAppend = model.controllers.transcript.append({
-        id: "after-dispose",
-        content: "discarded",
-        kind: "plain",
-        role: "assistant",
-      });
-      if (disposedAppend.ok || disposedAppend.error.code !== "controller-disposed") {
-        throw new Error("packed consumer did not expose a typed disposed-controller error");
+      const disposedAppend = model.transcript.append([
+        { id: "after-dispose", content: "discarded", kind: "plain", role: "assistant" },
+      ]);
+      if (disposedAppend !== false) {
+        throw new Error("packed consumer did not reject an append after dispose");
       }
     `;
     const probePath = path.join(temporaryDirectory, "probe.mjs");

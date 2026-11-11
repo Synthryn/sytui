@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdtempSync,
   mkdirSync,
@@ -414,16 +415,20 @@ export function assertPackedArchive(
   }
 }
 
-// `npm pack` reads the on-disk manifest; the native platform pins exist only in the staged copy.
+// `npm pack` reads the on-disk manifest, and the native platform pins exist only in the staged
+// copy. Pack from a throwaway copy of the package so the source tree is never rewritten.
 function withStagedManifest(entry, run) {
-  if (!NATIVE_DEPENDENT_PACKAGES.includes(entry.manifest.name)) return run();
-  const path = join(entry.directory, "package.json");
-  const original = readFileSync(path);
-  writeFileSync(path, `${JSON.stringify(entry.manifest, null, 2)}\n`);
+  if (!NATIVE_DEPENDENT_PACKAGES.includes(entry.manifest.name)) return run(entry.directory);
+  const staging = mkdtempSync(join(tmpdir(), "sytui-pack-stage-"));
   try {
-    return run();
+    cpSync(entry.directory, staging, {
+      recursive: true,
+      filter: (path) => basename(path) !== "node_modules",
+    });
+    writeFileSync(join(staging, "package.json"), `${JSON.stringify(entry.manifest, null, 2)}\n`);
+    return run(staging);
   } finally {
-    writeFileSync(path, original);
+    rmSync(staging, { recursive: true, force: true });
   }
 }
 
@@ -441,7 +446,7 @@ function packPackage(
   let records;
   try {
     records = JSON.parse(
-      withStagedManifest(entry, () =>
+      withStagedManifest(entry, (directory) =>
         runCommand(
           npm.command,
           [
@@ -453,7 +458,7 @@ function packPackage(
             "--json",
             "--loglevel=error",
           ],
-          { cwd: entry.directory, env: environment, label: `packing ${entry.manifest.name}` },
+          { cwd: directory, env: environment, label: `packing ${entry.manifest.name}` },
         ),
       ),
     );
@@ -501,18 +506,15 @@ function takeoverContractCheckFor(target) {
 
 function mediaGuideTypeExample() {
   return [
-    'import { Image } from "@sytui/react";',
-    'import { createMediaSource } from "sytui/ui";',
+    'import { Image } from "sytui";',
     "",
     "export function createBuildPreview(pngBase64: string) {",
-    '  const source = createMediaSource({ mimeType: "image/png", data: pngBase64 });',
     "  return (",
     "    <Image",
     '      alt="Build preview"',
     "      bounds={{ columns: 14, rows: 5 }}",
-    "      columns={20}",
     '      cellFallback="No preview"',
-    "      source={source}",
+    '      source={{ mimeType: "image/png", data: pngBase64 }}',
     "    />",
     "  );",
     "}",
@@ -531,7 +533,6 @@ import {
   type SytuiActionHandlers,
   type UIActionContext,
 } from "sytui";
-import { createActionBinding, ListController } from "sytui/ui";
 import { generateSytuiStarter } from "sytui/starter";
 import { render } from "sytui/testing";
 
@@ -560,8 +561,6 @@ const provider = createThemeCompiler(theme);
 const accent = provider.token("accent");
 const marker = provider.glyph("marker");
 const semanticAccent = token("accent");
-const list = new ListController({ items: [{ id: "ready", label: "ready" }] });
-const binding = createActionBinding({ commandId: "list.activate", title: "activate list item" });
 const actions: SytuiActionHandlers = {
   "list.activate": (context: UIActionContext): void => {
     void context;
@@ -571,7 +570,7 @@ const start: typeof run = run;
 const startOptions = { actions, theme };
 const starter = generateSytuiStarter;
 const testRenderer: typeof render = render;
-void [start, startOptions, binding, list, accent, marker, semanticAccent, starter, testRenderer];
+void [start, startOptions, accent, marker, semanticAccent, starter, testRenderer];
 `;
   }
   if (name === "@sytui/controllers") {
@@ -637,8 +636,6 @@ function writeConsumerRuntimeVerification(directory, target, nativePackages) {
     target.manifest.name === "sytui"
       ? `
 const facade = await import(packageNames[0]);
-const { UI_THEME_PRESETS } = await import([packageNames[0], "ui"].join("/"));
-const { jsx, jsxs } = await import("@sytui/jsx/jsx-runtime");
 const theme = facade.defineTheme({
   id: "packed-facade-theme",
   mode: "dark",
@@ -658,152 +655,6 @@ assert.equal(compiled.value.style.paint.foreground, "cyan");
 const resolvedTheme = provider.resolve({ ascii: true });
 assert.equal(resolvedTheme.ok, true);
 assert.equal(resolvedTheme.value.glyphs.marker.ascii, "+");
-const stateRoot = facade.createSytuiRenderRoot();
-const stateContext = {
-  events: [],
-  interaction: { focusedNodeId: null, terminalFocused: true, viewport: { columns: 32, rows: 4 } },
-  previousFrame: null,
-  reason: "initial",
-};
-const presetTheme = facade.defineTheme({
-  ...UI_THEME_PRESETS.dark,
-  id: "packed-preset-theme",
-  tokens: { ...UI_THEME_PRESETS.dark.tokens, brand: "magenta" },
-});
-const presetRoot = facade.createSytuiRenderRoot({ theme: presetTheme });
-for (const columns of [20, 120]) {
-  const output = presetRoot(jsx("text", { className: "fg-accent", text: "ready" }), {
-    ...stateContext,
-    interaction: { ...stateContext.interaction, viewport: { columns, rows: 4 } },
-  });
-  assert.equal(output.nativeOnly, true);
-  assert.ok(
-    output.scene?.nodes.some(
-      (node) => node.kind === "Text" && node.style.paint.foreground === "magenta",
-    ),
-  );
-}
-const incompleteTheme = facade.defineTheme({
-  id: "packed-incomplete-theme",
-  mode: "dark",
-  colorDepth: "ansi16",
-  tokens: {
-    surface: "black",
-    text: "white",
-    accent: "cyan",
-    "custom-role": "untrusted-theme-value",
-  },
-  glyphs: {},
-});
-assert.throws(
-  () =>
-    facade.createSytuiRenderRoot({ theme: incompleteTheme })(
-      jsx("text", { text: "theme probe" }),
-      stateContext,
-    ),
-  (error) => {
-    assert.equal(error.code, "SYTUI_APP_RENDER_FAILURE");
-    assert.equal(
-      error.message,
-      "theme is missing required semantic tokens: canvas, raised, muted, heading, focus, selection, border, success, warning, danger",
-    );
-    assert.equal(error.remedy, "start from a built-in UI theme preset and override its token values");
-    assert.equal(error.redacted, true);
-    assert.equal(JSON.stringify(error).includes("untrusted-theme-value"), false);
-    return true;
-  },
-);
-const invalidThemePath = "/private/custom-theme.json";
-const invalidTheme = facade.defineTheme({ ...presetTheme, id: invalidThemePath });
-assert.throws(
-  () =>
-    facade.createSytuiRenderRoot({ theme: invalidTheme })(jsx("text", { text: "path probe" }), stateContext),
-  (error) => {
-    assert.equal(error.code, "SYTUI_APP_RENDER_FAILURE");
-    assert.equal(JSON.stringify(error).includes(invalidThemePath), false);
-    return true;
-  },
-);
-const initialStateElement = jsxs("view", {
-  id: 10n,
-  className: "bg-surface focus-within:bg-focus",
-  children: [
-    jsx("text", {
-      id: 11n,
-      className: "fg-text focus:fg-danger",
-      text: "focused",
-      style: { interaction: { focusable: true } },
-    }),
-    jsx("text", {
-      id: 12n,
-      className: "fg-text selected:fg-success active:fg-warning",
-      semantics: { role: "button", state: { selected: true } },
-      text: "selected",
-    }),
-    jsx("text", {
-      id: 13n,
-      className: "fg-text disabled:fg-muted",
-      semantics: { role: "button", state: { disabled: true } },
-      text: "disabled",
-    }),
-  ],
-});
-const initialStateFrame = stateRoot(initialStateElement, stateContext);
-initialStateFrame.onCommit?.();
-const nextStateElement = jsxs("view", {
-  id: 10n,
-  className: "bg-surface focus-within:bg-focus",
-  children: [
-    jsx("text", {
-      id: 11n,
-      className: "fg-text focus:fg-danger",
-      text: "focused",
-      style: { interaction: { focusable: true } },
-    }),
-    jsx("text", {
-      id: 12n,
-      className: "fg-text selected:fg-success active:fg-warning",
-      text: "selected",
-    }),
-    jsx("text", { id: 13n, className: "fg-text disabled:fg-muted", text: "disabled" }),
-  ],
-});
-const nextStateOutput = stateRoot(nextStateElement, {
-  ...stateContext,
-  interaction: { ...stateContext.interaction, focusedNodeId: 11n },
-  events: [
-    {
-      command: null,
-      event: {
-        action: "press",
-        button: "primary",
-        column: 1,
-        delta: 0,
-        modifiers: [],
-        row: 0,
-        routeGeneration: "1",
-        type: "mouse",
-      },
-      handled: true,
-      keyboard: null,
-      pointer: null,
-      route: "pointer",
-      targetId: 12n,
-      terminalFocused: true,
-      viewport: { columns: 32, rows: 4 },
-    },
-  ],
-});
-assert.equal(nextStateOutput.nativeOnly, true);
-assert.ok(nextStateOutput.nativeRoot !== undefined);
-const nextStatePaints = [
-  nextStateOutput.nativeRoot.props.style?.paint,
-  ...nextStateOutput.nativeRoot.children.map((child) => child.props.style?.paint),
-];
-assert.ok(nextStatePaints.some((paint) => paint?.foreground === "danger"));
-assert.ok(nextStatePaints.some((paint) => paint?.background === "focus"));
-assert.ok(nextStatePaints.some((paint) => paint?.foreground === "warning"));
-assert.ok(!nextStatePaints.some((paint) => paint?.foreground === "dark-muted"));
 `
       : "";
   writeFileSync(
@@ -1012,12 +863,8 @@ export function runPackCheck(
   );
   if (target === undefined) throw new Error(`not an R1 SyTUI package: ${targetDirectory}`);
   offlineInstall ||= target.manifest.name === "@sytui/react";
-  const packedConsumerTestPackages =
-    target.manifest.name === "sytui"
-      ? ["@sytui/testing", "@sytui/ui"]
-      : target.manifest.name === "@sytui/react"
-        ? ["@sytui/testing"]
-        : [];
+  // The React consumer fixture renders public `sytui` components through `sytui/testing`.
+  const packedConsumerTestPackages = target.manifest.name === "@sytui/react" ? ["sytui"] : [];
   const buildOrderSet = new Set(packageClosure(target, entries));
   for (const name of packedConsumerTestPackages) {
     const testPackage = entries.get(name);

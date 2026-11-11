@@ -205,7 +205,7 @@ function assertRestored(terminal) {
 /** Wait until no frame has been written for several short intervals. */
 async function settle(terminal) {
   let written = -1;
-  for (let quiet = 0; quiet < 6; ) {
+  for (let quiet = 0; quiet < 6;) {
     await new Promise((resolve) => setTimeout(resolve, 10));
     const now = terminal.output.writes.length;
     quiet = now === written ? quiet + 1 : 0;
