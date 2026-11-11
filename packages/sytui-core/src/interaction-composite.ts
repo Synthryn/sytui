@@ -84,6 +84,9 @@ export class CompositeKeyRouter {
   #pendingSince: number | null = null;
   #pendingDeadline: number | null = null;
   #lastNow = 0;
+  /** Derived from `#contracts` only; reset wherever they change. */
+  #conflicts: readonly CompositeKeyConflictDiagnostic[] | null = null;
+  #inspected: readonly CompositeKeyContractInspection[] | null = null;
 
   constructor(options: CompositeKeyRouterOptions = {}) {
     this.#maxContracts = Math.min(
@@ -152,6 +155,8 @@ export class CompositeKeyRouter {
         );
       }
     }
+    this.#conflicts = null;
+    this.#inspected = null;
     this.#contracts.set(
       contract.id,
       Object.freeze({
@@ -181,6 +186,8 @@ export class CompositeKeyRouter {
       if (!registered.ok) return registered;
     }
     this.#contracts = candidate.#contracts;
+    this.#conflicts = null;
+    this.#inspected = null;
     this.clearPending();
     return success(true);
   }
@@ -293,22 +300,22 @@ export class CompositeKeyRouter {
    */
   inspect(): CompositeKeyInspection {
     const diagnostics = this.diagnostics();
-    const contracts = this.contracts().map((contract) => {
-      const signature = keySignature(contract.sequence);
-      if (!signature.ok) return null;
-      return Object.freeze({
-        ...contract,
-        signature: signature.value,
-        display: displayKeySequence(contract.sequence),
-      });
-    });
+    this.#inspected ??= Object.freeze(
+      this.contracts().flatMap((contract) => {
+        const signature = keySignature(contract.sequence);
+        if (!signature.ok) return [];
+        return [
+          Object.freeze({
+            ...contract,
+            signature: signature.value,
+            display: displayKeySequence(contract.sequence),
+          }),
+        ];
+      }),
+    );
     return Object.freeze({
       ...diagnostics,
-      contracts: Object.freeze(
-        contracts.filter(
-          (contract): contract is CompositeKeyContractInspection => contract !== null,
-        ),
-      ),
+      contracts: this.#inspected,
       pendingDisplay:
         diagnostics.pending.length === 0 ? null : displayKeySequence(diagnostics.pending),
     });
@@ -333,6 +340,7 @@ export class CompositeKeyRouter {
    * deterministic exact-match-first dispatch policy.
    */
   conflicts(): readonly CompositeKeyConflictDiagnostic[] {
+    if (this.#conflicts !== null) return this.#conflicts;
     const entries = [...this.#contracts.values()].toSorted((left, right) =>
       compareStableText(left.contract.id, right.contract.id),
     );
@@ -382,7 +390,7 @@ export class CompositeKeyRouter {
         compareStableText(left.contractId, right.contractId) ||
         compareStableText(left.conflictingContractId, right.conflictingContractId),
     );
-    return Object.freeze(conflicts);
+    return (this.#conflicts = Object.freeze(conflicts));
   }
 
   clearPending(): void {
@@ -393,6 +401,8 @@ export class CompositeKeyRouter {
 
   clear(): void {
     this.#contracts.clear();
+    this.#conflicts = null;
+    this.#inspected = null;
     this.clearPending();
   }
 

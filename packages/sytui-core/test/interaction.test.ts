@@ -1175,6 +1175,27 @@ describe("SyTUI interaction kernel", () => {
     ]);
   });
 
+  it("serves cached composite conflicts and inspection until the contracts change", () => {
+    const composites = new CompositeKeyRouter({ allowOverlapping: true });
+    const first = { id: "a", commandId: "a.command", sequence: [stroke("k")] };
+    const second = { id: "b", commandId: "b.command", sequence: [stroke("k")] };
+    expect(composites.replace([first])).toMatchObject({ ok: true });
+    expect(composites.conflicts()).toEqual([]);
+    expect(composites.conflicts()).toBe(composites.conflicts());
+    expect(composites.inspect().contracts).toBe(composites.inspect().contracts);
+
+    expect(composites.register(second)).toMatchObject({ ok: true });
+    expect(composites.conflicts()).toHaveLength(1);
+    expect(composites.inspect().contracts.map((contract) => contract.id)).toEqual(["a", "b"]);
+
+    expect(composites.replace([first])).toMatchObject({ ok: true });
+    expect(composites.conflicts()).toEqual([]);
+    expect(composites.inspect().contracts.map((contract) => contract.id)).toEqual(["a"]);
+
+    composites.clear();
+    expect(composites.inspect().contracts).toEqual([]);
+  });
+
   it("bounds untrusted keymap inspection output and marks truncation", () => {
     const commands: StoredCommand[] = [];
     for (let index = 0; index < MAX_INTERACTION_COMMANDS + 1; index += 1) {
