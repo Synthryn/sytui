@@ -191,31 +191,22 @@ void test("active:scale-95 shrinks the surface while the press is held", { skip 
   assertScaled(last(run), rest, 0.95);
 });
 
-// Blocked: in a real run (not `user.advanceTime`) a hover-started transition renders its first
-// frame and then no wake frame follows (NativeMotionWake fires, but the "native-motion" source
-// notification produces no native commit), so the box never leaves its first step. Remove the
-// skip once real-time motion frames are driven.
-const transitionSkip = skip || "real-time motion wake produces no frames (see comment)";
-void test(
-  "a translate transition moves the surface through intermediate boxes",
-  { skip: transitionSkip },
-  () => {
-    const classes = "hover:translate-x-16 transition-transform duration-1000 ease-linear";
-    const run = card(classes, { act: HOVER });
-    const path = boxes(run);
-    const rest = path[0];
-    const end = path.at(-1);
-    assertMoved(end, rest, 64, 0);
-    const lefts = path.map((box) => box.left);
-    assert.ok(
-      lefts.some((left) => left > rest.left && left < end.left),
-      `the transition passes through intermediate positions: ${lefts.join(",")}`,
-    );
-    for (let at = 1; at < lefts.length; at += 1) {
-      assert.ok(lefts[at] >= lefts[at - 1], `the card never moves backwards: ${lefts.join(",")}`);
-    }
-  },
-);
+void test("a translate transition moves the surface through intermediate boxes", { skip }, () => {
+  const classes = "hover:translate-x-16 transition-transform duration-1000 ease-linear";
+  const run = card(classes, { act: HOVER });
+  const path = boxes(run);
+  const rest = path[0];
+  const end = path.at(-1);
+  assertMoved(end, rest, 64, 0);
+  const lefts = path.map((box) => box.left);
+  assert.ok(
+    lefts.some((left) => left > rest.left && left < end.left),
+    `the transition passes through intermediate positions: ${lefts.join(",")}`,
+  );
+  for (let at = 1; at < lefts.length; at += 1) {
+    assert.ok(lefts[at] >= lefts[at - 1], `the card never moves backwards: ${lefts.join(",")}`);
+  }
+});
 
 void test("the cell route keeps the layout box under every transform class", { skip }, () => {
   const plain = renderCells(card("", { cell: true }).transcript, VIEWPORT);

@@ -107,7 +107,12 @@ export class NativeFacadeRuntime<State> {
   notifySourceCommit: ((source: string) => void) | null = null;
   readonly motionWake = new NativeMotionWake(
     () => !this.disposed && !this.disposing,
-    () => this.notifySourceCommit?.("native-motion"),
+    () => {
+      // The prepared root is already current, so reconcile would skip; invalidate the native epoch
+      // so the wake yields a commit and the engine advances motion.
+      this.nativeRootEpoch = -1n;
+      this.notifySourceCommit?.("native-motion");
+    },
   );
   disposed = false;
   disposing = false;
