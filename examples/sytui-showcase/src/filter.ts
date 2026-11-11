@@ -10,8 +10,8 @@ function subsequence(query: string, text: string): boolean {
 /**
  * How well `query` finds `doc`, lower is better, `null` for no match: its exact initials, a name
  * prefix, the initials of its words (`tg` finds ToggleButtonGroup, `ta` TextArea) or its first and
- * last letter (`bs` finds Breadcrumbs), the start of any word, any part of the name, then its
- * letters in order.
+ * last letter (`bs` finds Breadcrumbs), the start of any word, any part of the name or the last
+ * letters of its words (`gt` finds TagList), then its letters in order.
  */
 function rank(doc: ComponentDoc, query: string): number | null {
   const name = doc.name.toLowerCase();
@@ -19,6 +19,7 @@ function rank(doc: ComponentDoc, query: string): number | null {
     word.toLowerCase(),
   );
   const initials = words.map((word) => word[0]).join("");
+  const finals = words.map((word) => word.at(-1)).join("");
   if (query.length > 1 && query === initials) return -1;
   if (name.startsWith(query)) return 0;
   if (subsequence(query, initials)) return 1;
@@ -30,13 +31,18 @@ function rank(doc: ComponentDoc, query: string): number | null {
   )
     return 1;
   if (words.some((word) => word.startsWith(query))) return 2;
-  if (name.includes(query)) return 3;
+  if (name.includes(query) || (query.length > 1 && query === finals)) return 3;
   return subsequence(query, name) ? 4 : null;
 }
 
+/** Whether `doc` is a part of another component (TableBody of Table), which ranks behind it. */
+function isPart(doc: ComponentDoc, docs: readonly ComponentDoc[]): boolean {
+  return docs.some((other) => other !== doc && doc.name.startsWith(other.name));
+}
+
 /**
- * The docs matching `query` (blank matches all, in the given order), best match first and the
- * shorter name first among equals, so a name prefix or its initials plus Enter opens the page.
+ * The docs matching `query` (blank matches all, in the given order), best match first, a whole
+ * component before its parts and the shorter name first among equals, so a name prefix or its initials plus Enter opens the page.
  */
 export function filterDocs(docs: readonly ComponentDoc[], query: string): ComponentDoc[] {
   const needle = query.trim().toLowerCase();
@@ -44,8 +50,8 @@ export function filterDocs(docs: readonly ComponentDoc[], query: string): Compon
   return docs
     .flatMap((doc) => {
       const at = rank(doc, needle);
-      return at === null ? [] : [{ doc, at }];
+      return at === null ? [] : [{ doc, at, part: isPart(doc, docs) }];
     })
-    .toSorted((a, b) => a.at - b.at || a.doc.name.length - b.doc.name.length)
+    .toSorted((a, b) => a.at - b.at || +a.part - +b.part || a.doc.name.length - b.doc.name.length)
     .map(({ doc }) => doc);
 }

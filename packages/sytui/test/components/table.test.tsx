@@ -408,9 +408,11 @@ describe("Table in a Virtualizer", () => {
     expect(lines(view)[0]).toContain("Name");
     expect(lines(view)[1]).toContain("r0");
     expect(mountedRows(view)).toBeLessThanOrEqual(WINDOW);
-    // The host focuses the first header; Down enters the first row's cells.
-    expect(focusedText()).toBe("Name");
-    for (let step = 1; step <= 26; step += 1) await view.user.keyboard("{ArrowDown}");
+    // The host focuses the first tab stop, the first row; Right enters its cells.
+    expect(focusedText()).toBe("r0R0");
+    await view.user.keyboard("{ArrowRight}");
+    expect(focusedText()).toBe("r0");
+    for (let step = 1; step <= 25; step += 1) await view.user.keyboard("{ArrowDown}");
     expect(focusedText()).toBe("r25");
     expect(lines(view).some((line) => line.startsWith("r25"))).toBe(true);
     expect(mountedRows(view)).toBeLessThanOrEqual(WINDOW);
@@ -431,7 +433,7 @@ describe("Table in a Virtualizer", () => {
       columns: 30,
       rows: 10,
     });
-    await view.user.keyboard("{ArrowDown}{Space}");
+    await view.user.keyboard("{Space}{ArrowRight}");
     await view.user.keyboard("{Control>}{End}{/Control}{ArrowLeft}{ArrowLeft}");
     expect(focusedText()).toBe("□");
     await view.user.keyboard("{Space}");

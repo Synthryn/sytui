@@ -80,7 +80,7 @@ describe("sidebar", () => {
   });
 
   it("opens a page with a click", async () => {
-    const view = await mount(80);
+    const view = await mount(80, 120);
     await view.user.press(view.getByRole("link", { name: "Slider" }));
     expect(page(view, "Slider")).toBe(true);
     expect(view.getByRole("link", { name: "Slider" }).role).toBe("link");
