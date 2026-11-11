@@ -22,6 +22,7 @@ import {
   nativeOutputReceipt,
   renderContext,
   directSource,
+  fakeDirectOutput,
 } from "./native-facade-fixtures.ts";
 import { frame } from "../../sytui-host-node/test/frame-fixture.ts";
 
@@ -41,18 +42,14 @@ function realConsumer(
     interaction.dispatch({ type: "resize", columns: 80, rows: 24, routeGeneration: "1" }).ok,
   ).toBe(true);
   const listener = { current: null as (() => void) | null };
-  const source = sourceFixture(listener);
+  const { source } = directSource(listener);
   const session = new FakeNativeSession();
   const applied: NativeAppliedCommit[] = [];
   const abortedCorrelations: string[] = [];
   let frameNumber = 0;
   const tracked = trackNativeRoot(() => {
     const id = String(++frameNumber);
-    return {
-      frame: { ...frame(id), sceneRevision: "1" },
-      artifacts: nativeInteractionArtifacts(),
-      nativeRoot: element,
-    };
+    return fakeDirectOutput({ frame: { ...frame(id), sceneRevision: "1" } });
   });
   const bridge = createNativeFacadeBridge({
     source,
@@ -214,11 +211,7 @@ function foreignPublicationFixture() {
     sessionGeneration: "2",
     accessibility: accessibility.value,
   };
-  const foreign = trackNativeRoot(() => ({
-    frame: frame("1"),
-    artifacts,
-    nativeRoot: { ...element, key: "foreign" },
-  }));
+  const foreign = trackNativeRoot(() => fakeDirectOutput({ artifacts, frame: frame("1") }));
   const consumer = realConsumer(
     undefined,
     (bytes): Promise<NodeHostWriteReceipt> => consumer.host.host.writeNativeOutput(bytes),

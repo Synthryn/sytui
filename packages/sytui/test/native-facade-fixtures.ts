@@ -30,6 +30,7 @@ import {
   type PlainRouteConfiguration,
   type WriterSink,
 } from "@sytui/host-node";
+import { decodeSliceMutationCommit } from "@sytui/jsx";
 import type { RouteEvidence } from "@sytui/spec";
 import {
   CommandRegistry,
@@ -39,6 +40,7 @@ import {
   HitTester,
 } from "@sytui/core";
 import { createElement, type ReactNode } from "react";
+import type { DirectInstance } from "@sytui/react";
 import { createNativeFacadeBridge, trackNativeRoot } from "../src/native-facade.ts";
 import { createDirectAppAssembly } from "../src/direct-app-assembly.ts";
 import type {
@@ -77,6 +79,28 @@ function requireNativeOutputWatermark(
   return watermark;
 }
 
+/** The native node ids of every mounted overlay root and its descendants. */
+function overlayNodes(source: FrameSource<null>): string[] {
+  const nodes: string[] = [];
+  const visit = (instance: DirectInstance): void => {
+    nodes.push(instance.handle.node.toString(10));
+    for (const child of instance.children) visit(child);
+  };
+  for (const request of source.direct.overlays()) {
+    for (const root of request.overlays.roots) visit(root);
+  }
+  return nodes;
+}
+
+/** The mutation transaction a real native session would admit: the batch's terminal commit. */
+function commitTransaction(bytes: Uint8Array): string {
+  const commit = decodeSliceMutationCommit(bytes).operations.find(
+    (operation) => operation.kind === "commit",
+  );
+  if (commit === undefined || commit.kind !== "commit") throw new Error("native batch has no commit");
+  return commit.transaction.toString(10);
+}
+
 class FakeNativeSession implements NativeSessionHandle {
   readonly headless: boolean;
   readonly commits: Uint8Array[] = [];
@@ -98,6 +122,8 @@ class FakeNativeSession implements NativeSessionHandle {
     | ((transaction: string, context: NativeCommitContext) => NativeFrameSnapshot)
     | null = null;
   reuseCommitTransactions = false;
+  /** Native nodes the reported geometry places beyond the target bindings (an overlay plan needs its roots placed). */
+  placedNodes: () => readonly string[] = () => [];
   delayNextCommit = false;
   failNextDrainWithRecovery = false;
   disposeError: Error | null = null;
@@ -176,7 +202,7 @@ class FakeNativeSession implements NativeSessionHandle {
     this.commits.push(new Uint8Array(bytes));
     if (context !== undefined) this.contexts.push(context);
     this.#revision += 1;
-    const transaction = this.reuseCommitTransactions ? "1" : String(this.#revision);
+    const transaction = this.reuseCommitTransactions ? "1" : commitTransaction(bytes);
     const appliedContext = context ?? {
       sessionGeneration: "1",
       sceneRevision: "0",
@@ -209,8 +235,12 @@ class FakeNativeSession implements NativeSessionHandle {
   }
 
   #appliedCommit(transaction: string, context: NativeCommitContext): NativeAppliedCommit {
-    const bindings = context.targetBindings ?? [];
-    const placements = bindings.map((binding, index) => {
+    const bound = (context.targetBindings ?? []).map(({ nativeNode, generation }) => ({
+      nativeNode,
+      generation,
+    }));
+    const extra = this.placedNodes().map((nativeNode) => ({ nativeNode, generation: "1" }));
+    const placements = [...bound, ...extra].map((binding, index) => {
       const rect = { column: 0, row: index, width: 1, height: 1 };
       return {
         node: binding.nativeNode,
@@ -794,6 +824,8 @@ function encodedNativeKey(): Uint8Array {
 interface DirectSourceFixture {
   readonly source: FrameSource<null>;
   readonly rootCommitSource: ReturnType<typeof trackNativeRoot>;
+  /** Settles once the application compiler exists: trees rendered before it mount after it. */
+  readonly ready: Promise<void>;
   /** Renders `tree` (when given) and runs one frame through prepare and commit. */
   readonly commit: (tree?: ReactNode, viewport?: UIViewport) => SytuiRenderOutput;
 }
@@ -804,17 +836,19 @@ const FIXTURE_STYLE = Object.freeze({ theme: undefined, styleEnvironment: undefi
 function directSource(
   listener: { current: (() => void) | null },
   initial: ReactNode = createElement("text", null, "ready"),
+  fixtureViewport: UIViewport = FIXTURE_VIEWPORT,
 ): DirectSourceFixture {
   const assembly = createDirectAppAssembly({});
   assembly.source.direct.bind({
     focusedNode: () => null,
     defaultFocusTarget: () => null,
+    isInputBound: () => false,
     focus: () => undefined,
     style: () => FIXTURE_STYLE,
   });
   const tracked = trackNativeRoot(assembly.renderRoot);
   let started = false;
-  const commit = (tree?: ReactNode, viewport: UIViewport = FIXTURE_VIEWPORT): SytuiRenderOutput => {
+  const commit = (tree?: ReactNode, viewport: UIViewport = fixtureViewport): SytuiRenderOutput => {
     const context: SytuiRenderContext = {
       ...renderContext,
       interaction: { ...renderContext.interaction, viewport },
@@ -851,7 +885,7 @@ function directSource(
       return unsubscribe;
     },
   });
-  return { source, rootCommitSource, commit };
+  return { source, rootCommitSource, ready: assembly.ready, commit };
 }
 
 /** The source alone, for callers that publish their own roots. */
@@ -870,16 +904,30 @@ function sourceWithSubscribeFailure(error: Error): FrameSource<null> {
   };
 }
 
+let fakeOutputSource: DirectSourceFixture | undefined;
+
+/** One source allocates every fake root's transaction, so no two roots share one; ids start clear of host frame ids. */
+function fakeOutputSourceFixture(): DirectSourceFixture {
+  const fixture = directSource({ current: null });
+  for (let skipped = 0; skipped < 1000; skipped += 1) {
+    fixture.source.direct.transactionAllocator.allocate();
+  }
+  return fixture;
+}
+
 /** A fake root output that carries a real empty native commit and the fixture artifacts. */
 function fakeDirectOutput(extra: Partial<SytuiRenderOutput> = {}): SytuiRenderOutput {
-  const { source } = directSource({ current: null });
-  return {
-    nativeFrameId: "fixture",
-    nativeOnly: true,
+  const { source } = (fakeOutputSource ??= fakeOutputSourceFixture());
+  const base = {
     artifacts: nativeInteractionArtifacts(),
     direct: { encoded: source.direct.emptyCommit(), changed: false, submitted: false },
-    ...extra,
-  } as SytuiRenderOutput;
+  };
+  // A framed output carries its frame; a native-only one carries a frame id.
+  return (
+    extra.frame === undefined
+      ? { nativeFrameId: "fixture", nativeOnly: true, ...base, ...extra }
+      : { ...base, ...extra }
+  ) as SytuiRenderOutput;
 }
 
 function recoveryFacadeFixture(recoveryAdmission: FakeNativeSession["recoveryAdmission"]) {
@@ -1099,6 +1147,7 @@ export {
   ScriptedFramedNativeSession,
   directSource,
   fakeDirectOutput,
+  overlayNodes,
   sourceFixture,
   sourceWithSubscribeFailure,
   throwForCommitPhase,

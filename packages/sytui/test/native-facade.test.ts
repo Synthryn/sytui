@@ -1,3 +1,4 @@
+import { createElement, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -22,7 +23,6 @@ import {
   createNativeFacadeBridge,
   trackNativeRoot,
 } from "../src/native-facade.ts";
-import { createSytuiRenderRoot } from "../src/index.ts";
 import { nativeCommitContext as productionNativeCommitContext } from "../src/native-facade-context.ts";
 import {
   admitNativeInput,
@@ -64,6 +64,7 @@ import {
   ScriptedFramedNativeSession,
   type ScriptedOutputStep,
   directSource,
+  overlayNodes,
   sourceWithSubscribeFailure,
   throwForCommitPhase,
   withTimeout,
@@ -85,6 +86,16 @@ function requireError(value: unknown): Error {
 function requireAggregateError(value: unknown): AggregateError {
   if (!(value instanceof AggregateError)) throw new Error("expected aggregate disposal failure");
   return value;
+}
+
+/** A background with a modal overlay over it. */
+function overlayTree(background: string): ReactElement {
+  return createElement(
+    "view",
+    null,
+    createElement("text", null, background),
+    createElement("overlay", { layer: "modal" }, createElement("text", null, "overlay")),
+  );
 }
 
 describe("native public facade bridge", () => {
@@ -127,11 +138,7 @@ describe("native public facade bridge", () => {
 
   it("admits startup viewport evidence once when a root commit source is present", async () => {
     const session = new FakeNativeSession();
-    const tracked = trackNativeRoot(() => ({
-      nativeFrameId: "startup",
-      nativeOnly: true as const,
-      nativeRoot: element,
-    }));
+    const tracked = trackNativeRoot(() => fakeDirectOutput({ nativeFrameId: "startup" }));
     const bridge = createNativeFacadeBridge({
       ...directSource({ current: null }),
       viewport: { columns: 80, rows: 24 },
@@ -193,12 +200,7 @@ describe("native public facade bridge", () => {
 
   it("starts native output from prepared artifacts before the first public commit", async () => {
     const artifacts = nativeInteractionArtifacts();
-    const tracked = trackNativeRoot(() => ({
-      artifacts,
-      nativeFrameId: "initial",
-      nativeOnly: true as const,
-      nativeRoot: element,
-    }));
+    const tracked = trackNativeRoot(() => fakeDirectOutput({ artifacts, nativeFrameId: "initial" }));
     const output = tracked.renderRoot(element, renderContext);
     const interaction = new InputInteractionHost({
       commands: new CommandRegistry(),
@@ -614,29 +616,14 @@ describe("native public facade bridge", () => {
   });
 
   it("diffs an admitted overlay follow-up against the presented frame", async () => {
-    const renderRoot = createSytuiRenderRoot({
-      defaultViewport: { columns: 20, rows: 4 },
-    });
-    const tracked = trackNativeRoot(renderRoot);
-    const root = View({
-      children: [
-        Text({ text: "background" }),
-        Overlay({ layer: "modal", children: Text({ text: "overlay" }) }),
-      ],
-    });
-    const rendered = tracked.renderRoot(root, {
-      ...renderContext,
-      interaction: {
-        ...renderContext.interaction,
-        viewport: { columns: 20, rows: 4 },
-      },
-    });
+    const viewport = { columns: 20, rows: 4 };
+    const fixture = directSource({ current: null }, overlayTree("background"), viewport);
     const session = new FakeNativeSession();
+    session.placedNodes = () => overlayNodes(fixture.source);
     const writes: Uint8Array[] = [];
     const bridge = createNativeFacadeBridge({
-      ...directSource({ current: null }),
-      viewport: { columns: 20, rows: 4 },
-      rootCommitSource: tracked,
+      ...fixture,
+      viewport,
       sessionFactory: () => session,
       onOutput: (bytes) => {
         writes.push(new Uint8Array(bytes));
@@ -644,8 +631,7 @@ describe("native public facade bridge", () => {
       },
     });
 
-    rendered.onPrepare?.();
-    rendered.onCommit?.();
+    await fixture.ready;
     await bridge.start();
 
     expect(session.contexts).toHaveLength(2);
@@ -656,44 +642,24 @@ describe("native public facade bridge", () => {
   });
 
   it("reuses a stable admitted overlay plan for an incremental background update", async () => {
-    const renderRoot = createSytuiRenderRoot({ defaultViewport: { columns: 20, rows: 4 } });
-    const tracked = trackNativeRoot(renderRoot);
-    const context = {
-      ...renderContext,
-      interaction: {
-        ...renderContext.interaction,
-        viewport: { columns: 20, rows: 4 },
-      },
-    };
+    const viewport = { columns: 20, rows: 4 };
+    const fixture = directSource({ current: null }, overlayTree("background"), viewport);
     const session = new FakeNativeSession();
+    session.placedNodes = () => overlayNodes(fixture.source);
     const writes: Uint8Array[] = [];
     const bridge = createNativeFacadeBridge({
-      ...directSource({ current: null }),
-      viewport: { columns: 20, rows: 4 },
-      rootCommitSource: tracked,
+      ...fixture,
+      viewport,
       sessionFactory: () => session,
       onOutput: (bytes) => {
         writes.push(new Uint8Array(bytes));
         return nativeOutputReceipt(bytes, writes.length);
       },
     });
-    const render = (background: string): void => {
-      const output = tracked.renderRoot(
-        View({
-          children: [
-            Text({ text: background }),
-            Overlay({ layer: "modal", children: Text({ text: "overlay" }) }),
-          ],
-        }),
-        context,
-      );
-      output.onPrepare?.();
-      output.onCommit?.();
-    };
 
-    render("background");
+    await fixture.ready;
     await bridge.start();
-    render("background updated");
+    fixture.commit(overlayTree("background updated"));
     await bridge.whenIdle();
 
     expect(session.contexts).toHaveLength(3);
@@ -707,35 +673,21 @@ describe("native public facade bridge", () => {
   });
 
   it("diffs a scene that removes retained nodes against the presented frame", async () => {
-    const renderRoot = createSytuiRenderRoot({ defaultViewport: { columns: 20, rows: 8 } });
-    const tracked = trackNativeRoot(renderRoot);
-    const context = {
-      ...renderContext,
-      interaction: { ...renderContext.interaction, viewport: { columns: 20, rows: 8 } },
-    };
-    const initialOutput = tracked.renderRoot(
-      View({ children: Array.from({ length: 8 }, (_, index) => Text({ text: `row ${index}` })) }),
-      context,
+    const viewport = { columns: 20, rows: 8 };
+    const rows = Array.from({ length: 8 }, (_, index) =>
+      createElement("text", { key: index }, `row ${index}`),
     );
+    const fixture = directSource({ current: null }, createElement("view", null, ...rows), viewport);
     const session = new FakeNativeSession();
-    const source = sourceFixture({ current: null });
     const bridge = createNativeFacadeBridge({
-      source,
-      viewport: { columns: 20, rows: 8 },
-      rootCommitSource: tracked,
+      ...fixture,
+      viewport,
       sessionFactory: () => session,
     });
 
-    initialOutput.onPrepare?.();
-    initialOutput.onCommit?.();
+    await fixture.ready;
     await bridge.start();
-
-    const shorterOutput = tracked.renderRoot(
-      View({ children: [Text({ text: "short" })] }),
-      context,
-    );
-    shorterOutput.onPrepare?.();
-    shorterOutput.onCommit?.();
+    fixture.commit(createElement("view", null, createElement("text", null, "short")));
     await bridge.whenIdle();
 
     expect(session.contexts).toHaveLength(2);

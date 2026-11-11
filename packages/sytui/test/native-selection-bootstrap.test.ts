@@ -14,18 +14,14 @@ import {
   FakeNativeSession,
   nativeInteractionArtifacts,
   renderContext,
+  fakeDirectOutput,
   sourceFixture,
 } from "./native-facade-fixtures.ts";
 
 describe("native selection frame bootstrap", () => {
   it("publishes a deferred first native frame to text selection", async () => {
     const artifacts = nontrivialArtifacts();
-    const tracked = trackNativeRoot(() => ({
-      artifacts,
-      nativeFrameId: "1",
-      nativeOnly: true as const,
-      nativeRoot: element,
-    }));
+    const tracked = trackNativeRoot(() => fakeDirectOutput({ artifacts, nativeFrameId: "1" }));
     const output = tracked.renderRoot(element, renderContext);
     const interaction = new InputInteractionHost({
       commands: new CommandRegistry(),
@@ -41,7 +37,6 @@ describe("native selection frame bootstrap", () => {
     const bridge = createNativeFacadeBridge({
       source: sourceFixture({ current: null }),
       viewport: { columns: 5, rows: 1 },
-      rootProvider: tracked.rootProvider,
       rootCommitSource: tracked,
       interaction,
       routeGeneration: "1",
