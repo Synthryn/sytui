@@ -1,9 +1,8 @@
 import { mock } from "node:test";
+import { createElement } from "react";
 import { NativeFacadeBridge } from "../dist/native-facade.js";
 import { TextSelectionController } from "../../sytui-controllers/dist/index.js";
 import { createHostedApp } from "../dist/host-internal.js";
-import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
-import { Text } from "../../sytui-ui/dist/index.js";
 
 const SOURCE = "native PTY selection proof";
 const COLUMNS = 80;
@@ -288,9 +287,8 @@ try {
       mouseCapture: "capture",
       onRead: observeRead,
     },
-    element: nativeScreen(
-      createNativeStateSource({ initialState: null, render: () => Text({ text: SOURCE }) }),
-    ),
+    // `selectable` is what makes text selectable on the direct path.
+    element: createElement("text", { selectable: true }, SOURCE),
     textSelection: initialSelection,
     render: { defaultViewport: { columns: COLUMNS, rows: ROWS } },
   });

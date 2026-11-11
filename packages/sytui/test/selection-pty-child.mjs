@@ -1,13 +1,8 @@
-import { createHostedApp } from "sytui/_internal/host";
-import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
-import { Text } from "sytui/ui";
+import { createElement } from "react";
+import { run } from "sytui";
+import { TextSelectionController } from "@sytui/controllers";
 
-const app = createHostedApp({
-  element: nativeScreen(
-    createNativeStateSource({
-      initialState: null,
-      render: () => Text({ text: "selectable words on one line" }),
-    }),
-  ),
-});
-await app.run();
+// The `selectable` text property is the only way to mark text selectable on the direct path.
+await run(createElement("text", { selectable: true }, "selectable words on one line"), {
+  textSelection: new TextSelectionController({ active: true }),
+}).waitUntilExit();
