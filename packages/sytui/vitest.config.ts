@@ -40,6 +40,10 @@ export default defineConfig({
         replacement: fileURLToPath(new URL("../sytui-jsx/src/index.ts", import.meta.url)),
       },
       {
+        find: /^sytui\/legacy-native$/u,
+        replacement: fileURLToPath(new URL("./src/legacy-native/index.ts", import.meta.url)),
+      },
+      {
         find: /^sytui\/legacy-native\/jsx-runtime$/u,
         replacement: fileURLToPath(new URL("./src/legacy-native/jsx-runtime.ts", import.meta.url)),
       },

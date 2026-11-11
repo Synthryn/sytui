@@ -751,7 +751,11 @@ function assertPtyResult(scenario, result) {
   assert.match(visible, /resize 20x30/u);
   assert.match(visible, /viewport 20x30/u);
   assert.ok((visible.match(/enter/gu)?.length ?? 0) >= 2, "input action did not reach the app");
-  assert.ok(output.includes("\u001b[0;39;48;5;4m  "), "card padding was not background-filled");
+  assert.match(
+    output,
+    new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-9;]*48;5;[0-9]+m {2}`, "u"),
+    "card padding was not background-filled",
+  );
   assert.ok(output.includes(ALT_SCREEN_SETUP), "missing alternate-screen setup");
   const setupSequences = [CURSOR_HIDE];
   const teardownSequences = [CURSOR_SHOW, ALT_SCREEN_TEARDOWN];

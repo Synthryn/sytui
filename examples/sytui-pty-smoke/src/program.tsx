@@ -1,67 +1,21 @@
-import { Button, Stack, Text, useRenderContext, useSyncExternalStore } from "@sytui/react";
+import { useSyncExternalStore } from "react";
+import { useRenderContext } from "@sytui/react";
 import {
-  defineTheme,
+  Button,
+  componentThemeCss,
   run,
   type SytuiInputEvent,
   type SytuiInputReadReceipt,
-  type SytuiActionHandlers,
   type SytuiHandle,
-  type SytuiAppOptions,
+  type RunOptions,
   type SytuiJobControlHooks,
 } from "sytui";
-import { createActionBinding, withUIThemeGlyphs } from "sytui/ui";
 
 const INITIAL_VIEWPORT = Object.freeze({ columns: 80, rows: 24 });
 const OBSERVED_CONPTY_BUILD = readConptyBuild();
-const SMOKE_THEME = withUIThemeGlyphs(
-  defineTheme({
-    id: "sytui-pty-smoke",
-    mode: "dark",
-    colorDepth: "ansi256",
-    tokens: {
-      canvas: "black",
-      surface: "black",
-      raised: "bright-black",
-      card: "blue",
-      text: "white",
-      heading: "bright-white",
-      accent: "cyan",
-      muted: "bright-black",
-      focus: "bright-cyan",
-      selection: "blue",
-      border: "bright-black",
-      success: "green",
-      warning: "yellow",
-      danger: "red",
-    },
-    glyphs: {},
-  }),
-);
-const ROOT_STYLE = Object.freeze({
-  layout: Object.freeze({
-    direction: "column" as const,
-    width: Object.freeze({ kind: "fraction" as const, weight: 1 }),
-    height: Object.freeze({ kind: "fraction" as const, weight: 1 }),
-    padding: 1,
-  }),
-});
-const CARD_STYLE = Object.freeze({
-  layout: Object.freeze({
-    direction: "column" as const,
-    width: Object.freeze({ kind: "cells" as const, value: 34 }),
-    height: Object.freeze({ kind: "cells" as const, value: 7 }),
-    padding: 1,
-  }),
-  paint: Object.freeze({ background: "card", foreground: "text" }),
-});
-const NARROW_CARD_STYLE = Object.freeze({
-  layout: Object.freeze({
-    ...CARD_STYLE.layout,
-    width: Object.freeze({ kind: "fraction" as const, weight: 1 }),
-    padding: 0,
-  }),
-  paint: CARD_STYLE.paint,
-});
+// A card is 34 columns by 7 rows; below 40 columns it fills the width, so the button stays reachable.
+const CARD_CLASS = "flex flex-col w-[272px] h-[56px] p-1 bg-muted text-foreground";
+const NARROW_CARD_CLASS = "flex flex-col w-full bg-muted text-foreground";
 
 interface SmokeState {
   readonly keyboard: string;
@@ -126,31 +80,32 @@ export function createSmokeStore(): SmokeStore {
   };
 }
 
-const ACK_BINDINGS = [
-  createActionBinding({
-    commandId: "pty.ack",
-    title: "acknowledge input",
-    keyboardRoutes: [{ keys: ["Enter"] }],
-    pointerRoutes: [{ gesture: "activate", button: "primary" }],
-  }),
-];
-
 function SmokeView({ store }: { readonly store: SmokeStore }) {
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const { viewport } = useRenderContext();
   return (
-    <Stack id={1n} style={ROOT_STYLE}>
-      <Stack id="pty.card" style={viewport.columns < 40 ? NARROW_CARD_STYLE : CARD_STYLE}>
-        <Text text="sytui pty smoke" tone="accent" />
-        <Text text={state.keyboard === "enter" ? "keyboard enter" : `keyboard ${state.keyboard}`} />
-        <Text text={`input ${state.activation}`} />
-        <Text text={`resize ${state.resize}`} />
-        <Text text={`viewport ${viewport.columns}x${viewport.rows}`} tone="muted" />
-        <Button id={2n} label="acknowledge input" commandId="pty.ack" bindings={ACK_BINDINGS}>
-          <Text text="[ enter / click ]" tone="success" />
+    <view className="flex flex-col w-full h-full p-1">
+      <view className={viewport.columns < 40 ? NARROW_CARD_CLASS : CARD_CLASS}>
+        <text className="text-primary">sytui pty smoke</text>
+        <text>{`keyboard ${state.keyboard}`}</text>
+        <text>{`input ${state.activation}`}</text>
+        <text>{`resize ${state.resize}`}</text>
+        <text className="text-muted-foreground">{`viewport ${viewport.columns}x${viewport.rows}`}</text>
+        <Button
+          onPress={(event) =>
+            store.recordActivation(
+              event.pointerType === "keyboard"
+                ? "keyboard"
+                : event.pointerType === "mouse"
+                  ? "pointer"
+                  : "programmatic",
+            )
+          }
+        >
+          <text className="text-primary">[ enter / click ]</text>
         </Button>
-      </Stack>
-    </Stack>
+      </view>
+    </view>
   );
 }
 
@@ -173,12 +128,8 @@ export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise
     removeListener: (signal, listener): unknown => processBoundary.removeListener(signal, listener),
   };
 
-  const actions: SytuiActionHandlers = Object.freeze({
-    "pty.ack": (context) => store.recordActivation(context.inputRoute),
-  });
   const appOptions = {
-    actions,
-    theme: SMOKE_THEME,
+    tailwind: { theme: componentThemeCss() },
     advanced: {
       environment: {
         inputIsTTY: process.stdin.isTTY,
@@ -191,6 +142,9 @@ export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise
         ...(OBSERVED_CONPTY_BUILD === undefined ? {} : { conptyBuild: OBSERVED_CONPTY_BUILD }),
       },
       onRead: (receipt: SytuiInputReadReceipt): void => {
+        for (const candidate of receipt.events) {
+          if (candidate.type === "resize") store.recordResize(candidate.columns, candidate.rows);
+        }
         if (
           receipt.events.some(
             (candidate) => candidate.type === "key" && candidate.key.toLowerCase() === "enter",
@@ -221,16 +175,7 @@ export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise
         : {}),
       ...(mode === "eof" ? { rawMode: false } : {}),
     },
-    interactionOptions: {
-      onKey: (event: { readonly key: string }): boolean => {
-        if (event.key !== "q") store.recordKeyboard(event.key);
-        return true;
-      },
-      onResize: (event: { readonly columns: number; readonly rows: number }): void => {
-        store.recordResize(event.columns, event.rows);
-      },
-    },
-  } satisfies SytuiAppOptions;
+  } satisfies RunOptions;
   handle = run(<SmokeView store={store} />, appOptions);
   try {
     const receipt = await handle.waitUntilExit();

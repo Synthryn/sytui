@@ -32,6 +32,7 @@ const packagePaths = {
   facadeJsxDevRuntime: fileURLToPath(
     new URL("./packages/sytui/src/jsx-dev-runtime.ts", import.meta.url),
   ),
+  legacyNative: fileURLToPath(new URL("./packages/sytui/src/legacy-native/index.ts", import.meta.url)),
   legacyNativeJsxRuntime: fileURLToPath(
     new URL("./packages/sytui/src/legacy-native/jsx-runtime.ts", import.meta.url),
   ),
@@ -64,6 +65,7 @@ export function workspaceSourceAliases(): Array<{ find: RegExp; replacement: str
     { find: /^sytui\/ui$/u, replacement: packagePaths.facadeUi },
     { find: /^sytui\/jsx-runtime$/u, replacement: packagePaths.facadeJsxRuntime },
     { find: /^sytui\/jsx-dev-runtime$/u, replacement: packagePaths.facadeJsxDevRuntime },
+    { find: /^sytui\/legacy-native$/u, replacement: packagePaths.legacyNative },
     {
       find: /^sytui\/legacy-native\/jsx-runtime$/u,
       replacement: packagePaths.legacyNativeJsxRuntime,

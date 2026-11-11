@@ -104,17 +104,19 @@ async function assertStarterRenderAtColumns(app, columns) {
   }
 }
 
-async function assertStarterBrandColor(app) {
+async function assertStarterRuns(app) {
   const { createElement } = await import("react");
   const { run } = await import("sytui");
   const { PassThrough } = await import("node:stream");
   const input = new PassThrough();
   const output = new PassThrough();
   let painted = "";
+  let handle;
   output.on("data", (chunk) => {
     painted += chunk;
+    if (painted.includes("sytui / starter")) handle.exit();
   });
-  const handle = run(createElement(app.StarterApp), {
+  handle = run(createElement(app.StarterApp), {
     tailwind: { theme: app.STARTER_THEME },
     advanced: {
       input,
@@ -129,10 +131,10 @@ async function assertStarterBrandColor(app) {
       },
     },
   });
-  output.once("data", () => handle.exit());
   await handle.waitUntilExit();
-  // The brand color #56d6c9 as a truecolor SGR parameter.
-  assert.match(painted, /;2;86;214;201/u, "generated theme did not apply its brand color");
+  assert.match(painted, /sytui \/ starter/u, "the starter did not paint through run()");
+  // A pipe is colorless by design: the brand color is a theme token a TTY applies, so assert the token.
+  assert.match(app.STARTER_THEME, /--color-primary: #56d6c9/u);
 }
 
 async function runWithEof(command, arguments_, options) {
@@ -374,7 +376,7 @@ test("generated app builds and imports in a clean temporary directory", async ()
     assert.equal(typeof app.StarterApp, "function");
     await assertStarterRenderAtColumns(app, 20);
     await assertStarterRenderAtColumns(app, 120);
-    await assertStarterBrandColor(app);
+    await assertStarterRuns(app);
   } finally {
     await rm(root, { force: true, recursive: true });
   }

@@ -1,9 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { createElement } from "react";
-import { Button, Panel, Text, useRenderContext } from "@sytui/react";
-import { createHostedApp } from "sytui/_internal/host";
-import { createActionBinding } from "sytui/ui";
+import { useRenderContext } from "@sytui/react";
+import { componentThemeCss, run } from "sytui";
 
 const tracePath = process.env.SYTUI_PTY_RESIZE_TRACE;
 if (tracePath === undefined) throw new Error("PTY resize observation path is required");
@@ -19,41 +18,36 @@ function terminalState() {
   }).trim();
 }
 
+let target = null;
+
 function ResizeTest() {
   const { viewport } = useRenderContext();
+  const phase = (name) => () => record({ kind: "action", phase: name });
   return createElement(
-    Panel,
-    { id: 10n, label: "resize test", className: "col gap-1" },
-    createElement(Text, { text: `viewport ${viewport.columns}x${viewport.rows}` }),
+    "view",
+    { className: "flex flex-col gap-1 p-1" },
+    createElement("text", null, `viewport ${viewport.columns}x${viewport.rows}`),
     createElement(
-      Button,
+      "view",
       {
-        id: 11n,
-        label: "drag",
-        bindings: [
-          createActionBinding({
-            actionId: 12n,
-            commandId: "resize.drag",
-            title: "resize drag",
-            pointerRoutes: [{ gesture: "drag", button: "primary" }],
-          }),
-        ],
+        ref: (handle) => {
+          target = handle;
+        },
+        className: "px-1 bg-muted",
+        onPointerDown: phase("press"),
+        onPointerMove: phase("move"),
+        onPointerUp: phase("release"),
+        onPointerCancel: phase("cancel"),
       },
-      createElement(Text, { text: "drag" }),
+      createElement("text", null, "drag"),
     ),
   );
 }
 
 const initialTerminalState = terminalState();
-let app;
-app = createHostedApp({
-  actions: {
-    "resize.drag": async (context) => {
-      await Promise.resolve();
-      record({ kind: "action", phase: context.pointer?.phase ?? null });
-    },
-  },
-  element: createElement(ResizeTest),
+let handle;
+handle = run(createElement(ResizeTest), {
+  tailwind: { theme: componentThemeCss() },
   advanced: {
     environment: {
       inputIsTTY: process.stdin.isTTY,
@@ -71,37 +65,32 @@ app = createHostedApp({
             kind: "resize",
             columns: event.columns,
             rows: event.rows,
-            viewport: app?.interaction.snapshot.viewport,
+            viewport: { columns: event.columns, rows: event.rows },
           });
         }
-        if (event.type === "text" && event.text === "q") {
-          setTimeout(() => {
-            const close = app?.close();
-            if (close !== undefined) void close;
-          }, 0);
-        }
+        if (event.type === "text" && event.text === "q") setTimeout(() => handle.exit(), 0);
       }
     },
   },
 });
 
-try {
-  await app.start();
-  const artifacts = app.interaction.artifacts;
-  const target = artifacts?.commandTargets?.find(
-    (entry) => entry.semanticCommandId === "resize.drag",
-  );
-  const region =
-    target === undefined
-      ? undefined
-      : artifacts?.hitRegions.find((entry) => entry.ownerId === target.nodeId);
-  if (region === undefined) throw new Error("scroll drag command region missing");
-  record({ kind: "ready", rect: region.rect, viewport: app.interaction.snapshot.viewport });
+// The drag target is placed by the first frame: publish its rect once it is.
+const placed = setInterval(() => {
+  const rect = target?.getRect();
+  if (rect === null || rect === undefined) return;
+  clearInterval(placed);
+  record({
+    kind: "ready",
+    rect,
+    viewport: { columns: process.stdout.columns, rows: process.stdout.rows },
+  });
+}, 10);
 
-  const result = await app.run();
+try {
+  const result = await handle.waitUntilExit();
   record({ kind: "run", outcome: result.outcome, error: result.error ?? null });
   if (result.outcome !== "closed") throw new Error(`PTY resize app ended with ${result.outcome}`);
 } finally {
-  await app.dispose();
+  clearInterval(placed);
   record({ kind: "restoration", equal: terminalState() === initialTerminalState });
 }

@@ -152,6 +152,14 @@ class TerminalScreen:
     def text(self):
         return "\n".join("".join(row) for row in self.cells)
 
+    def find_line(self, text):
+        """The 1-based position of the first character of the row whose trimmed text is `text`."""
+        for index, row in enumerate(self.cells):
+            line = "".join(row)
+            if line.strip() == text:
+                return {"column": len(line) - len(line.lstrip()) + 1, "row": index + 1}
+        return None
+
 
 def read_json_lines(path):
     try:
@@ -165,13 +173,6 @@ def read_json_lines(path):
         except json.JSONDecodeError:
             continue
     return result
-
-
-def read_coordinates(path):
-    try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
-    except (FileNotFoundError, json.JSONDecodeError):
-        return None
 
 
 def pump(master, screen, output, seconds=0.05):
@@ -269,107 +270,6 @@ def wait_key(master, child, screen, output, trace_path, start, key):
     )
 
 
-def wait_coordinates(master, child, screen, output, coordinate_path, columns, order, status):
-    coordinates = None
-
-    def ready():
-        nonlocal coordinates
-        coordinates = read_coordinates(coordinate_path)
-        if coordinates is None:
-            return False
-        state = coordinates.get("state", {})
-        publication = coordinates.get("publication", {})
-        return (
-            state.get("sceneRevision") == publication.get("sceneRevision")
-            == publication.get("accessibilityRevision")
-            and state.get("viewport", {}).get("columns") == columns
-            and state.get("viewport", {}).get("rows") == 24
-            and state.get("items") == order
-            and state.get("status") == status
-            and coordinates.get("alpha") is not None
-            and coordinates.get("beta") is not None
-        )
-
-    wait_until(master, child, screen, output, ready, f"{columns}-column hit regions for {order}")
-    assert_coordinate_witness(coordinates)
-    return coordinates
-
-
-def rectangle_contains(point, rectangle):
-    if rectangle is None:
-        return True
-    column = point["column"] - 1
-    row = point["row"] - 1
-    return (
-        rectangle["column"] <= column < rectangle["column"] + rectangle["width"]
-        and rectangle["row"] <= row < rectangle["row"] + rectangle["height"]
-    )
-
-
-def assert_coordinate_witness(coordinates):
-    publication = coordinates["publication"]
-    revision = publication["sceneRevision"]
-    assert isinstance(publication["frameId"], str) and publication["frameId"]
-    assert publication["accessibilityRevision"] == revision
-    assert coordinates["state"]["sceneRevision"] == revision
-    for item_id, button_id in (("alpha", "21"), ("beta", "22")):
-        point = coordinates[item_id]
-        region = point["region"]
-        assert region["sceneRevision"] == revision
-        # ownerId is the target's layout parent (native placement owner: it supplies the
-        # owner span that clips the region), not the node that carries the binding. Button
-        # labels pass hits through, so the button itself is the target and its parent
-        # container (the task list, node 20) is the owner; the drag route is resolved from
-        # the target, which is why the drag below still works. Before label hit-through the
-        # Text label was the target and the button (21/22) the owner.
-        assert region["targetId"] == button_id and region["ownerId"] == "20", region
-        assert rectangle_contains(point, region["rect"])
-        assert rectangle_contains(point, region["clipRect"])
-        assert isinstance(region["targetId"], str) and region["targetId"]
-    assert not rectangle_contains(coordinates["beta"], coordinates["alpha"]["region"]["rect"])
-    assert not rectangle_contains(coordinates["alpha"], coordinates["beta"]["region"]["rect"])
-
-
-def wait_pointer_route_receipt(master, child, screen, output, trace_path, start, coordinates, item_id):
-    point = coordinates[item_id]
-    region = point["region"]
-    column = point["column"] - 1
-    row = point["row"] - 1
-
-    def matches(event):
-        if event.get("kind") != "mouse-receipt":
-            return False
-        return any(
-            receipt.get("event", {}).get("action") == "press"
-            and receipt.get("event", {}).get("column") == column
-            and receipt.get("event", {}).get("row") == row
-            and receipt.get("targetId") == region["targetId"]
-            and receipt.get("pointer", {}).get("ownerId") == region["ownerId"]
-            for receipt in event.get("routedReceipts") or []
-        )
-
-    receipt = wait_action(
-        master,
-        child,
-        screen,
-        output,
-        trace_path,
-        start,
-        matches,
-        f"accepted {item_id} pointer receipt",
-    )
-    route = next(
-        routed
-        for routed in receipt["routedReceipts"]
-        if routed.get("event", {}).get("action") == "press"
-        and routed.get("event", {}).get("column") == column
-        and routed.get("event", {}).get("row") == row
-        and routed.get("targetId") == region["targetId"]
-        and routed.get("pointer", {}).get("ownerId") == region["ownerId"]
-    )
-    assert route["viewport"] == coordinates["state"]["viewport"]
-
-
 def wait_screen(master, child, screen, output, marker):
     wait_until(
         master,
@@ -381,16 +281,16 @@ def wait_screen(master, child, screen, output, marker):
     )
 
 
-def wait_for_phase(master, child, screen, output, trace_path, phase, item_id, previous):
+def wait_event(master, child, screen, output, trace_path, start, kind):
     return wait_action(
         master,
         child,
         screen,
         output,
         trace_path,
-        previous,
-        lambda event: event.get("phase") == phase and event.get("itemId") == item_id,
-        f"{phase} action for {item_id}",
+        start,
+        lambda event: event.get("kind") == kind,
+        f"{kind} trace event",
     )
 
 
@@ -540,68 +440,19 @@ def reap_owned_child(child):
     return status
 
 
-def pointer_step(master, child, screen, output, trace_path, phase, item_id, code, point, suffix):
-    previous = len(read_json_lines(trace_path))
+def pointer_step(master, label, code, point, suffix):
     send(
         master,
         f"\x1b[<{code};{point['column']};{point['row']}{suffix}".encode(),
-        f"{phase}:{item_id}",
+        label,
     )
-    return wait_for_phase(master, child, screen, output, trace_path, phase, item_id, previous)
 
 
-def test_native_route_trace(node, app_path, directory):
-    trace_path = os.path.join(directory, "native-route-trace-self-test.jsonl")
-    Path(trace_path).touch()
-    environment = os.environ.copy()
-    environment.update(
-        {
-            "SYTUI_PTY_DRAG_COORDINATES": os.path.join(directory, "unused-coordinates.json"),
-            "SYTUI_PTY_DRAG_TRACE": trace_path,
-            "SYTUI_PTY_DRAG_ROUTE_TRACE_TEST": "1",
-        }
-    )
-    result = subprocess.run(
-        [node, app_path],
-        cwd=directory,
-        env=environment,
-        capture_output=True,
-        text=True,
-        timeout=6,
-        check=False,
-    )
-    if result.returncode != 0 or result.stdout or result.stderr:
-        raise AssertionError(
-            f"native route trace self-check failed: {result.returncode}; "
-            f"stdout={result.stdout!r}; stderr={result.stderr!r}"
-        )
-
-
-def test_coordinate_publication(node, app_path, directory):
-    trace_path = os.path.join(directory, "coordinate-publication-self-test.jsonl")
-    Path(trace_path).touch()
-    environment = os.environ.copy()
-    environment.update(
-        {
-            "SYTUI_PTY_DRAG_COORDINATES": os.path.join(directory, "unused-coordinates.json"),
-            "SYTUI_PTY_DRAG_TRACE": trace_path,
-            "SYTUI_PTY_DRAG_PUBLICATION_TEST": "1",
-        }
-    )
-    result = subprocess.run(
-        [node, app_path],
-        cwd=directory,
-        env=environment,
-        capture_output=True,
-        text=True,
-        timeout=6,
-        check=False,
-    )
-    if result.returncode != 0 or result.stdout or result.stderr:
-        raise AssertionError(
-            f"coordinate publication self-check failed: {result.returncode}; "
-            f"stdout={result.stdout!r}; stderr={result.stderr!r}"
-        )
+def item_point(screen, item_id):
+    """The 1-based terminal position inside the list item that shows `item_id`."""
+    found = screen.find_line(item_id)
+    assert found is not None, f"item {item_id} is not on screen:\n{screen.text()}"
+    return found
 
 
 def test_width(node, program, columns, consumer=None):
@@ -609,15 +460,11 @@ def test_width(node, program, columns, consumer=None):
     ACTIVE_INPUTS.clear()
     ACTIVE_CHECKPOINTS.clear()
     with tempfile.TemporaryDirectory(prefix="sytui-drag-pty-", dir=consumer) as directory:
-        coordinate_path = os.path.join(directory, "coordinates.json")
         trace_path = os.path.join(directory, "actions.jsonl")
         app_path = program
         if consumer is not None:
             app_path = os.path.join(directory, "drag-app.mjs")
             shutil.copyfile(program, app_path)
-        if columns == 20:
-            test_native_route_trace(node, app_path, directory)
-            test_coordinate_publication(node, app_path, directory)
         Path(trace_path).touch()
         environment = os.environ.copy()
         environment.update(
@@ -627,7 +474,6 @@ def test_width(node, program, columns, consumer=None):
                 "TERM": "xterm-256color",
                 "COLORTERM": "truecolor",
                 "NO_COLOR": "1",
-                "SYTUI_PTY_DRAG_COORDINATES": coordinate_path,
                 "SYTUI_PTY_DRAG_TRACE": trace_path,
             }
         )
@@ -645,219 +491,80 @@ def test_width(node, program, columns, consumer=None):
             os.set_blocking(master, False)
             screen = TerminalScreen(columns, 24)
             wait_screen(master, child, screen, output, "Ready")
-            send(master, b"\x1b[<0;1;1M\x1b[<0;1;1m", "startup-mouse-probe")
-            wait_coordinates(
-                master,
-                child,
-                screen,
-                output,
-                coordinate_path,
-                columns,
-                ["alpha", "beta"],
-                "Ready",
-            )
+            wait_screen(master, child, screen, output, "Order alpha/beta")
+            wait_screen(master, child, screen, output, f"viewport {columns}x24")
             if b"\x1b[?1006h" not in output or b"\x1b[?1002h" not in output:
                 raise AssertionError("PTY app did not enable SGR button-motion reporting")
 
-            tab_start = len(read_json_lines(trace_path))
-            send(master, b"\t")
-            wait_key(master, child, screen, output, trace_path, tab_start, "tab")
-            keyboard = None
-            for attempt in range(3):
-                start = len(read_json_lines(trace_path))
-                send(master, b"\x1b[A")
-                try:
-                    keyboard = wait_action(
-                        master,
-                        child,
-                        screen,
-                        output,
-                        trace_path,
-                        start,
-                        lambda event: event.get("phase") == "keyboard",
-                        "focused keyboard route",
-                        timeout=0.5,
-                    )
-                    break
-                except AssertionError:
-                    if attempt == 2:
-                        raise
-                    tab_start = len(read_json_lines(trace_path))
-                    send(master, b"\t")
-                    wait_key(master, child, screen, output, trace_path, tab_start, "tab")
-            assert keyboard is not None and keyboard["inputRoute"] == "keyboard"
-            focused_item = keyboard["itemId"]
-            if keyboard["dispatchOk"]:
-                moved = keyboard
-                key_name = "up"
-            else:
-                keyboard_start = len(read_json_lines(trace_path))
-                send(master, b"\x1b[B")
-                moved = wait_for_phase(
-                    master,
-                    child,
-                    screen,
-                    output,
-                    trace_path,
-                    "keyboard",
-                    focused_item,
-                    keyboard_start,
-                )
-                key_name = "down"
-            assert moved["dispatchOk"] is True
-            expected_order = moved["items"]
-            wait_screen(master, child, screen, output, "Order " + "/".join(expected_order))
-            move_status = "Moved up" if key_name == "up" else "Moved down"
-            if columns >= 40:
-                move_status = f"Moved {focused_item} {key_name}"
-            wait_screen(master, child, screen, output, move_status)
-
-            reverse = b"\x1b[B" if key_name == "up" else b"\x1b[A"
-            reverse_start = len(read_json_lines(trace_path))
-            send(master, reverse)
-            restored = wait_for_phase(
-                master, child, screen, output, trace_path, "keyboard", focused_item, reverse_start
-            )
-            assert restored["dispatchOk"] is True and restored["items"] == ["alpha", "beta"]
-            restore_direction = "down" if key_name == "up" else "up"
-            logical_restore_status = f"Moved {focused_item} {restore_direction}"
-            assert restored["status"] == logical_restore_status
-            wait_screen(master, child, screen, output, "Order alpha/beta")
-            restore_status = (
-                f"Moved {restore_direction}"
-                if columns < 40
-                else logical_restore_status
-            )
-            wait_screen(master, child, screen, output, restore_status)
-            send(master, b"\x1b[<0;1;1M\x1b[<0;1;1m", "refresh-before-reject")
-            points = wait_coordinates(
-                master,
-                child,
-                screen,
-                output,
-                coordinate_path,
-                columns,
-                ["alpha", "beta"],
-                restore_status,
-            )
-
-            invalid_press_start = len(read_json_lines(trace_path))
-            invalid_press = pointer_step(
-                master, child, screen, output, trace_path, "press", "beta", 0, points["beta"], "M"
-            )
-            assert invalid_press["inputRoute"] == "pointer"
-            assert invalid_press["itemId"] == "beta"
-            wait_pointer_route_receipt(
-                master, child, screen, output, trace_path, invalid_press_start, points, "beta"
-            )
-            pointer_step(
-                master, child, screen, output, trace_path, "move", "beta", 32, {"column": 1, "row": 1}, "M"
-            )
-            invalid_release = pointer_step(
-                master,
-                child,
-                screen,
-                output,
-                trace_path,
-                "release",
-                "beta",
-                0,
-                {"column": 1, "row": 1},
-                "m",
-            )
-            assert invalid_release["targetId"] is None
-            assert invalid_release["items"] == ["alpha", "beta"]
-            assert invalid_release["status"] == "Drop rejected"
-            wait_screen(master, child, screen, output, "Drop rejected")
-            wait_screen(master, child, screen, output, "Order alpha/beta")
-            send(master, b"\x1b[<0;1;1M\x1b[<0;1;1m", "refresh-before-accept")
-            points = wait_coordinates(
-                master,
-                child,
-                screen,
-                output,
-                coordinate_path,
-                columns,
-                ["alpha", "beta"],
-                "Drop rejected",
-            )
-            valid_press_start = len(read_json_lines(trace_path))
-            valid_press = pointer_step(
-                master, child, screen, output, trace_path, "press", "beta", 0, points["beta"], "M"
-            )
-            assert valid_press["itemId"] == "beta"
-            wait_pointer_route_receipt(
-                master, child, screen, output, trace_path, valid_press_start, points, "beta"
-            )
-            pointer_step(
-                master, child, screen, output, trace_path, "move", "beta", 32, points["alpha"], "M"
-            )
-            valid_release = pointer_step(
-                master, child, screen, output, trace_path, "release", "beta", 0, points["alpha"], "m"
-            )
-            assert valid_release["dispatchOk"] is True
-            assert valid_release["targetId"] == "alpha"
-            assert valid_release["items"] == ["beta", "alpha"]
-            assert valid_release["status"] == "Dropped beta before alpha"
-            wait_screen(
-                master,
-                child,
-                screen,
-                output,
-                "Drop accepted" if columns < 40 else "Dropped beta before alpha",
-            )
+            # Keyboard: the list has focus. Enter picks alpha up, Down moves the target past beta, Enter drops.
+            start = len(read_json_lines(trace_path))
+            send(master, b"\r")
+            wait_event(master, child, screen, output, trace_path, start, "drag-start")
+            wait_screen(master, child, screen, output, "Dragging alpha")
+            send(master, b"\x1b[B")
+            send(master, b"\r")
+            dropped = wait_event(master, child, screen, output, trace_path, start, "reorder")
+            assert dropped["keys"] == ["alpha"], dropped
+            assert dropped["target"]["key"] == "beta", dropped
+            assert dropped["target"]["dropPosition"] == "after", dropped
+            assert dropped["items"] == ["beta", "alpha"], dropped
             wait_screen(master, child, screen, output, "Order beta/alpha")
-            send(master, b"\x1b[<0;1;1M\x1b[<0;1;1m", "refresh-before-resize")
-            points = wait_coordinates(
-                master,
-                child,
-                screen,
-                output,
-                coordinate_path,
-                columns,
-                ["beta", "alpha"],
-                "Drop accepted" if columns < 40 else "Dropped beta before alpha",
-            )
+            wait_screen(master, child, screen, output, "Dropped alpha")
 
-            pointer_step(
-                master, child, screen, output, trace_path, "press", "alpha", 0, points["alpha"], "M"
-            )
-            pointer_step(
-                master, child, screen, output, trace_path, "move", "alpha", 32, points["beta"], "M"
-            )
+            # Escape cancels a keyboard drag.
+            start = len(read_json_lines(trace_path))
+            send(master, b"\r")
+            wait_event(master, child, screen, output, trace_path, start, "drag-start")
+            send(master, b"\x1b")
+            ended = wait_event(master, child, screen, output, trace_path, start, "drag-end")
+            assert ended["isDropped"] is False, ended
+            wait_screen(master, child, screen, output, "Cancelled")
+
+            # Pointer: a release over no target cancels the drag and leaves the order alone.
+            first = item_point(screen, "beta")
+            start = len(read_json_lines(trace_path))
+            pointer_step(master, "press:first", 0, first, "M")
+            pointer_step(master, "move:first", 32, {"column": first["column"], "row": first["row"] + 1}, "M")
+            wait_event(master, child, screen, output, trace_path, start, "drag-start")
+            pointer_step(master, "move:outside", 32, {"column": 1, "row": 1}, "M")
+            pointer_step(master, "release:outside", 0, {"column": 1, "row": 1}, "m")
+            ended = wait_event(master, child, screen, output, trace_path, start, "drag-end")
+            assert ended["isDropped"] is False, ended
+            wait_screen(master, child, screen, output, "Cancelled")
+            wait_screen(master, child, screen, output, "Order beta/alpha")
+
+            # Pointer: dragging the second item onto the first drops it before the first.
+            first = item_point(screen, "beta")
+            second = item_point(screen, "alpha")
+            start = len(read_json_lines(trace_path))
+            pointer_step(master, "press:second", 0, second, "M")
+            pointer_step(master, "move:second", 32, first, "M")
+            wait_event(master, child, screen, output, trace_path, start, "drag-start")
+            wait_screen(master, child, screen, output, "Dragging alpha")
+            pointer_step(master, "release:first", 0, first, "m")
+            dropped = wait_event(master, child, screen, output, trace_path, start, "reorder")
+            assert dropped["keys"] == ["alpha"], dropped
+            assert dropped["target"]["key"] == "beta", dropped
+            assert dropped["target"]["dropPosition"] == "before", dropped
+            assert dropped["items"] == ["alpha", "beta"], dropped
+            wait_screen(master, child, screen, output, "Order alpha/beta")
+            wait_screen(master, child, screen, output, "Dropped alpha")
+
+            # A physical resize mid-drag ends the drag and publishes the new viewport.
+            first = item_point(screen, "alpha")
+            second = item_point(screen, "beta")
+            start = len(read_json_lines(trace_path))
+            pointer_step(master, "press:resize", 0, first, "M")
+            pointer_step(master, "move:resize", 32, second, "M")
+            wait_event(master, child, screen, output, trace_path, start, "drag-start")
             new_columns = columns - 1
-            # This dispatchAsync event exercises the public resize route, not a physical SIGWINCH.
-            resize_start = len(read_json_lines(trace_path))
-            send(master, b"r")
-            cancel = wait_for_phase(
-                master,
-                child,
-                screen,
-                output,
-                trace_path,
-                "cancel",
-                "alpha",
-                0,
-            )
-            assert cancel["items"] == ["beta", "alpha"] and cancel["status"] == "Drag cancelled"
-            public_resize = wait_action(
-                master,
-                child,
-                screen,
-                output,
-                trace_path,
-                resize_start,
-                lambda event: event.get("kind") == "public-resize",
-                "public resize route result",
-            )
-            assert public_resize["ok"] is True and public_resize["route"] == "resize"
-            resize_request = next(
-                event
-                for event in read_json_lines(trace_path)[resize_start:]
-                if event.get("kind") == "resize-request"
-            )
-            assert resize_request["columns"] == new_columns
-            wait_screen(master, child, screen, output, "Drag cancelled")
+            fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 24, new_columns, 0, 0))
+            os.kill(child, signal.SIGWINCH)
+            screen.resize(new_columns, 24)
+            ended = wait_event(master, child, screen, output, trace_path, start, "drag-end")
+            assert ended["isDropped"] is False, ended
+            wait_screen(master, child, screen, output, f"viewport {new_columns}x24")
+            wait_screen(master, child, screen, output, "Cancelled")
             send(master, b"q")
             status = wait_for_process_exit(master, child, screen, output, trace_path)
             if status.si_code != os.CLD_EXITED or status.si_status != 0:
@@ -883,7 +590,7 @@ def test_width(node, program, columns, consumer=None):
                 finally:
                     os.close(master)
 
-        print(f"PTY drag/drop, keyboard, public resize cancel, and restoration at {columns} columns: PASS")
+        print(f"PTY drag/drop, keyboard, resize cancel, and restoration at {columns} columns: PASS")
 
 
 def test_physical_resize(node, program, consumer=None):
