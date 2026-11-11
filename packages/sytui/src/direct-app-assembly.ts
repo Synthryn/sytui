@@ -274,6 +274,8 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     return publisher.publish(context);
   };
   const held: { readonly element: ReactNode }[] = [];
+  // Components first render against the host's real viewport, so nothing renders before the first frame's context.
+  let viewportKnown = false;
   let unmounted = false;
   const renderNow = (element: ReactNode): void =>
     env.store.runRender("eager", () => {
@@ -282,10 +284,14 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
       );
       root.render(profiler === undefined ? tree : profiledTree(tree, profiler, root));
     });
-  const ready = (async (): Promise<void> => {
-    await compilers.ready();
+  const renderHeld = (): void => {
+    if (!viewportKnown || !compilers.isReady()) return;
     const waiting = held.pop();
     if (waiting !== undefined && !unmounted) renderNow(waiting.element);
+  };
+  const ready = (async (): Promise<void> => {
+    await compilers.ready();
+    renderHeld();
   })();
   const unmount = (): void => {
     if (unmounted) return;
@@ -310,6 +316,10 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     bind: hostLink.bind,
     profiler,
     prepare: () => ready,
+    onContext: () => {
+      viewportKnown = true;
+      renderHeld();
+    },
     dispose: unmount,
   });
   return {
@@ -322,8 +332,8 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     renderRoot,
     ready,
     render: (element) => {
-      if (compilers.isReady()) renderNow(element);
-      else held[0] = { element }; // the latest element before the compiler exists wins
+      if (compilers.isReady() && viewportKnown) renderNow(element);
+      else held[0] = { element }; // the latest element before the compiler and viewport exist wins
     },
     unmount,
   };

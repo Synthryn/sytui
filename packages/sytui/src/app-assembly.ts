@@ -25,6 +25,7 @@ import {
   type SytuiInteractionLifecycle,
 } from "./app-lifecycle.ts";
 import { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts";
+import type { DirectInputHooks } from "./direct-events.ts";
 import type { TextSelectionController } from "@sytui/controllers";
 import { createActionInteractionOptions } from "./input-binding.ts";
 import {
@@ -244,6 +245,8 @@ export function createSytuiAppInteraction<State>(
     readonly currentArtifacts: () => InputInteractionArtifactSnapshot | null;
     readonly currentFocusedNodeId: () => bigint | null;
     readonly dimensions: TerminalDimensions;
+    /** Where keys given to `interaction.dispatch*` meet the application's key handlers. */
+    readonly directKeys: DirectInputHooks | undefined;
     readonly existingInteractionOptions: InputInteractionHostOptions | undefined;
     readonly initiallyAdmitted: boolean;
     readonly interactionLifecycle: SytuiInteractionLifecycle;
@@ -290,6 +293,7 @@ export function createSytuiAppInteraction<State>(
     selectionPaint.accept,
     undefined,
     options.initiallyAdmitted,
+    options.directKeys,
   );
   const bindingsSource = options.bindings;
   mirrorBoundInputFocusAfterInput(

@@ -1,5 +1,6 @@
 import type {
   InputInteractionReceipt,
+  InputKeyEvent,
   InputTextEvent,
   NativeAppliedCommit,
   InputParserEvent,
@@ -38,9 +39,12 @@ export interface DirectInputHooks {
   /** Runs raw key handlers before command routing; true when one called `preventDefault()` and legacy routing must skip the event. */
   preRouteEvent(event: SemanticEvent): boolean;
   preRouteRecord(record: NativeInputRecord): boolean;
+  /** `preRouteRecord` for a key stroke that `interaction.dispatch*` delivers instead of the terminal. */
+  preRouteKey(event: InputKeyEvent): boolean;
   /** Runs press/hover/focus callbacks from what the legacy route decided; `receipt` is null when the route produced none. */
   postRouteEvent(event: SemanticEvent, receipt: InputInteractionReceipt | null): void;
   postRouteRecord(record: NativeInputRecord, receipt: InputInteractionReceipt | null): void;
+  postRouteKey(event: InputKeyEvent, receipt: InputInteractionReceipt | null): void;
   /** Fires `onFocus`/`onBlur` for a focus move that did not come through input (`ref.focus()`, a publication). */
   syncFocus(): void;
   /** The surface changed under the pointers: every captured pointer and press is cancelled, with no `onPress`. */
@@ -342,6 +346,14 @@ class Events implements DirectInputHooks {
     if (event.type === "text") return this.#text(event);
     if (event.type === "paste") return this.#input.paste(event);
     return this.#preRoute(keyOfRecord(event), false);
+  }
+
+  preRouteKey(event: InputKeyEvent): boolean {
+    return this.#preRoute(keyOfRecord(event), false);
+  }
+
+  postRouteKey(event: InputKeyEvent, receipt: InputInteractionReceipt | null): void {
+    this.#postKey(keyOfRecord(event), receipt);
   }
 
   postRouteEvent(event: SemanticEvent, receipt: InputInteractionReceipt | null): void {

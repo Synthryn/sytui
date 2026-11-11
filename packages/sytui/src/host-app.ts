@@ -433,6 +433,7 @@ function createSourceAppInternal<State>(
       bindings: () => inputAttachments.bindings(),
       currentArtifacts: () => interactionState.current?.artifacts ?? measured.artifacts,
       currentFocusedNodeId: () => interactionState.current?.snapshot.focusedNodeId ?? null,
+      directKeys: source.direct?.events,
       dimensions,
       existingInteractionOptions: materializeInteractionOptions(options.interactionOptions),
       initiallyAdmitted: jobControlOptions.terminalOwnership !== "native",

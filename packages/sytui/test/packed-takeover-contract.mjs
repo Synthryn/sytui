@@ -411,8 +411,7 @@ for (const viewport of [
   const started = await app.start();
   assert.equal(started.state, "active");
   assert.deepEqual(firstViewport, viewport);
-  // React renders once with the default viewport before the host reports the real one.
-  assert.ok(renders <= 2, "viewport renders: " + String(renders));
+  assert.equal(renders, 1, "viewport renders: " + String(renders));
   assert.equal((await app.close()).outcome, "closed");
 }
 

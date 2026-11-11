@@ -57,6 +57,8 @@ export interface DirectFrameSourceOptions {
 
   readonly bind: (host: DirectHostBindings) => void;
   readonly prepare: () => Promise<void>;
+  /** The host's render context was adopted, before the frame renders against it. */
+  readonly onContext: () => void;
   readonly renderRoot: SytuiRenderRoot;
   readonly dispose: () => void;
   /** Present only when profiling. */
@@ -107,6 +109,7 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
       options.profiler?.renderBegin();
       try {
         if (context !== undefined) env.store.update(context);
+        options.onContext();
         flushPasses();
         if (signals.failure !== null) throw signals.failure.error;
         const takeAt = (): DirectCommit | null => root.take();

@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { NativeFacadeBridge } from "../dist/native-facade.js";
 import { TextSelectionController } from "../../sytui-controllers/dist/index.js";
 import { createHostedApp } from "../dist/host-internal.js";
+import { Text } from "../dist/index.js";
 
 const SOURCE = "native PTY selection proof";
 const COLUMNS = 80;
@@ -287,8 +288,8 @@ try {
       mouseCapture: "capture",
       onRead: observeRead,
     },
-    // `selectable` is what makes text selectable on the direct path.
-    element: createElement("text", { selectable: true }, SOURCE),
+    // `Text selectable` makes text selectable on the direct path.
+    element: createElement(Text, { selectable: true }, SOURCE),
     textSelection: initialSelection,
     render: { defaultViewport: { columns: COLUMNS, rows: ROWS } },
   });

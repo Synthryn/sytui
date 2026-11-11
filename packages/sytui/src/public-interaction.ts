@@ -10,6 +10,7 @@ import {
   type TerminalAppInputRouteIdentity,
   type TerminalDimensions,
 } from "@sytui/host-node";
+import type { DirectInputHooks } from "./direct-events.ts";
 import type { SytuiRunSignal } from "./facade-types.ts";
 import {
   createSytuiInteractionSurface,
@@ -46,6 +47,7 @@ export function createPublicInteraction(
   onSelectionChange: (decision: SelectionInputDecision) => void = () => undefined,
   customInteractionOptions: CustomInteractionHandlers | undefined = existingInteractionOptions,
   initiallyAdmitted = true,
+  directKeys?: DirectInputHooks,
 ): readonly [
   ReturnType<typeof createFacadeInteractionHost>,
   ReturnType<typeof createSytuiInteractionSurface>,
@@ -135,7 +137,12 @@ export function createPublicInteraction(
   const admitHostInput = createHostInputAdmission(() => nativePointerAdmission);
   gatePointerInput(interaction, () => pointerInputAdmitted);
   seedingViewport = false;
-  const surface = createSytuiInteractionSurface(interaction, onInterrupt, interactionLifecycle);
+  const surface = createSytuiInteractionSurface(
+    interaction,
+    onInterrupt,
+    interactionLifecycle,
+    directKeys,
+  );
   return Object.freeze([
     interaction,
     surface,

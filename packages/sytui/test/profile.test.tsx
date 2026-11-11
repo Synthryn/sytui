@@ -114,6 +114,8 @@ function stubHooks(): DirectInputHooks {
     acceptCommit: () => undefined,
     preRouteEvent: () => false,
     preRouteRecord: () => false,
+    preRouteKey: () => false,
+    postRouteKey: () => undefined,
     postRouteEvent: () => undefined,
     postRouteRecord: () => undefined,
     syncFocus: () => undefined,

@@ -99,6 +99,17 @@ assert.ok(
 );
 assert.equal((await rootApp.interaction.dispatchAsync({ key: "Escape", modifiers: [], routeGeneration: "1", type: "key" })).value.handled, true);
 await rootApp.whenIdle();
+assert.equal(rootApp.interaction.artifacts.focusScopes.some((scope) => scope.modal === true), false, "dispatched Escape released the modal scope");
+assert.equal(rootApp.interaction.artifacts.accessibility.nodes.some((node) => node.role === "dialog"), false, "dispatched Escape released the dialog");
+// A raw ESC byte is ambiguous until the parser's escape window passes: the next read resolves it.
+await typeBytes(rootApp, rootInput, "\r");
+assert.ok(rootApp.interaction.artifacts.focusScopes.some((scope) => scope.modal === true), "root dialog reopened");
+for (const listener of rootInput.listeners.get("data") ?? []) listener(Buffer.from("\u001b"));
+await rootApp.step();
+await rootApp.step();
+await rootApp.whenIdle();
+assert.equal(rootApp.interaction.artifacts.focusScopes.some((scope) => scope.modal === true), false, "raw Escape closed the dialog");
+await rootApp.whenIdle();
 assert.equal(rootNode("open"), openNode, "root invoker identity survived the dialog");
 assert.equal(rootApp.interaction.snapshot.focusedNodeId, openNode, "root dialog invoker restored");
 assert.equal(rootApp.interaction.artifacts.focusScopes.some((scope) => scope.modal === true), false);

@@ -27,6 +27,8 @@ import type {
   SytuiRunReceipt,
   SytuiRunSignal,
 } from "./index.ts";
+import type { DirectInputHooks } from "./direct-events.ts";
+import { afterKey, consumedKeyResult } from "./direct-key-dispatch.ts";
 import { UNAVAILABLE_CLIPBOARD } from "./app-clipboard.ts";
 import { bindInputBindingLifecycle } from "./input-binding-lifecycle.ts";
 import { isTerminatingRunSignal } from "./run-signal-boundary.ts";
@@ -440,11 +442,13 @@ export function createSytuiInteractionSurface(
   host: InputInteractionHost,
   onInterrupt?: (signal: SytuiRunSignal) => void,
   lifecycle?: SytuiInteractionLifecycle,
+  directKeys?: DirectInputHooks,
 ): SytuiInteraction;
 export function createSytuiInteractionSurface(
   host: InputInteractionHost,
   onInterruptOrLifecycle?: ((signal: SytuiRunSignal) => void) | SytuiInteractionLifecycle,
   maybeLifecycle?: SytuiInteractionLifecycle,
+  directKeys?: DirectInputHooks,
 ): SytuiInteraction {
   const onInterrupt =
     typeof onInterruptOrLifecycle === "function" ? onInterruptOrLifecycle : undefined;
@@ -462,6 +466,24 @@ export function createSytuiInteractionSurface(
     if (signal === "interrupt" && !events.some((event) => event.type === "signal")) return;
     onInterrupt?.(signal);
   };
+  const routeKey = (
+    event: InternalInputParserEvent,
+    dispatch: () => ReturnType<InputInteractionHost["dispatch"]>,
+  ): ReturnType<InputInteractionHost["dispatch"]> => {
+    if (directKeys === undefined || event.type !== "key") return dispatch();
+    return directKeys.preRouteKey(event)
+      ? consumedKeyResult(host, event)
+      : afterKey(directKeys, event, dispatch());
+  };
+  const routeKeyAsync = async (
+    event: InternalInputParserEvent,
+    dispatch: () => ReturnType<InputInteractionHost["dispatchAsync"]>,
+  ): ReturnType<InputInteractionHost["dispatchAsync"]> => {
+    if (directKeys === undefined || event.type !== "key") return dispatch();
+    return directKeys.preRouteKey(event)
+      ? consumedKeyResult(host, event)
+      : afterKey(directKeys, event, await dispatch());
+  };
   return Object.freeze({
     get artifacts(): InputInteractionArtifactSnapshot | null {
       return host.artifacts;
@@ -478,7 +500,7 @@ export function createSytuiInteractionSurface(
       try {
         // Dispatch first so a terminating signal can return its typed receipt
         // before the interrupt closer tears down the host lifecycle.
-        const result = host.dispatch(event);
+        const result = routeKey(event, () => host.dispatch(event));
         notifyInterrupt([event]);
         return result;
       } finally {
@@ -489,7 +511,7 @@ export function createSytuiInteractionSurface(
       // Signals close the run immediately: a callback that is itself occupying
       // the dispatch queue must not wait behind its own slot to request close.
       notifyInterrupt([event]);
-      return enqueue.enqueue(() => host.dispatchAsync(event));
+      return enqueue.enqueue(() => routeKeyAsync(event, () => host.dispatchAsync(event)));
     },
     dispatchBatchAsync: (
       events: readonly InternalInputParserEvent[],

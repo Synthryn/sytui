@@ -15,6 +15,8 @@ export interface TextProps extends RenderProps<TextRenderProps> {
   id?: string;
   /** `"description"` and `"errorMessage"` are filled by the enclosing field; both name the control. */
   slot?: string | null;
+  /** Lets the pointer select this text (the app's `textSelection` controller copies it). Default false. */
+  selectable?: boolean;
   ref?: Ref<DirectHandle>;
 }
 
@@ -39,5 +41,5 @@ export function Text(props: TextProps): ReactElement {
     values: {},
     defaultClassName: (slot === null ? undefined : SLOT_CLASS_NAMES[slot]) ?? TEXT_CLASS_NAME,
   });
-  return createElement("text", toIntrinsicProps({ ...merged, ...resolved, ref }));
+  return createElement("text", toIntrinsicProps({ ...merged, ...resolved, ref }, ["selectable"]));
 }

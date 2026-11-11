@@ -39,6 +39,14 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
       }
       return events.preRouteRecord(record);
     },
+    preRouteKey: (event) => {
+      profiler.input("key");
+      if (event.eventType !== "release" && profiler.handleKey(event.key, event.modifiers)) {
+        return true;
+      }
+      return events.preRouteKey(event);
+    },
+    postRouteKey: (event, receipt) => events.postRouteKey(event, receipt),
     postRouteEvent: (event, receipt) => events.postRouteEvent(event, receipt),
     postRouteRecord: (record, receipt) => events.postRouteRecord(record, receipt),
     syncFocus: () => events.syncFocus(),
