@@ -10,7 +10,7 @@ import {
   type InteractionResult,
   type InteractionTarget,
 } from "@sytui/core";
-import type { AccessibilitySnapshot, Uint64String } from "@sytui/spec";
+import { normalizeJsonValue, type AccessibilitySnapshot, type Uint64String } from "@sytui/spec";
 
 /**
  * Host-neutral interaction metadata supplied with one native commit.
@@ -159,31 +159,70 @@ export function isCompleteArtifactSnapshot(
   );
 }
 
+/**
+ * What one host already knows to be valid, so a later snapshot is only checked where it differs.
+ * Everything is keyed by the identity of deeply frozen arrays and records, which can never change
+ * once validated; an array or record not seen before is validated in full. A memo belongs to one
+ * set of limits.
+ */
+export class ArtifactValidationMemo {
+  readonly bindings = new WeakSet<object>();
+  readonly targets = new WeakSet<object>();
+  readonly scopes = new WeakMap<object, string>();
+  readonly hitRegions = new WeakSet<object>();
+  readonly topologies = new WeakMap<object, Topology>();
+  /** Reference-checked array -> the `targets` array it was checked against. */
+  readonly focusOrder = new WeakMap<object, object>();
+  readonly focusScopes = new WeakMap<object, object>();
+  readonly bindingTargets = new WeakMap<object, object>();
+}
+
+/** Target and parent lookups of one validated `targets`/`parents` pair, plus the hit regions checked against them. */
+interface Topology {
+  readonly parentRecords: readonly InputInteractionParent[];
+  readonly targets: ReadonlyMap<string, InteractionTarget>;
+  readonly parents: ReadonlyMap<string, bigint | null>;
+  readonly checkedRegions: WeakSet<object>;
+}
+
+/**
+ * Validate a complete snapshot. With a `memo`, arrays and hit regions the memo already holds are
+ * skipped; the verdict is the same as without one.
+ */
 export function validateArtifactSnapshot(
   artifacts: InputInteractionArtifactSnapshot,
   limits: InputInteractionArtifactLimits,
+  memo?: ArtifactValidationMemo,
 ): InteractionResult<boolean> {
   try {
-    const commands = new CommandRegistry({
-      maxBindings: limits.maxBindings,
-      maxCommands: limits.maxCommands,
-    }).replace(artifacts.bindings);
+    const commands = validatedOnce(memo?.bindings, artifacts.bindings, () =>
+      new CommandRegistry({
+        maxBindings: limits.maxBindings,
+        maxCommands: limits.maxCommands,
+      }).replace(artifacts.bindings),
+    );
     if (!commands.ok) return commands;
-    const targets = new EventDispatcher({ maxTargets: limits.maxTargets }).replaceTargets(
-      artifacts.targets,
+    const targets = validatedOnce(memo?.targets, artifacts.targets, () =>
+      new EventDispatcher({ maxTargets: limits.maxTargets }).replaceTargets(artifacts.targets),
     );
     if (!targets.ok) return targets;
     const rootScopeId = limits.rootScopeId ?? rootScopeIdFor(artifacts.focusScopes);
-    const scopes = new FocusManager({
-      maxScopes: limits.maxScopes,
-      rootScopeId,
-    }).replaceScopes(artifacts.focusScopes);
+    const scopes =
+      memo?.scopes.get(artifacts.focusScopes) === rootScopeId
+        ? success(true)
+        : new FocusManager({ maxScopes: limits.maxScopes, rootScopeId }).replaceScopes(
+            artifacts.focusScopes,
+          );
     if (!scopes.ok) return scopes;
-    const hits = new HitTester({ maxRegions: limits.maxRegions }).replace(artifacts.hitRegions);
+    if (memo !== undefined && DEEP_FROZEN.has(artifacts.focusScopes)) {
+      memo.scopes.set(artifacts.focusScopes, rootScopeId);
+    }
+    const hits = validateHitRegions(artifacts.hitRegions, limits, memo?.hitRegions);
     if (!hits.ok) return hits;
+    // Lifecycle entries hold caller-owned hook objects that stay mutable, so they are never memoized.
     const lifecycle = validateLifecycleTargets(artifacts);
     if (!lifecycle.ok) return lifecycle;
-    return validateArtifactReferences(artifacts);
+    return validateArtifactReferences(artifacts, memo);
   } catch (cause: unknown) {
     return failure(
       artifactError(
@@ -195,6 +234,34 @@ export function validateArtifactSnapshot(
       ),
     );
   }
+}
+
+/** `validate()` unless `array` already passed it; a passing frozen array is remembered. */
+function validatedOnce(
+  known: WeakSet<object> | undefined,
+  array: readonly unknown[],
+  validate: () => InteractionResult<boolean>,
+): InteractionResult<boolean> {
+  if (known?.has(array) === true) return success(true);
+  const result = validate();
+  if (result.ok && known !== undefined && DEEP_FROZEN.has(array)) known.add(array);
+  return result;
+}
+
+/** Hit regions are independent of each other, so only those not validated before need the tester. */
+function validateHitRegions(
+  regions: readonly HitRegion[],
+  limits: InputInteractionArtifactLimits,
+  known: WeakSet<object> | undefined,
+): InteractionResult<boolean> {
+  const tester = new HitTester({ maxRegions: limits.maxRegions });
+  if (known === undefined || regions.length > limits.maxRegions) return tester.replace(regions);
+  const fresh = regions.filter((region) => !known.has(region));
+  const result = fresh.length === regions.length ? tester.replace(regions) : tester.replace(fresh);
+  if (result.ok) {
+    for (const region of fresh) if (DEEP_FROZEN.has(region)) known.add(region);
+  }
+  return result;
 }
 
 const SHARED_ARTIFACT_ARRAYS = [
@@ -235,6 +302,7 @@ export function rootScopeIdFor(scopes: readonly FocusScopeDefinition[]): string 
 
 function validateArtifactReferences(
   artifacts: InputInteractionArtifactSnapshot,
+  memo: ArtifactValidationMemo | undefined,
 ): InteractionResult<boolean> {
   if (!isCanonicalUint64(artifacts.sceneRevision)) {
     return failure(
@@ -280,6 +348,119 @@ function validateArtifactReferences(
       ),
     );
   }
+  const topology = topologyOf(artifacts, memo);
+  if (!topology.ok) return topology;
+  const { targets } = topology.value;
+
+  if (memo?.focusOrder.get(artifacts.focusOrder) !== artifacts.targets) {
+    const focusOrder = new Set<string>();
+    for (const nodeId of artifacts.focusOrder) {
+      const key = nodeId.toString(10);
+      const target = targets.get(key);
+      if (target === undefined || !target.focusable || target.disabled || focusOrder.has(key)) {
+        return failure(
+          artifactError(
+            "interaction-focus-invalid",
+            "interaction.artifacts.focus-order",
+            ["unique enabled focusable targets"],
+            [key],
+            "derive focus order from enabled focusable targets",
+          ),
+        );
+      }
+      focusOrder.add(key);
+    }
+    rememberAgainstTargets(memo?.focusOrder, artifacts.focusOrder, artifacts);
+  }
+  if (memo?.focusScopes.get(artifacts.focusScopes) !== artifacts.targets) {
+    for (const scope of artifacts.focusScopes) {
+      for (const nodeId of scope.nodeIds) {
+        const key = nodeId.toString(10);
+        const target = targets.get(key);
+        if (target === undefined || !target.focusable || target.disabled) {
+          return failure(
+            artifactError(
+              "interaction-focus-invalid",
+              "interaction.artifacts.focus-scope",
+              ["scope nodes that are enabled focusable targets"],
+              [scope.id, key],
+              "derive focus scopes from the target interaction state",
+            ),
+          );
+        }
+      }
+    }
+    rememberAgainstTargets(memo?.focusScopes, artifacts.focusScopes, artifacts);
+  }
+  if (memo?.bindingTargets.get(artifacts.bindings) !== artifacts.targets) {
+    for (const binding of artifacts.bindings) {
+      if (
+        binding.targetId !== undefined &&
+        binding.targetId !== null &&
+        !targets.has(binding.targetId.toString(10))
+      ) {
+        return failure(
+          artifactError(
+            "interaction-command-invalid",
+            "interaction.artifacts.bindings",
+            ["command target IDs admitted by the target registry"],
+            [binding.id],
+            "derive command bindings and targets from one scene revision",
+          ),
+        );
+      }
+    }
+    rememberAgainstTargets(memo?.bindingTargets, artifacts.bindings, artifacts);
+  }
+  return validateHitReferences(artifacts.hitRegions, topology.value, memo !== undefined);
+}
+
+/** Hit regions must name admitted targets and owners; with `memoize`, regions that already passed against `topology` are skipped. */
+function validateHitReferences(
+  allRegions: readonly HitRegion[],
+  topology: Topology,
+  memoize: boolean,
+): InteractionResult<boolean> {
+  const { targets, parents, checkedRegions } = topology;
+  const regions = memoize ? allRegions.filter((region) => !checkedRegions.has(region)) : allRegions;
+  for (const region of regions) {
+    if (!targets.has(region.targetId.toString(10)) || !targets.has(region.ownerId.toString(10))) {
+      return failure(
+        artifactError(
+          "interaction-hit-test-invalid",
+          "interaction.artifacts.hit-regions",
+          ["hit targets and owners admitted by the target registry"],
+          [region.targetId.toString(10), region.ownerId.toString(10)],
+          "derive hit regions from the same target registry as input dispatch",
+        ),
+      );
+    }
+  }
+  const owned = validateHitOwnership(regions, parents);
+  if (owned.ok && memoize) {
+    for (const region of regions) if (DEEP_FROZEN.has(region)) checkedRegions.add(region);
+  }
+  return owned;
+}
+
+/** Remember that a frozen `array` was checked against this snapshot's frozen `targets`. */
+function rememberAgainstTargets(
+  known: WeakMap<object, object> | undefined,
+  array: object,
+  artifacts: InputInteractionArtifactSnapshot,
+): void {
+  if (known !== undefined && DEEP_FROZEN.has(array) && DEEP_FROZEN.has(artifacts.targets)) {
+    known.set(array, artifacts.targets);
+  }
+}
+
+/** Lookups for `targets` and `parents`, checked as a pair once per frozen array pair. */
+function topologyOf(
+  artifacts: InputInteractionArtifactSnapshot,
+  memo: ArtifactValidationMemo | undefined,
+): InteractionResult<Topology> {
+  const known = memo?.topologies.get(artifacts.targets);
+  if (known !== undefined && known.parentRecords === artifacts.parents) return success(known);
   const targets = new Map<string, InteractionTarget>();
   for (const target of artifacts.targets) {
     if (typeof target.nodeId !== "bigint") {
@@ -347,72 +528,20 @@ function validateArtifactReferences(
       ),
     );
   }
-
-  const focusOrder = new Set<string>();
-  for (const nodeId of artifacts.focusOrder) {
-    const key = nodeId.toString(10);
-    const target = targets.get(key);
-    if (target === undefined || !target.focusable || target.disabled || focusOrder.has(key)) {
-      return failure(
-        artifactError(
-          "interaction-focus-invalid",
-          "interaction.artifacts.focus-order",
-          ["unique enabled focusable targets"],
-          [key],
-          "derive focus order from enabled focusable targets",
-        ),
-      );
-    }
-    focusOrder.add(key);
+  const topology: Topology = {
+    parentRecords: artifacts.parents,
+    targets,
+    parents,
+    checkedRegions: new WeakSet(),
+  };
+  if (
+    memo !== undefined &&
+    DEEP_FROZEN.has(artifacts.targets) &&
+    DEEP_FROZEN.has(artifacts.parents)
+  ) {
+    memo.topologies.set(artifacts.targets, topology);
   }
-  for (const scope of artifacts.focusScopes) {
-    for (const nodeId of scope.nodeIds) {
-      const key = nodeId.toString(10);
-      const target = targets.get(key);
-      if (target === undefined || !target.focusable || target.disabled) {
-        return failure(
-          artifactError(
-            "interaction-focus-invalid",
-            "interaction.artifacts.focus-scope",
-            ["scope nodes that are enabled focusable targets"],
-            [scope.id, key],
-            "derive focus scopes from the target interaction state",
-          ),
-        );
-      }
-    }
-  }
-  for (const binding of artifacts.bindings) {
-    if (
-      binding.targetId !== undefined &&
-      binding.targetId !== null &&
-      !targets.has(binding.targetId.toString(10))
-    ) {
-      return failure(
-        artifactError(
-          "interaction-command-invalid",
-          "interaction.artifacts.bindings",
-          ["command target IDs admitted by the target registry"],
-          [binding.id],
-          "derive command bindings and targets from one scene revision",
-        ),
-      );
-    }
-  }
-  for (const region of artifacts.hitRegions) {
-    if (!targets.has(region.targetId.toString(10)) || !targets.has(region.ownerId.toString(10))) {
-      return failure(
-        artifactError(
-          "interaction-hit-test-invalid",
-          "interaction.artifacts.hit-regions",
-          ["hit targets and owners admitted by the target registry"],
-          [region.targetId.toString(10), region.ownerId.toString(10)],
-          "derive hit regions from the same target registry as input dispatch",
-        ),
-      );
-    }
-  }
-  return validateHitOwnership(artifacts.hitRegions, parents);
+  return success(topology);
 }
 
 function validateHitOwnership(
@@ -473,9 +602,9 @@ export function artifactError(
 const ARTIFACT_FIELDS: Readonly<Record<string, SharedField>> = {
   accessibility: shareObject(
     Object.freeze({
-      liveUpdates: keyedArray("nodeId"),
-      nodes: keyedArray("id"),
-      textualProjection: keyedArray("nodeId"),
+      liveUpdates: keyedArray("nodeId", adoptFrozenJson),
+      nodes: keyedArray("id", adoptFrozenJson),
+      textualProjection: keyedArray("nodeId", adoptFrozenJson),
     }),
   ),
   bindings: keyedArray("id"),
@@ -556,10 +685,34 @@ function shareObject(fields: Readonly<Record<string, SharedField>>): SharedField
       : freezeShared(value, previous, fields, seen);
 }
 
+/**
+ * `value` itself when it is already deeply frozen JSON, as the accessibility projection of
+ * `@sytui/core` produces it (the schema normalizer vouches for that by returning its input), else
+ * a frozen deep copy. Anything that is not such JSON, including untrusted input, is copied.
+ */
+function adoptFrozenJson<Value>(value: Value, seen: WeakMap<object, object>): Value {
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    Object.isFrozen(value) &&
+    !DEEP_FROZEN.has(value)
+  ) {
+    const normalized = normalizeJsonValue(value);
+    if (normalized.ok && normalized.value === value) {
+      DEEP_FROZEN.add(value);
+      return value;
+    }
+  }
+  return deepCloneAndFreeze(value, seen);
+}
+
 /** An array whose items equal to the previous array's (matched by `key`, else by position) are reused. */
-function keyedArray(key: string | null): SharedField {
+function keyedArray(
+  key: string | null,
+  copy: (value: unknown, seen: WeakMap<object, object>) => unknown = deepCloneAndFreeze,
+): SharedField {
   return (value, previous, seen) => {
-    if (!Array.isArray(value) || !isUnknownArray(previous)) return deepCloneAndFreeze(value, seen);
+    if (!Array.isArray(value) || !isUnknownArray(previous)) return copy(value, seen);
     const items = value as readonly unknown[];
     let byKey: Map<unknown, unknown> | undefined;
     let identical = items.length === previous.length;
@@ -573,7 +726,7 @@ function keyedArray(key: string | null): SharedField {
         found = candidate !== undefined && sameArtifactData(item, candidate);
         if (found) chosen = candidate;
       }
-      if (!found) chosen = deepCloneAndFreeze(item, seen);
+      if (!found) chosen = copy(item, seen);
       if (chosen !== previous[index]) identical = false;
       return chosen;
     });

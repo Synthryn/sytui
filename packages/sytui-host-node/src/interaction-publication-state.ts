@@ -8,6 +8,7 @@ import {
   rootScopeIdFor,
   sharesValidatedArtifactArrays,
   validateArtifactSnapshot,
+  ArtifactValidationMemo,
   type InputInteractionArtifactLimits,
   type InputInteractionArtifactPreparation,
   type InputInteractionArtifactSnapshot,
@@ -38,6 +39,7 @@ export class InputInteractionPublicationState {
   readonly #leases = new InputInteractionPublicationLeaseManager();
   readonly #preparations = new WeakSet<InputInteractionArtifactPreparation>();
   readonly #unchanged = new WeakSet<InputInteractionArtifactPreparation>();
+  readonly #validated = new ArtifactValidationMemo();
   #focusRequest: FocusRequest | null = null;
   #fallbackFocus: bigint | null = null;
   #revealedFocus: bigint | null = null;
@@ -136,7 +138,7 @@ export class InputInteractionPublicationState {
     const base = this.#snapshot;
     const shared = base !== null && sharesValidatedArtifactArrays(frozen, base);
     if (!shared) {
-      const validated = validateArtifactSnapshot(frozen, this.#limits);
+      const validated = validateArtifactSnapshot(frozen, this.#limits, this.#validated);
       if (!validated.ok) return validated;
     }
     const preparation = createArtifactPreparation(frozen, this.#generation, lease?.token);

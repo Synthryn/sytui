@@ -69,4 +69,29 @@ describe("artifact publication sharing", () => {
     expect(shared.focusOrder).not.toBe(changed.focusOrder);
     expect(Object.isFrozen(shared.focusOrder)).toBe(true);
   });
+
+  it("adopts the frozen JSON records of the core projection instead of copying them", () => {
+    const source = withAccessibility(artifacts(), ["a", "b"], 1n);
+    const frozen = freezeArtifactSnapshot(source);
+
+    expect(frozen.accessibility.nodes[0]).toBe(source.accessibility.nodes[0]);
+    expect(frozen.accessibility.textualProjection[1]).toBe(
+      source.accessibility.textualProjection[1],
+    );
+    expect(frozen).toEqual(freezeArtifactSnapshot(structuredClone(source)));
+  });
+
+  it("still copies accessibility records the caller can mutate", () => {
+    const source = withAccessibility(artifacts(), ["a"], 1n);
+    const mutable = structuredClone(source.accessibility.nodes);
+    const frozen = freezeArtifactSnapshot({
+      ...source,
+      accessibility: { ...source.accessibility, nodes: mutable },
+    });
+
+    expect(frozen.accessibility.nodes[0]).not.toBe(mutable[0]);
+    expect(Object.isFrozen(frozen.accessibility.nodes[0])).toBe(true);
+    mutable.forEach((node) => Reflect.set(node, "name", "changed"));
+    expect(frozen.accessibility.nodes[0]?.name).toBe("a");
+  });
 });
