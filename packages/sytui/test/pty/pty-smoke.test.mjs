@@ -64,9 +64,9 @@ const SCENARIOS = Object.freeze([
   Object.freeze({ name: "job-control suspend/resume", input: "\u0003", mode: "job-control" }),
 ]);
 const AMBIENT_ROUTE = readAmbientRoute();
-const MOUSE_SETUP = "\u001b[?1002h";
+const MOUSE_SETUP = "\u001b[?1003h";
 const MOUSE_EXTENDED_SETUP = "\u001b[?1006h";
-const MOUSE_TEARDOWN = "\u001b[?1002l";
+const MOUSE_TEARDOWN = "\u001b[?1003l";
 const MOUSE_EXTENDED_TEARDOWN = "\u001b[?1006l";
 const BRACKETED_PASTE_SETUP = "\u001b[?2004h";
 const BRACKETED_PASTE_TEARDOWN = "\u001b[?2004l";

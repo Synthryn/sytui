@@ -66,7 +66,7 @@ export async function assertConfirmDialogPty(nodePty, child, runtime = process.e
           for (const sequence of [
             "\u001b[?1049l",
             "\u001b[?25h",
-            "\u001b[?1002l",
+            "\u001b[?1003l",
             "\u001b[?1006l",
             "\u001b[?2004l",
           ])

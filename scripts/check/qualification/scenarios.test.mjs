@@ -17,7 +17,7 @@ const skip = ptyUnavailableReason() ?? false;
 const VIEWPORT = Object.freeze({ columns: 100, rows: 30 });
 const GOLDEN = join(HERE, "fixtures", "golden", "cards-cell-100x30.txt");
 const ALT_SCREEN_EXIT = "\u001b[?1049l";
-const MOUSE_OFF = "\u001b[?1002l";
+const MOUSE_OFF = "\u001b[?1003l";
 
 const analyze = (run, viewport = VIEWPORT) =>
   replayGraphics(run.transcript, viewport, run.frameBoundaries);

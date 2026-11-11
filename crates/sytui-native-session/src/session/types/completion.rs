@@ -34,9 +34,9 @@ impl NativePresentationCompletion {
 /// A generation-fenced command for native physical mouse reporting.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum NativeMouseModeLeaseCommand {
-    /// Enable button tracking and SGR mouse encoding for this terminal generation.
+    /// Enable any-motion tracking and SGR mouse encoding for this terminal generation.
     Acquire(ProbeGeneration),
-    /// Disable button tracking and SGR mouse encoding for this terminal generation.
+    /// Disable any-motion tracking and SGR mouse encoding for this terminal generation.
     Release(ProbeGeneration),
 }
 

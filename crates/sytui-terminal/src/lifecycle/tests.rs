@@ -602,7 +602,7 @@ fn mouse_mode_lease_is_idempotent_and_close_restores_each_mode_once() {
     session.close().expect("close restores the lease");
     let output = session.io().output().to_vec();
 
-    assert_eq!(output, b"\x1b[?1002h\x1b[?1006h\x1b[?1006l\x1b[?1002l");
+    assert_eq!(output, b"\x1b[?1003h\x1b[?1006h\x1b[?1006l\x1b[?1003l");
     assert_eq!(session.close(), Ok(RestoreOutcome::AlreadyRestored));
     assert_eq!(session.io().output(), output);
     assert_eq!(session.restore_intent(), crate::RestoreIntent::default());
@@ -618,7 +618,7 @@ fn explicit_mouse_mode_release_is_idempotent() {
     session.release_mouse_mode_lease().expect("mouse lease released");
     session.release_mouse_mode_lease().expect("repeated release is harmless");
 
-    assert_eq!(session.io().output(), b"\x1b[?1002h\x1b[?1006h\x1b[?1006l\x1b[?1002l");
+    assert_eq!(session.io().output(), b"\x1b[?1003h\x1b[?1006h\x1b[?1006l\x1b[?1003l");
     assert!(!session.mouse_tracking);
     assert!(!session.sgr_mouse);
     session.close().expect("close succeeds without duplicate mouse cleanup");
@@ -637,7 +637,7 @@ fn partial_mouse_mode_acquisition_is_restored_on_close() {
     session.close().expect("close restores partially acquired modes");
 
     let output = session.io().output().to_vec();
-    assert_eq!(output, b"\x1b[?1002h\x1b[?1\x1b[0m\x1b[?1006l\x1b[?1002l");
+    assert_eq!(output, b"\x1b[?1003h\x1b[?1\x1b[0m\x1b[?1006l\x1b[?1003l");
     session.close().expect("restored close is idempotent");
     assert_eq!(session.io().output(), output);
 }
@@ -653,12 +653,12 @@ fn partial_mouse_acquisition_cleans_pending_csi_before_retry() {
         session.acquire_mouse_mode_lease(),
         Err(SessionError::Io(TerminalIoError::WouldBlock))
     );
-    assert_eq!(session.io().output(), b"\x1b[?1002h\x1b[?1");
+    assert_eq!(session.io().output(), b"\x1b[?1003h\x1b[?1");
     assert!(session.sgr_mouse);
 
     session.acquire_mouse_mode_lease().expect("mouse lease retry succeeds");
 
-    assert_eq!(session.io().output(), b"\x1b[?1002h\x1b[?1\x1b[0m\x1b[?1006h");
+    assert_eq!(session.io().output(), b"\x1b[?1003h\x1b[?1\x1b[0m\x1b[?1006h");
     assert!(session.mouse_tracking);
     assert!(session.sgr_mouse);
     session.close().expect("restored lease closes");
@@ -677,7 +677,7 @@ fn partial_mouse_acquisition_cleans_pending_csi_before_release() {
     );
     session.release_mouse_mode_lease().expect("release cleans partial acquisition");
 
-    let output = b"\x1b[?1002h\x1b[?1\x1b[0m\x1b[?1006l\x1b[?1002l";
+    let output = b"\x1b[?1003h\x1b[?1\x1b[0m\x1b[?1006l\x1b[?1003l";
     assert_eq!(session.io().output(), output);
     assert!(!session.mouse_tracking);
     assert!(!session.sgr_mouse);
@@ -697,11 +697,11 @@ fn partial_mouse_release_cleans_pending_csi_before_retry() {
         session.release_mouse_mode_lease(),
         Err(SessionError::Io(TerminalIoError::WouldBlock))
     );
-    assert_eq!(session.io().output(), b"\x1b[?1002h\x1b[?1006h\x1b[?1");
+    assert_eq!(session.io().output(), b"\x1b[?1003h\x1b[?1006h\x1b[?1");
 
     session.release_mouse_mode_lease().expect("one bounded retry releases mouse modes");
 
-    let output = b"\x1b[?1002h\x1b[?1006h\x1b[?1\x1b[0m\x1b[?1006l\x1b[?1002l";
+    let output = b"\x1b[?1003h\x1b[?1006h\x1b[?1\x1b[0m\x1b[?1006l\x1b[?1003l";
     assert_eq!(session.io().output(), output);
     assert!(!session.mouse_tracking);
     assert!(!session.sgr_mouse);
@@ -711,7 +711,7 @@ fn partial_mouse_release_cleans_pending_csi_before_retry() {
         1,
     );
     assert_eq!(
-        output.windows(b"\x1b[?1002l".len()).filter(|window| *window == b"\x1b[?1002l").count(),
+        output.windows(b"\x1b[?1003l".len()).filter(|window| *window == b"\x1b[?1003l").count(),
         1,
     );
     assert_eq!(session.restore(), Ok(crate::RestoreOutcome::Restored));
@@ -728,7 +728,7 @@ fn mouse_mode_acquisition_preserves_active_sync_and_cursor_modes() {
 
     session.acquire_mouse_mode_lease().expect("mouse lease acquired");
 
-    assert_eq!(session.io().output(), b"\x1b[?2026h\x1b[?25l\x1b[?1002h\x1b[?1006h");
+    assert_eq!(session.io().output(), b"\x1b[?2026h\x1b[?25l\x1b[?1003h\x1b[?1006h");
     assert!(session.intent.synchronized_output);
     assert!(session.intent.cursor_hidden);
     session.restore().expect("active modes restore");
@@ -747,11 +747,11 @@ fn partial_mouse_retry_preserves_active_sync_and_cursor_modes() {
         session.acquire_mouse_mode_lease(),
         Err(SessionError::Io(TerminalIoError::WouldBlock))
     );
-    assert_eq!(session.io().output(), b"\x1b[?2026h\x1b[?25l\x1b[?1002h\x1b[?1");
+    assert_eq!(session.io().output(), b"\x1b[?2026h\x1b[?25l\x1b[?1003h\x1b[?1");
 
     session.acquire_mouse_mode_lease().expect("mouse lease retry succeeds");
 
-    assert_eq!(session.io().output(), b"\x1b[?2026h\x1b[?25l\x1b[?1002h\x1b[?1\x1b[0m\x1b[?1006h");
+    assert_eq!(session.io().output(), b"\x1b[?2026h\x1b[?25l\x1b[?1003h\x1b[?1\x1b[0m\x1b[?1006h");
     assert!(session.intent.synchronized_output);
     assert!(session.intent.cursor_hidden);
     session.restore().expect("active modes restore");
@@ -771,7 +771,7 @@ fn mouse_mode_restore_failure_retries_only_owned_modes() {
     assert!(session.sgr_mouse);
     session.restore().expect("mouse restore retries");
 
-    assert_eq!(session.io().output(), b"\x1b[?1002h\x1b[?1006h\x1b[?1006l\x1b[?1002l");
+    assert_eq!(session.io().output(), b"\x1b[?1003h\x1b[?1006h\x1b[?1006l\x1b[?1003l");
 }
 
 #[test]
@@ -798,7 +798,7 @@ fn mouse_restore_failure_does_not_skip_raw_or_alternate_restore() {
         ]
     );
     session.close().expect("mouse restore retries");
-    assert_eq!(session.io().output(), b"\x1b[?1002h\x1b[?1006h\x1b[?1006l\x1b[?1002l");
+    assert_eq!(session.io().output(), b"\x1b[?1003h\x1b[?1006h\x1b[?1006l\x1b[?1003l");
 }
 
 #[test]
@@ -863,7 +863,7 @@ fn suspend_resume_reacquires_the_mouse_mode_lease() {
 
     assert_eq!(
         session.io().output(),
-        b"\x1b[?1002h\x1b[?1006h\x1b[?1006l\x1b[?1002l\x1b[?1002h\x1b[?1006h\x1b[?1006l\x1b[?1002l"
+        b"\x1b[?1003h\x1b[?1006h\x1b[?1006l\x1b[?1003l\x1b[?1003h\x1b[?1006h\x1b[?1006l\x1b[?1003l"
     );
 }
 
@@ -1127,12 +1127,12 @@ fn interrupted_frame_cleanup_preserves_the_mouse_mode_lease() {
 
     assert!(session.mouse_tracking);
     assert!(session.sgr_mouse);
-    assert_eq!(session.io().output(), b"\x1b[?1002h\x1b[?1006h\x1b[3\x1b[0m");
+    assert_eq!(session.io().output(), b"\x1b[?1003h\x1b[?1006h\x1b[3\x1b[0m");
     session.write_frame(b"next").expect("frame output resumes after cleanup");
     session.close().expect("close releases the mouse lease");
     assert_eq!(
         session.io().output(),
-        b"\x1b[?1002h\x1b[?1006h\x1b[3\x1b[0mnext\x1b[?1006l\x1b[?1002l"
+        b"\x1b[?1003h\x1b[?1006h\x1b[3\x1b[0mnext\x1b[?1006l\x1b[?1003l"
     );
 }
 

@@ -13,8 +13,8 @@ import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-p
 const ROWS = 14;
 const TIMEOUT_MS = 20_000;
 const CHILD = fileURLToPath(new URL("./native-mouse-restore-pty-child.mjs", import.meta.url));
-const ENABLE = ["\u001b[?1002h", "\u001b[?1006h"];
-const RESTORE = ["\u001b[?1002l", "\u001b[?1006l"];
+const ENABLE = ["\u001b[?1003h", "\u001b[?1006h"];
+const RESTORE = ["\u001b[?1003l", "\u001b[?1006l"];
 const POINTER = "\u001b[<0;5;5M\u001b[<0;5;5m";
 const ESCAPE = String.fromCharCode(27);
 

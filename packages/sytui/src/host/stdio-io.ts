@@ -21,8 +21,8 @@ const MODE_SEQUENCES: Readonly<
   bracketedPaste: Object.freeze({ disable: "\u001b[?2004l", enable: "\u001b[?2004h" }),
   cursor: Object.freeze({ disable: "\u001b[?25h", enable: "\u001b[?25l" }),
   mouse: Object.freeze({
-    disable: "\u001b[?1006l\u001b[?1002l",
-    enable: "\u001b[?1002h\u001b[?1006h",
+    disable: "\u001b[?1006l\u001b[?1003l",
+    enable: "\u001b[?1003h\u001b[?1006h",
   }),
 });
 

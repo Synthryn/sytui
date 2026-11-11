@@ -97,11 +97,11 @@ test("proves published native frame to physical PTY selection and copy", testOpt
   assert.equal(existsSync(evidencePath), true);
 });
 
-// Native-owned output must enable DEC 1002/1006 exactly once before the first
+// Native-owned output must enable DEC 1003/1006 exactly once before the first
 // pointer byte reaches the application and restore each exactly once on close.
 function assertMouseModeLifecycle({ rawAnsi, rawAnsiAtFirstPointer }) {
   assert.notEqual(rawAnsiAtFirstPointer, null, "the probe never sent pointer input");
-  for (const mode of ["1002", "1006"]) {
+  for (const mode of ["1003", "1006"]) {
     const enable = `\u001b[?${mode}h`;
     const restore = `\u001b[?${mode}l`;
     assert.equal(countOccurrences(rawAnsi, enable), 1, `DEC ${mode} must be enabled exactly once`);

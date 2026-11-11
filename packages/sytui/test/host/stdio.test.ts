@@ -867,7 +867,7 @@ describe("SyTUI stdio terminal boundary", () => {
 
     expect(handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
     expect(input.rawCalls).toEqual([true]);
-    expect(output.writes).toEqual([textBytes("\u001b[?1002h\u001b[?1006h")]);
+    expect(output.writes).toEqual([textBytes("\u001b[?1003h\u001b[?1006h")]);
     expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
     expect(input.rawCalls).toEqual([true, false]);
   });
@@ -882,15 +882,15 @@ describe("SyTUI stdio terminal boundary", () => {
     });
 
     expect(handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
-    expect(output.writes).toEqual([textBytes("\u001b[?1002h\u001b[?1006h\u001b[?2004h")]);
+    expect(output.writes).toEqual([textBytes("\u001b[?1003h\u001b[?1006h\u001b[?2004h")]);
 
     input.emit("data", Uint8Array.from([0x1b, 0x5b, 0x3c]));
     expect(output.writes).toHaveLength(1);
 
     expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
-    expect(output.writes[0]).toEqual(textBytes("\u001b[?1002h\u001b[?1006h\u001b[?2004h"));
+    expect(output.writes[0]).toEqual(textBytes("\u001b[?1003h\u001b[?1006h\u001b[?2004h"));
     expect(concatTestBytes(output.writes.slice(1))).toEqual(
-      textBytes("\u001b[?2004l\u001b[?1006l\u001b[?1002l"),
+      textBytes("\u001b[?2004l\u001b[?1006l\u001b[?1003l"),
     );
   });
 
@@ -916,14 +916,14 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(handle.modes.snapshot.suspended).toBe(true);
     expect(input.isRaw).toBe(false);
     expect(output.writes.slice(1).map((bytes) => new TextDecoder().decode(bytes))).toEqual([
-      "\u001b[?1006l\u001b[?1002l",
+      "\u001b[?1006l\u001b[?1003l",
     ]);
 
     await expect(handle.modes.resume()).resolves.toMatchObject({ errors: [] });
     expect(handle.modes.snapshot.suspended).toBe(false);
     expect(input.isRaw).toBe(true);
     expect(output.writes.slice(2).map((bytes) => new TextDecoder().decode(bytes))).toEqual([
-      "\u001b[?1002h\u001b[?1006h",
+      "\u001b[?1003h\u001b[?1006h",
     ]);
 
     expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
@@ -1009,14 +1009,14 @@ describe("SyTUI stdio terminal boundary", () => {
 
     expect(handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
     expect(output.writes).toEqual([
-      textBytes("\u001b[?1049h\u001b[?25l\u001b[?1002h\u001b[?1006h\u001b[?2004h"),
+      textBytes("\u001b[?1049h\u001b[?25l\u001b[?1003h\u001b[?1006h\u001b[?2004h"),
     ]);
     expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
     expect(output.writes[0]).toEqual(
-      textBytes("\u001b[?1049h\u001b[?25l\u001b[?1002h\u001b[?1006h\u001b[?2004h"),
+      textBytes("\u001b[?1049h\u001b[?25l\u001b[?1003h\u001b[?1006h\u001b[?2004h"),
     );
     expect(concatTestBytes(output.writes.slice(1))).toEqual(
-      textBytes("\u001b[?2004l\u001b[?1006l\u001b[?1002l\u001b[?25h\u001b[?1049l"),
+      textBytes("\u001b[?2004l\u001b[?1006l\u001b[?1003l\u001b[?25h\u001b[?1049l"),
     );
   });
 
@@ -1781,8 +1781,8 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
     expect(input.rawCalls).toEqual([]);
     expect(output.writes).toEqual([
-      textBytes("\u001b[?1002h\u001b[?1006h"),
-      textBytes("\u001b[?1006l\u001b[?1002l"),
+      textBytes("\u001b[?1003h\u001b[?1006h"),
+      textBytes("\u001b[?1006l\u001b[?1003l"),
     ]);
   });
 
@@ -1976,10 +1976,10 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
     expect(input.rawCalls).toEqual([true, false]);
     expect(output.writes[0]).toEqual(
-      textBytes("\u001b[?1049h\u001b[?25l\u001b[?1002h\u001b[?1006h\u001b[?2004h"),
+      textBytes("\u001b[?1049h\u001b[?25l\u001b[?1003h\u001b[?1006h\u001b[?2004h"),
     );
     expect(concatTestBytes(output.writes.slice(1))).toEqual(
-      textBytes("\u001b[?2004l\u001b[?1006l\u001b[?1002l\u001b[?25h\u001b[?1049l"),
+      textBytes("\u001b[?2004l\u001b[?1006l\u001b[?1003l\u001b[?25h\u001b[?1049l"),
     );
   });
 

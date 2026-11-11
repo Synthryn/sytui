@@ -3550,17 +3550,17 @@ mod viewport_tests {
         }
         assert!(child_status.success(), "PTY child {child_status:?} failed: {stderr_text}");
 
-        let track_enable = b"\x1b[?1002h";
+        let track_enable = b"\x1b[?1003h";
         let sgr_enable = b"\x1b[?1006h";
         let track_enable_at = output
             .windows(track_enable.len())
             .position(|window| window == track_enable)
-            .ok_or("PTY did not receive DEC button-tracking enable")?;
+            .ok_or("PTY did not receive DEC any-motion tracking enable")?;
         let sgr_enable_at = output
             .windows(sgr_enable.len())
             .position(|window| window == sgr_enable)
             .ok_or("PTY did not receive DEC SGR enable")?;
-        let track_disable = b"\x1b[?1002l";
+        let track_disable = b"\x1b[?1003l";
         let sgr_disable = b"\x1b[?1006l";
         let ack_at = output
             .windows(ACK_MARKER.len())

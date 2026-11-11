@@ -13,7 +13,7 @@ where
     IO: TerminalIo,
     PLATFORM: TerminalPlatform,
 {
-    /// Acquires button-event tracking and SGR mouse encoding for a physical session.
+    /// Acquires any-motion tracking and SGR mouse encoding for a physical session.
     /// The prior terminal state is unknown, so release restores both modes disabled.
     ///
     /// # Errors
@@ -64,7 +64,7 @@ where
 
     fn set_mouse_mode(&mut self, tracking: bool, enabled: bool) -> Result<(), SessionError> {
         let (current, retry, enable_bytes, disable_bytes) = if tracking {
-            (self.mouse_tracking, RETRY_MOUSE_TRACKING, b"\x1b[?1002h", b"\x1b[?1002l")
+            (self.mouse_tracking, RETRY_MOUSE_TRACKING, b"\x1b[?1003h", b"\x1b[?1003l")
         } else {
             (self.sgr_mouse, RETRY_SGR_MOUSE, b"\x1b[?1006h", b"\x1b[?1006l")
         };
@@ -309,7 +309,7 @@ where
             }
         }
         if self.mouse_tracking || self.control_retry & RETRY_MOUSE_TRACKING != 0 {
-            match self.write_control(b"\x1b[?1002l") {
+            match self.write_control(b"\x1b[?1003l") {
                 Ok(()) => {
                     self.mouse_tracking = false;
                     self.control_retry &= !RETRY_MOUSE_TRACKING;
