@@ -47,9 +47,9 @@ by role under [`scripts/`](scripts/README.md):
   Lifecycle PTY suites use the shared `pty` lock and reserve all but two CPU
   slots (at least two), like the other terminal suites.
 
-  Test-file reachability audit: workspace Vitest configurations select the
-  TypeScript suites; `@sytui/testing` also includes its `.test.mjs` public-import
-  contract in Vitest. Package scripts select the remaining Node suites.
+  Test-file reachability audit: the `sytui` package's Vitest projects
+  (`packages/sytui/vitest.config.ts`) select the TypeScript suites. The `sytui`
+  `test` script selects the remaining Node `.test.mjs` suites.
   Root `test:release` includes the scheduler and benchmark driver unit tests (not
   performance campaigns). Some Node suites register tests
   indirectly: `prepared-output` registers `build-packages`, `build-style-bundle`
@@ -423,7 +423,7 @@ text/cells, frame rendering, terminal lifecycle, and input parsing.
 `sytui-protocol` owns encoded mutation and event values and spec revisions. The
 private Node-API/session ABI and its TypeScript adaptation, including commit
 witnesses, input provenance, framed output, queue counts, and wake/drain
-coordination, are jointly owned by `sytui-napi` and `@sytui/host-node`; the Node
+coordination, are jointly owned by `sytui-napi` and the `host/` area of `sytui`; the Node
 host adapts process streams and writes physical output.
 
 - Keep public behavior in the package that owns its contract.
@@ -517,9 +517,9 @@ for `sytui_protocol::decode_stylesheet_syntax`. The decoder validates the whole
 envelope before exposing borrowed nodes/tokens; it allocates no owned AST.
 The independent `spec/sytui/stylesheet-syntax.json` revision does not enable a
 session mutation or stylesheet rendering. Native matching, value admission and
-resident accounting remain separate requirements. Run the spec package's
-`style-source:check` (also included in `protocol:check`) for generated freshness and
-`style-source:update` after an intentional versioned manifest change.
+resident accounting remain separate requirements. Run `npm run style-source:check -w sytui`
+(also included in `protocol:check`) for generated freshness and
+`npm run style-source:update -w sytui` after an intentional versioned manifest change.
 
 The standalone `style-authoring` packet carries original node channels and
 theme data, including ordered recipe variants, without evaluating them. Its
@@ -603,9 +603,9 @@ their existing independent budgets; this ledger is not a process-RSS limit.
 Use the package-local scripts for focused validation:
 
 ```sh
-npm --workspace=@sytui/core run test
+npm --workspace=sytui run test
 npm --workspace=sytui run pack:check
-npm --workspace=@sytui/host-node run runtime:smoke:node
+npm --workspace=sytui run runtime:smoke:node
 ```
 
 For Rust or native-host changes, Cargo uses the pinned toolchain from

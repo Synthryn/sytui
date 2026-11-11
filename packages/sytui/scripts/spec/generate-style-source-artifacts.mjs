@@ -3,9 +3,9 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
-import { parseJsonStrict, serializeCanonicalJson } from "../src/json.ts";
+import { parseJsonStrict, serializeCanonicalJson } from "../../src/spec/json.ts";
 
-const root = resolve(import.meta.dirname, "../../..");
+const root = resolve(import.meta.dirname, "../../../..");
 const mode = process.argv[2] ?? "--write";
 if (mode !== "--write" && mode !== "--check") throw new Error("expected --write or --check");
 const contracts = [
@@ -14,7 +14,7 @@ const contracts = [
     id: "sytui.stylesheet.syntax",
     magic: "SYCS",
     prefix: "STYLESHEET_SYNTAX",
-    package: "sytui-spec",
+    directory: "spec",
     groups: [
       ["limits", "LIMIT"],
       ["nodeTags", "NODE"],
@@ -27,7 +27,7 @@ const contracts = [
     id: "sytui.style.authoring",
     magic: "SYSA",
     prefix: "STYLE_AUTHORING",
-    package: "sytui-jsx",
+    directory: "jsx",
     groups: [
       ["limits", "LIMIT"],
       ["rootTags", "ROOT"],
@@ -40,7 +40,10 @@ process.stdout.write("style source artifacts are clean\n");
 
 function generate(contract) {
   const manifestPath = resolve(root, `spec/sytui/${contract.name}.json`);
-  const tsPath = resolve(root, `packages/${contract.package}/src/generated/${contract.name}.ts`);
+  const tsPath = resolve(
+    root,
+    `packages/sytui/src/${contract.directory}/generated/${contract.name}.ts`,
+  );
   const rustPath = resolve(
     root,
     `crates/sytui-protocol/src/${contract.name.replaceAll("-", "_")}/generated.rs`,

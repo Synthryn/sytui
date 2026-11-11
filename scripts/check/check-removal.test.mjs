@@ -16,6 +16,7 @@ import test from "node:test";
 import {
   assertPackedRemoval,
   assertRepositoryRemoval,
+  FOLDED_PACKAGE_DIRECTORIES,
   LEGACY_CATALOGUE_REMOVAL_RULES,
   REMOVAL_RULES,
   TASK_156_REMOVAL_RULES,
@@ -59,7 +60,7 @@ function assertDynamicParity(source, rejected) {
 
   const root = mkdtempSync(join(tmpdir(), "sytui-removal-dynamic-parity-"));
   try {
-    const path = join(root, "packages", "sytui-jsx", "src", "fixture.ts");
+    const path = join(root, "packages", "sytui", "src", "jsx", "fixture.ts");
     mkdirSync(join(path, ".."), { recursive: true });
     writeFileSync(path, `${source}\n`);
     assertion(() => assertRepositoryRemoval(root), rejected ? /removed module/u : undefined);
@@ -240,14 +241,16 @@ void test("rejects URL-based module loaders with relative paths", () => {
 void test("rejects URL-based loaders for legacy core modules in packed output", () => {
   const moduleName = REMOVAL_RULES.modules.find((value) => value === "layout");
   assert.equal(moduleName, "layout");
+  const path = "package/dist/core/index.js";
+  const source = `new URL("./${moduleName}.js", import.meta.url);`;
   assert.throws(
-    () =>
-      assertPackedRemoval(
-        "@sytui/core",
-        new Set(["package/dist/index.js"]),
-        new Map([["package/dist/index.js", `new URL("./${moduleName}.js", import.meta.url);`]]),
-      ),
+    () => assertPackedRemoval("sytui", new Set([path]), new Map([[path, source]])),
     /removed module/u,
+  );
+  // The same specifier outside the `core/` area is an unrelated local module.
+  const other = "package/dist/host/index.js";
+  assert.doesNotThrow(() =>
+    assertPackedRemoval("sytui", new Set([other]), new Map([[other, source]])),
   );
 });
 
@@ -361,7 +364,7 @@ void test("normalizes escaped path separators and bounded URL escapes", () => {
 void test("rejects bounded static dynamic loaders in repository source", () => {
   const root = mkdtempSync(join(tmpdir(), "sytui-removal-dynamic-source-"));
   try {
-    const sourceDirectory = join(root, "packages", "sytui-jsx", "src");
+    const sourceDirectory = join(root, "packages", "sytui", "src", "jsx");
     mkdirSync(sourceDirectory, { recursive: true });
     const projectionModule = TASK_157_REMOVAL_RULES.modules.find((value) => value === "render");
     const sceneModule = TASK_157_REMOVAL_RULES.modules.find((value) => value === "scene");
@@ -438,7 +441,7 @@ void test("rejects bounded static dynamic loaders in packed archives", () => {
   );
 });
 
-void test("keeps the retired catalogue, @sytui/ui and legacy testing paths deleted", () => {
+void test("keeps the retired catalogue and legacy conformance paths deleted", () => {
   assert.ok(LEGACY_CATALOGUE_REMOVAL_RULES.paths.length > 0);
   assert.doesNotThrow(() => assertRepositoryRemoval(ROOT));
   for (const removedPath of LEGACY_CATALOGUE_REMOVAL_RULES.paths) {
@@ -463,12 +466,38 @@ void test("keeps the retired catalogue, @sytui/ui and legacy testing paths delet
   }
 });
 
+void test("keeps every folded workspace package directory empty of source files", () => {
+  for (const directory of FOLDED_PACKAGE_DIRECTORIES) {
+    const root = mkdtempSync(join(tmpdir(), "sytui-removal-folded-"));
+    try {
+      const path = join(root, directory, "src", "index.ts");
+      mkdirSync(join(path, ".."), { recursive: true });
+      writeFileSync(path, "export {};\n");
+      assert.throws(() => assertRepositoryRemoval(root), /folded package directory/u, directory);
+      rmSync(join(root, directory), { force: true, recursive: true });
+      mkdirSync(join(root, directory, "dist"), { recursive: true });
+      writeFileSync(join(root, directory, "dist", "index.js"), "export {};\n");
+      assert.doesNotThrow(() => assertRepositoryRemoval(root), directory);
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  }
+});
+
 void test("no longer exempts the deleted diagnostics modules from the retired cell-width symbol", () => {
   const widthName = ["cell", "Width"].join("");
   const root = mkdtempSync(join(tmpdir(), "sytui-removal-diagnostics-"));
   const paths = [
-    join(root, "packages", "sytui-testing", "src", "diagnostics-capture.ts"),
-    join(root, "packages", "sytui-testing", "test", "diagnostics-capture.test.ts"),
+    join(
+      root,
+      "packages",
+      "sytui",
+      "test",
+      "support",
+      "conformance",
+      "diagnostics-capture-copy.ts",
+    ),
+    join(root, "packages", "sytui", "test", "conformance", "diagnostics-capture-copy.test.ts"),
   ];
   try {
     for (const path of paths) {
@@ -479,7 +508,7 @@ void test("no longer exempts the deleted diagnostics modules from the retired ce
     }
     const fixture = packedFixture(`export const leaked = ${widthName};`);
     assert.throws(
-      () => assertPackedRemoval("@sytui/testing", fixture.files, fixture.contents),
+      () => assertPackedRemoval("sytui", fixture.files, fixture.contents),
       /removed symbol/u,
     );
   } finally {
@@ -487,9 +516,17 @@ void test("no longer exempts the deleted diagnostics modules from the retired ce
   }
 });
 
-void test("allows capture provenance cell geometry only at exact source and packed paths", () => {
+void test("allows capture provenance cell geometry only at its exact source path", () => {
   const widthName = ["cell", "Width"].join("");
-  const sourcePath = join(ROOT, "packages", "sytui-testing", "src", "capture-provenance.ts");
+  const sourcePath = join(
+    ROOT,
+    "packages",
+    "sytui",
+    "test",
+    "support",
+    "conformance",
+    "capture-provenance.ts",
+  );
   const source = readFileSync(sourcePath, "utf8");
   const root = mkdtempSync(join(tmpdir(), "sytui-removal-capture-provenance-"));
   const packedEntries = new Map([
@@ -518,7 +555,15 @@ void test("allows capture provenance cell geometry only at exact source and pack
     ],
   ]);
   try {
-    const exactPath = join(root, "packages", "sytui-testing", "src", "capture-provenance.ts");
+    const exactPath = join(
+      root,
+      "packages",
+      "sytui",
+      "test",
+      "support",
+      "conformance",
+      "capture-provenance.ts",
+    );
     mkdirSync(join(exactPath, ".."), { recursive: true });
     writeFileSync(exactPath, source);
     assert.doesNotThrow(() => assertRepositoryRemoval(root));
@@ -530,36 +575,34 @@ void test("allows capture provenance cell geometry only at exact source and pack
       root,
       "fixtures",
       "packages",
-      "sytui-testing",
-      "src",
+      "sytui",
+      "test",
+      "support",
+      "conformance",
       "capture-provenance.ts",
     );
     mkdirSync(join(copiedPath, ".."), { recursive: true });
     writeFileSync(copiedPath, source);
     assert.throws(() => assertRepositoryRemoval(root), /removed symbol/u);
 
-    assert.doesNotThrow(() =>
-      assertPackedRemoval("@sytui/testing", new Set(packedEntries.keys()), packedEntries),
-    );
+    // The packed tarball must not carry the harness at all, so no packed path is exempt.
+    for (const [path, value] of packedEntries) {
+      assert.throws(
+        () => assertPackedRemoval("sytui", new Set([path]), new Map([[path, value]])),
+        /removed symbol/u,
+        path,
+      );
+    }
     for (const path of [
       "package/dist/capture-provenance.json",
       "package/dist/other.js",
       "other/dist/capture-provenance.js",
     ]) {
       assert.throws(
-        () => assertPackedRemoval("@sytui/testing", new Set([path]), new Map([[path, source]])),
+        () => assertPackedRemoval("sytui", new Set([path]), new Map([[path, source]])),
         /removed symbol/u,
       );
     }
-    const leakedPacked = new Map(packedEntries);
-    leakedPacked.set(
-      "package/dist/capture-provenance.js",
-      `${source}\nconst leaked = ${widthName};\n`,
-    );
-    assert.throws(
-      () => assertPackedRemoval("@sytui/testing", new Set(leakedPacked.keys()), leakedPacked),
-      /removed symbol/u,
-    );
   } finally {
     rmSync(root, { force: true, recursive: true });
   }
@@ -673,17 +716,18 @@ void test("keeps Git inventory detection stable for whitespace and newline roots
 
 void test("keeps the retired core layout module rejected while retained semantic modules pass", () => {
   assert.throws(
-    () => assertPackedRemoval("@sytui/core", new Set(["package/dist/layout.js"])),
+    () => assertPackedRemoval("sytui", new Set(["package/dist/core/layout.js"])),
     /removed engine module/u,
   );
-  const coreSemanticFiles = new Set([
-    "package/dist/render-artifacts.js",
-    "package/dist/render-state.js",
-    "package/dist/scene-admission.js",
+  const retainedSemanticFiles = new Set([
+    "package/dist/core/render-artifacts.js",
+    "package/dist/core/render-state.js",
+    "package/dist/core/scene-admission.js",
+    "package/dist/react/render-root.js",
   ]);
-  assert.doesNotThrow(() => assertPackedRemoval("@sytui/core", coreSemanticFiles));
+  assert.doesNotThrow(() => assertPackedRemoval("sytui", retainedSemanticFiles));
   assert.throws(
-    () => assertPackedRemoval("@sytui/core", new Set(["package/dist/render.js"])),
+    () => assertPackedRemoval("sytui", new Set(["package/dist/core/render.js"])),
     /removed engine module/u,
   );
 });
@@ -692,23 +736,21 @@ for (const moduleName of ["render-publication-private", "render-publication-cont
   void test(`allows only host ${moduleName} artifacts without exempting their contents`, () => {
     const source = readFileSync(join(ROOT, `packages/sytui/src/host/${moduleName}.ts`), "utf8");
     const contents = new Map([
-      [`package/dist/${moduleName}.js`, source],
+      [`package/dist/host/${moduleName}.js`, source],
       [
-        `package/dist/${moduleName}.d.ts`,
+        `package/dist/host/${moduleName}.d.ts`,
         "export declare function getPreparingRenderPublication(host: object): object | null;\n",
       ],
       [
-        `package/dist/${moduleName}.js.map`,
-        JSON.stringify({ version: 3, sources: [`../src/${moduleName}.ts`] }),
+        `package/dist/host/${moduleName}.js.map`,
+        JSON.stringify({ version: 3, sources: [`../../src/host/${moduleName}.ts`] }),
       ],
       [
-        `package/dist/${moduleName}.d.ts.map`,
-        JSON.stringify({ version: 3, sources: [`../src/${moduleName}.ts`] }),
+        `package/dist/host/${moduleName}.d.ts.map`,
+        JSON.stringify({ version: 3, sources: [`../../src/host/${moduleName}.ts`] }),
       ],
     ]);
-    assert.doesNotThrow(() =>
-      assertPackedRemoval("@sytui/host-node", new Set(contents.keys()), contents),
-    );
+    assert.doesNotThrow(() => assertPackedRemoval("sytui", new Set(contents.keys()), contents));
     for (const retiredPath of [
       `packages/sytui/src/host/${moduleName}.ts`,
       "packages/sytui/src/host/render-publication.ts",
@@ -716,15 +758,13 @@ for (const moduleName of ["render-publication-private", "render-publication-cont
       for (const path of contents.keys()) {
         assert.throws(
           () =>
-            assertPackedRemoval("@sytui/host-node", new Set([path]), new Map(), [
-              { paths: [retiredPath] },
-            ]),
+            assertPackedRemoval("sytui", new Set([path]), new Map(), [{ paths: [retiredPath] }]),
           /removed engine module/u,
           `${retiredPath}: ${path}`,
         );
       }
     }
-    for (const name of ["@sytui/core", "sytui", "fixture"]) {
+    for (const name of ["fixture", "other"]) {
       assert.throws(
         () => assertPackedRemoval(name, new Set(contents.keys()), contents),
         /removed engine module/u,
@@ -734,15 +774,16 @@ for (const moduleName of ["render-publication-private", "render-publication-cont
     for (const path of [
       "package/dist/render.js",
       "package/dist/render-pipeline-cache.js",
-      `package/dist/${moduleName}-extra.js`,
-      `package/dist/${moduleName}.json`,
-      `package/dist/${moduleName}.mjs`,
-      `package/dist/${moduleName}.ts`,
-      `package/dist/nested/${moduleName}.js`,
-      `other/dist/${moduleName}.js`,
+      `package/dist/${moduleName}.js`,
+      `package/dist/host/${moduleName}-extra.js`,
+      `package/dist/host/${moduleName}.json`,
+      `package/dist/host/${moduleName}.mjs`,
+      `package/dist/host/${moduleName}.ts`,
+      `package/dist/host/nested/${moduleName}.js`,
+      `other/dist/host/${moduleName}.js`,
     ]) {
       assert.throws(
-        () => assertPackedRemoval("@sytui/host-node", new Set([path])),
+        () => assertPackedRemoval("sytui", new Set([path])),
         /removed engine module/u,
         path,
       );
@@ -752,11 +793,8 @@ for (const moduleName of ["render-publication-private", "render-publication-cont
       [`import "@sytui/core/${["render", "pipeline", "cache"].join("-")}.js";`, /removed module/u],
     ]) {
       const leaked = new Map(contents);
-      leaked.set(`package/dist/${moduleName}.js`, `${source}\n${residue}\n`);
-      assert.throws(
-        () => assertPackedRemoval("@sytui/host-node", new Set(leaked.keys()), leaked),
-        expected,
-      );
+      leaked.set(`package/dist/host/${moduleName}.js`, `${source}\n${residue}\n`);
+      assert.throws(() => assertPackedRemoval("sytui", new Set(leaked.keys()), leaked), expected);
     }
   });
 }

@@ -7,13 +7,13 @@ import {
   SYTUI_NATIVE_SLICE_REVISION,
   TRUSTED_NATIVE_SLICE_REVISION_LEDGER,
   verifyNativeSliceManifest,
-} from "../src/native-ledger.ts";
-import { assertChildVtSurfaceManifestContract } from "../../../scripts/release/release-contract.mjs";
-import { rustDevEnvironment } from "../../../scripts/build/cargo-dev.mjs";
-import { parseJsonStrict, serializeCanonicalJson } from "../src/json.ts";
-import { verifyManifest } from "../src/manifest.ts";
+} from "../../src/spec/native-ledger.ts";
+import { assertChildVtSurfaceManifestContract } from "../../../../scripts/release/release-contract.mjs";
+import { rustDevEnvironment } from "../../../../scripts/build/cargo-dev.mjs";
+import { parseJsonStrict, serializeCanonicalJson } from "../../src/spec/json.ts";
+import { verifyManifest } from "../../src/spec/manifest.ts";
 
-const repositoryRoot = resolve(import.meta.dirname, "../../..");
+const repositoryRoot = resolve(import.meta.dirname, "../../../..");
 const contractManifestPath = resolve(repositoryRoot, "spec/sytui/manifest.json");
 const manifestPath = resolve(repositoryRoot, "spec/sytui/native-slice-manifest.json");
 const ledgerPath = resolve(repositoryRoot, "spec/sytui/native-revision-ledger.json");

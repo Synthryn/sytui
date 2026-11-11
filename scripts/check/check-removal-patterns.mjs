@@ -32,11 +32,11 @@ function legacyModuleReferencePatterns(moduleName, allowRelative) {
     "(?:(?<![\\w.$])\\bimport\\s*(?:\\(\\s*)?|(?<![\\w.$])(?:module\\.)?\\brequire(?:\\.resolve)?\\s*\\(\\s*|(?<![\\w.$])\\bcreateRequire\\s*\\(\\s*|\\b(?:from|export\\s+[^;]*?from)\\s*)";
   const patterns = [
     new RegExp(
-      `${loader}['\\x22\\x60](?:@sytui/core/|(?:\\.{0,2}/)+sytui-core/src/)${escaped}${extension}${MODULE_QUERY_HASH_SUFFIX}['\\x22\\x60]`,
+      `${loader}['\\x22\\x60](?:@sytui/core/|(?:\\.{1,2}/)+core/)${escaped}${extension}${MODULE_QUERY_HASH_SUFFIX}['\\x22\\x60]`,
       "u",
     ),
     new RegExp(
-      `(?<![\\w.$])\\b(?:new\\s+URL|import\\.meta\\.resolve)\\s*\\(\\s*['\\x22\\x60](?:@sytui/core/|(?:\\.{0,2}/)+sytui-core/src/)${escaped}${extension}${MODULE_QUERY_HASH_SUFFIX}['\\x22\\x60]`,
+      `(?<![\\w.$])\\b(?:new\\s+URL|import\\.meta\\.resolve)\\s*\\(\\s*['\\x22\\x60](?:@sytui/core/|(?:\\.{1,2}/)+core/)${escaped}${extension}${MODULE_QUERY_HASH_SUFFIX}['\\x22\\x60]`,
       "u",
     ),
   ];

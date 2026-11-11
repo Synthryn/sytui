@@ -378,7 +378,9 @@ function buildArtifact() {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  const { encodeSliceMutationBatch } = await import("@sytui/jsx");
+  const { encodeSliceMutationBatch } = await import(
+    new URL("packages/sytui/dist/jsx/mutation-slice.js", `file://${ROOT}/`).href
+  );
   const artifact = options.artifact ?? buildArtifact();
   const report = {
     machine: {

@@ -10,12 +10,16 @@ and handles events; Rust owns everything that draws.
 ```text
 Application: React components + Tailwind classes, run(<App />)
     |
-sytui            public facade: run, components, theme, sytui/testing
-@sytui/react     React reconciler, direct path to the engine
+sytui                 one npm package: public facade (run, components, theme,
+    |                 sytui/testing) over internal areas under src/
+    |   react/        React reconciler, direct path to the engine
+    |   jsx/          mutation and style-authoring encoders
+    |   host/         Node loader, process streams, the single output writer
+    |   core/ spec/ controllers/   style and semantic primitives, generated
+    |                 contract artifacts, headless controllers
     |  bounded, revisioned mutations; semantic input records
-@sytui/host-node Node loader, process streams, the single output writer
     |  private Node-API/session ABI
-sytui-napi       thin Node-API binding
+sytui-napi            thin Node-API binding
     |
 sytui-native-session   session state, commits, scheduling, terminal lifecycle
     +-- sytui-engine    retained tree, style programs, layout, paint, motion,
@@ -25,22 +29,22 @@ sytui-native-session   session state, commits, scheduling, terminal lifecycle
     +-- sytui-protocol  mutation/event values and spec revisions
 ```
 
-Supporting packages: `@sytui/core` (style and semantic primitives),
-`@sytui/spec` (generated contract artifacts), `@sytui/controllers`,
-`@sytui/jsx` and `@sytui/testing` (headless conformance). First-party
-package and crate edges are allowlisted in
-[`scripts/check/dependency-edges.json`](../scripts/check/dependency-edges.json) and enforced by
-`npm run check:dependencies`.
+`packages/sytui` is the only workspace package of the framework; the former
+per-concern packages are directories under `packages/sytui/src/` and are not
+published. Dependencies between those areas and between first-party crates are
+allowlisted in
+[`scripts/check/dependency-edges.json`](../scripts/check/dependency-edges.json) and enforced
+by `npm run check:dependencies`.
 
 The TypeScript side is never a second renderer. Rust does not evaluate
 components or call application callbacks.
 
 ## React reconciler, direct path
 
-`@sytui/react` is a React reconciler whose host instances (`view`, `text`, ...)
+The `react/` area is a React reconciler whose host instances (`view`, `text`, ...)
 map one to one onto engine nodes. A commit becomes a bounded, revisioned
 mutation batch (create, update, remove, attach class programs, register
-programs). `@sytui/host-node` sends the batch through the private ABI; the
+programs). The `host/` area sends the batch through the private ABI; the
 engine applies it to its retained tree and returns the framed output the host
 writes. Pointer, keyboard, focus and clipboard input comes back as semantic
 records, which the facade routes to React handlers. The components in
@@ -88,7 +92,7 @@ disables playback. In tests the clock only moves through
 ## Accessibility contract
 
 `sytui-protocol` is the authority for the closed `accessibility` contract
-(revision 0.8): roles, names, states and disclosure. `@sytui/spec` generates the
+(revision 0.8): roles, names, states and disclosure. `src/spec/` generates the
 TypeScript, Python and Go projections; frontends author values from that
 vocabulary and never invent roles. The native session publishes an
 `AccessibilitySnapshot` and a textual view of the frame, which `sytui/testing`
@@ -97,24 +101,25 @@ not claim UIAutomation, AT-SPI or screen-reader parity on a terminal.
 
 ## Single writer and commit flow
 
-`@sytui/host-node` is the only writer to the terminal. A commit carries a
+The `host/` area is the only writer to the terminal. A commit carries a
 witness; the engine's frame is queued as framed output, written with stall
 handling, and acknowledged. The terminal crate enables mouse, paste and keyboard modes and restores them on
 exit, signal or fatal error.
 
 ## Where to change what
 
-| Change                                | Owner                                            |
-| ------------------------------------- | ------------------------------------------------ |
-| Component behavior, props, docs       | `packages/sytui/src/components/<name>/`          |
-| Reconciler host mapping               | `packages/sytui/src/react/direct/`               |
-| Tailwind record compilation           | `packages/sytui/src/tailwind/`                   |
-| Style programs, layout, paint, motion | `crates/sytui-engine/`                           |
-| Kitty and cell output                 | `crates/sytui-engine/` (frame pipeline)          |
-| Session, commits, scheduling          | `crates/sytui-native-session/`                   |
-| Terminal modes, input, capabilities   | `crates/sytui-terminal/`                         |
-| Wire values and spec revisions        | `crates/sytui-protocol/`, `packages/sytui-spec/` |
-| Output writer, loader                 | `packages/sytui/`                      |
+| Change                                | Owner                                                                |
+| ------------------------------------- | -------------------------------------------------------------------- |
+| Component behavior, props, docs       | `packages/sytui/src/components/<name>/`                              |
+| Reconciler host mapping               | `packages/sytui/src/react/direct/`                                   |
+| Tailwind record compilation           | `packages/sytui/src/tailwind/`                                       |
+| Style programs, layout, paint, motion | `crates/sytui-engine/`                                               |
+| Kitty and cell output                 | `crates/sytui-engine/` (frame pipeline)                              |
+| Session, commits, scheduling          | `crates/sytui-native-session/`                                       |
+| Terminal modes, input, capabilities   | `crates/sytui-terminal/`                                             |
+| Wire values and spec revisions        | `crates/sytui-protocol/`, `packages/sytui/src/spec/` (`generated/`)  |
+| Output writer, loader                 | `packages/sytui/src/host/`                                           |
+| Headless conformance harness          | `packages/sytui/test/support/conformance/` (test-only, never packed) |
 
 Keep a change in its owning layer. A new capability needs a versioned
 contract, an owner, bounded admission and an independent test before it

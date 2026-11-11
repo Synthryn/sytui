@@ -216,14 +216,12 @@ export const TASK_157_REMOVAL_RULES = Object.freeze({
   byteSources: Object.freeze([]),
 });
 
-/** The retired facade component catalogue: `@sytui/ui`, the React catalogue and its
- * tooling, and the legacy `@sytui/testing` modules. Components now live in `sytui`
- * and `@sytui/react`'s direct path; none of these paths or specifiers may come back. */
+/** The retired facade component catalogue: the React catalogue and its tooling, and the
+ * legacy testing modules. Components now live in `sytui`'s direct path; none of these
+ * paths may come back. */
 export const LEGACY_CATALOGUE_REMOVAL_RULES = Object.freeze({
   paths: Object.freeze([
-    "packages/sytui-ui",
     "packages/sytui/src/ui.ts",
-    "packages/sytui-react/catalogue-pending.json",
     "packages/sytui/src/react/catalogue.ts",
     "packages/sytui/src/react/kit",
     "packages/sytui/src/react/renderer.ts",
@@ -245,6 +243,14 @@ export const LEGACY_CATALOGUE_REMOVAL_RULES = Object.freeze({
   symbols: Object.freeze([]),
   byteSources: Object.freeze([]),
 });
+
+/** The workspace packages folded into `sytui` (D-16/D-40). Their directories hold no tracked
+ * or untracked-unignored files; `sytui` is the only package under `packages/`. */
+export const FOLDED_PACKAGE_DIRECTORIES = Object.freeze(
+  ["controllers", "core", "host-node", "jsx", "react", "spec", "testing", "ui"].map(
+    (name) => `packages/sytui-${name}`,
+  ),
+);
 
 // Descriptive compatibility export for local callers of the first guard
 // version. It is the combined removal inventory, not a permitted-reference list.
@@ -276,9 +282,7 @@ const REMOVAL_ASSERTION_PATHS = new Set([
   "packages/sytui/test/core/public-import.test.mjs",
 ]);
 const CAPTURE_PROVENANCE_CELL_WIDTH_SOURCE_PATH =
-  /^packages\/sytui-testing\/src\/capture-provenance\.ts$/u;
-const CAPTURE_PROVENANCE_CELL_WIDTH_PACKED_PATH =
-  /^package\/dist\/(?:capture-provenance\.(?:js|d\.ts|js\.map|d\.ts\.map)|chunk-[^/]+\.js|[^/]+\.(?:bundle|body)\.js)$/u;
+  /^packages\/sytui\/test\/support\/conformance\/capture-provenance\.ts$/u;
 const CAPTURE_PROVENANCE_CELL_WIDTH_LINES = Object.freeze([
   /^\s*cellWidth:\s*number,\s*$/u,
   /^\s*const\s+width\s*=\s*readPositiveNumber\(cellWidth,\s*["']cellGeometry\.width["']\);\s*$/u,
@@ -286,12 +290,13 @@ const CAPTURE_PROVENANCE_CELL_WIDTH_LINES = Object.freeze([
 ]);
 const MODULE_DECLARATION_KEYWORD = /\b(?:import|export)\b/u;
 const PACKED_MODULE_STEM_ALLOWLIST = new Map([
-  // These names belong to retained semantic packages, not retired modules.
+  // These names belong to retained semantic modules, not retired ones.
   // Keep each exception exact so copied engine modules still fail through the
   // inventory and symbol checks.
-  ["@sytui/core", new Set(["render-artifacts", "render-state", "scene-admission"])],
-  ["sytui", new Set(["render-root"])],
-  ["@sytui/react", new Set(["root-context"])],
+  [
+    "sytui",
+    new Set(["render-artifacts", "render-root", "render-state", "root-context", "scene-admission"]),
+  ],
 ]);
 const LEGACY_BYTE_IDENTIFIERS = Object.freeze([
   "encodeTerminalTransaction",
@@ -506,37 +511,16 @@ function isRemovalAssertionReference(path, text, index) {
   return allowances.some((pattern) => rangeContains(text, pattern, index));
 }
 
-function isCaptureProvenanceSourceMap(text) {
-  try {
-    const value = JSON.parse(text);
-    return (
-      value !== null &&
-      typeof value === "object" &&
-      Array.isArray(value.sources) &&
-      value.sources.some(
-        (source) =>
-          typeof source === "string" &&
-          /(?:^|\/)capture-provenance\.ts$/u.test(source.replaceAll("\\", "/")),
-      )
-    );
-  } catch {
-    return false;
-  }
-}
-
 function isCaptureProvenanceCellWidthReference(path, text, index) {
-  const normalizedPath = path.replaceAll("\\", "/");
-  if (CAPTURE_PROVENANCE_CELL_WIDTH_SOURCE_PATH.test(normalizedPath)) {
-    return CAPTURE_PROVENANCE_CELL_WIDTH_LINES.some((pattern) => pattern.test(lineAt(text, index)));
-  }
-  if (!CAPTURE_PROVENANCE_CELL_WIDTH_PACKED_PATH.test(normalizedPath)) return false;
-  if (normalizedPath.endsWith(".map")) return isCaptureProvenanceSourceMap(text);
-  return CAPTURE_PROVENANCE_CELL_WIDTH_LINES.some((pattern) => pattern.test(lineAt(text, index)));
+  return (
+    CAPTURE_PROVENANCE_CELL_WIDTH_SOURCE_PATH.test(path.replaceAll("\\", "/")) &&
+    CAPTURE_PROVENANCE_CELL_WIDTH_LINES.some((pattern) => pattern.test(lineAt(text, index)))
+  );
 }
 
-function packedLegacySourcePath(name, path) {
-  if (name === "@sytui/core") return name;
-  return path;
+/** Files of the `core/` area, where a retired sibling module is reached by a plain `./name.js`. */
+function isCoreAreaPath(path) {
+  return /^(?:packages\/sytui\/src|package\/dist)\/core\//u.test(path.replaceAll("\\", "/"));
 }
 
 function hasUnallowedSymbol(path, text, symbol) {
@@ -607,10 +591,7 @@ function sourceViolations(relativePathValue, text, rules) {
 
 function legacySourceViolations(path, text, options = {}) {
   const violations = [];
-  const allowRelative =
-    options.allowRelative === true ||
-    path.includes("packages/sytui-core/") ||
-    path === "@sytui/core";
+  const allowRelative = options.allowRelative === true || isCoreAreaPath(path);
   const { dynamic: dynamicModules, lexical: lexicalModules } = pairedModuleReferenceNames(
     text,
     REMOVAL_RULES.modules,
@@ -681,10 +662,7 @@ function assertLegacyPackedRemoval(name, files, contents) {
   if (contents instanceof Map) {
     for (const [path, value] of contents) {
       if (!ARCHIVE_TEXT_FILE.test(path) || typeof value !== "string") continue;
-      const sourcePath = packedLegacySourcePath(name, path);
-      for (const violation of legacySourceViolations(sourcePath, value, {
-        allowRelative: name === "@sytui/core",
-      })) {
+      for (const violation of legacySourceViolations(path, value)) {
         violations.push(`${path}: ${violation}`);
       }
     }
@@ -717,6 +695,7 @@ function assertTextInventory(entries, rules, label) {
 
 export function assertRepositoryRemoval(root, additionalRules = []) {
   const repositoryRoot = resolve(root);
+  assertFoldedPackagesAbsent(repositoryRoot);
   const entries = assertLegacyRepositoryRemoval(repositoryRoot);
   const rules = mergedRules(additionalRules);
   for (const path of rules.paths) {
@@ -725,6 +704,20 @@ export function assertRepositoryRemoval(root, additionalRules = []) {
     }
   }
   assertTextInventory(entries, rules, "repository removal inventory");
+}
+
+/** Only source files count: a developer's ignored `dist/` or `node_modules/` left in a retired
+ * package directory must not fail the gate, but nothing may be tracked or added there. */
+function assertFoldedPackagesAbsent(root) {
+  for (const path of sourceFiles(root)) {
+    const relativeValue = relativePath(root, path);
+    const folded = FOLDED_PACKAGE_DIRECTORIES.find((directory) =>
+      relativeValue.startsWith(`${directory}/`),
+    );
+    if (folded !== undefined) {
+      throw new Error(`folded package directory has files again: ${folded} (${relativeValue})`);
+    }
+  }
 }
 
 function packedModuleNames(rules) {
@@ -748,8 +741,8 @@ export function assertPackedRemoval(name, files, contents = new Map(), additiona
     const stem = packedModuleStem(fileName);
     const allowedStem = PACKED_MODULE_STEM_ALLOWLIST.get(name)?.has(stem) === true;
     const allowedPublicationBridge =
-      name === "@sytui/host-node" &&
-      /^package\/dist\/render-publication-(?:private|control)(?:\.bundle)?\.(?:js|d\.ts)(?:\.map)?$/u.test(
+      name === "sytui" &&
+      /^package\/dist\/host\/render-publication-(?:private|control)(?:\.bundle)?\.(?:js|d\.ts)(?:\.map)?$/u.test(
         path,
       );
     if (

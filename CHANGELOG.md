@@ -98,6 +98,13 @@ rerender }`.
 
 ### Changed
 
+- Single package (D-16/D-40): `@sytui/spec`, `@sytui/core`, `@sytui/controllers`, `@sytui/jsx`,
+  `@sytui/react`, `@sytui/host-node` and `@sytui/testing` are folded into `sytui` as directories under
+  `packages/sytui/src/` (`spec`, `core`, `controllers`, `jsx`, `react`, `host`); the headless
+  conformance harness lives in `packages/sytui/test/support/conformance/` and is never packed.
+  `sytui` is the only published npm package besides the `@sytui/native-*` binaries. The spec
+  generators now live in `packages/sytui/scripts/spec/` and write `src/spec/generated/` (generated
+  bytes unchanged); the removal gate fails if any `packages/sytui-*` source file reappears.
 - Startup: `sytui` components import `react-stately` state hooks by subpath instead of the umbrella
   barrel, and `@sytui/react` loads `react-reconciler` through `require`, skipping Node's CommonJS
   export lexer; `import("sytui")` drops from about 125 ms to about 90 ms (compile cache warm,

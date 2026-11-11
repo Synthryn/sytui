@@ -4,9 +4,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 
-import { parseJsonStrict, serializeCanonicalJson } from "../src/json.ts";
+import { parseJsonStrict, serializeCanonicalJson } from "../../src/spec/json.ts";
 
-const repositoryRoot = resolve(import.meta.dirname, "../../..");
+const repositoryRoot = resolve(import.meta.dirname, "../../../..");
 const checkedSpecRoot = resolve(repositoryRoot, "spec/sytui");
 const checkedMetadataPath = resolve(checkedSpecRoot, "native-wire.json");
 const checkedTypeScriptPath = resolve(
@@ -237,7 +237,7 @@ function assertFresh(generatedPath, checkedPath, label) {
   const generated = readFileSync(generatedPath, "utf8");
   const checked = readFileSync(checkedPath, "utf8");
   if (generated !== checked) {
-    throw new Error(`${label} is stale; run npm --prefix packages/sytui-spec run wire:update`);
+    throw new Error(`${label} is stale; run npm run wire:update -w sytui`);
   }
 }
 

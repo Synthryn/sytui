@@ -663,10 +663,12 @@ function normalizeModuleSpecifier(specifier) {
   }
 }
 
+/** A retired `@sytui/core/<module>` specifier, or the same module reached by a relative path into the `core/` area. */
 function legacySpecifierAllowed(specifier, allowRelative) {
   const normalized = normalizeModuleSpecifier(specifier);
   return (
     normalized.startsWith("@sytui/core/") ||
+    /^(?:\.{1,2}\/)+core\//u.test(normalized) ||
     (allowRelative && (normalized.startsWith("./") || normalized.startsWith("../")))
   );
 }
@@ -675,6 +677,7 @@ function legacySpecifierHintAllowed(specifier, allowRelative) {
   const normalized = normalizeModuleSpecifier(specifier);
   return (
     normalized.includes("@sytui/core/") ||
+    /(?:^|[^\w$])core\//u.test(normalized) ||
     (allowRelative && (normalized.includes("./") || normalized.includes("../")))
   );
 }

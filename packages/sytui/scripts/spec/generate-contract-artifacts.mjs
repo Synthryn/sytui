@@ -4,11 +4,15 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 
-import { canonicalizeContractValue } from "../src/canonical.ts";
-import { normalizeJsonValue, parseJsonStrict, serializeCanonicalJson } from "../src/json.ts";
-import { SCHEMA_DOCUMENTS, SCHEMA_ENTRYPOINTS } from "../src/schema-documents.ts";
+import { canonicalizeContractValue } from "../../src/spec/canonical.ts";
+import {
+  normalizeJsonValue,
+  parseJsonStrict,
+  serializeCanonicalJson,
+} from "../../src/spec/json.ts";
+import { SCHEMA_DOCUMENTS, SCHEMA_ENTRYPOINTS } from "../../src/spec/schema-documents.ts";
 
-const repositoryRoot = resolve(import.meta.dirname, "../../..");
+const repositoryRoot = resolve(import.meta.dirname, "../../../..");
 const checkedOutputRoot = resolve(repositoryRoot, "spec/sytui");
 const mode = process.argv[2] ?? "--write";
 if (mode !== "--write" && mode !== "--check") {
@@ -1117,7 +1121,7 @@ if (mode === "--check") {
       const checked = readFileSync(resolve(checkedOutputRoot, relativePath), "utf8");
       if (generated !== checked) {
         throw new Error(
-          `contract artifact ${relativePath} is stale; run npm --prefix packages/sytui-spec run artifacts:update`,
+          `contract artifact ${relativePath} is stale; run npm run artifacts:update -w sytui`,
         );
       }
     }

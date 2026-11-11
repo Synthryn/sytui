@@ -47,31 +47,32 @@ Run by `npm run qualification`; receipts are recorded with `npm run qualificatio
 
 ## spec/
 
-| Script                                   | Purpose and caller                                                                                 |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `spec-hashes.mjs` (+ test)               | Verifies the `spec/` hash ledger; `npm run spec:hashes`                                            |
-| `generate-semantic-artifacts.mjs`        | Generates semantic-contract artifacts; `@sytui/spec` `semantic:*` scripts                          |
-| `generate-native-authoring-data.mjs`     | Generates the engine's style authoring data; `npm run native:authoring-data:check`                 |
-| `generate-linebreak-tables.mjs` (+ test) | Reproduces the Unicode line-break tables in `sytui-engine`; test imported by `check-rust.test.mjs` |
-| `generate-tailwind-records.mjs`          | Compiler record fixtures for the contract test                                                     |
+| Script                                                                           | Purpose and caller                                                                                 |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `spec-hashes.mjs` (+ test)                                                       | Verifies the `spec/` hash ledger; `npm run spec:hashes`                                            |
+| (moved) `check-protocol-spec`, `generate-{contract,wire,style-source}-artifacts` | Live in `packages/sytui/scripts/spec/`; `sytui` `protocol:check`, `*:check`, `*:update` scripts    |
+| `generate-semantic-artifacts.mjs`                                                | Generates semantic-contract artifacts; `sytui` `semantic:*` scripts                                |
+| `generate-native-authoring-data.mjs`                                             | Generates the engine's style authoring data; `npm run native:authoring-data:check`                 |
+| `generate-linebreak-tables.mjs` (+ test)                                         | Reproduces the Unicode line-break tables in `sytui-engine`; test imported by `check-rust.test.mjs` |
+| `generate-tailwind-records.mjs`                                                  | Compiler record fixtures for the contract test                                                     |
 
 ## build/
 
-| Script                            | Purpose and caller                                                                         |
-| --------------------------------- | ------------------------------------------------------------------------------------------ |
-| `build-packages.mjs` (+ test)     | Builds native + TypeScript packages in order; `npm run build`                              |
-| `build-typescript-packages.mjs`   | TypeScript-only package build; `npm run build:typescript`                                  |
-| `cargo-dev.mjs`                   | Cargo with dev-only environment overrides; `check-rust.mjs`                                |
-| `clean.mjs` (+ test)              | Removes generated outputs; `npm run clean`                                                 |
-| `windows-producer.mjs`            | Windows MSVC producer snapshot used by `packages/sytui/scripts/build-native.mjs` |
-| `checkout-bootstrap.mjs` (+ test) | Creates a consumer app from this checkout; `npm run bootstrap` (getting-started docs)      |
+| Script                            | Purpose and caller                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------------------- |
+| `build-packages.mjs` (+ test)     | Builds native + TypeScript packages in order; `npm run build`                         |
+| `build-typescript-packages.mjs`   | TypeScript-only package build; `npm run build:typescript`                             |
+| `cargo-dev.mjs`                   | Cargo with dev-only environment overrides; `check-rust.mjs`                           |
+| `clean.mjs` (+ test)              | Removes generated outputs; `npm run clean`                                            |
+| `windows-producer.mjs`            | Windows MSVC producer snapshot used by `packages/sytui/scripts/build-native.mjs`      |
+| `checkout-bootstrap.mjs` (+ test) | Creates a consumer app from this checkout; `npm run bootstrap` (getting-started docs) |
 
 ## release/
 
 | Script                                                                  | Purpose and caller                                                                      |
 | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `release-package-contract.mjs`, `release-package-contract.d.mts`        | Canonical package manifests/scripts; `check-graph`, `pack-check`, package tests         |
-| `release-contract.mjs` (+ test)                                         | Release input digests and spec contracts; `release-check.mjs`, `@sytui/spec`            |
+| `release-contract.mjs` (+ test)                                         | Release input digests and spec contracts; `release-check.mjs`, `sytui` spec generators  |
 | `release-check.mjs` (+ test), `release-check-fixture.mjs`               | Strict release verification and its fixture; `npm run release:check`, `publish:dry-run` |
 | `release-environment.mjs`                                               | Authenticated release environment for Cargo/Rust steps; `release-check.mjs`             |
 | `release-rust-legal.mjs`                                                | Rust licence/legal inventory check; `release-check.mjs`                                 |

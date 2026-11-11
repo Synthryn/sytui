@@ -104,7 +104,7 @@ await run(<App />).waitUntilExit();
 
 `run` starts the app, owns the terminal (raw mode, signals, restore on exit),
 and returns a handle. Leave with `handle.exit()` or `useApp().exit()` from
-`@sytui/react`. Ctrl+C follows the default interrupt policy.
+`sytui`. Ctrl+C follows the default interrupt policy.
 
 ## Styling
 

@@ -170,10 +170,9 @@ function formatTypeScript(value) {
   const path = resolve(temporaryRoot, "semantic-contract.ts");
   try {
     writeFileSync(path, value, "utf8");
-    const formatterPackagePath = [
-      resolve(repositoryRoot, "node_modules/oxfmt/package.json"),
-      resolve(repositoryRoot, "../..", "node_modules/oxfmt/package.json"),
-    ].find((candidate) => existsSync(candidate));
+    const formatterPackagePath = [resolve(repositoryRoot, "node_modules/oxfmt/package.json")].find(
+      (candidate) => existsSync(candidate),
+    );
     if (formatterPackagePath === undefined) throw new Error("oxfmt is not installed");
     const packageJson = readJson(formatterPackagePath);
     const formatterBin =

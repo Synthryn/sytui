@@ -4,7 +4,7 @@
     ".": {
       "project": ["**/*.{ts,tsx}", "!{packages,examples}/**"]
     },
-    "packages/*": {
+    "packages/sytui": {
       "project": ["**/*.{ts,tsx}"]
     },
     "examples/*": {
