@@ -403,6 +403,19 @@ impl KittyFrameBridge {
         Ok((candidate, envelope))
     }
 
+    /// Keep only the terminal-side image and placement identities.
+    ///
+    /// Failure cleanup deletes by those identities and never reads resource
+    /// payloads, so a bridge retained while terminal replies are pending must
+    /// not pin decoded images the live bridge has already evicted.
+    #[must_use]
+    pub fn into_cleanup_snapshot(mut self) -> Self {
+        self.resources = Arc::new(GraphicsResourceLedger::new());
+        self.resource_keys.clear();
+        self.resource_ids.clear();
+        self
+    }
+
     /// Return whether the bridge retains any terminal-side identity.
     #[must_use]
     pub fn has_state(&self) -> bool {

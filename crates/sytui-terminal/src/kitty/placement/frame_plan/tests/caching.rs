@@ -190,3 +190,55 @@ fn churn_retires_each_previous_image_and_leaves_no_stale_state() {
     assert_eq!(commands(cleanup.as_bytes(), b"a=d,"), 2);
     assert!(!bridge.has_state());
 }
+
+#[test]
+fn rotating_working_set_keeps_the_resource_ledger_within_the_resident_budget() {
+    let (text, graphics) = proof();
+    let mut bridge = KittyFrameBridge::new();
+    for frame in 0..48_u64 {
+        let mut plan = resource_plan(24, false);
+        for (index, resource) in plan.resources.iter_mut().enumerate() {
+            let id = frame + u64::try_from(index).expect("index") + 1;
+            resource.id = id;
+            resource.generation = 1;
+            resource.width = 512;
+            resource.height = 512;
+            resource.rgba = vec![u8::try_from(id % 251).expect("byte"); 4 * 512 * 512];
+            plan.placements[index].resource_id = id;
+            plan.placements[index].resource_generation = 1;
+            plan.placements[index].id = id;
+        }
+        bridge = bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("rotate").0;
+        assert!(bridge.resources.resident_bytes() <= 16 * 1024 * 1024, "frame {frame}");
+        assert_eq!(bridge.resources.len(), bridge.resource_keys.len(), "frame {frame}");
+    }
+}
+
+#[test]
+fn cleanup_snapshot_drops_resource_payloads_but_keeps_failure_cleanup() {
+    let (text, graphics) = proof();
+    let plan = resource_plan(3, true);
+    let source = KittyFrameBridge::new();
+    let (candidate, _) =
+        source.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("prepare");
+    assert!(candidate.resources.resident_bytes() > 0);
+    let snapshot = candidate.clone().into_cleanup_snapshot();
+    assert_eq!(snapshot.resource_count(), 0);
+    assert_eq!(snapshot.resources.resident_bytes(), 0);
+    let generation = crate::ProbeGeneration::new(
+        plan.geometry.session_generation,
+        plan.geometry.route_generation,
+    )
+    .expect("generation");
+    let full = source
+        .prepare_cleanup_after_failure(&candidate, b"", 1 << 20, &generation)
+        .expect("full cleanup")
+        .1;
+    let slim = source
+        .into_cleanup_snapshot()
+        .prepare_cleanup_after_failure(&snapshot, b"", 1 << 20, &generation)
+        .expect("snapshot cleanup")
+        .1;
+    assert!(!full.as_bytes().is_empty());
+    assert_eq!(full.as_bytes(), slim.as_bytes());
+}

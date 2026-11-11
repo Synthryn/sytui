@@ -318,6 +318,8 @@ impl NativeTerminal {
         if expectations.is_empty() {
             return Ok(());
         }
+        let source = source.into_cleanup_snapshot();
+        let candidate = candidate.into_cleanup_snapshot();
         let pending =
             self.runtime_kitty_frames.iter().map(|frame| frame.expectations.len()).sum::<usize>();
         let total = pending
