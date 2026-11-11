@@ -10,15 +10,13 @@
     "@sytui/react": ["@sytui/jsx"],
     "@sytui/spec": [],
     "@sytui/testing": ["@sytui/core", "@sytui/host-node", "@sytui/spec"],
-    "@sytui/ui": ["@sytui/controllers", "@sytui/core", "@sytui/jsx", "@sytui/spec"],
     "sytui": [
       "@sytui/controllers",
       "@sytui/core",
       "@sytui/host-node",
       "@sytui/jsx",
       "@sytui/react",
-      "@sytui/spec",
-      "@sytui/ui"
+      "@sytui/spec"
     ],
     "sytui-workspace": []
   },

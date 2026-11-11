@@ -27,7 +27,6 @@ export function sytuiVitestTestDefaults(include = ["test/**/*.test.ts", "test/**
 const packagePaths = {
   facade: fileURLToPath(new URL("./packages/sytui/src/index.ts", import.meta.url)),
   facadeHost: fileURLToPath(new URL("./packages/sytui/src/host-internal.ts", import.meta.url)),
-  facadeUi: fileURLToPath(new URL("./packages/sytui/src/ui.ts", import.meta.url)),
   facadeJsxRuntime: fileURLToPath(new URL("./packages/sytui/src/jsx-runtime.ts", import.meta.url)),
   facadeJsxDevRuntime: fileURLToPath(
     new URL("./packages/sytui/src/jsx-dev-runtime.ts", import.meta.url),
@@ -55,7 +54,6 @@ const packagePaths = {
   jsxDevRuntime: fileURLToPath(
     new URL("./packages/sytui-jsx/src/jsx-dev-runtime.ts", import.meta.url),
   ),
-  ui: fileURLToPath(new URL("./packages/sytui-ui/src/index.ts", import.meta.url)),
   hostNode: fileURLToPath(new URL("./packages/sytui-host-node/src/index.ts", import.meta.url)),
   testing: fileURLToPath(new URL("./packages/sytui-testing/src/index.ts", import.meta.url)),
 } as const;
@@ -64,7 +62,6 @@ export function workspaceSourceAliases(): Array<{ find: RegExp; replacement: str
   return [
     { find: /^sytui$/u, replacement: packagePaths.facade },
     { find: /^sytui\/_internal\/host$/u, replacement: packagePaths.facadeHost },
-    { find: /^sytui\/ui$/u, replacement: packagePaths.facadeUi },
     { find: /^sytui\/jsx-runtime$/u, replacement: packagePaths.facadeJsxRuntime },
     { find: /^sytui\/jsx-dev-runtime$/u, replacement: packagePaths.facadeJsxDevRuntime },
     { find: /^sytui\/legacy-native$/u, replacement: packagePaths.legacyNative },
@@ -90,7 +87,6 @@ export function workspaceSourceAliases(): Array<{ find: RegExp; replacement: str
     { find: /^@sytui\/jsx$/u, replacement: packagePaths.jsx },
     { find: /^@sytui\/jsx\/jsx-runtime$/u, replacement: packagePaths.jsxRuntime },
     { find: /^@sytui\/jsx\/jsx-dev-runtime$/u, replacement: packagePaths.jsxDevRuntime },
-    { find: /^@sytui\/ui$/u, replacement: packagePaths.ui },
     {
       find: /^@sytui\/host-node\/_private\/render-publication$/u,
       replacement: fileURLToPath(

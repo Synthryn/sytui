@@ -97,31 +97,6 @@ function releaseWorkspaceEntries(root) {
   );
 }
 
-void test("keeps the selective UI entrypoint test in the canonical release script", () => {
-  const root = join(import.meta.dirname, "../..");
-  const rootManifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-  const workspaceEntries = releaseWorkspaceEntries(root);
-  assert.doesNotThrow(() => assertReleaseScriptComposition(rootManifest, workspaceEntries));
-  const ui = workspaceEntries.find(({ manifest }) => manifest.name === "@sytui/ui");
-  assert.ok(ui);
-  const original = ui.manifest.scripts.test;
-  for (const drift of [
-    original.replace(" test/selective-entrypoints.test.mjs", ""),
-    original.replace("test/selective-entrypoints.test.mjs", "test/public-import.test.mjs"),
-    original.replace(
-      "test/product-docs.test.mjs test/question-queue-public-import.test.mjs test/selective-entrypoints.test.mjs",
-      "test/selective-entrypoints.test.mjs test/product-docs.test.mjs test/question-queue-public-import.test.mjs",
-    ),
-  ]) {
-    ui.manifest.scripts.test = drift;
-    assert.throws(
-      () => assertReleaseScriptComposition(rootManifest, workspaceEntries),
-      /release @sytui\/ui script test is not the canonical validator/u,
-    );
-  }
-  ui.manifest.scripts.test = original;
-});
-
 void test("keeps checkout bootstrap regressions in the canonical root test chain", () => {
   const root = join(import.meta.dirname, "../..");
   const rootManifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));

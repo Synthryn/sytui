@@ -1,7 +1,6 @@
 import { EventEmitter } from "node:events";
 
 import { describe, expect, it } from "vitest";
-import { SplitPane, Text } from "@sytui/ui";
 import type { StdioInputStream, StdioOutputStream } from "@sytui/host-node";
 import {
   type SytuiAdvancedAppOptions,
@@ -130,16 +129,27 @@ describe("pointer press during a publication's terminal write", () => {
               },
             }}
           >
-            <SplitPane
+            <view
               id={100n}
-              columns={20}
-              rows={4}
-              compact={false}
-              resizeCommandId="pane.resize"
-              disabled={disabled}
-              primary={<Text text="left" />}
-              secondary={<Text text="right" />}
-            />
+              style={{
+                interaction: { disabled, focusable: true },
+                layout: {
+                  height: { kind: "cells", value: 4 },
+                  width: { kind: "cells", value: 20 },
+                },
+              }}
+              bindings={[
+                {
+                  commandId: "pane.resize",
+                  title: "resize pane",
+                  disabled,
+                  keyboardRoutes: [],
+                  pointerRoutes: [{ gesture: "drag", button: "primary" }],
+                },
+              ]}
+            >
+              <text text="left" />
+            </view>
           </view>
         ),
         subscribe: () => () => undefined,

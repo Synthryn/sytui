@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Button } from "@sytui/ui";
+import { Button } from "./support/native-elements.ts"
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import { type SytuiApp } from "../src/index.ts";
 import { FramedFakeNativeSession, withTimeout } from "./native-facade-fixtures.ts";

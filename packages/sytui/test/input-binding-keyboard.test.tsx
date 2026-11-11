@@ -10,8 +10,7 @@ import {
   type InputModifier,
 } from "@sytui/host-node";
 import { Fragment, type UIElement } from "@sytui/jsx";
-import { createComponentTestRenderer } from "@sytui/testing";
-import { Markdown } from "@sytui/ui";
+import { artifactsFor } from "./support/artifacts-for.ts";
 
 import { isSytuiError, type SytuiError } from "../src/errors.ts";
 import {
@@ -21,30 +20,6 @@ import {
 } from "../src/input-binding.ts";
 import type { SytuiInputPointerMetadata } from "../src/input-pointer.ts";
 import type { SytuiCommandInvocation, UIActionContext } from "../src/public-types.ts";
-
-function artifactsFor(element: UIElement): InputInteractionArtifactSnapshot {
-  const renderer = createComponentTestRenderer(element, {
-    actionPolicy: "allow-unmanaged",
-    viewport: { columns: 20, rows: 4 },
-  });
-  try {
-    const output = renderer.output;
-    return createInputInteractionArtifactSnapshot({
-      accessibility: output.accessibility,
-      bindings: output.interaction.bindings,
-      commandTargets: output.interaction.commandTargets,
-      focusOrder: output.interaction.focusOrder,
-      focusScopes: output.interaction.focusScopes,
-      hitRegions: output.interaction.hitRegions,
-      parents: output.interaction.parents,
-      sceneRevision: output.scene.revision,
-      sessionGeneration: output.scene.sessionGeneration,
-      targets: output.interaction.targets,
-    });
-  } finally {
-    renderer.dispose();
-  }
-}
 
 function key(value: string, modifiers: readonly InputModifier[] = []): InputKeyEvent {
   return { key: value, modifiers, routeGeneration: "1", type: "key" };
@@ -186,16 +161,6 @@ function pointerArtifacts(firstColumn: number): InputInteractionArtifactSnapshot
       },
     ],
   };
-}
-
-function requireLinkCommandTarget(
-  artifacts: InputInteractionArtifactSnapshot,
-): NonNullable<InputInteractionArtifactSnapshot["commandTargets"]>[number] {
-  const target = artifacts.commandTargets?.find(
-    (entry) => entry.semanticCommandId === "markdown.open-link",
-  );
-  if (target === undefined) throw new Error("Markdown link command target missing");
-  return target;
 }
 
 function bridge(
@@ -1237,79 +1202,6 @@ describe("public input keyboard bridge", () => {
     expect(contexts).toEqual([
       expect.objectContaining({ actionId: "7", commandId: "probe", nodeId: "7" }),
     ]);
-  });
-
-  it("forwards validated Markdown link metadata without opening it", async () => {
-    const artifacts = artifactsFor(Markdown({ source: "[docs](https://example.test/docs)" }));
-    const target = requireLinkCommandTarget(artifacts);
-    const contexts: UIActionContext[] = [];
-    const options = createActionInteractionOptions(
-      undefined,
-      {
-        "markdown.open-link": (context) => {
-          contexts.push(context);
-        },
-      },
-      undefined,
-      [],
-      () => artifacts,
-      () => null,
-    );
-    await requireActionCommandHandler(options)({
-      actionId: target.actionId.toString(10),
-      arguments: {},
-      button: "primary",
-      commandId: target.commandId,
-      gesture: "activate",
-      inputRoute: "pointer",
-      pointer: {
-        deltaColumn: 0,
-        deltaRow: 0,
-        modifiers: [],
-        phase: "release",
-        column: 1,
-        row: 0,
-      },
-      targetId: target.nodeId,
-    });
-
-    expect(contexts).toHaveLength(1);
-    expect(contexts[0]?.link).toEqual({
-      display: "docs",
-      uri: "https://example.test/docs",
-    });
-    expect(Object.isFrozen(contexts[0]?.link)).toBe(true);
-  });
-
-  it("drops a stale link target instead of routing it to another link", async () => {
-    let current = artifactsFor(Markdown({ source: "[old](https://example.test/old)" }));
-    const target = requireLinkCommandTarget(current);
-    const contexts: UIActionContext[] = [];
-    const options = createActionInteractionOptions(
-      undefined,
-      {
-        "markdown.open-link": (context) => {
-          contexts.push(context);
-        },
-      },
-      undefined,
-      [],
-      () => current,
-      () => null,
-    );
-    current = artifactsFor(Markdown({ source: "[new](https://example.test/new)" }));
-
-    await requireActionCommandHandler(options)({
-      actionId: target.actionId.toString(10),
-      arguments: {},
-      button: "primary",
-      commandId: target.commandId,
-      gesture: "activate",
-      inputRoute: "pointer",
-      targetId: target.nodeId,
-    });
-
-    expect(contexts).toHaveLength(0);
   });
 
   it("rejects a mismatched focused-component command target on keyboard routes", async () => {

@@ -1,5 +1,5 @@
 import { DEFAULT_THEME, type StyleTheme } from "@sytui/core";
-import { Text } from "@sytui/ui";
+import { Text } from "@sytui/jsx"
 import { createElement } from "react";
 import type { UIElement } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";

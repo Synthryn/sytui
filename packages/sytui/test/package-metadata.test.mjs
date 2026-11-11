@@ -45,7 +45,6 @@ const EXPECTED_PACKAGE_NAMES = Object.freeze([
   "@sytui/react",
   "@sytui/spec",
   "@sytui/testing",
-  "@sytui/ui",
 ]);
 const EXPECTED_WORKSPACE_PACKAGE_NAMES = EXPECTED_PACKAGE_NAMES;
 const EXPECTED_PACKAGE_ENGINES = Object.freeze(
@@ -340,7 +339,6 @@ test("keeps the facade export map on its canonical public roots", () => {
   assert.deepEqual(Object.keys(facade.exports), [
     ".",
     "./starter",
-    "./ui",
     "./testing",
     "./jsx-runtime",
     "./jsx-dev-runtime",
@@ -351,10 +349,6 @@ test("keeps the facade export map on its canonical public roots", () => {
   assert.deepEqual(facade.exports["."], {
     types: "./dist/index.d.ts",
     import: "./dist/index.bundle.js",
-  });
-  assert.deepEqual(facade.exports["./ui"], {
-    types: "./dist/ui.d.ts",
-    import: "./dist/ui.bundle.js",
   });
   assert.deepEqual(facade.exports["./testing"], {
     types: "./dist/testing.d.ts",

@@ -15,7 +15,7 @@ import { resource } from "../../sytui-host-node/test/app-fixture.ts";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import { TextSelectionController } from "@sytui/controllers";
 import { describe, expect, it } from "vitest";
-import { Text } from "@sytui/ui";
+import { Text } from "@sytui/jsx"
 import {
   createFacadeInteractionHost,
   createTerminalApp,

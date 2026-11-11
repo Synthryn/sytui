@@ -21,7 +21,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "build:typescript": "node scripts/build/build-typescript-packages.mjs",
   typecheck:
     "tsc -p tsconfig.json --noEmit && tsc -p packages/sytui-react/tsconfig.json --noEmit && tsc -p examples/tsconfig.json --noEmit",
-  test: "npm run test:release && npm run test --workspace=@sytui/spec --workspace=@sytui/core --workspace=@sytui/controllers --workspace=@sytui/host-node --workspace=@sytui/jsx --workspace=@sytui/ui --workspace=@sytui/react --workspace=@sytui/testing --workspace=sytui --workspace=examples/sytui-showcase --workspace=examples/sytui-agent-console --if-present",
+  test: "npm run test:release && npm run test --workspace=@sytui/spec --workspace=@sytui/core --workspace=@sytui/controllers --workspace=@sytui/host-node --workspace=@sytui/jsx --workspace=@sytui/react --workspace=@sytui/testing --workspace=sytui --workspace=examples/sytui-showcase --workspace=examples/sytui-agent-console --if-present",
   "test:prepared": "node scripts/check/run-prepared-package-tests.mjs --root",
   "native:authoring-data:check": "node scripts/spec/generate-native-authoring-data.mjs --check",
   "tailwind:property-order:check":
@@ -32,7 +32,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   lint: "oxlint --type-aware --deny-warnings .",
   "lint:tests": "node scripts/check/lint-tests.mjs",
   "format:check": "oxfmt --check .",
-  pack: "npm run pack:check --workspace=@sytui/spec --workspace=@sytui/core --workspace=@sytui/controllers --workspace=@sytui/host-node --workspace=@sytui/jsx --workspace=@sytui/ui --workspace=@sytui/react --workspace=@sytui/testing --workspace=sytui --workspace=examples/sytui-showcase --workspace=examples/sytui-agent-console --if-present",
+  pack: "npm run pack:check --workspace=@sytui/spec --workspace=@sytui/core --workspace=@sytui/controllers --workspace=@sytui/host-node --workspace=@sytui/jsx --workspace=@sytui/react --workspace=@sytui/testing --workspace=sytui --workspace=examples/sytui-showcase --workspace=examples/sytui-agent-console --if-present",
   "check:rust": "node scripts/check/check-rust.mjs",
   "check:removal": "node scripts/check/check-removal.mjs",
   check: "node scripts/check/check-parallel.mjs",
@@ -91,19 +91,12 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     "test:all": "SYTUI_TEST_PROFILE=all vitest run --config vitest.config.ts",
     "pack:check": "node ../sytui/scripts/pack-check.mjs",
   }),
-  "@sytui/ui": Object.freeze({
-    build: "tsc -p tsconfig.build.json && node ../sytui/scripts/bundle-package.mjs",
-    lint: "oxlint --type-aware --deny-warnings src test",
-    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
-    test: "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test test/public-import.test.mjs test/public-callable-types.test.mjs test/product-docs.test.mjs test/question-queue-public-import.test.mjs test/selective-entrypoints.test.mjs",
-    "pack:check": "node ../sytui/scripts/pack-check.mjs",
-  }),
   sytui: Object.freeze({
     build: "tsc -p tsconfig.build.json && node ../sytui/scripts/bundle-package.mjs",
     lint: "oxlint --type-aware --deny-warnings src test scripts",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test scripts",
     "metadata:check": "node --test test/package-metadata.test.mjs",
-    test: "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs test/public-cell-frame-projection.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs && npm run test:native-selection:pty && npm run test:terminal:pty && npm run test:lifecycle:pty",
+    test: "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs && npm run test:native-selection:pty && npm run test:terminal:pty && npm run test:lifecycle:pty",
     "test:lifecycle:pty":
       "node --test --test-concurrency=1 test/cursor-probe-pty.test.mjs test/run-exit-pty.test.mjs test/native-mouse-restore-pty.test.mjs test/stalled-output-pty.test.mjs",
     "pack:check": "npm run metadata:check && node scripts/pack-check.mjs",

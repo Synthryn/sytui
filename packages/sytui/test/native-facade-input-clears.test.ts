@@ -22,7 +22,7 @@ import {
   View,
   type UIElement,
 } from "@sytui/jsx";
-import { Dialog, Input } from "@sytui/ui";
+import { Input } from "./support/native-elements.ts"
 import { createNativeFacadeBridge, trackNativeRoot } from "../src/native-facade.ts";
 import { createSytuiRenderRoot } from "../src/index.ts";
 
@@ -292,14 +292,14 @@ describe("native facade input overlay clearing", () => {
       initial: "",
       next: "a",
       scene: (value: string): UIElement =>
-        View({ children: Dialog({ children: Input({ id: 101n, value }) }) }),
+        View({ children: Input({ id: 101n, value }) }),
     },
     {
       name: "wide Unicode input",
       initial: "a",
       next: "界",
       scene: (value: string): UIElement =>
-        View({ children: Dialog({ children: Input({ id: 101n, value }) }) }),
+        View({ children: Input({ id: 101n, value }) }),
     },
     {
       name: "nested containing geometry",
@@ -307,24 +307,22 @@ describe("native facade input overlay clearing", () => {
       next: "bc",
       scene: (value: string): UIElement =>
         View({
-          children: Dialog({
-            children: View({
+          children: View({
+            style: {
+              layout: {
+                width: { kind: "percent", basisPoints: 10_000 },
+                height: { kind: "cells", value: 3 },
+              },
+            },
+            children: Input({
+              id: 101n,
+              value,
               style: {
                 layout: {
-                  width: { kind: "percent", basisPoints: 10_000 },
+                  width: { kind: "cells", value: 8 },
                   height: { kind: "cells", value: 3 },
                 },
               },
-              children: Input({
-                id: 101n,
-                value,
-                style: {
-                  layout: {
-                    width: { kind: "cells", value: 8 },
-                    height: { kind: "cells", value: 3 },
-                  },
-                },
-              }),
             }),
           }),
         }),
@@ -335,38 +333,36 @@ describe("native facade input overlay clearing", () => {
       next: "bc",
       scene: (value: string): UIElement =>
         View({
-          children: Dialog({
-            children: View({
-              style: {
-                layout: {
-                  direction: "row",
-                  width: { kind: "percent", basisPoints: 10_000 },
-                  height: { kind: "cells", value: 3 },
-                },
+          children: View({
+            style: {
+              layout: {
+                direction: "row",
+                width: { kind: "percent", basisPoints: 10_000 },
+                height: { kind: "cells", value: 3 },
               },
-              children: [
-                Input({
-                  id: 101n,
-                  value,
-                  style: {
-                    layout: {
-                      width: { kind: "fraction", weight: 1 },
-                      height: { kind: "cells", value: 3 },
-                    },
+            },
+            children: [
+              Input({
+                id: 101n,
+                value,
+                style: {
+                  layout: {
+                    width: { kind: "fraction", weight: 1 },
+                    height: { kind: "cells", value: 3 },
                   },
-                }),
-                Input({
-                  id: 102n,
-                  value: "stable",
-                  style: {
-                    layout: {
-                      width: { kind: "fraction", weight: 1 },
-                      height: { kind: "cells", value: 3 },
-                    },
+                },
+              }),
+              Input({
+                id: 102n,
+                value: "stable",
+                style: {
+                  layout: {
+                    width: { kind: "fraction", weight: 1 },
+                    height: { kind: "cells", value: 3 },
                   },
-                }),
-              ],
-            }),
+                },
+              }),
+            ],
           }),
         }),
     },
@@ -378,10 +374,7 @@ describe("native facade input overlay clearing", () => {
     expect(patch.text).not.toContain(`${escape}[3J`);
     expect(patch.text).not.toContain(`${escape}[?1049h`);
     expect(patch.text).not.toContain(`${escape}[?1049l`);
-    // Dialog and Input draw rounded borders now. This headless profile cannot position
-    // the cursor, so the changed rows are re-emitted whole at ~25 bytes per bordered
-    // truecolor cell (SGR + glyph + reset): a 20x4 viewport costs about 2.8 KiB, where
-    // the borderless layout this once bounded at 2 KiB cost less.
+    // The changed rows are re-emitted whole because this headless profile cannot position the cursor.
     expect(patch.bytes.byteLength).toBeLessThan(4096);
   });
 
@@ -432,15 +425,13 @@ describe("native facade input overlay clearing", () => {
   it("publishes a multiline geometry change through one final output", async () => {
     const patch = await nativeInputUpdate("a", "a\nb", (value) =>
       View({
-        children: Dialog({
-          children: Input({
-            id: 101n,
-            value,
-            multiline: true,
-            style: {
-              layout: { width: { kind: "cells", value: 8 }, height: { kind: "cells", value: 4 } },
-            },
-          }),
+        children: Input({
+          id: 101n,
+          value,
+          multiline: true,
+          style: {
+            layout: { width: { kind: "cells", value: 8 }, height: { kind: "cells", value: 4 } },
+          },
         }),
       }),
     );

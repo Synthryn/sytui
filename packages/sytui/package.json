@@ -34,10 +34,6 @@
       "types": "./dist/starter.d.ts",
       "import": "./dist/starter.bundle.js"
     },
-    "./ui": {
-      "types": "./dist/ui.d.ts",
-      "import": "./dist/ui.bundle.js"
-    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.bundle.js"
@@ -70,7 +66,7 @@
     "test:lifecycle:pty": "node --test --test-concurrency=1 test/cursor-probe-pty.test.mjs test/run-exit-pty.test.mjs test/native-mouse-restore-pty.test.mjs test/stalled-output-pty.test.mjs",
     "metadata:check": "node --test test/package-metadata.test.mjs",
     "pack:check": "npm run metadata:check && node scripts/pack-check.mjs",
-    "test": "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs test/public-cell-frame-projection.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs && npm run test:native-selection:pty && npm run test:terminal:pty && npm run test:lifecycle:pty"
+    "test": "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs && npm run test:native-selection:pty && npm run test:terminal:pty && npm run test:lifecycle:pty"
   },
   "dependencies": {
     "@internationalized/date": "3.12.4",
@@ -80,7 +76,6 @@
     "@sytui/jsx": "0.0.0",
     "@sytui/react": "0.0.0",
     "@sytui/spec": "0.0.0",
-    "@sytui/ui": "0.0.0",
     "postcss": "8.5.32",
     "react-stately": "3.51.0",
     "tailwindcss": "4.3.5"

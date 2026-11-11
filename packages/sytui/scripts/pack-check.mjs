@@ -46,7 +46,6 @@ import {
   packOfflineExternalPackages,
   printReactArtifacts,
   printReactPeers,
-  runAppFrameOcclusionPtyConsumer,
   runReactTsxConsumer,
   writeConsumerPackageManifest,
 } from "./pack-consumer-support.mjs";
@@ -778,44 +777,6 @@ function writeConsumer(
   writeConsumerTypeVerification(directory, target);
 }
 
-function copyAppFrameOcclusionPtyTest(consumerDirectory) {
-  const files = [
-    [PACKAGE_ROOT, "packages/sytui/test/app-frame-occlusion-pty.test.mjs"],
-    [PACKAGE_ROOT, "packages/sytui/test/app-frame-occlusion-pty-child.mjs"],
-    [PACKAGE_ROOT, "packages/sytui/test/pty-native-source.ts"],
-    [PACKAGE_ROOT, "packages/sytui/test/fixtures/app-frame-occlusion.ts"],
-    [REPOSITORY_ROOT, "examples/sytui-showcase/test/terminal-model.mjs"],
-    [REPOSITORY_ROOT, "examples/sytui-pty-smoke/test/node-pty-test-helper.mjs"],
-    [REPOSITORY_ROOT, "examples/sytui-pty-smoke/test/python-owner.mjs"],
-    [REPOSITORY_ROOT, "examples/sytui-pty-smoke/test/owned-pty-guardian.py"],
-    [REPOSITORY_ROOT, "examples/sytui-pty-smoke/test/drag-pty-smoke.py"],
-    [REPOSITORY_ROOT, "scripts/release/release-package-contract.mjs"],
-  ];
-  for (const [root, relativePath] of files) {
-    // Package files live under `packages/sytui` in the consumer layout.
-    const source = join(
-      root,
-      root === PACKAGE_ROOT ? relativePath.slice("packages/sytui/".length) : relativePath,
-    );
-    const destination = join(consumerDirectory, relativePath);
-    mkdirSync(dirname(destination), { recursive: true });
-    copyFileSync(source, destination);
-  }
-}
-
-function appFrameOcclusionPtyEnvironment(environment) {
-  try {
-    const nodePtyEntry = createRequire(import.meta.url).resolve("node-pty");
-    const nodeModules = dirname(dirname(dirname(nodePtyEntry)));
-    return {
-      ...environment,
-      NODE_PATH: [nodeModules, environment.NODE_PATH].filter(Boolean).join(delimiter),
-    };
-  } catch {
-    return environment;
-  }
-}
-
 function runTypeConsumer(directory, environment, name) {
   if (!existsSync(TYPESCRIPT_CLI)) throw new Error(`missing TypeScript compiler for ${name}`);
   runCommand(
@@ -1004,14 +965,6 @@ export function runPackCheck(
       label: `running ${target.manifest.name} consumer`,
     });
     process.stdout.write(output);
-    if (target.manifest.name === "sytui") {
-      copyAppFrameOcclusionPtyTest(consumerDirectory);
-      const ptyOutput = runAppFrameOcclusionPtyConsumer(
-        consumerDirectory,
-        appFrameOcclusionPtyEnvironment(consumerEnvironment),
-      );
-      process.stdout.write(ptyOutput);
-    }
     runTypeConsumer(consumerDirectory, consumerEnvironment, target.manifest.name);
     if (target.manifest.name === "@sytui/react") {
       runReactTsxConsumer(consumerDirectory, consumerEnvironment, TYPESCRIPT_CLI);

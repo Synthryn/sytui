@@ -1,9 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_THEME } from "@sytui/core";
-import { Text, View } from "@sytui/jsx";
+import { Text, View, createViewportElement, type UIElement } from "@sytui/jsx";
 
-import { withResponsiveColumns } from "../../sytui-ui/src/responsive.ts";
 import { projectNativeRoot } from "../src/native-facade-theme.ts";
+
+function withResponsiveColumns(
+  _props: object,
+  render: (resolved: { readonly columns: number }) => UIElement,
+): UIElement {
+  return createViewportElement(
+    ({ viewport }) => render({ columns: viewport.columns }),
+    undefined,
+    null,
+    render({ columns: 80 }),
+  );
+}
 
 const NARROW_VIEWPORT = Object.freeze({ columns: 20, rows: 4 });
 

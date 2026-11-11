@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 
 import { describe, expect, it } from "vitest";
-import { Button } from "@sytui/ui";
+import { Button } from "./support/native-elements.ts"
 
 import { type SytuiInteractionArtifacts } from "../src/index.ts";
 import { createSourceApp } from "../src/host-app.ts";

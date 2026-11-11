@@ -25,7 +25,6 @@ const packageNames = Object.freeze([
   "@sytui/host-node",
   "@sytui/jsx",
   "@sytui/testing",
-  "@sytui/ui",
   "sytui",
   "@example/sytui-pty-smoke",
 ]);

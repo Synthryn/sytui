@@ -5,7 +5,7 @@ import {
   createInputInteractionArtifactSnapshot,
   type InputInteractionArtifactSnapshot,
 } from "@sytui/host-node";
-import { Text } from "@sytui/ui";
+import { Text } from "@sytui/jsx"
 
 import type { SytuiInputAttachmentManager } from "../src/input-attachment.ts";
 import { createApplicationRenderRoot } from "../src/render-root.ts";

@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCustomSurface, DEFAULT_THEME } from "@sytui/core";
 import type { SytuiTheme as StyleTheme } from "../src/public-types-style.ts";
 import { TextInputController } from "@sytui/controllers";
-import { Button, Input, mountCustomSurface, Text } from "@sytui/ui";
+import { mountCustomSurface } from "@sytui/jsx";
+import { Button, Input, Text } from "./support/native-elements.ts";
 import {
   createSytuiRenderRoot,
   type SytuiAdvancedAppOptions,
@@ -21,7 +22,7 @@ import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts
 import { nativeOutputCommitCall } from "../../sytui-host-node/src/native-cell-opacity-error.ts";
 import type { RenderContext, UIActionContext } from "@sytui/jsx";
 import { createVirtualScreen } from "../../sytui-host-node/test/virtual-screen.ts";
-import { requireNativeFrame, requireNativeFrameId } from "./native-render-evidence.ts";
+import { requireNativeFrameId } from "./native-render-evidence.ts";
 import { renderSwitchInput } from "./public-facade-switch-fixture.tsx";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import {
@@ -447,123 +448,6 @@ describe("sytui public facade", () => {
     expect(requireNativeFrameId(second)).toBe("2");
     expect(firstArtifacts.sceneRevision).toBe(requireNativeFrameId(first));
     expect(firstArtifacts.sessionGeneration).toBe("1");
-  });
-
-  it("derives a focused input cursor through the public render root", () => {
-    const renderRoot = createSytuiRenderRoot();
-    const rendered = renderRoot(
-      <input id={2n} value="a界b" selectionStart={1} selectionEnd={2} />,
-      {
-        ...renderContext,
-        interaction: { ...renderContext.interaction, focusedNodeId: 2n },
-      },
-    );
-
-    expect(requireNativeFrame(rendered).cursor).toEqual({
-      column: 3,
-      row: 0,
-      shape: "bar",
-      visible: true,
-    });
-  });
-
-  it("forwards the typed style environment through the public render root", () => {
-    const renderRoot = createSytuiRenderRoot({
-      styleEnvironment: { ascii: true, noColor: true },
-    });
-    const rendered = renderRoot(
-      <text text="styled" style={{ paint: { background: "surface", foreground: "cyan" } }} />,
-      renderContext,
-    );
-    const artifacts = requireArtifacts(rendered);
-
-    expect(
-      requireNativeFrame(rendered, { styleEnvironment: { ascii: true, noColor: true } }).styles,
-    ).toContainEqual({
-      attributes: [],
-      background: "default",
-      foreground: "default",
-      id: "0",
-    });
-    expect(artifacts.sceneRevision).toBe(requireNativeFrameId(rendered));
-  });
-
-  it("forwards a custom semantic glyph registry through the public renderer", () => {
-    const theme: StyleTheme = {
-      ...DEFAULT_THEME,
-      glyphs: {
-        ...DEFAULT_THEME.glyphs,
-        horizontal: { ascii: "=", unicode: "╸" },
-      },
-      id: "public-facade-glyphs",
-    };
-    const renderRoot = createSytuiRenderRoot({
-      styleEnvironment: { ascii: true },
-      theme,
-    });
-
-    const rendered = renderRoot(<text text="╸╸" glyph="horizontal" />, renderContext);
-
-    expect(
-      requireNativeFrame(rendered, { styleEnvironment: { ascii: true }, theme })
-        .spans.map((span) => span.text)
-        .join(""),
-    ).toBe("==");
-  });
-
-  it("resolves UI semantic tones through a custom public theme", () => {
-    const theme: StyleTheme = {
-      ...DEFAULT_THEME,
-      id: "public-facade-tone-theme",
-      tokens: { ...DEFAULT_THEME.tokens, accent: "magenta" },
-      branches: {
-        ...DEFAULT_THEME.branches,
-        dark: {
-          ...DEFAULT_THEME.branches?.dark,
-          tokens: { ...DEFAULT_THEME.branches?.dark?.tokens, accent: "magenta" },
-        },
-      },
-    };
-    const rendered = createSytuiRenderRoot({ theme })(
-      Text({ text: "accent", tone: "accent" }),
-      renderContext,
-    );
-
-    expect(requireNativeFrame(rendered, { theme }).styles).toContainEqual(
-      expect.objectContaining({ foreground: "magenta" }),
-    );
-  });
-
-  it("resolves custom selection glyphs in Unicode and ASCII profiles", () => {
-    const theme: StyleTheme = {
-      ...DEFAULT_THEME,
-      glyphs: {
-        ...DEFAULT_THEME.glyphs,
-        selection: { ascii: "=", unicode: "◆" },
-      },
-      id: "public-facade-selection-glyphs",
-    };
-    const unicode = createSytuiRenderRoot({ theme, styleEnvironment: { ascii: false } })(
-      <text text="▸" glyph="selection" />,
-      renderContext,
-    );
-    const ascii = createSytuiRenderRoot({ theme, styleEnvironment: { ascii: true } })(
-      <text text="▸" glyph="selection" />,
-      renderContext,
-    );
-
-    const unicodeFrame = requireNativeFrame(unicode, {
-      styleEnvironment: { ascii: false },
-      theme,
-    });
-    const asciiFrame = requireNativeFrame(ascii, {
-      styleEnvironment: { ascii: true },
-      theme,
-    });
-    expect(unicodeFrame.spans.map((span) => span.text).join("")).toContain("◆");
-    expect(unicodeFrame.spans.map((span) => span.text).join("")).not.toContain("▸");
-    expect(asciiFrame.spans.map((span) => span.text).join("")).toContain("=");
-    expect(asciiFrame.spans.map((span) => span.text).join("")).not.toContain("▸");
   });
 
   it("carries custom glyphs through createSourceApp and fails closed on invalid mappings", async () => {

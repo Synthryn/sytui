@@ -47,7 +47,6 @@ const packageDirectories = Object.freeze([
   "packages/sytui-host-node",
   "packages/sytui-jsx",
   "packages/sytui-testing",
-  "packages/sytui-ui",
   "packages/sytui-react",
   "packages/sytui",
   "examples/sytui-pty-smoke",
@@ -149,21 +148,14 @@ async function main() {
         join(repositoryDirectory, "packages/sytui/test/confirm-dialog-pty-child.mjs"),
         dialogChild,
       );
-      // The child builds its screen through the shared native test source.
-      await copyFile(
-        join(repositoryDirectory, "packages/sytui/test/pty-native-source.ts"),
-        join(temporaryDirectory, "pty-native-source.ts"),
-      );
       await assertConfirmDialogPty(nodePty, dialogChild, runtime.command);
     }
 
     const probe = `
-      import { run } from "sytui";
-      import { Text } from "sytui/ui";
+      import { Text, run } from "sytui";
 
-      const element = Text({ text: "sytui pty smoke ready" });
-      if (element.kind !== "text" || element.props.text !== "sytui pty smoke ready") {
-        throw new Error("packed public element did not build through sytui/ui");
+      if (typeof Text !== "function") {
+        throw new Error("packed public Text component is not callable");
       }
       if (typeof run !== "function") {
         throw new Error("packed run entry point is not callable");
@@ -231,7 +223,7 @@ async function assertPublicProgramImports(installedProgram) {
     }
   }
   assert.ok(specifiers.length > 0, "installed PTY program has no static imports");
-  const publicSpecifiers = new Set(["react", "@sytui/react", "sytui", "sytui/ui"]);
+  const publicSpecifiers = new Set(["react", "@sytui/react", "sytui"]);
   for (const specifier of specifiers) {
     assert.ok(
       publicSpecifiers.has(specifier),

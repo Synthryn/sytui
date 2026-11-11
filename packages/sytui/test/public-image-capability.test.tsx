@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InputParser, type NativeSessionHandle } from "@sytui/host-node";
-import { Sparkline } from "../../sytui-ui/src/index.ts";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import {
   createHostInputAdmission,

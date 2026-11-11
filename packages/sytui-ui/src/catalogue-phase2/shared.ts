@@ -1,1 +1,0 @@
-export const MAX_PHASE2_LABEL_LENGTH = 4_096;

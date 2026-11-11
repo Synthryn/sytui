@@ -1,6 +1,14 @@
 import { createSourceApp } from "../src/host-app.ts";
 import { createTestFrameSource } from "./support/host-source.ts";
-import { Button, Stack, Text, createActionBinding } from "sytui/ui";
+import { Button, Text, View } from "./support/native-elements.ts";
+
+const binding = (commandId: string, key: string) => ({
+  commandId,
+  title: commandId,
+  disabled: false,
+  keyboardRoutes: [{ keys: [key] }],
+  pointerRoutes: [{ gesture: "activate" as const, button: "primary" as const }],
+});
 
 const FRAME_MS = 16;
 // Asks for the next frame from inside the render, the way a render feedback loop does:
@@ -13,7 +21,7 @@ const source = createTestFrameSource({
   initialState: { ticks: 0, clicks: 0, keys: 0 },
   render: (state) => {
     if (SPIN) queueMicrotask(append);
-    return Stack({
+    return View({
       children: [
         // The stream changes on every tick, so every frame is a new commit.
         Text({ text: `streaming ${String(state.ticks).padStart(6, "0")}` }),
@@ -21,23 +29,7 @@ const source = createTestFrameSource({
           id: "go",
           label: "press me",
           commandId: "click",
-          bindings: [
-            createActionBinding({
-              commandId: "click",
-              title: "click",
-              keyboardRoutes: [{ keys: ["c"] }],
-            }),
-            createActionBinding({
-              commandId: "key",
-              title: "key",
-              keyboardRoutes: [{ keys: ["k"] }],
-            }),
-            createActionBinding({
-              commandId: "quit",
-              title: "quit",
-              keyboardRoutes: [{ keys: ["q"] }],
-            }),
-          ],
+          bindings: [binding("click", "c"), binding("key", "k"), binding("quit", "q")],
         }),
         Text({ text: `clicks ${state.clicks} keys ${state.keys}` }),
       ],

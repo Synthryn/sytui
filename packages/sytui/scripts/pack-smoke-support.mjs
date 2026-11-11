@@ -38,7 +38,6 @@ export const PUBLIC_PACKAGE_NAMES = Object.freeze([
   "@sytui/jsx",
   "@sytui/react",
   "@sytui/host-node",
-  "@sytui/ui",
   "@sytui/testing",
   "sytui",
 ]);
@@ -51,14 +50,12 @@ export const CORE_PUBLIC_PACKAGE_NAMES = Object.freeze([
   "@sytui/jsx",
   "@sytui/react",
   "@sytui/testing",
-  "@sytui/ui",
   "sytui",
 ]);
 
 export const REQUIRED_PUBLIC_IMPORTS = Object.freeze([
   "@sytui/spec",
   "@sytui/core",
-  "@sytui/ui",
   "sytui",
 ]);
 

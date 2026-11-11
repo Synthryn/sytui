@@ -270,7 +270,7 @@ void test("the repository gate expands into an acyclic graph that plans every wo
     tasks.length,
     "graph validates: no cycles, no unknown deps",
   );
-  for (const workspace of ["packages/sytui", "packages/sytui-ui", "examples/sytui-showcase"]) {
+  for (const workspace of ["packages/sytui", "examples/sytui-showcase"]) {
     assert.ok(
       tasks.some(
         (entry) => entry.id.startsWith(`${workspace} ::`) && /pack-check/u.test(entry.command),
@@ -278,11 +278,6 @@ void test("the repository gate expands into an acyclic graph that plans every wo
       `${workspace} pack check is planned`,
     );
   }
-  assert.ok(
-    tasks.some(
-      (entry) => /vitest run/u.test(entry.command) && entry.id.startsWith("packages/sytui-ui ::"),
-    ),
-  );
 });
 
 void test("cargo steps share a lock and the packed starter install takes the whole CPU budget", () => {

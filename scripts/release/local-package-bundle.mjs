@@ -327,7 +327,7 @@ for (const name of names) {
   assert.ok(resolved.startsWith(nodeModulesUrl), "workspace resolution for " + name + ": " + resolved);
   assert.ok(realpathSync(fileURLToPath(resolved)).startsWith(nodeModules + sep), "not installed: " + name);
 }
-for (const name of ["sytui/ui", "@sytui/testing"]) {
+for (const name of ["sytui/testing", "@sytui/testing"]) {
   const module = await import(name);
   assert.ok(Object.keys(module).length > 0, "empty public subpath: " + name);
 }

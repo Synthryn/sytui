@@ -13,7 +13,7 @@ import {
 } from "@sytui/host-node";
 import { attachNativeRecordHitTest } from "@sytui/host-node/_private/native-input-publication";
 import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
-import { Button } from "@sytui/ui";
+import { Button } from "./support/native-elements.ts"
 import {
   attachNativeFacade,
   createNativeFacadeBridge,

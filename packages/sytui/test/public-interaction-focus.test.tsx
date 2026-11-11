@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { Button } from "@sytui/ui";
+import { Button } from "./support/native-elements.ts"
 
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 import { createSourceApp } from "../src/host-app.ts";

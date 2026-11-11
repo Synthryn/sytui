@@ -276,7 +276,6 @@ const PACKED_MODULE_STEM_ALLOWLIST = new Map([
   // Keep each exception exact so copied engine modules still fail through the
   // inventory and symbol checks.
   ["@sytui/core", new Set(["render-artifacts", "render-state", "scene-admission"])],
-  ["@sytui/ui", new Set(["layout", "layout-primitives"])],
   ["sytui", new Set(["render-root"])],
 ]);
 const LEGACY_BYTE_IDENTIFIERS = Object.freeze([

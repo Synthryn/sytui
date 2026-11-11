@@ -8,7 +8,7 @@ import {
   type StdioInputStream,
   type StdioOutputStream,
 } from "@sytui/host-node";
-import { Input } from "@sytui/ui";
+import { Input } from "./support/native-elements.ts";
 
 import { type SytuiTextInputController } from "../src/index.ts";
 import { createSourceApp } from "../src/host-app.ts";

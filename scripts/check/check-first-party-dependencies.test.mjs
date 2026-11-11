@@ -49,32 +49,32 @@ void test("root and workspace npm manifests match the canonical first-party poli
 void test("npm aliases to first-party packages remain visible in the graph", () => {
   assert.deepEqual(
     npmDependencyGraph([
-      { name: "consumer", dependencies: { "local-ui": "npm:@sytui/ui@0.0.0" } },
-      { name: "@sytui/ui", dependencies: {} },
+      { name: "consumer", dependencies: { "local-ui": "npm:@sytui/react@0.0.0" } },
+      { name: "@sytui/react", dependencies: {} },
     ]),
-    { "@sytui/ui": [], consumer: ["@sytui/ui"] },
+    { "@sytui/react": [], consumer: ["@sytui/react"] },
   );
 });
 
 void test("npm aliases cannot hide a disallowed edge behind an allowed package key", () => {
   const graph = npmDependencyGraph([
-    { name: "@sytui/controllers", dependencies: { "@sytui/core": "npm:@sytui/ui@0.0.0" } },
+    { name: "@sytui/controllers", dependencies: { "@sytui/core": "npm:@sytui/react@0.0.0" } },
     { name: "@sytui/core", dependencies: {} },
-    { name: "@sytui/ui", dependencies: {} },
+    { name: "@sytui/react", dependencies: {} },
   ]);
   const allowed = {
     "@sytui/controllers": ["@sytui/core"],
     "@sytui/core": [],
-    "@sytui/ui": [],
+    "@sytui/react": [],
   };
   assert.deepEqual(graph, {
-    "@sytui/controllers": ["@sytui/ui"],
+    "@sytui/controllers": ["@sytui/react"],
     "@sytui/core": [],
-    "@sytui/ui": [],
+    "@sytui/react": [],
   });
   assert.throws(
     () => assertDependencyEdges("npm", graph, allowed),
-    /disallowed edge: @sytui\/controllers -> @sytui\/ui/u,
+    /disallowed edge: @sytui\/controllers -> @sytui\/react/u,
   );
 });
 
@@ -204,11 +204,11 @@ void test(
 
       const manifestPath = join(root, "examples/sytui-showcase/package.json");
       const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-      manifest.dependencies["@sytui/ui"] = "0.0.0";
+      manifest.dependencies["@sytui/jsx"] = "0.0.0";
       writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
       const lockfilePath = join(root, "package-lock.json");
       const lockfile = JSON.parse(readFileSync(lockfilePath, "utf8"));
-      lockfile.packages["examples/sytui-showcase"].dependencies["@sytui/ui"] = "0.0.0";
+      lockfile.packages["examples/sytui-showcase"].dependencies["@sytui/jsx"] = "0.0.0";
       writeFileSync(lockfilePath, `${JSON.stringify(lockfile)}\n`);
       commitFixture("forbidden first-party dependency edge");
       assert.notEqual(assertCleanReleaseSource(root).revision, cleanRevision);

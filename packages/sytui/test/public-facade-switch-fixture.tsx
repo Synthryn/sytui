@@ -1,5 +1,5 @@
 import type { TextInputController } from "@sytui/controllers";
-import { Input, Text } from "@sytui/ui";
+import { Input, Text } from "./support/native-elements.ts"
 import type { UIElement } from "@sytui/jsx";
 
 export function renderSwitchInput(

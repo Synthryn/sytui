@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Text } from "@sytui/ui";
+import { Text } from "@sytui/jsx"
 
 import {
   type SytuiAdvancedAppOptions,

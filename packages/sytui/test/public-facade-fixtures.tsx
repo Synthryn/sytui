@@ -27,7 +27,7 @@ import {
 } from "@sytui/host-node";
 import { createViewportElement, type RenderContext, type UIElement } from "@sytui/jsx";
 import { completeOwnedProcessHooks } from "./process-hook-fixtures.ts";
-import { Button, Input, Text } from "@sytui/ui";
+import { Button, Input, Text } from "./support/native-elements.ts"
 import type { HitRegion } from "@sytui/core";
 import type { FrameSource, SourceAppOptions } from "../src/host-source.ts";
 

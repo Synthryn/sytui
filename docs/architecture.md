@@ -27,7 +27,7 @@ sytui-native-session   session state, commits, scheduling, terminal lifecycle
 
 Supporting packages: `@sytui/core` (style and semantic primitives),
 `@sytui/spec` (generated contract artifacts), `@sytui/controllers`,
-`@sytui/jsx`, `@sytui/ui` and `@sytui/testing` (headless conformance). First-party
+`@sytui/jsx` and `@sytui/testing` (headless conformance). First-party
 package and crate edges are allowlisted in
 [`scripts/check/dependency-edges.json`](../scripts/check/dependency-edges.json) and enforced by
 `npm run check:dependencies`.

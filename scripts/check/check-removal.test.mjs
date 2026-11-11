@@ -697,30 +697,7 @@ void test("keeps Git inventory detection stable for whitespace and newline roots
   }
 });
 
-void test("distinguishes semantic UI layout modules from the retired core module", () => {
-  const solveLayoutName = ["solve", "Layout"].join("");
-  const files = new Set(["package/dist/layout.js", "package/dist/layout-primitives.js"]);
-  const contents = new Map([
-    ["package/dist/layout.js", 'export const column = () => ({ direction: "column" });\n'],
-    ["package/dist/layout-primitives.js", "export const Stack = () => null;\n"],
-  ]);
-  assert.doesNotThrow(() => assertPackedRemoval("@sytui/ui", files, contents));
-  assert.doesNotThrow(() =>
-    assertPackedRemoval(
-      "@sytui/ui",
-      files,
-      new Map([["package/dist/layout.js", 'void import("./layout.js");\n']]),
-    ),
-  );
-  assert.throws(
-    () =>
-      assertPackedRemoval(
-        "@sytui/ui",
-        files,
-        new Map([["package/dist/layout.js", `export function ${solveLayoutName}() {}\n`]]),
-      ),
-    /removed symbol/u,
-  );
+void test("keeps the retired core layout module rejected while retained semantic modules pass", () => {
   assert.throws(
     () => assertPackedRemoval("@sytui/core", new Set(["package/dist/layout.js"])),
     /removed engine module/u,
@@ -776,7 +753,7 @@ for (const moduleName of ["render-publication-private", "render-publication-cont
         );
       }
     }
-    for (const name of ["@sytui/core", "@sytui/ui", "sytui", "fixture"]) {
+    for (const name of ["@sytui/core", "sytui", "fixture"]) {
       assert.throws(
         () => assertPackedRemoval(name, new Set(contents.keys()), contents),
         /removed engine module/u,

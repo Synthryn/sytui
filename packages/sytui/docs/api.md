@@ -24,7 +24,7 @@ project's `tsconfig.json`; TypeScript selects the React runtime without
 per-file JSX comments. `view` and `text` are the intrinsic layout and text
 elements; every other element is a component exported from `sytui`.
 
-Do not import `@sytui/host-node`, `@sytui/jsx`, `@sytui/ui` or another
+Do not import `@sytui/host-node`, `@sytui/jsx` or another
 implementation package for application code. The local packed install in the
 [quickstart](./quickstart.md) supplies them as dependencies without making them
 part of the application API. There are no `sytui/ui`, `sytui/controllers`,

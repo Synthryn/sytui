@@ -24,7 +24,7 @@ the running app (`useApp`, `useRenderContext`, `useAction`) from
 | `@sytui/react`  | Hooks of the running app                               |
 | `sytui/testing` | Deterministic tests only; never a runtime dependency   |
 
-Do not import `@sytui/core`, `@sytui/host-node`, `@sytui/jsx` or `@sytui/ui`
+Do not import `@sytui/core`, `@sytui/host-node` or `@sytui/jsx`
 from application code. Those packages are implementation owners behind the
 public facade. Do not construct a terminal writer, parser, raw-mode lease or
 second renderer in the application. The path needs no browser, DOM or CSS

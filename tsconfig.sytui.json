@@ -12,7 +12,6 @@
       "sytui": ["./packages/sytui/src/index.ts"],
       "sytui/_internal/host": ["./packages/sytui/src/host-internal.ts"],
       "sytui/_internal/docs": ["./packages/sytui/src/docs-internal.ts"],
-      "sytui/ui": ["./packages/sytui/src/ui.ts"],
       "sytui/jsx-runtime": ["./packages/sytui/src/jsx-runtime.ts"],
       "sytui/jsx-dev-runtime": ["./packages/sytui/src/jsx-dev-runtime.ts"],
       "sytui/legacy-native/jsx-runtime": ["./packages/sytui/src/legacy-native/jsx-runtime.ts"],
@@ -37,7 +36,6 @@
       "@sytui/react/jsx-dev-runtime": ["./packages/sytui-react/src/jsx-dev-runtime.ts"],
       "@sytui/react/_internal/host": ["./packages/sytui-react/src/host-internal.ts"],
       "@sytui/react/*": ["./packages/sytui-react/src/*"],
-      "@sytui/ui": ["./packages/sytui-ui/src/index.ts"],
       "@sytui/host-node": ["./packages/sytui-host-node/src/index.ts"],
       "@sytui/host-node/_private/custom-surface": [
         "./packages/sytui-host-node/src/custom-surface.ts"

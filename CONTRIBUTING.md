@@ -81,7 +81,7 @@ by role under [`scripts/`](scripts/README.md):
   assertions over implementation source text, and per-item loop or `every`
   assertions that pass on an empty collection. Findings never change the exit
   status; unparsable targets and lint configuration failures do. Pass paths
-  (`npm run lint:tests -- packages/sytui-ui/test`) or `--all` to list every
+  (`npm run lint:tests -- packages/sytui/test`) or `--all` to list every
   finding. Allow a reviewed finding with
   `// lint-tests-allow <rule>: <reason>`; rules, exemptions, and known
   false-positive limits are documented in `scripts/check/lint-tests.mjs`.
@@ -605,7 +605,6 @@ Use the package-local scripts for focused validation:
 ```sh
 npm --workspace=@sytui/core run test
 npm --workspace=sytui run pack:check
-npm --workspace=@sytui/ui run build
 npm --workspace=@sytui/host-node run runtime:smoke:node
 ```
 

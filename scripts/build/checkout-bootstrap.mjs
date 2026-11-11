@@ -18,7 +18,6 @@ export const LOCAL_PACKAGE_DIRECTORIES = Object.freeze([
   "sytui-controllers",
   "sytui-host-node",
   "sytui-jsx",
-  "sytui-ui",
   "sytui-testing",
   "sytui",
 ]);

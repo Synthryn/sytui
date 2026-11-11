@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Text } from "@sytui/ui";
+import { Text } from "@sytui/jsx"
 import { type SytuiRenderFeedbackLoop } from "../src/index.ts";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";

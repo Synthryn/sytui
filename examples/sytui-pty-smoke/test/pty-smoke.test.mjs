@@ -227,7 +227,7 @@ const RESIZED_VIEWPORT = Object.freeze({ columns: 20, rows: 30 });
 void test("declares the supported facade metadata and compiler paths", () => {
   const manifest = JSON.parse(readFileSync(PACKAGE_MANIFEST, "utf8"));
   const sytuiManifest = JSON.parse(readFileSync(SYTUI_MANIFEST, "utf8"));
-  assert.deepEqual(sytuiManifest.publicImports, ["sytui", "sytui/ui"]);
+  assert.deepEqual(sytuiManifest.publicImports, ["sytui"]);
   assert.equal(Object.hasOwn(sytuiManifest, "artifactDigest"), false);
   assert.deepEqual(manifest.peerDependencies, {
     "@sytui/react": "0.0.0",
@@ -248,7 +248,6 @@ void test("declares the supported facade metadata and compiler paths", () => {
 
   for (const configPath of [BUILD_CONFIG, LINT_CONFIG]) {
     const config = JSON.parse(readFileSync(configPath, "utf8"));
-    assert.equal(config.compilerOptions.paths["sytui/ui"][0], "../../packages/sytui/dist/ui.d.ts");
     assert.equal(config.compilerOptions.paths.sytui[0], "../../packages/sytui/dist/index.d.ts");
     assert.deepEqual(
       Object.keys(config.compilerOptions.paths).filter((name) => name.startsWith("@sytui/")),
