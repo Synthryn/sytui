@@ -144,13 +144,19 @@ pub(super) fn retry_deadline(retry_deadline_ms: u64) -> Option<Instant> {
         .flatten()
 }
 
-pub(super) fn wait_for_write_retry(deadline: Option<Instant>) -> bool {
+/// Longest single wait for output readiness; cancellation is polled between waits.
+const WRITE_READY_WAIT: Duration = Duration::from_millis(10);
+
+pub(super) fn wait_for_write_retry<IO: TerminalIo>(io: &mut IO, deadline: Option<Instant>) -> bool {
     let Some(remaining) = deadline.and_then(|deadline| deadline.checked_duration_since(now()))
     else {
         return false;
     };
-    // Let the terminal reader drain before spending another bounded write attempt.
-    pause(remaining.min(Duration::from_millis(1)));
+    // Let the terminal reader drain before spending another bounded write attempt. A readiness
+    // wait returns as soon as it has; an adapter that cannot observe that yields a fixed slice.
+    if !io.wait_writable(remaining.min(WRITE_READY_WAIT)) {
+        pause(remaining.min(Duration::from_millis(1)));
+    }
     deadline.is_some_and(|deadline| now() < deadline)
 }
 

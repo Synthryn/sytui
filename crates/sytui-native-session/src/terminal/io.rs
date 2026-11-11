@@ -421,6 +421,24 @@ impl TerminalIo for DirectPhysicalIo {
             }),
         }
     }
+
+    #[cfg(unix)]
+    fn wait_writable(&mut self, timeout: std::time::Duration) -> bool {
+        use rustix::event::{PollFd, PollFlags, Timespec, poll};
+
+        let DirectPhysicalOutput::File(output) = &self.output;
+        let timeout = Timespec {
+            tv_sec: i64::try_from(timeout.as_secs()).unwrap_or(i64::MAX),
+            tv_nsec: timeout.subsec_nanos().into(),
+        };
+        let mut descriptors = [PollFd::new(output, PollFlags::OUT)];
+        // A descriptor poll cannot watch, an interrupted wait, and any other failure fall back
+        // to the caller's fixed pause; a hang-up is left for the next write to report.
+        match poll(&mut descriptors, Some(&timeout)) {
+            Ok(_) => !descriptors[0].revents().contains(PollFlags::NVAL),
+            Err(_) => false,
+        }
+    }
 }
 
 #[derive(Clone)]

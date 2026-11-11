@@ -501,7 +501,9 @@ where
                         self.abort_interrupted_output(offset > 0);
                         return Err(SessionError::WriteCancelled);
                     }
-                    if writes < policy.maximum_writes && wait_for_write_retry(retry_deadline) {
+                    if writes < policy.maximum_writes
+                        && wait_for_write_retry(&mut self.io, retry_deadline)
+                    {
                         continue;
                     }
                     self.abort_interrupted_output(offset > 0);
@@ -517,7 +519,9 @@ where
                     self.abort_interrupted_output(offset > 0);
                     return Err(SessionError::WriteCancelled);
                 }
-                if writes < policy.maximum_writes && wait_for_write_retry(retry_deadline) {
+                if writes < policy.maximum_writes
+                    && wait_for_write_retry(&mut self.io, retry_deadline)
+                {
                     continue;
                 }
                 self.abort_interrupted_output(offset > 0);

@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use crate::{TerminalCapabilities, TerminalSize};
 
 /// Errors returned by injected terminal byte IO.
@@ -47,6 +49,18 @@ pub trait TerminalIo {
     /// Returns [`TerminalIoError::Closed`] when the stream is closed or
     /// [`TerminalIoError::Failed`] when the adapter reports an opaque failure.
     fn flush(&mut self) -> Result<(), TerminalIoError>;
+
+    /// Waits up to `timeout` for the output to accept bytes again after a write
+    /// returned [`TerminalIoError::WouldBlock`].
+    ///
+    /// Returns `true` when the adapter waited (the output became writable or
+    /// the whole timeout passed). The default returns `false` at once: the
+    /// adapter cannot observe writability, so the caller spaces its bounded
+    /// retries itself.
+    fn wait_writable(&mut self, timeout: Duration) -> bool {
+        let _ = timeout;
+        false
+    }
 }
 
 /// Platform operations injected into [`crate::TerminalSession`].

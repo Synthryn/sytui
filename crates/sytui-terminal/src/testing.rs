@@ -32,6 +32,8 @@ pub struct FakeTerminalIo {
     maximum_write: Option<usize>,
     failure_after: Option<(usize, TerminalIoError)>,
     write_calls: usize,
+    observes_writability: bool,
+    writable_waits: usize,
 }
 
 impl FakeTerminalIo {
@@ -81,6 +83,17 @@ impl FakeTerminalIo {
     pub const fn write_calls(&self) -> usize {
         self.write_calls
     }
+
+    /// Make the fake report that it waits for output readiness itself.
+    pub fn observe_writability(&mut self) {
+        self.observes_writability = true;
+    }
+
+    /// Return the number of readiness waits the session asked for.
+    #[must_use]
+    pub const fn writable_waits(&self) -> usize {
+        self.writable_waits
+    }
 }
 
 impl TerminalIo for FakeTerminalIo {
@@ -125,6 +138,13 @@ impl TerminalIo for FakeTerminalIo {
 
     fn flush(&mut self) -> Result<(), TerminalIoError> {
         self.flush_error.take().map_or(Ok(()), Err)
+    }
+
+    fn wait_writable(&mut self, _timeout: std::time::Duration) -> bool {
+        if self.observes_writability {
+            self.writable_waits = self.writable_waits.saturating_add(1);
+        }
+        self.observes_writability
     }
 }
 

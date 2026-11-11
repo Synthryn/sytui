@@ -554,6 +554,32 @@ fn bounded_writer_retries_only_with_a_deadline_and_restores_after_cancel() {
 }
 
 #[test]
+fn blocked_writer_waits_on_output_readiness_instead_of_a_fixed_pause() {
+    let mut io = FakeTerminalIo::default();
+    io.observe_writability();
+    io.queue_write_result(Err(TerminalIoError::WouldBlock));
+    io.queue_write_result(Ok(2));
+    io.queue_write_result(Ok(0));
+    io.queue_write_result(Ok(4));
+    let platform = FakeTerminalPlatform::default();
+    let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+    let policy = WritePolicy::new(6, 8).with_retry_deadline_ms(50);
+    let started = super::model::now();
+    let receipt = session
+        .write_frame_with_policy(b"abcdef", policy)
+        .expect("a blocked write resumes once the output is writable");
+    assert_eq!(receipt.bytes, 6);
+    assert_eq!(session.io().output(), b"abcdef");
+    assert_eq!(session.io().writable_waits(), 2, "one readiness wait per blocked attempt");
+    assert_eq!(
+        super::model::now().duration_since(started),
+        std::time::Duration::ZERO,
+        "an adapter that waits for readiness must not also be paused for a fixed slice"
+    );
+    session.close().expect("close after readiness retry");
+}
+
+#[test]
 fn restore_closes_synchronized_output_and_shows_a_hidden_cursor() {
     let io = FakeTerminalIo::default();
     let platform = FakeTerminalPlatform::default();

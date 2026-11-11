@@ -27,7 +27,7 @@ tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["json"] }
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1.1.4", default-features = false, features = ["fs", "std", "stdio", "system", "termios"] }
+rustix = { version = "1.1.4", default-features = false, features = ["event", "fs", "std", "stdio", "system", "termios"] }
 
 [dev-dependencies]
 napi = { version = "3", default-features = false, features = ["dyn-symbols", "napi4"] }
