@@ -95,6 +95,8 @@ class Graph implements DirectInteractionGraph {
   #lastAccessibility: AccessibilitySnapshot | undefined;
   #pendingFocus: bigint | null = null;
   #focusFlushes = 0;
+  /** The focused node when the pending request was refused. */
+  #pendingFrom: bigint | null = null;
   #rectOf: (node: bigint) => DirectRect | null = () => null;
   #scrollOf: (node: bigint) => DirectScrollInfo | null = () => null;
   #scrollTo: (instance: DirectInstance, row: number) => void = () => {};
@@ -109,6 +111,12 @@ class Graph implements DirectInteractionGraph {
   flushFocus(): void {
     const node = this.#pendingFocus;
     if (node === null) return;
+    // Focus moved since the request (the user, or the node itself): the request is stale, and
+    // re-applying it mid-press would cancel the pointer.
+    if (this.focusedNode() !== this.#pendingFrom) {
+      this.#pendingFocus = null;
+      return;
+    }
     if (!this.#mounted.has(node)) {
       this.#pendingFocus = null;
       return;
@@ -198,6 +206,7 @@ class Graph implements DirectInteractionGraph {
         } catch {
           // Not focusable yet; the latest request wins and the next publication retries it.
           this.#pendingFocus = node;
+          this.#pendingFrom = this.focusedNode();
           this.#focusFlushes = 0;
         }
       },

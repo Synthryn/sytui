@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { Checkbox } from "../../src/components/checkbox/index.ts";
 import { GridList, GridListItem } from "../../src/components/grid-list/index.ts";
+import { componentThemeCss } from "../../src/components/shared/tokens.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import {
   focusAfter,
@@ -18,7 +19,7 @@ import itemDoc from "../../src/components/grid-list/grid-list-item.doc.ts";
 import { checkDoc } from "./check-doc.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { cellOf, keysOf } from "./grid-support.ts";
-import { unmountAll } from "./support.ts";
+import { mount, unmountAll } from "./support.ts";
 
 const docPath = (name: string): string =>
   new URL(`../../src/components/grid-list/${name}.doc.ts`, import.meta.url).pathname;
@@ -154,6 +155,33 @@ describe("GridList", () => {
     expect(selectedNames(view, "row")).toEqual(["Beta"]);
     // The focused row follows the pointer: the next Tab round trip returns to it.
     expect(await focusAfter(view, "{ArrowUp}")).toContain("Alpha");
+  });
+
+  it("a click on a hover-styled button in a row presses the button", async () => {
+    const pressed: string[] = [];
+    const view = await mount(
+      h(
+        GridList,
+        { "aria-label": "Fruit" },
+        h(
+          GridListItem,
+          { id: "a", textValue: "Alpha" },
+          h("text", null, "Alpha"),
+          h(
+            Button,
+            {
+              "aria-label": "Go",
+              className: "bg-primary data-[hovered]:bg-primary/80",
+              onPress: () => pressed.push("go"),
+            },
+            "Go",
+          ),
+        ),
+      ),
+      { tailwind: { theme: componentThemeCss() } },
+    );
+    await view.user.press(view.getByRole("button", { name: "Go" }));
+    expect(pressed).toEqual(["go"]);
   });
 
   it("Enter and a press run onAction of the grid and of the row", async () => {
