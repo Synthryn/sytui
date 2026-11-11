@@ -24,7 +24,10 @@ const gradient: SlicePropertyValue = {
 };
 
 const manifest: unknown = JSON.parse(
-  readFileSync(new URL("../../../../spec/sytui/native-slice-manifest.json", import.meta.url), "utf8"),
+  readFileSync(
+    new URL("../../../../spec/sytui/native-slice-manifest.json", import.meta.url),
+    "utf8",
+  ),
 );
 function vector(id: string): Uint8Array {
   if (

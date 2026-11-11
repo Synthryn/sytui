@@ -2,7 +2,11 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { realpathSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
-import { sha256CanonicalJson, serializeCanonicalJson, type JsonValue } from "../../../src/spec/index.ts";
+import {
+  sha256CanonicalJson,
+  serializeCanonicalJson,
+  type JsonValue,
+} from "../../../src/spec/index.ts";
 
 import {
   LARGE_LIST_CONTROL_INTERFACE_REVISION,

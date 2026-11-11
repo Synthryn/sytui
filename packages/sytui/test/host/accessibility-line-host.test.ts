@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { ACCESSIBILITY_BRIDGE_REVISION, type AccessibilityProjectionInput } from "../../src/core/index.ts";
-import { parseJsonStrict, type BridgeAction, type JsonObject, type JsonValue } from "../../src/spec/index.ts";
+import {
+  ACCESSIBILITY_BRIDGE_REVISION,
+  type AccessibilityProjectionInput,
+} from "../../src/core/index.ts";
+import {
+  parseJsonStrict,
+  type BridgeAction,
+  type JsonObject,
+  type JsonValue,
+} from "../../src/spec/index.ts";
 import {
   ACCESSIBILITY_LINE_PROTOCOL,
   ACCESSIBILITY_LINE_PROTOCOL_REVISION,

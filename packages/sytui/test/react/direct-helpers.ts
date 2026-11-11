@@ -1,4 +1,8 @@
-import { decodeSliceMutationCommit, type SliceHandle, type SliceMutation } from "../../src/jsx/index.ts";
+import {
+  decodeSliceMutationCommit,
+  type SliceHandle,
+  type SliceMutation,
+} from "../../src/jsx/index.ts";
 import {
   createClassPolicy,
   createDirectRoot,

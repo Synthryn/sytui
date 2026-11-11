@@ -13,7 +13,10 @@ import {
   type PlainRouteConfiguration,
   type PosixTtyRouteConfiguration,
 } from "../../src/host/index.ts";
-import { createPlatformRouteEvidence, selectPlatformProfile } from "../../src/host/platform-adapter.ts";
+import {
+  createPlatformRouteEvidence,
+  selectPlatformProfile,
+} from "../../src/host/platform-adapter.ts";
 
 const HASH = "a".repeat(64);
 

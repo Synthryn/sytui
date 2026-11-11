@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { compileStyle, DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../../src/core/style.ts";
+import {
+  compileStyle,
+  DEFAULT_THEME,
+  resolveTheme,
+  type ResolvedTheme,
+} from "../../src/core/style.ts";
 import { cellFallbackForPaint } from "../../src/core/style-rich.ts";
 import { createMutableStyle } from "../../src/core/style-utilities.ts";
 import { canonicalStyleFailureCode, StyleInputError } from "../../src/core/style-validation.ts";

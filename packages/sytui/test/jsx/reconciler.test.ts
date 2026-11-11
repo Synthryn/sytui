@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { createElement, jsx, Text, View } from "../../src/jsx/elements.ts";
-import { IncrementalComponentReconciler, type ComponentErrorContext } from "../../src/jsx/reconciler.ts";
+import {
+  IncrementalComponentReconciler,
+  type ComponentErrorContext,
+} from "../../src/jsx/reconciler.ts";
 import type { UIElement } from "../../src/jsx/types.ts";
 
 function text(value: string, key?: string): UIElement {

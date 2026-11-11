@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { encodeCssStylesheetSyntax, parseJsonStrict, unwrapCssResult } from "../../src/spec/index.ts";
+import {
+  encodeCssStylesheetSyntax,
+  parseJsonStrict,
+  unwrapCssResult,
+} from "../../src/spec/index.ts";
 
 const parsed = parseJsonStrict(
   readFileSync(

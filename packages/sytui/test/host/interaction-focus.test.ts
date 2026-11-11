@@ -9,7 +9,10 @@ import {
   type FocusScopeDefinition,
   type InteractionTarget,
 } from "../../src/core/index.ts";
-import { InputInteractionHost, type InputInteractionArtifactSnapshot } from "../../src/host/index.ts";
+import {
+  InputInteractionHost,
+  type InputInteractionArtifactSnapshot,
+} from "../../src/host/index.ts";
 
 function target(nodeId: bigint, overrides: Partial<InteractionTarget> = {}): InteractionTarget {
   return {

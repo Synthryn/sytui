@@ -5,7 +5,12 @@ import {
   applyTableReplacedUtility,
   validateTableReplacedUtility,
 } from "../../src/core/style-utility-table-replaced.ts";
-import { compileStyle, DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../../src/core/style.ts";
+import {
+  compileStyle,
+  DEFAULT_THEME,
+  resolveTheme,
+  type ResolvedTheme,
+} from "../../src/core/style.ts";
 import { StyleInputError } from "../../src/core/style-validation.ts";
 
 function resolvedDefaultTheme(): ResolvedTheme {

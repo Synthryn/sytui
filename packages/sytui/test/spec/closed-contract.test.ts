@@ -25,10 +25,14 @@ import {
   type JsonValue,
 } from "../../src/spec/index.ts";
 import { contractFailure } from "../../src/spec/errors.ts";
-import { normalizeJsonValue, parseJsonStrict, serializeCanonicalJson } from "../../src/spec/json.ts";
+import {
+  normalizeJsonValue,
+  parseJsonStrict,
+  serializeCanonicalJson,
+} from "../../src/spec/json.ts";
 import { validateContractValue } from "../../src/spec/validation.ts";
 
-const artifactRoot = new URL("../../../spec/sytui/", import.meta.url);
+const artifactRoot = new URL("../../../../spec/sytui/", import.meta.url);
 const vectorsUrl = new URL("canonical-values.json", artifactRoot);
 const reportUrl = new URL("closed-schema-report.json", artifactRoot);
 const manifestUrl = new URL("manifest.json", artifactRoot);

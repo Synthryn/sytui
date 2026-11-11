@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "../../src/core/index.ts";
 import { getRenderPublicationControl } from "../../src/host/render-publication-control.ts";
-import { InputInteractionHost, type InputInteractionHostOptions } from "../../src/host/interaction-host.ts";
+import {
+  InputInteractionHost,
+  type InputInteractionHostOptions,
+} from "../../src/host/interaction-host.ts";
 import {
   type InputInteractionLifecycle,
   bindInteractionCallbackSignal,

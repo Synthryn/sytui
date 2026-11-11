@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { CommandRegistry } from "../../src/core/interaction-commands.ts";
-import type { CommandContext, CommandDefinition, KeyModifier } from "../../src/core/interaction-shared.ts";
+import type {
+  CommandContext,
+  CommandDefinition,
+  KeyModifier,
+} from "../../src/core/interaction-shared.ts";
 
 const context: CommandContext = {
   focusedNodeId: null,

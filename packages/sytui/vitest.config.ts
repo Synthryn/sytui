@@ -37,6 +37,8 @@ function area(name: (typeof AREAS)[number]): { include: string[]; exclude?: stri
   return { include: [`test/${name}/**/*.test.ts`, `test/${name}/**/*.test.tsx`] };
 }
 
+const { include: _include, ...rootDefaults } = sytuiVitestTestDefaults(TEST_FILES);
+
 export default defineConfig(({ command }) => ({
   oxc: workspaceOxcJsxOptions(command),
   resolve: {
@@ -49,7 +51,8 @@ export default defineConfig(({ command }) => ({
     ],
   },
   test: {
-    ...sytuiVitestTestDefaults(TEST_FILES),
+    // Each project owns its `include`: a root-level list would merge into every project.
+    ...rootDefaults,
     projects: [
       {
         extends: true,

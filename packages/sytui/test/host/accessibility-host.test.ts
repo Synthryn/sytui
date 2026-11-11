@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { ACCESSIBILITY_BRIDGE_REVISION, type AccessibilityProjectionInput } from "../../src/core/index.ts";
+import {
+  ACCESSIBILITY_BRIDGE_REVISION,
+  type AccessibilityProjectionInput,
+} from "../../src/core/index.ts";
 import { ACCESSIBILITY_REVISION, type BridgeAction } from "../../src/spec/index.ts";
 import {
   createOptionalAccessibilityHost,

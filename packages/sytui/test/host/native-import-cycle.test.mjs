@@ -5,7 +5,7 @@ import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSync } from "oxc-parser";
 
-const sourceRoot = fileURLToPath(new URL("../src/", import.meta.url));
+const sourceRoot = fileURLToPath(new URL("../../src/host/", import.meta.url));
 const sourceFiles = new Set();
 
 function collectTypeScriptFiles(directory) {

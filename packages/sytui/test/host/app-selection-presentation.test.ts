@@ -10,11 +10,7 @@ import {
 } from "../../src/native-facade-publication.ts";
 import type { RootPublicationContext } from "../../src/native-facade-root-apply.ts";
 import type { NativeRootCommit } from "../../src/native-root.ts";
-import {
-  FramedFakeNativeSession,
-  directSource,
-  element,
-} from "../native-facade-fixtures.ts";
+import { FramedFakeNativeSession, directSource, element } from "../native-facade-fixtures.ts";
 import { FocusManager, type InteractionResult } from "../../src/core/index.ts";
 import {
   InputParser,

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { compileStyle, DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../../src/core/style.ts";
+import {
+  compileStyle,
+  DEFAULT_THEME,
+  resolveTheme,
+  type ResolvedTheme,
+} from "../../src/core/style.ts";
 import {
   applyLayoutPositionUtility,
   validateLayoutPositionUtility,

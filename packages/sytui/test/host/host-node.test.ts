@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import type { CellFrame, ResourceProfile, RouteEvidence, TerminalTransaction } from "../../src/spec/index.ts";
+import type {
+  CellFrame,
+  ResourceProfile,
+  RouteEvidence,
+  TerminalTransaction,
+} from "../../src/spec/index.ts";
 import {
   CapabilityLedger,
   InputParser,

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { TreeController, type ControllerResult, type TreeSnapshot } from "../../src/controllers/index.ts";
+import {
+  TreeController,
+  type ControllerResult,
+  type TreeSnapshot,
+} from "../../src/controllers/index.ts";
 
 function requireSuccess<Value>(result: ControllerResult<Value>): Value {
   if (!result.ok) throw new Error(`unexpected controller failure: ${result.error.code}`);

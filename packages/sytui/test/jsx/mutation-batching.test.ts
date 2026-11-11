@@ -8,7 +8,10 @@ import {
   type SliceMutation,
   type SlicePropertyValue,
 } from "../../src/jsx/mutation-slice.ts";
-import { boundedMutationOperations, isNativeDefaultStyle } from "../../src/jsx/mutation-batching.ts";
+import {
+  boundedMutationOperations,
+  isNativeDefaultStyle,
+} from "../../src/jsx/mutation-batching.ts";
 
 const root: SliceHandle = Object.freeze({ session: 1n, node: 1n, generation: 1n });
 const child: SliceHandle = Object.freeze({ session: 1n, node: 2n, generation: 1n });

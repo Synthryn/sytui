@@ -18,7 +18,10 @@ import type { ContractResult } from "../../src/spec/index.ts";
 import { normalizeSnapshot } from "../../src/core/style-registry-normalize.ts";
 
 const catalog: unknown = JSON.parse(
-  readFileSync(new URL("../../../../spec/sytui/styleir-layout-catalog.json", import.meta.url), "utf8"),
+  readFileSync(
+    new URL("../../../../spec/sytui/styleir-layout-catalog.json", import.meta.url),
+    "utf8",
+  ),
 );
 if (
   catalog === null ||

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { normalizeFrame } from "../../src/controllers/text-selection-frame.ts";
-import { TextSelectionController, type TextSelectionFrame } from "../../src/controllers/text-selection.ts";
+import {
+  TextSelectionController,
+  type TextSelectionFrame,
+} from "../../src/controllers/text-selection.ts";
 import { MAX_CONTROLLER_LISTENERS } from "../../src/controllers/shared.ts";
 
 const noopSelectionListener = (): void => undefined;

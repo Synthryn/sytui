@@ -7,7 +7,11 @@ import type {
   NativeMotionValue,
   NativeSessionHandle,
 } from "../../src/host/index.ts";
-import type { NativeMotionCancelIntent, NativeMotionStartIntent, SliceHandle } from "../../src/jsx/index.ts";
+import type {
+  NativeMotionCancelIntent,
+  NativeMotionStartIntent,
+  SliceHandle,
+} from "../../src/jsx/index.ts";
 import { loadNativeBinding } from "../../src/host/native-loader.ts";
 import { NativeMotionOrchestrator } from "../../src/host/native-motion-orchestrator.ts";
 

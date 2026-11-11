@@ -1,6 +1,10 @@
 import { createElement as h, useState, type ReactElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { latestFocusHost, type DirectHandle, type DirectPointerObservation } from "../src/react/index.ts";
+import {
+  latestFocusHost,
+  type DirectHandle,
+  type DirectPointerObservation,
+} from "../src/react/index.ts";
 import { getFocused } from "../src/direct-focus.ts";
 import { render, type RenderResult } from "../src/testing.ts";
 
