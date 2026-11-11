@@ -1,14 +1,12 @@
 # sytui
 
-The private SyTUI convenience entry point for TypeScript and React 19
-applications. `run` owns one React root and connects its semantic
-tree to the canonical `@sytui/host-node` lifecycle and renderer; React does not
-implement a second terminal renderer.
+The private SyTUI entry point for TypeScript and React 19 applications. `run`
+owns one React root and connects it to the canonical native host and renderer;
+React does not implement a second terminal renderer. SyTUI renders through a
+Rust engine that prefers Kitty graphics and falls back to terminal cells with
+the same layout.
 
-Use catalogue bindings from `@sytui/react`; controllers and action helpers come
-from `sytui/ui`.
-
-For new React apps, set the compiler options in the consumer's `tsconfig.json`:
+Set the compiler options in the consumer's `tsconfig.json`:
 
 ```json
 {
@@ -19,155 +17,113 @@ For new React apps, set the compiler options in the consumer's `tsconfig.json`:
 }
 ```
 
-Install the matching React 19 SDK dependencies from the private bundle and
-follow the [React SDK guide](../sytui-react/README.md).
-
 ```tsx
 import { run } from "sytui";
-import { Text } from "@sytui/react";
 
-await run(<Text text="hello" />).waitUntilExit();
+await run(<text>hello</text>).waitUntilExit();
 ```
 
-## Tailwind-like terminal styling
+`view` and `text` are the intrinsic layout and text elements; every other
+element is a component exported from `sytui`. Install the matching React 19
+dependencies from the private bundle.
 
-UI components accept a `className` string containing SyTUI's bounded utility
-vocabulary. It is inspired by Tailwind, but it is not browser Tailwind: there
-is no DOM or browser stylesheet cascade. A separate bounded Tailwind/CSS
-compatibility parser accepts selected theme, utility, and declaration inputs.
-Utilities compile to typed native layout and paint before the scene is rendered.
+## Tailwind styling
 
-Literal `className` values check one or two utility bodies and a small set of
-three-body layout or paint forms. Use `cx` for other three-or-more utility
-chains or dynamic values; a statically non-whitespace first value produces a
-required composed class, while conditional-only compositions remain optional.
+`className` takes Tailwind v4 utilities. The official Tailwind compiler turns
+the classes into small style programs that the Rust engine evaluates, so
+variants (`hover:`, `focus-visible:`, `data-[state]:`, `dark:`, `motion-reduce:`,
+breakpoints measured in terminal cells) resolve in the engine, not in
+JavaScript. There is no DOM and no browser stylesheet cascade. A class with no
+terminal meaning is dropped with a diagnostic; `strictUtilities: true` turns it
+into an error.
 
 ```tsx
-import { Panel, Stack, Text } from "@sytui/react";
-import { cx } from "sytui";
+import { Button, cx, run } from "sytui";
 
-export const screen = (
-  <Panel className={cx("col gap-1 p-2 bg-surface border-border")} label="status">
-    <Text className="fg-accent bold" text="ready" />
-    <Stack className="row gap-1" direction="row">
-      <Text className="fg-muted" text="connected" />
-    </Stack>
-  </Panel>
-);
+function Card({ busy }: { readonly busy: boolean }) {
+  return (
+    <view className="flex flex-col gap-1 p-2 bg-muted border border-border">
+      <text className="font-bold text-primary">deploy</text>
+      <text className={cx("text-muted-foreground", busy && "underline")}>
+        {busy ? "running" : "idle"}
+      </text>
+      <Button className="px-2 bg-primary text-primary-foreground data-[hovered]:underline">
+        start
+      </Button>
+    </view>
+  );
+}
+
+await run(<Card busy={false} />).waitUntilExit();
 ```
 
-The built-in utilities cover layout (`row`, `col`, `grow`, `gap-N`, directional
-padding such as `p-N`, `px-N`, `py-N`, `pt-N`, `pr-N`, `pb-N`, `pl-N`, `pbs-N`,
-and `pbe-N`, `w-N`, `h-N`, `w-full`, `h-full`, `min-w-N`, `min-h-N`, and
-`overflow-clip`, `overflow-hidden`, `overflow-scroll`, `overflow-visible`),
-alignment (`justify-start`, `justify-center`, `justify-end`, `justify-between`,
-`justify-around`, `justify-evenly`, `items-start`, `items-center`, `items-end`,
-`items-stretch`),
-paint (`opacity-N`, `rounded`, `rounded-N`, named `rounded-sm` through
-`rounded-full`, `fg-TOKEN`, `bg-TOKEN`, `border-TOKEN`),
-emphasis (`bold`, `font-bold`, `dim`, `inverse`, `italic`, `underline`), text
-alignment (`text-left`, `text-center`, `text-right`, `text-start`, `text-end`),
-and behavior (`truncate`, `disabled`). State, capability, and named-condition variants are
-available as prefixes such as `focus:`, `focus-within:`, `hover:`, `selected:`,
-`active:`, `disabled:`, `ansi256:`, `mouse:`,
-`reduced-motion:`, and `@compact:`. For an interactive control, combine
-`mouse:hover:inverse`, `focus:underline`,
-`active:inverse active:underline`, and `disabled:dim disabled:fg-muted` so
-pointer hover, focus, press, and unavailable states remain distinct without
-relying on color. `mouse:` gates pointer-only styling; `focus:` matches focus
-from any modality and hover never implies focus. In a no-color environment,
-`inverse`, `underline`, and `dim` survive while `fg-muted` lowers to the
-terminal default. The corresponding condition name is supplied through
-`style.conditions`.
-
-Slider thumb drags emit a press callback even when the ancestor track exposes
-an activation command. The track retains its combined activate/drag policy:
-press does not invoke either command, movement starts drag, and an uncaptured
-release activates the track.
-
-`style.utilities` remains available for typed style objects. If both forms are
-present, `className` utilities are applied first and `style.utilities` second.
-Unknown utilities fail at the JSX boundary rather than being silently treated
-as CSS.
-
-Themes provide semantic color names and reusable utility aliases:
-
-```ts
-import { defineTheme } from "sytui";
-
-const theme = defineTheme({
-  id: "app",
-  mode: "dark",
-  colorDepth: "ansi256",
-  tokens: { surface: "black", text: "white", brand: "cyan" },
-  utilityAliases: { card: "col gap-1 p-1 bg-surface border-brand" },
-  glyphs: {},
-});
-```
-
-Pass it to `run(<App />, { theme })`. `fg-brand`, `bg-surface`, and
-similar utilities refer to declared semantic tokens; `card` expands to its
-bounded utility list. Aliases are acyclic terminal-style macros, not arbitrary
-CSS or selector rules. See the [public API guide](./docs/api.md) for the full
-vocabulary and theme contract.
-
-Feedback surfaces include `Toast` for one-off content and `ToastStack` for a
-bounded `ToastQueueController` with stable IDs, replacement, eviction, and
-keyboard/pointer dismissal. `ToastStack` owns one system overlay and lays its
-queued bodies out in normal flow so retained notices do not occlude one
-another. The queue never starts hidden wall-clock timers; applications decide
-when a notification expires or is dismissed.
-
-The package remains private while the public contracts develop.
-`run(element, options)` accepts theme, keymap, actions, interaction, and advanced
-host options and returns a handle `{ exit(), waitUntilExit(), rerender(element) }`.
-It installs process interrupt handlers, restores the terminal on a signal or
-fatal failure, and consumes raw Ctrl-C before application handlers. A component
-leaves through `useApp().exit()` from `@sytui/react`; there is no other close
-path. Exiting unmounts React and cleans effects, subscriptions, and owned action
-leases.
-
-For a five-minute stateful dashboard using the same public contract, see
-[`docs/quickstart.md`](./docs/quickstart.md). The example uses a semantic
-action and a responsive `DataGrid`; the generated starter adds an inline theme,
-compact Composer, overview/activity tabs, responsive split cards, resize
-coverage at 120/80/40/20 columns, and a packed deterministic test.
-
-For an existing terminal application, follow the
-[`docs/migration-guide.md`](./docs/migration-guide.md). It maps former
-framework adapter patterns to first-party TSX, documents Node/Bun and native
-artifact cells, and includes compileable public-import examples.
-
-See [the support and handoff matrix](./STABILITY.md) before choosing a package,
-terminal route, or integration boundary. The matrix is explicit about what is
-supported for controlled use versus what is not yet a release promise.
-
-The [product guide](./docs/product-guide.md) lists the complete catalogue and
-tested recipes for DataGrid, document editing, Markdown, media, diagnostics,
-and accessibility.
-
-A component that exits the application:
+Colors are semantic tokens (`bg-muted`, `text-primary`, `border-border`,
+`text-destructive`). `componentThemeCss` returns a dark `@theme` default;
+extend it with your own entries and pass it as `tailwind.theme`, or switch
+tokens at runtime with `ThemeProvider`:
 
 ```tsx
-import { run } from "sytui";
-import { Button, useApp } from "@sytui/react";
+import { componentThemeCss, run } from "sytui";
+
+const theme = `${componentThemeCss({ "--color-primary": "#56d6c9" })}
+@theme {
+  --color-success: #57d88a;
+}`;
+
+await run(<text className="text-success">ready</text>, { tailwind: { theme } }).waitUntilExit();
+```
+
+See the [public API guide](./docs/api.md) for the theme contract and the
+[migration guide](./docs/migration-guide.md#tailwind-v4-migration) for mapping
+existing styles.
+
+## Components
+
+`sytui` exports React Aria-shaped components: `Button`, `ToggleButton`,
+`TextField`, `Select`, `ComboBox`, `Menu`, `Dialog`, `Popover`, `Tabs`, `Table`,
+`Tree`, `Calendar`, `DatePicker`, `Image`, `Chart` and more. They are unstyled;
+style every part with `className`, with state exposed as `data-*` attributes
+and render props. The [product guide](./docs/product-guide.md) lists them by
+group; the showcase (`npm run showcase`) documents each with props, keyboard map
+and accessibility notes.
+
+## Lifecycle
+
+`run(element, options)` accepts theme tokens (`tailwind`), a keymap, actions,
+interaction observers, every `defineConfig` setting and advanced host options,
+and returns a handle `{ exit(), waitUntilExit(), rerender(element) }`. It
+installs process interrupt handlers, restores the terminal on a signal or fatal
+failure, and consumes raw Ctrl-C before application handlers. A component
+leaves through `useApp().exit()` from `@sytui/react`; exiting unmounts React
+and cleans effects, subscriptions and owned action registrations.
+
+```tsx
+import { useApp } from "@sytui/react";
+import { Button, run } from "sytui";
 
 function Quit() {
   const app = useApp();
-  return <Button commandId="quit" label="quit" onAction={() => app.exit()} />;
+  return <Button onPress={() => app.exit()}>quit</Button>;
 }
 
 await run(<Quit />).waitUntilExit();
 ```
 
-The `sytui/ui` catalogue includes layout, input, navigation, feedback, and
-rich-content surfaces such as `Markdown`, `CodeBlock`, `Transcript`, and
-`VirtualizedList`. The root facade also exports the theme helpers
-`defineTheme`, `createThemeCompiler`, `token`, and `glyph`.
+For a five-minute dashboard, see [`docs/quickstart.md`](./docs/quickstart.md);
+the generated starter adds a theme, tabs, a text field, responsive split cards,
+resize coverage at 120/80/40/20 columns and a packed deterministic test. For an
+existing terminal application, follow the
+[`docs/migration-guide.md`](./docs/migration-guide.md); it also documents
+Node/Bun and native artifact cells. The
+[API guide](./docs/api.md) documents the full facade.
 
-The package root exports `run`, `RunOptions` and `SytuiHandle` for applications;
-`run` is the only application entry point. Low-level terminal assembly stays private to the facade. After
-building, run
+See [the support and handoff matrix](./STABILITY.md) before choosing a package,
+terminal route or integration boundary. The matrix is explicit about what is
+supported for controlled use versus what is not yet a release promise.
+
+The package root exports `run`, `RunOptions`, `SytuiHandle`, the components,
+`ThemeProvider`, `cx`, `defineConfig` and the keymap helpers. Low-level
+terminal assembly stays private to the facade. After building, run
 `node --test test/public-import.test.mjs` to verify the compiled root import.
 
 Takeover integrations can use `createSytuiExternalEditorAdapter` and
@@ -188,56 +144,66 @@ test command runs the compiled import check after the source suite.
 native session behind scripted terminal streams. Import it from test files only.
 
 ```tsx
+import assert from "node:assert/strict";
+import { useState } from "react";
+import { Button } from "sytui";
 import { render } from "sytui/testing";
 
-const { user, getByRole, getByText, frame } = await render(<Counter />, {
+function Counter() {
+  const [count, setCount] = useState(0);
+  return (
+    <view className="flex flex-col">
+      <text>{`count ${count}`}</text>
+      <Button onPress={() => setCount((value) => value + 1)}>Increment</Button>
+    </view>
+  );
+}
+
+const { user, getByRole, getByText, frame, unmount } = await render(<Counter />, {
   columns: 80,
   rows: 24,
 });
-await user.press(getByRole("button", { name: "Increment" }));
-expect(getByText("count 1")).toBeDefined();
-await user.keyboard("{Tab}{Enter}");
+try {
+  await user.press(getByRole("button", { name: "Increment" }));
+  assert.ok(getByText("count 1"));
+  assert.match(frame(), /count 1/u);
+  await user.keyboard("{Enter}");
+} finally {
+  await unmount();
+}
 ```
 
-`render(element, { columns, rows, theme, strictUtilities })` resolves once the first
-frame is settled and returns `user`, `screen`, the `getBy*`, `queryBy*` and `findBy*`
-queries (text and role over the live frame and accessibility snapshot), `rerender`,
-`unmount` and `frame()` (the visible text rows). Queries return handles
-that `user` accepts as targets. `user` offers `press`, `type`, `keyboard("{Enter}")`,
-`pointer`, `hover` and `resize`; each resolves after the frame has settled.
+`render(element, { columns, rows, theme, tailwind, strictUtilities })` resolves
+once the first frame is settled and returns `user`, `screen`, the `getBy*`,
+`queryBy*` and `findBy*` queries (text and role over the live frame and
+accessibility snapshot), `rerender`, `unmount` and `frame()` (the visible text
+rows). Queries return handles that `user` accepts as targets. `user` offers
+`press`, `type`, `keyboard("{Enter}")`, `pointer`, `hover`, `scroll`,
+`advanceTime` and `resize`; each resolves after the frame has settled.
 
 ## Starter application
 
 While the package set is private, the facade includes an extraction-ready
-starter generator. It writes a small TSX application: one React component with a
-`run` entry point; it never
-installs dependencies or overwrites a non-empty directory:
+starter generator. It writes a small TSX application (one React component with
+a `run` entry point); it never installs dependencies or overwrites a non-empty
+directory:
 
 ```sh
 sytui starter ./my-terminal-app
 ```
 
-The generated project contains a strict `tsconfig.json`, a responsive
-`AppShell` with filled navbar/content/status regions, an inline semantic theme
-extended with `withUIThemeGlyphs`, and a `run` entry point.
-The generated component is built from `@sytui/react` and installs its handlers with
-`useAction`. Its starter add-task action dispatches through one shared
-keyboard/pointer command on the compact `Composer`, whose controlled input is
-discovered automatically. No numeric scene ID or manual input binding is needed.
-The generated application sources contain no scene-ID literals or manual
-subscriptions; the companion test discovers the input by its accessible role
-and drives it through the isolated `@sytui/testing` user-event API.
-The root `inputBinding` and `inputBindings` options remain explicit advanced
-escape hatches for integration adapters that already own scene identities.
-The generated README contains the exact offline packed-package runbook for
-this private incubation channel; it does not suggest a registry install.
-The generated screen also demonstrates the typed `cx` composition helper and
-visible loading and failure states, so strict packed consumers can start from
-an honest async/error interaction pattern rather than only a happy path.
-Its runtime imports resolve to the packed native facade, React bindings, and
-`sytui/ui`. Generated tests run with `npm test` under Node or `npm run test:bun`
-under Bun, including a native-backed start/run and EOF smoke.
-Embedders can use the same deterministic generator via `sytui/starter`:
+The generated project contains a strict `tsconfig.json`, `src/app.tsx` and
+`src/main.tsx`, a `sytui.config.ts`, and a test. The app is built from `sytui`
+components: an inline `componentThemeCss` theme passed to `run` as
+`tailwind.theme`, overview/activity `Tabs`, a `TextField` with a `TextArea`,
+`Button`s, and responsive split cards laid out with Tailwind classes. Its
+sources import only `react` and `sytui`. The companion test finds controls by
+accessible role and name and drives them with the `user` of `sytui/testing`.
+Generated tests run with `npm test` under Node or `npm run test:bun` under Bun,
+including a native-backed start/run and EOF smoke. The generated README
+contains the exact offline packed-package runbook for this private incubation
+channel; it does not suggest a registry install. Embedders can use the same
+deterministic generator via `sytui/starter`:
 
 ```ts
 import { generateSytuiStarter } from "sytui/starter";
@@ -250,9 +216,6 @@ starter is an incubation aid, not a release or install script. Its generated
 install command uses `npm pack` archives from this checkout with
 `--offline --ignore-scripts`; it does not publish packages or run install
 hooks.
-
-For optional runnable local consumers, see `~/Projects/sytui-examples`; that
-checkout is separate and is not a package dependency.
 
 SyTUI alpha builds are on the private Forgejo registry (see
 [`docs/getting-started.md`](../../docs/getting-started.md): `.npmrc` scope line and

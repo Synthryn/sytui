@@ -46,18 +46,14 @@ node "$SYTUI_ROOT/packages/sytui/dist/cli.js" starter "$APP_ROOT"
 ```
 
 The generated app contains `src/app.tsx`, `src/main.tsx`, a `sytui.config.ts`, a strict
-`tsconfig.json`, and a `run` entrypoint. Its inline semantic
-theme is extended with `withUIThemeGlyphs`, and its filled `AppShell` includes
-overview/activity tabs, responsive split cards, and the compact public
-`Composer`. The add-task action uses one command for keyboard and pointer
-routes; the Composer input uses the public `createInputRef` API, so application
-sources do not import `@sytui/*` packages or author numeric scene IDs or manual
-controller subscriptions. The generated `run` call discovers the attached
-input automatically. The generated test queries roles and names, exercises
-keyboard tab/submit/Escape and pointer tab/submit routes at 120x24, 80x24,
-40x18, and 20x18, and covers the empty-task error without duplicating facade
-attachment bookkeeping or hard-coding scene coordinates. At 20 columns, its
-compact hint stays bounded while retaining left/right tab discoverability.
+`tsconfig.json`, and a `run` entrypoint. `app.tsx` is one React component: an
+inline `componentThemeCss` theme (passed to `run` as `tailwind.theme`),
+overview/activity `Tabs`, a `TextField` with a `TextArea`, `Button`s, and
+responsive split cards laid out with Tailwind classes (`sm:flex-row`,
+`sm:hidden`). Application sources import only `react` and `sytui`. The
+generated test uses `render` and `user` from `sytui/testing`, queries roles and
+names, drives keyboard and pointer routes at 120x24, 80x24, 40x18, and 20x18,
+and covers the empty-task error without hard-coding scene coordinates.
 Because SyTUI is private, install the local package archives in an offline
 consumer rather than running a normal registry install:
 
@@ -65,7 +61,7 @@ consumer rather than running a normal registry install:
 export PACK_DIR="$(mktemp -d)"
 for package in \
   sytui-spec sytui-core sytui-controllers sytui-host-node \
-  sytui-jsx sytui-ui sytui-react sytui-testing sytui; do
+  sytui-jsx sytui-ui sytui-react sytui; do
   npm --prefix "$SYTUI_ROOT/packages/$package" run build --silent
   (cd "$SYTUI_ROOT/packages/$package" && npm pack \
     --ignore-scripts --pack-destination "$PACK_DIR" --silent
@@ -92,184 +88,136 @@ or in the local npm cache; no network access is needed or attempted. Remove
 
 ## Five minutes to a useful screen
 
-The smallest useful app keeps state and commands in ordinary React while the
-facade owns rendering, focus, and terminal cleanup. Set `jsx: "react-jsx"` and
-`jsxImportSource: "sytui"` in the consumer's `tsconfig.json`. This
-example has a responsive shell, a real action, semantic status, and a data
-surface without numeric scene IDs or manual subscriptions:
+The smallest useful app keeps state in ordinary React while `run` owns
+rendering, focus, and terminal cleanup. Set `jsx: "react-jsx"` and
+`jsxImportSource: "sytui"` in the consumer's `tsconfig.json`. `view` and `text`
+are the layout and text elements; `className` takes Tailwind utilities.
 
 ```tsx
 import { useState } from "react";
-import { run } from "sytui";
-import {
-  AppShell,
-  Button,
-  DataGrid,
-  Panel,
-  Stack,
-  StatusBar,
-  Text,
-  useRenderContext,
-} from "@sytui/react";
+import { Button, run } from "sytui";
 
 function Dashboard() {
   const [runs, setRuns] = useState(0);
   const status = runs === 0 ? "ready" : "completed";
-  const columns = useRenderContext().viewport.columns;
   return (
-    <AppShell
-      className="col gap-1 bg-surface"
-      columns={columns}
-      label="build dashboard"
-      navbar={<Text className="fg-accent bold" text="sytui dashboard" />}
-      statusBar={
-        <StatusBar items={[{ id: "status", label: "status", value: status, tone: "success" }]} />
-      }
-    >
-      <Stack className="col gap-1" direction="column">
-        <Panel className="col gap-1 p-1 border-border" label="overview">
-          <Text text={`runs: ${runs}`} />
-          <Button
-            commandId="build.run"
-            label="run build"
-            onAction={() => setRuns((current) => current + 1)}
-          >
-            run build
-          </Button>
-        </Panel>
-        <DataGrid
-          label="recent jobs"
-          viewportColumns={columns}
-          navigation={false}
-          columns={[
-            { id: "job", label: "job" },
-            { id: "state", label: "state" },
-          ]}
-          rows={[{ id: "build", cells: ["build", status] }]}
-        />
-      </Stack>
-    </AppShell>
+    <view className="flex flex-col gap-1 p-1">
+      <text className="font-bold text-primary">sytui dashboard</text>
+      <view className="flex flex-col gap-1 p-1 border border-border">
+        <text>{`runs: ${runs}`}</text>
+        <Button
+          className="px-2 bg-primary text-primary-foreground"
+          onPress={() => setRuns((current) => current + 1)}
+        >
+          run build
+        </Button>
+      </view>
+      <text className="text-success">{`status: ${status}`}</text>
+    </view>
   );
 }
 
 await run(<Dashboard />).waitUntilExit();
 ```
 
-`run` owns the process boundary. The
-generated starter is the next step up: it adds a semantic theme, compact
-Composer, tabs, responsive split cards, resize coverage, keyboard/pointer
-parity, Escape cancellation, an actionable empty-state error, and a
-deterministic `@sytui/testing` test while keeping application imports on the
-same public entry points.
+`run` owns the process boundary. The generated starter is the next step up: it
+adds a theme, tabs, a text field, responsive split cards, resize coverage,
+keyboard/pointer parity, Escape cancellation, an actionable empty-state error,
+and a deterministic `sytui/testing` test.
 
 ## Smallest app
 
-The public facade and the React catalogue are enough for a minimal application:
-
 ```tsx
 import { run } from "sytui";
-import { Text } from "@sytui/react";
 
-await run(<Text text="hello from SyTUI" />).waitUntilExit();
+await run(<text>hello from SyTUI</text>).waitUntilExit();
 ```
 
-`run` owns the high-level run and installs the default interrupt
-handling: `SIGINT` and `SIGTERM` handlers, terminal restoration and cleanup on a
-signal or fatal failure, and re-raising a terminating signal after cleanup.
-Interrupt options, when needed, are nested under `advanced.interrupts` so the
-ordinary application contract remains semantic.
-A component leaves the application with `useApp().exit()`; the handle returned by
-`run` offers the same `exit()` from outside the tree:
+`run` installs the default interrupt handling: `SIGINT` and `SIGTERM` handlers,
+terminal restoration and cleanup on a signal or fatal failure, and re-raising a
+terminating signal after cleanup. Interrupt options, when needed, are nested
+under `advanced.interrupts`. A component leaves the application with
+`useApp().exit()` from `@sytui/react`; the handle returned by `run` offers the
+same `exit()` from outside the tree:
 
 ```tsx
-import { run } from "sytui";
-import { Button, useApp } from "@sytui/react";
+import { useApp } from "@sytui/react";
+import { Button, run } from "sytui";
 
 function Quit() {
   const app = useApp();
-  return <Button commandId="quit" label="quit" onAction={() => app.exit()} />;
+  return <Button onPress={() => app.exit()}>quit</Button>;
 }
 
 await run(<Quit />).waitUntilExit();
 ```
 
-For a stateful view, use React state:
+Handle input with component callbacks such as `onPress` and `onChange`. Do not
+add a second terminal renderer or terminal lifecycle around the app.
+
+## Test it
+
+`sytui/testing` mounts the same tree on a real native session behind scripted
+terminal streams. Queries read the accessible role and name; `user` drives
+keyboard, pointer, resize and time.
 
 ```tsx
+import assert from "node:assert/strict";
 import { useState } from "react";
-import { run } from "sytui";
-import { Button, Stack, Text } from "@sytui/react";
+import { Button } from "sytui";
+import { render } from "sytui/testing";
 
 function Counter() {
   const [count, setCount] = useState(0);
   return (
-    <Stack direction="column">
-      <Text text={`count: ${count}`} />
-      <Button commandId="increment" onAction={() => setCount((current) => current + 1)}>
-        increment
-      </Button>
-    </Stack>
+    <view className="flex flex-col">
+      <text>{`count: ${count}`}</text>
+      <Button onPress={() => setCount((value) => value + 1)}>increment</Button>
+    </view>
   );
 }
 
-await run(<Counter />).waitUntilExit();
+const view = await render(<Counter />, { columns: 40, rows: 10 });
+try {
+  await view.user.press(view.getByRole("button", { name: "increment" }));
+  assert.match(view.frame(), /count: 1/u);
+} finally {
+  await view.unmount();
+}
 ```
-
-The example renders a button; handle its command with `onAction` or the app's
-`actions` map. Do not add a second terminal renderer or terminal lifecycle
-around the app.
 
 ## Style a screen with utilities
 
-SyTUI supports a small Tailwind-like `className` vocabulary for terminal
-components. These classes are compiled into terminal cells and layout; they
-do not load Tailwind, parse CSS, or create a browser-style cascade.
+`className` takes Tailwind v4 utilities. The official Tailwind compiler turns
+the classes into style programs that the Rust engine evaluates, so variants
+(`hover:`, `focus-visible:`, `data-[state]:`, `dark:`, `motion-reduce:`, and
+breakpoints measured in cells) resolve in the engine. A class with no terminal
+meaning is dropped with a diagnostic; `strictUtilities: true` turns it into an
+error.
 
 ```tsx
 import { cx } from "sytui";
-import { Panel, Stack, Text } from "@sytui/react";
 
-export function StatusPanel() {
+export function StatusPanel({ connected }: { readonly connected: boolean }) {
   return (
-    <Panel className={cx("col gap-1 p-2 bg-surface border-border")} label="status">
-      <Text className="fg-accent bold" text="ready" />
-      <Stack className="row gap-1" direction="row">
-        <Text className="fg-muted" text="connected" />
-      </Stack>
-    </Panel>
+    <view className="flex flex-col gap-1 p-2 bg-muted border border-border">
+      <text className="font-bold text-primary">status</text>
+      <view className="flex flex-row gap-1">
+        <text className={cx("text-muted-foreground", connected && "text-success")}>
+          {connected ? "connected" : "offline"}
+        </text>
+      </view>
+    </view>
   );
 }
 ```
 
-Common utilities are `row`, `col`, `grow`, `gap-N`, directional padding such
-as `p-N`, `px-N`, `py-N`, `pt-N`, `pr-N`, `pb-N`, `pl-N`, `pbs-N`, and `pbe-N`,
-`w-N`, `h-N`, `w-full`, `h-full`, `min-w-N`, `min-h-N`, `overflow-clip`,
-`overflow-hidden`, `overflow-scroll`, `overflow-visible`, `opacity-N`,
-`rounded`, `rounded-N`, named `rounded-sm` through `rounded-full`, `fg-TOKEN`,
-`bg-TOKEN`, `border-TOKEN`, `bold`, `dim`, `inverse`, `italic`, `underline`,
-`font-bold`, `text-left`, `text-center`, `text-right`, `text-start`, `text-end`,
-`truncate`, and `disabled`. Alignment utilities include `justify-*` and
-`items-*`. Variants include state
-prefixes such as `focus:`, `focus-within:`, `selected:`, and `active:`,
-capability prefixes such as `mono:`, `ansi256:`, `truecolor:`, `mouse:`, and
-`reduced-motion:`, and named conditions such as `@compact:`. Add a named
-condition to `style.conditions` when the component should evaluate one:
-
-```tsx
-import { cx } from "sytui";
-
-<Panel
-  className={cx("col gap-1 p-2", "@compact:p-1", "focus-within:border-accent")}
-  style={{ conditions: ["compact"] }}
-  label="responsive panel"
->
-  <Text className="fg-text" text="content" />
-</Panel>;
-```
-
-`className` and `style.utilities` use the same bounded compiler. If both are
-provided, `className` is applied first. Unknown utilities are reported as
-input errors instead of being ignored.
+Common utilities are `flex`, `flex-col`, `flex-row`, `flex-1`, `gap-N`, `p-N`,
+`px-N`, `py-N`, `w-N`, `h-N`, `w-full`, `h-full`, `min-h-0`, `overflow-y-auto`,
+`border`, `border-TOKEN`, `bg-TOKEN`, `text-TOKEN`, `font-bold`, `underline`,
+`hidden`, `block`, and breakpoint prefixes such as `sm:`. Colors come from the
+theme: add your own `@theme` entries with the `tailwind` option of `run`, or
+switch them at runtime with `ThemeProvider`.
 
 ## Next steps
 

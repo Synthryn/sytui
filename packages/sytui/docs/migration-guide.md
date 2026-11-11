@@ -1,8 +1,8 @@
 # Migrate an existing terminal UI
 
 SyTUI is designed for applications that already have a state model, command
-catalogue, or terminal renderer. Keep domain logic and I/O in the application,
-then replace one view and one interaction path at a time.
+set, or terminal renderer. Keep domain logic and I/O in the application, then
+replace one view and one interaction path at a time.
 
 This guide is the complete migration path for the current supported contract.
 The package set is private incubation software: every package is `0.0.0` and
@@ -12,27 +12,23 @@ is consumed from local packed archives rather than a registry. Start with the
 
 ## The target boundary
 
-Native JSX application code uses the `sytui` and `sytui/ui` entrypoints; React
-application code uses `@sytui/react` with the same native `sytui` host. Advanced
-headless integrations may use `@sytui/controllers`; development and test code
-may use `@sytui/testing`:
+Application code is one React tree started with `run` from `sytui`. It imports
+components, `ThemeProvider`, `cx` and config helpers from `sytui`; the hooks of
+the running app (`useApp`, `useRenderContext`, `useAction`) from
+`@sytui/react`; and, in test files only, `render` and `user` from
+`sytui/testing`:
 
-| Import               | Use                                                  |
-| -------------------- | ---------------------------------------------------- |
-| `sytui`              | `run`, actions, themes, public types                 |
-| `sytui/ui`           | TSX components and catalogue controllers             |
-| `@sytui/react`       | React 19 components, hooks, and renderer roots       |
-| `@sytui/controllers` | Headless controllers for advanced integrations       |
-| `@sytui/testing`     | Deterministic tests only; never a runtime dependency |
+| Import          | Use                                                    |
+| --------------- | ------------------------------------------------------ |
+| `sytui`         | `run`, components, themes, `cx`, keymaps, public types |
+| `@sytui/react`  | Hooks of the running app                               |
+| `sytui/testing` | Deterministic tests only; never a runtime dependency   |
 
-Do not import `@sytui/core`, `@sytui/host-node`, `@sytui/jsx`, or `@sytui/ui`
-from application runtime code. Those packages remain implementation owners
-behind the public facade. Do not construct a terminal writer, parser, raw-mode
-lease, or second renderer in the application.
-
-Applications are authored as one React root through `@sytui/react`. The path
-needs no browser, DOM, or CSS runtime. Configure the consumer project's
-`tsconfig.json` once:
+Do not import `@sytui/core`, `@sytui/host-node`, `@sytui/jsx` or `@sytui/ui`
+from application code. Those packages are implementation owners behind the
+public facade. Do not construct a terminal writer, parser, raw-mode lease or
+second renderer in the application. The path needs no browser, DOM or CSS
+runtime. Configure the consumer project's `tsconfig.json` once:
 
 ```json
 {
@@ -46,8 +42,7 @@ needs no browser, DOM, or CSS runtime. Configure the consumer project's
 }
 ```
 
-These project settings apply to every TSX file; no source comment is needed. Follow
-the [React SDK setup](#react-sdk-and-removed-framework-adapters) below.
+These project settings apply to every TSX file; no source comment is needed.
 
 ## Embedding a legacy ANSI pane
 
@@ -133,46 +128,38 @@ npm --prefix packages/sytui-host-node run runtime:smoke:bun
 The last command requires Bun `1.3.14`. A PTY check is additional terminal
 evidence; it does not replace deterministic tests or packed imports.
 
-## React SDK and removed framework adapters
+## React and removed framework adapters
 
-`@sytui/react` is the supported React 19 SDK. Keep React components, hooks,
-renderer roots, and the React peer dependency when migrating a React application.
-Set `jsx` to `"react-jsx"` and `jsxImportSource` to `"sytui"` in
-`tsconfig.json`. Install `react@19.3.0`; the SDK pins
-`react-reconciler@0.34.0` and rejects incompatible React/reconciler pairs.
-Use `createRoot` from `@sytui/react` and the native `sytui` host as shown in the
-[React SDK guide](../../sytui-react/README.md). A root has no source bridge: `run` hosts it directly. React owns authoring and
-component state; Rust still owns layout, input, focus, scrolling, and rendering.
+React 19 is the only authoring model. Keep React components, hooks and the
+React peer dependency when migrating a React application: install
+`react@19.3.0`; the SDK pins `react-reconciler@0.34.0` and rejects incompatible
+React/reconciler pairs. Start the tree with `run(<App />)`. React owns
+authoring and component state; Rust owns layout, input, focus, scrolling and
+rendering.
 
 The experimental Vue and Solid packages have been removed from the package
-graph, lockfile, examples, and CI. There is no supported Vue/Solid compatibility
-shim to install. Remove their adapter-specific JSX transforms, renderer roots,
-and peer dependencies. Keep the application's state and domain services, and
-move only the view and interaction boundary. The framework-neutral mappings
-below apply when replacing those adapters or choosing the non-React SDK.
+graph, lockfile, examples and CI. There is no compatibility shim to install.
+Remove their adapter-specific JSX transforms, renderer roots and peer
+dependencies, keep the application's state and domain services, and move only
+the view and interaction boundary:
 
-| Former pattern                       | First-party TSX mapping                                                                     |
-| ------------------------------------ | ------------------------------------------------------------------------------------------- |
-| Adapter renderer root or provider    | `run(<App />, { actions })`                                                                 |
-| Framework component import           | Component from `@sytui/react`, such as `Panel`, `Text`, `List`, or `DataGrid`               |
-| Hook, ref, signal, or reactive store | React `useState`/`useSyncExternalStore` over the existing store                             |
-| Component callback or DOM event      | A stable `commandId` plus one `actions` entry; keyboard and pointer routes share it         |
-| Template/CSS class                   | Typed `className` utilities and semantic `style` values                                     |
-| Framework effect cleanup             | `try/finally` around `app.run()` and `app.close()`; dispose caller-owned stores/controllers |
-| Hand-maintained selected index       | `ListController`, `TabsController`, or another catalogue controller                         |
-| Full-string stream or eager table    | `MarkdownController`, `TranscriptController`, `DataGrid` source, or `VirtualizedList`       |
-| Renderer-level test                  | `@sytui/testing` `renderComponent`, semantic queries, and `renderer.user`                   |
-
-Use the public roots in every replacement. Ordinary catalogue use can import
-re-exported controllers from `sytui/ui`; import `@sytui/controllers` directly
-only for headless advanced integrations.
+| Former pattern                      | Mapping                                                                     |
+| ----------------------------------- | --------------------------------------------------------------------------- |
+| Adapter renderer root or provider   | `run(<App />)`                                                              |
+| Framework component import          | A component from `sytui`, or the `view` and `text` intrinsics               |
+| Hook, ref, signal or reactive store | React `useState` / `useSyncExternalStore` over the existing store           |
+| Component callback or DOM event     | The component's callback prop (`onPress`, `onChange`, `onSelectionChange`)  |
+| Template/CSS class                  | Tailwind utilities in `className`, with theme tokens declared in `@theme`   |
+| Framework effect cleanup            | A React effect cleanup; dispose caller-owned stores after `waitUntilExit()` |
+| Hand-maintained selected index      | `selectedKey` / `onSelectionChange` on `ListBox`, `Tabs`, `Select`, `Table` |
+| Full-string stream or eager table   | Keep the data in your layer and render the visible page in a `Table`        |
+| Renderer-level test                 | `render` and `user` from `sytui/testing` with role and name queries         |
 
 ## Before and after: application state and actions
 
 The old view can remain a plain function while the migration is staged. This
-before example is deliberately framework-neutral: it shows the state and
-domain action that should survive, not an adapter API that can still be
-installed.
+before example is framework-neutral: it shows the state and domain action that
+should survive, not an adapter API that can still be installed.
 
 **Before: retain the state model, replace only the rendering boundary.**
 
@@ -188,12 +175,11 @@ function saveLegacyState(state: LegacyState): LegacyState {
 }
 ```
 
-**After: the same state and action through public SyTUI imports.**
+**After: the same state and action through the public components.**
 
 ```tsx
 import { useSyncExternalStore } from "react";
-import { Button, Panel, Text } from "@sytui/react";
-import type { UIActionContext } from "sytui";
+import { Button, run } from "sytui";
 
 interface State {
   readonly branch: string;
@@ -208,43 +194,37 @@ const store = {
     listeners.add(listener);
     return () => void listeners.delete(listener);
   },
-};
-
-export function Repository() {
-  const current = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  return (
-    <Panel label="repository">
-      <Text>
-        {current.dirty ? "* " : "  "}
-        {current.branch}
-      </Text>
-      <Button commandId="repository.save" label="save">
-        Save
-      </Button>
-    </Panel>
-  );
-}
-
-const actions = {
-  "repository.save": (_context: UIActionContext): void => {
+  save: () => {
     state = { ...state, dirty: false };
     for (const listener of listeners) listener();
   },
 };
 
-export { actions };
+function Repository() {
+  const current = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  return (
+    <view className="flex flex-col gap-1 p-1 border border-border">
+      <text>{`${current.dirty ? "* " : "  "}${current.branch}`}</text>
+      <Button className="px-2 bg-primary text-primary-foreground" onPress={store.save}>
+        Save
+      </Button>
+    </view>
+  );
+}
+
+await run(<Repository />).waitUntilExit();
 ```
 
-An existing store becomes a React component with `useSyncExternalStore`. Host it
-with `run(<Repository />, { actions })`, which owns the high-level lifecycle and
-process signals; an embedding that must keep process signals sets
-`advanced.interrupts.signalPolicy: "caller"`. Do not nest two terminal owners. New screens should keep their state in React.
+An existing store becomes a React component with `useSyncExternalStore`. `run`
+owns the high-level lifecycle and process signals; an embedding that must keep
+process signals sets `advanced.interrupts.signalPolicy: "caller"`. Do not nest
+two terminal owners. New screens should keep their state in React.
 
 ## Before and after: commands and focus
 
-Replace a terminal-loop `switch` and an integer selected index with stable
-command IDs and a controller. An item command is routed by the same semantic
-registry used by keyboard and pointer input.
+Replace a terminal-loop `switch` and an integer selected index with a
+collection component. Keyboard and pointer routes reach the same callback, and
+the component owns focus, arrow-key navigation and typeahead.
 
 **Before: application-owned index and route-specific callback.**
 
@@ -261,333 +241,178 @@ function activateLegacySession(): string | undefined {
 }
 ```
 
-**After: public catalogue component and controller.**
+**After: a `ListBox` with stable item keys.**
 
 ```tsx
-import { useSyncExternalStore, type ReactElement } from "react";
-import { List } from "@sytui/react";
-import type { UIActionContext } from "sytui";
-import { dispatchControllerAction, ListController } from "sytui/ui";
+import { useState } from "react";
+import { ListBox, ListBoxItem, run } from "sytui";
 
-interface Session {
-  readonly id: string;
-  readonly label: string;
-  readonly commandId: "session.open";
-  readonly disabled?: boolean;
-}
-
-const sessions: readonly Session[] = [
-  { id: "one", label: "one", commandId: "session.open" },
-  { id: "two", label: "two", commandId: "session.open" },
-  { id: "locked", label: "locked", commandId: "session.open", disabled: true },
+const sessions = [
+  { id: "one", label: "one" },
+  { id: "two", label: "two" },
+  { id: "locked", label: "locked" },
 ];
-const controller = new ListController({
-  items: sessions.map(({ id, label, disabled }) => ({
-    id,
-    label,
-    ...(disabled === undefined ? {} : { disabled }),
-  })),
-});
 
-let openedSessionId: string | undefined;
-const openedRoutes: string[] = [];
-
-type SessionActivation =
-  { readonly ok: true; readonly id: string } | { readonly ok: false; readonly error: string };
-
-function activateSession(id: string): SessionActivation {
-  const session = sessions.find((candidate) => candidate.id === id);
-  if (session === undefined) return { ok: false, error: `session ${id} is missing` };
-  if (session.disabled === true) return { ok: false, error: `session ${id} is disabled` };
-  openedSessionId = session.id;
-  return { ok: true, id: session.id };
-}
-
-const sessionActions = {
-  "selection.next": (context: UIActionContext): void => {
-    const result = dispatchControllerAction(controller, context);
-    if (!result.ok) throw new Error(result.error.code);
-  },
-  "session.open": (context: UIActionContext): void => {
-    const result = dispatchControllerAction(controller, context);
-    if (!result.ok) throw new Error(result.error.code);
-    const session = sessions[result.value.snapshot.activeIndex];
-    if (session === undefined) throw new Error("selected session is missing");
-    const activated = activateSession(session.id);
-    if (!activated.ok) throw new Error(activated.error);
-    openedRoutes.push(context.inputRoute);
-  },
-};
-
-export function SessionList(): ReactElement {
-  useSyncExternalStore(
-    (listener) => controller.subscribe(listener),
-    () => controller.snapshot,
+function SessionList() {
+  const [opened, setOpened] = useState<string | undefined>(undefined);
+  return (
+    <view className="flex flex-col gap-1">
+      <ListBox
+        aria-label="sessions"
+        items={sessions}
+        disabledKeys={["locked"]}
+        onAction={(key) => setOpened(String(key))}
+      >
+        {(session) => (
+          <ListBoxItem className="px-1 data-[focus-visible]:underline">{session.label}</ListBoxItem>
+        )}
+      </ListBox>
+      <text>{opened === undefined ? "nothing open" : `opened ${opened}`}</text>
+    </view>
   );
-  return <List controller={controller} items={sessions} label="sessions" />;
 }
 
-export { openedSessionId, sessionActions };
+await run(<SessionList />).waitUntilExit();
 ```
 
-The controller is caller-owned and can be tested without a terminal. The
-handler admits the semantic action into the controller, then maps its returned
-active index back to the domain item. Never infer an application item ID from a
-`nodeId` or scene coordinate; keep domain identity in the item data.
+Domain identity lives in the item data and the item `id` (the key). Never infer
+an application item from a scene coordinate or an accessibility node ID. A
+disabled item keeps its identity and does not dispatch.
 
-## Before and after: bounded content and data
+## Before and after: data
 
-Large content must not rebuild an unbounded string or enumerate every row on
-each repaint. Use the retained controllers and bounded source windows.
+Large data must not rebuild an unbounded string or enumerate every row on each
+repaint. Keep the collection in your data layer, render the visible page, and
+let the component handle sorting state, selection and keyboard navigation:
 
 ```tsx
-import type { ReactElement } from "react";
-import { DataGrid, Markdown, Panel, Transcript } from "@sytui/react";
-import { cx } from "sytui";
-import { MarkdownController, TranscriptController } from "sytui/ui";
-
-const markdown = new MarkdownController();
-markdown.append("# Result\n\n");
-markdown.append("The answer is arriving one chunk at a time.");
-
-const transcript = new TranscriptController({ maxEntries: 10_000 });
-transcript.append({
-  id: "tool-1",
-  kind: "plain",
-  role: "tool",
-  content: "running tests",
-});
+import { Cell, Column, Row, Table, TableBody, TableHeader, run } from "sytui";
 
 const processes = [
   { id: "worker", name: "worker", cpu: "12%" },
   { id: "editor", name: "editor", cpu: "4%" },
 ];
 
-export function Output(): ReactElement {
+function Output() {
   return (
-    <Panel label="output" className={cx("col gap-1", "overflow-scroll")}>
-      <Markdown controller={markdown} label="result" streaming />
-      <Transcript controller={transcript} label="activity" />
-      <DataGrid
-        label="processes"
-        columns={[
-          { id: "name", label: "name", width: 20, sortable: true },
-          { id: "cpu", label: "cpu", width: 8, align: "right", sortable: true },
-        ]}
-        rows={processes.map((process) => ({
-          id: process.id,
-          cells: { name: process.name, cpu: process.cpu },
-        }))}
-        sortColumnId="cpu"
-        sortDirection="descending"
-        sortCommandId="processes.sort"
-        viewportColumns={80}
-      />
-    </Panel>
+    <view className="flex flex-col gap-1 overflow-y-auto">
+      <text className="font-bold">processes</text>
+      <Table aria-label="processes" onRowAction={() => undefined}>
+        <TableHeader>
+          <Column id="name" isRowHeader allowsSorting width={20}>
+            name
+          </Column>
+          <Column id="cpu" allowsSorting width={8}>
+            cpu
+          </Column>
+        </TableHeader>
+        <TableBody items={processes}>
+          {(process) => (
+            <Row id={process.id}>
+              <Cell>{process.name}</Cell>
+              <Cell>{process.cpu}</Cell>
+            </Row>
+          )}
+        </TableBody>
+      </Table>
+    </view>
   );
 }
+
+await run(<Output />).waitUntilExit();
 ```
 
-For a source whose logical row count is larger than a bounded eager window,
-use `DataGrid` with its `source` branch or `VirtualizedList` with a keyed
-`VirtualListDataSource`. Both paths materialize only a bounded viewport. An
-admitted limit produces a visible empty/loading/failure or truncation state;
-it never claims that omitted content was rendered in full.
+Pass the current page, not the whole source, and show an explicit loading,
+empty or truncation state when a limit applies; never claim omitted content was
+rendered in full.
 
-## Tailwind v4 and CSS migration
+## Tailwind v4 migration
 
-SyTUI supports a bounded Tailwind/CSS migration path. Keep component state and
-commands in the application, then classify each style input against the
-Tailwind support claims in `@sytui/core`.
-`className` and typed `style` stay on the public `sytui`/`sytui/ui` boundary;
-stylesheet-aware adapters may use the exported `@sytui/core` contract. None of
-these paths create a DOM or promise browser CSS pixels.
+`className` takes Tailwind v4 utilities compiled by the official Tailwind
+compiler into style programs that the Rust engine evaluates. There is no DOM
+and no browser CSS pixels; classes with no terminal meaning are dropped with a
+diagnostic, and `strictUtilities: true` turns them into errors.
 
-### Class names and typed style
-
-`className` is a typed, Tailwind-like terminal vocabulary. Use `cx` for
-conditional composition and semantic theme tokens such as `bg-surface` or
-`fg-accent`. `style.utilities` is the typed array-or-string alternative. A
-typed `style` object expresses terminal layout, paint, interaction, and named
-conditions; it does not make `rem`, font, grid, animation, or browser shadow
-values executable.
+| Web habit                           | In SyTUI                                                               |
+| ----------------------------------- | ---------------------------------------------------------------------- |
+| `display: flex`, `flex-direction`   | `flex flex-col`, `flex-row`, `gap-N`, `flex-1`, `items-*`, `justify-*` |
+| Spacing and sizing in pixels or rem | `p-N`, `px-N`, `w-N`, `h-N`, `w-full`: N counts terminal cells         |
+| Brand colors                        | `@theme` tokens, then `bg-TOKEN`, `text-TOKEN`, `border-TOKEN`         |
+| `@media (min-width)`                | `sm:`, `md:` and the other breakpoints, measured in columns            |
+| `:hover`, `:focus-visible`          | `hover:`, `focus-visible:`, or `data-[hovered]:` on components         |
+| Dark mode                           | `dark:` with `ThemeProvider mode`                                      |
+| Custom variants and design tokens   | `tailwind: { theme, customVariants }` option of `run`                  |
 
 ```tsx
-import { Panel, Text } from "@sytui/react";
-import { cx } from "sytui";
+import { Button, cx, run } from "sytui";
 
-export const status = (
-  <Panel
-    label="status"
-    className={cx("col gap-1 p-1 bg-surface border-border", "@compact:p-1")}
-    style={{ conditions: ["compact"] }}
-  >
-    <Text className="fg-accent bold" text="ready" />
-  </Panel>
-);
+const theme = "@theme { --color-brand: #0088ff; }";
+
+function Panel({ active }: { readonly active: boolean }) {
+  return (
+    <view
+      className={cx(
+        "flex flex-col gap-1 p-1 border border-border",
+        active && "border-brand",
+        "sm:flex-row",
+      )}
+    >
+      <text className="text-brand font-bold">status</text>
+      <Button className="px-2 bg-muted data-[hovered]:underline">open</Button>
+    </view>
+  );
+}
+
+await run(<Panel active />, { tailwind: { theme } }).waitUntilExit();
 ```
 
-### CSS declarations, snapshots, and matched stylesheets
+Browser-only styling (arbitrary CSS, selectors, shadows, transforms, fonts) has
+no terminal meaning. Search the dropped-class diagnostic rather than
+generalizing from the spelling, and keep labels and semantic cues useful on
+plain, monochrome and remote routes.
 
-The core style boundary accepts a CSS declaration string or a serialized JSON
-style snapshot through `inlineCss` (`inlineDeclarations` is the declaration
-alias). A snapshot is JSON text, not a live object. It rejects accessors,
-proxies, non-finite numbers, and prototype tricks before values enter the
-cascade (adapter sketch):
+### Cells and Kitty graphics
 
-```text
-const fromCss = compileStyle({
-  className: "p-2 bg-surface",
-  inlineCss: "color: #0af; padding: 2c !important;",
-});
-const fromSnapshot = compileStyle({ inlineCss: '{"color":"#0af","padding":"2c"}' });
-void fromCss;
-void fromSnapshot;
-```
-
-`stylesheet` accepts the bounded stylesheet AST or source string, while
-`matchedStylesheetRules` (also spelled `stylesheetRules` or `matchedRules`)
-must contain the rules already matched by the owning adapter. SyTUI does not
-inspect a UI tree to guess selector matches. Selector lists carry an explicit
-`matchedArm`; nested rules require an `expandedSelector`; conditional rules
-require typed `conditionEvidence`.
-
-The integrated order is utility declarations, matched stylesheet rules, typed
-style, then inline CSS. Every declaration can preserve its **origin**, **layer**,
-selector **specificity**, bounded **source order**, and **important** marker.
-Normal and important declarations use separate precedence matrices, so
-`!important` is not "whatever string came last"; an inline important value
-still wins over a lower origin. Equal-precedence ties use specificity and then
-source order.
-
-### `@theme`, `@utility`, variants, and arbitrary values
-
-`parseTailwindTheme` admits bounded Tailwind v4 `@theme` variables and
-`@utility` declarations. `compileTailwindUtilities` applies those values using
-the same typed cascade and variant evaluator. Custom plugins are not arbitrary
-JavaScript: an extension must be explicitly registered and bounded.
-
-Variants read committed state, capability, viewport/container, or declared
-conditions. Arbitrary values are parsed property-by-property and remain bound
-by the StyleIR registry. An exact color may be `exact-cell`; opacity or rounded
-paint may be `approximated-cell-fallback`; a responsive condition may be
-`semantic-only`; a browser shadow, transform, or selector may be `unsupported`.
-Search the generated reference rather than generalizing from the spelling.
-
-### Cell and Kitty-rich routes
-
-The portable result is cell-first `StyleIR`. Its `paint` (DeclaredStyleIR 0.5)
-carries the typed richer intent (per-edge borders, radii, gradient, shadow,
-opacity, typography) and an explicit `cellFallback` for a graphics-capable
-route. A Kitty-capable host must still provide capability evidence; Kitty is not
-inferred from `$TERM` and does not turn browser-only classes into terminal
-styles. Test the cell fallback separately from a proved rich route, and keep
-labels and semantic cues useful on plain, monochrome, and remote routes.
-
-### Stable diagnostics
-
-Unsupported values fail closed with a stable code, bounded source details, and a
-remedy. Use `SYTUI_STYLE_UNKNOWN_UTILITY` for an unknown body,
-`SYTUI_STYLE_INVALID_VARIANT` for malformed variant evidence,
-`SYTUI_STYLE_UNSUPPORTED_PROPERTY` for a property with no safe route,
-`SYTUI_STYLE_MAPPING_CELL_FALLBACK` for an explicit approximation,
-`SYTUI_STYLE_INVALID_VALUE` for malformed CSS or typed data,
-`SYTUI_STYLE_INVALID_VARIABLE` for a broken `var()` chain,
-`SYTUI_STYLE_UNSUPPORTED_SYNTAX` for an unadmitted stylesheet form, and
-`SYTUI_STYLE_LIMIT_EXCEEDED` when a bounded input is too large. Preserve the
-diagnostic and remedy in tooling; never convert an unsupported row into a
-silent no-op.
-
-### Six migration fixtures
-
-The repository's real migration corpus pairs these six Tailwind documentation
-patterns while preserving class and style values: `responsive-card-profile`,
-`dashboard-grid`, `form`, `modal`, `prose-table`, and
-`arbitrary-values-and-inline-styles`. Run
-`npm --workspace=@sytui/testing run test -- test/tailwind-migration-fixtures.test.ts`
-before changing a migration adapter.
-
-## Styling and terminal capabilities
-
-Replace browser CSS and hard-coded ANSI numbers with semantic utilities. The
-utility compiler is terminal styling with an explicit bounded cascade, not a
-browser DOM or CSS-pixel engine. Use `cx` when composing more than two utility
-tokens; its result is a typed class value that remains on the public facade
-boundary. A statically non-whitespace first argument gives a non-optional
-result; compositions made only from conditional values remain optional.
-
-```tsx
-import { Panel, Text } from "@sytui/react";
-import { cx } from "sytui";
-
-export const changes = (
-  <Panel
-    label="changes"
-    className={cx("col gap-1", "p-1 bg-surface", "border-border", "focus-within:border-accent")}
-  >
-    <Text className="fg-muted dim">unstaged files</Text>
-    <Text className="fg-success bold">3 added</Text>
-    <Text className="fg-danger">1 deleted</Text>
-  </Panel>
-);
-```
-
-Use semantic tokens such as `fg-accent`, `bg-surface`, and `border-danger`.
-Capability variants lower gracefully when the selected route cannot provide a
-color depth or mouse mode. ASCII and `NO_COLOR` remain readable because state
-is also conveyed by labels, layout, and emphasis.
+SyTUI prefers Kitty graphics: on a Kitty-graphics terminal (such as Kitty or
+Ghostty) the Rust engine draws the graphical route, and any other terminal gets
+the cell route with the same layout. `sytui/testing` runs the headless
+session, so check the graphical route in a real terminal. Force a backend with
+the `renderer` setting (`"auto"`, `"kitty"` or `"cell"`).
 
 ## Deterministic tests before PTY tests
 
 For every migrated workflow, test the public path before enabling a physical
 terminal route:
 
-1. initial, loading, empty, error, disabled, and narrow states;
-2. keyboard and pointer activation of the same command;
-3. semantic role, name, value, and focus assertions;
-4. Unicode, ASCII, no-color, and resize behavior;
-5. controller disposal and a rejected action;
+1. initial, loading, empty, error, disabled and narrow states;
+2. keyboard and pointer activation reaching the same outcome;
+3. semantic role, name, value and focus assertions;
+4. Unicode, ASCII, no-color and resize behaviour;
+5. cancellation and a rejected action;
 6. a packed consumer import when the workflow crosses a package boundary.
 
-Using `SessionList`, `sessionActions`, `openedSessionId`, `openedRoutes`,
-`sessions`, and `activateSession` from the preceding example,
-the deterministic test harness is a development-only public package:
+Using the `SessionList` from the preceding example:
 
 ```tsx
-import { createRoot } from "@sytui/react";
-import { renderComponent } from "@sytui/testing";
-const root = createRoot({ actions: sessionActions });
-root.render(<SessionList />);
-const renderer = renderComponent(root, {
-  actionRegistry: root.actionRegistry,
-  viewport: { columns: 20, rows: 8 },
-});
+import assert from "node:assert/strict";
+import { ListBox, ListBoxItem } from "sytui";
+import { render } from "sytui/testing";
+
+const view = await render(
+  <ListBox aria-label="sessions" onAction={() => undefined}>
+    <ListBoxItem id="one">one</ListBoxItem>
+    <ListBoxItem id="two">two</ListBoxItem>
+  </ListBox>,
+  { columns: 20, rows: 8 },
+);
 try {
-  const sessionsView = renderer.screen.getByRole("list", { name: "sessions" });
-  const moved = await renderer.user.keyboard("j");
-  const openedByKeyboard = await renderer.user.keyboard(" ");
-  if (!moved.ok || !openedByKeyboard.ok) throw new Error("session list input was not accepted");
-  const selectedSession = renderer.screen.getByRole("listitem", { name: "two" });
-  const openedByPointer = await renderer.user.clickTarget(selectedSession);
-  if (!openedByPointer.ok) throw new Error("session list pointer input was not accepted");
-  if (sessionsView.role !== "list") throw new Error("session list role was not preserved");
-  if (openedSessionId !== "two") throw new Error("the selected session did not open");
-  if (!openedRoutes.includes("keyboard") || !openedRoutes.includes("pointer")) {
-    throw new Error("keyboard and pointer did not share the selected domain command");
-  }
-  const disabledSession = sessions.find((session) => session.disabled === true);
-  if (disabledSession === undefined) throw new Error("disabled session fixture is missing");
-  const disabledView = renderer.screen.getByRole("listitem", { name: disabledSession.label });
-  if (disabledView.node?.state.disabled !== true)
-    throw new Error("disabled state was not rendered");
-  const blocked = activateSession(disabledSession.id);
-  if (blocked.ok || blocked.error !== `session ${disabledSession.id} is disabled`) {
-    throw new Error("disabled session action was not rejected with its domain ID");
-  }
-  const ignored = await renderer.user.clickTarget(disabledView);
-  if (!ignored.ok || ignored.value.handled) throw new Error("disabled pointer action was handled");
+  assert.ok(view.getByRole("listbox", { name: "sessions" }));
+  await view.user.keyboard("{Tab}{ArrowDown}{Enter}");
+  await view.user.press(view.getByRole("option", { name: "two" }));
+  await view.user.resize(10, 8);
+  assert.match(view.frame(), /two/u);
 } finally {
-  renderer.dispose();
+  await view.unmount();
 }
 ```
 
@@ -598,16 +423,16 @@ replace semantic or packed-consumer coverage.
 
 ## Migration checklist
 
-- [ ] Remove Vue/Solid adapters, renderer roots, transforms, and peer dependencies; retain React's equivalents when using `@sytui/react`.
-- [ ] Set `jsxImportSource: "sytui"` and use the public entrypoints with the `sytui` host.
-- [ ] Keep application state, services, subscriptions, and resources caller-owned.
-- [ ] Replace terminal-loop switches with one command registry and one failure policy.
-- [ ] Replace hand-maintained focus indexes with catalogue controllers.
-- [ ] Use bounded controllers or source windows for large content.
-- [ ] Keep active table, tree, and list content visible after resize and scroll.
-- [ ] Use semantic utilities, aliases, and state/capability variants for styling.
-- [ ] Cover keyboard, pointer, semantic, frame, narrow, and fallback behavior.
+- [ ] Remove Vue/Solid adapters, renderer roots, transforms and peer dependencies.
+- [ ] Set `jsxImportSource: "sytui"` and start the tree with `run`.
+- [ ] Keep application state, services, subscriptions and resources in the application.
+- [ ] Replace terminal-loop switches with component callbacks and one failure policy.
+- [ ] Replace hand-maintained focus indexes with collection components.
+- [ ] Render the visible page of large data, never the whole source.
+- [ ] Keep active table, tree and list content visible after resize and scroll.
+- [ ] Use Tailwind utilities, `@theme` tokens and state variants for styling.
+- [ ] Cover keyboard, pointer, semantic, narrow and fallback behaviour with `sytui/testing`.
 - [ ] Pack and import the application with no workspace links or repository `dist` paths.
 - [ ] Validate Node `22.22.1` (Unicode 17 minimum), Node `22.23.2`, and Bun `1.3.14` where the host runtime is used.
-- [ ] Treat unsupported runtime, platform, and artifact errors as actionable failures.
+- [ ] Treat unsupported runtime, platform and artifact errors as actionable failures.
 - [ ] Run PTY checks separately; do not claim physical route or performance support without evidence.

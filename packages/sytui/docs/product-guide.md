@@ -1,545 +1,367 @@
 # SyTUI product guide
 
-This guide covers the shipped component catalogue and the product seams that
-are useful in an application. Import application code from `sytui` and
-`sytui/ui`; import `@sytui/testing` only from development and test code. The
-[API guide](./api.md) documents the complete facade and the
-[stability matrix](../STABILITY.md) defines the current incubation boundary.
-Set the project's JSX options once as shown in the [facade README](../README.md);
-these examples do not need per-file runtime comments.
+This guide covers the shipped components and the product seams that are useful
+in an application. Application code imports from `sytui`; test code imports
+`render` from `sytui/testing`. The [API guide](./api.md) documents the facade
+and the [stability matrix](../STABILITY.md) defines the current incubation
+boundary. Set the project's JSX options once as shown in the
+[facade README](../README.md); these examples need no per-file runtime comments.
 
-## Catalogue
+The showcase (`npm run showcase` from a checkout) is the per-component
+reference: every component has a page with live demos, props, keyboard map and
+accessibility notes.
 
-`sytui/ui` is the standard component catalogue. `CATALOGUE` is an immutable,
-versioned list of the executable definitions. Each definition includes its
-category, props, states, aliases, and a renderable example. Check a persisted
-catalogue with `verifyCatalogueHash()` before using it.
+## Components
 
-The catalogue is grouped below. The names are public exports, not import paths
-for implementation modules.
+`sytui` exports React Aria-shaped components. They are unstyled: style every
+part with `className` (Tailwind utilities), with state exposed as `data-*`
+attributes (`data-[hovered]:`, `data-[focus-visible]:`, `data-[selected]:`) and
+render props. Compound components compose from their parts, as in React Aria.
 
-| Group                 | Components                                                                                                                                                                                                                                         |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Layout                | `AppShell`, `ResponsiveShell`, `Stack`, `Sidebar`, `Navbar`, `Panel`, `Focusable`, `Box`, `Column`, `Row`, `Overlay`, `ScrollArea`, `SplitPane`                                                                                                    |
-| Content               | `Text`, `RichText`, `Markdown`, `CodeBlock`, `Diff`, `Transcript`, `LogViewer`, `ProcessView`, `TerminalSurface`, `Inspector`, `Chart`, `KeyboardLegend`, `Image`, `ThemePreview`                                                                  |
-| Forms                 | `Button`, `Input`, `Editor`, `Composer`, `Form`, `FormField`, `Checkbox`, `Radio`, `RadioGroup`, `Switch`, `SecretInput`, `Select`, `Combobox`, `SegmentedControl`                                                                                 |
-| Navigation            | `List`, `Table`, `Tabs`, `Tree`, `Menu`, `ContextMenu`, `CommandPalette`                                                                                                                                                                           |
-| Overlays and feedback | `Dialog`, `Drawer`, `Popover`, `Alert`, `ConfirmDialog`, `Toast`, `ToastStack`, `Progress`, `StatusBar`, `StatusState`, `EmptyState`, `LoadingState`, `FailureState`, `Badge`, `Divider`, `Spinner`, `Meter`, `Pagination`, `Accordion`, `Tooltip` |
-| Agent workflow        | `AgentStream`, `StructuredToolParts`, `ApprovalQueue`, `QuestionQueue`, `PromptCompletion`, `PromptHistory`, `PromptTools`, `WhichKey`                                                                                                             |
-| Data and documents    | `DataGrid`, `VirtualizedList`, `DocumentEditor`                                                                                                                                                                                                    |
-| Theme                 | `ThemePicker`                                                                                                                                                                                                                                      |
+| Group         | Components                                                                                                                                                 |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Typography    | `Heading`, `Keyboard`, `Text`                                                                                                                              |
+| Actions       | `Button`, `Link`, `ToggleButton`, `ToggleButtonGroup`, `Toolbar`, `Menu`, `MenuItem`, `MenuSection`, `MenuTrigger`, `SubmenuTrigger`                       |
+| Text input    | `TextField`, `Input`, `TextArea`, `SearchField`, `ComboBox`, `Autocomplete`                                                                                |
+| Number        | `NumberField`, `Slider`                                                                                                                                    |
+| Forms         | `Form`, `Label`, `FieldError`                                                                                                                              |
+| Selection     | `Select`, `SelectValue`, `ListBox`, `GridList`, `Table`, `Tree`, `Checkbox`, `CheckboxGroup`, `Radio`, `RadioGroup`, `Switch`, `TagGroup`, `Tag`           |
+| Navigation    | `Tabs`, `TabList`, `Tab`, `TabPanel`, `Breadcrumbs`, `Breadcrumb`                                                                                          |
+| Layout        | `Dialog`, `DialogTrigger`, `Modal`, `ModalOverlay`, `Popover`, `Sheet`, `Tooltip`, `TooltipTrigger`, `Disclosure`, `DisclosureGroup`, `Group`, `Separator` |
+| Status        | `Meter`, `ProgressBar`, `Toast`, `ToastRegion`                                                                                                             |
+| Date and time | `Calendar`, `RangeCalendar`, `DateField`, `TimeField`, `DatePicker`, `DateRangePicker`                                                                     |
+| Color         | `ColorArea`, `ColorField`, `ColorPicker`, `ColorSlider`, `ColorSwatch`, `ColorSwatchPicker`, `ColorWheel`                                                  |
+| Media         | `Image`, `Chart`, `Canvas`, `TerminalSurface`                                                                                                              |
 
-All catalogue components return immutable authoring values. They accept the
-shared style, semantic, binding, and child props where those props make sense.
-Use `label`, `emptyLabel`, `description`, and `tone` to give a surface a useful
-name and state. Closed overlays are empty and non-interactive. Empty, loading,
-failure, and disabled states remain visible and do not pretend that an action
+`view` and `text` are the layout and text intrinsics for everything the
+components do not cover. A disabled, pending or invalid control keeps its
+accessible identity and its visible state; it does not pretend that an action
 succeeded.
 
 ## A responsive recipe
 
-Keep state, I/O, and command handlers in the application. Give a shell a
-measured width, use semantic labels, and provide a visible loading or failure
+Keep state, I/O and handlers in the application. Breakpoints are measured in
+terminal columns, so one tree serves narrow and wide terminals. Give every
+interactive control an accessible name and show a visible loading or failure
 branch for asynchronous work:
 
 ```tsx
 import { useState } from "react";
-import { run } from "sytui";
-import {
-  AppShell,
-  Button,
-  LoadingState,
-  Panel,
-  Stack,
-  StatusBar,
-  Text,
-  useRenderContext,
-} from "@sytui/react";
+import { Button, Table, TableBody, TableHeader, Cell, Column, Row, run } from "sytui";
 
 type Status = "loading" | "ready" | "failed";
 
 function Builds() {
   const [status, setStatus] = useState<Status>("loading");
-  const columns = useRenderContext().viewport.columns;
   return (
-    <AppShell
-      columns={columns}
-      label="build dashboard"
-      statusBar={<StatusBar items={[{ id: "status", label: "Status", value: status }]} />}
-    >
-      <Stack direction="column">
-        <Panel label="builds">
-          {status === "loading" ? <LoadingState label="Builds" /> : <Text text={status} />}
-          <Button commandId="build.retry" label="Retry" onAction={() => setStatus("loading")}>
-            Retry
-          </Button>
-        </Panel>
-      </Stack>
-    </AppShell>
+    <view className="flex flex-col gap-1 p-1 w-full h-full">
+      <view className="flex flex-col gap-1 sm:flex-row">
+        <text className="font-bold text-primary">builds</text>
+        <text className="hidden text-muted-foreground sm:block">{`status: ${status}`}</text>
+      </view>
+      {status === "loading" ? <text>loading builds...</text> : null}
+      {status === "failed" ? <text className="text-destructive">could not load builds</text> : null}
+      <Table aria-label="recent builds">
+        <TableHeader>
+          <Column id="job" isRowHeader>
+            Job
+          </Column>
+          <Column id="state" width={10}>
+            State
+          </Column>
+        </TableHeader>
+        <TableBody>
+          <Row id="build">
+            <Cell>build</Cell>
+            <Cell>{status}</Cell>
+          </Row>
+        </TableBody>
+      </Table>
+      <Button className="px-2 bg-muted text-foreground" onPress={() => setStatus("loading")}>
+        retry
+      </Button>
+    </view>
   );
 }
 
 await run(<Builds />).waitUntilExit();
 ```
 
-At narrow widths, `ResponsiveShell` stacks content or opens a controlled
-drawer, `DataGrid` switches to labeled records, and content surfaces preserve
-labels rather than relying on color or horizontal clipping. Test the same
-recipe at 120, 80, 40, and 20 columns. `run` owns the high-level run and its default process interrupt policy.
+Test the same recipe at 120, 80, 40 and 20 columns with `user.resize`. `run`
+owns the process boundary and its default interrupt policy.
 
-## Component motion and responsive customization
+## Motion
 
-Motion is a component contract, not browser CSS. The host owns the cadence and
-re-renders an indeterminate `Progress` with an integer `frame`; it can disable
-the marker and live announcements for reduced-motion or no-motion preferences:
+Transition and animation utilities run on the native motion clock, not in
+application code or a browser loop. A test moves that clock only through
+`user.advanceTime(ms)`, so transitions are deterministic. Honour reduced-motion
+preferences with the `motion-reduce:` variant, which the engine resolves from
+the terminal's style environment:
 
 ```tsx
-import type { ReactElement } from "react";
-import { Drawer, Progress, Text } from "@sytui/react";
+import { ProgressBar, run } from "sytui";
 
-export function progress(frame: number, reducedMotion: boolean): ReactElement {
+await run(
+  <ProgressBar aria-label="syncing" isIndeterminate className="motion-reduce:hidden" />,
+).waitUntilExit();
+```
+
+## Forms
+
+`Form` groups fields: Enter in a text field submits it, native validation
+blocks an invalid submit, and server errors reach the fields by `name`. A
+field is a `TextField` that composes `Label`, `Input`, a description and
+`FieldError`:
+
+```tsx
+import { useState } from "react";
+import { Button, FieldError, Form, Input, Label, Text, TextField, run } from "sytui";
+
+function Search() {
+  const [query, setQuery] = useState("");
+  const [submitted, setSubmitted] = useState("");
   return (
-    <Progress
-      columns={20}
-      frame={frame}
-      indeterminate={true}
-      animated={!reducedMotion}
-      reducedMotion={reducedMotion}
-      noMotion={reducedMotion}
-      label="syncing"
-    />
+    <Form aria-label="search" onSubmit={() => setSubmitted(query)}>
+      <TextField name="query" value={query} onChange={setQuery} isRequired>
+        <Label>Query</Label>
+        <Input placeholder="search jobs" />
+        <Text slot="description">Press Enter to search</Text>
+        <FieldError />
+      </TextField>
+      <Button type="submit">search</Button>
+      <text>{`searched: ${submitted}`}</text>
+    </Form>
   );
 }
 
-export function navigation(columns: number, open: boolean, remoteSession: boolean): ReactElement {
+await run(<Search />).waitUntilExit();
+```
+
+Use `validate` for synchronous checks and `Form`'s `validationErrors` for
+errors that arrive from a server. State stays in React; there is no controller
+object to keep alive or dispose.
+
+## Selection and large data
+
+`Select`, `ListBox`, `GridList`, `Table` and `Tree` take their items as
+children or from a collection: pass an array of items and a render function.
+A `Table` supports sortable
+columns (`allowsSorting`, `sortDescriptor`, `onSortChange`), row selection
+(`selectionMode`) and a row action (`onRowAction`); its header stays on top
+while the body scrolls. Keep filtering, sorting and paging in your own data
+layer and pass the visible page, so the renderer never enumerates the whole
+collection:
+
+```tsx
+import { useState } from "react";
+import { Cell, Column, Row, Table, TableBody, TableHeader, run } from "sytui";
+
+interface Job {
+  readonly id: string;
+  readonly name: string;
+  readonly size: number;
+}
+
+const jobs: readonly Job[] = [
+  { id: "a", name: "build", size: 9 },
+  { id: "b", name: "test", size: 2 },
+];
+
+function Jobs() {
+  const [sort, setSort] = useState<{
+    column: string | number;
+    direction: "ascending" | "descending";
+  }>({ column: "size", direction: "descending" });
+  const rows = [...jobs].sort((left, right) =>
+    sort.direction === "ascending" ? left.size - right.size : right.size - left.size,
+  );
   return (
-    <Drawer
-      columns={columns}
-      open={open}
-      label="navigation"
-      motion={remoteSession ? "none" : "decorative"}
-      remoteSession={remoteSession}
-    >
-      <Text text="navigation links" />
-    </Drawer>
+    <Table aria-label="jobs" sortDescriptor={sort} onSortChange={setSort}>
+      <TableHeader>
+        <Column id="name" isRowHeader>
+          Name
+        </Column>
+        <Column id="size" allowsSorting width={8}>
+          Size
+        </Column>
+      </TableHeader>
+      <TableBody items={rows}>
+        {(job) => (
+          <Row id={job.id}>
+            <Cell>{job.name}</Cell>
+            <Cell>{String(job.size)}</Cell>
+          </Row>
+        )}
+      </TableBody>
+    </Table>
   );
 }
+
+await run(<Jobs />).waitUntilExit();
 ```
 
-`Drawer` keeps Dialog focus and dismissal semantics. `motion: "decorative"`
-does not promise a terminal timeline; `motion: "none"`, `reducedMotion`, and
-`remoteSession` select a static presentation. Tailwind/CSS transitions,
-durations, animations, and keyframes remain unsupported by the current typed
-terminal motion route.
+A table is not a replacement for an application database, cache or
+persistence layer.
 
-For custom responsive styles, call `responsiveConditions(viewport)` and merge
-them with `withResponsiveStyle(style, viewport)`. The helpers provide
-cell-based `narrow`, `wide`, and `compact` evidence; they do not emulate
-browser pixels.
+## Overlays
 
-## Controlled forms
-
-Keep text editing in a headless `TextInputController` and pass it to the
-public `Input` component. The facade discovers the controller without a scene ID
-or a manual subscription. Keep the controller alive until the app closes:
+`DialogTrigger` opens a `Modal` or `Popover` around a `Dialog`; a `Button` with
+`slot="close"` inside closes it:
 
 ```tsx
-import { run } from "sytui";
-import { Form, FormField, Input } from "@sytui/react";
-import { TextInputController } from "sytui/ui";
+import { Button, Dialog, DialogTrigger, Heading, Modal, run } from "sytui";
 
-const controller = new TextInputController({ maxLength: 80 });
-try {
-  await run(
-    <Form label="search" submitCommandId="search.submit" submitLabel="search">
-      <FormField label="query">
-        <Input controller={controller} label="query" />
-      </FormField>
-    </Form>,
-    { actions: { "search.submit": (): void => undefined } },
-  ).waitUntilExit();
-} finally {
-  controller.dispose();
-}
+await run(
+  <DialogTrigger>
+    <Button>Remove</Button>
+    <Modal>
+      <Dialog>
+        <Heading slot="title">Delete file</Heading>
+        <text>This cannot be undone.</text>
+        <Button slot="close">Cancel</Button>
+      </Dialog>
+    </Modal>
+  </DialogTrigger>,
+).waitUntilExit();
 ```
 
-`Form` supplies a semantic submit button; replace the example action with the
-application's validation and submit path. `FormField` keeps the input's label
-and validation surface together, while the controller remains caller-owned.
+`Toast` renders inside a `ToastRegion` that reads a `ToastQueue`; add to the
+queue from any handler and the region announces and dismisses each notice.
 
-## Process and terminal surfaces
+## Images, charts and the cell fallback
 
-`ProcessView` is an observational presentation for a caller-owned
-`ProcessSessionController`. Pass its immutable snapshot or already-drained
-output to render status, bounded logs, and cancel/restart commands. The view
-does not start, stop, drain, or supervise a process; the application owns the
-session lifecycle and rerenders after controller updates.
-
-```tsx
-import { ProcessView } from "@sytui/react";
-
-const processView = <ProcessView controller={processSession} columns={80} showControls={true} />;
-```
-
-`TerminalSurface` is a bounded child-cell presentation. It accepts a
-caller-owned `CellFrame`/`CellSurface` or controller snapshot and keeps input,
-resize, copy, cleanup, and native admission at explicit host-owned boundaries.
-It never owns a PTY or child process, parses terminal ownership, emits parent
-terminal protocol bytes, or replaces the host lifecycle. Unsupported or
-unavailable admission remains a labeled fallback.
+SyTUI prefers Kitty graphics. On a Kitty-graphics terminal (such as Kitty or
+Ghostty) `Image`, `Chart` and `Canvas` draw pixels; on any other terminal the
+same tree draws terminal cells with the same layout. `Image` takes a base64 PNG
+or JPEG source, an accessible `alt` and the `bounds` in cells it occupies, and
+its `cellFallback` text fills that box on cells:
 
 ```tsx
-import { TerminalSurface } from "@sytui/react";
+import { Image, run } from "sytui";
 
-const terminalView = (
-  <TerminalSurface controller={childTerminalController} columns={80} rows={24} />
-);
-```
+// An 8x4 PNG, left half red and right half blue.
+const data =
+  "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAFElEQVR4nGP4z8AAR0jM/wzUkwAAOn4f4QhCQp4AAAAASUVORK5CYII=";
 
-Keep process supervision and PTY ownership in the application or host adapter;
-these components only project caller-owned state through the public UI
-boundary.
-
-## DataGrid and large data
-
-Use eager `rows` for a small, already materialized table. Use
-`createDataGridSource` for an indexed or query-backed collection. A grid has
-one row authority: `rows`, `source`, `dataSource`, a `queryResource`, or no
-rows while loading.
-Do not pass more than one. Filtering, sorting, and identity lookup belong in a
-source-owned query so the renderer does not enumerate the collection:
-
-```tsx
-import { DataGrid } from "@sytui/react";
-import {
-  createDataGridSource,
-  type DataGridQueryRequest,
-  type DataGridQueryResult,
-} from "sytui/ui";
-
-const source = createDataGridSource({
-  count: 100_000,
-  query(request: DataGridQueryRequest): DataGridQueryResult {
-    // Replace this bounded stub with an application-owned indexed query.
-    void request.filterQuery;
-    return { totalCount: 100_000, start: request.offset, rows: [] };
-  },
-});
-
-const grid = (
-  <DataGrid
-    label="jobs"
-    columns={[
-      { id: "name", label: "Name", sortable: true },
-      { id: "state", label: "State" },
-    ]}
-    source={source}
-    viewportColumns={80}
-    maxMaterializedRows={32}
-    filterQuery="running"
-    sortColumnId="name"
-    sortDirection="ascending"
-  />
-);
-
-source.dispose();
-void grid;
-```
-
-For a database, worker, or server query, keep the request lifecycle in a
-retained `DataGridQueryResource`. It publishes immutable `idle`, `loading`,
-`ready`, and `error` snapshots, aborts superseded work, and discards stale
-completions even when a reader ignores its signal:
-
-```tsx
-import { DataGrid } from "@sytui/react";
-import { createDataGridQueryResource, type DataGridQueryResult } from "sytui/ui";
-
-const resource = createDataGridQueryResource({
-  reader: async (request): Promise<DataGridQueryResult> => {
-    return jobs.query({
-      filter: request.filterQuery,
-      offset: request.offset,
-      limit: request.limit,
-      signal: request.signal,
-    });
-  },
-});
-const unsubscribe = resource.subscribe(() => render());
-void resource.request({ filterQuery: "running", offset: 0, limit: 32 });
-const grid = (
-  <DataGrid
-    label="jobs"
-    columns={[{ id: "name", label: "Name" }]}
-    queryResource={resource}
-    viewportColumns={80}
-  />
-);
-unsubscribe();
-resource.dispose();
-void grid;
-```
-
-The resource retains its last bounded page, selection, and focus while a new
-request is loading or has failed. `retry()` repeats the last request and
-`cancel()` returns to the retained page. The public diagnostics expose request
-generation and stale-discard counts for deterministic tests.
-
-The query limit is capped at 512 rows and the source count is capped at
-1,000,000 rows. The default materialized body is 16 rows and the hard grid
-materialization bound is 512 rows. Query results must be contiguous and must
-report their logical start and total count. `dispose()` aborts the active query
-and makes later queries empty. A column renderer runs only for materialized
-rows. At a narrow width, rows are rendered as labeled records; selection,
-sorting, keyboard navigation, pointer activation, and the `grid` accessibility
-relationship remain explicit.
-
-`VirtualizedList` is the alternative when a keyed fixed-height list is a better
-fit. It materializes a bounded viewport plus overscan. Neither component is a
-replacement for an application database, cache, or persistence layer.
-
-## Editor and document editing
-
-`Editor` is a bounded single-surface text editor backed by a
-`TextInputController`. Use `DocumentEditor` with a `DocumentEditorController`
-when the document is larger than one input surface:
-
-```tsx
-import { DocumentEditor } from "@sytui/react";
-import { DocumentEditorController, DocumentSource } from "@sytui/controllers";
-
-const document = DocumentSource.fromString("first line\nsecond line");
-const controller = new DocumentEditorController(document);
-const view = (
-  <DocumentEditor
-    controller={controller}
-    label="notes"
-    viewport={{ topLine: 0, leftColumn: 0, width: 80, height: 12 }}
-    undoCommandId="notes.undo"
-    redoCommandId="notes.redo"
-    saveCommandId="notes.save"
-    cancelCommandId="notes.cancel"
-  />
-);
-void view;
-```
-
-The controller owns pieces, revisions, edits, selection, and undo history. The
-view reads only the admitted line window, exposes a textbox semantic, and
-turns undo, redo, scroll, save, and cancel into application command IDs. A
-stale generation or revision is rejected instead of overwriting a newer
-document. Edit ranges use document coordinates and must be valid UTF-16
-boundaries. Window length, line count, edit count, and inserted bytes are
-bounded; a document that exceeds those limits must use a caller-owned source
-or be split before admission. Dispose the controller when the owning workflow
-ends.
-
-For clipboard support, use the injected `ClipboardCapability` from
-`@sytui/controllers`. Reads require a user gesture by default, all operations
-carry cancellation and a deadline, and NUL/C0/C1/DEL controls are removed.
-SyTUI never spawns a shell or editor. `createSytuiExternalEditorAdapter` is a
-caller-owned handoff that returns a bounded receipt.
-
-## Markdown and rich content
-
-`Markdown` is a terminal projection, not an HTML renderer. It admits headings,
-paragraphs, quotes, lists, tables, links, thematic rules, and fenced code.
-Unsupported markup remains text. Links are checked for a valid URI and bounded
-display text; terminal control sequences never become link authority. Use a
-`MarkdownController` or append-only `chunks` for streaming content:
-
-```tsx
-import { Markdown } from "@sytui/react";
-import { MarkdownController } from "sytui/ui";
-
-const controller = new MarkdownController();
-controller.append("# Results\n\n");
-controller.append("The result is arriving in chunks.");
-const view = <Markdown controller={controller} label="results" streaming={true} />;
-void view;
-```
-
-The source bound is 262,144 characters, the block bound is 4,096, and inline
-work per block is bounded. Tables and lists have bounded rows/items. Excess
-content is represented by `markdown: content truncated`; it is not silently
-claimed to be complete. `CodeBlock` has its own bounded source, line, token,
-and token-length limits. A custom highlighter is called only for an admitted
-fenced block and must return bounded token data.
-
-For long retained documents, `renderMarkdownRowWindow` returns a bounded
-element together with `totalRows`, `start`, `end`, and `continuation` evidence.
-Pass the result to `projectSytuiCellFrameWindow` when a production CellFrame is
-needed; parser block context remains intact across windows.
-
-`RichText`, `Transcript`, `LogViewer`, `Diff`, and `Chart` use the same
-renderer-neutral content boundary. Ordinary body text stays on the native
-terminal path and is selectable/searchable without a hidden duplicate. Rich
-content models expose bounded copy/search text alongside source ranges; set
-`selectable: false` only for deliberate chrome such as line numbers or list
-markers. Transcripts and logs retain bounded tails; diffs bound source lines
-and intra-line work; charts retain a text value summary so a 20-column or
-no-color view remains useful.
-
-PaintIR text can be promoted to raster output when compositing requires it.
-Raster text is not terminal-selectable, so its first-party chart path retains a
-bounded semantic text value and an explicit limitation disclosure for framework
-copy/search. This metadata is not an OS accessibility bridge, and unsupported
-desktop or screen-reader behavior must not be inferred from it.
-
-## Image and cell fallback
-
-`Image` is a retained image surface. Provide an accessible `alt`, explicit cell
-`bounds`, and a base64 PNG or JPEG source; Rust decodes, caches and places it
-with the chosen `fit`, using graphics when the terminal supports them:
-
-```tsx
-import { Image } from "@sytui/react";
-import { createMediaSource } from "sytui/ui";
-
-const source = createMediaSource({ mimeType: "image/png", data: "iVBORw0KGgo=" });
-const view = (
+await run(
   <Image
-    source={source}
-    alt="build preview"
-    bounds={{ columns: 20, rows: 8 }}
-    cellFallback="build preview"
-  />
-);
-void view;
+    alt="Red and blue swatch"
+    bounds={{ columns: 16, rows: 3 }}
+    source={{ mimeType: "image/png", data, width: 8, height: 4 }}
+    cellFallback="[red | blue]"
+  />,
+).waitUntilExit();
 ```
 
-On cells, `cellFallback` (default `alt`) fills the reserved box. GIF, WebP and
-payloads above the wire limit (64 KiB) are refused with a clear error; sources
-that fail to decode degrade to the same fallback.
-
-## Diagnostics and visual inspection
-
-Diagnostics are development-only, read-only projections. They explain one
-coherent `testRender` output but cannot dispatch actions, mutate a controller,
-read a terminal, or become a runtime authority. Use `@sytui/testing`:
+Set `loading` or `error` on an `Image` to show its pending and failed states.
+GIF, WebP and payloads above the wire limit are refused with a clear error, and
+a source that fails to decode degrades to the same fallback. Force a backend
+with the `renderer` setting (`"auto"`, `"kitty"` or `"cell"`) in
+`sytui.config.ts` or `run`'s options; `auto` detects the terminal. A `Chart`
+(`label`, `points` or `series`, `width`) reads as text rows on cells and keeps
+a text summary, so a 20-column or no-color view stays useful:
 
 ```tsx
-import { Text } from "@sytui/react";
-import {
-  createDiagnosticsInspector,
-  createRenderDiagnostic,
-  renderComponent,
-  serializeRenderDiagnostic,
-} from "@sytui/testing";
+import { Chart, run } from "sytui";
 
-const renderer = renderComponent(() => <Text text="ready" />, {
-  viewport: { columns: 80, rows: 24 },
-});
-const diagnostic = createRenderDiagnostic(renderer.output);
-const serialized = serializeRenderDiagnostic(renderer.output);
-const inspectorResult = createDiagnosticsInspector(renderer.output, { maxEntries: 128 });
-if (inspectorResult.ok) {
-  const text = inspectorResult.value.captureText();
-  const ansi = inspectorResult.value.captureAnsi();
-  const png = inspectorResult.value.capturePng();
-  void [text, ansi, png];
-}
-void [diagnostic, serialized];
-renderer.dispose();
+const points = [
+  { id: "mon", label: "Mon", value: 3 },
+  { id: "tue", label: "Tue", value: 7 },
+];
+
+await run(<Chart label="Deploys per day" points={points} width={30} />).waitUntilExit();
 ```
 
-The render diagnostic reports bounded viewport, revision, hash, semantic,
-accessibility, layout, style, focus, interaction, and optional timing
-summaries. The visual inspector reports read-only scene, placement, paint,
-focus, hit, queue, warning, and revision records. Text and ANSI captures are
-bounded; PNG captures use a bounded raster. All diagnostic artifacts are
-marked redacted and sensitive semantic owners remain redacted even when a
-legacy caller supplies `redactSensitive: false`. Use `redactText` and
-`redactJsonValue` for application-owned failure or replay data. Do not treat a
-diagnostic hash as proof that a particular terminal emulator rendered pixels.
+`TerminalSurface` presents a caller-owned child-terminal cell frame. It never
+owns a PTY or child process, emits parent terminal protocol bytes or replaces
+the host lifecycle; process supervision stays in the application.
 
-The native test harness is a separate deterministic boundary. It uses an
-injected virtual clock and terminal input, emits canonical JSON and SHA-256
-captures, and must be disposed after each test. It is not a replacement for a
-physical PTY test.
+## Diagnostics
+
+Development diagnostics come from the runtime itself: set `SYTUI_LOG` (or the
+`logging` config setting) to log, `SYTUI_PROFILE=1` to record per-frame
+profiles, and `strictUtilities: true` to turn a dropped utility class into an
+error. A failed run rejects `waitUntilExit()` with a typed `SytuiError`; format
+it with `formatSytuiError`. Profile output and the diagnostics overlay are
+documented in the [facade README](../README.md#profiling).
 
 ## Accessibility
 
-Accessibility semantics use the Rust-owned `accessibility:0.6` contract and
-its generated TypeScript, Python, and Go projections. Frontends author the
-component tree and state; the shared projection carries the role, accessible
-name, description, value, checked/disabled/expanded/selected state,
-relationships, and live-region policy. Every interactive surface needs a
-stable accessible name and a route that can be reached by keyboard and pointer
-input when pointer input is supported. A disabled control keeps its semantic
-identity but does not dispatch. Empty and failure surfaces retain a useful name
-and message. The [closed accessibility schema](../../../spec/sytui/schemas/accessibility.schema.json)
+Accessibility semantics use the Rust-owned `accessibility:0.6` contract. The
+components publish role, accessible name, description, value and the
+checked, disabled, expanded and selected states, their relationships and
+live-region policy. Every interactive surface needs a stable accessible name
+(`aria-label`, or a `Label` child) and a route reachable by keyboard and by
+pointer where pointer input is supported. The
+[closed accessibility schema](../../../spec/sytui/schemas/accessibility.schema.json)
 defines the wire fields and limits.
 
-For a headless semantic view, project source nodes and open a bounded text
-view:
+For an element that has no component, `view` and `text` accept `aria-label`
+and a `role`; the `role` prop is accepted by the host but missing from the
+intrinsic element types, so spread it from a typed constant:
 
-```ts
-import {
-  createAccessibilitySnapshot,
-  openAccessibilityView,
-  type AccessibilitySourceNode,
-} from "@sytui/core";
+```tsx
+import { run } from "sytui";
 
-const node: AccessibilitySourceNode = {
-  id: 1n,
-  parentId: null,
-  role: "status",
-  name: "build status",
-  state: { checked: null, disabled: false, expanded: null, selected: false },
-  text: "ready",
-};
-const snapshot = createAccessibilitySnapshot({
-  sessionGeneration: 1n,
-  revision: 1n,
-  focusedNodeId: 1n,
-  nodes: [node],
-});
-const view = snapshot.ok ? openAccessibilityView(snapshot.value, { maxLines: 32 }) : snapshot;
-void view;
+const status = { role: "status" };
+
+await run(
+  <view {...status} aria-label="build status" className="text-success">
+    <text>ready</text>
+  </view>,
+).waitUntilExit();
 ```
-
-`createAccessibilitySnapshot` validates IDs, parent relationships, state,
-actions, ranges, bounds, and limits. Sensitive nodes retain role and name but
-do not expose their value or text. A new session generation, recovery, or
-explicit full resync emits a complete projection; an incremental render emits
-only changed live announcements. `openAccessibilityView` marks the focused
-record with `> ` and caps the returned lines. Cell output and native text keep
-their semantic owners and text channels; raster promotion keeps the same
-metadata and semantic/copy/search text instead of creating an inaccessible
-pixel-only duplicate. The 20-column and no-Unicode forms therefore remain
-semantic projections, not alternate accessibility models.
 
 This is framework semantic metadata and a bounded textual view. It is **not**
 OS screen-reader parity: SyTUI does not itself publish UIAutomation, AT-SPI,
-AccessKit, or another platform accessibility tree. The optional
-`AccessibilityNativeHost` is an injected cooperating-host seam and its
-presence is not evidence that a terminal, PTY, SSH route, or emulator exposes
-screen-reader APIs. Without such a separately implemented bridge, consumers
-must use the semantic snapshot or textual projection and must not claim
-UIAutomation/AT-SPI support.
+AccessKit or another platform accessibility tree, and a terminal, PTY, SSH route
+or emulator is not evidence of screen-reader APIs.
 
-Compound surfaces keep their relationships explicit: tabs reference their
-tablist and active panel, grids reference their header and visible rows,
-dialogs use a dialog role and label, and a narrow shell exposes its drawer
-toggle as a button. Test role, name, value, focus, keyboard activation, pointer
-activation, and the 20-column fallback together.
+Compound components keep their relationships explicit: tabs reference their
+tablist and active panel, tables their header and rows, and dialogs use a
+dialog role and a label. Test role, name, value, focus, keyboard activation,
+pointer activation and the 20-column layout together.
 
 ## Recipes and test expectations
 
-For each product workflow, keep a public-path recipe that checks:
+For each product workflow, keep a public-path test that checks:
 
-- loading, empty, failure, disabled, selected, and narrow states;
-- one semantic command exercised by both keyboard and pointer routes;
-- role, name, value, relationships, and focus assertions;
-- Unicode, ASCII, no-color, and resize behavior;
-- disposal, cancellation, stale revision, and rejected-action behavior;
+- loading, empty, failure, disabled, selected and narrow states;
+- keyboard and pointer routes to the same outcome;
+- role, name, value, relationship and focus assertions;
+- Unicode, ASCII, no-color and resize behaviour;
+- cancellation and rejected-action behaviour;
 - a packed consumer import when the workflow crosses a package boundary.
 
-Use `@sytui/testing` for deterministic component and native-harness tests,
-then add a PTY test when physical terminal ownership, input, resize, or
-restoration is part of the workflow. The repository's product recipe fixture
-compiles public imports and renders every catalogue definition. Its narrow
-capture, accessibility projection, media fallback,
-diagnostic redaction, and native capture checks are the executable companion
-to this guide.
+Use `render` and `user` from `sytui/testing` for deterministic component tests,
+then add a PTY test when physical terminal ownership, input, resize or
+restoration is part of the workflow.
+
+```tsx
+import assert from "node:assert/strict";
+import { useState } from "react";
+import { Checkbox } from "sytui";
+import { render } from "sytui/testing";
+
+function Agree() {
+  const [agreed, setAgreed] = useState(false);
+  return (
+    <view className="flex flex-col">
+      <Checkbox isSelected={agreed} onChange={setAgreed}>
+        agree
+      </Checkbox>
+      <text>{agreed ? "agreed" : "not agreed"}</text>
+    </view>
+  );
+}
+
+const view = await render(<Agree />, { columns: 20, rows: 4 });
+try {
+  await view.user.press(view.getByRole("checkbox", { name: "agree" }));
+  assert.match(view.frame(), /agreed/u);
+  await view.user.keyboard("{Tab}{Tab}");
+  await view.user.resize(40, 4);
+} finally {
+  await view.unmount();
+}
+```
