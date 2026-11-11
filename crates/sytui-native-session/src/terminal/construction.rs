@@ -155,6 +155,7 @@ impl NativeTerminal {
         if terminal.start_real_graphics_probes().is_err() {
             terminal.disable_graphics_probes();
         }
+        terminal.install_declared_graphics();
         Ok(terminal)
     }
 
@@ -296,6 +297,7 @@ impl NativeTerminal {
             self.geometry_probe = None;
             self.kitty_probe = None;
             self.release_static_probe();
+            self.install_declared_graphics();
             return Ok(());
         }
 

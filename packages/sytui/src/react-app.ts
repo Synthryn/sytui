@@ -78,11 +78,11 @@ function applyConfig(options: RunOptions, config: SytuiResolvedConfig): RunOptio
   };
 }
 
-/** The native terminal reads `SYTUI_RENDERER` itself, so publish a configured cell preference. */
+/** The native terminal reads `SYTUI_RENDERER` itself, so publish a configured cell or kitty preference. */
 function publishRenderer(config: SytuiResolvedConfig): () => void {
   const previous = process.env.SYTUI_RENDERER;
-  if (config.renderer !== "cell" || previous === "cell") return () => undefined;
-  process.env.SYTUI_RENDERER = "cell";
+  if (config.renderer === "auto" || previous === config.renderer) return () => undefined;
+  process.env.SYTUI_RENDERER = config.renderer;
   return () => {
     if (previous === undefined) delete process.env.SYTUI_RENDERER;
     else process.env.SYTUI_RENDERER = previous;

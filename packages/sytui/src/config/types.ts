@@ -37,7 +37,7 @@ export interface SytuiConfig {
   readonly profile?: boolean | SytuiProfileConfig;
   /** Fail on unsupported utility tokens instead of dropping them with a development warning. */
   readonly strictUtilities?: boolean;
-  /** `SYTUI_RENDERER` overrides it for one run. Default `auto`. */
+  /** `SYTUI_RENDERER` overrides it for one run. `kitty` also opts in to Kitty graphics behind tmux. Default `auto`. */
   readonly renderer?: SytuiRendererPreference;
   /** Cap the colour depth the terminal reports; ignored when `NO_COLOR` is set. */
   readonly colorDepth?: SytuiColorDepth;

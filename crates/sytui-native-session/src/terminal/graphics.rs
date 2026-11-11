@@ -5,7 +5,6 @@ use sytui_terminal::{
     KittyStaticFeature, MAX_KITTY_IN_FLIGHT_UPLOADS, TerminalTextGeometryCapabilities,
 };
 
-#[cfg(test)]
 use super::NativeGraphicsRoute;
 use super::{NativeTerminal, NativeTerminalBackend};
 use crate::{BindingError, BindingResult, NativeVectorGraphicsEvidence};
@@ -23,6 +22,25 @@ pub(super) struct KittyGraphicsCleanup {
     pub(super) source_route_generation: String,
     pub(super) candidate: KittyFrameBridge,
     pub(super) envelope: sytui_terminal::KittyFrameEnvelope,
+}
+
+/// Cell size assumed when the terminal reports no pixel size.
+const FALLBACK_CELL_PIXELS: (u32, u32) = (8, 16);
+
+/// Cell pixels from the terminal's size report (`TIOCGWINSZ` pixel fields),
+/// else [`FALLBACK_CELL_PIXELS`]. Placeholder placements are sized in cells, so
+/// the fallback only affects upload resolution.
+fn declared_cell_dimensions(size: sytui_terminal::TerminalSize) -> sytui_terminal::CellDimensions {
+    #[cfg(unix)]
+    if let Ok(report) = rustix::termios::tcgetwinsize(rustix::stdio::stdout()) {
+        let width = u32::from(report.ws_xpixel).checked_div(u32::from(size.columns));
+        let height = u32::from(report.ws_ypixel).checked_div(u32::from(size.rows));
+        if let (Some(width @ 1..), Some(height @ 1..)) = (width, height) {
+            return sytui_terminal::CellDimensions::new(width, height);
+        }
+    }
+    let _ = size;
+    sytui_terminal::CellDimensions::new(FALLBACK_CELL_PIXELS.0, FALLBACK_CELL_PIXELS.1)
 }
 
 impl NativeTerminal {
@@ -244,57 +262,79 @@ impl NativeTerminal {
     #[cfg(test)]
     pub(crate) fn refresh_trusted_graphics_for_worker(&mut self) -> BindingResult<()> {
         let generation = self.probe_generation();
+        self.graphics_route = NativeGraphicsRoute::Direct;
+        let at_ms = self.runtime_kitty_clock.now_ms();
+        match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => {
+                session.reconnect_probes(generation, at_ms).map_err(|error| {
+                    BindingError::invalid_state(format!("test graphics generation failed: {error}"))
+                })?;
+            }
+            NativeTerminalBackend::Injected { session, .. } => {
+                session.reconnect_probes(generation, at_ms).map_err(|error| {
+                    BindingError::invalid_state(format!("test graphics generation failed: {error}"))
+                })?;
+            }
+        }
+        self.install_graphics_evidence(
+            sytui_terminal::CellDimensions::new(8, 16),
+            sytui_terminal::CapabilityEvidenceSource::ProbeReply,
+        );
+        Ok(())
+    }
+
+    /// Install Kitty evidence for the tmux opt-in route (D-42) from the user's
+    /// declaration and the terminal's size report, without any probe: tmux
+    /// forwards passthrough one way, so no reply could confirm it.
+    pub(super) fn install_declared_graphics(&mut self) {
+        if self.graphics_route != NativeGraphicsRoute::TmuxKitty || self.graphics_evidence_closed {
+            return;
+        }
+        let cell = declared_cell_dimensions(self.session_size());
+        self.install_graphics_evidence(
+            cell,
+            sytui_terminal::CapabilityEvidenceSource::Configuration,
+        );
+    }
+
+    /// Trust Kitty graphics and the cell geometry for the current generation.
+    fn install_graphics_evidence(
+        &mut self,
+        cell: sytui_terminal::CellDimensions,
+        source: sytui_terminal::CapabilityEvidenceSource,
+    ) {
+        let generation = self.probe_generation();
         let size = self.session_size();
         let mut geometry = TerminalTextGeometryCapabilities::new(generation.session());
-        geometry.observe_cell_dimensions(sytui_terminal::CellDimensions::new(8, 16));
+        geometry.observe_cell_dimensions(cell);
         geometry.observe_window_pixels(sytui_terminal::WindowPixels::new(
-            u32::from(size.columns).saturating_mul(8),
-            u32::from(size.rows).saturating_mul(16),
+            u32::from(size.columns).saturating_mul(cell.width),
+            u32::from(size.rows).saturating_mul(cell.height),
         ));
         let _ = geometry.reconcile_with_size(size);
-        self.graphics_route = NativeGraphicsRoute::Direct;
         let evidence = sytui_terminal::CapabilityEvidenceRecord::new(
             sytui_terminal::CapabilityEvidence::Supported,
-            sytui_terminal::CapabilityEvidenceSource::ProbeReply,
+            source,
             sytui_terminal::CapabilityConfidence::Confirmed,
             generation.session(),
             1,
         );
         let route = self.graphics_route.evidence(generation.session());
-        let graphics = KittyGraphicsCapabilities::supported(generation.clone(), route);
-        let static_evidence = evidence;
-        let mut graphics = graphics;
+        let mut graphics = KittyGraphicsCapabilities::supported(generation.clone(), route);
         graphics.static_profile = KittyStaticFeature::ALL.into_iter().fold(
             sytui_terminal::KittyStaticProfile::unknown(generation.clone()),
-            |profile, feature| profile.with_evidence(feature, static_evidence),
+            |profile, feature| profile.with_evidence(feature, evidence),
         );
-        let at_ms = self.runtime_kitty_clock.now_ms();
-        match &mut self.backend {
-            NativeTerminalBackend::Physical { session, .. } => {
-                session.reconnect_probes(generation.clone(), at_ms).map_err(|error| {
-                    BindingError::invalid_state(format!("test graphics generation failed: {error}"))
-                })?;
-            }
-            NativeTerminalBackend::Injected { session, .. } => {
-                session.reconnect_probes(generation.clone(), at_ms).map_err(|error| {
-                    BindingError::invalid_state(format!("test graphics generation failed: {error}"))
-                })?;
-            }
-        }
+        graphics.encoding =
+            sytui_terminal::GraphicsCapabilityProfile::partial(generation.session());
+        graphics.composition =
+            sytui_terminal::CompositionCapabilities::supported(generation.session());
         self.trusted_graphics = Some(TrustedGraphicsEvidence {
             geometry,
-            graphics: {
-                let mut graphics = graphics;
-                graphics.encoding =
-                    sytui_terminal::GraphicsCapabilityProfile::partial(generation.session());
-                graphics.composition =
-                    sytui_terminal::CompositionCapabilities::supported(generation.session());
-                graphics
-            },
+            graphics,
             resize_generation: self.resize_generation,
             host_route_witness: self.host_route_witness.clone(),
         });
-        Ok(())
     }
 
     pub(crate) fn is_headless(&self) -> bool {

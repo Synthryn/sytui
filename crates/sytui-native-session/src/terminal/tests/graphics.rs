@@ -150,39 +150,73 @@ fn retained_engine_graphics_are_consumed_by_the_native_bridge() {
     assert_eq!(terminal.graphics_uploads_in_flight, 0);
 }
 
+/// D-42: tmux stays on cells unless the user opts in; the opt-in never reaches
+/// other multiplexers or Mosh, and never turns on probing.
+#[test]
+fn tmux_selects_cells_unless_the_kitty_opt_in_is_declared() {
+    let cases: [(&[&str], bool, NativeGraphicsRoute); 10] = [
+        (&["TMUX"], false, NativeGraphicsRoute::Multiplexer),
+        (&["TMUX"], true, NativeGraphicsRoute::TmuxKitty),
+        (&["TMUX", "SSH_CONNECTION"], true, NativeGraphicsRoute::TmuxKitty),
+        (&["TMUX", "SSH_CONNECTION"], false, NativeGraphicsRoute::Multiplexer),
+        (&["TMUX", "MOSH_CONNECTION"], true, NativeGraphicsRoute::Mosh),
+        (&["STY"], true, NativeGraphicsRoute::Multiplexer),
+        (&["ZELLIJ"], true, NativeGraphicsRoute::Multiplexer),
+        (&[], true, NativeGraphicsRoute::Direct),
+        (&["SSH_CONNECTION"], true, NativeGraphicsRoute::Ssh),
+        (&[], false, NativeGraphicsRoute::Direct),
+    ];
+    for (markers, opt_in, expected) in cases {
+        let route = NativeGraphicsRoute::from_environment(|name| markers.contains(&name), opt_in);
+        assert_eq!(route, expected, "{markers:?} opt_in={opt_in}");
+        assert!(!matches!(route, NativeGraphicsRoute::TmuxKitty) || !route.allows_graphics_probe());
+    }
+    let route = NativeGraphicsRoute::TmuxKitty;
+    assert_eq!(route.evidence(3).evidence.state, sytui_terminal::CapabilityEvidence::Supported);
+    assert_eq!(
+        NativeGraphicsRoute::Multiplexer.evidence(3).evidence.state,
+        sytui_terminal::CapabilityEvidence::Unsupported
+    );
+}
+
 #[test]
 fn native_graphics_route_markers_are_explicit_and_do_not_infer_support() {
     use sytui_terminal::{KittyGraphicsCapabilities, ProbeGeneration, TransferRoute};
 
     let routes = [
-        (NativeGraphicsRoute::from_environment(|_| false), TransferRoute::Local, true),
+        (NativeGraphicsRoute::from_environment(|_| false, false), TransferRoute::Local, true),
         (
-            NativeGraphicsRoute::from_environment(|name| name == "SSH_CONNECTION"),
+            NativeGraphicsRoute::from_environment(|name| name == "SSH_CONNECTION", false),
             TransferRoute::Ssh,
             true,
         ),
         (
-            NativeGraphicsRoute::from_environment(|name| {
-                name == "TMUX" || name == "SSH_CONNECTION"
-            }),
+            NativeGraphicsRoute::from_environment(
+                |name| name == "TMUX" || name == "SSH_CONNECTION",
+                false,
+            ),
             TransferRoute::Multiplexer,
             false,
         ),
         (
-            NativeGraphicsRoute::from_environment(|name| name == "STY"),
+            NativeGraphicsRoute::from_environment(|name| name == "STY", false),
             TransferRoute::Multiplexer,
             false,
         ),
         (
-            NativeGraphicsRoute::from_environment(|name| name == "STY" || name == "SSH_CONNECTION"),
+            NativeGraphicsRoute::from_environment(
+                |name| name == "STY" || name == "SSH_CONNECTION",
+                false,
+            ),
             TransferRoute::Multiplexer,
             false,
         ),
         (NativeGraphicsRoute::CellOverride, TransferRoute::Unsupported, false),
         (
-            NativeGraphicsRoute::from_environment(|name| {
-                name == "MOSH_CONNECTION" || name == "SSH_CONNECTION" || name == "TMUX"
-            }),
+            NativeGraphicsRoute::from_environment(
+                |name| name == "MOSH_CONNECTION" || name == "SSH_CONNECTION" || name == "TMUX",
+                true,
+            ),
             TransferRoute::Unsupported,
             false,
         ),
@@ -437,7 +471,7 @@ fn ssh_route_marker_alone_keeps_cell_output_without_kitty_controls() {
     let mut terminal =
         NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
     terminal.graphics_route =
-        NativeGraphicsRoute::from_environment(|name| name == "SSH_CONNECTION");
+        NativeGraphicsRoute::from_environment(|name| name == "SSH_CONNECTION", false);
     let plan = committed_graphics_fixture(0);
 
     terminal

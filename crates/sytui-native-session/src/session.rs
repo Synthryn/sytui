@@ -4088,6 +4088,178 @@ mod viewport_tests {
         Ok(())
     }
 
+    /// D-42: behind tmux with the Kitty opt-in the route sends no probe, wraps every
+    /// Kitty command in tmux passthrough and shows images through Unicode placeholders.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn tmux_opt_in_emits_wrapped_placeholder_graphics_without_probes()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let output = run_tmux_opt_in_child()?;
+        let master = &output.master;
+        assert!(output.stderr.contains("TMUX_COMMIT:ok"), "{}", output.stderr);
+        assert!(
+            find_bytes(master, b"\x1bPtmux;").is_some(),
+            "no passthrough envelope: {:?}",
+            String::from_utf8_lossy(master)
+        );
+        assert!(find_bytes(master, "\u{10EEEE}".as_bytes()).is_some(), "no placeholder cells");
+        assert!(find_bytes(master, b"U=1").is_some(), "no virtual placement");
+        for probe in [&b"\x1b[6n"[..], b"\x1b[14t", b"\x1b[16t", b"a=q"] {
+            assert!(find_bytes(master, probe).is_none(), "probe sent: {probe:?}");
+        }
+        let mut from = 0;
+        while let Some(offset) = find_bytes(&master[from..], b"\x1b_G") {
+            let at = from + offset;
+            assert!(at > 0 && master[at - 1] == 0x1b, "unwrapped Kitty command at {at}");
+            from = at + 1;
+        }
+        Ok(())
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn run_tmux_opt_in_child() -> Result<CursorChallengeRun, Box<dyn std::error::Error>> {
+        use rustix::fs::{Mode, OFlags, open};
+        use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+        use rustix::termios::{Winsize, tcsetwinsize};
+        use std::io::Read;
+        use std::process::{Command, Stdio};
+
+        const CHILD_TEST: &str = "session::viewport_tests::tmux_opt_in_child";
+
+        let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
+        rustix::io::fcntl_setfd(&master, rustix::io::FdFlags::CLOEXEC)?;
+        grantpt(&master)?;
+        unlockpt(&master)?;
+        let slave_name = ptsname(&master, Vec::new())?;
+        let slave =
+            std::fs::File::from(open(&slave_name, OFlags::RDWR | OFlags::NOCTTY, Mode::empty())?);
+        tcsetwinsize(&slave, Winsize { ws_row: 24, ws_col: 80, ws_xpixel: 640, ws_ypixel: 384 })?;
+        let child_stdout = slave.try_clone()?;
+        let master_file = std::fs::File::from(master);
+
+        let mut child = Command::new(std::env::current_exe()?)
+            .args(["--exact", CHILD_TEST, "--quiet"])
+            .env("SYTUI_TMUX_CHILD", "1")
+            .env("TERM", "xterm-256color")
+            .env("TMUX", "/tmp/tmux-test/default,1,0")
+            .env("SYTUI_GRAPHICS", "kitty")
+            .env_remove("SYTUI_RENDERER")
+            .env_remove("ZELLIJ")
+            .env_remove("STY")
+            .env_remove("SSH_CONNECTION")
+            .env_remove("SSH_CLIENT")
+            .env_remove("SSH_TTY")
+            .env_remove("MOSH_CONNECTION")
+            .env_remove("NO_COLOR")
+            .stdin(Stdio::from(slave))
+            .stdout(Stdio::from(child_stdout))
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let mut child_stderr = child.stderr.take().ok_or("PTY child stderr was not captured")?;
+        let stderr_reader = std::thread::spawn(move || {
+            let mut text = String::new();
+            let _ = child_stderr.read_to_string(&mut text);
+            text
+        });
+        let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+        let drain = std::thread::spawn(move || drain_pty_until_stopped(master_file, receiver));
+        let mut stderr_text = String::new();
+        let (_unused, status_receiver) = std::sync::mpsc::sync_channel(1);
+        let status = wait_for_pty_child(&mut child, &status_receiver, &mut stderr_text)?;
+        let _ = sender.send(());
+        let stderr = stderr_reader.join().map_err(|_| "PTY stderr reader panicked")?;
+        let master = drain.join().map_err(|_| "PTY drain panicked")??;
+        assert!(status.success(), "PTY child {status:?} failed: {stderr}");
+        Ok(CursorChallengeRun { master, stderr })
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    #[expect(
+        clippy::exit,
+        reason = "The child exits before libtest observes its intentionally exiting PTY."
+    )]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The child exits before libtest observes its intentionally exiting PTY."
+    )]
+    fn tmux_opt_in_child() {
+        if std::env::var_os("SYTUI_TMUX_CHILD").is_none() {
+            return;
+        }
+        let code = match run_tmux_opt_in_child_body() {
+            Ok(()) => 0,
+            Err(error) => {
+                let message = format!("TMUX_CHILD_ERROR: {error}\n");
+                let _ = rustix::io::write(rustix::stdio::stderr(), message.as_bytes());
+                1
+            }
+        };
+        std::process::exit(code);
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The PTY child gives the native worker real time to write its frame."
+    )]
+    fn run_tmux_opt_in_child_body() -> Result<(), String> {
+        use rustix::termios::{OptionalActions, tcgetattr, tcsetattr};
+
+        let mut raw = tcgetattr(rustix::stdio::stdin()).map_err(|error| error.to_string())?;
+        raw.make_raw();
+        tcsetattr(rustix::stdio::stdin(), OptionalActions::Now, &raw)
+            .map_err(|error| error.to_string())?;
+        let session = NativeSession::with_event_limit_and_physical_terminal(8);
+        // A shadowed, translucent box has no cell form: it lowers to a Kitty image.
+        let shadow = sytui_protocol::StyleShadowValue::new(
+            0,
+            0,
+            1,
+            0,
+            sytui_protocol::StylePaintColor::Ansi16(0),
+        )
+        .map_err(|error| error.to_string())?;
+        let style =
+            |name: &str, value| Mutation::SetStyle { handle: handle(1), name: text(name), value };
+        let batch = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateRoot { handle: handle(1) },
+                style("width", PropertyValue::Integer(10)),
+                style("height", PropertyValue::Integer(2)),
+                style("background", PropertyValue::Text(text("blue"))),
+                style("shadow", PropertyValue::Shadow(Some(shadow))),
+                style("opacity", PropertyValue::Integer(128)),
+                Mutation::Commit {
+                    transaction: TransactionId::new(1).map_err(|error| error.to_string())?,
+                },
+            ],
+        )
+        .map_err(|error| error.to_string())?
+        .encode()
+        .map_err(|error| error.to_string())?;
+        session
+            .commit_with_context_handle(
+                &batch,
+                NativeCommitContext { columns: 80, rows: 24, ..context(1) },
+            )
+            .map_err(|error| error.message().to_owned())?;
+        if !crate::test_wait::wait_until(|| {
+            session.pending_ready_events_handle().is_ok_and(|pending| pending > 0)
+        }) {
+            return Err(String::from("the first commit never settled"));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let outcome = match session.drain_events_handle(1) {
+            Ok(_) => String::from("ok"),
+            Err(error) => format!("err {}", error.message()),
+        };
+        let message = format!("TMUX_COMMIT:{outcome}\n");
+        let _ = rustix::io::write(rustix::stdio::stderr(), message.as_bytes());
+        Ok(())
+    }
+
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     fn drain_pty_until_stopped(
         mut master: std::fs::File,

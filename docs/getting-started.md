@@ -14,6 +14,24 @@ and tests.
 - A terminal. Kitty graphics terminals (such as Kitty and Ghostty) get the
   graphical route; any other terminal gets the cell route with the same layout.
 
+### tmux
+
+Behind tmux SyTUI stays on the cell route, because tmux re-renders the screen and does not
+forward Kitty graphics by default. To opt in, when the outer terminal supports Kitty graphics
+(Kitty, Ghostty, WezTerm), enable passthrough in `~/.tmux.conf` and declare the route:
+
+```tmux
+set -g allow-passthrough on
+```
+
+```ts
+run(<App />, { renderer: "kitty" }); // or SYTUI_GRAPHICS=kitty / SYTUI_RENDERER=kitty
+```
+
+The opt-in skips the capability probes (tmux forwards passthrough one way, so no reply can
+come back) and draws images with Kitty Unicode placeholders wrapped in tmux passthrough. If the
+outer terminal does not support Kitty graphics, leave it off. Mosh and Zellij always use cells.
+
 ## Install
 
 Alpha builds are on the private Forgejo npm registry of the `Synthryn`

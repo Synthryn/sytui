@@ -7,6 +7,9 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
+- tmux Kitty opt-in (D-42): behind `TMUX` the route stays cell unless `run({ renderer: "kitty" })`,
+  `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty`; the opt-in skips probes and draws Unicode-placeholder
+  placements in tmux passthrough (`set -g allow-passthrough on`). Mosh and Zellij stay on cells.
 - `isRequired` on `DateField`, `TimeField`, `DatePicker` and `DateRangePicker` (as on `Select`): with
   `validationBehavior="native"` an empty value is invalid (`valueMissing`, localized message), shows on
   blur or submit and blocks a native `Form` submit; `"aria"` only publishes the requirement. A

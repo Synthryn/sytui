@@ -257,6 +257,7 @@ impl NativeTerminal {
             self.runtime_kitty_frames.clear();
             self.graphics.invalidate_cell_cache();
             self.resize_generation = self.resize_generation.saturating_add(1);
+            self.install_declared_graphics();
             #[cfg(test)]
             if self.test_graphics {
                 self.refresh_trusted_graphics_for_worker()?;

@@ -62,6 +62,9 @@ pub(super) enum NativeGraphicsRoute {
     Mosh,
     /// `SYTUI_RENDERER=cell`: the user chose the cell renderer.
     CellOverride,
+    /// tmux with the Kitty opt-in (`SYTUI_GRAPHICS=kitty` or `SYTUI_RENDERER=kitty`, D-42):
+    /// placeholder placements through DCS passthrough on declared, never probed, evidence.
+    TmuxKitty,
     Unknown,
 }
 
@@ -85,16 +88,27 @@ impl NativeGraphicsRoute {
         reason = "The native terminal owner snapshots route markers; a positive graphics probe is still required."
     )]
     pub(super) fn from_process_environment() -> Self {
-        let cell_override = std::env::var_os("SYTUI_RENDERER").is_some_and(|value| value == "cell");
-        if cell_override {
+        let renderer = std::env::var_os("SYTUI_RENDERER");
+        if renderer.as_ref().is_some_and(|value| value == "cell") {
             return Self::CellOverride;
         }
-        Self::from_environment(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
+        let kitty_opt_in = renderer.is_some_and(|value| value == "kitty")
+            || std::env::var_os("SYTUI_GRAPHICS").is_some_and(|value| value == "kitty");
+        Self::from_environment(
+            |name| std::env::var_os(name).is_some_and(|value| !value.is_empty()),
+            kitty_opt_in,
+        )
     }
 
-    pub(super) fn from_environment(mut present: impl FnMut(&str) -> bool) -> Self {
+    /// `kitty_opt_in` is the user's declaration that the terminal behind tmux shows Kitty graphics.
+    pub(super) fn from_environment(
+        mut present: impl FnMut(&str) -> bool,
+        kitty_opt_in: bool,
+    ) -> Self {
         if ["MOSH_CONNECTION", "MOSH_IP", "MOSH_PORT"].into_iter().any(&mut present) {
             Self::Mosh
+        } else if present("TMUX") && kitty_opt_in {
+            Self::TmuxKitty
         } else if ["TMUX", "ZELLIJ", "STY"].into_iter().any(&mut present) {
             Self::Multiplexer
         } else if ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"].into_iter().any(present) {
@@ -111,6 +125,7 @@ impl NativeGraphicsRoute {
             Self::Multiplexer => "multiplexer",
             Self::Mosh => "mosh",
             Self::CellOverride => "cell-override",
+            Self::TmuxKitty => "tmux-kitty",
             Self::Unknown => "unknown",
         }
     }
@@ -119,8 +134,8 @@ impl NativeGraphicsRoute {
         match self {
             Self::Direct => TransferRoute::Local,
             Self::Ssh => TransferRoute::Ssh,
-            Self::Multiplexer => TransferRoute::Multiplexer,
             Self::Mosh | Self::CellOverride => TransferRoute::Unsupported,
+            Self::Multiplexer | Self::TmuxKitty => TransferRoute::Multiplexer,
             Self::Unknown => TransferRoute::Unknown,
         }
     }
@@ -150,6 +165,13 @@ impl NativeGraphicsRoute {
             ),
             Self::CellOverride => CapabilityEvidenceRecord::new(
                 CapabilityEvidence::Unsupported,
+                CapabilityEvidenceSource::Configuration,
+                CapabilityConfidence::Confirmed,
+                session_generation,
+                1,
+            ),
+            Self::TmuxKitty => CapabilityEvidenceRecord::new(
+                CapabilityEvidence::Supported,
                 CapabilityEvidenceSource::Configuration,
                 CapabilityConfidence::Confirmed,
                 session_generation,
