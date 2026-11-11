@@ -42,6 +42,7 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
     postRouteEvent: (event, receipt) => events.postRouteEvent(event, receipt),
     postRouteRecord: (record, receipt) => events.postRouteRecord(record, receipt),
     syncFocus: () => events.syncFocus(),
+    cancelPointers: () => events.cancelPointers(),
     focusAhead: (node) => events.focusAhead(node),
     styleNodes: () => events.styleNodes(),
   };

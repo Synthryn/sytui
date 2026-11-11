@@ -160,6 +160,23 @@ describe("drag and drop", () => {
     expect(log.ends).toEqual([false]);
   });
 
+  it("a terminal resize mid-drag cancels the drag like Escape and the app stays usable", async () => {
+    const log: Log = { ends: [] };
+    const view = await mount(h(Reorderable, { log }), { columns: 30, rows: 12 });
+    await view.user.pointer({ column: 2, row: 3, action: "down" });
+    await view.user.pointer({ column: 2, row: 2, action: "move" });
+    expect(spoken(view)).toBe("Started dragging Date.");
+    await view.user.resize(29, 12);
+    expect(log.ends).toEqual([false]);
+    expect(spoken(view)).toContain("Drag cancelled.");
+    expect(names(view, "option")).toEqual([...FRUIT]);
+    await view.user.pointer({ column: 2, row: 2, action: "up" });
+    expect(log.ends).toEqual([false]);
+    await view.user.keyboard(FOCUS_FIRST);
+    await view.user.keyboard("{Enter}");
+    expect(spoken(view)).toContain("Started dragging");
+  });
+
   it("a press without movement is not a drag", async () => {
     const log: Log = { ends: [] };
     const view = await mount(h(Reorderable, { log }), { columns: 30, rows: 12 });

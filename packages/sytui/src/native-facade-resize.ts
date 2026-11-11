@@ -6,11 +6,13 @@ import type {
 
 import type { NativeRootCommitSource } from "./native-root.ts";
 import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
+import type { DirectInputHooks } from "./direct-events.ts";
 
 export interface NativeFacadeResizeOptions {
   readonly committedViewport: { columns: number; rows: number };
   readonly disposed: () => boolean;
   readonly disposing: () => boolean;
+  readonly directEvents?: DirectInputHooks | undefined;
   readonly interaction: InputInteractionHost | undefined;
   readonly notifySourceCommit: (source: string) => void;
   readonly rootCommitSource: NativeRootCommitSource | undefined;
@@ -52,6 +54,7 @@ export function createNativeFacadeResizeHandler(
       options.setCommittedViewportEpoch(viewportEpoch);
     }
     options.notifySourceCommit("physical-resize");
+    options.directEvents?.cancelPointers();
     const interaction = options.interaction;
     if (interaction === undefined) return;
     const event = Object.freeze({

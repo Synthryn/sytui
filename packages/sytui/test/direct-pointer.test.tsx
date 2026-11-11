@@ -85,6 +85,33 @@ describe("pointer events", () => {
     ]);
   });
 
+  it("cancels a captured pointer when the terminal resizes, and ignores its later release", async () => {
+    const { user } = await mount(track(pointerProps()));
+    await user.pointer({ column: 5, row: 1, action: "down" });
+    await user.pointer({ column: 9, row: 2, action: "move" });
+    seen.length = 0;
+    await user.resize(30, 8);
+    expect(seen).toEqual(["pointercancel track @9,2 local 9,1 mouse/primary"]);
+    seen.length = 0;
+    await user.pointer({ column: 9, row: 2, action: "up" });
+    expect(seen).toEqual([]);
+  });
+
+  it("ends a press without onPress when the terminal resizes", async () => {
+    const log: string[] = [];
+    const { user } = await mount(
+      track({
+        onPressStart: () => log.push("start"),
+        onPressEnd: () => log.push("end"),
+        onPress: () => log.push("press"),
+      }),
+    );
+    await user.pointer({ column: 5, row: 1, action: "down" });
+    await user.resize(30, 8);
+    await user.pointer({ column: 5, row: 1, action: "up" });
+    expect(log).toEqual(["start", "end"]);
+  });
+
   it("stops following after the release", async () => {
     const { user } = await mount(
       createElement(

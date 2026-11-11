@@ -1,5 +1,6 @@
 import { DeferredInputRenderSlot } from "./app-deferred-input-render.ts";
 import { retryAfterNativeAbort, runRenderSeries } from "./app-render-series.ts";
+import { isNativeOutputAbortCancellation } from "./native-output.ts";
 import {
   registerTerminalPresentationRender,
   shouldRenderTerminalInput,
@@ -620,7 +621,7 @@ export class TerminalApp {
       this.#requestRenderRerun = false;
     }
     if (this.#state !== "active") throw this.lifecycleCancellation("requestRender");
-    return this.renderFrame("refresh", []);
+    return retryAfterNativeAbort(() => this.renderFrame("refresh", []));
   }
 
   private requestRenderSeries(): Promise<NodeHostWriteReceipt | null> {
@@ -646,14 +647,12 @@ export class TerminalApp {
     this.requestRender({ settleDuringInput: "acknowledge" }).catch(() => undefined);
   }
 
-  /** Serialize frame composition, interaction publication, and terminal writes without holding reads. */
+  /** Serialize frame composition, publication and writes; an aborted root is rebuilt by its caller, not recorded as a failure. */
   private enqueueRender<T>(operation: () => Promise<T>): Promise<T> {
     const queued = this.#renderTail.then(operation, operation);
     this.#renderTail = queued.then(
       () => undefined,
-      (cause: unknown) => {
-        this.#renderFailure = { cause };
-      },
+      (cause) => void (isNativeOutputAbortCancellation(cause) || (this.#renderFailure = { cause })),
     );
     return queued;
   }

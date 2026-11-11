@@ -219,6 +219,7 @@ export class NativeFacadeRuntime<State> {
       committedViewport: this.committedViewport,
       disposed: () => this.disposed,
       disposing: () => this.disposing,
+      directEvents: this.source.direct?.events,
       interaction: this.interaction,
       notifySourceCommit: (source) => this.notifySourceCommit?.(source),
       rootCommitSource: this.rootCommitSource,

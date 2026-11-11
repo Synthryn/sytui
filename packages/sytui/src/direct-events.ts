@@ -43,6 +43,8 @@ export interface DirectInputHooks {
   postRouteRecord(record: NativeInputRecord, receipt: InputInteractionReceipt | null): void;
   /** Fires `onFocus`/`onBlur` for a focus move that did not come through input (`ref.focus()`, a publication). */
   syncFocus(): void;
+  /** The surface changed under the pointers: every captured pointer and press is cancelled, with no `onPress`. */
+  cancelPointers(): void;
   /** Fires the focus move a publication is about to make, before its frame is taken. */
   focusAhead(node: bigint): void;
   /** The hover owner and pressed node as the pointer routes last left them. */
@@ -253,6 +255,8 @@ class Events implements DirectInputHooks {
   readonly #pressed = new Map<number, DirectInstance>();
   /** The element each pressed pointer is captured by until its release or cancel. */
   readonly #captured = new Map<number, DirectInstance>();
+  /** Where each pressed pointer last was, so a cancel carries a position. */
+  readonly #lastAt = new Map<number, NativePointer>();
   /** Pointers whose press an observer consumed, until their release or cancel. */
   readonly #consumed = new Set<number>();
   #hovered: readonly DirectInstance[] = [];
@@ -349,6 +353,7 @@ class Events implements DirectInputHooks {
     const { event } = record;
     if (event.type === "resize" || (event.type === "focus" && !event.focused)) {
       this.#setStyleNodes(null, null);
+      if (event.type === "resize") this.cancelPointers();
     }
     if (event.type === "mouse") this.#postPointer(pointerOfRecord(record), receipt);
     else this.#postKey(keyOfRecord(event), receipt);
@@ -669,6 +674,14 @@ class Events implements DirectInputHooks {
     if (input.phase !== "wheel") this.#hover(input.target);
     else this.#scrollByWheel(input, receipt);
     if (swallowed) return;
+    const last = this.#lastAt.get(input.pointer);
+    if (input.phase === "press") this.#lastAt.set(input.pointer, input);
+    // A move reports no held button: a cancel carries the one that was pressed.
+    else if (input.phase === "move" && last !== undefined) {
+      this.#lastAt.set(input.pointer, { ...input, button: last.button });
+    } else if (input.phase === "release" || input.phase === "cancel") {
+      this.#lastAt.delete(input.pointer);
+    }
     this.#pointerEvents(input);
     if (input.phase === "press") {
       if (input.button !== "primary" || receipt?.route !== "pointer") return;
@@ -679,16 +692,32 @@ class Events implements DirectInputHooks {
       return;
     }
     if (input.phase !== "release" && input.phase !== "cancel") return;
-    const instance = this.#pressed.get(input.pointer);
+    this.#endPress(input.pointer, input.phase === "release", receipt);
+  }
+
+  /** Ends the press of `pointer`; `onPress` follows only a release the route turned into the press command. */
+  #endPress(pointer: number, released: boolean, receipt: InputInteractionReceipt | null): void {
+    const instance = this.#pressed.get(pointer);
     if (instance === undefined) return;
-    this.#pressed.delete(input.pointer);
+    this.#pressed.delete(pointer);
     this.#fire(instance, "onPressEnd", "pressend", "mouse");
-    if (
-      input.phase === "release" &&
-      receipt?.command?.commandId === pressCommandId(instance.handle.node)
-    ) {
+    if (released && receipt?.command?.commandId === pressCommandId(instance.handle.node)) {
       this.#fire(instance, "onPress", "press", "mouse");
     }
+  }
+
+  /** The surface changed under the pointers: like the web, every captured pointer and press is cancelled, with no `onPress`. */
+  cancelPointers(): void {
+    const pointers = new Set([...this.#captured.keys(), ...this.#pressed.keys()]);
+    for (const pointer of pointers) {
+      const last = this.#lastAt.get(pointer);
+      this.#lastAt.delete(pointer);
+      this.#consumed.delete(pointer);
+      if (last !== undefined) this.#pointerEvents({ ...last, phase: "cancel", deltaRow: 0 });
+      else this.#captured.delete(pointer);
+      this.#endPress(pointer, false, null);
+    }
+    this.#setStyleNodes(this.#styleHover, null);
   }
 }
 

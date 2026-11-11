@@ -117,6 +117,7 @@ function stubHooks(): DirectInputHooks {
     postRouteEvent: () => undefined,
     postRouteRecord: () => undefined,
     syncFocus: () => undefined,
+    cancelPointers: () => undefined,
     focusAhead: () => undefined,
     styleNodes: () => ({ hovered: null, active: null }),
   };
