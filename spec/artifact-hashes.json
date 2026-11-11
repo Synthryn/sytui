@@ -45,8 +45,8 @@
     "spec/tailwind-compat-tailwind-variants.ts": "ecb4c36be2ec4ef2dde54e715cdcd92e3f5b8620a9a08ca9b4e51350db5cbf73",
     "spec/tailwind-compat.json": "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f",
     "spec/tailwind-compat.schema.json": "05c06568d6c6ef3f844fc0e2009bf7a8ff6c5de37cb166ee9e8bb43cf078bdba",
-    "spec/tailwind-compatibility-contract.json": "d53b3fbd1b480a61eb5ff1e891ff9d5f02c1eb54f866218784fac9c5cce2d1b1",
-    "spec/tailwind-compatibility-revision-ledger.json": "7eeb3b3d084b6c71cbc8fedfe0c11d77f1ce9651b9afc548b330c8c70545b699",
+    "spec/tailwind-compatibility-contract.json": "fbfe95951f612c2e81cda34b10ba8ecf456963c06321f68b54baa36cd23bb7d7",
+    "spec/tailwind-compatibility-revision-ledger.json": "693ce4a7e73961100a1e76359494a36a4181e0c5fda6f76a2f8f41a437eccac7",
     "spec/tailwind-property-order-revision-ledger.json": "8c9142b0d0d95155ac505c77d6f8c5f4b84115017c81df80d16656c9802fcb87",
     "spec/tailwind-property-order.json": "1192f1d1b8a53e255fa462132b941e7d53014a117f57eed81ac0675a1be27358",
     "spec/tailwind-terminal-mapping.json": "a5179574a2f1dfd9b6eee8f08b966a3049f8ffacb18f95684d9fd7afe19ffafb"

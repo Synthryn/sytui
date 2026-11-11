@@ -296,9 +296,6 @@ function assertLegalAssets(root, entries) {
       return [name, readFileSync(path)];
     }),
   );
-  const sourceNoticePath = join(root, "packages/sytui/THIRD-PARTY-NOTICES");
-  assertLegalFile(sourceNoticePath, "source THIRD-PARTY-NOTICES", root);
-  const sourceNotice = readFileSync(sourceNoticePath, "utf8");
   for (const { directory, manifest } of entries) {
     if (!Array.isArray(manifest.files)) {
       throw new Error(`release ${manifest.name} must declare a files allowlist`);
@@ -309,12 +306,6 @@ function assertLegalAssets(root, entries) {
       }
       const path = join(directory, name);
       assertLegalFile(path, `${manifest.name} ${name}`, root);
-      if (name === "THIRD-PARTY-NOTICES" && manifest.name !== NATIVE_PACKAGE_NAME) {
-        if (readFileSync(path, "utf8") !== sourceNotice) {
-          throw new Error(`release ${manifest.name} ${name} differs from the source notice`);
-        }
-        continue;
-      }
       if (!readFileSync(path).equals(canonical.get(name))) {
         throw new Error(`release ${manifest.name} ${name} differs from canonical attribution`);
       }
@@ -486,9 +477,9 @@ export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
       "optionalDependencies",
       "peerDependencies",
     ]) {
-      for (const [dependency, version] of Object.entries(manifest[field] ?? {})) {
-        if (packageSet.packageNames.includes(dependency) && version !== packageSet.version) {
-          throw new Error(`release ${manifest.name} ${dependency} pin is not exact`);
+      for (const dependency of Object.keys(manifest[field] ?? {})) {
+        if (dependency.startsWith("@sytui/")) {
+          throw new Error(`release ${manifest.name} declares internal package ${dependency}`);
         }
       }
     }

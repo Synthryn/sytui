@@ -125,34 +125,32 @@ void test("rejects a package that is no longer private", () => {
   }
 });
 
-void test("rejects a synchronized staging internal pin drift", () => {
+void test("rejects an internal package dependency in the sole release package", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
-    const stagingManifestPath = join(fixture, "packages/sytui-react/package.json");
-    const stagingManifest = JSON.parse(readFileSync(stagingManifestPath, "utf8"));
-    stagingManifest.dependencies["@sytui/jsx"] = "^0.0.0";
+    const manifestPath = join(fixture, "packages/sytui/package.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    manifest.dependencies["@sytui/jsx"] = "0.0.0";
     const lockfilePath = join(fixture, "package-lock.json");
     const lockfile = JSON.parse(readFileSync(lockfilePath, "utf8"));
-    lockfile.packages["packages/sytui-react"].dependencies["@sytui/jsx"] = "^0.0.0";
-    writeFileSync(stagingManifestPath, `${JSON.stringify(stagingManifest)}\n`);
+    lockfile.packages["packages/sytui"].dependencies["@sytui/jsx"] = "0.0.0";
+    writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
     writeFileSync(lockfilePath, `${JSON.stringify(lockfile)}\n`);
     withRustExecution(fixture, (execution) => {
       const check = () => assertReleaseContract(fixture, { rustExecution: execution });
-      assert.throws(check, /pin is not exact/u);
+      assert.throws(check, /declares internal package @sytui\/jsx/u);
     });
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }
 });
 
-void test("rejects metadata that omits a canonical release package", () => {
+void test("rejects metadata that lists a non-canonical release package", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
     const metadataPath = join(fixture, "packages/sytui/release-metadata.json");
     const metadata = JSON.parse(readFileSync(metadataPath, "utf8"));
-    metadata.packageSet.packageNames = metadata.packageSet.packageNames.filter(
-      (name) => name !== "@sytui/core",
-    );
+    metadata.packageSet.packageNames = [...metadata.packageSet.packageNames, "@sytui/core"];
     writeFileSync(metadataPath, `${JSON.stringify(metadata)}\n`);
     withRustExecution(fixture, (execution) => {
       assert.throws(
@@ -193,7 +191,7 @@ void test("rejects altered legal assets and native fallback metadata", () => {
       writeFileSync(noticePath, "altered\n");
       assert.throws(
         () => assertReleaseContract(fixture, { rustExecution: execution }),
-        /differs from the source notice/u,
+        /differs from canonical attribution/u,
       );
 
       cpSync(join(ROOT, "packages/sytui/THIRD-PARTY-NOTICES"), noticePath);
@@ -950,7 +948,7 @@ void test("builds a clean dependency-driven TypeScript package closure", () => {
       calls.map(({ name }) => name),
       packageBuildOrder(fixture),
     );
-    assert.equal(calls.find(({ name }) => name === "@sytui/host-node")?.script, "build:typescript");
+    assert.equal(calls.find(({ name }) => name === "sytui")?.script, "build:typescript");
     assert.equal(existsSync(staleOutput), false);
     assert.deepEqual(aggregateSnapshot(fixture), nativeBefore);
 
@@ -963,7 +961,7 @@ void test("builds a clean dependency-driven TypeScript package closure", () => {
         version: "0.0.0",
         private: true,
         scripts: { build: "tsc", "build:typescript": "tsc" },
-        dependencies: { "@sytui/core": "0.0.0" },
+        dependencies: { sytui: "0.0.0" },
       })}\n`,
     );
     const newCalls = [];
@@ -975,7 +973,7 @@ void test("builds a clean dependency-driven TypeScript package closure", () => {
       },
     });
     const newIndex = newCalls.findIndex(({ name }) => name === "@sytui/new");
-    const coreIndex = newCalls.findIndex(({ name }) => name === "@sytui/core");
+    const coreIndex = newCalls.findIndex(({ name }) => name === "sytui");
     assert.notEqual(newIndex, -1);
     assert.ok(coreIndex < newIndex);
   } finally {
@@ -1008,6 +1006,7 @@ void test(
     const externalMarker = join(externalDirectory, "keep.txt");
     try {
       writeFileSync(externalMarker, "keep\n");
+      rmSync(join(packageDirectory, "dist"), { force: true, recursive: true });
       symlinkSync(externalDirectory, join(packageDirectory, "dist"), "dir");
       assert.throws(
         () => buildPackages({ root: fixture, script: "build:typescript", execute() {} }),

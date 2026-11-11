@@ -19,9 +19,8 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "check:retained-host-removal": "node scripts/check/check-retained-host-removal.mjs",
   build: "node scripts/build/build-packages.mjs",
   "build:typescript": "node scripts/build/build-typescript-packages.mjs",
-  typecheck:
-    "tsc -p tsconfig.json --noEmit && tsc -p packages/sytui-react/tsconfig.json --noEmit && tsc -p examples/tsconfig.json --noEmit",
-  test: "npm run test:release && npm run test --workspace=@sytui/spec --workspace=@sytui/core --workspace=@sytui/controllers --workspace=@sytui/host-node --workspace=@sytui/jsx --workspace=@sytui/react --workspace=@sytui/testing --workspace=sytui --workspace=examples/sytui-showcase --workspace=examples/sytui-agent-console --if-present",
+  typecheck: "tsc -p tsconfig.json --noEmit && tsc -p examples/tsconfig.json --noEmit",
+  test: "npm run test:release && npm run test --workspace=sytui --workspace=examples/sytui-showcase --workspace=examples/sytui-agent-console --if-present",
   "test:prepared": "node scripts/check/run-prepared-package-tests.mjs --root",
   "native:authoring-data:check": "node scripts/spec/generate-native-authoring-data.mjs --check",
   "tailwind:property-order:check":
@@ -32,67 +31,17 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   lint: "oxlint --type-aware --deny-warnings .",
   "lint:tests": "node scripts/check/lint-tests.mjs",
   "format:check": "oxfmt --check .",
-  pack: "npm run pack:check --workspace=@sytui/spec --workspace=@sytui/core --workspace=@sytui/controllers --workspace=@sytui/host-node --workspace=@sytui/jsx --workspace=@sytui/react --workspace=@sytui/testing --workspace=sytui --workspace=examples/sytui-showcase --workspace=examples/sytui-agent-console --if-present",
+  pack: "npm run pack:check --workspace=sytui --workspace=examples/sytui-showcase --workspace=examples/sytui-agent-console --if-present",
   "check:rust": "node scripts/check/check-rust.mjs",
   "check:removal": "node scripts/check/check-removal.mjs",
   check: "node scripts/check/check-parallel.mjs",
   "check:serial":
-    "npm run check:dependencies && npm run check:retained-host-removal && npm run protocol:check --workspace=@sytui/spec && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run spec:hashes && npm run test:prepared && npm run check:removal && npm run pack",
+    "npm run check:dependencies && npm run check:retained-host-removal && npm run protocol:check --workspace=sytui && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run spec:hashes && npm run test:prepared && npm run check:removal && npm run pack",
 });
 const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
-  "@sytui/controllers": Object.freeze({
-    build: "tsc -p tsconfig.build.json && node ../sytui/scripts/bundle-package.mjs",
-    lint: "oxlint --type-aware --deny-warnings src test",
-    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
-    test: "SYTUI_VITEST_SUITE=all vitest run --config vitest.config.ts",
-    "pack:check": "node ../sytui/scripts/pack-check.mjs",
-  }),
-  "@sytui/core": Object.freeze({
-    build: "tsc -p tsconfig.build.json && node ../sytui/scripts/bundle-package.mjs",
-    lint: "oxlint --type-aware --deny-warnings src test",
-    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
-    test: "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test test/public-import.test.mjs test/retained-host-removal.test.mjs",
-    "pack:check": "node ../sytui/scripts/pack-check.mjs",
-  }),
-  "@sytui/host-node": Object.freeze({
-    build: "npm run build:typescript && npm run build:native",
-    "build:typescript": "tsc -p tsconfig.build.json && node ../sytui/scripts/bundle-package.mjs",
-    lint: "oxlint --type-aware --deny-warnings src test",
-    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
-    test: "vitest run --config vitest.config.ts && node --test test/native-import-cycle.test.mjs test/public-import.test.mjs",
-    "pack:check": "node ../sytui/scripts/pack-check.mjs",
-  }),
-  "@sytui/jsx": Object.freeze({
-    build: "tsc -p tsconfig.build.json && node ../sytui/scripts/bundle-package.mjs",
-    lint: "oxlint --type-aware --deny-warnings src test",
-    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
-    test: "vitest run --config vitest.config.ts",
-    "pack:check": "node ../sytui/scripts/pack-check.mjs",
-  }),
-  "@sytui/react": Object.freeze({
-    build: "tsc -p tsconfig.build.json && node ../sytui/scripts/bundle-package.mjs",
-    lint: "oxlint --type-aware --deny-warnings src test",
-    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
-    test: "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts",
-    "pack:check": "node ../sytui/scripts/pack-check.mjs",
-  }),
-  "@sytui/spec": Object.freeze({
-    build: "tsc -p tsconfig.build.json && node ../sytui/scripts/bundle-package.mjs",
-    lint: "oxlint --type-aware --deny-warnings src test scripts",
-    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test scripts",
-    test: "vitest run --config vitest.config.ts && node --test test/packed-import.test.mjs",
-    "pack:check": "node ../sytui/scripts/pack-check.mjs",
-  }),
-  "@sytui/testing": Object.freeze({
-    build: "tsc -p tsconfig.build.json && node ../sytui/scripts/bundle-package.mjs",
-    lint: "oxlint --type-aware --deny-warnings src test scripts",
-    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test scripts",
-    test: "npm run test:all",
-    "test:all": "SYTUI_TEST_PROFILE=all vitest run --config vitest.config.ts",
-    "pack:check": "node ../sytui/scripts/pack-check.mjs",
-  }),
   sytui: Object.freeze({
-    build: "tsc -p tsconfig.build.json && node ../sytui/scripts/bundle-package.mjs",
+    build: "npm run build:typescript && npm run build:native",
+    "build:typescript": "tsc -p tsconfig.build.json && node scripts/bundle-package.mjs",
     lint: "oxlint --type-aware --deny-warnings src test scripts",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test scripts",
     "metadata:check": "node --test test/package-metadata.test.mjs",
@@ -311,7 +260,7 @@ export function assertPackageLock(root, rootManifest, workspaceEntries, entries,
     const path = packageLockWorkspacePath(root, directory);
     const record = lockfile.packages[path];
     if (!isRecord(record)) throw new Error(`release package lockfile record is missing: ${path}`);
-    if (manifest.name === "@sytui/react") {
+    if (manifest.name === "sytui") {
       if (
         manifest.dependencies?.["react-reconciler"] !== "0.34.0" ||
         record.dependencies?.["react-reconciler"] !== "0.34.0" ||
@@ -319,7 +268,7 @@ export function assertPackageLock(root, rootManifest, workspaceEntries, entries,
         record.peerDependencies?.react !== ">=19.3.0 <20"
       ) {
         throw new Error(
-          "release @sytui/react requires react >=19.3.0 <20 and exact react-reconciler 0.34.0",
+          "release sytui requires react >=19.3.0 <20 and exact react-reconciler 0.34.0",
         );
       }
     }

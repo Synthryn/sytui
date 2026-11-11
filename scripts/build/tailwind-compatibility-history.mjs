@@ -718,4 +718,24 @@ export const TRUSTED_REVISION_HISTORY = Object.freeze([
       }),
     }),
   }),
+  Object.freeze({
+    contractId: "sytui.tailwind.compatibility",
+    revision: "0.39",
+    manifest: "spec/tailwind-compatibility-contract.json",
+    manifestDigest: "0966f41a2ebbb4dfe096de61b3f77eb30b1340624517b17942333cd6182d758e",
+    artifacts: Object.freeze({
+      manifestSha256: "fbfe95951f612c2e81cda34b10ba8ecf456963c06321f68b54baa36cd23bb7d7",
+      inventory: Object.freeze({
+        path: "spec/tailwind-compat.json",
+        schemaPath: "spec/tailwind-compat.schema.json",
+        sha256: "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f",
+        schemaSha256: "05c06568d6c6ef3f844fc0e2009bf7a8ff6c5de37cb166ee9e8bb43cf078bdba",
+      }),
+      mapping: Object.freeze({
+        path: "spec/tailwind-terminal-mapping.json",
+        sha256: "a5179574a2f1dfd9b6eee8f08b966a3049f8ffacb18f95684d9fd7afe19ffafb",
+        mappingDigest: "1ac4d78b7993fb158228541340948533d447742faf0aa2782c6b19795efbdb83",
+      }),
+    }),
+  }),
 ]);

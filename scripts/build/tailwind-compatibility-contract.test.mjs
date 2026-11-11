@@ -89,11 +89,11 @@ function writeJson(path, value) {
 void test("accepts the immutable offline Tailwind compatibility contract", () => {
   const contract = assertTailwindCompatibilityContract();
   assert.equal(contract.contractId, "sytui.tailwind.compatibility");
-  assert.equal(contract.revision, "0.38");
+  assert.equal(contract.revision, "0.39");
   assert.equal(contract.hashAlgorithm, "sha256");
   assert.equal(contract.compatibilityAxes.package, "exact-package-set");
   assert.equal(contract.migration.unknown, "fail-closed");
-  assert.ok(contract.packageAgreement.packageNames.includes("@sytui/react"));
+  assert.ok(contract.packageAgreement.packageNames.includes("sytui"));
 });
 
 void test("excludes exactly the pinned Tailwind snapshots from oxlint", () => {
