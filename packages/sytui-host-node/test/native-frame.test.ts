@@ -252,3 +252,30 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isRecordArray(value: readonly unknown[]): value is Record<string, unknown>[] {
   return value.every(isRecord);
 }
+
+describe("header-only native frames", () => {
+  const header = (): Record<string, unknown> => {
+    const { spans: _spans, empty_runs: _runs, ...rest } = validFrame();
+    return rest;
+  };
+
+  it("reads and validates the tables once, on first access", () => {
+    const fetched: string[] = [];
+    const snapshot = nativeFrameSnapshot(header(), ARTIFACT_PATH, (hash) => {
+      fetched.push(hash);
+      return validFrame();
+    });
+
+    expect(fetched).toEqual([]);
+    expect(snapshot?.columns).toBe(3);
+    expect(snapshot?.spans[0]?.text).toBe("ab");
+    expect(snapshot?.cells).toHaveLength(3);
+    expect(fetched).toHaveLength(1);
+  });
+
+  it("fails when native no longer retains the frame, and without a fetcher", () => {
+    const snapshot = nativeFrameSnapshot(header(), ARTIFACT_PATH, () => null);
+    expect(() => snapshot?.spans).toThrow(/replaced before its tables were read/);
+    expect(() => nativeFrameSnapshot(header(), ARTIFACT_PATH)).toThrow(/incomplete native frame/);
+  });
+});

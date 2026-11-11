@@ -328,3 +328,32 @@ describe("TextSelectionController", () => {
     expect(normalized?.cells?.[3]).toBe(normalized?.cells?.[7]);
   });
 });
+
+describe("TextSelectionController frame source", () => {
+  it("defers an idle frame until it is read and keeps a captured snapshot stable", () => {
+    const controller = new TextSelectionController();
+    let reads = 0;
+    const snapshot = controller.setFrameSource(() => {
+      reads += 1;
+      return frame;
+    });
+    expect(reads).toBe(0);
+    expect(snapshot.hasSelection).toBe(false);
+
+    expect(controller.frame?.columns).toBe(6);
+    expect(snapshot.frame?.columns).toBe(6);
+    expect(reads).toBe(1);
+  });
+
+  it("materializes the frame at once while a selection must be re-validated", () => {
+    const controller = new TextSelectionController({ frame });
+    controller.pointer({ action: "press", button: "primary", column: 0, row: 0 });
+    controller.pointer({ action: "release", button: "primary", column: 0, row: 0 });
+    let reads = 0;
+    controller.setFrameSource(() => {
+      reads += 1;
+      return frame;
+    });
+    expect(reads).toBe(1);
+  });
+});
