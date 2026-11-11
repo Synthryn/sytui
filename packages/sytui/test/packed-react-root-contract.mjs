@@ -126,8 +126,9 @@ assert.ok(
 // Resize: the React tree renders against the new viewport.
 rootOutput.columns = 50;
 rootOutput.rows = 20;
-const rootResize = await rootApp.interaction.dispatchAsync({ columns: 50, rows: 20, routeGeneration: "1", type: "resize" });
-assert.equal(rootResize.ok, true);
+for (const listener of rootOutput.listeners.get("resize") ?? []) listener();
+const rootResize = await rootApp.step();
+assert.equal(rootResize.outcome, "events", "terminal resize was not read as an input event");
 await rootApp.whenIdle();
 assert.equal(rootApp.interaction.snapshot.viewport?.columns, 50);
 assert.equal(rootViewports.at(-1), 50, "root rendered against the resized viewport");
