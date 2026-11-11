@@ -59,6 +59,7 @@ test("native inventory excludes workspace and producer dev-only feature activati
   assert.ok(rustix);
   assert.deepEqual(rustix.features, [
     "alloc",
+    "event",
     "fs",
     "process",
     "pty",
