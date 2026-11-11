@@ -153,6 +153,68 @@ impl Drop for KittyTempFile {
     }
 }
 
+/// Prefix of every file this crate creates; the pid and a counter follow.
+fn own_name_prefix() -> String {
+    format!("{REQUIRED_NAME_MARKER}-sytui-")
+}
+
+/// Remove `tty-graphics-protocol-sytui-<pid>-<n>` files in `directory` whose
+/// process is gone (a crash before the terminal read them), returning how many
+/// were removed. Other names, live pids and this process's own files stay.
+fn sweep_stale_in(directory: &Path, is_alive: impl Fn(u32) -> bool) -> usize {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return 0;
+    };
+    let prefix = own_name_prefix();
+    let own = std::process::id();
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(rest) = name.to_str().and_then(|name| name.strip_prefix(prefix.as_str())) else {
+            continue;
+        };
+        let Some((pid, counter)) = rest.split_once('-') else {
+            continue;
+        };
+        let (Ok(pid), true) = (pid.parse::<u32>(), counter.bytes().all(|b| b.is_ascii_digit()))
+        else {
+            continue;
+        };
+        let is_file = entry.file_type().is_ok_and(|kind| kind.is_file());
+        if is_file && pid != own && !is_alive(pid) && fs::remove_file(entry.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
+/// Whether `pid` names a running process; `EPERM` still means it exists.
+#[cfg(unix)]
+fn process_is_alive(pid: u32) -> bool {
+    let Some(pid) = i32::try_from(pid).ok().and_then(rustix::process::Pid::from_raw) else {
+        return true;
+    };
+    match rustix::process::test_kill_process(pid) {
+        Ok(()) => true,
+        Err(error) => error != rustix::io::Errno::SRCH,
+    }
+}
+
+/// Without a portable liveness probe nothing is treated as stale.
+#[cfg(not(unix))]
+const fn process_is_alive(_pid: u32) -> bool {
+    true
+}
+
+/// Remove stale temp files of dead processes from the system temporary
+/// directory, once per process. Call before the first file is created.
+pub(crate) fn sweep_stale_kitty_temp_files() {
+    static SWEPT: std::sync::Once = std::sync::Once::new();
+    SWEPT.call_once(|| {
+        sweep_stale_in(&std::env::temp_dir(), process_is_alive);
+    });
+}
+
 /// Bounded owner of files the terminal has been told about but may not have read.
 #[derive(Debug, Default)]
 pub struct KittyTempFileLedger {
@@ -260,5 +322,34 @@ mod tests {
         let survivors = ledger.paths();
         drop(ledger);
         assert!(survivors.iter().all(|path| !path.exists()), "dropping the ledger cleans up");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sweep_removes_only_our_files_of_dead_pids() {
+        let directory =
+            std::env::temp_dir().join(format!("sytui-sweep-test-{}", std::process::id()));
+        fs::create_dir_all(&directory).expect("directory");
+        let mut child = std::process::Command::new("true").spawn().expect("spawn");
+        let dead = child.id();
+        child.wait().expect("reap");
+        let own = std::process::id();
+        let parent = std::os::unix::process::parent_id();
+        let name = |pid: u32| format!("{REQUIRED_NAME_MARKER}-sytui-{pid}-0");
+        let stale = directory.join(name(dead));
+        let keep = [
+            directory.join(name(own)),
+            directory.join(name(parent)),
+            directory.join(format!("{REQUIRED_NAME_MARKER}-other-{dead}-0")),
+            directory.join(format!("{REQUIRED_NAME_MARKER}-sytui-{dead}-x")),
+            directory.join(format!("unrelated-{dead}")),
+        ];
+        for path in keep.iter().chain([&stale]) {
+            fs::write(path, b"x").expect("write");
+        }
+        assert_eq!(sweep_stale_in(&directory, process_is_alive), 1);
+        assert!(!stale.exists(), "a dead pid's file is removed");
+        assert!(keep.iter().all(|path| path.exists()), "everything else stays");
+        fs::remove_dir_all(&directory).expect("cleanup");
     }
 }

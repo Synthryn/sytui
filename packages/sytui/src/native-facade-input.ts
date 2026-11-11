@@ -13,7 +13,10 @@ import type {
 } from "./host/index.ts";
 import type { DirectInputHooks } from "./direct-events.ts";
 import { isCtrlCInterruptKey } from "./interrupt-key.ts";
-import { routeNativeInputRecordsInOrder } from "./native-facade-input-records.ts";
+import {
+  routeNativeInputRecordsInOrder,
+  tolerateNativeRouteRejection,
+} from "./native-facade-input-records.ts";
 
 interface NativeInputAdmissionContext {
   readonly transaction: string;
@@ -381,9 +384,7 @@ function consumeNativeEvent(
   admission: NativeInputAdmission | undefined,
 ): void {
   const result = routeBridge.dispatchConsumed(event, admission);
-  if (!result.ok && result.error.code !== "interaction-target-invalid") {
-    throw new Error(result.error.remedy);
-  }
+  if (!result.ok) tolerateNativeRouteRejection(result.error);
 }
 
 function recordNativeRouteReceipts(
@@ -402,9 +403,7 @@ function recordNativeRouteReceipts(
     const sourceIndex = routableIndexes[index];
     if (sourceIndex === undefined) throw new Error("native input route result has no source index");
     if (!result.ok) {
-      if (result.error.code !== "interaction-target-invalid") {
-        throw new Error(result.error.remedy);
-      }
+      tolerateNativeRouteRejection(result.error);
     } else if (result.value !== null && routableBelongsToRead[index]) {
       const entry = pendingEntries.find((candidate) => candidate.sourceIndex === sourceIndex);
       if (entry !== undefined) entry.receipt = result.value;

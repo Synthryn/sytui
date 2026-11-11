@@ -172,6 +172,21 @@ const LIFECYCLE_CLOSED_RESULT: SytuiInteractionDispatchResult = Object.freeze({
   }),
 });
 
+/** The terminal stream owns the viewport; a dispatched resize would desynchronize it from the host. */
+const RESIZE_DISPATCH_REJECTED_RESULT: SytuiInteractionDispatchResult = Object.freeze({
+  ok: false,
+  error: Object.freeze({
+    code: "interaction-event-failed",
+    operation: "interaction.dispatch.resize",
+    expected: Object.freeze(["a terminal stream resize"]),
+    received: Object.freeze(["a resize event dispatched through app.interaction"]),
+    remedy:
+      "resize the terminal stream (or call user.resize from sytui/testing); app.interaction does not accept resize events",
+    severity: "error",
+    redacted: true,
+  }),
+});
+
 function createDeferredInteractionDispatch<Value>(): DeferredInteractionDispatch<Value> {
   let resolveOperation: ((value: Value | PromiseLike<Value>) => void) | undefined;
   let rejectOperation: ((cause?: unknown) => void) | undefined;
@@ -474,6 +489,7 @@ export function createSytuiInteractionSurface(
       return host.snapshot;
     },
     dispatch: (event: InternalInputParserEvent): SytuiInteractionDispatchResult => {
+      if (event.type === "resize") return RESIZE_DISPATCH_REJECTED_RESULT;
       if (lifecycle.isClosing()) return LIFECYCLE_CLOSED_RESULT;
       if (!enqueue.tryBeginSynchronous()) {
         notifyInterrupt([event]);
@@ -493,13 +509,25 @@ export function createSytuiInteractionSurface(
       // Signals close the run immediately: a callback that is itself occupying
       // the dispatch queue must not wait behind its own slot to request close.
       notifyInterrupt([event]);
+      if (event.type === "resize") return Promise.resolve(RESIZE_DISPATCH_REJECTED_RESULT);
       return enqueue.enqueue(() => routeKeyAsync(event, () => host.dispatchAsync(event)));
     },
     dispatchBatchAsync: (
       events: readonly InternalInputParserEvent[],
     ): Promise<readonly SytuiInteractionDispatchResult[]> => {
       notifyInterrupt(events);
-      return enqueue.enqueue(() => host.dispatchBatchAsync(events));
+      return enqueue.enqueue(async () => {
+        if (!events.some((event) => event.type === "resize"))
+          return host.dispatchBatchAsync(events);
+        const accepted = (
+          await host.dispatchBatchAsync(events.filter((event) => event.type !== "resize"))
+        ).values();
+        return events.map((event) =>
+          event.type === "resize"
+            ? RESIZE_DISPATCH_REJECTED_RESULT
+            : (accepted.next().value ?? LIFECYCLE_CLOSED_RESULT),
+        );
+      });
     },
     focus: (nodeId: bigint) => host.requestFocus(nodeId),
     focusOnPublish: (nodeId: bigint) => host.requestFocusOnPublication(nodeId),

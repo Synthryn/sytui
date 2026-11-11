@@ -644,6 +644,30 @@ describe("sytui public facade", () => {
     expect(finalOutput).toContain("\u001b[?25h");
   });
 
+  it("rejects a resize dispatched through app.interaction and leaves the viewport to the stream", async () => {
+    const app = createHostedApp({
+      ...appOptions(new TestInput(), new TestOutput()),
+      element: createElement("text", null, "resize"),
+    });
+    await app.start();
+    const viewport = app.interaction.snapshot.viewport;
+    const resize = { type: "resize", columns: 10, rows: 8, routeGeneration: "1" } as const;
+    const key = { type: "key", key: "x", modifiers: [], routeGeneration: "1" } as const;
+    const rejected = {
+      ok: false,
+      error: { code: "interaction-event-failed", operation: "interaction.dispatch.resize" },
+    };
+    expect(app.interaction.dispatch(resize)).toMatchObject(rejected);
+    await expect(app.interaction.dispatchAsync(resize)).resolves.toMatchObject(rejected);
+    await expect(app.interaction.dispatchBatchAsync([key, resize, key])).resolves.toMatchObject([
+      { ok: true },
+      rejected,
+      { ok: true },
+    ]);
+    expect(app.interaction.snapshot.viewport).toEqual(viewport);
+    await app.close();
+  });
+
   it("keeps a non-empty media request readable when ConPTY lacks Kitty evidence", async () => {
     const input = new TestInput();
     const output = new TestOutput();

@@ -64,7 +64,10 @@ void receipt;
 ```
 
 Programmatic keyboard, pointer and resize dispatch belong to `sytui/testing`,
-not to the application contract. Use one lifecycle owner: do not run a SyTUI
+not to the application contract. `app.interaction.dispatch*` rejects a `resize`
+event with `interaction-event-failed` (operation `interaction.dispatch.resize`):
+the terminal stream owns the viewport, so resize the stream or use
+`user.resize`. Use one lifecycle owner: do not run a SyTUI
 app inside another component that also owns raw mode, process signals,
 terminal restoration or stdin parsing.
 

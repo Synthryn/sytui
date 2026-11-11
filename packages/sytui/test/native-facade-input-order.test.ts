@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   CommandRegistry,
@@ -288,5 +291,45 @@ describe("native facade input ordering", () => {
     await routeEvents(fixture, [semanticKey(3n, "d")]);
 
     expect(keys).toEqual(["a", "b", "d"]);
+  });
+
+  it("logs rejected routes to the SYTUI_LOG file instead of dropping them", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sytui-route-log-"));
+    const file = join(dir, "log.jsonl");
+    vi.stubEnv("SYTUI_LOG", `warn,file=${file}`);
+    const stderr = vi.spyOn(process.stderr, "write");
+    const stdout = vi.spyOn(process.stdout, "write");
+    try {
+      const fixture = createFixture([], [], true);
+      await routeNativeInputRecords(
+        fixture.state,
+        [recordKey("malformed", "c", ["ctrl"])],
+        [admission("malformed")],
+      );
+      await routeEvents(
+        fixture,
+        [semanticKey(9n, "c", ["control"])],
+        [admission("9", { transaction: "malformed" })],
+      );
+      const records = readFileSync(file, "utf8")
+        .trim()
+        .split("\n")
+        .map((line): unknown => JSON.parse(line));
+      expect(records).toHaveLength(2);
+      for (const record of records) {
+        expect(record).toMatchObject({
+          level: "warn",
+          event: "sytui.native.route-rejected",
+          code: "interaction-target-invalid",
+        });
+        expect(JSON.stringify(record)).toContain('"operation":"interaction.native.route');
+      }
+      expect(stderr).not.toHaveBeenCalled();
+      expect(stdout).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+      vi.restoreAllMocks();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

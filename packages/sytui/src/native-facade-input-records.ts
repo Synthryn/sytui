@@ -9,6 +9,9 @@ import type {
   PendingNativeInputEntry,
 } from "./native-facade-input.ts";
 
+import type { InteractionError } from "./core/index.ts";
+import { logEvent } from "./logging.ts";
+
 type NativeRecordRouteResults = Awaited<
   ReturnType<NativeInteractionRouteBridge["dispatchInputRecordsBatchAsync"]>
 >;
@@ -85,15 +88,24 @@ export async function routeNativeInputRecordsInOrder(
   else await state.suppressNativeResize(route);
 }
 
+/** An unroutable event is not fatal; record why in the SYTUI_LOG file, never on the TTY. */
+export function tolerateNativeRouteRejection(error: InteractionError): void {
+  if (error.code !== "interaction-target-invalid") throw new Error(error.remedy);
+  logEvent("warn", "sytui.native.route-rejected", {
+    code: error.code,
+    operation: error.operation,
+    expected: error.expected,
+    received: error.received,
+  });
+}
+
 function consumeNativeRecord(
   routeBridge: NativeInteractionRouteBridge,
   record: NativeInputRecord,
   admission: NativeInputAdmission | undefined,
 ): void {
   const result = routeBridge.dispatchInputRecordConsumed(record, admission);
-  if (!result.ok && result.error.code !== "interaction-target-invalid") {
-    throw new Error(result.error.remedy);
-  }
+  if (!result.ok) tolerateNativeRouteRejection(result.error);
 }
 
 function recordNativeRecordRouteReceipts(
@@ -109,9 +121,7 @@ function recordNativeRecordRouteReceipts(
     const sourceIndex = routableIndexes[index];
     if (sourceIndex === undefined) throw new Error("native input record route has no source index");
     if (!result.ok) {
-      if (result.error.code !== "interaction-target-invalid") {
-        throw new Error(result.error.remedy);
-      }
+      tolerateNativeRouteRejection(result.error);
     } else if (routableBelongsToRead[index]) {
       const entry = pendingEntries.find((candidate) => candidate.sourceIndex === sourceIndex);
       if (entry !== undefined) entry.receipt = result.value;

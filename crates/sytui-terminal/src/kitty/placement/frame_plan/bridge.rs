@@ -12,6 +12,7 @@ use super::validation::{
     failure_cleanup_commands, preflight_cleanup_budget, preflight_output_budget, proof_matches,
     validate_encoded_budget, validate_plan,
 };
+use crate::kitty::transfer::temp_file::sweep_stale_kitty_temp_files;
 use crate::kitty_crop::KittyCropResult;
 use crate::{
     GraphicsResourceKey, GraphicsResourceLedger, KittyFrameEnvelope, KittyGraphicsCapabilities,
@@ -92,6 +93,7 @@ impl KittyFrameBridge {
     /// Construct an empty bridge with no terminal-side identities.
     #[must_use]
     pub fn new() -> Self {
+        sweep_stale_kitty_temp_files();
         Self {
             generation: None,
             resize_generation: 0,
