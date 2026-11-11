@@ -53,7 +53,7 @@ function pointerRoot(
     }),
   );
   const targetBindings = [
-    ["1", "root/key:1"],
+    ["1", "root/index:0"],
     ["2", "root"],
   ].map(([publicNode, hostIdentity]) => {
     const handle = reconciled.handles.get(hostIdentity);
