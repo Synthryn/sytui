@@ -4,8 +4,8 @@ use std::sync::{Arc, atomic::AtomicBool};
 use sytui_terminal::{
     CompositionFeature, GeometryProbe, GeometryProbeKind, GraphicsEncoding, KittyFrameBridge,
     KittyFrameEnvelope, KittyGraphicsProbe, PhysicalTerminal, ProbeEventSink, ProbeGeneration,
-    ProbeStart, ProbeSubmission, SessionError, TerminalCapabilities, TerminalInputEvent,
-    TerminalSession, TerminalSize, TransferRouteEvidence, is_device_attributes,
+    ProbeStart, ProbeSubmission, TerminalCapabilities, TerminalInputEvent, TerminalSession,
+    TerminalSize, TransferRouteEvidence, is_device_attributes,
 };
 
 use super::io::{
@@ -109,17 +109,13 @@ impl NativeTerminal {
             BindingError::internal(format!("native physical terminal failed to open: {error}"))
         })?;
         // The terminal cursor shows only where a frame places a caret. Left visible, it rests
-        // wherever the last write ended and follows every repaint. A terminal without cursor
-        // control keeps its own cursor.
+        // wherever the last write ended and follows every repaint.
         if vt_controls_allowed {
-            match session.set_cursor_visible(false) {
-                Ok(()) | Err(SessionError::Platform(_)) => {}
-                Err(error) => {
-                    return Err(BindingError::internal(format!(
-                        "native physical terminal could not hide its cursor: {error}"
-                    )));
-                }
-            }
+            session.hide_owned_cursor().map_err(|error| {
+                BindingError::internal(format!(
+                    "native physical terminal could not hide its cursor: {error}"
+                ))
+            })?;
         }
         // PhysicalTerminal owns the process-monotonic epoch. Share it with
         // the probe coordinator before any reply can be trusted.

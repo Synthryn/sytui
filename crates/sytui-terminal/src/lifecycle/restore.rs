@@ -135,10 +135,27 @@ where
     ///
     /// Returns an error when the session is inactive, unsupported, or the platform write fails.
     pub fn set_cursor_visible(&mut self, visible: bool) -> Result<(), SessionError> {
-        self.ensure_control_ready(Operation::Cursor, RETRY_CURSOR)?;
         if !self.capabilities.cursor {
+            self.ensure_control_ready(Operation::Cursor, RETRY_CURSOR)?;
             return Err(SessionError::Platform(PlatformError::Unsupported));
         }
+        self.write_cursor_visibility(visible)
+    }
+
+    /// Hide the cursor of a terminal this session owns outright, without capability evidence.
+    ///
+    /// A full-screen owner that already positions the cursor with VT controls may hide it; the
+    /// hidden state is remembered, so restoration shows the cursor again.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the session is inactive or the write fails.
+    pub fn hide_owned_cursor(&mut self) -> Result<(), SessionError> {
+        self.write_cursor_visibility(false)
+    }
+
+    fn write_cursor_visibility(&mut self, visible: bool) -> Result<(), SessionError> {
+        self.ensure_control_ready(Operation::Cursor, RETRY_CURSOR)?;
         if visible != self.intent.cursor_hidden && self.control_retry & RETRY_CURSOR == 0 {
             return Ok(());
         }
