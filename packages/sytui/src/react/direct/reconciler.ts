@@ -189,7 +189,7 @@ function createHostConfig(
 ): DirectHostConfig {
   return {
     ...createDirectHostMethods(sink),
-    rendererPackageName: "@sytui/react",
+    rendererPackageName: "sytui",
     rendererVersion: "0.0.0",
     supportsMutation: true,
     supportsPersistence: false,

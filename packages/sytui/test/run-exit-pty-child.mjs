@@ -1,6 +1,5 @@
 import { createElement, useEffect } from "react";
-import { run } from "sytui";
-import { useApp } from "../src/react/index.ts";
+import { run, useApp } from "sytui";
 
 // A tiny `run()` app: it renders, then leaves through useApp().exit().
 function Screen() {

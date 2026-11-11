@@ -50,7 +50,6 @@ function testArtifactFailure(code: string, message: string, path?: string): Erro
   return new Error(`${code}: ${message}${location}`);
 }
 
-
 function createNativeManifestFixture() {
   const root = fs.mkdtempSync(join(tmpdir(), "sytui-native-manifest-fixture-"));
   try {
@@ -1278,7 +1277,10 @@ describe("host native loader", () => {
   });
 
   it("binds identity to the provenance snapshot verified before loading", () => {
-    const provenancePath = join(PACKAGE_ROOT, NATIVE_PROVENANCE_SCHEMA.paths.buildRecords.provenance);
+    const provenancePath = join(
+      PACKAGE_ROOT,
+      NATIVE_PROVENANCE_SCHEMA.paths.buildRecords.provenance,
+    );
     const original = fs.readFileSync(provenancePath, "utf8");
     const tamper = tamperProvenanceAfterFirstRead(provenancePath, original);
     try {

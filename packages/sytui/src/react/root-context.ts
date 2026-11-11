@@ -198,7 +198,7 @@ export function useAction(commandId: string, handler: UIActionHandler): void {
  * The context the host renders with: the live viewport and any host-supplied
  * fields such as measured scroll. Components re-render when it changes.
  *
- * The root is host-neutral, so the default type is the `@sytui/jsx` context.
+ * The root is host-neutral, so the default type is the JSX-layer context.
  * An app running under the `sytui` facade names the precise host type once,
  * `useRenderContext<RenderContext>()` with `RenderContext` from `sytui`,
  * instead of casting the result; the facade renders the root with that type.

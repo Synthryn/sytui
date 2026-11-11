@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { basename } from "node:path";
-import { resolveNativeArtifactPath } from "../dist/native-loader.js";
+import { resolveNativeArtifactPath } from "../../dist/host/native-loader.js";
 
 assert.equal(process.platform, "win32");
 const artifactPath = resolveNativeArtifactPath();

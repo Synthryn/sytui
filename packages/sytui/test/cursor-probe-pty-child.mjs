@@ -1,8 +1,8 @@
 import process from "node:process";
 
 import { createElement, useState } from "react";
-import { createNativeSession } from "../src/host/index.ts";
-import { run } from "sytui";
+import { createNativeSession } from "../dist/host/index.js";
+import { run } from "../dist/index.js";
 
 // A direct route whose host declares (or withholds) cursor authority. Only the
 // native CSI 6n / CUP challenge can prove absolute addressing to the terminal

@@ -18,8 +18,8 @@ export type SytuiMeasuredScrollLookup = (publicNodeId: string) => SytuiMeasuredS
 
 /**
  * Context supplied to high-level source renders. It extends the host-neutral
- * `@sytui/jsx` context with the applied-commit types, so `useRenderContext()`
- * from `@sytui/react` and a source `render` read the same fields.
+ * `sytui/jsx` context with the applied-commit types, so `useRenderContext()`
+ * from the React layer and a source `render` read the same fields.
  */
 export interface RenderContext extends JsxRenderContext {
   readonly viewport: UIViewport;

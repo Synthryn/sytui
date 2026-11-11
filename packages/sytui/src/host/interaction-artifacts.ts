@@ -10,7 +10,11 @@ import {
   type InteractionResult,
   type InteractionTarget,
 } from "../core/index.ts";
-import { normalizeJsonValue, type AccessibilitySnapshot, type Uint64String } from "../spec/index.ts";
+import {
+  normalizeJsonValue,
+  type AccessibilitySnapshot,
+  type Uint64String,
+} from "../spec/index.ts";
 
 /**
  * Host-neutral interaction metadata supplied with one native commit.
@@ -684,7 +688,7 @@ function shareObject(fields: Readonly<Record<string, SharedField>>): SharedField
 
 /**
  * `value` itself when it is already deeply frozen JSON, as the accessibility projection of
- * `@sytui/core` produces it (the schema normalizer vouches for that by returning its input), else
+ * the core layer produces it (the schema normalizer vouches for that by returning its input), else
  * a frozen deep copy. Anything that is not such JSON, including untrusted input, is copied.
  */
 function adoptFrozenJson<Value>(value: Value, seen: WeakMap<object, object>): Value {

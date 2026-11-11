@@ -325,7 +325,7 @@ describe("direct interaction snapshot", () => {
     expect(snapshot.focusOrder).toEqual([b, i]);
     expect(snapshot.focusScopes).toEqual([{ id: "root", nodeIds: [b, i] }]);
     expect(snapshot.bindings.map((binding) => binding.id)).toEqual([
-      `@sytui/react/${b.toString(10)}/press`,
+      `sytui/${b.toString(10)}/press`,
     ]);
     expect(snapshot.accessibility.revision).toBe(snapshot.sceneRevision);
     expect(snapshot.accessibility.nodes.map((node) => [node.id, node.role, node.name])).toEqual([

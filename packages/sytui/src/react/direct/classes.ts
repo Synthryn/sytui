@@ -42,7 +42,7 @@ export interface ProgramCompiler<Program extends ProgramIdentity> {
 
 export interface ClassPolicyOptions<Program extends ProgramIdentity> {
   readonly compiler: ProgramCompiler<Program>;
-  /** The SYTP packet of one record; `@sytui/react` must not depend on `sytui`, so the host passes it. */
+  /** The SYTP packet of one record; the React layer must not depend on the host, so the host passes it. */
   readonly encode: (record: Program) => Uint8Array;
   /** Throw {@link UnsupportedClassError} instead of dropping and warning. */
   readonly strict?: boolean;

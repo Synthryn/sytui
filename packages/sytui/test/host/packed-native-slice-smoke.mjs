@@ -1,9 +1,12 @@
+// Packed-consumer smoke for the native wake path (D-16): installs the packed `sytui` tarball and drives
+// the bundled `sytui/testing` entry through a commit that only a native-session wake can deliver.
+// The scheduler and raw-session wake semantics are covered in-repo by `native-slice-smoke.mjs`; the
+// packed archive publishes no host entry, so this consumer proves the same path through public API.
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import { promisify } from "node:util";
-import { fileURLToPath } from "node:url";
 import {
   packagedClosureArchives,
   resolveNpmInvocation,
@@ -16,8 +19,28 @@ const npmInvocation = resolveNpmInvocation({
       ? process.env.npm_node_execpath
       : process.execPath,
 });
-const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const packageNames = ["@sytui/spec", "@sytui/core", "@sytui/jsx", "@sytui/host-node"];
+
+const PROBE_SOURCE = String.raw`
+import assert from "node:assert/strict";
+import { createElement, useEffect, useState } from "react";
+import { Text } from "sytui";
+import { render } from "sytui/testing";
+
+function Ticker() {
+  const [ticks, setTicks] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setTicks((value) => value + 1), 10);
+    return () => clearInterval(timer);
+  }, []);
+  return createElement(Text, null, "native wake tick " + (ticks >= 3 ? "settled" : "pending"));
+}
+
+const result = await render(createElement(Ticker));
+assert.match(result.frame(), /native wake tick/u);
+await result.findByText("native wake tick settled");
+await result.unmount();
+process.exit(0);
+`;
 
 function runtimeCommand() {
   const requested = process.argv[2] ?? "node";
@@ -27,24 +50,32 @@ function runtimeCommand() {
   throw new Error(`unsupported packed runtime: ${requested}`);
 }
 
-async function run() {
+function packedArchive() {
   const closureDirectory = process.env.SYTUI_PACKAGED_CLOSURE_DIR;
   if (closureDirectory === undefined) {
     throw new Error("SYTUI_PACKAGED_CLOSURE_DIR is required for packed native slice smoke");
   }
-  const archives = packagedClosureArchives(closureDirectory, packageNames);
+  const archive = packagedClosureArchives(closureDirectory, ["sytui"]).get("sytui");
+  if (archive === undefined) throw new Error("missing packed archive for sytui");
+  return archive;
+}
+
+async function run() {
+  const archive = packedArchive();
   const temporaryDirectory = await mkdtemp(join(tmpdir(), "sytui-packed-native-slice-"));
   try {
-    const dependencies = Object.fromEntries(
-      packageNames.map((name) => {
-        const archive = archives.get(name);
-        if (archive === undefined) throw new Error(`missing packed archive for ${name}`);
-        return [name, `file:${archive}`];
-      }),
-    );
     await writeFile(
       join(temporaryDirectory, "package.json"),
-      `${JSON.stringify({ name: "sytui-packed-native-slice", private: true, type: "module", dependencies }, null, 2)}\n`,
+      `${JSON.stringify(
+        {
+          name: "sytui-packed-native-slice",
+          private: true,
+          type: "module",
+          dependencies: { sytui: `file:${archive}`, react: "19.3.0" },
+        },
+        null,
+        2,
+      )}\n`,
     );
     await execFileAsync(
       npmInvocation.command,
@@ -59,23 +90,12 @@ async function run() {
       ],
       {
         cwd: temporaryDirectory,
-        env: {
-          ...process.env,
-          npm_config_cache: join(temporaryDirectory, "npm-cache"),
-          npm_config_loglevel: "error",
-        },
+        env: { ...process.env, npm_config_loglevel: "error" },
         maxBuffer: 1_000_000,
       },
     );
-    const source = await readFile(join(packageRoot, "test/native-slice-smoke.mjs"), "utf8");
-    const rewritten = source.replace(
-      'import * as host from "../dist/index.js";',
-      'const host = await import("../../src/host/index.ts");',
-    );
-    if (rewritten === source)
-      throw new Error("packed native slice smoke import boundary was not rewritten");
     const probePath = join(temporaryDirectory, "probe.mjs");
-    await writeFile(probePath, rewritten);
+    await writeFile(probePath, PROBE_SOURCE);
     await execFileAsync(runtimeCommand(), [probePath], {
       cwd: temporaryDirectory,
       env: process.env,

@@ -17,7 +17,6 @@ import { parseSync, Visitor } from "oxc-parser";
 import {
   assertPackageInventory,
   assertRuntimeDependencyGraph,
-  packageBuildOrder,
   packageEntries,
   publicExportSubpaths,
   publicExportTargets,
@@ -36,29 +35,11 @@ const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const NODE_ENGINE = ">=22.22.1 <23";
 const BUN_ENGINE = ">=1.3 <2";
-const EXPECTED_PACKAGE_NAMES = Object.freeze([
-  "sytui",
-  "@sytui/controllers",
-  "@sytui/core",
-  "@sytui/host-node",
-  "@sytui/jsx",
-  "@sytui/react",
-  "@sytui/spec",
-  "@sytui/testing",
-]);
+const EXPECTED_PACKAGE_NAMES = Object.freeze(["sytui"]);
 const EXPECTED_WORKSPACE_PACKAGE_NAMES = EXPECTED_PACKAGE_NAMES;
-const EXPECTED_PACKAGE_ENGINES = Object.freeze(
-  Object.fromEntries(
-    EXPECTED_PACKAGE_NAMES.map((name) => [
-      name,
-      Object.freeze(
-        name === "@sytui/host-node"
-          ? { node: NODE_ENGINE, bun: BUN_ENGINE }
-          : { node: NODE_ENGINE },
-      ),
-    ]),
-  ),
-);
+const EXPECTED_PACKAGE_ENGINES = Object.freeze({
+  sytui: Object.freeze({ node: NODE_ENGINE, bun: BUN_ENGINE }),
+});
 
 function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
@@ -82,8 +63,6 @@ function packageManifests(packagesRoot = PACKAGES_ROOT) {
     EXPECTED_WORKSPACE_PACKAGE_NAMES.toSorted((left, right) => left.localeCompare(right)),
     "workspace package set must be canonical",
   );
-  const react = discovered.find(({ manifest }) => manifest.name === "@sytui/react");
-  assert.equal(react?.manifest.private, true, "@sytui/react must remain private staging");
   return discovered
     .filter(({ manifest }) => releaseNames.has(manifest.name))
     .map(({ manifest }) => manifest);
@@ -270,7 +249,7 @@ function assertExportAndArchivePaths() {
 }
 
 function duplicateArchiveListing() {
-  return readPackedArchiveEntries("unused.tgz", "@sytui/core", {}, (_command, args) =>
+  return readPackedArchiveEntries("unused.tgz", "sytui", {}, (_command, args) =>
     args[0] === "-tf"
       ? "package/dist/index.js\npackage/dist/index.js\n"
       : "-rw-r--r-- user/group 1 2026-01-01 package/dist/index.js\n-rw-r--r-- user/group 1 2026-01-01 package/dist/index.js\n",
@@ -281,27 +260,7 @@ function assertPackedGraph() {
   const entries = packageEntries();
   assertPackageInventory(EXPECTED_PACKAGE_NAMES, entries);
   assertRuntimeDependencyGraph(EXPECTED_PACKAGE_NAMES, entries);
-  const buildOrder = packageBuildOrder(EXPECTED_PACKAGE_NAMES, entries);
-  assert.equal(new Set(buildOrder).size, buildOrder.length, "package build order is duplicated");
-  const positions = new Map(buildOrder.map((name, index) => [name, index]));
-  for (const name of EXPECTED_PACKAGE_NAMES) {
-    const position = positions.get(name);
-    assert.notEqual(position, undefined);
-    for (const dependency of Object.keys(entries.get(name)?.manifest.dependencies || {})) {
-      if (name === "@sytui/react" && dependency === "react-reconciler") continue;
-      if (
-        name === "sytui" &&
-        (dependency === "@internationalized/date" ||
-          dependency === "postcss" ||
-          dependency === "react-stately" ||
-          dependency === "tailwindcss")
-      )
-        continue;
-      const dependencyPosition = positions.get(dependency);
-      assert.notEqual(dependencyPosition, undefined);
-      assert.ok(dependencyPosition < position, `${dependency} must build before ${name}`);
-    }
-  }
+  assert.ok(packageEntries().has("sytui"));
   assert.throws(duplicateArchiveListing, /duplicate entry/u);
 }
 
@@ -342,7 +301,6 @@ test("keeps the facade export map on its canonical public roots", () => {
     "./testing",
     "./jsx-runtime",
     "./jsx-dev-runtime",
-    "./_internal/host",
     "./_internal/docs",
     "./package.json",
   ]);
@@ -361,11 +319,6 @@ test("keeps the facade export map on its canonical public roots", () => {
   assert.deepEqual(facade.exports["./jsx-dev-runtime"], {
     types: "./dist/jsx-dev-runtime.d.ts",
     import: "./dist/jsx-dev-runtime.bundle.js",
-  });
-  // In-repo test harness only (caller-driven hosted app); not an application entry point.
-  assert.deepEqual(facade.exports["./_internal/host"], {
-    types: "./dist/host-internal.d.ts",
-    import: "./dist/host-internal.bundle.js",
   });
   // Showcase only (every component's doc module); not an application entry point.
   assert.deepEqual(facade.exports["./_internal/docs"], {
@@ -454,13 +407,9 @@ test("requires the declared Node evidence cell in standalone CI", () => {
   assert.match(unicodeJob, /node-version: \$\{\{ matrix\.node-version \}\}/u);
   assert.match(
     unicodeJob,
-    /npm run build --workspace=@sytui\/spec\s+npm run build --workspace=@sytui\/core\s+npm run build --workspace=@sytui\/controllers/u,
+    /npm exec --workspace=sytui -- vitest run --config vitest\.config\.ts --project controllers test\/controllers\/unicode-grapheme-contract\.test\.ts/u,
   );
-  assert.doesNotMatch(unicodeJob, /npm run build:typescript/u);
-  assert.match(
-    unicodeJob,
-    /npm run test:fast --workspace=@sytui\/controllers -- test\/unicode-grapheme-contract\.test\.ts/u,
-  );
+  assert.doesNotMatch(unicodeJob, /npm run build/u);
 });
 
 test("pins the Unicode contract job to the minimum Node cell", () => {
@@ -507,7 +456,7 @@ test("keeps native artifact selection and uploads safe across job reruns", () =>
   );
   assert.match(
     aggregateJob,
-    /name: sytui-linux-native\s+path: packages\/sytui-host-node\/dist\/native\s+if-no-files-found: error\s+overwrite: true/u,
+    /name: sytui-linux-native\s+path: packages\/sytui\/dist\/native\s+if-no-files-found: error\s+overwrite: true/u,
   );
   assert.match(
     aggregateJob,
@@ -612,33 +561,23 @@ test("scans executable imports without matching generated source text", () => {
       join(sourceDirectory, "fixture.ts"),
       [
         'const generatedStatic = `import { ignored } from "./support/conformance/index.ts"`;',
-        'const generatedDynamic = "import(\\"@sytui/testing\\")";',
-        'import { runtime } from "../src/core/index.ts";',
-        'const lazy = import("../src/controllers/index.ts");',
+        'const generatedDynamic = "import(\\"tailwindcss\\")";',
+        'import { runtime } from "react-stately";',
+        'const lazy = import("postcss");',
         "void generatedStatic; void generatedDynamic; void runtime; void lazy;",
       ].join("\n"),
     );
 
     assert.deepEqual(
-      sourcePackageImports(
-        directory,
-        ["@sytui/testing", "@sytui/core", "@sytui/controllers"],
-        "fixture",
-      ),
-      new Set(["@sytui/core", "@sytui/controllers"]),
+      sourcePackageImports(directory, ["tailwindcss", "react-stately", "postcss"], "fixture"),
+      new Set(["react-stately", "postcss"]),
     );
     assert.throws(
       () =>
         assertRuntimeDependencyDeclarations(
-          new Map([
-            ["fixture", { directory, manifest: { name: "fixture", dependencies: {} } }],
-            [
-              "@sytui/controllers",
-              { directory, manifest: { name: "@sytui/controllers", dependencies: {} } },
-            ],
-          ]),
+          new Map([["fixture", { directory, manifest: { name: "fixture", dependencies: {} } }]]),
         ),
-      /fixture imports @sytui\/controllers without a runtime dependency/u,
+      /fixture imports react-stately without a runtime dependency/u,
     );
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -652,11 +591,11 @@ test("keeps workspace manifests, lockfile entries, and package links synchronize
 
 test("rejects a missing release package from the packed inventory", () => {
   const entries = packageEntries(EXPECTED_PACKAGE_NAMES);
-  entries.delete("@sytui/core");
+  entries.delete("sytui");
   entries.set("@sytui/unknown", { directory: "unused", manifest: { name: "@sytui/unknown" } });
   assert.throws(
     () => assertPackageInventory(EXPECTED_PACKAGE_NAMES, entries),
-    /missing extraction package manifest for @sytui\/core/u,
+    /missing extraction package manifest for sytui/u,
   );
 });
 
@@ -680,7 +619,7 @@ test("rejects an unexpected package before deriving the release subset", () => {
       mkdirSync(packageDirectory);
       writeFileSync(
         join(packageDirectory, "package.json"),
-        `${JSON.stringify({ name, private: name === "@sytui/react" })}\n`,
+        `${JSON.stringify({ name, private: true })}\n`,
       );
     }
     const unexpectedDirectory = join(directory, "extra");

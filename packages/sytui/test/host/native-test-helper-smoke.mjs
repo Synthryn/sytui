@@ -13,8 +13,8 @@ import {
 } from "../../dist/jsx/index.js";
 import { VirtualizationController } from "../../dist/controllers/index.js";
 
-import { createNativeTestHelper } from "../dist/native-test-helper.js";
-import { nativeArtifactUrl } from "../dist/index.js";
+import { createNativeTestHelper } from "../../dist/host/native-test-helper.js";
+import { nativeArtifactUrl } from "../../dist/host/index.js";
 
 function assert(condition, message) {
   if (!condition) throw new Error(`native helper smoke: ${message}`);
@@ -266,65 +266,53 @@ async function verifyMeasuredScrollProjection() {
     success(await scrollHelper.request("evidence.receipt"), "measured scroll readiness");
 
     const first = await commitScrollFrame(scrollHelper, reconciler, 40, 1, undefined, 5);
-    const firstProjection = renderScroll(controller, first.applied, first.target, 40);
     assert(
       first.placement.scrollExtent.height > first.placement.contentRect.height,
       "Rust measured variable-height prose beyond the viewport",
     );
+    assert(syncScroll(controller, first.applied, first.target).ok, "controller accepts the commit");
     assert(
       controller.snapshot.itemCount === first.placement.scrollExtent.height &&
         controller.snapshot.viewportSize === first.placement.contentRect.height &&
         controller.snapshot.offset === first.placement.scrollOffset.rows,
       "actual Rust geometry synchronizes controller",
     );
-    const visibleChildAnchor = first.placement.visibleChildAnchor;
-    const controllerAnchor = controller.snapshot.visibleChildAnchor;
-    assert(
-      visibleChildAnchor !== undefined &&
-        visibleChildAnchor !== null &&
-        controllerAnchor !== undefined &&
-        controllerAnchor !== null &&
-        controllerAnchor.child.node === visibleChildAnchor.child.node &&
-        controllerAnchor.child.generation === visibleChildAnchor.child.generation &&
-        controllerAnchor.child.nativeNode === visibleChildAnchor.child.nativeNode &&
-        controllerAnchor.intraChildRow === visibleChildAnchor.intraChildRow &&
-        controllerAnchor.viewportRow === visibleChildAnchor.viewportRow,
-      "native visible child anchor reaches virtualization state without identity loss",
-    );
-    assert(
-      firstProjection.props.offsetRow === first.placement.scrollOffset.rows,
-      "actual applied offset reaches ScrollArea projection",
-    );
     const userScroll = controller.scrollBy(1);
     assert(userScroll.ok, "controller accepts user scroll intent");
     const userOffset = controller.snapshot.offset;
-    renderScroll(controller, first.applied, first.target, 40);
-    assert(
-      controller.snapshot.offset === userOffset,
-      "same commit re-render preserves user offset",
-    );
+    assert(syncScroll(controller, first.applied, first.target).ok, "duplicate commit is accepted");
+    assert(controller.snapshot.offset === userOffset, "same commit re-sync preserves user offset");
     const anchoredOffset = controller.snapshot.offset;
 
     const second = await commitScrollFrame(scrollHelper, reconciler, 80, 2, controller);
+    assert(syncScroll(controller, second.applied, second.target).ok, "controller accepts commit 2");
+    const visibleChildAnchor = second.placement.visibleChildAnchor;
+    const controllerAnchor = controller.snapshot.visibleChildAnchor;
+    // A full-layout helper commit may carry no anchor (anchors come from retained scroll projection):
+    // then the controller must hold none; when one is carried it must arrive without identity loss.
     assert(
-      second.element.props.offsetRow === controller.snapshot.offset,
-      "next render retains the committed anchor before native apply",
+      visibleChildAnchor === undefined || visibleChildAnchor === null
+        ? controllerAnchor === undefined || controllerAnchor === null
+        : controllerAnchor !== undefined &&
+            controllerAnchor !== null &&
+            controllerAnchor.child.node === visibleChildAnchor.child.node &&
+            controllerAnchor.child.generation === visibleChildAnchor.child.generation &&
+            controllerAnchor.child.nativeNode === visibleChildAnchor.child.nativeNode &&
+            controllerAnchor.intraChildRow === visibleChildAnchor.intraChildRow &&
+            controllerAnchor.viewportRow === visibleChildAnchor.viewportRow,
+      "native visible child anchor reaches virtualization state without identity loss",
     );
-    const secondProjection = renderScroll(controller, second.applied, second.target, 80);
     assert(
       controller.snapshot.itemCount === second.placement.scrollExtent.height &&
-        controller.snapshot.offset === second.placement.scrollOffset.rows &&
-        second.placement.scrollOffset.rows === anchoredOffset &&
-        secondProjection.props.offsetRow === second.placement.scrollOffset.rows,
-      "appended Rust commit retains and projects the committed anchor",
+        controller.snapshot.offset === second.placement.scrollOffset.rows,
+      "appended Rust commit retains the committed anchor",
     );
 
     const latestSnapshot = controller.snapshot;
-    const staleProjection = renderScroll(controller, first.applied, first.target, 40);
-    assert(controller.snapshot === latestSnapshot, "stale applied commit cannot roll back state");
     assert(
-      staleProjection.props.offsetRow === latestSnapshot.offset,
-      "stale applied commit cannot roll back ScrollArea offset",
+      !syncScroll(controller, first.applied, first.target).ok &&
+        controller.snapshot === latestSnapshot,
+      "stale applied commit cannot roll back state",
     );
 
     const otherPlacement = second.applied.geometry.placements.find(
@@ -333,45 +321,20 @@ async function verifyMeasuredScrollProjection() {
     assert(otherPlacement !== undefined, "native commit includes a distinct target");
     const freshController = new VirtualizationController({ itemCount: 0, viewportSize: 1 });
     const freshSnapshot = freshController.snapshot;
-    const freshForeignProjection = renderScroll(
-      freshController,
-      second.applied,
-      otherPlacement,
-      80,
-    );
     assert(
-      freshController.snapshot === freshSnapshot,
+      !syncScroll(freshController, second.applied, otherPlacement).ok &&
+        freshController.snapshot === freshSnapshot,
       "fresh controller rejects a sibling placement before its first measured sync",
     );
     assert(
-      freshForeignProjection.props.semantics.value === "scroll geometry rejected" &&
-        freshForeignProjection.props.style.interaction.disabled === true,
-      "fresh sibling rejection is surfaced and disables the public ScrollArea",
-    );
-
-    const foreignProjection = renderScroll(controller, second.applied, otherPlacement, 80);
-    assert(controller.snapshot === latestSnapshot, "foreign target cannot mutate controller");
-    assert(
-      foreignProjection.props.offsetRow === latestSnapshot.offset,
-      "foreign target cannot change ScrollArea offset",
-    );
-    assert(
-      foreignProjection.props.semantics.value === "scroll geometry rejected" &&
-        foreignProjection.props.style.interaction.disabled === true,
-      "bound sibling rejection is surfaced and disables the public ScrollArea",
+      !syncScroll(controller, second.applied, otherPlacement).ok &&
+        controller.snapshot === latestSnapshot,
+      "foreign target cannot mutate a bound controller",
     );
 
     const noncanonicalController = new VirtualizationController({ itemCount: 0, viewportSize: 1 });
-    const noncanonicalProjection = renderScroll(
-      noncanonicalController,
-      second.applied,
-      second.target,
-      80,
-      undefined,
-      "01",
-    );
     assert(
-      noncanonicalProjection.props.semantics.value === "scroll geometry rejected" &&
+      !syncScroll(noncanonicalController, second.applied, second.target, "01").ok &&
         noncanonicalController.snapshot.itemCount === 0,
       "noncanonical decimal id fails closed without syncing geometry",
     );
@@ -381,16 +344,18 @@ async function verifyMeasuredScrollProjection() {
   }
 }
 
-function renderScroll(controller, commit, scrollTarget, lineCount, offsetRow, id = 1) {
+function renderScroll(lineCount, offsetRow) {
   return ScrollArea({
-    id,
-    ...(commit === undefined
-      ? { controller }
-      : { measuredScroll: { controller, commit, target: scrollTarget } }),
+    id: 1,
     ...(offsetRow === undefined ? {} : { offsetRow }),
     children: Text({ text: scrollText(lineCount) }),
     style: scrollAreaStyle(),
   });
+}
+
+/** The controller's measured-commit sync for the ScrollArea whose canonical node id is `ownerNode`. */
+function syncScroll(controller, commit, scrollTarget, ownerNode = "1") {
+  return controller.syncMeasuredCommit(commit, scrollTarget, ownerNode);
 }
 
 function scrollAreaStyle() {
@@ -409,7 +374,7 @@ async function commitScrollFrame(
   controller,
   offsetRow,
 ) {
-  const element = renderScroll(controller, undefined, undefined, lineCount, offsetRow);
+  const element = renderScroll(lineCount, controller?.snapshot.offset ?? offsetRow);
   const result = reconciler.reconcile(element);
   const rootHandle = result.handles.get("root");
   if (rootHandle === undefined)

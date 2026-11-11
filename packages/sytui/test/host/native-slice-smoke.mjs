@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 
-import * as host from "../dist/index.js";
+import * as host from "../../dist/host/index.js";
 
 assert.equal("selectHostEngine" in host, false);
 

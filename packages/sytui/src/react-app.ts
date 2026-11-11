@@ -139,7 +139,7 @@ function createReactRoot(
  * Start one application and own the process boundary: signal handlers,
  * fatal-failure cleanup and terminal restoration, per the default interrupt
  * policy (override with `advanced.interrupts`). The tree leaves through
- * `useApp().exit()` from `@sytui/react` or the handle's `exit()`.
+ * `useApp().exit()` from `sytui` or the handle's `exit()`.
  */
 export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   let app: SytuiApp<null> | null = null;

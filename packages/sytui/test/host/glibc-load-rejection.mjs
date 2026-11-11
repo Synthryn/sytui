@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { loadNativeBinding } from "../dist/index.js";
+import { loadNativeBinding } from "../../dist/host/index.js";
 
 const report = process.report;
 assert.ok(report, "Node did not expose process.report");

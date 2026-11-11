@@ -1,5 +1,5 @@
 import { createElement as h, useEffect, useState } from "react";
-import { Button, Text } from "sytui";
+import { Button, Text } from "../dist/index.js";
 import { createHostedApp } from "../dist/host-internal.js";
 
 const FRAME_MS = 16;

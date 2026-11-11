@@ -3,7 +3,7 @@ import { isSemanticRole, semanticRoleSemantics, type SemanticRole } from "./spec
 import type { DirectInstance } from "./react/index.ts";
 
 const MAX_NAME = 512;
-const PRESS_COMMAND = /^@sytui\/react\/(\d+)\/press$/u;
+const PRESS_COMMAND = /^sytui\/(\d+)\/press$/u;
 
 function isHandler(value: unknown): value is (event: unknown) => unknown {
   return typeof value === "function";
@@ -56,7 +56,7 @@ export function hasHandler(instance: DirectInstance, names: readonly string[]): 
 }
 
 export function pressCommandId(node: bigint): string {
-  return `@sytui/react/${node.toString(10)}/press`;
+  return `sytui/${node.toString(10)}/press`;
 }
 
 export function pressCommandNode(commandId: string): bigint | null {

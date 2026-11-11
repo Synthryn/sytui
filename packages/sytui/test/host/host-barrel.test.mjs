@@ -3,8 +3,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-const declaration = readFileSync(join(import.meta.dirname, "..", "..", "dist", "host", "index.d.ts"), "utf8");
-const runtimeEntry = readFileSync(join(import.meta.dirname, "..", "..", "dist", "host", "index.js"), "utf8");
+const declaration = readFileSync(
+  join(import.meta.dirname, "..", "..", "dist", "host", "index.d.ts"),
+  "utf8",
+);
+const runtimeEntry = readFileSync(
+  join(import.meta.dirname, "..", "..", "dist", "host", "index.js"),
+  "utf8",
+);
 
 test("keeps native bridge implementation types private to the host root", async () => {
   const host = await import("../../dist/host/index.js");
