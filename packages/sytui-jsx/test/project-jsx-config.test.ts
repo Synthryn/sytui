@@ -89,7 +89,7 @@ function aliasTarget(specifier: string): string | undefined {
 describe("project JSX configuration", () => {
   it.each([
     ["tsconfig.sytui.json", "@sytui/jsx/jsx-runtime"],
-    ["tsconfig.json", "sytui/legacy-native/jsx-runtime"],
+    ["tsconfig.json", "sytui/jsx-runtime"],
   ] as const)("TypeScript emits the configured %s JSX runtime", (config, runtime) => {
     expect(emitWithTypeScript(config)).toContain(`from "${runtime}"`);
   });
@@ -101,12 +101,6 @@ describe("project JSX configuration", () => {
     );
     expect(aliasTarget("sytui/jsx-dev-runtime")).toBe(
       join(projectRoot, "packages/sytui/src/jsx-dev-runtime.ts"),
-    );
-    expect(aliasTarget("sytui/legacy-native/jsx-runtime")).toBe(
-      join(projectRoot, "packages/sytui/src/legacy-native/jsx-runtime.ts"),
-    );
-    expect(aliasTarget("sytui/legacy-native/jsx-dev-runtime")).toBe(
-      join(projectRoot, "packages/sytui/src/legacy-native/jsx-dev-runtime.ts"),
     );
     expect(aliasTarget("@sytui/jsx")).toBe(join(projectRoot, "packages/sytui-jsx/src/index.ts"));
     expect(aliasTarget("@sytui/jsx/jsx-runtime")).toBe(
@@ -120,8 +114,8 @@ describe("project JSX configuration", () => {
   });
 
   it.each([
-    ["public serve", sytuiRootOxcOptions("serve"), "sytui/legacy-native/jsx-dev-runtime"],
-    ["public build", sytuiRootOxcOptions("build"), "sytui/legacy-native/jsx-runtime"],
+    ["public serve", sytuiRootOxcOptions("serve"), "sytui/jsx-dev-runtime"],
+    ["public build", sytuiRootOxcOptions("build"), "sytui/jsx-runtime"],
     ["internal serve", workspaceOxcJsxOptions("serve"), "@sytui/jsx/jsx-dev-runtime"],
     ["internal build", workspaceOxcJsxOptions("build"), "@sytui/jsx/jsx-runtime"],
   ] as const)("Vite Oxc emits %s runtime imports", async (_mode, options, expectedRuntime) => {

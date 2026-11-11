@@ -8,7 +8,7 @@ import {
 export function sytuiRootOxcOptions(
   command: "serve" | "build",
 ): ReturnType<typeof workspaceOxcJsxOptions> {
-  return workspaceOxcJsxOptions(command, "sytui/legacy-native");
+  return workspaceOxcJsxOptions(command, "sytui");
 }
 
 export default defineConfig(({ command }) => ({
