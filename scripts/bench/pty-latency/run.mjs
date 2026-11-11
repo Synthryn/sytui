@@ -33,6 +33,7 @@ import { checkBudget, keyFrameTotals, measureBursts, parseBudget, summarize } fr
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const BURST_GAP_MS = 50;
 const KEY_QUIET_S = 0.2;
+const FRAME_SPLIT_MS = 5;
 const click = (row) => `\x1b[<0;5;${row}M\x1b[<0;5;${row}m`;
 
 /** Each scenario: app command, a regex that marks the first frame, and a per-key `send` generator. */
@@ -63,6 +64,19 @@ const SCENARIOS = {
     command: ["scripts/bench/pty-latency/fixtures/leaf-2000-direct.mjs"],
     ready: "keys: ",
     key: () => "j",
+  },
+  // Frame pacing: a running animation is held for `animate` seconds and its frame intervals measured.
+  "animation-spin": {
+    command: ["scripts/bench/pty-latency/fixtures/animation.mjs"],
+    ready: "animation: ready",
+    env: { SYTUI_BENCH_ANIMATION: "spin" },
+    animate: 6,
+  },
+  "animation-transition": {
+    command: ["scripts/bench/pty-latency/fixtures/animation.mjs"],
+    ready: "animation: ready",
+    env: { SYTUI_BENCH_ANIMATION: "transition" },
+    animate: 6,
   },
   // 10,000-row windowed list: ArrowDown x30, PageDown x30, then End/Home jumps.
   "list-10k": {
@@ -124,12 +138,28 @@ export function frameEnd(chunks, readyChunk, gapMs) {
   return last.ms;
 }
 
+/**
+ * Milliseconds between successive frames inside `[start, end]`: a frame is a run of output chunks
+ * with less than `FRAME_SPLIT_MS` between them (one frame arrives in back-to-back PTY reads).
+ */
+export function frameIntervals(chunks, start, end, splitMs = FRAME_SPLIT_MS) {
+  const starts = [];
+  let previous = -Infinity;
+  for (const chunk of chunks) {
+    if (chunk.ms >= start && chunk.ms <= end && chunk.ms - previous >= splitMs)
+      starts.push(chunk.ms);
+    previous = chunk.ms;
+  }
+  return starts.slice(1).map((ms, index) => ms - starts[index]);
+}
+
 export function buildSteps(scenario, keys, idleSeconds = 0) {
   return [
     // Probes may time out before the first frame (cell route), so wait for the frame itself.
     { at: 0, when: scenario.ready, quiet: 1, wait: 15 },
     ...(idleSeconds > 0 ? [{ at: 0, idle: idleSeconds }] : []),
-    ...Array.from({ length: keys }, (_, index) => ({
+    ...(scenario.animate === undefined ? [] : [{ at: 0, hold: scenario.animate }]),
+    ...Array.from({ length: scenario.animate === undefined ? keys : 0 }, (_, index) => ({
       at: 0.05,
       output: true,
       quiet: KEY_QUIET_S,
@@ -175,6 +205,8 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker }) {
     return sample;
   };
   let lastStep = 0;
+  let holdStart = null;
+  let holdEnd = null;
   for (const step of steps) {
     const earliest = lastStep + (step.at ?? 0) * 1000;
     const latest = earliest + (step.wait ?? Infinity) * 1000;
@@ -193,7 +225,12 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker }) {
     lastStep = now();
     // The first step waits for the first frame, so this is the post-startup sample.
     processSamples.startup ??= record(sampleProcess(terminal.pid));
-    if (step.idle !== undefined) {
+    if (step.hold !== undefined) {
+      holdStart = now();
+      await new Promise((resolve) => setTimeout(resolve, step.hold * 1000));
+      holdEnd = now();
+      lastStep = holdEnd;
+    } else if (step.idle !== undefined) {
       const before = processSamples.startup;
       const began = now();
       await new Promise((resolve) => setTimeout(resolve, step.idle * 1000));
@@ -220,7 +257,14 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker }) {
     }, 10);
   });
   if (!exited) terminal.kill("SIGKILL");
-  return { chunks: nodePtyChunks, sends, cleanExit: exited, readyChunk, processSamples };
+  return {
+    chunks: nodePtyChunks,
+    sends,
+    cleanExit: exited,
+    readyChunk,
+    processSamples,
+    hold: holdStart === null ? null : { start: holdStart, end: holdEnd },
+  };
 }
 
 export async function measure({
@@ -251,10 +295,11 @@ export async function measure({
       TERM: "xterm-kitty",
       COLORTERM: "truecolor",
       NO_COLOR: "",
+      ...scenario.env,
       ...(profileFile === null ? {} : { SYTUI_PROFILE: `file=${profileFile}` }),
     },
   });
-  const { chunks, sends, cleanExit, readyChunk, processSamples } = await runSteps({
+  const { chunks, sends, cleanExit, readyChunk, processSamples, hold } = await runSteps({
     terminal,
     readyMarker: scenario.ready,
     steps: buildSteps(scenario, keys, idleSeconds),
@@ -289,6 +334,8 @@ export async function measure({
       max: processSamples.max === 0 ? null : Math.round(processSamples.max * 10) / 10,
     },
     frame,
+    frameInterval:
+      hold === null ? null : round(summarize(frameIntervals(chunks, hold.start, hold.end))),
     firstByte: round(summarize(column("firstMs"))),
     burstEnd: round(summarize(column("burstEndMs"))),
     bytes: chunks.reduce((total, chunk) => total + chunk.bytes, 0),

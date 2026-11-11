@@ -7,7 +7,8 @@
     "list-10k-frame": { "fixture": "list-10k", "keys": 90, "profile": true },
     "showcase-page": { "keys": 30, "idle": 5 },
     "showcase-tab": { "keys": 30 },
-    "counter": { "keys": 5, "idle": 5 }
+    "counter": { "keys": 5, "idle": 5 },
+    "animation-transition": { "keys": 1 }
   },
   "budgets": [
     {
@@ -37,6 +38,13 @@
       "max": 50,
       "unit": "ms",
       "label": "keypress p95 (showcase tab)"
+    },
+    {
+      "scenario": "animation-transition",
+      "metric": "frameInterval.p95",
+      "max": 20,
+      "unit": "ms",
+      "label": "frame interval p95 (running transform transition, Kitty route)"
     },
     {
       "scenario": "leaf-2000-direct",

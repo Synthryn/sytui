@@ -6,6 +6,8 @@ import { createElement as h } from "react";
 import { run } from "sytui";
 
 const classes = process.env.SYTUI_QUAL_CLASSES ?? "";
+// The spin keyframes rotate a single glyph, so `animate-spin` runs on the text node itself.
+const onText = classes.includes("animate-spin");
 
 await run(
   h(
@@ -14,12 +16,12 @@ await run(
     h(
       "view",
       {
-        className: `w-[80px] h-[64px] ml-[96px] mt-[16px] rounded-lg bg-[#ff0000] ${classes}`,
+        className: `w-[80px] h-[64px] ml-[96px] mt-[16px] rounded-lg bg-[#ff0000] ${onText ? "" : classes}`,
         onPress: () => undefined,
         role: "region",
         "aria-label": "card",
       },
-      h("text", {}, ""),
+      onText ? h("text", { className: classes }, "x") : h("text", {}, ""),
     ),
   ),
 ).waitUntilExit();

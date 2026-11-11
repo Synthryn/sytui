@@ -4,6 +4,9 @@
 // transition (D-36) is measured the same way, frame by frame, between its rest and end boxes.
 // The cell route keeps the layout box: its screen is identical with and without the class.
 //
+// `animate-spin` is measured from the screen captures of a real run: the spin keyframes rotate the
+// glyph of the text node, and the Kitty route must keep redrawing it (successive captures differ).
+//
 // Requires `npm run build` (the sytui dist the fixture imports) and the native host build.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -207,6 +210,91 @@ void test("a translate transition moves the surface through intermediate boxes",
     assert.ok(lefts[at] >= lefts[at - 1], `the card never moves backwards: ${lefts.join(",")}`);
   }
 });
+
+void test(
+  "hover:scale-105 with a transition grows the surface through intermediate widths",
+  { skip },
+  () => {
+    const classes = "transition duration-1000 ease-linear hover:scale-105";
+    const run = card(classes, { act: HOVER });
+    const path = boxes(run);
+    const rest = path[0];
+    assert.deepEqual(rest, first(card("")), "before the hover the card is at rest");
+    assertScaled(path.at(-1), rest, 1.05);
+    const widths = path.map((box) => box.width);
+    assert.ok(
+      widths.some((width) => width > rest.width && width < path.at(-1).width),
+      `the scale passes through intermediate widths: ${widths.join(",")}`,
+    );
+    for (let at = 1; at < widths.length; at += 1) {
+      assert.ok(widths[at] >= widths[at - 1], `the card never shrinks: ${widths.join(",")}`);
+    }
+  },
+);
+
+const SPIN_GLYPHS = ["\u25dc", "\u25dd", "\u25de", "\u25df"];
+const latin1 = (text) => Buffer.from(text).toString("latin1");
+
+/** A run of the spinning fixture that stays up for seconds: a spinner redraws until it is stopped. */
+function spinning() {
+  if (!runs.has("spin")) {
+    runs.set(
+      "spin",
+      runInPty([appNode() ?? "node", FIXTURE], {
+        cols: VIEWPORT.columns,
+        rows: VIEWPORT.rows,
+        term: "xterm-kitty",
+        env: { SYTUI_QUAL_CLASSES: "animate-spin", COLORTERM: "truecolor" },
+        steps: [
+          // Quit once the last glyph of the cycle was drawn, and not before the spin ran for a while.
+          { at: 6, when: latin1(SPIN_GLYPHS[3]), send: QUIT, wait: 40 },
+        ],
+        timeoutSeconds: 90,
+        gapMs: 50,
+      }),
+    );
+  }
+  return runs.get("spin");
+}
+
+void test(
+  "animate-spin redraws the glyph on the Kitty route: successive captures differ",
+  { skip },
+  () => {
+    const run = spinning();
+    assert.equal(run.exit, 0, "Ctrl-C exits cleanly");
+    // Capture k is the screen after the k-th glyph write; the glyph is on screen at every capture.
+    const text = run.transcript.toString("utf8");
+    const writes = [...text.matchAll(/[\u25dc-\u25df]/gu)];
+    assert.ok(writes.length >= 8, `the glyph is redrawn over the run: ${writes.length} writes`);
+    const glyphs = writes.map((match) => match[0]);
+    assert.deepEqual(
+      new Set(glyphs),
+      new Set(SPIN_GLYPHS),
+      "the whole quarter-turn cycle is drawn",
+    );
+    for (let at = 1; at < glyphs.length; at += 1) {
+      assert.notEqual(glyphs[at], glyphs[at - 1], "a redraw changes the glyph");
+    }
+    const captures = [2, 3, 4, 5].map((count) => {
+      const prefix = Buffer.from(text.slice(0, writes[count].index), "utf8");
+      return renderCells(prefix, VIEWPORT).join("\n");
+    });
+    for (let at = 1; at < captures.length; at += 1) {
+      assert.notEqual(
+        captures[at],
+        captures[at - 1],
+        `capture ${at} differs from capture ${at - 1}`,
+      );
+    }
+    for (const capture of captures) {
+      assert.ok(
+        SPIN_GLYPHS.some((glyph) => capture.includes(glyph)),
+        "the spinner is on screen",
+      );
+    }
+  },
+);
 
 void test("the cell route keeps the layout box under every transform class", { skip }, () => {
   const plain = renderCells(card("", { cell: true }).transcript, VIEWPORT);

@@ -258,7 +258,8 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
   const { isFocused } = focusable;
   const { handle } = focusable;
   useEffect(() => {
-    if (isLeaf && isFocusedKey && manager.isFocused) handle.current?.focus();
+    // A pointer press already focused the header natively; a second focus() mid-press drops its release.
+    if (isLeaf && isFocusedKey && manager.isFocused && !isFocused) handle.current?.focus();
     // Focus moves when the key or the table's focus changes, never because the row re-rendered.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLeaf, isFocusedKey, manager.isFocused]);

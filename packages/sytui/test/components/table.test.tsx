@@ -202,6 +202,18 @@ describe("Table", () => {
       expect(log.at(-1)).toEqual({ column: "age", direction: "ascending" });
     });
 
+    it("a pointer press on a sortable header sorts its column", async () => {
+      const log: SortDescriptor[] = [];
+      const view = await mountList(
+        table(
+          { onSortChange: (descriptor: SortDescriptor) => log.push(descriptor) },
+          { allowsSorting: true },
+        ),
+      );
+      await view.user.press(view.getByText("Age"));
+      expect(log).toEqual([{ column: "age", direction: "ascending" }]);
+    });
+
     it("an unsorted column has no aria-sort and a press does nothing", async () => {
       const log: SortDescriptor[] = [];
       const view = await mountList(table({ onSortChange: (d: SortDescriptor) => log.push(d) }));

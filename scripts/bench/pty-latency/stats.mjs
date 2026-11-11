@@ -64,7 +64,7 @@ export function keyFrameTotals(jsonl) {
   return totals;
 }
 
-const METRICS = new Set(["firstByte", "burstEnd", "frame"]);
+const METRICS = new Set(["firstByte", "burstEnd", "frame", "frameInterval"]);
 const LIMITS = new Set(["p50", "p95", "max"]);
 
 /**
