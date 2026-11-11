@@ -25,6 +25,10 @@ import {
 } from "./pack-smoke-support.mjs";
 import { assertPackedNativeProvenance } from "./pack-native-extraction.mjs";
 import {
+  NATIVE_DEPENDENT_PACKAGES,
+  withNativeOptionalDependencies,
+} from "./native-optional-dependencies.mjs";
+import {
   archiveTextContents,
   packagedClosureArchives,
   resolveNpmInvocation,
@@ -111,11 +115,18 @@ function packageEntries() {
       )
       .map((entry) => join(root, entry.name)),
   );
+  const read = directories.map((directory) => readManifest(directory));
+  const natives = read.filter(({ manifest }) => NATIVE_PACKAGE_PATTERN.test(manifest.name));
+  const nativeNames = natives.map(({ manifest }) => manifest.name);
+  const nativeVersion = natives[0]?.manifest.version;
   return new Map(
-    directories.map((directory) => {
-      const packageEntry = readManifest(directory);
-      return [packageEntry.manifest.name, packageEntry];
-    }),
+    read.map(({ directory, manifest }) => [
+      manifest.name,
+      Object.freeze({
+        directory,
+        manifest: withNativeOptionalDependencies(manifest, nativeNames, nativeVersion),
+      }),
+    ]),
   );
 }
 
@@ -403,6 +414,19 @@ export function assertPackedArchive(
   }
 }
 
+// `npm pack` reads the on-disk manifest; the native platform pins exist only in the staged copy.
+function withStagedManifest(entry, run) {
+  if (!NATIVE_DEPENDENT_PACKAGES.includes(entry.manifest.name)) return run();
+  const path = join(entry.directory, "package.json");
+  const original = readFileSync(path);
+  writeFileSync(path, `${JSON.stringify(entry.manifest, null, 2)}\n`);
+  try {
+    return run();
+  } finally {
+    writeFileSync(path, original);
+  }
+}
+
 function packPackage(
   entry,
   destination,
@@ -417,18 +441,20 @@ function packPackage(
   let records;
   try {
     records = JSON.parse(
-      runCommand(
-        npm.command,
-        [
-          ...npm.args,
-          "pack",
-          "--ignore-scripts",
-          "--pack-destination",
-          destination,
-          "--json",
-          "--loglevel=error",
-        ],
-        { cwd: entry.directory, env: environment, label: `packing ${entry.manifest.name}` },
+      withStagedManifest(entry, () =>
+        runCommand(
+          npm.command,
+          [
+            ...npm.args,
+            "pack",
+            "--ignore-scripts",
+            "--pack-destination",
+            destination,
+            "--json",
+            "--loglevel=error",
+          ],
+          { cwd: entry.directory, env: environment, label: `packing ${entry.manifest.name}` },
+        ),
       ),
     );
   } catch (error) {

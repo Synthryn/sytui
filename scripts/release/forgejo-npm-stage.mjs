@@ -15,12 +15,20 @@ import {
   sourceRevision,
 } from "./packaged-closure.mjs";
 import { CANONICAL_RELEASE_PACKAGE_NAMES } from "./release-package-contract.mjs";
+import { withNativeOptionalDependencies } from "../../packages/sytui/scripts/native-optional-dependencies.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const DEPENDENCY_FIELDS = ["dependencies", "optionalDependencies", "peerDependencies"];
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 const REGISTRY_PATTERN = /^https:\/\/[^\s/]+\/api\/packages\/[^\s/]+\/npm\/$/u;
 const NAMES = new Set(CANONICAL_RELEASE_PACKAGE_NAMES);
+
+function nativePackageNames() {
+  const root = join(ROOT, "native");
+  return readdirSync(root, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => JSON.parse(readFileSync(join(root, entry.name, "package.json"), "utf8")).name);
+}
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, { encoding: "utf8", stdio: "pipe", ...options });
@@ -55,7 +63,7 @@ export function stagedManifest(manifest, { version, registry, repository }) {
       }),
     );
   }
-  return staged;
+  return withNativeOptionalDependencies(staged, nativePackageNames(), version);
 }
 
 function stage({ closure, version, registry, out, repository }) {

@@ -148,6 +148,12 @@ In the app, the filter field has focus at start: type a name (or its CamelCase
 initials, `tg` for ToggleButtonGroup) and press Enter. `npm run showcase:fresh`
 rebuilds everything first.
 
+## Run in production
+
+Run released apps with `NODE_ENV=production` so React uses its production
+build and skips development-only checks. The benchmark
+harness (`npm run bench:pty`, `npm run check:perf`) already does.
+
 ## Test your app
 
 `sytui/testing` mounts your tree on a real native session behind scripted

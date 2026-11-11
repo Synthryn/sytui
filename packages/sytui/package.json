@@ -97,16 +97,6 @@
   "peerDependencies": {
     "react": ">=19.3.0 <20"
   },
-  "optionalDependencies": {
-    "@sytui/native-darwin-arm64": "0.0.0",
-    "@sytui/native-darwin-x64": "0.0.0",
-    "@sytui/native-linux-arm64-gnu": "0.0.0",
-    "@sytui/native-linux-arm64-musl": "0.0.0",
-    "@sytui/native-linux-x64-gnu": "0.0.0",
-    "@sytui/native-linux-x64-musl": "0.0.0",
-    "@sytui/native-win32-arm64": "0.0.0",
-    "@sytui/native-win32-x64": "0.0.0"
-  },
   "engines": {
     "node": ">=22.22.1 <23"
   }

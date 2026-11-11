@@ -292,6 +292,8 @@ export async function measure({
     cwd: ROOT,
     env: {
       ...process.env,
+      // D-38: measure the React production build, as releases run.
+      NODE_ENV: "production",
       TERM: "xterm-kitty",
       COLORTERM: "truecolor",
       NO_COLOR: "",
