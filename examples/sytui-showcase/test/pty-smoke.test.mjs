@@ -106,7 +106,7 @@ void test(
   async () => {
     const app = launch();
     await app.until("Actions");
-    await app.keys(["t", "e", "\r"]);
+    await app.keys(["t", "o", "k", "e", "n", "\r"]);
     await app.until("Pick a token and change its colour");
     await app.scrollAndClick("Copy @theme");
     await app.until("Copied the @theme block");

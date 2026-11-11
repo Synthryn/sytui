@@ -37,6 +37,25 @@ export interface DirectSinkOptions {
   readonly interactionGraph: InteractionGraph | undefined;
 }
 
+const ACCESSIBLE_PROPS = [
+  "role",
+  "id",
+  "aria-label",
+  "aria-live",
+  "onPress",
+  "onPressStart",
+  "onPressEnd",
+];
+
+/** Whether the text of `instance` can reach an accessibility name or value: an ancestor (or the input itself) is named from its text. */
+function namesAccessibility(instance: DirectInstance): boolean {
+  for (let node: DirectInstance | null = instance; node !== null; node = node.parent) {
+    if (node.kind === "input") return true;
+    if (ACCESSIBLE_PROPS.some((key) => node.props[key] !== undefined)) return true;
+  }
+  return false;
+}
+
 /**
  * The instance tree plus the native mutations its changes imply. React's host
  * config calls the tree methods; `take` seals everything since the last call
@@ -467,8 +486,7 @@ export class DirectSink {
   #syncText(instance: DirectInstance, text: string): string {
     if (instance.text !== text && instance.emitted) {
       this.#operations.push({ kind: "set-text", handle: instance.handle, text });
-      // Text names buttons and groups in the accessibility snapshot, so it is an interaction change.
-      this.#updated += 1;
+      if (namesAccessibility(instance)) this.#updated += 1;
     }
     return text;
   }
