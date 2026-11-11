@@ -9,7 +9,15 @@
  * gate. Exit status 1 lists every exceeded budget or frame-bench regression in a table.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,10 +27,32 @@ import { compare } from "./run.mjs";
 const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const BUDGETS = join(ROOT, "scripts/bench/budgets.json");
 const BASELINE = join(ROOT, "scripts/bench/baseline.json");
-const BUILD_OUTPUTS = [
-  "examples/sytui-showcase/dist/main.js",
-  "packages/sytui/dist/index.bundle.js",
-];
+// `npm run build` covers packages/* only; the showcase app has its own build.
+const PACKAGE_OUTPUT = "packages/sytui/dist/index.bundle.js";
+const SHOWCASE_OUTPUT = "examples/sytui-showcase/dist/main.js";
+const SOURCE_ROOTS = ["packages", "crates", "examples/sytui-showcase/src"];
+
+/** Newest mtime (ms) of a source file under `path`, skipping build output and dependencies. */
+function newestSource(path) {
+  let newest = 0;
+  for (const entry of readdirSync(path, { withFileTypes: true })) {
+    if (entry.name === "dist" || entry.name === "node_modules" || entry.name === "target") continue;
+    const child = join(path, entry.name);
+    newest = Math.max(
+      newest,
+      entry.isDirectory() ? newestSource(child) : entry.isFile() ? statSync(child).mtimeMs : 0,
+    );
+  }
+  return newest;
+}
+
+/** True when `output` is missing or older than any source: a stale dist measures old code. */
+function isStale(output) {
+  const path = join(ROOT, output);
+  if (!existsSync(path)) return true;
+  const built = statSync(path).mtimeMs;
+  return SOURCE_ROOTS.some((root) => newestSource(join(ROOT, root)) > built);
+}
 
 const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const isPositive = (value) => typeof value === "number" && Number.isFinite(value) && value > 0;
@@ -211,8 +241,9 @@ async function main() {
   });
   const config = parseBudgets(readFileSync(BUDGETS, "utf8"));
   const runs = values.runs === undefined ? config.runs : Number(values.runs);
-  if (values.build || BUILD_OUTPUTS.some((path) => !existsSync(join(ROOT, path))))
-    run("npm", ["run", "build"], { stdio: "inherit" });
+  if (values.build || isStale(PACKAGE_OUTPUT)) run("npm", ["run", "build"], { stdio: "inherit" });
+  if (values.build || isStale(SHOWCASE_OUTPUT))
+    run("npm", ["run", "build", "-w", "examples/sytui-showcase"], { stdio: "inherit" });
   if (values["write-baseline"]) {
     const baseline = medianFrameBench(config.frameBench, runs);
     writeFileSync(BASELINE, `${JSON.stringify(baseline, null, 2)}\n`);
