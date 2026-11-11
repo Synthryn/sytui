@@ -26,6 +26,8 @@ export interface DirectHostBindings {
   readonly focusedNode: () => bigint | null;
   /** The application's preferred focus target, as publication applies it (null: first focusable). */
   readonly defaultFocusTarget: () => bigint | null;
+  /** True for a node an explicit input binding owns: its controller edits it, the direct `input` leaves its keys, text and paste alone. */
+  readonly isInputBound: (node: bigint) => boolean;
   /** Moves host focus to a native node (`ref.focus()`); throws when refused. */
   readonly focus: (node: bigint) => void;
   /** The presentation inputs the host styles with. */

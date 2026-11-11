@@ -59,6 +59,8 @@ export interface DirectInputHooks {
 
 export interface DirectEventsOptions {
   readonly graph: DirectInteractionGraph;
+  /** True for a node an explicit input binding owns; the direct input leaves its keys, text and paste to that binding. */
+  readonly isInputBound?: (node: bigint) => boolean;
   /** Wraps every group of callbacks, so React can apply their state updates synchronously (`root.flushSync`). */
   readonly batch?: (run: () => void) => void;
   /** Applies the edited text of an uncontrolled `input`; `root.setInputValue`. Without it uncontrolled edits do not show. */
@@ -283,6 +285,7 @@ class Events implements DirectInputHooks {
     this.#input = createDirectInput({
       graph: options.graph,
       batch: this.#batch,
+      ...(options.isInputBound === undefined ? {} : { isBound: options.isInputBound }),
       contentSize: (node) => this.#scroll.contentSize(node),
       ...(options.setInputValue === undefined ? {} : { setValue: options.setInputValue }),
     });

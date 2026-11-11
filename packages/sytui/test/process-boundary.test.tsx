@@ -199,17 +199,20 @@ describe("sytui process boundary", () => {
     const input = new TestInput();
     const process = new ProcessBoundary();
     const configured = options(input, new TestOutput(), process);
-    const root = <text>signal during startup</text>;
+    const { renderRoot } = configured.source.direct;
     const running = runSourceApp({
       ...configured,
       source: {
         ...configured.source,
-        render: vi
-          .fn<() => typeof root>(() => root)
-          .mockImplementationOnce(() => {
-            process.emit("SIGHUP");
-            return root;
-          }),
+        direct: {
+          ...configured.source.direct,
+          renderRoot: vi
+            .fn<typeof renderRoot>(renderRoot)
+            .mockImplementationOnce((root, context) => {
+              process.emit("SIGHUP");
+              return renderRoot(root, context);
+            }),
+        },
       },
     });
 

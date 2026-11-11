@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TextInputController } from "@sytui/controllers";
-import {
-  InputParser,
-  type InputModifier,
-} from "@sytui/host-node";
+import { InputParser, type InputModifier } from "@sytui/host-node";
 import { createElement } from "react";
 
 import { type SytuiTextInputController } from "../src/index.ts";
@@ -273,6 +270,44 @@ describe("public input facade editor routes", () => {
     ).resolves.toMatchObject({ ok: true, value: { handled: true } });
     expect(clipboard).toEqual(["copy:A", "cut:A", "cut:A"]);
     expect(controller.snapshot).toMatchObject({ value: "😀B", selectedText: "" });
+    await app.close();
+  });
+
+  it("leaves a bound input's keys and paste to its controller, not the direct input", async () => {
+    const controller = new TextInputController({ value: "ab" });
+    const directChanges: string[] = [];
+    const source = createTestFrameSource({
+      initialState: controller.snapshot,
+      render: (state) =>
+        createElement("input", {
+          focusable: true,
+          value: state.value,
+          onChange: (value: string) => directChanges.push(value),
+        }),
+    });
+    controller.subscribe(() => source.setState(controller.snapshot));
+    const nodeId = await inputNodeId();
+    const app = createSourceApp({
+      ...appOptions(new TestInput(), new TestOutput()),
+      inputBinding: { nodeId, controller },
+      source,
+    });
+
+    await app.start();
+    await app.interaction.dispatchAsync({
+      key: "left",
+      modifiers: ["shift"],
+      routeGeneration: "1",
+      type: "key",
+    });
+    expect(controller.snapshot.selectedText).toBe("b");
+    const paste = required(
+      new InputParser({ routeGeneration: "1" }).feed("\x1b[200~Z\x1b[201~", { atMs: 1 })[0],
+    );
+    await app.interaction.dispatchAsync(paste);
+    await app.whenIdle();
+    expect(controller.snapshot.value).toBe("aZ");
+    expect(directChanges).toEqual([]);
     await app.close();
   });
 });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { Input, View } from "@sytui/jsx";
+import { View } from "@sytui/jsx";
 
 const declaration = readFileSync(join(import.meta.dirname, "..", "dist", "index.d.ts"), "utf8");
 const adaptersDeclaration = readFileSync(
@@ -19,10 +19,6 @@ const publicTypesDeclaration = readFileSync(
 );
 const styleTypesDeclaration = readFileSync(
   join(import.meta.dirname, "..", "dist", "style-types.d.ts"),
-  "utf8",
-);
-const inputAttachmentDeclaration = readFileSync(
-  join(import.meta.dirname, "..", "dist", "input-attachment.d.ts"),
   "utf8",
 );
 const inputBindingDeclaration = readFileSync(
@@ -283,20 +279,15 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "VirtualizerContext",
     "asCollectionItem",
     "assessStyleContrast",
-    "attachInput",
     "cellHeight",
     "chain",
     "compileKeymap",
     "componentThemeCss",
-    "createElement",
-    "createInputAttachment",
-    "createInputRef",
     "createSlotContext",
     "createSourceScheduler",
     "createSourceTransactionScheduler",
     "createSytuiExternalEditorAdapter",
     "createSytuiFailureDiagnostic",
-    "createSytuiRenderRoot",
     "createThemeCompiler",
     "cx",
     "dataAttrs",
@@ -315,8 +306,6 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "mergeProps",
     "mergeRefs",
     "parseKeySequence",
-    "projectSytuiCellFrame",
-    "projectSytuiCellFrameWindow",
     "provide",
     "run",
     "runSytuiTransaction",
@@ -344,16 +333,9 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "useThemeScope",
     "useVirtualCollection",
   ]);
-  for (const name of [
-    "createElement",
-    "createSytuiRenderRoot",
-    "projectSytuiCellFrame",
-    "projectSytuiCellFrameWindow",
-    "run",
-  ]) {
+  for (const name of ["run"]) {
     assert.equal(typeof facade[name], "function", `missing compiled sytui export: ${name}`);
   }
-  assert.equal(typeof facade.projectSytuiCellFrame, "function");
   assert.equal(typeof facade.DEFAULT_RESOURCE_PROFILE, "object");
   assert.equal(facade.DEFAULT_FOOTER_HEIGHT, 12);
   assert.equal(facade.cx("col", false, ["gap-1", null, "bg-surface"]), "col gap-1 bg-surface");
@@ -367,6 +349,13 @@ const REMOVED_SOURCE_FACADE_EXPORTS = Object.freeze([
   "runApp",
   "runSytuiApp",
   "staticSource",
+  "attachInput",
+  "createElement",
+  "createInputAttachment",
+  "createInputRef",
+  "createSytuiRenderRoot",
+  "projectSytuiCellFrame",
+  "projectSytuiCellFrameWindow",
 ]);
 const REMOVED_SOURCE_FACADE_TYPES = Object.freeze([
   "SytuiAppSource",
@@ -411,24 +400,6 @@ test("compiled facade exposes bounded local failure diagnostics", () => {
   });
   assert.equal(facade.isSytuiFailureDiagnostic(diagnostic), true);
   assert.equal(facade.MAX_LOCAL_FAILURE_DIAGNOSTIC_DEPTH, 8);
-});
-
-test("compiled facade attaches a controlled input without a scene ID", () => {
-  const controller = {
-    snapshot: { focused: false },
-    dispatch() {
-      return { ok: true, value: null };
-    },
-    subscribe() {
-      return () => undefined;
-    },
-  };
-  const ref = facade.createInputRef(controller);
-  const element = Input({ label: "query" });
-  const attached = facade.attachInput(ref, element);
-
-  assert.equal(attached.kind, "input");
-  assert.equal(typeof attached.props.id, "bigint");
 });
 
 test("compiled facade entrypoint accepts a custom theme without internal imports", () => {
@@ -500,7 +471,6 @@ test("packed facade declarations keep styling types on the public graph", () => 
   assert.doesNotMatch(publicTypesDeclaration, /from ["']@sytui\/(?:core|jsx|spec)["']/u);
   assert.doesNotMatch(declaration, /from ["']@sytui\/(?:core|jsx|spec)["']/u);
   assert.doesNotMatch(styleTypesDeclaration, /from ["']@sytui\/jsx["']/u);
-  assert.doesNotMatch(inputAttachmentDeclaration, /from ["']@sytui\/jsx["']/u);
 });
 
 test("compiled facade entrypoint keeps implementation modules private", () => {
@@ -530,11 +500,6 @@ test("compiled facade declarations expose semantic options and supported subpath
   assert.match(facadeTypesDeclaration, /readonly advanced\?: SytuiAdvancedAppOptions/u);
   assert.match(facadeTypesDeclaration, /readonly keymap\?:/u);
   assert.match(publicTypesDeclaration, /interface SytuiKeymapInspection/u);
-  assert.match(publicTypesDeclaration, /interface SytuiCellFrameProjectionOptions/u);
-  assert.match(publicTypesDeclaration, /interface SytuiCellFrameWindowInput/u);
-  assert.match(publicTypesDeclaration, /interface SytuiCellFrameWindow/u);
-  assert.match(declaration, /projectSytuiCellFrame/u);
-  assert.match(declaration, /projectSytuiCellFrameWindow/u);
   assert.doesNotMatch(declaration, /interface SytuiAppOptions[\s\S]*readonly environment\?/u);
   // `jsxImportSource: "sytui"` resolves the React automatic runtimes.
   const reactRuntime = await import("react/jsx-runtime");
@@ -545,7 +510,9 @@ test("compiled facade declarations expose semantic options and supported subpath
   assert.equal(jsxRuntime.jsxs, reactRuntime.jsxs);
   assert.equal(jsxRuntime.Fragment, reactRuntime.Fragment);
   assert.equal(jsxDevRuntime.jsxDEV, reactDevRuntime.jsxDEV);
-  await assert.rejects(import("sytui/legacy-native/jsx-runtime"), /ERR_PACKAGE_PATH_NOT_EXPORTED/u);
+  for (const specifier of ["sytui/legacy-native", "sytui/legacy-native/jsx-runtime"]) {
+    await assert.rejects(import(specifier), isPrivateSubpathResolutionError, specifier);
+  }
 });
 
 test("compiled testing subpath exposes render", async () => {

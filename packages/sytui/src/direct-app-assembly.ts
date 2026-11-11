@@ -112,6 +112,7 @@ function createHostLink() {
   let host: DirectHostBindings | null = null;
   const focusedNode = (): bigint | null => host?.focusedNode() ?? null;
   const defaultFocusTarget = (): bigint | null => host?.defaultFocusTarget() ?? null;
+  const isInputBound = (node: bigint): boolean => host?.isInputBound(node) ?? false;
   const style = (): ReturnType<DirectHostBindings["style"]> => {
     if (host === null) throw new TypeError("the direct source is not bound to a running host");
     return host.style();
@@ -126,6 +127,7 @@ function createHostLink() {
   return {
     focusedNode,
     defaultFocusTarget,
+    isInputBound,
     style,
     graph,
     bind: (next: DirectHostBindings): void => {
@@ -220,9 +222,11 @@ function assemblyEvents(
   root: ReturnType<typeof createDirectRoot>,
   requestFrame: () => void,
   profiler: FrameProfiler | undefined,
+  isInputBound: (node: bigint) => boolean,
 ): DirectInputHooks {
   const events = createDirectEvents({
     graph,
+    isInputBound,
     batch: (run) => env.flushSync(run),
     setInputValue: (instance, value) => root.setInputValue(instance, value),
     onStyleNodes: requestFrame,
@@ -242,7 +246,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   const compilers = createCompilerSlot(options.tailwind);
 
   const hostLink = createHostLink();
-  const { defaultFocusTarget, focusedNode, graph, style } = hostLink;
+  const { defaultFocusTarget, focusedNode, graph, isInputBound, style } = hostLink;
 
   const profiler = options.profile === undefined ? undefined : new FrameProfiler(options.profile);
   const signals = new DirectFrameSignals();
@@ -261,7 +265,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     release: (scopeId) => root.removeThemeScope(scopeId),
   });
   const requestFrame = (): void => queueMicrotask(signals.notify);
-  const events = assemblyEvents(graph, env, root, requestFrame, profiler);
+  const events = assemblyEvents(graph, env, root, requestFrame, profiler, isInputBound);
   const publisher = new DirectFramePublisher({
     graph,
     sessionGeneration,

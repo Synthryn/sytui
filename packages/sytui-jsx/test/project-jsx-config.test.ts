@@ -134,11 +134,7 @@ describe("project JSX configuration", () => {
     const rootConfig = readJsonRecord(join(projectRoot, "tsconfig.json"));
     const rootExclude = rootConfig["exclude"];
     expect(rootExclude).toEqual(
-      expect.arrayContaining([
-        "**/dist/**",
-        "**/node_modules/**",
-        "packages/sytui-react/**",
-      ]),
+      expect.arrayContaining(["**/dist/**", "**/node_modules/**", "packages/sytui-react/**"]),
     );
 
     const reactConfig = readJsonRecord(join(projectRoot, "packages/sytui-react/tsconfig.json"));

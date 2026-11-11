@@ -9,7 +9,7 @@ const TYPESCRIPT_PACKAGE = createRequire(import.meta.url).resolve("typescript");
 const TYPESCRIPT_CLI = resolve(TYPESCRIPT_PACKAGE, "..", "..", "bin", "tsc");
 const FIXTURE = resolve(import.meta.dirname, "fixtures/public-contract-types.ts");
 
-test("compiled facade callables and lifecycle methods retain strict public types", () => {
+test("compiled facade lifecycle methods retain strict public types", () => {
   const result = spawnSync(
     process.execPath,
     [

@@ -5,9 +5,6 @@ import type {
   SytuiKeymapLegendEntry,
 } from "./public-types-interaction.ts";
 import type { SytuiKeymapTimeoutProfile } from "./key-sequence-types.ts";
-import type { SytuiCellFrame } from "./public-types-frame.ts";
-import type { SytuiTheme, StyleEnvironment } from "./public-types-style.ts";
-import type { UIElement, UIViewport } from "./public-types-source.ts";
 
 export type {
   SytuiKeymapTimeoutProfile,
@@ -23,13 +20,6 @@ export type {
   SytuiStyleUtilityToken,
 } from "./style-types.ts";
 
-/** Options for projecting one public element through the native cell renderer. */
-export interface SytuiCellFrameProjectionOptions {
-  readonly viewport: UIViewport;
-  readonly theme?: SytuiTheme;
-  readonly styleEnvironment?: StyleEnvironment;
-}
-
 /** Shared inspection projection for keyboard legends and command palettes. */
 export interface SytuiKeymapInspection {
   readonly revision: number;
@@ -43,36 +33,6 @@ export interface SytuiKeymapInspection {
   /** Application and transport deadlines used by this compiled keymap. */
   readonly timeoutProfile: SytuiKeymapTimeoutProfile;
   readonly truncated: boolean;
-}
-
-/** Public physical-row evidence produced by a bounded content projector. */
-export interface SytuiCellFrameWindowInput {
-  readonly element: UIElement;
-  readonly viewport: Readonly<{ readonly columns: number; readonly rows: number }>;
-  readonly totalRows: number;
-  readonly start: number;
-  readonly end: number;
-  readonly hasEarlier: boolean;
-  readonly hasLater: boolean;
-  readonly continuation: Readonly<{
-    readonly before: boolean;
-    readonly after: boolean;
-  }>;
-}
-
-/** A production CellFrame paired with its source row-window evidence. */
-export interface SytuiCellFrameWindow {
-  readonly frame: SytuiCellFrame;
-  readonly viewport: Readonly<{ readonly columns: number; readonly rows: number }>;
-  readonly totalRows: number;
-  readonly start: number;
-  readonly end: number;
-  readonly hasEarlier: boolean;
-  readonly hasLater: boolean;
-  readonly continuation: Readonly<{
-    readonly before: boolean;
-    readonly after: boolean;
-  }>;
 }
 
 export type * from "./public-types-style.ts";

@@ -47,7 +47,7 @@ describe("sytui resource profile boundary", () => {
         output: new TestOutput(),
         resourceProfile: DEFAULT_RESOURCE_PROFILE,
       },
-      source: staticSource(() => <text>resource</text>),
+      source: staticSource(<text>resource</text>),
     });
 
     await app.start();

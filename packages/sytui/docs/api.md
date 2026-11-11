@@ -420,7 +420,7 @@ package is private.
 
 ## Advanced options
 
-The root facade also exports `createSytuiRenderRoot`, render option types,
+The root facade also exports render option types,
 terminal output resource profiles, terminal environment hints, action handlers
 and typed SyTUI errors. These are for embedding and integration work; use the
 smallest surface that meets the application need. Do not import host route,

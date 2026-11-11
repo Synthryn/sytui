@@ -33,6 +33,8 @@ export interface DirectInputOptions {
   readonly batch: (run: () => void) => void;
   /** Applies the edited text of an uncontrolled input (`DirectRoot.setInputValue`). */
   readonly setValue?: (instance: DirectInstance, value: string) => void;
+  /** True for a node an explicit input binding owns: it is never edited here, so its controller gets the input. */
+  readonly isBound?: (node: bigint) => boolean;
   /** The content box of a node as of the last commit; a multiline input wraps and moves its caret by lines of that width. */
   readonly contentSize?: (
     node: bigint,
@@ -84,12 +86,14 @@ class Input implements DirectInput {
   readonly #setValue: ((instance: DirectInstance, value: string) => void) | undefined;
   readonly #controllers = new WeakMap<DirectInstance, TextInputController>();
   readonly #contentSize: DirectInputOptions["contentSize"];
+  readonly #isBound: (node: bigint) => boolean;
 
   constructor(options: DirectInputOptions) {
     this.#graph = options.graph;
     this.#batch = options.batch;
     this.#setValue = options.setValue;
     this.#contentSize = options.contentSize;
+    this.#isBound = options.isBound ?? ((): boolean => false);
   }
 
   key(input: DirectInputKey, insertText: boolean): boolean {
@@ -144,11 +148,16 @@ class Input implements DirectInput {
     return instance === undefined ? undefined : this.#controllers.get(instance);
   }
 
-  /** The focused enabled input, or null. */
+  /** The focused enabled input no explicit binding owns, or null. */
   #target(): DirectInstance | null {
     const node = this.#graph.focusedNode();
     const instance = node === null ? undefined : this.#graph.resolve(node);
-    return instance?.kind === "input" && !isDisabled(instance) ? instance : null;
+    return node !== null &&
+      instance?.kind === "input" &&
+      !isDisabled(instance) &&
+      !this.#isBound(node)
+      ? instance
+      : null;
   }
 
   #controller(instance: DirectInstance): TextInputController {

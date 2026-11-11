@@ -68,8 +68,10 @@ function bindDirectHost<State>(
   assemblyState: AssemblyState<State>,
   { theme }: { readonly theme?: PublicTypes.SytuiTheme | undefined },
   { interactionOptions }: Pick<SourceAppOptions<State>, "interactionOptions">,
+  inputBindings: readonly SytuiInputBinding[],
 ): void {
   source.direct?.bind({
+    isInputBound: (node) => inputBindings.some((binding) => binding.nodeId === node),
     defaultFocusTarget: () => interactionOptions?.defaultFocusTarget?.() ?? null,
     focusedNode: () => interactionState.current?.snapshot.focusedNodeId ?? null,
     focus: (node) => {
@@ -230,7 +232,14 @@ function createSourceAppInternal<State>(
         measured.recordArtifacts,
       ),
     );
-    bindDirectHost(source, interactionState, assemblyState, canonicalRenderOptions, options);
+    bindDirectHost(
+      source,
+      interactionState,
+      assemblyState,
+      canonicalRenderOptions,
+      options,
+      explicitInputBindings,
+    );
     const { dimensions, terminalDimensions } = preparePublicViewport(options, render);
     let nativeResize: NativeResize | null = null,
       lifecycle = createInterruptLifecycle(advanced?.interrupts?.enabled !== false);

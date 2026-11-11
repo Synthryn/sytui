@@ -46,7 +46,6 @@ function packedFailure(result, label) {
 for (const [surface, module, names] of [
   ["startup", takeoverFacade, ["run"]],
   ["startup-harness", takeoverHost, ["createHostedApp"]],
-  ["model", takeoverFacade, ["createSytuiRenderRoot"]],
   ["transcript", takeoverUi, ["Transcript", "Markdown", "AgentStream"]],
   ["tools", takeoverUi, ["StructuredToolParts"]],
   ["approvals", takeoverUi, ["ApprovalQueue", "ApprovalQueueController"]],
@@ -81,6 +80,7 @@ for (const [surface, name] of [
   assert.equal(name in takeoverFacade, false, surface + ": deferred row invented a facade export");
 }
 assert.equal("Terminal" in takeoverFacade, false, "terminal ownership leaked as a singleton");
+assert.equal("createSytuiRenderRoot" in takeoverFacade, false, "the legacy render root is not public");
 
 const externalEditor = takeoverFacade.createSytuiExternalEditorAdapter((request) => ({
   outcome: "completed",
