@@ -62,7 +62,7 @@ const REQUIRED_SHOWCASE_RELEASE_SCRIPTS = Object.freeze({
     lint: "oxlint --type-aware --tsconfig tsconfig.build.json --deny-warnings --report-unused-disable-directives src test",
     "format:check": "oxfmt --check src test",
     test: "npm run build && vitest run --config vitest.config.ts && npm run pty && node --test test/packed-pipeline-adversarial.test.mjs test/packed-consumer-contract.test.mjs",
-    "pack:check": "npm run build && node ../../scripts/release/pack-check-showcase.mjs",
+    "pack:check": "npm run build && node ../scripts/release/pack-check-showcase.mjs",
   }),
 });
 
