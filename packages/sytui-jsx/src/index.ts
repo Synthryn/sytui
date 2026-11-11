@@ -2,6 +2,7 @@ export { CellFallback } from "./cell-fallback.ts";
 export { SLICE_MAX_MEDIA_BYTES, validatePropertyValue } from "./mutation-value-slice.ts";
 export * from "./text-wrap.ts";
 export * from "./types.ts";
+export { sameSelectionPresentationFrame } from "./selection-presentation.ts";
 export { actionIdForKey } from "./action-key.ts";
 export { retainElementActionResolver } from "./element-actions.ts";
 export { semanticStyleState } from "./semantic-accessibility.ts";
@@ -19,8 +20,6 @@ export {
   createElementFallback,
   createViewportElement,
   jsx,
-  jsxDEV,
-  jsxs,
   resolveViewportElement,
 } from "./elements.ts";
 export type { ViewportElementFactory } from "./elements.ts";

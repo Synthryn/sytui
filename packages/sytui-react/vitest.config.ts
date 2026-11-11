@@ -17,12 +17,6 @@ export default defineConfig({
   resolve: {
     alias: [
       {
-        find: /^@sytui\/jsx\/_internal\/semantic-projection$/u,
-        replacement: fileURLToPath(
-          new URL("../sytui-jsx/src/semantic-projection-internal.ts", import.meta.url),
-        ),
-      },
-      {
         find: /^@sytui\/host-node\/_private\/native-input-publication$/u,
         replacement: fileURLToPath(
           new URL("../sytui-host-node/src/native-input-publication-private.ts", import.meta.url),

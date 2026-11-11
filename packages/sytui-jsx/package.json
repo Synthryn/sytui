@@ -2,7 +2,7 @@
   "name": "@sytui/jsx",
   "version": "0.0.0",
   "private": true,
-  "description": "SyTUI native JSX runtime and semantic authoring model",
+  "description": "SyTUI native element model, reconciler and semantic lowering",
   "license": "MIT",
   "files": [
     "dist/*.bundle.js",
@@ -21,18 +21,6 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.bundle.js"
-    },
-    "./jsx-runtime": {
-      "types": "./dist/jsx-runtime.d.ts",
-      "import": "./dist/jsx-runtime.bundle.js"
-    },
-    "./jsx-dev-runtime": {
-      "types": "./dist/jsx-dev-runtime.d.ts",
-      "import": "./dist/jsx-dev-runtime.bundle.js"
-    },
-    "./_internal/semantic-projection": {
-      "types": "./dist/semantic-projection-internal.d.ts",
-      "import": "./dist/semantic-projection-internal.bundle.js"
     },
     "./package.json": "./package.json"
   },

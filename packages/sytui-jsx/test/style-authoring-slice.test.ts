@@ -7,7 +7,7 @@ import {
   type SliceMutation,
   type SliceMutationBatch,
 } from "../src/mutation-slice.ts";
-import { encodeStyleAuthoring } from "../src/style-authoring-packet.ts";
+import { encodeStyleAuthoring } from "./support/style-authoring-packet.ts";
 import { STYLE_AUTHORING_LIMITS } from "../src/generated/style-authoring.ts";
 
 const handle = { session: 1n, node: 2n, generation: 1n };

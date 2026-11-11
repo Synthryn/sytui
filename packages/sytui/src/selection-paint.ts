@@ -27,7 +27,7 @@ import {
   type NativePresentationReceipt,
   type RenderPublicationAttempt,
 } from "@sytui/host-node/_private/render-publication";
-import { sameSelectionPresentationFrame } from "@sytui/jsx/_internal/semantic-projection";
+import { sameSelectionPresentationFrame } from "@sytui/jsx";
 import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
 import type { RootPublicationContext } from "./native-facade-root-apply.ts";
 import type {

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { parseJsonStrict } from "@sytui/spec";
-import { encodeStyleAuthoring } from "../src/style-authoring-packet.ts";
+import { encodeStyleAuthoring } from "./support/style-authoring-packet.ts";
 
 const parsed = parseJsonStrict(
   readFileSync(

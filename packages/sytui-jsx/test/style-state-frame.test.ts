@@ -11,7 +11,6 @@ import {
   Text,
   View,
   jsx,
-  jsxs,
   lowerSemanticTreeWithMetadata,
   semanticArtifactsForScene,
   type SemanticProjection,
@@ -40,7 +39,7 @@ const options = {
   viewport: { columns: 48, rows: 3 },
 } as const;
 
-const element = jsxs(View, {
+const element = jsx(View, {
   style: { layout: { direction: "row" } },
   children: [
     jsx(Text, {

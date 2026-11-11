@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SYTUI_CORE_CONTRACT_ID, SYTUI_CORE_REVISION, type SceneNode } from "@sytui/spec";
 
 import { componentIdentityFor } from "../src/elements.ts";
-import { collectSceneNodeIds } from "../src/semantic-projection-internal.ts";
+import { collectSceneNodeIds } from "../src/semantic-identifiers.ts";
 import {
   CustomSurface,
   createViewportElement,
@@ -16,8 +16,6 @@ import {
   Text,
   View,
   jsx,
-  jsxDEV,
-  jsxs,
   lowerSemanticTree,
   lowerSemanticTreeWithMetadata,
   type UIThemeGlyphName,
@@ -101,7 +99,7 @@ describe("SyTUI native JSX runtime", () => {
     expect(component).toMatchObject({ kind: "text", props: { text: "component" }, children: [] });
 
     const projected = requireResult(
-      lowerSemanticTreeWithMetadata(jsxs("view", { children: [intrinsic, component] }), {
+      lowerSemanticTreeWithMetadata(jsx("view", { children: [intrinsic, component] }), {
         baseRevision: null,
         revision: 1n,
         sessionGeneration: 1n,
@@ -351,7 +349,7 @@ describe("SyTUI native JSX runtime", () => {
   });
 
   it("creates immutable keyed semantic elements for the reference shell", () => {
-    const shell = jsxs(
+    const shell = jsx(
       View,
       {
         label: "app shell",
@@ -378,7 +376,6 @@ describe("SyTUI native JSX runtime", () => {
     expect(chart).toMatchObject({ kind: "custom-surface", props: { protocol: "chart/0.1" } });
     expect(Object.isFrozen(shell)).toBe(true);
     expect(Object.isFrozen(shell.children)).toBe(true);
-    expect(jsxDEV(Text, { text: "dev" }, "dev", true).key).toBe("dev");
   });
 
   it("supports compiler fallback children and keys without changing legacy factory calls", () => {
@@ -594,7 +591,7 @@ describe("SyTUI native JSX runtime", () => {
       semantics: { role: "checkbox", state: { checked: true, disabled: true } },
     });
     const scene = requireResult(
-      lowerSemanticTree(jsxs(View, { children: [checkbox, radio, switchControl] }), {
+      lowerSemanticTree(jsx(View, { children: [checkbox, radio, switchControl] }), {
         sessionGeneration: 1n,
         revision: 1n,
         baseRevision: null,
@@ -611,7 +608,7 @@ describe("SyTUI native JSX runtime", () => {
 
   it("projects named semantic props into a validated SceneSnapshot", () => {
     const result = lowerSemanticTree(
-      jsxs(View, {
+      jsx(View, {
         id: "shell",
         children: [
           jsx(Text, {
@@ -662,7 +659,7 @@ describe("SyTUI native JSX runtime", () => {
 
   it("projects JSX through semantic metadata and the native-ready tree", () => {
     const result = lowerSemanticTreeWithMetadata(
-      jsxs(View, {
+      jsx(View, {
         children: [jsx(Text, { text: "hello" }), jsx(Input, { placeholder: "name" })],
       }),
       {
@@ -717,7 +714,7 @@ describe("SyTUI native JSX runtime", () => {
     expect(emptyProjected.inputSelections.size).toBe(0);
     expect(emptyProjected.nativeRoot.props).toMatchObject({ value: "", text: "" });
 
-    const adjacent = jsxs(View, {
+    const adjacent = jsx(View, {
       style: { layout: { direction: "row" } },
       children: [jsx(Input, { id: "wide", value: "界" }), jsx(Text, { text: "next" })],
     });
@@ -782,7 +779,7 @@ describe("SyTUI native JSX runtime", () => {
   });
 
   it("keeps a fixed-width wide-input native projection adjacent to a sibling", () => {
-    const element = jsxs(View, {
+    const element = jsx(View, {
       style: { layout: { direction: "row" } },
       children: [
         jsx(Input, {

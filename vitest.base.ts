@@ -41,10 +41,6 @@ const packagePaths = {
   ),
   controllers: fileURLToPath(new URL("./packages/sytui-controllers/src/index.ts", import.meta.url)),
   jsx: fileURLToPath(new URL("./packages/sytui-jsx/src/index.ts", import.meta.url)),
-  jsxRuntime: fileURLToPath(new URL("./packages/sytui-jsx/src/jsx-runtime.ts", import.meta.url)),
-  jsxDevRuntime: fileURLToPath(
-    new URL("./packages/sytui-jsx/src/jsx-dev-runtime.ts", import.meta.url),
-  ),
   hostNode: fileURLToPath(new URL("./packages/sytui-host-node/src/index.ts", import.meta.url)),
   testing: fileURLToPath(new URL("./packages/sytui-testing/src/index.ts", import.meta.url)),
 } as const;
@@ -67,8 +63,6 @@ export function workspaceSourceAliases(): Array<{ find: RegExp; replacement: str
     { find: /^@sytui\/core$/u, replacement: packagePaths.core },
     { find: /^@sytui\/controllers$/u, replacement: packagePaths.controllers },
     { find: /^@sytui\/jsx$/u, replacement: packagePaths.jsx },
-    { find: /^@sytui\/jsx\/jsx-runtime$/u, replacement: packagePaths.jsxRuntime },
-    { find: /^@sytui\/jsx\/jsx-dev-runtime$/u, replacement: packagePaths.jsxDevRuntime },
     {
       find: /^@sytui\/host-node\/_private\/render-publication$/u,
       replacement: fileURLToPath(
@@ -82,7 +76,7 @@ export function workspaceSourceAliases(): Array<{ find: RegExp; replacement: str
 
 export function workspaceOxcJsxOptions(
   command: "serve" | "build",
-  importSource = "@sytui/jsx",
+  importSource = "sytui",
 ): OxcOptions {
   return {
     jsx: {

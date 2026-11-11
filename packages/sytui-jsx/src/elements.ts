@@ -657,49 +657,6 @@ function isComponent(type: UIElementType): type is (props: RawProps) => UIElemen
   return typeof type === "function";
 }
 
-export function jsxs<
-  Component extends (...args: never[]) => UIElement,
-  Input extends UIComponentShape<Component> = UIComponentShape<Component>,
->(
-  type: Component,
-  props?: UIComponentProps<UIComponentShape<Component>, Input>,
-  key?: UIKey | null,
-): UIElement;
-export function jsxs(type: UIElementKind, props?: RawProps, key?: UIKey | null): UIElement;
-export function jsxs(type: UIElementType, props: RawProps = {}, key?: UIKey | null): UIElement {
-  return renderJSX(type, props, key);
-}
-
-export function jsxDEV<
-  Component extends (...args: never[]) => UIElement,
-  Input extends UIComponentShape<Component> = UIComponentShape<Component>,
->(
-  type: Component,
-  props?: UIComponentProps<UIComponentShape<Component>, Input>,
-  key?: UIKey | null,
-  _isStaticChildren?: boolean,
-  _source?: unknown,
-  _self?: unknown,
-): UIElement;
-export function jsxDEV(
-  type: UIElementKind,
-  props?: RawProps,
-  key?: UIKey | null,
-  _isStaticChildren?: boolean,
-  _source?: unknown,
-  _self?: unknown,
-): UIElement;
-export function jsxDEV(
-  type: UIElementType,
-  props: RawProps = {},
-  key?: UIKey | null,
-  _isStaticChildren?: boolean,
-  _source?: unknown,
-  _self?: unknown,
-): UIElement {
-  return renderJSX(type, props, key);
-}
-
 export const Fragment: UIComponent<UICommonProps> = (props) =>
   createElement("fragment", props, readChildren(props));
 

@@ -44,12 +44,6 @@ export default defineConfig({
         replacement: fileURLToPath(new URL("../sytui-jsx/src/index.ts", import.meta.url)),
       },
       {
-        find: /^@sytui\/jsx\/_internal\/semantic-projection$/u,
-        replacement: fileURLToPath(
-          new URL("../sytui-jsx/src/semantic-projection-internal.ts", import.meta.url),
-        ),
-      },
-      {
         find: /^@sytui\/host-node$/u,
         replacement: fileURLToPath(new URL("../sytui-host-node/src/index.ts", import.meta.url)),
       },

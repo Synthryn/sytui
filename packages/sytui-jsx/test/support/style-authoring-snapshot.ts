@@ -1,4 +1,4 @@
-import { STYLE_AUTHORING_LIMITS as limits } from "./generated/style-authoring.ts";
+import { STYLE_AUTHORING_LIMITS as limits } from "../../src/generated/style-authoring.ts";
 
 export class StyleAuthoringEncodeError extends Error {
   readonly code:

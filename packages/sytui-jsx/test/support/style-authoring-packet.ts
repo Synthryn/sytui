@@ -7,7 +7,7 @@ import {
   STYLE_AUTHORING_NODE_REQUIRED,
   STYLE_AUTHORING_THEME_FIELDS,
   STYLE_AUTHORING_THEME_REQUIRED,
-} from "./generated/style-authoring.ts";
+} from "../../src/generated/style-authoring.ts";
 import {
   snapshotStyleSource,
   StyleAuthoringEncodeError,
