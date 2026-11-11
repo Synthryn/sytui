@@ -27,7 +27,9 @@ export function readySelectionFrame(frame: TextSelectionFrame | null): TextSelec
 }
 
 /** Defers `source()` and its validation until a consumer reads the frame; a commit nobody reads pays nothing. */
-export function lazySelectionFrame(source: () => TextSelectionFrame | null): TextSelectionFrameSlot {
+export function lazySelectionFrame(
+  source: () => TextSelectionFrame | null,
+): TextSelectionFrameSlot {
   let resolved = false;
   let value: TextSelectionFrame | null = null;
   return {

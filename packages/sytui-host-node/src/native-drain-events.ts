@@ -20,7 +20,7 @@ export function nativeDrainEvents(
     if (typeof frameSnapshot !== "function") {
       throw invalidArtifact("the artifact cannot read a drained native frame", artifactPath);
     }
-    return nativeOutputCommitCall(() => frameSnapshot.call(session, frameHash));
+    return nativeOutputCommitCall((): unknown => frameSnapshot.call(session, frameHash));
   };
   try {
     return nativeSemanticEvents(
