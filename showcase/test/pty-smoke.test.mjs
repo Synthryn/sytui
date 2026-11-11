@@ -49,6 +49,14 @@ function launch(env = {}) {
       await wait(150);
     }
   };
+  /** Click `text` where it is on screen. */
+  const click = async (text) => {
+    await until(text);
+    const rows = model.snapshot();
+    const row = rows.findIndex((line) => line.includes(text));
+    const column = rows[row].indexOf(text) + 1;
+    terminal.write(`\u001b[<0;${column + 1};${row + 1}M\u001b[<0;${column + 1};${row + 1}m`);
+  };
   /** Wheel the page down until `text` is on screen, then click it. */
   const scrollAndClick = async (text) => {
     terminal.write("\u001b[<65;60;15M".repeat(300));
@@ -71,6 +79,7 @@ function launch(env = {}) {
     screen,
     until,
     keys,
+    click,
     scrollAndClick,
     quit,
   };
@@ -87,13 +96,12 @@ void test(
     await app.until("Actions");
     await app.keys(["s", "l", "\r"]);
     await app.until("Picks a number or a range");
-    await app.until("Examples");
-    // The page is taller than the terminal: wheel it down to the Source section, then click.
-    await app.scrollAndClick("Copy source");
+    // The source sits under the live example, with its Copy button beside it.
+    await app.click("Copy");
     await app.until("Copied");
     const source = COMPONENT_DOCS.find((doc) => doc.slug === "slider")?.source;
     assert.ok(source, "the Slider doc has a source");
-    assert.ok(app.output.includes(osc52(source)), "Copy source emits the exact OSC 52 sequence");
+    assert.ok(app.output.includes(osc52(source)), "Copy emits the exact OSC 52 sequence");
     const { exitCode } = await app.quit();
     assert.equal(exitCode, 0);
     assert.ok(app.output.includes(ALT_ON) && app.output.includes(ALT_OFF));
