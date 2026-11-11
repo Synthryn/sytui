@@ -1,13 +1,6 @@
 import { useState, type ReactElement, type ReactNode } from "react";
-import {
-  Button,
-  Heading,
-  Keyboard,
-  Separator,
-  Text,
-  type ComponentDoc,
-  type SytuiClipboard,
-} from "sytui";
+import { Button, Heading, Keyboard, Text, type ComponentDoc, type SytuiClipboard } from "sytui";
+import { highlightLine, type CodeToken } from "./highlight.ts";
 
 export type Clipboard = Pick<SytuiClipboard, "write">;
 
@@ -23,11 +16,43 @@ const PROSE = "whitespace-normal text-muted-foreground";
 export function Section({ title, children }: { title: string; children: ReactNode }): ReactElement {
   return (
     <view className="flex-col" aria-label={title} {...ROLE.region}>
-      <Heading level={2} className="text-primary font-bold">
+      <Heading level={2} className="text-foreground font-bold mb-1">
         {title}
       </Heading>
-      <Separator className="text-border" />
       {children}
+    </view>
+  );
+}
+
+/** A raised frame around an example or a block of code. */
+const FRAME = "flex-col bg-background rounded-xl px-3 py-1";
+
+const CODE_COLOR: Readonly<Record<CodeToken["kind"], string>> = {
+  plain: "text-foreground",
+  keyword: "text-pink-400",
+  string: "text-emerald-400",
+  tag: "text-orange-400",
+  number: "text-sky-400",
+  comment: "text-muted-foreground",
+};
+
+/** Source with colours, one row per line; leading spaces are kept so the indentation reads. */
+function Code({ source }: { source: string }): ReactElement {
+  return (
+    <view className="flex-col flex-1 min-w-0">
+      {source.split("\n").map((line, row) => (
+        <view key={row} className="flex flex-row">
+          {line === "" ? (
+            <text> </text>
+          ) : (
+            highlightLine(line).map((token, column) => (
+              <text key={column} className={`whitespace-pre ${CODE_COLOR[token.kind]}`}>
+                {token.text}
+              </text>
+            ))
+          )}
+        </view>
+      ))}
     </view>
   );
 }
@@ -46,7 +71,7 @@ function Entry(props: {
         {props.type === undefined ? null : (
           <text className="text-muted-foreground whitespace-normal flex-1">{props.type}</text>
         )}
-        {props.extra === undefined ? null : <text className="text-primary">{props.extra}</text>}
+        {props.extra === undefined ? null : <text className="text-ring">{props.extra}</text>}
       </view>
       <text className={`${PROSE} 2xl:flex-1`}>{props.description}</text>
     </view>
@@ -54,18 +79,16 @@ function Entry(props: {
 }
 
 function Demos({ doc }: { doc: ComponentDoc }): ReactElement {
-  const demos = [{ title: "Default", Demo: doc.Demo }, ...(doc.variants ?? [])];
   return (
-    <Section title="Examples">
-      {demos.map(({ title, Demo }) => (
-        <view key={title} className="flex-col mb-1">
-          <text className="text-muted-foreground">{title}</text>
-          <view className="border border-border p-1 flex-col">
+    <>
+      {(doc.variants ?? []).map(({ title, Demo }) => (
+        <Section key={title} title={title}>
+          <view className={FRAME}>
             <Demo />
           </view>
-        </view>
+        </Section>
       ))}
-    </Section>
+    </>
   );
 }
 
@@ -92,22 +115,22 @@ function SourceBlock({
     });
   };
   return (
-    <Section title="Source">
-      <view className="flex flex-row gap-2 mb-1">
-        <Button
-          onPress={copy}
-          className="px-2 bg-primary text-primary-foreground data-[focus-visible]:underline data-[hovered]:bg-primary/80"
-        >
-          Copy source
-        </Button>
+    <view className={`${FRAME} gap-1`} aria-label="Example" {...ROLE.region}>
+      <doc.Demo />
+      <view className="flex flex-row gap-2 bg-card rounded-lg px-2 py-1">
+        <Code source={doc.source} />
+        <view className="flex-col items-end shrink-0">
+          <Button variant="quiet" onPress={copy} aria-label="Copy source">
+            Copy
+          </Button>
+        </view>
+      </view>
+      {status === "" ? null : (
         <text {...ROLE.status} className="text-muted-foreground">
           {status}
         </text>
-      </view>
-      <view className="flex-col bg-muted px-2">
-        <text className="whitespace-pre text-foreground">{doc.source}</text>
-      </view>
-    </Section>
+      )}
+    </view>
   );
 }
 
@@ -131,6 +154,7 @@ export function DocPage({
         </Heading>
         <Text className={PROSE}>{doc.description}</Text>
       </view>
+      <SourceBlock key={doc.slug} doc={doc} clipboard={clipboard} />
       <Demos doc={doc} />
       <Section title="Props">
         <List
@@ -192,7 +216,6 @@ export function DocPage({
           ))}
         />
       </Section>
-      <SourceBlock key={doc.slug} doc={doc} clipboard={clipboard} />
     </view>
   );
 }

@@ -72,7 +72,9 @@ describe("app pages", () => {
 describe("token editor", () => {
   it("edits a token live, exports the @theme block and copies it", async () => {
     const view = await mount("token-editor");
-    expect(view.queryByText("--color-primary: #38bdf8;", { exact: false })).not.toBeNull();
+    expect(
+      view.queryByText(`--color-primary: ${THEMES.dark["--color-primary"]};`, { exact: false }),
+    ).not.toBeNull();
     await view.user.press(view.getByRole("option", { name: "ring" }));
     const hex = view.getByRole("textbox", { name: "Hex" });
     await view.user.press(hex);
@@ -84,7 +86,9 @@ describe("token editor", () => {
     expect(written[0]).toMatch(/^@theme \{\n(  --color-[a-z-]+: #[0-9a-f]{6};\n)+\}$/u);
     expect(view.queryByText(/Copied the @theme block/u)).not.toBeNull();
     await view.user.press(view.getByRole("button", { name: "Reset dark tokens" }));
-    expect(view.queryByText("--color-ring: #38bdf8;", { exact: false })).not.toBeNull();
+    expect(
+      view.queryByText(`--color-ring: ${THEMES.dark["--color-ring"]};`, { exact: false }),
+    ).not.toBeNull();
   });
 
   it("keeps the tokens of each mode apart", async () => {
@@ -93,7 +97,11 @@ describe("token editor", () => {
     await view.user.press(view.getByRole("textbox", { name: "Hex" }));
     await view.user.keyboard(`${CLEAR}#112233{Enter}`);
     await view.user.press(view.getByRole("button", { name: "light" }));
-    expect(view.queryByText("--color-background: #fafafa;", { exact: false })).not.toBeNull();
+    expect(
+      view.queryByText(`--color-background: ${THEMES.light["--color-background"]};`, {
+        exact: false,
+      }),
+    ).not.toBeNull();
     await view.user.press(view.getByRole("button", { name: "dark" }));
     expect(view.queryByText("--color-background: #112233;", { exact: false })).not.toBeNull();
   });

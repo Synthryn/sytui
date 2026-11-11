@@ -145,12 +145,12 @@ describe("copy source", () => {
 });
 
 describe("short terminals", () => {
-  it("keeps the footer visible and scrolls the page to its source", async () => {
+  it("keeps the footer visible and scrolls the page to its last section", async () => {
     const view = await mount(80, 24, "slider");
     expect(view.frame()).toContain("Ctrl+C quits");
     const doc = view.getByRole("document", { name: "Slider" });
     for (let step = 0; step < 6; step += 1) await view.user.scroll(doc, 50);
-    expect(view.frame()).toContain("Copy source");
+    expect(view.frame()).toContain("Data attributes");
   });
 });
 
@@ -197,13 +197,12 @@ describe("every documentation page", () => {
         await view.rerender(<Showcase key={doc.slug} initialSlug={doc.slug} />);
         expect(page(view, doc.name), doc.name).toBe(true);
         for (const section of [
-          "Examples",
+          "Example",
           "Props",
           "Keyboard",
           "Accessibility",
           "Render props",
           "Data attributes",
-          "Source",
         ])
           expect(
             view.queryByRole("region", { name: section }),

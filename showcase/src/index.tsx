@@ -51,8 +51,6 @@ export interface ShowcaseState {
 /** The viewport width below which the sidebar and the page take turns. */
 const NARROW_BELOW = 48;
 const MODES: readonly ThemeMode[] = ["dark", "light"];
-const BUTTON =
-  "px-2 bg-muted text-foreground data-[hovered]:bg-border data-[focus-visible]:underline";
 
 export interface ShowcaseProps {
   /** Where "Copy source" writes; without one it reports that copying needs a terminal. */
@@ -84,9 +82,11 @@ function Sidebar(props: {
       aria-current={doc.slug === props.slug ? "page" : undefined}
       onPress={() => props.open(doc)}
       className={({ isCurrent, isHovered, isFocusVisible }) =>
-        `flex flex-row px-2 ${isCurrent ? "bg-primary text-primary-foreground" : "text-foreground"} ${
-          isHovered && !isCurrent ? "bg-muted" : ""
-        } ${isFocusVisible ? "underline" : ""}`
+        `flex flex-row px-2 rounded-lg ${
+          isCurrent ? "bg-secondary text-foreground font-bold" : "text-muted-foreground"
+        } ${isHovered && !isCurrent ? "bg-muted text-foreground" : ""} ${
+          isFocusVisible ? "ring-2 ring-ring" : ""
+        }`
       }
     >
       {`${mark ? "› " : ""}${doc.name}`}
@@ -97,14 +97,14 @@ function Sidebar(props: {
     <Toolbar
       orientation="vertical"
       aria-label="Components"
-      className={`${props.className} flex flex-col overflow-y-auto`}
+      className={`${props.className} flex flex-col overflow-y-auto px-1`}
     >
       {props.filtering ? (
         props.docs.length === 0 ? (
           <text className="text-muted-foreground px-2">No component matches.</text>
         ) : (
           <>
-            <Heading level={2} className="text-primary font-bold px-2">
+            <Heading level={2} className="text-foreground font-bold px-2">
               {`Results (${String(props.docs.length)}), Enter opens ›`}
             </Heading>
             {props.docs.map((doc) => link(doc, doc === top))}
@@ -115,7 +115,7 @@ function Sidebar(props: {
           const members = props.docs.filter((doc) => doc.group === group);
           return members.length === 0 ? null : (
             <view key={group} className="flex-col">
-              <Heading level={2} className="text-primary font-bold px-2 mt-1">
+              <Heading level={2} className="text-foreground font-bold px-2 mt-1">
                 {group}
               </Heading>
               {members.map((doc) => link(doc, false))}
@@ -149,13 +149,13 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
   return (
     <ThemeProvider theme={tokens[mode]} mode={mode}>
       <view className="flex flex-col h-full w-full bg-background text-foreground">
-        <view className="flex flex-row gap-2 px-2 items-center">
+        <view className="flex flex-row gap-2 px-3 items-center">
           <Heading level={1} className="text-foreground font-bold">
             SyTUI showcase
           </Heading>
           <Toolbar aria-label="Appearance" className="flex flex-row gap-1 ml-auto">
             {narrow ? (
-              <Button onPress={() => setMenuOpen(!menuOpen)} className={BUTTON}>
+              <Button variant="secondary" onPress={() => setMenuOpen(!menuOpen)}>
                 Menu
               </Button>
             ) : null}
@@ -193,13 +193,13 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
             const first = matches[0];
             if (first !== undefined) open(first);
           }}
-          className="flex-col px-2"
+          className="flex-col px-3 mb-1"
         >
-          <view className="flex flex-row gap-1">
-            <Label>Filter</Label>
+          <view className="flex flex-row gap-1 bg-card rounded-lg px-2">
+            <Label className="text-muted-foreground">Filter</Label>
             <Input
               placeholder="type a name, Enter opens the first match"
-              className="flex-1 bg-muted px-1 data-[focus-visible]:underline"
+              className="flex-1 text-foreground"
             />
           </view>
         </SearchField>
@@ -214,25 +214,29 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
             />
           ) : null}
           {showPage ? (
-            <view className="flex flex-col flex-1 min-w-0 overflow-y-auto px-2">
-              {doc === undefined ? null : "Page" in doc ? (
-                <AppPageView
-                  key={doc.slug}
-                  page={doc}
-                  mode={mode}
-                  tokens={tokens[mode]}
-                  setToken={(name, value) =>
-                    setTokens((current) => ({
-                      ...current,
-                      [mode]: { ...current[mode], [name]: value },
-                    }))
-                  }
-                  resetTokens={() => setTokens((current) => ({ ...current, [mode]: THEMES[mode] }))}
-                  clipboard={props.clipboard}
-                />
-              ) : (
-                <DocPage doc={doc} clipboard={props.clipboard} />
-              )}
+            <view className="flex flex-col flex-1 min-w-0 bg-card rounded-xl px-3 py-1 mr-2">
+              <view className="flex flex-col flex-1 min-h-0 overflow-y-auto">
+                {doc === undefined ? null : "Page" in doc ? (
+                  <AppPageView
+                    key={doc.slug}
+                    page={doc}
+                    mode={mode}
+                    tokens={tokens[mode]}
+                    setToken={(name, value) =>
+                      setTokens((current) => ({
+                        ...current,
+                        [mode]: { ...current[mode], [name]: value },
+                      }))
+                    }
+                    resetTokens={() =>
+                      setTokens((current) => ({ ...current, [mode]: THEMES[mode] }))
+                    }
+                    clipboard={props.clipboard}
+                  />
+                ) : (
+                  <DocPage doc={doc} clipboard={props.clipboard} />
+                )}
+              </view>
             </view>
           ) : null}
         </view>

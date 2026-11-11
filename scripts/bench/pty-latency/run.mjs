@@ -43,11 +43,11 @@ const SCENARIOS = {
     ready: "SyTUI showcase",
     key: () => "\t",
   },
-  // Alternate the "Button" and "Link" sidebar rows (5 and 6) at 150x45.
+  // Alternate the "Button" and "Link" sidebar rows (6 and 7) at 150x45.
   "showcase-page": {
     command: ["showcase/dist/main.js"],
     ready: "SyTUI showcase",
-    key: (index) => click(index % 2 === 0 ? 5 : 6),
+    key: (index) => click(index % 2 === 0 ? 6 : 7),
   },
   // Smallest reference app, run through the bundled `sytui` entry (cold start, idle, RSS).
   counter: {

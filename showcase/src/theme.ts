@@ -12,16 +12,19 @@ export type TokenSet = Readonly<Record<TokenName, string>>;
 export const THEMES: Readonly<Record<ThemeMode, TokenSet>> = {
   dark: DEFAULT_COMPONENT_THEME,
   light: {
-    "--color-background": "#fafafa",
+    "--color-background": "#f4f4f5",
     "--color-foreground": "#18181b",
-    "--color-primary": "#0369a1",
-    "--color-primary-foreground": "#f0f9ff",
-    "--color-muted": "#e4e4e7",
+    "--color-card": "#ffffff",
+    "--color-primary": "#4338ca",
+    "--color-primary-foreground": "#ffffff",
+    "--color-secondary": "#e4e4e7",
+    "--color-secondary-foreground": "#18181b",
+    "--color-muted": "#ececef",
     "--color-muted-foreground": "#52525b",
-    "--color-border": "#a1a1aa",
-    "--color-ring": "#0369a1",
-    "--color-destructive": "#dc2626",
-    "--color-destructive-foreground": "#fafafa",
+    "--color-border": "#d4d4d8",
+    "--color-ring": "#4338ca",
+    "--color-destructive": "#b91c1c",
+    "--color-destructive-foreground": "#ffffff",
   },
 };
 
