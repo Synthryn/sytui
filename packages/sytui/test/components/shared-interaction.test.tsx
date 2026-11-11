@@ -153,6 +153,18 @@ function Pressable({ id, log, isDisabled = false }: PressableProps): ReactElemen
   );
 }
 
+function Disableable({
+  log,
+  onDisable,
+}: {
+  log: string[];
+  onDisable: (disable: () => void) => void;
+}): ReactElement {
+  const [isDisabled, setDisabled] = useState(false);
+  onDisable(() => setDisabled(true));
+  return h(Pressable, { id: "a", log, isDisabled });
+}
+
 describe("usePress", () => {
   afterEach(unmountAll);
 
@@ -232,6 +244,57 @@ describe("usePress", () => {
     expect(queryByText("a-down")).toBeNull();
     expect(queryByText("a-up")).toBeNull();
     expect(getByText("tail")).toBeDefined();
+  });
+
+  it("ends a mouse press when the element is disabled mid-press, with no onPress on release", async () => {
+    const log: string[] = [];
+    const disablers: (() => void)[] = [];
+    const { user, getByText, queryByText } = await mount(
+      h(Disableable, { log, onDisable: (disable) => disablers.push(disable) }),
+    );
+    const target = getByText("a-up");
+    await user.pointer({ target, action: "down" });
+    expect(getByText("a-down")).toBeDefined();
+    disablers.at(-1)?.();
+    await user.advanceTime(0);
+    expect(queryByText("a-down")).toBeNull();
+    expect(log).toEqual(["a:start", "a:change:true", "a:end", "a:change:false"]);
+    await user.pointer({ target: getByText("a-up"), action: "up" });
+    expect(log).toEqual(["a:start", "a:change:true", "a:end", "a:change:false"]);
+  });
+
+  it("does not keyboard-press once disabled", async () => {
+    const log: string[] = [];
+    const disablers: (() => void)[] = [];
+    const { user } = await mount(
+      h(Disableable, { log, onDisable: (disable) => disablers.push(disable) }),
+    );
+    await user.keyboard("{Tab}{Space}");
+    expect(log).toEqual([
+      "a:start",
+      "a:change:true",
+      "a:end",
+      "a:change:false",
+      "a:press:keyboard",
+    ]);
+    log.length = 0;
+    disablers.at(-1)?.();
+    await user.advanceTime(0);
+    await user.keyboard("{Space}{Enter}");
+    expect(log).toEqual([]);
+  });
+
+  it("fires no press callbacks when the element unmounts mid-press", async () => {
+    const log: string[] = [];
+    const removers: (() => void)[] = [];
+    const { user, getByText } = await mount(
+      h(Removable, { log, onRemove: (remove) => removers.push(remove) }),
+    );
+    await user.pointer({ target: getByText("a-up"), action: "down" });
+    removers.at(-1)?.();
+    await user.advanceTime(0);
+    await user.pointer({ column: 70, row: 20, action: "up" });
+    expect(log).toEqual(["a:start", "a:change:true"]);
   });
 });
 
