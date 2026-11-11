@@ -1203,8 +1203,8 @@ async function assertTypoPropRejected(
   if (
     codes.length !== 1 ||
     codes[0] !== "TS2322" ||
-    // Exact props report `never` at the attribute, so pin its position (line 3, column 40).
-    !/typed-probe\.tsx\(3,40\)/u.test(negativeDiagnostics) ||
+    // Exact props report `never` at the attribute, so pin its position (line 3, column 29).
+    !/typed-probe\.tsx\(3,29\)/u.test(negativeDiagnostics) ||
     !/(?:does not exist on type|not assignable to type)/u.test(negativeDiagnostics)
   ) {
     throw new Error(`packed consumer typo-prop diagnostic was not exact: ${negativeDiagnostics}`);

@@ -53,11 +53,7 @@ export const CORE_PUBLIC_PACKAGE_NAMES = Object.freeze([
   "sytui",
 ]);
 
-export const REQUIRED_PUBLIC_IMPORTS = Object.freeze([
-  "@sytui/spec",
-  "@sytui/core",
-  "sytui",
-]);
+export const REQUIRED_PUBLIC_IMPORTS = Object.freeze(["@sytui/spec", "@sytui/core", "sytui"]);
 
 export function packageEntries(packageNames = PUBLIC_PACKAGE_NAMES) {
   const expected = new Set(packageNames);
