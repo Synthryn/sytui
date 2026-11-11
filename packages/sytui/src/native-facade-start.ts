@@ -246,7 +246,6 @@ export async function startNativeFacade<State>(
       theme: context.theme,
       styleEnvironment: context.styleEnvironment,
       motionAuthoring,
-      styleRuntime: "rust",
       transactionAllocator,
     });
     context.setReconciler(componentReconciler);

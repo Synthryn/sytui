@@ -91,18 +91,14 @@ export class StyleRetention {
     );
   }
 
-  hasCachedResolution(element: UIElement, includeClassName = true): boolean {
-    return this.#cache.has(this.cacheKey(element, undefined, includeClassName));
+  hasCachedResolution(element: UIElement): boolean {
+    return this.#cache.has(this.cacheKey(element, undefined));
   }
 
-  resolve(
-    element: UIElement,
-    state?: StyleState,
-    includeClassName = true,
-  ): ReadonlyMap<string, SlicePropertyValue> {
+  resolve(element: UIElement, state?: StyleState): ReadonlyMap<string, SlicePropertyValue> {
     const style = element.props.style;
-    const className = includeClassName ? element.props.className : undefined;
-    const key = this.cacheKey(element, state, includeClassName);
+    const className = element.props.className;
+    const key = this.cacheKey(element, state);
     const cached = this.#cache.get(key);
     if (cached !== undefined) {
       this.#cache.delete(key);
@@ -143,24 +139,16 @@ export class StyleRetention {
   }
 
   /** Return the native motion artifact retained for one resolved style. */
-  resolveMotion(
-    element: UIElement,
-    state?: StyleState,
-    includeClassName = true,
-  ): MotionCompilation | null {
-    const key = this.cacheKey(element, state, includeClassName);
-    if (!this.#cache.has(key)) this.resolve(element, state, includeClassName);
+  resolveMotion(element: UIElement, state?: StyleState): MotionCompilation | null {
+    const key = this.cacheKey(element, state);
+    if (!this.#cache.has(key)) this.resolve(element, state);
     return this.#motion.get(key) ?? null;
   }
 
   /** Return only values that differ from the native retained-style defaults. */
-  resolveForHost(
-    element: UIElement,
-    state?: StyleState,
-    includeClassName = true,
-  ): ReadonlyMap<string, SlicePropertyValue> {
-    const resolved = this.resolve(element, state, includeClassName);
-    const authored = authoredStyleKeys(element, includeClassName);
+  resolveForHost(element: UIElement, state?: StyleState): ReadonlyMap<string, SlicePropertyValue> {
+    const resolved = this.resolve(element, state);
+    const authored = authoredStyleKeys(element);
     const backgroundIntent = this.#backgroundIntents.get(resolved) ?? undefined;
     const compact = new Map<string, SlicePropertyValue>();
     for (const [name, value] of resolved) {
@@ -182,14 +170,10 @@ export class StyleRetention {
     this.#compiler.clear();
   }
 
-  private cacheKey(
-    element: UIElement,
-    state: StyleState | undefined,
-    includeClassName: boolean,
-  ): string {
+  private cacheKey(element: UIElement, state: StyleState | undefined): string {
     return styleCacheKey(
       element.props.style,
-      includeClassName ? element.props.className : undefined,
+      element.props.className,
       this.#theme,
       this.#styleEnvironment,
       state,
@@ -436,17 +420,13 @@ function textValue(value: string): SlicePropertyValue {
   return { kind: "text", value };
 }
 
-function authoredStyleKeys(
-  element: UIElement,
-  includeClassName: boolean,
-): {
+function authoredStyleKeys(element: UIElement): {
   readonly all: boolean;
   readonly keys: ReadonlySet<string>;
 } {
   const keys = new Set<string>();
   const source = propertyRecord(element.props.style);
-  const hasClassName =
-    includeClassName && element.props.className !== undefined && element.props.className !== null;
+  const hasClassName = element.props.className !== undefined && element.props.className !== null;
   if (source === null && !hasClassName) {
     return { all: false, keys };
   }

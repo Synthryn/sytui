@@ -1,6 +1,6 @@
 import type { SliceHandle, SliceMutation } from "./mutation-slice.ts";
 import { hasRemovedAncestor, hasReplacedAncestor } from "./host-identity-tree.ts";
-import { appendStyleClassMutation, emitPropertyMap } from "./mutation-batching.ts";
+import { emitPropertyMap } from "./mutation-batching.ts";
 import { appendHostOrder, createHostOrderState, insertHostOrderBefore } from "./host-order.ts";
 import type { HostRecord } from "./host-identity.ts";
 import type { MutableHostIdentityStats } from "./host-identity-stats.ts";
@@ -67,7 +67,6 @@ function detachRetainedChildren(
 export function emitCreatesAndUpdates(
   previousRecords: ReadonlyMap<string, HostRecord>,
   nextRecords: ReadonlyMap<string, HostRecord>,
-  styleRuntime: "rust" | "typescript",
   operations: SliceMutation[],
   stats: MutableHostIdentityStats,
   parentHandle: (record: HostRecord) => SliceHandle,
@@ -95,7 +94,6 @@ export function emitCreatesAndUpdates(
           parent: parentHandle(next),
         });
       }
-      appendStyleClassMutation(operations, styleRuntime, next.className, undefined, next.handle);
       if (next.callbackToken !== null) {
         operations.push({ kind: "callback-token", handle: next.handle, token: next.callbackToken });
       }
@@ -110,13 +108,6 @@ export function emitCreatesAndUpdates(
     if (next.callbackToken !== null && next.callbackToken !== previous.callbackToken) {
       operations.push({ kind: "callback-token", handle: next.handle, token: next.callbackToken });
     }
-    appendStyleClassMutation(
-      operations,
-      styleRuntime,
-      next.className,
-      previous.className,
-      next.handle,
-    );
     emitPropertyMap(next.handle, next.properties, previous.properties, "property", operations);
     emitPropertyMap(
       next.handle,

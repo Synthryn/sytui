@@ -14,7 +14,6 @@ import {
   type ElementUnmountQueue,
 } from "./element-lifecycle.ts";
 import { childIdentityFor } from "./child-identity.ts";
-import { classNameSource, submittedClassName } from "./class-names.ts";
 import { hostPropertiesFor } from "./host-values.ts";
 import { boundedMutationOperations } from "./mutation-batching.ts";
 import {
@@ -59,7 +58,6 @@ export interface HostRecord {
   readonly lifecycleMotion: ResolvedLifecycleMotion | null;
   readonly tombstone: boolean;
   readonly tombstoneOwner: string | null;
-  readonly className: string | null;
   readonly styleKey: string;
 }
 
@@ -96,7 +94,6 @@ export interface NodeAllocator {
 
 export interface HostIdentityOptions extends StyleRetentionOptions {
   /** Use Rust's complete class-list runtime instead of the compatibility resolver. */
-  readonly styleRuntime?: "rust" | "typescript";
   readonly session?: bigint;
   /** Maximum number of fresh element drafts inspected by one reconciliation. */
   readonly maxDraftLookups?: number;
@@ -175,7 +172,6 @@ export class HostIdentityReconciler {
   #nextTransaction = 1n;
   #records = new Map<string, HostRecord>();
   readonly #styleRetention: StyleRetention;
-  readonly #styleRuntime: "rust" | "typescript";
   #disposed = false;
   #disposalResult: HostIdentityResult | null = null;
   #lifecyclePublishing = false;
@@ -189,13 +185,6 @@ export class HostIdentityReconciler {
     this.#transactionAllocator = options.transactionAllocator;
     this.#mount = options.mount;
     this.#nodeAllocator = options.nodeAllocator;
-    this.#styleRuntime =
-      options.styleRuntime === "rust" &&
-      options.theme === undefined &&
-      options.styleEnvironment === undefined &&
-      options.motionAuthoring === undefined
-        ? "rust"
-        : "typescript";
     this.#maxDraftLookups = options.maxDraftLookups ?? MAX_DRAFT_LOOKUPS;
     if (
       !Number.isSafeInteger(this.#maxDraftLookups) ||
@@ -269,7 +258,6 @@ export class HostIdentityReconciler {
       emitCreatesAndUpdates(
         this.#records,
         nextRecords,
-        this.#styleRuntime,
         operations,
         stats,
         (record) => this.#parentHandle(record, nextRecords),
@@ -387,9 +375,6 @@ export class HostIdentityReconciler {
     const previous = this.#records.get(identity);
     const component = componentIdentityFor(element);
     const styleKey = this.#styleRetention.resolutionKey(element);
-    const className = classNameSource(element.props.className);
-    const nativeClassName = submittedClassName(this.#styleRuntime, className, element.props.style);
-    const includeClassNameInRetention = this.#styleRuntime !== "rust" || nativeClassName === null;
     const callbackToken = callbackTokens.get(identity) ?? null;
     this.#assertDraftLookup(stats);
     if (
@@ -400,7 +385,7 @@ export class HostIdentityReconciler {
       previous.element === element &&
       sameHostKind(previous, element.kind, component) &&
       previous.styleKey === styleKey &&
-      this.#styleRetention.hasCachedResolution(element, includeClassNameInRetention) &&
+      this.#styleRetention.hasCachedResolution(element) &&
       !this.#hasCallbackRemoval(previous, callbackTokens, callbackToken)
     ) {
       stats.reusedElements += 1;
@@ -410,7 +395,7 @@ export class HostIdentityReconciler {
     }
     stats.visitedElements += 1;
     const properties = hostPropertiesFor(element);
-    const { styles, motion } = this.#resolveStyle(element, includeClassNameInRetention);
+    const { styles, motion } = this.#resolveStyle(element);
     const lifecycleMotion = this.#resolveLifecycleMotion(element);
     const preservesChildren =
       parentSurvives && previous !== undefined && sameHostKind(previous, element.kind, component);
@@ -432,7 +417,6 @@ export class HostIdentityReconciler {
           lifecycleMotion,
           tombstone: false,
           tombstoneOwner: null,
-          className: nativeClassName,
           styleKey,
         }
       : this.#newRecord(
@@ -449,7 +433,6 @@ export class HostIdentityReconciler {
           styles,
           motion,
           lifecycleMotion,
-          nativeClassName,
           styleKey,
           allocation,
         );
@@ -494,17 +477,14 @@ export class HostIdentityReconciler {
     return finalized;
   }
 
-  #resolveStyle(
-    element: UIElement,
-    includeClassName: boolean,
-  ): {
+  #resolveStyle(element: UIElement): {
     readonly styles: ReadonlyMap<string, SlicePropertyValue>;
     readonly motion: MotionCompilation | null;
   } {
     try {
       return {
-        styles: this.#styleRetention.resolveForHost(element, undefined, includeClassName),
-        motion: this.#styleRetention.resolveMotion(element, undefined, includeClassName),
+        styles: this.#styleRetention.resolveForHost(element),
+        motion: this.#styleRetention.resolveMotion(element),
       };
     } catch (cause: unknown) {
       throw new HostIdentityError(
@@ -539,7 +519,6 @@ export class HostIdentityReconciler {
     styles: ReadonlyMap<string, SlicePropertyValue>,
     motion: MotionCompilation | null,
     lifecycleMotion: ResolvedLifecycleMotion | null,
-    className: string | null,
     styleKey: string,
     allocation: AllocationState,
   ): HostRecord {
@@ -577,7 +556,6 @@ export class HostIdentityReconciler {
       lifecycleMotion,
       tombstone: false,
       tombstoneOwner: null,
-      className,
       styleKey,
     };
   }

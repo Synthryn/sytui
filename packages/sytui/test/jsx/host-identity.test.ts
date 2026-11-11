@@ -575,32 +575,6 @@ describe("host identity reconciliation", () => {
     );
   });
 
-  it("submits complete class lists as one Rust style operation", () => {
-    const reconciler = new HostIdentityReconciler({ styleRuntime: "rust" });
-    const first = reconciler.reconcile(
-      rootWith([createElement("text", { className: "row gap-2 bg-red", text: "runtime" })]),
-    );
-    const classOperations = first.batch.operations.filter(
-      (operation) => operation.kind === "set-style-classes",
-    );
-    expect(classOperations).toEqual([
-      expect.objectContaining({ kind: "set-style-classes", source: "row gap-2 bg-red" }),
-    ]);
-    expect(first.batch.operations.some((operation) => operation.kind === "set-style")).toBe(false);
-
-    const second = reconciler.reconcile(
-      rootWith([createElement("text", { className: "col gap-2 bg-red", text: "runtime" })]),
-    );
-    expect(second.batch.operations).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ kind: "set-style-classes", source: "col gap-2 bg-red" }),
-      ]),
-    );
-    expect(
-      second.batch.operations.filter((operation) => operation.kind === "set-style-classes"),
-    ).toHaveLength(1);
-  });
-
   it("replaces retained motion artifacts without carrying stale state", () => {
     const artifact = {
       policy: "full" as const,
@@ -610,12 +584,11 @@ describe("host identity reconciliation", () => {
       diagnostics: [],
     };
     const reconciler = new HostIdentityReconciler({
-      styleRuntime: "rust",
       motionAuthoring: {
         compile: () => artifact,
       },
     });
-    const first = reconciler.reconcile(
+    reconciler.reconcile(
       rootWith([
         createElement(
           "text",
@@ -626,9 +599,6 @@ describe("host identity reconciliation", () => {
       ]),
     );
     expect(reconciler.motionFor("root/key:motion")).toBe(artifact);
-    expect(first.batch.operations.some((operation) => operation.kind === "set-style-classes")).toBe(
-      false,
-    );
 
     reconciler.reconcile(
       rootWith([
@@ -888,65 +858,24 @@ describe("host identity reconciliation", () => {
     );
   });
 
-  it("keeps non-background predicate classes on the compatibility path", () => {
-    const reconciler = new HostIdentityReconciler({ styleRuntime: "rust" });
-    const result = reconciler.reconcile(
-      rootWith([createElement("text", { className: "hover:bold", text: "runtime" })]),
-    );
-    expect(
-      result.batch.operations.some((operation) => operation.kind === "set-style-classes"),
-    ).toBe(false);
-  });
-
   it("does not emit a fill for an inactive conditional background", () => {
-    const reconciler = new HostIdentityReconciler({ styleRuntime: "rust" });
+    const reconciler = new HostIdentityReconciler();
     const result = reconciler.reconcile(
       rootWith([createElement("text", { className: "focus:bg-default", text: "runtime" })]),
     );
     expect(result.batch.operations).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ kind: "set-style", name: "background" })]),
     );
-    expect(
-      result.batch.operations.some((operation) => operation.kind === "set-style-classes"),
-    ).toBe(false);
   });
 
-  it("submits the bounded monochrome variant family as raw Rust classes", () => {
-    const reconciler = new HostIdentityReconciler({ styleRuntime: "rust" });
-    const result = reconciler.reconcile(
-      rootWith([
-        createElement("text", {
-          className: "bold mono:bg-default",
-          text: "runtime",
-        }),
-      ]),
-    );
-
-    expect(result.batch.operations).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          kind: "set-style-classes",
-          source: "bold mono:bg-default",
-        }),
-      ]),
-    );
-    expect(result.batch.operations).not.toEqual(
-      expect.arrayContaining([expect.objectContaining({ kind: "set-style", name: "background" })]),
-    );
-  });
-
-  it("keeps configured theme and environment classes on the compatibility path", () => {
+  it("resolves configured theme and environment classes through the style compiler", () => {
     const reconciler = new HostIdentityReconciler({
-      styleRuntime: "rust",
       theme: DEFAULT_THEME,
       styleEnvironment: { noColor: true, ascii: true },
     });
     const result = reconciler.reconcile(
       rootWith([createElement("text", { className: "bg-red", text: "runtime" })]),
     );
-    expect(
-      result.batch.operations.some((operation) => operation.kind === "set-style-classes"),
-    ).toBe(false);
     expect(result.batch.operations).toEqual(
       expect.arrayContaining([
         expect.objectContaining({

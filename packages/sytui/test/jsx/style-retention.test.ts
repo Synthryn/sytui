@@ -205,16 +205,8 @@ describe("resolved JSX style retention", () => {
     expect(styleValue(retention.resolveForHost(element), "background")).toBe("default");
   });
 
-  it("preserves the raw class path and resolves only effective conditional fills", () => {
+  it("resolves only effective conditional fills", () => {
     const retention = new StyleRetention({ styleEnvironment: { noColor: true } });
-    const rawDefaultClass = createElement("text", {
-      className: "bg-default",
-      text: "raw class",
-    });
-    expect(
-      styleValue(retention.resolveForHost(rawDefaultClass, undefined, false), "background"),
-    ).toBeUndefined();
-
     const selectedFill = createElement("text", { className: "selected:bg-selection" });
     const focusedFill = createElement("text", { className: "focus:bg-default" });
     const inactive = {

@@ -75,18 +75,6 @@ const nativeDefaultStyles: ReadonlyMap<string, SlicePropertyValue> = new Map([
   ["borderLeftWidth", { kind: "integer", value: 0n }],
 ]);
 
-export function appendStyleClassMutation(
-  operations: SliceMutation[],
-  runtime: "rust" | "typescript",
-  className: string | null,
-  previousClassName: string | null | undefined,
-  handle: SliceHandle,
-): void {
-  if (runtime !== "rust" || className === previousClassName) return;
-  if (className === null && (previousClassName === null || previousClassName === undefined)) return;
-  operations.push({ kind: "set-style-classes", handle, source: className ?? "" });
-}
-
 export function emitPropertyMap(
   handle: SliceHandle,
   next: ReadonlyMap<string, SlicePropertyValue>,

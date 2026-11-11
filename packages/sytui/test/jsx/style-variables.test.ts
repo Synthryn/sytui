@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   SliceMutationError,
-  createElement,
   createStyleParameterHandle,
   decodeSliceMutationBatch,
   setStyleParameters,
@@ -11,7 +10,6 @@ import {
   type StyleParameterValue,
   type SliceMutation,
 } from "../../src/jsx/index.ts";
-import { HostIdentityReconciler } from "../../src/jsx/host-identity.ts";
 
 const parameter = Object.freeze({
   program: 1n,
@@ -48,12 +46,6 @@ function semanticColorValue(value: StyleParameterValue): StyleParameterValue<"se
 
 describe("typed style parameter updates", () => {
   it("batches typed updates without rebuilding a class string", () => {
-    const reconciler = new HostIdentityReconciler({ styleRuntime: "rust" });
-    const initial = reconciler.reconcile(createElement("view", { className: "bg-(--accent)" }));
-    expect(initial.batch.operations).toEqual(
-      expect.arrayContaining([expect.objectContaining({ kind: "set-style-classes" })]),
-    );
-
     const accent = createStyleParameterHandle(colorDescriptor);
     const update = setStyleParameters([accent.set(colorValue)], 2n);
     expect(update.batch.operations).toEqual([

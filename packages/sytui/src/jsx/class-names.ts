@@ -81,51 +81,6 @@ export function cx(...values: readonly ClassNameValue[]): unknown {
   return result;
 }
 
-export function classNameSource(value: unknown): string | null {
-  if (value === undefined || value === null) return null;
-  if (typeof value !== "string") {
-    throw new UIStyleInputError({
-      code: "style-invalid-value",
-      path: "className",
-      expected: "a complete utility class-list string",
-      received: typeof value,
-      remedy: "pass one complete utility class-list string and retry",
-    });
-  }
-  return value.length === 0 ? null : value;
-}
-
-function rustClassNameSource(value: string | null, style?: unknown): string | null {
-  if (value === null || value.split(/\s+/u).some((token) => !rustClassTokenSupported(token))) {
-    return null;
-  }
-  if (style !== null && typeof style === "object" && !Array.isArray(style)) {
-    const keys = Object.keys(style);
-    if (keys.some((key) => ["conditions", "recipe", "utilities", "variant"].includes(key))) {
-      return null;
-    }
-  }
-  return value;
-}
-
-function rustClassTokenSupported(token: string): boolean {
-  const prefixEnd = token.indexOf(":");
-  if (prefixEnd < 0) return true;
-  return (
-    token.slice(0, prefixEnd) === "mono" &&
-    prefixEnd + 1 < token.length &&
-    token.indexOf(":", prefixEnd + 1) < 0
-  );
-}
-
-export function submittedClassName(
-  runtime: "rust" | "typescript",
-  value: string | null,
-  style?: unknown,
-): string | null {
-  return runtime === "rust" ? rustClassNameSource(value, style) : null;
-}
-
 function appendClassNameValue(value: unknown, tokens: string[], depth: number): void {
   if (value === undefined || value === null || value === false) return;
   if (depth > MAX_CLASS_NAME_DEPTH) {
