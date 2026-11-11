@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use sytui_protocol::NodeId;
 
+use super::corner_split::{cell_filled_boxes, split_group};
 use super::damage::{coalesce_damage, damage_regions, placement_damage_bounds};
 use super::lowering::{
     build_paint_nodes, context_clip_until, context_has_raster_output, context_visible_bounds,
@@ -64,12 +65,26 @@ pub(crate) fn derive_graphics_plan_with_budget(
         .iter()
         .flat_map(|context| context.source_orders().iter().copied())
         .collect::<BTreeSet<_>>();
-    let direct_graphics = if profile.raster.is_supported() {
-        direct_raster_groups(&order, &promotion, &promoted_source_orders, resources.text)?
-    } else {
-        Vec::new()
-    };
     let cell = geometry.identity().cell_dimensions();
+    let (direct_graphics, cell_interiors) = if profile.raster.is_supported() {
+        let split = direct_raster_groups(
+            &order,
+            &promotion,
+            &promoted_source_orders,
+            resources.text,
+            Some(geometry),
+        )?;
+        // Splitting trades pixels for placements; a frame the split would push
+        // past its budget keeps whole groups.
+        let count = promotion.promotions().len().saturating_add(split.0.len());
+        if count > budget.max_placements.min(budget.max_resources).min(budget.max_surfaces) {
+            direct_raster_groups(&order, &promotion, &promoted_source_orders, resources.text, None)?
+        } else {
+            split
+        }
+    } else {
+        (Vec::new(), Vec::new())
+    };
     if profile.raster.is_supported() {
         preflight_raster_work(&promotion, &order, &direct_graphics, budget, cell, resources.text)?;
     }
@@ -187,7 +202,10 @@ pub(crate) fn derive_graphics_plan_with_budget(
             .with_source_order(source_order);
         plan.push_placement(placement).map_err(FramePipelineError::Graphics)?;
         for order in item.placement_orders {
-            plan.record_raster_coverage(order, source_order);
+            // A box split into several surfaces is covered while any of them shows.
+            if !plan.has_raster_coverage(order) {
+                plan.record_raster_coverage(order, source_order);
+            }
         }
         for opacity_order in opacity_orders {
             plan.record_opacity_raster_coverage(opacity_order, source_order);
@@ -195,6 +213,10 @@ pub(crate) fn derive_graphics_plan_with_budget(
         for text_order in text_orders {
             plan.record_text_raster_coverage(text_order, source_order);
         }
+    }
+
+    for (order, interior) in cell_interiors {
+        plan.record_cell_interior(order, interior);
     }
 
     let previous_paint = previous.and_then(GraphicsFramePlan::paint);
@@ -457,7 +479,7 @@ pub(crate) fn build_retained_paint(
 /// Expand raster bounds to whole cells. Kitty scales an image to the cells it
 /// is placed on, so a surface whose edges fall inside a cell, such as one
 /// widened by a shadow, would be stretched instead of shown pixel for pixel.
-fn align_to_cells(
+pub(super) fn align_to_cells(
     bounds: PaintRect,
     cell: crate::PixelDimensions,
 ) -> Result<PaintRect, FramePipelineError> {
@@ -526,6 +548,10 @@ fn first_painter_position(
         .unwrap_or(usize::MAX)
 }
 
+/// Direct raster groups, and the boxes (by placement order) whose insides cells fill.
+type DirectGroups<'a> =
+    (Vec<DirectRasterGroup<'a>>, Vec<(u64, crate::graphics_frame::CellInterior)>);
+
 /// Direct paint grouped into surfaces per owner context.
 ///
 /// A surface is stacked as a whole, so a group must not span an entry of
@@ -538,7 +564,8 @@ fn direct_raster_groups<'a>(
     promotion: &crate::RasterPromotionPlan,
     promoted_source_orders: &BTreeSet<usize>,
     text: &TextRaster<'_>,
-) -> Result<Vec<DirectRasterGroup<'a>>, FramePipelineError> {
+    split: Option<&PixelGeometry>,
+) -> Result<DirectGroups<'a>, FramePipelineError> {
     let surfaces = promotion
         .promotions()
         .iter()
@@ -583,8 +610,46 @@ fn direct_raster_groups<'a>(
         groups[index].1.push(entry);
         last = Some(index);
     }
+    let filled = match split {
+        Some(geometry) => {
+            let cell = geometry.identity().cell_dimensions();
+            let mut surface_bounds = BTreeMap::new();
+            for context in promotion
+                .promotions()
+                .iter()
+                .filter(|context| promotion_context_admitted(context, promotion, order, text))
+            {
+                let bounds = align_to_cells(context.bounds(), cell)?;
+                surface_bounds
+                    .extend(context.source_orders().iter().map(|source| (*source, bounds)));
+            }
+            Some(cell_filled_boxes(
+                order,
+                geometry,
+                |entry| {
+                    !promoted_source_orders.contains(&entry.source_order)
+                        && direct_graphics_required(*entry, order)
+                },
+                |entry| surface_bounds.get(&entry.source_order).copied(),
+            )?)
+        }
+        None => None,
+    };
     let mut direct_groups = Vec::new();
+    let mut interiors = Vec::new();
     for ((context, _, _), entries) in groups {
+        // A group with translucent layers composites as one surface.
+        if let (Some(geometry), Some(filled)) = (split, filled.as_ref()) {
+            if effective_context_opacity(order, context) == u8::MAX
+                && opacity_orders_covered_by_context(order, context).is_empty()
+            {
+                if let Some(parts) = split_group(context, &entries, order, geometry, filled)? {
+                    direct_groups.extend(parts.groups);
+                    interiors.extend(parts.interiors);
+                    continue;
+                }
+            }
+        }
         let Some(bounds) = direct_group_bounds(&entries)? else { continue };
         direct_groups.push(DirectRasterGroup {
             context,
@@ -593,7 +658,7 @@ fn direct_raster_groups<'a>(
             entries,
         });
     }
-    Ok(direct_groups)
+    Ok((direct_groups, interiors))
 }
 
 fn direct_group_bounds(

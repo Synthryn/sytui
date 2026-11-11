@@ -10,6 +10,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::graphics_frame::CellInterior;
+
 use super::{
     FramePipelineError, FrameWarning,
     cell_border::{BorderBox, palette_style},
@@ -101,11 +103,21 @@ pub(super) struct Target {
     pub(super) depth: AnsiColorDepth,
 }
 
+/// What the graphics layer draws, so the cells beneath leave it alone.
+#[derive(Clone, Copy)]
+pub(super) struct RasterOwnership<'a> {
+    /// Placement orders whose surfaces are pixels.
+    pub(super) orders: &'a BTreeSet<u64>,
+    /// Text anchors (by placement order) drawn as pixels.
+    pub(super) text: &'a BTreeSet<u64>,
+    /// Rounded boxes (by placement order) that are pixels only at their corners.
+    pub(super) interiors: &'a BTreeMap<u64, CellInterior>,
+}
+
 pub(super) fn lower_to_composite(
     paint: &PaintIR,
     sidecar: &CellSidecar,
-    raster_orders: &BTreeSet<u64>,
-    raster_text: &BTreeSet<u64>,
+    raster: &RasterOwnership<'_>,
     target: Target,
 ) -> Result<CompositeFrame, FramePipelineError> {
     let Target { columns, rows, profile, depth } = target;
@@ -117,8 +129,9 @@ pub(super) fn lower_to_composite(
     );
     let mut lowering = Lowering {
         sidecar,
-        raster_orders,
-        raster_text,
+        raster_orders: raster.orders,
+        raster_text: raster.text,
+        interiors: raster.interiors,
         profile,
         depth,
         surfaces: Vec::new(),
@@ -283,6 +296,7 @@ struct Lowering<'a> {
     raster_orders: &'a BTreeSet<u64>,
     /// Text anchors (by placement order) the graphics layer draws as pixels.
     raster_text: &'a BTreeSet<u64>,
+    interiors: &'a BTreeMap<u64, CellInterior>,
     profile: UnicodeProfile,
     depth: AnsiColorDepth,
     surfaces: Vec<PaintSurface>,
@@ -515,15 +529,55 @@ impl Lowering<'_> {
         color: PaintColor,
     ) -> Result<(), FramePipelineError> {
         let Some(rect) = intersect(scope.clip, bounds) else { return Ok(()) };
-        if self.raster_orders.contains(&order) {
-            // Graphics sit below ANSI glyphs, so opaque fills must erase the underlay.
-            if scope.opaque_groups && color.alpha == u8::MAX {
-                self.push_background(
-                    order,
-                    z_index,
-                    rect,
-                    TextStyle::new(crate::render::COMPACT_STYLE_MARKER),
+        // Cells fill a box whose pixels are only its corners. A corner cell
+        // keeps the color behind the box: its image sits above cell backgrounds
+        // and is transparent outside the arc. A box the pixel route moved is
+        // not this one.
+        let interiors = self.interiors;
+        let interior = interiors.get(&order).filter(|interior| {
+            interior.bounds == bounds
+                && self.raster_orders.contains(&order)
+                && scope.opaque_groups
+                && color.alpha == u8::MAX
+        });
+        if let Some(interior) = interior {
+            let mut corners = Vec::new();
+            for corner in interior.corners.iter().filter_map(|corner| intersect(rect, *corner)) {
+                for row in 0..corner.height {
+                    for column in 0..corner.width {
+                        let cell = PaintRect::new(
+                            corner.x.saturating_add(i32::try_from(column).unwrap_or(i32::MAX)),
+                            corner.y.saturating_add(i32::try_from(row).unwrap_or(i32::MAX)),
+                            1,
+                            1,
+                        );
+                        corners.push((cell, self.backdrop.at(cell)));
+                    }
+                }
+            }
+            self.fill_cells(order, z_index, scope, rect, color);
+            for (cell, behind) in corners {
+                let style = behind.map_or_else(
+                    || TextStyle::new(crate::render::COMPACT_STYLE_MARKER),
+                    |behind| rgb_background(behind, self.depth),
                 );
+                self.push_background(order, z_index, cell, style);
+                if let Some(behind) = behind {
+                    self.backdrop.paint(cell, behind);
+                }
+            }
+            return Ok(());
+        }
+        if self.raster_orders.contains(&order) {
+            // Graphics sit below ANSI glyphs, so opaque fills must erase the
+            // underlay. The cells keep the color behind the box, which shows
+            // wherever its image is transparent (outside a rounded corner).
+            if scope.opaque_groups && color.alpha == u8::MAX {
+                let style = self.backdrop.at(rect).map_or_else(
+                    || TextStyle::new(crate::render::COMPACT_STYLE_MARKER),
+                    |behind| rgb_background(behind, self.depth),
+                );
+                self.push_background(order, z_index, rect, style);
             }
             return Ok(());
         }
@@ -536,9 +590,22 @@ impl Lowering<'_> {
             }
             return Ok(());
         }
+        self.fill_cells(order, z_index, scope, rect, color);
+        Ok(())
+    }
+
+    /// Paint `rect` (already clipped) with `color` composited over what lies behind.
+    fn fill_cells(
+        &mut self,
+        order: u64,
+        z_index: i32,
+        scope: &mut Scope,
+        rect: PaintRect,
+        color: PaintColor,
+    ) {
         let rgb = (color.red, color.green, color.blue);
         let behind = self.backdrop.at(rect);
-        let Some(shaded) = shade(scope, behind, rgb, color.alpha) else { return Ok(()) };
+        let Some(shaded) = shade(scope, behind, rgb, color.alpha) else { return };
         if shaded.unfaded {
             note_unfaded(&mut self.warnings, order);
         }
@@ -549,7 +616,6 @@ impl Lowering<'_> {
         self.push_background(order, z_index, rect, style);
         self.backdrop.paint(rect, shaded.visible);
         adopt(scope, shaded);
-        Ok(())
     }
 
     /// Paint a gradient as one background color per cell, sampled at the cell
@@ -1011,8 +1077,11 @@ mod tests {
         lower_to_composite(
             &paint,
             &CellSidecar::default(),
-            &BTreeSet::new(),
-            &BTreeSet::new(),
+            &RasterOwnership {
+                orders: &BTreeSet::new(),
+                text: &BTreeSet::new(),
+                interiors: &BTreeMap::new(),
+            },
             Target {
                 columns: 10,
                 rows: 6,

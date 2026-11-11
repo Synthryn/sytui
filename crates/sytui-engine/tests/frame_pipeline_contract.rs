@@ -1993,7 +1993,7 @@ fn cell_frame_samples_a_gradient_per_cell() {
 }
 
 #[test]
-fn kitty_cell_layer_leaves_rounded_backgrounds_to_graphics() {
+fn kitty_cell_layer_leaves_rounded_corners_to_graphics() {
     // A rounded surface keeps its color in graphics so ANSI does not square
     // off the corners, but clears underlying glyphs with a default-style blank.
     // The same scene keeps its color when cells are the only output.
@@ -2023,8 +2023,13 @@ fn kitty_cell_layer_leaves_rounded_backgrounds_to_graphics() {
     assert_ne!(cell_frame.screen().cell(0, 0).expect("corner cell").style().id(), 0);
 
     let frame = commit_kitty_frame(&batch, 4, 2);
-    assert_eq!(frame.graphics().resources().len(), 1);
+    assert_eq!(frame.graphics().resources().len(), 4, "one surface per corner cell");
     assert_eq!(frame.screen().cell(0, 0).expect("corner cell").style().id(), 1 << 63);
+    assert_ne!(
+        frame.screen().cell(0, 1).expect("edge cell").style().id(),
+        1 << 63,
+        "cells fill the card between its corners"
+    );
 }
 
 /// Commit `batch` on an observed 8x16-pixel-cell Kitty geometry.

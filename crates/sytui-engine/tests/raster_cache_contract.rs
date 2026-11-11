@@ -23,6 +23,8 @@ const CELL: (u32, u32) = (8, 16);
 const COLUMNS: u16 = 10;
 const ROWS: u16 = 6;
 const CARD_ROWS: i64 = 2;
+/// A rounded card is pixels only at its corners: one surface per corner.
+const CORNERS: usize = 4;
 
 fn handle(node: u64) -> HostHandle {
     HostHandle::new(
@@ -143,8 +145,8 @@ fn distinct_radius(index: u64) -> i64 {
 fn moving_content_is_placed_again_without_painting_or_new_resources() {
     let mut engine = scene(3, distinct_radius);
     let (first, painted) = rasters_for(&mut engine);
-    assert_eq!(painted, 3, "three distinct cards paint once each");
-    assert_eq!(first.graphics().resources().len(), 3);
+    assert_eq!(painted, 3 * CORNERS, "three distinct cards paint once each");
+    assert_eq!(first.graphics().resources().len(), 3 * CORNERS);
 
     apply(&mut engine, 2, vec![style(handle(LIST), "padding-left", PropertyValue::Integer(0))]);
     let (unchanged, painted) = rasters_for(&mut engine);
@@ -155,7 +157,8 @@ fn moving_content_is_placed_again_without_painting_or_new_resources() {
     apply(&mut engine, 3, vec![style(handle(LIST), "padding-left", PropertyValue::Integer(3))]);
     let (moved, painted) = rasters_for(&mut engine);
     assert_eq!(painted, 0, "a pure move paints nothing");
-    assert_eq!(resources(&moved), resources(&first), "and uploads no new resource");
+    // The shift pushes the right corners of each card past the list edge, so they are not placed.
+    assert!(resources(&moved).is_subset(&resources(&first)), "and uploads no new resource");
     let before: Vec<_> = first.graphics().placements().iter().map(|p| p.destination()).collect();
     let after: Vec<_> = moved.graphics().placements().iter().map(|p| p.destination()).collect();
     assert_ne!(before, after, "the placements did move");
@@ -166,14 +169,14 @@ fn moving_content_is_placed_again_without_painting_or_new_resources() {
 fn a_commit_candidate_cloned_from_the_presented_engine_paints_only_what_changed() {
     let mut presented = scene(3, distinct_radius);
     let (first, painted) = rasters_for(&mut presented);
-    assert_eq!(painted, 3);
+    assert_eq!(painted, 3 * CORNERS);
 
     // The session applies every commit to a clone and presents the clone.
     let mut candidate = presented.clone();
     apply(&mut candidate, 2, vec![style(card(1), "background", text("green"))]);
     let (changed, painted) = rasters_for(&mut candidate);
-    assert_eq!(painted, 1, "the clone reuses the surfaces its source already painted");
-    assert_eq!(resources(&changed).intersection(&resources(&first)).count(), 2);
+    assert_eq!(painted, CORNERS, "the clone reuses the surfaces its source already painted");
+    assert_eq!(resources(&changed).intersection(&resources(&first)).count(), 2 * CORNERS);
 
     // An abandoned candidate leaves the presented engine able to repaint from the same cache.
     apply(&mut presented, 2, vec![style(handle(LIST), "padding-left", PropertyValue::Integer(0))]);
@@ -189,10 +192,10 @@ fn scrolling_paints_only_the_card_that_enters_the_viewport() {
     let (first, _) = rasters_for(&mut engine);
     apply(&mut engine, 2, vec![property(handle(LIST), "offsetRow", CARD_ROWS)]);
     let (scrolled, painted) = rasters_for(&mut engine);
-    assert_eq!(painted, 1, "only the entering card is new content");
+    assert_eq!(painted, CORNERS, "only the entering card is new content");
     let new = resources(&scrolled).difference(&resources(&first)).count();
-    assert_eq!(new, 1, "and it is the only resource to upload");
-    assert_eq!(scrolled.graphics().resources().len(), 3);
+    assert_eq!(new, CORNERS, "and it is the only resource to upload");
+    assert_eq!(scrolled.graphics().resources().len(), 3 * CORNERS);
 
     // Scrolling back shows content the cache still holds.
     apply(&mut engine, 3, vec![property(handle(LIST), "offsetRow", 0)]);
@@ -207,9 +210,9 @@ fn one_changed_card_paints_once_and_leaves_the_others_alone() {
     let (first, _) = rasters_for(&mut engine);
     apply(&mut engine, 2, vec![style(card(1), "background", text("green"))]);
     let (changed, painted) = rasters_for(&mut engine);
-    assert_eq!(painted, 1);
-    assert_eq!(resources(&changed).difference(&resources(&first)).count(), 1);
-    assert_eq!(resources(&changed).intersection(&resources(&first)).count(), 2);
+    assert_eq!(painted, CORNERS);
+    assert_eq!(resources(&changed).difference(&resources(&first)).count(), CORNERS);
+    assert_eq!(resources(&changed).intersection(&resources(&first)).count(), 2 * CORNERS);
 
     apply(&mut engine, 3, vec![style(card(1), "background", text("blue"))]);
     let (restored, painted) = rasters_for(&mut engine);
@@ -221,9 +224,9 @@ fn one_changed_card_paints_once_and_leaves_the_others_alone() {
 fn identity_follows_content_not_traversal_order() {
     let mut engine = scene(3, |index| if index == 1 { 6 } else { 14 });
     let (first, painted) = rasters_for(&mut engine);
-    assert_eq!(painted, 2, "cards 0 and 2 are identical and share one paint");
-    assert_eq!(first.graphics().resources().len(), 2);
-    assert_eq!(first.graphics().placements().len(), 3);
+    assert_eq!(painted, 2 * CORNERS, "cards 0 and 2 are identical and share one paint");
+    assert_eq!(first.graphics().resources().len(), 2 * CORNERS);
+    assert_eq!(first.graphics().placements().len(), 3 * CORNERS);
 
     // Move the first card to the end: every card changes traversal position.
     apply(&mut engine, 2, vec![Mutation::Append { parent: handle(LIST), child: card(0) }]);

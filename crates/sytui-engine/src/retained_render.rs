@@ -8,6 +8,7 @@
 //! path until the cell-backend cutover.
 
 mod canvas_producer;
+mod corner_split;
 mod damage;
 mod icon_producer;
 pub(crate) mod image_producer;

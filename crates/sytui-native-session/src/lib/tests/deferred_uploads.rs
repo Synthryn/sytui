@@ -12,6 +12,8 @@ fn style(node: u64, name: &str, value: PropertyValue) -> Mutation {
 }
 
 /// Two rounded panels of 4 MiB of pixels each: one frame's upload budget admits one.
+/// They are translucent, so each is one whole surface: an opaque rounded box is pixels
+/// only at its corners.
 fn wide_scene() -> Vec<u8> {
     let mut operations = vec![
         Mutation::CreateRoot { handle: handle(1) },
@@ -24,7 +26,7 @@ fn wide_scene() -> Vec<u8> {
         style(1, "height", PropertyValue::Integer(ROWS)),
     ];
     // Different colors: identical surfaces would share one content-addressed upload.
-    for (node, color) in [(10_u64, "blue"), (11, "green")] {
+    for (node, color) in [(10_u64, "#0000ffcc"), (11, "#00ff00cc")] {
         operations.extend([
             Mutation::CreateView { handle: handle(node), parent: handle(1) },
             style(node, "width", PropertyValue::Integer(COLUMNS)),

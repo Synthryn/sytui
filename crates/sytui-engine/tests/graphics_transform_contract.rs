@@ -114,7 +114,8 @@ fn kitty_frame(engine: &mut Engine) -> CommittedFrame {
         .expect("graphics frame")
 }
 
-/// The card's surface: the only placement whose destination is not the whole scene.
+/// The box the card's pixels span. A card where layout put it is pixels
+/// only at its four corners; a transformed card is one surface.
 fn card_destination(card_styles: &[(&str, &str)]) -> (i32, i32, u32, u32) {
     let frame = kitty_frame(&mut scene(card_styles));
     let destinations: Vec<_> = frame
@@ -124,9 +125,18 @@ fn card_destination(card_styles: &[(&str, &str)]) -> (i32, i32, u32, u32) {
         .map(|placement| placement.destination())
         .filter(|destination| destination.width < u32::from(COLUMNS) * CELL.0)
         .collect();
-    assert_eq!(destinations.len(), 1, "{destinations:?}");
-    let destination = destinations[0];
-    (destination.x, destination.y, destination.width, destination.height)
+    assert!(matches!(destinations.len(), 1 | 4), "{destinations:?}");
+    let edge = |origin: i32, extent: u32| origin + i32::try_from(extent).expect("extent");
+    let left = destinations.iter().map(|rect| rect.x).min().expect("surface");
+    let top = destinations.iter().map(|rect| rect.y).min().expect("surface");
+    let right = destinations.iter().map(|rect| edge(rect.x, rect.width)).max().expect("surface");
+    let bottom = destinations.iter().map(|rect| edge(rect.y, rect.height)).max().expect("surface");
+    (
+        left,
+        top,
+        u32::try_from(right - left).expect("width"),
+        u32::try_from(bottom - top).expect("height"),
+    )
 }
 
 #[test]
@@ -209,16 +219,16 @@ fn a_transform_carries_the_subtree() {
         found.sort_unstable_by_key(|destination| std::cmp::Reverse(destination.2));
         found
     };
+    // Untransformed, the card is its four corner cells and the child, which
+    // sits on one of them, is whole.
     let plain = destinations(&[]);
-    assert_eq!(plain.len(), 2, "{plain:?}");
+    assert_eq!(plain.len(), 5, "{plain:?}");
+    let child = plain[0];
+    assert_eq!(child, (CARD_LEFT, 0, 16, 32), "{plain:?}");
     let moved = destinations(&[("translate", "24 0 0 0 0 0")]);
     assert_eq!(moved.len(), 2, "{moved:?}");
-    for (before, after) in plain.iter().zip(&moved) {
-        assert_eq!(
-            (after.0, after.1, after.2, after.3),
-            (before.0 + 24, before.1, before.2, before.3)
-        );
-    }
+    assert_eq!(moved[0], (CARD_LEFT + 24, 0, CARD_WIDTH, 64), "the card moves as one surface");
+    assert_eq!(moved[1], (child.0 + 24, child.1, child.2, child.3), "and carries its child");
     // The child's 16x32 box doubles about the card's centre, so it grows and moves with it.
     let scaled = destinations(&[("scale", "2 2")]);
     assert_eq!(scaled.len(), 2, "{scaled:?}");

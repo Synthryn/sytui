@@ -25,8 +25,6 @@ use sytui_protocol::{
 const CELL: (u32, u32) = (8, 16);
 const COLUMNS: u16 = 6;
 const ROWS: u16 = 3;
-/// Any true-color background: the panel's cells, absent when graphics owns it.
-const CELL_BACKGROUND: &str = "48;2;";
 
 fn handle(node: u64) -> HostHandle {
     HostHandle::new(
@@ -129,6 +127,10 @@ fn commit(deferral: &dyn GraphicsDeferral) -> Result<CommittedFrame, EngineError
         .map_err(|error| EngineError::invalid_input(error.to_string()))
 }
 
+fn style_at(frame: &CommittedFrame, row: usize, column: usize) -> u64 {
+    frame.screen().cell(row, column).expect("cell").style().id()
+}
+
 fn ansi(frame: &CommittedFrame) -> String {
     String::from_utf8_lossy(frame.ansi().bytes()).into_owned()
 }
@@ -136,8 +138,12 @@ fn ansi(frame: &CommittedFrame) -> String {
 #[test]
 fn cells_leave_a_shown_surface_to_its_image() {
     let frame = commit(&NoGraphicsDeferral).expect("frame");
-    assert!(!frame.graphics().placements().is_empty(), "the panel is promoted to graphics");
-    assert!(!ansi(&frame).contains(CELL_BACKGROUND), "cells must not paint under the image");
+    assert!(!frame.graphics().placements().is_empty(), "the panel's corners are graphics");
+    assert_ne!(
+        style_at(&frame, 0, 0),
+        style_at(&frame, 1, 3),
+        "a corner cell must not paint the panel under its image"
+    );
 }
 
 #[test]
@@ -147,10 +153,10 @@ fn a_deferred_surface_is_painted_by_cells_until_its_image_lands() {
         !frame.graphics().placements().is_empty(),
         "the placement stays planned so the terminal swaps it in when the upload lands"
     );
-    assert!(
-        ansi(&frame).contains(CELL_BACKGROUND),
-        "a deferred surface must not leave a blank region: {:?}",
-        ansi(&frame)
+    assert_eq!(
+        style_at(&frame, 0, 0),
+        style_at(&frame, 1, 3),
+        "a deferred corner must not leave a blank cell"
     );
 }
 

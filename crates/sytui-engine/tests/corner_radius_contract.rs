@@ -38,7 +38,7 @@ fn style(handle: HostHandle, name: &str, value: PropertyValue) -> Mutation {
     }
 }
 
-/// RGBA of one white 32x32-pixel box with the given radius keys.
+/// RGBA of one white 32x32-pixel box with the given radius keys, as the terminal shows it.
 fn render(radii: &[(&str, i64)]) -> (u32, Vec<u8>) {
     let root = handle(1);
     let panel = handle(2);
@@ -88,8 +88,30 @@ fn render(radii: &[(&str, i64)]) -> (u32, Vec<u8>) {
     let frame = engine
         .commit_frame_with_pixel_geometry(FramePipelineOptions::new(COLUMNS), geometry)
         .expect("graphics frame");
-    let resource = frame.graphics().resources().first().expect("rounded resource");
-    (resource.width(), resource.rgba().to_vec())
+    // Cells fill the box; each surface replaces the cells it covers.
+    let (width, height) = (u32::from(COLUMNS) * CELL.0, u32::from(ROWS) * CELL.1);
+    let mut rgba = vec![255; usize::try_from(width * height * 4).expect("box bytes")];
+    let graphics = frame.graphics();
+    for placement in graphics.placements() {
+        let resource = graphics
+            .resources()
+            .iter()
+            .find(|resource| resource.resource() == placement.resource())
+            .expect("placed resource");
+        let destination = placement.destination();
+        let (left, top) = (
+            u32::try_from(destination.x).expect("left"),
+            u32::try_from(destination.y).expect("top"),
+        );
+        for row in 0..resource.height() {
+            let source = usize::try_from(row * resource.width() * 4).expect("source");
+            let target = usize::try_from(((top + row) * width + left) * 4).expect("target");
+            let length = usize::try_from(resource.width() * 4).expect("row bytes");
+            rgba[target..target + length]
+                .copy_from_slice(&resource.rgba()[source..source + length]);
+        }
+    }
+    (width, rgba)
 }
 
 fn alpha(surface: &(u32, Vec<u8>), x: u32, y: u32) -> u8 {

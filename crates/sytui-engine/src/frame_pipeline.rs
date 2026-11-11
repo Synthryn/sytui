@@ -336,6 +336,11 @@ pub(crate) fn build_composite(
         Some(sidecar) => sidecar,
         None => cell_text::build_cell_sidecar(state, options, &layout)?,
     };
+    let empty_interiors = std::collections::BTreeMap::new();
+    let interiors = match layer {
+        CellLayer::Complete => &empty_interiors,
+        CellLayer::UnderGraphics { graphics, .. } => graphics.cell_interiors(),
+    };
     let (raster_orders, raster_text, raster_node_ids) = match layer {
         CellLayer::Complete => (BTreeSet::new(), BTreeSet::new(), BTreeSet::new()),
         CellLayer::UnderGraphics { pixel_paint, graphics, deferred } => (
@@ -371,8 +376,7 @@ pub(crate) fn build_composite(
     cell_backend::lower_to_composite(
         cell_paint,
         &sidecar,
-        &raster_orders,
-        &raster_text,
+        &cell_backend::RasterOwnership { orders: &raster_orders, text: &raster_text, interiors },
         cell_backend::Target {
             columns: usize::from(options.columns),
             rows,

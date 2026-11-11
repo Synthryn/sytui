@@ -35,7 +35,9 @@ fn apply(engine: &mut Engine, transaction: u64, mut mutations: Vec<Mutation>) {
     engine.apply_batch(&batch).expect("batch applies");
 }
 
-/// Five scrolling cards, three visible, each with its own corner radius.
+/// Five scrolling cards, three visible, each with its own corner radius. They are
+/// translucent, so each is one whole surface: an opaque rounded box is pixels only at
+/// its corners.
 fn scene() -> Engine {
     let mut operations = vec![
         Mutation::CreateRoot { handle: handle(1) },
@@ -56,7 +58,7 @@ fn scene() -> Engine {
             style(node, "width", integer(i64::from(COLUMNS))),
             style(node, "height", integer(CARD_ROWS)),
             style(node, "radius", integer(4 + 3 * index)),
-            style(node, "background", PropertyValue::Text(text("blue"))),
+            style(node, "background", PropertyValue::Text(text("#0000ffcc"))),
             Mutation::Append { parent: handle(LIST), child: handle(node) },
         ]);
     }
@@ -133,7 +135,7 @@ fn moves_and_scrolls_upload_nothing_and_one_changed_card_uploads_once() {
         "a one-card scroll uploads only the card that enters"
     );
 
-    apply(&mut engine, 5, vec![style(11, "background", PropertyValue::Text(text("green")))]);
+    apply(&mut engine, 5, vec![style(11, "background", PropertyValue::Text(text("#00ff00cc")))]);
     assert_eq!(
         uploads(&mut terminal, &frame(&mut engine)),
         1,
@@ -165,7 +167,8 @@ fn wide_scene() -> Engine {
         style(1, "height", integer(i64::from(WIDE_ROWS))),
     ];
     // Different colors: identical surfaces would share one content-addressed upload.
-    for (node, color) in [(10_u64, "blue"), (11, "green")] {
+    // Translucent: an opaque rounded panel would be pixels only at its corners.
+    for (node, color) in [(10_u64, "#0000ffcc"), (11, "#00ff00cc")] {
         operations.extend([
             Mutation::CreateView { handle: handle(node), parent: handle(1) },
             style(node, "width", integer(i64::from(WIDE_COLUMNS))),

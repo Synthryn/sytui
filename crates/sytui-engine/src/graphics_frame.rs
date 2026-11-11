@@ -11,6 +11,7 @@ mod planning;
 mod tests;
 mod validation;
 
+pub(crate) use model::CellInterior;
 pub use model::{
     GraphicsDeferral, GraphicsFrameCrop, GraphicsFramePlacement, GraphicsFramePlan,
     GraphicsFramePlanError, GraphicsFramePlanErrorKind, GraphicsFrameResource,

@@ -450,7 +450,10 @@ impl<'a> PlannerAnalysis<'a> {
                 reasons.add_reason(RasterPromotionReason::Clipping).map_err(paint_error)?;
                 target = outermost_context(target, id, &self.order, budget)?;
             }
-            if facts.has(FACT_ROUNDED_CLIP) && !profile.rounded_clipping.is_supported() {
+            if facts.has(FACT_ROUNDED_CLIP)
+                && !profile.rounded_clipping.is_supported()
+                && !self.arcs_spare(id, entry.node)
+            {
                 reasons.add_reason(RasterPromotionReason::Clipping).map_err(paint_error)?;
                 target = outermost_context(target, id, &self.order, budget)?;
             }
@@ -476,6 +479,24 @@ impl<'a> PlannerAnalysis<'a> {
             }
         }
         Ok((reasons, target))
+    }
+
+    /// Whether every rounded clip of `context` cuts `node` only along its
+    /// straight edges, which cells clip exactly.
+    fn arcs_spare(&self, context: PaintContextId, node: &PaintNode) -> bool {
+        let PaintNode::NativeTextAnchor(anchor) = node else { return false };
+        let Some(PaintStackingScope::ClipChain(chain)) =
+            self.order.context(context).and_then(crate::PaintStackingContext::scope)
+        else {
+            return false;
+        };
+        chain.clips().iter().all(|clip| match clip.shape() {
+            crate::PaintClipShape::RoundedRect { bounds, radii } if !radii.is_zero() => {
+                clip.transform() == crate::PaintTransform::identity()
+                    && crate::paint::arcs_clear_of(bounds, radii, anchor.bounds)
+            }
+            _ => true,
+        })
     }
 
     fn interleaving_candidates(

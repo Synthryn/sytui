@@ -336,6 +336,14 @@ impl From<PaintError> for GraphicsFramePlanError {
     }
 }
 
+/// A rounded box the cell layer fills, in cells: its bounds and the blocks
+/// its corner images cover.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct CellInterior {
+    pub(crate) bounds: PaintRect,
+    pub(crate) corners: Vec<PaintRect>,
+}
+
 /// Bounded renderer-neutral graphics work for one committed frame.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GraphicsFramePlan {
@@ -357,6 +365,9 @@ pub struct GraphicsFramePlan {
     pub(super) text_raster_coverage: BTreeMap<u64, (usize, u64)>,
     /// Retained placement orders owned by accepted raster surfaces.
     pub(super) raster_coverage: BTreeMap<u64, (usize, u64)>,
+    /// Rounded boxes (by placement order) whose pixels are only their
+    /// corners: the cell layer fills the rest.
+    pub(super) cell_interiors: BTreeMap<u64, CellInterior>,
     pub(super) damage: Vec<PaintRect>,
     pub(super) damage_plan: Option<crate::CrossPlaneDamagePlan>,
 }
@@ -537,6 +548,14 @@ impl GraphicsFramePlan {
 
     pub(crate) fn record_raster_coverage(&mut self, order: u64, source_order: usize) {
         self.raster_coverage.insert(order, (source_order, self.revision));
+    }
+
+    pub(crate) fn record_cell_interior(&mut self, order: u64, interior: CellInterior) {
+        self.cell_interiors.insert(order, interior);
+    }
+
+    pub(crate) const fn cell_interiors(&self) -> &BTreeMap<u64, CellInterior> {
+        &self.cell_interiors
     }
 
     pub(crate) fn has_raster_coverage(&self, order: u64) -> bool {

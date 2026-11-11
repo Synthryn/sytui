@@ -316,10 +316,13 @@ fn opaque_raster_dialogs_clear_page_glyphs_but_translucent_scrims_do_not() {
                 "gradient={gradient}, alpha={alpha}, opacity={opacity}"
             );
             if alpha == 255 && opacity == 255 {
+                // Cells fill an opaque box and leave only its corners to the
+                // raster; a gradient is pixels throughout.
+                let cleared = open.screen().cell(4, 20).expect("cleared cell").style().id();
                 assert_eq!(
-                    open.screen().cell(4, 20).expect("cleared cell").style().id(),
-                    1 << 63,
-                    "the raster, not an ANSI color, owns the background"
+                    cleared == 1 << 63,
+                    gradient,
+                    "the raster owns a gradient's background, cells a plain fill's"
                 );
             }
             let stats = engine.render_cache_stats();
