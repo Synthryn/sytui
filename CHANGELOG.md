@@ -7,6 +7,11 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
+- `isRequired` on `DateField`, `TimeField`, `DatePicker` and `DateRangePicker` (as on `Select`): with
+  `validationBehavior="native"` an empty value is invalid (`valueMissing`, localized message), shows on
+  blur or submit and blocks a native `Form` submit; `"aria"` only publishes the requirement. A
+  `DateRangePicker` range across an unavailable date stays valid, as in React Aria (its calendar keeps a
+  pick contiguous unless `allowsNonContiguousRanges`).
 - `Virtualizer`, `ListLayout({rowHeight, headingHeight, padding})`, `TableLayout` (header row stays mounted),
   `useVirtualCollection` and `VirtualRows` (`components/shared/virtualizer`): fixed-row windowing in cells.
   The mounted range comes from the host scroll offset in O(log n) (section offsets are a prefix array),

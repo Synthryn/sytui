@@ -10,6 +10,7 @@ import {
 import { CalendarContext, type CalendarProps } from "../calendar/calendar.ts";
 import { DateFieldContext, type DateFieldProps } from "../date-field/date-field.ts";
 import { useValidationBehavior } from "../date-field/date-field-frame.ts";
+import { useRequired } from "../date-field/required-validation.ts";
 import { createSlotContext, provide, useContextProps } from "../shared/slots.ts";
 import { PickerFrame, type PickerFrameProps } from "./picker-frame.ts";
 
@@ -91,7 +92,12 @@ export function DatePicker<T extends DateValue = DateValue>(
     validationBehavior,
     createCalendar,
   };
-  const state = useDatePickerState<T>(options);
+  const stately = useDatePickerState<T>(options);
+  const state = useRequired(stately, {
+    isRequired: merged.isRequired,
+    validationBehavior,
+    isEmpty: stately.value === null,
+  });
   const isDisabled = merged.isDisabled === true;
   const isReadOnly = merged.isReadOnly === true;
   const field: DateFieldProps<DateValue> = {

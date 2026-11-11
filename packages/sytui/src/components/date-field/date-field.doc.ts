@@ -119,7 +119,8 @@ export default {
       name: "isRequired",
       type: "boolean",
       default: "false",
-      description: "Marks the field required (data-required).",
+      description:
+        "Marks the field required (data-required); with native validation an empty value is invalid (valueMissing) and blocks a Form submit.",
     },
     {
       name: "isInvalid",

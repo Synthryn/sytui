@@ -163,7 +163,8 @@ export default {
       name: "isRequired",
       type: "boolean",
       default: "false",
-      description: "Marks the picker required (data-required).",
+      description:
+        "Marks the picker required (data-required); with native validation an empty value is invalid (valueMissing) and blocks a Form submit.",
     },
     { name: "isInvalid", type: "boolean", description: "Forces the invalid state." },
     {

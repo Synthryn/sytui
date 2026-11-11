@@ -8,6 +8,7 @@ import {
   type DateValue,
 } from "react-stately/useDateRangePickerState";
 import { DateFieldContext, type DateFieldProps } from "../date-field/date-field.ts";
+import { useRequired } from "../date-field/required-validation.ts";
 import { useValidationBehavior } from "../date-field/date-field-frame.ts";
 import { PickerFrame, type PickerFrameProps } from "../date-picker/picker-frame.ts";
 import { useLocale } from "../shared/i18n.ts";
@@ -108,7 +109,12 @@ export function DateRangePicker<T extends DateValue = DateValue>(
     validationBehavior,
     createCalendar,
   };
-  const state = useDateRangePickerState<T>(options);
+  const stately = useDateRangePickerState<T>(options);
+  const state = useRequired(stately, {
+    isRequired: merged.isRequired,
+    validationBehavior,
+    isEmpty: stately.value.start === null || stately.value.end === null,
+  });
   const isDisabled = merged.isDisabled === true;
   const isReadOnly = merged.isReadOnly === true;
   const shared: DateFieldProps<DateValue> = {

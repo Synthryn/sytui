@@ -225,6 +225,42 @@ describe("DateRangePicker behaviour", () => {
       expect(text(view)).toContain("Selected date unavailable.");
     });
 
+    // React Aria validates the two ends only: a range whose inside holds an unavailable date is
+    // valid (the calendar is what keeps a pick contiguous), so this does not flag it either.
+    it("a range crossing an unavailable date is valid, as in React Aria", async () => {
+      const view = await mount(
+        picker({
+          defaultValue: range(10, 14),
+          isDateUnavailable: (date) => date.day === 12,
+          validationBehavior: "aria",
+        }),
+        WIDE,
+      );
+      expect(text(view)).not.toContain("Selected date unavailable.");
+      expect(nodesOf(view, "spinbutton").some((node) => node.state.invalid === true)).toBe(false);
+    });
+
+    it("the calendar stops a pick before the unavailable date unless non-contiguous is allowed", async () => {
+      const pick = async (allows: boolean): Promise<string[]> => {
+        const seen: string[] = [];
+        const view = await mount(
+          picker({
+            defaultValue: range(10, 11),
+            isDateUnavailable: (date) => date.day === 12,
+            allowsNonContiguousRanges: allows,
+            onChange: (value) => seen.push(show(value)),
+          }),
+          WIDE,
+        );
+        await view.user.keyboard("{Alt+ArrowDown}");
+        await view.user.keyboard("{Enter}{ArrowRight}{ArrowRight}{ArrowRight}{Enter}");
+        await unmountAll();
+        return seen;
+      };
+      expect(await pick(false)).toEqual(["2026-06-10..2026-06-11"]);
+      expect(await pick(true)).toEqual(["2026-06-10..2026-06-13"]);
+    });
+
     it("uses the custom validate", async () => {
       const view = await mount(
         picker({

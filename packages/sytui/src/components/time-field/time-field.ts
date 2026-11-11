@@ -11,6 +11,7 @@ import {
   useValidationBehavior,
   type DateFieldFrameProps,
 } from "../date-field/date-field-frame.ts";
+import { useRequired } from "../date-field/required-validation.ts";
 import { useLocale } from "../shared/i18n.ts";
 import { createSlotContext, provide, useContextProps } from "../shared/slots.ts";
 
@@ -73,7 +74,12 @@ export function TimeField<T extends TimeValue = TimeValue>(props: TimeFieldProps
     validationBehavior: useValidationBehavior(merged.validationBehavior),
     locale,
   };
-  const state = useTimeFieldState<T>(options);
+  const field = useTimeFieldState<T>(options);
+  const state = useRequired(field, {
+    isRequired: merged.isRequired,
+    validationBehavior: options.validationBehavior,
+    isEmpty: field.timeValue === null,
+  });
   return createElement(DateFieldFrame, {
     props: merged,
     frameRef: ref,

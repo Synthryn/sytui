@@ -14,6 +14,7 @@ import {
   useValidationBehavior,
   type DateFieldFrameProps,
 } from "./date-field-frame.ts";
+import { useRequired } from "./required-validation.ts";
 
 export interface DateFieldProps<T extends DateValue>
   extends
@@ -83,7 +84,13 @@ export function useDateFieldOf<T extends DateValue>(merged: DateFieldProps<T>): 
  */
 export function DateField<T extends DateValue = DateValue>(props: DateFieldProps<T>): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, DateFieldContext);
-  const state = useDateFieldOf<T>(merged);
+  const behavior = useValidationBehavior(merged.validationBehavior);
+  const field = useDateFieldOf<T>(merged);
+  const state = useRequired(field, {
+    isRequired: merged.isRequired,
+    validationBehavior: behavior,
+    isEmpty: field.value === null,
+  });
   return createElement(DateFieldFrame, {
     props: merged,
     frameRef: ref,
