@@ -10,17 +10,13 @@ const NATIVE_KINDS: ReadonlyMap<string, DirectKind> = new Map<string, DirectKind
   ["input", "input"],
   ["scroll-area", "scroll-area"],
   ["overlay", "overlay"],
+  ["custom-surface", "custom-surface"],
   ["text", "text"],
   ["view", "view"],
   [SCOPE_TYPE, "scope"],
 ]);
 /** Host types that belong to the legacy bridge (D-21); nothing is emitted for them or their subtree. */
-const BRIDGE_TYPES: ReadonlySet<string> = new Set([
-  "custom-surface",
-  "portal",
-  CATALOGUE_HOST,
-  CATALOGUE_SLOT,
-]);
+const BRIDGE_TYPES: ReadonlySet<string> = new Set(["portal", CATALOGUE_HOST, CATALOGUE_SLOT]);
 
 const NO_PROGRAMS: readonly number[] = Object.freeze([]);
 

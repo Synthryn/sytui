@@ -1,4 +1,8 @@
 import type { ComponentDoc, ComponentGroup } from "./shared/doc.ts";
+import canvasDoc from "./canvas/canvas.doc.ts";
+import chartDoc from "./chart/chart.doc.ts";
+import imageDoc from "./image/image.doc.ts";
+import terminalSurfaceDoc from "./terminal-surface/terminal-surface.doc.ts";
 import autocompleteDoc from "./autocomplete/autocomplete.doc.ts";
 import comboBoxDoc from "./combo-box/combo-box.doc.ts";
 import breadcrumbDoc from "./breadcrumbs/breadcrumb.doc.ts";
@@ -101,6 +105,7 @@ export const GROUP_ORDER: readonly ComponentGroup[] = [
   "Date and time",
   "Color",
   "Status",
+  "Media",
   "Typography",
   "Layout",
 ];
@@ -197,6 +202,10 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   selectionIndicatorDoc,
   sharedElementDoc,
   sharedElementTransitionDoc,
+  canvasDoc,
+  chartDoc,
+  imageDoc,
+  terminalSurfaceDoc,
 ].toSorted(
   (a, b) =>
     GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.name.localeCompare(b.name),

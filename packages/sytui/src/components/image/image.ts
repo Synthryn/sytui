@@ -1,0 +1,153 @@
+import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
+import type { DirectHandle } from "@sytui/react";
+import {
+  createMediaSource,
+  normalizeImageCrop,
+  normalizeImageFit,
+  MAX_MEDIA_ALT_LENGTH,
+  MAX_MEDIA_DIMENSION,
+  MAX_MEDIA_SURFACE_CELLS,
+  type ImageCrop,
+  type ImageFit,
+  type MediaSource,
+} from "@sytui/ui";
+import { cellFallback, cells, safeText } from "../shared/cell-fallback.ts";
+import {
+  toIntrinsicProps,
+  useRenderProps,
+  type RenderProps,
+  type RenderValues,
+} from "../shared/props-render.ts";
+
+export type { ImageCrop, ImageFit, MediaSource };
+
+export interface ImageRenderProps extends RenderValues {
+  /** `loading` is set. */
+  isPending: boolean;
+  /** `error` is set. */
+  isInvalid: boolean;
+}
+
+export interface ImageBounds {
+  /** Columns of the reserved box, 1 to 512. */
+  columns: number;
+  /** Rows of the reserved box, 1 to 512. */
+  rows: number;
+}
+
+export interface ImageProps extends Omit<RenderProps<ImageRenderProps>, "children"> {
+  id?: string;
+  /** Accessible name, and the cell-route text when there is no `cellFallback`. */
+  alt: string;
+  /** The box the image occupies; layout is the same on the graphics and the cell route. */
+  bounds: ImageBounds;
+  /** PNG or JPEG bytes as base64 (`createMediaSource` validates them). Absent while loading. */
+  source?: MediaSource;
+  /** Default `"contain"`. */
+  fit?: ImageFit;
+  /** A source rectangle in pixels. */
+  crop?: ImageCrop;
+  /** Shows `loadingLabel` on the cell route and draws no pixels. */
+  loading?: boolean;
+  /** A failure message: shows `errorLabel` (or the message) and draws no pixels. */
+  error?: string;
+  loadingLabel?: string;
+  errorLabel?: string;
+  /** What the cell route shows in place of the pixels. Default: `alt`. */
+  cellFallback?: ReactNode;
+  "aria-describedby"?: string;
+  ref?: Ref<DirectHandle>;
+}
+
+export const IMAGE_CLASS_NAME = "overflow-hidden";
+
+const RAW_PROPS = ["image.source", "image.alt", "image.fit", "image.crop"] as const;
+
+function sourceBytes(source: MediaSource): Uint8Array {
+  return Uint8Array.from(atob(source.data), (char) => char.charCodeAt(0));
+}
+
+function cropBytes(crop: ImageCrop): Uint8Array {
+  const bytes = new Uint8Array(16);
+  const view = new DataView(bytes.buffer);
+  [crop.x, crop.y, crop.width, crop.height].forEach((value, index) => {
+    view.setUint32(index * 4, value, true);
+  });
+  return bytes;
+}
+
+function checkedBounds(bounds: ImageBounds): ImageBounds {
+  if (
+    !Number.isSafeInteger(bounds?.columns) ||
+    !Number.isSafeInteger(bounds?.rows) ||
+    bounds.columns < 1 ||
+    bounds.rows < 1 ||
+    bounds.columns > MAX_MEDIA_DIMENSION ||
+    bounds.rows > MAX_MEDIA_DIMENSION ||
+    bounds.columns * bounds.rows > MAX_MEDIA_SURFACE_CELLS
+  ) {
+    throw new TypeError("Image bounds must be positive cell dimensions up to 512 per edge");
+  }
+  return bounds;
+}
+
+/**
+ * A raster image in a box of terminal cells. A graphics terminal draws the pixels (Kitty
+ * graphics); every other route draws `cellFallback`. The native engine decodes the bytes and
+ * chooses the route; this component only retains the intent.
+ */
+export function Image(props: ImageProps): ReactElement {
+  const { loading = false, fit = "contain" } = props;
+  const alt = safeText(props.alt, "image", MAX_MEDIA_ALT_LENGTH);
+  const bounds = checkedBounds(props.bounds);
+  const source = props.source === undefined ? undefined : createMediaSource(props.source);
+  if (normalizeImageFit(fit) === undefined) {
+    throw new TypeError("Image fit must be contain, cover, fill, none, or scale-down");
+  }
+  const crop = normalizeImageCrop(props.crop, source);
+  if (props.crop !== undefined && crop === undefined) {
+    throw new TypeError("Image crop must be a bounded source rectangle");
+  }
+  const failed = typeof props.error === "string" && props.error.trim().length > 0;
+  const placeholder = failed
+    ? safeText(props.errorLabel, `error: ${safeText(props.error, "")}`)
+    : loading
+      ? safeText(props.loadingLabel, `loading: ${alt}`)
+      : props.cellFallback === undefined
+        ? alt
+        : props.cellFallback;
+  const description = failed
+    ? `image error: ${safeText(props.error, "")}`
+    : loading
+      ? "image loading"
+      : "image";
+  const resolved = useRenderProps({
+    ...props,
+    children: undefined,
+    values: { isPending: loading, isInvalid: failed },
+    defaultClassName: IMAGE_CLASS_NAME,
+  });
+  return createElement(
+    "view",
+    {
+      ...toIntrinsicProps(
+        {
+          ...props,
+          ...resolved,
+          role: "region",
+          "aria-label": alt,
+          children: undefined,
+          style: { ...resolved.style, width: cells(bounds.columns), height: cells(bounds.rows) },
+        },
+        RAW_PROPS,
+      ),
+      "aria-valuetext": description,
+      "aria-live": failed ? "assertive" : loading ? "polite" : undefined,
+      "image.alt": alt,
+      "image.fit": fit,
+      "image.source": source === undefined || loading || failed ? undefined : sourceBytes(source),
+      "image.crop": crop === undefined ? undefined : cropBytes(crop),
+    },
+    cellFallback(placeholder),
+  );
+}

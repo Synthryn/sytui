@@ -13,6 +13,7 @@ const CELL = Object.freeze({ width: 10, height: 20 });
 const TIMEOUT_MS = 15_000;
 const CHILD = fileURLToPath(new URL("./kitty-graphics-pty-child.mjs", import.meta.url));
 const MEDIA_CHILD = fileURLToPath(new URL("./kitty-graphics-media-child.mjs", import.meta.url));
+const DIRECT_CHILD = fileURLToPath(new URL("./kitty-graphics-direct-child.mjs", import.meta.url));
 const CHARTS_CHILD = fileURLToPath(new URL("./kitty-graphics-charts-child.mjs", import.meta.url));
 const PHASES_CHILD = fileURLToPath(new URL("./kitty-graphics-phases-child.mjs", import.meta.url));
 const PHASE_PREFIX = "\u001b]9;sytui-phase:";
@@ -144,6 +145,40 @@ test(
     assert.equal(run.graphicsCommands, 0, run.summary());
     const text = visibleText(run.output);
     for (const fallback of ["FALLIMG", "FALLCANVAS", "OK"]) {
+      assert.ok(text.includes(fallback), `${fallback} is drawn: ${run.summary()}`);
+    }
+    assert.ok(!text.includes("ALT"), "author fallback replaces alt text");
+    assert.ok(!text.includes(ESCAPE), "no stray ESC outside complete sequences");
+  },
+);
+
+test(
+  "the direct run() path uploads Image, Canvas and Chart as Kitty graphics without the legacy bridge",
+  testOptions,
+  async () => {
+    const run = await runAgainstKitty({}, { child: DIRECT_CHILD, waitForGraphics: true });
+    const surfaces = frameUploads(run);
+    assert.ok(surfaces.length > 0, `no media surface was uploaded: ${run.summary()}`);
+    assert.ok(
+      run.placements.some((placement) => surfaces.some((image) => image.id === placement.id)),
+      `no media surface was placed: ${run.summary()}`,
+    );
+    assert.ok(hasPixel(surfaces, isRed), "image red pixels");
+    assert.ok(hasPixel(surfaces, isBlue), "image blue pixels");
+    assert.ok(hasPixel(surfaces, isGreen), "canvas green pixels");
+    assert.ok(hasPixel(surfaces, isChartBar), "chart bar pixels");
+    assert.ok(!visibleText(run.output).includes(ESCAPE), "no stray ESC outside complete sequences");
+  },
+);
+
+test(
+  "the direct run() path draws Image, Canvas and Chart author fallbacks on the cell route",
+  testOptions,
+  async () => {
+    const run = await runAgainstKitty({ SYTUI_RENDERER: "cell" }, { child: DIRECT_CHILD });
+    assert.equal(run.graphicsCommands, 0, run.summary());
+    const text = visibleText(run.output);
+    for (const fallback of ["FALLIMG", "FALLCANVAS", "FALLCHART"]) {
       assert.ok(text.includes(fallback), `${fallback} is drawn: ${run.summary()}`);
     }
     assert.ok(!text.includes("ALT"), "author fallback replaces alt text");

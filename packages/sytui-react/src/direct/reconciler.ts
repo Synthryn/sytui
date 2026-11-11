@@ -89,7 +89,7 @@ export interface DirectRootOptions {
   readonly interactionGraph?: InteractionGraph;
   readonly legacyUsage?: LegacyUsage;
   /**
-   * Mounts bridge subtrees (catalogue, overlay, portal, custom-surface): each gets a wrapper
+   * Mounts bridge subtrees (catalogue, portal): each gets a wrapper
    * view and the mounter's operations. Without one, bridge instances emit nothing.
    */
   readonly bridgeMounter?: BridgeMounter;

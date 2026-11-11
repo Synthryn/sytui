@@ -9,6 +9,7 @@ export type ComponentGroup =
   | "Date and time"
   | "Color"
   | "Status"
+  | "Media"
   | "Typography"
   | "Layout"
   | "Forms";

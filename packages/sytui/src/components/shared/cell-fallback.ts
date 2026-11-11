@@ -1,0 +1,36 @@
+import { createElement, type ReactElement, type ReactNode } from "react";
+
+/**
+ * The single `view` the native layout swaps in on the cell route: pixels on a graphics terminal,
+ * this subtree everywhere else. Its content is display-only (no focus, input or semantics), and a
+ * string becomes a `text`. Place it as the only fallback child of the element that carries the
+ * raster properties (`image.*`, `canvas.*`).
+ */
+export function cellFallback(content: ReactNode): ReactElement {
+  return createElement(
+    "view",
+    { key: "cell-fallback", cellFallback: true, className: "flex-col" },
+    typeof content === "string" ? createElement("text", null, content) : content,
+  );
+}
+
+/** A size in terminal cells as the inline declaration the native layout reads (`ch` is one cell). */
+export function cells(count: number): string {
+  return `${String(count)}ch`;
+}
+
+/** An integer edge of 1..`maximum` cells, else a `RangeError` naming `label`. */
+export function boundedCells(value: number, label: string, maximum: number): number {
+  if (!Number.isInteger(value) || value < 1 || value > maximum) {
+    throw new RangeError(`${label} must be an integer from 1 to ${String(maximum)} cells`);
+  }
+  return value;
+}
+
+const CONTROL = /[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
+
+/** Accessible text without control or bidi-override characters, at most `maximum` code points. */
+export function safeText(value: unknown, fallback: string, maximum = 4096): string {
+  if (typeof value !== "string" || value.trim().length === 0) return fallback;
+  return Array.from(value.replace(CONTROL, "")).slice(0, maximum).join("") || fallback;
+}

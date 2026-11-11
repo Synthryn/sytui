@@ -1,0 +1,77 @@
+import { createElement as h } from "react";
+import { describe, expect, it } from "vitest";
+import { Image } from "../../src/components/index.ts";
+import doc from "../../src/components/image/image.doc.ts";
+import { defineLeafCells } from "./matrix.ts";
+import { PNG, bytesProp, mountedInstances, withProp } from "./media-support.ts";
+import { mount } from "./support.ts";
+
+const source = { mimeType: "image/png", data: PNG, width: 8, height: 4 } as const;
+const bounds = { columns: 16, rows: 3 };
+
+describe("Image", () => {
+  defineLeafCells({
+    doc,
+    docFile: new URL("../../src/components/image/image.doc.ts", import.meta.url).pathname,
+    element: h(Image, { alt: "Swatch", bounds, source, cellFallback: "FALLIMG" }),
+    text: "FALLIMG",
+    token: null,
+  });
+
+  it("retains the decoded bytes, fit and box as native properties on a custom-free view", async () => {
+    await mount(
+      h(Image, {
+        alt: "Swatch",
+        bounds,
+        source,
+        fit: "cover",
+        crop: { x: 1, y: 0, width: 4, height: 4 },
+      }),
+    );
+    const image = withProp("image.source");
+    expect(image.kind).toBe("view");
+    expect([...bytesProp(image, "image.source").subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    expect(image.props["image.fit"]).toBe("cover");
+    expect(image.props["image.alt"]).toBe("Swatch");
+    expect(image.props["image.crop"]).toBeInstanceOf(Uint8Array);
+    expect(image.props.style).toMatchObject({ width: "16ch", height: "3ch" });
+  });
+
+  it("draws the author fallback on the cell route and falls back to alt", async () => {
+    const authored = await mount(
+      h(Image, { alt: "Swatch", bounds, source, cellFallback: "FALLIMG" }),
+    );
+    expect(authored.frame()).toContain("FALLIMG");
+    expect(authored.frame()).not.toContain("Swatch");
+    expect(authored.legacyUsage().bridgeMounts).toBe(0);
+    await authored.unmount();
+    const plain = await mount(h(Image, { alt: "Swatch", bounds, source }));
+    expect(plain.frame()).toContain("Swatch");
+  });
+
+  it("publishes a named region and shows loading and error text without pixels", async () => {
+    const view = await mount(h(Image, { alt: "Avatar", bounds, source, loading: true }));
+    expect(view.getByRole("region", { name: "Avatar" })).toBeDefined();
+    expect(view.frame()).toContain("loading: Avatar");
+    expect(withProp("image.alt").props["image.source"]).toBeUndefined();
+    expect(mountedInstances().some((instance) => instance.props["data-pending"] === "true")).toBe(
+      true,
+    );
+    await view.rerender(h(Image, { alt: "Avatar", bounds, source, error: "404" }));
+    expect(view.frame()).toContain("error: 404");
+    expect(withProp("image.alt").props["image.source"]).toBeUndefined();
+  });
+
+  it("rejects bounds, fit, crop and source that the engine would refuse", () => {
+    expect(() => Image({ alt: "x", bounds: { columns: 0, rows: 1 } })).toThrow("bounds");
+    expect(
+      () => void Reflect.apply(Image, undefined, [{ alt: "x", bounds, fit: "stretch" }]),
+    ).toThrow("fit");
+    expect(() =>
+      Image({ alt: "x", bounds, source, crop: { x: 0, y: 0, width: 99, height: 1 } }),
+    ).toThrow("crop");
+    expect(() =>
+      Image({ alt: "x", bounds, source: { mimeType: "image/png", data: "!!" } }),
+    ).toThrow("malformed base64");
+  });
+});

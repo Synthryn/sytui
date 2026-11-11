@@ -1,0 +1,249 @@
+import {
+  createElement,
+  type CSSProperties,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from "react";
+import type { CellSurface, CellSurfaceFrame } from "@sytui/core";
+import type { DirectHandle } from "@sytui/react";
+import {
+  TERMINAL_SURFACE_PROTOCOL,
+  type TerminalSurfaceControllerLike,
+  type TerminalSurfaceState,
+} from "@sytui/ui";
+import { boundedCells, cells, safeText } from "../shared/cell-fallback.ts";
+import {
+  toIntrinsicProps,
+  useRenderProps,
+  type RenderProps,
+  type RenderValues,
+} from "../shared/props-render.ts";
+
+export type { CellSurface, CellSurfaceFrame, TerminalSurfaceState };
+
+export const MAX_TERMINAL_SURFACE_COLUMNS = 512;
+export const MAX_TERMINAL_SURFACE_ROWS = 512;
+export const TERMINAL_SURFACE_CLASS_NAME = "flex-col overflow-hidden";
+
+export interface TerminalSurfaceRenderProps extends RenderValues {
+  /** The surface shows no frame: loading, failed, closed or unsupported. */
+  isDisabled: boolean;
+  /** Lifecycle state of the child terminal. */
+  state: TerminalSurfaceState;
+}
+
+export interface TerminalSurfaceProps extends Omit<
+  RenderProps<TerminalSurfaceRenderProps>,
+  "children"
+> {
+  id?: string;
+  /** The child's current frame; wrap it in a `CellSurface` to replace it frame by frame. */
+  frame?: CellSurfaceFrame | null;
+  /** An admitted cell surface; its `frame` is read on every render. */
+  surface?: CellSurface;
+  /** A controller snapshot supplies frame, scrollback, state and viewport; render again when it changes. */
+  controller?: TerminalSurfaceControllerLike;
+  /** Plain-text rows above the frame. */
+  scrollback?: readonly string[];
+  /** Default `"running"` with a frame, `"loading"` without. */
+  state?: TerminalSurfaceState;
+  error?: string;
+  /** Accessible name. Default `"terminal"`. */
+  label?: string;
+  loadingLabel?: string;
+  exitedLabel?: string;
+  errorLabel?: string;
+  unsupportedLabel?: string;
+  closedLabel?: string;
+  /** Cells wide, 1 to 512. Default: the frame's columns. */
+  columns?: number;
+  /** Cells high, 1 to 512. Default: the frame's rows. */
+  rows?: number;
+  /** The first row of scrollback plus frame that the box shows. Default 0. */
+  offsetRow?: number;
+  "aria-describedby"?: string;
+  ref?: Ref<DirectHandle>;
+}
+
+type Span = CellSurfaceFrame["spans"][number];
+type Style = CellSurfaceFrame["styles"][number];
+
+interface Segment {
+  readonly text: string;
+  readonly styleId: string;
+}
+
+/** The text of one frame row with its style runs; empty cells are blanks, a head carries its span's text. */
+function rowSegments(
+  frame: CellSurfaceFrame,
+  row: number,
+  spans: ReadonlyMap<string, Span>,
+): Segment[] {
+  const out: Segment[] = [];
+  const push = (text: string, styleId: string): void => {
+    const last = out.at(-1);
+    if (last?.styleId === styleId) out[out.length - 1] = { text: last.text + text, styleId };
+    else out.push({ text, styleId });
+  };
+  for (let column = 0; column < frame.columns; column += 1) {
+    const cell = frame.cells[row * frame.columns + column];
+    if (cell?.kind === "head") {
+      const span = spans.get(cell.spanId);
+      if (span !== undefined) push(span.text, span.styleId);
+    } else if (cell?.kind === "empty") push(" ", cell.styleId);
+  }
+  return out;
+}
+
+function styleOf(style: Style | undefined): CSSProperties | undefined {
+  if (style === undefined) return undefined;
+  const inverse = style.attributes.includes("inverse");
+  const foreground = style.foreground === "default" ? undefined : style.foreground;
+  const background = style.background === "default" ? undefined : style.background;
+  const out: CSSProperties = {
+    color: inverse ? (background ?? "black") : foreground,
+    backgroundColor: inverse ? (foreground ?? "white") : background,
+  };
+  if (style.attributes.includes("bold")) out.fontWeight = "bold";
+  if (style.attributes.includes("italic")) out.fontStyle = "italic";
+  if (style.attributes.includes("underline")) out.textDecoration = "underline";
+  if (style.attributes.includes("dim")) out.opacity = 0.6;
+  return out;
+}
+
+function frameRows(frame: CellSurfaceFrame, from: number, to: number, key: string): ReactElement[] {
+  const spans = new Map(frame.spans.map((span) => [span.id, span] as const));
+  const styles = new Map(frame.styles.map((style) => [style.id, style] as const));
+  const rows: ReactElement[] = [];
+  for (let row = from; row < Math.min(to, frame.rows); row += 1) {
+    rows.push(
+      createElement(
+        "view",
+        {
+          key: `${key}${String(row)}`,
+          className: "flex-row",
+          style: { height: cells(1), width: cells(frame.columns) },
+        },
+        rowSegments(frame, row, spans).map((segment, index) =>
+          createElement(
+            "text",
+            { key: index, style: styleOf(styles.get(segment.styleId)) },
+            segment.text,
+          ),
+        ),
+      ),
+    );
+  }
+  return rows;
+}
+
+function textRow(text: string, key: string): ReactElement {
+  return createElement(
+    "view",
+    { key, className: "flex-row", style: { height: cells(1) } },
+    createElement("text", null, text),
+  );
+}
+
+function statusLine(
+  props: TerminalSurfaceProps,
+  state: TerminalSurfaceState,
+  hasFrame: boolean,
+): string | undefined {
+  if (state === "loading" || (state === "running" && !hasFrame)) {
+    return safeText(props.loadingLabel, "loading terminal...");
+  }
+  if (state === "failed")
+    return safeText(props.error, safeText(props.errorLabel, "terminal unavailable"));
+  if (state === "exited" && !hasFrame) return safeText(props.exitedLabel, "terminal exited");
+  if (state === "unsupported") return safeText(props.unsupportedLabel, "terminal unsupported");
+  if (state === "closed") return safeText(props.closedLabel, "terminal closed");
+  return undefined;
+}
+
+type Snapshot = NonNullable<TerminalSurfaceProps["controller"]>["snapshot"];
+
+/** The scrollback window and frame rows of a shown frame, or the one status line otherwise. */
+function bodyRows(
+  props: TerminalSurfaceProps,
+  snapshot: Snapshot | undefined,
+  frame: CellSurfaceFrame | null,
+  state: TerminalSurfaceState,
+  rows: number,
+): ReactNode[] {
+  if (frame === null || (state !== "running" && state !== "exited")) {
+    const line = statusLine(props, state, frame !== null);
+    return line === undefined ? [] : [textRow(line, "status")];
+  }
+  const scrollback = snapshot?.scrollback ?? props.scrollback ?? [];
+  const offsetRow = Math.max(0, Math.trunc(snapshot?.viewport.offsetRow ?? props.offsetRow ?? 0));
+  const history = scrollback.slice(offsetRow, offsetRow + rows);
+  const start = Math.max(0, offsetRow - scrollback.length);
+  return [
+    ...history.map((text, index) => textRow(text, `s${String(offsetRow + index)}`)),
+    ...frameRows(frame, start, start + rows - history.length, "f"),
+  ];
+}
+
+function valueText(
+  state: TerminalSurfaceState,
+  frame: CellSurfaceFrame | null,
+  history: number,
+): string {
+  const size = `${String(frame?.columns ?? 0)}x${String(frame?.rows ?? 0)}`;
+  return `${state} ${size}${history > 0 ? ` with ${String(history)} scrollback rows` : ""}`;
+}
+
+/**
+ * Presents a caller-owned child terminal frame: its cells and styles are laid out as text rows
+ * inside a native `custom-surface` node, so the surface renders on the cell route and takes part in
+ * layout, selection and accessibility like any other element. The child keeps ownership of its
+ * rendering; nothing is restyled.
+ */
+export function TerminalSurface(props: TerminalSurfaceProps): ReactElement {
+  const snapshot = props.controller?.snapshot;
+  const surface = snapshot?.surface ?? props.surface;
+  const frame =
+    surface?.disposed === true ? null : (surface?.frame ?? snapshot?.frame ?? props.frame ?? null);
+  const scrollback = snapshot?.scrollback ?? props.scrollback ?? [];
+  const state = props.state ?? snapshot?.state ?? (frame === null ? "loading" : "running");
+  const shown = frame !== null && (state === "running" || state === "exited");
+  const label = safeText(props.label, "terminal", 16_384);
+  const columns = boundedCells(
+    props.columns ?? frame?.columns ?? 80,
+    "TerminalSurface columns",
+    MAX_TERMINAL_SURFACE_COLUMNS,
+  );
+  const rows = boundedCells(
+    props.rows ?? frame?.rows ?? 24,
+    "TerminalSurface rows",
+    MAX_TERMINAL_SURFACE_ROWS,
+  );
+  const children = bodyRows(props, snapshot, frame, state, rows);
+  const resolved = useRenderProps({
+    ...props,
+    children: undefined,
+    values: { isDisabled: !shown, state },
+    defaultClassName: TERMINAL_SURFACE_CLASS_NAME,
+  });
+  const value = valueText(state, frame, scrollback.length);
+  return createElement(
+    "custom-surface",
+    {
+      ...toIntrinsicProps({
+        ...props,
+        ...resolved,
+        role: "region",
+        "aria-label": label,
+        "aria-valuetext": value,
+        "aria-disabled": !shown,
+        children: undefined,
+        style: { ...resolved.style, width: cells(columns), height: cells(rows) },
+      }),
+      alt: label,
+      protocol: surface?.protocol ?? TERMINAL_SURFACE_PROTOCOL,
+    },
+    ...children,
+  );
+}

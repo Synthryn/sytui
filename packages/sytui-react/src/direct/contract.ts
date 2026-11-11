@@ -10,7 +10,15 @@ export interface TransactionAllocator {
   allocate(): bigint;
 }
 
-export type DirectKind = "view" | "text" | "input" | "scroll-area" | "overlay" | "bridge" | "scope";
+export type DirectKind =
+  | "view"
+  | "text"
+  | "input"
+  | "scroll-area"
+  | "overlay"
+  | "custom-surface"
+  | "bridge"
+  | "scope";
 
 export interface ClassContext {
   readonly component: string;
