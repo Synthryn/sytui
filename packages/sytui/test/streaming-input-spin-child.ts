@@ -1,14 +1,7 @@
 import { createSourceApp } from "../src/host-app.ts";
 import { createTestFrameSource } from "./support/host-source.ts";
-import { Button, Text, View } from "./support/native-elements.ts";
-
-const binding = (commandId: string, key: string) => ({
-  commandId,
-  title: commandId,
-  disabled: false,
-  keyboardRoutes: [{ keys: [key] }],
-  pointerRoutes: [{ gesture: "activate" as const, button: "primary" as const }],
-});
+import { createElement } from "react";
+import type { DirectKeyEvent } from "../src/direct-events.ts";
 
 const FRAME_MS = 16;
 // Asks for the next frame from inside the render, the way a render feedback loop does:
@@ -21,19 +14,24 @@ const source = createTestFrameSource({
   initialState: { ticks: 0, clicks: 0, keys: 0 },
   render: (state) => {
     if (SPIN) queueMicrotask(append);
-    return View({
-      children: [
-        // The stream changes on every tick, so every frame is a new commit.
-        Text({ text: `streaming ${String(state.ticks).padStart(6, "0")}` }),
-        Button({
-          id: "go",
-          label: "press me",
-          commandId: "click",
-          bindings: [binding("click", "c"), binding("key", "k"), binding("quit", "q")],
-        }),
-        Text({ text: `clicks ${state.clicks} keys ${state.keys}` }),
-      ],
-    });
+    return createElement(
+      "view",
+      {
+        onKeyDown: (event: DirectKeyEvent) => {
+          if (event.key === "c") click();
+          else if (event.key === "k") press();
+          else if (event.key === "q") void app.close();
+        },
+      },
+      // The stream changes on every tick, so every frame is a new commit.
+      createElement("text", { key: "stream" }, `streaming ${String(state.ticks).padStart(6, "0")}`),
+      createElement(
+        "view",
+        { key: "go", id: "go", tabIndex: 0, onPress: click },
+        createElement("text", null, "press me"),
+      ),
+      createElement("text", { key: "counts" }, `clicks ${state.clicks} keys ${state.keys}`),
+    );
   },
 });
 
@@ -42,20 +40,19 @@ function receipt() {
   process.stdout.write(`${RECEIPT}${JSON.stringify({ ticks, clicks, keys })}\u0007`);
 }
 
+function click(): void {
+  source.updateState((state) => ({ ...state, clicks: state.clicks + 1 }));
+  receipt();
+}
+
+function press(): void {
+  source.updateState((state) => ({ ...state, keys: state.keys + 1 }));
+  receipt();
+}
+
 let timer: ReturnType<typeof setInterval> | undefined;
 const app = createSourceApp({
   source,
-  actions: {
-    click: () => {
-      source.updateState((state) => ({ ...state, clicks: state.clicks + 1 }));
-      receipt();
-    },
-    key: () => {
-      source.updateState((state) => ({ ...state, keys: state.keys + 1 }));
-      receipt();
-    },
-    quit: () => void app.close(),
-  },
   advanced: {
     environment: {
       inputIsTTY: true,

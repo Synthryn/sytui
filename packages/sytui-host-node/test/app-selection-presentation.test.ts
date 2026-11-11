@@ -1,3 +1,4 @@
+import { createElement } from "react";
 import { createTestFrameSource } from "../../sytui/test/support/host-source.ts";
 import { NativeFacadeRuntime } from "../../sytui/src/native-facade-construction.ts";
 import { NativeFacadeCapabilities } from "../../sytui/src/native-facade-capabilities.ts";
@@ -9,7 +10,11 @@ import {
 } from "../../sytui/src/native-facade-publication.ts";
 import type { RootPublicationContext } from "../../sytui/src/native-facade-root-apply.ts";
 import type { NativeRootCommit } from "../../sytui/src/native-root.ts";
-import { FramedFakeNativeSession, element } from "../../sytui/test/native-facade-fixtures.ts";
+import {
+  FramedFakeNativeSession,
+  directSource,
+  element,
+} from "../../sytui/test/native-facade-fixtures.ts";
 import { FocusManager, type InteractionResult } from "@sytui/core";
 import {
   InputParser,
@@ -964,7 +969,7 @@ async function projectedSelectionFixture(
       if (geometry === undefined) throw new Error("full modal geometry is missing");
       return { ...context, transaction, geometry };
     };
-    session.commitWithContext(new Uint8Array(), context);
+    session.commitWithContext(directSource({ current: null }).source.direct.emptyCommit(), context);
     const applied = session.lastAppliedCommit();
     if (applied === null) throw new Error("native model did not apply its ordinary root");
     const app = createTerminalApp({
@@ -978,9 +983,13 @@ async function projectedSelectionFixture(
         reuseArtifacts: true as const,
       }),
     });
-    const source = createTestFrameSource({ initialState: { version: 0 }, render: () => element });
+    const source = createTestFrameSource({
+      initialState: { version: 0 },
+      render: () => createElement("text", null, "ready"),
+    });
     const runtime = new NativeFacadeRuntime({
       source,
+      rootCommitSource: directSource({ current: null }).rootCommitSource,
       selectionFrame: () => onFrame?.(),
       interaction,
       viewport: { columns: 80, rows: 24 },
@@ -1004,7 +1013,6 @@ async function projectedSelectionFixture(
     runtime.nativeRouteBridge = bridge;
     const root: NativeRootCommit = {
       root: element,
-      nativeRoot: element,
       epoch: 1n,
       phase: "committed",
       artifacts: original,

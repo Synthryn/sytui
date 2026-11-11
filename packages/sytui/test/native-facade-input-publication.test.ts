@@ -13,20 +13,20 @@ import {
 } from "@sytui/host-node";
 import { attachNativeRecordHitTest } from "@sytui/host-node/_private/native-input-publication";
 import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
-import { Button } from "./support/native-elements.ts"
+import { createElement, type ReactNode } from "react";
 import {
   attachNativeFacade,
   createNativeFacadeBridge,
   trackNativeRoot,
 } from "../src/native-facade.ts";
 import type { SytuiApp } from "../src/facade-types.ts";
-import { createSytuiRenderRoot } from "../src/index.ts";
 import {
   requireNativeIngress,
   directSource,
   FakeNativeSession,
   appFixture,
   renderContext,
+  element,
 } from "./native-facade-fixtures.ts";
 
 function required<Value>(value: Value | null | undefined, message: string): Value {
@@ -159,16 +159,27 @@ class ControlledInputSession extends FakeNativeSession {
   }
 }
 
+/** A focusable pressable view; a new key remounts it, so every generation is a new native target. */
+function buttonTree(generation: number): ReactNode {
+  return createElement(
+    "view",
+    { key: generation, tabIndex: 0, onPress: () => undefined },
+    createElement("text", null, "button"),
+  );
+}
+
 type TrackedRoot = ReturnType<typeof trackNativeRoot>;
 type TrackedOutput = ReturnType<TrackedRoot["renderRoot"]>;
 
-function createPublicationFixture(onKey: (key: string) => void | Promise<void>): Readonly<{
-  readonly bridge: ReturnType<typeof createNativeFacadeBridge>;
-  readonly ingress: () => NodeTerminalNativeInputIngress;
-  readonly interaction: InputInteractionHost;
-  readonly renderButton: (id: bigint) => TrackedOutput;
-  readonly session: ControlledInputSession;
-}> {
+async function createPublicationFixture(onKey: (key: string) => void | Promise<void>): Promise<
+  Readonly<{
+    readonly bridge: ReturnType<typeof createNativeFacadeBridge>;
+    readonly ingress: () => NodeTerminalNativeInputIngress;
+    readonly interaction: InputInteractionHost;
+    readonly renderButton: (generation: number) => TrackedOutput;
+    readonly session: ControlledInputSession;
+  }>
+> {
   const interaction = new InputInteractionHost({
     commands: new CommandRegistry(),
     dispatcher: new EventDispatcher(),
@@ -179,13 +190,11 @@ function createPublicationFixture(onKey: (key: string) => void | Promise<void>):
       return true;
     },
   });
-  const renderer = createSytuiRenderRoot({ defaultViewport: { columns: 80, rows: 24 } });
-  const context = {
-    ...renderContext,
-    interaction: { ...renderContext.interaction, viewport: { columns: 80, rows: 24 } },
-  };
-  const tracked = trackNativeRoot((root, rootContext) => {
-    const output = renderer(root, rootContext);
+  const direct = directSource({ current: null }, buttonTree(1));
+  await direct.ready;
+  let tree = buttonTree(1);
+  const tracked = trackNativeRoot(() => {
+    const output = direct.render(tree);
     const artifacts = output.artifacts;
     const committedArtifacts = artifacts === undefined ? undefined : withButtonHitRegion(artifacts);
     return {
@@ -200,22 +209,33 @@ function createPublicationFixture(onKey: (key: string) => void | Promise<void>):
       },
     };
   });
-  const renderButton = (id: bigint): TrackedOutput =>
-    tracked.renderRoot(
-      Button({ id, commandId: `button-${id.toString(10)}`, label: "button", children: "button" }),
-      context,
-    );
-  const first = renderButton(1n);
-  if (first.artifacts === undefined) throw new Error("initial render has no artifacts");
-  first.onPrepare?.();
-  first.onCommit?.();
+  const renderButton = (generation: number): TrackedOutput => {
+    tree = buttonTree(generation);
+    return tracked.renderRoot(element, renderContext);
+  };
+  // A running host renders the first frame once the facade listens.
+  let started = false;
+  const rootCommitSource = {
+    ...tracked,
+    subscribe: (next: Parameters<typeof tracked.subscribe>[0]) => {
+      const unsubscribe = tracked.subscribe(next);
+      if (!started) {
+        started = true;
+        const first = renderButton(1);
+        if (first.artifacts === undefined) throw new Error("initial render has no artifacts");
+        first.onPrepare?.();
+        first.onCommit?.();
+      }
+      return unsubscribe;
+    },
+  };
 
   const session = new ControlledInputSession();
   let inputIngress: NodeTerminalNativeInputIngress | null = null;
   const bridge = createNativeFacadeBridge({
-    ...directSource({ current: null }),
+    ...direct,
     viewport: { columns: 80, rows: 24 },
-    rootCommitSource: tracked,
+    rootCommitSource,
     interaction,
     motionAuthoring: {
       compile: (input) => ({
@@ -248,25 +268,26 @@ function createPublicationFixture(onKey: (key: string) => void | Promise<void>):
 describe("native facade input publication ordering", () => {
   it("routes a captured target and hit receipt once after matching publication", async () => {
     const keys: string[] = [];
-    const fixture = createPublicationFixture((key) => {
+    const fixture = await createPublicationFixture((key) => {
       keys.push(key);
     });
     const dispatch = vi.spyOn(fixture.interaction, "dispatchAsync");
     await fixture.bridge.start();
 
-    const next = fixture.renderButton(2n);
+    const next = fixture.renderButton(2);
     const artifacts = required(next.artifacts, "next render has no artifacts");
+    const nextTarget = required(artifacts.targets[0], "next render has no target");
     next.onPrepare?.();
     await fixture.bridge.whenIdle();
     required(fixture.session.lastAppliedCommit(), "next native commit missing");
     required(
       fixture.session.contexts
         .at(-1)
-        ?.targetBindings?.find((candidate) => candidate.publicNode === "2"),
+        ?.targetBindings?.find((candidate) => candidate.publicNode === String(nextTarget.nodeId)),
       "native target binding missing",
     );
     const region = required(
-      artifacts.hitRegions.find((candidate) => candidate.targetId === 2n),
+      artifacts.hitRegions.find((candidate) => candidate.targetId === nextTarget.nodeId),
       "native hit region missing",
     );
     const drained = fixture.session.waitForNextDrain();
@@ -321,7 +342,9 @@ describe("native facade input publication ordering", () => {
 
     expect(dispatch).toHaveBeenCalledTimes(1);
     expect(result.receipts).toHaveLength(1);
-    expect(required(result.receipts[0], "native input receipt missing").targetId).toBe(2n);
+    expect(required(result.receipts[0], "native input receipt missing").targetId).toBe(
+      nextTarget.nodeId,
+    );
     expect(keys).toEqual([]);
     await fixture.bridge.dispose();
   });
@@ -330,7 +353,7 @@ describe("native facade input publication ordering", () => {
     const entered = Promise.withResolvers<void>();
     const repainted = Promise.withResolvers<void>();
     let app: SytuiApp<unknown> | null = null;
-    const fixture = createPublicationFixture(async (_key) => {
+    const fixture = await createPublicationFixture(async (_key) => {
       entered.resolve();
       await required(app, "public app missing").invalidate();
       repainted.resolve();
@@ -338,7 +361,7 @@ describe("native facade input publication ordering", () => {
     app = attachNativeFacade(appFixture("closed").app, fixture.bridge);
     await fixture.bridge.start();
 
-    const next = fixture.renderButton(2n);
+    const next = fixture.renderButton(2);
     next.onPrepare?.();
     await fixture.bridge.whenIdle();
     const drained = fixture.session.waitForNextDrain();
@@ -356,7 +379,7 @@ describe("native facade input publication ordering", () => {
   it("external idle joins a blocked handler and its native reconciliation", async () => {
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
-    const fixture = createPublicationFixture(async () => {
+    const fixture = await createPublicationFixture(async () => {
       entered.resolve();
       await release.promise;
     });
@@ -368,7 +391,7 @@ describe("native facade input publication ordering", () => {
       idleSettled = true;
       return undefined;
     });
-    const next = fixture.renderButton(2n);
+    const next = fixture.renderButton(2);
     next.onPrepare?.();
     await fixture.bridge.flush();
     next.onCommit?.();
@@ -377,13 +400,15 @@ describe("native facade input publication ordering", () => {
     await input;
     await idle;
     expect(idleSettled).toBe(true);
-    expect(fixture.session.contexts.at(-1)?.targetBindings?.[0]?.publicNode).toBe("2");
+    expect(fixture.session.contexts.at(-1)?.targetBindings?.[0]?.publicNode).toBe(
+      String(required(next.artifacts?.targets[0], "next render has no target").nodeId),
+    );
     await fixture.bridge.dispose();
   });
 
   it("rejects public callback self-idle with a remedy but keeps repaint usable", async () => {
     let app: SytuiApp<unknown> | null = null;
-    const fixture = createPublicationFixture(async () => {
+    const fixture = await createPublicationFixture(async () => {
       await expect(required(app, "public app missing").whenIdle()).rejects.toThrow(
         "await whenIdle outside the input callback",
       );
@@ -400,12 +425,12 @@ describe("native facade input publication ordering", () => {
 
   it("rejects an older admission instead of waiting or replaying it", async () => {
     const keys: string[] = [];
-    const fixture = createPublicationFixture((key) => {
+    const fixture = await createPublicationFixture((key) => {
       keys.push(key);
     });
     await fixture.bridge.start();
     const previous = required(fixture.session.lastAppliedCommit(), "initial native commit missing");
-    const next = fixture.renderButton(2n);
+    const next = fixture.renderButton(2);
     next.onPrepare?.();
     await fixture.bridge.whenIdle();
     next.onCommit?.();
@@ -430,7 +455,7 @@ describe("native facade input publication ordering", () => {
     const entered = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     const keys: string[] = [];
-    const fixture = createPublicationFixture(async (key) => {
+    const fixture = await createPublicationFixture(async (key) => {
       keys.push(key);
       entered.resolve();
       await release.promise;
@@ -438,7 +463,7 @@ describe("native facade input publication ordering", () => {
     await fixture.bridge.start();
     const input = fixture.ingress().feedInput(Uint8Array.of(0x78));
     await entered.promise;
-    const next = fixture.renderButton(2n);
+    const next = fixture.renderButton(2);
     next.onPrepare?.();
     await fixture.bridge.flush();
     const applied = required(fixture.session.lastAppliedCommit(), "prepared native commit missing");
@@ -473,11 +498,11 @@ describe("native facade input publication ordering", () => {
 
   it("rejects a waiting record when its prepared root aborts", async () => {
     const keys: string[] = [];
-    const fixture = createPublicationFixture((key) => {
+    const fixture = await createPublicationFixture((key) => {
       keys.push(key);
     });
     await fixture.bridge.start();
-    const next = fixture.renderButton(2n);
+    const next = fixture.renderButton(2);
     next.onPrepare?.();
     await fixture.bridge.whenIdle();
 
@@ -494,11 +519,11 @@ describe("native facade input publication ordering", () => {
 
   it("rejects a waiting input on disposal without replay", async () => {
     const keys: string[] = [];
-    const fixture = createPublicationFixture((key) => {
+    const fixture = await createPublicationFixture((key) => {
       keys.push(key);
     });
     await fixture.bridge.start();
-    const next = fixture.renderButton(2n);
+    const next = fixture.renderButton(2);
     next.onPrepare?.();
     await fixture.bridge.whenIdle();
 
@@ -513,11 +538,11 @@ describe("native facade input publication ordering", () => {
   });
 
   it("surfaces failures from a deferred interaction route", async () => {
-    const fixture = createPublicationFixture(() => {
+    const fixture = await createPublicationFixture(() => {
       throw new Error("input handler failed");
     });
     await fixture.bridge.start();
-    const next = fixture.renderButton(2n);
+    const next = fixture.renderButton(2);
     next.onPrepare?.();
     await fixture.bridge.whenIdle();
 

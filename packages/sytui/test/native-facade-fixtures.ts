@@ -51,6 +51,7 @@ import type {
   SytuiInteractionReceipt,
   SytuiRunReceipt,
   SytuiRenderContext,
+  SytuiFramedRenderOutput,
   SytuiRenderOutput,
   SytuiStepReceipt,
 } from "../src/facade-types.ts";
@@ -97,7 +98,8 @@ function commitTransaction(bytes: Uint8Array): string {
   const commit = decodeSliceMutationCommit(bytes).operations.find(
     (operation) => operation.kind === "commit",
   );
-  if (commit === undefined || commit.kind !== "commit") throw new Error("native batch has no commit");
+  if (commit === undefined || commit.kind !== "commit")
+    throw new Error("native batch has no commit");
   return commit.transaction.toString(10);
 }
 
@@ -826,6 +828,8 @@ interface DirectSourceFixture {
   readonly rootCommitSource: ReturnType<typeof trackNativeRoot>;
   /** Settles once the application compiler exists: trees rendered before it mount after it. */
   readonly ready: Promise<void>;
+  /** Renders `tree` (when given) into a frame left unprepared, for callers that stage publication themselves. */
+  readonly render: (tree?: ReactNode, viewport?: UIViewport) => SytuiRenderOutput;
   /** Renders `tree` (when given) and runs one frame through prepare and commit. */
   readonly commit: (tree?: ReactNode, viewport?: UIViewport) => SytuiRenderOutput;
 }
@@ -848,14 +852,17 @@ function directSource(
   });
   const tracked = trackNativeRoot(assembly.renderRoot);
   let started = false;
-  const commit = (tree?: ReactNode, viewport: UIViewport = fixtureViewport): SytuiRenderOutput => {
+  const render = (tree?: ReactNode, viewport: UIViewport = fixtureViewport): SytuiRenderOutput => {
     const context: SytuiRenderContext = {
       ...renderContext,
       interaction: { ...renderContext.interaction, viewport },
     };
     if (tree !== undefined) assembly.render(tree);
     assembly.source.render(null, { viewport });
-    const output = tracked.renderRoot(element, context);
+    return tracked.renderRoot(element, context);
+  };
+  const commit = (tree?: ReactNode, viewport?: UIViewport): SytuiRenderOutput => {
+    const output = render(tree, viewport);
     output.onPrepare?.();
     output.onCommit?.();
     return output;
@@ -885,7 +892,7 @@ function directSource(
       return unsubscribe;
     },
   });
-  return { source, rootCommitSource, ready: assembly.ready, commit };
+  return { source, rootCommitSource, ready: assembly.ready, render, commit };
 }
 
 /** The source alone, for callers that publish their own roots. */
@@ -916,18 +923,20 @@ function fakeOutputSourceFixture(): DirectSourceFixture {
 }
 
 /** A fake root output that carries a real empty native commit and the fixture artifacts. */
-function fakeDirectOutput(extra: Partial<SytuiRenderOutput> = {}): SytuiRenderOutput {
+function fakeDirectOutput(
+  extra: Omit<Partial<SytuiFramedRenderOutput>, "nativeOnly"> & {
+    readonly nativeFrameId?: string;
+  } = {},
+): SytuiRenderOutput {
   const { source } = (fakeOutputSource ??= fakeOutputSourceFixture());
   const base = {
     artifacts: nativeInteractionArtifacts(),
     direct: { encoded: source.direct.emptyCommit(), changed: false, submitted: false },
   };
   // A framed output carries its frame; a native-only one carries a frame id.
-  return (
-    extra.frame === undefined
-      ? { nativeFrameId: "fixture", nativeOnly: true, ...base, ...extra }
-      : { ...base, ...extra }
-  ) as SytuiRenderOutput;
+  const { frame, nativeFrameId, ...lifecycle } = extra;
+  if (frame !== undefined) return { ...base, ...lifecycle, frame };
+  return { ...base, ...lifecycle, nativeFrameId: nativeFrameId ?? "fixture", nativeOnly: true };
 }
 
 function recoveryFacadeFixture(recoveryAdmission: FakeNativeSession["recoveryAdmission"]) {

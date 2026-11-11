@@ -17,7 +17,6 @@ import {
   type NativeTerminalModes,
 } from "@sytui/host-node";
 import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
-import { Overlay, Text, View } from "@sytui/jsx";
 import {
   attachNativeFacade,
   createNativeFacadeBridge,
@@ -64,6 +63,7 @@ import {
   ScriptedFramedNativeSession,
   type ScriptedOutputStep,
   directSource,
+  fakeDirectOutput,
   overlayNodes,
   sourceWithSubscribeFailure,
   throwForCommitPhase,
@@ -101,10 +101,10 @@ function overlayTree(background: string): ReactElement {
 describe("native public facade bridge", () => {
   it("commits source updates and suppresses duplicate resizes through one native session", async () => {
     const listener = { current: null as (() => void) | null };
-    const source = sourceFixture(listener);
+    const fixture = directSource(listener);
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({
-      source,
+      ...fixture,
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
     });
@@ -115,7 +115,9 @@ describe("native public facade bridge", () => {
     await bridge.flush();
     expect(session.commits).toHaveLength(2);
 
+    // The host re-renders at the new viewport; the facade only waits for that commit.
     bridge.resize(40, 20);
+    fixture.commit(undefined, { columns: 40, rows: 20 });
     await bridge.flush();
     expect(session.commits).toHaveLength(3);
     expect(session.resizes).toEqual([
@@ -171,22 +173,21 @@ describe("native public facade bridge", () => {
 
   it("validates bridge health before ignoring a duplicate resize", async () => {
     const listener = { current: null as (() => void) | null };
+    const fixture = directSource(listener);
     const renderFailure = new Error("duplicate resize health check failed");
-    const healthyRoot = element;
-    let renderRoot: () => UIElement = () => healthyRoot;
-    const source = {
-      ...sourceFixture(listener),
-      render: (): UIElement => renderRoot(),
-    };
+    let overlays = () => fixture.source.direct.overlays();
+    // A reconcile failure that records a runtime failure without disposing the bridge.
+    const direct = { ...fixture.source.direct, overlays: () => overlays() };
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({
-      source,
+      ...fixture,
+      source: { ...fixture.source, direct },
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
     });
 
     await bridge.start();
-    renderRoot = () => {
+    overlays = () => {
       throw renderFailure;
     };
     listener.current?.();
@@ -200,7 +201,9 @@ describe("native public facade bridge", () => {
 
   it("starts native output from prepared artifacts before the first public commit", async () => {
     const artifacts = nativeInteractionArtifacts();
-    const tracked = trackNativeRoot(() => fakeDirectOutput({ artifacts, nativeFrameId: "initial" }));
+    const tracked = trackNativeRoot(() =>
+      fakeDirectOutput({ artifacts, nativeFrameId: "initial" }),
+    );
     const output = tracked.renderRoot(element, renderContext);
     const interaction = new InputInteractionHost({
       commands: new CommandRegistry(),
@@ -286,10 +289,11 @@ describe("native public facade bridge", () => {
     await bridge.start();
 
     expect(session.contexts).toHaveLength(1);
+    // The direct root commits its first frame as epoch 1 before the facade starts.
     expect(session.contexts[0]).toMatchObject({
       sessionGeneration: "1",
-      sceneRevision: "0",
-      rootEpoch: "0",
+      sceneRevision: "1",
+      rootEpoch: "1",
       columns: 80,
       rows: 24,
       colorDepth: "ansi16",
@@ -662,13 +666,20 @@ describe("native public facade bridge", () => {
     fixture.commit(overlayTree("background updated"));
     await bridge.whenIdle();
 
-    expect(session.contexts).toHaveLength(3);
-    expect(session.contexts[0]?.fullFrame).not.toBe(true);
-    expect(session.contexts[1]?.fullFrame).not.toBe(true);
-    expect(session.contexts[2]?.fullFrame).not.toBe(true);
-    expect(session.contexts[2]?.overlays).toEqual(session.contexts[1]?.overlays);
+    // The direct path never reuses the plan across a frame that changed the tree (its mutations
+    // may move overlay roots), so the background update is followed by a fresh follow-up commit
+    // that must re-admit the same plan: initial, plan, update, plan again.
+    expect(session.contexts).toHaveLength(4);
+    for (const context of session.contexts) expect(context.fullFrame).not.toBe(true);
+    expect(session.contexts[2]?.overlays).toBeUndefined();
+    expect(session.contexts[3]?.overlays).toEqual(session.contexts[1]?.overlays);
     expect(session.commits[2]).not.toEqual(session.commits[1]);
-    expect(writes).toHaveLength(2);
+
+    // A frame that changes nothing keeps the admitted plan: no further follow-up is issued.
+    fixture.commit();
+    await bridge.whenIdle();
+    expect(session.contexts).toHaveLength(5);
+    expect(session.contexts[4]?.overlays).toEqual(session.contexts[1]?.overlays);
     await bridge.dispose();
   });
 
@@ -834,6 +845,7 @@ describe("native public facade bridge", () => {
     const session = new FakeNativeSession();
     const failure = new Error("source subscription failed");
     const bridge = createNativeFacadeBridge({
+      ...directSource({ current: null }),
       source: sourceWithSubscribeFailure(failure),
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
@@ -870,8 +882,8 @@ describe("native public facade bridge", () => {
 
     expect(output).toEqual([1, 1]);
     expect(watermarks).toEqual([
-      { transaction: "1", frame: "native-1", rootEpoch: "0" },
-      { transaction: "2", frame: "native-2", rootEpoch: "0" },
+      { transaction: "1", frame: "1", rootEpoch: "1" },
+      { transaction: "2", frame: "2", rootEpoch: "2" },
     ]);
     expect(session.pendingOutput()).toBe(0);
   });
@@ -1014,8 +1026,9 @@ describe("native public facade bridge", () => {
 
   it("keeps a later commit-framed output record behind its own watermark", async () => {
     const session = new FramedFakeNativeSession();
-    session.commitWithContext(new Uint8Array(), nativeCommitContext("public-1", "7"));
-    session.commitWithContext(new Uint8Array(), nativeCommitContext("public-2", "7"));
+    const { direct } = directSource({ current: null }).source;
+    session.commitWithContext(direct.emptyCommit(), nativeCommitContext("public-1", "7"));
+    session.commitWithContext(direct.emptyCommit(), nativeCommitContext("public-2", "7"));
     const seen: NativeOutputWatermark[] = [];
     let sequence = 0;
     const drain = (watermark: NativeOutputWatermark) =>
@@ -1078,36 +1091,9 @@ describe("native public facade bridge", () => {
     expect(later.watermarkSettled).toBe(true);
   });
 
-  it("reuses the committed public root for source-triggered native reconciliation", async () => {
-    const listener = { current: null as (() => void) | null };
-    let renders = 0;
-    const source = sourceFixture(listener);
-    const renderingSource: FrameSource<null> = {
-      ...source,
-      render: (): UIElement => {
-        renders += 1;
-        return element;
-      },
-    };
-    const session = new FakeNativeSession();
-    const bridge = createNativeFacadeBridge({
-      source: renderingSource,
-      viewport: { columns: 80, rows: 24 },
-      rootProvider: () => element,
-      sessionFactory: () => session,
-    });
-
-    await bridge.start();
-    listener.current?.();
-    await bridge.whenIdle();
-
-    expect(renders).toBe(0);
-    await bridge.dispose();
-  });
-
   it("waits for a committed root before applying delayed source and viewport work", async () => {
     const listener = { current: null as (() => void) | null };
-    const source = sourceFixture(listener);
+    const { source } = directSource(listener);
     const firstRoot = element;
     const secondRoot: UIElement = Object.freeze({ ...element, key: "second" });
     const frame: SytuiCellFrame = {
@@ -1125,7 +1111,7 @@ describe("native public facade bridge", () => {
       cells: [],
       frameHash: "1",
     };
-    const tracked = trackNativeRoot(() => ({ frame }));
+    const tracked = trackNativeRoot(() => fakeDirectOutput({ frame }));
     const rootPublications: string[] = [];
     tracked.subscribe((commit) => rootPublications.push(commit.phase));
     const firstOutput = tracked.renderRoot(firstRoot, {
@@ -1159,13 +1145,11 @@ describe("native public facade bridge", () => {
     expect(session.commits).toHaveLength(1);
     expect(session.lastAppliedCommit()?.frame).toBe("1");
     expect(rootPublications).toEqual(["committed"]);
-    expect(tracked.rootProvider()).toBe(firstRoot);
     bridge.resize(80, 24);
     await bridge.whenIdle();
     expect(session.commits).toHaveLength(1);
     expect(session.resizes).toEqual([[80, 24]]);
     expect(rootPublications).toEqual(["committed"]);
-    expect(tracked.rootProvider()).toBe(firstRoot);
 
     bridge.resize(40, 20);
     listener.current?.();
@@ -1193,7 +1177,6 @@ describe("native public facade bridge", () => {
       [40, 20],
     ]);
     expect(rootPublications).toEqual(["committed", "committed"]);
-    expect(tracked.rootProvider()).toBe(secondRoot);
     await bridge.dispose();
   });
 
@@ -1998,11 +1981,13 @@ describe("native public facade bridge", () => {
           unsubscribeActions.shift()?.();
         };
       },
+      direct: directSource({ current: null }).source.direct,
       render: () => element,
       dispose: () => undefined,
     };
     const session = new FakeNativeSession();
     const bridge = createNativeFacadeBridge({
+      ...directSource({ current: null }),
       source,
       viewport: { columns: 80, rows: 24 },
       sessionFactory: () => session,
@@ -2106,15 +2091,12 @@ describe("native public facade bridge", () => {
     const tracked = trackNativeRoot(renderRoot);
 
     const firstOutput = tracked.renderRoot(first, renderContext);
-    expect(tracked.rootProvider()).toBe(null);
     firstOutput.onCommit?.();
-    expect(tracked.rootProvider()).toBe(first);
 
     activeRenderRoot = () => {
       throw renderFailure;
     };
     expect(() => tracked.renderRoot(second, renderContext)).toThrow("render failed");
-    expect(tracked.rootProvider()).toBe(first);
   });
 
   it("cancels prepared correlations before a retry and does not restage on commit", () => {
@@ -2156,7 +2138,6 @@ describe("native public facade bridge", () => {
       { phase: "prepared", epoch: 2n },
       { phase: "committed", epoch: 2n },
     ]);
-    expect(tracked.rootProvider()).toBe(second);
   });
 
   it("stages a prepared root once and cancels it when publication aborts", async () => {
@@ -2254,7 +2235,6 @@ describe("native public facade bridge", () => {
     output.onAbort?.();
     expect(commitCalls).toBe(1);
     expect(abortCalls).toBe(0);
-    expect(tracked.rootProvider()).toBe(root);
   });
 
   it("restores the last committed root and discards output from an admitted abort", async () => {
@@ -2263,10 +2243,12 @@ describe("native public facade bridge", () => {
     const firstFrame = nativeFrame("first-frame");
     const secondFrame = nativeFrame("second-frame");
     const artifacts = nativeInteractionArtifacts();
-    const tracked = trackNativeRoot((root) => ({
-      artifacts,
-      frame: nativeFrameForRootKey(root.key, firstFrame, secondFrame),
-    }));
+    const tracked = trackNativeRoot((root) =>
+      fakeDirectOutput({
+        artifacts,
+        frame: nativeFrameForRootKey(root.key, firstFrame, secondFrame),
+      }),
+    );
     const firstOutput = tracked.renderRoot(first, renderContext);
     const session = new AbortAfterNativeAdmissionSession();
     const writes: Uint8Array[] = [];
@@ -2296,7 +2278,6 @@ describe("native public facade bridge", () => {
 
     expect(session.commits).toHaveLength(3);
     expect(writes).toEqual([Uint8Array.of(1), Uint8Array.of(3)]);
-    expect(tracked.rootProvider()).toBe(first);
     await bridge.dispose();
   });
 
@@ -2306,10 +2287,12 @@ describe("native public facade bridge", () => {
     const firstFrame = nativeFrame("first-frame");
     const secondFrame = nativeFrame("second-frame");
     const artifacts = nativeInteractionArtifacts();
-    const tracked = trackNativeRoot((root) => ({
-      artifacts,
-      frame: nativeFrameForRootKey(root.key, firstFrame, secondFrame),
-    }));
+    const tracked = trackNativeRoot((root) =>
+      fakeDirectOutput({
+        artifacts,
+        frame: nativeFrameForRootKey(root.key, firstFrame, secondFrame),
+      }),
+    );
     const firstOutput = tracked.renderRoot(first, renderContext);
     const session = new AbortAfterNativeAdmissionSession();
     const fixture = createNativeOutputHost();
@@ -2347,7 +2330,6 @@ describe("native public facade bridge", () => {
     expect(session.commits).toHaveLength(3);
     expect(fixture.receipts).toEqual(["native-1", "native-2"]);
     expect(fixture.writes).toEqual([1, 3]);
-    expect(tracked.rootProvider()).toBe(first);
     await bridge.dispose();
     await fixture.host.close();
   });
@@ -2358,10 +2340,12 @@ describe("native public facade bridge", () => {
     const firstFrame = nativeFrame("first-frame");
     const secondFrame = nativeFrame("second-frame");
     const artifacts = nativeInteractionArtifacts();
-    const tracked = trackNativeRoot((root) => ({
-      artifacts,
-      frame: nativeFrameForRootKey(root.key, firstFrame, secondFrame),
-    }));
+    const tracked = trackNativeRoot((root) =>
+      fakeDirectOutput({
+        artifacts,
+        frame: nativeFrameForRootKey(root.key, firstFrame, secondFrame),
+      }),
+    );
     const firstOutput = tracked.renderRoot(first, renderContext);
     const session = new FramedFakeNativeSession();
     const writes: Uint8Array[] = [];
@@ -2388,7 +2372,6 @@ describe("native public facade bridge", () => {
 
     expect(session.commits).toHaveLength(2);
     expect(writes).toEqual([Uint8Array.of(1), Uint8Array.of(2)]);
-    expect(tracked.rootProvider()).toBe(first);
     await bridge.dispose();
   });
 

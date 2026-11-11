@@ -32,7 +32,7 @@ import { createNativeFacadeBridge } from "../src/native-facade.ts";
 import { TestInput, TestOutput, appOptions } from "./public-facade-fixtures.ts";
 import {
   FramedFakeNativeSession,
-  sourceFixture,
+  directSource,
   createNativeOutputHost,
   nativeInteractionArtifacts,
   element,
@@ -288,7 +288,7 @@ describe("native-owned initial presentation availability", () => {
     let factories = 0;
     let selection: NativeTextSelection | undefined;
     const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
+      ...directSource({ current: null }),
       viewport: { columns: 20, rows: 4 },
       nativeOutputOwnership: "native",
       sessionOwnership: "caller",
@@ -603,12 +603,16 @@ async function paintFailureModel(
     }),
   });
   const owner = {};
-  const source = createTestFrameSource({ initialState: { version: 0 }, render: () => element });
+  const source = createTestFrameSource({
+    initialState: { version: 0 },
+    render: () => createElement("text", null, "ready"),
+  });
   const originalSource = source.getSnapshot();
   const controller = new TextSelectionController();
   controller.setFrame(baselineApplied.nativeFrame);
   const runtime = new NativeFacadeRuntime({
     source,
+    rootCommitSource: directSource({ current: null }).rootCommitSource,
     selectionFrame: (frame, paint) => {
       if (paint === undefined) controller.setFrame(frame);
       else paint.admitFrame(frame, controller);

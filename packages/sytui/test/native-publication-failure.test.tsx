@@ -23,10 +23,6 @@ function failWitness(session: FramedFakeNativeSession): void {
   });
 }
 
-async function settle(): Promise<void> {
-  for (let turn = 0; turn < 8; turn += 1) await setImmediate();
-}
-
 async function closeFromCallback(app: SytuiApp<null>, wait: boolean): Promise<unknown> {
   const closing = app.close();
   if (wait) {

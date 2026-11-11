@@ -502,7 +502,7 @@ function nativeAppOptions(
   input: TestInput,
   output: TestOutput,
   options: Partial<SytuiAdvancedAppOptions> = {},
-): SourceAppOptions<Readonly<{ readonly label: string }>> {
+): SourceAppOptions<null> {
   return appOptions(input, output, {
     ...options,
     remote: options.remote ?? false,
