@@ -3,15 +3,14 @@ export const PACKED_TAKEOVER_CONTRACT = String.raw`
 const takeoverFacade = await import(packageNames[0]);
 const takeoverHost = await import([packageNames[0], "_internal/host"].join("/"));
 const takeoverUi = await import([packageNames[0], "ui"].join("/"));
-const { createElement: createReactElement } = await import("react");
-const { NativeSource: PackedNativeSource } = await import("@sytui/react/_internal/host");
+const { createElement: createReactElement, useSyncExternalStore: useExternalState } = await import("react");
+const { useRenderContext: usePackedRenderContext } = await import("@sytui/react");
 
 function nativeState(options) {
   let state = options.initialState;
   const listeners = new Set();
   return {
     getSnapshot: () => state,
-    render: options.render,
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -25,8 +24,12 @@ function nativeState(options) {
   };
 }
 
-function nativeElement(source) {
-  return createReactElement(PackedNativeSource, { source });
+function sourceElement(source, render) {
+  function PackedSource() {
+    const state = useExternalState(source.subscribe, source.getSnapshot);
+    return render(state, usePackedRenderContext());
+  }
+  return createReactElement(PackedSource);
 }
 
 function packedValue(result, label) {
@@ -54,6 +57,7 @@ for (const [surface, module, names] of [
   ["failure", takeoverFacade, ["SytuiAppError"]],
   ["failure", takeoverUi, ["FailureState"]],
   ["images", takeoverUi, ["Image"]],
+  ["components", takeoverFacade, ["Button", "Image", "Text", "TextField", "Input"]],
 ]) {
   for (const name of names) {
     assert.equal(typeof module[name], "function", surface + ": missing packed export " + name);
@@ -147,13 +151,6 @@ assert.equal(recoveredTransaction.value, "recovered");
 
 const mediaSource = takeoverUi.createMediaSource({ mimeType: "image/png", data: "AAAA" });
 const mediaBounds = { columns: 8, rows: 3 };
-const nativeMedia = takeoverUi.Image({
-  alt: "packed preview",
-  bounds: mediaBounds,
-  source: mediaSource,
-});
-assert.equal(nativeMedia.children[0]?.kind, "view");
-assert.ok(nativeMedia.children[0]?.props["image.source"] instanceof Uint8Array);
 
 const inputController = new takeoverUi.TextInputController({ value: "draft" });
 const transcriptController = new takeoverUi.TranscriptController({
@@ -182,6 +179,14 @@ const questionController = new takeoverUi.QuestionQueueController({
     }],
   }],
 });
+// Terminal bytes reach the focused control the way a real terminal delivers them.
+async function typeBytes(app, input, bytes) {
+  for (const listener of input.listeners.get("data") ?? []) listener(Buffer.from(bytes));
+  const step = await app.step();
+  assert.equal(step.outcome, "events", "terminal bytes were not read as input events");
+  await app.whenIdle();
+}
+
 class PackedInput {
   columns = 80;
   isRaw = false;
@@ -235,35 +240,29 @@ let packedNotifications = [{ id: "notice-1", message: "packed notification", ton
 let lastRenderedState = "";
 const packedInput = new PackedInput();
 const packedOutput = new PackedOutput();
-const takeoverSource = nativeState({
-  initialState: lifecycleState,
-  render: (state) => {
-    lastRenderedState = state;
-    return takeoverUi.Panel({
-      label: "sytui packed consumer",
-      children: [
-        takeoverUi.Text({ text: "packed consumer " + state }),
-        takeoverUi.Editor({ id: 1n, controller: inputController, label: "message" }),
-        takeoverUi.Transcript({ controller: transcriptController }),
-        takeoverUi.Markdown({ source: "**markdown**" }),
-        takeoverUi.AgentStream({ controller: streamController }),
-        takeoverUi.StructuredToolParts({ entries: [{ id: "tool-1", kind: "tool", status: "running", content: "shell", tool: "shell" }] }),
-        takeoverUi.ApprovalQueue({ controller: approvalController }),
-        takeoverUi.QuestionQueue({ controller: questionController, columns: 80 }),
-        takeoverUi.ToastStack({ items: packedNotifications, columns: 80 }),
-        takeoverUi.StatusState({ kind: "loading", label: "loading", message: "loading state" }),
-        takeoverUi.FailureState({ label: "failure", message: state === "failed" ? "recoverable failure" : "no failure" }),
-        ...(state === "ready"
-          ? []
-          : [takeoverUi.Button({ id: 2n, label: "dynamic action" })]),
-        takeoverUi.Image({
-          alt: "packed preview",
-          bounds: mediaBounds,
-          source: mediaSource,
-        }),
-      ],
-    });
-  },
+const editorChanges = [];
+const takeoverSource = nativeState({ initialState: lifecycleState });
+const takeoverElement = sourceElement(takeoverSource, (state) => {
+  lastRenderedState = state;
+  return createReactElement(
+    "view",
+    { className: "flex-col", role: "group", "aria-label": "sytui packed consumer" },
+    createReactElement(takeoverFacade.Text, null, "packed consumer " + state),
+    createReactElement(
+      takeoverFacade.TextField,
+      { "aria-label": "message", defaultValue: "draft + state", onChange: (value) => editorChanges.push(value) },
+      createReactElement(takeoverFacade.Input),
+    ),
+    createReactElement(takeoverFacade.Text, null, state === "failed" ? "recoverable failure" : "no failure"),
+    state === "ready"
+      ? null
+      : createReactElement(takeoverFacade.Button, { id: "dynamic", onPress: () => undefined }, "dynamic action"),
+    createReactElement(takeoverFacade.Image, {
+      alt: "packed preview",
+      bounds: mediaBounds,
+      source: mediaSource,
+    }),
+  );
 });
 const takeoverApp = takeoverHost.createHostedApp({
   advanced: {
@@ -281,7 +280,7 @@ const takeoverApp = takeoverHost.createHostedApp({
     rawMode: true,
   },
   render: { defaultViewport: { columns: 80, rows: 24 } },
-  element: nativeElement(takeoverSource),
+  element: takeoverElement,
 });
 const startedTakeover = await takeoverApp.start();
 assert.equal(startedTakeover.state, "active");
@@ -300,11 +299,8 @@ const questionToken = questionController.snapshot.pending[0]?.instanceToken;
 assert.equal(packedValue(questionController.reply("question-1", questionToken, [["safe"]]), "question state").pending.length, 0);
 assert.equal(packedValue(inputController.dispatch({ kind: "command", commandId: "input.insert", text: " + state" }), "editor state").snapshot.value, "draft + state");
 await takeoverApp.invalidate();
-const textInput = await takeoverApp.interaction.dispatchAsync({ routeGeneration: "1", text: "!", type: "text" });
-assert.equal(textInput.ok, true);
-assert.equal(textInput.value.handled, true);
-await takeoverApp.whenIdle();
-assert.equal(inputController.snapshot.value, "draft + state!");
+await typeBytes(takeoverApp, packedInput, "!");
+assert.equal(editorChanges.at(-1), "draft + state!");
 const resizeInput = await takeoverApp.interaction.dispatchAsync({ columns: 40, rows: 16, routeGeneration: "1", type: "resize" });
 assert.equal(resizeInput.ok, true);
 assert.equal(takeoverApp.interaction.snapshot.viewport?.columns, 40);
@@ -325,26 +321,26 @@ const takeoverClose = await takeoverApp.close();
 assert.equal(takeoverClose.outcome, "closed");
 assert.equal(takeoverApp.snapshot.state, "closed");
 
-const firstFormController = new takeoverUi.TextInputController();
-const secondFormController = new takeoverUi.TextInputController();
-const firstFormRef = takeoverFacade.createInputRef(firstFormController);
-const secondFormRef = takeoverFacade.createInputRef(secondFormController);
 const formInput = new PackedInput();
 const formOutput = new PackedOutput();
-let formRenders = 0;
-const formSource = nativeState({
-  initialState: null,
-  render: () => {
-    formRenders += 1;
-    return takeoverUi.FormField({
-      label: "packed fields",
-      children: [
-        firstFormRef.attach(takeoverUi.Input({ controller: firstFormController, label: "first" })),
-        secondFormRef.attach(takeoverUi.Input({ controller: secondFormController, label: "second" })),
-      ],
-    });
-  },
-});
+const formFocus = { first: false, second: false };
+const formValues = { first: "", second: "" };
+const formElement = createReactElement(
+  "view",
+  { className: "flex-col" },
+  ...["first", "second"].map((name) =>
+    createReactElement(
+      takeoverFacade.TextField,
+      {
+        key: name,
+        "aria-label": name,
+        onChange: (value) => (formValues[name] = value),
+        onFocusChange: (focused) => (formFocus[name] = focused),
+      },
+      createReactElement(takeoverFacade.Input),
+    ),
+  ),
+);
 const formApp = takeoverHost.createHostedApp({
   advanced: {
     environment: {
@@ -360,34 +356,22 @@ const formApp = takeoverHost.createHostedApp({
     output: formOutput,
     rawMode: true,
   },
-  element: nativeElement(formSource),
+  element: formElement,
 });
 assert.equal((await formApp.start()).state, "active");
-assert.equal(firstFormController.snapshot.focused, true);
-assert.equal(secondFormController.snapshot.focused, false);
-const formRendersBeforeEdit = formRenders;
-const firstFormText = await formApp.interaction.dispatchAsync({ routeGeneration: "1", text: "a", type: "text" });
-assert.equal(firstFormText.ok, true);
-assert.equal(firstFormText.value.handled, true);
 await formApp.whenIdle();
-assert.equal(firstFormController.snapshot.value, "a");
-assert.equal(secondFormController.snapshot.value, "");
-assert.ok(formRenders > formRendersBeforeEdit, "attached FormField callback did not rerender");
-const formTab = await formApp.interaction.dispatchAsync({ key: "tab", modifiers: [], routeGeneration: "1", type: "key" });
-assert.equal(formTab.ok, true);
-assert.equal(formTab.value.handled, true);
-await formApp.invalidate();
-assert.equal(firstFormController.snapshot.focused, false);
-assert.equal(secondFormController.snapshot.focused, true);
-const secondFormText = await formApp.interaction.dispatchAsync({ routeGeneration: "1", text: "b", type: "text" });
-assert.equal(secondFormText.ok, true);
-assert.equal(secondFormText.value.handled, true);
-await formApp.whenIdle();
-assert.equal(firstFormController.snapshot.value, "a");
-assert.equal(secondFormController.snapshot.value, "b");
+assert.equal(formFocus.first, true);
+assert.equal(formFocus.second, false);
+await typeBytes(formApp, formInput, "a");
+assert.equal(formValues.first, "a");
+assert.equal(formValues.second, "");
+await typeBytes(formApp, formInput, "\t");
+assert.equal(formFocus.first, false);
+assert.equal(formFocus.second, true);
+await typeBytes(formApp, formInput, "b");
+assert.equal(formValues.first, "a");
+assert.equal(formValues.second, "b");
 assert.equal((await formApp.close()).outcome, "closed");
-assert.equal(firstFormController.dispose().ok, true);
-assert.equal(secondFormController.dispose().ok, true);
 
 for (const viewport of [
   { columns: 120, rows: 32 },
@@ -399,13 +383,11 @@ for (const viewport of [
   const output = new PackedOutput();
   let renders = 0;
   let firstViewport;
-  const source = nativeState({
-    initialState: "viewport",
-    render: (_state, context) => {
-      renders += 1;
-      firstViewport = context?.viewport;
-      return takeoverUi.Text({ text: String(firstViewport?.columns) });
-    },
+  const source = nativeState({ initialState: "viewport" });
+  const element = sourceElement(source, (_state, context) => {
+    renders += 1;
+    firstViewport = context.viewport;
+    return createReactElement(takeoverFacade.Text, null, String(firstViewport.columns));
   });
   const app = takeoverHost.createHostedApp({
     advanced: {
@@ -422,13 +404,15 @@ for (const viewport of [
       output,
       rawMode: true,
     },
-    element: nativeElement(source),
+    element,
   });
   output.columns = viewport.columns;
   output.rows = viewport.rows;
-  assert.equal((await app.start()).state, "active");
+  const started = await app.start();
+  assert.equal(started.state, "active");
   assert.deepEqual(firstViewport, viewport);
-  assert.equal(renders, 1);
+  // React renders once with the default viewport before the host reports the real one.
+  assert.ok(renders <= 2, "viewport renders: " + String(renders));
   assert.equal((await app.close()).outcome, "closed");
 }
 
@@ -438,10 +422,10 @@ assert.equal(inputController.dispatch({ kind: "command", commandId: "input.inser
 
 const recoveryInput = new PackedInput();
 const recoveryOutput = new PackedOutput();
-const recoverySource = nativeState({
-  initialState: "recovered",
-  render: (state) => takeoverUi.Text({ text: state }),
-});
+const recoverySource = nativeState({ initialState: "recovered" });
+const recoveryElement = sourceElement(recoverySource, (state) =>
+  createReactElement(takeoverFacade.Text, null, state),
+);
 const recoveryApp = takeoverHost.createHostedApp({
   advanced: {
     environment: {
@@ -457,7 +441,7 @@ const recoveryApp = takeoverHost.createHostedApp({
     output: recoveryOutput,
     rawMode: true,
   },
-  element: nativeElement(recoverySource),
+  element: recoveryElement,
 });
 assert.equal((await recoveryApp.start()).state, "active");
 assert.equal((await recoveryApp.close()).outcome, "closed");

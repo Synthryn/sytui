@@ -467,6 +467,8 @@ export class DirectSink {
   #syncText(instance: DirectInstance, text: string): string {
     if (instance.text !== text && instance.emitted) {
       this.#operations.push({ kind: "set-text", handle: instance.handle, text });
+      // Text names buttons and groups in the accessibility snapshot, so it is an interaction change.
+      this.#updated += 1;
     }
     return text;
   }

@@ -100,7 +100,7 @@ export interface InteractionDelta {
   readonly mounted: number;
   readonly unmounted: number;
   readonly moved: number;
-  /** Instances whose props changed beyond `className` and `children`. */
+  /** Instances whose props changed beyond `className` and `children`, or whose text changed. */
   readonly updated: number;
 }
 

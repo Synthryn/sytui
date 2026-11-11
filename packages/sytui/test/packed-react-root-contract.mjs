@@ -6,58 +6,50 @@
  */
 export const PACKED_REACT_ROOT_CONTRACT = String.raw`
 const packedReact = await import("@sytui/react");
-const { createActionRegistry } = await import("@sytui/jsx");
 const { useState: useRootState } = await import("react");
 const rootViewports = [];
 const rootCalls = { remove: 0 };
-let removeCommandId = "";
 
 function PackedRootApplication() {
   const [removed, setRemoved] = useRootState(false);
-  const [dialogOpen, setDialogOpen] = useRootState(false);
   rootViewports.push(packedReact.useRenderContext().viewport.columns);
   return createReactElement(
     "view",
-    {},
-    createReactElement(packedReact.Button, { id: 1n, label: "first", commandId: "packed.first", onAction: () => undefined }),
+    { className: "flex-col" },
+    createReactElement(takeoverFacade.Button, { id: "first" }, "first"),
     removed
       ? null
-      : createReactElement(packedReact.Button, {
-          id: 2n,
-          label: "removable",
-          commandId: "packed.remove",
-          onAction: (context) => {
-            rootCalls.remove += 1;
-            removeCommandId = context.commandId;
-            setRemoved(true);
+      : createReactElement(
+          takeoverFacade.Button,
+          {
+            id: "removable",
+            onPress: () => {
+              rootCalls.remove += 1;
+              setRemoved(true);
+            },
           },
-        }),
-    createReactElement(packedReact.Button, {
-      id: 3n,
-      label: "open",
-      commandId: "packed.open",
-      onAction: () => setDialogOpen(true),
-    }),
+          "removable",
+        ),
     createReactElement(
-      packedReact.Dialog,
-      {
-        id: 10n,
-        open: dialogOpen,
-        invokerId: 3n,
-        dismissible: true,
-        closeCommandId: "packed.close",
-        onAction: () => setDialogOpen(false),
-      },
-      createReactElement(packedReact.Button, { label: "apply", commandId: "packed.apply" }),
+      takeoverFacade.DialogTrigger,
+      null,
+      createReactElement(takeoverFacade.Button, { id: "open" }, "open"),
+      createReactElement(
+        takeoverFacade.Modal,
+        { isDismissable: true },
+        createReactElement(
+          takeoverFacade.Dialog,
+          { "aria-label": "packed dialog" },
+          createReactElement(takeoverFacade.Button, { id: "apply" }, "apply"),
+        ),
+      ),
     ),
   );
 }
 
 const rootInput = new PackedInput();
 const rootOutput = new PackedOutput();
-const rootRegistry = createActionRegistry();
 const rootApp = takeoverHost.createHostedApp({
-  actions: rootRegistry,
   advanced: {
     environment: {
       inputIsTTY: true,
@@ -74,7 +66,6 @@ const rootApp = takeoverHost.createHostedApp({
   },
   element: createReactElement(PackedRootApplication),
 });
-const rootKey = (key) => ({ key, modifiers: [], routeGeneration: "1", type: "key" });
 assert.equal((await rootApp.start()).state, "active");
 await rootApp.whenIdle();
 function rootNode(name) {
@@ -91,27 +82,22 @@ assert.equal(rootApp.interaction.snapshot.focusedNodeId, firstNode, "root startu
 
 // Disappearing control: activating it removes it; its action is refused afterwards.
 assert.deepEqual(rootApp.interaction.focus(removableNode), { ok: true, value: removableNode });
-const removable = rootApp.interaction.artifacts.commandTargets.find((target) => target.nodeId === removableNode);
-assert.ok(removable, "root removable control has a command target");
-assert.equal((await rootApp.interaction.dispatchAsync(rootKey("enter"))).value.handled, true);
-await rootApp.whenIdle();
+await typeBytes(rootApp, rootInput, "\r");
 assert.equal(rootCalls.remove, 1);
 assert.equal(rootApp.interaction.artifacts.targets.some((target) => target.nodeId === removableNode), false);
 assert.equal(rootApp.interaction.artifacts.accessibility.nodes.some((node) => node.name === "removable"), false);
 assert.notEqual(rootApp.interaction.snapshot.focusedNodeId, removableNode, "root focus left the removed control");
-assert.equal(rootRegistry.getHandler(removeCommandId), undefined, "root removed control action is retired");
-const lateRemove = await rootApp.interaction.dispatchAsync(rootKey("enter"));
-assert.equal(rootCalls.remove, 1, "root stale action ran again (late dispatch ok=" + String(lateRemove.ok) + ")");
+await typeBytes(rootApp, rootInput, "\r");
+assert.equal(rootCalls.remove, 1, "root stale action ran again");
 
 // Dialog invoker restore: Escape closes the dialog and returns focus to the invoker.
 assert.deepEqual(rootApp.interaction.focus(openNode), { ok: true, value: openNode });
-assert.equal((await rootApp.interaction.dispatchAsync(rootKey("enter"))).value.handled, true);
-await rootApp.whenIdle();
+await typeBytes(rootApp, rootInput, "\r");
 assert.ok(
   rootApp.interaction.artifacts.focusScopes.some((scope) => scope.modal === true),
   "root dialog opened a modal scope",
 );
-assert.equal((await rootApp.interaction.dispatchAsync(rootKey("escape"))).value.handled, true);
+assert.equal((await rootApp.interaction.dispatchAsync({ key: "Escape", modifiers: [], routeGeneration: "1", type: "key" })).value.handled, true);
 await rootApp.whenIdle();
 assert.equal(rootNode("open"), openNode, "root invoker identity survived the dialog");
 assert.equal(rootApp.interaction.snapshot.focusedNodeId, openNode, "root dialog invoker restored");

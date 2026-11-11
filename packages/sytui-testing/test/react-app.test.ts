@@ -2,15 +2,15 @@ import { EventEmitter } from "node:events";
 import { createElement, useEffect, useState, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
+  Button,
   run,
+  Text,
   type SytuiOwnedProcessHooks,
   type SytuiProcessFailureEvent,
   type SytuiProcessSignal,
 } from "sytui";
 import { createHostedApp } from "sytui/_internal/host";
 import {
-  Button,
-  Text,
   useApp,
   useCapabilities,
   useClipboard,
@@ -37,12 +37,11 @@ describe("React application ownership", () => {
     function Counter(): ReactElement {
       const [count, setCount] = useState(0);
       useEffect(() => () => void (cleanups += 1), []);
-      return Button({
-        id: "counter",
-        commandId: "counter.increment",
-        label: `Count ${count}`,
-        onAction: () => setCount((value) => value + 1),
-      });
+      return createElement(
+        Button,
+        { id: "counter", onPress: () => setCount((value) => value + 1) },
+        `Count ${count}`,
+      );
     }
     const app = createHostedApp({
       element: createElement(Counter),
@@ -79,7 +78,7 @@ describe("React application ownership", () => {
         mounts += 1;
         return () => void (cleanups += 1);
       }, []);
-      return Text({ text: "ready" });
+      return createElement(Text, null, "ready");
     }
     expect(() =>
       createHostedApp({
@@ -160,7 +159,7 @@ describe("React application ownership", () => {
       const counters = { cleanups: 0 };
       function Screen(): ReactElement {
         useEffect(() => () => void (counters.cleanups += 1), []);
-        return Text({ text: "ready" });
+        return createElement(Text, null, "ready");
       }
       const exited = run(createElement(Screen), {
         advanced: {
@@ -215,7 +214,7 @@ describe("React application ownership", () => {
       let cleanups = 0;
       function Screen(): ReactElement {
         useEffect(() => () => void (cleanups += 1), []);
-        return Text({ text: "ready" });
+        return createElement(Text, null, "ready");
       }
       await expect(
         run(createElement(Screen), {
@@ -259,7 +258,7 @@ describe("React application ownership", () => {
             return undefined;
           });
         }, [app, clipboard, capabilities]);
-        return Text({ text: "ready" });
+        return createElement(Text, null, "ready");
       }
       const handle = run(createElement(Screen), {
         advanced: {
