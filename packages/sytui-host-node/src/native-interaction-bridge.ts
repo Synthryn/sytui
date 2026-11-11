@@ -311,6 +311,7 @@ export class NativeInteractionRouteBridge {
       throw new TypeError("routeGeneration must not be empty");
     this.#routeGeneration = routeGeneration;
     this.#evidence = null;
+    this.#recentCommits.resetRoutedInput();
     this.#suppressedResizeSequences.clear();
   }
 
@@ -564,6 +565,9 @@ export class NativeInteractionRouteBridge {
           this.#interaction.artifacts,
           this.#evidence,
         ),
+      followsRoutedInput: (commit) =>
+        this.#recentCommits.followsRoutedInput(commit, this.#interaction, this.#evidence),
+      noteInputRouted: (transaction) => this.#recentCommits.noteInputRouted(transaction),
       focusUnchangedSince: (commit, insertion) =>
         this.#recentCommits.focusUnchangedSince(
           commit,

@@ -362,6 +362,14 @@ export interface NativeInputRecordRouteContext {
    * with the same commands.
    */
   readonly targetsUnchangedSince?: (commit: NativeCommitKey, nodes: readonly bigint[]) => boolean;
+  /**
+   * Whether an input admitted for `commit` follows keyboard input already routed from that same
+   * (or a later) admission. Such a key was typed after the earlier one, so the focus the earlier
+   * key moved (a Calendar month change remounts its cells) is the focus it targets.
+   */
+  readonly followsRoutedInput?: (commit: NativeCommitKey) => boolean;
+  /** Records that a focus-routed record admitted under `admission` reached its handler. */
+  readonly noteInputRouted?: (admission: string) => void;
 }
 
 /**
@@ -439,9 +447,9 @@ function prepareNativeInputRecordAuthority(
       evidence,
       record,
       routesByFocus(record)
-        ? focusUnchangedSince === undefined
-          ? undefined
-          : (commit) => focusUnchangedSince(commit, record.event.type !== "key")
+        ? (commit) =>
+            (focusUnchangedSince?.(commit, record.event.type !== "key") ?? false) ||
+            (context.followsRoutedInput?.(commit) ?? false)
         : targetAllowance,
     );
     if (!admitted.ok) return admitted;
@@ -536,6 +544,17 @@ function inputRecordAdmissionFailure(
   );
 }
 
+// Keys and pointer records change focus or scenes; the keys admitted behind them follow that.
+function noteRoutedInput(
+  context: NativeInputRecordRouteContext,
+  record: NativeInputRecord,
+  admission: NativeInputAdmission | undefined,
+): void {
+  const { type } = record.event;
+  if (admission !== undefined && (type === "key" || type === "mouse"))
+    context.noteInputRouted?.(admission.transaction);
+}
+
 async function dispatchNativeInputRecordAsync(
   contextForRecord: () => NativeInputRecordRouteContext,
   record: NativeInputRecord,
@@ -568,6 +587,7 @@ async function dispatchNativeInputRecordAsync(
   try {
     const result = await context.interaction.dispatchAsync(route.value.event);
     if (!result.ok) return result;
+    noteRoutedInput(context, record, admission);
     return compareReceiptTarget(result.value, route.value.target);
   } catch (cause: unknown) {
     return nativeInputRecordRouteFailure(cause);
@@ -609,6 +629,7 @@ export function dispatchNativeInputRecordConsumed(
   const route = prepareNativeInputRecord(context, record, admission);
   if (!route.ok) return route;
   context.setLastEventSequence(route.value.sequence);
+  noteRoutedInput(context, record, admission);
   return success(null);
 }
 

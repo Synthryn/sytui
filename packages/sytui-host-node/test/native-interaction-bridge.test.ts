@@ -215,6 +215,10 @@ function enter(): InputParserEvent {
   return { type: "key", key: "Enter", modifiers: [], routeGeneration: "native-source" };
 }
 
+function arrow(): InputParserEvent {
+  return { type: "key", key: "ArrowRight", modifiers: [], routeGeneration: "native-source" };
+}
+
 function admitted(
   sequence: number,
   transaction: string,
@@ -708,6 +712,58 @@ describe("native interaction route bridge", () => {
     );
     expect(refused).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
     expect(typed).toEqual([]);
+    await host.close();
+  });
+
+  it("keeps keys typed after a key that changed the focused control, in one batch and across batches", async () => {
+    const keys: string[] = [];
+    let afterFirst: (() => void) | null = null;
+    const host = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onKeyAsync: (event) => {
+        keys.push(event.key);
+        const change = afterFirst;
+        afterFirst = null;
+        change?.();
+        return Promise.resolve(true);
+      },
+    });
+    expect(host.replaceArtifacts(focusedArtifacts())).toEqual({ ok: true, value: true });
+    expect(host.requestFocus(1n).ok).toBe(true);
+    const bridge = new NativeInteractionRouteBridge({ interaction: host, sessionGeneration: 1n });
+    expect(bridge.publish(commit("1")).ok).toBe(true);
+    // The first key swaps the focused control for a different one and publishes the next frame
+    // before the keys read in the same chunk (all admitted under frame 1) are routed.
+    afterFirst = () => {
+      expect(host.replaceArtifacts(focusedArtifacts("2", 2n))).toEqual({ ok: true, value: true });
+      expect(bridge.publish(commit("2", "2")).ok).toBe(true);
+    };
+    const results = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(1, arrow()), nativeInputRecord(2, arrow()), nativeInputRecord(3, arrow())],
+      [admitted(1, "1"), admitted(2, "1"), admitted(3, "1")],
+    );
+    expect(results.map((result) => result.ok)).toEqual([true, true, true]);
+    expect(keys).toEqual(["ArrowRight", "ArrowRight", "ArrowRight"]);
+    // Another change before the next chunk of the same read still follows the routed keys.
+    expect(host.replaceArtifacts(focusedArtifacts("3", 3n))).toEqual({ ok: true, value: true });
+    expect(bridge.publish(commit("3", "3")).ok).toBe(true);
+    const [later] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(4, arrow())],
+      [admitted(4, "1")],
+    );
+    expect(later).toMatchObject({ ok: true });
+    // A key admitted before one already routed cannot follow it: a stale frame stays refused.
+    expect(host.replaceArtifacts(focusedArtifacts("4", 4n))).toEqual({ ok: true, value: true });
+    expect(bridge.publish(commit("4", "4")).ok).toBe(true);
+    const [fresh] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(5, arrow())],
+      [admitted(5, "0")],
+    );
+    expect(fresh).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
+    expect(keys).toHaveLength(4);
     await host.close();
   });
 

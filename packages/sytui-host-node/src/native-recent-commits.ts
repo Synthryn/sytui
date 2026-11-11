@@ -1,3 +1,4 @@
+import type { InputInteractionHost } from "./interaction-host.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 import { isFocusedTextInput } from "./interaction-event-normalization.ts";
 import type { NativeIdentityIndex } from "./native-interaction-evidence.ts";
@@ -25,6 +26,7 @@ interface RecentCommit {
  * newer frames publish, but only to the same focused control with the same commands.
  */
 export class NativeRecentCommits {
+  #routedAdmission = -1n;
   readonly #entries: RecentCommit[] = [];
 
   record(evidence: NativeIdentityIndex, artifacts: InputInteractionArtifactSnapshot | null): void {
@@ -87,6 +89,39 @@ export class NativeRecentCommits {
     if (earlier.control !== focusedControl(focus, artifacts, evidence)) return false;
     if (insertion && isFocusedTextInput(artifacts, focus)) return true;
     return earlier.commands === focusedCommands(focus, artifacts);
+  }
+
+  /** Records that a key admitted under `admission` reached its handler. */
+  noteInputRouted(admission: string): void {
+    this.#routedAdmission = BigInt(admission);
+  }
+
+  resetRoutedInput(): void {
+    this.#routedAdmission = -1n;
+  }
+
+  /**
+   * True when a key admitted under `commit` was typed after a key already routed (admissions
+   * never go backwards), and both that frame and the current one have a focused control: the
+   * earlier key moved the focus (a Calendar month remounts its cells) while this one waited, so
+   * the new control is the target.
+   */
+  followsRoutedInput(
+    commit: NativeCommitKey,
+    interaction: InputInteractionHost,
+    evidence: NativeIdentityIndex | null,
+  ): boolean {
+    const focus = interaction.snapshot.focusedNodeId;
+    const artifacts = interaction.artifacts;
+    if (evidence === null || evidence.commit.rootEpoch !== commit.rootEpoch) return false;
+    if (this.#routedAdmission < 0n || BigInt(commit.transaction) < this.#routedAdmission)
+      return false;
+    const earlier = this.#entries.find((entry) => entry.key === commitKey(commit));
+    return (
+      earlier !== undefined &&
+      earlier.control !== null &&
+      focusedControl(focus, artifacts, evidence) !== null
+    );
   }
 }
 
