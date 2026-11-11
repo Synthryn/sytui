@@ -295,7 +295,7 @@ void test("recognizes every JavaScript and TypeScript test runner layout", () =>
     "packages/core/src/parser.spec.js",
     "packages/host/test/ssh-public-api.test-d.ts",
     "packages/host/test/support/process-probe.ts",
-    "examples/showcase/test/runtime-smoke.mjs",
+    "showcase/test/runtime-smoke.mjs",
     "packages/demo/__tests__/widget.cts",
   ]) {
     assert.equal(isTestFile(path), true, path);

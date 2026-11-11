@@ -88,13 +88,15 @@ function findMarginEntry(entries) {
 }
 
 function releaseWorkspaceEntries(root) {
-  return ["packages", "examples"].flatMap((group) =>
-    readdirSync(join(root, group), { withFileTypes: true })
+  const directories = [
+    ...readdirSync(join(root, "packages"), { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
-      .map((entry) => ({
-        manifest: JSON.parse(readFileSync(join(root, group, entry.name, "package.json"), "utf8")),
-      })),
-  );
+      .map((entry) => join("packages", entry.name)),
+    "showcase",
+  ];
+  return directories.map((directory) => ({
+    manifest: JSON.parse(readFileSync(join(root, directory, "package.json"), "utf8")),
+  }));
 }
 
 void test("keeps checkout bootstrap regressions in the canonical root test chain", () => {
@@ -146,6 +148,21 @@ void test("keeps lifecycle PTY regressions in the canonical package test chain",
   assert.ok(facade);
   facade.manifest.scripts.test = facade.manifest.scripts.test.replace(
     " && npm run test:lifecycle:pty",
+    "",
+  );
+  assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {
+    message: "release sytui script test is not the canonical validator",
+  });
+});
+
+void test("keeps the PTY harness suites in the canonical package test chain", () => {
+  const root = join(import.meta.dirname, "../..");
+  const rootManifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const workspaceEntries = releaseWorkspaceEntries(root);
+  const facade = workspaceEntries.find(({ manifest }) => manifest.name === "sytui");
+  assert.ok(facade);
+  facade.manifest.scripts.test = facade.manifest.scripts.test.replace(
+    " && npm run test:pty-harness",
     "",
   );
   assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {
@@ -548,11 +565,11 @@ void test("rejects no-op and partial critical release scripts", () => {
       rootManifest.scripts["check:serial"] = canonicalCheck;
       writeFileSync(rootManifestPath, `${JSON.stringify(rootManifest)}\n`);
 
-      const exampleManifestPath = join(fixture, "examples/sytui-showcase/package.json");
+      const showcaseManifestPath = join(fixture, "showcase/package.json");
       for (const mutation of [
         { path: packageManifestPath, name: "sytui", script: "test" },
         { path: packageManifestPath, name: "sytui", script: "build" },
-        { path: exampleManifestPath, name: "@example/sytui-showcase", script: "test" },
+        { path: showcaseManifestPath, name: "sytui-showcase", script: "test" },
       ]) {
         const manifest = JSON.parse(readFileSync(mutation.path, "utf8"));
         const originalScripts = { ...manifest.scripts };
@@ -576,14 +593,14 @@ void test("rejects repointed workspace links and extra internal lock edges", () 
   const cases = [
     {
       mutate(lockfile) {
-        lockfile.packages["node_modules/sytui"].resolved = "examples/sytui-showcase";
+        lockfile.packages["node_modules/sytui"].resolved = "showcase";
       },
       expected: /internal link target is stale/u,
     },
     {
       mutate(lockfile) {
         const facade = lockfile.packages["packages/sytui"];
-        facade.dependencies = { ...facade.dependencies, "@example/sytui-showcase": "0.0.0" };
+        facade.dependencies = { ...facade.dependencies, "sytui-showcase": "0.0.0" };
       },
       expected: /internal dependencies are not bidirectional/u,
     },

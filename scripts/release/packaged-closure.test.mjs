@@ -50,12 +50,12 @@ function writePackage(root, directory, name) {
 function sourceFixture() {
   const root = mkdtempSync(join(tmpdir(), "sytui-packaged-closure-"));
   writePackage(root, "packages/fixture-package", "@fixture/package");
-  writePackage(root, "examples/fixture-example", "@example/fixture");
+  writePackage(root, "showcase", "sytui-showcase");
   writeFileSync(join(root, ".gitignore"), "/closure/\n");
   runGit(root, ["init", "--quiet"]);
   runGit(root, ["config", "user.name", "SyTUI Test"]);
   runGit(root, ["config", "user.email", "test@example.invalid"]);
-  runGit(root, ["add", ".gitignore", "packages", "examples"]);
+  runGit(root, ["add", ".gitignore", "packages", "showcase"]);
   runGit(root, ["commit", "--quiet", "-m", "fixture"]);
   const revision = runGit(root, ["rev-parse", "HEAD"]);
   const closure = createPackagedClosure({
@@ -244,7 +244,7 @@ void test("binds producer Git HEAD and verifies a source-free closure with an ex
 
     rmSync(join(root, ".git"), { force: true, recursive: true });
     rmSync(join(root, "packages"), { force: true, recursive: true });
-    rmSync(join(root, "examples"), { force: true, recursive: true });
+    rmSync(join(root, "showcase"), { force: true, recursive: true });
     assert.equal(
       assertPackagedClosure(closure.directory, { expectedSourceRevision: revision }).manifest
         .sourceRevision,
@@ -328,7 +328,7 @@ void test(
       const { root, closure } = sourceFixture();
       try {
         assert.equal(closure.manifest.packages.length, 1);
-        assert.equal(closure.manifest.examples.length, 1);
+        assert.equal(closure.manifest.showcase.length, 1);
       } finally {
         rmSync(root, { force: true, recursive: true });
       }

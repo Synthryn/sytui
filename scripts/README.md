@@ -79,7 +79,7 @@ Run by `npm run qualification`; receipts are recorded with `npm run qualificatio
 | `release-toolchain.mjs` (+ test), `release-toolchain-retained.test.mjs` | Pinned release toolchain authentication; native build and provenance                    |
 | `release-native-aggregate.mjs` (+ test)                                 | Aggregates per-cell native artifacts; CI `native-artifact-aggregate`                    |
 | `packaged-closure.mjs` (+ test)                                         | Builds/verifies the packaged closure; `npm run pack:closure`                            |
-| `pack-check-example.mjs`                                                | Packed-example check; example `pack:check` scripts                                      |
+| `pack-check-showcase.mjs`                                               | Packed-showcase check; showcase `pack:check` script                                     |
 | `local-package-bundle.mjs` (+ test)                                     | Offline local package bundle; `npm run bundle:local`                                    |
 | `forgejo-npm-stage.mjs`                                                 | Restages the closure for the Forgejo npm registry; `alpha-publish.yml`                  |
 

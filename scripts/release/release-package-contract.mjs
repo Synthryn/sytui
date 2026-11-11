@@ -19,8 +19,8 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "check:retained-host-removal": "node scripts/check/check-retained-host-removal.mjs",
   build: "node scripts/build/build-packages.mjs",
   "build:typescript": "node scripts/build/build-typescript-packages.mjs",
-  typecheck: "tsc -p tsconfig.json --noEmit && tsc -p examples/tsconfig.json --noEmit",
-  test: "npm run test:release && npm run test --workspace=sytui --workspace=examples/sytui-showcase --workspace=examples/sytui-agent-console --if-present",
+  typecheck: "tsc -p tsconfig.json --noEmit && tsc -p showcase/tsconfig.json --noEmit",
+  test: "npm run test:release && npm run test --workspace=sytui --workspace=showcase --if-present",
   "test:prepared": "node scripts/check/run-prepared-package-tests.mjs --root",
   "native:authoring-data:check": "node scripts/spec/generate-native-authoring-data.mjs --check",
   "tailwind:property-order:check":
@@ -31,7 +31,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   lint: "oxlint --type-aware --deny-warnings .",
   "lint:tests": "node scripts/check/lint-tests.mjs",
   "format:check": "oxfmt --check .",
-  pack: "npm run pack:check --workspace=sytui --workspace=examples/sytui-showcase --workspace=examples/sytui-agent-console --if-present",
+  pack: "npm run pack:check --workspace=sytui --workspace=showcase --if-present",
   "check:rust": "node scripts/check/check-rust.mjs",
   "check:removal": "node scripts/check/check-removal.mjs",
   check: "node scripts/check/check-parallel.mjs",
@@ -45,7 +45,9 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     lint: "oxlint --type-aware --deny-warnings src test scripts",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test scripts",
     "metadata:check": "node --test test/package-metadata.test.mjs",
-    test: "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/host/native-import-cycle.test.mjs test/core/retained-host-removal.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs && npm run test:native-selection:pty && npm run test:terminal:pty && npm run test:lifecycle:pty",
+    test: "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/host/native-import-cycle.test.mjs test/core/retained-host-removal.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs && npm run test:native-selection:pty && npm run test:terminal:pty && npm run test:lifecycle:pty && npm run test:pty-harness",
+    "test:pty-harness":
+      "node --test --test-concurrency=1 test/pty/pty-smoke.test.mjs test/pty/owned-pty-guardian.test.mjs",
     "test:lifecycle:pty":
       "node --test --test-concurrency=1 test/cursor-probe-pty.test.mjs test/run-exit-pty.test.mjs test/native-mouse-restore-pty.test.mjs test/stalled-output-pty.test.mjs",
     "pack:check": "npm run metadata:check && node scripts/pack-check.mjs",
@@ -54,30 +56,13 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
 const CANONICAL_RELEASE_PACKAGE_NAMES = Object.freeze(
   Object.keys(REQUIRED_PACKAGE_RELEASE_SCRIPTS),
 );
-const REQUIRED_EXAMPLE_RELEASE_SCRIPTS = Object.freeze({
-  "@example/sytui-agent-console": Object.freeze({
+const REQUIRED_SHOWCASE_RELEASE_SCRIPTS = Object.freeze({
+  "sytui-showcase": Object.freeze({
     build: "tsc -p tsconfig.build.json",
     lint: "oxlint --type-aware --tsconfig tsconfig.build.json --deny-warnings --report-unused-disable-directives src test",
     "format:check": "oxfmt --check src test",
-    test: "npm run build && vitest run --config vitest.config.ts && node --test test/pty-workflow.test.mjs && node --test test/packed-pipeline-adversarial.test.mjs test/packed-consumer-contract.test.mjs",
-    "pack:check": "npm run build && node ../../scripts/release/pack-check-example.mjs",
-  }),
-  "@example/sytui-pty-smoke": Object.freeze({
-    build: "tsc -p tsconfig.build.json",
-    lint: "oxlint --type-aware --tsconfig tsconfig.oxlint.json --deny-warnings --report-unused-disable-directives src test",
-    "format:check": "oxfmt --check src test",
-    test: "npm run test:node",
-    "test:node":
-      "npm run build && node --test test/pty-smoke.test.mjs test/owned-pty-guardian.test.mjs",
-    "test:bun": "npm run build && bun test test/pty-smoke.test.mjs",
-    "pack:check": "npm run build && node ../../scripts/release/pack-check-example.mjs",
-  }),
-  "@example/sytui-showcase": Object.freeze({
-    build: "tsc -p tsconfig.build.json",
-    lint: "oxlint --type-aware --tsconfig tsconfig.build.json --deny-warnings --report-unused-disable-directives src test",
-    "format:check": "oxfmt --check src test",
-    test: "npm run build && vitest run --config vitest.config.ts && npm run pty",
-    "pack:check": "npm run build && node ../../scripts/release/pack-check-example.mjs",
+    test: "npm run build && vitest run --config vitest.config.ts && npm run pty && node --test test/packed-pipeline-adversarial.test.mjs test/packed-consumer-contract.test.mjs",
+    "pack:check": "npm run build && node ../../scripts/release/pack-check-showcase.mjs",
   }),
 });
 
@@ -217,7 +202,7 @@ export function assertPackageLock(root, rootManifest, workspaceEntries, entries,
   );
   const expectedWorkspacePaths = new Set(workspacePaths);
   const actualWorkspacePaths = Object.keys(lockfile.packages).filter(
-    (path) => path.startsWith("packages/") || path.startsWith("examples/"),
+    (path) => path.startsWith("packages/") || path === "showcase",
   );
   if (
     actualWorkspacePaths.length !== expectedWorkspacePaths.size ||
@@ -345,13 +330,13 @@ export function assertReleaseScriptComposition(rootManifest, workspaceEntries) {
       }
     }
   }
-  for (const [name, requiredScripts] of Object.entries(REQUIRED_EXAMPLE_RELEASE_SCRIPTS)) {
+  for (const [name, requiredScripts] of Object.entries(REQUIRED_SHOWCASE_RELEASE_SCRIPTS)) {
     const manifest = byName.get(name);
     if (manifest === undefined) {
-      throw new Error(`release example script manifest is missing: ${name}`);
+      throw new Error(`release showcase script manifest is missing: ${name}`);
     }
     if (!isRecord(manifest.scripts)) {
-      throw new Error(`release example scripts are missing: ${name}`);
+      throw new Error(`release showcase scripts are missing: ${name}`);
     }
     for (const [scriptName, expected] of Object.entries(requiredScripts)) {
       if (manifest.scripts[scriptName] !== expected) {

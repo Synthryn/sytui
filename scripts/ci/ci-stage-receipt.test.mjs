@@ -222,14 +222,14 @@ void test("cgroup receipts admit only bounded numeric counters and allowlisted e
 void test("unknown signal text and thrown errors do not enter the artifact", () => {
   fixture((dependencies) => {
     const result = recordStage(
-      "runtime-console",
+      "runtime-showcase",
       "command",
       [],
       {},
       { ...dependencies, spawn: () => ({ status: null, signal: "private signal" }) },
     );
     assert.equal(result.status, null);
-    const end = records(dependencies.directory, "runtime-console")[1];
+    const end = records(dependencies.directory, "runtime-showcase")[1];
     assert.equal(end.signal, null);
     assert.equal(end.outcome, "failed");
     assert.doesNotMatch(JSON.stringify(end), /private/u);

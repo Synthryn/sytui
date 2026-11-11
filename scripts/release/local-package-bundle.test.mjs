@@ -173,10 +173,10 @@ void test("materializes an exact version-consistent bundle without touching pack
     const result = runLocalPackageBundle(options(value, output));
     assert.equal(result.directory, output);
     assert.deepEqual(readdirSync(output).toSorted(), [
-      "examples",
       "manifest.json",
       "manifest.json.sha256",
       "packages",
+      "showcase",
     ]);
     assert.deepEqual(readdirSync(join(output, "packages")).toSorted(), ["sytui-0.0.0.tgz"]);
     assert.equal(JSON.parse(readFileSync(join(output, "manifest.json"))).packages.length, 1);
@@ -260,10 +260,10 @@ void test("isolates concurrent bundle destinations", async () => {
     );
     for (const output of outputs) {
       assert.deepEqual(readdirSync(output).toSorted(), [
-        "examples",
         "manifest.json",
         "manifest.json.sha256",
         "packages",
+        "showcase",
       ]);
       assert.deepEqual(readdirSync(join(output, "packages")).toSorted(), ["sytui-0.0.0.tgz"]);
     }
@@ -292,13 +292,13 @@ void test("runs a hermetic Node 22 consumer against the packed archives", () => 
     assert.ok(existsSync(join(output, "manifest.json")));
     const manifest = JSON.parse(readFileSync(join(output, "manifest.json"), "utf8"));
     assert.deepEqual(Object.keys(manifest).toSorted(), [
-      "examples",
       "packages",
       "schemaVersion",
+      "showcase",
       "sourceRevision",
     ]);
     assert.equal(manifest.schemaVersion, PACKAGED_CLOSURE_SCHEMA_VERSION);
-    assert.deepEqual(manifest.examples, []);
+    assert.deepEqual(manifest.showcase, []);
   } finally {
     rmSync(value.root, { force: true, recursive: true });
     rmSync(value.outputRoot, { force: true, recursive: true });

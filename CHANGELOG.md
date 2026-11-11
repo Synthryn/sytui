@@ -98,6 +98,8 @@ rerender }`.
 
 ### Changed
 
+- `examples/sytui-showcase` is now the root-level `showcase/` workspace and the package `sytui-showcase` (was `@example/sytui-showcase`); `examples/` no longer exists. The packaged-closure manifest field `examples` and its archive directory are now `showcase`, `pack-check-example.mjs` is `pack-check-showcase.mjs`, and the CI partition `examples` is `showcase`. The packed external consumer gate (showcase `pack:install:*`, packed-consumer contract and adversarial pipeline tests) installs the showcase as its consumer.
+- The former `sytui-pty-smoke` PTY harness (public-facade PTY scenarios, drag and physical-resize PTY legs, owned-PTY guardian, packed install and ConPTY smokes) lives in `packages/sytui/test/pty/` and runs from the `sytui` `test` script (`test:pty-harness`, `pack:install:*`, `pack:conpty:*`).
 - Single package (D-16/D-40): `@sytui/spec`, `@sytui/core`, `@sytui/controllers`, `@sytui/jsx`,
   `@sytui/react`, `@sytui/host-node` and `@sytui/testing` are folded into `sytui` as directories under
   `packages/sytui/src/` (`spec`, `core`, `controllers`, `jsx`, `react`, `host`); the headless
@@ -152,6 +154,7 @@ rerender }`.
 
 ### Removed
 
+- `examples/sytui-agent-console` (an internal consumer app; its packed-consumer role moved to the showcase) and `examples/sytui-pty-smoke` (moved to `packages/sytui/test/pty/`), with their workspaces, gate entries, release-contract scripts and the `runtime-console` CI stage.
 - The component catalogue (`spec/sytui/component-catalogue.*`, `@sytui/spec` `COMPONENT_CATALOGUE_METADATA`, Rust `sytui-protocol` `component_catalogue`, `scripts/legacy/*`, `npm run catalogue:*`), the dense-community semantic fixture, the catalogue gallery/pilot/reference qualification pages and the legacy-root commit benchmark scenario. The Kitty qualification scenarios and `scripts/bench/commit.mjs` run on the direct `run()` / `sytui/testing` path.
 - `NativeLayoutProbe` (`@sytui/host-node`) and the `@sytui/jsx` semantic lowering (`lowerSemanticTree`, `lowerSemanticTreeWithMetadata`, `projectNativeTree`, `semanticArtifactsForScene`, `semanticStyleState`, `actionIdForKey`) with their tests; `scripts/bench/commit.mjs` no longer counts layout probes. The TypeScript `StyleCompiler` stays: `StyleRetention` compiles host styles with it.
 - The Zensical documentation website (`docs/site`, `zensical.toml`, `docs/requirements*.txt`, the CI `docs` job, `npm run docs:*`, the generated component and Tailwind reference pages and their link/cookbook checks). The showcase is the component documentation; `docs/getting-started.md` and `docs/architecture.md` are rewritten for the current API and architecture.

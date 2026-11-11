@@ -19,7 +19,6 @@ const STAGES = new Set([
   "runtime-host",
   "runtime-slice",
   "runtime-showcase",
-  "runtime-console",
   "runtime-pty",
   "runtime-authority",
 ]);

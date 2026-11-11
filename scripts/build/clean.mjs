@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const TARGETS = ["packages", "examples"];
+const TARGETS = ["packages"];
 
 function removeIfPresent(path) {
   if (!existsSync(path)) return;
@@ -23,6 +23,8 @@ for (const target of TARGETS) {
   }
 }
 
+removeIfPresent(join(ROOT, "showcase", "dist"));
+removeIfPresent(join(ROOT, "showcase", "coverage"));
 removeIfPresent(join(ROOT, "dist", "packaged-closure"));
 removeIfPresent(join(ROOT, ".cache"));
 removeIfPresent(join(ROOT, "coverage"));

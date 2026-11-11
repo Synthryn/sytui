@@ -32,21 +32,21 @@ function targetDirectory(directory) {
 
 function readManifest(directory) {
   const path = join(directory, "package.json");
-  if (!existsSync(path)) throw new Error(`example package manifest is missing: ${path}`);
+  if (!existsSync(path)) throw new Error(`showcase package manifest is missing: ${path}`);
   let manifest;
   try {
     manifest = JSON.parse(readFileSync(path, "utf8"));
   } catch (cause) {
-    throw new Error(`example package manifest is invalid: ${path}`, { cause });
+    throw new Error(`showcase package manifest is invalid: ${path}`, { cause });
   }
   if (
     manifest === null ||
     typeof manifest !== "object" ||
     Array.isArray(manifest) ||
     typeof manifest.name !== "string" ||
-    !manifest.name.startsWith("@example/")
+    manifest.name !== "sytui-showcase"
   ) {
-    throw new Error(`not a SyTUI example package: ${directory}`);
+    throw new Error(`not the SyTUI showcase package: ${directory}`);
   }
   return Object.freeze({ path, directory, manifest });
 }
@@ -68,14 +68,14 @@ function archiveContents(archive, files, environment) {
   return contents;
 }
 
-export function assertExampleArchive(name, archive, environment = process.env) {
+export function assertShowcaseArchive(name, archive, environment = process.env) {
   const files = archiveFiles(archive, environment);
   assertPackedRemoval(name, files, archiveContents(archive, files, environment));
 }
 
-export function runExamplePackCheck(directory) {
+export function runShowcasePackCheck(directory) {
   const entry = readManifest(targetDirectory(directory));
-  const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-example-pack-check-"));
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-showcase-pack-check-"));
   const environment = {
     ...process.env,
     npm_config_audit: "false",
@@ -110,15 +110,15 @@ export function runExamplePackCheck(directory) {
       try {
         records = JSON.parse(output);
       } catch (cause) {
-        throw new Error(`example ${entry.manifest.name} returned invalid npm metadata`, { cause });
+        throw new Error(`showcase ${entry.manifest.name} returned invalid npm metadata`, { cause });
       }
       const filename = records?.[0]?.filename;
       if (typeof filename !== "string" || filename.length === 0) {
-        throw new Error(`example ${entry.manifest.name} returned no archive`);
+        throw new Error(`showcase ${entry.manifest.name} returned no archive`);
       }
       archive = join(temporaryDirectory, "packs", filename);
     }
-    assertExampleArchive(entry.manifest.name, archive, environment);
+    assertShowcaseArchive(entry.manifest.name, archive, environment);
   } finally {
     rmSync(temporaryDirectory, { force: true, recursive: true });
   }
@@ -129,7 +129,7 @@ const invokedPath =
   process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1])).href;
 if (invokedPath === import.meta.url) {
   try {
-    runExamplePackCheck(process.argv[2]);
+    runShowcasePackCheck(process.argv[2]);
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause);
     process.stderr.write(`sytui-pack: ${message}\n`);

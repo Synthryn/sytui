@@ -31,7 +31,7 @@ import {
   archiveDigestRecord,
   assertPackagedClosure,
   packEntry,
-  PACKAGED_CLOSURE_EXAMPLE_DIRECTORY,
+  PACKAGED_CLOSURE_SHOWCASE_DIRECTORY,
   PACKAGED_CLOSURE_MANIFEST_DIGEST_NAME,
   PACKAGED_CLOSURE_MANIFEST_NAME,
   PACKAGED_CLOSURE_PACKAGE_DIRECTORY,
@@ -431,9 +431,9 @@ function runLocalPackageBundleUnchecked({
   const outputParentIdentity = directoryIdentity(outputParent);
   let cacheDirectory = mkdtempSync(join(tmpdir(), "sytui-local-bundle-npm-"));
   const packageOutput = join(staging, PACKAGED_CLOSURE_PACKAGE_DIRECTORY);
-  const exampleOutput = join(staging, PACKAGED_CLOSURE_EXAMPLE_DIRECTORY);
+  const showcaseOutput = join(staging, PACKAGED_CLOSURE_SHOWCASE_DIRECTORY);
   mkdirSync(packageOutput);
-  mkdirSync(exampleOutput);
+  mkdirSync(showcaseOutput);
   const environment = {
     ...process.env,
     npm_config_audit: "false",
@@ -468,7 +468,7 @@ function runLocalPackageBundleUnchecked({
       schemaVersion: PACKAGED_CLOSURE_SCHEMA_VERSION,
       sourceRevision: revision,
       packages: records,
-      examples: [],
+      showcase: [],
     };
     smoke(staging, records, { npm: npmInvocation, environment });
     writePackagedClosureManifest(staging, manifest);
@@ -476,7 +476,7 @@ function runLocalPackageBundleUnchecked({
       PACKAGED_CLOSURE_MANIFEST_NAME,
       PACKAGED_CLOSURE_MANIFEST_DIGEST_NAME,
       PACKAGED_CLOSURE_PACKAGE_DIRECTORY,
-      PACKAGED_CLOSURE_EXAMPLE_DIRECTORY,
+      PACKAGED_CLOSURE_SHOWCASE_DIRECTORY,
     ]);
     const actual = new Set(readdirSync(staging));
     if (actual.size !== expected.size || [...actual].some((entry) => !expected.has(entry))) {

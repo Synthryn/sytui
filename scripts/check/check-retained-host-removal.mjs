@@ -99,8 +99,7 @@ const RETIRED_PACKAGE_SPECIFIERS = new Map(
   RETIRED_MODULE_NAMES.map((name) => [`@sytui/core/${name}`, name]),
 );
 
-const SOURCE_ROOTS = Object.freeze(["examples", "packages", "scripts"]);
-const ARTIFACT_ROOTS = Object.freeze(["examples", "packages"]);
+const SOURCE_ROOTS = Object.freeze(["showcase", "packages", "scripts"]);
 const SOURCE_FILE_PATTERN = /\.(?:[cm]?(?:js|ts|jsx|tsx))$/u;
 const IGNORED_DIRECTORY_NAMES = new Set(["node_modules"]);
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -137,18 +136,24 @@ function collectRootCodeFiles(root, files) {
   }
 }
 
-function packageDirectories(root) {
+/** The `packages/*` workspaces plus the root-level showcase workspace. */
+function workspaceDirectories(root) {
   const directories = [];
-  for (const rootName of ["examples", "packages"]) {
-    const workspaceRoot = join(root, rootName);
-    if (!existsSync(workspaceRoot)) continue;
-    for (const entry of sortedEntries(workspaceRoot)) {
+  const packagesRoot = join(root, "packages");
+  if (existsSync(packagesRoot)) {
+    for (const entry of sortedEntries(packagesRoot)) {
       if (!entry.isDirectory() || IGNORED_DIRECTORY_NAMES.has(entry.name)) continue;
-      const directory = join(workspaceRoot, entry.name);
-      if (existsSync(join(directory, "package.json"))) directories.push(directory);
+      directories.push(join(packagesRoot, entry.name));
     }
   }
+  directories.push(join(root, "showcase"));
   return directories;
+}
+
+function packageDirectories(root) {
+  return workspaceDirectories(root).filter((directory) =>
+    existsSync(join(directory, "package.json")),
+  );
 }
 
 function packedCodeFiles(packageDirectory, repositoryRoot) {
@@ -208,17 +213,9 @@ function packedArtifactFiles(root) {
 }
 
 function artifactDirectories(root) {
-  const directories = [];
-  for (const rootName of ARTIFACT_ROOTS) {
-    const workspaceRoot = join(root, rootName);
-    if (!existsSync(workspaceRoot)) continue;
-    for (const entry of sortedEntries(workspaceRoot)) {
-      if (!entry.isDirectory() || entry.name === "node_modules") continue;
-      const dist = join(workspaceRoot, entry.name, "dist");
-      if (existsSync(dist)) directories.push(dist);
-    }
-  }
-  return directories;
+  return workspaceDirectories(root)
+    .map((directory) => join(directory, "dist"))
+    .filter((dist) => existsSync(dist));
 }
 
 function sourceFiles(root) {

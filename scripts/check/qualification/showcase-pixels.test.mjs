@@ -21,7 +21,7 @@ import {
 } from "./harness.mjs";
 import { decodeRgbaUploads, replayGraphics } from "./kitty-model.mjs";
 
-const SHOWCASE_MAIN = join(REPOSITORY_ROOT, "examples", "sytui-showcase", "dist", "main.js");
+const SHOWCASE_MAIN = join(REPOSITORY_ROOT, "showcase", "dist", "main.js");
 const GOLDEN = join(
   REPOSITORY_ROOT,
   "scripts",
@@ -33,7 +33,7 @@ const GOLDEN = join(
 );
 const skip =
   ptyUnavailableReason() ??
-  (existsSync(SHOWCASE_MAIN) ? false : "build examples/sytui-showcase first (npm run build)");
+  (existsSync(SHOWCASE_MAIN) ? false : "build showcase first (npm run build)");
 
 const VIEWPORT = { columns: 150, rows: 45 };
 // Sidebar rows of the page list (column 5): Button, ToggleButton and Table.

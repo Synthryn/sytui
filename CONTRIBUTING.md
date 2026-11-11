@@ -15,7 +15,7 @@ npm ci
 npm run check
 ```
 
-During iteration, run the narrowest package or example check that exercises
+During iteration, run the narrowest package or showcase check that exercises
 the change, then run `npm run check` before opening a change for review.
 
 ## Find the right root command
@@ -202,7 +202,7 @@ and one MiB per response, with no redirects or retries. Native artifacts, aggreg
 and runtime checks, and production/private-release holds are never replaced by this
 proof. A changed workflow first needs compatible master and staging revisions.
 
-Each Node/Bun runtime cell runs serial host, examples and authority partitions,
+Each Node/Bun runtime cell runs serial host, showcase and authority partitions,
 with the existing per-job limits and the same verified native/package inputs.
 The `cross-platform-runtime` aggregate requires matrix success and all twelve
 completed stage receipts from the six partition artifacts. Missing, skipped,
@@ -633,10 +633,11 @@ The complete gate is the final authority:
 npm run check
 ```
 
-## Examples and authoring
+## Showcase and authoring
 
-Examples are independent consumers. When changing a public entry point, run at
-least one packed-consumer check and one representative example. Public
+The `showcase/` workspace is an independent consumer of the public package. When
+changing a public entry point, run at least one packed-consumer check and the
+showcase. Public
 application authoring uses the first-party TSX runtime; no external framework
 peer dependency is required.
 

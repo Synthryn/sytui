@@ -151,11 +151,11 @@ void test("Cargo metadata paths identify only direct workspace crate dependencie
 
 void test("synthetic disallowed npm and Rust edges fail without creating cycles", () => {
   const npm = structuredClone(POLICY.npm);
-  npm["@example/sytui-showcase"].push("@example/sytui-pty-smoke");
+  npm["sytui-showcase"].push("sytui-workspace");
   assert.equal(hasCycle(npm), false);
   assert.throws(
     () => assertDependencyEdges("npm", npm, POLICY.npm),
-    /disallowed edge: @example\/sytui-showcase -> @example\/sytui-pty-smoke/u,
+    /disallowed edge: sytui-showcase -> sytui-workspace/u,
   );
 
   const areas = structuredClone(POLICY.areas);
@@ -253,18 +253,18 @@ void test(
 
       const manifestPath = join(root, "packages/sytui/package.json");
       const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-      manifest.dependencies["@example/sytui-showcase"] = "0.0.0";
+      manifest.dependencies["sytui-showcase"] = "0.0.0";
       writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
       const lockfilePath = join(root, "package-lock.json");
       const lockfile = JSON.parse(readFileSync(lockfilePath, "utf8"));
-      lockfile.packages["packages/sytui"].dependencies["@example/sytui-showcase"] = "0.0.0";
+      lockfile.packages["packages/sytui"].dependencies["sytui-showcase"] = "0.0.0";
       writeFileSync(lockfilePath, `${JSON.stringify(lockfile)}\n`);
       commitFixture("forbidden first-party dependency edge");
       assert.notEqual(assertCleanReleaseSource(root).revision, cleanRevision);
 
       assert.throws(
         runPrivateDryRun,
-        /npm first-party dependency policy mismatch[\s\S]*disallowed edge: sytui -> @example\/sytui-showcase/u,
+        /npm first-party dependency policy mismatch[\s\S]*disallowed edge: sytui -> sytui-showcase/u,
       );
       assert.deepEqual(labels, ["native provenance", "check:dependencies"]);
     } finally {

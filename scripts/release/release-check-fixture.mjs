@@ -125,7 +125,6 @@ function fixtureToolchainTreeSha256(directory, components, target) {
 export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
   const fixture = mkdtempSync(join(tmpdir(), "sytui-release-check-"));
   mkdirSync(join(fixture, "packages"), { recursive: true });
-  mkdirSync(join(fixture, "examples"), { recursive: true });
   cpSync(join(ROOT, "package.json"), join(fixture, "package.json"));
   cpSync(join(ROOT, "package-lock.json"), join(fixture, "package-lock.json"));
   cpSync(join(ROOT, ".gitignore"), join(fixture, ".gitignore"));
@@ -210,11 +209,8 @@ export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
       join(target, "THIRD-PARTY-NOTICES"),
     );
   }
-  for (const directoryName of ["sytui-agent-console", "sytui-pty-smoke", "sytui-showcase"]) {
-    const target = join(fixture, "examples", directoryName);
-    mkdirSync(target, { recursive: true });
-    cpSync(join(ROOT, `examples/${directoryName}/package.json`), join(target, "package.json"));
-  }
+  mkdirSync(join(fixture, "showcase"), { recursive: true });
+  cpSync(join(ROOT, "showcase/package.json"), join(fixture, "showcase/package.json"));
   writeAggregateCandidate(fixture, { availableCellIds: availableNativeCellIds });
   initializeGitFixture(fixture);
   return realpathSync(fixture);

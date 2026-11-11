@@ -8,10 +8,7 @@ import { tmpdir } from "node:os";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
-import {
-  graphemeMetrics,
-  graphemeSegments,
-} from "../../dist/controllers/text-input-graphemes.js";
+import { graphemeMetrics, graphemeSegments } from "../../dist/controllers/text-input-graphemes.js";
 import { supportsCanonicalNodeVersion } from "../../../../scripts/release/release-package-contract.mjs";
 import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
 import {

@@ -59,9 +59,9 @@ const GENERATED_OUTPUT_PATHS = Object.freeze([
   "packages/*/dist/",
   "packages/*/coverage/",
   "packages/sytui/.native-cells/",
-  "examples/*/node_modules/",
-  "examples/*/dist/",
-  "examples/*/coverage/",
+  "showcase/node_modules/",
+  "showcase/dist/",
+  "showcase/coverage/",
 ]);
 const PRIVATE_LOCAL_PATHS = Object.freeze(["AGENTS.md", "PLAN.md"]);
 const RELEASE_GIT_CONFIG_KEY_PATTERN =
@@ -203,7 +203,7 @@ function workspacePackageDirectories(root) {
     }
   }
 
-  for (const workspaceRoot of ["packages", "examples"]) {
+  for (const workspaceRoot of ["packages"]) {
     const parent = join(root, workspaceRoot);
     let parentMetadata;
     try {

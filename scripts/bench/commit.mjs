@@ -27,9 +27,7 @@ const TRANSCRIPT_ENTRIES = Number(arg("transcript", 40));
 
 const { render } = await import("sytui/testing");
 const { componentThemeCss } = await import("sytui");
-const { Showcase } = await import(
-  new URL("showcase/dist/index.js", `file://${ROOT}/`).href
-);
+const { Showcase } = await import(new URL("showcase/dist/index.js", `file://${ROOT}/`).href);
 
 const WORDS =
   "stream tokens through the transcript and wrap them across several terminal rows".split(" ");

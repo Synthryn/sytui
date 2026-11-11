@@ -1,9 +1,7 @@
 {
   "npm": {
-    "@example/sytui-agent-console": ["sytui"],
-    "@example/sytui-pty-smoke": ["sytui"],
-    "@example/sytui-showcase": ["sytui"],
     "sytui": [],
+    "sytui-showcase": ["sytui"],
     "sytui-workspace": []
   },
   "rust": {

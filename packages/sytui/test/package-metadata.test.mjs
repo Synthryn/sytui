@@ -69,21 +69,17 @@ function packageManifests(packagesRoot = PACKAGES_ROOT) {
 }
 
 function workspaceManifests() {
-  return ["packages", "examples"]
-    .flatMap((root) =>
-      readdirSync(join(REPOSITORY_ROOT, root), { withFileTypes: true })
-        .filter(
-          (entry) =>
-            entry.isDirectory() &&
-            existsSync(join(REPOSITORY_ROOT, root, entry.name, "package.json")),
-        )
-        .map((entry) => {
-          const directory = join(REPOSITORY_ROOT, root, entry.name);
-          return Object.freeze({
-            directory,
-            manifest: readJson(join(directory, "package.json")),
-          });
-        }),
+  return [
+    ...readdirSync(PACKAGES_ROOT, { withFileTypes: true })
+      .filter(
+        (entry) =>
+          entry.isDirectory() && existsSync(join(PACKAGES_ROOT, entry.name, "package.json")),
+      )
+      .map((entry) => join(PACKAGES_ROOT, entry.name)),
+    join(REPOSITORY_ROOT, "showcase"),
+  ]
+    .map((directory) =>
+      Object.freeze({ directory, manifest: readJson(join(directory, "package.json")) }),
     )
     .toSorted((left, right) => left.directory.localeCompare(right.directory));
 }
@@ -430,12 +426,11 @@ test("requires both runtimes to consume the verified Linux package closure", () 
   assert.match(runtime, /SYTUI_NATIVE_EXPECTED_CELL: \$\{\{ matrix\.cell \}\}/u);
   assert.match(runtime, /needs: \[tier, native-artifact-aggregate\]/u);
   const commands = workflowRunCommands(runtime).join("\n");
-  // The PTY smoke example is deferred to Beta (D-03) and not packed in Alpha CI.
+  // The PTY harness packed consumer is deferred to Beta (D-03) and not packed in Alpha CI.
   for (const command of [
     "runtime:smoke:${{ matrix.runtime }}",
     "runtime:smoke:packed-slice:${{ matrix.runtime }}",
-    "examples/sytui-showcase run pack:install:${{ matrix.runtime }}",
-    "examples/sytui-agent-console run pack:install:${{ matrix.runtime }}",
+    "showcase run pack:install:${{ matrix.runtime }}",
     "${{ matrix.runtime }} packages/sytui/scripts/pack-check.mjs --aggregate-candidate",
   ])
     assert.ok(commands.includes(command), `missing packed consumer: ${command}`);
@@ -601,13 +596,13 @@ test("rejects a missing release package from the packed inventory", () => {
 
 test("rejects an unknown workspace package link", () => {
   const lockfile = readJson(join(REPOSITORY_ROOT, "package-lock.json"));
-  lockfile.packages["node_modules/@example/unknown"] = {
-    resolved: "examples/sytui-showcase",
+  lockfile.packages["node_modules/unknown-showcase"] = {
+    resolved: "showcase",
     link: true,
   };
   assert.throws(
     () => assertWorkspaceManifestLockfile({ lockfile }),
-    /stale internal package link: @example\/unknown/u,
+    /stale internal package link: unknown-showcase/u,
   );
 });
 

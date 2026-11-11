@@ -28,13 +28,13 @@ export const PACKAGED_CLOSURE_SCHEMA_VERSION = CLOSURE_SCHEMA_VERSION;
 const MANIFEST_NAME = "manifest.json";
 const MANIFEST_DIGEST_NAME = `${MANIFEST_NAME}.sha256`;
 const PACKAGE_DIRECTORY = "packages";
-const EXAMPLE_DIRECTORY = "examples";
+const SHOWCASE_DIRECTORY = "showcase";
 export const PACKAGED_CLOSURE_MANIFEST_NAME = MANIFEST_NAME;
 export const PACKAGED_CLOSURE_MANIFEST_DIGEST_NAME = MANIFEST_DIGEST_NAME;
 export const PACKAGED_CLOSURE_PACKAGE_DIRECTORY = PACKAGE_DIRECTORY;
-export const PACKAGED_CLOSURE_EXAMPLE_DIRECTORY = EXAMPLE_DIRECTORY;
+export const PACKAGED_CLOSURE_SHOWCASE_DIRECTORY = SHOWCASE_DIRECTORY;
 const RECORD_FIELDS = ["name", "version", "archive", "sha256", "bytes", "packageJsonSha256"];
-const MANIFEST_FIELDS = ["schemaVersion", "sourceRevision", "packages", "examples"];
+const MANIFEST_FIELDS = ["schemaVersion", "sourceRevision", "packages", "showcase"];
 const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
 const ARCHIVE_TEXT_FILE =
@@ -350,9 +350,14 @@ function entries(root, directoryName) {
   if (!existsSync(rootDirectory) || !statSync(rootDirectory).isDirectory()) {
     throw new Error(`packaged closure ${directoryName} directory is missing`);
   }
-  const result = readdirSync(rootDirectory, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => packageManifest(join(rootDirectory, entry.name)));
+  // The showcase is one package at its directory root; the packages directory holds many.
+  const directories =
+    directoryName === SHOWCASE_DIRECTORY
+      ? [rootDirectory]
+      : readdirSync(rootDirectory, { withFileTypes: true })
+          .filter((entry) => entry.isDirectory())
+          .map((entry) => join(rootDirectory, entry.name));
+  const result = directories.map(packageManifest);
   if (result.length === 0) throw new Error(`packaged closure has no ${directoryName}`);
   const names = new Set();
   for (const entry of result) {
@@ -619,7 +624,7 @@ function readManifestFile(semantic) {
     manifest.schemaVersion !== CLOSURE_SCHEMA_VERSION ||
     !SOURCE_REVISION_PATTERN.test(manifest.sourceRevision) ||
     !Array.isArray(manifest.packages) ||
-    !Array.isArray(manifest.examples)
+    !Array.isArray(manifest.showcase)
   ) {
     throw new Error("packaged closure manifest identity is invalid");
   }
@@ -686,7 +691,7 @@ function readPackagedClosureSnapshot(directory, inventory) {
       npm_config_loglevel: "error",
     };
     assertRecords(resolved, manifest.packages, "package", environment, semantic);
-    assertRecords(resolved, manifest.examples, "example", environment, semantic);
+    assertRecords(resolved, manifest.showcase, "showcase", environment, semantic);
     return Object.freeze({ directory: resolved, manifest, inventory, semantic });
   } catch (error) {
     semantic.close();
@@ -728,11 +733,11 @@ export function assertPackagedClosure(
     }
     const archiveNames = new Set([
       ...closure.manifest.packages.map((record) => record.archive),
-      ...closure.manifest.examples.map((record) => record.archive),
+      ...closure.manifest.showcase.map((record) => record.archive),
     ]);
     for (const [directoryName, expected] of [
       [PACKAGE_DIRECTORY, closure.manifest.packages],
-      [EXAMPLE_DIRECTORY, closure.manifest.examples],
+      [SHOWCASE_DIRECTORY, closure.manifest.showcase],
     ]) {
       closure.semantic.directory(directoryName);
       const actual = closure.semantic.directChildren(directoryName);
@@ -742,7 +747,7 @@ export function assertPackagedClosure(
       }
       for (const path of actual) closure.semantic.file(path);
     }
-    if (archiveNames.size !== closure.manifest.packages.length + closure.manifest.examples.length) {
+    if (archiveNames.size !== closure.manifest.packages.length + closure.manifest.showcase.length) {
       throw new Error("packaged closure archive names are not unique");
     }
     if (repositoryRoot !== undefined) {
@@ -752,7 +757,7 @@ export function assertPackagedClosure(
       }
       for (const [directoryName, records] of [
         [PACKAGE_DIRECTORY, closure.manifest.packages],
-        [EXAMPLE_DIRECTORY, closure.manifest.examples],
+        [SHOWCASE_DIRECTORY, closure.manifest.showcase],
       ]) {
         const sourceEntries = new Map(
           entries(root, directoryName).map((entry) => [entry.manifest.name, entry]),
@@ -798,7 +803,7 @@ export function packagedClosureArchives(
 ) {
   const closure = assertPackagedClosure(directory, { expectedSourceRevision });
   const requested = names === undefined ? null : new Set(names);
-  const records = [...closure.manifest.packages, ...closure.manifest.examples];
+  const records = [...closure.manifest.packages, ...closure.manifest.showcase];
   const result = new Map();
   for (const record of records) {
     if (requested !== null && !requested.has(record.name)) continue;
@@ -825,9 +830,9 @@ export function createPackagedClosure({
     mkdirSync(output, { recursive: true });
   }
   const packageOutput = join(output, PACKAGE_DIRECTORY);
-  const exampleOutput = join(output, EXAMPLE_DIRECTORY);
+  const showcaseOutput = join(output, SHOWCASE_DIRECTORY);
   mkdirSync(packageOutput, { recursive: true });
-  mkdirSync(exampleOutput, { recursive: true });
+  mkdirSync(showcaseOutput, { recursive: true });
   const environment = {
     ...process.env,
     npm_config_audit: "false",
@@ -837,18 +842,18 @@ export function createPackagedClosure({
     npm_config_update_notifier: "false",
   };
   const packageEntries = entries(root, PACKAGE_DIRECTORY);
-  const exampleEntries = entries(root, EXAMPLE_DIRECTORY);
+  const showcaseEntries = entries(root, SHOWCASE_DIRECTORY);
   const packageRecords = packageEntries.map((entry) =>
     archiveRecord(entry, packEntry(entry, packageOutput, environment), environment, output),
   );
-  const exampleRecords = exampleEntries.map((entry) =>
-    archiveRecord(entry, packEntry(entry, exampleOutput, environment), environment, output),
+  const showcaseRecords = showcaseEntries.map((entry) =>
+    archiveRecord(entry, packEntry(entry, showcaseOutput, environment), environment, output),
   );
   const manifest = {
     schemaVersion: CLOSURE_SCHEMA_VERSION,
     sourceRevision: sourceRevision(root),
     packages: packageRecords,
-    examples: exampleRecords,
+    showcase: showcaseRecords,
   };
   writePackagedClosureManifest(output, manifest);
   const validated = assertPackagedClosure(output, {
@@ -868,7 +873,7 @@ if (invokedPath === import.meta.url) {
     const outputDirectory = process.argv[2] === undefined ? undefined : resolve(process.argv[2]);
     const closure = createPackagedClosure({ outputDirectory });
     process.stdout.write(
-      `sytui-packaged-closure: ${String(closure.manifest.packages.length)} packages, ${String(closure.manifest.examples.length)} examples\n`,
+      `sytui-packaged-closure: ${String(closure.manifest.packages.length)} packages, ${String(closure.manifest.showcase.length)} showcase\n`,
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

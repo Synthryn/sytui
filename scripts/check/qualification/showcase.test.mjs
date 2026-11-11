@@ -1,4 +1,4 @@
-// Qualification of the examples/sytui-showcase component docs on the Kitty route: the built
+// Qualification of the showcase component docs on the Kitty route: the built
 // example opens its first doc page at 80x24 under the PTY harness, once as a Kitty-class
 // terminal and once forced to the cell route. Per run:
 //   - the Kitty route uploads clean graphics (protocol replay, surfaces below text, every image
@@ -24,10 +24,10 @@ import {
 import { decodeRgbaUploads, replayGraphics } from "./kitty-model.mjs";
 import { renderCells } from "./screen-model.mjs";
 
-const SHOWCASE_MAIN = join(REPOSITORY_ROOT, "examples", "sytui-showcase", "dist", "main.js");
+const SHOWCASE_MAIN = join(REPOSITORY_ROOT, "showcase", "dist", "main.js");
 const skip =
   ptyUnavailableReason() ??
-  (existsSync(SHOWCASE_MAIN) ? false : "build examples/sytui-showcase first (npm run build)");
+  (existsSync(SHOWCASE_MAIN) ? false : "build showcase first (npm run build)");
 
 const COLUMNS = 80;
 const ROWS = 24;

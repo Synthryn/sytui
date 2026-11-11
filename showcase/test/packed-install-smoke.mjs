@@ -930,13 +930,7 @@ async function buildFreshExport(exportRoot, environment, npm) {
   });
   runCommandSync(
     npm.command,
-    [
-      ...npm.args,
-      "--prefix",
-      path.join(exportRoot, "showcase"),
-      "run",
-      "build",
-    ],
+    [...npm.args, "--prefix", path.join(exportRoot, "showcase"), "run", "build"],
     { cwd: exportRoot, env: environment, label: "building fresh showcase" },
   );
 }

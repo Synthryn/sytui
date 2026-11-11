@@ -41,7 +41,7 @@ void test("cleans only root packaged-closure and allows it to be regenerated", (
   const unrelatedOutput = join(root, "dist", "keep.txt");
   try {
     writePackage(root, "packages/fixture-package", "@fixture/package");
-    writePackage(root, "examples/fixture-example", "@example/fixture");
+    writePackage(root, "showcase", "sytui-showcase");
     writeFileSync(join(root, ".gitignore"), "/dist/\n");
     mkdirSync(join(root, "scripts/build"), { recursive: true });
     copyFileSync(
@@ -51,7 +51,7 @@ void test("cleans only root packaged-closure and allows it to be regenerated", (
     runGit(root, ["init", "--quiet"]);
     runGit(root, ["config", "user.name", "SyTUI Test"]);
     runGit(root, ["config", "user.email", "test@example.invalid"]);
-    runGit(root, ["add", ".gitignore", "scripts", "packages", "examples"]);
+    runGit(root, ["add", ".gitignore", "scripts", "packages", "showcase"]);
     runGit(root, ["commit", "--quiet", "-m", "fixture"]);
 
     mkdirSync(closureDirectory, { recursive: true });
@@ -68,7 +68,7 @@ void test("cleans only root packaged-closure and allows it to be regenerated", (
     const closure = createPackagedClosure({ repositoryRoot: root });
     assert.equal(closure.directory, closureDirectory);
     assert.equal(closure.manifest.packages.length, 1);
-    assert.equal(closure.manifest.examples.length, 1);
+    assert.equal(closure.manifest.showcase.length, 1);
     assert.equal(readFileSync(unrelatedOutput, "utf8"), "keep\n");
 
     const manifestPath = join(closureDirectory, "manifest.json");

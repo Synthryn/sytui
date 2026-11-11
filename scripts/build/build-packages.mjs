@@ -143,14 +143,9 @@ function cleanTypeScriptOutput({ directory, name }) {
 function cleanWorkspaceTypeScriptOutputs(root, packages) {
   for (const packageInfo of packages.values()) cleanTypeScriptOutput(packageInfo);
 
-  const examplesRoot = join(root, "examples");
-  if (!existsSync(examplesRoot)) return;
-  for (const entry of readdirSync(examplesRoot, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const directory = join(examplesRoot, entry.name);
-    if (!existsSync(join(directory, "package.json"))) continue;
-    cleanTypeScriptOutput({ directory, name: "example" });
-  }
+  const directory = join(root, "showcase");
+  if (!existsSync(join(directory, "package.json"))) return;
+  cleanTypeScriptOutput({ directory, name: "showcase" });
 }
 
 export function buildPackages({

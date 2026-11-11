@@ -135,7 +135,7 @@ authoring and component state; Rust owns layout, input, focus, scrolling and
 rendering.
 
 The experimental Vue and Solid packages have been removed from the package
-graph, lockfile, examples and CI. There is no compatibility shim to install.
+graph, lockfile, showcase and CI. There is no compatibility shim to install.
 Remove their adapter-specific JSX transforms, renderer roots and peer
 dependencies, keep the application's state and domain services, and move only
 the view and interaction boundary:

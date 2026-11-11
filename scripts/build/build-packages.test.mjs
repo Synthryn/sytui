@@ -9,7 +9,7 @@ import { buildPackages } from "./build-packages.mjs";
 const SENTINELS = [
   "packages/sytui/dist/index.js",
   "packages/sytui/dist/native/addon.node",
-  "examples/demo/dist/stale.js",
+  "showcase/dist/stale.js",
 ];
 
 function write(root, path, contents) {
@@ -25,8 +25,8 @@ function fixture({
   write(root, "packages/sytui/package.json", `${JSON.stringify({ name: "sytui", scripts })}\n`);
   write(root, "packages/sytui/dist/index.js", "sytui output\n");
   write(root, "packages/sytui/dist/native/addon.node", "native output\n");
-  write(root, "examples/demo/package.json", '{"name":"demo"}\n');
-  write(root, "examples/demo/dist/stale.js", "example output\n");
+  write(root, "showcase/package.json", '{"name":"sytui-showcase"}\n');
+  write(root, "showcase/dist/stale.js", "showcase output\n");
   return root;
 }
 
@@ -123,7 +123,7 @@ export function registerBuildPackageTests() {
         [["sytui", "build:typescript"]],
       );
       assert.equal(existsSync(join(root, "packages/sytui/dist/index.js")), false);
-      assert.equal(existsSync(join(root, "examples/demo/dist/stale.js")), false);
+      assert.equal(existsSync(join(root, "showcase/dist/stale.js")), false);
       assert.equal(
         readFileSync(join(root, "packages/sytui/dist/native/addon.node"), "utf8"),
         "native output\n",

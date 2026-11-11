@@ -16,7 +16,7 @@ function writeManifest(root, rel, manifest) {
 function fixture(overrides = {}) {
   const root = mkdtempSync(join(tmpdir(), "sytui-check-graph-"));
   writeManifest(root, ".", {
-    workspaces: ["packages/*", "examples/*"],
+    workspaces: ["packages/*", "showcase"],
     scripts: {
       "check:serial":
         "npm run static && npm run build && npm run typecheck && npm run test:prepared && npm run check:removal && npm run pack",
@@ -41,12 +41,12 @@ function fixture(overrides = {}) {
       "pack:check": "node ../sytui/scripts/pack-check.mjs",
     },
   });
-  writeManifest(root, "examples/demo", {
-    name: "@example/demo",
+  writeManifest(root, "showcase", {
+    name: "sytui-showcase",
     scripts: {
       build: "tsc -p tsconfig.build.json",
       test: "npm run build && vitest run --config vitest.config.ts && node --test test/pty.test.mjs",
-      "pack:check": "npm run build && node ../../scripts/release/pack-check-example.mjs",
+      "pack:check": "npm run build && node ../../scripts/release/pack-check-showcase.mjs",
     },
   });
   return root;
@@ -135,9 +135,9 @@ void test("node --test files become separate tasks and --test-concurrency=1 file
     );
     assert.ok(one.locks.includes("pty"));
     assert.deepEqual(one.locks, two.locks);
-    const example = named("examples/demo :: node --test test/pty.test.mjs");
-    assert.deepEqual(example.locks, ["pty"], "terminal suites never overlap each other");
-    assert.equal(example.cpu, 6, "terminal suites wait until at most two CPU slots are busy");
+    const showcaseTests = named("showcase :: node --test test/pty.test.mjs");
+    assert.deepEqual(showcaseTests.locks, ["pty"], "terminal suites never overlap each other");
+    assert.equal(showcaseTests.cpu, 6, "terminal suites wait until at most two CPU slots are busy");
     assert.equal(graphOf(root, 3).named("test/pty.test.mjs").cpu, 2);
     assert.deepEqual(named("scripts/a.test.mjs").locks, []);
     assert.equal(
@@ -149,20 +149,20 @@ void test("node --test files become separate tasks and --test-concurrency=1 file
   }
 });
 
-void test("example builds run once and gate both the example tests and its pack check", () => {
+void test("showcase builds run once and gate both the showcase tests and its pack check", () => {
   const root = fixture();
   try {
     const { tasks, named } = graphOf(root);
-    const build = named("examples/demo :: tsc -p tsconfig.build.json");
-    assert.ok(named("examples/demo :: vitest").deps.includes(build.id));
-    assert.ok(named("examples/demo :: node --test test/pty.test.mjs").deps.includes(build.id));
-    assert.ok(named("pack-check-example.mjs").deps.includes(build.id));
+    const build = named("showcase :: tsc -p tsconfig.build.json");
+    assert.ok(named("showcase :: vitest").deps.includes(build.id));
+    assert.ok(named("showcase :: node --test test/pty.test.mjs").deps.includes(build.id));
+    assert.ok(named("pack-check-showcase.mjs").deps.includes(build.id));
     const prepared = tasks.find(
       (entry) => entry.command.endsWith("check-prepared.mjs assert") && entry.deps.length === 1,
     );
     assert.ok(
       build.deps.includes(prepared.id),
-      "examples compile only after the packages are prepared",
+      "the showcase compiles only after the packages are prepared",
     );
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -276,7 +276,7 @@ void test("the repository gate expands into an acyclic graph that plans every wo
     tasks.length,
     "graph validates: no cycles, no unknown deps",
   );
-  for (const workspace of ["packages/sytui", "examples/sytui-showcase"]) {
+  for (const workspace of ["packages/sytui", "showcase"]) {
     assert.ok(
       tasks.some(
         (entry) => entry.id.startsWith(`${workspace} ::`) && /pack-check/u.test(entry.command),
