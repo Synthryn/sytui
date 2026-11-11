@@ -3,8 +3,8 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, resolve, sep } from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { parseSync, Visitor } from "oxc-parser";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const NPM_SECTIONS = [
@@ -187,6 +187,8 @@ function relativeSpecifiers(source, file) {
   const collect = (node) => {
     if (typeof node?.source?.value === "string") specifiers.push(node.source.value);
   };
+  // Loaded on first area scan: release fixtures copy this script without node_modules.
+  const { parseSync, Visitor } = createRequire(import.meta.url)("oxc-parser");
   const { program, errors } = parseSync(file, source);
   const fatal = errors[0];
   if (fatal !== undefined) throw new Error(`cannot parse ${file}: ${fatal.message}`);
