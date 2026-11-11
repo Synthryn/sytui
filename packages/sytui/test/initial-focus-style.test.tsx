@@ -6,9 +6,8 @@ import {
   type VirtualCell,
   type VirtualScreenSnapshot,
 } from "../../sytui-host-node/test/virtual-screen.ts";
-import { Button } from "../src/index.ts";
 import { createHostedApp } from "../src/react-app.ts";
-import type { SytuiInteractionOptions } from "../src/index.ts";
+import { Button, type SytuiInteractionOptions } from "../src/index.ts";
 import { appOptions, namedNodeId, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 
 const FOCUSED = "focus:bg-red-500 focus:text-white";

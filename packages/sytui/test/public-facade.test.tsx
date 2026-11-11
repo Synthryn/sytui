@@ -1,10 +1,9 @@
-import { createElement, useSyncExternalStore, type ReactElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_THEME } from "@sytui/core";
 import { useRenderContext } from "@sytui/react";
-import { Button, Image } from "../src/index.ts";
-import type { SytuiTheme as StyleTheme } from "../src/public-types-style.ts";
 import {
+  Button,
+  Image,
   type SytuiAdvancedAppOptions,
   type SytuiCommandInvocation,
   type SytuiInputBinding,
@@ -29,7 +28,6 @@ import {
   requireAggregateFailure,
   requirePublicError,
   resourceProfile,
-  stripAnsiCsi,
   TestInput,
   TestOutput,
   TestProcessHooks,
@@ -43,7 +41,11 @@ import {
 } from "./public-facade-fixtures.ts";
 import { createSourceApp, runSourceApp } from "../src/host-app.ts";
 import { createHostedApp } from "../src/react-app.ts";
-import { createTestFrameSource, staticSource, type TestFrameSource } from "./support/host-source.ts";
+import {
+  createTestFrameSource,
+  staticSource,
+  type TestFrameSource,
+} from "./support/host-source.ts";
 import type { SourceAppOptions } from "../src/host-source.ts";
 
 const READY = "ready";
@@ -478,7 +480,11 @@ describe("sytui public facade", () => {
           observedCommands.push(invocation);
         },
       },
-      element: createElement(Button, { onPress: (event) => presses.push(event.pointerType) }, "run"),
+      element: createElement(
+        Button,
+        { onPress: (event) => presses.push(event.pointerType) },
+        "run",
+      ),
     });
 
     await app.start();
@@ -709,7 +715,7 @@ describe("sytui public facade", () => {
       foreground: null,
       background: null,
     });
-    expect(text).not.toMatch(/\u001b\[[0-9;]*(?:38|48|3[0-7]|4[0-7])[;m]/u);
+    expect(text.replaceAll(ESC, "")).not.toMatch(/\[[0-9;]*(?:38|48|3[0-7]|4[0-7])[;m]/u);
     await app.close();
   });
 
@@ -1014,8 +1020,11 @@ describe("sytui public facade", () => {
       await app.whenIdle();
     }
 
-    expect([...new Map(seen.map((viewport) => [`${viewport.columns}x${viewport.rows}`, viewport]))
-      .values()]).toEqual([
+    expect([
+      ...new Map(
+        seen.map((viewport) => [`${viewport.columns}x${viewport.rows}`, viewport]),
+      ).values(),
+    ]).toEqual([
       { columns: 20, rows: 4 },
       { columns: 40, rows: 8 },
       { columns: 80, rows: 24 },
@@ -1164,9 +1173,9 @@ describe("sytui public facade", () => {
     expect(input.listenerCount("close")).toBe(0);
     expect(output.listenerCount("resize")).toBe(0);
 
-    const outputText = new TextDecoder().decode(Uint8Array.from(output.bytes));
-    expect(outputText).toContain("\u001b[?2004l");
-    expect(outputText).toContain("\u001b[?1049l");
+    const closing = outputText(output);
+    expect(closing).toContain("\u001b[?2004l");
+    expect(closing).toContain("\u001b[?1049l");
   });
 
   it("closes normally when raw Ctrl-C arrives on the input stream", async () => {

@@ -6,12 +6,7 @@ import { useRenderContext } from "@sytui/react";
 import { Button } from "../src/index.ts";
 import { createHostedApp } from "../src/react-app.ts";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
-import {
-  appOptions,
-  namedNodeId,
-  TestInput,
-  TestOutput,
-} from "./public-facade-fixtures.ts";
+import { appOptions, namedNodeId, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 
 /** A narrow terminal shows the action button; a wide one shows plain text instead. */

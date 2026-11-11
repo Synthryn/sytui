@@ -4,12 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { UIActionContext } from "@sytui/jsx";
 import { Button } from "../src/index.ts";
 import { createHostedApp } from "../src/react-app.ts";
-import {
-  appOptions,
-  namedNodeId,
-  TestInput,
-  TestOutput,
-} from "./public-facade-fixtures.ts";
+import { appOptions, namedNodeId, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 
 /** Two buttons plus an application shortcut: the shortcut is global, the buttons keep their own presses. */
 function appWithGlobalShortcut(calls: UIActionContext[], presses: string[]) {

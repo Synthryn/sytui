@@ -1,8 +1,7 @@
 import { createElement, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 
-import type { SytuiInteractionOptions } from "../src/index.ts";
-import { Button } from "../src/index.ts";
+import { Button, type SytuiInteractionOptions } from "../src/index.ts";
 import { createHostedApp } from "../src/react-app.ts";
 import {
   appOptions,
@@ -22,6 +21,8 @@ function tree(): ReactElement {
     createElement("text", null, "label"),
   );
 }
+
+type HostedApp = ReturnType<typeof hostedApp>;
 
 function hostedApp(interactionOptions?: SytuiInteractionOptions) {
   return createHostedApp({
@@ -57,32 +58,28 @@ describe("public interaction focus", () => {
     }
   });
 
-  it.each(["disabled", "not focusable", "unknown"] as const)(
-    "refuses a %s target and keeps the current focus",
-    async (label) => {
-      const app = hostedApp();
-      try {
-        await app.start();
-        await app.whenIdle();
-        const chosen = namedNodeId(app, "chosen field");
-        expect(app.interaction.focus(chosen).ok).toBe(true);
-        const nodeId =
-          label === "disabled"
-            ? namedNodeId(app, "disabled")
-            : label === "not focusable"
-              ? nodeIdOnRow(app, 3)
-              : 999n;
+  it.each([
+    ["disabled", (app: HostedApp) => namedNodeId(app, "disabled")],
+    ["not focusable", (app: HostedApp) => nodeIdOnRow(app, 3)],
+    ["unknown", () => 999n],
+  ] as const)("refuses a %s target and keeps the current focus", async (_label, target) => {
+    const app = hostedApp();
+    try {
+      await app.start();
+      await app.whenIdle();
+      const chosen = namedNodeId(app, "chosen field");
+      expect(app.interaction.focus(chosen).ok).toBe(true);
+      const nodeId = target(app);
 
-        expect(app.interaction.focus(nodeId)).toMatchObject({
-          ok: false,
-          error: { code: "interaction-focus-invalid" },
-        });
-        expect(app.interaction.snapshot.focusedNodeId).toBe(chosen);
-      } finally {
-        await app.close();
-      }
-    },
-  );
+      expect(app.interaction.focus(nodeId)).toMatchObject({
+        ok: false,
+        error: { code: "interaction-focus-invalid" },
+      });
+      expect(app.interaction.snapshot.focusedNodeId).toBe(chosen);
+    } finally {
+      await app.close();
+    }
+  });
 
   it("refuses focus while an asynchronous dispatch still owns input state", async () => {
     const held = Promise.withResolvers<void>();
