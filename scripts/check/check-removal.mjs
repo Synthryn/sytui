@@ -291,6 +291,7 @@ const PACKED_MODULE_STEM_ALLOWLIST = new Map([
   // inventory and symbol checks.
   ["@sytui/core", new Set(["render-artifacts", "render-state", "scene-admission"])],
   ["sytui", new Set(["render-root"])],
+  ["@sytui/react", new Set(["root-context"])],
 ]);
 const LEGACY_BYTE_IDENTIFIERS = Object.freeze([
   "encodeTerminalTransaction",

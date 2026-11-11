@@ -13,7 +13,8 @@ const append = () => source.updateState((state) => ({ ...state, ticks: state.tic
 const source = createTestFrameSource({
   initialState: { ticks: 0, clicks: 0, keys: 0 },
   render: (state) => {
-    if (SPIN) queueMicrotask(append);
+    // A macrotask hop: a microtask loop would starve the event loop, and start() with it.
+    if (SPIN) setImmediate(append);
     return createElement(
       "view",
       {
