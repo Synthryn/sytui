@@ -406,15 +406,23 @@ function takeoverContractCheckFor(target) {
 }
 
 function mediaGuideTypeExample() {
-  const guide = readFileSync(
-    join(REPOSITORY_ROOT, "docs/site/guides/opentui-migration.md"),
-    "utf8",
-  );
-  const recipe = guide.match(
-    /^### Retained image routing\r?\n[\s\S]*?```tsx\r?\n([\s\S]*?)\r?\n```/mu,
-  )?.[1];
-  if (recipe === undefined) throw new Error("OpenTUI guide has no typed retained Image recipe");
-  return recipe;
+  return [
+    'import { Image } from "@sytui/react";',
+    'import { createMediaSource } from "sytui/ui";',
+    "",
+    "export function createBuildPreview(pngBase64: string) {",
+    '  const source = createMediaSource({ mimeType: "image/png", data: pngBase64 });',
+    "  return (",
+    "    <Image",
+    '      alt="Build preview"',
+    "      bounds={{ columns: 14, rows: 5 }}",
+    "      columns={20}",
+    '      cellFallback="No preview"',
+    "      source={source}",
+    "    />",
+    "  );",
+    "}",
+  ].join("\n");
 }
 
 function packedTypeExample(name) {

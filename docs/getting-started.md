@@ -1,0 +1,159 @@
+# Getting started
+
+SyTUI makes terminal applications look and behave like modern web applications:
+you write React components styled with Tailwind classes, and a Rust engine
+renders them, preferring Kitty graphics and falling back to terminal cells.
+
+The showcase is the component documentation (see
+[Run the showcase](#run-the-showcase)). This page covers install, a first app,
+and tests.
+
+## Requirements
+
+- Node.js `>=22.22.1 <23` and npm
+- A terminal. Kitty graphics terminals (such as Kitty and Ghostty) get the
+  graphical route; any other terminal gets the cell route with the same layout.
+
+## Install
+
+Alpha builds are on the private Forgejo npm registry of the `Synthryn`
+organisation. Create an access token with `read:package` and add to the
+project's `.npmrc`:
+
+```ini
+@sytui:registry=https://git.jarodschupp.com/api/packages/Synthryn/npm/
+//git.jarodschupp.com/api/packages/Synthryn/npm/:_authToken=${FORGEJO_NPM_TOKEN}
+```
+
+```sh
+export FORGEJO_NPM_TOKEN=...   # never commit it
+npm i sytui --registry=https://git.jarodschupp.com/api/packages/Synthryn/npm/
+```
+
+The Linux x64 glibc native addon ships in the registry packages. On macOS arm64
+use a checkout:
+
+```sh
+npm ci
+npm run bootstrap -- ./hello-sytui
+```
+
+The bootstrap builds the checkout, packs the local packages, creates a starter
+app in the new directory, and installs the archives offline. Use
+`npm run bootstrap -- ./my-terminal-app` for another destination. It refuses to
+overwrite a non-empty directory.
+
+## A first app
+
+Set the JSX runtime in `tsconfig.json`:
+
+```json
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "@sytui/react",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true
+  }
+}
+```
+
+`src/main.tsx`:
+
+```tsx
+import { useState } from "react";
+import { Button, run } from "sytui";
+
+function App() {
+  const [count, setCount] = useState(0);
+  return (
+    <view className="flex-col gap-1 p-1">
+      <text className="font-bold text-primary">Counter</text>
+      <text>{`count: ${count}`}</text>
+      <Button
+        className="px-2 bg-muted text-foreground data-[hovered]:bg-border data-[focus-visible]:underline"
+        onPress={() => setCount((value) => value + 1)}
+      >
+        Add one
+      </Button>
+    </view>
+  );
+}
+
+await run(<App />).waitUntilExit();
+```
+
+`run` starts the app, owns the terminal (raw mode, signals, restore on exit),
+and returns a handle. Leave with `handle.exit()` or `useApp().exit()` from
+`@sytui/react`. Ctrl+C follows the default interrupt policy.
+
+## Styling
+
+`className` takes Tailwind v4 utilities. The official Tailwind compiler turns
+the classes into small style programs that the Rust engine evaluates, so
+variants (`hover:`, `focus-visible:`, `data-[state]:`, `dark:`, `motion-reduce:`,
+breakpoints measured in cells) resolve in the engine, not in JavaScript.
+Classes with no terminal meaning are dropped with a diagnostic;
+`strictUtilities: true` turns them into errors. Add your own `@theme` entries
+and `@custom-variant` rules with the `tailwind` option of `run`. `ThemeProvider`
+switches theme variables (the showcase uses `bg-background`, `text-primary` and
+other semantic tokens for dark and light).
+
+## Components
+
+`sytui` exports React Aria-shaped components: Button, ToggleButton, TextField,
+Select, ComboBox, Menu, Dialog, Popover, Tabs, Table, Tree, Calendar,
+DatePicker and more. They are unstyled; style every part with `className`, with
+state exposed as `data-*` attributes and render props. Every component is
+documented on its showcase page with props, keyboard map, accessibility notes
+and a demo.
+
+## Run the showcase
+
+The showcase is a SyTUI app that documents every component with live demos and
+copyable source. From a checkout:
+
+```sh
+npm ci
+npm run build
+npm run showcase
+```
+
+In the app, the filter field has focus at start: type a name (or its CamelCase
+initials, `tg` for ToggleButtonGroup) and press Enter. `npm run showcase:fresh`
+rebuilds everything first.
+
+## Test your app
+
+`sytui/testing` mounts your tree on a real native session behind scripted
+terminal streams. Queries read the accessible role and name; a user object
+drives keyboard, pointer, resize and time.
+
+```tsx
+import assert from "node:assert/strict";
+import test from "node:test";
+import { render } from "sytui/testing";
+import { App } from "./app.tsx";
+
+test("counts presses", async () => {
+  const view = await render(<App />, { columns: 40, rows: 10 });
+  try {
+    await view.user.press(view.getByRole("button", { name: "Add one" }));
+    assert.match(view.frame(), /count: 1/u);
+    await view.user.keyboard("{Enter}");
+    assert.match(view.frame(), /count: 2/u);
+    await view.user.resize(20, 10);
+  } finally {
+    await view.unmount();
+  }
+});
+```
+
+Motion runs on the native clock, which only moves when you call
+`user.advanceTime(ms)`, so transition and animation tests are deterministic.
+
+## Contributing
+
+See [CONTRIBUTING.md](../CONTRIBUTING.md) for the gate and
+[architecture.md](architecture.md) for how the pieces fit.

@@ -399,8 +399,8 @@ export function renderComposer() {
 ```
 
 Keep the controller alive for the workflow and dispose it when the workflow
-closes. The [website chat guide](../../../docs/site/guides/website-chat.md) has a
-complete copyable example and deterministic keyboard/pointer checks.
+closes.
+The showcase (`npm run showcase`) has complete, runnable examples.
 
 - Navigation and commands: `Breadcrumb`, `List`, `Table`, `Tabs`, `Tree`, `Menu`,
   `ContextMenu`, and `CommandPalette`.

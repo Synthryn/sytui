@@ -776,7 +776,7 @@ void test("authenticates a clean runner toolchain independently of process local
 
 void test("authenticates the preinstalled Linux producer in native-building Forgejo jobs", () => {
   const workflow = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
-  for (const job of ["check", "docs", "native-artifacts", "native-artifact-aggregate"]) {
+  for (const job of ["check", "native-artifacts", "native-artifact-aggregate"]) {
     const block = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z][a-z-]+:\\n|$)`, "u").exec(
       workflow,
     )?.[1];
@@ -882,44 +882,4 @@ void test("pins CI producer actions, sanitizer, and documentation dependencies",
   const nightly = sanitizerJob.match(/rustc \+(nightly-\d{4}-\d{2}-\d{2}) --version/u)?.[1];
   assert.ok(nightly);
   assert.match(sanitizerJob, new RegExp(`cargo-dev\\.mjs \\+${nightly} test`, "u"));
-
-  const docsStart = workflow.indexOf("\n  docs:\n");
-  const docsEnd = workflow.indexOf("\n  unicode-contract:\n", docsStart);
-  assert.notEqual(docsStart, -1);
-  assert.notEqual(docsEnd, -1);
-  const docsJob = workflow.slice(docsStart, docsEnd);
-  const pythonPin = docsJob.match(/sys\.version_info\[:3\] == \((\d+), (\d+), (\d+)\)/u);
-  assert.ok(pythonPin);
-  assert.equal(`${pythonPin[1]}.${pythonPin[2]}`, "3.12");
-  assert.match(docsJob, /pip install[^\n]*--require-hashes[^\n]*-r docs\/requirements\.txt/u);
-
-  const lock = readFileSync(join(ROOT, "docs/requirements.txt"), "utf8");
-  assert.equal(
-    readFileSync(join(ROOT, "docs/requirements.in"), "utf8"),
-    "# Direct documentation build dependency.\nzensical==0.0.59\n",
-  );
-  assert.match(lock, /uv pip compile --python-version 3\.12 --universal --generate-hashes/u);
-  assert.match(
-    lock,
-    /^zensical==0\.0\.59 \\\n(?:    --hash=sha256:[0-9a-f]{64} \\\n)+    --hash=sha256:[0-9a-f]{64}$/mu,
-  );
-  let entryCount = 0;
-  let hashCount = 0;
-  let inEntry = false;
-  for (const line of lock.split(/\r?\n/u)) {
-    if (line.trim() === "" || line.startsWith("#")) continue;
-    if (/^\s/u.test(line)) {
-      assert.equal(inEntry, true, line);
-      assert.match(line.trim(), /^--hash=sha256:[0-9a-f]{64}(?: \\)?$/u, line);
-      hashCount += 1;
-      continue;
-    }
-    if (inEntry) assert.ok(hashCount > 0);
-    assert.match(line, /^[A-Za-z0-9_.-]+==[^\s\\]+ \\$/u, line);
-    entryCount += 1;
-    inEntry = true;
-    hashCount = 0;
-  }
-  assert.ok(entryCount > 0);
-  assert.ok(hashCount > 0);
 });

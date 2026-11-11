@@ -133,6 +133,7 @@ rerender }`.
 
 ### Removed
 
+- The Zensical documentation website (`docs/site`, `zensical.toml`, `docs/requirements*.txt`, the CI `docs` job, `npm run docs:*`, the generated component and Tailwind reference pages and their link/cookbook checks). The showcase is the component documentation; `docs/getting-started.md` and `docs/architecture.md` are rewritten for the current API and architecture.
 - The native per-token class classifier and its host loader.
 - The Rust style bundle, its source scanner and `style-bundle` binary.
 - `@sytui/extension-sdk`, `@sytui/extension-host`, the Go, Python (PyO3) and C ABI

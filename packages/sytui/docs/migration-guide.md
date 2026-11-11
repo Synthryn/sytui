@@ -398,7 +398,7 @@ it never claims that omitted content was rendered in full.
 
 SyTUI supports a bounded Tailwind/CSS migration path. Keep component state and
 commands in the application, then classify each style input against the
-generated [compatibility reference](https://github.com/Synthryn/sytui/blob/dev/docs/site/reference/tailwind-compatibility.md).
+Tailwind support claims in `@sytui/core`.
 `className` and typed `style` stay on the public `sytui`/`sytui/ui` boundary;
 stylesheet-aware adapters may use the exported `@sytui/core` contract. None of
 these paths create a DOM or promise browser CSS pixels.

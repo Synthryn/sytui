@@ -13,7 +13,7 @@
 // cannot render, so pixels are never captured: the receipt is transcript-only.
 //
 // ConPTY is a different route: it is probed separately by `conpty-probe.js`
-// (docs/site/support/terminal-routes.md records the result).
+// (its receipt records the result).
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {

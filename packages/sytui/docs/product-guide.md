@@ -130,14 +130,12 @@ export function navigation(columns: number, open: boolean, remoteSession: boolea
 does not promise a terminal timeline; `motion: "none"`, `reducedMotion`, and
 `remoteSession` select a static presentation. Tailwind/CSS transitions,
 durations, animations, and keyframes remain unsupported by the current typed
-terminal motion route. Use the [animation and motion cookbook](../../../docs/site/guides/animation-and-motion.md)
-for the full boundary and deterministic test recipe.
+terminal motion route.
 
 For custom responsive styles, call `responsiveConditions(viewport)` and merge
 them with `withResponsiveStyle(style, viewport)`. The helpers provide
 cell-based `narrow`, `wide`, and `compact` evidence; they do not emulate
-browser pixels. The [responsive layout recipe](../../../docs/site/guides/responsive-layout.md)
-shows the strict TypeScript form and resize boundaries.
+browser pixels.
 
 ## Controlled forms
 

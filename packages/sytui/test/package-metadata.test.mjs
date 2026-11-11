@@ -439,7 +439,7 @@ test("documents the current incubation-alpha contract", () => {
 
 test("requires the declared Node evidence cell in standalone CI", () => {
   const workflow = readFileSync(CI_WORKFLOW, "utf8");
-  const checkJob = workflowSection(workflow, "check", "docs");
+  const checkJob = workflowSection(workflow, "check", "unicode-contract");
   assert.match(checkJob, /node-version: "22\.22\.1"\s*$/mu);
   assert.match(checkJob, /unset CARGO_INCREMENTAL CARGO_NET_OFFLINE CARGO_TERM_COLOR/u);
   assert.match(checkJob, /node scripts\/ci\/ci-check-unprivileged\.mjs/u);

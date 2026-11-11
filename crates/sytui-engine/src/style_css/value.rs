@@ -269,9 +269,7 @@ impl Reason {
             Self::UnsupportedValue => {
                 "use a value with a terminal meaning (see the property's supported keywords and units in the diagnostic detail)"
             }
-            Self::RouteLimited => {
-                "remove the utility; the cell route has no equivalent (see docs/architecture.md route-limitation table)"
-            }
+            Self::RouteLimited => "remove the utility; the cell route has no equivalent",
             Self::InvalidValue => "fix the value so it matches the property grammar",
             Self::UnresolvedVariable => {
                 "define the custom property in the theme/candidate set or add a var() fallback"

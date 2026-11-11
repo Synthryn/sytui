@@ -389,7 +389,7 @@ void test("Forgejo keeps staging qualification and master/native protections whi
       );
     }
   }
-  for (const job of ["check", "docs", "unicode-contract", "rust", "rust-sanitizer"]) {
+  for (const job of ["check", "unicode-contract", "rust", "rust-sanitizer"]) {
     const block = source.match(
       new RegExp(`^  ${job}:\\n([\\s\\S]*?)(?=^  [a-z][a-z-]+:|(?![\\s\\S]))`, "mu"),
     )?.[1];
@@ -535,7 +535,7 @@ void test("delegation drains PID races and restores in controller/process/mount 
 
 void test("Forgejo partitions every packed workspace without changing the local gate", () => {
   const source = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
-  const check = source.match(/^  check:\n([\s\S]*?)(?=^  docs:)/mu)?.[1];
+  const check = source.match(/^  check:\n([\s\S]*?)(?=^  unicode-contract:)/mu)?.[1];
   assert.ok(check);
   assert.match(check, /runs-on: homelab\n/u);
   assert.match(check, /node scripts\/ci\/ci-check-unprivileged\.mjs/u);

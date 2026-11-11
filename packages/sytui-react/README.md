@@ -121,8 +121,7 @@ terminal clipboard (`write(text)`) and the live capability evidence
   and command-driven: selection and values come from props, interaction runs a
   `commandId`. Icons paint as vectors on Kitty graphics routes and draw their
   text fallback on cell routes. The kit is built on the classic JSX runtime so
-  the React version check runs before any JSX runtime loads. See the
-  [kit reference](../../docs/site/reference/kit.md).
+  the React version check runs before any JSX runtime loads.
 
 ## Catalogue migration slice
 

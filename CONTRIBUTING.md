@@ -25,7 +25,7 @@ routes rather than duplicating the manifest. The scripts behind them are grouped
 by role under [`scripts/`](scripts/README.md):
 
 - `npm run check` is the root build, type, lint, format, test, and package gate.
-  It does not run `npm run check:rust` or `npm run docs:check`. It runs
+  It does not run `npm run check:rust`. It runs
   `check:serial` (the canonical, ordered list of gates) as a dependency graph:
   the native and TypeScript builds overlap, then independent gates, test files,
   and pack checks run concurrently within CPU and memory budgets
@@ -87,10 +87,7 @@ by role under [`scripts/`](scripts/README.md):
   false-positive limits are documented in `scripts/check/lint-tests.mjs`.
 - `npm run test` runs root and workspace tests; `npm run pack` runs package
   checks. Use the workspace commands below for focused package validation.
-- `npm run docs:check` checks generated references and documentation links.
-  Regenerate component docs with `npm run docs:components:write` and
-  Tailwind compatibility docs with `npm run docs:tailwind:write`, then rerun
-  the check. `npm run catalogue:export` regenerates the component catalogue;
+- `npm run catalogue:export` regenerates the component catalogue;
   `npm run catalogue:check` verifies its manifest and generated TypeScript/Rust projections.
 - Build routes are `npm run build`, `npm run build:typescript`, and
   `npm run build:styles`; `npm run clean` removes generated build output.
