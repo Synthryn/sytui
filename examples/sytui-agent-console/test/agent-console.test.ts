@@ -60,7 +60,7 @@ const jobsRow = (rendered: RenderResult, job: string) =>
 
 describe("agent console consumer", () => {
   it("keeps the packed surface on public SyTUI roots", () => {
-    expect(manifestFile.publicImports).toEqual(["@sytui/react", "sytui", "sytui/testing"]);
+    expect(manifestFile.publicImports).toEqual(["sytui", "sytui/testing"]);
   });
 
   it("normalizes one-byte and burst stream delivery to the same entries", () => {

@@ -8,7 +8,10 @@ import { tmpdir } from "node:os";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
-import { graphemeMetrics, graphemeSegments } from "@sytui/controllers";
+import {
+  graphemeMetrics,
+  graphemeSegments,
+} from "../../../packages/sytui/dist/controllers/text-input-graphemes.js";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
 import {
@@ -230,7 +233,6 @@ void test("declares the supported facade metadata and compiler paths", () => {
   assert.deepEqual(sytuiManifest.publicImports, ["sytui"]);
   assert.equal(Object.hasOwn(sytuiManifest, "artifactDigest"), false);
   assert.deepEqual(manifest.peerDependencies, {
-    "@sytui/react": "0.0.0",
     react: ">=19.3.0 <20",
     sytui: "0.0.0",
   });
@@ -251,7 +253,7 @@ void test("declares the supported facade metadata and compiler paths", () => {
     assert.equal(config.compilerOptions.paths.sytui[0], "../../packages/sytui/dist/index.d.ts");
     assert.deepEqual(
       Object.keys(config.compilerOptions.paths).filter((name) => name.startsWith("@sytui/")),
-      ["@sytui/react", "@sytui/react/jsx-runtime", "@sytui/react/jsx-dev-runtime"],
+      [],
     );
   }
 });

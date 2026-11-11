@@ -19,7 +19,6 @@ describe("agent-console JSX configuration", () => {
       jsxImportSource: "sytui",
     });
     expect(buildConfig.compilerOptions.paths).toEqual({
-      "@sytui/react": ["../../packages/sytui-react/dist/index.d.ts"],
       sytui: ["../../packages/sytui/dist/index.d.ts"],
       "sytui/jsx-runtime": ["../../packages/sytui/dist/jsx-runtime.d.ts"],
       "sytui/jsx-dev-runtime": ["../../packages/sytui/dist/jsx-dev-runtime.d.ts"],
@@ -54,10 +53,6 @@ describe("agent-console JSX configuration", () => {
       {
         find: /^sytui\/jsx-dev-runtime$/u,
         replacement: builtOutput("../../packages/sytui/dist/jsx-dev-runtime.bundle.js"),
-      },
-      {
-        find: /^@sytui\/react$/u,
-        replacement: builtOutput("../../packages/sytui-react/dist/index.bundle.js"),
       },
       { find: /^sytui$/u, replacement: builtOutput("../../packages/sytui/dist/index.bundle.js") },
     ]);

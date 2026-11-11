@@ -1,6 +1,5 @@
 import { useSyncExternalStore, type ReactElement } from "react";
-import { Button, GridList, GridListItem, Heading } from "sytui";
-import { useRenderContext } from "sytui";
+import { Button, GridList, GridListItem, Heading, useRenderContext } from "sytui";
 import { AgentStream } from "./components.tsx";
 import { createConsoleStore, type ConsoleStore } from "./console-store.ts";
 import { TranscriptStore, type TranscriptEntry } from "./transcript.ts";

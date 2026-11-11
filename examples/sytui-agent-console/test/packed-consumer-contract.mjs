@@ -108,7 +108,7 @@ export function resolveNativeHostCell({ cells, records, manifest, provenance }) 
 export function assertExactInternalPins(manifests) {
   const versions = new Map(
     [...manifests.entries()]
-      .filter(([name]) => name === "sytui" || name.startsWith("@sytui/"))
+      .filter(([name]) => name === "sytui")
       .map(([name, manifest]) => [name, manifest.version]),
   );
   for (const [name, manifest] of manifests) {

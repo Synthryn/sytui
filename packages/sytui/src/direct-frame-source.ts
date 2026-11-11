@@ -1,6 +1,6 @@
 import type { NativeMutationTransactionAllocator } from "./host/index.ts";
 import type { DirectCommit, DirectRoot, NativeStyleProblem } from "./react/index.ts";
-import type { DirectEnvironment } from "./react/host-internal.ts";
+import type { DirectEnvironment } from "./react/direct/environment.ts";
 import type { DirectFramePublisher } from "./direct-frame-publisher.ts";
 import { directOverlayRequest } from "./direct-overlay-followup.ts";
 import { predictedFocus } from "./direct-style-states.ts";

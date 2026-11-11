@@ -56,10 +56,14 @@ void test("rejects non-exact internal pins and forged lock resolutions", () => {
     () =>
       assertExactInternalPins(
         new Map([
-          ["@sytui/core", { name: "@sytui/core", version: "0.0.0", dependencies: {} }],
+          ["sytui", { name: "sytui", version: "0.0.0", dependencies: {} }],
           [
-            "sytui",
-            { name: "sytui", version: "0.0.0", dependencies: { "@sytui/core": "file:../forged" } },
+            "@example/sytui-agent-console",
+            {
+              name: "@example/sytui-agent-console",
+              version: "0.1.0",
+              dependencies: { sytui: "file:../forged" },
+            },
           ],
         ]),
       ),
@@ -151,7 +155,7 @@ void test("requires every lock entry to resolve to its exact archive and integri
             lockfileVersion: 3,
             packages: {
               "": { dependencies: { sytui: "file:sytui.tgz" } },
-              "node_modules/@sytui/core": {
+              "node_modules/sytui-other": {
                 resolved: "file:sytui.tgz",
                 integrity,
                 version: "0.0.0",

@@ -10,17 +10,7 @@ const execFileAsync = promisify(execFile);
 const exampleDirectory = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const repositoryDirectory = path.resolve(exampleDirectory, "../..");
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
-const packageDirectories = [
-  "packages/sytui-spec",
-  "packages/sytui-core",
-  "packages/sytui-controllers",
-  "packages/sytui",
-  "packages/sytui-jsx",
-  "packages/sytui-testing",
-  "packages/sytui-react",
-  "packages/sytui",
-  "examples/sytui-showcase",
-];
+const packageDirectories = ["packages/sytui", "examples/sytui-showcase"];
 const runtime = readRuntime();
 
 async function pack(directory, destination) {

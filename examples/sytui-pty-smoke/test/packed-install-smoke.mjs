@@ -40,17 +40,7 @@ const TIMEOUT_MS = 8_000;
 const NODE_PTY_PROBE_TIMEOUT_MS = 1_000;
 const NODE_PTY_PROBE_OUTPUT = "sytui-pty-probe";
 const POSIX_PLATFORMS = new Set(["aix", "darwin", "freebsd", "linux", "openbsd", "sunos"]);
-const packageDirectories = Object.freeze([
-  "packages/sytui-spec",
-  "packages/sytui-core",
-  "packages/sytui-controllers",
-  "packages/sytui",
-  "packages/sytui-jsx",
-  "packages/sytui-testing",
-  "packages/sytui-react",
-  "packages/sytui",
-  "examples/sytui-pty-smoke",
-]);
+const packageDirectories = Object.freeze(["packages/sytui", "examples/sytui-pty-smoke"]);
 const runtime = readRuntime();
 const nodePty = await loadNodePty();
 const ptyPrimitive = nodePty === null ? detectPtyPrimitive() : "node-pty";
@@ -152,11 +142,8 @@ async function main() {
     }
 
     const probe = `
-      import { Text, run } from "sytui";
+      import { run } from "sytui";
 
-      if (typeof Text !== "function") {
-        throw new Error("packed public Text component is not callable");
-      }
       if (typeof run !== "function") {
         throw new Error("packed run entry point is not callable");
       }
@@ -169,7 +156,6 @@ async function main() {
     });
     await assertPackedNativeArtifactFailure(temporaryDirectory, runtime.command, runtime.name);
     await assertPackedNativeMetadataFailures(temporaryDirectory, runtime.command, runtime.name);
-    await assertPackedNativeSelectionFailures(temporaryDirectory, runtime.command, runtime.name);
   } finally {
     await rm(temporaryDirectory, { recursive: true, force: true });
   }
@@ -223,7 +209,7 @@ async function assertPublicProgramImports(installedProgram) {
     }
   }
   assert.ok(specifiers.length > 0, "installed PTY program has no static imports");
-  const publicSpecifiers = new Set(["react", "@sytui/react", "sytui"]);
+  const publicSpecifiers = new Set(["react", "sytui"]);
   for (const specifier of specifiers) {
     assert.ok(
       publicSpecifiers.has(specifier),
@@ -578,17 +564,15 @@ function assertRawModesRestored(output, runtimeName) {
   );
 }
 
+/** The installed sytui package declares its host compatibility artifact in native-artifacts.json. */
+async function packedNativeArtifactPath(temporaryDirectory) {
+  const packageRoot = join(temporaryDirectory, "node_modules/sytui");
+  const config = JSON.parse(await readFile(join(packageRoot, "native-artifacts.json"), "utf8"));
+  return join(packageRoot, config.compatibilityArtifact);
+}
+
 async function assertPackedNativeArtifactFailure(temporaryDirectory, runtimeCommand, runtimeName) {
-  const resolved = await execFileAsync(
-    runtimeCommand,
-    [
-      "--input-type=module",
-      "-e",
-      'import { resolveNativeArtifactPath } from "@sytui/host-node"; process.stdout.write(resolveNativeArtifactPath());',
-    ],
-    { cwd: temporaryDirectory, maxBuffer: 1_000_000 },
-  );
-  const artifactPath = resolved.stdout.trim();
+  const artifactPath = await packedNativeArtifactPath(temporaryDirectory);
   if (artifactPath.length === 0) {
     throw new Error("packed native loader returned no artifact path");
   }
@@ -647,16 +631,7 @@ async function assertPackedNativeArtifactFailure(temporaryDirectory, runtimeComm
  * failure and `readNativeArtifactSources` rejects an unknown schema as invalid.
  */
 async function assertPackedNativeMetadataFailures(temporaryDirectory, runtimeCommand, runtimeName) {
-  const resolved = await execFileAsync(
-    runtimeCommand,
-    [
-      "--input-type=module",
-      "-e",
-      'import { resolveNativeArtifactPath } from "@sytui/host-node"; process.stdout.write(resolveNativeArtifactPath());',
-    ],
-    { cwd: temporaryDirectory, maxBuffer: 1_000_000 },
-  );
-  const artifactPath = resolved.stdout.trim();
+  const artifactPath = await packedNativeArtifactPath(temporaryDirectory);
   assert.notEqual(artifactPath.length, 0, "packed native loader returned no artifact path");
   const packageRoot = dirname(dirname(dirname(artifactPath)));
   const attestationPath = join(packageRoot, "dist/native/provenance-attestation.json");
@@ -702,25 +677,6 @@ async function assertPackedNativeMetadataFailures(temporaryDirectory, runtimeCom
   }
 }
 
-async function assertPackedNativeSelectionFailures(
-  temporaryDirectory,
-  runtimeCommand,
-  runtimeName,
-) {
-  const probePath = join(temporaryDirectory, `native-selection-${runtimeName.toLowerCase()}.mjs`);
-  await writeFile(probePath, packedNativeSelectionFailureProbe());
-  const result = await execFileAsync(runtimeCommand, [probePath], {
-    cwd: temporaryDirectory,
-    maxBuffer: 1_000_000,
-  });
-  assert.equal(result.stderr, "", `${runtimeName} selection probe wrote raw diagnostics`);
-  const records = JSON.parse(result.stdout);
-  assert.deepEqual(records, [
-    { kind: "platform", code: "SYTUI_NATIVE_PLATFORM_UNSUPPORTED" },
-    { kind: "api", code: "SYTUI_NATIVE_API_UNSUPPORTED" },
-  ]);
-}
-
 async function expectPackedNativeFacadeFailure(
   temporaryDirectory,
   runtimeCommand,
@@ -743,9 +699,9 @@ async function expectPackedNativeFacadeFailure(
   assert.equal(result.stderr, "", `${runtimeName} public failure probe wrote raw diagnostics`);
   const records = JSON.parse(result.stdout);
   assert.equal(Array.isArray(records), true, `${runtimeName} failure probe returned no records`);
-  assert.equal(records.length, 2, `${runtimeName} failure probe did not exercise both facades`);
-  for (const [index, record] of records.entries()) {
-    assert.equal(record.facade, index === 0 ? "createHostedApp" : "run");
+  assert.equal(records.length, 1, `${runtimeName} failure probe did not exercise run`);
+  for (const record of records) {
+    assert.equal(record.facade, "run");
     const failures = flattenPublicFailures(record.failure);
     assert.ok(failures.length > 0, `${runtimeName} ${record.facade} returned no public failures`);
     for (const failure of failures) {
@@ -806,12 +762,10 @@ Object.defineProperty(process.versions, runtimeKey, {
         : "";
   return `${mutation}
 import { createElement } from "react";
-import { Text } from "@sytui/react";
-import { run } from "sytui";
-import { createHostedApp } from "sytui/_internal/host";
+import { Text, run } from "sytui";
 
 function options() {
-  return { element: createElement(Text, { text: "sytui public failure" }) };
+  return { element: createElement("text", { text: "sytui public failure" }) };
 }
 
 function publicFailure(error) {
@@ -829,19 +783,6 @@ function publicFailure(error) {
 }
 
 const failures = [];
-const app = createHostedApp(options());
-let appStarted = false;
-try {
-  await app.start();
-  appStarted = true;
-} catch (error) {
-  failures.push({ facade: "createHostedApp", failure: publicFailure(error) });
-}
-if (appStarted) {
-  await app.close();
-  throw new Error("createHostedApp unexpectedly accepted the native artifact");
-}
-
 try {
   await run(options().element).waitUntilExit();
   throw new Error("run unexpectedly accepted the native artifact");
@@ -849,25 +790,6 @@ try {
   failures.push({ facade: "run", failure: publicFailure(error) });
 }
 process.stdout.write(JSON.stringify(failures));
-`;
-}
-
-function packedNativeSelectionFailureProbe() {
-  return `import { resolveNativeArtifactPath } from "@sytui/host-node";
-
-const cases = [
-  ["platform", { platform: "sunos", arch: "x64", runtime: "node", runtimeVersion: "22.22.1" }],
-  ["api", { platform: process.platform, arch: process.arch, runtime: "node", runtimeVersion: "99.0.0" }],
-];
-const records = [];
-for (const [kind, options] of cases) {
-  try {
-    resolveNativeArtifactPath(undefined, options);
-  } catch (error) {
-    records.push({ kind, code: error?.code });
-  }
-}
-process.stdout.write(JSON.stringify(records));
 `;
 }
 

@@ -50,28 +50,8 @@ import {
 const execFileAsync = promisify(execFile);
 const exampleDirectory = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const repositoryDirectory = path.resolve(exampleDirectory, "../..");
-const packageDirectories = [
-  "packages/sytui-spec",
-  "packages/sytui-core",
-  "packages/sytui-controllers",
-  "packages/sytui",
-  "packages/sytui-jsx",
-  "packages/sytui-testing",
-  "packages/sytui-react",
-  "packages/sytui",
-  "examples/sytui-agent-console",
-];
-const packagedClosureNames = Object.freeze([
-  "@sytui/spec",
-  "@sytui/core",
-  "@sytui/controllers",
-  "@sytui/host-node",
-  "@sytui/jsx",
-  "@sytui/testing",
-  "@sytui/react",
-  "sytui",
-  "@example/sytui-agent-console",
-]);
+const packageDirectories = ["packages/sytui", "examples/sytui-agent-console"];
+const packagedClosureNames = Object.freeze(["sytui", "@example/sytui-agent-console"]);
 const runtime = readRuntime();
 const GIT_COMMAND = trustedCommand("git");
 const TAR_COMMAND = trustedCommand("tar");
@@ -540,7 +520,7 @@ async function copyArchiveMembers(archive, members, destination, environment) {
 
 async function restoreCandidateArtifacts(candidate, exportRoot, environment) {
   if (candidate === undefined) {
-    throw new Error("packed external consumer candidate is missing @sytui/host-node");
+    throw new Error("packed external consumer candidate is missing sytui");
   }
   const hostRoot = path.join(exportRoot, "packages/sytui");
   const nativeMembers = await copyArchiveMembers(
@@ -1117,17 +1097,11 @@ async function assertFixtureContract() {
   if (packageFile.dependencies?.sytui !== "0.0.0") {
     throw new Error("agent-console runtime must depend on the public sytui package");
   }
-  if (Object.hasOwn(packageFile.devDependencies ?? {}, "@sytui/testing")) {
-    throw new Error("agent-console tests use sytui/testing, not the @sytui/testing package");
-  }
 
   const manifest = JSON.parse(
     await readFile(path.join(exampleDirectory, "sytui.manifest.json"), "utf8"),
   );
-  if (
-    JSON.stringify(manifest.publicImports) !==
-    JSON.stringify(["@sytui/react", "sytui", "sytui/testing"])
-  ) {
+  if (JSON.stringify(manifest.publicImports) !== JSON.stringify(["sytui", "sytui/testing"])) {
     throw new Error("agent-console manifest must name only public SyTUI roots");
   }
   if (Object.hasOwn(manifest, "artifactDigest")) {
@@ -1164,7 +1138,7 @@ async function assertTypoPropRejected(
     target: "ES2024",
     types: [],
     jsx: "react-jsx",
-    jsxImportSource: "@sytui/react",
+    jsxImportSource: "sytui",
   };
   await writeFile(
     configPath,
@@ -1264,7 +1238,7 @@ async function main() {
       await restoreLocalArtifacts(exported.exportRoot);
     } else {
       await restoreCandidateArtifacts(
-        closureArchives.get("@sytui/host-node"),
+        closureArchives.get("sytui"),
         exported.exportRoot,
         environment,
       );
@@ -1394,7 +1368,7 @@ async function main() {
       } from "@example/sytui-agent-console";
       import { Button, componentThemeCss, run } from "sytui";
       import { render } from "sytui/testing";
-      import { useRenderContext } from "@sytui/react";
+      import { useRenderContext } from "sytui";
 
       for (const value of [
         createAgentConsoleModel,
@@ -1409,7 +1383,6 @@ async function main() {
       const nodeModulesUrl = new URL("node_modules/", import.meta.url).href;
       for (const packageName of [
         "@example/sytui-agent-console",
-        "@sytui/react",
         "sytui",
         "sytui/testing",
       ]) {

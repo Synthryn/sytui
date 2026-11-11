@@ -15,8 +15,11 @@ import {
   componentThemeCss,
   run,
   type ComponentDoc,
+  useApp,
+  useClipboard,
+  useRenderContext,
+  type SytuiClipboard,
 } from "sytui";
-import { useApp, useClipboard, useRenderContext, type SytuiClipboard } from "sytui";
 import type { AppPage, AppPageProps } from "./app-page.ts";
 import { filterDocs } from "./filter.ts";
 import { DocPage, ROLE } from "./page.tsx";

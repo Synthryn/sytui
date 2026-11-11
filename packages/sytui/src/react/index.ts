@@ -61,7 +61,7 @@ export type {
   NodeAllocator,
   TransactionAllocator,
 } from "./direct/contract.ts";
-export type { JSX } from "./jsx-runtime.ts";
-export type { ReactIntrinsicProps } from "./jsx-runtime.ts";
+export type { JSX } from "../jsx-runtime.ts";
+export type { ReactIntrinsicProps } from "../jsx-runtime.ts";
 export type { UIActionContext, UIActionHandler } from "../jsx/index.ts";
 export const useSyncExternalStore: typeof React.useSyncExternalStore = React.useSyncExternalStore;

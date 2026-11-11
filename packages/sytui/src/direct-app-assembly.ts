@@ -9,11 +9,11 @@ import {
   type DirectRoot,
   type ReactRootCommittedObserver,
 } from "./react/index.ts";
+import { createClassPolicy } from "./react/direct/classes.ts";
 import {
-  createClassPolicy,
   createDirectEnvironment,
   type DirectEnvironmentOptions,
-} from "./react/host-internal.ts";
+} from "./react/direct/environment.ts";
 import { DirectFramePublisher } from "./direct-frame-publisher.ts";
 
 import { DirectFrameSignals, createDirectFrameSource } from "./direct-frame-source.ts";

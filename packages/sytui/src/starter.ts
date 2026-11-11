@@ -431,12 +431,10 @@ set -eu
 SYTUI_ROOT=/absolute/path/to/sytui
 APP_ROOT=/absolute/path/to/generated-app
 PACK_DIR="$(mktemp -d)"
-for package in sytui-spec sytui-core sytui-controllers sytui-host-node sytui-jsx sytui-react sytui-testing sytui; do
-  npm --prefix "$SYTUI_ROOT/packages/$package" run build --silent
-  (cd "$SYTUI_ROOT/packages/$package" && npm pack \\
-    --ignore-scripts --pack-destination "$PACK_DIR" --silent
-  )
-done
+npm --prefix "$SYTUI_ROOT/packages/sytui" run build --silent
+(cd "$SYTUI_ROOT/packages/sytui" && npm pack \\
+  --ignore-scripts --pack-destination "$PACK_DIR" --silent
+)
 npm --prefix "$APP_ROOT" install --offline --ignore-scripts --no-audit --no-fund \\
   --package-lock=false --no-save "$PACK_DIR"/sytui-*.tgz
 npm --prefix "$APP_ROOT" run check
@@ -444,7 +442,7 @@ npm --prefix "$APP_ROOT" run check
 
 The checkout's normal development dependencies must already be available
 locally for the TypeScript compiler, and the offline npm cache must hold
-the React runtime (\`react\` and \`react-reconciler\`) that \`@sytui/react\`
+the React runtime (\`react\` and \`react-reconciler\`) that \`sytui\`
 resolves, plus the \`tailwindcss\` and \`postcss\` runtime of \`sytui\` with
 its dependencies (\`nanoid\`, \`picocolors\`, \`source-map-js\`). The install command never contacts a
 registry, runs package install hooks, or publishes an archive. Run the app with

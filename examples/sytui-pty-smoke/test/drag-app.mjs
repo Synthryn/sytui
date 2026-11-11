@@ -1,8 +1,14 @@
 import { appendFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createElement, useState } from "react";
-import { useRenderContext } from "@sytui/react";
-import { ListBox, ListBoxItem, componentThemeCss, run, useDragAndDrop } from "sytui";
+import {
+  ListBox,
+  ListBoxItem,
+  componentThemeCss,
+  run,
+  useDragAndDrop,
+  useRenderContext,
+} from "sytui";
 
 const tracePath = process.env.SYTUI_PTY_DRAG_TRACE;
 if (tracePath === undefined) throw new Error("PTY drag observation path is required");

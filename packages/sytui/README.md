@@ -94,12 +94,11 @@ interaction observers, every `defineConfig` setting and advanced host options,
 and returns a handle `{ exit(), waitUntilExit(), rerender(element) }`. It
 installs process interrupt handlers, restores the terminal on a signal or fatal
 failure, and consumes raw Ctrl-C before application handlers. A component
-leaves through `useApp().exit()` from `@sytui/react`; exiting unmounts React
+leaves through `useApp().exit()` from `sytui`; exiting unmounts React
 and cleans effects, subscriptions and owned action registrations.
 
 ```tsx
-import { useApp } from "@sytui/react";
-import { Button, run } from "sytui";
+import { Button, run, useApp } from "sytui";
 
 function Quit() {
   const app = useApp();

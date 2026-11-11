@@ -18,16 +18,7 @@ const npmInvocation =
     : typeof process.versions.bun === "string"
       ? { command: "npm.cmd", args: [], shell: true }
       : { ...resolveNpmInvocation(), shell: false };
-const packageNames = Object.freeze([
-  "@sytui/spec",
-  "@sytui/core",
-  "@sytui/controllers",
-  "@sytui/host-node",
-  "@sytui/jsx",
-  "@sytui/testing",
-  "sytui",
-  "@example/sytui-pty-smoke",
-]);
+const packageNames = Object.freeze(["sytui", "@example/sytui-pty-smoke"]);
 const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
 const ALT_SCREEN_SETUP = "\u001b[?1049h";
 const ALT_SCREEN_TEARDOWN = "\u001b[?1049l";

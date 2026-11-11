@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from "react";
 import { expect, it, vi } from "vitest";
 import type { UIActionContext } from "../../src/jsx/index.ts";
-import { createDirectEnvironment } from "../../src/react/host-internal.ts";
+import { createDirectEnvironment } from "../../src/react/direct/environment.ts";
 import { useAction, useFocusRequest, useRenderContext } from "../../src/react/index.ts";
 import { createHarness } from "./direct-helpers.ts";
 

@@ -43,6 +43,6 @@ store merges their notifications into `useSyncExternalStore`, so a burst of
 stream chunks renders once. Stream delivery is batched into bounded transcript
 updates while the controller retains only its configured entry and byte limits.
 
-The example intentionally imports only `@sytui/react`, `sytui` (components,
-controllers and action helpers), and `@sytui/testing`. It does not require a provider, credential, terminal binary,
+The example intentionally imports only `sytui` (components, controllers, hooks and
+action helpers) and `sytui/testing`. It does not require a provider, credential, terminal binary,
 or network connection for its headless tests.
