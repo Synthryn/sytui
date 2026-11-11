@@ -1,627 +1,498 @@
-import { useSyncExternalStore, type ReactElement } from "react";
 import {
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+  type RefObject,
+} from "react";
+import {
+  Autocomplete,
   Button,
-  CodeBlock,
-  CommandPalette,
+  Cell,
+  Column,
   Dialog,
-  Editor,
+  DialogTrigger,
+  Heading,
+  Input,
+  ListBox,
+  ListBoxItem,
+  Menu,
+  MenuItem,
+  Modal,
+  Row,
+  SearchField,
+  Table,
+  TableBody,
+  TableHeader,
+  TextArea,
+  TextField,
+  Virtualizer,
+  type KeyboardEvent,
+} from "sytui";
+import { useRenderContext, type DirectHandle } from "@sytui/react";
+import type { AgentConsoleActions, AgentConsoleState } from "./model.ts";
+import type { ConsoleStore } from "./console-store.ts";
+import type { TranscriptStore } from "./transcript.ts";
+import {
+  AgentStream,
+  CodeBlock,
+  keyDown,
   KeyboardLegend,
   Markdown,
-  Panel,
-  Stack,
+  role,
   StatusBar,
-  Table,
-  Text,
-  Transcript,
-  VirtualizedList,
-  useRenderContext,
-  type TableRow,
-} from "@sytui/react";
-import { createActionBinding, type TableColumn } from "sytui/ui";
-import type { AgentConsoleControllers, AgentConsoleState } from "./model.ts";
-import type { ConsoleStore } from "./console-store.ts";
+  type LegendItem,
+} from "./components.tsx";
 
-const ACTIVITY_COUNT = 10_000;
-const ACTIVITY_VIEWPORT_ROWS = 8;
-const HEADER_ROWS = 2;
+const HEADER_ROWS = 1;
 const LEGEND_ROWS = 6;
-const COMPACT_LEGEND_ROWS = 6;
-const ACTIVITY_RENDER_ROWS = ACTIVITY_VIEWPORT_ROWS + 2;
+const ACTIVITY_COUNT = 10_000;
+const ACTIVITY_RENDER_ROWS = 10;
+/** The jobs table, one note row and the note buttons. */
+const MIN_WORKSPACE_ROWS = 7;
 const NARROW_BREAKPOINT = 40;
+const HEADER_NARROW_BREAKPOINT = 48;
 const COMPACT_BREAKPOINT = 80;
 const NARROW_TABLE_BREAKPOINT = 60;
 
-const TABLE_COLUMNS: readonly TableColumn[] = Object.freeze([
-  Object.freeze({ id: "job", label: "job" }),
-  Object.freeze({ id: "state", label: "state" }),
-  Object.freeze({ id: "age", label: "age" }),
+const BUTTON =
+  "px-2 bg-primary text-primary-foreground data-[hovered]:bg-primary/80 data-[focus-visible]:underline";
+const FIELD = "bg-muted px-1 data-[focus-visible]:underline";
+const SURFACE = "flex flex-col gap-1 p-1 bg-background text-foreground";
+
+const JOBS = Object.freeze([
+  Object.freeze({ id: "101", job: "compile", state: "ready", age: "12s" }),
+  Object.freeze({ id: "102", job: "tests", state: "running", age: "8s" }),
+  Object.freeze({ id: "103", job: "release", state: "queued", age: "--" }),
+  Object.freeze({ id: "104", job: "docs", state: "ready", age: "3s" }),
 ]);
 
-const TABLE_ROWS: readonly TableRow[] = Object.freeze([
-  Object.freeze({ id: 101n, cells: ["compile", "ready", "12s"], commandId: "table.select" }),
-  Object.freeze({ id: 102n, cells: ["tests", "running", "8s"], commandId: "table.select" }),
-  Object.freeze({ id: 103n, cells: ["release", "queued", "--"], commandId: "table.select" }),
-  Object.freeze({ id: 104n, cells: ["docs", "ready", "3s"], commandId: "table.select" }),
-]);
-const COMPACT_TABLE_COLUMNS: readonly TableColumn[] = Object.freeze(TABLE_COLUMNS.slice(0, 1));
-const COMPACT_TABLE_ROWS: readonly TableRow[] = Object.freeze(
-  TABLE_ROWS.map((row) => Object.freeze({ ...row, cells: [row.cells[0] ?? ""] })),
-);
-
-const TABLE_NAVIGATION_BINDINGS = Object.freeze([
-  createActionBinding({
-    commandId: "table.selection.previous",
-    title: "previous run job",
-    keyboardRoutes: [{ keys: ["ArrowUp"] }, { keys: ["k"] }],
-    pointerRoutes: [],
-  }),
-  createActionBinding({
-    commandId: "table.selection.next",
-    title: "next run job",
-    keyboardRoutes: [{ keys: ["ArrowDown"] }, { keys: ["j"] }],
-    pointerRoutes: [],
-  }),
-  createActionBinding({
-    commandId: "table.selection.first",
-    title: "first run job",
-    keyboardRoutes: [{ keys: ["Home"] }],
-    pointerRoutes: [],
-  }),
-  createActionBinding({
-    commandId: "table.selection.last",
-    title: "last run job",
-    keyboardRoutes: [{ keys: ["End"] }],
-    pointerRoutes: [],
-  }),
-  createActionBinding({
-    commandId: "table.selection.scroll",
-    title: "scroll run jobs",
-    keyboardRoutes: [],
-    pointerRoutes: [{ gesture: "scroll", button: null }],
-  }),
+const PALETTE_ITEMS = Object.freeze([
+  { id: "command.open", label: "open run" },
+  { id: "command.follow", label: "follow transcript" },
+  { id: "command.save", label: "save note" },
 ]);
 
-const EDITOR_BINDINGS = Object.freeze([
-  createActionBinding({
-    commandId: "editor.focus",
-    title: "focus run note",
-    keyboardRoutes: [{ keys: ["Control+Enter"] }],
-    pointerRoutes: [
-      { gesture: "activate", button: "primary" },
-      { gesture: "drag", button: "primary" },
-    ],
-  }),
-  createActionBinding({
-    commandId: "editor.save",
-    title: "save editor",
-    keyboardRoutes: [{ keys: ["Control+S"] }],
-    pointerRoutes: [],
-  }),
-  createActionBinding({
-    commandId: "editor.cancel",
-    title: "cancel editor",
-    keyboardRoutes: [{ keys: ["Escape"] }],
-    pointerRoutes: [],
-  }),
-]);
-
-const KEYBOARD_LEGEND_ITEMS = Object.freeze([
-  Object.freeze({
+const LEGEND_ITEMS: readonly LegendItem[] = Object.freeze([
+  {
     label: "open palette or dialog",
     keys: ["Enter", "Space"],
     description: "Open the focused command palette or confirmation dialog.",
-  }),
-  Object.freeze({
+    compact: "Enter/Space open",
+  },
+  {
     label: "close overlay or cancel note",
     keys: ["Escape"],
     description: "Close the focused overlay or cancel the note edit.",
-  }),
-  Object.freeze({
+    compact: "Esc close overlay",
+  },
+  {
     label: "move selection",
-    keys: ["ArrowUp", "ArrowDown", "j", "k"],
+    keys: ["ArrowUp", "ArrowDown"],
     description: "Move through jobs or activity rows.",
-  }),
-  Object.freeze({
+    compact: "Up/Down move",
+  },
+  {
     label: "jump selection",
     keys: ["Home", "End"],
     description: "Jump to the first or last visible activity row.",
-  }),
-  Object.freeze({
+    compact: "Home/End jump",
+  },
+  {
     label: "focus run note",
-    keys: ["Control+Enter"],
+    keys: ["Ctrl+Enter"],
     description: "Focus the note editor.",
-  }),
-  Object.freeze({
+    compact: "Ctrl+Enter focus",
+  },
+  {
     label: "save run note",
-    keys: ["Control+S"],
+    keys: ["Ctrl+S"],
     description: "Save the current note.",
-  }),
+    compact: "Ctrl+S save",
+  },
 ]);
 
 type Viewport = Readonly<{ columns: number; rows: number }>;
 
-const FULL_WIDTH = Object.freeze({ kind: "percent" as const, basisPoints: 10_000 });
-
-function cells(value: number): Readonly<{ kind: "cells"; value: number }> {
-  return Object.freeze({ kind: "cells" as const, value });
-}
-
-function clipped(height: number): { readonly layout: Record<string, unknown> } {
-  return { layout: { height: cells(height), overflow: "clip" } };
-}
-
 export interface AgentConsoleViewProps {
   readonly store: ConsoleStore<AgentConsoleState>;
-  readonly controllers: AgentConsoleControllers;
+  readonly transcript: TranscriptStore;
+  readonly actions: AgentConsoleActions;
 }
 
 /**
- * The console as one React component. The store snapshot changes for state
- * updates and for every controller notification, so each controller-backed
- * surface reads its controller's current snapshot while rendering.
+ * The console as one React component. The store snapshot changes for state updates and for every
+ * transcript append, so the stream surface reads the transcript's current snapshot while rendering.
  */
-export function AgentConsoleView({ store, controllers }: AgentConsoleViewProps): ReactElement {
+export function AgentConsoleView({
+  store,
+  transcript,
+  actions,
+}: AgentConsoleViewProps): ReactElement {
   const { state } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const { viewport } = useRenderContext();
-  const focused = focusedSurface(controllers);
-  const legendRows = legendHeight(viewport);
+  const note = useRef<DirectHandle>(null);
+  const [noteFocused, setNoteFocused] = useState(false);
+  const focused = noteFocused || state.paletteOpen || state.dialogOpen;
+  const legendRows = Math.min(LEGEND_ROWS, viewport.rows);
   const outputRows = Math.max(0, viewport.rows - HEADER_ROWS - legendRows);
+  // Ctrl+Enter reaches the root from any focused control; a raw view handler lets every other key travel on.
   return (
-    <Stack
-      id={1n}
-      label="agent console"
-      direction="column"
-      style={{
-        layout: { width: FULL_WIDTH, height: cells(Math.max(0, viewport.rows)), overflow: "clip" },
-      }}
+    <view
+      className="flex flex-col w-full h-full bg-background text-foreground overflow-clip"
+      aria-label="agent console"
+      {...keyDown((event) => {
+        if (event.key === "Enter" && event.modifiers.includes("ctrl")) {
+          note.current?.focus();
+          event.stopPropagation();
+        }
+      })}
     >
-      <ConsoleHeader viewport={viewport} />
+      <ConsoleHeader viewport={viewport} state={state} actions={actions} />
       <OutputPanel
         state={state}
-        controllers={controllers}
+        transcript={transcript}
+        actions={actions}
         viewport={viewport}
         outputRows={outputRows}
-        focused={focused}
+        note={note}
+        onNoteFocus={setNoteFocused}
       />
-      <ConsoleLegend viewport={viewport} legendRows={legendRows} focused={focused} />
-      <ConfirmationDialog controllers={controllers} />
-      <ConsolePalette state={state} controllers={controllers} />
-    </Stack>
+      <KeyboardLegend
+        label="console shortcuts"
+        items={LEGEND_ITEMS}
+        expanded={focused || viewport.columns >= COMPACT_BREAKPOINT}
+        className={`h-[${String(legendRows)}rem] overflow-clip`}
+      />
+    </view>
   );
 }
 
-function ConsoleHeader({ viewport }: { readonly viewport: Viewport }): ReactElement {
-  const narrow = viewport.columns < NARROW_BREAKPOINT;
-  const controls = (
-    <Stack direction="row" gap={1}>
-      <Button
-        id={5n}
-        label="open command palette"
-        commandId="console.palette.open"
-        style={{ layout: { height: cells(1), padding: 0, overflow: "clip" } }}
-      >
-        <ActionLabel text={narrow ? "cmd" : "commands"} />
-      </Button>
-      <Button
-        id={6n}
-        label="open confirmation dialog"
-        commandId="console.dialog.open"
-        style={{ layout: { height: cells(1), padding: 0, overflow: "clip" } }}
-      >
-        <ActionLabel text={narrow ? "ok" : "confirm"} />
-      </Button>
-    </Stack>
-  );
+function ConsoleHeader(props: {
+  readonly viewport: Viewport;
+  readonly state: AgentConsoleState;
+  readonly actions: AgentConsoleActions;
+}): ReactElement {
+  const { viewport, state, actions } = props;
+  const narrow = viewport.columns < HEADER_NARROW_BREAKPOINT;
   return (
-    <Stack
-      id={2n}
-      label="console header"
-      direction="row"
-      {...(narrow ? { gap: 1 } : {})}
-      style={{ layout: { width: FULL_WIDTH, height: cells(HEADER_ROWS), overflow: "clip" } }}
-    >
-      {narrow ? (
-        <>
-          <Text id={3n} text="console" tone="accent" />
-          {controls}
-        </>
-      ) : (
-        <>
-          <Text id={3n} text="agent console" tone="accent" />
-          <Text id={4n} text={`  ${viewport.columns}x${viewport.rows}`} tone="muted" />
-          {controls}
-        </>
+    <view className="flex flex-row gap-1 overflow-clip h-[1rem] w-full" aria-label="console header">
+      <text className="text-primary font-bold">{narrow ? "console" : "agent console"}</text>
+      {narrow ? null : (
+        <text className="text-muted-foreground">{`  ${String(viewport.columns)}x${String(viewport.rows)}`}</text>
       )}
-    </Stack>
+      <DialogTrigger
+        isOpen={state.paletteOpen}
+        onOpenChange={(open) => (open ? actions.openPalette() : actions.closePalette())}
+      >
+        <Button aria-label="open command palette" className={BUTTON}>
+          {narrow ? "cmd" : "commands"}
+        </Button>
+        <CommandPalette state={state} actions={actions} />
+      </DialogTrigger>
+      <DialogTrigger
+        isOpen={state.dialogOpen}
+        onOpenChange={(open) => (open ? actions.openDialog() : actions.closeDialog())}
+      >
+        <Button aria-label="open confirmation dialog" className={BUTTON}>
+          {narrow ? "ok" : "confirm"}
+        </Button>
+        <ConfirmationDialog actions={actions} />
+      </DialogTrigger>
+    </view>
   );
 }
 
-function ActionLabel({ text }: { readonly text: string }): ReactElement {
-  return <Text text={text} style={clipped(1)} />;
+function CommandPalette(props: {
+  readonly state: AgentConsoleState;
+  readonly actions: AgentConsoleActions;
+}): ReactElement {
+  return (
+    <Modal isDismissable>
+      <Dialog aria-label="command palette" className={SURFACE}>
+        {/* The search field clears a query on Escape but still lets the key travel on and close the dialog, so a non-empty query keeps the key here. */}
+        <view
+          className="flex flex-col"
+          {...keyDown((event) => {
+            if (event.key === "Escape" && props.state.paletteQuery !== "") event.stopPropagation();
+          })}
+        >
+          <Autocomplete
+            inputValue={props.state.paletteQuery}
+            onInputChange={props.actions.setPaletteQuery}
+          >
+            <SearchField aria-label="command search" autoFocus>
+              <Input placeholder="run a console command" className={FIELD} />
+            </SearchField>
+            <Menu
+              aria-label="console commands"
+              onAction={(key) => props.actions.runCommand(String(key))}
+              renderEmptyState={() => "no matching console commands"}
+              className="flex flex-col data-[focus-within]:underline"
+            >
+              {PALETTE_ITEMS.map((item) => (
+                <MenuItem key={item.id} id={item.id} textValue={item.label} className="px-1">
+                  {item.label}
+                </MenuItem>
+              ))}
+            </Menu>
+          </Autocomplete>
+        </view>
+      </Dialog>
+    </Modal>
+  );
+}
+
+function ConfirmationDialog({ actions }: { readonly actions: AgentConsoleActions }): ReactElement {
+  return (
+    <Modal isDismissable>
+      <Dialog aria-label="confirm run" className={SURFACE}>
+        <Heading slot="title" level={2} className="font-bold text-primary">
+          save the current run note
+        </Heading>
+        <text>save this note?</text>
+        <view className="flex flex-row gap-1">
+          <Button aria-label="confirm save" onPress={actions.confirmDialog} className={BUTTON}>
+            save
+          </Button>
+          <Button aria-label="cancel save" slot="close" className={BUTTON}>
+            cancel
+          </Button>
+        </view>
+      </Dialog>
+    </Modal>
+  );
 }
 
 interface OutputPanelProps {
   readonly state: AgentConsoleState;
-  readonly controllers: AgentConsoleControllers;
+  readonly transcript: TranscriptStore;
+  readonly actions: AgentConsoleActions;
   readonly viewport: Viewport;
   readonly outputRows: number;
-  readonly focused: boolean;
+  readonly note: RefObject<DirectHandle | null>;
+  readonly onNoteFocus: (focused: boolean) => void;
 }
 
-function OutputPanel({
-  state,
-  controllers,
-  viewport,
-  outputRows,
-  focused,
-}: OutputPanelProps): ReactElement {
+/** Which sections the rows left under the header allow, in priority order. */
+function plan(viewport: Viewport, outputRows: number) {
   const compact = viewport.columns < COMPACT_BREAKPOINT;
-  const narrowTable = viewport.columns < NARROW_TABLE_BREAKPOINT;
-  const workspaceRows = workspaceHeight(viewport, outputRows, focused);
   const summaryRows = outputRows >= 2 && !compact ? 2 : outputRows > 0 ? 1 : 0;
-  let remainingRows = Math.max(0, outputRows);
-  const summary = summaryRows > 0;
-  if (summary) remainingRows -= summaryRows;
+  let remaining = Math.max(0, outputRows) - summaryRows;
+  const desired = compact ? 9 : 8;
+  const workspaceRows = remaining >= desired ? desired : remaining >= MIN_WORKSPACE_ROWS ? remaining : 0;
   const codeRows = 3;
-  const includeCode =
-    !compact &&
-    workspaceRows > 0 &&
-    remainingRows >= codeRows + workspaceRows + (viewport.columns >= COMPACT_BREAKPOINT ? 1 : 0);
-  if (includeCode) remainingRows -= codeRows;
-  const includeWorkspace = workspaceRows > 0 && remainingRows >= workspaceRows;
-  if (includeWorkspace) remainingRows -= workspaceRows;
-  const includeActivity =
-    viewport.columns >= NARROW_BREAKPOINT && remainingRows >= ACTIVITY_RENDER_ROWS;
-  if (includeActivity) remainingRows -= ACTIVITY_RENDER_ROWS;
-  const includeStatus = viewport.columns >= COMPACT_BREAKPOINT && remainingRows > 0;
+  const code = !compact && workspaceRows > 0 && remaining >= codeRows + workspaceRows + 1;
+  if (code) remaining -= codeRows;
+  const workspace = workspaceRows > 0 && remaining >= workspaceRows;
+  if (workspace) remaining -= workspaceRows;
+  const activity = viewport.columns >= NARROW_BREAKPOINT && remaining >= ACTIVITY_RENDER_ROWS;
+  if (activity) remaining -= ACTIVITY_RENDER_ROWS;
+  const status = !compact && remaining > 0;
+  return { compact, workspaceRows, summaryRows, codeRows, code, workspace, activity, status };
+}
+
+function OutputPanel(props: OutputPanelProps): ReactElement {
+  const { state, transcript, viewport, outputRows } = props;
+  const layout = plan(viewport, outputRows);
   return (
-    <Panel
-      id={10n}
-      label="agent output"
-      style={{ layout: { width: FULL_WIDTH, height: cells(outputRows), overflow: "clip" } }}
+    <view
+      className={`flex flex-col w-full overflow-clip h-[${String(outputRows)}rem]`}
+      {...role("region", "agent output")}
     >
-      {summary ? (
+      {layout.summaryRows > 0 ? (
         <Markdown
-          id={11n}
           label="run summary"
           source={
-            compact
+            layout.compact
               ? "**run** is ready"
-              : "**latest run** is ready\n\nstreaming output is retained by key"
+              : "**latest run** is ready\nstreaming output is retained by key"
           }
-          style={clipped(summaryRows)}
+          className={`h-[${String(layout.summaryRows)}rem] overflow-clip`}
         />
       ) : null}
-      {includeCode ? (
+      {layout.code ? (
         <CodeBlock
-          id={12n}
           label="run command"
           language="typescript"
           code={'await run({\n  target: "release",\n});'}
-          maxLines={codeRows}
-          style={clipped(codeRows)}
+          maxLines={layout.codeRows}
+          className={`h-[${String(layout.codeRows)}rem] overflow-clip`}
         />
       ) : null}
-      {includeWorkspace ? (
+      {layout.workspace ? (
         <Workspace
-          controllers={controllers}
+          transcript={transcript}
+          actions={props.actions}
+          state={state}
           viewport={viewport}
-          narrowTable={narrowTable}
-          workspaceRows={workspaceRows}
+          workspaceRows={layout.workspaceRows}
+          note={props.note}
+          onNoteFocus={props.onNoteFocus}
         />
       ) : null}
-      {includeActivity ? (
-        <VirtualizedList
-          id={14n}
-          source={activityDataSource()}
-          viewport={{ columns: Math.max(1, viewport.columns), rows: ACTIVITY_VIEWPORT_ROWS }}
-          controller={controllers.activity}
-          label="activity list"
-          emptyLabel="no activity rows"
-          overscan={2}
-          renderItem={(item: string) => <Text text={item} />}
-          style={clipped(ACTIVITY_RENDER_ROWS)}
-        />
-      ) : null}
-      {includeStatus ? (
+      {layout.activity ? <ActivityList /> : null}
+      {layout.status ? (
         <StatusBar
-          id={17n}
           label="run status"
+          className="h-[1rem] overflow-clip"
           items={[
-            { id: 18n, label: "state", value: state.status, tone: "success" },
-            { id: 19n, label: "entries", value: state.streamEntries, tone: "muted" },
-            { id: 20n, label: "trimmed", value: state.streamTrimmed, tone: "muted" },
-            { id: 21n, label: "rows", value: ACTIVITY_COUNT, tone: "muted" },
+            { label: "state", value: state.status },
+            { label: "entries", value: state.streamEntries },
+            { label: "trimmed", value: state.streamTrimmed },
+            { label: "rows", value: ACTIVITY_COUNT },
           ]}
-          style={clipped(1)}
         />
       ) : null}
-    </Panel>
+    </view>
   );
 }
 
 interface WorkspaceProps {
-  readonly controllers: AgentConsoleControllers;
-  readonly viewport: Viewport;
-  readonly narrowTable: boolean;
-  readonly workspaceRows: number;
-}
-
-function Workspace({
-  controllers,
-  viewport,
-  narrowTable,
-  workspaceRows,
-}: WorkspaceProps): ReactElement {
-  const narrow = viewport.columns < NARROW_BREAKPOINT;
-  const leftBasis = narrow ? 3_500 : 5_000;
-  return (
-    <Stack
-      direction="row"
-      style={{ layout: { width: FULL_WIDTH, height: cells(workspaceRows), overflow: "clip" } }}
-    >
-      <RunJobsAndNote
-        controllers={controllers}
-        viewport={viewport}
-        narrowTable={narrowTable}
-        workspaceRows={workspaceRows}
-        widthBasisPoints={leftBasis}
-      />
-      <TranscriptPane controllers={controllers} workspaceRows={workspaceRows} />
-    </Stack>
-  );
-}
-
-interface RunJobsAndNoteProps extends WorkspaceProps {
-  readonly widthBasisPoints: number;
-}
-
-function RunJobsAndNote({
-  controllers,
-  viewport,
-  narrowTable,
-  workspaceRows,
-  widthBasisPoints,
-}: RunJobsAndNoteProps): ReactElement {
-  const editorRows = workspaceRows >= 9 ? 3 : workspaceRows >= 8 ? 2 : 1;
-  const tableRows = 5;
-  const columns = Math.max(1, Math.floor((viewport.columns * widthBasisPoints) / 10_000));
-  const labelNarrow = viewport.columns < NARROW_BREAKPOINT;
-  return (
-    <Stack
-      direction="column"
-      style={{
-        layout: {
-          width: { kind: "percent", basisPoints: widthBasisPoints },
-          height: cells(workspaceRows),
-          overflow: "clip",
-        },
-      }}
-    >
-      <Stack direction="column" style={clipped(tableRows)}>
-        <Table
-          id={15n}
-          label="run jobs"
-          rows={narrowTable ? COMPACT_TABLE_ROWS : TABLE_ROWS}
-          controller={controllers.table}
-          viewportColumns={columns}
-          emptyLabel="no run jobs"
-          columns={narrowTable ? COMPACT_TABLE_COLUMNS : TABLE_COLUMNS}
-          navigation={false}
-          bindings={TABLE_NAVIGATION_BINDINGS}
-          style={clipped(tableRows)}
-        />
-      </Stack>
-      <Editor
-        label="run note"
-        placeholder="write a note"
-        controller={controllers.editor}
-        columns={columns}
-        height={editorRows}
-        style={{ layout: { width: FULL_WIDTH, height: cells(editorRows), overflow: "clip" } }}
-        bindings={EDITOR_BINDINGS}
-        saveCommandId="editor.save"
-        cancelCommandId="editor.cancel"
-      />
-      <Stack direction="row" gap={1} style={clipped(1)}>
-        <Button
-          id={16n}
-          label="save run note"
-          commandId="editor.save"
-          style={{ layout: { height: cells(1), padding: 0, overflow: "clip" } }}
-        >
-          <ActionLabel text={labelNarrow ? "S" : "save"} />
-        </Button>
-        <Button
-          id={22n}
-          label="cancel run note"
-          commandId="editor.cancel"
-          style={{ layout: { height: cells(1), padding: 0, overflow: "clip" } }}
-        >
-          <ActionLabel text={labelNarrow ? "C" : "cancel"} />
-        </Button>
-      </Stack>
-    </Stack>
-  );
-}
-
-function TranscriptPane({
-  controllers,
-  workspaceRows,
-}: {
-  readonly controllers: AgentConsoleControllers;
-  readonly workspaceRows: number;
-}): ReactElement {
-  const maxMaterialized = controllers.transcript.snapshot.trimmed > 0 ? 2 : 1;
-  return (
-    <Transcript
-      id={13n}
-      controller={controllers.transcript}
-      label="agent transcript"
-      maxMaterialized={maxMaterialized}
-      followTail
-      emptyLabel="no streamed output yet"
-      style={{ layout: { width: FULL_WIDTH, height: cells(workspaceRows), overflow: "clip" } }}
-    />
-  );
-}
-
-function ConsoleLegend({
-  viewport,
-  legendRows,
-  focused,
-}: {
-  readonly viewport: Viewport;
-  readonly legendRows: number;
-  readonly focused: boolean;
-}): ReactElement {
-  return (
-    <KeyboardLegend
-      id={40n}
-      label="console shortcuts"
-      columns={viewport.columns}
-      expanded={focused || viewport.columns >= 80}
-      focused={focused}
-      items={KEYBOARD_LEGEND_ITEMS}
-      emptyLabel="no console shortcuts"
-      style={{ layout: { width: FULL_WIDTH, height: cells(legendRows), overflow: "clip" } }}
-    >
-      {viewport.columns < COMPACT_BREAKPOINT ? <CompactLegend /> : null}
-    </KeyboardLegend>
-  );
-}
-
-const COMPACT_LEGEND_VISUALS = Object.freeze([
-  "Enter/Space open",
-  "Esc close overlay",
-  "Up/Down move",
-  "Home/End jump",
-  "Ctrl+Enter focus",
-  "Ctrl+S save",
-]);
-
-function CompactLegend(): ReactElement {
-  return (
-    <Stack
-      direction="column"
-      style={{
-        layout: { width: FULL_WIDTH, height: cells(COMPACT_LEGEND_ROWS), overflow: "clip" },
-      }}
-    >
-      {KEYBOARD_LEGEND_ITEMS.map((item, index) => (
-        <Text
-          key={item.label}
-          text={COMPACT_LEGEND_VISUALS[index] ?? item.label}
-          label={item.label}
-          style={{ layout: { width: FULL_WIDTH, height: cells(1), overflow: "clip" } }}
-          semantics={{
-            role: "listitem",
-            name: item.label,
-            value: item.keys.join(" / "),
-            description: item.description,
-          }}
-        />
-      ))}
-    </Stack>
-  );
-}
-
-function focusedSurface(controllers: AgentConsoleControllers): boolean {
-  return (
-    controllers.editor.snapshot.focused ||
-    controllers.paletteQuery.snapshot.focused ||
-    controllers.dialog.snapshot.open
-  );
-}
-
-function legendHeight(viewport: Viewport): number {
-  if (viewport.columns < COMPACT_BREAKPOINT) return Math.min(COMPACT_LEGEND_ROWS, viewport.rows);
-  return Math.min(LEGEND_ROWS, viewport.rows);
-}
-
-function workspaceHeight(viewport: Viewport, outputRows: number, focused: boolean): number {
-  const desired =
-    viewport.columns >= COMPACT_BREAKPOINT ? 8 : focused ? 7 : outputRows >= 9 ? 9 : 7;
-  return outputRows >= desired ? desired : 0;
-}
-
-const DIALOG_BINDINGS = Object.freeze([
-  {
-    actionId: 31n,
-    commandId: "dialog.close",
-    title: "close confirmation dialog",
-    keyboardRoutes: [{ keys: ["Escape"] }],
-    pointerRoutes: [{ gesture: "context" as const, button: "secondary" as const }],
-  },
-]);
-
-function ConfirmationDialog({
-  controllers,
-}: {
-  readonly controllers: AgentConsoleControllers;
-}): ReactElement {
-  return (
-    <Dialog
-      id={30n}
-      label="confirm run"
-      description="save the current run note"
-      controller={controllers.dialog}
-      dismissible
-      bindings={DIALOG_BINDINGS}
-    >
-      <Stack direction="column">
-        <Text text="save this note?" />
-        <Button id={32n} label="confirm save" commandId="console.dialog.confirm">
-          <Text text="save" />
-        </Button>
-        <Button id={33n} label="cancel save" commandId="dialog.close">
-          <Text text="cancel" />
-        </Button>
-      </Stack>
-    </Dialog>
-  );
-}
-
-const PALETTE_ITEMS = Object.freeze([
-  { id: "command.open", label: "open run", commandId: "command-palette.execute" },
-  { id: "command.follow", label: "follow transcript", commandId: "command-palette.execute" },
-  { id: "command.save", label: "save note", commandId: "command-palette.execute" },
-]);
-
-function ConsolePalette({
-  state,
-  controllers,
-}: {
+  readonly transcript: TranscriptStore;
+  readonly actions: AgentConsoleActions;
   readonly state: AgentConsoleState;
-  readonly controllers: AgentConsoleControllers;
-}): ReactElement {
-  // Escape clears a non-empty search first and closes the palette once it is empty.
-  const closeCommandId =
-    controllers.paletteQuery.snapshot.value.length === 0
-      ? "console.palette.close"
-      : "console.palette.clear";
+  readonly viewport: Viewport;
+  readonly workspaceRows: number;
+  readonly note: RefObject<DirectHandle | null>;
+  readonly onNoteFocus: (focused: boolean) => void;
+}
+
+function Workspace(props: WorkspaceProps): ReactElement {
+  const { viewport, workspaceRows } = props;
+  const leftBasis = viewport.columns < NARROW_BREAKPOINT ? 35 : 50;
+  const { entries, trimmed } = props.transcript.snapshot;
   return (
-    <CommandPalette
-      label="command palette"
-      description="run a console command"
-      open={state.paletteOpen}
-      queryController={controllers.paletteQuery}
-      controller={controllers.palette}
-      closeCommandId={closeCommandId}
-      emptyLabel="no matching console commands"
-      items={PALETTE_ITEMS}
-    />
+    <view className={`flex flex-row w-full overflow-clip h-[${String(workspaceRows)}rem]`}>
+      <view className={`flex flex-col shrink-0 overflow-clip w-[${String(leftBasis)}%]`}>
+        <RunJobs state={props.state} actions={props.actions} narrow={viewport.columns < NARROW_TABLE_BREAKPOINT} />
+        <RunNote
+          state={props.state}
+          actions={props.actions}
+          rows={workspaceRows >= 9 ? 3 : workspaceRows >= 8 ? 2 : 1}
+          note={props.note}
+          onFocus={props.onNoteFocus}
+          narrow={viewport.columns < NARROW_BREAKPOINT}
+        />
+      </view>
+      <AgentStream
+        label="agent transcript"
+        emptyLabel="no streamed output yet"
+        entries={entries}
+        trimmed={trimmed}
+        rows={workspaceRows}
+        className={`flex-1 min-w-0 overflow-clip h-[${String(workspaceRows)}rem]`}
+      />
+    </view>
   );
 }
 
-function activityDataSource(): {
-  readonly count: number;
-  readonly getKey: (index: number) => string;
-  readonly getItem: (index: number) => string;
-} {
-  return {
-    count: ACTIVITY_COUNT,
-    getKey: (index) => `activity-${index}`,
-    getItem: (index) => `activity ${index + 1}: worker ${index % 16} ready`,
-  };
+function RunJobs(props: {
+  readonly state: AgentConsoleState;
+  readonly actions: AgentConsoleActions;
+  readonly narrow: boolean;
+}): ReactElement {
+  const selected = props.state.selectedJob === null ? [] : [String(props.state.selectedJob)];
+  return (
+    <Table
+      aria-label="run jobs"
+      selectionMode="single"
+      selectionBehavior="replace"
+      selectedKeys={selected}
+      onSelectionChange={(keys) => {
+        const [first] = keys === "all" ? [] : keys;
+        if (first !== undefined) props.actions.selectJob(Number(first));
+      }}
+      dependencies={[props.narrow]}
+      className="flex flex-col h-[5rem] overflow-clip"
+    >
+      <TableHeader>
+        <Column id="job" isRowHeader className="px-1 font-bold">
+          job
+        </Column>
+        {props.narrow ? null : (
+          <Column id="state" className="px-1 font-bold">
+            state
+          </Column>
+        )}
+        {props.narrow ? null : (
+          <Column id="age" className="px-1 font-bold">
+            age
+          </Column>
+        )}
+      </TableHeader>
+      <TableBody>
+        {JOBS.map((job) => (
+          <Row key={job.id} id={job.id}>
+            <Cell>{job.job}</Cell>
+            {props.narrow ? null : <Cell>{job.state}</Cell>}
+            {props.narrow ? null : <Cell>{job.age}</Cell>}
+          </Row>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function RunNote(props: {
+  readonly state: AgentConsoleState;
+  readonly actions: AgentConsoleActions;
+  readonly rows: number;
+  readonly note: RefObject<DirectHandle | null>;
+  readonly onFocus: (focused: boolean) => void;
+  readonly narrow: boolean;
+}): ReactElement {
+  const { actions } = props;
+  return (
+    <>
+      <TextField
+        aria-label="run note"
+        value={props.state.note}
+        onChange={actions.setNote}
+        onFocusChange={props.onFocus}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") actions.cancelNote();
+          else if (event.key.toLowerCase() === "s" && event.modifiers.includes("ctrl")) {
+            actions.saveNote();
+          } else event.continuePropagation();
+        }}
+        className="flex flex-col"
+      >
+        <TextArea
+          ref={props.note}
+          placeholder="write a note"
+          className={`${FIELD} overflow-clip h-[${String(props.rows)}rem]`}
+        />
+      </TextField>
+      <view className="flex flex-row gap-1 h-[1rem] overflow-clip">
+        <Button aria-label="save run note" onPress={actions.saveNote} className={BUTTON}>
+          {props.narrow ? "S" : "save"}
+        </Button>
+        <Button aria-label="cancel run note" onPress={actions.cancelNote} className={BUTTON}>
+          {props.narrow ? "C" : "cancel"}
+        </Button>
+      </view>
+    </>
+  );
+}
+
+const ACTIVITY = Array.from({ length: ACTIVITY_COUNT }, (_, index) => ({
+  id: `activity-${String(index)}`,
+  text: `activity ${String(index + 1)}: worker ${String(index % 16)} ready`,
+}));
+
+/** 10,000 rows, of which the virtualizer mounts the few near the viewport. */
+function ActivityList(): ReactElement {
+  return (
+    <Virtualizer>
+      <ListBox
+        aria-label="activity list"
+        items={ACTIVITY}
+        className={`flex flex-col overflow-y-auto h-[${String(ACTIVITY_RENDER_ROWS)}rem]`}
+        renderEmptyState={() => "no activity rows"}
+      >
+        {(item) => <ListBoxItem id={item.id}>{item.text}</ListBoxItem>}
+      </ListBox>
+    </Virtualizer>
+  );
 }

@@ -1,10 +1,22 @@
 import { EventEmitter } from "node:events";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createAgentConsoleApp } from "../dist/index.js";
+import { runAgentConsole } from "../dist/index.js";
 
-const ROUTE_GENERATION = "1";
 const VIEWPORT = Object.freeze({ columns: 80, rows: 32 });
+
+// Terminal bytes: CSI-u keys need no ambiguity wait, unlike a bare ESC.
+const KEY = Object.freeze({
+  enter: "\r",
+  tab: "\t",
+  escape: "\u001b[27u",
+  down: "\u001b[B",
+  ctrlEnter: "\u001b[13;5u",
+  ctrlS: "\u001b[115;5u",
+  ctrlC: "\u0003",
+  pasteStart: "\u001b[200~",
+  pasteEnd: "\u001b[201~",
+});
 
 class FakeInput extends EventEmitter {
   columns = VIEWPORT.columns;
@@ -53,14 +65,6 @@ class FakeTerminal {
     this.output = new FakeOutput();
   }
 
-  async waitForDataListener() {
-    for (let attempt = 0; attempt < 32; attempt += 1) {
-      if (this.input.listenerCount("data") === 1) return;
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-    throw new Error("fake terminal input listener did not attach");
-  }
-
   send(value) {
     this.input.emit("data", typeof value === "string" ? Buffer.from(value) : value);
   }
@@ -78,217 +82,143 @@ class FakeTerminal {
   }
 }
 
-void test("keeps the public app path interactive and restores the terminal", async () => {
-  const terminal = new FakeTerminal();
-  let app;
-  const readEvents = [];
-  const create = () =>
-    createAgentConsoleApp({
-      advanced: {
-        environment: {
-          inputIsTTY: true,
-          outputIsTTY: true,
-          platform: "linux",
-          rawModeAvailable: true,
-          term: "xterm-256color",
-        },
-        input: terminal.input,
-        output: terminal.output,
-        onRead: (receipt) => {
-          readEvents.push(...receipt.events);
-          closeOnQ(app, receipt.events);
-        },
+/** Start the console with `run` behind fake streams and wait until it reads input. */
+async function start(terminal, readEvents = []) {
+  const app = runAgentConsole({
+    advanced: {
+      environment: {
+        inputIsTTY: true,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        term: "xterm-256color",
       },
-    });
+      input: terminal.input,
+      output: terminal.output,
+      onRead: (receipt) => readEvents.push(...receipt.events),
+    },
+  });
+  await until(() => terminal.input.listenerCount("data") > 0, "the console to read input");
+  await until(() => terminal.output.text().includes("agent console"), "the first frame");
+  return app;
+}
 
-  app = create();
-  await app.app.start();
-  assert.equal(app.app.snapshot.state, "active");
-  assert.deepEqual(app.app.interaction.snapshot.viewport, VIEWPORT);
+/** Send bytes the way a terminal delivers them, then let the application settle. */
+async function press(terminal, bytes) {
+  terminal.send(bytes);
+  await settle(terminal);
+}
+
+void test("drives the palette, dialog and note by key bytes and restores the terminal", async () => {
+  const terminal = new FakeTerminal();
+  const readEvents = [];
+  const app = await start(terminal, readEvents);
+  const state = () => app.model.store.getState();
   assert.equal(terminal.output.text().includes("\u001b[?1049h"), true);
-  const initialFrames = app.app.snapshot.framesWritten;
+  assert.deepEqual(terminal.input.rawCalls, [true]);
 
+  // Streamed output renders without input.
+  const before = terminal.output.writes.length;
   app.model.appendStreamChunk("streamed ");
   app.model.appendStreamChunk("output\n");
   app.model.flushStream();
-  await Promise.resolve();
-  await app.app.whenIdle();
-  assert.equal(app.app.snapshot.framesWritten > initialFrames, true);
-  assert.equal(
-    app.model.controllers.transcript.snapshot.entries.at(-1)?.content,
-    "streamed output",
-  );
+  await until(() => terminal.output.text().includes("streamed output"), "the streamed line");
+  assert.equal(terminal.output.writes.length > before, true);
+  assert.equal(app.model.transcript.snapshot.entries.at(-1)?.content, "streamed output");
 
-  const editor = await clickAccessible(app, "run note");
-  assert.equal(editor.ok, true);
-  await dispatch(app, { type: "text", text: " note", routeGeneration: ROUTE_GENERATION });
-  await dispatch(app, {
-    type: "paste",
-    text: "\nfrom paste",
-    routeGeneration: ROUTE_GENERATION,
-  });
-  assert.match(app.model.controllers.editor.snapshot.value, /from paste/u);
+  // The first focus is the palette button: Enter opens it, typing searches, Escape clears then closes.
+  await press(terminal, KEY.enter);
+  assert.equal(state().paletteOpen, true);
+  await until(() => terminal.output.text().includes("run a console command"), "the palette");
+  await press(terminal, "save");
+  assert.equal(state().paletteQuery, "save");
+  await press(terminal, KEY.escape);
+  assert.equal(state().paletteOpen, true);
+  assert.equal(state().paletteQuery, "");
+  await press(terminal, KEY.escape);
+  assert.equal(state().paletteOpen, false);
 
-  await clickAccessible(app, "open command palette");
-  assert.equal(app.model.store.getState().paletteOpen, true);
-  const paletteSearch = await clickAccessible(app, "command search");
-  assert.equal(paletteSearch.ok, true);
-  await dispatch(app, {
-    type: "text",
-    text: "save",
-    routeGeneration: ROUTE_GENERATION,
-  });
-  assert.equal(app.model.controllers.paletteQuery.snapshot.value, "save");
-  await dispatch(app, {
-    type: "key",
-    key: "Escape",
-    modifiers: [],
-    routeGeneration: ROUTE_GENERATION,
-  });
-  await app.app.whenIdle();
-  assert.equal(app.model.store.getState().paletteOpen, true);
-  assert.equal(app.model.controllers.paletteQuery.snapshot.value, "");
-  await dispatch(app, {
-    type: "key",
-    key: "Escape",
-    modifiers: [],
-    routeGeneration: ROUTE_GENERATION,
-  });
-  await app.app.whenIdle();
-  assert.equal(app.model.store.getState().paletteOpen, false);
+  // Down moves into the filtered menu and Enter runs the command.
+  await press(terminal, KEY.enter);
+  assert.equal(state().paletteOpen, true);
+  await press(terminal, "save");
+  await press(terminal, KEY.down);
+  await press(terminal, KEY.enter);
+  assert.equal(state().paletteOpen, false);
+  assert.equal(state().status, "saved");
 
-  await clickAccessible(app, "open command palette");
-  assert.equal(app.model.store.getState().paletteOpen, true);
-  const reopenedPaletteSearch = await clickAccessible(app, "command search");
-  assert.equal(reopenedPaletteSearch.ok, true);
-  await dispatch(app, {
-    type: "text",
-    text: "save",
-    routeGeneration: ROUTE_GENERATION,
-  });
-  assert.equal(app.model.controllers.paletteQuery.snapshot.value, "save");
-  assert.equal(
-    app.app.interaction.artifacts?.accessibility.nodes.some((node) => node.name === "save note"),
-    true,
-  );
-  await app.model.actions["command-palette.execute"]({
-    actionId: "command.save",
-    commandId: "command-palette.execute",
-    inputRoute: "programmatic",
-    nodeId: "command.save",
-  });
-  await app.app.whenIdle();
-  assert.equal(app.model.store.getState().paletteOpen, false);
+  // Tab moves to the confirmation button; Escape cancels the dialog, Enter on its save button confirms.
+  await press(terminal, KEY.tab);
+  await press(terminal, KEY.enter);
+  assert.equal(state().dialogOpen, true);
+  await until(() => terminal.output.text().includes("save this note?"), "the dialog");
+  await press(terminal, KEY.escape);
+  assert.equal(state().dialogOpen, false);
+  assert.equal(state().status, "ready");
+  await press(terminal, KEY.enter);
+  assert.equal(state().dialogOpen, true);
+  await press(terminal, KEY.enter);
+  assert.equal(state().dialogOpen, false);
+  assert.equal(state().status, "saved");
 
-  await clickAccessible(app, "open confirmation dialog");
-  assert.equal(app.model.controllers.dialog.snapshot.open, true);
-  await dispatch(app, {
-    type: "key",
-    key: "Escape",
-    modifiers: [],
-    routeGeneration: ROUTE_GENERATION,
-  });
-  assert.equal(app.model.controllers.dialog.snapshot.open, false);
+  // Ctrl+Enter focuses the note; typing and a bracketed paste edit it; Ctrl+S saves it.
+  await press(terminal, KEY.ctrlEnter);
+  await press(terminal, " note");
+  await press(terminal, `${KEY.pasteStart}\nfrom paste${KEY.pasteEnd}`);
+  assert.match(state().note, /note\nfrom paste/u);
+  await press(terminal, KEY.ctrlS);
+  assert.equal(state().savedNote, state().note);
 
-  await clickAccessible(app, "open confirmation dialog");
-  await clickAccessible(app, "confirm save");
-  assert.equal(app.model.controllers.dialog.snapshot.open, false);
-  assert.equal(app.model.store.getState().status, "saved");
-
-  const running = app.app.run();
-  await terminal.waitForDataListener();
   terminal.resize(40, 8);
-  terminal.send("q");
-  const receipt = await running;
+  await until(() => readEvents.some((event) => event.type === "resize"), "the resize event");
+  await press(terminal, KEY.ctrlC);
+  const receipt = await app.handle.waitUntilExit();
   assert.equal(receipt.outcome, "closed");
-  assert.equal(readEvents.some(isResizeEvent), true);
-  assert.equal(readEvents.some(isQTextEvent), true);
-  assert.equal(app.app.snapshot.state, "closed");
+  assertRestored(terminal);
+  await app.close();
+});
+
+for (const scenario of [
+  { name: "Ctrl-C", send: (terminal) => terminal.send(KEY.ctrlC), outcome: "closed" },
+  { name: "EOF", send: (terminal) => terminal.eof(), outcome: "eof" },
+  { name: "handle.exit()", send: (_terminal, app) => app.handle.exit(), outcome: "closed" },
+]) {
+  void test(`closes and restores after ${scenario.name}`, async () => {
+    const terminal = new FakeTerminal();
+    const app = await start(terminal);
+    scenario.send(terminal, app);
+    const receipt = await app.handle.waitUntilExit();
+
+    assert.equal(receipt.outcome, scenario.outcome);
+    assertRestored(terminal);
+    await app.close();
+  });
+}
+
+function assertRestored(terminal) {
   assert.deepEqual(terminal.input.rawCalls, [true, false]);
   assert.equal(terminal.input.listenerCount("data"), 0);
   assert.equal(terminal.output.listenerCount("resize"), 0);
   assert.equal(terminal.output.text().includes("\u001b[?1049l"), true);
-  assert.equal((await app.close()).outcome, "closed");
-});
-
-for (const scenario of [
-  { name: "q", input: "q", outcome: "closed" },
-  { name: "Ctrl-C", input: "\u0003", outcome: "closed" },
-  { name: "EOF", input: null, outcome: "eof" },
-]) {
-  void test(`closes and restores after ${scenario.name}`, async () => {
-    const terminal = new FakeTerminal();
-    let app;
-    const readEvents = [];
-    app = createAgentConsoleApp({
-      advanced: {
-        environment: {
-          inputIsTTY: true,
-          outputIsTTY: true,
-          platform: "linux",
-          rawModeAvailable: true,
-          term: "xterm-256color",
-        },
-        input: terminal.input,
-        output: terminal.output,
-        onRead: (receipt) => {
-          readEvents.push(...receipt.events);
-          closeOnQ(app, receipt.events);
-        },
-      },
-    });
-    await app.app.start();
-    const running = app.app.run();
-    await terminal.waitForDataListener();
-    sendScenarioInput(terminal, scenario.input);
-    const receipt = await running;
-
-    assert.equal(receipt.outcome, scenario.outcome);
-    assert.equal(readEvents.length, 1);
-    assert.equal(app.app.snapshot.state, "closed");
-    assert.deepEqual(terminal.input.rawCalls, [true, false]);
-    assert.equal(terminal.input.listenerCount("data"), 0);
-    assert.equal(terminal.output.listenerCount("resize"), 0);
-    assert.equal(terminal.output.text().includes("\u001b[?1049l"), true);
-    assert.equal((await app.close()).outcome, "closed");
-  });
 }
 
-async function dispatch(app, event) {
-  const result = await app.app.interaction.dispatchAsync(event);
-  if (!result.ok) throw new Error(result.error.remedy);
-  await app.app.whenIdle();
-  return result;
+/** Wait until no frame has been written for several short intervals. */
+async function settle(terminal) {
+  let written = -1;
+  for (let quiet = 0; quiet < 6; ) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const now = terminal.output.writes.length;
+    quiet = now === written ? quiet + 1 : 0;
+    written = now;
+  }
 }
 
-async function clickAccessible(app, name) {
-  const artifacts = app.app.interaction.artifacts;
-  const node = artifacts?.accessibility.nodes.find((candidate) => candidate.name === name);
-  if (node === undefined) throw new Error(`missing accessibility node ${name}`);
-  const nodeId = BigInt(node.id);
-  const region = artifacts?.hitRegions.find(
-    (candidate) => candidate.ownerId === nodeId || candidate.targetId === nodeId,
-  );
-  if (region === undefined) throw new Error(`missing hit region for ${name}`);
-  const input = {
-    button: "primary",
-    column: region.rect.column,
-    delta: 0,
-    modifiers: [],
-    row: region.rect.row,
-  };
-  await dispatch(app, {
-    ...input,
-    action: "press",
-    type: "mouse",
-    routeGeneration: ROUTE_GENERATION,
-  });
-  return dispatch(app, {
-    ...input,
-    action: "release",
-    type: "mouse",
-    routeGeneration: ROUTE_GENERATION,
-  });
+async function until(condition, what) {
+  for (let attempt = 0; attempt < 400; attempt += 1) {
+    if (condition()) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error(`timed out waiting for ${what}`);
 }
 
 function concatBytes(chunks) {
@@ -300,25 +230,4 @@ function concatBytes(chunks) {
     offset += chunk.length;
   }
   return bytes;
-}
-
-function closeOnQ(app, events) {
-  if (!events.some((event) => event.type === "text" && event.text === "q")) return;
-  setTimeout(() => {
-    const close = app?.app.close();
-    if (close !== undefined) void close.catch(() => undefined);
-  }, 0);
-}
-
-function isResizeEvent(event) {
-  return event.type === "resize";
-}
-
-function isQTextEvent(event) {
-  return event.type === "text" && event.text === "q";
-}
-
-function sendScenarioInput(terminal, input) {
-  if (input === null) terminal.eof();
-  else terminal.send(input);
 }

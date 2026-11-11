@@ -1,33 +1,44 @@
 import { useSyncExternalStore, type ReactElement } from "react";
-import { AgentStream, ApprovalQueue, Stack, Text, useRenderContext } from "@sytui/react";
-import type { SytuiActionHandlers } from "sytui";
-import {
-  AgentStreamController,
-  ApprovalQueueController,
-  ControllerSet,
-  createControllerSetActionHandler,
-  type AgentStreamEntry,
-  type ApprovalRequest,
-} from "sytui/ui";
+import { Button, GridList, GridListItem, Heading } from "sytui";
+import { useRenderContext } from "@sytui/react";
+import { AgentStream } from "./components.tsx";
 import { createConsoleStore, type ConsoleStore } from "./console-store.ts";
+import { TranscriptStore, type TranscriptEntry } from "./transcript.ts";
+
+export interface ApprovalRequest {
+  readonly id: string;
+  readonly title: string;
+  readonly description: string;
+  readonly risk: "low" | "medium" | "high";
+  readonly tool: string;
+}
+
+export interface ApprovalDecision {
+  readonly id: string;
+  readonly decision: "approved" | "denied";
+}
+
+export interface ApprovalState {
+  readonly pending: readonly ApprovalRequest[];
+  readonly history: readonly ApprovalDecision[];
+}
 
 export interface AgentProductModel {
   /** The product surface as one React element for `run` or a test root. */
   readonly element: ReactElement;
-  /** Moves whenever a controller changes. */
-  readonly store: ConsoleStore<null>;
-  readonly actions: SytuiActionHandlers;
-  readonly stream: AgentStreamController;
-  readonly approvals: ApprovalQueueController;
+  /** Moves whenever the approval queue or the stream changes. */
+  readonly store: ConsoleStore<ApprovalState>;
+  readonly stream: TranscriptStore;
+  readonly approve: (id: string) => void;
+  readonly deny: (id: string) => void;
   readonly dispose: () => void;
 }
 
-const INITIAL_STREAM: readonly AgentStreamEntry[] = Object.freeze([
+const INITIAL_STREAM: readonly TranscriptEntry[] = Object.freeze([
   Object.freeze({
     id: "assistant-1",
-    kind: "assistant",
-    status: "running",
-    title: "assistant",
+    kind: "markdown" as const,
+    role: "assistant" as const,
     content: "Inspecting the repository",
   }),
 ]);
@@ -40,56 +51,96 @@ const INITIAL_APPROVAL: ApprovalRequest = Object.freeze({
   tool: "shell",
 });
 
+const BUTTON =
+  "px-2 bg-primary text-primary-foreground data-[hovered]:bg-primary/80 data-[focus-visible]:underline";
+
 /** A tiny external-product-shaped surface used by the packed-consumer gate. */
 export function createAgentProductModel(): AgentProductModel {
-  const stream = new AgentStreamController({ entries: INITIAL_STREAM, maxEntries: 64 });
-  const approvals = new ApprovalQueueController({
-    pending: [INITIAL_APPROVAL],
-    instanceTokenFactory: () => "agent-product-token",
-  });
-  const controllers = new ControllerSet({ stream, approvals });
-  const store = createConsoleStore<null>(null);
-  const unsubscribe = controllers.subscribe(() => store.touch());
-  const element = <AgentProductView store={store} stream={stream} approvals={approvals} />;
-  const handler = createControllerSetActionHandler(controllers, {
-    "approval.approve": "approvals",
-  });
-  const actions: SytuiActionHandlers = Object.freeze({ "approval.approve": handler });
+  const stream = new TranscriptStore(INITIAL_STREAM, { maxEntries: 64, maxBytes: 1_000_000 });
+  const store = createConsoleStore<ApprovalState>({ pending: [INITIAL_APPROVAL], history: [] });
+  const unsubscribe = stream.subscribe(() => store.touch());
+  const decide = (id: string, decision: ApprovalDecision["decision"]): void =>
+    store.update((state) =>
+      state.pending.some((request) => request.id === id)
+        ? {
+            pending: state.pending.filter((request) => request.id !== id),
+            history: [...state.history, { id, decision }],
+          }
+        : state,
+    );
   let disposed = false;
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
     unsubscribe();
     store.dispose();
-    controllers.dispose();
     stream.dispose();
-    approvals.dispose();
   };
-
-  return Object.freeze({ element, store, actions, stream, approvals, dispose });
+  return Object.freeze<AgentProductModel>({
+    element: <AgentProductView store={store} stream={stream} decide={decide} />,
+    store,
+    stream,
+    approve: (id) => decide(id, "approved"),
+    deny: (id) => decide(id, "denied"),
+    dispose,
+  });
 }
 
 interface AgentProductViewProps {
-  readonly store: ConsoleStore<null>;
-  readonly stream: AgentStreamController;
-  readonly approvals: ApprovalQueueController;
+  readonly store: ConsoleStore<ApprovalState>;
+  readonly stream: TranscriptStore;
+  readonly decide: (id: string, decision: ApprovalDecision["decision"]) => void;
 }
 
-function AgentProductView({ store, stream, approvals }: AgentProductViewProps): ReactElement {
-  useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
-  const columns = useRenderContext().viewport.columns;
-  const compact = columns < 40;
+function AgentProductView({ store, stream, decide }: AgentProductViewProps): ReactElement {
+  const { state } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  const compact = useRenderContext().viewport.columns < 40;
+  const { entries, trimmed } = stream.snapshot;
   return (
-    <Stack label="agent product" direction="column">
-      <Text text={compact ? "agent" : "agent product"} tone="accent" />
+    <view className="flex flex-col" aria-label="agent product">
+      <text className="text-primary font-bold">{compact ? "agent" : "agent product"}</text>
       <AgentStream
-        controller={stream}
         label="agent stream"
-        columns={columns}
-        maxMaterialized={compact ? 2 : 4}
-        followTail
+        emptyLabel="no agent output yet"
+        entries={entries}
+        trimmed={trimmed}
+        rows={compact ? 2 : 4}
       />
-      <ApprovalQueue controller={approvals} label="approval queue" maxVisible={1} />
-    </Stack>
+      <GridList
+        aria-label="approval queue"
+        items={state.pending}
+        renderEmptyState={() => "no pending approvals"}
+        className="flex flex-col"
+      >
+        {(request) => (
+          <GridListItem id={request.id} textValue={request.title}>
+            <view className="flex flex-col">
+              <Heading level={3} className="font-bold">
+                {request.title}
+              </Heading>
+              <text className="text-muted-foreground">
+                {`${request.tool} (${request.risk} risk): ${request.description}`}
+              </text>
+              <view className="flex flex-row gap-1">
+                <Button
+                  aria-label="approve"
+                  onPress={() => decide(request.id, "approved")}
+                  className={BUTTON}
+                >
+                  approve
+                </Button>
+                <Button
+                  aria-label="deny"
+                  onPress={() => decide(request.id, "denied")}
+                  className={BUTTON}
+                >
+                  deny
+                </Button>
+              </view>
+            </view>
+          </GridListItem>
+        )}
+      </GridList>
+    </view>
   );
 }

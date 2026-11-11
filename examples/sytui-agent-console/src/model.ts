@@ -1,25 +1,7 @@
 import { createElement, type ReactElement } from "react";
-import { createHostedApp } from "sytui/_internal/host";
-import {
-  type SytuiInputClipboard,
-  type SytuiInputKeyEvent,
-  type SytuiInteractionOptions,
-  type SytuiActionHandlers,
-  type SytuiApp,
-  type SytuiAppOptions,
-  type UIActionContext,
-} from "sytui";
+import { run, type RunOptions, type SytuiHandle } from "sytui";
 import { createConsoleStore, type ConsoleStore } from "./console-store.ts";
-import {
-  ControllerSet,
-  DialogController,
-  ListController,
-  TableController,
-  TextInputController,
-  TranscriptController,
-  VirtualizationController,
-  dispatchControllerAction,
-} from "sytui/ui";
+import { TranscriptStore, type TranscriptEntry } from "./transcript.ts";
 import { AgentConsoleView } from "./view.tsx";
 
 export interface AgentConsoleState {
@@ -27,56 +9,61 @@ export interface AgentConsoleState {
   readonly streamEntries: number;
   /** Number of older stream rows evicted by the bounded transcript store. */
   readonly streamTrimmed: number;
-  readonly selectedActivity: number;
+  /** The run job picked in the table, by id. */
+  readonly selectedJob: number | null;
   readonly paletteOpen: boolean;
+  readonly paletteQuery: string;
+  readonly dialogOpen: boolean;
+  /** The note as edited, and the last text saved. */
+  readonly note: string;
+  readonly savedNote: string;
 }
 
-export interface AgentConsoleControllers {
-  readonly dialog: DialogController;
-  readonly editor: TextInputController;
-  readonly palette: ListController;
-  readonly paletteQuery: TextInputController;
-  readonly table: TableController;
-  readonly transcript: TranscriptController;
-  readonly activity: VirtualizationController;
+/** What the view may do to the console; every change goes through the store. */
+export interface AgentConsoleActions {
+  readonly openPalette: () => void;
+  readonly closePalette: () => void;
+  readonly setPaletteQuery: (query: string) => void;
+  readonly runCommand: (commandId: string) => void;
+  readonly openDialog: () => void;
+  readonly closeDialog: () => void;
+  readonly confirmDialog: () => void;
+  readonly setNote: (note: string) => void;
+  readonly saveNote: () => void;
+  readonly cancelNote: () => void;
+  readonly selectJob: (jobId: number) => void;
 }
 
 export interface AgentConsoleModel {
-  /** The console's state; controller notifications also move its revision. */
+  /** The console's state; transcript changes also move its revision. */
   readonly store: ConsoleStore<AgentConsoleState>;
+  readonly transcript: TranscriptStore;
+  readonly actions: AgentConsoleActions;
   /** The console as one React element, for `run` or a test root. */
   readonly element: ReactElement;
-  readonly actions: SytuiActionHandlers;
-  readonly controllers: AgentConsoleControllers;
-  readonly controllerSet: ControllerSet;
   readonly appendStreamChunk: (chunk: string) => void;
   readonly flushStream: () => void;
   readonly dispose: () => void;
 }
 
-export type AgentConsoleOptions = Omit<
-  SytuiAppOptions,
-  "actions" | "actionPolicy" | "inputBinding" | "inputBindings"
-> & {
-  /** Application-owned clipboard bridge used by the focused editor. */
-  readonly clipboard?: SytuiInputClipboard;
-};
+export type AgentConsoleOptions = RunOptions;
 
-export interface AgentConsoleApp {
-  readonly app: SytuiApp<null>;
+export interface AgentConsoleRun {
+  readonly handle: SytuiHandle;
   readonly model: AgentConsoleModel;
-  readonly close: () => ReturnType<SytuiApp<AgentConsoleState>["close"]>;
+  /** Close the terminal session, then release the model. */
+  readonly close: () => Promise<void>;
 }
 
-const ACTIVITY_COUNT = 10_000;
-const ACTIVITY_VIEWPORT_ROWS = 8;
 const TRANSCRIPT_MAX_ENTRIES = 10_000;
+const TRANSCRIPT_MAX_BYTES = 16 * 1024 * 1024;
 const MAX_PENDING_STREAM_BYTES = 1_000_000;
 const MAX_PENDING_STREAM_CHUNKS = 4_096;
 const MAX_STREAM_BATCH_ENTRIES = 256;
 const STREAM_OVERFLOW_MARKER = `stream: line truncated after ${MAX_PENDING_STREAM_BYTES} bytes`;
+const INITIAL_NOTE = "review the latest run";
 
-const INITIAL_TRANSCRIPT = Object.freeze([
+const INITIAL_TRANSCRIPT: readonly TranscriptEntry[] = Object.freeze([
   Object.freeze({
     id: "welcome",
     content: "# agent console\n\nstream output stays bounded and inspectable",
@@ -92,236 +79,93 @@ const INITIAL_TRANSCRIPT = Object.freeze([
   }),
 ]);
 
-export function createAgentConsoleModel(): AgentConsoleModel {
-  const controllers = createControllers();
-  const controllerSet = new ControllerSet({
-    dialog: controllers.dialog,
-    editor: controllers.editor,
-    palette: controllers.palette,
-    paletteQuery: controllers.paletteQuery,
-    table: controllers.table,
-    transcript: controllers.transcript,
-    activity: controllers.activity,
-  });
-  let disposed = false;
+type StateUpdater = (updater: (state: AgentConsoleState) => AgentConsoleState) => void;
 
+export function createAgentConsoleModel(): AgentConsoleModel {
+  const transcript = new TranscriptStore(INITIAL_TRANSCRIPT, {
+    maxEntries: TRANSCRIPT_MAX_ENTRIES,
+    maxBytes: TRANSCRIPT_MAX_BYTES,
+  });
   const store = createConsoleStore<AgentConsoleState>({
     status: "ready",
     streamEntries: INITIAL_TRANSCRIPT.length,
     streamTrimmed: 0,
-    selectedActivity: 0,
+    selectedJob: null,
     paletteOpen: false,
+    paletteQuery: "",
+    dialogOpen: false,
+    note: INITIAL_NOTE,
+    savedNote: INITIAL_NOTE,
   });
-  const unsubscribeControllers = controllerSet.subscribe(() => store.touch());
-
+  // A transcript append moves the store revision so the stream surface renders again.
+  const unsubscribeTranscript = transcript.subscribe(() => store.touch());
+  let disposed = false;
   const update: StateUpdater = (updater) => {
-    if (disposed) return;
-    store.update(updater);
+    if (!disposed) store.update(updater);
   };
-  const actions = createActions(controllers, update);
-  const stream = createStreamHandlers(controllers, update, () => disposed);
+  const stream = createStreamHandlers(transcript, update, () => disposed);
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
     stream.dispose();
-    unsubscribeControllers();
-    disposeModel(store, controllerSet, controllers);
+    unsubscribeTranscript();
+    store.dispose();
+    transcript.dispose();
   };
-
+  const actions = createActions(update);
   return Object.freeze({
     store,
-    element: createElement(AgentConsoleView, { store, controllers }),
+    transcript,
     actions,
-    controllers,
-    controllerSet,
+    element: createElement(AgentConsoleView, { store, transcript, actions }),
     appendStreamChunk: stream.appendStreamChunk,
     flushStream: stream.flushStream,
     dispose,
   });
 }
 
-function createControllers(): AgentConsoleControllers {
-  const editor = new TextInputController({ value: "review the latest run", maxLength: 4_096 });
-  const paletteQuery = new TextInputController({ maxLength: 256 });
-  return Object.freeze({
-    dialog: new DialogController({ focusableIds: ["console.confirm", "console.cancel"] }),
-    editor,
-    palette: new ListController({
-      items: [
-        { id: "command.open", label: "open run" },
-        { id: "command.follow", label: "follow transcript" },
-        { id: "command.save", label: "save note" },
-      ],
-    }),
-    paletteQuery,
-    table: new TableController({
-      items: [
-        { id: "101", label: "compile" },
-        { id: "102", label: "tests" },
-        { id: "103", label: "release" },
-        { id: "104", label: "docs" },
-      ],
-    }),
-    transcript: new TranscriptController({
-      entries: INITIAL_TRANSCRIPT,
-      maxEntries: TRANSCRIPT_MAX_ENTRIES,
-    }),
-    activity: new VirtualizationController({
-      itemCount: ACTIVITY_COUNT,
-      viewportSize: ACTIVITY_VIEWPORT_ROWS,
-      overscan: 2,
-    }),
+function createActions(update: StateUpdater): AgentConsoleActions {
+  const patch = (changes: Partial<AgentConsoleState>): void =>
+    update((state) => ({ ...state, ...changes }));
+  return Object.freeze<AgentConsoleActions>({
+    openPalette: () => patch({ paletteOpen: true, paletteQuery: "", status: "ready" }),
+    closePalette: () => patch({ paletteOpen: false, paletteQuery: "", status: "ready" }),
+    setPaletteQuery: (paletteQuery) => patch({ paletteQuery }),
+    runCommand: (commandId) =>
+      patch({
+        paletteOpen: false,
+        paletteQuery: "",
+        status: commandId === "command.save" ? "saved" : "ready",
+      }),
+    openDialog: () => patch({ dialogOpen: true, status: "ready" }),
+    closeDialog: () => patch({ dialogOpen: false, status: "ready" }),
+    confirmDialog: () => patch({ dialogOpen: false, status: "saved" }),
+    setNote: (note) => patch({ note }),
+    saveNote: () => update((state) => ({ ...state, savedNote: state.note, status: "saved" })),
+    cancelNote: () => update((state) => ({ ...state, note: state.savedNote, status: "ready" })),
+    selectJob: (selectedJob) => patch({ selectedJob }),
   });
 }
 
-type StateUpdater = (updater: (state: AgentConsoleState) => AgentConsoleState) => void;
-
-function createActions(
-  controllers: AgentConsoleControllers,
-  update: StateUpdater,
-): SytuiActionHandlers {
-  let editorFocusBeforePalette = false;
+/**
+ * Start the console on the terminal with `run`. The model is the caller's: feed it stream chunks
+ * while the handle is alive; `close` ends the session and disposes it.
+ */
+export function runAgentConsole(options: AgentConsoleOptions = {}): AgentConsoleRun {
+  const model = createAgentConsoleModel();
+  const handle = run(model.element, options);
   return Object.freeze({
-    "console.dialog.open": (context) => {
-      requireController(controllers.dialog.open(context.nodeId));
-      update((state) => ({ ...state, status: "ready" }));
-    },
-    "console.dialog.close": () => {
-      requireController(controllers.dialog.close());
-      update((state) => ({ ...state, status: "ready" }));
-    },
-    "dialog.close": () => {
-      requireController(controllers.dialog.close());
-      update((state) => ({ ...state, status: "ready" }));
-    },
-    "dialog.cancel": () => {
-      requireController(controllers.dialog.close());
-      update((state) => ({ ...state, status: "ready" }));
-    },
-    "console.dialog.confirm": () => {
-      requireController(controllers.dialog.close());
-      update((state) => ({ ...state, status: "saved" }));
-    },
-    "console.palette.open": () => {
-      editorFocusBeforePalette = controllers.editor.snapshot.focused;
-      if (editorFocusBeforePalette) blurInput(controllers.editor);
-      focusInput(controllers.paletteQuery);
-      update((state) => ({ ...state, paletteOpen: true, status: "ready" }));
-    },
-    "console.palette.clear": () => {
-      requireController(controllers.paletteQuery.setValue(""));
-      update((state) => ({ ...state, status: "ready" }));
-    },
-    "console.palette.close": () => {
-      blurInput(controllers.paletteQuery);
-      if (editorFocusBeforePalette) focusInput(controllers.editor);
-      editorFocusBeforePalette = false;
-      update((state) => ({ ...state, paletteOpen: false, status: "ready" }));
-    },
-    "command-palette.execute": (context) => {
-      const selected = requireController(dispatchControllerAction(controllers.palette, context));
-      const commandId = selected.snapshot.items[selected.snapshot.activeIndex]?.id;
-      blurInput(controllers.paletteQuery);
-      if (editorFocusBeforePalette) focusInput(controllers.editor);
-      editorFocusBeforePalette = false;
-      update((state) => ({
-        ...state,
-        paletteOpen: false,
-        status: commandId === "command.save" ? "saved" : "ready",
-      }));
-    },
-    "editor.save": () => update((state) => ({ ...state, status: "saved" })),
-    "editor.cancel": () => {
-      blurInput(controllers.editor);
-      update((state) => ({ ...state, status: "ready" }));
-    },
-    "editor.focus": (context) => focusEditor(controllers.editor, context),
-    "input.focus": (context) => focusEditor(controllers.editor, context),
-    "virtualization.scroll": (context) => {
-      const result = dispatchControllerAction(controllers.activity, context, {
-        delta: scrollDelta(context),
-      });
-      const snapshot = requireController(result).snapshot;
-      updateActivityOffset(snapshot.offset, update);
-    },
-    "selection.previous": () => scrollActivity(controllers.activity, update, -1),
-    "selection.next": () => scrollActivity(controllers.activity, update, 1),
-    "selection.first": () => scrollActivityTo(controllers.activity, update, 0),
-    "selection.last": () =>
-      scrollActivityTo(controllers.activity, update, ACTIVITY_COUNT - ACTIVITY_VIEWPORT_ROWS),
-    "selection.scroll": (context) =>
-      scrollActivity(controllers.activity, update, scrollDelta(context)),
-    "table.selection.previous": () => moveTableSelection(controllers.table, "selection.previous"),
-    "table.selection.next": () => moveTableSelection(controllers.table, "selection.next"),
-    "table.selection.first": () => moveTableSelection(controllers.table, "selection.first"),
-    "table.selection.last": () => moveTableSelection(controllers.table, "selection.last"),
-    "table.selection.scroll": (context) => {
-      const delta = tableScrollDelta(context);
-      requireController(
-        controllers.table.dispatch({
-          kind: "command",
-          commandId: delta > 0 ? "selection.next" : "selection.previous",
-        }),
-      );
-    },
-    "table.select": (context) => {
-      const selected = requireController(dispatchControllerAction(controllers.table, context));
-      const item = selected.snapshot.items[selected.snapshot.activeIndex];
-      const rowId = item === undefined ? undefined : Number(item.id);
-      if (rowId !== undefined && Number.isSafeInteger(rowId)) {
-        update((state) => ({ ...state, selectedActivity: rowId }));
+    handle,
+    model,
+    close: async () => {
+      handle.exit();
+      try {
+        await handle.waitUntilExit();
+      } finally {
+        model.dispose();
       }
     },
   });
-}
-
-function moveTableSelection(
-  controller: TableController,
-  commandId: "selection.first" | "selection.last" | "selection.next" | "selection.previous",
-): void {
-  requireController(controller.dispatch({ kind: "command", commandId }));
-}
-
-function tableScrollDelta(context: UIActionContext): number {
-  const deltaRow = context.pointer?.deltaRow;
-  if (deltaRow !== undefined && Number.isFinite(deltaRow) && deltaRow !== 0) {
-    return deltaRow > 0 ? 1 : -1;
-  }
-  return 1;
-}
-
-function scrollDelta(context: UIActionContext): number {
-  if (context.inputRoute === "pointer") return 3;
-  return context.key === "ArrowUp" ? -1 : 1;
-}
-
-function scrollActivity(
-  controller: VirtualizationController,
-  update: StateUpdater,
-  delta: number,
-): void {
-  const result = controller.dispatch({
-    kind: "command",
-    commandId: "virtualization.scroll",
-    amount: delta,
-  });
-  const snapshot = requireController(result).snapshot;
-  updateActivityOffset(snapshot.offset, update);
-}
-
-function scrollActivityTo(
-  controller: VirtualizationController,
-  update: StateUpdater,
-  offset: number,
-): void {
-  const snapshot = requireController(controller.scrollTo(offset));
-  updateActivityOffset(snapshot.offset, update);
-}
-
-function updateActivityOffset(offset: number, update: StateUpdater): void {
-  update((state) =>
-    state.selectedActivity === offset ? state : { ...state, selectedActivity: offset },
-  );
 }
 
 interface StreamHandlers {
@@ -336,7 +180,7 @@ type CompletedStreamLine = Readonly<{
 }>;
 
 function createStreamHandlers(
-  controllers: AgentConsoleControllers,
+  transcript: TranscriptStore,
   update: StateUpdater,
   isDisposed: () => boolean,
 ): StreamHandlers {
@@ -396,12 +240,13 @@ function createStreamHandlers(
         role,
       };
     });
-    const appended = requireController(controllers.transcript.append(entries));
+    if (!transcript.append(entries)) return;
+    const { entries: kept, trimmed } = transcript.snapshot;
     update((state) => ({
       ...state,
       status: "streaming",
-      streamEntries: appended.entries.length,
-      streamTrimmed: appended.trimmed,
+      streamEntries: kept.length,
+      streamTrimmed: trimmed,
     }));
   }
 
@@ -533,144 +378,6 @@ function isHighSurrogate(code: number): boolean {
 
 function isLowSurrogate(code: number): boolean {
   return code >= 0xdc00 && code <= 0xdfff;
-}
-
-function disposeModel(
-  store: ConsoleStore<AgentConsoleState>,
-  controllerSet: ControllerSet,
-  controllers: AgentConsoleControllers,
-): void {
-  store.dispose();
-  controllerSet.dispose();
-  const ownedControllers = [
-    controllers.dialog,
-    controllers.editor,
-    controllers.palette,
-    controllers.paletteQuery,
-    controllers.table,
-    controllers.transcript,
-    controllers.activity,
-  ] as const;
-  for (const controller of ownedControllers) {
-    requireController(controller.dispose());
-  }
-}
-
-export function createAgentConsoleApp(options: AgentConsoleOptions = {}): AgentConsoleApp {
-  const model = createAgentConsoleModel();
-  const { clipboard, ...appOptions } = options;
-  const app = createHostedApp({
-    ...appOptions,
-    actions: model.actions,
-    interactionOptions: createClipboardInteractionOptions(
-      options.interactionOptions,
-      model.controllers.editor,
-      clipboard,
-    ),
-    element: model.element,
-  });
-  return Object.freeze({
-    app,
-    model,
-    close: async () => {
-      try {
-        return await app.close();
-      } finally {
-        model.dispose();
-      }
-    },
-  });
-}
-
-function createClipboardInteractionOptions(
-  existing: SytuiInteractionOptions | undefined,
-  controller: TextInputController,
-  clipboard: SytuiInputClipboard | undefined,
-): SytuiInteractionOptions | undefined {
-  if (clipboard === undefined) return existing;
-  const dispatch = (event: SytuiInputKeyEvent): boolean =>
-    dispatchClipboardKey(controller, clipboard, event) ?? false;
-  const onKey = (event: SytuiInputKeyEvent): boolean | void => {
-    if (existing?.onKey?.(event) === true) return true;
-    return dispatch(event);
-  };
-  return Object.freeze({
-    ...existing,
-    onKey,
-    onKeyAsync: async (event: SytuiInputKeyEvent): Promise<boolean> => {
-      const existingResult =
-        existing?.onKeyAsync === undefined
-          ? existing?.onKey?.(event)
-          : await existing.onKeyAsync(event);
-      if (existingResult === true) return true;
-      return dispatch(event);
-    },
-  });
-}
-
-function dispatchClipboardKey(
-  controller: TextInputController,
-  clipboard: SytuiInputClipboard,
-  event: SytuiInputKeyEvent,
-): boolean | undefined {
-  if (!controller.snapshot.focused || event.eventType === "release" || event.text !== undefined) {
-    return undefined;
-  }
-  if (
-    event.modifiers.includes("shift") ||
-    event.modifiers.includes("alt") ||
-    (!event.modifiers.includes("ctrl") && !event.modifiers.includes("meta"))
-  ) {
-    return undefined;
-  }
-  const key = (event.baseLayoutKey ?? event.shiftedKey ?? event.key).toLowerCase();
-  if (key === "c") {
-    const writer = clipboard.copy;
-    if (writer === undefined) return undefined;
-    const copy = controller.copy();
-    if (!copy.ok) return false;
-    try {
-      return writer(copy.value) === true;
-    } catch {
-      return false;
-    }
-  }
-  if (key !== "x") return undefined;
-  const writer = clipboard.cut;
-  if (writer === undefined) return undefined;
-  let accepted = false;
-  const cut = controller.cut((text) => {
-    try {
-      accepted = writer(text) === true;
-    } catch {
-      accepted = false;
-    }
-    return accepted;
-  });
-  return cut.ok ? accepted : false;
-}
-
-function focusEditor(controller: TextInputController, _context: UIActionContext): void {
-  focusInput(controller);
-}
-
-function focusInput(controller: TextInputController): void {
-  const result = controller.dispatch({ kind: "command", commandId: "input.focus" });
-  if (!result.ok) throw new Error(result.error.remedy);
-}
-
-function blurInput(controller: TextInputController): void {
-  const result = controller.dispatch({ kind: "command", commandId: "input.blur" });
-  if (!result.ok) throw new Error(result.error.remedy);
-}
-
-function requireController<Value>(
-  result:
-    | Readonly<{ readonly ok: true; readonly value: Value }>
-    | Readonly<{ readonly ok: false; readonly error: { readonly remedy: string } }>,
-): Value {
-  if (!result.ok) throw new Error(result.error.remedy);
-  return result.value;
 }
 
 export { MAX_PENDING_STREAM_BYTES, STREAM_OVERFLOW_MARKER, TRANSCRIPT_MAX_ENTRIES };

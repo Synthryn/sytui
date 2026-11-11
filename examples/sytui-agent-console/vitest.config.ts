@@ -10,27 +10,23 @@ export default defineConfig({
   oxc: {
     jsx: {
       development: true,
-      importSource: "@sytui/react",
+      importSource: "sytui",
       runtime: "automatic",
     },
   },
   resolve: {
     alias: [
       {
-        find: /^@sytui\/testing$/u,
-        replacement: builtOutput("../../packages/sytui-testing/dist/index.bundle.js"),
+        find: /^sytui\/testing$/u,
+        replacement: builtOutput("../../packages/sytui/dist/testing.bundle.js"),
       },
       {
-        find: /^sytui\/ui$/u,
-        replacement: builtOutput("../../packages/sytui/dist/ui.bundle.js"),
+        find: /^sytui\/jsx-runtime$/u,
+        replacement: builtOutput("../../packages/sytui/dist/jsx-runtime.bundle.js"),
       },
       {
-        find: /^@sytui\/react\/jsx-runtime$/u,
-        replacement: builtOutput("../../packages/sytui-react/dist/jsx-runtime.bundle.js"),
-      },
-      {
-        find: /^@sytui\/react\/jsx-dev-runtime$/u,
-        replacement: builtOutput("../../packages/sytui-react/dist/jsx-dev-runtime.bundle.js"),
+        find: /^sytui\/jsx-dev-runtime$/u,
+        replacement: builtOutput("../../packages/sytui/dist/jsx-dev-runtime.bundle.js"),
       },
       {
         find: /^@sytui\/react$/u,
@@ -43,7 +39,7 @@ export default defineConfig({
     ],
   },
   test: {
-    include: ["test/**/*.test.ts"],
+    include: ["test/**/*.test.ts", "test/**/*.test.tsx"],
     testTimeout: 30_000,
   },
 } satisfies UserConfig);

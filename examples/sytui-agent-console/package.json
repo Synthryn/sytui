@@ -21,6 +21,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
     "test": "npm run build && vitest run --config vitest.config.ts && node --test test/pty-workflow.test.mjs && node --test test/packed-pipeline-adversarial.test.mjs test/packed-consumer-contract.test.mjs",
     "smoke:node": "node --test test/pty-workflow.test.mjs",
     "smoke:bun": "bun test test/pty-workflow.test.mjs",
@@ -40,7 +41,6 @@
     "sytui": "0.0.0"
   },
   "devDependencies": {
-    "@sytui/testing": "0.0.0",
     "@types/node": "^26.1.1",
     "@types/react": "19.3.0",
     "oxfmt": "^0.59.0",

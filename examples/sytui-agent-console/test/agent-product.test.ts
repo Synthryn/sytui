@@ -1,32 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { createRoot } from "@sytui/react";
-import { testRender } from "@sytui/testing";
+import { componentThemeCss } from "sytui";
+import { render } from "sytui/testing";
 import { createAgentProductModel } from "../src/index.ts";
 
 describe("agent product packed fixture", () => {
   it("renders the stream and approval queue through one public action", async () => {
     const model = createAgentProductModel();
-    const root = createRoot({ actions: model.actions });
-    root.render(model.element);
-    const renderer = testRender(root, {
-      actionRegistry: root.actionRegistry,
-      viewport: { columns: 80, rows: 24 },
+    const rendered = await render(model.element, {
+      columns: 80,
+      rows: 24,
+      tailwind: { theme: componentThemeCss() },
     });
 
-    expect(renderer.screen.text).toContain("Inspecting the repository");
-    expect(renderer.screen.getByRole("list", { name: "approval queue" }).nodeId).not.toBeNull();
+    expect(rendered.frame()).toContain("Inspecting the repository");
+    expect(rendered.screen.getByRole("grid", { name: "approval queue" }).nodeId).not.toBeNull();
 
-    const approval = renderer.screen.getByRole("button", { name: "approve" });
-    const result = await renderer.user.clickTarget(approval);
+    await rendered.user.press(rendered.screen.getByRole("button", { name: "approve" }));
 
-    expect(result.ok).toBe(true);
-    expect(model.approvals.snapshot.pending).toHaveLength(0);
-    expect(model.approvals.snapshot.history.at(-1)).toMatchObject({
+    expect(model.store.getState().pending).toHaveLength(0);
+    expect(model.store.getState().history.at(-1)).toMatchObject({
       id: "approval-1",
       decision: "approved",
     });
-    expect(renderer.dispose().ok).toBe(true);
-    root.unmount();
+    expect(rendered.frame()).toContain("no pending approvals");
+    expect(rendered.legacyUsage()).toEqual({
+      bridgeMounts: 0,
+      bridgeUpdates: 0,
+      rootFallbacks: 0,
+      styleProps: 0,
+      byComponent: {},
+    });
+    await rendered.unmount();
     model.dispose();
   });
 });
