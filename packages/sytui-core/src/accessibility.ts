@@ -158,6 +158,7 @@ export function createAccessibilitySnapshot(
     const liveUpdates = fullResync
       ? candidateLiveUpdates
       : filterChangedLiveUpdates(previousSnapshot, candidateLiveUpdates, textualProjection);
+    const shared = shareRecords(previousSnapshot, nodes, textualProjection, liveUpdates);
 
     const focusedNodeId = normalizeFocusedNodeId(input.focusedNodeId, ids);
     const snapshot: AccessibilitySnapshot = Object.freeze({
@@ -168,9 +169,9 @@ export function createAccessibilitySnapshot(
       sessionGeneration,
       revision,
       focusedNodeId,
-      nodes: Object.freeze(nodes),
-      textualProjection: Object.freeze(textualProjection),
-      liveUpdates: Object.freeze(liveUpdates),
+      nodes: shared.nodes,
+      textualProjection: shared.textualProjection,
+      liveUpdates: shared.liveUpdates,
       fullResync,
     });
     const validated = validateContractValue("AccessibilitySnapshot", snapshot);
@@ -179,6 +180,60 @@ export function createAccessibilitySnapshot(
   } catch (cause: unknown) {
     return accessibilityFailure(cause);
   }
+}
+
+/**
+ * Equal records keep the previous snapshot's frozen objects: consumers then skip them by
+ * identity (the schema validation of this snapshot included) instead of walking them again.
+ */
+function shareRecords(
+  previous: AccessibilitySnapshot | null,
+  nodes: readonly AccessibilityNode[],
+  textualProjection: readonly AccessibilityTextLine[],
+  liveUpdates: readonly AccessibilitySnapshot["liveUpdates"][number][],
+): Pick<AccessibilitySnapshot, "liveUpdates" | "nodes" | "textualProjection"> {
+  return {
+    nodes: reuseEqual(nodes, previous?.nodes, (item) => item.id),
+    textualProjection: reuseEqual(
+      textualProjection,
+      previous?.textualProjection,
+      (item) => item.nodeId,
+    ),
+    liveUpdates: reuseEqual(liveUpdates, previous?.liveUpdates, (item) => item.nodeId),
+  };
+}
+
+/** `next` with every item that equals the same-keyed previous item replaced by that item; `previous` itself when nothing changed. */
+function reuseEqual<Item extends object>(
+  next: readonly Item[],
+  previous: readonly Item[] | undefined,
+  keyOf: (item: Item) => string,
+): readonly Item[] {
+  if (previous === undefined) return Object.freeze(next);
+  const byKey = new Map(previous.map((item) => [keyOf(item), item]));
+  let identical = next.length === previous.length;
+  const shared = next.map((item, index) => {
+    const known = byKey.get(keyOf(item));
+    const chosen = known !== undefined && sameJson(known, item) ? known : item;
+    if (chosen !== previous[index]) identical = false;
+    return chosen;
+  });
+  return identical ? previous : Object.freeze(shared);
+}
+
+function sameJson(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) {
+    return false;
+  }
+  if (Array.isArray(left) !== Array.isArray(right)) return false;
+  const keys = Object.keys(left);
+  if (keys.length !== Object.keys(right).length) return false;
+  return keys.every(
+    (key) =>
+      Object.hasOwn(right, key) &&
+      sameJson(Reflect.get(left, key) as unknown, Reflect.get(right, key) as unknown),
+  );
 }
 
 function requiresFullResync(

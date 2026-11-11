@@ -6,6 +6,7 @@ import {
   type InteractionTarget,
   type VisualLayer,
 } from "@sytui/core";
+import type { AccessibilitySnapshot } from "@sytui/spec";
 import {
   createInputInteractionArtifactSnapshot,
   type InputInteractionArtifactSnapshot,
@@ -260,6 +261,7 @@ export function buildSnapshot(
   source: SnapshotSource,
   revision: bigint,
   sessionGeneration: bigint,
+  previousAccessibility?: AccessibilitySnapshot,
 ): InputInteractionArtifactSnapshot {
   const builder = new SnapshotBuilder(source);
   const root: Context = { parentId: null, a11yParent: null, layer: "content", scopes: [] };
@@ -271,6 +273,7 @@ export function buildSnapshot(
         ? focused
         : null,
     fullResync: true,
+    ...(previousAccessibility === undefined ? {} : { previousSnapshot: previousAccessibility }),
     nodes: builder.publishedAccessibility(),
     revision,
     sessionGeneration,

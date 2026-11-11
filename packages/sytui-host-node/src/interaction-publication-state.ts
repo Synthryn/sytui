@@ -121,7 +121,7 @@ export class InputInteractionPublicationState {
     }
     let frozen: InputInteractionArtifactSnapshot;
     try {
-      frozen = freezeArtifactSnapshot(artifacts);
+      frozen = freezeArtifactSnapshot(artifacts, this.#snapshot ?? undefined);
     } catch (cause: unknown) {
       return failure(
         artifactError(

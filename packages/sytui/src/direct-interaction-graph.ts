@@ -1,4 +1,5 @@
 import { EventDispatcher, type InteractionResult } from "@sytui/core";
+import type { AccessibilitySnapshot } from "@sytui/spec";
 import type { InputInteractionArtifactSnapshot } from "@sytui/host-node";
 
 import {
@@ -90,6 +91,8 @@ class Graph implements DirectInteractionGraph {
   readonly #listening = new Map<DirectInstance, (() => void)[]>();
 
   #active: Active | null = null;
+  /** The previous projection: unchanged accessibility records are reused from it by identity. */
+  #lastAccessibility: AccessibilitySnapshot | undefined;
   #pendingFocus: bigint | null = null;
   #focusFlushes = 0;
   #rectOf: (node: bigint) => DirectRect | null = () => null;
@@ -247,7 +250,7 @@ class Graph implements DirectInteractionGraph {
   }
 
   snapshot(revision: bigint, sessionGeneration: bigint): InputInteractionArtifactSnapshot {
-    return buildSnapshot(
+    const snapshot = buildSnapshot(
       {
         top: this.#top(),
         mounted: (instance) => this.#mounted.get(instance.handle.node) === instance,
@@ -256,7 +259,10 @@ class Graph implements DirectInteractionGraph {
       },
       revision,
       sessionGeneration,
+      this.#lastAccessibility,
     );
+    this.#lastAccessibility = snapshot.accessibility;
+    return snapshot;
   }
 
   /** The container's children: the topmost ancestor of anything the graph knows. */
