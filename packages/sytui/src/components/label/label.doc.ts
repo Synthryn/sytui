@@ -40,7 +40,7 @@ export default {
     {
       name: "className",
       type: "string | (values) => string",
-      default: '"text-foreground font-medium"',
+      default: '"text-foreground"',
       description: "Replaces the default utilities.",
     },
     {

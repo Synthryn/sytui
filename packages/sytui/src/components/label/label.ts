@@ -22,8 +22,12 @@ export interface LabelProps extends RenderProps<LabelRenderProps> {
 /** Slot context of `Label`: a field provides the label `id` and the press-to-focus handler. */
 export const LabelContext = createSlotContext<LabelProps, DirectHandle>();
 
-/** Default utilities (theme tokens only). */
-export const LABEL_CLASS_NAME = "text-foreground font-medium";
+/**
+ * Default utilities (theme tokens only). No font weight: a weight other than regular or bold
+ * cannot be shown by cells, so on the Kitty route it turns the label, and the whole stacking
+ * context it sits in, into images.
+ */
+export const LABEL_CLASS_NAME = "text-foreground";
 
 /** The visible name of a field: a `text` that names the control through `aria-labelledby`. */
 export function Label(props: LabelProps): ReactElement {
