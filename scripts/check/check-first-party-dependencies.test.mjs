@@ -215,7 +215,7 @@ void test(
 
       assert.throws(
         runPrivateDryRun,
-        /npm first-party dependency policy mismatch[\s\S]*disallowed edge: @example\/sytui-showcase -> @sytui\/ui/u,
+        /npm first-party dependency policy mismatch[\s\S]*disallowed edge: @example\/sytui-showcase -> @sytui\/jsx/u,
       );
       assert.deepEqual(labels, ["native provenance", "check:dependencies"]);
     } finally {
