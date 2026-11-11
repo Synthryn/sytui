@@ -3,10 +3,12 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseDevArguments, runDev, SytuiDevError } from "./dev.ts";
 import { generateSytuiStarter, SytuiStarterError, type SytuiStarterOptions } from "./starter.ts";
 
 const USAGE =
   "usage: sytui starter <directory> [--name <package-name>]\n" +
+  "       sytui dev <entry> [--watch <path>]... [-- <app arguments>]\n" +
   "       sytui --help\n" +
   "       sytui --version";
 const PACKAGE_METADATA = JSON.parse(
@@ -72,6 +74,21 @@ function run(arguments_: readonly string[]): void {
   }
   if (command === "--version" || command === "-v") {
     process.stdout.write(`${VERSION}\n`);
+    return;
+  }
+  if (command === "dev") {
+    try {
+      const session = runDev(parseDevArguments(rest));
+      void session.done.then((code) => {
+        process.exitCode = code;
+        return code;
+      });
+    } catch (cause: unknown) {
+      process.stderr.write(
+        `sytui dev: ${cause instanceof SytuiDevError ? cause.message : String(cause)}\n`,
+      );
+      process.exitCode = 1;
+    }
     return;
   }
   if (command !== "starter") {

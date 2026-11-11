@@ -109,6 +109,30 @@ state exposed as `data-*` attributes and render props. Every component is
 documented on its showcase page with props, keyboard map, accessibility notes
 and a demo.
 
+## Develop with `sytui dev`
+
+```sh
+npx sytui dev src/main.tsx [--watch ../shared] [-- <app arguments>]
+```
+
+`sytui dev` runs the entry under Node with `--enable-source-maps`, watches the
+entry's directory (plus any `--watch` path) and restarts the app on every
+change. The old process gets `SIGTERM`, so `run()` restores the terminal before
+the new one starts. Ctrl+C ends the session; so does the app exiting cleanly.
+A crash or a failed build keeps the watcher alive until the next edit.
+
+`.ts`, `.tsx` and `.jsx` entries are bundled with `esbuild` (automatic JSX,
+`sytui` as the import source, packages external, linked source maps) into
+`.sytui-dev/` beside the entry, so stack traces point at your source lines.
+`esbuild` is resolved from your project and is not a dependency of `sytui`;
+install it (`npm i -D esbuild`) to use TypeScript or JSX entries. Plain `.js` and
+`.mjs` entries run as they are.
+
+`SYTUI_DEVTOOLS=1 npx sytui dev src/main.tsx` connects the app to a running
+React DevTools standalone UI when `react-devtools-core` is installed
+(`npm i -D react-devtools-core`); without it a notice is printed and the app
+starts normally. The app sees `SYTUI_DEV=1`.
+
 ## Run the showcase
 
 The showcase is a SyTUI app that documents every component with live demos and
