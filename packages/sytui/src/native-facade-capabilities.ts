@@ -110,7 +110,6 @@ export class NativeFacadeCapabilities<State> {
       artifacts: runtime.interaction?.artifacts,
       committedRootCommit: runtime.committedRootCommit,
       preparedRootCommit: runtime.preparedRootCommit,
-      rootCommitSource: runtime.rootCommitSource,
       viewport: runtime.viewport,
     });
   }
@@ -357,10 +356,7 @@ export class SelectionPaintCustody<State> implements RootPublisher {
       sameAppliedWitness(runtime.session?.lastAppliedCommit?.(), projection.applied) &&
       (artifacts === undefined || runtime.interaction?.artifacts === artifacts) &&
       [runtime.preparedRootCommit, runtime.committedRootCommit].some(
-        (candidate) =>
-          candidate !== null &&
-          samePublicationRoot(candidate, root) &&
-          candidate.nativeRoot === root.nativeRoot,
+        (candidate) => candidate !== null && samePublicationRoot(candidate, root),
       )
     );
   }
@@ -372,7 +368,6 @@ export class SelectionPaintCustody<State> implements RootPublisher {
       commit = projection.evidence.commit;
     return (
       samePublicationRoot(accepted.root, projection.baseline.root) &&
-      accepted.root.nativeRoot === projection.baseline.root.nativeRoot &&
       accepted.attempt.sourceArtifacts === projection.baseline.root.artifacts &&
       fact.context === projection.context &&
       fact.nativeMutationTransactionId === commit.transaction &&
@@ -465,7 +460,6 @@ export class SelectionPaintCustody<State> implements RootPublisher {
       runtime.interaction?.artifacts === owner.artifacts &&
       root !== null &&
       samePublicationRoot(root, owner.accepted.root) &&
-      root.nativeRoot === owner.accepted.root.nativeRoot &&
       runtime.committedViewportEpoch === owner.viewportEpoch
     );
   }

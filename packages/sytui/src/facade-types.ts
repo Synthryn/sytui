@@ -1,6 +1,5 @@
 import type { DirectFramePayload } from "./host-source.ts";
 import type * as PublicTypes from "./public-types.ts";
-import type { SceneSnapshot } from "@sytui/spec";
 import type { NativeSessionHandle } from "@sytui/host-node";
 import type { UIActionRegistry } from "@sytui/jsx";
 import type { SytuiActionHandlers, SytuiActionPolicy, SytuiInputBinding } from "./input-binding.ts";
@@ -489,16 +488,8 @@ export interface SytuiRenderContext {
 interface SytuiRenderOutputLifecycle {
   readonly artifacts?: SytuiInteractionArtifacts;
   readonly reuseArtifacts?: true;
-  /** Internal: the frame's native mutations from a direct React root, instead of a lowered `nativeRoot`. */
+  /** Internal: the frame's native mutations from a direct React root. */
   readonly direct?: DirectFramePayload;
-  /** Internal semantic projection consumed by the native retained reconciler. */
-  readonly nativeRoot?: PublicTypes.UIElement;
-  /** Internal semantic node ID to retained host identity mapping. */
-  readonly targetIdentities?: ReadonlyMap<string, string>;
-  /** Internal scene metadata used to materialize native overlay geometry. */
-  readonly scene?: SceneSnapshot;
-  /** Internal synthetic scene nodes excluded from native overlay bindings. */
-  readonly syntheticNodeIds?: ReadonlySet<string>;
   /** Stage the rendered root after interaction validation and before its write. */
   readonly onPrepare?: () => void;
   /** Discard a staged root when its terminal write or publication fails. */

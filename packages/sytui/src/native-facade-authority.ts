@@ -130,13 +130,9 @@ export function nativeFacadeCommitAuthority(options: {
   readonly artifacts: InputInteractionArtifactSnapshot | null | undefined;
   readonly committedRootCommit: NativeRootCommit | null;
   readonly preparedRootCommit: NativeRootCommit | null;
-  readonly rootCommitSource: NativeRootCommitSource | undefined;
   readonly viewport: { readonly columns: number; readonly rows: number };
 }): NativeFacadeCommitAuthority {
-  const rootCommit =
-    options.rootCommitSource === undefined
-      ? null
-      : (options.preparedRootCommit ?? options.committedRootCommit);
+  const rootCommit = options.preparedRootCommit ?? options.committedRootCommit;
   const viewport = options.viewport;
   return Object.freeze({
     artifacts: options.artifacts,

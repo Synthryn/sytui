@@ -108,14 +108,14 @@ export class NativeFacadeOperations<State> {
             this.#appliedPublicationContext,
           ),
       );
-      if (runtime.interaction !== undefined && runtime.rootCommitSource !== undefined) {
+      if (runtime.interaction !== undefined) {
         this.#removeAcceptedPublication = subscribeAcceptedRenderPublication(
           runtime.interaction,
           (attempt) => this.receiveAcceptedPublication(attempt),
         );
       }
       runtime.removeRootCommit =
-        runtime.rootCommitSource?.subscribe((commit) => this.queueRootCommit(commit)) ?? null;
+        runtime.rootCommitSource.subscribe((commit) => this.queueRootCommit(commit));
     } catch (error: unknown) {
       retireFailedPublicationSubscriptions(
         error,
@@ -264,7 +264,6 @@ export class NativeFacadeOperations<State> {
       preparedRootCommit: () => runtime.preparedRootCommit,
       rootCommitSource: runtime.rootCommitSource,
       rootEpoch: () => runtime.rootEpoch,
-      rootProvider: runtime.rootProvider,
       routeGeneration: runtime.routeGeneration,
       nativeRootEpoch: () => runtime.nativeRootEpoch,
       nativeViewportEpoch: () => runtime.nativeViewportEpoch,
@@ -656,7 +655,7 @@ export class NativeFacadeOperations<State> {
         this.#acceptedPublicationContext,
         this.#appliedPublicationContext,
         [runtime.preparedRootCommit, runtime.pendingRootCommit, runtime.committedRootCommit],
-        runtime.interaction !== undefined && runtime.rootCommitSource !== undefined,
+        runtime.interaction !== undefined,
       )
     )
       return;

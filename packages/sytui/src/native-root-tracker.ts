@@ -5,10 +5,8 @@ import { createNativeRootLifecycleOutput } from "./native-root-lifecycle.ts";
 
 export function trackNativeRoot(renderRoot: SytuiRenderRoot): Readonly<{
   readonly renderRoot: SytuiRenderRoot;
-  readonly rootProvider: () => UIElement | null;
   readonly subscribe: NativeRootCommitSource["subscribe"];
 }> {
-  let latestRoot: UIElement | null = null;
   let renderSequence = 0;
   let committedSequence = 0;
   let commitEpoch = 0n;
@@ -30,14 +28,10 @@ export function trackNativeRoot(renderRoot: SytuiRenderRoot): Readonly<{
       setCommittedSequence: (nextSequence) => {
         committedSequence = nextSequence;
       },
-      setLatestRoot: (nextRoot) => {
-        latestRoot = nextRoot;
-      },
     });
   };
   return Object.freeze({
     renderRoot: trackedRoot,
-    rootProvider: () => latestRoot,
     subscribe: (listener): (() => void) => {
       listeners.add(listener);
       return (): void => {

@@ -15,7 +15,6 @@ export interface NativeRootLifecycleOptions {
   readonly sequence: number;
   readonly setCommitEpoch: (epoch: bigint) => void;
   readonly setCommittedSequence: (sequence: number) => void;
-  readonly setLatestRoot: (root: UIElement) => void;
 }
 
 export function createNativeRootLifecycleOutput(
@@ -36,13 +35,8 @@ export function createNativeRootLifecycleOutput(
           ? {}
           : { frameId: output.nativeFrameId }
         : { frameId: output.frame.frameId }),
-      ...(output.nativeRoot === undefined ? {} : { nativeRoot: output.nativeRoot }),
       ...(output.direct === undefined ? {} : { direct: output.direct }),
-      ...nativeRootCommitMetadata(output),
       root,
-      ...(output.targetIdentities === undefined
-        ? {}
-        : { targetIdentities: output.targetIdentities }),
       viewport: context.interaction.viewport,
     });
   return Object.freeze({
@@ -125,7 +119,6 @@ export function createNativeRootLifecycleOutput(
       lifecycle = "committed";
       if (sequence <= options.committedSequence()) return;
       options.setCommittedSequence(sequence);
-      options.setLatestRoot(root);
       const commit =
         prepared === null
           ? createCommit("committed", options.commitEpoch() + 1n)
@@ -138,15 +131,6 @@ export function createNativeRootLifecycleOutput(
         throwFailures("native root commit notification failed", failures);
       }
     },
-  });
-}
-
-function nativeRootCommitMetadata(
-  output: SytuiRenderOutput,
-): Pick<NativeRootCommit, "scene" | "syntheticNodeIds"> {
-  return Object.freeze({
-    ...(output.scene === undefined ? {} : { scene: output.scene }),
-    ...(output.syntheticNodeIds === undefined ? {} : { syntheticNodeIds: output.syntheticNodeIds }),
   });
 }
 

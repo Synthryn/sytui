@@ -15,7 +15,6 @@ export interface NativeFacadeResizeOptions {
   readonly directEvents?: DirectInputHooks | undefined;
   readonly interaction: InputInteractionHost | undefined;
   readonly notifySourceCommit: (source: string) => void;
-  readonly rootCommitSource: NativeRootCommitSource | undefined;
   readonly routeGeneration: string | undefined;
   readonly renderDimensions?: () => { readonly columns: number; readonly rows: number };
   readonly session: () => NativeSessionHandle | null;
@@ -48,11 +47,9 @@ export function createNativeFacadeResizeHandler(
     options.viewport.rows = renderDimensions.rows;
     const viewportEpoch = options.viewportEpoch() + 1n;
     options.setViewportEpoch(viewportEpoch);
-    if (options.rootCommitSource !== undefined) {
-      options.committedViewport.columns = renderDimensions.columns;
-      options.committedViewport.rows = renderDimensions.rows;
-      options.setCommittedViewportEpoch(viewportEpoch);
-    }
+    options.committedViewport.columns = renderDimensions.columns;
+    options.committedViewport.rows = renderDimensions.rows;
+    options.setCommittedViewportEpoch(viewportEpoch);
     options.notifySourceCommit("physical-resize");
     options.directEvents?.cancelPointers();
     const interaction = options.interaction;
@@ -85,7 +82,6 @@ export function applyNativeFacadeViewport<State>(
   if (runtime.viewport.columns === columns && runtime.viewport.rows === rows) return;
   Object.assign(runtime.viewport, { columns, rows });
   runtime.viewportEpoch += 1n;
-  if (runtime.rootCommitSource === undefined) runtime.orchestrator?.resize(columns, rows);
-  else if (!runtime.started) Object.assign(runtime.committedViewport, { columns, rows });
+  if (!runtime.started) Object.assign(runtime.committedViewport, { columns, rows });
   else runtime.source.invalidate?.("controller");
 }

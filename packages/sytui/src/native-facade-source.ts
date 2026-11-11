@@ -1,5 +1,4 @@
 import type { NativeOrchestratorSource, NativeOrchestratorSourceCommit } from "@sytui/host-node";
-import type { NativeRootCommitSource } from "./native-root.ts";
 import type { FrameSource } from "./host-source.ts";
 
 interface SourceWithIdle<State> extends FrameSource<State> {
@@ -8,9 +7,6 @@ interface SourceWithIdle<State> extends FrameSource<State> {
 
 interface NativeFacadeSourceBoundaryOptions<State> {
   readonly source: SourceWithIdle<State>;
-  readonly rootCommitSource: NativeRootCommitSource | undefined;
-  readonly isDisposed: () => boolean;
-  readonly requestBackgroundDrain: () => void;
 }
 
 interface NativeFacadeSourceBoundary {
@@ -34,13 +30,8 @@ export function createNativeFacadeSourceBoundary<State>(
   const source: NativeOrchestratorSource = {
     subscribe: (listener) => {
       notify = listener;
-      const upstreamUnsubscribe = options.source.subscribe(() => {
-        if (options.isDisposed()) return;
-        if (options.rootCommitSource === undefined) {
-          notifySourceCommit("public");
-          options.requestBackgroundDrain();
-        }
-      });
+      // Frames reach the facade as root commits; the subscription only keeps the source live for its observers.
+      const upstreamUnsubscribe = options.source.subscribe(() => undefined);
       let active = true;
       const remove = (): void => {
         if (!active) return;

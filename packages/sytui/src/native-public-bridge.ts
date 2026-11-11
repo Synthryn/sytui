@@ -337,7 +337,6 @@ function createPublicNativeBridge<State>(
   nativeBridge = createNativeFacadeBridge({
     source,
     viewport: dimensions,
-    rootProvider: trackedRoot.rootProvider,
     rootCommitSource: trackedRoot,
     interaction: assembled.interaction,
     routeGeneration: assembled.session.snapshot.routeGeneration,

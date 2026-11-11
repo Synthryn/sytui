@@ -18,7 +18,6 @@ import {
 } from "@sytui/host-node";
 import { type StyleEnvironment, type StyleTheme } from "@sytui/core";
 import { createComponentReconciler } from "@sytui/jsx";
-import type { UIElement } from "./public-types.ts";
 import type { FrameSource } from "./host-source.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 import type { NativeInputIngressHost } from "./native-facade-options.ts";
@@ -138,9 +137,8 @@ interface NativeFacadeStartContext<State> {
   readonly committedViewportEpoch: () => bigint;
   readonly committedRootCommit: () => NativeRootCommit | null;
   readonly preparedRootCommit: () => NativeRootCommit | null;
-  readonly rootCommitSource: NativeRootCommitSource | undefined;
+  readonly rootCommitSource: NativeRootCommitSource;
   readonly rootEpoch: () => bigint;
-  readonly rootProvider: (() => UIElement | null) | undefined;
   readonly routeGeneration: string | undefined;
   readonly nativeRootEpoch: () => bigint;
   readonly nativeViewportEpoch: () => bigint;
@@ -242,7 +240,7 @@ export async function startNativeFacade<State>(
     prepareNativePresentation(session);
     // A direct React source already stamped its mutation transactions from this allocator.
     const transactionAllocator =
-      context.source.direct?.transactionAllocator ?? new NativeMutationTransactionAllocator();
+      context.source.direct.transactionAllocator ?? new NativeMutationTransactionAllocator();
     const motionAuthoring = context.outputContext.motionAuthoring ?? createNativeMotionAuthoring();
     const componentReconciler = createComponentReconciler({
       theme: context.theme,
@@ -273,7 +271,6 @@ export async function startNativeFacade<State>(
       preparedRootCommit: context.preparedRootCommit,
       rootCommitSource: context.rootCommitSource,
       rootEpoch: context.rootEpoch,
-      rootProvider: context.rootProvider,
       setNativeRootEpoch: context.setNativeRootEpoch,
       setNativeViewportEpoch: context.setNativeViewportEpoch,
       requestReconcile: context.requestReconcile,
@@ -579,7 +576,7 @@ function createNativeFacadeStartOrchestrator<State>(
     onTerminalFailure: terminalFailure,
     onStyleDiagnostics: (diagnostics) => {
       try {
-        context.source.direct?.reportStyleDiagnostics(diagnostics);
+        context.source.direct.reportStyleDiagnostics(diagnostics);
       } catch (error) {
         // Strict utilities: the first refused declaration fails the start or the commit.
         terminalFailure(error);
@@ -595,9 +592,7 @@ function createNativeFacadeStartOrchestrator<State>(
         // committed root's viewport), so forcing a frame would resubmit it forever; the source's
         // next root commit replaces it.
         const aborted = context.abortStaleRoot(rootEpoch);
-        if (aborted || context.rootCommitSource === undefined) {
-          context.getNativeReconciler()?.forceNativeFullFrame();
-        }
+        if (aborted) context.getNativeReconciler()?.forceNativeFullFrame();
       },
     ),
     onCommitAcknowledged: (acknowledgement, _reason, applied, kind, submission) => {

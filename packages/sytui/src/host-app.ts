@@ -70,7 +70,7 @@ function bindDirectHost<State>(
   { interactionOptions }: Pick<SourceAppOptions<State>, "interactionOptions">,
   inputBindings: readonly SytuiInputBinding[],
 ): void {
-  source.direct?.bind({
+  source.direct.bind({
     isInputBound: (node) => inputBindings.some((binding) => binding.nodeId === node),
     defaultFocusTarget: () => interactionOptions?.defaultFocusTarget?.() ?? null,
     focusedNode: () => interactionState.current?.snapshot.focusedNodeId ?? null,
@@ -160,7 +160,7 @@ function prepareSourceAppInputs<State>(
   } = observeRenderFeedback(options);
   const advanced = profileNativeSession(
     withDefaultNativeSession(options.advanced),
-    configuredSource.direct?.profile,
+    configuredSource.direct.profile,
   );
   const jobControlOptions = resolvePublicTerminalPolicy(
     advanced,
@@ -249,7 +249,7 @@ function createSourceAppInternal<State>(
       bindings: () => explicitInputBindings,
       currentArtifacts: () => interactionState.current?.artifacts ?? measured.artifacts,
       currentFocusedNodeId: () => interactionState.current?.snapshot.focusedNodeId ?? null,
-      directKeys: source.direct?.events,
+      directKeys: source.direct.events,
       dimensions,
       existingInteractionOptions: materializeInteractionOptions(options.interactionOptions),
       initiallyAdmitted: jobControlOptions.terminalOwnership !== "native",

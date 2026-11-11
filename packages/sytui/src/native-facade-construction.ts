@@ -16,7 +16,6 @@ import {
 } from "@sytui/host-node";
 import { DEFAULT_THEME, type StyleEnvironment, type StyleTheme } from "@sytui/core";
 import type { createComponentReconciler } from "@sytui/jsx";
-import type { UIElement } from "./public-types.ts";
 import type { FrameSource } from "./host-source.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 import type {
@@ -50,8 +49,7 @@ export class NativeFacadeRuntime<State> {
   readonly source: SourceWithIdle<State>;
   readonly viewport: { columns: number; rows: number };
   readonly committedViewport: { columns: number; rows: number };
-  readonly rootProvider: (() => UIElement | null) | undefined;
-  readonly rootCommitSource: NativeRootCommitSource | undefined;
+  readonly rootCommitSource: NativeRootCommitSource;
   readonly interaction: InputInteractionHost | undefined;
   readonly routeGeneration: string | undefined;
   readonly consumeInterrupts: boolean;
@@ -156,7 +154,6 @@ export class NativeFacadeRuntime<State> {
     this.source = options.source;
     this.viewport = { columns: options.viewport.columns, rows: options.viewport.rows };
     this.committedViewport = { columns: options.viewport.columns, rows: options.viewport.rows };
-    this.rootProvider = options.rootProvider;
     this.rootCommitSource = options.rootCommitSource;
     this.interaction = options.interaction;
     this.routeGeneration = options.routeGeneration;
@@ -213,16 +210,15 @@ export class NativeFacadeRuntime<State> {
       suppressNativeResize: this.suppressNativeResize,
       disposed: () => this.disposed,
       disposing: () => this.disposing,
-      directEvents: this.source.direct?.events,
+      directEvents: this.source.direct.events,
     });
     this.resizeNativeInput = createNativeFacadeResizeHandler({
       committedViewport: this.committedViewport,
       disposed: () => this.disposed,
       disposing: () => this.disposing,
-      directEvents: this.source.direct?.events,
+      directEvents: this.source.direct.events,
       interaction: this.interaction,
       notifySourceCommit: (source) => this.notifySourceCommit?.(source),
-      rootCommitSource: this.rootCommitSource,
       routeGeneration: this.routeGeneration,
       renderDimensions: options.renderDimensions,
       session: () => this.session,
@@ -241,9 +237,6 @@ export class NativeFacadeRuntime<State> {
     void this.failureSignal.catch(() => undefined);
     const sourceBoundary = createNativeFacadeSourceBoundary({
       source: this.source,
-      rootCommitSource: this.rootCommitSource,
-      isDisposed: () => this.disposed,
-      requestBackgroundDrain: () => this.requestBackgroundDrain(),
     });
     this.sourceBoundary = sourceBoundary.source;
     this.notifySourceCommit = sourceBoundary.notifySourceCommit;

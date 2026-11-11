@@ -47,6 +47,7 @@ export function createTestFrameSource<State>(
   draw();
   const source: TestFrameSource<State> = {
     ...assembly.source,
+    render: (_state, context) => assembly.source.render(null, context),
     scheduler,
     actions: assembly.actionRegistry,
     getSnapshot: (): State => state,

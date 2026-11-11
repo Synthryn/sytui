@@ -31,7 +31,6 @@ import {
   type NativeFacadeCommitAuthority,
 } from "./native-facade-authority.ts";
 import type { NativeFacadePendingCommit } from "./native-facade-commit.ts";
-import type { UIElement } from "./public-types.ts";
 import type { DirectFrameHost, DirectOverlayRequest, FrameSource } from "./host-source.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 
@@ -51,9 +50,8 @@ export interface NativeFacadeReconcilerOptions<State> {
   readonly capabilitySnapshot: (() => NativeCapabilitySnapshot) | undefined;
   readonly modes: NativeTerminalModes | undefined;
   readonly preparedRootCommit: () => NativeRootCommit | null;
-  readonly rootCommitSource: NativeRootCommitSource | undefined;
+  readonly rootCommitSource: NativeRootCommitSource;
   readonly rootEpoch: () => bigint;
-  readonly rootProvider: (() => UIElement | null) | undefined;
   readonly setNativeRootEpoch: (epoch: bigint) => void;
   readonly setNativeViewportEpoch: (epoch: bigint) => void;
   readonly requestReconcile?: (source: string) => void;
@@ -336,7 +334,6 @@ function takeNativeOverlayFollowup<State>(
 
 function nativeRootIsCurrent<State>(options: NativeFacadeReconcilerOptions<State>): boolean {
   return (
-    options.rootCommitSource !== undefined &&
     (options.preparedRootCommit()?.epoch ?? options.rootEpoch()) === options.nativeRootEpoch() &&
     options.committedViewportEpoch() === options.nativeViewportEpoch()
   );
