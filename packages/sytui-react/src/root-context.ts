@@ -233,3 +233,17 @@ export function useFocusRequest(): (nodeId: bigint | string) => void {
     [context],
   );
 }
+
+/** What the host will lower for one frame. */
+export interface ReactCommittedFrame {
+  readonly viewport: RenderContext["viewport"];
+  /** Canonical decimal node ids of the committed tree. */
+  readonly nodeIds: ReadonlySet<string>;
+}
+
+/**
+ * Observe each frame the host lowers: the viewport it resolved with and the node ids the
+ * committed tree carries. Runs synchronously after React has committed and before the host
+ * lowers the frame. Must not render, mutate React state or throw; a throw fails the frame.
+ */
+export type ReactRootCommittedObserver = (frame: ReactCommittedFrame) => void;

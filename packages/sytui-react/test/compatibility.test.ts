@@ -59,7 +59,7 @@ describe("React runtime compatibility", () => {
         join(react, "index.js"),
         'export const version = "17.0.2"; export function createContext() {}',
       );
-      for (const name of ["@sytui/core", "@sytui/jsx", "@sytui/ui", "react-reconciler"]) {
+      for (const name of ["@sytui/core", "@sytui/jsx", "react-reconciler"]) {
         symlinkSync(
           fileURLToPath(new URL(`../../../node_modules/${name}`, import.meta.url)),
           join(modules, name),

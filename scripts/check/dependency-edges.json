@@ -7,7 +7,7 @@
     "@sytui/core": ["@sytui/spec"],
     "@sytui/host-node": ["@sytui/core", "@sytui/jsx", "@sytui/spec"],
     "@sytui/jsx": ["@sytui/core", "@sytui/spec"],
-    "@sytui/react": ["@sytui/core", "@sytui/jsx", "@sytui/ui"],
+    "@sytui/react": ["@sytui/jsx"],
     "@sytui/spec": [],
     "@sytui/testing": [
       "@sytui/controllers",

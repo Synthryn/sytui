@@ -12,8 +12,8 @@ import { createSourceScheduler } from "../../src/source-scheduler.ts";
 
 /**
  * Test-only native source with a synchronous state surface. Applications build
- * UI with `createHostedApp`; this exists to drive the internal source host and
- * `NativeSource` embedding with a known source contract.
+ * UI with `createHostedApp`; this exists to drive the internal source host with
+ * a known source contract.
  */
 export interface TestFrameSource<State> extends FrameSource<State> {
   readonly scheduler: SytuiSourceScheduler;

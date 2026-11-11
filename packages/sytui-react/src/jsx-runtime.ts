@@ -14,7 +14,7 @@ import type {
 export { Fragment, jsx, jsxs };
 
 export type ReactIntrinsicProps<Props> = Omit<Props, "children" | "style"> & {
-  /** Flat CSS declarations on the direct path; nested styles belong to the legacy bridge. */
+  /** Flat CSS declarations. */
   readonly style?:
     | (Props extends { readonly style?: infer Style } ? Style : never)
     | (CSSProperties & { readonly [name: `--${string}`]: string | number | undefined });

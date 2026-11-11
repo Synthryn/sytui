@@ -14,7 +14,7 @@ import { validateConfigArgument } from "./config/validate.ts";
 
 /** Options for `run`: the application options plus every `SytuiConfig` setting. */
 export interface RunOptions extends SytuiAppOptions, SytuiConfig {
-  /** See `ReactRootOptions.onCommitted`. */
+  /** Observe each committed frame before the host lowers it. */
   readonly onCommitted?: ReactRootCommittedObserver;
   /** The application's own Tailwind `@theme` and `@custom-variant` entries, added to the default theme. */
   readonly tailwind?: TailwindCompilerOptions;
