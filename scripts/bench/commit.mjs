@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Cost of one testing-renderer commit on SyPi-like trees.
+// Cost of one sytui/testing render commit on SyPi-like trees.
 //
 //   node scripts/bench/commit.mjs [--iterations N] [--warmup N] [--transcript N] [--out FILE]
 //
 // Scenarios (each iteration is one state change followed by `user.idle()`, i.e. one commit):
 //   dashboard      the showcase component docs at 140x44; the theme switches every iteration
 //   dashboard-nav  the same app, but every iteration navigates to another component page
-//   transcript  N wrapped RichText entries (default 40; the renderer rejects ~60 unscrolled entries) in a column; each iteration streams one
+//   transcript  N wrapped text entries (default 40) in a column; each iteration streams one
 //               more word into the last entry, and every 10th appends a new entry
 // Reports wall ms per commit (median and mean), process CPU ms per commit (all threads, so the
 // Rust workers count and other load on the machine does not) and native layout probes per commit. Run it with one
@@ -14,7 +14,7 @@
 import { writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
-import { createElement, useSyncExternalStore } from "react";
+import { createElement } from "react";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const arg = (name, fallback) => {
@@ -25,8 +25,6 @@ const ITERATIONS = Number(arg("iterations", 40));
 const WARMUP = Number(arg("warmup", 5));
 const TRANSCRIPT_ENTRIES = Number(arg("transcript", 40));
 
-const { createRoot, Column, RichText, Row, Text } = await import("@sytui/react");
-const { testRender } = await import("@sytui/testing");
 const { NativeLayoutProbe } = await import("@sytui/host-node");
 const { render } = await import("sytui/testing");
 const { componentThemeCss } = await import("sytui");
@@ -99,47 +97,39 @@ async function dashboard(nav) {
 
 async function transcript() {
   let entries = Array.from({ length: TRANSCRIPT_ENTRIES }, (_, i) => sentence(i, 40));
-  const listeners = new Set();
-  const subscribe = (l) => (listeners.add(l), () => listeners.delete(l));
-  const set = (next) => {
-    entries = next;
-    for (const l of listeners) l();
-  };
-  const Transcript = () => {
-    const current = useSyncExternalStore(subscribe, () => entries);
-    // A fixed sidebar leaves the transcript column narrower than the frame, so each RichText
-    // factory settles at a width that is not the viewport's.
+  const Transcript = ({ current }) => {
+    // A fixed sidebar leaves the transcript column narrower than the frame, so each text
+    // entry wraps at a width that is not the viewport's.
     return createElement(
-      Row,
-      { label: "transcript", className: "row gap-1 p-1" },
+      "view",
+      { className: "flex flex-row gap-1 p-1" },
       createElement(
-        Column,
-        { label: "sidebar", className: "col w-24" },
-        createElement(Text, { text: "sessions" }),
+        "view",
+        { className: "flex flex-col w-24" },
+        createElement("text", null, "sessions"),
       ),
       createElement(
-        Column,
-        { label: "entries", className: "col gap-1 grow" },
-        current.map((text, i) =>
-          createElement(RichText, { key: i, label: `entry ${i}`, wrap: true, runs: [{ text }] }),
-        ),
+        "view",
+        { className: "flex flex-col gap-1 grow" },
+        current.map((text, i) => createElement("text", { key: i }, text)),
       ),
     );
   };
-  const root = createRoot({});
-  root.render(createElement(Transcript));
-  const renderer = testRender(root, {
-    viewport: { columns: 120, rows: 50 },
-    actionRegistry: root.actionRegistry,
+  const view = await render(createElement(Transcript, { current: entries }), {
+    columns: 120,
+    rows: 50,
+    tailwind: { theme: componentThemeCss() },
   });
   try {
-    return await run("transcript", renderer, (i) =>
-      i % 10 === 9
-        ? set([...entries, sentence(i, 12)])
-        : set([...entries.slice(0, -1), `${entries.at(-1)} ${WORDS[i % WORDS.length]}`]),
-    );
+    return await run("transcript", view, (i) => {
+      entries =
+        i % 10 === 9
+          ? [...entries, sentence(i, 12)]
+          : [...entries.slice(0, -1), `${entries.at(-1)} ${WORDS[i % WORDS.length]}`];
+      return view.rerender(createElement(Transcript, { current: entries }));
+    });
   } finally {
-    renderer.dispose();
+    await view.unmount();
   }
 }
 

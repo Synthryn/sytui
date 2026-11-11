@@ -1,27 +1,21 @@
 // Page glyphs have no raster surface; an opaque dialog must still erase them.
-import { run } from "sytui";
-import { Dialog, Stack, Text } from "sytui/ui";
-import { createNativeScreen } from "./native-screen.mjs";
+import { createElement as h } from "react";
+import { Dialog, Modal, run } from "sytui";
 
-const screen = createNativeScreen({
-  initialState: null,
-  view: () =>
-    Stack({
-      direction: "column",
-      children: [
-        Text({ text: Array.from({ length: 24 }, () => "X".repeat(80)).join("\n") }),
-        Dialog({
-          label: "DIALOG",
-          open: true,
-          layer: "modal",
-          columns: 40,
-          placementColumn: 20,
-          placementRow: 6,
-          title: Text({ text: "DIALOG" }),
-          children: Text({ text: "body" }),
-        }),
-      ],
-    }),
-});
-
-await run(screen.element, { actions: {} }).waitUntilExit();
+await run(
+  h(
+    "view",
+    { className: "flex flex-col" },
+    h("text", null, Array.from({ length: 24 }, () => "X".repeat(80)).join("\n")),
+    h(
+      Modal,
+      { isOpen: true },
+      h(
+        Dialog,
+        { "aria-label": "DIALOG", className: "w-40 p-2 bg-slate-700 rounded-lg shadow-lg" },
+        h("text", null, "DIALOG"),
+        h("text", null, "body"),
+      ),
+    ),
+  ),
+).waitUntilExit();

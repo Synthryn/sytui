@@ -1,11 +1,11 @@
 
+ SyTUI qualification
 
-  SyTUI qualification
 
+  Sessions                       Models                         Usage
 
-   Sessions                        Models                          Usage
+  12 active, 3 queued            claude-opus                    41% of budget
 
-   12 active, 3 queued             claude-opus                     41% of budget
 
 
 

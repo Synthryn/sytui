@@ -50,11 +50,6 @@ the wire-level source for role, name, state, relationships, and disclosure
 fields. These projections describe framework metadata only and do not claim an
 OS screen-reader, UIAutomation, AT-SPI, or AccessKit bridge.
 
-The portable component metadata is checked in as
-`spec/sytui/component-catalogue.json`. `catalogue:check` verifies its immutable
-major.minor revision, canonical hash, and generated TypeScript and Rust
-projections; executable component implementations remain owned by `@sytui/ui`.
-
 `crates/sytui-protocol` remains the executable authority for the native slice's
 wire values. `spec/sytui/native-slice-manifest.json` records its accepted wire
 identity: revisions, magic values, operation/event tags, limits, vectors, and

@@ -138,6 +138,7 @@ rerender }`.
 
 ### Removed
 
+- The component catalogue (`spec/sytui/component-catalogue.json`, `@sytui/spec` `COMPONENT_CATALOGUE_METADATA`, Rust `sytui-protocol` `component_catalogue`, `scripts/legacy/*`, `npm run catalogue:*`), the dense-community semantic fixture, the catalogue gallery/pilot/reference qualification pages and the legacy-root commit benchmark scenario. The Kitty qualification scenarios and `scripts/bench/commit.mjs` run on the direct `run()` / `sytui/testing` path.
 - The Zensical documentation website (`docs/site`, `zensical.toml`, `docs/requirements*.txt`, the CI `docs` job, `npm run docs:*`, the generated component and Tailwind reference pages and their link/cookbook checks). The showcase is the component documentation; `docs/getting-started.md` and `docs/architecture.md` are rewritten for the current API and architecture.
 - The native per-token class classifier and its host loader.
 - The Rust style bundle, its source scanner and `style-bundle` binary.

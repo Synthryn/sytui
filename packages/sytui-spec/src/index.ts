@@ -239,20 +239,6 @@ export {
   type SemanticStateKey,
   type SemanticStateSupport,
 } from "./semantic-roles.ts";
-export {
-  COMPONENT_CATALOGUE_METADATA_CONTRACT_ID,
-  COMPONENT_CATALOGUE_METADATA_DIGEST_SCOPE,
-  COMPONENT_CATALOGUE_METADATA_HASH_ALGORITHM,
-  COMPONENT_CATALOGUE_METADATA,
-  COMPONENT_CATALOGUE_METADATA_HASH,
-  COMPONENT_CATALOGUE_METADATA_REVISION,
-  type ComponentCatalogueEventName,
-  type ComponentCatalogueExample,
-  type ComponentCatalogueGroup,
-  type ComponentCatalogueMetadata,
-  type ComponentCatalogueRecipeName,
-  type ComponentCatalogueRecipes,
-} from "./generated/component-catalogue.ts";
 export { validateContractValue, validateSceneNode } from "./validation.ts";
 export type {
   AccessibilityNode,

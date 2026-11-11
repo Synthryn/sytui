@@ -21,10 +21,8 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "build:typescript": "node scripts/build/build-typescript-packages.mjs",
   typecheck:
     "tsc -p tsconfig.json --noEmit && tsc -p packages/sytui-react/tsconfig.json --noEmit && tsc -p examples/tsconfig.json --noEmit",
-  test: "npm run test:release && node --test scripts/spec/dense-community-fixture.test.mjs && npm run test --workspace=@sytui/spec --workspace=@sytui/core --workspace=@sytui/controllers --workspace=@sytui/host-node --workspace=@sytui/jsx --workspace=@sytui/ui --workspace=@sytui/react --workspace=@sytui/testing --workspace=sytui --workspace=examples/sytui-showcase --workspace=examples/sytui-agent-console --if-present",
+  test: "npm run test:release && npm run test --workspace=@sytui/spec --workspace=@sytui/core --workspace=@sytui/controllers --workspace=@sytui/host-node --workspace=@sytui/jsx --workspace=@sytui/ui --workspace=@sytui/react --workspace=@sytui/testing --workspace=sytui --workspace=examples/sytui-showcase --workspace=examples/sytui-agent-console --if-present",
   "test:prepared": "node scripts/check/run-prepared-package-tests.mjs --root",
-  "catalogue:check":
-    "node scripts/legacy/export-component-catalogue.mjs --check && node scripts/legacy/generate-component-catalogue.mjs --check && node scripts/legacy/check-react-catalogue.mjs && npm run catalogue:test",
   "native:authoring-data:check": "node scripts/spec/generate-native-authoring-data.mjs --check",
   "tailwind:property-order:check":
     "node scripts/build/generate-tailwind-property-order.mjs --check",
@@ -39,7 +37,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "check:removal": "node scripts/check/check-removal.mjs",
   check: "node scripts/check/check-parallel.mjs",
   "check:serial":
-    "npm run check:dependencies && npm run check:retained-host-removal && npm run catalogue:check && npm run protocol:check --workspace=@sytui/spec && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run spec:hashes && npm run test:prepared && npm run check:removal && npm run pack",
+    "npm run check:dependencies && npm run check:retained-host-removal && npm run protocol:check --workspace=@sytui/spec && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run spec:hashes && npm run test:prepared && npm run check:removal && npm run pack",
 });
 const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
   "@sytui/controllers": Object.freeze({

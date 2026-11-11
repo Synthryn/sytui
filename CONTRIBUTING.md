@@ -87,8 +87,6 @@ by role under [`scripts/`](scripts/README.md):
   false-positive limits are documented in `scripts/check/lint-tests.mjs`.
 - `npm run test` runs root and workspace tests; `npm run pack` runs package
   checks. Use the workspace commands below for focused package validation.
-- `npm run catalogue:export` regenerates the component catalogue;
-  `npm run catalogue:check` verifies its manifest and generated TypeScript/Rust projections.
 - Build routes are `npm run build`, `npm run build:typescript`, and
   `npm run build:styles`; `npm run clean` removes generated build output.
   The native build keeps a read-only, content-authenticated snapshot of the
@@ -101,13 +99,6 @@ by role under [`scripts/`](scripts/README.md):
   `npm run release:check`,
   and `npm run publish:dry-run`. Check the root manifest
   for the exact inputs and effects before using one.
-
-The portable dense-community fixture checks exact mutation bytes and Rust frame
-and geometry receipts across seven update, scroll and resize steps. Reference
-revision 2 reserves both authored media rows: dense cards occupy seven rows with
-media or five without it; the compact card occupies six. Reference changes need
-an independent sizing control and complete receipt agreement, not hashes copied
-from a failing run. Keep the canonical mutation bytes and resource bounds intact.
 
 The AppShell PTY probe prints its bounded child failure receipt when the child
 exits unsuccessfully, including the operation, public error summary, interaction

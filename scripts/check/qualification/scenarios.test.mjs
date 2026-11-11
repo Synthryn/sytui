@@ -337,15 +337,14 @@ void test("SIGKILL cannot clean up: images stay resident (documented limit)", { 
   );
 });
 
-// Rich media: Image (PNG: left half red, right half blue), Canvas (green
-// rectangle) and Icon (white check) share one column. Boxes are 16x4, 16x4 and
-// 4x2 cells; each is followed by a label so layout can be compared by position.
+// Rich media: Image (PNG: left half red, right half blue) and Canvas (green
+// rectangle) share one column. Boxes are 16x4 cells; each is followed by a label
+// so layout can be compared by position.
 const MEDIA_BOXES = Object.freeze({
   image: { width: 16, height: 4, marker: "FALLIMG", label: "<-image" },
   canvas: { width: 16, height: 4, marker: "FALLCANVAS", label: "<-canvas" },
-  icon: { width: 4, height: 2, marker: "OK", label: "<-icon" },
 });
-const ABSENT_ON_KITTY = ["ALTIMG", "FALLIMG", "ALTCANVAS", "FALLCANVAS", "OK"];
+const ABSENT_ON_KITTY = ["ALTIMG", "FALLIMG", "ALTCANVAS", "FALLCANVAS"];
 
 /** 0-based {row, col} of the first occurrence of `needle` in the grid. */
 function locate(rows, needle) {
@@ -399,7 +398,7 @@ function coverage(upload, placement, origin, box) {
 }
 
 void test(
-  "image, canvas and icon take the graphics layer on Kitty and fall back on cells",
+  "image and canvas take the graphics layer on Kitty and fall back on cells",
   { skip },
   () => {
     const cellRun = scenario("media", { env: { SYTUI_RENDERER: "cell" } });
@@ -408,7 +407,7 @@ void test(
     assert.equal(kittyRun.exit, 0);
 
     // Forced cell route: even a terminal that answers graphics probes gets no APC,
-    // and each box shows its author fallback text or the icon's ASCII label.
+    // and each box shows its author fallback text.
     assert.equal(analyze(cellRun).commands.length, 0, "SYTUI_RENDERER=cell sends no graphics");
     const cellRows = renderCells(cellRun.transcript, VIEWPORT);
     const cellLayout = mediaLayout(cellRows);
@@ -474,8 +473,7 @@ void test(
     };
     const image = covering("image");
     const canvas = covering("canvas");
-    const icon = covering("icon");
-    for (const layers of [image, canvas, icon]) {
+    for (const layers of [image, canvas]) {
       assert.ok(layers.length >= 1, "a surface covers the box");
       assert.ok(
         layers.every(({ z }) => z < 0),
@@ -487,12 +485,11 @@ void test(
       "image shows its red and blue halves",
     );
     assert.ok(sum(canvas, "green") > 0, "canvas shows its green shape");
-    assert.ok(sum(icon, "opaque") > 0, "icon shows its raster");
     assert.equal(sum(canvas, "red") + sum(canvas, "blue"), 0, "canvas box has no image pixels");
   },
 );
 
-// Chart and Sparkline with profile="paint": the vector route draws the plot and
+// Chart and the one-row line Chart (sparkline) with profile="paint": the vector route draws the plot and
 // series as canvas paths; the generated cell plot (or the author's cellFallback)
 // is what the cell route shows. Boxes are 20x5 and 16x1 cells.
 const CHART_BOXES = Object.freeze({

@@ -4,25 +4,12 @@
 // with Ctrl-C, a signal, or the crash scenario.
 import process from "node:process";
 import { crc32, deflateSync } from "node:zlib";
-import { run } from "sytui";
-import {
-  Button,
-  Canvas,
-  Chart,
-  ConfirmDialog,
-  Icon,
-  Image,
-  Panel,
-  Sparkline,
-  Stack,
-  Text,
-} from "sytui/ui";
-import { createNativeScreen } from "./native-screen.mjs";
+import { createElement, useState } from "react";
+import { Button, Canvas, Chart, Dialog, Image, Modal, run } from "sytui";
 import { noisePng } from "./noise-png.mjs";
 import { SCENARIO_ADVANCES } from "./scenario-advances.mjs";
 
 const scenario = process.env.SYTUI_QUAL_SCENARIO ?? "cards";
-const CARD_ID_BASE = 100n;
 
 function pngChunk(type, data) {
   const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
@@ -52,103 +39,87 @@ function tinyPng() {
   ]);
 }
 
-function mediaLabel(text) {
-  return Text({ text, className: "fg-muted" });
-}
+const h = createElement;
+const column = (className, ...children) =>
+  h("view", { className: `flex flex-col ${className}` }, ...children);
+const row = (className, ...children) =>
+  h("view", { className: `flex flex-row ${className}` }, ...children);
+const mediaLabel = (text) => h("text", { className: "text-muted" }, text);
 
 function mediaView() {
   return [
-    Stack({
-      direction: "row",
-      gap: 1,
-      className: "row gap-1",
-      children: [
-        Image({
-          alt: "ALTIMG",
-          cellFallback: "FALLIMG",
-          bounds: { columns: 16, rows: 4 },
-          columns: 16,
-          source: {
-            mimeType: "image/png",
-            data: tinyPng().toString("base64"),
-            width: 8,
-            height: 4,
-          },
-        }),
-        mediaLabel("<-image"),
-      ],
-    }),
-    Stack({
-      direction: "row",
-      gap: 1,
-      className: "row gap-1",
-      children: [
-        Canvas({
-          width: 16,
-          height: 4,
-          alt: "ALTCANVAS",
-          cellFallback: Text({ text: "FALLCANVAS" }),
-          shapes: [{ path: "M 4 4 L 124 4 L 124 60 L 4 60 Z", fill: "#00ff00" }],
-        }),
-        mediaLabel("<-canvas"),
-      ],
-    }),
-    Stack({
-      direction: "row",
-      gap: 1,
-      className: "row gap-1",
-      children: [
-        Icon({ name: "check", size: 2, label: "OK", className: "fg-accent" }),
-        mediaLabel("<-icon"),
-      ],
-    }),
+    row(
+      "gap-1",
+      h(Image, {
+        alt: "ALTIMG",
+        cellFallback: "FALLIMG",
+        bounds: { columns: 16, rows: 4 },
+        source: { mimeType: "image/png", data: tinyPng().toString("base64"), width: 8, height: 4 },
+      }),
+      mediaLabel("<-image"),
+    ),
+    row(
+      "gap-1",
+      h(Canvas, {
+        width: 16,
+        height: 4,
+        alt: "ALTCANVAS",
+        cellFallback: h("text", null, "FALLCANVAS"),
+        shapes: [{ path: "M 4 4 L 124 4 L 124 60 L 4 60 Z", fill: "#00ff00" }],
+      }),
+      mediaLabel("<-canvas"),
+    ),
   ];
 }
 
+const sparkPoints = [1, 4, 2, 6, 3, 8, 5, 9].map((value, index) => ({ x: index, value }));
+
 function chartsView() {
   return [
-    Stack({
-      direction: "row",
-      gap: 1,
-      className: "row gap-1",
-      children: [
-        Chart({
-          label: "builds",
-          columns: 20,
-          height: 5,
-          profile: "paint",
-          cellFallback: Text({ text: "FALLCHART" }),
-          series: [
-            {
-              id: "builds",
-              kind: "bar",
-              points: [3, 5, 2, 8].map((value, index) => ({
-                id: `b${String(index)}`,
-                label: `b${String(index)}`,
-                x: index,
-                value,
-              })),
-            },
-          ],
-        }),
-        mediaLabel("<-chart"),
-      ],
-    }),
-    Stack({
-      direction: "row",
-      gap: 1,
-      className: "row gap-1",
-      children: [
-        Sparkline({
+    row(
+      "gap-1",
+      h(Chart, {
+        label: "builds",
+        width: 20,
+        height: 5,
+        mode: "blocks",
+        profile: "paint",
+        cellFallback: h("text", null, "FALLCHART"),
+        series: [
+          {
+            id: "builds",
+            kind: "bar",
+            points: [3, 5, 2, 8].map((value, index) => ({
+              id: `b${String(index)}`,
+              label: `b${String(index)}`,
+              x: index,
+              value,
+            })),
+          },
+        ],
+      }),
+      mediaLabel("<-chart"),
+    ),
+    // sytui has no Sparkline component: a one-row line Chart whose cell fallback is the block plot.
+    row(
+      "gap-1",
+      h(Chart, {
+        label: "latency",
+        width: 16,
+        height: 1,
+        mode: "blocks",
+        profile: "paint",
+        cellFallback: h(Chart, {
           label: "latency",
-          columns: 16,
-          width: 16,
-          profile: "paint",
-          values: [1, 4, 2, 6, 3, 8, 5, 9],
+          width: 8,
+          height: 1,
+          mode: "blocks",
+          series: [{ id: "latency", kind: "bar", points: sparkPoints }],
         }),
-        mediaLabel("<-spark"),
-      ],
-    }),
+        series: [{ id: "latency", kind: "line", points: sparkPoints }],
+      }),
+      mediaLabel("<-spark"),
+    ),
   ];
 }
 
@@ -156,53 +127,30 @@ function chartsView() {
 function largeImageView() {
   const png = noisePng(360, 360);
   return [
-    Stack({
-      direction: "row",
-      gap: 1,
-      className: "row gap-1",
-      children: [
-        Image({
-          alt: "ALTBIG",
-          cellFallback: "FALLBIG",
-          bounds: { columns: 16, rows: 4 },
-          columns: 16,
-          source: { mimeType: "image/png", data: png.toString("base64"), width: 360, height: 360 },
-        }),
-        mediaLabel("<-big"),
-      ],
-    }),
+    row(
+      "gap-1",
+      h(Image, {
+        alt: "ALTBIG",
+        cellFallback: "FALLBIG",
+        bounds: { columns: 16, rows: 4 },
+        source: { mimeType: "image/png", data: png.toString("base64"), width: 360, height: 360 },
+      }),
+      mediaLabel("<-big"),
+    ),
   ];
 }
 
-function card(index, title, body, variant) {
-  return Panel({
-    id: CARD_ID_BASE + BigInt(index),
-    label: title,
-    className: "col gap-1 p-1",
-    style: {
-      layout: { width: { kind: "cells", value: 30 } },
-      paint: {
-        radius: variant === 0 ? 1 : 2,
-        background: variant === 0 ? "#203060" : "#602030",
-        gradient: {
-          stops: [
-            { position: 0, color: variant === 0 ? "#3050c0" : "#c05030" },
-            { position: 10000, color: "#c03070" },
-          ],
-        },
-        shadow: {
-          offset: { x: 1, y: 1 },
-          blurRadius: variant === 0 ? 2 : 4,
-          spread: 0,
-          color: "#000000",
-        },
-      },
-    },
-    children: [
-      Text({ text: title, className: "bold fg-heading" }),
-      Text({ text: body, className: "fg-muted" }),
-    ],
-  });
+const CARD_PAINT = [
+  "rounded-lg bg-[#203060] bg-gradient-to-r from-[#3050c0] to-[#c03070] shadow-md",
+  "rounded-2xl bg-[#602030] bg-gradient-to-r from-[#c05030] to-[#c03070] shadow-xl",
+];
+
+function card(key, title, body, variant) {
+  return column(
+    `w-[30ch] gap-1 p-1 ${CARD_PAINT[variant]}`,
+    h("text", { key: "title", className: "font-bold text-accent" }, title),
+    h("text", { key: "body", className: "text-muted" }, body),
+  );
 }
 
 /**
@@ -211,29 +159,23 @@ function card(index, title, body, variant) {
  * default theme's terminal-default canvas, which a faded group cannot composite against.
  */
 function buttonsView(rowClass, fade) {
-  const oneRow = { layout: { height: { kind: "cells", value: 1 }, padding: 0 } };
+  // An explicit text color: ink the cells cannot show exactly under opacity is what the surface draws.
   const button = (label, className) =>
-    Button({
+    h(
+      Button,
+      {
+        className: `h-1 p-0 rounded-lg bg-slate-600 text-white ${className}`,
+        onPress: () => undefined,
+      },
       label,
-      commandId: "noop",
-      variant: "secondary",
-      style: oneRow,
-      className,
-      children: Text({ text: label }),
-    });
-  return [
-    Stack({
-      direction: "row",
-      gap: 2,
-      className: rowClass,
-      children: [button("Plain", undefined), button("Faded", fade)],
-    }),
-  ];
+    );
+  return [row(`gap-8 ${rowClass}`, button("Plain", ""), button("Faded", fade))];
 }
 
-function view(state) {
-  const radius = state.variant;
-  const children = [Text({ text: "SyTUI qualification", className: "bold fg-accent" })];
+function View({ state }) {
+  const children = [
+    h("text", { key: "title", className: "font-bold text-accent" }, "SyTUI qualification"),
+  ];
   if (scenario === "media") {
     children.push(...mediaView());
   } else if (scenario === "charts") {
@@ -242,64 +184,64 @@ function view(state) {
     children.push(...largeImageView());
   } else if (scenario === "buttons") {
     // An opaque backdrop: a faded group composites against what lies behind it.
-    children.push(...buttonsView("row gap-2 bg-slate-800", "opacity-80"));
+    children.push(...buttonsView("bg-slate-800", "opacity-80"));
   } else if (scenario === "buttons-default-canvas") {
-    children.push(...buttonsView("row gap-2", "opacity-50"));
+    children.push(...buttonsView("", "opacity-50"));
   } else if (scenario === "scroll") {
-    for (let row = 0; row < 3; row += 1) {
-      const index = state.offset + row;
-      children.push(card(row, `Session ${index}`, `row ${index} of 40`, radius));
+    for (let index = state.offset; index < state.offset + 3; index += 1) {
+      children.push(card(index, `Session ${index}`, `row ${index} of 40`, state.variant));
     }
   } else if (scenario === "busy") {
     // A busy settings-style screen: a grid of rounded, shadowed gradient cards.
     for (let line = 0; line < 24; line += 1) {
       children.push(
-        Stack({
-          direction: "row",
-          gap: 2,
-          className: "row gap-2",
-          children: [0, 1, 2, 3, 4].map((column) =>
-            card(line * 5 + column, `Card ${line * 5 + column}`, "rounded gradient shadow", radius),
+        row(
+          "gap-2",
+          ...[0, 1, 2, 3, 4].map((col) =>
+            card(col, `Card ${line * 5 + col}`, "rounded gradient shadow", state.variant),
           ),
-        }),
+        ),
       );
     }
   } else if (scenario === "stream") {
     // The counter keeps every token visible: the clipped body hides some appends.
-    children.push(card(0, `Transcript ${state.tokens}`, state.text, radius));
+    children.push(card(0, `Transcript ${state.tokens}`, state.text, state.variant));
   } else {
     children.push(
-      Stack({
-        direction: "row",
-        gap: 2,
-        className: "row gap-2",
-        children: [
-          card(0, "Sessions", "12 active, 3 queued", radius),
-          card(1, "Models", "claude-opus", radius),
-          card(2, "Usage", "41% of budget", radius),
-        ],
-      }),
+      row(
+        "gap-2",
+        card(0, "Sessions", "12 active, 3 queued", state.variant),
+        card(1, "Models", "claude-opus", state.variant),
+        card(2, "Usage", "41% of budget", state.variant),
+      ),
     );
   }
   children.push(
-    ConfirmDialog({
-      open: state.modal,
-      label: "confirm",
-      message: "Overlap the cards?",
-    }),
+    h(
+      Modal,
+      { isOpen: state.modal, isDismissable: true },
+      h(
+        Dialog,
+        {
+          role: "alertdialog",
+          "aria-label": "confirm",
+          className: "p-2 bg-slate-700 rounded-lg shadow-lg",
+        },
+        h("text", null, "Overlap the cards?"),
+      ),
+    ),
   );
-  return Stack({
-    direction: "column",
-    gap: 1,
-    className: "col gap-1 p-2 bg-canvas",
-    children,
-  });
+  return column("gap-1 p-2", ...children);
 }
 
-const source = createNativeScreen({
-  initialState: { offset: 0, text: "", tokens: 0, modal: false, variant: 0 },
-  view,
-});
+let setState;
+function Screen() {
+  const [state, update] = useState({ offset: 0, text: "", tokens: 0, modal: false, variant: 0 });
+  setState = update;
+  return h(View, { state });
+}
+const updateState = (updater) => setState(updater);
+
 /**
  * Scenario state changes run on SIGUSR2, one per signal, sent by the harness
  * only after the previous change has been drawn. No timer decides when a frame
@@ -309,26 +251,26 @@ const source = createNativeScreen({
 const ACTIONS = {
   scroll: Array.from(
     { length: SCENARIO_ADVANCES.scroll },
-    (_, index) => () => source.updateState((s) => ({ ...s, offset: index + 1 })),
+    (_, index) => () => updateState((s) => ({ ...s, offset: index + 1 })),
   ),
   stream: Array.from(
     { length: SCENARIO_ADVANCES.stream },
     (_, index) => () =>
-      source.updateState((s) => ({
+      updateState((s) => ({
         ...s,
         tokens: index + 1,
         text: `${s.text}token${index + 1} `.slice(-90),
       })),
   ),
   busy: [
-    () => source.updateState((s) => ({ ...s, modal: true })),
-    () => source.updateState((s) => ({ ...s, modal: false })),
+    () => updateState((s) => ({ ...s, modal: true })),
+    () => updateState((s) => ({ ...s, modal: false })),
   ],
   modal: [
-    () => source.updateState((s) => ({ ...s, modal: true })),
-    () => source.updateState((s) => ({ ...s, modal: false })),
+    () => updateState((s) => ({ ...s, modal: true })),
+    () => updateState((s) => ({ ...s, modal: false })),
   ],
-  replace: [() => source.updateState((s) => ({ ...s, variant: 1 }))],
+  replace: [() => updateState((s) => ({ ...s, variant: 1 }))],
   crash: [
     () => {
       throw new Error("qualification crash");
@@ -344,4 +286,4 @@ process.on("SIGUSR2", () => {
   pending.next().value?.();
 });
 
-await run(source.element, { actions: { noop() {} } }).waitUntilExit();
+await run(h(Screen)).waitUntilExit();

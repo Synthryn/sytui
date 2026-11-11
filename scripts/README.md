@@ -13,7 +13,6 @@ Every script resolves the repository root two levels up (`../..`).
 | `release/` | Release contract, packaged closure, publish staging                                                                   |
 | `bench/`   | Performance budgets and benchmark drivers (`npm run check:perf`, `bench:*`)                                           |
 | `ci/`      | Forgejo workflow helpers                                                                                              |
-| `legacy/`  | Legacy-renderer guards, Tailwind and catalogue generators; deleted together with the legacy renderer (plan item C7.5) |
 
 ## check/
 
@@ -43,7 +42,7 @@ Run by `npm run qualification`; receipts are recorded with `npm run qualificatio
 | `ssh-route.mjs`                                                                                                                                                                                                                                                                              | SSH-route runner for the scenario fixture                                 |
 | `physical-receipt.mjs`                                                                                                                                                                                                                                                                       | Records a named physical-terminal receipt (kitty/ghostty) on a Mac        |
 | `wezterm-windows-receipt.mjs`, `wezterm-conpty-receipt.mjs`, `wezterm-windows/`                                                                                                                                                                                                              | WezTerm-on-Windows route receipts (operator-run)                          |
-| `buttons.test.mjs`, `gallery.test.mjs`, `opacity-default-canvas.test.mjs`, `overlay-occlusion.test.mjs`, `pilot.test.mjs`, `reference.test.mjs`, `routes.test.mjs`, `scenarios.test.mjs`, `showcase.test.mjs`, `showcase-pixels.test.mjs`, `transforms.test.mjs`, `wezterm-profile.test.mjs` | Qualification scenario tests                                              |
+| `buttons.test.mjs`, `opacity-default-canvas.test.mjs`, `overlay-occlusion.test.mjs`, `routes.test.mjs`, `scenarios.test.mjs`, `showcase.test.mjs`, `showcase-pixels.test.mjs`, `transforms.test.mjs`, `wezterm-profile.test.mjs` | Qualification scenario tests                                              |
 | `fixtures/`, `receipts/`                                                                                                                                                                                                                                                                     | Scenario apps, golden screens and recorded receipts                       |
 
 ## spec/
@@ -54,7 +53,6 @@ Run by `npm run qualification`; receipts are recorded with `npm run qualificatio
 | `generate-semantic-artifacts.mjs`                                      | Generates semantic-contract artifacts; `@sytui/spec` `semantic:*` scripts                          |
 | `generate-native-authoring-data.mjs`                                   | Generates the engine's style authoring data; `npm run native:authoring-data:check`                 |
 | `generate-linebreak-tables.mjs` (+ test)                               | Reproduces the Unicode line-break tables in `sytui-engine`; test imported by `check-rust.test.mjs` |
-| `dense-community-fixture.mjs`, `dense-community-fixture.json` (+ test) | Portable dense-community fixture checked against Rust frame bytes; `npm test`                      |
 | `generate-tailwind-records.mjs`                                        | Compiler record fixtures for the contract test                                                     |
 
 ## build/
@@ -90,7 +88,7 @@ Run by `npm run qualification`; receipts are recorded with `npm run qualificatio
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | `check-budgets.mjs` (+ test), `budgets.json`, `baseline.json`          | Performance budget gate; `npm run check:perf`, `perf.yml`                       |
 | `run.mjs` (+ test)                                                     | Scenario driver for frame benchmarks; `check-budgets.mjs`                       |
-| `commit.mjs`                                                           | Testing-renderer commit cost benchmark; run by hand                             |
+| `commit.mjs`                                                           | `sytui/testing` commit cost benchmark; run by hand                             |
 | `completion.mjs` (+ test)                                              | Paired commit-completion campaign; `npm run bench:completion`                   |
 | `pty-latency/run.mjs`, `probes.mjs`, `stats.mjs` (+ test), `fixtures/` | Real-PTY keypress/leaf-update latency; `npm run bench:pty`, `check-budgets.mjs` |
 
@@ -102,16 +100,3 @@ Run by `npm run qualification`; receipts are recorded with `npm run qualificatio
 | `ci-stage-receipt.mjs` (+ test)                              | Wraps a CI stage and records a bounded receipt; `ci.yml`                          |
 | `ci-cgroup-delegation.py` (+ `ci-cgroup-delegation.test.py`) | cgroup delegation wrapper for isolated runtime steps; `ci.yml`                    |
 | `ci-tier.test.mjs`, `release-ci-environment.test.mjs`        | Contract tests for workflow routing and CI environment; `linux-qualification.yml` |
-
-## legacy/
-
-Remove with the legacy renderer (C7.5); nothing else should start depending on these.
-
-| Script                                                                                                                                                                               | Purpose and caller                                                     |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
-| `check-removal.mjs` (+ test), `check-removal-dynamic.mjs`, `check-removal-dynamic-scan.mjs`, `check-removal-patterns.mjs`                                                            | Removed-surface guard; `npm run check:removal`, packed closure         |
-| `check-react-catalogue.mjs` (+ test)                                                                                                                                                 | React catalogue parity; `npm run catalogue:check`                      |
-| `export-component-catalogue.mjs`, `generate-component-catalogue.mjs` (+ test), `component-catalogue-revision.mjs` (+ test)                                                           | Component catalogue export and Rust projections; `npm run catalogue:*` |
-| `generate-tailwind-property-order.mjs`, `tailwind-property-order-validate.mjs` (+ `tailwind-property-order.test.mjs`)                                                                | Tailwind property order artifact; `npm run tailwind:property-order:*`  |
-| `generate-tailwind-terminal-mapping.mjs`, `validate-tailwind-terminal-mapping.mjs` (+ test), `tailwind-terminal-mapping-admissions.mjs`, `tailwind-terminal-mapping-projections.mjs` | Tailwind terminal mapping generator and validator                      |
-| `tailwind-compat.mjs` (+ test), `tailwind-compatibility-contract.mjs` (+ test), `tailwind-compatibility-history.mjs`                                                                 | Tailwind compatibility inventory and contract; `release-contract.mjs`  |

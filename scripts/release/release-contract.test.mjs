@@ -533,7 +533,6 @@ void test("rejects no-op and partial critical release scripts", () => {
         "pack",
         "check:rust",
         "check:removal",
-        "catalogue:check",
         "native:authoring-data:check",
         "check",
         "check:serial",
@@ -551,11 +550,11 @@ void test("rejects no-op and partial critical release scripts", () => {
 
       const canonicalCheck = rootManifest.scripts["check:serial"];
       const reorderedCheck = canonicalCheck.replace(
-        "npm run catalogue:check && npm run protocol:check --workspace=@sytui/spec",
-        "npm run protocol:check --workspace=@sytui/spec && npm run catalogue:check",
+        "npm run check:retained-host-removal && npm run protocol:check --workspace=@sytui/spec",
+        "npm run protocol:check --workspace=@sytui/spec && npm run check:retained-host-removal",
       );
       const missingDependencyCheck = canonicalCheck.replace("npm run check:dependencies && ", "");
-      const missingCheck = canonicalCheck.replace("npm run catalogue:check && ", "");
+      const missingCheck = canonicalCheck.replace("npm run protocol:check --workspace=@sytui/spec && ", "");
       const alteredCheck = canonicalCheck.replace(
         "npm run tailwind:property-order:check",
         "npm run tailwind:property-order:check --write",

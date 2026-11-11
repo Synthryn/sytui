@@ -51,11 +51,9 @@ test("packed spec entrypoint imports from a clean consumer", async () => {
         "--input-type=module",
         "-e",
         [
-          'import { COMPONENT_CATALOGUE_METADATA, SYTUI_CORE_REVISION, getContractSchemaDocument } from "@sytui/spec";',
+          'import { SYTUI_CORE_REVISION, getContractSchemaDocument } from "@sytui/spec";',
           'if (SYTUI_CORE_REVISION !== "0.15") process.exit(1);',
           'if (getContractSchemaDocument("SceneSnapshot").$schema !== "https://json-schema.org/draft/2020-12/schema") process.exit(1);',
-          'const componentRoles = (name) => COMPONENT_CATALOGUE_METADATA.find((entry) => entry.name === name)?.semantics.join(",");',
-          'if (componentRoles("Accordion") !== "region,button" || componentRoles("Divider") !== "separator" || componentRoles("Meter") !== "progressbar" || componentRoles("Pagination") !== "toolbar,button") process.exit(1);',
         ].join("\n"),
       ],
       { cwd: consumer, env: environment, stdio: "ignore" },

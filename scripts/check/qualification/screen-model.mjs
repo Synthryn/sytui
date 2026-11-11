@@ -111,6 +111,8 @@ function paint(bytes, size) {
         const [r = "1", c = "1"] = params.split(";");
         row = Math.max(0, Number(r || 1) - 1);
         col = Math.max(0, Number(c || 1) - 1);
+      } else if (final === "C" && /^\d*$/u.test(params)) {
+        col = Math.min(size.columns, col + Number(params || 1));
       } else if (final === "J" && params === "2") {
         for (let at = 0; at < size.rows; at += 1) {
           grid[at].fill(" ");
