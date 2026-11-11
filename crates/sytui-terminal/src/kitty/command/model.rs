@@ -216,11 +216,14 @@ impl TryFrom<GraphicsEncoding> for KittyFormat {
     }
 }
 
-/// KGP transmission medium. Payloads are always carried in the APC command.
+/// KGP transmission medium. Payloads are carried in the APC command, or named
+/// there as a temporary file.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum KittyTransmission {
     /// Data is carried in the APC payload.
     Direct,
+    /// The payload names a temporary file the terminal reads and deletes.
+    TemporaryFile,
 }
 
 impl KittyTransmission {
@@ -232,6 +235,7 @@ impl KittyTransmission {
     pub const fn wire(self) -> u8 {
         match self {
             Self::Direct => b'd',
+            Self::TemporaryFile => b't',
         }
     }
 
@@ -313,6 +317,8 @@ pub enum KittyField {
     Width(u64),
     /// Image height in pixels.
     Height(u64),
+    /// Bytes to read from a temporary file.
+    DataSize(u64),
     /// Image id.
     ImageId(KittyQueryId),
     /// Image number.
@@ -449,6 +455,7 @@ impl KittyField {
             Self::More(_) => b'm',
             Self::Width(_) => b's',
             Self::Height(_) => b'v',
+            Self::DataSize(_) => b'S',
             Self::ImageId(_) => b'i',
             Self::ImageNumber(_) => b'I',
             Self::PlacementId(_) => b'p',
@@ -475,6 +482,7 @@ impl KittyField {
             | Self::Height(value)
             | Self::SourceWidth(value)
             | Self::SourceHeight(value)
+            | Self::DataSize(value)
             | Self::Columns(value)
             | Self::Rows(value) => validate_positive(self.key(), *value),
             Self::SourceX(value)
@@ -525,6 +533,7 @@ impl KittyField {
             Self::Width(value)
             | Self::Height(value)
             | Self::UsageHint(value)
+            | Self::DataSize(value)
             | Self::SourceX(value)
             | Self::SourceY(value)
             | Self::SourceWidth(value)
@@ -573,6 +582,7 @@ impl KittyField {
             Self::Width(value)
             | Self::Height(value)
             | Self::UsageHint(value)
+            | Self::DataSize(value)
             | Self::SourceX(value)
             | Self::SourceY(value)
             | Self::SourceWidth(value)
@@ -602,6 +612,7 @@ impl KittyField {
             b'o' => 3,
             b's' => 4,
             b'v' => 5,
+            b'S' => 6,
             b'i' => 8,
             b'I' => 9,
             b'p' => 10,

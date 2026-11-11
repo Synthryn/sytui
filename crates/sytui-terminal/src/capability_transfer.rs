@@ -424,6 +424,27 @@ impl TransferCapabilities {
         self.get(media)
     }
 
+    /// Return a copy that enables the temporary-file medium when `evidence` proves it for this
+    /// generation. A temporary file needs the terminal on the same host, so only a
+    /// direct local route qualifies; SSH and multiplexer routes stay unchanged.
+    #[must_use]
+    pub fn with_temp_file(mut self, evidence: CapabilityEvidenceRecord) -> Self {
+        if self.route == TransferRoute::Local
+            && evidence.is_current(self.session_generation)
+            && evidence.enables()
+        {
+            self.media[TransferMedia::TemporaryFile.index()] = TransferCapability {
+                route: self.route,
+                media: TransferMedia::TemporaryFile,
+                route_evidence: self.route_evidence,
+                evidence,
+                reply_expectation: TransferMedia::TemporaryFile.default_reply(),
+                limits: TransferLimits::default_for(TransferMedia::TemporaryFile),
+            };
+        }
+        self
+    }
+
     /// Return whether a medium is safe on this route.
     #[must_use]
     pub const fn supports(self, media: TransferMedia) -> bool {

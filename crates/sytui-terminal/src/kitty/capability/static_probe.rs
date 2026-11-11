@@ -1,6 +1,6 @@
 use crate::{
     KittyAction, KittyCommand, KittyCursorMovement, KittyDeleteTarget, KittyField, KittyFormat,
-    KittyQuiet, KittyTransmission,
+    KittyQuiet, KittyTempFile, KittyTransmission,
 };
 
 /// Ordered stages of the static-operation proof; each waits for one correlated reply.
@@ -13,6 +13,8 @@ enum KittyStaticStage {
     Display,
     /// Free the image and its placements, then prove a placement now fails.
     Cleanup,
+    /// Query a one-pixel RGBA image named by a temporary file the terminal must read.
+    TemporaryFile,
 }
 
 impl KittyStaticStage {
@@ -21,6 +23,7 @@ impl KittyStaticStage {
         match self {
             Self::Display => 2,
             Self::Cleanup => 3,
+            Self::TemporaryFile => 4,
         }
     }
 }
@@ -56,6 +59,9 @@ pub struct KittyStaticProbe {
     profile: KittyStaticProfile,
     composition: CapabilityEvidenceRecord,
     image_released: bool,
+    temp_file_enabled: bool,
+    temp_file: CapabilityEvidenceRecord,
+    temp_file_object: Option<KittyTempFile>,
 }
 
 impl Drop for KittyStaticProbe {
@@ -65,6 +71,14 @@ impl Drop for KittyStaticProbe {
 }
 
 impl KittyStaticProbe {
+    /// Also probe temporary-file transmission after cleanup settles. Only a
+    /// direct local route may ask for this; the terminal must share this host's temp directory.
+    #[must_use]
+    pub fn with_temp_file(mut self) -> Self {
+        self.temp_file_enabled = true;
+        self
+    }
+
     /// Reserve a process-unique image id for one generation's proof.
     ///
     /// # Errors
@@ -85,6 +99,9 @@ impl KittyStaticProbe {
             request: None,
             token: None,
             image_released: true,
+            temp_file_enabled: false,
+            temp_file: CapabilityEvidenceRecord::unknown(session),
+            temp_file_object: None,
         })
     }
 
@@ -124,6 +141,13 @@ impl KittyStaticProbe {
         self.composition
     }
 
+    /// Return the observed evidence that a `t=t` query round-trips; unknown unless
+    /// [`Self::with_temp_file`] was requested and the terminal answered.
+    #[must_use]
+    pub const fn temp_file(&self) -> CapabilityEvidenceRecord {
+        self.temp_file
+    }
+
     /// Return whether every static feature and static composition are proven.
     #[must_use]
     pub fn is_complete(&self) -> bool {
@@ -156,6 +180,7 @@ impl KittyStaticProbe {
         self.stage = None;
         self.request = None;
         self.token = None;
+        self.temp_file_object = None;
     }
 
     /// Record that the caller wrote [`Self::cleanup_bytes`].
@@ -173,6 +198,14 @@ impl KittyStaticProbe {
         if self.is_pending() {
             return Ok(None);
         }
+        if stage == KittyStaticStage::TemporaryFile {
+            // A refused file leaves the route on the in-band transfer; nothing else depends on it.
+            let Ok(object) = KittyTempFile::create(&[0; 4]) else {
+                self.abandon();
+                return Ok(None);
+            };
+            self.temp_file_object = Some(object);
+        }
         let mut query = self.stage_commands(stage)?;
         query.extend_from_slice(KITTY_DEVICE_ATTRIBUTES_QUERY);
         // The dispatcher keeps settled matchers per generation, so each stage
@@ -183,10 +216,13 @@ impl KittyStaticProbe {
             query_bytes: query.len(),
             deadline_ms: KITTY_STATIC_PROBE_DEADLINE_MS,
             max_retries: 0,
-            image_query_bytes: if stage == KittyStaticStage::Display {
-                KITTY_STATIC_PROBE_PAYLOAD.len()
-            } else {
-                0
+            image_query_bytes: match stage {
+                KittyStaticStage::Display => KITTY_STATIC_PROBE_PAYLOAD.len(),
+                KittyStaticStage::Cleanup => 0,
+                KittyStaticStage::TemporaryFile => self
+                    .temp_file_object
+                    .as_ref()
+                    .map_or(0, |object| object.path_bytes().len() * 4 / 3 + 4),
             },
         };
         let spec = ProbeSpec::new(KITTY_STATIC_PROBE_NAME, request, matcher)?;
@@ -250,6 +286,22 @@ impl KittyStaticProbe {
                         .with_field(stay),
                 )?);
                 Ok(bytes)
+            }
+            KittyStaticStage::TemporaryFile => {
+                let object = self.temp_file_object.as_ref().ok_or(KittyProbeError::NotPrepared)?;
+                let mut name = Vec::new();
+                crate::kitty_framing::encode_base64(object.path_bytes(), &mut name);
+                encode(
+                    KittyCommand::new(KittyAction::Query)
+                        .with_field(KittyField::Format(KittyFormat::Rgba))
+                        .with_field(KittyField::Transmission(KittyTransmission::TemporaryFile))
+                        .with_field(KittyField::Width(1))
+                        .with_field(KittyField::Height(1))
+                        .with_field(image)
+                        .with_field(placement)
+                        .with_payload(&name)
+                        .map_err(|_| KittyProbeError::InvalidId)?,
+                )
             }
         }
     }
@@ -345,11 +397,19 @@ impl KittyStaticProbe {
                 };
                 self.profile = record(profile, &[KittyStaticFeature::Cleanup], cleanup);
                 self.image_released = freed;
+                self.temp_file_enabled.then_some(KittyStaticStage::TemporaryFile)
+            }
+            (KittyStaticStage::TemporaryFile, Some(evidence)) => {
+                self.temp_file = observed(evidence);
                 None
             }
             // Quiet, malformed or cancelled: keep the remaining evidence unknown.
             (_, None) => None,
         };
+        if stage == KittyStaticStage::TemporaryFile {
+            // Removing a file the terminal already consumed is harmless.
+            self.temp_file_object = None;
+        }
     }
 }
 

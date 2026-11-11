@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    sync::Arc,
+    sync::{Arc, Mutex},
 };
 
 use super::model::{
@@ -15,7 +15,7 @@ use super::validation::{
 use crate::kitty_crop::KittyCropResult;
 use crate::{
     GraphicsResourceKey, GraphicsResourceLedger, KittyFrameEnvelope, KittyGraphicsCapabilities,
-    KittyPlacementMode, TerminalImageResidencyLedger, TerminalPlacementLedger,
+    KittyPlacementMode, KittyTempFileLedger, TerminalImageResidencyLedger, TerminalPlacementLedger,
     TerminalTextGeometryCapabilities,
 };
 
@@ -48,6 +48,8 @@ pub struct KittyFrameBridge {
     resource_budget: budget::KittyResourceBudget,
     placement_mode: KittyPlacementMode,
     tmux_passthrough: bool,
+    /// Temporary files the terminal may not have read yet, shared by clones and generations.
+    pub(super) temp_files: Arc<Mutex<KittyTempFileLedger>>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -104,6 +106,7 @@ impl KittyFrameBridge {
             resource_budget: budget::KittyResourceBudget::default(),
             placement_mode: KittyPlacementMode::Direct,
             tmux_passthrough: false,
+            temp_files: Arc::default(),
         }
     }
 
@@ -557,6 +560,7 @@ impl KittyFrameBridge {
             resource_budget: budget::KittyResourceBudget::default(),
             placement_mode: self.placement_mode,
             tmux_passthrough: self.tmux_passthrough,
+            temp_files: Arc::clone(&self.temp_files),
         }
     }
 }

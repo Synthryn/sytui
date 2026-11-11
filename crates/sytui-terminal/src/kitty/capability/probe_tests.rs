@@ -771,3 +771,109 @@ fn static_probe_ignores_foreign_and_stale_events() {
     assert!(probe.is_pending());
     assert_eq!(state(&probe, KittyStaticFeature::RgbaFormat), CapabilityEvidence::Unknown);
 }
+
+/// Settle the display and cleanup stages the way a healthy local terminal does.
+fn settle_static_stages(probe: &mut KittyStaticProbe, coordinator: &mut AsyncProbeCoordinator) {
+    static_stage(probe, coordinator, 0, Some("OK"));
+    static_stage(probe, coordinator, 20, Some("ENOENT:image not found"));
+}
+
+/// Issue the temporary-file stage and answer it; returns the query and the file path.
+fn temp_file_stage(
+    probe: &mut KittyStaticProbe,
+    coordinator: &mut AsyncProbeCoordinator,
+    reply: Option<&str>,
+    terminal_consumes: bool,
+) -> (String, std::path::PathBuf) {
+    let request = probe.next_request().expect("encode stage").expect("temp-file stage due");
+    let start = coordinator.start(request.spec, &request.query, 40).expect("admit stage");
+    probe.bind(&start).expect("bind stage");
+    let path = probe.temp_file_object.as_ref().expect("file created").path().to_owned();
+    if terminal_consumes {
+        // A real terminal reads the file and then deletes it.
+        assert_eq!(std::fs::read(&path).expect("terminal reads"), [0; 4]);
+        std::fs::remove_file(&path).expect("terminal delete");
+    }
+    let events = match reply {
+        Some(payload) => coordinator
+            .receive(
+                record(
+                    0,
+                    "0",
+                    InputEvent::Reply {
+                        kind: InputReplyKind::Apc,
+                        command: format!("Gi={},p=4", probe.image_id().get()),
+                        payload: payload.to_owned(),
+                    },
+                ),
+                41,
+            )
+            .expect("dispatch reply"),
+        None => coordinator.poll(40 + 1_501).expect("timeout"),
+    };
+    for event in &events {
+        probe.apply_event(event);
+    }
+    (String::from_utf8(request.query).expect("ascii query"), path)
+}
+
+#[test]
+fn temp_file_stage_queries_t_t_and_proves_only_from_an_ok_reply() {
+    let mut coordinator = static_coordinator();
+    let mut probe =
+        KittyStaticProbe::new(ProbeGeneration::default()).expect("probe").with_temp_file();
+    settle_static_stages(&mut probe, &mut coordinator);
+    assert!(!probe.is_finished(), "the temp-file stage follows cleanup");
+    assert_eq!(probe.temp_file().state, CapabilityEvidence::Unknown);
+
+    let (query, path) = temp_file_stage(&mut probe, &mut coordinator, Some("OK"), true);
+    let id = probe.image_id().get();
+    assert!(query.starts_with(&format!("\x1b_Ga=q,f=32,t=t,s=1,v=1,i={id},p=4;")), "{query}");
+    assert!(path.to_string_lossy().contains("tty-graphics-protocol"));
+    let mut encoded = Vec::new();
+    crate::kitty_framing::encode_base64(path.to_string_lossy().as_bytes(), &mut encoded);
+    assert!(query.contains(&String::from_utf8(encoded).expect("base64")), "{query}");
+    assert!(query.ends_with("\x1b\\\x1b[c"), "{query:?}");
+    assert!(probe.is_finished());
+    assert_eq!(probe.temp_file().state, CapabilityEvidence::Supported);
+    assert!(probe.is_complete(), "the static proof is unaffected");
+    assert!(!path.exists());
+}
+
+#[test]
+fn temp_file_failures_never_enable_and_always_remove_the_file() {
+    for (reply, expected) in [
+        (Some("EINVAL:bad transmission"), CapabilityEvidence::Unsupported),
+        (Some("EBADF:not a temporary directory"), CapabilityEvidence::Unsupported),
+        (None, CapabilityEvidence::Unknown),
+    ] {
+        let mut coordinator = static_coordinator();
+        let mut probe =
+            KittyStaticProbe::new(ProbeGeneration::default()).expect("probe").with_temp_file();
+        settle_static_stages(&mut probe, &mut coordinator);
+        let (_, path) = temp_file_stage(&mut probe, &mut coordinator, reply, false);
+        assert!(probe.is_finished());
+        assert_eq!(probe.temp_file().state, expected, "{reply:?}");
+        assert!(!path.exists(), "an unread file must not outlive the probe: {reply:?}");
+        assert!(probe.is_complete(), "temp files never gate the static proof");
+    }
+}
+
+#[test]
+fn temp_file_is_not_probed_unless_requested_and_abandon_removes_it() {
+    let mut coordinator = static_coordinator();
+    let mut plain = KittyStaticProbe::new(ProbeGeneration::default()).expect("probe");
+    settle_static_stages(&mut plain, &mut coordinator);
+    assert!(plain.is_finished() && plain.temp_file_object.is_none());
+    assert_eq!(plain.temp_file().state, CapabilityEvidence::Unknown);
+
+    let mut coordinator = static_coordinator();
+    let mut probe =
+        KittyStaticProbe::new(ProbeGeneration::default()).expect("probe").with_temp_file();
+    settle_static_stages(&mut probe, &mut coordinator);
+    probe.next_request().expect("encode").expect("stage due");
+    let path = probe.temp_file_object.as_ref().expect("file").path().to_owned();
+    assert!(path.exists());
+    probe.abandon();
+    assert!(!path.exists());
+}

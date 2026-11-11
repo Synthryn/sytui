@@ -41,6 +41,7 @@ use kitty::placement::placeholder as kitty_placeholder;
 use kitty::placement::stacking as kitty_stacking;
 use kitty::transfer::framing as kitty_framing;
 use kitty::transfer::payload as kitty_payload;
+use kitty::transfer::temp_file as kitty_temp_file;
 mod lifecycle;
 mod motion;
 mod output;
@@ -257,6 +258,9 @@ pub use kitty_stacking::{
     NativeCellBackgroundIntent, NativeCellBackgroundProfile, lower_cell_background,
     lower_cell_background_z, lower_kitty_stacking, lower_kitty_stacking_with_cell_background,
     lower_kitty_stacking_with_profile, resolve_cell_background,
+};
+pub use kitty_temp_file::{
+    KittyTempFile, KittyTempFileError, KittyTempFileLedger, MAX_PENDING_KITTY_TEMP_FILES,
 };
 pub use lifecycle::{
     LifecycleState, OpenError, Operation, RestoreError, RestoreIntent, RestoreOutcome,

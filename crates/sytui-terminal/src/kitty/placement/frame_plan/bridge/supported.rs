@@ -22,6 +22,23 @@ use crate::{
     TerminalPlacementGeometry, TerminalPlacementSpec, TerminalTextGeometryCapabilities,
     TransferLimits,
 };
+use crate::{KittyImageId, KittyTempFile, TransferMedia};
+
+impl KittyFrameBridge {
+    /// Build a `t=t` transfer for one resource, or `None` when the file cannot be made.
+    fn temp_file_transfer(
+        &self,
+        resource: &KittyFrameResource,
+        image_id: KittyImageId,
+    ) -> Option<KittyTransferFrame> {
+        let object = KittyTempFile::create(&resource.rgba).ok()?;
+        let transfer = KittyTransferFrame::temp_file(&object, resource.width, resource.height)
+            .and_then(|frame| frame.with_image_id(image_id))
+            .ok()?;
+        self.temp_files.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(object);
+        Some(transfer)
+    }
+}
 
 impl KittyFrameBridge {
     #[expect(
@@ -250,6 +267,13 @@ impl KittyFrameBridge {
             })?;
             upload_slots.reserve()?;
             let transfer = (|| -> Result<KittyTransferFrame, KittyFramePlanError> {
+                // The file holds raw pixels, so no zlib pass; any failure falls back to the
+                // in-band chunked transfer below.
+                if graphics.transfer.supports(TransferMedia::TemporaryFile) {
+                    if let Some(transfer) = self.temp_file_transfer(resource, image.image_id()) {
+                        return Ok(transfer);
+                    }
+                }
                 let payload =
                     KittyTransferPayload::rgba(resource.width, resource.height, &resource.rgba)
                         .and_then(|payload| payload.choose_compression(&graphics.encoding))

@@ -150,6 +150,7 @@ fn is_known_key(key: u8) -> bool {
             | b'I'
             | b'p'
             | b'N'
+            | b'S'
             | b'x'
             | b'y'
             | b'w'

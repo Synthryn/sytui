@@ -8,9 +8,9 @@ use core::fmt;
 use std::ops::Range;
 
 use crate::{
-    KittyAction, KittyCommand, KittyCommandError, KittyField, KittyImageId, KittyQuiet,
-    KittyTransferPayload, SessionError, TerminalIo, TerminalPlatform, TerminalSession,
-    TransferLimits, WritePolicy, WriteReceipt,
+    KittyAction, KittyCommand, KittyCommandError, KittyField, KittyFormat, KittyImageId,
+    KittyQuiet, KittyTempFile, KittyTransferPayload, KittyTransmission, SessionError, TerminalIo,
+    TerminalPlatform, TerminalSession, TransferLimits, WritePolicy, WriteReceipt,
 };
 
 const BASE64_ALPHABET: &[u8; 64] =
@@ -36,6 +36,8 @@ pub enum KittyFramingError {
     ArithmeticOverflow,
     /// The output backing allocation could not be reserved.
     AllocationFailed { bytes: usize },
+    /// A temporary file does not hold exactly the declared RGBA pixels.
+    TempFileSizeMismatch { expected: usize, actual: usize },
     /// The typed Kitty command rejected its fields or envelope.
     Command(KittyCommandError),
     /// The terminal session rejected the complete serialized frame.
@@ -63,6 +65,9 @@ impl fmt::Display for KittyFramingError {
             }
             Self::AllocationFailed { bytes } => {
                 write!(formatter, "Kitty transfer allocation of {bytes} bytes failed")
+            }
+            Self::TempFileSizeMismatch { expected, actual } => {
+                write!(formatter, "Kitty temporary file holds {actual} bytes, expected {expected}")
             }
             Self::Command(error) => error.fmt(formatter),
             Self::Session(error) => error.fmt(formatter),
@@ -290,6 +295,44 @@ impl KittyTransferFrame {
         }
 
         Ok(Self { bytes: output, chunks: serialized_chunks })
+    }
+
+    /// Build a `t=t` transfer that names a filled temporary RGBA file.
+    ///
+    /// The single command carries only the base64 file path, so the pixels
+    /// never pass through the terminal byte stream.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the file does not hold exactly `width * height`
+    /// RGBA pixels or the command envelope rejects its fields.
+    pub fn temp_file(
+        object: &KittyTempFile,
+        width: u32,
+        height: u32,
+    ) -> Result<Self, KittyFramingError> {
+        let expected = usize::try_from(u64::from(width) * u64::from(height) * 4)
+            .map_err(|_| KittyFramingError::ArithmeticOverflow)?;
+        if width == 0 || height == 0 || object.len() != expected {
+            return Err(KittyFramingError::TempFileSizeMismatch { expected, actual: object.len() });
+        }
+        let mut name = Vec::new();
+        encode_base64(object.path_bytes(), &mut name);
+        let fields = vec![
+            KittyField::Format(KittyFormat::Rgba),
+            KittyField::Transmission(KittyTransmission::TemporaryFile),
+            KittyField::Width(u64::from(width)),
+            KittyField::Height(u64::from(height)),
+            KittyField::DataSize(u64::from(width) * u64::from(height) * 4),
+        ];
+        let mut bytes = Vec::new();
+        command(KittyAction::Transmit, fields, false)?
+            .with_payload(&name)
+            .map_err(KittyFramingError::Command)?
+            .write_to(&mut bytes)
+            .map_err(KittyFramingError::Command)?;
+        let chunks = std::iter::once(0..bytes.len()).collect();
+        Ok(Self { bytes, chunks })
     }
 
     /// Return the complete APC byte sequence.
@@ -643,5 +686,30 @@ mod tests {
             .unwrap_or_else(|_| panic!("cleanup clears fence"));
         assert!(!session.output_is_fenced());
         session.write_frame(b"later").unwrap_or_else(|_| panic!("post-recovery frame"));
+    }
+
+    #[test]
+    fn temp_file_frame_names_the_file_and_keeps_pixels_out_of_band() {
+        let object = KittyTempFile::create(&[7; 8]).expect("object");
+        let frame = KittyTransferFrame::temp_file(&object, 2, 1).expect("frame");
+        let mut name = Vec::new();
+        encode_base64(object.path_bytes(), &mut name);
+        let mut expected = b"\x1b_Ga=t,f=32,t=t,s=2,v=1,S=8,m=0;".to_vec();
+        expected.extend_from_slice(&name);
+        expected.extend_from_slice(b"\x1b\\");
+        assert_eq!(frame.as_bytes(), expected.as_slice());
+        assert_eq!(frame.chunk_count(), 1);
+        let identified = frame.with_image_id(KittyImageId::new(9).expect("id")).expect("image id");
+        assert!(identified.as_bytes().starts_with(b"\x1b_Ga=t,f=32,t=t,s=2,v=1,S=8,i=9,m=0;"));
+    }
+
+    #[test]
+    fn temp_file_frame_rejects_a_file_that_is_not_the_declared_pixels() {
+        let object = KittyTempFile::create(&[0; 7]).expect("object");
+        assert_eq!(
+            KittyTransferFrame::temp_file(&object, 2, 1).err(),
+            Some(KittyFramingError::TempFileSizeMismatch { expected: 8, actual: 7 })
+        );
+        assert!(KittyTransferFrame::temp_file(&object, 0, 1).is_err());
     }
 }

@@ -416,12 +416,16 @@ impl NativeTerminal {
             self.release_static_probe();
         }
         if self.kitty_static_probe.is_none() {
-            self.kitty_static_probe =
-                Some(sytui_terminal::KittyStaticProbe::new(generation).map_err(|error| {
-                    BindingError::invalid_state(format!(
-                        "native Kitty static probe setup failed: {error}"
-                    ))
-                })?);
+            let mut probe = sytui_terminal::KittyStaticProbe::new(generation).map_err(|error| {
+                BindingError::invalid_state(format!(
+                    "native Kitty static probe setup failed: {error}"
+                ))
+            })?;
+            // A temporary file only works when the terminal shares this host's filesystem.
+            if self.graphics_route.transfer_route() == sytui_terminal::TransferRoute::Local {
+                probe = probe.with_temp_file();
+            }
+            self.kitty_static_probe = Some(probe);
         }
         let Some(probe) = self.kitty_static_probe.as_mut() else { return Ok(()) };
         if probe.is_finished() {
@@ -722,6 +726,7 @@ impl NativeTerminal {
                     composition.source,
                     composition.confidence,
                 );
+                graphics.transfer = graphics.transfer.with_temp_file(probe.temp_file());
                 graphics
             }
             _ => graphics,
