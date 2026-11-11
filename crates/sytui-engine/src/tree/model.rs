@@ -25,8 +25,8 @@ impl Engine {
                 IntrinsicMeasurementLimits::default(),
                 limits.max_records() as usize,
             ),
-            text_fonts: crate::retained_render::TextFonts::default(),
-            raster_cache: crate::retained_render::RasterCache::default(),
+            text_fonts: std::rc::Rc::default(),
+            raster_cache: std::rc::Rc::default(),
             diagnostics: crate::frame_trace::FrameDiagnostics::default(),
         }
     }
@@ -35,8 +35,8 @@ impl Engine {
     pub fn with_measurement_limits(measurement_limits: IntrinsicMeasurementLimits) -> Self {
         Self {
             state: EngineState::new(Limits::default(), measurement_limits, crate::MAX_LAYOUT_NODES),
-            text_fonts: crate::retained_render::TextFonts::default(),
-            raster_cache: crate::retained_render::RasterCache::default(),
+            text_fonts: std::rc::Rc::default(),
+            raster_cache: std::rc::Rc::default(),
             diagnostics: crate::frame_trace::FrameDiagnostics::default(),
         }
     }
@@ -48,8 +48,8 @@ impl Engine {
     ) -> Self {
         Self {
             state: EngineState::new(limits, measurement_limits, limits.max_records() as usize),
-            text_fonts: crate::retained_render::TextFonts::default(),
-            raster_cache: crate::retained_render::RasterCache::default(),
+            text_fonts: std::rc::Rc::default(),
+            raster_cache: std::rc::Rc::default(),
             diagnostics: crate::frame_trace::FrameDiagnostics::default(),
         }
     }

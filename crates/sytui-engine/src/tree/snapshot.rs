@@ -660,11 +660,13 @@ impl Engine {
             rich_budget,
         )?;
         self.diagnostics.enter(crate::FramePhase::Composition);
+        let mut text_fonts = self.text_fonts.borrow_mut();
+        let mut raster_cache = self.raster_cache.borrow_mut();
         let mut text = crate::retained_render::TextRaster::new(
             &self.state,
             &layout,
             options,
-            &mut self.text_fonts,
+            &mut text_fonts,
             geometry.identity().cell_dimensions(),
         );
         let graphics = match crate::retained_render::derive_graphics_plan_with_budget(
@@ -676,7 +678,7 @@ impl Engine {
             (budget, rich_budget),
             &mut crate::retained_render::RasterResources {
                 text: &mut text,
-                cache: &mut self.raster_cache,
+                cache: &mut raster_cache,
             },
         ) {
             Ok(graphics) => graphics,
@@ -763,8 +765,8 @@ impl Engine {
 
     /// Return raster-cache counters and current bounded residency.
     #[must_use]
-    pub const fn raster_cache_stats(&self) -> crate::RasterCacheStats {
-        self.raster_cache.stats()
+    pub fn raster_cache_stats(&self) -> crate::RasterCacheStats {
+        self.raster_cache.borrow().stats()
     }
 
     /// Return render-cache counters and current bounded residency.

@@ -37,10 +37,14 @@ pub struct Engine {
     state: EngineState,
     /// Fonts and glyphs for text drawn into promoted raster surfaces; kept
     /// beside the state so one frame can read the tree while drawing with them.
-    text_fonts: crate::retained_render::TextFonts,
+    /// A clone shares them: a commit candidate draws with the fonts and glyphs
+    /// the presented engine already loaded.
+    text_fonts: std::rc::Rc<std::cell::RefCell<crate::retained_render::TextFonts>>,
     /// Rasterized groups addressed by content, so moved or returning content
-    /// is placed again instead of painted again.
-    raster_cache: crate::retained_render::RasterCache,
+    /// is placed again instead of painted again. A clone shares the cache:
+    /// entries are keyed by what they draw, so a commit candidate reuses the
+    /// surfaces of the engine it was cloned from.
+    raster_cache: std::rc::Rc<std::cell::RefCell<crate::retained_render::RasterCache>>,
     /// Opt-in phase timing and frame-producer observations; disarmed by default.
     diagnostics: crate::frame_trace::FrameDiagnostics,
 }
@@ -64,8 +68,8 @@ impl Clone for Engine {
 
         Self {
             state: self.state.clone(),
-            text_fonts: self.text_fonts.clone(),
-            raster_cache: self.raster_cache.clone(),
+            text_fonts: std::rc::Rc::clone(&self.text_fonts),
+            raster_cache: std::rc::Rc::clone(&self.raster_cache),
             diagnostics: self.diagnostics,
         }
     }

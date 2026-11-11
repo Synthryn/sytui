@@ -70,14 +70,6 @@ impl Default for RasterCache {
     }
 }
 
-impl Clone for RasterCache {
-    /// A cloned engine rasterizes into its own cache; resident groups are
-    /// never shared.
-    fn clone(&self) -> Self {
-        Self::with_bounds(self.max_bytes, self.max_entries)
-    }
-}
-
 impl RasterCache {
     pub(crate) fn with_bounds(max_bytes: usize, max_entries: usize) -> Self {
         Self {

@@ -48,13 +48,6 @@ impl TextFonts {
     }
 }
 
-impl Clone for TextFonts {
-    /// A cloned engine loads its own fonts; caches are never shared.
-    fn clone(&self) -> Self {
-        Self::default()
-    }
-}
-
 impl fmt::Debug for TextFonts {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter

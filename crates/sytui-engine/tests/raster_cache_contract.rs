@@ -163,6 +163,26 @@ fn moving_content_is_placed_again_without_painting_or_new_resources() {
 }
 
 #[test]
+fn a_commit_candidate_cloned_from_the_presented_engine_paints_only_what_changed() {
+    let mut presented = scene(3, distinct_radius);
+    let (first, painted) = rasters_for(&mut presented);
+    assert_eq!(painted, 3);
+
+    // The session applies every commit to a clone and presents the clone.
+    let mut candidate = presented.clone();
+    apply(&mut candidate, 2, vec![style(card(1), "background", text("green"))]);
+    let (changed, painted) = rasters_for(&mut candidate);
+    assert_eq!(painted, 1, "the clone reuses the surfaces its source already painted");
+    assert_eq!(resources(&changed).intersection(&resources(&first)).count(), 2);
+
+    // An abandoned candidate leaves the presented engine able to repaint from the same cache.
+    apply(&mut presented, 2, vec![style(handle(LIST), "padding-left", PropertyValue::Integer(0))]);
+    let (again, painted) = rasters_for(&mut presented);
+    assert_eq!(painted, 0);
+    assert_eq!(resources(&again), resources(&first));
+}
+
+#[test]
 fn scrolling_paints_only_the_card_that_enters_the_viewport() {
     // Three cards fit; scrolling one card height drops card 0 and reveals card 3.
     let mut engine = scene(5, distinct_radius);
