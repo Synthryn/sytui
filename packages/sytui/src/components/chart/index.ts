@@ -1,6 +1,5 @@
 export {
   Chart,
-  CHART_CLASS_NAME,
   type ChartCellMode,
   type ChartModel,
   type ChartPointInput,

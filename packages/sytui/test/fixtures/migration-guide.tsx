@@ -145,7 +145,12 @@ export function Output(): ReactElement {
 export const changes = (
   <view
     aria-label="changes"
-    className={cx("flex-col gap-1", "p-1 bg-muted", "border border-border", "focus-within:border-primary")}
+    className={cx(
+      "flex-col gap-1",
+      "p-1 bg-muted",
+      "border border-border",
+      "focus-within:border-primary",
+    )}
   >
     <text className="text-muted-foreground">unstaged files</text>
     <text className="text-success font-bold">3 added</text>

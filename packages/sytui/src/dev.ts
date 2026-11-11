@@ -202,7 +202,10 @@ class DevRunner {
   }
 
   begin(): void {
-    const roots = [dirname(this.#entry), ...this.#options.watch.map((p) => resolvePath(this.#cwd, p))];
+    const roots = [
+      dirname(this.#entry),
+      ...this.#options.watch.map((p) => resolvePath(this.#cwd, p)),
+    ];
     for (const root of roots) {
       this.#watchers.push(watch(root, { recursive: true }, (_event, name) => this.#onChange(name)));
     }

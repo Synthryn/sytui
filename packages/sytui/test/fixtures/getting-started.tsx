@@ -51,7 +51,13 @@ export async function testRunAction(): Promise<void> {
     if (runs() !== 2 || !view.frame().includes("status: completed")) {
       throw new Error("pointer action was not connected");
     }
-    if (!view.frame().includes("runs: 2") || view.frame().split("\n").some((line) => line.length > 20)) {
+    if (
+      !view.frame().includes("runs: 2") ||
+      view
+        .frame()
+        .split("\n")
+        .some((line) => line.length > 20)
+    ) {
       throw new Error("pointer action did not rerender the narrow view");
     }
   } finally {

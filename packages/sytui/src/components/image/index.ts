@@ -1,6 +1,5 @@
 export {
   Image,
-  IMAGE_CLASS_NAME,
   type ImageBounds,
   type ImageCrop,
   type ImageFit,

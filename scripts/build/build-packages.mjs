@@ -50,7 +50,7 @@ function readPackages(root) {
         throw new Error(`package manifest ${field} is invalid: ${packageJsonPath}`);
       }
       // Per-platform native packages are staged by native-packages.mjs, not built here.
-      return Object.keys(value).filter((name) => !name.startsWith("@sytui/native-"));
+      return Object.keys(value).filter((dependency) => !dependency.startsWith("@sytui/native-"));
     });
     packages.set(name, {
       name,

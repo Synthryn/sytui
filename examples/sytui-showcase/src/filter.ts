@@ -31,16 +31,23 @@ function rank(doc: Named, query: string): number | null {
     query[0] === name[0] &&
     query.at(-1) === name.at(-1) &&
     subsequence(query, name)
-  )
-    return 1;
+  ) {
+    // A four-letter name such as Tabs is nearly spelled by its edges, so they name it outright.
+    return name.length === 4 ? -1 : 1;
+  }
   if (words.some((word) => word.startsWith(query))) return 2;
   if (name.includes(query) || (query.length > 1 && query === finals)) return 3;
   return subsequence(query, name) ? 4 : null;
 }
 
-/** Whether `doc` is a part of another component (TableBody of Table), which ranks behind it. */
+/** Whether `doc` is a part of another component (TableBody of Table, not Tabs of Tab), which ranks behind it. */
 function isPart(doc: Named, docs: readonly Named[]): boolean {
-  return docs.some((other) => other !== doc && doc.name.startsWith(other.name));
+  return docs.some(
+    (other) =>
+      other !== doc &&
+      doc.name.startsWith(other.name) &&
+      /^[A-Z]/u.test(doc.name.slice(other.name.length)),
+  );
 }
 
 /**

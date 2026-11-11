@@ -475,7 +475,11 @@ export * from "./catalogue/chart-model.ts";
 export * from "./catalogue/chart-axes.ts";
 export * from "./catalogue/chart-renderer.ts";
 export * from "./catalogue/chart-interaction.ts";
-export { chartCanvas, type ChartCanvas, type ChartCanvasOptions } from "./catalogue/chart-canvas.ts";
+export {
+  chartCanvas,
+  type ChartCanvas,
+  type ChartCanvasOptions,
+} from "./catalogue/chart-canvas.ts";
 export {
   commandPaletteItemsFromInspection,
   filterCommandPaletteItems,

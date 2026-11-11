@@ -1,10 +1,4 @@
-import {
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactElement,
-  type RefObject,
-} from "react";
+import { useRef, useState, useSyncExternalStore, type ReactElement, type RefObject } from "react";
 import {
   Autocomplete,
   Button,
@@ -27,7 +21,6 @@ import {
   TextArea,
   TextField,
   Virtualizer,
-  type KeyboardEvent,
 } from "sytui";
 import { useRenderContext, type DirectHandle } from "@sytui/react";
 import type { AgentConsoleActions, AgentConsoleState } from "./model.ts";
@@ -280,7 +273,8 @@ function plan(viewport: Viewport, outputRows: number) {
   const summaryRows = outputRows >= 2 && !compact ? 2 : outputRows > 0 ? 1 : 0;
   let remaining = Math.max(0, outputRows) - summaryRows;
   const desired = compact ? 9 : 8;
-  const workspaceRows = remaining >= desired ? desired : remaining >= MIN_WORKSPACE_ROWS ? remaining : 0;
+  const workspaceRows =
+    remaining >= desired ? desired : remaining >= MIN_WORKSPACE_ROWS ? remaining : 0;
   const codeRows = 3;
   const code = !compact && workspaceRows > 0 && remaining >= codeRows + workspaceRows + 1;
   if (code) remaining -= codeRows;
@@ -365,7 +359,11 @@ function Workspace(props: WorkspaceProps): ReactElement {
   return (
     <view className={`flex flex-row w-full overflow-clip h-[${String(workspaceRows)}rem]`}>
       <view className={`flex flex-col shrink-0 overflow-clip w-[${String(leftBasis)}%]`}>
-        <RunJobs state={props.state} actions={props.actions} narrow={viewport.columns < NARROW_TABLE_BREAKPOINT} />
+        <RunJobs
+          state={props.state}
+          actions={props.actions}
+          narrow={viewport.columns < NARROW_TABLE_BREAKPOINT}
+        />
         <RunNote
           state={props.state}
           actions={props.actions}

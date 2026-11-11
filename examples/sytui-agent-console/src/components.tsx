@@ -140,9 +140,7 @@ function StreamEntry({ entry }: { readonly entry: TranscriptEntry }): ReactEleme
 }
 
 function entryRows(entry: TranscriptEntry): number {
-  return entry.kind === "markdown" || entry.kind === "code"
-    ? entry.content.split("\n").length
-    : 1;
+  return entry.kind === "markdown" || entry.kind === "code" ? entry.content.split("\n").length : 1;
 }
 
 /** The newest entries whose rows fit `rows`; the newest one is always kept. */
@@ -186,7 +184,9 @@ export function AgentStream(props: {
       {omitted > 0 ? (
         <text className="text-muted-foreground">{`${String(omitted)} older entries omitted`}</text>
       ) : null}
-      {shown.length === 0 ? <text className="text-muted-foreground">{props.emptyLabel}</text> : null}
+      {shown.length === 0 ? (
+        <text className="text-muted-foreground">{props.emptyLabel}</text>
+      ) : null}
       {shown.map((entry) => (
         <StreamEntry key={entry.id} entry={entry} />
       ))}

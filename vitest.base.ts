@@ -32,7 +32,9 @@ const packagePaths = {
   facadeJsxDevRuntime: fileURLToPath(
     new URL("./packages/sytui/src/jsx-dev-runtime.ts", import.meta.url),
   ),
-  legacyNative: fileURLToPath(new URL("./packages/sytui/src/legacy-native/index.ts", import.meta.url)),
+  legacyNative: fileURLToPath(
+    new URL("./packages/sytui/src/legacy-native/index.ts", import.meta.url),
+  ),
   legacyNativeJsxRuntime: fileURLToPath(
     new URL("./packages/sytui/src/legacy-native/jsx-runtime.ts", import.meta.url),
   ),

@@ -63,7 +63,8 @@ try {
   }
   await view.user.keyboard("{Tab}{Enter}");
   if (calls !== 1) throw new Error("installed React action binding did not dispatch");
-  if (!view.frame().includes("1")) throw new Error("React state update did not reach the native frame");
+  if (!view.frame().includes("1"))
+    throw new Error("React state update did not reach the native frame");
 
   await view.rerender(
     <view className="flex-col">
@@ -101,7 +102,9 @@ try {
   }
   await view.user.keyboard("{ArrowDown}{Enter}");
   if (chosen.splice(0).join(",") !== "profiles") {
-    throw new Error("packed palette keyboard activation lost identity or dispatched more than once");
+    throw new Error(
+      "packed palette keyboard activation lost identity or dispatched more than once",
+    );
   }
 } finally {
   await view.unmount();

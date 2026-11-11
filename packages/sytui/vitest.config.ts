@@ -49,7 +49,9 @@ export default defineConfig({
       },
       {
         find: /^sytui\/legacy-native\/jsx-dev-runtime$/u,
-        replacement: fileURLToPath(new URL("./src/legacy-native/jsx-dev-runtime.ts", import.meta.url)),
+        replacement: fileURLToPath(
+          new URL("./src/legacy-native/jsx-dev-runtime.ts", import.meta.url),
+        ),
       },
       {
         find: /^@sytui\/jsx\/_internal\/semantic-projection$/u,

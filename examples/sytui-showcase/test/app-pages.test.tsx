@@ -169,13 +169,11 @@ describe("directory", () => {
     const view = await mount("directory");
     expect(view.queryByText("8 of 8 shown, 0 selected")).not.toBeNull();
     expect(before(view, "Ada Lovelace", "Margaret Hamilton")).toBe(true);
-    // A press focuses a sortable header and Enter sorts by it (a pointer press alone does not sort the Table yet).
+    // A press on a sortable header sorts by it, and a second press reverses it.
     await view.user.press(view.getByRole("columnheader", { name: "Name" }));
-    await view.user.keyboard("{Enter}");
     expect(view.queryByRole("columnheader", { name: "Name", sort: "descending" })).not.toBeNull();
     expect(before(view, "Margaret Hamilton", "Ada Lovelace")).toBe(true);
     await view.user.press(view.getByRole("columnheader", { name: "Team" }));
-    await view.user.keyboard("{Enter}");
     expect(before(view, "Grace Hopper", "Ada Lovelace")).toBe(true);
     await view.user.press(view.getByRole("checkbox", { name: /Ada Lovelace/u }));
     expect(view.queryByText("1 selected", { exact: false })).not.toBeNull();
