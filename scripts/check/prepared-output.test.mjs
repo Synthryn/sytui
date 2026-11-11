@@ -84,7 +84,7 @@ function fixture(parent = tmpdir()) {
     ["packages/demo/dist/view.js", 'export const View = () => jsx("div");\n'],
     [
       "packages/sytui/package.json",
-      '{"name":"@sytui/host-node","scripts":{"build":"npm run build:typescript && npm run build:native","build:typescript":"tsc -p tsconfig.build.json"},"native":{"artifact":"dist/native/sytui-napi.node"}}\n',
+      '{"name":"sytui","scripts":{"build":"npm run build:typescript && npm run build:native","build:typescript":"tsc -p tsconfig.build.json"},"native":{"artifact":"dist/native/sytui-napi.node"}}\n',
     ],
     [
       "packages/sytui/tsconfig.build.json",
@@ -241,7 +241,7 @@ void test("prepared outputs ignore npm workspace invocation flags but bind npm f
 });
 
 const PROVIDER_MANIFEST = {
-  name: "@sytui/provider",
+  name: "@fixture/provider",
   exports: {
     ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
     "./package.json": "./package.json",
@@ -262,16 +262,16 @@ function workspaceFixture(parent) {
   write(
     root,
     "packages/consumer/package.json",
-    '{"name":"@sytui/consumer","scripts":{"build":"tsc -p tsconfig.build.json"}}\n',
+    '{"name":"@fixture/consumer","scripts":{"build":"tsc -p tsconfig.build.json"}}\n',
   );
   write(root, "packages/consumer/tsconfig.build.json", WORKSPACE_BUILD_CONFIG);
   write(
     root,
     "packages/consumer/src/index.ts",
-    'import { provided } from "@sytui/provider";\nexport const total: number = provided + 1;\n',
+    'import { provided } from "@fixture/provider";\nexport const total: number = provided + 1;\n',
   );
-  mkdirSync(join(root, "node_modules/@sytui"), { recursive: true });
-  symlinkSync("../../packages/provider", join(root, "node_modules/@sytui/provider"));
+  mkdirSync(join(root, "node_modules/@fixture"), { recursive: true });
+  symlinkSync("../../packages/provider", join(root, "node_modules/@fixture/provider"));
   return root;
 }
 
@@ -286,12 +286,12 @@ void test("workspace imports resolve to source so ancestor declarations cannot c
   try {
     write(
       outer,
-      "node_modules/@sytui/provider/package.json",
+      "node_modules/@fixture/provider/package.json",
       `${JSON.stringify(PROVIDER_MANIFEST)}\n`,
     );
     write(
       outer,
-      "node_modules/@sytui/provider/dist/index.d.ts",
+      "node_modules/@fixture/provider/dist/index.d.ts",
       "export declare const provided: string;\n",
     );
     const root = workspaceFixture(outer);
@@ -302,7 +302,7 @@ void test("workspace imports resolve to source so ancestor declarations cannot c
 
     write(
       outer,
-      "node_modules/@sytui/provider/dist/index.d.ts",
+      "node_modules/@fixture/provider/dist/index.d.ts",
       "export declare const provided: bigint;\n",
     );
     assert.equal(capturePreparedInputs(root).inputsSha256, beforeBuild.inputsSha256);
@@ -336,7 +336,7 @@ void test("unsupported or ambiguous workspace exports fail input enumeration exp
             exports: { ".": { types: "./types/index.d.ts" } },
           }),
         ),
-      /no unambiguous source: @sytui\/provider \./u,
+      /no unambiguous source: @fixture\/provider \./u,
     ],
     [
       "wildcard subpath",
@@ -346,12 +346,12 @@ void test("unsupported or ambiguous workspace exports fail input enumeration exp
           "packages/provider/package.json",
           JSON.stringify({ ...PROVIDER_MANIFEST, exports: { "./*": { types: "./dist/*.d.ts" } } }),
         ),
-      /no unambiguous source: @sytui\/provider \.\/\*/u,
+      /no unambiguous source: @fixture\/provider \.\/\*/u,
     ],
     [
       "declaration without authored source",
       (root) => rmSync(join(root, "packages/provider/src/index.ts")),
-      /no unambiguous source: @sytui\/provider \./u,
+      /no unambiguous source: @fixture\/provider \./u,
     ],
     [
       "duplicate package name",
@@ -364,7 +364,7 @@ void test("unsupported or ambiguous workspace exports fail input enumeration exp
             scripts: { build: "tsc -p tsconfig.build.json" },
           }),
         ),
-      /ambiguous: @sytui\/provider/u,
+      /ambiguous: @fixture\/provider/u,
     ],
   ]) {
     const root = workspaceFixture();

@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { assertCleanReleaseSource, runReleaseCheck } from "../release/release-check.mjs";
 import { runFixtureGit, writeMinimalReleaseFixture } from "../release/release-check-fixture.mjs";
 import {
+  areaDependencyGraph,
   assertDependencyEdges,
   npmDependencyGraph,
   readNpmWorkspaceManifests,
@@ -40,41 +41,77 @@ void test("root and workspace npm manifests match the canonical first-party poli
   const manifests = readNpmWorkspaceManifests(ROOT);
   const rootManifest = manifests.find(({ name }) => name === "sytui-workspace");
   assert.ok(rootManifest);
-  assert.ok(manifests.some(({ name }) => name === "@sytui/spec"));
+  assert.ok(manifests.some(({ name }) => name === "sytui"));
   assert.match(rootManifest.scripts["check:serial"], /npm run check:dependencies/u);
   assert.match(rootManifest.scripts["check:dependencies"], /check-first-party-dependencies/u);
   assertDependencyEdges("npm", npmDependencyGraph(manifests), POLICY.npm);
 });
 
+void test("sytui area imports match the canonical layering policy", () => {
+  assertDependencyEdges(
+    "area",
+    areaDependencyGraph(Object.keys(POLICY.areas), join(ROOT, "packages/sytui/src")),
+    POLICY.areas,
+  );
+});
+
+void test("area scan sees static, re-export, dynamic and type imports and the facade", () => {
+  const source = mkdtempSync(join(tmpdir(), "sytui-areas-"));
+  try {
+    for (const area of ["core", "host", "react"])
+      mkdirSync(join(source, area), { recursive: true });
+    writeFileSync(
+      join(source, "core/a.ts"),
+      'import type { H } from "../host/h.ts";\nexport type X = H;\n',
+    );
+    writeFileSync(
+      join(source, "host/h.ts"),
+      'export * from "../core/a.ts";\nexport const load = () => import("./h.ts");\n',
+    );
+    writeFileSync(
+      join(source, "react/r.tsx"),
+      'export type T = import("../index.ts").Y;\nimport "./r.tsx";\n',
+    );
+    writeFileSync(join(source, "index.ts"), "export type Y = 1;\n");
+    assert.deepEqual(areaDependencyGraph(["core", "host", "react"], source), {
+      core: ["host"],
+      host: ["core"],
+      react: ["facade"],
+    });
+  } finally {
+    rmSync(source, { force: true, recursive: true });
+  }
+});
+
 void test("npm aliases to first-party packages remain visible in the graph", () => {
   assert.deepEqual(
     npmDependencyGraph([
-      { name: "consumer", dependencies: { "local-ui": "npm:@sytui/react@0.0.0" } },
-      { name: "@sytui/react", dependencies: {} },
+      { name: "consumer", dependencies: { "local-ui": "npm:sytui@0.0.0" } },
+      { name: "sytui", dependencies: {} },
     ]),
-    { "@sytui/react": [], consumer: ["@sytui/react"] },
+    { consumer: ["sytui"], sytui: [] },
   );
 });
 
 void test("npm aliases cannot hide a disallowed edge behind an allowed package key", () => {
   const graph = npmDependencyGraph([
-    { name: "@sytui/controllers", dependencies: { "@sytui/core": "npm:@sytui/react@0.0.0" } },
-    { name: "@sytui/core", dependencies: {} },
-    { name: "@sytui/react", dependencies: {} },
+    { name: "sytui", dependencies: { "@example/app": "npm:@example/other@0.0.0" } },
+    { name: "@example/app", dependencies: {} },
+    { name: "@example/other", dependencies: {} },
   ]);
   const allowed = {
-    "@sytui/controllers": ["@sytui/core"],
-    "@sytui/core": [],
-    "@sytui/react": [],
+    sytui: ["@example/app"],
+    "@example/app": [],
+    "@example/other": [],
   };
   assert.deepEqual(graph, {
-    "@sytui/controllers": ["@sytui/react"],
-    "@sytui/core": [],
-    "@sytui/react": [],
+    "@example/app": [],
+    "@example/other": [],
+    sytui: ["@example/other"],
   });
   assert.throws(
     () => assertDependencyEdges("npm", graph, allowed),
-    /disallowed edge: @sytui\/controllers -> @sytui\/react/u,
+    /disallowed edge: sytui -> @example\/other/u,
   );
 });
 
@@ -114,11 +151,19 @@ void test("Cargo metadata paths identify only direct workspace crate dependencie
 
 void test("synthetic disallowed npm and Rust edges fail without creating cycles", () => {
   const npm = structuredClone(POLICY.npm);
-  npm["@sytui/controllers"].push("@sytui/host-node");
+  npm["@example/sytui-showcase"].push("@example/sytui-pty-smoke");
   assert.equal(hasCycle(npm), false);
   assert.throws(
     () => assertDependencyEdges("npm", npm, POLICY.npm),
-    /disallowed edge: @sytui\/controllers -> @sytui\/host-node/u,
+    /disallowed edge: @example\/sytui-showcase -> @example\/sytui-pty-smoke/u,
+  );
+
+  const areas = structuredClone(POLICY.areas);
+  areas.controllers.push("host");
+  assert.equal(hasCycle(areas), false);
+  assert.throws(
+    () => assertDependencyEdges("area", areas, POLICY.areas),
+    /disallowed edge: controllers -> host/u,
   );
 
   const rust = structuredClone(POLICY.rust);
@@ -151,7 +196,11 @@ void test(
       writeFileSync(
         join(scripts, "dependency-edges.json"),
         `${JSON.stringify(
-          { npm: npmDependencyGraph(readNpmWorkspaceManifests(root)), rust: POLICY.rust },
+          {
+            npm: npmDependencyGraph(readNpmWorkspaceManifests(root)),
+            rust: POLICY.rust,
+            areas: {},
+          },
           null,
           2,
         )}\n`,
@@ -202,20 +251,20 @@ void test(
       labels.length = 0;
       const cleanRevision = assertCleanReleaseSource(root).revision;
 
-      const manifestPath = join(root, "examples/sytui-showcase/package.json");
+      const manifestPath = join(root, "packages/sytui/package.json");
       const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-      manifest.dependencies["@sytui/jsx"] = "0.0.0";
+      manifest.dependencies["@example/sytui-showcase"] = "0.0.0";
       writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
       const lockfilePath = join(root, "package-lock.json");
       const lockfile = JSON.parse(readFileSync(lockfilePath, "utf8"));
-      lockfile.packages["examples/sytui-showcase"].dependencies["@sytui/jsx"] = "0.0.0";
+      lockfile.packages["packages/sytui"].dependencies["@example/sytui-showcase"] = "0.0.0";
       writeFileSync(lockfilePath, `${JSON.stringify(lockfile)}\n`);
       commitFixture("forbidden first-party dependency edge");
       assert.notEqual(assertCleanReleaseSource(root).revision, cleanRevision);
 
       assert.throws(
         runPrivateDryRun,
-        /npm first-party dependency policy mismatch[\s\S]*disallowed edge: @example\/sytui-showcase -> @sytui\/jsx/u,
+        /npm first-party dependency policy mismatch[\s\S]*disallowed edge: sytui -> @example\/sytui-showcase/u,
       );
       assert.deepEqual(labels, ["native provenance", "check:dependencies"]);
     } finally {

@@ -8,12 +8,6 @@ import { stageNativePackages } from "./native-packages.mjs";
 import { capturePreparedInputs, recordPreparedOutputs } from "../check/prepared-output.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const SYTUI_PACKAGE_NAME = /^@sytui\/[a-z0-9][a-z0-9._-]*$/u;
-const PACKAGE_DEPENDENCY_FIELDS = Object.freeze([
-  "dependencies",
-  "optionalDependencies",
-  "peerDependencies",
-]);
 
 function readPackages(root) {
   const packagesRoot = join(root, "packages");
@@ -33,72 +27,19 @@ function readPackages(root) {
       throw new Error(`package manifest is invalid: ${packageJsonPath}`);
     }
     const name = manifest.name;
-    if (
-      typeof name !== "string" ||
-      name.length === 0 ||
-      (name !== "sytui" && !SYTUI_PACKAGE_NAME.test(name))
-    ) {
+    if (typeof name !== "string" || name.length === 0) {
       throw new Error(`package manifest has an invalid name: ${packageJsonPath}`);
     }
     if (packages.has(name)) {
       throw new Error(`package manifest name is duplicated: ${name}`);
     }
-    const dependencies = PACKAGE_DEPENDENCY_FIELDS.flatMap((field) => {
-      const value = manifest[field];
-      if (value === undefined) return [];
-      if (value === null || typeof value !== "object" || Array.isArray(value)) {
-        throw new Error(`package manifest ${field} is invalid: ${packageJsonPath}`);
-      }
-      // Per-platform native packages are staged by native-packages.mjs, not built here.
-      return Object.keys(value).filter((dependency) => !dependency.startsWith("@sytui/native-"));
-    });
     packages.set(name, {
       name,
       directory,
-      dependencies,
       scripts: manifest.scripts ?? {},
     });
   }
   return packages;
-}
-
-function buildOrder(packages) {
-  const visiting = new Set();
-  const visited = new Set();
-  const order = [];
-
-  function visit(name) {
-    if (visited.has(name)) return;
-    if (visiting.has(name)) throw new Error(`package dependency cycle at ${name}`);
-    const packageInfo = packages.get(name);
-    if (packageInfo === undefined) throw new Error(`missing local package ${name}`);
-    visiting.add(name);
-    for (const dependency of packageInfo.dependencies) {
-      if (!packages.has(dependency)) {
-        if (dependency === "sytui" || SYTUI_PACKAGE_NAME.test(dependency)) {
-          throw new Error(`missing local package ${dependency}`);
-        }
-        continue;
-      }
-      visit(dependency);
-    }
-    visiting.delete(name);
-    visited.add(name);
-    order.push(name);
-  }
-
-  for (const name of packages.keys()) visit(name);
-  return order;
-}
-
-function packageBuildScript(packageInfo, requestedScript) {
-  if (
-    requestedScript === "build:typescript" &&
-    packageInfo.scripts?.[requestedScript] === undefined
-  ) {
-    return "build";
-  }
-  return requestedScript;
 }
 
 function runPackageBuild({ npm, root, directory, script }) {
@@ -212,10 +153,6 @@ function cleanWorkspaceTypeScriptOutputs(root, packages) {
   }
 }
 
-export function packageBuildOrder(root = ROOT) {
-  return Object.freeze(buildOrder(readPackages(root)));
-}
-
 export function buildPackages({
   root = ROOT,
   script = "build",
@@ -226,13 +163,11 @@ export function buildPackages({
     throw new Error("package build script is missing");
   }
   const packages = readPackages(root);
-  const order = buildOrder(packages);
   const npm = process.platform === "win32" ? "npm.cmd" : "npm";
   const plan = Object.freeze(
-    order.map((name) => {
-      const packageInfo = packages.get(name);
-      if (packageInfo === undefined) throw new Error(`missing local package ${name}`);
-      const packageScript = packageBuildScript(packageInfo, script);
+    [...packages.values()].map((packageInfo) => {
+      const { name } = packageInfo;
+      const packageScript = script;
       const command = packageInfo.scripts?.[packageScript];
       if (typeof command !== "string" || command.trim().length === 0) {
         throw new Error(`package ${name} has an invalid script ${packageScript}`);

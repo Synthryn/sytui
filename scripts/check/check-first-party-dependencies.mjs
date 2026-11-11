@@ -2,8 +2,9 @@
 
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { dirname, resolve } from "node:path";
+import { dirname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseSync, Visitor } from "oxc-parser";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const NPM_SECTIONS = [
@@ -170,6 +171,58 @@ export function assertDependencyEdges(ecosystem, actual, allowed) {
   }
 }
 
+const AREA_SOURCE_PATTERN = /\.(?:ts|tsx|mts|cts)$/u;
+const FACADE = "facade";
+
+function* walkSources(directory) {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const path = resolve(directory, entry.name);
+    if (entry.isDirectory()) yield* walkSources(path);
+    else if (AREA_SOURCE_PATTERN.test(entry.name)) yield path;
+  }
+}
+
+function relativeSpecifiers(source, file) {
+  const specifiers = [];
+  const collect = (node) => {
+    if (typeof node?.source?.value === "string") specifiers.push(node.source.value);
+  };
+  const { program, errors } = parseSync(file, source);
+  const fatal = errors[0];
+  if (fatal !== undefined) throw new Error(`cannot parse ${file}: ${fatal.message}`);
+  new Visitor({
+    ImportDeclaration: collect,
+    ExportAllDeclaration: collect,
+    ExportNamedDeclaration: collect,
+    ImportExpression: collect,
+    TSImportType: collect,
+  }).visit(program);
+  return specifiers.filter((specifier) => specifier.startsWith("."));
+}
+
+/**
+ * Edges between the area directories of `packages/sytui/src`, from relative
+ * imports. Files outside every area are the root facade; areas must not
+ * import it, so it appears as the `facade` target.
+ */
+export function areaDependencyGraph(areas, sourceRoot) {
+  const roots = new Map(areas.map((area) => [area, resolve(sourceRoot, area)]));
+  const areaOf = (path) =>
+    areas.find((area) => path === roots.get(area) || path.startsWith(`${roots.get(area)}${sep}`));
+  const edges = new Map(areas.map((area) => [area, new Set()]));
+  for (const area of areas) {
+    for (const file of walkSources(roots.get(area))) {
+      for (const specifier of relativeSpecifiers(readFileSync(file, "utf8"), file)) {
+        const target = areaOf(resolve(dirname(file), specifier)) ?? FACADE;
+        if (target !== area) edges.get(area).add(target);
+      }
+    }
+  }
+  return Object.fromEntries(
+    areas.map((area) => [area, [...edges.get(area)].toSorted((a, b) => a.localeCompare(b))]),
+  );
+}
+
 function cargoMetadata(root, spawn) {
   const result = spawn(
     process.platform === "win32" ? "cargo.exe" : "cargo",
@@ -203,8 +256,13 @@ export function checkDependencyEdges({ root = ROOT, spawn = spawnSync } = {}) {
   );
   assertDependencyEdges("npm", npmDependencyGraph(readNpmWorkspaceManifests(root)), policy.npm);
   assertDependencyEdges("Rust", rustDependencyGraph(cargoMetadata(root, spawn), root), policy.rust);
+  assertDependencyEdges(
+    "area",
+    areaDependencyGraph(Object.keys(policy.areas), resolve(root, "packages/sytui/src")),
+    policy.areas,
+  );
   console.log(
-    "First-party npm and Rust dependency edges match scripts/check/dependency-edges.json.",
+    "First-party npm, Rust and sytui area dependency edges match scripts/check/dependency-edges.json.",
   );
 }
 

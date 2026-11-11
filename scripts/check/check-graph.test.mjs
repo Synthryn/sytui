@@ -32,8 +32,8 @@ function fixture(overrides = {}) {
       ...overrides,
     },
   });
-  writeManifest(root, "packages/host", {
-    name: "@sytui/host-node",
+  writeManifest(root, "packages/sytui", {
+    name: "sytui",
     scripts: {
       "build:native": "node scripts/build-native.mjs --cargo-jobs 1",
       test: "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && npm run test:pty",
@@ -108,7 +108,7 @@ void test("static checks have no deps, post-build gates wait for TypeScript, tes
     assert.deepEqual(named("pack-check.mjs").deps, [record.id]);
     assert.equal(
       named("pack-check.mjs").env.npm_package_json,
-      join(root, "packages/host/package.json"),
+      join(root, "packages/sytui/package.json"),
       "pack checks resolve their target package from npm_package_json",
     );
   } finally {
@@ -198,11 +198,11 @@ void test("vitest worker count follows SYTUI_VITEST_MAX_WORKERS and the CPU budg
   const root = fixture();
   try {
     const pinned = graphOf(root, 16, { SYTUI_VITEST_MAX_WORKERS: "1" }).named(
-      "packages/host :: vitest",
+      "packages/sytui :: vitest",
     );
     assert.equal(pinned.cpu, 1);
     assert.equal(pinned.env.SYTUI_VITEST_MAX_WORKERS, undefined);
-    const derived = graphOf(root, 2).named("packages/host :: vitest");
+    const derived = graphOf(root, 2).named("packages/sytui :: vitest");
     assert.equal(derived.cpu, 2);
     assert.equal(derived.env.SYTUI_VITEST_MAX_WORKERS, "2");
   } finally {
@@ -213,8 +213,8 @@ void test("vitest worker count follows SYTUI_VITEST_MAX_WORKERS and the CPU budg
 void test("a changed native build script or gate shape is rejected instead of silently skipped", () => {
   const root = fixture();
   try {
-    writeManifest(root, "packages/host", {
-      name: "@sytui/host-node",
+    writeManifest(root, "packages/sytui", {
+      name: "sytui",
       scripts: { "build:native": "node scripts/build-native.mjs" },
     });
     assert.throws(() => graphOf(root), /--cargo-jobs 1/u);
@@ -286,11 +286,10 @@ void test("cargo steps share a lock and the packed starter install takes the who
     .filter((task) => task.locks.includes("cargo"))
     .map((task) => task.command)
     .toSorted((left, right) => left.localeCompare(right));
-  assert.deepEqual(locked, [
-    "node --test scripts/release/local-package-bundle.test.mjs",
-    "node scripts/build-native.mjs --cargo-jobs 4",
-    "tsx scripts/check-protocol-spec.mjs",
-  ]);
+  assert.equal(locked.length, 3);
+  assert.equal(locked[0], "node --test scripts/release/local-package-bundle.test.mjs");
+  assert.equal(locked[1], "node scripts/build-native.mjs --cargo-jobs 4");
+  assert.match(locked[2], /^tsx (?:\.\.\/)*scripts\/(?:spec\/)?check-protocol-spec\.mjs$/u);
   const starter = tasks.find((task) => task.command.includes("starter-import.test.mjs"));
   assert.equal(starter?.cpu, 8);
 });

@@ -5,7 +5,6 @@ import { basename, join } from "node:path";
 import test from "node:test";
 import { supportsCanonicalNodeVersion } from "../release/release-package-contract.mjs";
 import {
-  LOCAL_PACKAGE_DIRECTORIES,
   parseArguments,
   resolveCheckoutNpmInvocation,
   runCheckoutBootstrap,
@@ -16,11 +15,9 @@ function fixture() {
   writeFileSync(join(root, "package.json"), '{"name":"fixture","version":"0.0.0"}\n');
   mkdirSync(join(root, "node_modules"));
   mkdirSync(join(root, "packages"));
-  for (const directory of LOCAL_PACKAGE_DIRECTORIES) {
-    const packageRoot = join(root, "packages", directory);
-    mkdirSync(packageRoot);
-    writeFileSync(join(packageRoot, "package.json"), '{"name":"fixture","version":"0.0.0"}\n');
-  }
+  const packageRoot = join(root, "packages", "sytui");
+  mkdirSync(packageRoot);
+  writeFileSync(join(packageRoot, "package.json"), '{"name":"fixture","version":"0.0.0"}\n');
   return root;
 }
 
@@ -33,7 +30,6 @@ void test("matches the canonical Node engine boundary", () => {
 });
 
 void test("runs the complete offline checkout bootstrap without a shell", () => {
-  assert.equal(LOCAL_PACKAGE_DIRECTORIES.length, 7);
   const root = fixture();
   const calls = [];
   let packDirectory;
@@ -50,12 +46,8 @@ void test("runs the complete offline checkout bootstrap without a shell", () => 
         const destinationIndex = args.indexOf("--pack-destination");
         if (destinationIndex >= 0) {
           packDirectory = args[destinationIndex + 1];
-          const directory = basename(options.cwd);
-          const archiveName =
-            directory === "sytui"
-              ? "sytui-0.0.0.tgz"
-              : `sytui-${directory.slice("sytui-".length)}-0.0.0.tgz`;
-          writeFileSync(join(packDirectory, archiveName), "fixture archive");
+          assert.equal(basename(options.cwd), "sytui");
+          writeFileSync(join(packDirectory, "sytui-0.0.0.tgz"), "fixture archive");
         }
       },
     });
@@ -66,7 +58,7 @@ void test("runs the complete offline checkout bootstrap without a shell", () => 
     assert.equal(calls[2]?.args.at(-2), "starter");
     const install = calls.find((call) => call.args.includes("install"));
     assert.ok(install);
-    assert.deepEqual(install.args.slice(0, 10), [
+    assert.deepEqual(install.args, [
       "--prefix",
       appRoot,
       "install",
@@ -76,9 +68,8 @@ void test("runs the complete offline checkout bootstrap without a shell", () => 
       "--no-fund",
       "--package-lock=false",
       "--no-save",
-      join(packDirectory, "sytui-spec-0.0.0.tgz"),
+      join(packDirectory, "sytui-0.0.0.tgz"),
     ]);
-    assert.equal(install.args.filter((argument) => argument.endsWith(".tgz")).length, 7);
     assert.equal(calls.at(-1)?.args.join(" "), `--prefix ${appRoot} run check`);
     assert.equal(existsSync(packDirectory), false);
   } finally {

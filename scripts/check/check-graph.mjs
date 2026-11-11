@@ -206,7 +206,7 @@ function nativeCommand(graph, cargoJobs) {
   const host = graph.workspaceNamed("sytui");
   const script = host.manifest.scripts?.["build:native"];
   if (typeof script !== "string" || !script.endsWith(" --cargo-jobs 1")) {
-    throw new Error("check graph: host-node build:native must end with `--cargo-jobs 1`");
+    throw new Error("check graph: sytui build:native must end with `--cargo-jobs 1`");
   }
   return { host, command: script.replace(/ --cargo-jobs 1$/u, ` --cargo-jobs ${cargoJobs}`) };
 }

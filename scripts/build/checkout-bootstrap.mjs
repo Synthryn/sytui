@@ -12,7 +12,7 @@ import {
 } from "../release/release-package-contract.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-export const LOCAL_PACKAGE_DIRECTORIES = Object.freeze(["sytui"]);
+const PACKAGE_DIRECTORY = "sytui";
 const DEFAULT_APP_DIRECTORY = "hello-sytui";
 const HELP = `Usage: npm run bootstrap -- [directory]
 
@@ -42,12 +42,10 @@ function assertPrerequisites(root) {
   }
   requireDirectory(join(root, "node_modules"), "installed workspace dependencies");
   requireDirectory(join(root, "packages"), "packages directory");
-  for (const directory of LOCAL_PACKAGE_DIRECTORIES) {
-    requireDirectory(join(root, "packages", directory), `package ${directory}`);
-    const manifest = join(root, "packages", directory, "package.json");
-    if (!existsSync(manifest))
-      throw new Error(`checkout bootstrap package manifest is missing: ${manifest}`);
-  }
+  requireDirectory(join(root, "packages", PACKAGE_DIRECTORY), `package ${PACKAGE_DIRECTORY}`);
+  const manifest = join(root, "packages", PACKAGE_DIRECTORY, "package.json");
+  if (!existsSync(manifest))
+    throw new Error(`checkout bootstrap package manifest is missing: ${manifest}`);
 }
 
 function runCommand(command, args, { cwd, environment = process.env, label }) {
@@ -72,13 +70,13 @@ function runCommand(command, args, { cwd, environment = process.env, label }) {
   }
 }
 
-function newArchives(directory, before) {
+function newArchive(directory) {
   const archives = readdirSync(directory)
-    .filter((entry) => entry.endsWith(".tgz") && !before.has(entry))
+    .filter((entry) => entry.endsWith(".tgz"))
     .map((entry) => join(directory, entry));
   if (archives.length !== 1) {
     throw new Error(
-      `checkout bootstrap expected one archive per package, found ${String(archives.length)} in ${directory}`,
+      `checkout bootstrap expected one package archive, found ${String(archives.length)} in ${directory}`,
     );
   }
   return archives[0];
@@ -135,28 +133,13 @@ export function runCheckoutBootstrap({
       label: "creating the starter app",
     });
 
-    const archives = [];
-    for (const directory of LOCAL_PACKAGE_DIRECTORIES) {
-      const packageDirectory = join(root, "packages", directory);
-      execute(
-        npm.command,
-        [...npm.args, "--prefix", packageDirectory, "run", "build", "--silent"],
-        {
-          cwd: root,
-          label: `building ${directory}`,
-        },
-      );
-      const before = new Set(readdirSync(packDirectory));
-      execute(
-        npm.command,
-        [...npm.args, "pack", "--ignore-scripts", "--pack-destination", packDirectory, "--silent"],
-        {
-          cwd: packageDirectory,
-          label: `packing ${directory}`,
-        },
-      );
-      archives.push(newArchives(packDirectory, before));
-    }
+    const packageDirectory = join(root, "packages", PACKAGE_DIRECTORY);
+    execute(
+      npm.command,
+      [...npm.args, "pack", "--ignore-scripts", "--pack-destination", packDirectory, "--silent"],
+      { cwd: packageDirectory, label: `packing ${PACKAGE_DIRECTORY}` },
+    );
+    const archive = newArchive(packDirectory);
 
     execute(
       npm.command,
@@ -171,7 +154,7 @@ export function runCheckoutBootstrap({
         "--no-fund",
         "--package-lock=false",
         "--no-save",
-        ...archives,
+        archive,
       ],
       { cwd: root, label: "installing the offline package closure" },
     );

@@ -1,23 +1,9 @@
 {
   "npm": {
-    "@example/sytui-agent-console": ["@sytui/react", "sytui"],
-    "@example/sytui-pty-smoke": ["@sytui/react", "sytui"],
-    "@example/sytui-showcase": ["@sytui/react", "@sytui/testing", "sytui"],
-    "@sytui/controllers": ["@sytui/core"],
-    "@sytui/core": ["@sytui/spec"],
-    "@sytui/host-node": ["@sytui/core", "@sytui/jsx", "@sytui/spec"],
-    "@sytui/jsx": ["@sytui/core", "@sytui/spec"],
-    "@sytui/react": ["@sytui/jsx"],
-    "@sytui/spec": [],
-    "@sytui/testing": ["@sytui/core", "@sytui/host-node", "@sytui/spec"],
-    "sytui": [
-      "@sytui/controllers",
-      "@sytui/core",
-      "@sytui/host-node",
-      "@sytui/jsx",
-      "@sytui/react",
-      "@sytui/spec"
-    ],
+    "@example/sytui-agent-console": ["sytui"],
+    "@example/sytui-pty-smoke": ["sytui"],
+    "@example/sytui-showcase": ["sytui"],
+    "sytui": [],
     "sytui-workspace": []
   },
   "rust": {
@@ -29,5 +15,13 @@
     "sytui-protocol": [],
     "sytui-secure-publish": [],
     "sytui-terminal": ["sytui-engine", "sytui-protocol"]
+  },
+  "areas": {
+    "spec": [],
+    "core": ["spec"],
+    "controllers": ["core"],
+    "jsx": ["core", "spec"],
+    "host": ["core", "jsx", "spec"],
+    "react": ["jsx"]
   }
 }
