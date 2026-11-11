@@ -14,19 +14,16 @@ is consumed from local packed archives rather than a registry. Start with the
 
 Application code is one React tree started with `run` from `sytui`. It imports
 components, `ThemeProvider`, `cx` and config helpers from `sytui`; the hooks of
-the running app (`useApp`, `useRenderContext`, `useAction`) from
-`@sytui/react`; and, in test files only, `render` and `user` from
+the running app (`useApp`, `useRenderContext`, `useAction`); and, in test files only, `render` and `user` from
 `sytui/testing`:
 
 | Import          | Use                                                    |
 | --------------- | ------------------------------------------------------ |
 | `sytui`         | `run`, components, themes, `cx`, keymaps, public types |
-| `@sytui/react`  | Hooks of the running app                               |
 | `sytui/testing` | Deterministic tests only; never a runtime dependency   |
 
-Do not import `@sytui/core`, `@sytui/host-node` or `@sytui/jsx`
-from application code. Those packages are implementation owners behind the
-public facade. Do not construct a terminal writer, parser, raw-mode lease or
+Do not import any other package for application code; the
+implementation lives inside `sytui`. Do not construct a terminal writer, parser, raw-mode lease or
 second renderer in the application. The path needs no browser, DOM or CSS
 runtime. Configure the consumer project's `tsconfig.json` once:
 
@@ -66,10 +63,10 @@ only genuine cell-surface admission failures expose a `CellSurface` category.
 The package manifests and the native artifact contract are the authority for
 runtime selection:
 
-| Runtime | Declared range                    | Validated release cell                        | Remedy outside the cell                                                              |
-| ------- | --------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Node.js | `>=22.22.1 <23`                   | Node `22.22.1` minimum; `22.23.2` also tested | Use Node 22.22.1 or later in the 22.x line, then rebuild and rerun the packed smoke. |
-| Bun     | `>=1.3 <2` for `@sytui/host-node` | Bun `1.3.14`                                  | Use Bun 1.3.x with the same packed native artifact.                                  |
+| Runtime | Declared range         | Validated release cell                        | Remedy outside the cell                                                              |
+| ------- | ---------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Node.js | `>=22.22.1 <23`        | Node `22.22.1` minimum; `22.23.2` also tested | Use Node 22.22.1 or later in the 22.x line, then rebuild and rerun the packed smoke. |
+| Bun     | `>=1.3 <2` for `sytui` | Bun `1.3.14`                                  | Use Bun 1.3.x with the same packed native artifact.                                  |
 
 Node is the required validation baseline for the TypeScript packages. Bun uses
 the same Node-API native boundary; it has no alternate loader, polling loop,
@@ -121,8 +118,8 @@ The packed checks are the reproducible installation proof:
 npm ci
 npm run build
 npm --prefix packages/sytui run pack:check
-npm --prefix packages/sytui-host-node run runtime:smoke:node
-npm --prefix packages/sytui-host-node run runtime:smoke:bun
+npm --prefix packages/sytui run runtime:smoke:node
+npm --prefix packages/sytui run runtime:smoke:bun
 ```
 
 The last command requires Bun `1.3.14`. A PTY check is additional terminal

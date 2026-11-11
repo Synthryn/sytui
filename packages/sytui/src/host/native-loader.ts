@@ -119,7 +119,7 @@ function assertAttestationRecord(attestation: JsonRecord, field: string, path: s
 function verifyAttestedFile(
   record: JsonRecord,
   expectedPath: string,
-  packageRoot: string,
+  root: string,
   label: string,
   attestationPath: string,
 ): VerifiedAttestedFile {
@@ -139,7 +139,7 @@ function verifyAttestedFile(
       attestationPath,
     );
   }
-  const absolutePath = resolve(packageRoot, recordPath);
+  const absolutePath = resolve(root, recordPath);
   let actualBytes: Uint8Array;
   try {
     actualBytes = readFileSync(absolutePath);
@@ -150,8 +150,7 @@ function verifyAttestedFile(
       absolutePath,
     );
   }
-  const actualDigest = sha256Hex(actualBytes);
-  if (actualBytes.byteLength !== bytes || actualDigest !== digest) {
+  if (actualBytes.byteLength !== bytes || sha256Hex(actualBytes) !== digest) {
     throw nativeArtifactFailure(
       "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED",
       `native artifact attestation ${label} does not match its file`,

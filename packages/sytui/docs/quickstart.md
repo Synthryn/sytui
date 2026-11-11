@@ -59,14 +59,10 @@ consumer rather than running a normal registry install:
 
 ```sh
 export PACK_DIR="$(mktemp -d)"
-for package in \
-  sytui-spec sytui-core sytui-controllers sytui-host-node \
-  sytui-jsx sytui-react sytui; do
-  npm --prefix "$SYTUI_ROOT/packages/$package" run build --silent
-  (cd "$SYTUI_ROOT/packages/$package" && npm pack \
-    --ignore-scripts --pack-destination "$PACK_DIR" --silent
-  )
-done
+npm --prefix "$SYTUI_ROOT/packages/sytui" run build --silent
+(cd "$SYTUI_ROOT/packages/sytui" && npm pack \
+  --ignore-scripts --pack-destination "$PACK_DIR" --silent
+)
 npm --prefix "$APP_ROOT" install --offline --ignore-scripts \
   --no-audit --no-fund --package-lock=false --no-save \
   "$PACK_DIR"/sytui-*.tgz
@@ -137,12 +133,11 @@ await run(<text>hello from SyTUI</text>).waitUntilExit();
 terminal restoration and cleanup on a signal or fatal failure, and re-raising a
 terminating signal after cleanup. Interrupt options, when needed, are nested
 under `advanced.interrupts`. A component leaves the application with
-`useApp().exit()` from `@sytui/react`; the handle returned by `run` offers the
+`useApp().exit()` from `sytui`; the handle returned by `run` offers the
 same `exit()` from outside the tree:
 
 ```tsx
-import { useApp } from "@sytui/react";
-import { Button, run } from "sytui";
+import { Button, run, useApp } from "sytui";
 
 function Quit() {
   const app = useApp();

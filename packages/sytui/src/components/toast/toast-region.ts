@@ -11,7 +11,12 @@ import {
 } from "react";
 import { ToastQueue, useToastQueue } from "react-stately/useToastState";
 import type { QueuedToast } from "react-stately";
-import { focusHostOf, instanceOfHandle, latestFocusHost, type DirectHandle } from "../../react/index.ts";
+import {
+  focusHostOf,
+  instanceOfHandle,
+  latestFocusHost,
+  type DirectHandle,
+} from "../../react/index.ts";
 import { focusFirst } from "../../direct-focus.ts";
 import type { StateEvent } from "../shared/events.ts";
 import { useLocale } from "../shared/i18n.ts";

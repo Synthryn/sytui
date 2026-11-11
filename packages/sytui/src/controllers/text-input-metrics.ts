@@ -5,7 +5,11 @@ import {
   spliceIndependentMetrics,
   type GraphemeMetrics,
 } from "./text-input-graphemes.ts";
-import { DEFAULT_UNICODE_PROFILE, isUnicodeProfileId, type UnicodeProfileId } from "../core/index.ts";
+import {
+  DEFAULT_UNICODE_PROFILE,
+  isUnicodeProfileId,
+  type UnicodeProfileId,
+} from "../core/index.ts";
 import { ControllerInputError } from "./shared.ts";
 
 export type { UnicodeProfileId };

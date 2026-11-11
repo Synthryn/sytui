@@ -1,4 +1,8 @@
-import type { MutationTransactionAllocator, NativeMotionIntent, SliceHandle } from "../jsx/index.ts";
+import type {
+  MutationTransactionAllocator,
+  NativeMotionIntent,
+  SliceHandle,
+} from "../jsx/index.ts";
 
 import type { NativeCallbackRegistry } from "./callback-registry.ts";
 import type { NativeStyleDiagnostic } from "./native-public-types.ts";

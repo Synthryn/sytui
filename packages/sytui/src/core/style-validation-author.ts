@@ -1,4 +1,9 @@
-import type { OverflowValue, StyleGradient, StyleGradientStop, StyleShadow } from "../spec/index.ts";
+import type {
+  OverflowValue,
+  StyleGradient,
+  StyleGradientStop,
+  StyleShadow,
+} from "../spec/index.ts";
 import { isStyleGradientDirection } from "./style-gradient-direction.ts";
 import { STYLE_CORNERS } from "./style-ir.ts";
 

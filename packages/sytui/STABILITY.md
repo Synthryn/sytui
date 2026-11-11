@@ -20,33 +20,26 @@ called a stable public release. Every package currently reports version
 
 ## Package status
 
-| Package              | Level                  | Intended use                                                   | Boundary                                                                    |
-| -------------------- | ---------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `sytui`              | Supported (incubation) | Preferred application facade                                   | Import the package root; start with `run`.                                  |
-| `@sytui/spec`        | Supported (incubation) | Versioned schemas, revisions, and conformance values           | Framework-, terminal-, and runtime-neutral contract.                        |
-| `@sytui/core`        | Supported (incubation) | Scene admission, layout/render values, lifecycle, and recovery | Headless; it does not own a TTY or terminal bytes.                          |
-| `@sytui/controllers` | Supported (incubation) | Framework-neutral state and interaction controllers            | Headless; keyboard and pointer routes converge on semantic commands.        |
-| `@sytui/jsx`         | Supported (incubation) | Internal JSX runtime used by the facade                        | Use `sytui` and `@sytui/react`; direct imports are not a consumer contract. |
-| `@sytui/host-node`   | Supported (incubation) | Node input, terminal routing, writer, and teardown host        | Low-level host; ordinary applications should enter through `sytui`.         |
-| `@sytui/testing`     | Supported (incubation) | Deterministic component, frame, and user-event tests           | Development/test dependency; it does not replace a physical PTY test.       |
+| Package | Level                  | Intended use                 | Boundary                                   |
+| ------- | ---------------------- | ---------------------------- | ------------------------------------------ |
+| `sytui` | Supported (incubation) | Preferred application facade | Import the package root; start with `run`. |
 
-The supported list is a controlled-use list, not a claim that the packages
-are semver-stable or ready for an unpinned public install.
+The supported list is a controlled-use list, not a claim that the package
+is semver-stable or ready for an unpinned public install.
 
 ## Runtime baseline
 
 - **Node:** `>=22.22.1 <23` is the supported range. Node `22.22.1` is the
   minimum because its `Intl.Segmenter` carries Unicode 17 data required by the
   shared grapheme contract; CI also tests Node `22.23.2`.
-- **Package policy:** every SyTUI manifest enforces `engines.node` as
+- **Package policy:** the package manifest enforces `engines.node` as
   `>=22.22.1 <23`.
-- **Runtime shape:** TypeScript packages target Node; `@sytui/host-node` also
+- **Runtime shape:** the TypeScript package targets Node; `sytui` also
   supports Bun `>=1.3 <2` through the same packaged Rust Node-API artifact.
   Rendering requires that matching native artifact. Consumers do not need a
   Rust compiler, Go, Wasm, or a native accessibility library.
-- **Authoring:** one persistent React root through `@sytui/react`, with
-  `jsxImportSource: "sytui"` and the
-  [React SDK's peers](../sytui-react/README.md). The root runs on the native
+- **Authoring:** one persistent React root through the hooks of `sytui`, with
+  `jsxImportSource: "sytui"` and the React peers declared in `package.json`. The root runs on the native
   host and requires no DOM or browser.
 - **Terminal ownership:** one application owns one terminal lifecycle. Do not
   nest two raw-mode or alternate-screen owners.
@@ -194,7 +187,7 @@ npm --prefix packages/sytui run pack:check
 
 The second command is the clean-install proof for the facade and its local
 runtime closure. A consumer should use the documented `sytui` entrypoint,
-with `@sytui/testing` only in development. Do not make a private
+with `sytui/testing` only in development. Do not make a private
 workspace link look like a published install.
 
 ## Application integration constraints

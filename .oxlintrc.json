@@ -59,7 +59,7 @@
   },
   "overrides": [
     {
-      "files": ["**/src/interaction-handlers.ts"],
+      "files": ["**/src/**/interaction-handlers.ts"],
       "rules": { "unicorn/no-thenable": "off" }
     },
     {

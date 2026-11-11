@@ -17,7 +17,11 @@ import type {
   StyleEnvironment,
 } from "./public-types.ts";
 
-export { assessStyleContrast, DEFAULT_STYLE_CONTRAST_RATIO, styleContrastRatio } from "./core/index.ts";
+export {
+  assessStyleContrast,
+  DEFAULT_STYLE_CONTRAST_RATIO,
+  styleContrastRatio,
+} from "./core/index.ts";
 export type { StyleContrastResult } from "./core/index.ts";
 
 /** A token reference that remains assignable to public style string fields. */

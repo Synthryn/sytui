@@ -12,22 +12,19 @@ the facade. There is no JavaScript renderer fallback.
 
 ## Entry points
 
-| Import          | Use                                                                          |
-| --------------- | ---------------------------------------------------------------------------- |
-| `sytui`         | `run`, the components, `ThemeProvider`, `cx`, config, keymaps and types      |
-| `sytui/testing` | `render` and `user`: deterministic component tests (test files only)         |
-| `sytui/starter` | The private deterministic starter generator                                  |
-| `@sytui/react`  | React hooks of the running app: `useApp`, `useRenderContext`, `useAction`... |
+| Import          | Use                                                                        |
+| --------------- | -------------------------------------------------------------------------- |
+| `sytui`         | `run`, components, `ThemeProvider`, `cx`, config, keymaps, hooks and types |
+| `sytui/testing` | `render` and `user`: deterministic component tests (test files only)       |
+| `sytui/starter` | The private deterministic starter generator                                |
 
 Set `jsx` to `"react-jsx"` and `jsxImportSource` to `"sytui"` in the consumer
 project's `tsconfig.json`; TypeScript selects the React runtime without
 per-file JSX comments. `view` and `text` are the intrinsic layout and text
 elements; every other element is a component exported from `sytui`.
 
-Do not import `@sytui/host-node`, `@sytui/jsx` or another
-implementation package for application code. The local packed install in the
-[quickstart](./quickstart.md) supplies them as dependencies without making them
-part of the application API. There are no `sytui/ui`, `sytui/controllers`,
+Do not import any other package for application code; `sytui` is the whole
+application API. There are no `sytui/ui`, `sytui/controllers`,
 `sytui/actions` or `sytui/themes` subpaths.
 
 ## Application lifecycle
@@ -47,7 +44,7 @@ terminal modes (including Kitty images) on a signal or fatal process failure,
 re-raises a terminating signal after cleanup, and `waitUntilExit()` resolves
 with the run receipt.
 
-The in-app exit is `useApp().exit()` from `@sytui/react`; the handle's `exit()`
+The in-app exit is `useApp().exit()` from `sytui`; the handle's `exit()`
 does the same from outside the tree. Both are idempotent and settle
 `waitUntilExit()` once the terminal is restored. `useApp()` throws outside an
 application started with `run`. `rerender(element)` replaces the tree;
@@ -89,7 +86,7 @@ Components that need a name for assistive technology take `aria-label` or a
 
 Define application commands once and pass the authored keymap to `run`. A
 command fires the handler that a component registered with `useAction` (from
-`@sytui/react`) for the same command ID, or the matching entry of the `actions`
+`sytui`) for the same command ID, or the matching entry of the `actions`
 option. Use `compileKeymap` (or `defineKeymap`) to validate and inspect a map
 before starting the app.
 
@@ -99,8 +96,7 @@ prefix conflicts are reported in `inspection.diagnostics` or rejected with
 `prefixConflicts: "reject"`.
 
 ```tsx
-import { useAction } from "@sytui/react";
-import { compileKeymap, run } from "sytui";
+import { compileKeymap, run, useAction } from "sytui";
 
 const keymap = compileKeymap(
   [{ id: "palette.open", title: "open palette", source: "application", keys: "g g" }],
@@ -141,7 +137,7 @@ command behaviour itself; component state belongs in the component.
 ### Moving focus
 
 A component takes focus on mount with its `autoFocus` prop. To move focus
-later, call the function `useFocusRequest()` (from `@sytui/react`) returns with
+later, call the function `useFocusRequest()` (from `sytui`) returns with
 the explicit `id` of the target element. The host applies the request when the
 next frame commits, if the target is visible, enabled and focusable and the
 user has not moved focus since the call; otherwise focus stays where it was.
@@ -219,8 +215,7 @@ and stays caller-owned: dispose it after the app closes.
 
 ```tsx
 import { useSyncExternalStore } from "react";
-import { useRenderContext } from "@sytui/react";
-import { run } from "sytui";
+import { run, useRenderContext } from "sytui";
 
 const store = {
   getSnapshot: () => "ready",

@@ -4,10 +4,7 @@ import {
   type NativeStyleStateEvidence,
   type NativeTargetBinding,
 } from "./host/index.ts";
-import {
-  cloneNativeSnapshot,
-  sameNativeData,
-} from "./host/native-input-publication-private.ts";
+import { cloneNativeSnapshot, sameNativeData } from "./host/native-input-publication-private.ts";
 import type { DirectStyleEvidence } from "./react/index.ts";
 import type { DirectStyleNodes } from "./direct-events.ts";
 
