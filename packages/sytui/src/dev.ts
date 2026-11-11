@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, rmSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve as resolvePath } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const DEV_USAGE =
@@ -191,15 +191,18 @@ class DevRunner {
     this.#cwd = options.cwd ?? process.cwd();
     this.#env = { ...(options.env ?? process.env), SYTUI_DEV: "1" };
     this.#log = options.log ?? ((line: string) => void process.stderr.write(`${line}\n`));
-    this.#entry = resolve(this.#cwd, options.entry);
+    this.#entry = resolvePath(this.#cwd, options.entry);
     this.#outDirectory = join(dirname(this.#entry), OUT_DIRECTORY);
-    const { promise, resolve: finish } = Promise.withResolvers<number>();
-    this.done = promise;
+    let finish: ((code: number) => void) | undefined;
+    this.done = new Promise<number>((resolve) => {
+      finish = resolve;
+    });
+    if (finish === undefined) throw new Error("sytui dev: promise executor did not run");
     this.finish = finish;
   }
 
   begin(): void {
-    const roots = [dirname(this.#entry), ...this.#options.watch.map((p) => resolve(this.#cwd, p))];
+    const roots = [dirname(this.#entry), ...this.#options.watch.map((p) => resolvePath(this.#cwd, p))];
     for (const root of roots) {
       this.#watchers.push(watch(root, { recursive: true }, (_event, name) => this.#onChange(name)));
     }
@@ -254,15 +257,15 @@ class DevRunner {
     const current = this.#child;
     this.#child = null;
     if (current === null || current.exitCode !== null || current.signalCode !== null) return;
-    const { promise, resolve: exited } = Promise.withResolvers<void>();
-    const force = setTimeout(() => current.kill("SIGKILL"), KILL_GRACE_MS);
-    current.once("exit", () => {
-      clearTimeout(force);
-      exited();
+    await new Promise<void>((resolve) => {
+      const force = setTimeout(() => current.kill("SIGKILL"), KILL_GRACE_MS);
+      current.once("exit", () => {
+        clearTimeout(force);
+        resolve();
+      });
+      // SIGTERM lets the app restore the terminal before it exits.
+      current.kill("SIGTERM");
     });
-    // SIGTERM lets the app restore the terminal before it exits.
-    current.kill("SIGTERM");
-    await promise;
   }
 
   #nodeArguments(): string[] {
