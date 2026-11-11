@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 
 // Standard-library-only drag PTY Python owner facts. Importing this module must
 // not allocate Node-PTY, fallback, or ambient terminal probes.
-export const EXAMPLE_ROOT = fileURLToPath(new URL("..", import.meta.url));
-export const DRAG_PTY_SCRIPT = join(EXAMPLE_ROOT, "test", "drag-pty-smoke.py");
+export const PTY_ROOT = fileURLToPath(new URL(".", import.meta.url));
+export const DRAG_PTY_SCRIPT = join(PTY_ROOT, "drag-pty-smoke.py");
 export const DRAG_PYTHON = process.env.PYTHON ?? "python3";
 export const POSIX_PLATFORMS = new Set(["aix", "darwin", "freebsd", "linux", "openbsd", "sunos"]);
 export const DRAG_PYTHON_CAPABILITY_CHECK = POSIX_PLATFORMS.has(process.platform)

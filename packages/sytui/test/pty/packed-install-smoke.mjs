@@ -5,13 +5,13 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { packagedClosureArchives } from "../../../scripts/release/packaged-closure.mjs";
+import { packagedClosureArchives } from "../../../../scripts/release/packaged-closure.mjs";
 import { parseSync } from "oxc-parser";
 import {
   cleanupNodePty,
   loadGuardedNodePty as loadIsolatedNodePty,
 } from "./node-pty-test-helper.mjs";
-import { createTerminalModel } from "../../sytui-showcase/test/terminal-model.mjs";
+import { createTerminalModel } from "../../../../showcase/test/terminal-model.mjs";
 import {
   createPtyResizePipe,
   createPtyResizeWriter,
@@ -19,10 +19,10 @@ import {
   ptyResizeCommand,
 } from "./pty-resize-sync.mjs";
 
-import { assertConfirmDialogPty } from "../../../packages/sytui/test/confirm-dialog-pty-probe.mjs";
+import { assertConfirmDialogPty } from "../confirm-dialog-pty-probe.mjs";
 const execFileAsync = promisify(execFile);
-const exampleDirectory = dirname(dirname(fileURLToPath(import.meta.url)));
-const repositoryDirectory = resolve(exampleDirectory, "../..");
+const ptyDirectory = dirname(fileURLToPath(import.meta.url));
+const repositoryDirectory = resolve(ptyDirectory, "../../../..");
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
 const ALT_SCREEN_SETUP = "\u001b[?1049h";
@@ -40,7 +40,7 @@ const TIMEOUT_MS = 8_000;
 const NODE_PTY_PROBE_TIMEOUT_MS = 1_000;
 const NODE_PTY_PROBE_OUTPUT = "sytui-pty-probe";
 const POSIX_PLATFORMS = new Set(["aix", "darwin", "freebsd", "linux", "openbsd", "sunos"]);
-const packageDirectories = Object.freeze(["packages/sytui", "examples/sytui-pty-smoke"]);
+const packageDirectories = Object.freeze(["packages/sytui"]);
 const runtime = readRuntime();
 const nodePty = await loadNodePty();
 const ptyPrimitive = nodePty === null ? detectPtyPrimitive() : "node-pty";
@@ -119,10 +119,9 @@ async function main() {
       },
     );
 
-    const installedProgram = join(
-      temporaryDirectory,
-      "node_modules/@example/sytui-pty-smoke/dist/program.js",
-    );
+    // The PTY program is a consumer of the installed public package: it runs from the install root.
+    const installedProgram = join(temporaryDirectory, "pty-program.mjs");
+    await copyFile(join(ptyDirectory, "program.mjs"), installedProgram);
     await assertPublicProgramImports(installedProgram);
     if (ptyPrimitive !== null) {
       await assertPackedPtyConsumer(

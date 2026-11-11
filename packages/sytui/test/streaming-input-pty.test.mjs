@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { loadGuardedNodePty as loadNodePty } from "../../../examples/sytui-pty-smoke/test/node-pty-test-helper.mjs";
-import { createTerminalModel } from "../../../examples/sytui-showcase/test/terminal-model.mjs";
+import { loadGuardedNodePty as loadNodePty } from "./pty/node-pty-test-helper.mjs";
+import { createTerminalModel } from "../../../showcase/test/terminal-model.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 
 const COLUMNS = 40;

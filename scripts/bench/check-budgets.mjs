@@ -29,8 +29,8 @@ const BUDGETS = join(ROOT, "scripts/bench/budgets.json");
 const BASELINE = join(ROOT, "scripts/bench/baseline.json");
 // `npm run build` covers packages/* only; the showcase app has its own build.
 const PACKAGE_OUTPUT = "packages/sytui/dist/index.bundle.js";
-const SHOWCASE_OUTPUT = "examples/sytui-showcase/dist/main.js";
-const SOURCE_ROOTS = ["packages", "crates", "examples/sytui-showcase/src"];
+const SHOWCASE_OUTPUT = "showcase/dist/main.js";
+const SOURCE_ROOTS = ["packages", "crates", "showcase/src"];
 
 /** Newest mtime (ms) of a source file under `path`, skipping build output and dependencies. */
 function newestSource(path) {
@@ -243,7 +243,7 @@ async function main() {
   const runs = values.runs === undefined ? config.runs : Number(values.runs);
   if (values.build || isStale(PACKAGE_OUTPUT)) run("npm", ["run", "build"], { stdio: "inherit" });
   if (values.build || isStale(SHOWCASE_OUTPUT))
-    run("npm", ["run", "build", "-w", "examples/sytui-showcase"], { stdio: "inherit" });
+    run("npm", ["run", "build", "-w", "showcase"], { stdio: "inherit" });
   if (values["write-baseline"]) {
     const baseline = medianFrameBench(config.frameBench, runs);
     writeFileSync(BASELINE, `${JSON.stringify(baseline, null, 2)}\n`);

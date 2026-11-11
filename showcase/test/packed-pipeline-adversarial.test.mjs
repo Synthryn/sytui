@@ -10,8 +10,8 @@ import test from "node:test";
 import { assertCleanSourceStatus, resolveNativeHostCell } from "./packed-consumer-contract.mjs";
 
 const execFileAsync = promisify(execFile);
-const exampleRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const smokePath = path.join(exampleRoot, "test/packed-install-smoke.mjs");
+const showcaseRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const smokePath = path.join(showcaseRoot, "test/packed-install-smoke.mjs");
 const successText = /sytui: packed external consumer gate passed/u;
 const mutationDiagnostics = new Map([
   ["native-host-corrupt", /native provenance artifact bytes do not match attestation/u],
@@ -65,7 +65,7 @@ async function runSmoke(args, mutation) {
   else environment.SYTUI_PACKED_TEST_MUTATION = mutation;
   try {
     const result = await execFileAsync(process.execPath, [smokePath, "node", ...args], {
-      cwd: exampleRoot,
+      cwd: showcaseRoot,
       env: environment,
       maxBuffer: 2_000_000,
     });

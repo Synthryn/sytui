@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { release as osRelease, tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import {
   packagedClosureArchives,
   resolveNpmInvocation,
-} from "../../../scripts/release/packaged-closure.mjs";
+} from "../../../../../scripts/release/packaged-closure.mjs";
 import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
 import { loadGuardedNodePty } from "./node-pty-test-helper.mjs";
 
@@ -18,7 +19,7 @@ const npmInvocation =
     : typeof process.versions.bun === "string"
       ? { command: "npm.cmd", args: [], shell: true }
       : { ...resolveNpmInvocation(), shell: false };
-const packageNames = Object.freeze(["sytui", "@example/sytui-pty-smoke"]);
+const packageNames = Object.freeze(["sytui"]);
 const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
 const ALT_SCREEN_SETUP = "\u001b[?1049h";
 const ALT_SCREEN_TEARDOWN = "\u001b[?1049l";
@@ -129,7 +130,10 @@ async function installClosure(temporaryDirectory) {
       maxBuffer: 1_000_000,
     },
   );
-  return join(temporaryDirectory, "node_modules/@example/sytui-pty-smoke/dist/program.js");
+  // The PTY program is a consumer of the installed public package: it runs from the install root.
+  const installedProgram = join(temporaryDirectory, "pty-program.mjs");
+  await copyFile(fileURLToPath(new URL("./program.mjs", import.meta.url)), installedProgram);
+  return installedProgram;
 }
 
 async function runConpty(installedProgram, temporaryDirectory, conptyBuild) {

@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { cp } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -11,8 +11,8 @@ import { after, test } from "node:test";
 import {
   graphemeMetrics,
   graphemeSegments,
-} from "../../../packages/sytui/dist/controllers/text-input-graphemes.js";
-import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
+} from "../../dist/controllers/text-input-graphemes.js";
+import { supportsCanonicalNodeVersion } from "../../../../scripts/release/release-package-contract.mjs";
 import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
 import {
   DRAG_PTY_SCRIPT,
@@ -21,7 +21,7 @@ import {
   cleanupPtySkipReason,
 } from "./python-owner.mjs";
 import { registerPythonOwnerTests } from "./python-owner-cases.mjs";
-import { createTerminalModel } from "../../sytui-showcase/test/terminal-model.mjs";
+import { createTerminalModel } from "../../../../showcase/test/terminal-model.mjs";
 import {
   cleanupNodePty,
   loadDarwinNodePty,
@@ -35,14 +35,10 @@ import {
   ptyResizeCommand,
 } from "./pty-resize-sync.mjs";
 
-const EXAMPLE_ROOT = fileURLToPath(new URL("..", import.meta.url));
-const DEMO = join(EXAMPLE_ROOT, "dist", "program.js");
-const BUILD_CONFIG = join(EXAMPLE_ROOT, "tsconfig.build.json");
-const LINT_CONFIG = join(EXAMPLE_ROOT, "tsconfig.oxlint.json");
-const PACKAGE_MANIFEST = join(EXAMPLE_ROOT, "package.json");
-const SYTUI_MANIFEST = join(EXAMPLE_ROOT, "sytui.manifest.json");
-const DRAG_APP = join(EXAMPLE_ROOT, "test", "drag-app.mjs");
-const PHYSICAL_RESIZE_APP = join(EXAMPLE_ROOT, "test", "physical-resize-app.mjs");
+const PTY_ROOT = fileURLToPath(new URL(".", import.meta.url));
+const DEMO = join(PTY_ROOT, "program.mjs");
+const DRAG_APP = join(PTY_ROOT, "drag-app.mjs");
+const PHYSICAL_RESIZE_APP = join(PTY_ROOT, "physical-resize-app.mjs");
 const DRAG_PUBLIC_CONSUMER = process.env.SYTUI_PTY_PUBLIC_CONSUMER ?? "";
 const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
 const ALT_SCREEN_SETUP = "\u001b[?1049h";
@@ -227,37 +223,6 @@ const dragPtySkipReason = physicalPtyGuardSkipReason ?? cleanupPtySkipReason;
 const FIRST_FRAME_VIEWPORT = Object.freeze({ columns: 120, rows: 40 });
 const RESIZED_VIEWPORT = Object.freeze({ columns: 20, rows: 30 });
 
-void test("declares the supported facade metadata and compiler paths", () => {
-  const manifest = JSON.parse(readFileSync(PACKAGE_MANIFEST, "utf8"));
-  const sytuiManifest = JSON.parse(readFileSync(SYTUI_MANIFEST, "utf8"));
-  assert.deepEqual(sytuiManifest.publicImports, ["sytui"]);
-  assert.equal(Object.hasOwn(sytuiManifest, "artifactDigest"), false);
-  assert.deepEqual(manifest.peerDependencies, {
-    react: ">=19.3.0 <20",
-    sytui: "0.0.0",
-  });
-  assert.deepEqual(manifest.files, ["dist", "README.md", "sytui.manifest.json"]);
-  assert.equal(manifest.scripts["pack:install"], "node test/packed-install-smoke.mjs");
-  assert.equal(manifest.scripts["pack:install:node"], "node test/packed-install-smoke.mjs node");
-  assert.equal(manifest.scripts["pack:install:bun"], "bun test/packed-install-smoke.mjs bun");
-  assert.equal(manifest.scripts["pack:conpty:node"], "node test/packed-conpty-smoke.mjs node");
-  assert.equal(manifest.scripts["pack:conpty:bun"], "bun test/packed-conpty-smoke.mjs bun");
-  assert.equal(
-    manifest.scripts["test:node"],
-    "npm run build && node --test test/pty-smoke.test.mjs test/owned-pty-guardian.test.mjs",
-  );
-  assert.equal(manifest.scripts["test:bun"], "npm run build && bun test test/pty-smoke.test.mjs");
-
-  for (const configPath of [BUILD_CONFIG, LINT_CONFIG]) {
-    const config = JSON.parse(readFileSync(configPath, "utf8"));
-    assert.equal(config.compilerOptions.paths.sytui[0], "../../packages/sytui/dist/index.d.ts");
-    assert.deepEqual(
-      Object.keys(config.compilerOptions.paths).filter((name) => name.startsWith("@sytui/")),
-      [],
-    );
-  }
-});
-
 void test(
   "requires a usable PTY primitive on supported POSIX runtimes",
   { skip: physicalPtyGuardSkipReason },
@@ -300,7 +265,7 @@ void test(
       const result = spawnSync(
         DRAG_PYTHON,
         [DRAG_PTY_SCRIPT, process.execPath, DRAG_APP, String(columns), DRAG_PUBLIC_CONSUMER],
-        { cwd: EXAMPLE_ROOT, encoding: "utf8", timeout: 20_000 },
+        { cwd: PTY_ROOT, encoding: "utf8", timeout: 20_000 },
       );
       assert.equal(
         result.error,
@@ -327,7 +292,7 @@ void test(
         DRAG_PUBLIC_CONSUMER,
         "physical",
       ],
-      { cwd: EXAMPLE_ROOT, encoding: "utf8", timeout: 20_000 },
+      { cwd: PTY_ROOT, encoding: "utf8", timeout: 20_000 },
     );
     assert.equal(result.error, undefined, result.error?.message);
     assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
@@ -486,7 +451,7 @@ function runInitialDimensionSmoke(module) {
     ].join("; ");
     const terminal = module.spawn("sh", ["-c", command], {
       cols: FIRST_FRAME_VIEWPORT.columns,
-      cwd: EXAMPLE_ROOT,
+      cwd: PTY_ROOT,
       env: { ...process.env, COLORTERM: "", NO_COLOR: "", TERM: "xterm-256color" },
       name: "xterm-256color",
       rows: FIRST_FRAME_VIEWPORT.rows,
@@ -636,7 +601,7 @@ function runPointerInteractionSmoke(module) {
     ].join("; ");
     const terminal = module.spawn("sh", ["-c", command], {
       cols: 20,
-      cwd: EXAMPLE_ROOT,
+      cwd: PTY_ROOT,
       env: {
         ...process.env,
         COLORTERM: "truecolor",
@@ -1097,7 +1062,7 @@ function runWithNodePty(module, scenario) {
       [DEMO, ...(scenario.mode === "q" ? [] : [`--${scenario.mode}`])],
       {
         cols: 80,
-        cwd: EXAMPLE_ROOT,
+        cwd: PTY_ROOT,
         env: { ...process.env, COLORTERM: "", NO_COLOR: "", TERM: "xterm-256color" },
         name: "xterm-256color",
         rows: 24,
@@ -1196,7 +1161,7 @@ function countOccurrences(value, needle) {
 
 function runWithExpect(scenario, resizePipe) {
   const result = spawnSync("expect", ["-c", expectScript(scenario, resizePipe)], {
-    cwd: EXAMPLE_ROOT,
+    cwd: PTY_ROOT,
     encoding: "utf8",
     env: { ...process.env, COLORTERM: "", NO_COLOR: "", TERM: "xterm-256color" },
     maxBuffer: 256 * 1024,
@@ -1226,7 +1191,7 @@ function runWithScript(scenario, scriptExecutable = "script", timeoutMs = TIMEOU
     let child;
     try {
       child = spawn(scriptExecutable, scriptArguments(scenario, resizePipe), {
-        cwd: EXAMPLE_ROOT,
+        cwd: PTY_ROOT,
         env: { ...process.env, COLORTERM: "", NO_COLOR: "", TERM: "xterm-256color" },
         stdio: ["pipe", "pipe", "pipe"],
       });

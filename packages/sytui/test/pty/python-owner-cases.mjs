@@ -5,7 +5,7 @@ import {
   DRAG_PTY_SCRIPT,
   DRAG_PYTHON,
   DRAG_PYTHON_CAPABILITY_CHECK,
-  EXAMPLE_ROOT,
+  PTY_ROOT,
   cleanupCapabilityGuardSkipReason,
   cleanupPtySkipReason,
 } from "./python-owner.mjs";
@@ -36,7 +36,7 @@ export function registerPythonOwnerTests() {
     { skip: cleanupCapabilityGuardSkipReason, timeout: 5_000 },
     () => {
       const result = spawnSync(DRAG_PYTHON, [DRAG_PTY_SCRIPT, "--test-capability-guard"], {
-        cwd: EXAMPLE_ROOT,
+        cwd: PTY_ROOT,
         encoding: "utf8",
         timeout: 3_000,
       });
@@ -51,7 +51,7 @@ export function registerPythonOwnerTests() {
     { skip: cleanupPtySkipReason, timeout: 5_000 },
     () => {
       const result = spawnSync(DRAG_PYTHON, [DRAG_PTY_SCRIPT, "--test-cleanup"], {
-        cwd: EXAMPLE_ROOT,
+        cwd: PTY_ROOT,
         encoding: "utf8",
         timeout: 3_000,
       });
@@ -66,7 +66,7 @@ export function registerPythonOwnerTests() {
     { skip: cleanupPtySkipReason, timeout: 8_000 },
     () => {
       const result = spawnSync(DRAG_PYTHON, [DRAG_PTY_SCRIPT, "--test-owner-cancellation"], {
-        cwd: EXAMPLE_ROOT,
+        cwd: PTY_ROOT,
         encoding: "utf8",
         timeout: 6_000,
       });

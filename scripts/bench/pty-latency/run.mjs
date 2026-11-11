@@ -26,7 +26,7 @@ import os from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { loadNodePty } from "../../../examples/sytui-pty-smoke/test/node-pty-test-helper.mjs";
+import { loadNodePty } from "../../../packages/sytui/test/pty/node-pty-test-helper.mjs";
 import { createProbeResponder } from "./probes.mjs";
 import { checkBudget, keyFrameTotals, measureBursts, parseBudget, summarize } from "./stats.mjs";
 
@@ -39,13 +39,13 @@ const click = (row) => `\x1b[<0;5;${row}M\x1b[<0;5;${row}m`;
 /** Each scenario: app command, a regex that marks the first frame, and a per-key `send` generator. */
 const SCENARIOS = {
   "showcase-tab": {
-    command: ["examples/sytui-showcase/dist/main.js"],
+    command: ["showcase/dist/main.js"],
     ready: "SyTUI showcase",
     key: () => "\t",
   },
   // Alternate the "Button" and "Link" sidebar rows (5 and 6) at 150x45.
   "showcase-page": {
-    command: ["examples/sytui-showcase/dist/main.js"],
+    command: ["showcase/dist/main.js"],
     ready: "SyTUI showcase",
     key: (index) => click(index % 2 === 0 ? 5 : 6),
   },

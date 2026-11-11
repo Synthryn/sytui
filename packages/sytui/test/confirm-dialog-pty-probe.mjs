@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createTerminalModel } from "../../../examples/sytui-showcase/test/terminal-model.mjs";
+import { createTerminalModel } from "../../../showcase/test/terminal-model.mjs";
 
 const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 export async function assertConfirmDialogPty(nodePty, child, runtime = process.execPath) {
