@@ -11,6 +11,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
+import { selectionScope } from "../shared/selection-scope.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { useEvent } from "../shared/utils.ts";
 import { ToggleGroupStateContext } from "../toggle-button-group/toggle-button-group.ts";
@@ -56,7 +57,7 @@ export const ToggleButtonContext = createSlotContext<ToggleButtonProps, DirectHa
 
 /** Default utilities: muted when off, primary when on (`data-[selected]`), never `active:`. */
 export const TOGGLE_BUTTON_CLASS_NAME =
-  "flex px-2 bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-border data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[selected]:data-[hovered]:bg-primary/80 data-[selected]:data-[pressed]:bg-primary/60 data-[focus-visible]:underline data-[disabled]:text-muted-foreground";
+  "relative flex px-2 bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-border data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[selected]:data-[hovered]:bg-primary/80 data-[selected]:data-[pressed]:bg-primary/60 data-[focus-visible]:underline data-[disabled]:text-muted-foreground";
 
 /** A button with an on/off state, alone (`isSelected`) or keyed by `id` in a `ToggleButtonGroup`. */
 export function ToggleButton(props: ToggleButtonProps): ReactElement {
@@ -117,6 +118,7 @@ export function ToggleButton(props: ToggleButtonProps): ReactElement {
       "aria-describedby": merged["aria-describedby"],
       "aria-selected": isSelected,
       ...resolved,
+      children: selectionScope(isSelected, resolved.children),
       ...hoverProps,
       ...pressProps,
       ...focusableProps,

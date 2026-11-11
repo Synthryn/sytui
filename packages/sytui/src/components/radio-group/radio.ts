@@ -69,7 +69,7 @@ export const RadioRovingContext = createContext<RadioRoving | null>(null);
 
 /** Default utilities (theme tokens only). */
 export const RADIO_CLASS_NAME =
-  "flex flex-row gap-1 text-foreground data-[focus-visible]:underline data-[invalid]:text-destructive data-[disabled]:text-muted-foreground";
+  "relative flex flex-row gap-1 text-foreground data-[focus-visible]:underline data-[invalid]:text-destructive data-[disabled]:text-muted-foreground";
 
 const FORWARD_KEYS: ReadonlySet<string> = new Set(["arrowdown", "arrowright", "down", "right"]);
 const BACKWARD_KEYS: ReadonlySet<string> = new Set(["arrowup", "arrowleft", "up", "left"]);
@@ -147,6 +147,7 @@ export function Radio(props: RadioProps): ReactElement {
       isSelected ? glyphs.radioOn : glyphs.radioOff,
     ),
     control,
+    isSelected,
     state: {
       "aria-checked": isSelected,
       ...(state.isReadOnly ? { "aria-readonly": true } : {}),

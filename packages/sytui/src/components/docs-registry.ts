@@ -6,6 +6,9 @@ import breadcrumbsDoc from "./breadcrumbs/breadcrumbs.doc.ts";
 import disclosureGroupDoc from "./disclosure/disclosure-group.doc.ts";
 import disclosurePanelDoc from "./disclosure/disclosure-panel.doc.ts";
 import disclosureDoc from "./disclosure/disclosure.doc.ts";
+import selectionIndicatorDoc from "./selection-indicator/selection-indicator.doc.ts";
+import sharedElementDoc from "./shared-element-transition/shared-element.doc.ts";
+import sharedElementTransitionDoc from "./shared-element-transition/shared-element-transition.doc.ts";
 import tabListDoc from "./tabs/tab-list.doc.ts";
 import tabPanelDoc from "./tabs/tab-panel.doc.ts";
 import tabDoc from "./tabs/tab.doc.ts";
@@ -191,6 +194,9 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   rowDoc,
   cellDoc,
   dropIndicatorDoc,
+  selectionIndicatorDoc,
+  sharedElementDoc,
+  sharedElementTransitionDoc,
 ].toSorted(
   (a, b) =>
     GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.name.localeCompare(b.name),

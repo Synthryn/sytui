@@ -12,6 +12,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "./props-render.ts";
+import { selectionScope } from "./selection-scope.ts";
 
 /**
  * The default indicator of every selection control. `unicode` is the default; pass
@@ -148,6 +149,8 @@ export interface UseSelectionRootInput<Values extends RenderValues> {
   control: SelectionControl;
   /** `aria-checked` and other state props of the root. */
   state: Record<string, unknown>;
+  /** Tells a `SelectionIndicator` among the children whether the control is selected. */
+  isSelected?: boolean;
 }
 
 function labelContent(children: ReactNode, id: string): ReactElement {
@@ -196,6 +199,9 @@ export function useSelectionRoot<Values extends RenderValues>(
       ...input.state,
       ...control.hostProps,
       ...resolved,
+      ...(input.isSelected === undefined
+        ? {}
+        : { children: selectionScope(input.isSelected, resolved.children) }),
       ref: control.ref,
     }),
   );

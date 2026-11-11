@@ -16,6 +16,7 @@ import {
 } from "../shared/collections/index.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import { content, propsOf, useListBehavior, useListItem } from "../shared/list-collection.ts";
+import { selectionScope } from "../shared/selection-scope.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
@@ -90,7 +91,7 @@ function TabRow(props: {
       role: "tab",
       ref: item.ref,
     }),
-    content(children),
+    selectionScope(item.values.isSelected, content(children)),
   );
 }
 

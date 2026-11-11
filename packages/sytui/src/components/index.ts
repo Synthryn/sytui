@@ -417,3 +417,17 @@ export {
   type ItemDropTarget,
   type RootDropTarget,
 } from "./shared/dnd/index.ts";
+export {
+  SharedElementTransition,
+  SharedElementContext,
+  SharedElement,
+  type SharedElementTransitionProps,
+  type SharedElementProps,
+  type SharedElementRenderProps,
+} from "./shared-element-transition/index.ts";
+export {
+  SelectionIndicator,
+  SelectionIndicatorContext,
+  type SelectionIndicatorProps,
+  type SelectionIndicatorRenderProps,
+} from "./selection-indicator/index.ts";

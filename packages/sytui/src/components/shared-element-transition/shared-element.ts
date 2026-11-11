@@ -1,0 +1,135 @@
+import {
+  createElement,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactElement,
+  type Ref,
+} from "react";
+import type { DirectHandle, DirectRect } from "@sytui/react";
+import type { LayoutEvent } from "../shared/events.ts";
+import {
+  toIntrinsicProps,
+  useRenderProps,
+  type RenderProps,
+  type RenderValues,
+} from "../shared/props-render.ts";
+import { useEvent } from "../shared/utils.ts";
+import { SharedElementContext } from "./shared-element-transition.ts";
+
+export interface SharedElementRenderProps extends RenderValues {
+  /** The element arrived from another one and has not finished moving into place. */
+  isEntering: boolean;
+}
+
+export interface SharedElementProps extends RenderProps<SharedElementRenderProps> {
+  /** Elements with the same name in one `SharedElementTransition` are one element that moves. */
+  name: string;
+  /** How long the move takes, in milliseconds. Default 200. */
+  duration?: number;
+  id?: string;
+  ref?: Ref<DirectHandle>;
+}
+
+export const DEFAULT_SHARED_ELEMENT_DURATION = 200;
+
+/** Opacity, translate and scale: what a move animates. */
+const MOVED = "opacity, translate, scale";
+const SETTLED: CSSProperties = { translate: "0px 0px", scale: "1 1" };
+
+type Phase = "rest" | "hidden" | "offset" | "settle";
+
+/**
+ * The style that puts a box at `to` back where `from` was: translate between the centres in
+ * cells, scale by the size ratio (both about the centre).
+ */
+export function offsetStyle(from: DirectRect, to: DirectRect): CSSProperties {
+  const dx = from.column + from.width / 2 - (to.column + to.width / 2);
+  const dy = from.row + from.height / 2 - (to.row + to.height / 2);
+  const sx = to.width === 0 ? 1 : from.width / to.width;
+  const sy = to.height === 0 ? 1 : from.height / to.height;
+  return { translate: `${dx}ch ${dy}ch`, scale: `${sx} ${sy}` };
+}
+
+/**
+ * An element that glides from where a same-named one just was. It is committed three times so the
+ * motion engine, which never transitions an element's first evaluation, sees each step: hidden at
+ * its new place (no transition); once the host reports where that is, shown at the old place
+ * (a 1 ms transition); then back at no offset over `duration`. Cell terminals ignore translate and
+ * scale, so there it simply appears in its place.
+ */
+export function SharedElement(props: SharedElementProps): ReactElement {
+  const { name } = props;
+  const duration = props.duration ?? DEFAULT_SHARED_ELEMENT_DURATION;
+  const store = useContext(SharedElementContext);
+  const [phase, setPhase] = useState<Phase>("rest");
+  const [offset, setOffset] = useState<CSSProperties | null>(null);
+  const placed = useRef<DirectRect | null>(null);
+  const origin = useRef<DirectRect | null>(null);
+  useLayoutEffect(() => {
+    if (store === null) return undefined;
+    const previous = store.departed.get(name);
+    if (previous !== undefined) {
+      store.departed.delete(name);
+      origin.current = previous;
+      setPhase("hidden");
+    }
+    return () => {
+      const rect = placed.current;
+      if (rect === null) return;
+      store.departed.set(name, rect);
+      // A departure only counts for arrivals in the same commit.
+      queueMicrotask(() => {
+        if (store.departed.get(name) === rect) store.departed.delete(name);
+      });
+    };
+  }, [store, name]);
+  const onLayoutChange = useEvent((event: LayoutEvent): void => {
+    placed.current = event.rect;
+    const from = origin.current;
+    if (from === null) return;
+    origin.current = null;
+    setOffset(offsetStyle(from, event.rect));
+    setPhase("offset");
+  });
+  // The offset commit is the one that has to reach the engine before the last one is made.
+  useEffect(() => {
+    if (phase !== "offset") return undefined;
+    const timer = setTimeout(() => setPhase("settle"), 0);
+    return () => clearTimeout(timer);
+  }, [phase]);
+  const transition = (ms: number): CSSProperties => ({
+    transitionProperty: MOVED,
+    transitionDuration: `${ms}ms`,
+    transitionTimingFunction: "ease-in-out",
+  });
+  const defaultStyle: CSSProperties | undefined =
+    phase === "hidden"
+      ? { opacity: 0 }
+      : phase === "offset"
+        ? { opacity: 1, ...offset, ...transition(1) }
+        : phase === "settle"
+          ? { opacity: 1, ...SETTLED, ...transition(duration) }
+          : undefined;
+  const resolved = useRenderProps({
+    className: props.className,
+    style: props.style,
+    children: props.children,
+    values: { isEntering: phase === "hidden" || phase === "offset" },
+    ...(defaultStyle === undefined ? {} : { defaultStyle }),
+  });
+  return createElement(
+    "view",
+    toIntrinsicProps({
+      id: props.id,
+      "aria-hidden": true,
+      pointerEvents: "none",
+      ...resolved,
+      onLayoutChange,
+      ref: props.ref,
+    }),
+  );
+}

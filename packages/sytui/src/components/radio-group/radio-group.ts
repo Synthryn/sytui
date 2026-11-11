@@ -3,6 +3,7 @@ import { useRadioGroupState } from "react-stately/useRadioGroupState";
 import type { DirectHandle } from "@sytui/react";
 import { focusNext, focusPrevious } from "../../direct-focus.ts";
 import { useFieldGroup } from "../shared/field-group.ts";
+import { SharedElementTransition } from "../shared-element-transition/index.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
@@ -95,26 +96,30 @@ export function RadioGroup(props: RadioGroupProps): ReactElement {
     defaultClassName: mirrorRow(RADIO_GROUP_CLASS_NAME[orientation], direction),
   });
   return createElement(
-    Provider,
-    {
-      values: [
-        ...group.provided,
-        provide(RadioGroupStateContext, state),
-        provide(RadioRovingContext, roving),
-      ],
-    },
+    SharedElementTransition,
+    null,
     createElement(
-      "view",
-      toIntrinsicProps({
-        id: merged.id,
-        role: "radiogroup",
-        "aria-orientation": orientation,
-        ...group.hostProps,
-        ...resolved,
-        ...(state.isInvalid ? { isInvalid: true, "aria-invalid": true } : {}),
-        ...(state.isRequired ? { "aria-required": true } : {}),
-        ...(isDisabled ? { isDisabled: true } : {}),
-      }),
+      Provider,
+      {
+        values: [
+          ...group.provided,
+          provide(RadioGroupStateContext, state),
+          provide(RadioRovingContext, roving),
+        ],
+      },
+      createElement(
+        "view",
+        toIntrinsicProps({
+          id: merged.id,
+          role: "radiogroup",
+          "aria-orientation": orientation,
+          ...group.hostProps,
+          ...resolved,
+          ...(state.isInvalid ? { isInvalid: true, "aria-invalid": true } : {}),
+          ...(state.isRequired ? { "aria-required": true } : {}),
+          ...(isDisabled ? { isDisabled: true } : {}),
+        }),
+      ),
     ),
   );
 }

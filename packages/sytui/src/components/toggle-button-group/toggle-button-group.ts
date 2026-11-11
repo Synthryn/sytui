@@ -1,6 +1,7 @@
 import { createContext, createElement, type ReactElement, type Ref } from "react";
 import { useToggleGroupState, type ToggleGroupState } from "react-stately/useToggleGroupState";
 import type { DirectHandle } from "@sytui/react";
+import { SharedElementTransition } from "../shared-element-transition/index.ts";
 import {
   useRenderProps,
   toIntrinsicProps,
@@ -73,20 +74,24 @@ export function ToggleButtonGroup(props: ToggleButtonGroupProps): ReactElement {
     defaultClassName: mirrorRow(TOGGLE_BUTTON_GROUP_CLASS_NAMES[orientation], direction),
   });
   return createElement(
-    ToggleGroupStateContext.Provider,
-    { value: state },
+    SharedElementTransition,
+    null,
     createElement(
-      "view",
-      toIntrinsicProps({
-        id: merged.id,
-        "aria-label": merged["aria-label"],
-        "aria-labelledby": merged["aria-labelledby"],
-        "aria-orientation": orientation,
-        ...(state.isDisabled ? { isDisabled: true } : {}),
-        ...resolved,
-        role: "group",
-        ref,
-      }),
+      ToggleGroupStateContext.Provider,
+      { value: state },
+      createElement(
+        "view",
+        toIntrinsicProps({
+          id: merged.id,
+          "aria-label": merged["aria-label"],
+          "aria-labelledby": merged["aria-labelledby"],
+          "aria-orientation": orientation,
+          ...(state.isDisabled ? { isDisabled: true } : {}),
+          ...resolved,
+          role: "group",
+          ref,
+        }),
+      ),
     ),
   );
 }
