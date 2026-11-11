@@ -76,6 +76,13 @@
       }
     },
     {
+      "files": ["**/test/pty/**/*.mjs"],
+      "rules": {
+        "promise/param-names": "off",
+        "vitest/no-conditional-in-test": "off"
+      }
+    },
+    {
       "files": ["**/src/**/app.ts"],
       "rules": {
         "max-lines-per-function": [
