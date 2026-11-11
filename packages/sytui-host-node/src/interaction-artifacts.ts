@@ -639,11 +639,8 @@ export function freezeArtifactSnapshot(
 type SharedField = (value: unknown, previous: unknown, seen: WeakMap<object, object>) => unknown;
 
 function ownValue(value: unknown, key: string): unknown {
-  if (typeof value !== "object" || value === null) return undefined;
-  const descriptor = Object.getOwnPropertyDescriptor(value, key);
-  return descriptor !== undefined && "value" in descriptor
-    ? (descriptor.value as unknown)
-    : undefined;
+  const data = typeof value === "object" && value !== null ? ownData(value, false, key) : ABSENT;
+  return data === ABSENT ? undefined : data;
 }
 
 function freezeShared<Value extends object>(
@@ -754,13 +751,22 @@ export function sameArtifactData(left: unknown, right: unknown): boolean {
   if (Array.isArray(left) !== Array.isArray(right)) return false;
   const keys = Object.keys(left);
   if (keys.length !== Object.keys(right).length) return false;
+  const leftData = DEEP_FROZEN.has(left);
+  const rightData = DEEP_FROZEN.has(right);
   for (const key of keys) {
-    const a = Object.getOwnPropertyDescriptor(left, key);
-    const b = Object.getOwnPropertyDescriptor(right, key);
-    if (a === undefined || b === undefined || !("value" in a) || !("value" in b)) return false;
-    if (!sameArtifactData(a.value, b.value)) return false;
+    const a = ownData(left, leftData, key);
+    const b = ownData(right, rightData, key);
+    if (a === ABSENT || b === ABSENT || !sameArtifactData(a, b)) return false;
   }
   return true;
+}
+
+const ABSENT = Symbol("absent");
+/** `key`'s own data value or ABSENT; deep-frozen (vouched) objects skip the descriptor allocation. */
+function ownData(object: object, vouched: boolean, key: string): unknown {
+  if (vouched) return Object.hasOwn(object, key) ? Reflect.get(object, key) : ABSENT;
+  const descriptor = Object.getOwnPropertyDescriptor(object, key);
+  return descriptor !== undefined && "value" in descriptor ? (descriptor.value as unknown) : ABSENT;
 }
 
 function validateLifecycleTargets(

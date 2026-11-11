@@ -1,7 +1,7 @@
 import { createAccessibilitySnapshot } from "@sytui/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { freezeArtifactSnapshot } from "../src/interaction-artifacts.ts";
+import { freezeArtifactSnapshot, sameArtifactData } from "../src/interaction-artifacts.ts";
 import type { InputInteractionArtifactSnapshot } from "../src/index.ts";
 import { artifacts, target } from "./native-interaction-fixtures.ts";
 
@@ -28,6 +28,21 @@ function withAccessibility(
   if (!result.ok) throw new Error(result.error.code);
   return { ...base, accessibility: result.value, sceneRevision: revision.toString(10) };
 }
+
+describe("sameArtifactData", () => {
+  it("compares own data against deep-frozen data without running accessors", () => {
+    const frozen = freezeArtifactSnapshot(artifacts()).targets;
+    expect(sameArtifactData(structuredClone(frozen), frozen)).toBe(true);
+    const changed = structuredClone(frozen);
+    Object.assign(changed, { 0: { ...changed[0], nodeId: 99n } });
+    expect(sameArtifactData(changed, frozen)).toBe(false);
+    const getter = vi.fn<() => unknown>(() => frozen[0]);
+    const accessor = structuredClone(frozen);
+    Object.defineProperty(accessor, 0, { get: getter });
+    expect(sameArtifactData(accessor, frozen)).toBe(false);
+    expect(getter).not.toHaveBeenCalled();
+  });
+});
 
 describe("artifact publication sharing", () => {
   it("equals the full freeze and reuses unchanged items, arrays and accessibility records", () => {
