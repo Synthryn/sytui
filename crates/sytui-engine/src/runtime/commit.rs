@@ -78,26 +78,36 @@ impl Runtime {
             });
         }
 
-        let mut candidate = state.engine.clone();
-        candidate.apply_batch(batch).map_err(RuntimeError::Engine)?;
-        candidate
-            .layout(LayoutViewport {
-                columns: u32::from(state.options.frame.columns),
-                rows: u32::from(state.options.rows),
-            })
-            .map_err(RuntimeError::Layout)?;
-        let frame = candidate
-            .commit_frame_with_options(state.options.frame.clone())
-            .map_err(RuntimeError::Frame)?;
-        let bytes = frame.ansi().bytes().to_vec();
-        let frame = runtime_frame(&frame, bytes.len());
-        let actual = state.output_bytes.checked_add(bytes.len()).unwrap_or(usize::MAX);
-        if actual > state.options.maximum_output_bytes {
-            return Err(RuntimeError::OutputQueueFull {
-                actual,
-                maximum: state.options.maximum_output_bytes,
-            });
-        }
+        let mut candidate = state.engine.fork_for_commit();
+        let built = (|| {
+            candidate.apply_batch(batch).map_err(RuntimeError::Engine)?;
+            candidate
+                .layout(LayoutViewport {
+                    columns: u32::from(state.options.frame.columns),
+                    rows: u32::from(state.options.rows),
+                })
+                .map_err(RuntimeError::Layout)?;
+            let frame = candidate
+                .commit_frame_with_options(state.options.frame.clone())
+                .map_err(RuntimeError::Frame)?;
+            let bytes = frame.ansi().bytes().to_vec();
+            let frame = runtime_frame(&frame, bytes.len());
+            let actual = state.output_bytes.checked_add(bytes.len()).unwrap_or(usize::MAX);
+            if actual > state.options.maximum_output_bytes {
+                return Err(RuntimeError::OutputQueueFull {
+                    actual,
+                    maximum: state.options.maximum_output_bytes,
+                });
+            }
+            Ok((frame, bytes, actual))
+        })();
+        let (frame, bytes, actual) = match built {
+            Ok(built) => built,
+            Err(error) => {
+                state.engine.clear_layout_cache();
+                return Err(error);
+            }
+        };
 
         let woke = state.events.is_empty();
         let node_count = candidate.node_count();

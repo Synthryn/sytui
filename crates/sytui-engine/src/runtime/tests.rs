@@ -40,6 +40,45 @@ fn commit_only(transaction: u64) -> MutationBatch {
     .expect("commit-only batch")
 }
 
+fn update(session: SessionId, transaction: u64, value: &str) -> MutationBatch {
+    let child = HostHandle::new(
+        session,
+        NodeId::new(2).expect("node"),
+        NodeGeneration::new(1).expect("generation"),
+    );
+    MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::SetText { handle: child, text: text(value) },
+            Mutation::Commit { transaction: TransactionId::new(transaction).expect("tx") },
+        ],
+    )
+    .expect("update batch")
+}
+
+#[test]
+fn failed_commit_leaves_the_scene_and_next_frame_identical_to_an_uninterrupted_run() {
+    let mut reference = Runtime::new();
+    let domain = reference.create_domain().expect("domain");
+    let session = reference.create_session(domain).expect("session");
+    reference.submit_batch(session, &batch(session.session_id(), 1, "ready")).expect("first");
+    let first_len = reference.pending_output(session).expect("output");
+    reference.drain_output(session, usize::MAX).expect("drain");
+    reference.submit_batch(session, &update(session.session_id(), 2, "updated")).expect("second");
+    let expected = reference.drain_output(session, usize::MAX).expect("drain");
+
+    let mut runtime = Runtime::new();
+    let domain = runtime.create_domain().expect("domain");
+    let options = RuntimeSessionOptions::default().with_maximum_output_bytes(first_len);
+    let session = runtime.create_session_with_options(domain, options).expect("session");
+    runtime.submit_batch(session, &batch(session.session_id(), 1, "ready")).expect("first");
+    let rejected = runtime.submit_batch(session, &update(session.session_id(), 2, "updated"));
+    assert!(matches!(rejected, Err(RuntimeError::OutputQueueFull { .. })));
+    runtime.drain_output(session, usize::MAX).expect("drain");
+    runtime.submit_batch(session, &update(session.session_id(), 3, "updated")).expect("retry");
+    assert_eq!(runtime.drain_output(session, usize::MAX).expect("drain"), expected);
+}
+
 #[test]
 fn submit_and_drain_preserve_one_engine_frame_and_output_order() {
     let mut runtime = Runtime::new();

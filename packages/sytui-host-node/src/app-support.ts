@@ -1,8 +1,30 @@
+import type { NodeHostReadReceipt } from "./host-node.ts";
 import type {
+  TerminalAppInputAdmissionPolicy,
   TerminalAppNativeOnlyRenderOutput,
   TerminalAppRenderOutput,
   TerminalAppRenderResult,
 } from "./app.ts";
+
+/** Filter a parser-read batch through the route-fenced admission policy; native-routed input was admitted natively. */
+export function admitHostInput(
+  policy: TerminalAppInputAdmissionPolicy | null,
+  capabilities: {
+    readonly route: string;
+    readonly routeGeneration: string;
+    readonly epoch: string;
+  },
+  input: NodeHostReadReceipt,
+): NodeHostReadReceipt {
+  if (policy === null || input.outcome !== "events" || input.nativeRouted === true) return input;
+  const events = policy(input.events, {
+    route: capabilities.route,
+    routeGeneration: capabilities.routeGeneration,
+    epoch: capabilities.epoch,
+  });
+  if (events === input.events) return input;
+  return Object.freeze({ ...input, events: Object.freeze([...events]) });
+}
 
 export function describeCause(cause: unknown): string {
   if (cause instanceof Error) {

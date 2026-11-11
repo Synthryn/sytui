@@ -7,7 +7,8 @@ import {
   writeTerminalNativeOnly,
   type TerminalPresentation,
 } from "./render-publication-private.ts";
-import { describeCause } from "./app-support.ts";
+import { admitHostInput, describeCause } from "./app-support.ts";
+import { RenderCoverage } from "./app-render-coverage.ts";
 import {
   type TerminalAppRenderReason,
   type TerminalAppRenderContext,
@@ -162,6 +163,7 @@ export class TerminalApp {
   #requestRenderOperation: Promise<NodeHostWriteReceipt | null> | null = null;
   #requestRenderRerun = false;
   #requestRenderDispatchWait = false;
+  readonly #coverage = new RenderCoverage();
   #renderTail: Promise<void> = Promise.resolve();
   #renderFailure: Readonly<{ cause: unknown }> | null = null;
   #runOperation: Promise<TerminalAppRunReceipt> | null = null;
@@ -324,6 +326,7 @@ export class TerminalApp {
     if (this.#state !== "active") {
       return Promise.reject(this.invalidState("requestRender", this.#state));
     }
+    this.#coverage.request();
     const ownedRender = isInteractionOperationOwner(this);
     if (options?.settleDuringInput !== "acknowledge") {
       const denied = this.queueWaitFailure("requestRender");
@@ -539,7 +542,13 @@ export class TerminalApp {
     await this.start();
     if (this.#state !== "active") throw this.lifecycleCancellation("step");
     const lifecycleGeneration = this.#lifecycleGeneration;
-    const input = this.admitHostInput(await this.#host.read());
+    const requestsBeforeRead = this.#coverage.requested;
+    const read = await this.#host.read();
+    const input = admitHostInput(
+      this.#inputAdmissionPolicy,
+      this.#host.snapshot.capabilities,
+      read,
+    );
     if (input.outcome !== "events") {
       return Object.freeze({
         events: Object.freeze([]),
@@ -575,6 +584,9 @@ export class TerminalApp {
       this.#frame = null;
       this.#nativeFrameId = null;
     }
+    // Native-routed handlers ran inside the read: a render they requested whose renderer has
+    // since started already shows their state, so an input render would be zero operations.
+    const covered = this.#coverage.coveredSince(requestsBeforeRead, input.nativeRouted === true);
     const shouldRender = shouldRenderTerminalInput(
       this,
       routed,
@@ -583,7 +595,9 @@ export class TerminalApp {
     let output: NodeHostWriteReceipt | null = null;
     if (shouldRender) {
       try {
-        output = await this.enqueueRender(() => this.renderFrame("input", routed));
+        output = await this.enqueueRender(() =>
+          covered() ? Promise.resolve(null) : this.renderFrame("input", routed),
+        );
       } catch (cause: unknown) {
         this.#deferredInputRender.reject(cause);
         throw cause;
@@ -607,19 +621,6 @@ export class TerminalApp {
     }
     if (this.#state !== "active") throw this.lifecycleCancellation("requestRender");
     return this.renderFrame("refresh", []);
-  }
-
-  private admitHostInput(input: NodeHostReadReceipt): NodeHostReadReceipt {
-    const policy = this.#inputAdmissionPolicy;
-    if (policy === null || input.outcome !== "events" || input.nativeRouted === true) return input;
-    const capabilities = this.#host.snapshot.capabilities;
-    const events = policy(input.events, {
-      route: capabilities.route,
-      routeGeneration: capabilities.routeGeneration,
-      epoch: capabilities.epoch,
-    });
-    if (events === input.events) return input;
-    return Object.freeze({ ...input, events: Object.freeze([...events]) });
   }
 
   private requestRenderSeries(): Promise<NodeHostWriteReceipt | null> {
@@ -692,17 +693,20 @@ export class TerminalApp {
     focusRepaints = 1,
   ): Promise<NodeHostWriteReceipt | null> {
     this.assertLifecycle(lifecycleGeneration, renderOperation(reason));
-    const context = (): TerminalAppRenderContext => ({
-      events,
-      height: this.#host.snapshot.session.geometry.renderHeight,
-      interaction: this.#interaction.snapshot,
-      previousFrame: this.#frame,
-      reason,
-      signal: this.#lifecycleAbort.signal,
-      terminalHeight: this.#host.snapshot.session.geometry.terminalHeight,
-      terminalWidth: this.#host.snapshot.session.geometry.terminalWidth,
-      width: this.#host.snapshot.session.geometry.renderWidth,
-    });
+    const context = (): TerminalAppRenderContext => {
+      this.#coverage.begin();
+      return {
+        events,
+        height: this.#host.snapshot.session.geometry.renderHeight,
+        interaction: this.#interaction.snapshot,
+        previousFrame: this.#frame,
+        reason,
+        signal: this.#lifecycleAbort.signal,
+        terminalHeight: this.#host.snapshot.session.geometry.terminalHeight,
+        terminalWidth: this.#host.snapshot.session.geometry.terminalWidth,
+        width: this.#host.snapshot.session.geometry.renderWidth,
+      };
+    };
     try {
       const execution: TerminalRenderExecutionOptions = {
         callbackOwner: this,

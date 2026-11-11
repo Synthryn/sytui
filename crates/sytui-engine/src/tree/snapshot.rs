@@ -376,6 +376,21 @@ impl Engine {
         self.state.layout_cache.visible_scroll_anchors_for_result(layout)
     }
 
+    /// Clone this engine for a fallible commit, moving the retained layout
+    /// tree into the clone so its solve edits it in place instead of
+    /// deep-copying a tree still shared with `self`.
+    ///
+    /// `self` keeps its scene but loses its layout reuse state: on commit
+    /// success drop it, on failure call [`Self::clear_layout_cache`] on it so
+    /// the next solve rebuilds rather than reusing a tree it no longer owns.
+    #[must_use]
+    pub fn fork_for_commit(&mut self) -> Self {
+        let tree = self.state.layout_cache.tree.take();
+        let mut fork = self.clone();
+        fork.state.layout_cache.tree = tree;
+        fork
+    }
+
     /// Clear the previous layout result and force the next solve to rebuild.
     pub fn clear_layout_cache(&mut self) {
         self.state.layout_cache.clear();

@@ -313,11 +313,15 @@ fn measure(
     mut step: impl FnMut(usize, &mut Session) -> Option<Sample>,
 ) -> Report {
     let mut samples = Vec::with_capacity(frames);
-    // The runtime commit keeps the committed engine while it edits a clone, so retained
-    // layout state is copy-on-write there; `SYTUI_BENCH_HOLD_CLONE` reproduces that per frame.
+    // The runtime commit edits a fork of the committed engine, which it keeps until the commit
+    // lands; `SYTUI_BENCH_HOLD_CLONE` reproduces that fork per frame.
     let hold = std::env::var_os("SYTUI_BENCH_HOLD_CLONE").is_some();
     for index in 0..frames + WARMUP_FRAMES {
-        let held = hold.then(|| session.engine.clone());
+        let held = hold.then(|| {
+            let mut fork = session.engine.fork_for_commit();
+            std::mem::swap(&mut session.engine, &mut fork);
+            fork
+        });
         let sample = step(index, session);
         drop(std::hint::black_box(held));
         if index >= WARMUP_FRAMES {
