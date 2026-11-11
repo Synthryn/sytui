@@ -12,15 +12,7 @@ import {
 } from "../release/release-package-contract.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-export const LOCAL_PACKAGE_DIRECTORIES = Object.freeze([
-  "sytui-spec",
-  "sytui-core",
-  "sytui-controllers",
-  "sytui-host-node",
-  "sytui-jsx",
-  "sytui-testing",
-  "sytui",
-]);
+export const LOCAL_PACKAGE_DIRECTORIES = Object.freeze(["sytui"]);
 const DEFAULT_APP_DIRECTORY = "hello-sytui";
 const HELP = `Usage: npm run bootstrap -- [directory]
 

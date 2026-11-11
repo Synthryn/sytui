@@ -53,12 +53,12 @@ const NATIVE_CELL_MUTATIONS = [
 
 function changeAggregateDuringTests(fixture, _command, _args, _root, label) {
   if (label === "tests") {
-    writeFileSync(join(fixture, "packages/sytui-host-node/dist/native/manifest.json"), "changed\n");
+    writeFileSync(join(fixture, "packages/sytui/dist/native/manifest.json"), "changed\n");
   }
 }
 
 function aggregateSnapshot(fixture) {
-  const outputDirectory = join(fixture, "packages/sytui-host-node/dist/native");
+  const outputDirectory = join(fixture, "packages/sytui/dist/native");
   return new Map(
     readdirSync(outputDirectory, { withFileTypes: true })
       .filter((entry) => entry.isFile())
@@ -197,7 +197,7 @@ void test("rejects altered legal assets and native fallback metadata", () => {
       );
 
       cpSync(join(ROOT, "packages/sytui/THIRD-PARTY-NOTICES"), noticePath);
-      const configPath = join(fixture, "packages/sytui-host-node/native-artifacts.json");
+      const configPath = join(fixture, "packages/sytui/native-artifacts.json");
       const config = JSON.parse(readFileSync(configPath, "utf8"));
       config.install.fallback = true;
       writeFileSync(configPath, `${JSON.stringify(config)}\n`);
@@ -1150,7 +1150,7 @@ void test("rejects aggregate native cell additions, removals, and substitutions"
   for (const [label, mutate] of NATIVE_CELL_MUTATIONS) {
     const fixture = writeMinimalReleaseFixture();
     try {
-      const manifestPath = join(fixture, "packages/sytui-host-node/dist/native/manifest.json");
+      const manifestPath = join(fixture, "packages/sytui/dist/native/manifest.json");
       const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
       manifest.cells = mutate(manifest.cells);
       writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
@@ -1170,7 +1170,7 @@ void test("rejects native cell config changes instead of deriving a new release 
     const fixture = writeMinimalReleaseFixture();
     try {
       withRustExecution(fixture, (execution) => {
-        const configPath = join(fixture, "packages/sytui-host-node/native-artifacts.json");
+        const configPath = join(fixture, "packages/sytui/native-artifacts.json");
         const config = JSON.parse(readFileSync(configPath, "utf8"));
         config.cells = mutate(config.cells);
         writeFileSync(configPath, `${JSON.stringify(config)}\n`);
@@ -1205,7 +1205,7 @@ void test("fails when a child gate changes an aggregate file", () => {
 void test("requires a complete aggregate candidate before executing the gate", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
-    const manifestPath = join(fixture, "packages/sytui-host-node/dist/native/manifest.json");
+    const manifestPath = join(fixture, "packages/sytui/dist/native/manifest.json");
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
     manifest.aggregate = false;
     writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
@@ -1215,7 +1215,7 @@ void test("requires a complete aggregate candidate before executing the gate", (
     );
 
     writeAggregateCandidate(fixture);
-    rmSync(join(fixture, "packages/sytui-host-node/dist/native/sytui-napi-win32-x64.node"));
+    rmSync(join(fixture, "packages/sytui/dist/native/sytui-napi-win32-x64.node"));
     assert.throws(() => assertNativeAggregateCandidate(fixture), /win32-x64 artifact is missing/u);
   } finally {
     rmSync(fixture, { force: true, recursive: true });

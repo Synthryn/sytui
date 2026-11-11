@@ -1,7 +1,7 @@
 import { mock } from "node:test";
 import { createElement } from "react";
 import { NativeFacadeBridge } from "../dist/native-facade.js";
-import { TextSelectionController } from "../../sytui-controllers/dist/index.js";
+import { TextSelectionController } from "../dist/controllers/index.js";
 import { createHostedApp } from "../dist/host-internal.js";
 import { Text } from "../dist/index.js";
 

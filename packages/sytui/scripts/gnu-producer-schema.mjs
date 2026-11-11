@@ -67,7 +67,7 @@ export function assertPackagedGnuProducers(cargo, assertExactKeys, assertSafeRel
       producer.machine !== expected.machine ||
       producer.driver !== "usr/bin/gcc" ||
       producer.readelf !== "usr/bin/readelf" ||
-      producer.linkerWrapper !== "packages/sytui-host-node/scripts/gnu-producer-linker.sh" ||
+      producer.linkerWrapper !== "packages/sytui/scripts/gnu-producer-linker.sh" ||
       !Array.isArray(producer.archivePaths) ||
       producer.archivePaths.length === 0 ||
       !Array.isArray(producer.requiredPaths) ||

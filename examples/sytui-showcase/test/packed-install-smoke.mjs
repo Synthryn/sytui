@@ -14,7 +14,7 @@ const packageDirectories = [
   "packages/sytui-spec",
   "packages/sytui-core",
   "packages/sytui-controllers",
-  "packages/sytui-host-node",
+  "packages/sytui",
   "packages/sytui-jsx",
   "packages/sytui-testing",
   "packages/sytui-react",

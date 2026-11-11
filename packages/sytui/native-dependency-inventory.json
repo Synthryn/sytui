@@ -1,11 +1,11 @@
 {
   "schemaVersion": "0.3",
-  "packageName": "@sytui/host-node",
+  "packageName": "sytui",
   "crate": "sytui-napi",
   "lockfile": "Cargo.lock",
   "lockfileSha256": "8fe1b9bb907d8a4771646da68aa63c0cf65fdfb10d1b08b70e27394a726f7738",
   "licenseSourceManifest": {
-    "path": "packages/sytui-host-node/native-license-sources.json",
+    "path": "packages/sytui/native-license-sources.json",
     "sha256": "c4f8a1c14d92440221b2d773b4d9c26bf2e268880d3a7b860aef818f8797e2db",
     "bytes": 15746
   },

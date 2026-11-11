@@ -23,8 +23,8 @@ const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
 const MAX_TAR_DIAGNOSTIC_BYTES = 64 * 1024;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const SOURCE_REVISION_PATTERN = /^[a-f0-9]{40}$/u;
-const PACKAGED_CONFIG_SOURCE_PATH = "packages/sytui-host-node/native-artifacts.json";
-const PACKAGED_SCHEMA_SOURCE_PATH = "packages/sytui-host-node/native-provenance-schema.json";
+const PACKAGED_CONFIG_SOURCE_PATH = "packages/sytui/native-artifacts.json";
+const PACKAGED_SCHEMA_SOURCE_PATH = "packages/sytui/native-provenance-schema.json";
 const MUSL_PRODUCER_IDENTITIES = Object.freeze({
   "aarch64-unknown-linux-musl": Object.freeze({
     image:

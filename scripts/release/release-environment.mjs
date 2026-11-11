@@ -4,7 +4,7 @@ import { lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assertCargoConfigurationIsHermetic } from "../../packages/sytui-host-node/scripts/build-native.mjs";
+import { assertCargoConfigurationIsHermetic } from "../../packages/sytui/scripts/build-native.mjs";
 import {
   resolvePinnedReleaseToolchain,
   snapshotPinnedReleaseToolchain,

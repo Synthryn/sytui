@@ -1,5 +1,7 @@
 import { createRequire } from "node:module";
+import { join } from "node:path";
 
+import { packageRoot } from "./package-root.ts";
 import { type WindowsMsvcConfiguration } from "./windows-producer-provenance.ts";
 
 interface CanonicalProvenanceSchema {
@@ -203,7 +205,7 @@ function isCanonicalProvenanceSchema(value: unknown): value is CanonicalProvenan
 }
 
 const loadSchema = createRequire(import.meta.url);
-const loadedSchema: unknown = loadSchema("../native-provenance-schema.json");
+const loadedSchema: unknown = loadSchema(join(packageRoot(), "native-provenance-schema.json"));
 if (!isCanonicalProvenanceSchema(loadedSchema)) {
   throw new Error("native provenance canonical schema is malformed");
 }

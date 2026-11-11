@@ -22,7 +22,7 @@ void test(
   },
   () => {
     const config = JSON.parse(
-      readFileSync(join(ROOT, "packages/sytui-host-node/native-artifacts.json"), "utf8"),
+      readFileSync(join(ROOT, "packages/sytui/native-artifacts.json"), "utf8"),
     );
     for (const provider of [".forgejo"]) {
       const workflow = readFileSync(join(ROOT, provider, "workflows/ci.yml"), "utf8");
@@ -40,7 +40,7 @@ void test(
       assert.ok(cells.length > 0, `${provider} must verify at least one supported native cell`);
       for (const cell of cells) {
         const fixture = mkdtempSync(join(tmpdir(), "sytui-native-outputs-"));
-        const packageRoot = join(fixture, "packages/sytui-host-node");
+        const packageRoot = join(fixture, "packages/sytui");
         const output = join(packageRoot, "dist/native");
         mkdirSync(output, { recursive: true });
         writeFileSync(join(packageRoot, "native-artifacts.json"), JSON.stringify(config));
@@ -177,7 +177,7 @@ void test(
       );
       assert.deepEqual(
         readFileSync(join(captureDir, "arguments"), "utf8").trimEnd().split(/\r?\n/u),
-        ["--prefix", "packages/sytui-host-node", "run", "build:native"],
+        ["--prefix", "packages/sytui", "run", "build:native"],
       );
 
       const markerResult = runProducer("gcc");

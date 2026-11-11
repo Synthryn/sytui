@@ -272,8 +272,8 @@ describe("native artifact release matrix", () => {
       "release-toolchain.json",
       "scripts/release/release-toolchain.mjs",
       "scripts/build/windows-producer.mjs",
-      "packages/sytui-host-node/scripts/gnu-producer-linker.sh",
-      "packages/sytui-host-node/scripts/native-producer.mjs",
+      "packages/sytui/scripts/gnu-producer-linker.sh",
+      "packages/sytui/scripts/native-producer.mjs",
     ]);
     const buildContract = spawnSync(
       process.execPath,

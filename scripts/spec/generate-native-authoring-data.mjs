@@ -1,18 +1,18 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { COLOR_NAMES as CSS_VALUE_COLOR_NAMES } from "../../packages/sytui-spec/src/css-values.ts";
+import { COLOR_NAMES as CSS_VALUE_COLOR_NAMES } from "../../packages/sytui/src/spec/css-values.ts";
 import {
   CSS_NAMED_COLORS,
   TAILWIND_COLOR_NAMES,
   TAILWIND_COLOR_SHADES,
   parseTailwindColorUtilityValue,
   tailwindColorToTerminalLiteral,
-} from "../../packages/sytui-core/src/tailwind-colors.ts";
+} from "../../packages/sytui/src/core/tailwind-colors.ts";
 import {
   DEFAULT_STYLE_BREAKPOINTS,
   DEFAULT_STYLE_CONTAINER_BREAKPOINTS,
   TAILWIND_VARIANT_CASCADE_ORDER,
-} from "../../packages/sytui-core/src/style-variant-tables.ts";
+} from "../../packages/sytui/src/core/style-variant-tables.ts";
 
 const output = fileURLToPath(
   new URL("../../crates/sytui-engine/src/style_authoring_data.rs", import.meta.url),

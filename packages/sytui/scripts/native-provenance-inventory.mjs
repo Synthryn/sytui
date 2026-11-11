@@ -17,7 +17,7 @@ import {
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
-const HOST_ROOT = join(REPOSITORY_ROOT, "packages/sytui-host-node");
+const HOST_ROOT = join(REPOSITORY_ROOT, "packages/sytui");
 const CARGO_LOCK = join(REPOSITORY_ROOT, "Cargo.lock");
 const INVENTORY_PATH = join(HOST_ROOT, "native-dependency-inventory.json");
 const LICENSE_SOURCE_PATH = join(HOST_ROOT, "native-license-sources.json");
@@ -107,10 +107,7 @@ function digestRecord(path, root = REPOSITORY_ROOT) {
 
 function nativeArtifactConfig(root = REPOSITORY_ROOT) {
   const config = assertRecord(
-    readJson(
-      join(root, "packages/sytui-host-node/native-artifacts.json"),
-      "native artifact config",
-    ),
+    readJson(join(root, "packages/sytui/native-artifacts.json"), "native artifact config"),
     "native artifact config",
   );
   if (!Array.isArray(config.cells))
@@ -582,9 +579,7 @@ function assertInventoryShape(inventory) {
   assertSha256(inventory.lockfileSha256, "lockfile digest");
   assertSha256(inventory.inventorySha256, "inventory digest");
   assertDigestRecord(inventory.licenseSourceManifest, "license source manifest");
-  if (
-    inventory.licenseSourceManifest.path !== "packages/sytui-host-node/native-license-sources.json"
-  ) {
+  if (inventory.licenseSourceManifest.path !== "packages/sytui/native-license-sources.json") {
     throw new Error("native provenance license source manifest path is invalid");
   }
   if (

@@ -1,6 +1,6 @@
 import { useState, type ReactElement, type ReactNode } from "react";
 import { Button, Heading, Keyboard, Separator, Text, type ComponentDoc } from "sytui";
-import type { SytuiClipboard } from "@sytui/react";
+import type { SytuiClipboard } from "sytui";
 
 export type Clipboard = Pick<SytuiClipboard, "write">;
 

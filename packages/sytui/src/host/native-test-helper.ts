@@ -1,8 +1,8 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
-import { dirname, join, resolve as resolvePath } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, resolve as resolvePath } from "node:path";
 
+import { packageRoot } from "./package-root.ts";
 import {
   collectNativeTestReadinessReceipts,
   type NativeTestReadinessOptions,
@@ -35,7 +35,7 @@ export {
   type NativeTestWorkerCompletionPhases,
 } from "./native-test-readiness.ts";
 
-const PACKAGE_ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), "..");
+const PACKAGE_ROOT = packageRoot();
 const REPOSITORY_ROOT = resolvePath(PACKAGE_ROOT, "../..");
 const PROFILE = process.env.SYTUI_NATIVE_TEST_PROFILE === "release" ? "release" : "debug";
 const TARGET = process.env.CARGO_BUILD_TARGET?.trim();

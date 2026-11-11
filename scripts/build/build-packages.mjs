@@ -143,7 +143,7 @@ function cleanTypeScriptOutput({ directory, name }) {
     throw new Error(`package output directory is outside its package: ${outputDirectory}`);
   }
 
-  if (name !== "@sytui/host-node") {
+  if (name !== "sytui") {
     rmSync(realOutputDirectory, { force: true, recursive: true });
     return;
   }

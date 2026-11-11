@@ -54,7 +54,7 @@ const packageDirectories = [
   "packages/sytui-spec",
   "packages/sytui-core",
   "packages/sytui-controllers",
-  "packages/sytui-host-node",
+  "packages/sytui",
   "packages/sytui-jsx",
   "packages/sytui-testing",
   "packages/sytui-react",
@@ -542,7 +542,7 @@ async function restoreCandidateArtifacts(candidate, exportRoot, environment) {
   if (candidate === undefined) {
     throw new Error("packed external consumer candidate is missing @sytui/host-node");
   }
-  const hostRoot = path.join(exportRoot, "packages/sytui-host-node");
+  const hostRoot = path.join(exportRoot, "packages/sytui");
   const nativeMembers = await copyArchiveMembers(
     candidate,
     ["package/dist/native"],
@@ -555,9 +555,9 @@ async function restoreCandidateArtifacts(candidate, exportRoot, environment) {
 }
 
 async function restoreLocalArtifacts(exportRoot) {
-  const sourceHostRoot = path.join(repositoryDirectory, "packages/sytui-host-node");
+  const sourceHostRoot = path.join(repositoryDirectory, "packages/sytui");
   const sourceNativeRoot = path.join(sourceHostRoot, "dist/native");
-  const destinationHostRoot = path.join(exportRoot, "packages/sytui-host-node");
+  const destinationHostRoot = path.join(exportRoot, "packages/sytui");
   const destinationNativeRoot = path.join(destinationHostRoot, "dist/native");
   let nativeMetadata;
   try {
@@ -576,8 +576,8 @@ async function restoreLocalArtifacts(exportRoot) {
 }
 
 async function assertExactNativeClosure(exportRoot) {
-  const packageRoot = path.join(exportRoot, "packages/sytui-host-node");
-  const nativeRoot = path.join(exportRoot, "packages/sytui-host-node/dist/native");
+  const packageRoot = path.join(exportRoot, "packages/sytui");
+  const nativeRoot = path.join(exportRoot, "packages/sytui/dist/native");
   const manifest = JSON.parse(await readFile(path.join(nativeRoot, "manifest.json"), "utf8"));
   const expected = new Set(["manifest.json", "checksums.json", "provenance.json"]);
   for (const record of manifest.artifacts ?? []) {
@@ -650,7 +650,7 @@ function assertNativeCellRecords(records, cells, label) {
 }
 
 async function assertNativeMetadata(exportRoot) {
-  const hostRoot = path.join(exportRoot, "packages/sytui-host-node");
+  const hostRoot = path.join(exportRoot, "packages/sytui");
   const nativeRoot = path.join(hostRoot, "dist/native");
   const config = JSON.parse(await readFile(path.join(hostRoot, "native-artifacts.json"), "utf8"));
   const manifest = JSON.parse(await readFile(path.join(nativeRoot, "manifest.json"), "utf8"));
@@ -774,7 +774,7 @@ async function replaceJsonFile(pathname, value) {
 }
 
 async function prepareAuthenticAggregateCandidate(exportRoot, sourceRevision) {
-  const hostRoot = path.join(exportRoot, "packages/sytui-host-node");
+  const hostRoot = path.join(exportRoot, "packages/sytui");
   const nativeRoot = path.join(hostRoot, "dist/native");
   const config = JSON.parse(await readFile(path.join(hostRoot, "native-artifacts.json"), "utf8"));
   const manifest = JSON.parse(await readFile(path.join(nativeRoot, "manifest.json"), "utf8"));
@@ -797,7 +797,7 @@ async function prepareAuthenticAggregateCandidate(exportRoot, sourceRevision) {
   await rm(nativeRoot, { force: true, recursive: true });
 
   const buildNative = await import(
-    pathToFileURL(path.join(exportRoot, "packages/sytui-host-node/scripts/build-native.mjs")).href
+    pathToFileURL(path.join(exportRoot, "packages/sytui/scripts/build-native.mjs")).href
   );
   await buildNative.aggregateNativeBuild(path.join(hostRoot, ".native-cells"));
   assertNativeAggregateCandidate(exportRoot);
@@ -808,7 +808,7 @@ async function verifyExportedNativeClosure(exportRoot, sourceRevision) {
   const provenance = await import(
     pathToFileURL(path.join(exportRoot, "packages/sytui/scripts/native-provenance.mjs")).href
   );
-  const hostRoot = path.join(exportRoot, "packages/sytui-host-node");
+  const hostRoot = path.join(exportRoot, "packages/sytui");
   const { manifestRecords } = await assertNativeMetadata(exportRoot);
   const config = JSON.parse(await readFile(path.join(hostRoot, "native-artifacts.json"), "utf8"));
   const sourceTreeSha256 = provenance.sourceTreeSha256(exportRoot);
@@ -842,7 +842,7 @@ function testMutation() {
 async function applyNativePipelineMutation(exportRoot, sourceRevision) {
   const mutation = testMutation();
   if (mutation === undefined || !mutation.startsWith("native-")) return;
-  const hostRoot = path.join(exportRoot, "packages/sytui-host-node");
+  const hostRoot = path.join(exportRoot, "packages/sytui");
   const nativeRoot = path.join(hostRoot, "dist/native");
   const config = JSON.parse(await readFile(path.join(hostRoot, "native-artifacts.json"), "utf8"));
   const manifest = JSON.parse(await readFile(path.join(nativeRoot, "manifest.json"), "utf8"));

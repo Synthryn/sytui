@@ -8,8 +8,8 @@ import { buildPackages } from "./build-packages.mjs";
 
 const SENTINELS = [
   "packages/sytui-core/dist/stale.js",
-  "packages/sytui-host-node/dist/index.js",
-  "packages/sytui-host-node/dist/native/addon.node",
+  "packages/sytui/dist/index.js",
+  "packages/sytui/dist/native/addon.node",
   "packages/sytui-widget/dist/stale.js",
   "examples/demo/dist/stale.js",
 ];
@@ -50,7 +50,7 @@ function fixture({ widgetScripts = { build: "node widget-build.mjs" } } = {}) {
     const output = directory === "sytui-host-node" ? "index.js" : "stale.js";
     write(root, `packages/${directory}/dist/${output}`, `${directory} output\n`);
   }
-  write(root, "packages/sytui-host-node/dist/native/addon.node", "native output\n");
+  write(root, "packages/sytui/dist/native/addon.node", "native output\n");
   write(root, "examples/demo/package.json", '{"name":"demo"}\n');
   write(root, "examples/demo/dist/stale.js", "example output\n");
   return root;
@@ -133,7 +133,7 @@ export function registerBuildPackageTests() {
             {
               npm,
               root,
-              directory: join(root, "packages/sytui-host-node"),
+              directory: join(root, "packages/sytui"),
               name: "@sytui/host-node",
               script: "build:typescript",
               command: "node host-typescript-build.mjs",
@@ -169,11 +169,11 @@ export function registerBuildPackageTests() {
         ],
       );
       assert.equal(existsSync(join(root, "packages/sytui-core/dist/stale.js")), false);
-      assert.equal(existsSync(join(root, "packages/sytui-host-node/dist/index.js")), false);
+      assert.equal(existsSync(join(root, "packages/sytui/dist/index.js")), false);
       assert.equal(existsSync(join(root, "packages/sytui-widget/dist/stale.js")), false);
       assert.equal(existsSync(join(root, "examples/demo/dist/stale.js")), false);
       assert.equal(
-        readFileSync(join(root, "packages/sytui-host-node/dist/native/addon.node"), "utf8"),
+        readFileSync(join(root, "packages/sytui/dist/native/addon.node"), "utf8"),
         "native output\n",
       );
     } finally {

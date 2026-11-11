@@ -197,14 +197,14 @@ test("retained host guard scans root scripts and configuration source", () => {
 
     writeFileSync(
       join(scriptsDirectory, "live-relative.mjs"),
-      'import "../packages/sytui-core/src/memory-host";\n',
+      'import "../packages/sytui/src/core/memory-host";\n',
     );
     assert.throws(() => assertRetainedHostRemoval(root), /module import remains/u);
     rmSync(join(scriptsDirectory, "live-relative.mjs"));
 
     writeFileSync(
       join(root, "vitest.config.ts"),
-      'void import("./packages/sytui-core/src/memory-host");\n',
+      'void import("./packages/sytui/src/core/memory-host");\n',
     );
     assert.throws(() => assertRetainedHostRemoval(root), /module import remains/u);
   } finally {

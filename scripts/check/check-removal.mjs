@@ -15,29 +15,29 @@ import {
 /** Retired TypeScript layout and text modules. */
 export const REMOVAL_RULES = Object.freeze({
   paths: Object.freeze([
-    "packages/sytui-core/src/cell-text.ts",
-    "packages/sytui-core/src/input-line-break.ts",
-    "packages/sytui-core/src/layout-solver-errors.ts",
-    "packages/sytui-core/src/layout-solver-math.ts",
-    "packages/sytui-core/src/layout-solver-types.ts",
-    "packages/sytui-core/src/layout-solver-validation.ts",
-    "packages/sytui-core/src/layout-solver.ts",
-    "packages/sytui-core/src/layout.ts",
-    "packages/sytui-core/src/line-break-grapheme.ts",
-    "packages/sytui-core/src/line-break-rules.ts",
-    "packages/sytui-core/src/line-break-types.ts",
-    "packages/sytui-core/src/line-break.ts",
-    "packages/sytui-core/src/render-pipeline-cache.ts",
-    "packages/sytui-core/src/render-pipeline-reuse.ts",
-    "packages/sytui-core/src/unicode-class.ts",
-    "packages/sytui-core/src/unicode-data.ts",
-    "packages/sytui-core/src/unicode-grapheme.ts",
-    "packages/sytui-core/src/unicode-input.ts",
-    "packages/sytui-core/src/unicode-render.ts",
-    "packages/sytui-core/src/unicode-segmentation.ts",
-    "packages/sytui-core/src/unicode-types.ts",
-    "packages/sytui-core/src/unicode-width.ts",
-    "packages/sytui-core/src/unicode.ts",
+    "packages/sytui/src/core/cell-text.ts",
+    "packages/sytui/src/core/input-line-break.ts",
+    "packages/sytui/src/core/layout-solver-errors.ts",
+    "packages/sytui/src/core/layout-solver-math.ts",
+    "packages/sytui/src/core/layout-solver-types.ts",
+    "packages/sytui/src/core/layout-solver-validation.ts",
+    "packages/sytui/src/core/layout-solver.ts",
+    "packages/sytui/src/core/layout.ts",
+    "packages/sytui/src/core/line-break-grapheme.ts",
+    "packages/sytui/src/core/line-break-rules.ts",
+    "packages/sytui/src/core/line-break-types.ts",
+    "packages/sytui/src/core/line-break.ts",
+    "packages/sytui/src/core/render-pipeline-cache.ts",
+    "packages/sytui/src/core/render-pipeline-reuse.ts",
+    "packages/sytui/src/core/unicode-class.ts",
+    "packages/sytui/src/core/unicode-data.ts",
+    "packages/sytui/src/core/unicode-grapheme.ts",
+    "packages/sytui/src/core/unicode-input.ts",
+    "packages/sytui/src/core/unicode-render.ts",
+    "packages/sytui/src/core/unicode-segmentation.ts",
+    "packages/sytui/src/core/unicode-types.ts",
+    "packages/sytui/src/core/unicode-width.ts",
+    "packages/sytui/src/core/unicode.ts",
   ]),
   modules: Object.freeze([
     "cell-text",
@@ -90,20 +90,20 @@ export const REMOVAL_RULES = Object.freeze({
  */
 export const TASK_156_REMOVAL_RULES = Object.freeze({
   paths: Object.freeze([
-    "packages/sytui-core/src/frame.ts",
-    "packages/sytui-core/src/render-composition.ts",
-    "packages/sytui-core/src/render-composition-input.ts",
-    "packages/sytui-core/src/render-composition-input-cursor.ts",
-    "packages/sytui-core/src/render-composition-input-offsets.ts",
-    "packages/sytui-core/src/render-composition-input-viewport.ts",
-    "packages/sytui-core/src/render-pipeline-spans.ts",
-    "packages/sytui-core/test/frame.test.ts",
-    "packages/sytui-host-node/src/encoder.ts",
-    "packages/sytui-host-node/src/encoder-colors.ts",
-    "packages/sytui-host-node/src/encoder-diff.ts",
-    "packages/sytui-host-node/src/encoder-frame-validation.ts",
-    "packages/sytui-host-node/src/encoder-links.ts",
-    "packages/sytui-host-node/test/encoder.test.ts",
+    "packages/sytui/src/core/frame.ts",
+    "packages/sytui/src/core/render-composition.ts",
+    "packages/sytui/src/core/render-composition-input.ts",
+    "packages/sytui/src/core/render-composition-input-cursor.ts",
+    "packages/sytui/src/core/render-composition-input-offsets.ts",
+    "packages/sytui/src/core/render-composition-input-viewport.ts",
+    "packages/sytui/src/core/render-pipeline-spans.ts",
+    "packages/sytui/test/core/frame.test.ts",
+    "packages/sytui/src/host/encoder.ts",
+    "packages/sytui/src/host/encoder-colors.ts",
+    "packages/sytui/src/host/encoder-diff.ts",
+    "packages/sytui/src/host/encoder-frame-validation.ts",
+    "packages/sytui/src/host/encoder-links.ts",
+    "packages/sytui/test/host/encoder.test.ts",
   ]),
   modules: Object.freeze([
     "frame",
@@ -196,7 +196,7 @@ export const TASK_156_REMOVAL_RULES = Object.freeze({
  * reconciliation. Keep this inventory separate so the task boundary remains
  * visible while the guard combines all completed removal rules. */
 export const TASK_157_REMOVAL_RULES = Object.freeze({
-  paths: Object.freeze(["packages/sytui-jsx/src/scene.ts", "packages/sytui-jsx/src/render.ts"]),
+  paths: Object.freeze(["packages/sytui/src/jsx/scene.ts", "packages/sytui/src/jsx/render.ts"]),
   modules: Object.freeze(["scene", "render"]),
   symbols: Object.freeze([
     "projectElement",
@@ -224,17 +224,17 @@ export const LEGACY_CATALOGUE_REMOVAL_RULES = Object.freeze({
     "packages/sytui-ui",
     "packages/sytui/src/ui.ts",
     "packages/sytui-react/catalogue-pending.json",
-    "packages/sytui-react/src/catalogue.ts",
-    "packages/sytui-react/src/kit",
-    "packages/sytui-react/src/renderer.ts",
-    "packages/sytui-react/src/root.ts",
-    "packages/sytui-testing/src/diagnostics.ts",
-    "packages/sytui-testing/src/diagnostics-capture.ts",
-    "packages/sytui-testing/src/diagnostics-visual.ts",
-    "packages/sytui-testing/src/diagnostics-visual-types.ts",
-    "packages/sytui-testing/src/component-renderer.ts",
-    "packages/sytui-testing/src/authoring.ts",
-    "packages/sytui-testing/test/diagnostics-capture.test.ts",
+    "packages/sytui/src/react/catalogue.ts",
+    "packages/sytui/src/react/kit",
+    "packages/sytui/src/react/renderer.ts",
+    "packages/sytui/src/react/root.ts",
+    "packages/sytui/test/support/conformance/diagnostics.ts",
+    "packages/sytui/test/support/conformance/diagnostics-capture.ts",
+    "packages/sytui/test/support/conformance/diagnostics-visual.ts",
+    "packages/sytui/test/support/conformance/diagnostics-visual-types.ts",
+    "packages/sytui/test/support/conformance/component-renderer.ts",
+    "packages/sytui/test/support/conformance/authoring.ts",
+    "packages/sytui/test/conformance/diagnostics-capture.test.ts",
     "scripts/legacy/check-react-catalogue.mjs",
     "scripts/legacy/export-component-catalogue.mjs",
     "scripts/legacy/generate-component-catalogue.mjs",
@@ -272,8 +272,8 @@ const GENERATED_OR_EXTERNAL_DIRECTORIES = new Set([
 const PRIVATE_PROCESS_FILES = new Set(["AGENTS.md", "PLAN.md"]);
 const REMOVAL_GUARD_PATH = "scripts/check/check-removal.mjs";
 const REMOVAL_ASSERTION_PATHS = new Set([
-  "packages/sytui-core/test/layout-engine-removal.test.ts",
-  "packages/sytui-core/test/public-import.test.mjs",
+  "packages/sytui/test/core/layout-engine-removal.test.ts",
+  "packages/sytui/test/core/public-import.test.mjs",
 ]);
 const CAPTURE_PROVENANCE_CELL_WIDTH_SOURCE_PATH =
   /^packages\/sytui-testing\/src\/capture-provenance\.ts$/u;
@@ -497,7 +497,7 @@ function isRemovalAssertionReference(path, text, index) {
   const normalizedPath = path.replaceAll("\\", "/");
   if (!REMOVAL_ASSERTION_PATHS.has(normalizedPath)) return false;
   const allowances =
-    normalizedPath === "packages/sytui-core/test/layout-engine-removal.test.ts"
+    normalizedPath === "packages/sytui/test/core/layout-engine-removal.test.ts"
       ? [
           /const REMOVED_EXPORTS = Object\.freeze\(\[[\s\S]*?\]\s*as const\s*\);/u,
           /expect\(seam\)\.not\.toMatch\([\s\S]*?\/u\s*,?\s*\);/u,

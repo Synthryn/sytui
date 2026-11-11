@@ -690,10 +690,7 @@ void test("keeps the retired core layout module rejected while retained semantic
 
 for (const moduleName of ["render-publication-private", "render-publication-control"]) {
   void test(`allows only host ${moduleName} artifacts without exempting their contents`, () => {
-    const source = readFileSync(
-      join(ROOT, `packages/sytui-host-node/src/${moduleName}.ts`),
-      "utf8",
-    );
+    const source = readFileSync(join(ROOT, `packages/sytui/src/host/${moduleName}.ts`), "utf8");
     const contents = new Map([
       [`package/dist/${moduleName}.js`, source],
       [
@@ -713,8 +710,8 @@ for (const moduleName of ["render-publication-private", "render-publication-cont
       assertPackedRemoval("@sytui/host-node", new Set(contents.keys()), contents),
     );
     for (const retiredPath of [
-      `packages/sytui-host-node/src/${moduleName}.ts`,
-      "packages/sytui-host-node/src/render-publication.ts",
+      `packages/sytui/src/host/${moduleName}.ts`,
+      "packages/sytui/src/host/render-publication.ts",
     ]) {
       for (const path of contents.keys()) {
         assert.throws(
@@ -767,7 +764,7 @@ for (const moduleName of ["render-publication-private", "render-publication-cont
 void test("rejects references to retired source paths", () => {
   const fixture = mkdtempSync(join(tmpdir(), "sytui-removal-source-"));
   try {
-    const path = join(fixture, "packages/sytui-testing/test/dirty-equivalence.test.ts");
+    const path = join(fixture, "packages/sytui/test/conformance/dirty-equivalence.test.ts");
     const frameModule = TASK_156_REMOVAL_RULES.modules.find((value) => value.length === 5);
     const framePath = TASK_156_REMOVAL_RULES.paths.find((value) =>
       value.endsWith(`/${frameModule}.ts`),

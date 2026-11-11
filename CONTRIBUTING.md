@@ -284,7 +284,7 @@ Prepared-output fingerprints select the native artifact from the built
 selected file must remain within that package's `dist/native` output directory.
 
 Native artifact workflow checks select the expected filename from the cell in
-`packages/sytui-host-node/native-artifacts.json`, the same contract used by
+`packages/sytui/native-artifacts.json`, the same contract used by
 release tooling. Only Darwin ARM64 ships the generic compatibility addon and its
 top-level provenance attestation.
 

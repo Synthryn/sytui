@@ -27,14 +27,14 @@ import {
   assertHermeticBuildEnvironment,
   buildEnvironment,
   cargoTargetLinkerEnvironment,
-} from "../../packages/sytui-host-node/scripts/build-native.mjs";
+} from "../../packages/sytui/scripts/build-native.mjs";
 import {
   authenticateDarwinProducer,
   authenticateGnuProducerClosure,
   authenticateMuslLinkerClosure,
   gnuProducerToolEnvironment,
   maximumRequiredGlibcVersion,
-} from "../../packages/sytui-host-node/scripts/native-producer.mjs";
+} from "../../packages/sytui/scripts/native-producer.mjs";
 import {
   lockWindowsProducerFiles,
   snapshotWindowsMsvcProducer,
@@ -53,7 +53,7 @@ await import("./release-toolchain-retained.test.mjs");
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const NATIVE_PROVENANCE_SCHEMA = JSON.parse(
-  readFileSync(join(ROOT, "packages/sytui-host-node/native-provenance-schema.json"), "utf8"),
+  readFileSync(join(ROOT, "packages/sytui/native-provenance-schema.json"), "utf8"),
 );
 
 function collectActionReferences(source) {
@@ -828,7 +828,7 @@ void test("Windows producer job boundary disables Node preload execution", () =>
 
 void test("ships every pinned producer identity in the native provenance schema", () => {
   const schema = JSON.parse(
-    readFileSync(join(ROOT, "packages/sytui-host-node/native-provenance-schema.json"), "utf8"),
+    readFileSync(join(ROOT, "packages/sytui/native-provenance-schema.json"), "utf8"),
   );
   assert.deepEqual(
     schema.producerToolchains,

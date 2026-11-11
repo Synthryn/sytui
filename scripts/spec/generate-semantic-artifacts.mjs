@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const sourcePath = resolve(repositoryRoot, "spec/sytui/semantic-contract.json");
 const outputPaths = {
-  typescript: resolve(repositoryRoot, "packages/sytui-spec/src/generated/semantic-contract.ts"),
+  typescript: resolve(repositoryRoot, "packages/sytui/src/spec/generated/semantic-contract.ts"),
 };
 const SEMANTIC_STATE_KEYS = [
   "activeDescendant",

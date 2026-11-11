@@ -7,15 +7,15 @@ import { fileURLToPath } from "node:url";
 import { parseSync, Visitor } from "oxc-parser";
 
 const RETIRED_MODULE_PATHS = Object.freeze([
-  "packages/sytui-core/src/faulting-writer.ts",
-  "packages/sytui-core/src/lifecycle-state-support.ts",
-  "packages/sytui-core/src/lifecycle-state.ts",
-  "packages/sytui-core/src/lifecycle-types.ts",
-  "packages/sytui-core/src/lifecycle.ts",
-  "packages/sytui-core/src/memory-host-support.ts",
-  "packages/sytui-core/src/memory-host-types.ts",
-  "packages/sytui-core/src/memory-host.ts",
-  "packages/sytui-core/src/memory-terminal.ts",
+  "packages/sytui/src/core/faulting-writer.ts",
+  "packages/sytui/src/core/lifecycle-state-support.ts",
+  "packages/sytui/src/core/lifecycle-state.ts",
+  "packages/sytui/src/core/lifecycle-types.ts",
+  "packages/sytui/src/core/lifecycle.ts",
+  "packages/sytui/src/core/memory-host-support.ts",
+  "packages/sytui/src/core/memory-host-types.ts",
+  "packages/sytui/src/core/memory-host.ts",
+  "packages/sytui/src/core/memory-terminal.ts",
 ]);
 
 const RETIRED_MODULE_NAMES = Object.freeze(

@@ -6,7 +6,6 @@
     "outDir": "./dist",
     "rootDir": "./src",
     "paths": {
-      "@sytui/react": ["../../packages/sytui-react/dist/index.d.ts"],
       "sytui": ["../../packages/sytui/dist/index.d.ts"],
       "sytui/jsx-runtime": ["../../packages/sytui/dist/jsx-runtime.d.ts"],
       "sytui/jsx-dev-runtime": ["../../packages/sytui/dist/jsx-dev-runtime.d.ts"]

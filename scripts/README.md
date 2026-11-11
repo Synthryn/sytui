@@ -63,7 +63,7 @@ Run by `npm run qualification`; receipts are recorded with `npm run qualificatio
 | `build-typescript-packages.mjs`   | TypeScript-only package build; `npm run build:typescript`                                  |
 | `cargo-dev.mjs`                   | Cargo with dev-only environment overrides; `check-rust.mjs`                                |
 | `clean.mjs` (+ test)              | Removes generated outputs; `npm run clean`                                                 |
-| `windows-producer.mjs`            | Windows MSVC producer snapshot used by `packages/sytui-host-node/scripts/build-native.mjs` |
+| `windows-producer.mjs`            | Windows MSVC producer snapshot used by `packages/sytui/scripts/build-native.mjs` |
 | `checkout-bootstrap.mjs` (+ test) | Creates a consumer app from this checkout; `npm run bootstrap` (getting-started docs)      |
 
 ## release/

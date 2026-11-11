@@ -10,8 +10,8 @@ import {
   ScrollArea,
   Text,
   SLICE_PROTOCOL_REVISION,
-} from "../../sytui-jsx/dist/index.js";
-import { VirtualizationController } from "../../sytui-controllers/dist/index.js";
+} from "../../dist/jsx/index.js";
+import { VirtualizationController } from "../../dist/controllers/index.js";
 
 import { createNativeTestHelper } from "../dist/native-test-helper.js";
 import { nativeArtifactUrl } from "../dist/index.js";

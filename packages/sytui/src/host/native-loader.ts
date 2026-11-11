@@ -49,9 +49,10 @@ import {
   verifyCompatibilityAttestationFile,
 } from "./native-loader-integrity.ts";
 import { sha256Hex } from "./native-hash.ts";
+import { packageRoot } from "./package-root.ts";
 export { selectAttestedProvenanceCell } from "./native-artifact-identity.ts";
 
-const PACKAGE_ROOT = fileURLToPath(new URL("../", import.meta.url));
+const PACKAGE_ROOT = packageRoot();
 const PACKAGE_MANIFEST_PATH = join(PACKAGE_ROOT, "package.json");
 const NATIVE_TARGETS: Readonly<Record<string, string>> = Object.freeze({
   "darwin-arm64": "aarch64-apple-darwin",

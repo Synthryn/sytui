@@ -17,7 +17,7 @@ curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux
 export PATH="/opt/node/bin:$PATH"
 
 node -e '
-  const s = require("./packages/sytui-host-node/native-provenance-schema.json");
+  const s = require("./packages/sytui/native-provenance-schema.json");
   const p = s.build.cargo.gnuTargetConfigurations["aarch64-unknown-linux-gnu"].producer;
   console.log(p.archivePaths.join("\n"));
 ' >/tmp/closure-paths
@@ -37,6 +37,6 @@ rustup toolchain install "$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain
 env -i HOME="$HOME" PATH="$PATH" SYTUI_GNU_TOOLCHAIN_ROOT="$CLOSURE" \
   SYTUI_GNU_MACHINE=aarch64-redhat-linux SYTUI_NATIVE_CELL=linux-arm64-gnu \
   CARGO_BUILD_TARGET=aarch64-unknown-linux-gnu SOURCE_DATE_EPOCH=0 \
-  node packages/sytui-host-node/scripts/build-native.mjs --cargo-jobs "$(nproc)"
+  node packages/sytui/scripts/build-native.mjs --cargo-jobs "$(nproc)"
 node scripts/build/native-packages.mjs
 (cd native/linux-arm64-gnu && npm pack --ignore-scripts --pack-destination /out --loglevel=error)

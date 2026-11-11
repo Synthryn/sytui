@@ -51,7 +51,7 @@ void nativeProvenanceDriftTests;
 void nativeProvenanceInventoryTests;
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
-const HOST_ROOT = join(REPOSITORY_ROOT, "packages/sytui-host-node");
+const HOST_ROOT = join(REPOSITORY_ROOT, "packages/sytui");
 const INVENTORY_PATH = join(HOST_ROOT, "native-dependency-inventory.json");
 const NOTICE_PATH = join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES");
 const CONFIG = JSON.parse(readFileSync(join(HOST_ROOT, "native-artifacts.json"), "utf8"));
@@ -87,11 +87,11 @@ function rebindBuildRecord(metadata, field, path) {
 function createCommittedSourceFixture(prefix) {
   const fixture = mkdtempSync(join(tmpdir(), `${prefix}-`));
   const fixedInputs = [
-    "packages/sytui-host-node/native-artifacts.json",
-    "packages/sytui-host-node/native-dependency-inventory.json",
-    "packages/sytui-host-node/native-license-sources.json",
-    "packages/sytui-host-node/THIRD-PARTY-NOTICES",
-    "packages/sytui-host-node/scripts/build-native.mjs",
+    "packages/sytui/native-artifacts.json",
+    "packages/sytui/native-dependency-inventory.json",
+    "packages/sytui/native-license-sources.json",
+    "packages/sytui/THIRD-PARTY-NOTICES",
+    "packages/sytui/scripts/build-native.mjs",
     "packages/sytui/scripts/native-provenance.mjs",
     "packages/sytui/scripts/native-provenance-inventory.mjs",
     "spec/sytui/native-slice-manifest.json",
@@ -828,8 +828,8 @@ test("native input status catches deleted tracked files even when pathspecs are 
     "release-toolchain.json",
     "scripts/release/release-toolchain.mjs",
     "scripts/build/windows-producer.mjs",
-    "packages/sytui-host-node/scripts/gnu-producer-linker.sh",
-    "packages/sytui-host-node/scripts/native-producer.mjs",
+    "packages/sytui/scripts/gnu-producer-linker.sh",
+    "packages/sytui/scripts/native-producer.mjs",
   ]);
   for (const relativePath of provenanceSchema.paths.requiredNativeBuildInputs) {
     const fixture = createCommittedSourceFixture("sytui-provenance-deleted-input");
@@ -1009,7 +1009,7 @@ function assertAggregateProvenanceMutations({
 
 test("native artifact attestation binds Cargo jobs and rejects altered bytes and notice text", () => {
   const fixture = createCommittedSourceFixture("sytui-provenance-attestation-fixture");
-  const fixtureHostRoot = join(fixture, "packages/sytui-host-node");
+  const fixtureHostRoot = join(fixture, "packages/sytui");
   const nativeDistRoot = join(fixtureHostRoot, "dist/native");
   mkdirSync(nativeDistRoot, { recursive: true });
   try {
@@ -1034,7 +1034,7 @@ test("native artifact attestation binds Cargo jobs and rejects altered bytes and
     artifactRecord.sha256 = createHash("sha256").update(artifactBytes).digest("hex");
     writeFileSync(noticePath, readFileSync(NOTICE_PATH));
     const provenanceBuild = {
-      producer: "packages/sytui-host-node/scripts/build-native.mjs",
+      producer: "packages/sytui/scripts/build-native.mjs",
       profile: "release",
       sourceDateEpoch: "0",
       incremental: false,
@@ -1083,7 +1083,7 @@ test("native artifact attestation binds Cargo jobs and rejects altered bytes and
       provenancePath,
       JSON.stringify({
         schemaVersion: provenanceSchema.buildProvenanceSchemaVersion,
-        packageName: "@sytui/host-node",
+        packageName: "sytui",
         crate: "sytui-napi",
         runtimeAbi: "node-api-4",
         cell: cell.id,
@@ -1093,7 +1093,7 @@ test("native artifact attestation binds Cargo jobs and rejects altered bytes and
         source: {
           config: digestFileRecord(
             join(HOST_ROOT, "native-artifacts.json"),
-            "packages/sytui-host-node/native-artifacts.json",
+            "packages/sytui/native-artifacts.json",
           ),
           cargoLock: digestFileRecord(join(REPOSITORY_ROOT, "Cargo.lock"), "Cargo.lock"),
         },

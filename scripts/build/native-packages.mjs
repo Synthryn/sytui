@@ -14,7 +14,7 @@ const ROOT_FILES = Object.freeze(["native-artifacts.json", "LICENSE", "THIRD-PAR
 
 /** Returns the ids of the cells whose package now carries an artifact. */
 export function stageNativePackages(root = ROOT) {
-  const hostRoot = join(root, "packages/sytui-host-node");
+  const hostRoot = join(root, "packages/sytui");
   const config = JSON.parse(readFileSync(join(hostRoot, "native-artifacts.json"), "utf8"));
   const hostNative = join(hostRoot, "dist/native");
   const staged = [];

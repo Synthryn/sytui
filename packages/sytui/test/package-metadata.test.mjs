@@ -29,7 +29,7 @@ const PACKAGES_ROOT = resolve(PACKAGE_ROOT, "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
 const CI_WORKFLOW = join(REPOSITORY_ROOT, ".forgejo/workflows/ci.yml");
 const ROOT_MANIFEST = join(REPOSITORY_ROOT, "package.json");
-const NATIVE_CONFIG = join(REPOSITORY_ROOT, "packages/sytui-host-node/native-artifacts.json");
+const NATIVE_CONFIG = join(REPOSITORY_ROOT, "packages/sytui/native-artifacts.json");
 const SPEC_MANIFEST = join(REPOSITORY_ROOT, "spec/sytui/manifest.json");
 const NATIVE_SLICE_MANIFEST = join(REPOSITORY_ROOT, "spec/sytui/native-slice-manifest.json");
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";

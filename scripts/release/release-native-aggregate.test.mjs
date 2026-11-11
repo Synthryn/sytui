@@ -35,10 +35,8 @@ function writeAuthenticatedAggregateInputs(availableCellIds) {
 }
 
 function runFixtureAggregate(fixture) {
-  const buildScript = pathToFileURL(
-    join(fixture, "packages/sytui-host-node/scripts/build-native.mjs"),
-  ).href;
-  const inputRoot = join(fixture, "packages/sytui-host-node/.native-cells");
+  const buildScript = pathToFileURL(join(fixture, "packages/sytui/scripts/build-native.mjs")).href;
+  const inputRoot = join(fixture, "packages/sytui/.native-cells");
   return spawnSync(
     process.execPath,
     [
@@ -54,7 +52,7 @@ for (const availableCellIds of [["linux-x64-gnu"], ["darwin-x64", "linux-x64-gnu
   void test(`accepts and packs ${availableCellIds.join(" + ")} without a Darwin ARM64 alias`, () => {
     const fixture = writeAuthenticatedAggregateInputs(availableCellIds);
     try {
-      const packageRoot = join(fixture, "packages/sytui-host-node");
+      const packageRoot = join(fixture, "packages/sytui");
       const outputDirectory = join(packageRoot, "dist/native");
       rmSync(outputDirectory, { force: true, recursive: true });
       const aggregate = runFixtureAggregate(fixture);
@@ -91,7 +89,7 @@ void test("rejects an aggregate missing required Linux even when optional Darwin
       () => assertNativeAggregateCandidate(fixture),
       /required cell linux-x64-gnu is unavailable/u,
     );
-    rmSync(join(fixture, "packages/sytui-host-node/dist/native"), { force: true, recursive: true });
+    rmSync(join(fixture, "packages/sytui/dist/native"), { force: true, recursive: true });
     const aggregate = runFixtureAggregate(fixture);
     assert.equal(aggregate.status, 1);
     assert.match(aggregate.stderr, /missing native cell artifact linux-x64-gnu/u);
@@ -103,7 +101,7 @@ void test("rejects an aggregate missing required Linux even when optional Darwin
 void test("rejects stale aggregate checksum records and checksum files", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
-    const outputDirectory = join(fixture, "packages/sytui-host-node/dist/native");
+    const outputDirectory = join(fixture, "packages/sytui/dist/native");
     const checksumsPath = join(outputDirectory, "checksums.json");
     const checksums = JSON.parse(readFileSync(checksumsPath, "utf8"));
     checksums.cells[0].sha256 = "b".repeat(64);
@@ -111,13 +109,13 @@ void test("rejects stale aggregate checksum records and checksum files", () => {
     assert.throws(() => assertNativeAggregateCandidate(fixture), /checksum is stale/u);
 
     const config = JSON.parse(
-      readFileSync(join(ROOT, "packages/sytui-host-node/native-artifacts.json"), "utf8"),
+      readFileSync(join(ROOT, "packages/sytui/native-artifacts.json"), "utf8"),
     );
     assert.equal(config.cells.length > 0, true);
     writeAggregateCandidate(fixture);
     const cell = config.cells[0];
     assert.ok(cell);
-    const checksumPath = join(fixture, "packages/sytui-host-node", cell.artifact) + ".sha256";
+    const checksumPath = join(fixture, "packages/sytui", cell.artifact) + ".sha256";
     writeFileSync(checksumPath, "stale\n");
     assert.throws(() => assertNativeAggregateCandidate(fixture), /checksum file is stale/u);
   } finally {
@@ -128,7 +126,7 @@ void test("rejects stale aggregate checksum records and checksum files", () => {
 void test("rejects duplicate canonical artifact digests", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
-    const packageRoot = join(fixture, "packages/sytui-host-node");
+    const packageRoot = join(fixture, "packages/sytui");
     const outputDirectory = join(packageRoot, "dist/native");
     const manifestPath = join(outputDirectory, "manifest.json");
     const checksumsPath = join(outputDirectory, "checksums.json");
@@ -166,7 +164,7 @@ void test("rejects duplicate canonical artifact digests", () => {
 void test("binds cell attestations and compatibility attestation bytes", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
-    const packageRoot = join(fixture, "packages/sytui-host-node");
+    const packageRoot = join(fixture, "packages/sytui");
     const outputDirectory = join(packageRoot, "dist/native");
     const firstCell = JSON.parse(readFileSync(join(outputDirectory, "manifest.json"), "utf8"))
       .cells[0];
@@ -200,7 +198,7 @@ void test("binds cell attestations and compatibility attestation bytes", () => {
 void test("rejects simultaneous forged cell provenance and attestation", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
-    const packageRoot = join(fixture, "packages/sytui-host-node");
+    const packageRoot = join(fixture, "packages/sytui");
     const outputDirectory = join(packageRoot, "dist/native");
     const manifestPath = join(outputDirectory, "manifest.json");
     const provenancePath = join(outputDirectory, "provenance.json");
@@ -226,7 +224,7 @@ void test("rejects simultaneous forged cell provenance and attestation", () => {
 void test("rejects a consistent substituted attestation and provenance producer identity", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
-    const packageRoot = join(fixture, "packages/sytui-host-node");
+    const packageRoot = join(fixture, "packages/sytui");
     const manifest = JSON.parse(
       readFileSync(join(packageRoot, "dist/native/manifest.json"), "utf8"),
     );
@@ -249,7 +247,7 @@ void test("rejects a consistent substituted attestation and provenance producer 
 void test("rejects a substituted Windows producer input identity", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
-    const packageRoot = join(fixture, "packages/sytui-host-node");
+    const packageRoot = join(fixture, "packages/sytui");
     const manifest = JSON.parse(
       readFileSync(join(packageRoot, "dist/native/manifest.json"), "utf8"),
     );
@@ -276,7 +274,7 @@ void test("produces distinct build provenance and attestation revisions accepted
   const fixture = writeAuthenticatedAggregateInputs();
   const staging = join(fixture, "packed");
   try {
-    const packageRoot = join(fixture, "packages/sytui-host-node");
+    const packageRoot = join(fixture, "packages/sytui");
     const outputDirectory = join(packageRoot, "dist/native");
     rmSync(outputDirectory, { force: true, recursive: true });
     const aggregate = runFixtureAggregate(fixture);
@@ -383,7 +381,7 @@ void test("produces distinct build provenance and attestation revisions accepted
 void test("cleans a failed aggregate output directory", () => {
   const fixture = writeAuthenticatedAggregateInputs();
   try {
-    const packageRoot = join(fixture, "packages/sytui-host-node");
+    const packageRoot = join(fixture, "packages/sytui");
     const outputDirectory = join(packageRoot, "dist/native");
     rmSync(outputDirectory, { force: true, recursive: true });
     const config = JSON.parse(readFileSync(join(packageRoot, "native-artifacts.json"), "utf8"));

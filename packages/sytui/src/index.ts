@@ -56,5 +56,15 @@ export {
 } from "./source-scheduler.ts";
 
 export { run, getResolvedConfig, type RunOptions, type SytuiHandle } from "./react-app.ts";
+export {
+  useAction,
+  useApp,
+  useCapabilities,
+  useClipboard,
+  useFocusRequest,
+  useRenderContext,
+} from "./react/root-context.ts";
+export type { AppControls, AppServices } from "./react/root-context.ts";
+export type { DirectHandle } from "./react/direct/public-instance.ts";
 export { defineConfig } from "./config/index.ts";
 export type * from "./config/types.ts";

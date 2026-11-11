@@ -22,7 +22,7 @@ import {
   TextField,
   Virtualizer,
 } from "sytui";
-import { useRenderContext, type DirectHandle } from "@sytui/react";
+import { useRenderContext, type DirectHandle } from "sytui";
 import type { AgentConsoleActions, AgentConsoleState } from "./model.ts";
 import type { ConsoleStore } from "./console-store.ts";
 import type { TranscriptStore } from "./transcript.ts";

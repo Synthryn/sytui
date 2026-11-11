@@ -2,18 +2,18 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import nativeProvenanceSchema from "../../packages/sytui-host-node/native-provenance-schema.json" with { type: "json" };
+import nativeProvenanceSchema from "../../packages/sytui/native-provenance-schema.json" with { type: "json" };
 import { createNativeProvenanceSchema } from "../../packages/sytui/scripts/native-provenance-schema.mjs";
 import { assertPinnedReleaseToolchainIdentity } from "./release-toolchain.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const NATIVE_PACKAGE_NAME = "@sytui/host-node";
+const NATIVE_PACKAGE_NAME = "sytui";
 const LEGAL_FILES = Object.freeze(["LICENSE", "THIRD-PARTY-NOTICES"]);
 const NATIVE_REPRODUCIBILITY = Object.freeze({
   SOURCE_DATE_EPOCH: "0",
   SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1",
 });
-const AGGREGATE_INPUT_ROOT = "packages/sytui-host-node/.native-cells";
+const AGGREGATE_INPUT_ROOT = "packages/sytui/.native-cells";
 
 const CANONICAL_NATIVE_CELLS = Object.freeze([
   Object.freeze({
@@ -172,7 +172,7 @@ function compareStrings(left, right) {
 
 export function nativeConfig(root) {
   return readJson(
-    join(root, "packages/sytui-host-node/native-artifacts.json"),
+    join(root, "packages/sytui/native-artifacts.json"),
     "native artifact config",
     root,
   );
@@ -392,7 +392,7 @@ function assertFileRecord(record, path, logicalPath, root, label) {
 
 function strictNativeSchema(root) {
   const schema = readJson(
-    join(root, "packages/sytui-host-node/native-provenance-schema.json"),
+    join(root, "packages/sytui/native-provenance-schema.json"),
     "native provenance schema",
     root,
   );
@@ -961,7 +961,7 @@ function assertCompatibilityAttestation(packageRoot, outputDirectory, config, ce
 
 export function assertNativeAggregateCandidate(root = ROOT) {
   const { config, cells, cellIds, requiredCellIds } = assertNativeConfig(nativeConfig(root));
-  const packageRoot = join(root, "packages/sytui-host-node");
+  const packageRoot = join(root, "packages/sytui");
   const outputDirectory = join(packageRoot, config.artifactDirectory ?? "dist/native");
   const manifestPath = join(outputDirectory, "manifest.json");
   const checksumsPath = join(outputDirectory, "checksums.json");

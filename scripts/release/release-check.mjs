@@ -38,7 +38,7 @@ import { assertSpecHashes } from "../spec/spec-hashes.mjs";
 export { assertSupportedReleaseHost, createReleaseEnvironment };
 export { assertNativeAggregateCandidate };
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const NATIVE_PACKAGE_NAME = "@sytui/host-node";
+const NATIVE_PACKAGE_NAME = "sytui";
 const LEGAL_FILES = Object.freeze(["LICENSE", "THIRD-PARTY-NOTICES"]);
 const FORBIDDEN_RELEASE_SWITCHES = Object.freeze([
   "--legacy",
@@ -58,7 +58,7 @@ const GENERATED_OUTPUT_PATHS = Object.freeze([
   "packages/*/node_modules/",
   "packages/*/dist/",
   "packages/*/coverage/",
-  "packages/sytui-host-node/.native-cells/",
+  "packages/sytui/.native-cells/",
   "examples/*/node_modules/",
   "examples/*/dist/",
   "examples/*/coverage/",

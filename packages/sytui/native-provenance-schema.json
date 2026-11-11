@@ -1,7 +1,7 @@
 {
   "schemaVersion": "0.7",
   "buildProvenanceSchemaVersion": "0.6",
-  "packageName": "@sytui/host-node",
+  "packageName": "sytui",
   "crate": "sytui-napi",
   "runtimeAbi": "node-api-4",
   "nativeApiVersion": 4,
@@ -12,7 +12,7 @@
     "mode": "packaged-artifact"
   },
   "build": {
-    "producer": "packages/sytui-host-node/scripts/build-native.mjs",
+    "producer": "packages/sytui/scripts/build-native.mjs",
     "profiles": ["debug", "release"],
     "cargo": {
       "offline": false,
@@ -28,7 +28,7 @@
             "machine": "aarch64-redhat-linux",
             "driver": "usr/bin/gcc",
             "readelf": "usr/bin/readelf",
-            "linkerWrapper": "packages/sytui-host-node/scripts/gnu-producer-linker.sh",
+            "linkerWrapper": "packages/sytui/scripts/gnu-producer-linker.sh",
             "archivePaths": [
               "lib",
               "lib64",
@@ -105,7 +105,7 @@
             "machine": "x86_64-redhat-linux",
             "driver": "usr/bin/gcc",
             "readelf": "usr/bin/readelf",
-            "linkerWrapper": "packages/sytui-host-node/scripts/gnu-producer-linker.sh",
+            "linkerWrapper": "packages/sytui/scripts/gnu-producer-linker.sh",
             "archivePaths": [
               "lib",
               "lib64",
@@ -529,14 +529,14 @@
       "crates/sytui-terminal",
       "crates/sytui-napi",
       "crates/sytui-native-session",
-      "packages/sytui-host-node/scripts/build-native.mjs",
-      "packages/sytui-host-node/scripts/gnu-producer-linker.sh",
-      "packages/sytui-host-node/scripts/native-producer.mjs",
-      "packages/sytui-host-node/scripts/native-aggregate.mjs",
+      "packages/sytui/scripts/build-native.mjs",
+      "packages/sytui/scripts/gnu-producer-linker.sh",
+      "packages/sytui/scripts/native-producer.mjs",
+      "packages/sytui/scripts/native-aggregate.mjs",
       "packages/sytui/scripts/native-provenance.mjs",
       "packages/sytui/scripts/native-provenance-schema.mjs",
       "packages/sytui/scripts/native-provenance-format.mjs",
-      "packages/sytui-host-node/native-provenance-schema.json"
+      "packages/sytui/native-provenance-schema.json"
     ],
     "nativeBuildInputFileRoots": [
       "Cargo.toml",
@@ -546,14 +546,14 @@
       "release-toolchain.json",
       "scripts/release/release-toolchain.mjs",
       "scripts/build/windows-producer.mjs",
-      "packages/sytui-host-node/scripts/build-native.mjs",
-      "packages/sytui-host-node/scripts/gnu-producer-linker.sh",
-      "packages/sytui-host-node/scripts/native-producer.mjs",
-      "packages/sytui-host-node/scripts/native-aggregate.mjs",
+      "packages/sytui/scripts/build-native.mjs",
+      "packages/sytui/scripts/gnu-producer-linker.sh",
+      "packages/sytui/scripts/native-producer.mjs",
+      "packages/sytui/scripts/native-aggregate.mjs",
       "packages/sytui/scripts/native-provenance.mjs",
       "packages/sytui/scripts/native-provenance-schema.mjs",
       "packages/sytui/scripts/native-provenance-format.mjs",
-      "packages/sytui-host-node/native-provenance-schema.json"
+      "packages/sytui/native-provenance-schema.json"
     ],
     "nativeBuildInputDirectoryRoots": [
       "crates/sytui-protocol",
@@ -569,22 +569,22 @@
       "release-toolchain.json",
       "scripts/release/release-toolchain.mjs",
       "scripts/build/windows-producer.mjs",
-      "packages/sytui-host-node/scripts/gnu-producer-linker.sh",
-      "packages/sytui-host-node/scripts/native-producer.mjs"
+      "packages/sytui/scripts/gnu-producer-linker.sh",
+      "packages/sytui/scripts/native-producer.mjs"
     ],
     "attestationSource": {
-      "config": "packages/sytui-host-node/native-artifacts.json",
+      "config": "packages/sytui/native-artifacts.json",
       "cargoLock": "Cargo.lock",
-      "buildScript": "packages/sytui-host-node/scripts/build-native.mjs",
+      "buildScript": "packages/sytui/scripts/build-native.mjs",
       "provenanceScript": "packages/sytui/scripts/native-provenance.mjs",
       "nativeSliceManifest": "spec/sytui/native-slice-manifest.json",
       "specManifest": "spec/sytui/manifest.json",
-      "dependencyInventory": "packages/sytui-host-node/native-dependency-inventory.json",
-      "licenseSourceManifest": "packages/sytui-host-node/native-license-sources.json",
+      "dependencyInventory": "packages/sytui/native-dependency-inventory.json",
+      "licenseSourceManifest": "packages/sytui/native-license-sources.json",
       "notice": "THIRD-PARTY-NOTICES"
     },
     "provenanceSource": {
-      "config": "packages/sytui-host-node/native-artifacts.json",
+      "config": "packages/sytui/native-artifacts.json",
       "cargoLock": "Cargo.lock"
     },
     "provenanceNoticeFiles": ["LICENSE", "THIRD-PARTY-NOTICES"],

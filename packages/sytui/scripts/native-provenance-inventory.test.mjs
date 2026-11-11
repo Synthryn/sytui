@@ -11,7 +11,7 @@ import {
 } from "./native-provenance-inventory.mjs";
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
-const HOST_ROOT = join(REPOSITORY_ROOT, "packages/sytui-host-node");
+const HOST_ROOT = join(REPOSITORY_ROOT, "packages/sytui");
 const INVENTORY_PATH = join(HOST_ROOT, "native-dependency-inventory.json");
 const NOTICE_PATH = join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES");
 const UNICODE_LICENSE_PATH = join(REPOSITORY_ROOT, "spec/sytui/unicode/UNICODE-LICENSE.txt");
@@ -19,7 +19,7 @@ const UNICODE_LICENSE_PATH = join(REPOSITORY_ROOT, "spec/sytui/unicode/UNICODE-L
 test("native notices enumerate the locked closure with exact per-crate files", () => {
   const inventory = JSON.parse(readFileSync(INVENTORY_PATH, "utf8"));
   const notice = readFileSync(NOTICE_PATH, "utf8");
-  assert.equal(inventory.packageName, "@sytui/host-node");
+  assert.equal(inventory.packageName, "sytui");
   assert.equal(inventory.crate, "sytui-napi");
   for (const name of ["napi", "vte", "unicode-segmentation", "unicode-width"]) {
     const entry = inventory.packages.find((candidate) => candidate.name === name);

@@ -36,7 +36,6 @@
     "typescript": "^7.0.2"
   },
   "peerDependencies": {
-    "@sytui/react": "0.0.0",
     "react": ">=19.3.0 <20",
     "sytui": "0.0.0"
   }

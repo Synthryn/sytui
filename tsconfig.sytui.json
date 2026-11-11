@@ -19,36 +19,7 @@
       "@sytui-test/native-jsx/jsx-dev-runtime": [
         "./packages/sytui/test/support/native-jsx/jsx-dev-runtime.ts"
       ],
-      "sytui/jsx-dev-runtime": ["./packages/sytui/src/jsx-dev-runtime.ts"],
-      "@sytui/spec": ["./packages/sytui-spec/src/index.ts"],
-      "@sytui/core": ["./packages/sytui-core/src/index.ts"],
-      "@sytui/core/_private/native-background-trace": [
-        "./packages/sytui-core/src/native-background-trace-private.ts"
-      ],
-      "@sytui/controllers": ["./packages/sytui-controllers/src/index.ts"],
-      "@sytui/jsx": ["./packages/sytui-jsx/src/index.ts"],
-      "@sytui/react": ["./packages/sytui-react/src/index.ts"],
-      "@sytui/react/jsx-runtime": ["./packages/sytui-react/src/jsx-runtime.ts"],
-      "@sytui/react/jsx-dev-runtime": ["./packages/sytui-react/src/jsx-dev-runtime.ts"],
-      "@sytui/react/_internal/host": ["./packages/sytui-react/src/host-internal.ts"],
-      "@sytui/react/*": ["./packages/sytui-react/src/*"],
-      "@sytui/host-node": ["./packages/sytui-host-node/src/index.ts"],
-      "@sytui/host-node/_private/custom-surface": [
-        "./packages/sytui-host-node/src/custom-surface.ts"
-      ],
-      "@sytui/host-node/_private/native-cell-opacity-error": [
-        "./packages/sytui-host-node/src/native-cell-opacity-error-private.ts"
-      ],
-      "@sytui/host-node/_private/render-publication": [
-        "./packages/sytui-host-node/src/render-publication-private.ts"
-      ],
-      "@sytui/host-node/_private/native-input-publication": [
-        "./packages/sytui-host-node/src/native-input-publication-private.ts"
-      ],
-      "@sytui/testing": ["./packages/sytui-testing/src/index.ts"],
-      "@sytui/core/_private/interaction-admission": [
-        "./packages/sytui-core/src/interaction-admission-private.ts"
-      ]
+      "sytui/jsx-dev-runtime": ["./packages/sytui/src/jsx-dev-runtime.ts"]
     }
   },
   "include": [

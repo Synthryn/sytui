@@ -20,7 +20,7 @@ import { assertPinnedReleaseToolchainIdentity } from "../../../scripts/release/r
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
-const HOST_ROOT = join(REPOSITORY_ROOT, "packages/sytui-host-node");
+const HOST_ROOT = join(REPOSITORY_ROOT, "packages/sytui");
 const CARGO_LOCK = join(REPOSITORY_ROOT, "Cargo.lock");
 const INVENTORY_PATH = join(HOST_ROOT, "native-dependency-inventory.json");
 const LICENSE_SOURCE_PATH = join(HOST_ROOT, "native-license-sources.json");
@@ -39,12 +39,12 @@ const NATIVE_WORKSPACE_DIRECTORIES = Object.freeze(
 const NATIVE_BUILD_INPUT_ROOTS = Object.freeze([...provenanceSchema.paths.nativeBuildInputRoots]);
 const NATIVE_PROVENANCE_INPUT_PATHS = Object.freeze([
   ...NATIVE_BUILD_INPUT_ROOTS,
-  "packages/sytui-host-node/native-artifacts.json",
-  "packages/sytui-host-node/native-dependency-inventory.json",
-  "packages/sytui-host-node/native-license-sources.json",
-  "packages/sytui-host-node/THIRD-PARTY-NOTICES",
-  "packages/sytui-host-node/scripts/build-native.mjs",
-  "packages/sytui-host-node/scripts/native-aggregate.mjs",
+  "packages/sytui/native-artifacts.json",
+  "packages/sytui/native-dependency-inventory.json",
+  "packages/sytui/native-license-sources.json",
+  "packages/sytui/THIRD-PARTY-NOTICES",
+  "packages/sytui/scripts/build-native.mjs",
+  "packages/sytui/scripts/native-aggregate.mjs",
   "packages/sytui/scripts/native-provenance.mjs",
   "packages/sytui/scripts/native-provenance-inventory.mjs",
   "packages/sytui/scripts/native-provenance-schema.mjs",
@@ -272,10 +272,7 @@ export function expectedSpecIdentity(root = REPOSITORY_ROOT) {
 
 function nativeArtifactConfig(root = REPOSITORY_ROOT) {
   const config = assertRecord(
-    readJson(
-      join(root, "packages/sytui-host-node/native-artifacts.json"),
-      "native artifact config",
-    ),
+    readJson(join(root, "packages/sytui/native-artifacts.json"), "native artifact config"),
     "native artifact config",
   );
   if (config.schemaVersion !== "0.2" || !Array.isArray(config.cells))
@@ -491,7 +488,7 @@ export function createNativeArtifactAttestation({
   buildInputs,
 }) {
   assertNativeBuildInputsClean({ root: buildInputRoot });
-  const buildHostRoot = join(buildInputRoot, "packages/sytui-host-node");
+  const buildHostRoot = join(buildInputRoot, "packages/sytui");
   const artifactBytes = readFileSync(artifactPath);
   const artifact = relativePackagePath(artifactPath, buildHostRoot);
   const manifest = digestRecord(manifestPath, buildHostRoot);
@@ -499,12 +496,12 @@ export function createNativeArtifactAttestation({
   const provenance = digestRecord(provenancePath, buildHostRoot);
   const source = Object.freeze({
     config: digestRecord(
-      join(buildInputRoot, "packages/sytui-host-node/native-artifacts.json"),
+      join(buildInputRoot, "packages/sytui/native-artifacts.json"),
       buildInputRoot,
     ),
     cargoLock: digestRecord(join(buildInputRoot, "Cargo.lock"), buildInputRoot),
     buildScript: digestRecord(
-      join(buildInputRoot, "packages/sytui-host-node/scripts/build-native.mjs"),
+      join(buildInputRoot, "packages/sytui/scripts/build-native.mjs"),
       buildInputRoot,
     ),
     provenanceScript: digestRecord(
@@ -517,11 +514,11 @@ export function createNativeArtifactAttestation({
     ),
     specManifest: digestRecord(join(buildInputRoot, "spec/sytui/manifest.json"), buildInputRoot),
     dependencyInventory: digestRecord(
-      join(buildInputRoot, "packages/sytui-host-node/native-dependency-inventory.json"),
+      join(buildInputRoot, "packages/sytui/native-dependency-inventory.json"),
       buildInputRoot,
     ),
     licenseSourceManifest: digestRecord(
-      join(buildInputRoot, "packages/sytui-host-node/native-license-sources.json"),
+      join(buildInputRoot, "packages/sytui/native-license-sources.json"),
       buildInputRoot,
     ),
     notice: digestRecord(noticePath, buildInputRoot),
@@ -642,7 +639,7 @@ export function assertNativeArtifactAttestation({
   expectedSourceTreeSha256 = sourceTreeSha256(buildInputRoot),
 } = {}) {
   assertNativeBuildInputsClean({ root: buildInputRoot });
-  const buildHostRoot = join(buildInputRoot, "packages/sytui-host-node");
+  const buildHostRoot = join(buildInputRoot, "packages/sytui");
   if (!existsSync(artifactPath))
     throw new Error(
       `native provenance artifact is missing: ${relative(REPOSITORY_ROOT, artifactPath)}`,

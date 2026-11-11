@@ -13,7 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import nativeProvenanceSchema from "../../packages/sytui-host-node/native-provenance-schema.json" with { type: "json" };
+import nativeProvenanceSchema from "../../packages/sytui/native-provenance-schema.json" with { type: "json" };
 
 const ROOT = resolve(import.meta.dirname, "../..");
 
@@ -157,17 +157,17 @@ export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
     }
   }
   cpSync(
-    join(ROOT, "packages/sytui-host-node/native-artifacts.json"),
-    join(fixture, "packages/sytui-host-node/native-artifacts.json"),
+    join(ROOT, "packages/sytui/native-artifacts.json"),
+    join(fixture, "packages/sytui/native-artifacts.json"),
   );
   for (const path of [
-    "packages/sytui-host-node/native-dependency-inventory.json",
-    "packages/sytui-host-node/native-license-sources.json",
-    "packages/sytui-host-node/native-provenance-schema.json",
-    "packages/sytui-host-node/scripts/build-native.mjs",
-    "packages/sytui-host-node/scripts/gnu-producer-linker.sh",
-    "packages/sytui-host-node/scripts/native-producer.mjs",
-    "packages/sytui-host-node/scripts/native-aggregate.mjs",
+    "packages/sytui/native-dependency-inventory.json",
+    "packages/sytui/native-license-sources.json",
+    "packages/sytui/native-provenance-schema.json",
+    "packages/sytui/scripts/build-native.mjs",
+    "packages/sytui/scripts/gnu-producer-linker.sh",
+    "packages/sytui/scripts/native-producer.mjs",
+    "packages/sytui/scripts/native-aggregate.mjs",
     "packages/sytui/scripts/native-provenance.mjs",
     "packages/sytui/scripts/native-provenance-inventory.mjs",
     "packages/sytui/scripts/native-provenance-schema.mjs",
@@ -179,10 +179,7 @@ export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
     mkdirSync(join(target, ".."), { recursive: true });
     cpSync(join(ROOT, path), target);
   }
-  const fixtureProvenanceSchemaPath = join(
-    fixture,
-    "packages/sytui-host-node/native-provenance-schema.json",
-  );
+  const fixtureProvenanceSchemaPath = join(fixture, "packages/sytui/native-provenance-schema.json");
   const fixtureProvenanceSchema = JSON.parse(readFileSync(fixtureProvenanceSchemaPath, "utf8"));
   const releaseToolchain = JSON.parse(
     readFileSync(join(fixture, "release-toolchain.json"), "utf8"),
@@ -498,7 +495,7 @@ function fixtureSourceProvenance({
     attestation: cell.attestation,
     artifact,
     source: {
-      config: fixtureFileRecord(fixture, "packages/sytui-host-node/native-artifacts.json"),
+      config: fixtureFileRecord(fixture, "packages/sytui/native-artifacts.json"),
       cargoLock: fixtureFileRecord(fixture, "Cargo.lock"),
     },
     toolchain: { rustc: null },
@@ -555,10 +552,7 @@ function fixtureSourceAttestation({
       specManifestDigest: specManifest.manifestDigest,
     },
     dependencyInventorySha256: JSON.parse(
-      readFileSync(
-        join(fixture, "packages/sytui-host-node/native-dependency-inventory.json"),
-        "utf8",
-      ),
+      readFileSync(join(fixture, "packages/sytui/native-dependency-inventory.json"), "utf8"),
     ).inventorySha256,
     noticeSha256: fixtureFileRecord(fixture, "THIRD-PARTY-NOTICES").sha256,
     noticeFiles: [fixtureFileRecord(fixture, "THIRD-PARTY-NOTICES")],
@@ -707,7 +701,7 @@ function writeFixtureCellInput({
     attestation: config.cell.attestation,
     artifact: config.artifact,
     source: {
-      config: fixtureFileRecord(fixture, "packages/sytui-host-node/native-artifacts.json"),
+      config: fixtureFileRecord(fixture, "packages/sytui/native-artifacts.json"),
       cargoLock: fixtureFileRecord(fixture, "Cargo.lock"),
     },
     toolchain: { rustc: null },
@@ -853,7 +847,7 @@ export function writeAggregateCandidate(
   } = {},
 ) {
   const config = JSON.parse(
-    readFileSync(join(fixture, "packages/sytui-host-node/native-artifacts.json"), "utf8"),
+    readFileSync(join(fixture, "packages/sytui/native-artifacts.json"), "utf8"),
   );
   const selectedIds = new Set(availableCellIds ?? config.cells.map((cell) => cell.id));
   const includedCells = config.cells.filter((cell) => selectedIds.has(cell.id));
@@ -864,7 +858,7 @@ export function writeAggregateCandidate(
   ) {
     throw new Error("fixture available cells must be distinct declared catalog entries");
   }
-  const packageRoot = join(fixture, "packages/sytui-host-node");
+  const packageRoot = join(fixture, "packages/sytui");
   const outputDirectory = join(packageRoot, config.artifactDirectory);
   mkdirSync(outputDirectory, { recursive: true });
   const sourceRoot = join(packageRoot, ".native-cells");
@@ -925,7 +919,7 @@ export function writeAggregateCandidate(
     checksums,
     provenanceCells,
     source: {
-      config: fixtureFileRecord(fixture, "packages/sytui-host-node/native-artifacts.json"),
+      config: fixtureFileRecord(fixture, "packages/sytui/native-artifacts.json"),
       cargoLock: fixtureFileRecord(fixture, "Cargo.lock"),
     },
     sourceNotices,
@@ -957,7 +951,7 @@ function readPackageDirectories() {
 
 function fixtureBuild(fixture, target) {
   const schema = JSON.parse(
-    readFileSync(join(fixture, "packages/sytui-host-node/native-provenance-schema.json"), "utf8"),
+    readFileSync(join(fixture, "packages/sytui/native-provenance-schema.json"), "utf8"),
   );
   const toolchain = schema.producerToolchains[target];
   assert.ok(toolchain);

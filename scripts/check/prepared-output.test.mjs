@@ -83,21 +83,21 @@ function fixture(parent = tmpdir()) {
     ["packages/demo/src/debug/probe.ts", "export const probe = true;\n"],
     ["packages/demo/dist/view.js", 'export const View = () => jsx("div");\n'],
     [
-      "packages/sytui-host-node/package.json",
+      "packages/sytui/package.json",
       '{"name":"@sytui/host-node","scripts":{"build":"npm run build:typescript && npm run build:native","build:typescript":"tsc -p tsconfig.build.json"},"native":{"artifact":"dist/native/sytui-napi.node"}}\n',
     ],
     [
-      "packages/sytui-host-node/tsconfig.build.json",
+      "packages/sytui/tsconfig.build.json",
       '{"compilerOptions":{"outDir":"dist","rootDir":"src"},"include":["src/**/*.ts"]}\n',
     ],
-    ["packages/sytui-host-node/src/index.ts", "export {};\n"],
-    ["packages/sytui-host-node/dist/index.js", "export {};\n"],
-    ["packages/sytui-host-node/dist/native/sytui-napi.node", "native artifact\n"],
+    ["packages/sytui/src/host/index.ts", "export {};\n"],
+    ["packages/sytui/dist/index.js", "export {};\n"],
+    ["packages/sytui/dist/native/sytui-napi.node", "native artifact\n"],
     [
-      "packages/sytui-host-node/dist/native/manifest.json",
+      "packages/sytui/dist/native/manifest.json",
       '{"built":{"artifact":{"path":"dist/native/sytui-napi.node"}}}\n',
     ],
-    ["packages/sytui-host-node/dist/native/provenance.json", "{}\n"],
+    ["packages/sytui/dist/native/provenance.json", "{}\n"],
     ["crates/engine/src/lib.rs", "pub fn run() {}\n"],
     ["scripts/build/build-packages.mjs", "build\n"],
     ["spec/sytui/manifest.json", "{}\n"],
@@ -170,8 +170,8 @@ void test("prepared outputs bind build inputs, toolchain, and emitted package ar
       "node_modules/csstype/index.d.ts",
       "node_modules/undici-types/index.d.ts",
       "packages/demo/dist/view.js",
-      "packages/sytui-host-node/dist/native/sytui-napi.node",
-      "packages/sytui-host-node/dist/native/provenance.json",
+      "packages/sytui/dist/native/sytui-napi.node",
+      "packages/sytui/dist/native/provenance.json",
     ]) {
       const file = join(root, path);
       const original = readFileSync(file);
@@ -187,11 +187,11 @@ void test("prepared outputs bind build inputs, toolchain, and emitted package ar
 
 void test("prepared outputs select the built platform artifact and reject paths outside native output", () => {
   const root = fixture();
-  const manifestPath = "packages/sytui-host-node/dist/native/manifest.json";
+  const manifestPath = "packages/sytui/dist/native/manifest.json";
   const artifact = "dist/native/sytui-napi-linux-x64-gnu.node";
   try {
-    rmSync(join(root, "packages/sytui-host-node/dist/native/sytui-napi.node"));
-    write(root, `packages/sytui-host-node/${artifact}`, "Linux artifact\n");
+    rmSync(join(root, "packages/sytui/dist/native/sytui-napi.node"));
+    write(root, `packages/sytui/${artifact}`, "Linux artifact\n");
     write(root, manifestPath, JSON.stringify({ built: { artifact: { path: artifact } } }));
     recordPreparedOutputs(root, capturePreparedInputs(root));
     assert.doesNotThrow(() => assertPreparedOutputs(root));

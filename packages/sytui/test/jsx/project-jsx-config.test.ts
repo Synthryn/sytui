@@ -102,7 +102,7 @@ describe("project JSX configuration", () => {
     expect(aliasTarget("sytui/jsx-dev-runtime")).toBe(
       join(projectRoot, "packages/sytui/src/jsx-dev-runtime.ts"),
     );
-    expect(aliasTarget("@sytui/jsx")).toBe(join(projectRoot, "packages/sytui-jsx/src/index.ts"));
+    expect(aliasTarget("@sytui/jsx")).toBe(join(projectRoot, "packages/sytui/src/jsx/index.ts"));
     expect(aliasTarget("@sytui/jsx/jsx-runtime")).toBeUndefined();
     expect(aliasTarget("@sytui/jsx/jsx-dev-runtime")).toBeUndefined();
     expect(aliasTarget("sytui-extra")).toBeUndefined();
@@ -123,8 +123,8 @@ describe("project JSX configuration", () => {
     const workspaceConfig = readJsonRecord(join(projectRoot, "tsconfig.sytui.json"));
     expect(workspaceConfig["compilerOptions"]).toMatchObject({
       paths: {
-        "@sytui/react/jsx-runtime": ["./packages/sytui-react/src/jsx-runtime.ts"],
-        "@sytui/react/jsx-dev-runtime": ["./packages/sytui-react/src/jsx-dev-runtime.ts"],
+        "@sytui/react/jsx-runtime": ["./packages/sytui/src/react/jsx-runtime.ts"],
+        "@sytui/react/jsx-dev-runtime": ["./packages/sytui/src/react/jsx-dev-runtime.ts"],
       },
     });
     const rootConfig = readJsonRecord(join(projectRoot, "tsconfig.json"));

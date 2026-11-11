@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { useRenderContext } from "@sytui/react";
+import { useRenderContext } from "sytui";
 import {
   Button,
   componentThemeCss,

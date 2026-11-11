@@ -39,7 +39,7 @@ const failureTestOptions = Object.freeze({
 test("proves published native frame to physical PTY selection and copy", testOptions, async (t) => {
   const evidenceDirectory = await mkdtemp(join(tmpdir(), "sytui-native-selection-"));
   t.after(() => rm(evidenceDirectory, { force: true, recursive: true }));
-  const host = await import("../../sytui-host-node/dist/index.js");
+  const host = await import("../dist/host/index.js");
   const artifactPath = host.resolveNativeArtifactPath();
   assert.equal(existsSync(artifactPath), true, `native artifact is missing: ${artifactPath}`);
 

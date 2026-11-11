@@ -726,7 +726,7 @@ void test("requires exact native and non-native engine key sets", () => {
   const cases = [
     {
       label: "native extra engine",
-      directory: "packages/sytui-host-node",
+      directory: "packages/sytui",
       mutate: (engines) => {
         engines.deno = ">=2";
       },

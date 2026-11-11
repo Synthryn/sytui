@@ -1,6 +1,6 @@
 {
   "schemaVersion": "0.2",
-  "packageName": "@sytui/host-node",
+  "packageName": "sytui",
   "crate": "sytui-napi",
   "artifactExtension": ".node",
   "runtimeAbi": "node-api-4",

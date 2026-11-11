@@ -107,14 +107,14 @@ exit, signal or fatal error.
 | Change                                | Owner                                            |
 | ------------------------------------- | ------------------------------------------------ |
 | Component behavior, props, docs       | `packages/sytui/src/components/<name>/`          |
-| Reconciler host mapping               | `packages/sytui-react/src/direct/`               |
+| Reconciler host mapping               | `packages/sytui/src/react/direct/`               |
 | Tailwind record compilation           | `packages/sytui/src/tailwind/`                   |
 | Style programs, layout, paint, motion | `crates/sytui-engine/`                           |
 | Kitty and cell output                 | `crates/sytui-engine/` (frame pipeline)          |
 | Session, commits, scheduling          | `crates/sytui-native-session/`                   |
 | Terminal modes, input, capabilities   | `crates/sytui-terminal/`                         |
 | Wire values and spec revisions        | `crates/sytui-protocol/`, `packages/sytui-spec/` |
-| Output writer, loader                 | `packages/sytui-host-node/`                      |
+| Output writer, loader                 | `packages/sytui/`                      |
 
 Keep a change in its owning layer. A new capability needs a versioned
 contract, an owner, bounded admission and an independent test before it

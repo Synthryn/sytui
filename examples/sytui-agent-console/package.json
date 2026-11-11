@@ -36,7 +36,6 @@
     "check": "npm run test && npm run lint && npm run format:check && npm run pack"
   },
   "dependencies": {
-    "@sytui/react": "0.0.0",
     "react": "19.3.0",
     "sytui": "0.0.0"
   },

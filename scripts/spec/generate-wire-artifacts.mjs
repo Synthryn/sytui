@@ -11,7 +11,7 @@ const checkedSpecRoot = resolve(repositoryRoot, "spec/sytui");
 const checkedMetadataPath = resolve(checkedSpecRoot, "native-wire.json");
 const checkedTypeScriptPath = resolve(
   repositoryRoot,
-  "packages/sytui-spec/src/generated/native-wire.ts",
+  "packages/sytui/src/spec/generated/native-wire.ts",
 );
 const mode = process.argv[2] ?? "--write";
 if (mode !== "--write" && mode !== "--check") {

@@ -1,65 +1,89 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
-import { workspaceSourceAliases } from "../../vitest.base.ts";
-import { sytuiVitestTestDefaults } from "../sytui-vitest.ts";
+import {
+  sytuiVitestTestDefaults,
+  workspaceOxcJsxOptions,
+  workspaceSourceAliases,
+} from "../../vitest.base.ts";
 
-export default defineConfig({
-  oxc: {
-    jsx: {
-      runtime: "automatic",
-      importSource: "sytui",
-    },
-  },
-  test: {
-    ...sytuiVitestTestDefaults(["test/**/*.test.ts", "test/**/*.test.tsx"]),
-  },
+const AREAS = ["spec", "core", "controllers", "jsx", "host", "react", "conformance"] as const;
+const TEST_FILES = ["test/**/*.test.ts", "test/**/*.test.tsx"];
+
+const controllersSuite = process.env.SYTUI_VITEST_SUITE;
+const controllersStress = process.env.SYTUI_VITEST_STRESS === "1";
+const controllersFull = controllersSuite === "all";
+const conformanceProfile = readConformanceProfile();
+
+function area(name: (typeof AREAS)[number]): { include: string[]; exclude?: string[] } {
+  if (name === "controllers") {
+    return {
+      include: [
+        controllersStress && !controllersFull
+          ? "test/controllers/**/*.stress.test.ts"
+          : "test/controllers/**/*.test.ts",
+      ],
+      exclude: controllersStress || controllersFull ? [] : ["test/controllers/**/*.stress.test.ts"],
+    };
+  }
+  if (name === "conformance") {
+    return {
+      include:
+        conformanceProfile === "stress"
+          ? ["test/conformance/**/*.stress.test.ts"]
+          : ["test/conformance/**/*.test.ts", "test/conformance/**/*.test.mjs"],
+      exclude: conformanceProfile === "fast" ? ["test/conformance/**/*.stress.test.ts"] : [],
+    };
+  }
+  return { include: [`test/${name}/**/*.test.ts`, `test/${name}/**/*.test.tsx`] };
+}
+
+export default defineConfig(({ command }) => ({
+  oxc: workspaceOxcJsxOptions(command),
   resolve: {
     alias: [
       {
         find: /^@sytui-test\/native-jsx\/(.+)$/u,
         replacement: fileURLToPath(new URL("./test/support/native-jsx/$1.ts", import.meta.url)),
       },
-      {
-        find: /^@sytui\/core\/_private\/interaction-admission$/u,
-        replacement: fileURLToPath(
-          new URL("../sytui-core/src/interaction-admission-private.ts", import.meta.url),
-        ),
-      },
-      {
-        find: /^@sytui\/core\/_private\/native-background-trace$/u,
-        replacement: fileURLToPath(
-          new URL("../sytui-core/src/native-background-trace-private.ts", import.meta.url),
-        ),
-      },
-      {
-        find: /^@sytui\/core$/u,
-        replacement: fileURLToPath(new URL("../sytui-core/src/index.ts", import.meta.url)),
-      },
-      {
-        find: /^@sytui\/spec$/u,
-        replacement: fileURLToPath(new URL("../sytui-spec/src/index.ts", import.meta.url)),
-      },
-      {
-        find: /^@sytui\/jsx$/u,
-        replacement: fileURLToPath(new URL("../sytui-jsx/src/index.ts", import.meta.url)),
-      },
-      {
-        find: /^@sytui\/host-node$/u,
-        replacement: fileURLToPath(new URL("../sytui-host-node/src/index.ts", import.meta.url)),
-      },
-      {
-        find: /^@sytui\/host-node\/_private\/native-cell-opacity-error$/u,
-        replacement: fileURLToPath(
-          new URL("../sytui-host-node/src/native-cell-opacity-error-private.ts", import.meta.url),
-        ),
-      },
-      {
-        find: /^@sytui\/host-node\/_private\/native-input-publication$/u,
-        replacement: fileURLToPath(
-          new URL("../sytui-host-node/src/native-input-publication-private.ts", import.meta.url),
-        ),
-      },
       ...workspaceSourceAliases(),
     ],
   },
-});
+  test: {
+    ...sytuiVitestTestDefaults(TEST_FILES),
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "facade",
+          include: TEST_FILES,
+          exclude: [
+            ...AREAS.map((name) => `test/${name}/**`),
+            "test/support/**",
+            "test/fixtures/**",
+            "**/node_modules/**",
+          ],
+        },
+      },
+      ...AREAS.map((name) => ({
+        extends: true as const,
+        test: {
+          name,
+          ...area(name),
+          ...(name === "host" ? { fileParallelism: false } : {}),
+          ...(name === "host" || name === "react" || name === "conformance"
+            ? { testTimeout: 30_000 }
+            : {}),
+        },
+      })),
+    ],
+  },
+}));
+
+function readConformanceProfile(): "all" | "fast" | "stress" {
+  const configured = process.env.SYTUI_TEST_PROFILE;
+  if (configured === "all" || configured === "fast" || configured === "stress") return configured;
+  if (configured !== undefined) {
+    throw new Error("SYTUI_TEST_PROFILE must be all, fast, or stress");
+  }
+  return process.env.SYTUI_TEST_STRESS === "1" ? "stress" : "fast";
+}
