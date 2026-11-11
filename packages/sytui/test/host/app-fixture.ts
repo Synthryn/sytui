@@ -6,8 +6,8 @@ import {
   FocusManager,
   HitTester,
   type CommandInvocation,
-} from "@sytui/core";
-import type { ResourceProfile, RouteEvidence } from "@sytui/spec";
+} from "../../src/core/index.ts";
+import type { ResourceProfile, RouteEvidence } from "../../src/spec/index.ts";
 import {
   CapabilityLedger,
   createTerminalApp,
@@ -26,7 +26,7 @@ import {
   type PosixTtyRouteConfiguration,
   type WriterSink,
   type InputKeyEvent,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 import { frame } from "./frame-fixture.ts";
 const HASH = "a".repeat(64);
 const NEVER = new Promise<void>(() => undefined);

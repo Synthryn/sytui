@@ -4,8 +4,8 @@ import type {
   NativeOverlayNaturalCommit,
   NativeOverlayPlan,
   SliceHandle,
-} from "@sytui/jsx";
-import type { DirectInstance } from "@sytui/react";
+} from "./jsx/index.ts";
+import type { DirectInstance } from "./react/index.ts";
 import { isFocusable } from "./direct-interaction-props.ts";
 import { placeOverlay, type PlacementRect } from "./overlay-placement.ts";
 

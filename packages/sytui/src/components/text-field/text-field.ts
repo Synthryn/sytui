@@ -1,5 +1,5 @@
 import { createElement, type ReactElement, type Ref } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { FieldErrorContext } from "../field-error/field-error.ts";
 import { LabelContext } from "../label/label.ts";
 import { TextContext } from "../text/text.ts";

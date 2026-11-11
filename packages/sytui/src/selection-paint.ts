@@ -1,9 +1,9 @@
-import { NativeInputIdleError } from "@sytui/host-node/_private/native-input-publication";
+import { NativeInputIdleError } from "./host/native-input-publication-private.ts";
 import { SelectionPaintCustody, type PaintOwner } from "./native-facade-capabilities.ts";
 import { nativeOutputWatermark } from "./native-facade-output.ts";
 import { assertNativeFacadeRuntimeHealthy } from "./native-facade-validation.ts";
 import { isDeepStrictEqual } from "node:util";
-import type { TextSelectionController } from "@sytui/controllers";
+import type { TextSelectionController } from "./controllers/index.ts";
 import type {
   NativeOrchestrator,
   NativeSessionHandle,
@@ -17,7 +17,7 @@ import type {
   InputKeyEvent,
   InputMouseEvent,
   InputInteractionPublicationLease,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 import {
   assertTerminalPresentationLease,
   prepareNativePresentationBridge,
@@ -26,8 +26,8 @@ import {
   recordTerminalSelectionInput,
   type NativePresentationReceipt,
   type RenderPublicationAttempt,
-} from "@sytui/host-node/_private/render-publication";
-import { sameSelectionPresentationFrame } from "@sytui/jsx";
+} from "./host/render-publication-private.ts";
+import { sameSelectionPresentationFrame } from "./jsx/index.ts";
 import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
 import type { RootPublicationContext } from "./native-facade-root-apply.ts";
 import type {

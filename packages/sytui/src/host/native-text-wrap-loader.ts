@@ -1,4 +1,4 @@
-import type { TextWrapProvider } from "@sytui/jsx";
+import type { TextWrapProvider } from "../jsx/index.ts";
 
 import { loadNativeBinding } from "./native-loader.ts";
 import { NativeLoaderError } from "./native-loader-error.ts";

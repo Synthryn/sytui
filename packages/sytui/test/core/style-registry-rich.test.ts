@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeSnapshot } from "../src/style-registry-normalize.ts";
+import { normalizeSnapshot } from "../../src/core/style-registry-normalize.ts";
 import {
   createStyleRegistry,
   CURRENT_STYLE_CATALOG_REVISION,
@@ -7,7 +7,7 @@ import {
   type StyleRegistryRegistrationInput,
   type StyleInitialGradient,
   type StyleSemanticColor,
-} from "../src/style-registry.ts";
+} from "../../src/core/style-registry.ts";
 
 function snapshot(initialValue: unknown, kind = "gradient"): Record<string, unknown> {
   return {

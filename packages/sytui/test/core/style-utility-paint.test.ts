@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME, compileStyle, resolveTheme } from "../src/style.ts";
-import { createMutableStyle } from "../src/style-utilities.ts";
-import { applyPaintUtility, validatePaintUtility } from "../src/style-utility-paint.ts";
+import { DEFAULT_THEME, compileStyle, resolveTheme } from "../../src/core/style.ts";
+import { createMutableStyle } from "../../src/core/style-utilities.ts";
+import { applyPaintUtility, validatePaintUtility } from "../../src/core/style-utility-paint.ts";
 
 function resolvedDefaultTheme() {
   const result = resolveTheme(DEFAULT_THEME);

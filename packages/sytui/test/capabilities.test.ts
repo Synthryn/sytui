@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CapabilityLedger } from "@sytui/host-node";
+import { CapabilityLedger } from "../src/host/index.ts";
 import {
   createCapabilityInspection,
   createNativeVectorGraphicsEvidenceSource,

@@ -1,5 +1,5 @@
 import { createElement, type ReactElement, type ReactNode } from "react";
-import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
+import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "../src/core/index.ts";
 import {
   InputInteractionHost,
   createNativeInteractionRouteBridge,
@@ -7,9 +7,9 @@ import {
   type NativeInputAdmission,
   type NativeInteractionRouteBridge,
   type SemanticEvent,
-} from "@sytui/host-node";
-import type { SliceHandle } from "@sytui/jsx";
-import { createDirectRoot, type DirectRoot } from "@sytui/react";
+} from "../src/host/index.ts";
+import type { SliceHandle } from "../src/jsx/index.ts";
+import { createDirectRoot, type DirectRoot } from "../src/react/index.ts";
 import { createDirectEvents, type DirectInputHooks } from "../src/direct-events.ts";
 import {
   createDirectInteractionGraph,

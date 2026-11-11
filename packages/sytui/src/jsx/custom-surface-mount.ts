@@ -7,8 +7,8 @@ import type {
   CustomSurfaceSnapshot,
   CustomSurfaceStyle,
   UnicodeProfileId,
-} from "@sytui/core";
-import type { ContractResult } from "@sytui/spec";
+} from "../core/index.ts";
+import type { ContractResult } from "../spec/index.ts";
 
 import { createElement, createViewportElement } from "./elements.ts";
 import { nativeAdmissionFor, type NativeSurfaceAdmission } from "./native-admission.ts";

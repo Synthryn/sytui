@@ -5,7 +5,7 @@ import {
   type InteractionResult,
   type PointerOutcome,
   type PointerRouter,
-} from "@sytui/core";
+} from "../core/index.ts";
 import {
   isCompleteArtifactSnapshot,
   type InputInteractionArtifactPreparation,

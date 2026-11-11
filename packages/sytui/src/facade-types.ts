@@ -1,10 +1,10 @@
 import type { DirectFramePayload } from "./host-source.ts";
 import type * as PublicTypes from "./public-types.ts";
-import type { NativeSessionHandle } from "@sytui/host-node";
-import type { UIActionRegistry } from "@sytui/jsx";
+import type { NativeSessionHandle } from "./host/index.ts";
+import type { UIActionRegistry } from "./jsx/index.ts";
 import type { SytuiActionHandlers, SytuiActionPolicy, SytuiInputBinding } from "./input-binding.ts";
 import type { SytuiCapabilityInspection, SytuiClipboard } from "./capabilities.ts";
-import type { TextSelectionController } from "@sytui/controllers";
+import type { TextSelectionController } from "./controllers/index.ts";
 
 declare const SYTUI_APP_STATE: unique symbol;
 

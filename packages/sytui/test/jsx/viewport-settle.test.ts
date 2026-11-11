@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createViewportElement, resolveViewportTree, Text, View } from "../src/elements.ts";
-import type { UIElement, ViewportLayoutMeasure } from "../src/types-element.ts";
+import { createViewportElement, resolveViewportTree, Text, View } from "../../src/jsx/elements.ts";
+import type { UIElement, ViewportLayoutMeasure } from "../../src/jsx/types-element.ts";
 
 /** Layout that places every target at `columns`. */
 function placeAt(columns: number): ViewportLayoutMeasure {

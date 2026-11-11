@@ -8,7 +8,7 @@ import {
   type CssDeclaration,
   type CssToken,
   type CssTypedDeclaration,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 import { type ResolvedStyleDeclaration, type StyleCascadeDeclaration } from "./style-cascade.ts";
 import { StyleInputError, styleFailure } from "./style-validation.ts";

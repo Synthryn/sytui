@@ -8,7 +8,7 @@ import {
   type AccessibilityBridgeProjection,
   type AccessibilityBridgeSnapshotMessage,
   type AccessibilityProjectionInput,
-} from "@sytui/core";
+} from "../core/index.ts";
 import {
   ACCESSIBILITY_REVISION,
   contractErrorContext,
@@ -18,7 +18,7 @@ import {
   type AccessibilitySnapshot,
   type BridgeAction,
   type ContractResult,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 import { AccessibilityNativeHostError } from "./accessibility-host-error.ts";
 import {
   ACCESSIBILITY_REVISION_02_ROLES,

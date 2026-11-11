@@ -1,11 +1,11 @@
-import { admitInteractionInput } from "@sytui/core/_private/interaction-admission";
+import { admitInteractionInput } from "../core/interaction-admission-private.ts";
 import {
   type FocusManager,
   type InteractionResult,
   type KeyboardRouter,
   type KeyboardOutcome,
   type PointerOutcome,
-} from "@sytui/core";
+} from "../core/index.ts";
 import type { InputInteractionReceipt, InputInteractionRoute } from "./interaction-host.ts";
 import type { InputParserEvent } from "./input-parser-types.ts";
 import type { InputKeyEvent, InputPasteEvent, InputTextEvent } from "./index.ts";

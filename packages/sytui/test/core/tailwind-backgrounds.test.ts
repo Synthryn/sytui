@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { compileStyle } from "../src/style.ts";
+import { compileStyle } from "../../src/core/style.ts";
 import {
   MAX_TAILWIND_BACKGROUND_LENGTH,
   composeTailwindBackgroundUtilities,
@@ -9,7 +9,7 @@ import {
   paintForTailwindBackground,
   type TailwindBackgroundIntent,
   type TailwindBackgroundParseResult,
-} from "../src/tailwind-backgrounds.ts";
+} from "../../src/core/tailwind-backgrounds.ts";
 
 function requireBackground(result: TailwindBackgroundParseResult): TailwindBackgroundIntent {
   if (!result.ok) {

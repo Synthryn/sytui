@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createNativeOrchestrator, type NativeRenderFeedbackLoop } from "../src/index.ts";
+import { createNativeOrchestrator, type NativeRenderFeedbackLoop } from "../../src/host/index.ts";
 import { FakeSource, fakeSession } from "./native-orchestrator-fixtures.ts";
 
 async function macrotask(): Promise<void> {

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { compileStyle, DEFAULT_THEME, resolveTheme } from "../src/style.ts";
-import { styleDiagnosticFailureFromError } from "../src/style-diagnostics.ts";
-import { createMutableStyle } from "../src/style-utilities.ts";
+import { compileStyle, DEFAULT_THEME, resolveTheme } from "../../src/core/style.ts";
+import { styleDiagnosticFailureFromError } from "../../src/core/style-diagnostics.ts";
+import { createMutableStyle } from "../../src/core/style-utilities.ts";
 import {
   applyTypographyUtility,
   validateTypographyUtility,
-} from "../src/style-utility-typography.ts";
+} from "../../src/core/style-utility-typography.ts";
 
 function resolvedDefaultTheme() {
   const result = resolveTheme(DEFAULT_THEME);

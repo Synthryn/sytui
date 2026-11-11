@@ -1,4 +1,4 @@
-import type { CellFrame } from "@sytui/spec";
+import type { CellFrame } from "../../src/spec/index.ts";
 
 const HASH = "a".repeat(64);
 

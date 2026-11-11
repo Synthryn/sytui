@@ -1,4 +1,4 @@
-/** @jsxImportSource @sytui/react */
+/** @jsxImportSource sytui */
 import { useState, useSyncExternalStore, type ReactElement } from "react";
 import {
   Button,

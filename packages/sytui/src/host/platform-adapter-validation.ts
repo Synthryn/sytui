@@ -1,6 +1,6 @@
 import { types as nodeTypes } from "node:util";
 
-import { validateContractValue, type RouteEvidence, type RouteHop } from "@sytui/spec";
+import { validateContractValue, type RouteEvidence, type RouteHop } from "../spec/index.ts";
 
 import type { ConptyBuildConfiguration, PlatformAdapterError } from "./platform-adapter.ts";
 

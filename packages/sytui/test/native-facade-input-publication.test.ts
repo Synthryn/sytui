@@ -10,9 +10,9 @@ import {
   type NativeTargetBinding,
   type NodeTerminalNativeInputIngress,
   type NodeTerminalNativeInputResult,
-} from "@sytui/host-node";
-import { attachNativeRecordHitTest } from "@sytui/host-node/_private/native-input-publication";
-import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
+} from "../src/host/index.ts";
+import { attachNativeRecordHitTest } from "../src/host/native-input-publication-private.ts";
+import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "../src/core/index.ts";
 import { createElement, type ReactNode } from "react";
 import {
   attachNativeFacade,

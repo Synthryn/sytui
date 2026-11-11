@@ -14,7 +14,7 @@ import {
 import { basename, dirname, join, relative, resolve, win32 } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
-import provenanceSchema from "../../sytui-host-node/native-provenance-schema.json" with { type: "json" };
+import provenanceSchema from "../native-provenance-schema.json" with { type: "json" };
 import { pinnedReleaseToolchainIdentity } from "../../../scripts/release/release-toolchain.mjs";
 import {
   assertCargoConfigurationIsHermetic,
@@ -26,7 +26,7 @@ import {
   resolveAggregateInputFile,
   verifyArtifactChecksumSidecar,
   verifyCompatibilityAttestation,
-} from "../../sytui-host-node/scripts/build-native.mjs";
+} from "./build-native.mjs";
 import {
   assertNativeArtifactAttestation,
   assertNativeAggregateRecords,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AgentStreamController } from "@sytui/controllers";
+import { AgentStreamController } from "../src/controllers/index.ts";
 import { createElement, type ReactNode } from "react";
 import { createSourceScheduler } from "../src/index.ts";
 import { createTestFrameSource } from "./support/host-source.ts";

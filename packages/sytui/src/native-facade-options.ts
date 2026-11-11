@@ -9,8 +9,8 @@ import type {
   NativeTextSelection,
   NativeSessionOwnership,
   NodeTerminalNativeInputIngress,
-} from "@sytui/host-node";
-import type { MotionAuthoringNativeAdapter, StyleEnvironment, StyleTheme } from "@sytui/core";
+} from "./host/index.ts";
+import type { MotionAuthoringNativeAdapter, StyleEnvironment, StyleTheme } from "./core/index.ts";
 import type { NativeRootCommitSource } from "./native-root.ts";
 import type { UIViewport } from "./public-types.ts";
 import type { FrameSource } from "./host-source.ts";

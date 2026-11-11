@@ -1,10 +1,10 @@
-/** @jsxImportSource @sytui/react */
+/** @jsxImportSource sytui */
 import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { createElement, useState, type ReactElement } from "react";
-import { encodeSliceMutationCommit, SLICE_PROTOCOL_REVISION } from "@sytui/jsx";
+import { encodeSliceMutationCommit, SLICE_PROTOCOL_REVISION } from "../src/jsx/index.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDirectAppAssembly } from "../src/direct-app-assembly.ts";
 import { createHostedApp } from "../src/react-app.ts";

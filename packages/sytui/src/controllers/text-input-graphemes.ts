@@ -3,7 +3,7 @@ import {
   DEFAULT_UNICODE_PROFILE,
   unicodeProfileCellWidth,
   type UnicodeProfileId,
-} from "@sytui/core";
+} from "../core/index.ts";
 
 const graphemeSegmenter = new Intl.Segmenter("en", { granularity: "grapheme" });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
-import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
+import { registerLoadedNativeSession } from "../src/host/native.ts";
 import { type SytuiApp } from "../src/index.ts";
 import { FramedFakeNativeSession, withTimeout } from "./native-facade-fixtures.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";

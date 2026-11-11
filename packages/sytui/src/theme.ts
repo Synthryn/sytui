@@ -3,7 +3,7 @@ import {
   defineTheme as defineCoreTheme,
   glyph as coreGlyph,
   token as coreToken,
-} from "@sytui/core";
+} from "./core/index.ts";
 
 import type {
   SytuiAuthorStyle,
@@ -17,8 +17,8 @@ import type {
   StyleEnvironment,
 } from "./public-types.ts";
 
-export { assessStyleContrast, DEFAULT_STYLE_CONTRAST_RATIO, styleContrastRatio } from "@sytui/core";
-export type { StyleContrastResult } from "@sytui/core";
+export { assessStyleContrast, DEFAULT_STYLE_CONTRAST_RATIO, styleContrastRatio } from "./core/index.ts";
+export type { StyleContrastResult } from "./core/index.ts";
 
 /** A token reference that remains assignable to public style string fields. */
 declare const THEME_TOKEN: unique symbol;

@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import type { DateSegment as DateSegmentData, DateValue } from "react-stately/useDateFieldState";
 import { useHover } from "../shared/hover.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";

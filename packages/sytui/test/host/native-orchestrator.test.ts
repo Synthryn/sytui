@@ -1,12 +1,12 @@
 import { encodedKey, FakeSource, fakeSession, target } from "./native-orchestrator-fixtures.ts";
 import { describe, expect, it, vi } from "vitest";
-import type { MotionCompilation } from "@sytui/core";
+import type { MotionCompilation } from "../../src/core/index.ts";
 import type {
   NativeMotionCancelIntent,
   NativeMotionStartIntent,
   MutationTransactionAllocator,
   SlicePropertyValue,
-} from "@sytui/jsx";
+} from "../../src/jsx/index.ts";
 
 import {
   createNativeOrchestrator,
@@ -18,9 +18,9 @@ import {
   type NativeOrchestratorSource,
   type NativeSessionHandle,
   type NativeSemanticEvent,
-} from "../src/index.ts";
-import type { NativeCommitSubmission } from "../src/native.ts";
-import { MAX_NATIVE_MUTATION_COMMIT_BYTES } from "../src/native-recovery-snapshot.ts";
+} from "../../src/host/index.ts";
+import type { NativeCommitSubmission } from "../../src/host/native.ts";
+import { MAX_NATIVE_MUTATION_COMMIT_BYTES } from "../../src/host/native-recovery-snapshot.ts";
 
 const cancelMotionIntent: NativeMotionCancelIntent = Object.freeze({
   kind: "cancel",

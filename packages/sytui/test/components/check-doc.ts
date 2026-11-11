@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { API, SignatureKind } from "typescript/unstable/sync";
 import { expect } from "vitest";
-import { latestFocusHost, type DirectInstance } from "@sytui/react";
+import { latestFocusHost, type DirectInstance } from "../../src/react/index.ts";
 import { DEMO_REGION, type ComponentDoc } from "../../src/components/shared/doc.ts";
 import { DEFAULT_TOOLTIP_DELAY } from "../../src/components/tooltip/tooltip-trigger.ts";
 import { mount, type Mounted } from "./support.ts";

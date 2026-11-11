@@ -6,8 +6,8 @@ import {
   type KeyModifier,
   type KeyStroke,
   type PointerEventMetadata,
-} from "@sytui/core";
-import type { ActionBinding, SceneSnapshot } from "@sytui/spec";
+} from "../core/index.ts";
+import type { ActionBinding, SceneSnapshot } from "../spec/index.ts";
 
 const MAX_HANDLERS = 4_096;
 /** Keep layered action ownership bounded per registry. */

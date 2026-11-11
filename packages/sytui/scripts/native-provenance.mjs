@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import provenanceSchema from "../../sytui-host-node/native-provenance-schema.json" with { type: "json" };
+import provenanceSchema from "../native-provenance-schema.json" with { type: "json" };
 import { createNativeProvenanceSchema } from "./native-provenance-schema.mjs";
 import * as provenanceFormat from "./native-provenance-format.mjs";
 import {

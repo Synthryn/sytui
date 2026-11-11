@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { useInputElement, type InputProps } from "../text-field/input.ts";
 

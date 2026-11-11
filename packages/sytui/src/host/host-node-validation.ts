@@ -7,7 +7,7 @@ import {
   type CapabilitySnapshot,
   type RouteEvidence,
   type TerminalTransaction,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 import type { CapabilityLedgerSnapshot } from "./capability.ts";
 import { ModeLeaseError } from "./mode-lease.ts";

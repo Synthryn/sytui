@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyFlexGridUtility, validateFlexGridUtility } from "../src/utility-flex-grid.ts";
+import { applyFlexGridUtility, validateFlexGridUtility } from "../../src/core/utility-flex-grid.ts";
 
 function requireUnsupported(operation: () => unknown): void {
   let cause: unknown;

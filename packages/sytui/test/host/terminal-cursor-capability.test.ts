@@ -7,7 +7,7 @@ import {
   type NodeTerminalEnvironment,
   type StdioInputStream,
   type StdioOutputStream,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 class TestInput extends EventEmitter implements StdioInputStream {
   readonly columns = 20;

@@ -1,5 +1,5 @@
 import { attachNativeDispatchGuard } from "./interaction-native-dispatch.ts";
-import type { InteractionError, InteractionResult } from "@sytui/core";
+import type { InteractionError, InteractionResult } from "../core/index.ts";
 import type { InputInteractionHost, InputInteractionReceipt } from "./interaction-host.ts";
 import type { InputParserEvent } from "./input-parser-types.ts";
 import type { NativeInputRecord } from "./native.ts";

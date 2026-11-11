@@ -5,7 +5,7 @@ import {
   type ControllerDispatch,
   type ControllerInput,
   type TextInputSnapshot,
-} from "../src/index.ts";
+} from "../../src/controllers/index.ts";
 
 function dispatch(
   controller: TextInputController,

@@ -4,10 +4,10 @@ import {
   type CustomSurfaceRenderDescriptor,
   type CustomSurfaceSnapshot,
   type CustomSurfaceStyle,
-} from "@sytui/core";
+} from "../../src/core/index.ts";
 import { describe, expect, it } from "vitest";
-import type { ContractResult } from "@sytui/spec";
-import * as publicJsx from "../src/index.ts";
+import type { ContractResult } from "../../src/spec/index.ts";
+import * as publicJsx from "../../src/jsx/index.ts";
 import { readFile } from "node:fs/promises";
 
 import {
@@ -16,12 +16,12 @@ import {
   Text,
   createViewportElement,
   type CustomSurfaceMountOptions,
-} from "../src/index.ts";
+} from "../../src/jsx/index.ts";
 import {
   createRenderContext,
   withNativeAdmission,
   type NativeSurfaceAdmission,
-} from "../src/native-admission.ts";
+} from "../../src/jsx/native-admission.ts";
 
 function requiredSurface<Slot>(
   result: ReturnType<typeof createCustomSurface<Slot>>,
@@ -291,7 +291,7 @@ describe("mountCustomSurface", () => {
   });
 
   it("does not publish the low-level admission subpath", async () => {
-    const packageJson = await readFile(new URL("../package.json", import.meta.url), "utf8");
+    const packageJson = await readFile(new URL("../../package.json", import.meta.url), "utf8");
     expect(packageJson).not.toContain('"./_private/native-admission"');
   });
 });

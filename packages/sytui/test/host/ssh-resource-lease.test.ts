@@ -3,8 +3,8 @@ import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 
 const execFileAsync = promisify(execFile);
-const LEASE_MODULE_URL = new URL("../src/ssh-resource-lease.ts", import.meta.url).href;
-const PACKAGE_ROOT = new URL("..", import.meta.url);
+const LEASE_MODULE_URL = new URL("../../src/host/ssh-resource-lease.ts", import.meta.url).href;
+const PACKAGE_ROOT = new URL("../..", import.meta.url);
 const REGISTRY_KEY = "sytui.ssh.remote-resource-lease-registry";
 const MARKER_KEY = "sytui.ssh.remote-resource-lease";
 

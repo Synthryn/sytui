@@ -1,4 +1,4 @@
-import { NATIVE_WIRE_MUTATION_TAGS } from "@sytui/spec";
+import { NATIVE_WIRE_MUTATION_TAGS } from "../spec/index.ts";
 import type { SliceMutation, SliceRevision } from "./mutation-slice.ts";
 import {
   STYLE_AUTHORING_DIGEST,

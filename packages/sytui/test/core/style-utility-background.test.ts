@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { compileStyle } from "../src/index.ts";
+import { compileStyle } from "../../src/core/index.ts";
 
 function gradientOf(utilities: string) {
   const result = compileStyle({ utilities });

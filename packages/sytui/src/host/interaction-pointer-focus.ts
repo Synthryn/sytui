@@ -1,4 +1,4 @@
-import { type EventDispatcher } from "@sytui/core";
+import { type EventDispatcher } from "../core/index.ts";
 import { pointerTargetEnabled } from "./interaction-wheel.ts";
 
 /**

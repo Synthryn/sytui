@@ -572,7 +572,7 @@ async function assertPackedNativeArtifactFailure(destination, runtime, runtimeNa
     runtime,
     [
       "-e",
-      'import { resolveNativeArtifactPath } from "@sytui/host-node"; process.stdout.write(resolveNativeArtifactPath());',
+      'import { resolveNativeArtifactPath } from "../src/host/index.ts"; process.stdout.write(resolveNativeArtifactPath());',
     ],
     { cwd: destination, maxBuffer: 1_000_000 },
   );

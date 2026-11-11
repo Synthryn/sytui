@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const core = await import("@sytui/core");
-const nativeBackgroundTrace = await import("@sytui/core/_private/native-background-trace");
+const core = await import("../../src/core/index.ts");
+const nativeBackgroundTrace = await import("../../src/core/native-background-trace-private.ts");
 
 const PUBLIC_FACTORIES = Object.freeze([
   "createAccessibilityBridge",

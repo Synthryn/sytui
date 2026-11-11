@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { parseJsonStrict, type JsonValue } from "@sytui/spec";
+import { parseJsonStrict, type JsonValue } from "../src/spec/index.ts";
 
-import { createGoldenArtifact, formatStructuralDiff, structuralDiff } from "../src/index.ts";
+import { createGoldenArtifact, formatStructuralDiff, structuralDiff } from "../test/support/conformance/index.ts";
 
 interface Arguments {
   readonly input: string;

@@ -5,7 +5,7 @@ import {
   type NativeCommitSubmission,
   type NativeSemanticEvent,
   type NativeSessionHandle,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 function fakeSession(
   events: readonly NativeSemanticEvent[],

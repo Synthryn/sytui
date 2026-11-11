@@ -2,7 +2,7 @@ import {
   NATIVE_WIRE_CONTRACT_ID,
   NATIVE_WIRE_REVISION,
   NATIVE_WIRE_SPEC_REVISION,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 import { readFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { sha256Hex } from "./native-hash.ts";

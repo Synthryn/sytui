@@ -5,7 +5,7 @@ import {
   type ContractErrorCode,
   type ContractResult,
   type LengthValue,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 import type { StyleAttribute, StyleCapabilities } from "./style.ts";
 import {

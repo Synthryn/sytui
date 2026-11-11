@@ -1,4 +1,4 @@
-import { validateContractValue } from "@sytui/spec";
+import { validateContractValue } from "../spec/index.ts";
 
 import { TerminalAppError } from "./app.ts";
 import { CapabilityLedger } from "./capability.ts";

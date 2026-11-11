@@ -4,8 +4,8 @@ import {
   createNativeSession,
   type NativeAppliedCommit,
   type NativeSessionHandle,
-} from "@sytui/host-node";
-import { HostIdentityReconciler, Text, View, jsx } from "@sytui/jsx";
+} from "../src/host/index.ts";
+import { HostIdentityReconciler, Text, View, jsx } from "../src/jsx/index.ts";
 
 const sessions: NativeSessionHandle[] = [];
 const NATIVE_RUNTIME_SUPPORTED = /^2[2-4]\./u.test(process.versions.node);

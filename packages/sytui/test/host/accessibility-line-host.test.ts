@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { ACCESSIBILITY_BRIDGE_REVISION, type AccessibilityProjectionInput } from "@sytui/core";
-import { parseJsonStrict, type BridgeAction, type JsonObject, type JsonValue } from "@sytui/spec";
+import { ACCESSIBILITY_BRIDGE_REVISION, type AccessibilityProjectionInput } from "../../src/core/index.ts";
+import { parseJsonStrict, type BridgeAction, type JsonObject, type JsonValue } from "../../src/spec/index.ts";
 import {
   ACCESSIBILITY_LINE_PROTOCOL,
   ACCESSIBILITY_LINE_PROTOCOL_REVISION,
@@ -9,7 +9,7 @@ import {
   createOptionalLineAccessibilityHost,
   type AccessibilityLineHost,
   type OptionalAccessibilityLineHostResult,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 const state = Object.freeze({ checked: null, disabled: false, expanded: null, selected: false });
 const input: AccessibilityProjectionInput = {

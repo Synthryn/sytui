@@ -1,4 +1,4 @@
-import type { LengthValue } from "@sytui/spec";
+import type { LengthValue } from "../spec/index.ts";
 
 import { isStyleGradientDirection } from "./style-gradient-direction.ts";
 import { invalid, validateColorReference, validateLength } from "./style-validation.ts";

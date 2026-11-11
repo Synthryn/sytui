@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createAccessibilitySnapshot, type AccessibilitySourceNode } from "../src/accessibility.ts";
+import { createAccessibilitySnapshot, type AccessibilitySourceNode } from "../../src/core/accessibility.ts";
 
 function project(state: AccessibilitySourceNode["state"]) {
   const result = createAccessibilitySnapshot({

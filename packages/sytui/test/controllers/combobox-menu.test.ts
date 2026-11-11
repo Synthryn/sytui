@@ -7,8 +7,8 @@ import {
   resolveInteractionTimingPolicy,
   type MenuSnapshot,
   type ControllerResult,
-} from "../src/index.ts";
-import type { MenuScheduler } from "../src/menu-controller.ts";
+} from "../../src/controllers/index.ts";
+import type { MenuScheduler } from "../../src/controllers/menu-controller.ts";
 
 function value<Value>(result: ControllerResult<Value>): Value {
   if (!result.ok) throw new Error(`unexpected controller failure: ${result.error.code}`);

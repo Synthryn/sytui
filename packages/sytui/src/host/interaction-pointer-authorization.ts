@@ -4,7 +4,7 @@ import {
   type FocusManager,
   type FocusScopeDefinition,
   type InteractionTarget,
-} from "@sytui/core";
+} from "../core/index.ts";
 import { pointerTargetEnabled } from "./interaction-wheel.ts";
 
 type FocusLookup = Pick<FocusManager, "allowsNode" | "state">;

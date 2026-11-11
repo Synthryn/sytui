@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseCssDeclarationsOrThrow, parseCssValueOrThrow } from "@sytui/spec";
+import { parseCssDeclarationsOrThrow, parseCssValueOrThrow } from "../../src/spec/index.ts";
 
 import {
   MAX_STYLE_CASCADE_RULES,
@@ -11,7 +11,7 @@ import {
   selectorSpecificity,
   STYLE_CASCADE_PRECEDENCE,
   type StyleCascadeResult,
-} from "../src/index.ts";
+} from "../../src/core/index.ts";
 
 function resultValue(result: StyleCascadeResult, property: string): unknown {
   return result.get(property)?.value;

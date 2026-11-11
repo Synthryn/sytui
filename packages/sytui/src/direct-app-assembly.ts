@@ -1,19 +1,19 @@
 import { inspect } from "node:util";
 import { createElement, type ReactNode } from "react";
-import { resolveTheme } from "@sytui/core";
-import { NativeMutationTransactionAllocator } from "@sytui/host-node";
-import { UIActionRegistry, type SliceHandle } from "@sytui/jsx";
+import { resolveTheme } from "./core/index.ts";
+import { NativeMutationTransactionAllocator } from "./host/index.ts";
+import { UIActionRegistry, type SliceHandle } from "./jsx/index.ts";
 import {
   createDirectRoot,
   type AppServices,
   type DirectRoot,
   type ReactRootCommittedObserver,
-} from "@sytui/react";
+} from "./react/index.ts";
 import {
   createClassPolicy,
   createDirectEnvironment,
   type DirectEnvironmentOptions,
-} from "@sytui/react/_internal/host";
+} from "./react/host-internal.ts";
 import { DirectFramePublisher } from "./direct-frame-publisher.ts";
 
 import { DirectFrameSignals, createDirectFrameSource } from "./direct-frame-source.ts";

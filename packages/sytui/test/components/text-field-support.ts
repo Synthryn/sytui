@@ -1,4 +1,4 @@
-import { latestFocusHost, type DirectInstance } from "@sytui/react";
+import { latestFocusHost, type DirectInstance } from "../../src/react/index.ts";
 
 /** Every mounted host element of `kind`, in tree order. */
 export function hostElements(kind: string): DirectInstance[] {

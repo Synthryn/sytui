@@ -1,5 +1,5 @@
-import canonicalValues from "../../../spec/sytui/canonical-values.json" with { type: "json" };
-import type { ScenarioEvent } from "@sytui/spec";
+import canonicalValues from "../../../../spec/sytui/canonical-values.json" with { type: "json" };
+import type { ScenarioEvent } from "../../src/spec/index.ts";
 import { describe, expect, it } from "vitest";
 import {
   authorizeGoldenUpdate,
@@ -17,7 +17,7 @@ import {
   type ScenarioRunnerError,
   type ScenarioRunnerResult,
   VirtualClock,
-} from "../src/index.ts";
+} from "../support/conformance/index.ts";
 
 const scenarioCase = canonicalValues.cases.find((entry) => entry.id === "scenario");
 if (scenarioCase === undefined) throw new Error("canonical scenario fixture is missing");

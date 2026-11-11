@@ -5,7 +5,7 @@ import {
   decodeSliceMutationBatch,
   encodeSliceMutationBatch,
   type SliceMutation,
-} from "../src/mutation-slice.ts";
+} from "../../src/jsx/mutation-slice.ts";
 
 const handle = { session: 1n, node: 7n, generation: 1n } as const;
 

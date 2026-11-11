@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_THEME } from "@sytui/core";
+import { DEFAULT_THEME } from "../../src/core/index.ts";
 
-import { createThemeProvider, defineTheme, glyph, Text, token, jsx } from "../src/index.ts";
+import { createThemeProvider, defineTheme, glyph, Text, token, jsx } from "../../src/jsx/index.ts";
 
 const theme = defineTheme({
   ...DEFAULT_THEME,

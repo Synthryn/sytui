@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
+import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "../../src/core/index.ts";
 import {
   InputInteractionHost,
   InputParser,
@@ -8,8 +8,8 @@ import {
   type InputMouseEvent,
   type InputInteractionCommandHandler,
   type InputParserEvent,
-} from "../src/index.ts";
-import { createWheelBurst } from "../src/interaction-wheel.ts";
+} from "../../src/host/index.ts";
+import { createWheelBurst } from "../../src/host/interaction-wheel.ts";
 
 function mouse(
   action: InputMouseEvent["action"],

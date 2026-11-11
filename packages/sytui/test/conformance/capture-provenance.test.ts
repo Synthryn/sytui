@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sha256Text } from "@sytui/spec";
+import { sha256Text } from "../../src/spec/index.ts";
 
 import {
   CAPTURE_PROVENANCE_SCHEMA,
@@ -9,7 +9,7 @@ import {
   hashCaptureBytes,
   validateCaptureEvidence,
   validateCaptureProvenance,
-} from "../src/capture-provenance.ts";
+} from "../support/conformance/capture-provenance.ts";
 
 function baseCapture(overrides: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
   return {

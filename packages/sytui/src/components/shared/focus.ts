@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, StateEvent } from "./events.ts";
 import { useKeyboard } from "./keyboard.ts";
 import { mergeRefs, useEvent } from "./utils.ts";

@@ -1,12 +1,12 @@
-import { emitPropertyMap } from "../src/mutation-batching.ts";
-import type { SliceMutation } from "../src/mutation-slice.ts";
+import { emitPropertyMap } from "../../src/jsx/mutation-batching.ts";
+import type { SliceMutation } from "../../src/jsx/mutation-slice.ts";
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME, compileStyle, type StyleTheme } from "@sytui/core";
+import { DEFAULT_THEME, compileStyle, type StyleTheme } from "../../src/core/index.ts";
 
-import { createElement } from "../src/elements.ts";
-import { createNativeBackgroundIntentResolver } from "../src/native-background-intent.ts";
-import { StyleRetention } from "../src/style-retention.ts";
+import { createElement } from "../../src/jsx/elements.ts";
+import { createNativeBackgroundIntentResolver } from "../../src/jsx/native-background-intent.ts";
+import { StyleRetention } from "../../src/jsx/style-retention.ts";
 
 function styleValue(
   styles: ReadonlyMap<string, { readonly kind: string; readonly value: unknown }>,

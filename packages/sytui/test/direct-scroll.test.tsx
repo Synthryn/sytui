@@ -1,4 +1,4 @@
-/** @jsxImportSource @sytui/react */
+/** @jsxImportSource sytui */
 import { createElement, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { render, type RenderResult } from "../src/testing.ts";

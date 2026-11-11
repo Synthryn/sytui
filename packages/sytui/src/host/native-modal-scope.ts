@@ -3,7 +3,7 @@ import type {
   InteractionError,
   InteractionResult,
   InteractionTarget,
-} from "@sytui/core";
+} from "../core/index.ts";
 
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 import type {

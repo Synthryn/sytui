@@ -4,12 +4,12 @@ import {
   getPreparingRenderPublication,
   subscribeAcceptedRenderPublication,
   type RenderPublicationAttempt,
-} from "@sytui/host-node/_private/render-publication";
+} from "./host/render-publication-private.ts";
 import type {
   NativeInteractionRouteBridge,
   NativeOrchestrator,
   NativeSessionHandle,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 import type { NativeRootCommit } from "./native-root.ts";
 import { nativeError } from "./native-output-boundary.ts";
 import {

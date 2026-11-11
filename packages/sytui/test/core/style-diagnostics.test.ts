@@ -10,8 +10,8 @@ import {
   normalizeStyleDiagnostic,
   normalizeStyleDiagnostics,
   styleDiagnosticFailure,
-} from "../src/style-diagnostics.ts";
-import { compileStyle } from "../src/style.ts";
+} from "../../src/core/style-diagnostics.ts";
+import { compileStyle } from "../../src/core/style.ts";
 
 function requireStyleError(result: ReturnType<typeof compileStyle>) {
   if (result.ok) throw new Error("expected style compilation to fail");

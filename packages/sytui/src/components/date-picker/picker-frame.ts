@@ -9,7 +9,7 @@ import {
   type ReactElement,
   type Ref,
 } from "react";
-import { instanceOfHandle, type DirectHandle } from "@sytui/react";
+import { instanceOfHandle, type DirectHandle } from "../../react/index.ts";
 import type { OverlayTriggerState } from "react-stately";
 import { ButtonContext, type ButtonProps } from "../button/button.ts";
 import { DateInputPeersContext } from "../date-field/date-field-shared.ts";

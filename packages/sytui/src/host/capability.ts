@@ -3,7 +3,7 @@ import {
   type CapabilityEvidenceRecord,
   type CapabilitySnapshot,
   type ContractCauseMetadata,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 const UINT64_MAX = 18_446_744_073_709_551_615n;
 const DEFAULT_MAX_FEATURES = 256;

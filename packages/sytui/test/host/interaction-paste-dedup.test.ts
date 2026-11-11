@@ -6,7 +6,7 @@ import {
   EventDispatcher,
   FocusManager,
   HitTester,
-} from "@sytui/core";
+} from "../../src/core/index.ts";
 import {
   InputInteractionHost,
   InputParser,
@@ -15,7 +15,7 @@ import {
   type InputInteractionPasteHandler,
   type InputInteractionTextHandler,
   type InputParserEvent,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 const escape = String.fromCharCode(0x1b);
 

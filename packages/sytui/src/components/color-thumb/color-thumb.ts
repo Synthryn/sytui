@@ -8,7 +8,7 @@ import {
   type ReactElement,
   type Ref,
 } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { ColorSliderStateContext } from "../color-slider/color-slider.ts";
 import { contrastOf, hexOf, THUMB_FOCUS_GLYPH, THUMB_GLYPH, type Color } from "../shared/color.ts";
 import type { KeyboardEvent } from "../shared/events.ts";

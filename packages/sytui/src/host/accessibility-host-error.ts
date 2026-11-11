@@ -1,9 +1,9 @@
-import { ACCESSIBILITY_BRIDGE_REVISION } from "@sytui/core";
+import { ACCESSIBILITY_BRIDGE_REVISION } from "../core/index.ts";
 import {
   ACCESSIBILITY_REVISION,
   redactedCauseMetadata,
   type ContractCauseMetadata,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 export type AccessibilityNativeHostErrorCode =
   | "SYTUI_ACCESSIBILITY_HOST_CLOSED"

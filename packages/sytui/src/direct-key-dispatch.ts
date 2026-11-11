@@ -2,7 +2,7 @@ import type {
   InputInteractionHost,
   InputInteractionReceipt,
   InputKeyEvent,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 import type { DirectInputHooks } from "./direct-events.ts";
 
 type Dispatched = ReturnType<InputInteractionHost["dispatch"]>;

@@ -1,4 +1,4 @@
-import { graphemeMetrics } from "@sytui/controllers";
+import { graphemeMetrics } from "../../controllers/index.ts";
 import type { ChartModel, ChartSeries } from "./chart-model.ts";
 import type {
   ChartAxisOrientation,

@@ -2,8 +2,8 @@ import { runInNewContext } from "node:vm";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { NATIVE_WIRE_LIMITS } from "@sytui/spec";
-import { parseNativeGeometry } from "../src/native-geometry.ts";
+import { NATIVE_WIRE_LIMITS } from "../../src/spec/index.ts";
+import { parseNativeGeometry } from "../../src/host/native-geometry.ts";
 
 const fail = (message: string, artifactPath: string): Error =>
   new Error(`${message} (${artifactPath})`);

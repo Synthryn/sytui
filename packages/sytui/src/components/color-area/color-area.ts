@@ -1,5 +1,5 @@
 import { createContext, createElement, useMemo, useRef, type ReactElement, type Ref } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { useColorAreaState, type ColorAreaState } from "react-stately/useColorAreaState";
 import { ColorThumbHostContext, type ColorThumbHost } from "../color-thumb/color-thumb.ts";
 import {

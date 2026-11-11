@@ -10,17 +10,17 @@ import {
   type CustomSurfaceRun,
   type StyleAttribute,
   type UnicodeProfileId,
-} from "../src/index.ts";
+} from "../../src/core/index.ts";
 import {
   admitCustomSurfaceSnapshot,
   admitNativeCustomSurfaceSnapshot,
-} from "../src/custom-surface-admission.ts";
+} from "../../src/core/custom-surface-admission.ts";
 import {
   registerCustomSurfaceNativeReceipt,
   registerCustomSurfaceNativeSession,
-} from "../src/custom-surface-authority.ts";
-import { customSurfaceFailure } from "../src/custom-surface-errors.ts";
-import type { ContractResult } from "@sytui/spec";
+} from "../../src/core/custom-surface-authority.ts";
+import { customSurfaceFailure } from "../../src/core/custom-surface-errors.ts";
+import type { ContractResult } from "../../src/spec/index.ts";
 
 function requireSurface<Slot>(
   result: ReturnType<typeof createCustomSurface<Slot>>,

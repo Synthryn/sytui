@@ -15,8 +15,8 @@ import {
   type NativeCapabilitySnapshot,
   type NativeOutputProfile,
   type NativeTerminalModes,
-} from "@sytui/host-node";
-import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
+} from "../src/host/index.ts";
+import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "../src/core/index.ts";
 import {
   attachNativeFacade,
   createNativeFacadeBridge,

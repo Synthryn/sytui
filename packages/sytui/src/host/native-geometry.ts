@@ -1,6 +1,6 @@
 import { types as nodeTypes } from "node:util";
 
-import { NATIVE_WIRE_LIMITS } from "@sytui/spec";
+import { NATIVE_WIRE_LIMITS } from "../spec/index.ts";
 import {
   parseNativeGeometryVisibleChildAnchor,
   validateNativeGeometryVisibleChildAnchors,

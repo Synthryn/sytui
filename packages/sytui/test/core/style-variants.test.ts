@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import inventory from "../../../spec/tailwind-compat.json" with { type: "json" };
-import mapping from "../../../spec/tailwind-terminal-mapping.json" with { type: "json" };
+import inventory from "../../../../spec/tailwind-compat.json" with { type: "json" };
+import mapping from "../../../../spec/tailwind-terminal-mapping.json" with { type: "json" };
 
 import {
   composeStyleVariants,
@@ -9,7 +9,7 @@ import {
   StyleCompiler,
   parseStyleUtilityToken,
   type StyleVariantContext,
-} from "../src/index.ts";
+} from "../../src/core/index.ts";
 
 const IMPLEMENTED_STATE_VARIANTS = new Set([
   "active",

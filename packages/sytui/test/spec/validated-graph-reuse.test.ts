@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeJsonValue, type JsonValue } from "../src/json.ts";
-import { getContractSchemaDocument } from "../src/schema-documents.ts";
-import type { JsonSchemaNode } from "../src/schema-types.ts";
-import { validateContractValue } from "../src/validation.ts";
-import { validateSchemaNode } from "../src/validation-schema.ts";
-import { MAX_SCHEMA_DEPTH } from "../src/validation-shared.ts";
+import { normalizeJsonValue, type JsonValue } from "../../src/spec/json.ts";
+import { getContractSchemaDocument } from "../../src/spec/schema-documents.ts";
+import type { JsonSchemaNode } from "../../src/spec/schema-types.ts";
+import { validateContractValue } from "../../src/spec/validation.ts";
+import { validateSchemaNode } from "../../src/spec/validation-schema.ts";
+import { MAX_SCHEMA_DEPTH } from "../../src/spec/validation-shared.ts";
 
 type Cell = Record<string, unknown>;
 

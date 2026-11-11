@@ -3,7 +3,7 @@ import {
   contractErrorContext,
   contractFailure,
   type ContractResult,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 type CustomSurfaceFailureCode =
   | "SYTUI_BOUNDARY_INVALID_UNICODE"

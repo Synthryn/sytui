@@ -1,4 +1,4 @@
-import { SYTUI_CORE_REVISION, contractErrorContext, contractFailure } from "@sytui/spec";
+import { SYTUI_CORE_REVISION, contractErrorContext, contractFailure } from "../spec/index.ts";
 
 import type { ResolvedTheme, StyleAttribute } from "./style.ts";
 import type { MutableStyle } from "./style-utilities.ts";

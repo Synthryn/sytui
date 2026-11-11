@@ -1,4 +1,4 @@
-import { redactedCauseMetadata, type Scenario } from "@sytui/spec";
+import { redactedCauseMetadata, type Scenario } from "../../../src/spec/index.ts";
 
 import { scenarioFailure, scenarioSuccess } from "./errors.ts";
 import { loadScenario } from "./scenario.ts";

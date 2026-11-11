@@ -5,8 +5,8 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import type { CellSurface, CellSurfaceFrame } from "@sytui/core";
-import type { DirectHandle } from "@sytui/react";
+import type { CellSurface, CellSurfaceFrame } from "../../core/index.ts";
+import type { DirectHandle } from "../../react/index.ts";
 import {
   MAX_TERMINAL_SURFACE_COLUMNS,
   MAX_TERMINAL_SURFACE_ROWS,

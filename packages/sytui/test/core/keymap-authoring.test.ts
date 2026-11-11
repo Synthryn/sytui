@@ -5,9 +5,9 @@ import {
   formatKeySequence,
   MAX_KEYMAP_LAYERS,
   parseKeySequence,
-} from "../src/interaction-keymap-authoring.ts";
-import { formatCommandConflict, formatKeySignature } from "../src/interaction-keymap.ts";
-import type { InteractionResult } from "../src/interaction-shared.ts";
+} from "../../src/core/interaction-keymap-authoring.ts";
+import { formatCommandConflict, formatKeySignature } from "../../src/core/interaction-keymap.ts";
+import type { InteractionResult } from "../../src/core/interaction-shared.ts";
 
 function valueOf<T>(result: InteractionResult<T>): T {
   if (!result.ok) throw new Error(result.error.code);

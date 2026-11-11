@@ -1,4 +1,4 @@
-import type { AccessibilitySnapshot } from "@sytui/spec";
+import type { AccessibilitySnapshot } from "../spec/index.ts";
 
 export const ACCESSIBILITY_REVISION_02_ROLES = [
   "application",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { TextWrapProvider } from "@sytui/jsx";
+import type { TextWrapProvider } from "../../src/jsx/index.ts";
 
-import { createTerminalAppFacade } from "../src/index.ts";
+import { createTerminalAppFacade } from "../../src/host/index.ts";
 import { fixture, resource } from "./app-fixture.ts";
 import { frame } from "./frame-fixture.ts";
 

@@ -1,4 +1,4 @@
-import type { TerminalTransaction } from "@sytui/spec";
+import type { TerminalTransaction } from "../spec/index.ts";
 
 import { NodeTerminalHostError, type NodeHostWriteReceipt } from "./host-node-contracts.ts";
 import { toHostError } from "./host-node-validation.ts";

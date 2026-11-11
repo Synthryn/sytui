@@ -10,7 +10,7 @@ import {
   type AccessibilitySnapshot,
   type ContractResult,
   type SemanticState,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 const UINT64_MAX = 18_446_744_073_709_551_615n;
 const ACCESSIBILITY_CONTRACT_REVISION = ACCESSIBILITY_REVISION;

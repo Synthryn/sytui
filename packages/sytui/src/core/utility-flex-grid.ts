@@ -1,4 +1,4 @@
-import { SYTUI_CORE_REVISION, contractErrorContext, contractFailure } from "@sytui/spec";
+import { SYTUI_CORE_REVISION, contractErrorContext, contractFailure } from "../spec/index.ts";
 
 import { validateUtilityToken } from "./style-validation.ts";
 

@@ -1,4 +1,4 @@
-import { NativeLoaderError, type NativeSessionHandle } from "@sytui/host-node";
+import { NativeLoaderError, type NativeSessionHandle } from "./host/index.ts";
 
 import type { NativeOutputHandler } from "./native-output-boundary.ts";
 

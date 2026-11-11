@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseCssStylesheet, type CssStyleRule } from "@sytui/spec";
+import { parseCssStylesheet, type CssStyleRule } from "../../src/spec/index.ts";
 
 import {
   DEFAULT_THEME,
@@ -8,9 +8,9 @@ import {
   compileStyle,
   type StyleCompilation,
   type StyleTheme,
-} from "../src/style.ts";
-import { resolveStyleCascadeIntegration } from "../src/style-cascade-integration.ts";
-import { nativeBackgroundTraceFor } from "../src/native-background-trace-private.ts";
+} from "../../src/core/style.ts";
+import { resolveStyleCascadeIntegration } from "../../src/core/style-cascade-integration.ts";
+import { nativeBackgroundTraceFor } from "../../src/core/native-background-trace-private.ts";
 
 function requireCompilation(result: ReturnType<typeof compileStyle>): StyleCompilation {
   if (!result.ok) throw new Error(result.error.code);

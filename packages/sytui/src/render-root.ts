@@ -1,4 +1,4 @@
-import type { InputInteractionArtifactSnapshot } from "@sytui/host-node";
+import type { InputInteractionArtifactSnapshot } from "./host/index.ts";
 import type * as PublicTypes from "./public-types.ts";
 import {
   synchronizeBoundInputFocus,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createNativeStyleRegistry, nativeStyleRegistry } from "../src/index.ts";
+import { createNativeStyleRegistry, nativeStyleRegistry } from "../../src/host/index.ts";
 
 describe("native StyleIR registry adapter", () => {
   it("keeps only the typed register operation on the private handle", () => {

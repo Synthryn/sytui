@@ -3,7 +3,7 @@ import {
   type OverflowValue,
   type StyleGradient,
   type StyleShadow,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 import type {
   ResolvedTheme,

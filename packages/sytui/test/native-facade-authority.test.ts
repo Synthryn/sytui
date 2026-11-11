@@ -1,4 +1,4 @@
-import { View } from "@sytui/jsx";
+import { View } from "../src/jsx/index.ts";
 import { describe, expect, it } from "vitest";
 
 import { nativeFacadeCommitAuthority } from "../src/native-facade-authority.ts";

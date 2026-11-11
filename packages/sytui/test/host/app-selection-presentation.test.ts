@@ -1,21 +1,21 @@
 import { createElement } from "react";
-import { createTestFrameSource } from "../../sytui/test/support/host-source.ts";
-import { NativeFacadeRuntime } from "../../sytui/src/native-facade-construction.ts";
-import { NativeFacadeCapabilities } from "../../sytui/src/native-facade-capabilities.ts";
-import { SelectionPaintCoordinator } from "../../sytui/src/selection-paint.ts";
+import { createTestFrameSource } from "../support/host-source.ts";
+import { NativeFacadeRuntime } from "../../src/native-facade-construction.ts";
+import { NativeFacadeCapabilities } from "../../src/native-facade-capabilities.ts";
+import { SelectionPaintCoordinator } from "../../src/selection-paint.ts";
 import {
   publishAcknowledgedNativeCommit,
   publishAcknowledgedNativeMotionCommit,
   flushPendingNativePublicationsForEpoch,
-} from "../../sytui/src/native-facade-publication.ts";
-import type { RootPublicationContext } from "../../sytui/src/native-facade-root-apply.ts";
-import type { NativeRootCommit } from "../../sytui/src/native-root.ts";
+} from "../../src/native-facade-publication.ts";
+import type { RootPublicationContext } from "../../src/native-facade-root-apply.ts";
+import type { NativeRootCommit } from "../../src/native-root.ts";
 import {
   FramedFakeNativeSession,
   directSource,
   element,
-} from "../../sytui/test/native-facade-fixtures.ts";
-import { FocusManager, type InteractionResult } from "@sytui/core";
+} from "../native-facade-fixtures.ts";
+import { FocusManager, type InteractionResult } from "../../src/core/index.ts";
 import {
   InputParser,
   ModeLeaseManager,
@@ -36,7 +36,7 @@ import {
   type InputInteractionHostOptions,
   type InputInteractionReceipt,
   type InputParserEvent,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 import {
   observeNativeRootProjection,
   consumeNativeRootProjectionReceipt,
@@ -48,7 +48,7 @@ import {
   markTerminalPresentationAttempt,
   retireTerminalPresentationLease,
   type RenderPublicationAttempt,
-} from "../src/render-publication-private.ts";
+} from "../../src/host/render-publication-private.ts";
 import {
   artifacts,
   evidence,
@@ -57,10 +57,10 @@ import {
   nativeInputRecord,
 } from "./native-interaction-fixtures.ts";
 import { describe, expect, it, vi } from "vitest";
-import { NativeOutputBarrierQueue } from "../src/native-output.ts";
-import { NativeOutputCorrelationRegistry } from "../src/native-output-correlation.ts";
-import { nativeOutputWrite, reserveNativePresentation } from "../src/native-output-host.ts";
-import { createNativeOutputTransaction } from "../src/native-frame-transaction.ts";
+import { NativeOutputBarrierQueue } from "../../src/host/native-output.ts";
+import { NativeOutputCorrelationRegistry } from "../../src/host/native-output-correlation.ts";
+import { nativeOutputWrite, reserveNativePresentation } from "../../src/host/native-output-host.ts";
+import { createNativeOutputTransaction } from "../../src/host/native-frame-transaction.ts";
 import { acceptedPlatformRoute, resource, fixture } from "./app-fixture.ts";
 
 function sessionFixture(): Readonly<{ session: TerminalSession; writes: number[] }> {

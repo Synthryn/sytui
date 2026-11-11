@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TextInputController } from "@sytui/controllers";
+import { TextInputController } from "../src/controllers/index.ts";
 
 import {
   dispatchInputController,

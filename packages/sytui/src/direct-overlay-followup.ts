@@ -1,5 +1,5 @@
-import type { InputInteractionArtifactSnapshot, NativeAppliedCommit } from "@sytui/host-node";
-import type { NativeOverlayPlan } from "@sytui/jsx";
+import type { InputInteractionArtifactSnapshot, NativeAppliedCommit } from "./host/index.ts";
+import type { NativeOverlayPlan } from "./jsx/index.ts";
 
 import {
   directOverlaysKey,

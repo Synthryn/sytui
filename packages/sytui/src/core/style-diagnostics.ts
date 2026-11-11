@@ -7,7 +7,7 @@ import {
   type ContractErrorCode,
   type ContractErrorContext,
   type ContractResult,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 import { canonicalStyleFailureCode, StyleInputError } from "./style-validation.ts";
 

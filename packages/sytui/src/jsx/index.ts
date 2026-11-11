@@ -61,7 +61,7 @@ export type {
   CustomSurfaceSnapshot,
   CustomSurfaceSnapshotMap,
   CustomSurfaceStyle,
-} from "@sytui/core";
+} from "../core/index.ts";
 export {
   buildNativeOverlayPlan,
   normalizeNativeOverlayGeometry,
@@ -199,7 +199,7 @@ export {
   isSafeLinkDisplay,
   MAX_ACTION_LINK_DISPLAY_LENGTH,
 } from "./actions.ts";
-export { createThemeProvider, defineTheme, glyph, token } from "@sytui/core";
+export { createThemeProvider, defineTheme, glyph, token } from "../core/index.ts";
 export type {
   ThemeGlyphName,
   ThemeGlyphNameOf,
@@ -208,4 +208,4 @@ export type {
   ThemeProviderEnvironment,
   ThemeToken,
   ThemeTokenName,
-} from "@sytui/core";
+} from "../core/index.ts";

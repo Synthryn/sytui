@@ -9,7 +9,7 @@ import {
   useState,
   type Ref,
 } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { mergeRefs } from "./utils.ts";
 
 /** The parts of a field that are optional and register themselves when rendered. */

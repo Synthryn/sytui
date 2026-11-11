@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { CommandDefinition } from "@sytui/core";
+import type { CommandDefinition } from "../../src/core/index.ts";
 
-import { checkKeyboardPointerParity, type KeyboardOnlyDecision } from "../src/index.ts";
+import { checkKeyboardPointerParity, type KeyboardOnlyDecision } from "../support/conformance/index.ts";
 
 function command(
   overrides: Partial<CommandDefinition> & Pick<CommandDefinition, "id" | "source">,

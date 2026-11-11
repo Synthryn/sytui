@@ -3,7 +3,7 @@ import type {
   NativeCommitEvidence,
   NativeInteractionRouteBridge,
   NativeOrchestrator,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 
 import {
   flushPendingNativePublicationsForEpoch,

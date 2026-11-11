@@ -1,8 +1,8 @@
 import { useState, type ReactElement } from "react";
 import { expect, it, vi } from "vitest";
-import type { UIActionContext } from "@sytui/jsx";
-import { createDirectEnvironment } from "@sytui/react/_internal/host";
-import { useAction, useFocusRequest, useRenderContext } from "@sytui/react";
+import type { UIActionContext } from "../../src/jsx/index.ts";
+import { createDirectEnvironment } from "../../src/react/host-internal.ts";
+import { useAction, useFocusRequest, useRenderContext } from "../../src/react/index.ts";
 import { createHarness } from "./direct-helpers.ts";
 
 const context = (commandId: string): UIActionContext => ({

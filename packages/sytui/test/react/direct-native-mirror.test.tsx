@@ -1,7 +1,7 @@
 import { Activity, type ReactElement } from "react";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import type { DirectCommit } from "@sytui/react";
-import { createNativeTestHarness, type NativeTestHarness } from "../../sytui-testing/src/index.ts";
+import type { DirectCommit } from "../../src/react/index.ts";
+import { createNativeTestHarness, type NativeTestHarness } from "../support/conformance/index.ts";
 import { tailwindClassPolicy } from "./direct-tailwind.ts";
 import { createHarness, decode, MirrorTree, type DirectHarness } from "./direct-helpers.ts";
 

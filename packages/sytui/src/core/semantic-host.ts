@@ -6,7 +6,7 @@ import {
   type ContractResult,
   type JsonObject,
   type JsonValue,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 import {
   addSceneIdMembership,

@@ -19,7 +19,7 @@ import {
   type CalendarDate,
   type DateDuration,
 } from "@internationalized/date";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useHover } from "../shared/hover.ts";

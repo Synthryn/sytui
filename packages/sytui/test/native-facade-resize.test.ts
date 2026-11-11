@@ -4,8 +4,8 @@ import {
   FocusManager,
   HitTester,
   type InteractionError,
-} from "@sytui/core";
-import { InputInteractionHost } from "@sytui/host-node";
+} from "../src/core/index.ts";
+import { InputInteractionHost } from "../src/host/index.ts";
 import { describe, expect, it, vi } from "vitest";
 
 import { createNativeFacadeResizeHandler } from "../src/native-facade-resize.ts";

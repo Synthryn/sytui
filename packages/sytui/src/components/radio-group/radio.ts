@@ -7,7 +7,7 @@ import {
   type Ref,
 } from "react";
 import type { RadioGroupState } from "react-stately/useRadioGroupState";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import {
   SELECTION_GLYPHS,
   useSelectionControl,

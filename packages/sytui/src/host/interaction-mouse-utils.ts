@@ -3,7 +3,7 @@ import {
   type InteractionResult,
   type PointerButton,
   type PointerEventMetadata,
-} from "@sytui/core";
+} from "../core/index.ts";
 import type { InputMouseEvent } from "./input-parser-types.ts";
 import { invokeInputAsync, invokeInputSync } from "./interaction-handlers.ts";
 import {

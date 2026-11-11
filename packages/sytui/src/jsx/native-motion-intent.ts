@@ -1,5 +1,5 @@
 import { sameGradient, sameShadow } from "./paint-value-slice.ts";
-import type { MotionCompilation } from "@sytui/core";
+import type { MotionCompilation } from "../core/index.ts";
 
 import type { HostRecord, ResolvedLifecycleMotionPhase } from "./host-identity.ts";
 import type { SliceHandle, SlicePropertyValue } from "./mutation-slice.ts";

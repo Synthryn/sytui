@@ -5,7 +5,7 @@ import {
   type ModeController,
   type ModePriorState,
   type TerminalMode,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 interface ControllerState {
   readonly prior: Readonly<Partial<Record<TerminalMode, ModePriorState>>>;

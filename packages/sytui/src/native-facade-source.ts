@@ -1,4 +1,4 @@
-import type { NativeOrchestratorSource, NativeOrchestratorSourceCommit } from "@sytui/host-node";
+import type { NativeOrchestratorSource, NativeOrchestratorSourceCommit } from "./host/index.ts";
 import type { FrameSource } from "./host-source.ts";
 
 interface SourceWithIdle<State> extends FrameSource<State> {

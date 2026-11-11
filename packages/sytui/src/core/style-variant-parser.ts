@@ -1,4 +1,4 @@
-import { tokenizeCss } from "@sytui/spec";
+import { tokenizeCss } from "../spec/index.ts";
 
 import { invalid, limit, validateUtilityToken } from "./style-validation.ts";
 import {

@@ -1,7 +1,7 @@
 import * as React from "react";
 import type { ReactElement, ReactNode } from "react";
 import type { SytuiCapabilityInspection, SytuiClipboard } from "./app-controls.ts";
-import type { RenderContext, UIActionHandler, UIActionResult } from "@sytui/jsx";
+import type { RenderContext, UIActionHandler, UIActionResult } from "../jsx/index.ts";
 
 const DEFAULT_CONTEXT: RenderContext = Object.freeze({
   viewport: Object.freeze({ columns: 80, rows: 24 }),

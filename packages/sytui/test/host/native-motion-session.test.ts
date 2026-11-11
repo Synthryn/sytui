@@ -4,8 +4,8 @@ import {
   nativeMotionSession,
   type NativeMotionFrame,
   type NativeSessionHandle,
-} from "../src/index.ts";
-import { nativeSessionHandle } from "../src/native.ts";
+} from "../../src/host/index.ts";
+import { nativeSessionHandle } from "../../src/host/native.ts";
 
 function frame(): NativeMotionFrame {
   return {

@@ -15,7 +15,7 @@ import {
   type NodeTerminalOutputOwnership,
   type TerminalDimensions,
   disposeNativeSessionWithRetry,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 import {
   attachNativeFacade,
   createNativeFacadeBridge,
@@ -30,7 +30,7 @@ import type {
   SytuiNativeSessionInjection,
 } from "./facade-types.ts";
 import { SytuiAppError } from "./errors.ts";
-import type { TextSelectionController } from "@sytui/controllers";
+import type { TextSelectionController } from "./controllers/index.ts";
 import type { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts";
 import type { PublicNativePointerAdmission } from "./public-interaction.ts";
 

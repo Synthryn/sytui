@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
-import { getRenderPublicationControl } from "../src/render-publication-control.ts";
-import { InputInteractionHost, type InputInteractionHostOptions } from "../src/interaction-host.ts";
+import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "../../src/core/index.ts";
+import { getRenderPublicationControl } from "../../src/host/render-publication-control.ts";
+import { InputInteractionHost, type InputInteractionHostOptions } from "../../src/host/interaction-host.ts";
 import {
   type InputInteractionLifecycle,
   bindInteractionCallbackSignal,
@@ -11,9 +11,9 @@ import {
   acknowledgeInteractionWorkFailure,
   getInteractionHandlerCause,
   handlerError,
-} from "../src/interaction-handlers.ts";
-import type { HoverMotionQueue } from "../src/interaction-mouse-model.ts";
-import type { InputMouseEvent } from "../src/input-parser-types.ts";
+} from "../../src/host/interaction-handlers.ts";
+import type { HoverMotionQueue } from "../../src/host/interaction-mouse-model.ts";
+import type { InputMouseEvent } from "../../src/host/input-parser-types.ts";
 
 function mouse(action: InputMouseEvent["action"], column: number, row: number): InputMouseEvent {
   return Object.freeze({

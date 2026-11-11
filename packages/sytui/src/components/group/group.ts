@@ -1,5 +1,5 @@
 import { createElement, useState, type ReactElement, type Ref } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { useHover } from "../shared/hover.ts";
 import {
   useRenderProps,

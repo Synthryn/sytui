@@ -5,7 +5,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import type { DirectRoot } from "@sytui/react";
+import type { DirectRoot } from "../react/index.ts";
 import type { FrameProfiler } from "./profiler.ts";
 import type { OverlayStore } from "./overlay-store.ts";
 

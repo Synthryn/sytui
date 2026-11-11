@@ -8,8 +8,8 @@ import {
   type StyleTheme,
   type MotionAuthoringNativeAdapter,
   type MotionCompilation,
-} from "@sytui/core";
-import type { LengthValue } from "@sytui/spec";
+} from "../core/index.ts";
+import type { LengthValue } from "../spec/index.ts";
 
 import { compileUIStyleCompilation, type UIElement, type UIPropValue } from "./types.ts";
 import {

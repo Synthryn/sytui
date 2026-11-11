@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TerminalAppError } from "@sytui/host-node";
+import { TerminalAppError } from "../src/host/index.ts";
 import { adaptPublicFailure } from "../src/error-boundary.ts";
 import { SytuiAppError, formatSytuiError, isSytuiError, type SytuiError } from "../src/errors.ts";
 

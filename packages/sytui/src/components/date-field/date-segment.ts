@@ -1,5 +1,5 @@
 import { createElement, useContext, useRef, type ReactElement, type Ref } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import type { DateFormatter } from "@internationalized/date";
 import type {
   DateSegment as DateSegmentData,

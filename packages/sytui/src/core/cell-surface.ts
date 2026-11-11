@@ -6,7 +6,7 @@ import {
   validateContractValue,
   type CellFrame,
   type ContractResult,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 import {
   createCustomSurface,

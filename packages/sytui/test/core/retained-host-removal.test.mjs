@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { assertRetainedHostRemoval } from "../../../scripts/check/check-retained-host-removal.mjs";
+import { assertRetainedHostRemoval } from "../../../../scripts/check/check-retained-host-removal.mjs";
 
-const PACKAGE_ROOT = new URL("..", import.meta.url);
+const PACKAGE_ROOT = new URL("../..", import.meta.url);
 const RETIRED_MODULES = Object.freeze([
   "src/faulting-writer.ts",
   "src/lifecycle-state-support.ts",

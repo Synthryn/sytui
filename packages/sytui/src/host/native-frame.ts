@@ -3,7 +3,7 @@ import {
   isUnicodeProfileId,
   unicodeProfileGraphemeWidths,
   type UnicodeProfileId,
-} from "@sytui/core";
+} from "../core/index.ts";
 
 export interface NativeFrameSpan {
   readonly id: string;

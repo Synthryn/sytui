@@ -1,4 +1,4 @@
-import { tokenizeCss, type CssToken } from "@sytui/spec";
+import { tokenizeCss, type CssToken } from "../spec/index.ts";
 
 import type { StyleSpecificity } from "./style-cascade.ts";
 

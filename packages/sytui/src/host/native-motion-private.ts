@@ -3,7 +3,7 @@ import type {
   MotionAuthoringNativeAdapter,
   MotionCompilation,
   MotionCompiledTiming,
-} from "@sytui/core";
+} from "../core/index.ts";
 
 /** Raw stateless motion handle exposed by the Node-API artifact. */
 export interface NativeMotionAuthoringHandle {

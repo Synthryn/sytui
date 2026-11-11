@@ -1,4 +1,4 @@
-/** @jsxImportSource @sytui/react */
+/** @jsxImportSource sytui */
 import { useState } from "react";
 import { Button } from "sytui";
 import { render } from "sytui/testing";

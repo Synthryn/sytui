@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } 
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import provenanceSchema from "../../sytui-host-node/native-provenance-schema.json" with { type: "json" };
+import provenanceSchema from "../native-provenance-schema.json" with { type: "json" };
 import {
   activatedFeatures,
   assertActivatedFeatures,

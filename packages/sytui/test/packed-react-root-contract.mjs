@@ -5,7 +5,7 @@
  * application; nothing here uses a native source.
  */
 export const PACKED_REACT_ROOT_CONTRACT = String.raw`
-const packedReact = await import("@sytui/react");
+const packedReact = await import("../src/react/index.ts");
 const { useState: useRootState } = await import("react");
 const rootViewports = [];
 const rootCalls = { remove: 0 };

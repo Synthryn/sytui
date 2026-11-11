@@ -1,7 +1,7 @@
 import { createElement as h, type ReactElement } from "react";
 import type { Key } from "react-stately";
 import { afterEach, describe, expect, it } from "vitest";
-import { latestFocusHost, type DirectInstance } from "@sytui/react";
+import { latestFocusHost, type DirectInstance } from "../../src/react/index.ts";
 import { Breadcrumb, Breadcrumbs } from "../../src/components/breadcrumbs/index.ts";
 import { Link } from "../../src/components/link/index.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";

@@ -8,7 +8,7 @@ import {
   type NativeTestHelperResponse,
   type NativeTestReadinessReceipt,
   type NativeTestWorkerCompletionPhases,
-} from "../src/native-test-helper.ts";
+} from "../../src/host/native-test-helper.ts";
 
 const BUILD = "b".repeat(64);
 const ARTIFACT = "a".repeat(64);
@@ -19,7 +19,7 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 
 function packedFiles(): readonly unknown[] {
   const manifest: unknown = JSON.parse(
-    readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+    readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
   );
   if (!isRecord(manifest) || !Array.isArray(manifest.files)) {
     throw new Error("host package files allowlist is malformed");

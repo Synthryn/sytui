@@ -5,10 +5,10 @@ import {
   applySpacingUtility,
   parseSpacingUtility,
   validateSpacingUtility,
-} from "../src/utility-spacing.ts";
-import { createMutableStyle } from "../src/style-utilities.ts";
-import { DEFAULT_THEME, resolveTheme } from "../src/style.ts";
-import { diagnoseStyleFailure } from "../src/style-diagnostics.ts";
+} from "../../src/core/utility-spacing.ts";
+import { createMutableStyle } from "../../src/core/style-utilities.ts";
+import { DEFAULT_THEME, resolveTheme } from "../../src/core/style.ts";
+import { diagnoseStyleFailure } from "../../src/core/style-diagnostics.ts";
 
 function resolvedDefaultTheme() {
   const result = resolveTheme(DEFAULT_THEME, {});

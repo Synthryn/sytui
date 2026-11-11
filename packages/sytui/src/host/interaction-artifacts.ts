@@ -9,8 +9,8 @@ import {
   type InteractionError,
   type InteractionResult,
   type InteractionTarget,
-} from "@sytui/core";
-import { normalizeJsonValue, type AccessibilitySnapshot, type Uint64String } from "@sytui/spec";
+} from "../core/index.ts";
+import { normalizeJsonValue, type AccessibilitySnapshot, type Uint64String } from "../spec/index.ts";
 
 /**
  * Host-neutral interaction metadata supplied with one native commit.

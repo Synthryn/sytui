@@ -13,12 +13,12 @@ import {
   type StyleRegistryRegistrationInput,
   type StylePropertyReference,
   type StylePropertyReferenceMetadata,
-} from "../src/index.ts";
-import type { ContractResult } from "@sytui/spec";
-import { normalizeSnapshot } from "../src/style-registry-normalize.ts";
+} from "../../src/core/index.ts";
+import type { ContractResult } from "../../src/spec/index.ts";
+import { normalizeSnapshot } from "../../src/core/style-registry-normalize.ts";
 
 const catalog: unknown = JSON.parse(
-  readFileSync(new URL("../../../spec/sytui/styleir-layout-catalog.json", import.meta.url), "utf8"),
+  readFileSync(new URL("../../../../spec/sytui/styleir-layout-catalog.json", import.meta.url), "utf8"),
 );
 if (
   catalog === null ||
@@ -32,7 +32,7 @@ if (
 const nativeCatalogRevision = catalog.revision;
 const nativeRegistryRevision = catalog.registryRevision;
 const extensionManifest: unknown = JSON.parse(
-  readFileSync(new URL("../../../spec/sytui/style-extensions.json", import.meta.url), "utf8"),
+  readFileSync(new URL("../../../../spec/sytui/style-extensions.json", import.meta.url), "utf8"),
 );
 if (
   extensionManifest === null ||

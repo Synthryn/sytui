@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { compileStyle } from "../src/style.ts";
+import { compileStyle } from "../../src/core/style.ts";
 
 describe("utility admission boundaries", () => {
   it("does not promote variant registrations or unknown namespace values into utilities", () => {

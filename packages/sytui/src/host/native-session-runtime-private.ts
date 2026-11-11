@@ -1,4 +1,4 @@
-import { registerCustomSurfaceNativeSession } from "@sytui/core/_private/custom-surface";
+import { registerCustomSurfaceNativeSession } from "../core/custom-surface-private.ts";
 import { nativeSurfaceAdapter } from "./native-custom-surface-session.ts";
 import { invalidNativeArtifact, NativeLoaderError } from "./native-loader-error.ts";
 import {

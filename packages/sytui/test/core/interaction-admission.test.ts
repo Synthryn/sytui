@@ -7,12 +7,12 @@ import {
   type InteractionError,
   type InteractionResult,
   type InteractionEventPhase,
-} from "../src/index.ts";
+} from "../../src/core/index.ts";
 import {
   admitInteractionInput,
   admitCommandInput,
   resolveAdmittedKeyboardBurst,
-} from "../src/interaction-admission-private.ts";
+} from "../../src/core/interaction-admission-private.ts";
 
 const denied: InteractionError = Object.freeze({
   code: "interaction-target-invalid",

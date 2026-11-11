@@ -1,6 +1,6 @@
 import { createContext, createElement, type ReactElement, type Ref } from "react";
 import { createCalendar, type DateDuration } from "@internationalized/date";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import type { DateValue, PageBehavior } from "react-stately/useCalendarState";
 import {
   useRangeCalendarState,

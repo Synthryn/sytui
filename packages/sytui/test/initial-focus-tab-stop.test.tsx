@@ -1,6 +1,6 @@
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../src/react/index.ts";
 import { ListBox, ListBoxItem } from "../src/components/list-box/index.ts";
 import { getFocused } from "../src/direct-focus.ts";
 import { dataAttributesOf, focusedText, FRUIT, mountList } from "./components/list-support.ts";

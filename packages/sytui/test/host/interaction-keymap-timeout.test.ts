@@ -10,13 +10,13 @@ import {
   type CommandContext,
   type KeyStroke,
   type CompositeKeyRouterOptions,
-} from "@sytui/core";
+} from "../../src/core/index.ts";
 import {
   InputInteractionHost,
   InputParser,
   type InputInteractionHostOptions,
   type InputParserEvent,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 function compositeKeyEvent(key: string): InputParserEvent {
   return {

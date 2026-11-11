@@ -7,7 +7,7 @@ import {
   tokenizeCss,
   type CssResult,
   type CssValue,
-} from "../src/index.ts";
+} from "../../src/spec/index.ts";
 
 function valueOf(result: CssResult<CssValue>): CssValue {
   if (!result.ok) throw new Error(result.error.message);

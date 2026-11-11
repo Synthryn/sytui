@@ -6,8 +6,8 @@ import type {
   InputParserEvent,
   NativeInputRecord,
   SemanticEvent,
-} from "@sytui/host-node";
-import { publicInstanceOf, type DirectHandle, type DirectInstance } from "@sytui/react";
+} from "./host/index.ts";
+import { publicInstanceOf, type DirectHandle, type DirectInstance } from "./react/index.ts";
 import type { DirectInteractionGraph, PropagatingEvent } from "./direct-interaction-graph.ts";
 import { tabStep } from "./direct-focus.ts";
 import { createDirectInput, type DirectInput } from "./direct-input.ts";

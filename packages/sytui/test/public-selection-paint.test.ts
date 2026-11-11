@@ -9,11 +9,11 @@ import {
 } from "../src/native-facade-commit.ts";
 import { createNativeFacadeCommitAdmissionHandler } from "../src/native-facade-admission.ts";
 import { nativeEvidence } from "../src/native-input-boundary.ts";
-import { createComponentReconciler } from "@sytui/jsx";
-import { requestTerminalPresentationRender } from "@sytui/host-node/_private/render-publication";
-import { resource } from "../../sytui-host-node/test/app-fixture.ts";
-import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
-import { TextSelectionController } from "@sytui/controllers";
+import { createComponentReconciler } from "../src/jsx/index.ts";
+import { requestTerminalPresentationRender } from "../src/host/render-publication-private.ts";
+import { resource } from "./host/app-fixture.ts";
+import { registerLoadedNativeSession } from "../src/host/native.ts";
+import { TextSelectionController } from "../src/controllers/index.ts";
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import {
@@ -26,7 +26,7 @@ import {
   type NativeCommitContext,
   type NativeCommitEvidence,
   type NativeFrameSnapshot,
-} from "@sytui/host-node";
+} from "../src/host/index.ts";
 import { type SytuiApp } from "../src/index.ts";
 import { createNativeFacadeBridge, trackNativeRoot } from "../src/native-facade.ts";
 import type { NativeRootCommit } from "../src/native-root.ts";

@@ -1,4 +1,4 @@
-import type { ClipboardOperationOptions } from "@sytui/controllers";
+import type { ClipboardOperationOptions } from "./controllers/index.ts";
 import type { SytuiInputBinding, SytuiTextInputController } from "./input-binding.ts";
 import type {
   ClipboardBindingLifecycle,

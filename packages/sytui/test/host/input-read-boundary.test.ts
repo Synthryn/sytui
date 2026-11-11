@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { NodeHostReader } from "../src/host-node-read.ts";
+import { NodeHostReader } from "../../src/host/host-node-read.ts";
 import {
   InputParser,
   SerializedWriter,
@@ -10,7 +10,7 @@ import {
   type NodeTerminalHandle,
   type NodeTerminalHandleReadResult,
   type WriterSink,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 const NEVER = new Promise<void>(() => undefined);
 

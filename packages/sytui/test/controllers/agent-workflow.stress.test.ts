@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AgentStreamController, type AgentStreamEntry } from "../src/index.ts";
+import { AgentStreamController, type AgentStreamEntry } from "../../src/controllers/index.ts";
 
 describe("agent workflow controller scale", () => {
   it("keeps high-volume stream appends bounded while retaining immutable checkpoints", () => {

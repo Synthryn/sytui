@@ -1,4 +1,4 @@
-import type { HitTestResult, InteractionError } from "@sytui/core";
+import type { HitTestResult, InteractionError } from "../core/index.ts";
 import type { InputMouseEvent } from "./input-parser-types.ts";
 import {
   ACTIVE_POINTER_ERROR,

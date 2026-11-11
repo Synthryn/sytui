@@ -1,4 +1,4 @@
-import type { InteractionRect } from "@sytui/core";
+import type { InteractionRect } from "../core/index.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
 import type {
   NativeInteractionHitRegion,

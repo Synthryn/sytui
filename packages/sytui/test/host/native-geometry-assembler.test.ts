@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { NativeGeometryAssembler } from "../src/native-geometry-assembler.ts";
-import { parseNativeGeometry } from "../src/native-geometry.ts";
+import { NativeGeometryAssembler } from "../../src/host/native-geometry-assembler.ts";
+import { parseNativeGeometry } from "../../src/host/native-geometry.ts";
 
 const fail = (message: string, artifactPath: string): Error =>
   new Error(`${message} (${artifactPath})`);

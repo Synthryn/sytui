@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { DEFAULT_THEME, type StyleTheme } from "@sytui/core";
+import { DEFAULT_THEME, type StyleTheme } from "../../src/core/index.ts";
 
-import { createElement } from "../src/elements.ts";
-import { StyleRetention } from "../src/style-retention.ts";
+import { createElement } from "../../src/jsx/elements.ts";
+import { StyleRetention } from "../../src/jsx/style-retention.ts";
 
 function foregroundOf(retention: StyleRetention, text: string): unknown {
   const element = createElement("text", { style: { paint: { foreground: "brand" } }, text });

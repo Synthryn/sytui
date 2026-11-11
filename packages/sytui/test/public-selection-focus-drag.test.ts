@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { TextSelectionController } from "@sytui/controllers";
-import type { NativeFrameSnapshot } from "@sytui/host-node";
+import { TextSelectionController } from "../src/controllers/index.ts";
+import type { NativeFrameSnapshot } from "../src/host/index.ts";
 import { publicSelectionOptions } from "../src/native-public-bridge.ts";
 
 function rowFrame(text: string): NativeFrameSnapshot {

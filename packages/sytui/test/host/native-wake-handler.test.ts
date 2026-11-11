@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { nativeSessionHandle, type NativeSessionHandle } from "../src/native.ts";
+import { nativeSessionHandle, type NativeSessionHandle } from "../../src/host/native.ts";
 
 describe("native wake-handler boundary", () => {
   it("rejects invalid raw-JS handlers before native call or state mutation", () => {

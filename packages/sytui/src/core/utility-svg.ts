@@ -4,7 +4,7 @@ import {
   contractFailure,
   type ContractResult,
   type ContractError,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 import { DEFAULT_THEME, resolveThemeColor, resolveTheme } from "./style-theme.ts";
 import type { ResolvedTheme } from "./style.ts";

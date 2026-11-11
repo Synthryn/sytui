@@ -1,4 +1,4 @@
-import { sha256Text } from "@sytui/spec";
+import { sha256Text } from "../../../src/spec/index.ts";
 
 export const DIRTY_EQUIVALENCE_REVISION = "0.1" as const;
 export const DIRTY_TRANSITION_COUNT = 1_000_000 as const;

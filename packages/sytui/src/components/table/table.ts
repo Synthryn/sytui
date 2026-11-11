@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useTableState } from "react-stately/useTableState";
 import type { Key, SortDescriptor, TableState, TableStateProps } from "react-stately";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import {
   assertUniqueKeys,
   flattenChildren,

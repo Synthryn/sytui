@@ -1,4 +1,4 @@
-import type { LengthValue } from "@sytui/spec";
+import type { LengthValue } from "../spec/index.ts";
 
 import type { ResolvedTheme } from "./style.ts";
 import type { MutableStyle } from "./style-utilities.ts";

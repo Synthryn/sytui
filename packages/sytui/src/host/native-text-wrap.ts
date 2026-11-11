@@ -7,7 +7,7 @@ import {
   type TextWrapRowCountRequest,
   type TextWrapWindow,
   type TextWrapWindowRequest,
-} from "@sytui/jsx";
+} from "../jsx/index.ts";
 
 import { invalidNativeArtifact } from "./native-loader-error.ts";
 

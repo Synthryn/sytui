@@ -1,4 +1,4 @@
-import type { InteractionError } from "@sytui/core";
+import type { InteractionError } from "../core/index.ts";
 import type { InputMouseEvent } from "./input-parser-types.ts";
 
 export const MULTI_CONTACT_POINTER_ERROR: InteractionError = Object.freeze({

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { createElement } from "../src/elements.ts";
-import { childIdentityFor } from "../src/child-identity.ts";
+import { createElement } from "../../src/jsx/elements.ts";
+import { childIdentityFor } from "../../src/jsx/child-identity.ts";
 
 describe("child identity formatting", () => {
   it("preserves positional identity bytes", () => {

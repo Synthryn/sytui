@@ -23,7 +23,7 @@ import { parseColor, type Color, type ColorChannel } from "../../src/components/
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { SliderOutput, SliderTrack } from "../../src/components/slider/index.ts";
 import { Input } from "../../src/components/text-field/input.ts";
-import { instanceOfHandle, type DirectHandle } from "@sytui/react";
+import { instanceOfHandle, type DirectHandle } from "../../src/react/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import { focusedText, mountList } from "./list-support.ts";
 import { defineLeafCells } from "./matrix.ts";

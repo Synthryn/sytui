@@ -1,4 +1,4 @@
-import type { InteractionResult } from "@sytui/core";
+import type { InteractionResult } from "../core/index.ts";
 import type { InputInteractionReceipt } from "./interaction-host.ts";
 import type { InputMouseEvent } from "./index.ts";
 import {

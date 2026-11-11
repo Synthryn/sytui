@@ -8,7 +8,7 @@ import {
   type UIChild,
   type UIElement,
   type UICommonProps,
-} from "@sytui/jsx";
+} from "../../src/jsx/index.ts";
 
 /**
  * Minimal focusable elements for tests of the native facade host. They build

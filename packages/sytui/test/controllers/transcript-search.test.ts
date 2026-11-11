@@ -6,7 +6,7 @@ import {
   TranscriptController,
   TranscriptSearchController,
   type TranscriptEntry,
-} from "../src/index.ts";
+} from "../../src/controllers/index.ts";
 
 function entry(id: string, content: string): TranscriptEntry {
   return { id, content, kind: "plain", role: "assistant" };

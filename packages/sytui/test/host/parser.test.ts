@@ -5,7 +5,7 @@ import {
   InputParserConfigurationError,
   type InputParserEvent,
   type InputParserRemainderContinuation,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 const escape = String.fromCharCode(0x1b);
 

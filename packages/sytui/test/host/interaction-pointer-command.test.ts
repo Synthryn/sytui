@@ -7,18 +7,18 @@ import {
   HitTester,
   MAX_INTERACTION_DEPTH,
   type CommandInvocation,
-} from "@sytui/core";
+} from "../../src/core/index.ts";
 import {
   InputInteractionHost,
   type InputInteractionAsyncCommandHandler,
   type InputInteractionCommandHandler,
   type InputMouseEvent,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 import {
   createCommandContext,
   dispatchPointerCommand,
   hasPointerCommandRoute,
-} from "../src/interaction-dispatch-support.ts";
+} from "../../src/host/interaction-dispatch-support.ts";
 
 function mouse(action: InputMouseEvent["action"], column: number, row = 1): InputMouseEvent {
   return Object.freeze({

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { InputParser, type NativeSessionHandle } from "@sytui/host-node";
-import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
+import { InputParser, type NativeSessionHandle } from "../src/host/index.ts";
+import { registerLoadedNativeSession } from "../src/host/native.ts";
 import {
   createHostInputAdmission,
   type PublicNativePointerAdmission,

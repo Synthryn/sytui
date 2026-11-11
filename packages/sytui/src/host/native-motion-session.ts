@@ -1,4 +1,4 @@
-import type { MotionCompiledTiming } from "@sytui/core";
+import type { MotionCompiledTiming } from "../core/index.ts";
 
 import type { NativeSessionHandle } from "./native-public-types.ts";
 

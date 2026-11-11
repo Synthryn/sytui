@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { parseJsonStrict } from "@sytui/spec";
+import { parseJsonStrict } from "../../src/spec/index.ts";
 import { encodeStyleAuthoring } from "./support/style-authoring-packet.ts";
 
 const parsed = parseJsonStrict(
   readFileSync(
-    new URL("../../../spec/sytui/style-authoring-vectors.json", import.meta.url),
+    new URL("../../../../spec/sytui/style-authoring-vectors.json", import.meta.url),
     "utf8",
   ),
 );

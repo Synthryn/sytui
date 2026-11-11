@@ -1,5 +1,5 @@
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import {
   createMediaSource,
   MAX_MEDIA_ALT_LENGTH,

@@ -6,13 +6,13 @@ import {
   FocusManager,
   HitTester,
   type CommandInvocation,
-} from "@sytui/core";
+} from "../../src/core/index.ts";
 import {
   InputInteractionHost,
   InputParser,
   type InputInteractionKeyHandler,
   type InputParserEvent,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 const escape = String.fromCharCode(0x1b);
 

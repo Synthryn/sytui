@@ -1,6 +1,6 @@
-import type { DirectStyleEvidence, NativeStyleProblem } from "@sytui/react";
+import type { DirectStyleEvidence, NativeStyleProblem } from "./react/index.ts";
 import type { DirectOverlays } from "./direct-overlay-plan.ts";
-import type { NativeMutationTransactionAllocator } from "@sytui/host-node";
+import type { NativeMutationTransactionAllocator } from "./host/index.ts";
 import type { DirectInputHooks, DirectStyleNodes } from "./direct-events.ts";
 import type { SytuiAppOptions, SytuiRenderRoot } from "./facade-types.ts";
 import type { FrameProfiler } from "./profile/index.ts";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AgentStreamController, type AgentStreamEntry } from "../src/index.ts";
+import { AgentStreamController, type AgentStreamEntry } from "../../src/controllers/index.ts";
 
 describe("AgentStreamController bounded storage", () => {
   it("rejects an oversized batch before reading entry values", () => {

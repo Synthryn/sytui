@@ -1,15 +1,15 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { createElement } from "../src/elements.ts";
-import type { SlicePropertyValue } from "../src/mutation-slice.ts";
-import type { SlicePaintColor } from "../src/paint-value-slice.ts";
-import { StyleRetention } from "../src/style-retention.ts";
+import { createElement } from "../../src/jsx/elements.ts";
+import type { SlicePropertyValue } from "../../src/jsx/mutation-slice.ts";
+import type { SlicePaintColor } from "../../src/jsx/paint-value-slice.ts";
+import { StyleRetention } from "../../src/jsx/style-retention.ts";
 
 // Shared with the Rust style_authoring rich_parity test: the same class lists
 // must retain the same canonical rich values on both sides.
 const rows = readFileSync(
-  new URL("../../../spec/sytui/rich-paint-parity.tsv", import.meta.url),
+  new URL("../../../../spec/sytui/rich-paint-parity.tsv", import.meta.url),
   "utf8",
 )
   .split("\n")

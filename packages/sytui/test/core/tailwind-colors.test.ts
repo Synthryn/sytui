@@ -6,7 +6,7 @@ import {
   TAILWIND_COLOR_VARIABLES,
   TAILWIND_PALETTE,
   parseTailwindColor,
-} from "../src/tailwind-colors.ts";
+} from "../../src/core/tailwind-colors.ts";
 
 describe("Tailwind v4 color foundation", () => {
   it("contains every documented namespace and shade", () => {

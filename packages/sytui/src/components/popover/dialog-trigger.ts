@@ -1,7 +1,7 @@
 import { createElement, useId, useMemo, useRef, type ReactElement, type ReactNode } from "react";
 import { useOverlayTriggerState } from "react-stately/useOverlayTriggerState";
 import type { OverlayTriggerProps } from "react-stately";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { ButtonContext } from "../button/button.ts";
 import type { KeyboardEvent } from "../shared/events.ts";
 import { Provider, provide } from "../shared/slots.ts";

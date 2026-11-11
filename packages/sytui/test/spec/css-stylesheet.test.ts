@@ -6,7 +6,7 @@ import {
   type CssStyleRule,
   type CssStylesheet,
   type CssResult,
-} from "../src/index.ts";
+} from "../../src/spec/index.ts";
 
 function stylesheet(
   source: string,

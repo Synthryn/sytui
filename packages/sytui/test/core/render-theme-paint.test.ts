@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { PaintStyle } from "@sytui/spec";
+import type { PaintStyle } from "../../src/spec/index.ts";
 
 import {
   DEFAULT_THEME,
@@ -9,13 +9,13 @@ import {
   resolveStyleEnvironment,
   resolveTheme,
   type StyleTheme,
-} from "../src/style.ts";
+} from "../../src/core/style.ts";
 import {
   createStyleColorLoweringCache,
   resolveThemeColor,
   resolveThemePaint,
   resolvedThemeProfileHash,
-} from "../src/style-theme.ts";
+} from "../../src/core/style-theme.ts";
 
 function requireTheme(result: ReturnType<typeof resolveTheme>) {
   if (!result.ok) throw new Error(result.error.code);

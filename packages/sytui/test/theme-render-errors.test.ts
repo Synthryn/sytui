@@ -1,4 +1,4 @@
-import { DEFAULT_THEME, type StyleTheme } from "@sytui/core";
+import { DEFAULT_THEME, type StyleTheme } from "../src/core/index.ts";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 

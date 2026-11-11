@@ -4,7 +4,7 @@ import {
   type ClipboardReadReceipt,
   type ClipboardResult,
   type ClipboardWriteReceipt,
-} from "@sytui/controllers";
+} from "./controllers/index.ts";
 import type { SytuiInputBinding } from "./input-binding.ts";
 
 /** Result of a synchronous application-owned clipboard write. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { sha256CanonicalJson } from "../src/index.ts";
+import { sha256CanonicalJson } from "../../src/spec/index.ts";
 
 describe("canonical hash of frozen leaf objects", () => {
   it("hashes a frozen leaf the same on every call and like its unfrozen twin", () => {

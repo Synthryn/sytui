@@ -1,4 +1,4 @@
-import type { UIElementKind } from "@sytui/jsx";
+import type { UIElementKind } from "../jsx/index.ts";
 
 export type ReactPrimitiveType = Exclude<UIElementKind, "fragment">;
 

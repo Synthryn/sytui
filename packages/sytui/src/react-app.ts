@@ -1,5 +1,5 @@
 import { createElement, type ReactNode } from "react";
-import type { AppServices, ReactRootCommittedObserver } from "@sytui/react";
+import type { AppServices, ReactRootCommittedObserver } from "./react/index.ts";
 import { I18nProvider } from "./components/shared/i18n.ts";
 import { createSourceApp, runSourceApp } from "./host-app.ts";
 import type { SourceAppOptions } from "./host-source.ts";

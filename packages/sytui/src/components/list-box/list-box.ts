@@ -12,7 +12,7 @@ import {
   type Ref,
 } from "react";
 import type { Key, ListState, Node } from "react-stately";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { HeaderContext, type CollectionSelectionManager } from "../shared/collections/index.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import {

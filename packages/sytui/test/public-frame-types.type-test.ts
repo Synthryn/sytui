@@ -1,4 +1,4 @@
-import type { AccessibilitySnapshot, CellFrame } from "@sytui/spec";
+import type { AccessibilitySnapshot, CellFrame } from "../src/spec/index.ts";
 
 import type { SytuiAccessibilitySnapshot, SytuiCellFrame } from "../src/public-types.ts";
 

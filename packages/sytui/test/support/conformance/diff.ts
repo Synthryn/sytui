@@ -1,4 +1,4 @@
-import { normalizeJsonValue, type JsonObject, type JsonValue } from "@sytui/spec";
+import { normalizeJsonValue, type JsonObject, type JsonValue } from "../../../src/spec/index.ts";
 
 import { scenarioFailure, scenarioSuccess } from "./errors.ts";
 import type {

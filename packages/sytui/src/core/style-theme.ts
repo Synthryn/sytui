@@ -1,4 +1,4 @@
-import { contractSuccess, sha256Text, type ContractResult, type PaintStyle } from "@sytui/spec";
+import { contractSuccess, sha256Text, type ContractResult, type PaintStyle } from "../spec/index.ts";
 
 import type {
   ColorDepth,

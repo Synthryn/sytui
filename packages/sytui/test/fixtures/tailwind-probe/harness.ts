@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { vi, type MockInstance } from "vitest";
-import type { NativeFrameSnapshot } from "@sytui/host-node";
+import type { NativeFrameSnapshot } from "../../../src/host/index.ts";
 import * as nativeFacadeModule from "../../../src/native-facade.ts";
 import { createTailwindCompiler, type TailwindCompiler } from "../../../src/tailwind/compiler.ts";
 import { render, type RenderResult } from "../../../src/testing.ts";

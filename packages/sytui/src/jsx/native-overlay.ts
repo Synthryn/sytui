@@ -1,4 +1,4 @@
-import type { SceneSnapshot } from "@sytui/spec";
+import type { SceneSnapshot } from "../spec/index.ts";
 
 import type { SliceHandle } from "./mutation-slice.ts";
 import { childIdentityFor } from "./child-identity.ts";

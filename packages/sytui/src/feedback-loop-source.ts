@@ -1,4 +1,4 @@
-import { NativeRenderFeedbackDetector } from "@sytui/host-node";
+import { NativeRenderFeedbackDetector } from "./host/index.ts";
 import type { FrameSource, SourceAppOptions } from "./host-source.ts";
 
 /**

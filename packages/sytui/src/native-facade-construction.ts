@@ -1,5 +1,5 @@
 import { NativeMotionWake } from "./native-motion-wake.ts";
-import { failNativeRenderLayout } from "@sytui/host-node/_private/render-publication";
+import { failNativeRenderLayout } from "./host/render-publication-private.ts";
 import {
   createNativeSession,
   type InputInteractionHost,
@@ -13,9 +13,9 @@ import {
   type NativeSessionOwnership,
   type NativeTextSelection,
   type NodeTerminalNativeInputResult,
-} from "@sytui/host-node";
-import { DEFAULT_THEME, type StyleEnvironment, type StyleTheme } from "@sytui/core";
-import type { createComponentReconciler } from "@sytui/jsx";
+} from "./host/index.ts";
+import { DEFAULT_THEME, type StyleEnvironment, type StyleTheme } from "./core/index.ts";
+import type { createComponentReconciler } from "./jsx/index.ts";
 import type { FrameSource } from "./host-source.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 import type {

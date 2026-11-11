@@ -1,6 +1,6 @@
 import { createElement, type ReactElement, type Ref } from "react";
 import { useToggleState } from "react-stately/useToggleState";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import {
   SELECTION_GLYPHS,
   useSelectionControl,

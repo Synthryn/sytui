@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createAccessibilitySnapshot } from "@sytui/core";
+import { createAccessibilitySnapshot } from "../src/core/index.ts";
 import type {
   InputInteractionArtifactSnapshot,
   NativeCommitEvidence,
@@ -7,7 +7,7 @@ import type {
   NativeGeometryPlacement,
   NativeInteractionGeometry,
   NativeTargetBinding,
-} from "@sytui/host-node";
+} from "../src/host/index.ts";
 import { nativeEvidence } from "../src/native-input-boundary.ts";
 
 function artifactTarget(nodeId: bigint): InputInteractionArtifactSnapshot["targets"][number] {

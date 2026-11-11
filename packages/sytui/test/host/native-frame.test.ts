@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { nativeFrameSnapshot } from "../src/native-frame.ts";
+import { nativeFrameSnapshot } from "../../src/host/native-frame.ts";
 
 const ARTIFACT_PATH = "native-fixture.node";
 

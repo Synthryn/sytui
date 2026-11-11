@@ -1,27 +1,27 @@
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 
-import { sha256CanonicalJson } from "../src/canonical-hash.ts";
+import { sha256CanonicalJson } from "../../src/spec/canonical-hash.ts";
 import {
   normalizeJsonValue,
   parseJsonStrict,
   type JsonObject,
   type JsonValue,
-} from "../src/json.ts";
+} from "../../src/spec/json.ts";
 import {
   MODAL_FOCUS_ENTRYPOINTS,
   MODAL_FOCUS_SCHEMA,
   MAX_MODAL_FOCUS_OBJECT_PROPERTIES,
   type ModalFocusEntrypoint,
-} from "../src/schema-modal-focus.ts";
+} from "../../src/spec/schema-modal-focus.ts";
 import {
   MAX_MODAL_FOCUS_REFERENCES,
   MAX_MODAL_FOCUS_SCOPES,
   MAX_MODAL_FOCUS_VALUE_BYTES,
   validateModalFocusAdmission,
   validateModalFocusJson,
-} from "../src/validation-modal-focus.ts";
-import type { ValidationIssue } from "../src/validation-shared.ts";
+} from "../../src/spec/validation-modal-focus.ts";
+import type { ValidationIssue } from "../../src/spec/validation-shared.ts";
 
 interface Vector {
   readonly name: string;

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
-import type { DirectHandle, DirectRect } from "@sytui/react";
+import type { DirectHandle, DirectRect } from "../../../react/index.ts";
 import { parsePlacement, type PlacementSide } from "../../../overlay-placement.ts";
 import type { LayoutEvent } from "../events.ts";
 import { useLocale, type Direction } from "../i18n.ts";

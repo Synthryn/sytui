@@ -3,13 +3,13 @@ import {
   MAX_MOTION_DURATION_MS,
   MAX_MOTION_REPEAT,
   type MotionCompilation,
-} from "@sytui/core";
+} from "../core/index.ts";
 import {
   validatePropertyValue,
   type NativeMotionIntent,
   type SliceHandle,
   type SlicePropertyValue,
-} from "@sytui/jsx";
+} from "../jsx/index.ts";
 
 import { isNativeUint8Array } from "./native-safe.ts";
 

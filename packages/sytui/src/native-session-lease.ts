@@ -1,4 +1,4 @@
-import type { NativeSessionHandle } from "@sytui/host-node";
+import type { NativeSessionHandle } from "./host/index.ts";
 import { SytuiAppError } from "./errors.ts";
 
 const ACTIVE_SESSION_LEASES = new WeakMap<object, object>();

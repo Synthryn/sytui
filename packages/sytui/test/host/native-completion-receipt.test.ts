@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { buttonView, stackView } from "./native-scene-fixtures.ts";
-import { HostIdentityReconciler } from "../../sytui-jsx/src/index.ts";
-import { loadedNativeSession } from "../src/native-binding.ts";
-import { createNativeSession, type NativeCommitContext } from "../src/index.ts";
-import type { NativeSessionHandle } from "../src/native-public-types.ts";
+import { HostIdentityReconciler } from "../../src/jsx/index.ts";
+import { loadedNativeSession } from "../../src/host/native-binding.ts";
+import { createNativeSession, type NativeCommitContext } from "../../src/host/index.ts";
+import type { NativeSessionHandle } from "../../src/host/native-public-types.ts";
 
 const viewport = Object.freeze({ columns: 40, rows: 8 });
 

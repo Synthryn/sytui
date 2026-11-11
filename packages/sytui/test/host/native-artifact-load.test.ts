@@ -21,9 +21,9 @@ import {
   nativeBindingFileFingerprints,
   nativeBindingFingerprintPaths,
   readVerifiedNativeArtifact,
-} from "../src/native-artifact-load.ts";
-import { NATIVE_BUILD_CONFIGURATION } from "../src/native-artifact.ts";
-import { NATIVE_PROVENANCE_SCHEMA } from "../src/native-provenance.ts";
+} from "../../src/host/native-artifact-load.ts";
+import { NATIVE_BUILD_CONFIGURATION } from "../../src/host/native-artifact.ts";
+import { NATIVE_PROVENANCE_SCHEMA } from "../../src/host/native-provenance.ts";
 
 function requiredNativeBindingFingerprints(
   paths: readonly string[],
@@ -35,7 +35,7 @@ function requiredNativeBindingFingerprints(
 }
 
 function runPatchedMapCacheChild() {
-  const artifactLoadUrl = new URL("../src/native-artifact-load.ts", import.meta.url).href;
+  const artifactLoadUrl = new URL("../../src/host/native-artifact-load.ts", import.meta.url).href;
   return spawnSync(
     process.execPath,
     [

@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { NATIVE_WIRE_COMPATIBILITY_VECTORS } from "@sytui/spec";
+import { NATIVE_WIRE_COMPATIBILITY_VECTORS } from "../../src/spec/index.ts";
 import {
   decodeSliceMutationBatch,
   encodeSliceMutationBatch,
   SLICE_PROTOCOL_REVISION,
   type SliceMutation,
   type SliceMutationBatch,
-} from "../src/mutation-slice.ts";
+} from "../../src/jsx/mutation-slice.ts";
 import { encodeStyleAuthoring } from "./support/style-authoring-packet.ts";
-import { STYLE_AUTHORING_LIMITS } from "../src/generated/style-authoring.ts";
+import { STYLE_AUTHORING_LIMITS } from "../../src/jsx/generated/style-authoring.ts";
 
 const handle = { session: 1n, node: 2n, generation: 1n };
 const node = encodeStyleAuthoring("node", { classUtilities: "w-8 h-2 bg-red" });

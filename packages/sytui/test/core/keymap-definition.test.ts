@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { defineKeymap, formatCanonicalKeySequence } from "../src/keymap-definition.ts";
-import { MAX_COMPOSITE_KEY_LENGTH, type InteractionResult } from "../src/interaction-shared.ts";
+import { defineKeymap, formatCanonicalKeySequence } from "../../src/core/keymap-definition.ts";
+import { MAX_COMPOSITE_KEY_LENGTH, type InteractionResult } from "../../src/core/interaction-shared.ts";
 
 function valueOf<T>(result: InteractionResult<T>): T {
   if (!result.ok) throw new Error(result.error.code);

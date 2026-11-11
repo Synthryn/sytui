@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { UnsupportedClassError, createClassPolicy } from "../src/direct/classes.ts";
+import { UnsupportedClassError, createClassPolicy } from "../../src/react/direct/classes.ts";
 import { encodeScripted as encode, scriptedCompiler } from "./direct-helpers.ts";
 
 function logs() {

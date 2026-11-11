@@ -1,5 +1,5 @@
 import { setStyleCssInheritBackground } from "./native-background-trace-private.ts";
-import { parseCssStylesheet, type CssStyleRule, type CssStylesheet } from "@sytui/spec";
+import { parseCssStylesheet, type CssStyleRule, type CssStylesheet } from "../spec/index.ts";
 
 import { adaptInlineCssDeclarationString, adaptInlineCssStyleSnapshot } from "./inline-css.ts";
 import {

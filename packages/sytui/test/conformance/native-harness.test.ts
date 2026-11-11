@@ -6,8 +6,8 @@ import {
   NATIVE_TEST_CAPTURE_SCHEMA,
   DEFAULT_NATIVE_TEST_MAX_CAPTURE_BYTES,
   type NativeTestHarness,
-} from "../src/index.ts";
-import type { NativeAppliedCommit, NativeCommitContext } from "@sytui/host-node";
+} from "../support/conformance/index.ts";
+import type { NativeAppliedCommit, NativeCommitContext } from "../../src/host/index.ts";
 
 function u64(value: number): number[] {
   const bytes: number[] = [];

@@ -4,7 +4,7 @@ import {
   NATIVE_WIRE_EVENT_TAGS,
   NATIVE_WIRE_LIMITS,
   NATIVE_WIRE_PROTOCOL_REVISION,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 /**
  * Decoder for the revisioned semantic event batch emitted by the protocol

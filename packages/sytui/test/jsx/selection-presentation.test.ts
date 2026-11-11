@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   sameSelectionPresentationFrame,
   type SelectionPresentationFrame,
-} from "../src/selection-presentation.ts";
+} from "../../src/jsx/selection-presentation.ts";
 
 function frame(): SelectionPresentationFrame {
   return {

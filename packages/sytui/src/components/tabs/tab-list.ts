@@ -8,7 +8,7 @@ import {
 } from "react";
 import { useTabListState } from "react-stately/useTabListState";
 import type { Key, ListState, Node } from "react-stately";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import {
   assertUniqueKeys,
   useCollectionSource,

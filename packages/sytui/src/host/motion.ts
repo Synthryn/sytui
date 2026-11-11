@@ -2,7 +2,7 @@ import {
   createMotionAuthoring,
   type MotionAuthoring,
   type MotionAuthoringNativeAdapter,
-} from "@sytui/core";
+} from "../core/index.ts";
 
 import { loadNativeBinding, NativeLoaderError, type NativeLoaderOptions } from "./native.ts";
 import {

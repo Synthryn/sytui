@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
   packagedClosureArchives,
   resolveNpmInvocation,
-} from "../../../scripts/release/packaged-closure.mjs";
+} from "../../../../scripts/release/packaged-closure.mjs";
 
 const execFileAsync = promisify(execFile);
 const npmInvocation = resolveNpmInvocation({
@@ -70,7 +70,7 @@ async function run() {
     const source = await readFile(join(packageRoot, "test/native-slice-smoke.mjs"), "utf8");
     const rewritten = source.replace(
       'import * as host from "../dist/index.js";',
-      'const host = await import("@sytui/host-node");',
+      'const host = await import("../../src/host/index.ts");',
     );
     if (rewritten === source)
       throw new Error("packed native slice smoke import boundary was not rewritten");

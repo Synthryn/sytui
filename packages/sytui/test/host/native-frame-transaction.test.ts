@@ -4,12 +4,12 @@ import {
   type CellFrame,
   type ResourceProfile,
   type RouteEvidence,
-} from "@sytui/spec";
+} from "../../src/spec/index.ts";
 
 import {
   createNativeFrameTransaction,
   createNativeOutputTransaction,
-} from "../src/native-frame-transaction.ts";
+} from "../../src/host/native-frame-transaction.ts";
 
 const HASH = "a".repeat(64);
 

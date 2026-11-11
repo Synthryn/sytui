@@ -5,8 +5,8 @@ import {
   openAccessibilityView,
   type AccessibilityProjectionInput,
   type AccessibilitySourceNode,
-} from "../src/accessibility.ts";
-import type { ContractResult } from "@sytui/spec";
+} from "../../src/core/accessibility.ts";
+import type { ContractResult } from "../../src/spec/index.ts";
 
 const state = Object.freeze({ checked: null, disabled: false, expanded: null, selected: false });
 

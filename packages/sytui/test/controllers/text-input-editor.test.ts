@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { TextInputController, type ControllerInput } from "../src/index.ts";
+import { TextInputController, type ControllerInput } from "../../src/controllers/index.ts";
 
 function dispatch(controller: TextInputController, input: ControllerInput): void {
   const result = controller.dispatch(input);

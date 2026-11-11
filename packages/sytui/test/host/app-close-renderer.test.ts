@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createTerminalApp, type TerminalApp } from "../src/app.ts";
+import { createTerminalApp, type TerminalApp } from "../../src/host/app.ts";
 import { fixture, resource, awaitWithTimeout } from "./app-fixture.ts";
 import { frame } from "./frame-fixture.ts";
 

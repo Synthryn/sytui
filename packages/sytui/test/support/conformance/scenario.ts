@@ -10,7 +10,7 @@ import {
   type JsonValue,
   type Scenario,
   type ScenarioEvent,
-} from "@sytui/spec";
+} from "../../../src/spec/index.ts";
 
 import { scenarioFailure, scenarioSuccess } from "./errors.ts";
 import { isScenario } from "./guards.ts";

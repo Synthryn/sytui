@@ -3,7 +3,7 @@ import {
   parseCssValue,
   type CssValue,
   type LengthValue,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 import type { MutableStyle } from "./style-utilities.ts";
 import {

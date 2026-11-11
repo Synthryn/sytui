@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { NativeOutputCorrelationRegistry } from "../src/native-output-correlation.ts";
+import { NativeOutputCorrelationRegistry } from "../../src/host/native-output-correlation.ts";
 
 describe("native output correlation registry", () => {
   it("keeps the registry bounded across more than 256 successful renders", () => {

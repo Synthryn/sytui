@@ -1,5 +1,5 @@
 import { ASYNC_INTERACTION_ABORTED } from "./interaction-lifecycle.ts";
-import type { InteractionResult } from "@sytui/core";
+import type { InteractionResult } from "../core/index.ts";
 import type { InputMouseEvent, InputParserEvent } from "./input-parser-types.ts";
 import type { InputInteractionMouseHandler, InputInteractionReceipt } from "./interaction-host.ts";
 

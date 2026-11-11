@@ -1,4 +1,4 @@
-import type { JsonObject, JsonValue } from "@sytui/spec";
+import type { JsonObject, JsonValue } from "../../../src/spec/index.ts";
 
 export type PrivacyMode = "redacted" | "full";
 

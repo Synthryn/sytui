@@ -1,6 +1,6 @@
-import { graphemeMetrics } from "@sytui/controllers";
-import { validateContractValue } from "@sytui/spec";
-import type { CellSurface } from "@sytui/core";
+import { graphemeMetrics } from "../../controllers/index.ts";
+import { validateContractValue } from "../../spec/index.ts";
+import type { CellSurface } from "../../core/index.ts";
 
 import {
   MAX_TERMINAL_SURFACE_COLUMNS,

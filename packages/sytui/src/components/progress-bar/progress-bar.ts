@@ -1,5 +1,5 @@
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import type { RenderProps } from "../shared/props-render.ts";
 import { Gauge, GAUGE_CLASS_NAME, type GaugeRenderProps } from "./gauge.ts";
 

@@ -1,6 +1,6 @@
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
 import type { Key, Node } from "react-stately";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { LinkContext } from "../link/link.ts";
 import type { CollectionSourceProps } from "../shared/collections/index.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";

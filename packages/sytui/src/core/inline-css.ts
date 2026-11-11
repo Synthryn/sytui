@@ -7,7 +7,7 @@ import {
   type ContractErrorCode,
   type CssTypedDeclaration,
   type CssValue,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 import type {
   StyleCascadeDeclaration,

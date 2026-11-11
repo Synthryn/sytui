@@ -1,6 +1,6 @@
 import { createContext, createElement, type ReactElement, type Ref } from "react";
 import { useToggleGroupState, type ToggleGroupState } from "react-stately/useToggleGroupState";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { SharedElementTransition } from "../shared-element-transition/index.ts";
 import {
   useRenderProps,

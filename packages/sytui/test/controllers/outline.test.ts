@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { OutlineController, type ControllerResult } from "../src/index.ts";
+import { OutlineController, type ControllerResult } from "../../src/controllers/index.ts";
 
 function value<Value>(result: ControllerResult<Value>): Value {
   if (!result.ok) throw new Error(`${result.error.code}: ${result.error.operation}`);

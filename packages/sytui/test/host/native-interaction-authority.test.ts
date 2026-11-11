@@ -1,6 +1,6 @@
-import { continuePointerDispatch } from "../src/interaction-pointer-continuation.ts";
-import { ASYNC_INTERACTION_ABORTED } from "../src/interaction-lifecycle.ts";
-import { attachNativeDispatchGuard } from "../src/interaction-native-dispatch.ts";
+import { continuePointerDispatch } from "../../src/host/interaction-pointer-continuation.ts";
+import { ASYNC_INTERACTION_ABORTED } from "../../src/host/interaction-lifecycle.ts";
+import { attachNativeDispatchGuard } from "../../src/host/interaction-native-dispatch.ts";
 import { describe, expect, it, vi } from "vitest";
 import {
   CommandRegistry,
@@ -8,7 +8,7 @@ import {
   FocusManager,
   HitTester,
   type InteractionResult,
-} from "@sytui/core";
+} from "../../src/core/index.ts";
 import {
   InputInteractionHost,
   NativeInteractionRouteBridge,
@@ -17,12 +17,12 @@ import {
   type InputParserEvent,
   type InputInteractionReceipt,
   type SemanticEventBatch,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 import {
   NativeInputRouteCancellation,
   attachNativeBatchRouteCancellation,
   attachNativeRecordRouteCancellation,
-} from "../src/native-input-private.ts";
+} from "../../src/host/native-input-private.ts";
 import {
   artifacts,
   evidence,

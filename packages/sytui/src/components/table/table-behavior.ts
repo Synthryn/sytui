@@ -1,6 +1,6 @@
 import { useMemo, useRef, type Ref, type RefObject } from "react";
 import type { Key, TableState } from "react-stately";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import {
   itemLayoutOf,
   useCollator,

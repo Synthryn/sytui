@@ -10,7 +10,7 @@ import {
   SLICE_PROTOCOL_REVISION,
   type SliceHandle,
   type SliceMutation,
-} from "../src/index.ts";
+} from "../../src/jsx/index.ts";
 
 const MIB = 1_048_576;
 const view: SliceHandle = { session: 1n, node: 2n, generation: 1n };

@@ -1,5 +1,5 @@
-import { graphemeMetrics, lineRanges } from "@sytui/controllers";
-import { actionPointerForInvocation as createActionPointer } from "@sytui/jsx";
+import { graphemeMetrics, lineRanges } from "./controllers/index.ts";
+import { actionPointerForInvocation as createActionPointer } from "./jsx/index.ts";
 
 import { SytuiAppError } from "./errors.ts";
 import type { SytuiInputBinding, SytuiTextInputController } from "./input-binding.ts";

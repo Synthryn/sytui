@@ -1,4 +1,4 @@
-import type { StyleGradientDirection } from "@sytui/spec";
+import type { StyleGradientDirection } from "../spec/index.ts";
 
 const KEYWORDS: ReadonlySet<string> = new Set([
   "to top",

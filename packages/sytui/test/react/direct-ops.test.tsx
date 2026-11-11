@@ -1,6 +1,6 @@
 import { Activity, StrictMode, createElement, useState, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { DirectInstance, InteractionGraph } from "@sytui/react";
+import type { DirectInstance, InteractionGraph } from "../../src/react/index.ts";
 import { createHarness, decode, MirrorTree, scriptedPolicy } from "./direct-helpers.ts";
 
 const labelled = (label: string): ReactElement => <view>{label}</view>;

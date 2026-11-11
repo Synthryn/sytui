@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { TableController, type TableSnapshot } from "../src/selection.ts";
-import type { ControllerResult } from "../src/shared.ts";
+import { TableController, type TableSnapshot } from "../../src/controllers/selection.ts";
+import type { ControllerResult } from "../../src/controllers/shared.ts";
 
 function value<Value>(result: ControllerResult<Value>): Value {
   if (!result.ok) throw new Error(result.error.code);

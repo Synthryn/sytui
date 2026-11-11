@@ -1,8 +1,8 @@
-import { createAccessibilitySnapshot } from "@sytui/core";
+import { createAccessibilitySnapshot } from "../../src/core/index.ts";
 import { describe, expect, it, vi } from "vitest";
 
-import { freezeArtifactSnapshot, sameArtifactData } from "../src/interaction-artifacts.ts";
-import type { InputInteractionArtifactSnapshot } from "../src/index.ts";
+import { freezeArtifactSnapshot, sameArtifactData } from "../../src/host/interaction-artifacts.ts";
+import type { InputInteractionArtifactSnapshot } from "../../src/host/index.ts";
 import { artifacts, target } from "./native-interaction-fixtures.ts";
 
 function withAccessibility(

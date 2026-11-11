@@ -1,4 +1,4 @@
-import { cloneNativeCommitContext } from "@sytui/host-node/_private/native-input-publication";
+import { cloneNativeCommitContext } from "./host/native-input-publication-private.ts";
 import {
   directOverlayFollowup,
   directOverlayKey,
@@ -17,13 +17,13 @@ import type {
   NativeTerminalModes,
   NativeMotionSettlement,
   NativeTextSelection,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 import {
   type IncrementalComponentReconciler,
   type NativeOverlayPlan,
   type NativeMotionIntent,
-} from "@sytui/jsx";
-import type { StyleEnvironment, StyleTheme, UnicodeProfileId } from "@sytui/core";
+} from "./jsx/index.ts";
+import type { StyleEnvironment, StyleTheme, UnicodeProfileId } from "./core/index.ts";
 
 import { nativeCommitContext } from "./native-facade-context.ts";
 import {

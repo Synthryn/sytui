@@ -11,9 +11,9 @@ import {
   type TerminalAppRunReceipt,
   type TerminalAppSnapshot,
   type TerminalAppStepReceipt,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 import type * as PublicTypes from "./public-types.ts";
-import type { TextSelectionController } from "@sytui/controllers";
+import type { TextSelectionController } from "./controllers/index.ts";
 import type {
   SytuiApp,
   SytuiOwnedProcessHooks,

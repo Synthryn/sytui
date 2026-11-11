@@ -6,7 +6,7 @@ import {
   EventDispatcher,
   FocusManager,
   HitTester,
-} from "@sytui/core";
+} from "../src/core/index.ts";
 import {
   InputInteractionHost,
   createNativeInteractionRouteBridge,
@@ -15,7 +15,7 @@ import {
   type NativeInputRecord,
   type NativeInteractionRouteBridge,
   type SemanticEvent,
-} from "@sytui/host-node";
+} from "../src/host/index.ts";
 import {
   routeNativeInput,
   routeNativeInputRecords,

@@ -5,10 +5,10 @@ import {
   createViewportElement,
   hasViewportElementFactory,
   resolveViewportElement,
-} from "../src/elements.ts";
-import { inputControllerMetadataFor, retainInputController } from "../src/input-controller.ts";
-import { elementLifecycleMetadataFor, retainElementLifecycle } from "../src/element-lifecycle.ts";
-import type { UIElement } from "../src/types.ts";
+} from "../../src/jsx/elements.ts";
+import { inputControllerMetadataFor, retainInputController } from "../../src/jsx/input-controller.ts";
+import { elementLifecycleMetadataFor, retainElementLifecycle } from "../../src/jsx/element-lifecycle.ts";
+import type { UIElement } from "../../src/jsx/types.ts";
 
 describe("restyled element metadata", () => {
   it("preserves controller identity and lifecycle ownership without serializing callbacks", () => {

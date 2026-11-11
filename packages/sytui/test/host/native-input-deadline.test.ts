@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { RouteEvidence } from "@sytui/spec";
-import { NodeHostReader } from "../src/host-node-read.ts";
-import { admittedInput } from "../src/stdio-utils.ts";
-import { defaultTeardownScheduler } from "../src/terminal-assembly.ts";
+import type { RouteEvidence } from "../../src/spec/index.ts";
+import { NodeHostReader } from "../../src/host/host-node-read.ts";
+import { admittedInput } from "../../src/host/stdio-utils.ts";
+import { defaultTeardownScheduler } from "../../src/host/terminal-assembly.ts";
 import {
   refreshNativeInputDeadline,
   type NativeInputDeadlineState,
-} from "../src/native-input-deadline.ts";
+} from "../../src/host/native-input-deadline.ts";
 import {
   CapabilityLedger,
   InputParser,
@@ -24,7 +24,7 @@ import {
   type InputArrivalRange,
   type PlainRouteConfiguration,
   type WriterSink,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 const NEVER = new Promise<void>(() => undefined);
 

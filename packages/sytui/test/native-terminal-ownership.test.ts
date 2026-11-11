@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
+import { registerLoadedNativeSession } from "../src/host/native.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import {
   appOptions,

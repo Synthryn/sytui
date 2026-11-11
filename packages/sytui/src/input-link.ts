@@ -1,5 +1,5 @@
-import { isSafeHyperlinkUri } from "@sytui/core";
-import { isSafeLinkDisplay } from "@sytui/jsx";
+import { isSafeHyperlinkUri } from "./core/index.ts";
+import { isSafeLinkDisplay } from "./jsx/index.ts";
 
 import type {
   SytuiCommandDefinition,

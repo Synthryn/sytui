@@ -40,7 +40,7 @@ import {
   sameHostKind,
   textValue,
 } from "./host-lifecycle-motion.ts";
-import type { MotionCompilation } from "@sytui/core";
+import type { MotionCompilation } from "../core/index.ts";
 import type { UIElement, UIElementKind } from "./types.ts";
 export interface HostRecord {
   readonly handle: SliceHandle;

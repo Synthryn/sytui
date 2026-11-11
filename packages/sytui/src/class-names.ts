@@ -1,4 +1,4 @@
-import { cx as composeClassName } from "@sytui/jsx";
+import { cx as composeClassName } from "./jsx/index.ts";
 import type * as PublicTypes from "./public-types.ts";
 
 type SytuiClassNameWhitespace =

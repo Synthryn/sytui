@@ -1,4 +1,4 @@
-import type { RouteEvidence } from "@sytui/spec";
+import type { RouteEvidence } from "../spec/index.ts";
 
 import { CapabilityLedger } from "./capability.ts";
 import { InputParser } from "./input-parser.ts";

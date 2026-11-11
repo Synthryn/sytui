@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { fixtureNativeMessages } from "./native-messages-fixture.ts";
-import { asNativeBinding, loadedNativeSession } from "../src/native-binding.ts";
+import { asNativeBinding, loadedNativeSession } from "../../src/host/native-binding.ts";
 import type {
   NativeHitTestReceipt,
   NativeInputCaretCandidate,
   NativeInputCaretQuery,
   NativeSessionHandle,
-} from "../src/native-public-types.ts";
+} from "../../src/host/native-public-types.ts";
 
 const query: NativeInputCaretQuery = {
   hitTest: {

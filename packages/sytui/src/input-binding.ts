@@ -1,4 +1,4 @@
-import { UIActionRegistry } from "@sytui/jsx";
+import { UIActionRegistry } from "./jsx/index.ts";
 import type { SytuiAppOptions } from "./facade-types.ts";
 import type {
   SytuiCommandInvocation,

@@ -1,19 +1,19 @@
-import canonicalValues from "../../../spec/sytui/canonical-values.json" with { type: "json" };
+import canonicalValues from "../../../../spec/sytui/canonical-values.json" with { type: "json" };
 import {
   SYTUI_CORE_REVISION,
   type ContractError,
   type ContractResult,
   type JsonValue,
-} from "@sytui/spec";
+} from "../../src/spec/index.ts";
 import { describe, expect, it } from "vitest";
 
-import { createSemanticHost } from "../src/semantic-host.ts";
+import { createSemanticHost } from "../../src/core/semantic-host.ts";
 import {
   addSceneIdMembership,
   collectSceneIdScopes,
   emptySceneIdScopes,
   findReusedSceneId,
-} from "../src/scene-admission.ts";
+} from "../../src/core/scene-admission.ts";
 
 const sceneCase = canonicalValues.cases.find((entry) => entry.schemaId === "SceneSnapshot");
 if (sceneCase === undefined) throw new Error("canonical SceneSnapshot fixture is missing");

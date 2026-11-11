@@ -13,7 +13,7 @@ import {
   pasteDocumentInputFromClipboard,
   pasteTextInputFromClipboard,
   TextInputController,
-} from "../src/index.ts";
+} from "../../src/controllers/index.ts";
 
 describe("ClipboardCapability", () => {
   it("sanitizes terminal controls and returns a deterministic write receipt", async () => {

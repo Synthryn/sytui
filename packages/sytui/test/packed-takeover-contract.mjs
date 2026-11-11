@@ -3,7 +3,7 @@ export const PACKED_TAKEOVER_CONTRACT = String.raw`
 const takeoverFacade = await import(packageNames[0]);
 const takeoverHost = await import([packageNames[0], "_internal/host"].join("/"));
 const { createElement: createReactElement, useSyncExternalStore: useExternalState } = await import("react");
-const { useRenderContext: usePackedRenderContext } = await import("@sytui/react");
+const { useRenderContext: usePackedRenderContext } = await import("../src/react/index.ts");
 
 function nativeState(options) {
   let state = options.initialState;

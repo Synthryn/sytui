@@ -8,7 +8,7 @@ import {
   HitTester,
   type CommandInvocation,
   type SyntheticInteractionEvent,
-} from "@sytui/core";
+} from "../../src/core/index.ts";
 import {
   InputInteractionHost,
   InputParser,
@@ -19,11 +19,11 @@ import {
   type InputInteractionArtifactPreparation,
   type InputMouseEvent,
   type InputParserEvent,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 import {
   isPointerTargetAllowed,
   type PointerAuthorizationScopes,
-} from "../src/interaction-pointer-authorization.ts";
+} from "../../src/host/interaction-pointer-authorization.ts";
 
 const escape = String.fromCharCode(0x1b);
 

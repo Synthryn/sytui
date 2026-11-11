@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { TextSelectionController, type TextSelectionFrame } from "@sytui/controllers";
+import { TextSelectionController, type TextSelectionFrame } from "../src/controllers/index.ts";
 import {
   createActionInteractionOptions,
   type SytuiInputInteractionOptions,

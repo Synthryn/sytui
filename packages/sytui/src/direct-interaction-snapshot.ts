@@ -5,16 +5,16 @@ import {
   type FocusScopeDefinition,
   type InteractionTarget,
   type VisualLayer,
-} from "@sytui/core";
-import type { AccessibilitySnapshot } from "@sytui/spec";
+} from "./core/index.ts";
+import type { AccessibilitySnapshot } from "./spec/index.ts";
 import {
   createInputInteractionArtifactSnapshot,
   type InputInteractionArtifactSnapshot,
   type InputInteractionCommandTarget,
   type InputInteractionParent,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 
-import type { DirectInstance } from "@sytui/react";
+import type { DirectInstance } from "./react/index.ts";
 import {
   accessibilitySource,
   isDisabled,

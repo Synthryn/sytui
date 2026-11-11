@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { RouteEvidence, RouteHop } from "@sytui/spec";
+import type { RouteEvidence, RouteHop } from "../../src/spec/index.ts";
 import {
   CONPTY_ADAPTER,
   PLAIN_ADAPTER,
@@ -12,8 +12,8 @@ import {
   type PlatformAdapterValidation,
   type PlainRouteConfiguration,
   type PosixTtyRouteConfiguration,
-} from "../src/index.ts";
-import { createPlatformRouteEvidence, selectPlatformProfile } from "../src/platform-adapter.ts";
+} from "../../src/host/index.ts";
+import { createPlatformRouteEvidence, selectPlatformProfile } from "../../src/host/platform-adapter.ts";
 
 const HASH = "a".repeat(64);
 

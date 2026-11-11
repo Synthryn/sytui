@@ -1,6 +1,6 @@
 import { createElement, type ReactElement, type Ref } from "react";
 import { useControlledState } from "react-stately/useControlledState";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useHover } from "../shared/hover.ts";

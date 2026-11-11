@@ -1,6 +1,6 @@
 import { createElement, useEffect } from "react";
 import { run } from "sytui";
-import { useApp } from "@sytui/react";
+import { useApp } from "../src/react/index.ts";
 
 // The commit observer runs before the frame is lowered and written, so the write waits on it.
 let firstCommit;

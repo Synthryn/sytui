@@ -7,7 +7,7 @@ import {
   type StyleGradient,
   type StylePaintCellFallback,
   type StyleShadow,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 import { cloneLength } from "./style-validation.ts";
 import type { MotionAuthoringNativeAdapter, MotionCompilation } from "./motion-authoring.ts";

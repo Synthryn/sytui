@@ -5,7 +5,7 @@ import {
   type KeyModifier,
   type KeyStroke,
   type PointerEventMetadata,
-} from "@sytui/core";
+} from "../core/index.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 import type { InputKeyEvent, InputModifier, InputMouseEvent, InputTextEvent } from "./index.ts";
 

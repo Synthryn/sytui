@@ -3,12 +3,12 @@ import {
   type InputInteractionArtifactSnapshot,
   type NativeStyleStateEvidence,
   type NativeTargetBinding,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 import {
   cloneNativeSnapshot,
   sameNativeData,
-} from "@sytui/host-node/_private/native-input-publication";
-import type { DirectStyleEvidence } from "@sytui/react";
+} from "./host/native-input-publication-private.ts";
+import type { DirectStyleEvidence } from "./react/index.ts";
 import type { DirectStyleNodes } from "./direct-events.ts";
 
 let predictedMemo: {

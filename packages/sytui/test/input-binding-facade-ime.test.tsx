@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { TextInputController } from "@sytui/controllers";
-import { InputParser, type InputModifier } from "@sytui/host-node";
+import { TextInputController } from "../src/controllers/index.ts";
+import { InputParser, type InputModifier } from "../src/host/index.ts";
 import { createElement } from "react";
 
 import { type SytuiTextInputController } from "../src/index.ts";

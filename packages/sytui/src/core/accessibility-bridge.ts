@@ -13,7 +13,7 @@ import {
   type ContractResult,
   type JsonObject,
   type JsonValue,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 import { createAccessibilitySnapshot, type AccessibilityProjectionInput } from "./accessibility.ts";
 import {

@@ -4,8 +4,8 @@ import {
   accessibility,
   createAccessibilitySnapshot,
   type AccessibilityProjectionInput,
-} from "../src/index.ts";
-import type { ContractResult } from "@sytui/spec";
+} from "../../src/core/index.ts";
+import type { ContractResult } from "../../src/spec/index.ts";
 
 function requireValue<T>(result: ContractResult<T>): T {
   if (!result.ok) throw new Error(result.error.code);

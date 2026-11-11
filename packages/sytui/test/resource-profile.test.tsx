@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 
 import { describe, expect, it } from "vitest";
 import { DEFAULT_RESOURCE_PROFILE } from "../src/index.ts";
-import type { StdioInputStream, StdioOutputStream } from "@sytui/host-node";
+import type { StdioInputStream, StdioOutputStream } from "../src/host/index.ts";
 import { createSourceApp } from "../src/host-app.ts";
 import { staticSource } from "./support/host-source.ts";
 

@@ -1,4 +1,4 @@
-import { NATIVE_WIRE_MANIFEST_DIGEST, NATIVE_WIRE_CORE_MANIFEST_DIGEST } from "@sytui/spec";
+import { NATIVE_WIRE_MANIFEST_DIGEST, NATIVE_WIRE_CORE_MANIFEST_DIGEST } from "../spec/index.ts";
 import { NATIVE_BUILD_CONFIGURATION } from "./native-artifact.ts";
 import { NATIVE_PROVENANCE_SCHEMA } from "./native-provenance-schema.ts";
 import {

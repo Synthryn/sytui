@@ -7,7 +7,7 @@ import {
   parseCssStylesheet,
   tokenizeCss,
   type CssResult,
-} from "../src/index.ts";
+} from "../../src/spec/index.ts";
 
 const DIAGNOSTIC_SAMPLES = 9;
 

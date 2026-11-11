@@ -1,7 +1,7 @@
 import { createElement, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
-import { TextInputController } from "@sytui/controllers";
-import { InputParser, type InputInteractionReceipt } from "@sytui/host-node";
+import { TextInputController } from "../src/controllers/index.ts";
+import { InputParser, type InputInteractionReceipt } from "../src/host/index.ts";
 import { Button } from "../src/index.ts";
 import {
   appOptions,

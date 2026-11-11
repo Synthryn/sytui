@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME, type StyleCompilation, type StyleTheme } from "../src/style.ts";
-import { createThemeProvider, defineTheme, glyph, token } from "../src/style-dx.ts";
+import { DEFAULT_THEME, type StyleCompilation, type StyleTheme } from "../../src/core/style.ts";
+import { createThemeProvider, defineTheme, glyph, token } from "../../src/core/style-dx.ts";
 
 const theme = defineTheme({
   ...DEFAULT_THEME,

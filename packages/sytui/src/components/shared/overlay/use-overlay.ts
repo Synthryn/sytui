@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import type { DirectHandle, DirectPointerObservation } from "@sytui/react";
+import type { DirectHandle, DirectPointerObservation } from "../../../react/index.ts";
 import type { DirectKeyEvent } from "../../../direct-events.ts";
 import { useInteractOutside } from "./interact-outside.ts";
 

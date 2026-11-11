@@ -1,7 +1,7 @@
 import {
   registerCustomSurfaceNativeReceipt,
   type CustomSurfaceNativeSessionCapability,
-} from "@sytui/core/_private/custom-surface";
+} from "../core/custom-surface-private.ts";
 
 import {
   bindNativeCustomSurfaceSession,

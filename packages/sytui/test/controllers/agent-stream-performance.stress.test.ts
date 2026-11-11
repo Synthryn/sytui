@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AgentStreamController, type AgentStreamEntry } from "../src/index.ts";
+import { AgentStreamController, type AgentStreamEntry } from "../../src/controllers/index.ts";
 
 describe("AgentStreamController bounded storage", () => {
   it("coalesces batch appends and materializes only the hot tail", () => {

@@ -1,4 +1,4 @@
-import type { NativeInputRecord, SemanticEvent } from "@sytui/host-node";
+import type { NativeInputRecord, SemanticEvent } from "../host/index.ts";
 import type { DirectInputHooks } from "../direct-events.ts";
 import type { FrameTrigger, FrameProfiler } from "./profiler.ts";
 

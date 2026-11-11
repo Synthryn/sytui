@@ -23,10 +23,10 @@ import {
   type ContractResult,
   type ContractSchemaId,
   type JsonValue,
-} from "../src/index.ts";
-import { contractFailure } from "../src/errors.ts";
-import { normalizeJsonValue, parseJsonStrict, serializeCanonicalJson } from "../src/json.ts";
-import { validateContractValue } from "../src/validation.ts";
+} from "../../src/spec/index.ts";
+import { contractFailure } from "../../src/spec/errors.ts";
+import { normalizeJsonValue, parseJsonStrict, serializeCanonicalJson } from "../../src/spec/json.ts";
+import { validateContractValue } from "../../src/spec/validation.ts";
 
 const artifactRoot = new URL("../../../spec/sytui/", import.meta.url);
 const vectorsUrl = new URL("canonical-values.json", artifactRoot);

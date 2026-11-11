@@ -9,7 +9,7 @@ import {
   type TerminalAppInputAdmissionPolicy,
   type TerminalAppInputRouteIdentity,
   type TerminalDimensions,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 import type { DirectInputHooks } from "./direct-events.ts";
 import type { SytuiRunSignal } from "./facade-types.ts";
 import {
@@ -18,7 +18,7 @@ import {
 } from "./app-lifecycle.ts";
 import type { createActionInteractionOptions } from "./input-binding.ts";
 import type { SytuiCompiledKeymap } from "./public-types.ts";
-import type { TextSelectionController } from "@sytui/controllers";
+import type { TextSelectionController } from "./controllers/index.ts";
 import { createPublicSelectionPointerBridge } from "./public-interaction-selection.ts";
 
 type CustomInteractionHandlers = Readonly<{

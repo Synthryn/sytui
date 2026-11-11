@@ -5,7 +5,7 @@ import {
   type CellSurface,
   type CellSurfaceFrame,
   type CustomSurfaceRenderDescriptor,
-} from "../src/index.ts";
+} from "../../src/core/index.ts";
 
 const DIGEST = "0".repeat(64);
 

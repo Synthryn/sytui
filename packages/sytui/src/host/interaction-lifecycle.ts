@@ -1,4 +1,4 @@
-import { resolveAdmittedKeyboardBurst } from "@sytui/core/_private/interaction-admission";
+import { resolveAdmittedKeyboardBurst } from "../core/interaction-admission-private.ts";
 import { NativeDispatchAuthorityError } from "./interaction-native-dispatch.ts";
 import type {
   FocusManager,
@@ -8,7 +8,7 @@ import type {
   KeyboardOutcome,
   CommandInvocation,
   PointerOutcome,
-} from "@sytui/core";
+} from "../core/index.ts";
 import type {
   InputFocusEvent,
   InputKeyEvent,

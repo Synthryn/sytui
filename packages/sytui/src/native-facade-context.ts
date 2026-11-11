@@ -3,7 +3,7 @@ import {
   type MotionAuthoringNativeAdapter,
   type StyleEnvironment,
   type UnicodeProfileId,
-} from "@sytui/core";
+} from "./core/index.ts";
 import type {
   InputInteractionArtifactSnapshot,
   NativeAppliedCommit,
@@ -15,7 +15,7 @@ import type {
   NativeTextSelection,
   NativeTargetBinding,
   NativeStyleStateEvidence,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 import type { NativeRootCommit } from "./native-root.ts";
 import type { UIViewport } from "./public-types.ts";
 import type { SytuiMeasuredScroll, SytuiMeasuredScrollLookup } from "./public-types-source.ts";

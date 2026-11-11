@@ -1,4 +1,4 @@
-import type { NodeTerminalOutputOwnership, StdioJobControlSignalSource } from "@sytui/host-node";
+import type { NodeTerminalOutputOwnership, StdioJobControlSignalSource } from "./host/index.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { SytuiInterruptOptions, SytuiJobControlHooks } from "./facade-types.ts";
 

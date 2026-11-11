@@ -14,7 +14,7 @@ import {
   type StyleCompilation,
   type StyleTheme,
   type StyleUtility,
-} from "../src/style.ts";
+} from "../../src/core/style.ts";
 
 function requireCompilation(result: ReturnType<typeof compileStyle>): StyleCompilation {
   if (!result.ok) throw new Error(result.error.code);

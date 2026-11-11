@@ -1,4 +1,4 @@
-import type { NativeSessionHandle } from "@sytui/host-node";
+import type { NativeSessionHandle } from "./host/index.ts";
 import type {
   SytuiCapabilityContactPolicy,
   SytuiCapabilityInspection,
@@ -9,7 +9,7 @@ import type {
   SytuiCapabilitySource,
   SytuiCapabilityState,
   SytuiPointerCapability,
-} from "@sytui/react";
+} from "./react/index.ts";
 export type {
   SytuiCapabilityState,
   SytuiCapabilityRecognition,
@@ -27,7 +27,7 @@ export type {
   SytuiTerminalCapabilities,
   SytuiClipboard,
   SytuiClipboardWriteReceipt,
-} from "@sytui/react";
+} from "./react/index.ts";
 
 /**
  * Public, route-scoped terminal capability evidence.

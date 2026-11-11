@@ -9,7 +9,7 @@ import {
   type ReactElement,
   type Ref,
 } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { useSliderState, type SliderState } from "react-stately/useSliderState";
 import { FieldContext, useField, type FieldResult } from "../shared/field.ts";
 import { useFocusable } from "../shared/focus.ts";

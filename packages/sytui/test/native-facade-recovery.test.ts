@@ -13,13 +13,13 @@ import type {
   NativeAppliedCommit,
   NativeCommitContext,
   NativeCommitSubmission,
-} from "@sytui/host-node";
+} from "../src/host/index.ts";
 import {
   decodeSliceMutationBatch,
   encodeSliceMutationBatch,
   decodeSliceMutationCommit,
   encodeSliceMutationCommit,
-} from "@sytui/jsx";
+} from "../src/jsx/index.ts";
 
 type NativeFacadeRecovery = NonNullable<ReturnType<typeof handleNativeFacadeCommitFailure>>;
 

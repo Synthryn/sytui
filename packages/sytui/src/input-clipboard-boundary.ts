@@ -5,7 +5,7 @@ import {
   type ClipboardReadReceipt,
   type ClipboardRoute,
   type ClipboardWriteReceipt,
-} from "@sytui/controllers";
+} from "./controllers/index.ts";
 import { SytuiAppError as SytuiAppErrorClass, type SytuiAppError } from "./errors.ts";
 import { isWellFormedUtf16 } from "./input-text-utils.ts";
 

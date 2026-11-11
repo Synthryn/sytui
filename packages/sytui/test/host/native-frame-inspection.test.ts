@@ -1,18 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import { fixtureNativeMessages } from "./native-messages-fixture.ts";
-import { asNativeBinding } from "../src/native-binding.ts";
+import { asNativeBinding } from "../../src/host/native-binding.ts";
 import {
   NativeFrameInspectionUnavailableError,
   enableNativeFrameInspection,
   readNativeFrameInspection,
-} from "../src/native-frame-inspection-access.ts";
+} from "../../src/host/native-frame-inspection-access.ts";
 import {
   NativeFrameInspectionInputError,
   nativeFrameInspectionEnabled,
-} from "../src/native-frame-inspection.ts";
-import type { NativeFrameInspectionQuery } from "../src/native-frame-inspection-types.ts";
-import type { NativeSessionHandle } from "../src/native-public-types.ts";
+} from "../../src/host/native-frame-inspection.ts";
+import type { NativeFrameInspectionQuery } from "../../src/host/native-frame-inspection-types.ts";
+import type { NativeSessionHandle } from "../../src/host/native-public-types.ts";
 
 const query: NativeFrameInspectionQuery = {
   transaction: "3",

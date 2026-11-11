@@ -4,7 +4,7 @@ import {
   type InputInteractionArtifactSnapshot,
   type NativeInteractionRouteBridge,
   type NativeOrchestratorOptions,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 
 export function createNativeFacadeRouteBridge(
   interaction: InputInteractionHost | undefined,

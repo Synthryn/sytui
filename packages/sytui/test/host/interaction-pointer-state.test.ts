@@ -5,17 +5,17 @@ import {
   FocusManager,
   type InteractionTarget,
   type PointerOutcome,
-} from "@sytui/core";
+} from "../../src/core/index.ts";
 import {
   isPointerTargetAllowed,
   type PointerAuthorizationScopes,
-} from "../src/interaction-pointer-authorization.ts";
+} from "../../src/host/interaction-pointer-authorization.ts";
 import {
   hasActivePointerForRoute,
   nextActivePointerState,
   type ActivePointerState,
-} from "../src/interaction-pointer-state.ts";
-import type { InputMouseEvent } from "../src/input-parser-types.ts";
+} from "../../src/host/interaction-pointer-state.ts";
+import type { InputMouseEvent } from "../../src/host/input-parser-types.ts";
 
 function target(
   nodeId: bigint,

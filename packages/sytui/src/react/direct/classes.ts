@@ -1,4 +1,4 @@
-import type { SliceMutation } from "@sytui/jsx";
+import type { SliceMutation } from "../../jsx/index.ts";
 import type { ClassContext, ClassFlush, ClassPolicy, ClassProblem } from "./contract.ts";
 
 /** Event name logged once per (token, component) for a candidate the direct path cannot apply. */

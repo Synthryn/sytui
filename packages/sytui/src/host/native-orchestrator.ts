@@ -19,7 +19,7 @@ import type {
 } from "./native.ts";
 import { NativeMotionOrchestrator } from "./native-motion-orchestrator.ts";
 import { createNativeOrchestratorSchedulers } from "./native-orchestrator-scheduler.ts";
-import type { NativeMotionIntent } from "@sytui/jsx";
+import type { NativeMotionIntent } from "../jsx/index.ts";
 import { NativeRecoveryFence } from "./native-recovery-fence.ts";
 import { NativeRenderFeedbackDetector } from "./native-render-feedback.ts";
 import {

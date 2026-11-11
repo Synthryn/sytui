@@ -1,6 +1,6 @@
-import { TextInputController } from "@sytui/controllers";
-import type { InputPasteEvent, InputTextEvent } from "@sytui/host-node";
-import type { DirectInstance } from "@sytui/react";
+import { TextInputController } from "./controllers/index.ts";
+import type { InputPasteEvent, InputTextEvent } from "./host/index.ts";
+import type { DirectInstance } from "./react/index.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 import { isDisabled, propFunction } from "./direct-interaction-props.ts";
 import {

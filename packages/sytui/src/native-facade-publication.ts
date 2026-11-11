@@ -5,7 +5,7 @@ import {
   stageNativeRenderLayout,
   type NativeRootProjectionReceipt,
   type NativeRenderLayoutDecision,
-} from "@sytui/host-node/_private/render-publication";
+} from "./host/render-publication-private.ts";
 import { withSelectionPaintEvidence, type NativeSelectionPaintTicket } from "./selection-paint.ts";
 import type {
   InputInteractionArtifactSnapshot,
@@ -16,9 +16,9 @@ import type {
   NativeInteractionEvidence,
   NativeInteractionRouteBridge,
   NativeCommitEvidence,
-} from "@sytui/host-node";
-import { normalizeNativeOverlayGeometry, type NativeOverlayPlan } from "@sytui/jsx";
-import { DEFAULT_UNICODE_PROFILE } from "@sytui/core";
+} from "./host/index.ts";
+import { normalizeNativeOverlayGeometry, type NativeOverlayPlan } from "./jsx/index.ts";
+import { DEFAULT_UNICODE_PROFILE } from "./core/index.ts";
 import { nativeEvidence } from "./native-input-boundary.ts";
 import {
   isNativeFacadeCommitCurrent,

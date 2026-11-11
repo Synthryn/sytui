@@ -2,7 +2,7 @@ import type {
   InputInteractionHost,
   NativeSessionHandle,
   NodeTerminalNativeInputResult,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 
 import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
 import type { DirectInputHooks } from "./direct-events.ts";

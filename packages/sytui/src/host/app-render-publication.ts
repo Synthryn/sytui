@@ -4,7 +4,7 @@ import {
   retireTerminalPresentationLease,
   type TerminalPresentation,
 } from "./render-publication-private.ts";
-import type { InteractionError } from "@sytui/core";
+import type { InteractionError } from "../core/index.ts";
 import type { TerminalAppErrorCode } from "./app.ts";
 import {
   describeCause,
@@ -35,7 +35,7 @@ import {
   type InputInteractionPublicationLease,
 } from "./interaction-host.ts";
 import type { NodeHostWriteReceipt, NodeTerminalHost } from "./host-node.ts";
-import type { ResourceProfile, TerminalTransaction, CellFrame } from "@sytui/spec";
+import type { ResourceProfile, TerminalTransaction, CellFrame } from "../spec/index.ts";
 
 export type TerminalAppRenderReason = "initial" | "input" | "refresh";
 

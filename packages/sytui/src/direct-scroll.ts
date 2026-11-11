@@ -1,5 +1,5 @@
-import type { NativeAppliedCommit, NativeGeometryPlacement } from "@sytui/host-node";
-import type { DirectInstance, DirectRect, DirectScrollInfo } from "@sytui/react";
+import type { NativeAppliedCommit, NativeGeometryPlacement } from "./host/index.ts";
+import type { DirectInstance, DirectRect, DirectScrollInfo } from "./react/index.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 
 export interface DirectScrollOptions {

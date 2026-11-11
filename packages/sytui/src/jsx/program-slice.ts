@@ -1,4 +1,4 @@
-import { NATIVE_WIRE_MUTATION_TAGS } from "@sytui/spec";
+import { NATIVE_WIRE_MUTATION_TAGS } from "../spec/index.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
 import type { SliceHandle, SliceMutation } from "./mutation-slice.ts";
 import {

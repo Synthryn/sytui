@@ -5,11 +5,11 @@ import {
   SLICE_MAX_RECORDS,
   SLICE_PROTOCOL_REVISION,
   type SliceMutation,
-} from "../src/mutation-slice.ts";
+} from "../../src/jsx/mutation-slice.ts";
 import {
   decodeSliceMutationCommit,
   encodeSliceMutationCommit,
-} from "../src/host-identity-commit.ts";
+} from "../../src/jsx/host-identity-commit.ts";
 
 const handle = { session: 1n, node: 1n, generation: 1n };
 const commit = { kind: "commit", transaction: 7n } as const;

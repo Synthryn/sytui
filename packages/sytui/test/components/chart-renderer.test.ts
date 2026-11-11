@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { graphemeMetrics } from "@sytui/controllers";
+import { graphemeMetrics } from "../../src/controllers/index.ts";
 import {
   encodeCanvasShapes,
   type CanvasCommand,

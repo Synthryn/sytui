@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { packagedClosureArchives } from "../../../scripts/release/packaged-closure.mjs";
+import { packagedClosureArchives } from "../../../../scripts/release/packaged-closure.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
@@ -34,9 +34,9 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const host = await import("@sytui/host-node");
-const core = await import("@sytui/core");
-const resolvedEntry = fileURLToPath(await import.meta.resolve("@sytui/host-node"));
+const host = await import("../../src/host/index.ts");
+const core = await import("../../src/core/index.ts");
+const resolvedEntry = fileURLToPath(await import.meta.resolve("../../src/host/index.ts"));
 const packageRoot = realpathSync(dirname(dirname(resolvedEntry)));
 const artifactPath = fileURLToPath(host.nativeArtifactUrl());
 const expectedCell = process.env.SYTUI_NATIVE_EXPECTED_CELL;
@@ -554,7 +554,7 @@ try {
     assert.equal(retainedWindowsSnapshot(windowsSnapshotRoot), staleSnapshot);
     writeFileSync(
       join(consumerDirectory, "reload.mjs"),
-      'const host = await import("@sytui/host-node"); host.loadNativeBinding();\n',
+      'const host = await import("../../src/host/index.ts"); host.loadNativeBinding();\n',
     );
     const reload = spawnSync(process.execPath, ["reload.mjs"], {
       cwd: consumerDirectory,

@@ -7,7 +7,7 @@ import {
   type UIActionRegistrationLease,
   type UIActionRegistry,
   type UIActionResult,
-} from "../src/index.ts";
+} from "../../src/jsx/index.ts";
 
 function requireLease(
   result: UIActionResult<UIActionRegistrationLease>,

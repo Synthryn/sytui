@@ -1,5 +1,5 @@
 import { createElement, useMemo, type ReactElement, type ReactNode, type Ref } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { LabelContext } from "../label/label.ts";
 import { FieldContext, useField } from "../shared/field.ts";
 import {

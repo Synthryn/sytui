@@ -1,4 +1,4 @@
-import { failNativeRenderLayout } from "@sytui/host-node/_private/render-publication";
+import { failNativeRenderLayout } from "./host/render-publication-private.ts";
 import {
   type InputInteractionHost,
   type InputArrivalRange,
@@ -15,9 +15,9 @@ import {
   createNativeMotionAuthoring,
   NativeMutationTransactionAllocator,
   nativeSessionOptionalInputCapabilities,
-} from "@sytui/host-node";
-import { type StyleEnvironment, type StyleTheme } from "@sytui/core";
-import { createComponentReconciler } from "@sytui/jsx";
+} from "./host/index.ts";
+import { type StyleEnvironment, type StyleTheme } from "./core/index.ts";
+import { createComponentReconciler } from "./jsx/index.ts";
 import type { FrameSource } from "./host-source.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 import type { NativeInputIngressHost } from "./native-facade-options.ts";

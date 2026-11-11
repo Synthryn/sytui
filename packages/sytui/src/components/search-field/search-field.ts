@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { ButtonContext } from "../button/button.ts";
 import type { KeyboardEvent } from "../shared/events.ts";
 import { useField } from "../shared/field.ts";

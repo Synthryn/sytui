@@ -7,7 +7,7 @@ import {
   type DirectHandle,
   type DirectInstance,
   type DirectPointerObservation,
-} from "@sytui/react";
+} from "../../../react/index.ts";
 import { useEvent } from "../utils.ts";
 
 /** One open overlay that reacts to presses outside itself. */

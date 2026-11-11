@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createNativeMotionAuthoring, nativeMotionAuthoring } from "../src/index.ts";
+import { createNativeMotionAuthoring, nativeMotionAuthoring } from "../../src/host/index.ts";
 
 describe("native motion authoring adapter", () => {
   it("keeps the native compile operation as the only host behavior", () => {

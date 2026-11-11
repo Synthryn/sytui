@@ -1,4 +1,4 @@
-import type { InteractionResult, PointerOutcome } from "@sytui/core";
+import type { InteractionResult, PointerOutcome } from "../core/index.ts";
 import type { InputMouseEvent } from "./input-parser-types.ts";
 import { ASYNC_INTERACTION_ABORTED } from "./interaction-lifecycle.ts";
 import { captureDragPointer } from "./interaction-mouse-capture.ts";

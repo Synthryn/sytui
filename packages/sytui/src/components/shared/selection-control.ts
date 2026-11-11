@@ -1,5 +1,5 @@
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "./events.ts";
 import { useFocusable } from "./focus.ts";
 import { useLabel } from "./field.ts";

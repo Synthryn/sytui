@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { parseCssStylesheet, type CssStyleRule, type CssStylesheet } from "@sytui/spec";
+import { parseCssStylesheet, type CssStyleRule, type CssStylesheet } from "../../src/spec/index.ts";
 
-import { compileStyle, type StyleCompileInput } from "../src/index.ts";
+import { compileStyle, type StyleCompileInput } from "../../src/core/index.ts";
 
 /**
  * The public stylesheet contract: SyTUI parses a bounded stylesheet and applies the rules the

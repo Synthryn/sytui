@@ -10,8 +10,8 @@ import {
   type StyleParameterMutation,
   type StyleParameterValue,
   type SliceMutation,
-} from "../src/index.ts";
-import { HostIdentityReconciler } from "../src/host-identity.ts";
+} from "../../src/jsx/index.ts";
+import { HostIdentityReconciler } from "../../src/jsx/host-identity.ts";
 
 const parameter = Object.freeze({
   program: 1n,

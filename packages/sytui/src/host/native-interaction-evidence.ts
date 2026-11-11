@@ -6,7 +6,7 @@ import type {
   InteractionRect,
   InteractionResult,
   VisualLayer,
-} from "@sytui/core";
+} from "../core/index.ts";
 import { nativeRect, safeInteger } from "./native-interaction-hit-projection.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
 import type { SemanticEventTarget } from "./event-decoder.ts";

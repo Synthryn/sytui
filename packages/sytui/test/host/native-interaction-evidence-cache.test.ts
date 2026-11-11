@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { InteractionTarget } from "@sytui/core";
+import type { InteractionTarget } from "../../src/core/index.ts";
 import type {
   InputInteractionArtifactSnapshot,
   NativeInteractionEvidence,
   NativeInteractionHitRegion,
   NativeInteractionTarget,
-} from "../src/index.ts";
-import { validateNativeEvidence } from "../src/native-interaction-evidence.ts";
-import { projectNativeEvidence } from "../src/native-interaction-projection.ts";
+} from "../../src/host/index.ts";
+import { validateNativeEvidence } from "../../src/host/native-interaction-evidence.ts";
+import { projectNativeEvidence } from "../../src/host/native-interaction-projection.ts";
 import {
   artifacts as baseArtifacts,
   evidence as baseEvidence,

@@ -1,4 +1,4 @@
-import type { NativeOrchestrator } from "@sytui/host-node";
+import type { NativeOrchestrator } from "./host/index.ts";
 
 export async function drainNativeFacadeAfterIdle(options: {
   readonly orchestrator: NativeOrchestrator | null;

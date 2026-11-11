@@ -1,6 +1,6 @@
 import { createElement, useMemo, type ReactElement, type Ref } from "react";
 import { useRadioGroupState } from "react-stately/useRadioGroupState";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { focusNext, focusPrevious } from "../../direct-focus.ts";
 import { useFieldGroup } from "../shared/field-group.ts";
 import { SharedElementTransition } from "../shared-element-transition/index.ts";

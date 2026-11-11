@@ -11,7 +11,7 @@ import {
   type PointerEventMetadata,
   type PointerOutcome,
   type PointerRouter,
-} from "@sytui/core";
+} from "../core/index.ts";
 import type { InputMouseEvent } from "./input-parser-types.ts";
 import type { InputInteractionLifecycle } from "./interaction-handlers.ts";
 import type { ActivePointerState, dispatchPointerLifecycle } from "./interaction-pointer-state.ts";

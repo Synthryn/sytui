@@ -9,7 +9,7 @@ import {
   type CompatibilityRequest,
   type CompatibilitySupport,
   type ContractManifest,
-} from "../src/index.ts";
+} from "../../src/spec/index.ts";
 
 const manifest = loadManifest();
 
@@ -89,7 +89,7 @@ function request(manifestValue: ContractManifest, version: string): Compatibilit
 
 function loadManifest(): ContractManifest {
   const parsed = parseJsonStrict(
-    readFileSync(new URL("../../../spec/sytui/manifest.json", import.meta.url), "utf8"),
+    readFileSync(new URL("../../../../spec/sytui/manifest.json", import.meta.url), "utf8"),
   );
   if (!parsed.ok) throw new Error(`strict fixture parse failed: ${parsed.error.code}`);
 

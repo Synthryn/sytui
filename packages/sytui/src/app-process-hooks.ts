@@ -1,4 +1,4 @@
-import { TerminalAppError } from "@sytui/host-node";
+import { TerminalAppError } from "./host/index.ts";
 import type {
   SytuiInterruptOptions,
   SytuiOwnedProcessHooks,

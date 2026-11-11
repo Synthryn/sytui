@@ -8,7 +8,7 @@ import {
   structuredToolPartActions,
   structuredToolPartsFromAgentStream,
   type StructuredToolPart,
-} from "../src/index.ts";
+} from "../../src/controllers/index.ts";
 
 function output(id: string, status: StructuredToolPart["status"] = "running"): StructuredToolPart {
   return {

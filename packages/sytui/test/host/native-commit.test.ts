@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { nativeAppliedCommit } from "../src/native-commit.ts";
+import { nativeAppliedCommit } from "../../src/host/native-commit.ts";
 import {
   isOwnedNativeCellOpacityError,
   isOwnedNativeCursorCapabilityError,
-} from "../src/native-cell-opacity-error.ts";
-import { nativeSessionHandle, type NativeCommitContext } from "../src/native.ts";
-import { nativeAppliedCommit as nativeSessionAppliedCommit } from "../src/native-session-witness.ts";
+} from "../../src/host/native-cell-opacity-error.ts";
+import { nativeSessionHandle, type NativeCommitContext } from "../../src/host/native.ts";
+import { nativeAppliedCommit as nativeSessionAppliedCommit } from "../../src/host/native-session-witness.ts";
 
 const fail = (message: string, artifactPath: string): Error =>
   new Error(`${message} (${artifactPath})`);

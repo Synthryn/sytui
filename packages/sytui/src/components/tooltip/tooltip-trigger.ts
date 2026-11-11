@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useTooltipTriggerState } from "react-stately/useTooltipTriggerState";
 import type { TooltipTriggerProps } from "react-stately";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { ButtonContext, type ButtonProps } from "../button/button.ts";
 import { LinkContext } from "../link/link.ts";
 import { ToggleButtonContext } from "../toggle-button/toggle-button.ts";

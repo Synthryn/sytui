@@ -1,4 +1,4 @@
-import type { ContractResult } from "@sytui/spec";
+import type { ContractResult } from "../spec/index.ts";
 
 import {
   createStyleCompiler,

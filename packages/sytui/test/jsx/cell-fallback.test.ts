@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CellFallback, HostIdentityReconciler, Text, View } from "../src/index.ts";
+import { CellFallback, HostIdentityReconciler, Text, View } from "../../src/jsx/index.ts";
 
 describe("CellFallback", () => {
   it("emits an ordinary marked child View through existing host properties", () => {

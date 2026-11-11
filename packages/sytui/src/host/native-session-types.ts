@@ -1,4 +1,4 @@
-import type { TextWrapProvider } from "@sytui/jsx";
+import type { TextWrapProvider } from "../jsx/index.ts";
 import type { NativeSessionHandle } from "./native-public-types.ts";
 import type { NativeMessages } from "./native-messages.ts";
 import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";

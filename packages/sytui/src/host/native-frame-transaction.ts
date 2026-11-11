@@ -3,7 +3,7 @@ import {
   type CellFrame,
   type ResourceProfile,
   type TerminalTransaction,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 interface NativeFrameTransactionInput {
   readonly transactionId: string;

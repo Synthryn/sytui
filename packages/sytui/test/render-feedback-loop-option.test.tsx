@@ -1,7 +1,7 @@
 import { createElement, useEffect, useState } from "react";
 import { describe, expect, it } from "vitest";
 import { type SytuiRenderFeedbackLoop } from "../src/index.ts";
-import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
+import { registerLoadedNativeSession } from "../src/host/native.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import { createHostedApp } from "../src/react-app.ts";

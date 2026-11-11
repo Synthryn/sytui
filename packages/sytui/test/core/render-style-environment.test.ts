@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import type { ContractResult, PaintStyle } from "@sytui/spec";
+import type { ContractResult, PaintStyle } from "../../src/spec/index.ts";
 
-import { DEFAULT_THEME, resolveStyleEnvironment, resolveTheme } from "../src/style.ts";
-import { resolveThemePaint, resolvedThemeProfileHash } from "../src/style-theme.ts";
+import { DEFAULT_THEME, resolveStyleEnvironment, resolveTheme } from "../../src/core/style.ts";
+import { resolveThemePaint, resolvedThemeProfileHash } from "../../src/core/style-theme.ts";
 
 function requireValue<Value>(result: ContractResult<Value>): Value {
   if (!result.ok) throw new Error(result.error.code);

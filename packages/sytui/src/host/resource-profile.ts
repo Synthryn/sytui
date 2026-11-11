@@ -1,4 +1,4 @@
-import { type ResourceProfile, validateContractValue } from "@sytui/spec";
+import { type ResourceProfile, validateContractValue } from "../spec/index.ts";
 
 /**
  * Resource limits that the terminal application can enforce at this boundary.

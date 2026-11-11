@@ -5,7 +5,7 @@ import {
   ToastQueueController,
   type ControllerInput,
   type ToastQueueItem,
-} from "../src/index.ts";
+} from "../../src/controllers/index.ts";
 
 const first: ToastQueueItem = { id: "first", message: "first message", tone: "info" };
 const second: ToastQueueItem = { id: "second", message: "second message", tone: "success" };

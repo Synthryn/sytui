@@ -1,5 +1,5 @@
 import { createContext, createElement, useRef, type ReactElement, type ReactNode } from "react";
-import type { DirectRect } from "@sytui/react";
+import type { DirectRect } from "../../react/index.ts";
 
 /** Where the `SharedElement`s of one transition scope were when they left, by name. */
 export interface SharedElementStore {

@@ -31,7 +31,7 @@ import {
   assertRepositoryRemoval,
   TASK_157_REMOVAL_RULES,
 } from "../../../scripts/check/check-removal.mjs";
-import provenanceSchema from "../../sytui-host-node/native-provenance-schema.json" with { type: "json" };
+import provenanceSchema from "../native-provenance-schema.json" with { type: "json" };
 
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const SOURCE_PACKAGE_ROOT = join(import.meta.dirname, "..");

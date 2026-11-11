@@ -2,7 +2,7 @@ import {
   RemoteTerminalSession,
   createRemoteTerminalSession,
   type RemoteTerminalSession as RemoteTerminalSessionInstance,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 declare const session: RemoteTerminalSessionInstance;
 const factory: typeof createRemoteTerminalSession = createRemoteTerminalSession;

@@ -1,4 +1,4 @@
-import provenanceSchema from "../../sytui-host-node/native-provenance-schema.json" with { type: "json" };
+import provenanceSchema from "../native-provenance-schema.json" with { type: "json" };
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { assertAggregateArtifactChecksums } from "./native-provenance-format.mjs";

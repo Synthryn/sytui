@@ -1,5 +1,5 @@
 import { snapshotRegistration } from "./style-registry-input.ts";
-import { contractSuccess, type ContractResult } from "@sytui/spec";
+import { contractSuccess, type ContractResult } from "../spec/index.ts";
 
 import { normalizeSnapshot, styleRegistryFailure } from "./style-registry-normalize.ts";
 

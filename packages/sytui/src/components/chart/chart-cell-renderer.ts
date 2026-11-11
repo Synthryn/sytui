@@ -1,5 +1,5 @@
-import { DEFAULT_UNICODE_PROFILE, type UnicodeProfileId } from "@sytui/core";
-import { graphemeMetrics } from "@sytui/controllers";
+import { DEFAULT_UNICODE_PROFILE, type UnicodeProfileId } from "../../core/index.ts";
+import { graphemeMetrics } from "../../controllers/index.ts";
 import {
   createChartGeometry,
   createChartLegend,

@@ -17,9 +17,9 @@ import {
   FocusManager,
   HitTester,
   type StyleEnvironment,
-} from "@sytui/core";
+} from "../core/index.ts";
 import type { NativeSessionHandle, NativeTerminalObservation } from "./native-public-types.ts";
-import type { TextWrapProvider } from "@sytui/jsx";
+import type { TextWrapProvider } from "../jsx/index.ts";
 import { isLoadedNativeSession } from "./native-session-runtime-private.ts";
 import { loadNativeTextWrap } from "./native-text-wrap-loader.ts";
 import {

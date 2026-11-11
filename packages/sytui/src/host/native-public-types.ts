@@ -1,4 +1,4 @@
-import type { AccessibilitySnapshot } from "@sytui/spec";
+import type { AccessibilitySnapshot } from "../spec/index.ts";
 
 import type {
   InputCompositionPhase,

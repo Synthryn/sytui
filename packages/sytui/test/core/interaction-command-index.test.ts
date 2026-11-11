@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { CommandRegistry } from "../src/interaction-commands.ts";
-import type { CommandDefinition } from "../src/interaction-shared.ts";
+import { CommandRegistry } from "../../src/core/interaction-commands.ts";
+import type { CommandDefinition } from "../../src/core/interaction-shared.ts";
 
 function keyed(id: string, key: string, source: CommandDefinition["source"] = "application") {
   return { id, title: id, source, keyboardRoutes: [{ keys: [{ key, modifiers: [] }] }] };

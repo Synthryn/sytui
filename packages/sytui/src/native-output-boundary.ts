@@ -1,4 +1,4 @@
-import type { NativeOutputWatermark, NodeHostWriteReceipt } from "@sytui/host-node";
+import type { NativeOutputWatermark, NodeHostWriteReceipt } from "./host/index.ts";
 import { isNativeError } from "./native-safe.ts";
 
 export type NativeOutputHandler = (

@@ -1,4 +1,4 @@
-import type { TerminalTransaction } from "@sytui/spec";
+import type { TerminalTransaction } from "../spec/index.ts";
 
 import { SYNCHRONIZED_OUTPUT_DISABLE_BYTES } from "./writer.ts";
 import {

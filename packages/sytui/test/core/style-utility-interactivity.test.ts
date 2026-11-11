@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 import {
   applyInteractivityUtility,
   validateInteractivityUtility,
-} from "../src/style-utility-interactivity.ts";
-import { diagnoseStyleFailure } from "../src/style-diagnostics.ts";
-import { createMutableStyle } from "../src/style-utilities.ts";
-import { parseTailwindTheme } from "../src/tailwind-theme.ts";
-import { compileTailwindUtilityOrThrow } from "../src/tailwind-utility.ts";
-import { compileStyle, DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../src/style.ts";
-import type { StyleInputError } from "../src/style-validation.ts";
+} from "../../src/core/style-utility-interactivity.ts";
+import { diagnoseStyleFailure } from "../../src/core/style-diagnostics.ts";
+import { createMutableStyle } from "../../src/core/style-utilities.ts";
+import { parseTailwindTheme } from "../../src/core/tailwind-theme.ts";
+import { compileTailwindUtilityOrThrow } from "../../src/core/tailwind-utility.ts";
+import { compileStyle, DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../../src/core/style.ts";
+import type { StyleInputError } from "../../src/core/style-validation.ts";
 
 function resolvedDefaultTheme(): ResolvedTheme {
   const result = resolveTheme(DEFAULT_THEME, {});

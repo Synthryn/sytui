@@ -1,4 +1,4 @@
-import type { NativeOutputWatermark, NativeSessionHandle } from "@sytui/host-node";
+import type { NativeOutputWatermark, NativeSessionHandle } from "./host/index.ts";
 import {
   drainNativeFacadeOutput,
   type NativeOutputDrainResult,

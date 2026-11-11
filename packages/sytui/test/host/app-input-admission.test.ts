@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { RouteEvidence } from "@sytui/spec";
+import type { RouteEvidence } from "../../src/spec/index.ts";
 import {
   CapabilityLedger,
   createFacadeInteractionHost,
@@ -19,7 +19,7 @@ import {
   type TerminalAppInputRouteIdentity,
   type InputParserEvent,
   type TerminalAppInputAdmissionPolicy,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 import { frame } from "./frame-fixture.ts";
 
 const HASH = "a".repeat(64);

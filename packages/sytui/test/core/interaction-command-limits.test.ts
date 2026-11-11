@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { CommandRegistry } from "../src/interaction-commands.ts";
-import { MAX_INTERACTION_BINDINGS, MAX_INTERACTION_COMMANDS } from "../src/interaction-shared.ts";
+import { CommandRegistry } from "../../src/core/interaction-commands.ts";
+import { MAX_INTERACTION_BINDINGS, MAX_INTERACTION_COMMANDS } from "../../src/core/interaction-shared.ts";
 
 function commandDefinition(id: string) {
   return { id, title: id, source: "application" as const };

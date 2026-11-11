@@ -1,8 +1,8 @@
-import { type StyleCompilation } from "@sytui/core";
+import { type StyleCompilation } from "../core/index.ts";
 import {
   CSS_INHERIT_BACKGROUND,
   nativeBackgroundTraceFor,
-} from "@sytui/core/_private/native-background-trace";
+} from "../core/native-background-trace-private.ts";
 
 import { UIStyleInputError } from "./types-style.ts";
 import type { UIPropValue } from "./types.ts";

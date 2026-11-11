@@ -1,4 +1,4 @@
-import type { StyleRegistryRegistrationInput } from "@sytui/core";
+import type { StyleRegistryRegistrationInput } from "../core/index.ts";
 
 /** Raw registration record accepted by the private native style bridge. */
 export type NativeStyleRegistryRegistrationInput = StyleRegistryRegistrationInput;

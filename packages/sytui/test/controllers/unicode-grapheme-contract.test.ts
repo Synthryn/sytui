@@ -3,15 +3,15 @@ import process from "node:process";
 
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_UNICODE_PROFILE, type UnicodeProfileId } from "@sytui/core";
-import { graphemeBoundaries, graphemeMetrics } from "../src/text-input-graphemes.ts";
+import { DEFAULT_UNICODE_PROFILE, type UnicodeProfileId } from "../../src/core/index.ts";
+import { graphemeBoundaries, graphemeMetrics } from "../../src/controllers/text-input-graphemes.ts";
 
 const corpus = readFileSync(
-  new URL("../../../spec/sytui/unicode/GraphemeBreakTest-17.0.0.txt", import.meta.url),
+  new URL("../../../../spec/sytui/unicode/GraphemeBreakTest-17.0.0.txt", import.meta.url),
   "utf8",
 );
 const nativeWidthCorpus = readFileSync(
-  new URL("../../../spec/sytui/unicode/GraphemeWidthTest-17.0.0.txt", import.meta.url),
+  new URL("../../../../spec/sytui/unicode/GraphemeWidthTest-17.0.0.txt", import.meta.url),
   "utf8",
 );
 const widthProfiles = [

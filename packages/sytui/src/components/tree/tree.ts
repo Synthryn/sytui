@@ -12,7 +12,7 @@ import {
 } from "react";
 import { useTreeState } from "react-stately/useTreeState";
 import type { Key, Node, TreeState } from "react-stately";
-import { instanceOfHandle, type DirectHandle } from "@sytui/react";
+import { instanceOfHandle, type DirectHandle } from "../../react/index.ts";
 import type { DirectKeyEvent } from "../../direct-events.ts";
 import { focusNext, focusPrevious, getFocused } from "../../direct-focus.ts";
 import { ButtonContext } from "../button/button.ts";

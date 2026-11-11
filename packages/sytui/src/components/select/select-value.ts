@@ -1,6 +1,6 @@
 import { createElement, useContext, type ReactElement, type Ref } from "react";
 import type { Node } from "react-stately";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { content } from "../shared/list-collection.ts";
 import {
   toIntrinsicProps,

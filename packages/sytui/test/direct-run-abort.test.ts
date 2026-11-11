@@ -1,10 +1,10 @@
-import { NativeMutationTransactionAllocator } from "@sytui/host-node";
+import { NativeMutationTransactionAllocator } from "../src/host/index.ts";
 import {
   SLICE_PROTOCOL_REVISION,
   decodeSliceMutationCommit,
   encodeSliceMutationCommit,
-} from "@sytui/jsx";
-import type { DirectCommit } from "@sytui/react";
+} from "../src/jsx/index.ts";
+import type { DirectCommit } from "../src/react/index.ts";
 import { describe, expect, it, vi } from "vitest";
 import { createDirectInteractionGraph } from "../src/direct-interaction-graph.ts";
 import { DirectFramePublisher } from "../src/direct-frame-publisher.ts";

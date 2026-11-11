@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { createMutableStyle } from "../src/style-utilities.ts";
-import { createStyleCompiler } from "../src/style.ts";
-import { StyleInputError } from "../src/style-validation.ts";
+import { createMutableStyle } from "../../src/core/style-utilities.ts";
+import { createStyleCompiler } from "../../src/core/style.ts";
+import { StyleInputError } from "../../src/core/style-validation.ts";
 import {
   applyMotionUtility,
   MAX_MOTION_DELAY_MS,
@@ -13,7 +13,7 @@ import {
   motionPolicy,
   motionUtilityDiagnostic,
   validateMotionUtility,
-} from "../src/utility-motion.ts";
+} from "../../src/core/utility-motion.ts";
 
 const CANONICAL_SAMPLES: Readonly<Record<(typeof MOTION_CANONICAL_TOKENS)[number], string>> = {
   "ease-linear": "ease-linear",

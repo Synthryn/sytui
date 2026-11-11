@@ -1,4 +1,4 @@
-import { tokenizeCss } from "@sytui/spec";
+import { tokenizeCss } from "../spec/index.ts";
 
 import type { ResolvedTheme } from "./style.ts";
 import type { MutableStyle } from "./style-utilities.ts";

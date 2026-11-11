@@ -3,8 +3,8 @@ import {
   nativeSelectionStartAllowed,
   type InputInteractionHostOptions,
   type InputMouseEvent,
-} from "@sytui/host-node";
-import type { TextSelectionController } from "@sytui/controllers";
+} from "./host/index.ts";
+import type { TextSelectionController } from "./controllers/index.ts";
 
 export interface PublicSelectionPointerBridge {
   readonly decisions: WeakSet<object>;

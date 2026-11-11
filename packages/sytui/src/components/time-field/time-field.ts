@@ -1,5 +1,5 @@
 import { createContext, createElement, type ReactElement, type Ref } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import {
   useTimeFieldState,
   type TimeFieldState,

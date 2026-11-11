@@ -8,7 +8,7 @@ import {
   type PointerEventMetadata,
   type PointerOutcome,
   type PointerRouter,
-} from "@sytui/core";
+} from "../core/index.ts";
 import type { InputFocusEvent, InputKeyEvent, InputMouseEvent } from "./index.ts";
 import type {
   InputInteractionAsyncCommandHandler,

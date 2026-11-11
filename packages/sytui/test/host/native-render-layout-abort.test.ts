@@ -1,12 +1,12 @@
-import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
+import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "../../src/core/index.ts";
 import { describe, expect, it } from "vitest";
-import { InputInteractionHost } from "../src/interaction-host.ts";
-import { isNativeOutputAbortCancellation } from "../src/native-output.ts";
+import { InputInteractionHost } from "../../src/host/interaction-host.ts";
+import { isNativeOutputAbortCancellation } from "../../src/host/native-output.ts";
 import {
   abortNativeRenderLayout,
   beginNativeRenderLayout,
   registerNativeRootProjectionBridge,
-} from "../src/render-publication-private.ts";
+} from "../../src/host/render-publication-private.ts";
 import { artifacts as interactionArtifacts } from "./native-interaction-fixtures.ts";
 
 describe("native render layout abort", () => {

@@ -3,7 +3,7 @@ import {
   normalizeNativeOverlayGeometry,
   type NativeOverlayGeometryPlacement,
   type NativeOverlayPlan,
-} from "../src/native-overlay.ts";
+} from "../../src/jsx/native-overlay.ts";
 
 describe("native overlay geometry", () => {
   it("keeps a root modal hit-region owner on its semantic placement, not the synthetic root", () => {

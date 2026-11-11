@@ -1,4 +1,4 @@
-import { NativeInputIdleError } from "@sytui/host-node/_private/native-input-publication";
+import { NativeInputIdleError } from "./host/native-input-publication-private.ts";
 import { nativeClipboard } from "./app-clipboard.ts";
 import type { SytuiApp, SytuiCloseReport } from "./facade-types.ts";
 import type { NativeFacadeBridge } from "./native-facade.ts";

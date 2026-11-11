@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME, type MotionCompilation, type StyleTheme } from "@sytui/core";
+import { DEFAULT_THEME, type MotionCompilation, type StyleTheme } from "../../src/core/index.ts";
 
 import {
   componentIdentityFor,
@@ -9,17 +9,17 @@ import {
   jsx,
   resolveViewportElement,
   resolveViewportTree,
-} from "../src/elements.ts";
-import { retainElementUnmount } from "../src/element-lifecycle.ts";
-import { HostIdentityReconciler, type HostIdentityError } from "../src/host-identity.ts";
-import { hostStylesFor } from "../src/host-values.ts";
+} from "../../src/jsx/elements.ts";
+import { retainElementUnmount } from "../../src/jsx/element-lifecycle.ts";
+import { HostIdentityReconciler, type HostIdentityError } from "../../src/jsx/host-identity.ts";
+import { hostStylesFor } from "../../src/jsx/host-values.ts";
 import {
   inputControllerMetadataFor,
   retainInputControllerMetadata,
-} from "../src/input-controller.ts";
-import { SLICE_MAX_RECORDS, type SliceHandle } from "../src/mutation-slice.ts";
-import { decodeSliceMutationCommit } from "../src/host-identity-commit.ts";
-import type { UIElement } from "../src/types.ts";
+} from "../../src/jsx/input-controller.ts";
+import { SLICE_MAX_RECORDS, type SliceHandle } from "../../src/jsx/mutation-slice.ts";
+import { decodeSliceMutationCommit } from "../../src/jsx/host-identity-commit.ts";
+import type { UIElement } from "../../src/jsx/types.ts";
 
 function keyedText(key: string, text: string): UIElement {
   return createElement("text", { text }, undefined, key);

@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { compileStyle, DEFAULT_THEME } from "../src/style.ts";
+import { compileStyle, DEFAULT_THEME } from "../../src/core/style.ts";
 import {
   applyBorderUtility,
   classifyBorderUtility,
   createBorderUtilityState,
   validateBorderUtility,
-} from "../src/style-utility-borders.ts";
-import { canonicalStyleFailureCode, StyleInputError } from "../src/style-validation.ts";
+} from "../../src/core/style-utility-borders.ts";
+import { canonicalStyleFailureCode, StyleInputError } from "../../src/core/style-validation.ts";
 
 describe("border utility family", () => {
   it("retains canonical per-edge widths alongside border color and radius", () => {

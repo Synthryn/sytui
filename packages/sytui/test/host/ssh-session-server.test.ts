@@ -1,13 +1,13 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
 
-import type { RouteEvidence } from "@sytui/spec";
+import type { RouteEvidence } from "../../src/spec/index.ts";
 
 import {
   createSshSessionServer,
   type SshDuplexStream,
   type SshStreamWriteResult,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 class FakeChannel extends EventEmitter implements SshDuplexStream {
   readonly writes: Uint8Array[] = [];

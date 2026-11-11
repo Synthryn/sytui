@@ -2,19 +2,19 @@ import {
   admitNativeCustomSurfaceSnapshot,
   customSurfaceDescriptorData,
   type CustomSurfaceDescriptorData,
-} from "@sytui/core/_private/custom-surface";
+} from "../core/custom-surface-private.ts";
 import {
   type CustomSurfaceRenderDescriptor,
   type CustomSurfaceSnapshot,
   type CustomSurfaceStyle,
-} from "@sytui/core";
+} from "../core/index.ts";
 import {
   SYTUI_CORE_REVISION,
   contractErrorContext,
   contractFailure,
   contractSuccess,
   type ContractResult,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 import { NativeLoaderError, isLoadedNativeSession, type NativeSessionHandle } from "./native.ts";
 import {

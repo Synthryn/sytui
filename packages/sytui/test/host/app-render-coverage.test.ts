@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RenderCoverage } from "../src/app-render-coverage.ts";
+import { RenderCoverage } from "../../src/host/app-render-coverage.ts";
 
 describe("render coverage", () => {
   it("covers an input only once a renderer started after a request it announced", () => {

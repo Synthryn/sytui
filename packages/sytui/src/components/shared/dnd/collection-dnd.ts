@@ -12,7 +12,7 @@ import {
   latestFocusHost,
   type DirectHandle,
   type DirectKeyObservation,
-} from "@sytui/react";
+} from "../../../react/index.ts";
 import type { KeyboardEvent, PointerEvent } from "../events.ts";
 import { defineStrings } from "../strings.ts";
 import type { CollectionSelectionManager } from "../collections/index.ts";

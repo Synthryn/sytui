@@ -1,4 +1,4 @@
-import { NATIVE_WIRE_METADATA } from "@sytui/spec";
+import { NATIVE_WIRE_METADATA } from "../../src/spec/index.ts";
 import * as fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -14,14 +14,14 @@ import {
   NATIVE_BUILD_CONFIGURATION,
   isLoadedNativeSession,
   resolveNativeArtifactPath,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 import {
   nativeSessionOptionalInputCapabilities,
   registerLoadedNativeSession,
   type NativeArtifactIdentity,
   type NativeBinding,
   type NativeSessionHandle,
-} from "../src/native.ts";
+} from "../../src/host/native.ts";
 import {
   readNativeArtifactManifest,
   type NativeArtifactCell,
@@ -30,14 +30,14 @@ import {
   currentPlatformSelection,
   nativeCell,
   verifyArtifactIntegrity,
-} from "../src/native-artifact.ts";
-import { assertGlibcRuntimeSupported } from "../src/native-glibc.ts";
-import { selectAttestedProvenanceCell } from "../src/native-loader.ts";
+} from "../../src/host/native-artifact.ts";
+import { assertGlibcRuntimeSupported } from "../../src/host/native-glibc.ts";
+import { selectAttestedProvenanceCell } from "../../src/host/native-loader.ts";
 import {
   assertNativeAttestationShape,
   assertNativeBuildProvenanceIdentity,
   NATIVE_PROVENANCE_SCHEMA,
-} from "../src/native-provenance.ts";
+} from "../../src/host/native-provenance.ts";
 
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof fs>();
@@ -618,7 +618,7 @@ function setFirstRecordPath(value: Record<string, unknown>, field: string, path:
 }
 
 function runNativeArtifactMismatch() {
-  const loaderUrl = new URL("../src/native-loader.ts", import.meta.url).href;
+  const loaderUrl = new URL("../../src/host/native-loader.ts", import.meta.url).href;
   return spawnSync(
     process.execPath,
     [
@@ -654,7 +654,7 @@ function runNativeArtifactMismatch() {
 }
 
 function runNativeAdmissionRace() {
-  const loaderUrl = new URL("../src/native-loader.ts", import.meta.url).href;
+  const loaderUrl = new URL("../../src/host/native-loader.ts", import.meta.url).href;
   return spawnSync(
     process.execPath,
     [
@@ -776,7 +776,7 @@ function runNativeManifestSymlink(manifestPath: string) {
 }
 
 function runNativeLoadFailure() {
-  const loaderUrl = new URL("../src/native-loader.ts", import.meta.url).href;
+  const loaderUrl = new URL("../../src/host/native-loader.ts", import.meta.url).href;
   return spawnSync(
     process.execPath,
     [

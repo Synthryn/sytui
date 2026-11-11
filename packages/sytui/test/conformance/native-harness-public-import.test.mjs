@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
 
-import * as testing from "@sytui/testing";
+import * as testing from "../support/conformance/index.ts";
 
 describe("packed @sytui/testing native harness import", () => {
   it("exposes the native harness contract from the public package entrypoint", () => {

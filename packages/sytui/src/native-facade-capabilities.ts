@@ -15,7 +15,7 @@ import type { NativeFacadePendingCommit } from "./native-facade-commit.ts";
 import {
   consumeNativeRootProjectionReceipt,
   type NativeRootProjectionReceipt,
-} from "@sytui/host-node/_private/render-publication";
+} from "./host/render-publication-private.ts";
 import { takeSelectionPaintEvidence } from "./selection-paint.ts";
 import type {
   NativeAppliedCommit,
@@ -25,8 +25,8 @@ import type {
   NativeCommitEvidence,
   NativeOutputProfile,
   NativeSessionHandle,
-} from "@sytui/host-node";
-import type { StyleEnvironment } from "@sytui/core";
+} from "./host/index.ts";
+import type { StyleEnvironment } from "./core/index.ts";
 import {
   nativeFacadeCommitAuthority,
   type NativeFacadeCommitAuthority,

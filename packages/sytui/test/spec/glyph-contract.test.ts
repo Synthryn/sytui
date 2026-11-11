@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { validateContractValue } from "../src/index.ts";
+import { validateContractValue } from "../../src/spec/index.ts";
 
 function sceneWithTextProps(
   props: Readonly<Record<string, unknown>>,

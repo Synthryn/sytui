@@ -1,4 +1,4 @@
-import type { StyleShadow } from "@sytui/spec";
+import type { StyleShadow } from "../spec/index.ts";
 import type { ResolvedTheme } from "./style.ts";
 import type { MutableStyle } from "./style-utilities.ts";
 import { boundedOpacityPercent } from "./style-rich.ts";

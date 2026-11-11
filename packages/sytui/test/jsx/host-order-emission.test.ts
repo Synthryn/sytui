@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { createElement } from "../src/elements.ts";
-import { HostIdentityReconciler } from "../src/host-identity.ts";
-import type { SliceHandle, SliceMutation } from "../src/mutation-slice.ts";
-import type { UIElement } from "../src/types.ts";
+import { createElement } from "../../src/jsx/elements.ts";
+import { HostIdentityReconciler } from "../../src/jsx/host-identity.ts";
+import type { SliceHandle, SliceMutation } from "../../src/jsx/mutation-slice.ts";
+import type { UIElement } from "../../src/jsx/types.ts";
 
 const handleId = (handle: SliceHandle): string =>
   `${String(handle.node)}:${String(handle.generation)}`;

@@ -3,7 +3,7 @@ import {
   serializeCanonicalJson,
   sha256Text,
   type JsonObject,
-} from "@sytui/spec";
+} from "../../../src/spec/index.ts";
 
 import { scenarioFailure, scenarioSuccess } from "./errors.ts";
 import { isLoadedScenario, loadScenario } from "./scenario.ts";

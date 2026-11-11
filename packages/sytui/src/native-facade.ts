@@ -4,8 +4,8 @@ import type {
   NativeSessionHandle,
   NativeOutputWatermark,
   NodeHostWriteReceipt,
-} from "@sytui/host-node";
-import type { StyleEnvironment } from "@sytui/core";
+} from "./host/index.ts";
+import type { StyleEnvironment } from "./core/index.ts";
 import type { NativeFacadeBridgeOptions } from "./native-facade-options.ts";
 import { NativeFacadeCapabilities } from "./native-facade-capabilities.ts";
 import { NativeFacadeOperations } from "./native-facade-operations.ts";

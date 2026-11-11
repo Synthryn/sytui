@@ -12,7 +12,7 @@ import {
   type TerminalMode,
   type WriterSink,
   type WriterWriteResult,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 interface SessionHarness {
   readonly session: TerminalSession;

@@ -5,7 +5,7 @@ import {
   PromptHistoryController,
   type ControllerResult,
   type PromptCompletionItem,
-} from "../src/index.ts";
+} from "../../src/controllers/index.ts";
 
 function value<Value>(result: ControllerResult<Value>): Value {
   if (!result.ok) throw new Error(`unexpected controller failure: ${result.error.code}`);

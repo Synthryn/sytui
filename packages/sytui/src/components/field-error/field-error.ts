@@ -1,5 +1,5 @@
 import { createContext, createElement, useContext, type ReactElement, type Ref } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { useFieldSlot } from "../shared/field.ts";
 import {
   useRenderProps,

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { ACCESSIBILITY_BRIDGE_REVISION, type AccessibilityProjectionInput } from "@sytui/core";
-import { ACCESSIBILITY_REVISION, type BridgeAction } from "@sytui/spec";
+import { ACCESSIBILITY_BRIDGE_REVISION, type AccessibilityProjectionInput } from "../../src/core/index.ts";
+import { ACCESSIBILITY_REVISION, type BridgeAction } from "../../src/spec/index.ts";
 import {
   createOptionalAccessibilityHost,
   type AccessibilityNativeHostTransport,
   type OptionalAccessibilityHostResult,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 const state = Object.freeze({ checked: null, disabled: false, expanded: null, selected: false });
 const MAX_UINT64 = 18_446_744_073_709_551_615n;

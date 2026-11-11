@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DARK_THEME, StyleCompiler, type StyleCompilation, type StyleTheme } from "../src/style.ts";
+import { DARK_THEME, StyleCompiler, type StyleCompilation, type StyleTheme } from "../../src/core/style.ts";
 
 function compilation(compiler: StyleCompiler, className: string, theme?: StyleTheme) {
   const result = compiler.compile(theme === undefined ? { className } : { className, theme });

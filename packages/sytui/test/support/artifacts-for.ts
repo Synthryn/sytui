@@ -1,9 +1,9 @@
 import {
   createInputInteractionArtifactSnapshot,
   type InputInteractionArtifactSnapshot,
-} from "@sytui/host-node";
-import { createAccessibilitySnapshot } from "@sytui/core";
-import { isSemanticRole, type SemanticRole } from "@sytui/spec";
+} from "../../src/host/index.ts";
+import { createAccessibilitySnapshot } from "../../src/core/index.ts";
+import { isSemanticRole, type SemanticRole } from "../../src/spec/index.ts";
 import type { NativeNode as UIElement } from "./native-jsx/jsx-runtime.ts";
 
 const COLUMNS = 20;

@@ -10,7 +10,7 @@ import type {
   NativeCommitEvidence,
   NodeTerminalNativeInputResult,
   SemanticEvent,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 import type { DirectInputHooks } from "./direct-events.ts";
 import { isCtrlCInterruptKey } from "./interrupt-key.ts";
 import { routeNativeInputRecordsInOrder } from "./native-facade-input-records.ts";

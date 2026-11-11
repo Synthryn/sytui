@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
-import nativeProvenanceSchema from "../../sytui-host-node/native-provenance-schema.json" with { type: "json" };
+import nativeProvenanceSchema from "../native-provenance-schema.json" with { type: "json" };
 import { createNativeProvenanceSchema } from "./native-provenance-schema.mjs";
 import { assertPackagedGnuProducers } from "./gnu-producer-schema.mjs";
 import { assertPackagedWindowsMsvc } from "./windows-producer-schema.mjs";

@@ -1,4 +1,4 @@
-import type { SliceHandle, SliceMutation } from "@sytui/jsx";
+import type { SliceHandle, SliceMutation } from "../../jsx/index.ts";
 
 /** Hands out native node handles. Session fixed; node ids are monotonic from 1n and never reused (generation 1n). */
 export interface NodeAllocator {

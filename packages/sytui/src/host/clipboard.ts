@@ -1,4 +1,4 @@
-import { validateContractValue, type RouteEvidence } from "@sytui/spec";
+import { validateContractValue, type RouteEvidence } from "../spec/index.ts";
 
 const ESC = 0x1b;
 const BEL = 0x07;

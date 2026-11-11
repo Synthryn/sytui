@@ -1,4 +1,4 @@
-import { HitTester, type HitRegion } from "@sytui/core";
+import { HitTester, type HitRegion } from "../../src/core/index.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -7,7 +7,7 @@ import {
   validateArtifactSnapshot,
   type InputInteractionArtifactLimits,
   type InputInteractionArtifactSnapshot,
-} from "../src/interaction-artifacts.ts";
+} from "../../src/host/interaction-artifacts.ts";
 import { artifacts, target } from "./native-interaction-fixtures.ts";
 
 const limits: InputInteractionArtifactLimits = {

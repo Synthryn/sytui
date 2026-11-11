@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import catalog from "../../../spec/sytui/styleir-layout-catalog.json" with { type: "json" };
+import catalog from "../../../../spec/sytui/styleir-layout-catalog.json" with { type: "json" };
 
 import {
   createInlineStyleBuilder,
@@ -11,7 +11,7 @@ import {
   type InlineStyle,
   type InlineStylePropertyMetadata,
   type InlineStyleValueKind,
-} from "../src/style-builder.ts";
+} from "../../src/core/style-builder.ts";
 
 const validTypedStyle = {
   width: { kind: "cells", value: 4 },

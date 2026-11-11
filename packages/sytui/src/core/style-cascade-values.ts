@@ -1,4 +1,4 @@
-import { CSS_PARSE_LIMITS, parseCssValue, type CssColor, type CssValue } from "@sytui/spec";
+import { CSS_PARSE_LIMITS, parseCssValue, type CssColor, type CssValue } from "../spec/index.ts";
 
 const CSS_VALUE_ANGLE_UNITS = new Set(["deg", "grad", "rad", "turn"]);
 export function isValidatedCssValue(value: unknown): value is CssValue {

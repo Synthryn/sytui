@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseTailwindConfig, type TailwindConfig } from "../src/tailwind-config.ts";
+import { parseTailwindConfig, type TailwindConfig } from "../../src/core/tailwind-config.ts";
 
 function requireConfig(
   input: unknown,

@@ -1,4 +1,4 @@
-import type { CssValue } from "@sytui/spec";
+import type { CssValue } from "../spec/index.ts";
 
 import type { ParsedStyleUtility } from "./style-variants.ts";
 

@@ -3,8 +3,8 @@ import {
   createNativeOrchestrator,
   type NativeInputRecord,
   type NativeSessionHandle,
-} from "../src/index.ts";
-import { getNativeInputPublicationTransport } from "../src/native-input-publication-private.ts";
+} from "../../src/host/index.ts";
+import { getNativeInputPublicationTransport } from "../../src/host/native-input-publication-private.ts";
 import { FakeSource, fakeSession } from "./native-orchestrator-fixtures.ts";
 
 /** Commits a streaming app may complete between a keystroke arriving and its delivery. */

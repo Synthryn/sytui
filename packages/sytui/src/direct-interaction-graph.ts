@@ -1,6 +1,6 @@
-import { EventDispatcher, type InteractionResult } from "@sytui/core";
-import type { AccessibilitySnapshot } from "@sytui/spec";
-import type { InputInteractionArtifactSnapshot } from "@sytui/host-node";
+import { EventDispatcher, type InteractionResult } from "./core/index.ts";
+import type { AccessibilitySnapshot } from "./spec/index.ts";
+import type { InputInteractionArtifactSnapshot } from "./host/index.ts";
 
 import {
   bindInstanceFocus,
@@ -11,7 +11,7 @@ import {
   type DirectRect,
   type DirectScrollInfo,
   type InteractionGraph,
-} from "@sytui/react";
+} from "./react/index.ts";
 import { hasHandler, isDisabled, propFunction } from "./direct-interaction-props.ts";
 import { buildSnapshot, instanceTarget } from "./direct-interaction-snapshot.ts";
 

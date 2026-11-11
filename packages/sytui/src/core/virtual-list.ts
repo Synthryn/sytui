@@ -5,7 +5,7 @@ import {
   contractFailure,
   contractSuccess,
   type ContractResult,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 /** Maximum logical records accepted by the fixed-row virtual list. */
 export const MAX_VIRTUAL_LIST_ITEMS = 1_000_000;

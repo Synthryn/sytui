@@ -1,5 +1,5 @@
-import type { NativeAppliedCommit, NativeGeometryTarget } from "@sytui/host-node";
-import type { RenderContext as JsxRenderContext } from "@sytui/jsx";
+import type { NativeAppliedCommit, NativeGeometryTarget } from "./host/index.ts";
+import type { RenderContext as JsxRenderContext } from "./jsx/index.ts";
 
 /** Host-neutral terminal viewport supplied to source renders. */
 export interface UIViewport {

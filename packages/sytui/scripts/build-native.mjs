@@ -46,7 +46,7 @@ import {
   createNativeArtifactAttestation,
   sourceTreeSha256,
   PACKED_ATTESTATION_RELATIVE_PATH,
-} from "../../sytui/scripts/native-provenance.mjs";
+} from "./native-provenance.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");

@@ -1,6 +1,6 @@
 import { createRef } from "react";
 import { describe, expect, it } from "vitest";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../src/react/index.ts";
 import { createFixture, defined, h } from "./direct-events-helpers.ts";
 
 const trace = (log: string[], label: string) => (): void => void log.push(label);

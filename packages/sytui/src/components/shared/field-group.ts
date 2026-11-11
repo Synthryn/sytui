@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type Ref } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { focusFirst } from "../../direct-focus.ts";
 import { FieldErrorContext } from "../field-error/field-error.ts";
 import { FieldContext, useField } from "./field.ts";

@@ -15,7 +15,7 @@ import {
   type ProbeReplyEnvelope,
   type ProbeReplyReceipt,
   type TerminalProbeQuery,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 interface ProbeHarness {
   readonly ledger: CapabilityLedger;

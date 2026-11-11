@@ -1,7 +1,7 @@
 import {
   admitCommandInput,
   type InteractionAdmission,
-} from "@sytui/core/_private/interaction-admission";
+} from "../core/interaction-admission-private.ts";
 import {
   MAX_INTERACTION_DEPTH,
   type CommandContext,
@@ -16,7 +16,7 @@ import {
   type PointerEventMetadata,
   type PointerGesture,
   type PointerOutcome,
-} from "@sytui/core";
+} from "../core/index.ts";
 import type { InputParserEvent } from "./input-parser-types.ts";
 import type {
   InputInteractionReceipt,

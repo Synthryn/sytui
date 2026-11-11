@@ -7,9 +7,9 @@ import {
   type NativeOrchestratorSource,
   type NativeOrchestratorSourceCommit,
   type NativeSessionHandle,
-} from "../src/index.ts";
-import { loadNativeBinding } from "../src/native-loader.ts";
-import type { NativeMotionStartIntent } from "@sytui/jsx";
+} from "../../src/host/index.ts";
+import { loadNativeBinding } from "../../src/host/native-loader.ts";
+import type { NativeMotionStartIntent } from "../../src/jsx/index.ts";
 
 class MotionSource implements NativeOrchestratorSource {
   #listener: ((commit: NativeOrchestratorSourceCommit) => void) | null = null;

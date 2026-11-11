@@ -1,7 +1,7 @@
 import { createContext, type ReactNode } from "react";
 import { createRequire } from "node:module";
 import type ReactReconciler from "react-reconciler";
-import type { SliceHandle } from "@sytui/jsx";
+import type { SliceHandle } from "../../jsx/index.ts";
 import type * as ReconcilerConstants from "react-reconciler/constants.js";
 import { assertReactCompatibility } from "../compatibility.ts";
 import { ReactHostError } from "../host-props.ts";

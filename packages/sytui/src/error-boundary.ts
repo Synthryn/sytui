@@ -1,4 +1,4 @@
-import { requestInteractionClose } from "@sytui/host-node/_private/render-publication";
+import { requestInteractionClose } from "./host/render-publication-private.ts";
 import type { SytuiApp } from "./index.ts";
 import { adaptInteractionArtifacts } from "./artifact-boundary.ts";
 import {
@@ -7,12 +7,12 @@ import {
   type NativeLoaderError,
   type NativeLoaderErrorCode,
   type TerminalAppError,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 import {
   isOwnedNativeCellOpacityError,
   isOwnedNativeCursorCapabilityError,
   nativeCellOpacityOrigin,
-} from "@sytui/host-node/_private/native-cell-opacity-error";
+} from "./host/native-cell-opacity-error-private.ts";
 import { isOwnedSytuiAppError, SytuiAppError } from "./errors.ts";
 import { readMissingThemeTokensError } from "./theme-diagnostics.ts";
 import { logEvent } from "./logging.ts";

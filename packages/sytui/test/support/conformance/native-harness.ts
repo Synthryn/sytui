@@ -14,8 +14,8 @@ import {
   type NativeSessionDiagnostics,
   type SemanticEvent,
   type SemanticEventBatch,
-} from "@sytui/host-node";
-import { serializeCanonicalJson, sha256Text, type JsonValue } from "@sytui/spec";
+} from "../../../src/host/index.ts";
+import { serializeCanonicalJson, sha256Text, type JsonValue } from "../../../src/spec/index.ts";
 
 import { VirtualClock } from "./scenario.ts";
 

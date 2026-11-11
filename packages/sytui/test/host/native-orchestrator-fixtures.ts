@@ -7,7 +7,7 @@ import {
   type NativeSessionHandle,
   type NativeSemanticEvent,
   type SemanticEventTarget,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 export const target: SemanticEventTarget = { session: 7n, node: 11n, generation: 1n };
 

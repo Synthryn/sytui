@@ -3,7 +3,7 @@ import type {
   NativeOutputChunk,
   NativeOutputWatermark,
   NativeSessionHandle,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 import { assertNativeOutputReceipt, type NativeOutputHandler } from "./native-output-boundary.ts";
 import { assertNativeOutputAuthority } from "./native-output-authority.ts";
 

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
+import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "../../src/core/index.ts";
 import {
   InputInteractionHost,
   InputParser,
   type InputInteractionCommandHandler,
   type InputMouseEvent,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 function wheel(column: number, row: number, delta: -1 | 1 = 1): InputMouseEvent {
   return Object.freeze({

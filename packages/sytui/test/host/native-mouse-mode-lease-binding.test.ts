@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { loadedNativeSession } from "../src/native-binding.ts";
+import { loadedNativeSession } from "../../src/host/native-binding.ts";
 import type {
   NativeMouseModeLeaseRequest,
   NativeSessionHandle,
-} from "../src/native-public-types.ts";
+} from "../../src/host/native-public-types.ts";
 
 function loadedSession(
   setMouseModeLease: (...args: readonly unknown[]) => unknown,

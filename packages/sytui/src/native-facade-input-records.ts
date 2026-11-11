@@ -2,7 +2,7 @@ import type {
   NativeInputAdmission,
   NativeInputRecord,
   NativeInteractionRouteBridge,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 import type {
   NativeInputRouteState,
   NativeInputRouteWork,

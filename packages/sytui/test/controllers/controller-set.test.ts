@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_CONTROLLER_LISTENERS } from "../src/shared.ts";
+import { MAX_CONTROLLER_LISTENERS } from "../../src/controllers/shared.ts";
 
 import {
   ControllerSet,
@@ -9,7 +9,7 @@ import {
   type Controller,
   type ControllerListener,
   type ControllerSnapshot,
-} from "../src/index.ts";
+} from "../../src/controllers/index.ts";
 
 interface TestController extends Controller<ControllerSnapshot> {
   readonly subscribeCalls: number;

@@ -8,7 +8,7 @@ import {
 import { renderComponent, type UIComponentIdentity } from "./elements.ts";
 import type { SliceHandle } from "./mutation-slice.ts";
 import type { UIElement } from "./types.ts";
-import type { MotionCompilation } from "@sytui/core";
+import type { MotionCompilation } from "../core/index.ts";
 
 export interface ComponentErrorContext {
   readonly phase: "render" | "reconcile";

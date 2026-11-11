@@ -5,7 +5,7 @@ import {
   type OverflowValue,
   type StyleGradient,
   type StyleShadow,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 import {
   DEFAULT_THEME,
@@ -80,7 +80,7 @@ export type { StyleContrastResult } from "./style-contrast.ts";
 export type StyleAttribute = (typeof STYLE_ATTRIBUTES)[number];
 export type ThemeMode = "adaptive" | "dark" | "light";
 export type ColorDepth = "monochrome" | "ansi16" | "ansi256" | "truecolor";
-export type { StyleGradient, StylePaintCellFallback, StyleShadow } from "@sytui/spec";
+export type { StyleGradient, StylePaintCellFallback, StyleShadow } from "../spec/index.ts";
 export { toDeclaredStyle } from "./style-ir.ts";
 export type {
   CompiledDeclaredStyle,

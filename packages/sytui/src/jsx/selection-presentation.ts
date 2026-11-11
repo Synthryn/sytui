@@ -1,4 +1,4 @@
-import type { UnicodeProfileId } from "@sytui/core";
+import type { UnicodeProfileId } from "../core/index.ts";
 
 interface SelectionPaintMetadata {
   readonly styleId: string;

@@ -1,4 +1,4 @@
-import { failNativeRenderLayout } from "@sytui/host-node/_private/render-publication";
+import { failNativeRenderLayout } from "./host/render-publication-private.ts";
 import { sameNativeFacadePublicationContext } from "./native-facade-admission.ts";
 import {
   processSelectionPaintAcknowledgement,
@@ -19,8 +19,8 @@ import type {
   NativeInteractionEvidence,
   NativeInteractionRouteBridge,
   NativeOutputWatermark,
-} from "@sytui/host-node";
-import type { NativeMotionIntent, NativeOverlayPlan } from "@sytui/jsx";
+} from "./host/index.ts";
+import type { NativeMotionIntent, NativeOverlayPlan } from "./jsx/index.ts";
 import { nativeOutputWatermark } from "./native-facade-output.ts";
 import {
   isNativeCommitAborted,

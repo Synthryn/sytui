@@ -7,7 +7,7 @@ import {
   type ContractResult,
   type JsonObject,
   type JsonValue,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 export const ACCESSIBILITY_CONTRACT_REVISION = ACCESSIBILITY_REVISION;
 const LEGACY_ACCESSIBILITY_CONTRACT_REVISIONS = ["0.2", "0.3", "0.4", "0.5", "0.6", "0.7"] as const;

@@ -1,7 +1,7 @@
 import { appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sanitizeSytuiReceiptText } from "@sytui/core";
+import { sanitizeSytuiReceiptText } from "./core/index.ts";
 
 export type LogLevel = "error" | "warn" | "info" | "debug" | "trace";
 /** A JSON value a log record may carry; strings are sanitized at any depth. */

@@ -1,10 +1,10 @@
-import { cancelInteractionPointer } from "@sytui/core/_private/interaction-admission";
+import { cancelInteractionPointer } from "../core/interaction-admission-private.ts";
 import type {
   InteractionResult,
   PointerButton,
   PointerEventMetadata,
   PointerOutcome,
-} from "@sytui/core";
+} from "../core/index.ts";
 import type { InputMouseEvent } from "./input-parser-types.ts";
 import { invokeCommandAsync, invokeCommandSync } from "./interaction-handlers.ts";
 import { failure, success, dispatchPointerCommand } from "./interaction-dispatch-support.ts";

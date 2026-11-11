@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { TextInputController } from "../src/index.ts";
-import { TextInputHistory, textHistoryState } from "../src/text-input-history.ts";
-import { textInputViewport } from "../src/text-input-viewport.ts";
+import { TextInputController } from "../../src/controllers/index.ts";
+import { TextInputHistory, textHistoryState } from "../../src/controllers/text-input-history.ts";
+import { textInputViewport } from "../../src/controllers/text-input-viewport.ts";
 
 function command(controller: TextInputController, commandId: string, text?: string): void {
   const result = controller.dispatch({

@@ -10,7 +10,7 @@ import {
   type SytuiProcessSignal,
 } from "sytui";
 import { createHostedApp } from "sytui/_internal/host";
-import { useApp, useCapabilities, useClipboard } from "../../sytui-react/src/index.ts";
+import { useApp, useCapabilities, useClipboard } from "../../src/react/index.ts";
 
 describe("React application ownership", () => {
   it("renders React state, receives terminal input and releases effects on close", async () => {

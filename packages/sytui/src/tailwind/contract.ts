@@ -1,4 +1,4 @@
-import type { SliceHandle } from "@sytui/jsx";
+import type { SliceHandle } from "../jsx/index.ts";
 
 /** Official CSS records; values remain CSS, never terminal-resolved values. */
 export const RECORD_REVISION = "0.4";

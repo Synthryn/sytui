@@ -1,7 +1,7 @@
 import process from "node:process";
 
 import { createElement, useState } from "react";
-import { createNativeSession } from "@sytui/host-node";
+import { createNativeSession } from "../src/host/index.ts";
 import { run } from "sytui";
 
 // A direct route whose host declares (or withholds) cursor authority. Only the

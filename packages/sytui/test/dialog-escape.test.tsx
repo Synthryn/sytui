@@ -1,6 +1,6 @@
 import { createElement, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
-import { useRenderContext } from "@sytui/react";
+import { useRenderContext } from "../src/react/index.ts";
 import { Button, Dialog, DialogTrigger, Modal } from "../src/index.ts";
 import { createHostedApp } from "../src/react-app.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
@@ -109,7 +109,7 @@ describe("startup viewport", () => {
 describe("Text selectable", () => {
   it("lets the pointer-selection controller see the text as selectable", async () => {
     const { Text } = await import("../src/index.ts");
-    const { TextSelectionController } = await import("@sytui/controllers");
+    const { TextSelectionController } = await import("../src/controllers/index.ts");
     const selection = new TextSelectionController({ active: true });
     const app = createHostedApp({
       ...appOptions(new TestInput(), new TestOutput()),

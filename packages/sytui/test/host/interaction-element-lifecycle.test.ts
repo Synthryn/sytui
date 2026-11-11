@@ -7,12 +7,12 @@ import {
   FocusManager,
   HitTester,
   type InteractionTarget,
-} from "@sytui/core";
+} from "../../src/core/index.ts";
 import {
   InputInteractionHost,
   type InputInteractionArtifactSnapshot,
   type InputMouseEvent,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 function target(nodeId = 1n): InteractionTarget {
   return {

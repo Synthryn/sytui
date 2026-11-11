@@ -1,8 +1,8 @@
-import { createCellSurface, type CellSurfaceFrame } from "@sytui/core";
-import { contractErrorContext, contractFailure } from "@sytui/spec";
+import { createCellSurface, type CellSurfaceFrame } from "../../src/core/index.ts";
+import { contractErrorContext, contractFailure } from "../../src/spec/index.ts";
 import { describe, expect, it } from "vitest";
 
-import { mountCellSurface, resolveViewportElement } from "../src/index.ts";
+import { mountCellSurface, resolveViewportElement } from "../../src/jsx/index.ts";
 
 const DIGEST = "0".repeat(64);
 const frame: CellSurfaceFrame = {

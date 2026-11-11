@@ -1,6 +1,6 @@
-import type { AccessibilitySourceNode } from "@sytui/core";
-import { isSemanticRole, semanticRoleSemantics, type SemanticRole } from "@sytui/spec";
-import type { DirectInstance } from "@sytui/react";
+import type { AccessibilitySourceNode } from "./core/index.ts";
+import { isSemanticRole, semanticRoleSemantics, type SemanticRole } from "./spec/index.ts";
+import type { DirectInstance } from "./react/index.ts";
 
 const MAX_NAME = 512;
 const PRESS_COMMAND = /^@sytui\/react\/(\d+)\/press$/u;

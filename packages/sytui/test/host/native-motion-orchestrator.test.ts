@@ -6,10 +6,10 @@ import type {
   NativeCommitSubmission,
   NativeMotionValue,
   NativeSessionHandle,
-} from "../src/index.ts";
-import type { NativeMotionCancelIntent, NativeMotionStartIntent, SliceHandle } from "@sytui/jsx";
-import { loadNativeBinding } from "../src/native-loader.ts";
-import { NativeMotionOrchestrator } from "../src/native-motion-orchestrator.ts";
+} from "../../src/host/index.ts";
+import type { NativeMotionCancelIntent, NativeMotionStartIntent, SliceHandle } from "../../src/jsx/index.ts";
+import { loadNativeBinding } from "../../src/host/native-loader.ts";
+import { NativeMotionOrchestrator } from "../../src/host/native-motion-orchestrator.ts";
 
 const oldHandle: SliceHandle = Object.freeze({ session: 7n, node: 2n, generation: 1n });
 const newHandle: SliceHandle = Object.freeze({ session: 7n, node: 2n, generation: 2n });

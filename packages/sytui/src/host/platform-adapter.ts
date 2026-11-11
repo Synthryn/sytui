@@ -1,5 +1,5 @@
-import type { RouteEvidence } from "@sytui/spec";
-import type { ColorDepth } from "@sytui/core";
+import type { RouteEvidence } from "../spec/index.ts";
+import type { ColorDepth } from "../core/index.ts";
 import {
   formatBuild,
   hasExactOwnDataProperties,

@@ -8,8 +8,8 @@ import {
   encodeOsc52ClipboardWrite,
   RouteClipboardError,
   type RouteClipboardOperationContext,
-} from "../src/index.ts";
-import type { RouteEvidence } from "@sytui/spec";
+} from "../../src/host/index.ts";
+import type { RouteEvidence } from "../../src/spec/index.ts";
 
 const directRoute: RouteEvidence = Object.freeze({
   routeId: "termux",

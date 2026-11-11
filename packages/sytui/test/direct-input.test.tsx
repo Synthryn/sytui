@@ -1,4 +1,4 @@
-import type { InputPasteEvent, InputTextEvent } from "@sytui/host-node";
+import type { InputPasteEvent, InputTextEvent } from "../src/host/index.ts";
 import { createElement, useState, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import { createFixture, h, type DirectFixture } from "./direct-events-helpers.ts";

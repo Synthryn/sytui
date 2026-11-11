@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { loadNativeBinding } from "../src/native-loader.ts";
-import { disposeNativeSessionWithRetry } from "../src/native-session-dispose.ts";
+import { loadNativeBinding } from "../../src/host/native-loader.ts";
+import { disposeNativeSessionWithRetry } from "../../src/host/native-session-dispose.ts";
 
 // The real artifact's own message, as the Rust worker raises it.
 const INCOMPLETE = `SYTUI_NAPI_INTERNAL: ${loadNativeBinding().messages.incompleteDisposal}`;

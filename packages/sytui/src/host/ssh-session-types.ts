@@ -1,4 +1,4 @@
-import type { RouteEvidence } from "@sytui/spec";
+import type { RouteEvidence } from "../spec/index.ts";
 
 import type {
   CapabilityLedger,

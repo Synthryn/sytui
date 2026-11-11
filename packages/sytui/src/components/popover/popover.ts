@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useOverlayTriggerState } from "react-stately/useOverlayTriggerState";
 import type { OverlayTriggerState } from "react-stately";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import type { PlacementSide } from "../../overlay-placement.ts";
 import { ButtonContext } from "../button/button.ts";
 import type { LayoutEvent } from "../shared/events.ts";

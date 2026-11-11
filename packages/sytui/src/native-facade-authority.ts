@@ -2,7 +2,7 @@ import type {
   InputInteractionArtifactSnapshot,
   NativeAppliedCommit,
   NativeCommitSubmission,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 
 import type { NativeFacadePendingCommit } from "./native-facade-commit.ts";
 import {

@@ -3,7 +3,7 @@ import {
   encodeSliceMutationCommit,
   type SliceHandle,
   type SliceMutation,
-} from "@sytui/jsx";
+} from "../../jsx/index.ts";
 import type { DirectCommit, InteractionDelta } from "./contract.ts";
 
 /** Ends `operations` with the commit op and encodes the SYC1 envelope (splits oversized batches). */

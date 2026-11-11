@@ -4,7 +4,7 @@ import {
   contractFailure,
   contractSuccess,
   type ContractResult,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 import { cloneTailwindConfigData } from "./tailwind-config-clone.ts";
 import {

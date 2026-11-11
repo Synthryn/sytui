@@ -5,7 +5,7 @@ import type {
   HitTester,
   InteractionError,
   InteractionResult,
-} from "@sytui/core";
+} from "../core/index.ts";
 import { artifactError, type InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 import { forgetPointerFocus, pendingPointerFocus } from "./interaction-pointer-focus-pending.ts";
 

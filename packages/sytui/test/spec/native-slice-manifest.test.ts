@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { parseJsonStrict, serializeCanonicalJson, type JsonValue } from "../src/json.ts";
-import { sha256Text } from "../src/manifest.ts";
+import { parseJsonStrict, serializeCanonicalJson, type JsonValue } from "../../src/spec/json.ts";
+import { sha256Text } from "../../src/spec/manifest.ts";
 import {
   SYTUI_NATIVE_SLICE_CONTRACT_ID,
   SYTUI_NATIVE_SLICE_PROTOCOL_REVISION,
@@ -12,7 +12,7 @@ import {
   TRUSTED_NATIVE_SLICE_REVISION_LEDGER,
   type NativeSliceManifest,
   verifyNativeSliceManifest,
-} from "../src/native-ledger.ts";
+} from "../../src/spec/native-ledger.ts";
 import {
   decodeSliceMutationBatch,
   encodeSliceMutationBatch,
@@ -23,7 +23,7 @@ import {
   SLICE_MUTATION_HEADER_BYTES,
   SLICE_MUTATION_TAGS,
   SLICE_PROTOCOL_REVISION,
-} from "../../sytui-jsx/src/mutation-slice.ts";
+} from "../../src/jsx/mutation-slice.ts";
 import {
   decodeSemanticEventBatch,
   CURRENT_PROTOCOL_REVISION,
@@ -39,10 +39,10 @@ import {
   MAX_EVENT_DIAGNOSTIC_BYTES,
   MAX_EVENT_RECORDS,
   MAX_EVENT_TEXT_BYTES,
-} from "../../sytui-host-node/src/event-decoder.ts";
+} from "../../src/host/event-decoder.ts";
 
-const manifestUrl = new URL("../../../spec/sytui/native-slice-manifest.json", import.meta.url);
-const ledgerUrl = new URL("../../../spec/sytui/native-revision-ledger.json", import.meta.url);
+const manifestUrl = new URL("../../../../spec/sytui/native-slice-manifest.json", import.meta.url);
+const ledgerUrl = new URL("../../../../spec/sytui/native-revision-ledger.json", import.meta.url);
 
 type JsonObject = Readonly<{ readonly [key: string]: JsonValue }>;
 

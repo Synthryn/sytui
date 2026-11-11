@@ -2,10 +2,10 @@ import { EventEmitter } from "node:events";
 
 import { describe, expect, it } from "vitest";
 
-import type { StyleEnvironment } from "@sytui/core";
-import type { CellFrame } from "@sytui/spec";
-import { createNodeTerminalApp, type NodeTerminalEnvironment } from "../src/index.ts";
-import { registerLoadedNativeSession, type NativeSessionHandle } from "../src/native.ts";
+import type { StyleEnvironment } from "../../src/core/index.ts";
+import type { CellFrame } from "../../src/spec/index.ts";
+import { createNodeTerminalApp, type NodeTerminalEnvironment } from "../../src/host/index.ts";
+import { registerLoadedNativeSession, type NativeSessionHandle } from "../../src/host/native.ts";
 
 const resourceProfile = {
   profileId: "color-capability-test",

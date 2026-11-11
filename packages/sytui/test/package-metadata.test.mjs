@@ -611,10 +611,10 @@ test("scans executable imports without matching generated source text", () => {
     writeFileSync(
       join(sourceDirectory, "fixture.ts"),
       [
-        'const generatedStatic = `import { ignored } from "@sytui/testing"`;',
+        'const generatedStatic = `import { ignored } from "./support/conformance/index.ts"`;',
         'const generatedDynamic = "import(\\"@sytui/testing\\")";',
-        'import { runtime } from "@sytui/core";',
-        'const lazy = import("@sytui/controllers");',
+        'import { runtime } from "../src/core/index.ts";',
+        'const lazy = import("../src/controllers/index.ts");',
         "void generatedStatic; void generatedDynamic; void runtime; void lazy;",
       ].join("\n"),
     );

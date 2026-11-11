@@ -5,14 +5,14 @@ import {
   type NativeAppliedCommit,
   type NodeHostWriteReceipt,
   NativeOrchestrator,
-} from "@sytui/host-node";
+} from "../src/host/index.ts";
 import {
   CommandRegistry,
   createAccessibilitySnapshot,
   EventDispatcher,
   FocusManager,
   HitTester,
-} from "@sytui/core";
+} from "../src/core/index.ts";
 import { createNativeFacadeBridge, trackNativeRoot } from "../src/native-facade.ts";
 import {
   FakeNativeSession,
@@ -24,7 +24,7 @@ import {
   directSource,
   fakeDirectOutput,
 } from "./native-facade-fixtures.ts";
-import { frame } from "../../sytui-host-node/test/frame-fixture.ts";
+import { frame } from "./host/frame-fixture.ts";
 
 function realConsumer(
   onApplied?: (commit: NativeAppliedCommit) => void,

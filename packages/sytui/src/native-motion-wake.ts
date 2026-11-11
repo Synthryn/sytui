@@ -1,4 +1,4 @@
-import type { NativeAppliedCommit } from "@sytui/host-node";
+import type { NativeAppliedCommit } from "./host/index.ts";
 
 /**
  * Native evaluates transitions and animations; the next frame is scheduled only while the last

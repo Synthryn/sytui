@@ -1,6 +1,6 @@
 import { getEventListeners } from "node:events";
-import { attachNativeDispatchGuard } from "../src/interaction-native-dispatch.ts";
-import type { InputInteractionLifecycle } from "../src/interaction-handlers.ts";
+import { attachNativeDispatchGuard } from "../../src/host/interaction-native-dispatch.ts";
+import type { InputInteractionLifecycle } from "../../src/host/interaction-handlers.ts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -9,17 +9,17 @@ import {
   FocusManager,
   HitTester,
   type InteractionResult,
-} from "@sytui/core";
-import { getRenderPublicationControl } from "../src/render-publication-control.ts";
+} from "../../src/core/index.ts";
+import { getRenderPublicationControl } from "../../src/host/render-publication-control.ts";
 import {
   InputInteractionHost,
   type InputInteractionAsyncTextHandler,
-} from "../src/interaction-host.ts";
+} from "../../src/host/interaction-host.ts";
 import type {
   InputMouseEvent,
   InputParserEvent,
   InputTextEvent,
-} from "../src/input-parser-types.ts";
+} from "../../src/host/input-parser-types.ts";
 
 interface Deferred<Value> {
   readonly promise: Promise<Value>;

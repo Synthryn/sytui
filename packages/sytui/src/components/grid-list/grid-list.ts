@@ -8,7 +8,7 @@ import {
   type Ref,
 } from "react";
 import type { Key, ListState, Node } from "react-stately";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import type { DirectKeyEvent } from "../../direct-events.ts";
 import { focusNext, focusPrevious, getFocused } from "../../direct-focus.ts";
 import { ButtonContext } from "../button/button.ts";

@@ -1,6 +1,6 @@
 import { createElement, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useRenderContext } from "@sytui/react";
+import { useRenderContext } from "../src/react/index.ts";
 import {
   Button,
   Image,
@@ -11,10 +11,10 @@ import {
   type SytuiProcessSignal,
   type SytuiSignalPolicy,
 } from "../src/index.ts";
-import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
-import { nativeOutputCommitCall } from "../../sytui-host-node/src/native-cell-opacity-error.ts";
-import type { UIActionContext } from "@sytui/jsx";
-import { createVirtualScreen } from "../../sytui-host-node/test/virtual-screen.ts";
+import { registerLoadedNativeSession } from "../src/host/native.ts";
+import { nativeOutputCommitCall } from "../src/host/native-cell-opacity-error.ts";
+import type { UIActionContext } from "../src/jsx/index.ts";
+import { createVirtualScreen } from "./host/virtual-screen.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import {
   appOptions,

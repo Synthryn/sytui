@@ -1,5 +1,5 @@
 import type { Key } from "react-stately";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../../react/index.ts";
 import type { ItemLayout, Rect } from "./keyboard-delegate.ts";
 
 function rectOf(handle: DirectHandle | null | undefined): Rect | null {

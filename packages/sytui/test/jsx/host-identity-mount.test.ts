@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { createElement } from "../src/elements.ts";
-import { HostIdentityReconciler } from "../src/host-identity.ts";
-import { decodeSliceMutationCommit } from "../src/host-identity-commit.ts";
-import type { SliceHandle } from "../src/mutation-slice.ts";
+import { createElement } from "../../src/jsx/elements.ts";
+import { HostIdentityReconciler } from "../../src/jsx/host-identity.ts";
+import { decodeSliceMutationCommit } from "../../src/jsx/host-identity-commit.ts";
+import type { SliceHandle } from "../../src/jsx/mutation-slice.ts";
 
 function tree(label: string) {
   return createElement("view", {}, [

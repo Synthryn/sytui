@@ -1,5 +1,5 @@
 import { SliceMutationError } from "./mutation-slice-error.ts";
-import { NATIVE_WIRE_LIMITS } from "@sytui/spec";
+import { NATIVE_WIRE_LIMITS } from "../spec/index.ts";
 
 export const SLICE_MAX_CUSTOM_PAINT_ID_BYTES = 128;
 export const SLICE_MAX_CUSTOM_PAINT_TEXT_BYTES = 4_096;

@@ -8,7 +8,7 @@ import {
   type Ref,
 } from "react";
 import type { Key, Node, SortDescriptor } from "react-stately";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { getFocused } from "../../direct-focus.ts";
 import { ButtonContext } from "../button/button.ts";
 import { Checkbox, CheckboxContext } from "../checkbox/checkbox.ts";

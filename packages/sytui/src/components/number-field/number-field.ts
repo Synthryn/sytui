@@ -1,5 +1,5 @@
 import { createElement, useState, type ReactElement, type Ref } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { useNumberFieldState } from "react-stately/useNumberFieldState";
 import { FieldContext, useField } from "../shared/field.ts";
 import {

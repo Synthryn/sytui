@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { EventDispatcher } from "../src/interaction-events.ts";
-import { HitTester, PointerRouter } from "../src/interaction-pointer.ts";
+import { EventDispatcher } from "../../src/core/interaction-events.ts";
+import { HitTester, PointerRouter } from "../../src/core/interaction-pointer.ts";
 
 function pointerTarget(
   nodeId: bigint,

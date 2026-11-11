@@ -3,7 +3,7 @@ import {
   parseCssValue,
   type ContractResult,
   type CssDeclaration,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 import {
   cascadeStyleDeclarations,

@@ -6,7 +6,7 @@ import {
   type UIActionResult,
   type UIActionRegistrationLease,
   type UIActionRegistry,
-} from "@sytui/jsx";
+} from "../../jsx/index.ts";
 import {
   RenderContextProvider,
   RenderContextStore,

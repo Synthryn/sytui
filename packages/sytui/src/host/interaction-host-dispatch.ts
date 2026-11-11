@@ -9,7 +9,7 @@ import {
   type KeyboardOutcome,
   type PointerOutcome,
   type PointerRouter,
-} from "@sytui/core";
+} from "../core/index.ts";
 import type {
   InputFocusEvent,
   InputInteractionReceipt,

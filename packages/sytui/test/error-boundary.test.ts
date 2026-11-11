@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { adaptPublicApp, adaptPublicFailure, adaptPublicPromise } from "../src/error-boundary.ts";
-import { NativeLoaderError, type NativeLoaderErrorCode } from "@sytui/host-node";
-import { isOwnedNativeCursorCapabilityError } from "@sytui/host-node/_private/native-cell-opacity-error";
-import { nativeOutputCommitCall } from "../../sytui-host-node/src/native-cell-opacity-error.ts";
+import { NativeLoaderError, type NativeLoaderErrorCode } from "../src/host/index.ts";
+import { isOwnedNativeCursorCapabilityError } from "../src/host/native-cell-opacity-error-private.ts";
+import { nativeOutputCommitCall } from "../src/host/native-cell-opacity-error.ts";
 import type {
   SytuiApp,
   SytuiCloseReport,

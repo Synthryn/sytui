@@ -10,7 +10,7 @@ import {
   type QuestionHistoryEntry,
   type QuestionQueueOptions,
   type QuestionRequest,
-} from "../src/index.ts";
+} from "../../src/controllers/index.ts";
 
 const request: QuestionRequest = {
   id: "plan",

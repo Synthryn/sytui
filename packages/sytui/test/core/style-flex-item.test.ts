@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { compileStyle, type StyleCompilation } from "../src/style.ts";
+import { compileStyle, type StyleCompilation } from "../../src/core/style.ts";
 
 function compile(input: Parameters<typeof compileStyle>[0]): StyleCompilation {
   const result = compileStyle(input);

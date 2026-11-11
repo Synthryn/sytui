@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ACCESSIBILITY_REVISION } from "@sytui/spec";
+import { ACCESSIBILITY_REVISION } from "../../src/spec/index.ts";
 
-import { nativeAuthoritySnapshot } from "../src/native-authority-snapshot.ts";
+import { nativeAuthoritySnapshot } from "../../src/host/native-authority-snapshot.ts";
 
 const invalidArtifact = (message: string, artifactPath: string): Error =>
   new TypeError(`${artifactPath}: ${message}`);

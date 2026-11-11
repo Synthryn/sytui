@@ -1,5 +1,5 @@
 import { createElement as h, type ReactElement } from "react";
-import { instanceOfHandle, latestFocusHost, type DirectInstance } from "@sytui/react";
+import { instanceOfHandle, latestFocusHost, type DirectInstance } from "../../src/react/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import { mount, type Mounted } from "./support.ts";
 

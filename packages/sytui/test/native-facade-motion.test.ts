@@ -9,8 +9,8 @@ import {
   type NativeInteractionGeometry,
   type NativeInteractionRouteBridge,
   type SemanticEventBatch,
-} from "@sytui/host-node";
-import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
+} from "../src/host/index.ts";
+import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "../src/core/index.ts";
 
 import { createNativeMeasuredScrollContext } from "../src/native-facade-context.ts";
 import {

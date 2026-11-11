@@ -1,4 +1,4 @@
-import type { HitTestResult, InteractionInput, InteractionResult } from "@sytui/core";
+import type { HitTestResult, InteractionInput, InteractionResult } from "../core/index.ts";
 import type { InputMouseEvent } from "./input-parser-types.ts";
 
 export interface ValidatedNativeHitTest {

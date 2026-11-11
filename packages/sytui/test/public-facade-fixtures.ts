@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { createElement } from "react";
 import { expect } from "vitest";
-import type { HitRegion } from "@sytui/core";
+import type { HitRegion } from "../src/core/index.ts";
 import {
   isSytuiError,
   type SytuiAdvancedAppOptions,
@@ -22,8 +22,8 @@ import type {
   StdioInputStream,
   StdioOutputStream,
   TerminalAppRenderContext,
-} from "@sytui/host-node";
-import type { UIElement } from "@sytui/jsx";
+} from "../src/host/index.ts";
+import type { UIElement } from "../src/jsx/index.ts";
 import { completeOwnedProcessHooks } from "./process-hook-fixtures.ts";
 import type { SourceAppOptions } from "../src/host-source.ts";
 import { staticSource } from "./support/host-source.ts";

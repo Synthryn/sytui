@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createTerminalAppFacade } from "../src/index.ts";
+import { createTerminalAppFacade } from "../../src/host/index.ts";
 import { fixture, resource } from "./app-fixture.ts";
 import { frame } from "./frame-fixture.ts";
 

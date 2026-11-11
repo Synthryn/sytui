@@ -5,11 +5,11 @@ import {
   compileUIStyleCompilation,
   type UIPropValue,
   type UILayoutStyle,
-} from "../src/types.ts";
-import { createStyleCompiler } from "@sytui/core";
-import { HostIdentityReconciler, createElement, type UIStyle } from "../src/index.ts";
-import { hostStylesFor } from "../src/host-values.ts";
-import type { SlicePropertyValue } from "../src/mutation-slice.ts";
+} from "../../src/jsx/types.ts";
+import { createStyleCompiler } from "../../src/core/index.ts";
+import { HostIdentityReconciler, createElement, type UIStyle } from "../../src/jsx/index.ts";
+import { hostStylesFor } from "../../src/jsx/host-values.ts";
+import type { SlicePropertyValue } from "../../src/jsx/mutation-slice.ts";
 
 interface LayoutAdmissionCase {
   readonly name: string;

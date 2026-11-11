@@ -1,7 +1,7 @@
 import { createContext, createElement, useContext, type ReactElement, type Ref } from "react";
 import { useToggleState } from "react-stately/useToggleState";
 import type { CheckboxGroupState } from "react-stately/useCheckboxGroupState";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import type { PressEvent } from "../shared/events.ts";
 import type { RenderProps, RenderValues } from "../shared/props-render.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";

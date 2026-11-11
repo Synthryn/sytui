@@ -1,4 +1,4 @@
-import { NATIVE_WIRE_LIMITS } from "@sytui/spec";
+import { NATIVE_WIRE_LIMITS } from "../../spec/index.ts";
 
 /**
  * Maximum decoded payload: the engine decodes at most 1 MiB and one binary

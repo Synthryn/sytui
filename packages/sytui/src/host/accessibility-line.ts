@@ -3,7 +3,7 @@ import {
   decodeAccessibilityBridgeMessage,
   type AccessibilityBridgeActionReceipt,
   type AccessibilityBridgeProjection,
-} from "@sytui/core";
+} from "../core/index.ts";
 import {
   ACCESSIBILITY_REVISION,
   contractSuccess,
@@ -13,7 +13,7 @@ import {
   type JsonObject,
   type JsonValue,
   type BridgeAction,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 import { AccessibilityNativeHostError } from "./accessibility-host-error.ts";
 import {
   createOptionalAccessibilityHost,

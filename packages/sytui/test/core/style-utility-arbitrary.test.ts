@@ -6,9 +6,9 @@ import {
   classifyArbitraryUtility,
   parseArbitraryUtility,
   validateArbitraryUtility,
-} from "../src/style-utility-arbitrary.ts";
-import { compileStyle, DEFAULT_THEME } from "../src/style.ts";
-import { createMutableStyle } from "../src/style-utilities.ts";
+} from "../../src/core/style-utility-arbitrary.ts";
+import { compileStyle, DEFAULT_THEME } from "../../src/core/style.ts";
+import { createMutableStyle } from "../../src/core/style-utilities.ts";
 
 describe("arbitrary utility adapter", () => {
   it("keeps the supported StyleIR property inventory closed", () => {

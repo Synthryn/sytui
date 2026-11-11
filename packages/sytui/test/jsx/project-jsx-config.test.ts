@@ -6,8 +6,8 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { transformWithOxc } from "vite";
 import { describe, expect, it } from "vitest";
-import { sytuiRootOxcOptions } from "../../../vitest.config.ts";
-import { workspaceOxcJsxOptions, workspaceSourceAliases } from "../../../vitest.base.ts";
+import { sytuiRootOxcOptions } from "../../../../vitest.config.ts";
+import { workspaceOxcJsxOptions, workspaceSourceAliases } from "../../../../vitest.base.ts";
 
 const projectRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const require = createRequire(import.meta.url);

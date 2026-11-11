@@ -10,7 +10,7 @@ import {
   type SytuiProcessHooks,
   type SytuiProcessSignal,
 } from "../src/index.ts";
-import type { StdioInputStream, StdioOutputStream } from "@sytui/host-node";
+import type { StdioInputStream, StdioOutputStream } from "../src/host/index.ts";
 import { createSourceApp, runSourceApp } from "../src/host-app.ts";
 import { createTestFrameSource } from "./support/host-source.ts";
 import type { SourceAppOptions } from "../src/host-source.ts";

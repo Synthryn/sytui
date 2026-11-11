@@ -1,4 +1,4 @@
-import { encodeStyleParameterValue } from "../src/style-parameter-slice.ts";
+import { encodeStyleParameterValue } from "../../src/jsx/style-parameter-slice.ts";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import {
@@ -8,9 +8,9 @@ import {
   SliceMutationError,
   type SliceMutation,
   type SlicePropertyValue,
-} from "../src/mutation-slice.ts";
-import { encodeGradient, snapshotGradient } from "../src/paint-value-slice.ts";
-import { emitPropertyMap } from "../src/mutation-batching.ts";
+} from "../../src/jsx/mutation-slice.ts";
+import { encodeGradient, snapshotGradient } from "../../src/jsx/paint-value-slice.ts";
+import { emitPropertyMap } from "../../src/jsx/mutation-batching.ts";
 
 const handle = { session: 1n, node: 1n, generation: 1n };
 const gradient: SlicePropertyValue = {
@@ -24,7 +24,7 @@ const gradient: SlicePropertyValue = {
 };
 
 const manifest: unknown = JSON.parse(
-  readFileSync(new URL("../../../spec/sytui/native-slice-manifest.json", import.meta.url), "utf8"),
+  readFileSync(new URL("../../../../spec/sytui/native-slice-manifest.json", import.meta.url), "utf8"),
 );
 function vector(id: string): Uint8Array {
   if (

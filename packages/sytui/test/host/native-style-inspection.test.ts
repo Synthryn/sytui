@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import { fixtureNativeMessages } from "./native-messages-fixture.ts";
-import { asNativeBinding } from "../src/native-binding.ts";
-import type { NativeSessionHandle } from "../src/native-public-types.ts";
+import { asNativeBinding } from "../../src/host/native-binding.ts";
+import type { NativeSessionHandle } from "../../src/host/native-public-types.ts";
 import {
   NativeStyleInspectionUnavailableError,
   readNativeStyleInspection,
   selectNativeStyleInspection,
-} from "../src/native-style-inspection-access.ts";
-import { NativeStyleInspectionInputError } from "../src/native-style-inspection.ts";
-import type { NativeStyleInspectionQuery } from "../src/native-style-inspection-types.ts";
+} from "../../src/host/native-style-inspection-access.ts";
+import { NativeStyleInspectionInputError } from "../../src/host/native-style-inspection.ts";
+import type { NativeStyleInspectionQuery } from "../../src/host/native-style-inspection-types.ts";
 
 const target = { session: "1", node: "2", generation: "1" };
 const query: NativeStyleInspectionQuery = {

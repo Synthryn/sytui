@@ -1,4 +1,4 @@
-import type { FocusManager, InteractionError, InteractionResult } from "@sytui/core";
+import type { FocusManager, InteractionError, InteractionResult } from "../core/index.ts";
 import { projectNativeEvidence } from "./native-interaction-projection.ts";
 import {
   validateNativeEvidence,
@@ -14,7 +14,7 @@ import type {
   TerminalRenderExecutionOptions,
   TerminalAppNativeOnlyRenderOutput,
 } from "./app-render-publication.ts";
-import type { TerminalTransaction } from "@sytui/spec";
+import type { TerminalTransaction } from "../spec/index.ts";
 import type { NodeHostWriteReceipt } from "./host-node-contracts.ts";
 import {
   nativeOutputAbortError,

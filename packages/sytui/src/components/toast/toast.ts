@@ -1,6 +1,6 @@
 import { createElement, useContext, useId, type ReactElement, type Ref } from "react";
 import type { QueuedToast } from "react-stately";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { ButtonContext } from "../button/button.ts";
 import {
   useRenderProps,

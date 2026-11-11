@@ -22,7 +22,7 @@ import {
 } from "./picker-support.ts";
 import doc from "../../src/components/date-picker/date-picker.doc.ts";
 import { checkDoc } from "./check-doc.ts";
-import { instanceOfHandle, type DirectHandle } from "@sytui/react";
+import { instanceOfHandle, type DirectHandle } from "../../src/react/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 

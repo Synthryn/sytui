@@ -1,5 +1,5 @@
 import { createElement as h, type ReactElement } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../src/react/index.ts";
 import { afterEach, describe, expect, it } from "vitest";
 import { Label } from "../../src/components/label/label.ts";
 import {

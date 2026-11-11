@@ -1,7 +1,7 @@
 import { createElement, useId, useRef, type ReactElement, type ReactNode } from "react";
 import { useMenuTriggerState } from "react-stately/useMenuTriggerState";
 import type { OverlayTriggerProps } from "react-stately";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { ButtonContext, type ButtonProps } from "../button/button.ts";
 import { OverlayTriggerStateContext } from "../popover/overlay-trigger-state.ts";
 import { PopoverContext, type PopoverProps } from "../popover/popover.ts";

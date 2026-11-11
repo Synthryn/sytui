@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { SelectionController, type ControllerResult } from "../src/index.ts";
+import { SelectionController, type ControllerResult } from "../../src/controllers/index.ts";
 
 function value<Value>(result: ControllerResult<Value>): Value {
   if (!result.ok) throw new Error(result.error.code);

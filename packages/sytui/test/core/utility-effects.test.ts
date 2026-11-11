@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { compileStyle, DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../src/style.ts";
-import { cellFallbackForPaint } from "../src/style-rich.ts";
-import { createMutableStyle } from "../src/style-utilities.ts";
-import { canonicalStyleFailureCode, StyleInputError } from "../src/style-validation.ts";
+import { compileStyle, DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../../src/core/style.ts";
+import { cellFallbackForPaint } from "../../src/core/style-rich.ts";
+import { createMutableStyle } from "../../src/core/style-utilities.ts";
+import { canonicalStyleFailureCode, StyleInputError } from "../../src/core/style-validation.ts";
 import {
   applyEffectsUtility,
   EFFECTS_UNSUPPORTED_PROPERTY_CODE,
   effectsUtilityDiagnostic,
   MAX_EFFECT_ARBITRARY_VALUE,
   validateEffectsUtility,
-} from "../src/utility-effects.ts";
+} from "../../src/core/utility-effects.ts";
 
 function theme(): ResolvedTheme {
   const result = resolveTheme(DEFAULT_THEME, {});

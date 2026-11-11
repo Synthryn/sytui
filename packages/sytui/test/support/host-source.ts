@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { UIActionRegistry } from "@sytui/jsx";
+import type { UIActionRegistry } from "../../src/jsx/index.ts";
 import { createDirectAppAssembly } from "../../src/direct-app-assembly.ts";
 import type {
   SytuiSourceChange,

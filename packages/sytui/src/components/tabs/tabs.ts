@@ -1,6 +1,6 @@
 import { createContext, createElement, useId, useState, type ReactElement, type Ref } from "react";
 import type { Key } from "react-stately";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { SharedElementTransition } from "../shared-element-transition/index.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import {

@@ -1,5 +1,5 @@
-import { decodeSliceMutationCommit } from "@sytui/jsx";
-import type { ComponentTiming } from "@sytui/react";
+import { decodeSliceMutationCommit } from "../jsx/index.ts";
+import type { ComponentTiming } from "../react/index.ts";
 import { appendLogRecord, logFilePath, type LogLevel, type LogValue } from "../logging.ts";
 import { matchesKeyChord, type ResolvedProfile } from "./options.ts";
 import { OverlayStore } from "./overlay-store.ts";

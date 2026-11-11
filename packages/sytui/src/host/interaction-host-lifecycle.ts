@@ -3,7 +3,7 @@ import {
   type InteractionError,
   type InteractionResult,
   type PointerRouter,
-} from "@sytui/core";
+} from "../core/index.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 import type { InputInteractionReceipt } from "./interaction-host.ts";
 import { hoverOwnerFor } from "./interaction-mouse.ts";

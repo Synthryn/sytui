@@ -1,6 +1,6 @@
 import { createElement, type ReactElement, type Ref } from "react";
 import { useCheckboxGroupState } from "react-stately/useCheckboxGroupState";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { CheckboxGroupStateContext } from "../checkbox/checkbox.ts";
 import {
   toIntrinsicProps,

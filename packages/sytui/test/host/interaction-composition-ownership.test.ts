@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
+import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "../../src/core/index.ts";
 import {
   InputInteractionHost,
   type InputInteractionHandlerResult,
   type InputTextEvent,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 function hostFixture(
   onText: (event: InputTextEvent) => InputInteractionHandlerResult,

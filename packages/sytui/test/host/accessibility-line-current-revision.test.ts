@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { ACCESSIBILITY_BRIDGE_REVISION } from "@sytui/core";
-import { ACCESSIBILITY_REVISION } from "@sytui/spec";
+import { ACCESSIBILITY_BRIDGE_REVISION } from "../../src/core/index.ts";
+import { ACCESSIBILITY_REVISION } from "../../src/spec/index.ts";
 import {
   ACCESSIBILITY_LINE_PROTOCOL,
   ACCESSIBILITY_LINE_PROTOCOL_REVISION,
   createLineAccessibilityTransport,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 function peerHello(
   bridgeRevisions: readonly string[],

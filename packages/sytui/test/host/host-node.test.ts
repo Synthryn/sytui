@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { CellFrame, ResourceProfile, RouteEvidence, TerminalTransaction } from "@sytui/spec";
+import type { CellFrame, ResourceProfile, RouteEvidence, TerminalTransaction } from "../../src/spec/index.ts";
 import {
   CapabilityLedger,
   InputParser,
@@ -36,10 +36,10 @@ import {
   type SessionParser,
   type TerminalSessionOptions,
   type WriterSink,
-} from "../src/index.ts";
-import { NativeOutputBarrierQueue } from "../src/native-output.ts";
-import { NativeOutputCorrelationRegistry } from "../src/native-output-correlation.ts";
-import { createNativeFrameTransaction } from "../src/native-frame-transaction.ts";
+} from "../../src/host/index.ts";
+import { NativeOutputBarrierQueue } from "../../src/host/native-output.ts";
+import { NativeOutputCorrelationRegistry } from "../../src/host/native-output-correlation.ts";
+import { createNativeFrameTransaction } from "../../src/host/native-frame-transaction.ts";
 import { frame } from "./host-frame-fixture.ts";
 
 const HASH = "a".repeat(64);

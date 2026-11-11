@@ -1,5 +1,5 @@
 import { createElement, useContext, useLayoutEffect, type ReactElement, type Ref } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import type { DateFieldState } from "react-stately/useDateFieldState";
 import { focusFirst } from "../../direct-focus.ts";
 import { FieldErrorContext } from "../field-error/field-error.ts";

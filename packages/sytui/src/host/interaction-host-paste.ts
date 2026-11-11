@@ -1,4 +1,4 @@
-import type { InteractionResult } from "@sytui/core";
+import type { InteractionResult } from "../core/index.ts";
 import type {
   InputInteractionAsyncPasteHandler,
   InputInteractionPasteHandler,

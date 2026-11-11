@@ -8,8 +8,8 @@ import {
   FocusManager,
   HitTester,
   type StyleEnvironment,
-} from "@sytui/core";
-import type { CellFrame, ResourceProfile, RouteEvidence, TerminalTransaction } from "@sytui/spec";
+} from "../../src/core/index.ts";
+import type { CellFrame, ResourceProfile, RouteEvidence, TerminalTransaction } from "../../src/spec/index.ts";
 import {
   CapabilityLedger,
   CONPTY_ADAPTER,
@@ -39,8 +39,8 @@ import {
   type TerminalFrameRenderContext,
   type TerminalResourceProfile,
   type WriterSink,
-} from "../src/index.ts";
-import { createNativeFrameTransaction } from "../src/native-frame-transaction.ts";
+} from "../../src/host/index.ts";
+import { createNativeFrameTransaction } from "../../src/host/native-frame-transaction.ts";
 
 const HASH = "a".repeat(64);
 

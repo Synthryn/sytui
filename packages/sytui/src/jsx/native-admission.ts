@@ -1,5 +1,5 @@
-import type { CustomSurfaceRenderDescriptor, CustomSurfaceSnapshot } from "@sytui/core";
-import type { ContractResult } from "@sytui/spec";
+import type { CustomSurfaceRenderDescriptor, CustomSurfaceSnapshot } from "../core/index.ts";
+import type { ContractResult } from "../spec/index.ts";
 
 import type { TextWrapProvider } from "./text-wrap.ts";
 import type { RenderContext, UIViewport, ViewportLayoutMeasure } from "./types.ts";

@@ -1,4 +1,4 @@
-import { TerminalAppError } from "@sytui/host-node";
+import { TerminalAppError } from "../src/host/index.ts";
 import { describe, expect, it } from "vitest";
 import { adaptPublicFailure } from "../src/error-boundary.ts";
 

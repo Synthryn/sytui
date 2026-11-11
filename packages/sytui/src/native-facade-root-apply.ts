@@ -9,13 +9,13 @@ import {
 import {
   quarantineAcceptedRenderPublication,
   type RenderPublicationAttempt,
-} from "@sytui/host-node/_private/render-publication";
+} from "./host/render-publication-private.ts";
 import type {
   NativeOrchestrator,
   NativeCommitContext,
   NativeAppliedCommit,
   InputInteractionHost,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 
 import type { NativeRootCommit } from "./native-root.ts";
 

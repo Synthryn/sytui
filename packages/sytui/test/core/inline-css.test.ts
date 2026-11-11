@@ -7,7 +7,7 @@ import {
   cascadeStyleDeclarations,
   normalizeInlineCssProperty,
   type InlineCssResult,
-} from "../src/index.ts";
+} from "../../src/core/index.ts";
 
 function valueOf<Value>(result: InlineCssResult<Value>): Value {
   if (!result.ok) throw new Error(result.error.message);

@@ -1,6 +1,6 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
-import type { CellSurfaceFrame } from "@sytui/core";
+import type { CellSurfaceFrame } from "../../src/core/index.ts";
 import { TerminalSurface } from "../../src/components/index.ts";
 import doc from "../../src/components/terminal-surface/terminal-surface.doc.ts";
 import { defineLeafCells } from "./matrix.ts";

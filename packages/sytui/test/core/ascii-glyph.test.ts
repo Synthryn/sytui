@@ -5,7 +5,7 @@ import {
   resolveTheme,
   resolveThemeGlyphText,
   type StyleTheme,
-} from "../src/style.ts";
+} from "../../src/core/style.ts";
 
 function requireTheme(result: ReturnType<typeof resolveTheme>) {
   if (!result.ok) throw new Error(result.error.code);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME, resolveTheme } from "../src/style-theme.ts";
+import { DEFAULT_THEME, resolveTheme } from "../../src/core/style-theme.ts";
 import {
   SVG_UTILITY_PROPERTIES,
   SVG_UNSUPPORTED_CODE,
@@ -10,7 +10,7 @@ import {
   diagnoseSvgUtility,
   parseSvgUtility,
   resolveSvgUtility,
-} from "../src/utility-svg.ts";
+} from "../../src/core/utility-svg.ts";
 
 function resolvedTheme() {
   const result = resolveTheme(

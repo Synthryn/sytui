@@ -6,7 +6,7 @@ import {
   WriterError,
   type WriterSink,
   type WriterWriteResult,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 interface Deferred<Value> {
   readonly promise: Promise<Value>;

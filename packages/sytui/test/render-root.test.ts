@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { TextInputController } from "@sytui/controllers";
-import { Text } from "@sytui/jsx";
+import { TextInputController } from "../src/controllers/index.ts";
+import { Text } from "../src/jsx/index.ts";
 
 import { createApplicationRenderRoot } from "../src/render-root.ts";
 import type { SytuiRenderContext } from "../src/facade-types.ts";

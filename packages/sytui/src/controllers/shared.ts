@@ -1,4 +1,4 @@
-import type { KeyModifier, PointerGesture } from "@sytui/core";
+import type { KeyModifier, PointerGesture } from "../core/index.ts";
 
 export const MAX_CONTROLLER_ITEMS = 65_536;
 export const MAX_CONTROLLER_LISTENERS = 4_096;

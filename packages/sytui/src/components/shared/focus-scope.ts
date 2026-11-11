@@ -11,7 +11,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { instanceOfHandle, type DirectHandle, type DirectInstance } from "@sytui/react";
+import { instanceOfHandle, type DirectHandle, type DirectInstance } from "../../react/index.ts";
 import {
   DirectFocusContext,
   focusFirst,

@@ -1,4 +1,4 @@
-import type { SliceHandle, SliceMutation, SlicePropertyValue } from "@sytui/jsx";
+import type { SliceHandle, SliceMutation, SlicePropertyValue } from "../../jsx/index.ts";
 import { MAX_PROPS, MAX_STRING_LENGTH, ReactHostError, validateText } from "../host-props.ts";
 import type { DirectKind } from "./contract.ts";
 

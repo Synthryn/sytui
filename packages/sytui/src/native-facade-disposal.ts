@@ -1,4 +1,4 @@
-import { disposeNativeSessionWithRetry } from "@sytui/host-node";
+import { disposeNativeSessionWithRetry } from "./host/index.ts";
 import { nativeError } from "./native-output-boundary.ts";
 import { nativeFailure } from "./native-safe.ts";
 

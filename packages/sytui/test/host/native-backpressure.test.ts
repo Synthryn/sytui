@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { isNativeBackpressure, retryWhileNativeBackpressured } from "../src/native-backpressure.ts";
-import { loadNativeBinding } from "../src/native-loader.ts";
+import { isNativeBackpressure, retryWhileNativeBackpressured } from "../../src/host/native-backpressure.ts";
+import { loadNativeBinding } from "../../src/host/native-loader.ts";
 
 // The real artifact's own refusal messages, as the Rust core raises them.
 const { messages } = loadNativeBinding();

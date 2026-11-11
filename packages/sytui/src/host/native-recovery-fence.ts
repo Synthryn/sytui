@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { NativeCommitSubmission, NativeInputAdmission, NativeInputRecord } from "./native.ts";
 import type { NativeCommitEvidence } from "./native-interaction-evidence.ts";
-import type { NativeMotionIntent } from "@sytui/jsx";
+import type { NativeMotionIntent } from "../jsx/index.ts";
 import type { SemanticEventBatch } from "./event-decoder.ts";
 import {
   type NativeInputRouteCancellation,

@@ -2,7 +2,7 @@ import type {
   NativeCommitSubmission,
   NativeOrchestratorOptions,
   NativeCommitContext,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 
 import type { NativeFacadePendingCommit } from "./native-facade-commit.ts";
 import { isNativeUint8Array } from "./native-safe.ts";

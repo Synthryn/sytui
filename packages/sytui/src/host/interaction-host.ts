@@ -21,7 +21,7 @@ import {
   type InteractionError,
   type PointerEventMetadata,
   type PointerOutcome,
-} from "@sytui/core";
+} from "../core/index.ts";
 import type { InputParserEvent } from "./index.ts";
 import {
   type InputInteractionArtifactPreparation,

@@ -4,7 +4,7 @@ import type {
   InteractionResult,
   KeyboardOutcome,
   PointerOutcome,
-} from "@sytui/core";
+} from "../core/index.ts";
 import type { InputParserEvent } from "./index.ts";
 import type { InputInteractionReceipt, InputInteractionRoute } from "./interaction-host.ts";
 

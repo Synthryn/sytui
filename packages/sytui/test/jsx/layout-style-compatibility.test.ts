@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DARK_THEME, compileStyle, type StyleCompileInput } from "@sytui/core";
+import { DARK_THEME, compileStyle, type StyleCompileInput } from "../../src/core/index.ts";
 
 const STYLE_CORPUS: readonly {
   readonly name: string;

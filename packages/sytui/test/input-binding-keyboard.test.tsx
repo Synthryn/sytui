@@ -1,14 +1,14 @@
 /** @jsxImportSource @sytui-test/native-jsx */
-import { ACCESSIBILITY_REVISION } from "@sytui/spec";
+import { ACCESSIBILITY_REVISION } from "../src/spec/index.ts";
 import { describe, expect, it } from "vitest";
-import { createAccessibilitySnapshot } from "@sytui/core";
-import { TextInputController } from "@sytui/controllers";
+import { createAccessibilitySnapshot } from "../src/core/index.ts";
+import { TextInputController } from "../src/controllers/index.ts";
 import {
   type InputInteractionArtifactSnapshot,
   type InputKeyEvent,
   type InputMouseEvent,
   type InputModifier,
-} from "@sytui/host-node";
+} from "../src/host/index.ts";
 import { Fragment } from "@sytui-test/native-jsx/jsx-runtime";
 import { artifactsFor } from "./support/artifacts-for.ts";
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { InputParser, type InputParserEvent, type InputTextEvent } from "../src/index.ts";
+import { InputParser, type InputParserEvent, type InputTextEvent } from "../../src/host/index.ts";
 
 const ESC = String.fromCharCode(0x1b);
 const encoder = new TextEncoder();

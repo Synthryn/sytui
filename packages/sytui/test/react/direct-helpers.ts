@@ -1,4 +1,4 @@
-import { decodeSliceMutationCommit, type SliceHandle, type SliceMutation } from "@sytui/jsx";
+import { decodeSliceMutationCommit, type SliceHandle, type SliceMutation } from "../../src/jsx/index.ts";
 import {
   createClassPolicy,
   createDirectRoot,
@@ -7,7 +7,7 @@ import {
   type DirectCommit,
   type DirectRoot,
   type InteractionGraph,
-} from "@sytui/react";
+} from "../../src/react/index.ts";
 
 export interface DirectHarness {
   readonly root: DirectRoot;

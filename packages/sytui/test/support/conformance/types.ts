@@ -1,4 +1,4 @@
-import type { JsonValue, Scenario, ScenarioEvent } from "@sytui/spec";
+import type { JsonValue, Scenario, ScenarioEvent } from "../../../src/spec/index.ts";
 
 export type ScenarioRunnerErrorCode =
   | "SYTUI_SCENARIO_INVALID"

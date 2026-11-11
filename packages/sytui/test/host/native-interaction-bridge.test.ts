@@ -17,7 +17,7 @@ import {
   FocusManager,
   HitTester,
   type InteractionResult,
-} from "@sytui/core";
+} from "../../src/core/index.ts";
 import {
   InputInteractionHost,
   NativeInteractionRouteBridge,
@@ -27,14 +27,14 @@ import {
   type NativeInputAdmission,
   type NativeInputRecord,
   type SemanticEventBatch,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 import {
   NativeInputRouteCancellation,
   attachNativeBatchRouteCancellation,
   attachNativeEventRouteCancellation,
   attachNativeRecordRouteCancellation,
-} from "../src/native-input-private.ts";
-import { nativeInputDrain } from "../src/native-input.ts";
+} from "../../src/host/native-input-private.ts";
+import { nativeInputDrain } from "../../src/host/native-input.ts";
 
 interface Deferred {
   readonly promise: Promise<void>;

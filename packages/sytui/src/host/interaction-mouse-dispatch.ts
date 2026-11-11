@@ -3,7 +3,7 @@ import {
   type InteractionResult,
   type PointerOutcome,
   type PointerRouter,
-} from "@sytui/core";
+} from "../core/index.ts";
 import type { InputMouseEvent } from "./input-parser-types.ts";
 import { normalizedPointerCommandGesture } from "./interaction-event-normalization.ts";
 import {

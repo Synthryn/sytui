@@ -4,7 +4,7 @@ import {
   type StylePaintCellFallback,
   type StyleShadow,
   type StyleShadowCellFallback,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 import { resolveThemeColor, withRichAlpha } from "./style-theme.ts";
 
 import { invalid } from "./style-validation.ts";

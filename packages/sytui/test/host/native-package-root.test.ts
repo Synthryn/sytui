@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { nativeTrustRoot } from "../src/native-package-root.ts";
+import { nativeTrustRoot } from "../../src/host/native-package-root.ts";
 
 const directories: string[] = [];
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { NativeSessionHandle } from "@sytui/host-node";
+import type { NativeSessionHandle } from "../src/host/index.ts";
 import {
   drainNativeFacadeOutput,
   NativeOutputCompletionQueue,

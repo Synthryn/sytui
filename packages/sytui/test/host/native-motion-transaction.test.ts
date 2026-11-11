@@ -1,4 +1,4 @@
-import { snapshotNativeMotionIntents } from "../src/native-motion-intent-snapshot.ts";
+import { snapshotNativeMotionIntents } from "../../src/host/native-motion-intent-snapshot.ts";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -7,7 +7,7 @@ import {
   type NativeMotionCancelIntent,
   type NativeMotionStartIntent,
   type SlicePropertyValue,
-} from "../../sytui-jsx/src/index.ts";
+} from "../../src/jsx/index.ts";
 
 import {
   createNativeMotionFrameTransaction,
@@ -17,7 +17,7 @@ import {
   type NativeMotionFrame,
   type NativeMotionIntentResult,
   type NativeMotionSessionAdapter,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 const HANDLE = Object.freeze({ session: 1n, node: 1n, generation: 1n });
 
@@ -34,7 +34,7 @@ function property(id: number, name: string, valueKind: string) {
 function nativeCatalogProperty(name: string) {
   const catalog: unknown = JSON.parse(
     readFileSync(
-      new URL("../../../spec/sytui/styleir-layout-catalog.json", import.meta.url),
+      new URL("../../../../spec/sytui/styleir-layout-catalog.json", import.meta.url),
       "utf8",
     ),
   );

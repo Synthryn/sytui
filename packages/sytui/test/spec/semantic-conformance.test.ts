@@ -7,7 +7,7 @@ import {
   SEMANTIC_ROLE_SEMANTICS,
   SEMANTIC_ROLE_VALUES,
   validateContractValue,
-} from "../src/index.ts";
+} from "../../src/spec/index.ts";
 
 describe("semantic disclosure artifact", () => {
   it("keeps the Rust-owned role policy and all projections aligned", () => {

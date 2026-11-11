@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
+import { registerLoadedNativeSession } from "../src/host/native.ts";
 import { resolvePublicNativeSession } from "../src/native-public-bridge.ts";
 import { acquireNativeSessionLease } from "../src/native-session-lease.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";

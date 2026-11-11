@@ -10,7 +10,7 @@ import {
 } from "react";
 import { useListState } from "react-stately/useListState";
 import type { Key, ListState, Node, Selection } from "react-stately";
-import { instanceOfHandle, type DirectHandle } from "@sytui/react";
+import { instanceOfHandle, type DirectHandle } from "../../react/index.ts";
 import {
   ListKeyboardDelegate,
   assertUniqueKeys,

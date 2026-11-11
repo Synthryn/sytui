@@ -5,7 +5,7 @@ import {
   TranscriptController,
   type TranscriptEntry,
   type TranscriptKey,
-} from "../src/index.ts";
+} from "../../src/controllers/index.ts";
 
 function entry(id: TranscriptKey, content = `message ${String(id)}`): TranscriptEntry {
   return { id, content, kind: "plain", role: "assistant" };

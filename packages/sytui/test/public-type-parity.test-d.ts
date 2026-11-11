@@ -9,8 +9,8 @@ import type {
   RenderContext as JsxRenderContext,
   UIActionContext as JsxActionContext,
   UIViewport as JsxViewport,
-} from "@sytui/jsx";
-import { useRenderContext } from "@sytui/react";
+} from "../src/jsx/index.ts";
+import { useRenderContext } from "../src/react/index.ts";
 
 declare const facadeViewport: FacadeViewport;
 declare const jsxViewport: JsxViewport;

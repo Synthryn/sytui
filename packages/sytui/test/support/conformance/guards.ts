@@ -7,7 +7,7 @@ import {
   type RouteHop,
   type Scenario,
   type ScenarioEvent,
-} from "@sytui/spec";
+} from "../../../src/spec/index.ts";
 
 const UINT64_PATTERN = /^(0|[1-9][0-9]{0,19})$/u;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/u;

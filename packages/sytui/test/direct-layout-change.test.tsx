@@ -1,8 +1,8 @@
-/** @jsxImportSource @sytui/react */
+/** @jsxImportSource sytui */
 import { createElement, useRef, type ReactElement } from "react";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../src/react/index.ts";
 import type { LayoutEvent } from "../src/components/shared/events.ts";
 import { render, type RenderResult } from "../src/testing.ts";
 

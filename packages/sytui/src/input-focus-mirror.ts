@@ -1,4 +1,4 @@
-import type { InputInteractionHost } from "@sytui/host-node";
+import type { InputInteractionHost } from "./host/index.ts";
 import { synchronizeBoundInputFocus, type SytuiInputBinding } from "./input-binding.ts";
 import type { SytuiInputInteractionArtifactSnapshot } from "./input-link.ts";
 

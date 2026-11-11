@@ -17,7 +17,7 @@ import tableBodyDoc from "../../src/components/table/table-body.doc.ts";
 import tableDoc from "../../src/components/table/table.doc.ts";
 import tableHeaderDoc from "../../src/components/table/table-header.doc.ts";
 import { checkDoc } from "./check-doc.ts";
-import { latestFocusHost, publicInstanceOf, type DirectInstance } from "@sytui/react";
+import { latestFocusHost, publicInstanceOf, type DirectInstance } from "../../src/react/index.ts";
 import { keysOf } from "./grid-support.ts";
 import { focusAfter, focusedText, mountList } from "./list-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";

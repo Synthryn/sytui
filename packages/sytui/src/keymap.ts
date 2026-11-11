@@ -12,7 +12,7 @@ import {
   type KeymapCompileOptions as CoreKeymapCompileOptions,
   type KeymapInput as CoreKeymapInput,
   type KeyStroke as CoreKeyStroke,
-} from "@sytui/core";
+} from "./core/index.ts";
 import type * as PublicTypes from "./public-types.ts";
 
 const DEFAULT_KEYMAP_TIMEOUT_MS = 1_000;

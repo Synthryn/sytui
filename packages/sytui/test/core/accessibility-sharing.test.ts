@@ -4,7 +4,7 @@ import {
   createAccessibilitySnapshot,
   type AccessibilityProjectionInput,
   type AccessibilitySourceNode,
-} from "../src/accessibility.ts";
+} from "../../src/core/accessibility.ts";
 
 const STATE = Object.freeze({ checked: null, disabled: false, expanded: null, selected: false });
 

@@ -8,7 +8,7 @@ import {
   type PointerEventMetadata,
   type PointerOutcome,
   type PointerRouter,
-} from "@sytui/core";
+} from "../core/index.ts";
 import type {
   InputInteractionArtifactPreparation,
   InputInteractionArtifactSnapshot,

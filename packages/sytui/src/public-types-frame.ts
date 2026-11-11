@@ -1,4 +1,4 @@
-import type { AccessibilitySnapshot, CellFrame } from "@sytui/spec";
+import type { AccessibilitySnapshot, CellFrame } from "./spec/index.ts";
 import type { SytuiStyleAttribute } from "./public-types-style.ts";
 
 export type SytuiUint64String = string;

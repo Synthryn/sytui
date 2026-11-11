@@ -5,7 +5,7 @@ import {
   ApprovalQueueController,
   type ApprovalRequest,
   type ApprovalQueueOptions,
-} from "../src/index.ts";
+} from "../../src/controllers/index.ts";
 
 const approval: ApprovalRequest = {
   id: "tool-1",

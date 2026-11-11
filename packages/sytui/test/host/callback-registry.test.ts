@@ -7,7 +7,7 @@ import {
   type NativeSessionHandle,
   type SemanticEventBatch,
   type SemanticEventTarget,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 const target: SemanticEventTarget = Object.freeze({
   session: 7n,

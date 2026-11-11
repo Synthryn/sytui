@@ -1,6 +1,6 @@
 import { createElement as h, type ReactElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { DirectHandle, DirectRect } from "@sytui/react";
+import type { DirectHandle, DirectRect } from "../../src/react/index.ts";
 import { Button } from "../../src/components/button/index.ts";
 import { Dialog } from "../../src/components/dialog/index.ts";
 import { Heading } from "../../src/components/heading/index.ts";

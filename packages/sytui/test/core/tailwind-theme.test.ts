@@ -9,7 +9,7 @@ import {
   createTailwindUtilityRegistry,
   parseTailwindConfig,
   parseTailwindTheme,
-} from "../src/index.ts";
+} from "../../src/core/index.ts";
 
 function requireTheme(source: string, options?: Parameters<typeof parseTailwindTheme>[1]) {
   const result = parseTailwindTheme(source, options);
@@ -55,7 +55,7 @@ describe("Tailwind v4 theme and custom utility boundary", () => {
 
   it("retains lossless source spelling and representative compatibility values", () => {
     const source = readFileSync(
-      new URL("../../../spec/tailwind-compat-tailwind-theme.css", import.meta.url),
+      new URL("../../../../spec/tailwind-compat-tailwind-theme.css", import.meta.url),
       "utf8",
     );
     const theme = requireTheme(source);

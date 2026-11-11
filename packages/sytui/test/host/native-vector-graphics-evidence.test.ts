@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { loadedNativeSession } from "../src/native-binding.ts";
-import { NativeLoaderError } from "../src/native-loader-error.ts";
-import type { NativeSessionConstructor, NativeSessionValue } from "../src/native-session-types.ts";
-import type { NativeSessionHandle } from "../src/native-public-types.ts";
+import { loadedNativeSession } from "../../src/host/native-binding.ts";
+import { NativeLoaderError } from "../../src/host/native-loader-error.ts";
+import type { NativeSessionConstructor, NativeSessionValue } from "../../src/host/native-session-types.ts";
+import type { NativeSessionHandle } from "../../src/host/native-public-types.ts";
 
 interface NativeGraphicsMethods {
   readonly terminal_observation?: (...args: readonly unknown[]) => unknown;

@@ -8,7 +8,7 @@ import {
 } from "react";
 import { useDisclosureState } from "react-stately/useDisclosureState";
 import type { Key } from "react-stately";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { ButtonContext } from "../button/button.ts";
 import { content } from "../shared/list-collection.ts";
 import {

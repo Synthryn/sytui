@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { compileStyle, DEFAULT_THEME } from "../src/style.ts";
-import { tailwindPropertyOrder } from "../src/tailwind-property-order.ts";
+import { compileStyle, DEFAULT_THEME } from "../../src/core/style.ts";
+import { tailwindPropertyOrder } from "../../src/core/tailwind-property-order.ts";
 
 function requireStyle(utilities: string, theme = DEFAULT_THEME) {
   const result = compileStyle({ utilities, theme });

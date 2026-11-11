@@ -1,5 +1,5 @@
 import { createElement as h, useState, type ReactElement } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../src/react/index.ts";
 import { afterEach, describe, expect, it } from "vitest";
 import { getFocused } from "../src/direct-focus.ts";
 import { render, type RenderResult } from "../src/testing.ts";

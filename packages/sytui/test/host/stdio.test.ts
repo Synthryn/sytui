@@ -9,9 +9,9 @@ import {
   type StdioInputStream,
   type StdioOutputStream,
   type StdioProcessSignal,
-} from "../src/index.ts";
-import { RegionSafeOutput } from "../src/region-safe-output.ts";
-import { inputArrivalRanges } from "../src/stdio-utils.ts";
+} from "../../src/host/index.ts";
+import { RegionSafeOutput } from "../../src/host/region-safe-output.ts";
+import { inputArrivalRanges } from "../../src/host/stdio-utils.ts";
 
 const OPEN_PLAN = {
   kind: "open-posix-tty",
@@ -1386,7 +1386,7 @@ describe("SyTUI stdio terminal boundary", () => {
     });
 
     vi.resetModules();
-    const secondCopy = await import("../src/stdio.ts");
+    const secondCopy = await import("../../src/host/stdio.ts");
     const second = secondCopy.createStdioTerminalHandle({
       input: new FakeInput(),
       output,

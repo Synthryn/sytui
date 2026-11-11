@@ -22,7 +22,7 @@ import type {
   CommandInvocation,
   InteractionError,
   InteractionResult,
-} from "@sytui/core";
+} from "../core/index.ts";
 
 const HANDLER_CAUSES = new WeakMap<InteractionError, unknown>();
 

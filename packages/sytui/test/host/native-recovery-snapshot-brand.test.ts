@@ -27,7 +27,7 @@ async function loadWithByteLengthProbe() {
     },
   });
   vi.resetModules();
-  const snapshot = await import("../src/native-recovery-snapshot.ts");
+  const snapshot = await import("../../src/host/native-recovery-snapshot.ts");
   return { snapshot, probes: () => probes };
 }
 

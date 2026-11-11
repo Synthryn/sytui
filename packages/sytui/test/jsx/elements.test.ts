@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { componentIdentityFor } from "../src/elements.ts";
+import { componentIdentityFor } from "../../src/jsx/elements.ts";
 import {
   CustomSurface,
   createElement,
@@ -15,7 +15,7 @@ import {
   jsx,
   type UIChild,
   type UIElement,
-} from "../src/index.ts";
+} from "../../src/jsx/index.ts";
 
 type ProbeProps = Readonly<{ readonly label?: string; readonly children?: UIChild }>;
 

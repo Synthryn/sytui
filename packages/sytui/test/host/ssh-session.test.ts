@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
 
-import type { RouteEvidence } from "@sytui/spec";
+import type { RouteEvidence } from "../../src/spec/index.ts";
 
 import {
   CapabilityLedger,
@@ -22,7 +22,7 @@ import {
   type SshStreamWriteResult,
   type InputParserEvent,
   type TerminalMode,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 function route(routeId: string, routeGeneration: string): RouteEvidence {
   return Object.freeze({

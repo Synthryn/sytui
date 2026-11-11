@@ -7,7 +7,7 @@ import {
   type DirectFocusHost,
   type DirectHandle,
   type DirectInstance,
-} from "@sytui/react";
+} from "./react/index.ts";
 import { isFocusable, isTabStop } from "./direct-interaction-props.ts";
 
 /** What the tree-walkers take beside the root. */

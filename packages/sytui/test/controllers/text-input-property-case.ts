@@ -1,4 +1,4 @@
-import { graphemeSegments, TextInputController } from "../src/index.ts";
+import { graphemeSegments, TextInputController } from "../../src/controllers/index.ts";
 
 function dispatch(controller: TextInputController, key: string): void {
   const result = controller.dispatch({ kind: "keyboard", key });

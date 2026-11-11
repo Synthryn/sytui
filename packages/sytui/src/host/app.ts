@@ -31,7 +31,7 @@ import type {
 } from "./host-node.ts";
 import { getRenderPublicationControl } from "./render-publication-control.ts";
 import { type InputInteractionHost, type InputInteractionReceipt } from "./interaction-host.ts";
-import type { CellFrame, ResourceProfile, TerminalTransaction } from "@sytui/spec";
+import type { CellFrame, ResourceProfile, TerminalTransaction } from "../spec/index.ts";
 import type { InputParserEvent } from "./index.ts";
 import {
   ReentrantQueueWaitError,

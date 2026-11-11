@@ -8,7 +8,7 @@ import {
   type ReactElement,
   type Ref,
 } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { useControlledState } from "react-stately/useControlledState";
 import { ColorSwatch } from "../color-swatch/color-swatch.ts";
 import { sameColor, toColor, type Color, type ColorValue } from "../shared/color.ts";

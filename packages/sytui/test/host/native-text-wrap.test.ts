@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { TEXT_WRAP_MAX_WINDOW_ROWS, type TextWrapProvider } from "@sytui/jsx";
+import { TEXT_WRAP_MAX_WINDOW_ROWS, type TextWrapProvider } from "../../src/jsx/index.ts";
 
-import { loadNativeTextWrap } from "../src/index.ts";
-import { NativeLoaderError } from "../src/native-loader-error.ts";
-import { nativeTextWrapProvider } from "../src/native-text-wrap.ts";
+import { loadNativeTextWrap } from "../../src/host/index.ts";
+import { NativeLoaderError } from "../../src/host/native-loader-error.ts";
+import { nativeTextWrapProvider } from "../../src/host/native-text-wrap.ts";
 
 type Exports = Parameters<typeof nativeTextWrapProvider>[0];
 

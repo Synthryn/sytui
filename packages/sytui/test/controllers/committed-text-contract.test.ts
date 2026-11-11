@@ -4,7 +4,7 @@ import {
   DocumentEditorController,
   DocumentEditorInputController,
   TextInputController,
-} from "../src/index.ts";
+} from "../../src/controllers/index.ts";
 
 function command(controller: TextInputController, commandId: string, text?: string): void {
   const result = controller.dispatch({

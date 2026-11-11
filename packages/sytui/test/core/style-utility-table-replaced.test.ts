@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { createMutableStyle } from "../src/style-utilities.ts";
+import { createMutableStyle } from "../../src/core/style-utilities.ts";
 import {
   applyTableReplacedUtility,
   validateTableReplacedUtility,
-} from "../src/style-utility-table-replaced.ts";
-import { compileStyle, DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../src/style.ts";
-import { StyleInputError } from "../src/style-validation.ts";
+} from "../../src/core/style-utility-table-replaced.ts";
+import { compileStyle, DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../../src/core/style.ts";
+import { StyleInputError } from "../../src/core/style-validation.ts";
 
 function resolvedDefaultTheme(): ResolvedTheme {
   const result = resolveTheme(DEFAULT_THEME, {});

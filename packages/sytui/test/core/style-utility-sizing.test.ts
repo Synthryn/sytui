@@ -6,8 +6,8 @@ import {
   SizingUtilityError,
   type SizingTheme,
   type SizingResolution,
-} from "../src/style-utility-sizing.ts";
-import { createMutableStyle } from "../src/style-utilities.ts";
+} from "../../src/core/style-utility-sizing.ts";
+import { createMutableStyle } from "../../src/core/style-utilities.ts";
 
 function requireResolved(result: SizingResolution) {
   if (result.kind !== "resolved") throw new Error(result.diagnostic?.code ?? result.kind);

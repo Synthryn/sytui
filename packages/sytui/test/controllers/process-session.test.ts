@@ -10,7 +10,7 @@ import {
   type ProcessSessionScheduler,
   type ProcessSessionTimer,
   type ProcessSessionWritable,
-} from "../src/process-session.ts";
+} from "../../src/controllers/process-session.ts";
 
 class FakeStream extends EventEmitter implements ProcessSessionReadable, ProcessSessionWritable {
   paused = false;

@@ -6,9 +6,9 @@ import {
   EventDispatcher,
   FocusManager,
   HitTester,
-} from "@sytui/core";
+} from "../../src/core/index.ts";
 import { buttonView, stackView } from "./native-scene-fixtures.ts";
-import { HostIdentityReconciler } from "../../sytui-jsx/src/index.ts";
+import { HostIdentityReconciler } from "../../src/jsx/index.ts";
 import {
   createInputInteractionArtifactSnapshot,
   createNativeSession,
@@ -17,7 +17,7 @@ import {
   type NativeCommitContext,
   type NativeInputAdmission,
   type NativeInputRecord,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 const viewport = Object.freeze({ columns: 80, rows: 24 });
 

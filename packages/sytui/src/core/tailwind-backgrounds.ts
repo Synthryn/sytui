@@ -1,4 +1,4 @@
-import type { StyleGradient, StyleGradientStop } from "@sytui/spec";
+import type { StyleGradient, StyleGradientStop } from "../spec/index.ts";
 
 import {
   parseTailwindColor,

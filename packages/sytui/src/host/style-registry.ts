@@ -3,7 +3,7 @@ import {
   type StyleRegistry,
   type StyleRegistryNativeRegistryAdapter,
   type StyleRegistryOptions,
-} from "@sytui/core";
+} from "../core/index.ts";
 
 import { loadNativeBinding, NativeLoaderError, type NativeLoaderOptions } from "./native.ts";
 import type {

@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 
-import type { UIActionContext } from "@sytui/jsx";
+import type { UIActionContext } from "../src/jsx/index.ts";
 import { Button } from "../src/index.ts";
 import { createHostedApp } from "../src/react-app.ts";
 import { appOptions, namedNodeId, TestInput, TestOutput } from "./public-facade-fixtures.ts";

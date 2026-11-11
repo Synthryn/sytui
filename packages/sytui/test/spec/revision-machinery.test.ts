@@ -19,16 +19,16 @@ import {
   type ContractResult,
   type FeatureRevision,
   type RevisionIdentityRecord,
-} from "../src/index.ts";
-import { parseJsonStrict, serializeCanonicalJson, type JsonValue } from "../src/json.ts";
+} from "../../src/spec/index.ts";
+import { parseJsonStrict, serializeCanonicalJson, type JsonValue } from "../../src/spec/json.ts";
 
-const manifestUrl = new URL("../../../spec/sytui/manifest.json", import.meta.url);
-const vectorsUrl = new URL("../../../spec/sytui/revision-vectors.json", import.meta.url);
-const matrixUrl = new URL("../../../spec/sytui/compatibility-matrix.json", import.meta.url);
-const invalidFixturesUrl = new URL("../../../spec/sytui/invalid-fixtures.md", import.meta.url);
-const ledgerUrl = new URL("../../../spec/sytui/revision-ledger.json", import.meta.url);
+const manifestUrl = new URL("../../../../spec/sytui/manifest.json", import.meta.url);
+const vectorsUrl = new URL("../../../../spec/sytui/revision-vectors.json", import.meta.url);
+const matrixUrl = new URL("../../../../spec/sytui/compatibility-matrix.json", import.meta.url);
+const invalidFixturesUrl = new URL("../../../../spec/sytui/invalid-fixtures.md", import.meta.url);
+const ledgerUrl = new URL("../../../../spec/sytui/revision-ledger.json", import.meta.url);
 const closedSchemaReportUrl = new URL(
-  "../../../spec/sytui/closed-schema-report.json",
+  "../../../../spec/sytui/closed-schema-report.json",
   import.meta.url,
 );
 
@@ -632,7 +632,7 @@ describe("SyTUI contract manifest", () => {
 
   it("preserves every historical manifest byte digest without keeping archive copies", () => {
     const ledger = requireUnknownObject(
-      readJson(new URL("../../../spec/artifact-hashes.json", import.meta.url)),
+      readJson(new URL("../../../../spec/artifact-hashes.json", import.meta.url)),
       "artifact hash ledger is malformed",
     );
     const history = requireUnknownObject(ledger.history, "historical hashes are malformed");

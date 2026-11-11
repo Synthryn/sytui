@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeJsonValue } from "../src/index.ts";
+import { normalizeJsonValue } from "../../src/spec/index.ts";
 
 function normalized(value: unknown): unknown {
   const result = normalizeJsonValue(value);

@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useSelectState } from "react-stately/useSelectState";
 import type { Key, SelectState } from "react-stately";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { ButtonContext, type ButtonProps } from "../button/button.ts";
 import { FieldErrorContext } from "../field-error/field-error.ts";
 import { FormStateContext, useFormField, type ValidationBehavior } from "../form/form-context.ts";

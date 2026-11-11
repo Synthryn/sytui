@@ -1,16 +1,16 @@
-import { joinInteractionWork } from "../src/interaction-handlers.ts";
-import { CapabilityLedger } from "../src/capability.ts";
-import { normalizeTerminalResourceProfile } from "../src/resource-profile.ts";
+import { joinInteractionWork } from "../../src/host/interaction-handlers.ts";
+import { CapabilityLedger } from "../../src/host/capability.ts";
+import { normalizeTerminalResourceProfile } from "../../src/host/resource-profile.ts";
 import {
   executeTerminalRender,
   type TerminalRenderExecutionOptions,
-} from "../src/app-render-publication.ts";
+} from "../../src/host/app-render-publication.ts";
 import {
   getPreparingRenderPublication,
   subscribeAcceptedRenderPublication,
   quarantineAcceptedRenderPublication,
   type RenderPublicationAttempt,
-} from "../src/render-publication-private.ts";
+} from "../../src/host/render-publication-private.ts";
 import { frame } from "./frame-fixture.ts";
 
 import { describe, expect, it } from "vitest";
@@ -23,15 +23,15 @@ import {
   HitTester,
   type HitRegion,
   type InteractionTarget,
-} from "@sytui/core";
-import { getRenderPublicationControl } from "../src/render-publication-control.ts";
+} from "../../src/core/index.ts";
+import { getRenderPublicationControl } from "../../src/host/render-publication-control.ts";
 import {
   InputInteractionHost,
   type InputInteractionArtifactPreparation,
   type InputInteractionArtifactSnapshot,
   type InputInteractionCommandHandler,
-} from "../src/interaction-host.ts";
-import type { InputMouseEvent } from "../src/input-parser-types.ts";
+} from "../../src/host/interaction-host.ts";
+import type { InputMouseEvent } from "../../src/host/input-parser-types.ts";
 
 const target = (nodeId: bigint, overrides: Partial<InteractionTarget> = {}): InteractionTarget => ({
   nodeId,

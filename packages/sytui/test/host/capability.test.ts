@@ -6,8 +6,8 @@ import {
   type CapabilityEvidenceSource,
   type CapabilityObservation,
   type CapabilityState,
-} from "../src/index.ts";
-import { validateContractValue } from "@sytui/spec";
+} from "../../src/host/index.ts";
+import { validateContractValue } from "../../src/spec/index.ts";
 
 function ledger(): CapabilityLedger {
   return new CapabilityLedger({

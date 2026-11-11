@@ -1,5 +1,5 @@
 import { createElement, type Context, type ReactElement, type Ref } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { ButtonContext, type ButtonProps } from "../button/button.ts";
 import { HeadingContext } from "../heading/heading.ts";
 import { FieldContext, useField } from "../shared/field.ts";

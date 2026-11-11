@@ -1,4 +1,4 @@
-import type { FocusManager } from "@sytui/core";
+import type { FocusManager } from "../core/index.ts";
 
 // A press on an unfocusable row of a roving collection selects it, and a following
 // publication makes that row the collection's only newly focusable item. The press is

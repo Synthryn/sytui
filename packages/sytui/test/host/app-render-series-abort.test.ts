@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { retryAfterNativeAbort } from "../src/app-render-series.ts";
-import { isNativeOutputAbortCancellation, NativeOutputBarrierQueue } from "../src/native-output.ts";
+import { retryAfterNativeAbort } from "../../src/host/app-render-series.ts";
+import { isNativeOutputAbortCancellation, NativeOutputBarrierQueue } from "../../src/host/native-output.ts";
 
 async function abortError(): Promise<unknown> {
   const queue = new NativeOutputBarrierQueue();

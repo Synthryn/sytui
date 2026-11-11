@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { FocusScopeDefinition, InteractionTarget } from "@sytui/core";
-import { projectNativeModalFocusScopes } from "../src/native-modal-scope.ts";
-import type { NativeGeometryPlacement, NativeInteractionGeometry } from "../src/native-geometry.ts";
+import type { FocusScopeDefinition, InteractionTarget } from "../../src/core/index.ts";
+import { projectNativeModalFocusScopes } from "../../src/host/native-modal-scope.ts";
+import type { NativeGeometryPlacement, NativeInteractionGeometry } from "../../src/host/native-geometry.ts";
 
 function placement(
   node: string,

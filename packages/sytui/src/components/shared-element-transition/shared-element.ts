@@ -9,7 +9,7 @@ import {
   type ReactElement,
   type Ref,
 } from "react";
-import type { DirectHandle, DirectRect } from "@sytui/react";
+import type { DirectHandle, DirectRect } from "../../react/index.ts";
 import type { LayoutEvent } from "../shared/events.ts";
 import {
   toIntrinsicProps,

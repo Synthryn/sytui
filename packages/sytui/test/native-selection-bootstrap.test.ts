@@ -4,9 +4,9 @@ import {
   InputInteractionHost,
   type NativeAppliedCommit,
   type NativeFrameSnapshot,
-} from "@sytui/host-node";
-import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
-import { TextSelectionController } from "@sytui/controllers";
+} from "../src/host/index.ts";
+import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "../src/core/index.ts";
+import { TextSelectionController } from "../src/controllers/index.ts";
 
 import { createNativeFacadeBridge, trackNativeRoot } from "../src/native-facade.ts";
 import {

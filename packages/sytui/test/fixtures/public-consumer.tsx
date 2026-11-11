@@ -1,4 +1,4 @@
-/** @jsxImportSource @sytui/react */
+/** @jsxImportSource sytui */
 import type { ReactElement } from "react";
 import { createHostedApp } from "sytui/_internal/host";
 import {

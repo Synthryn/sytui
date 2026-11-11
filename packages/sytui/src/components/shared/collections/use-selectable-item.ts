@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, type Ref } from "react";
 import type { Key } from "react-stately";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../../react/index.ts";
 import type { KeyboardEvent, PressEvent } from "../events.ts";
 import { useFocusable } from "../focus.ts";
 import { usePress } from "../press.ts";

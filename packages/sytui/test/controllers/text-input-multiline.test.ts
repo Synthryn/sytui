@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { graphemeMetrics } from "../src/text-input-graphemes.ts";
-import { visualLineRanges } from "../src/text-input-navigation.ts";
-import { TextInputController, type ControllerInput } from "../src/index.ts";
+import { graphemeMetrics } from "../../src/controllers/text-input-graphemes.ts";
+import { visualLineRanges } from "../../src/controllers/text-input-navigation.ts";
+import { TextInputController, type ControllerInput } from "../../src/controllers/index.ts";
 
 type KeyModifier = "alt" | "control" | "meta" | "shift";
 

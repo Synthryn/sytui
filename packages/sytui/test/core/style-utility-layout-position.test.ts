@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { compileStyle, DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../src/style.ts";
+import { compileStyle, DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../../src/core/style.ts";
 import {
   applyLayoutPositionUtility,
   validateLayoutPositionUtility,
-} from "../src/style-utility-layout-position.ts";
-import { createMutableStyle } from "../src/style-utilities.ts";
-import { styleDiagnosticFailureFromError } from "../src/style-diagnostics.ts";
-import { StyleInputError } from "../src/style-validation.ts";
+} from "../../src/core/style-utility-layout-position.ts";
+import { createMutableStyle } from "../../src/core/style-utilities.ts";
+import { styleDiagnosticFailureFromError } from "../../src/core/style-diagnostics.ts";
+import { StyleInputError } from "../../src/core/style-validation.ts";
 
 function resolvedDefaultTheme(): ResolvedTheme {
   const result = resolveTheme(DEFAULT_THEME, {});

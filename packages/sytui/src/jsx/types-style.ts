@@ -4,7 +4,7 @@ import type {
   DeclaredStyle,
   LengthValue,
   OverflowValue,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 import type {
   AuthorStyle,
   StyleGradient,
@@ -17,7 +17,7 @@ import type {
   StyleUtilityVariantPrefix,
   StyleTheme,
   StyleShadow,
-} from "@sytui/core";
+} from "../core/index.ts";
 import type { UIPropValue } from "./types-element.ts";
 import { authorPaint } from "./style-rich.ts";
 
@@ -98,8 +98,8 @@ export type UIStyleForTheme<Theme extends StyleTheme> = Omit<UIStyle, "recipe" |
   readonly utilities?: StyleClassNameForTheme<Theme> | readonly StyleClassNameForTheme<Theme>[];
 };
 
-export type { StyleEnvironment } from "@sytui/core";
-export type { StyleGradient, StyleShadow, StyleTheme, ThemeGlyph } from "@sytui/core";
+export type { StyleEnvironment } from "../core/index.ts";
+export type { StyleGradient, StyleShadow, StyleTheme, ThemeGlyph } from "../core/index.ts";
 export type UILength =
   | Readonly<{ readonly kind: "auto" }>
   | Readonly<{ readonly kind: "cells"; readonly value: number }>

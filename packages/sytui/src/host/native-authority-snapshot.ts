@@ -1,4 +1,4 @@
-import { ACCESSIBILITY_REVISION, validateContractValue } from "@sytui/spec";
+import { ACCESSIBILITY_REVISION, validateContractValue } from "../spec/index.ts";
 
 import type {
   NativeAuthoritySnapshot,

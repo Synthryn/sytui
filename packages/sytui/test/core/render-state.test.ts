@@ -4,7 +4,7 @@ import {
   createStyleStateSnapshot,
   HoverOwnerTracker,
   styleStateForNode,
-} from "../src/render-state.ts";
+} from "../../src/core/render-state.ts";
 
 const interaction = {
   parents: [

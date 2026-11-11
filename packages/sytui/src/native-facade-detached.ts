@@ -1,4 +1,4 @@
-import type { NativeInteractionRouteBridge } from "@sytui/host-node";
+import type { NativeInteractionRouteBridge } from "./host/index.ts";
 import {
   detachNativeFacadeResources,
   disposeNativeFacadeSession,

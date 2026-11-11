@@ -2,14 +2,14 @@ import {
   DEFAULT_TERMINAL_DIMENSIONS,
   type InputInteractionArtifactSnapshot,
   type NativeMutationTransactionAllocator,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 import {
   SLICE_PROTOCOL_REVISION,
   decodeSliceMutationCommit,
   encodeSliceMutationCommit,
   type SliceMutation,
-} from "@sytui/jsx";
-import type { DirectCommit, InteractionDelta, ReactRootCommittedObserver } from "@sytui/react";
+} from "./jsx/index.ts";
+import type { DirectCommit, InteractionDelta, ReactRootCommittedObserver } from "./react/index.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 import type { SytuiRenderContext, SytuiRenderOutput } from "./facade-types.ts";
 import type { DirectFramePayload } from "./host-source.ts";

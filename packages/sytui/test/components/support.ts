@@ -1,11 +1,11 @@
 import type { ReactElement } from "react";
 import { vi } from "vitest";
-import type { AccessibilitySnapshot } from "@sytui/spec";
+import type { AccessibilitySnapshot } from "../../src/spec/index.ts";
 import {
   createVirtualScreen,
   type VirtualCell,
   type VirtualScreen,
-} from "../../../sytui-host-node/test/virtual-screen.ts";
+} from "../host/virtual-screen.ts";
 import * as host from "../../src/host-app.ts";
 import type { SytuiApp } from "../../src/facade-types.ts";
 import { render, type RenderOptions, type RenderResult } from "../../src/testing.ts";

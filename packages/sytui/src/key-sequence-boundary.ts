@@ -1,4 +1,4 @@
-import { sanitizeSytuiReceiptText } from "@sytui/core";
+import { sanitizeSytuiReceiptText } from "./core/index.ts";
 import type {
   SytuiKeySequenceConflict,
   SytuiKeySequenceContract,

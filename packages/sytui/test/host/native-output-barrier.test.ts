@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { NativeOutputBarrierQueue } from "../src/native-output.ts";
+import { NativeOutputBarrierQueue } from "../../src/host/native-output.ts";
 
 describe("NativeOutputBarrierQueue", () => {
   it("rejects and removes a suppressed write when its root is aborted", async () => {

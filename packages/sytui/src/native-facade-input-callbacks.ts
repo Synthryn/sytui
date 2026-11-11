@@ -12,8 +12,8 @@ import {
   type NodeTerminalNativeInputResult,
   type SemanticEventBatch,
   nativeSessionOptionalInputCapabilities,
-} from "@sytui/host-node";
-import { getNativeInputPublicationTransport } from "@sytui/host-node/_private/native-input-publication";
+} from "./host/index.ts";
+import { getNativeInputPublicationTransport } from "./host/native-input-publication-private.ts";
 import {
   admitNativeInput,
   feedNativeInput as feedNativeInputOperation,

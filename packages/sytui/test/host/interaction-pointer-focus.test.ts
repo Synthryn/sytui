@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
-import { InputInteractionHost, type InputMouseEvent } from "../src/index.ts";
+import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "../../src/core/index.ts";
+import { InputInteractionHost, type InputMouseEvent } from "../../src/host/index.ts";
 
 function mouse(action: InputMouseEvent["action"], column: number, row: number): InputMouseEvent {
   return Object.freeze({

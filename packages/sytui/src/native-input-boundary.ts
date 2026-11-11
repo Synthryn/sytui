@@ -10,8 +10,8 @@ import type {
   NativeInteractionHitRegion,
   NativeInteractionTarget,
   NativeTargetBinding,
-} from "@sytui/host-node";
-import { MAX_NATIVE_INPUT_ADMISSIONS } from "@sytui/host-node/_private/native-input-publication";
+} from "./host/index.ts";
+import { MAX_NATIVE_INPUT_ADMISSIONS } from "./host/native-input-publication-private.ts";
 
 export { MAX_NATIVE_INPUT_ADMISSIONS };
 

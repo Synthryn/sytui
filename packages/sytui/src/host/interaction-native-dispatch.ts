@@ -1,4 +1,4 @@
-import type { InteractionError, InteractionResult } from "@sytui/core";
+import type { InteractionError, InteractionResult } from "../core/index.ts";
 import type { InputInteractionLifecycle } from "./interaction-handlers.ts";
 import type { InputParserEvent } from "./input-parser-types.ts";
 

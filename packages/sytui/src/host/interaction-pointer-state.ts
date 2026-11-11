@@ -1,13 +1,13 @@
 import {
   admitInteractionInput,
   cancelInteractionPointer,
-} from "@sytui/core/_private/interaction-admission";
+} from "../core/interaction-admission-private.ts";
 import {
   type InteractionInput,
   type InteractionResult,
   type PointerOutcome,
   type PointerRouter,
-} from "@sytui/core";
+} from "../core/index.ts";
 import type {
   InputMouseEvent,
   InputMouseButton,

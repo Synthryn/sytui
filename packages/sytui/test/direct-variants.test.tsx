@@ -1,11 +1,11 @@
 import { createElement as h, useEffect, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decodeSliceMutationCommit, type SliceMutation } from "@sytui/jsx";
+import { decodeSliceMutationCommit, type SliceMutation } from "../src/jsx/index.ts";
 import {
   createVirtualScreen,
   type VirtualCell,
   type VirtualScreen,
-} from "../../sytui-host-node/test/virtual-screen.ts";
+} from "./host/virtual-screen.ts";
 import * as host from "../src/host-app.ts";
 import type { SytuiApp } from "../src/facade-types.ts";
 import { ThemeProvider } from "../src/index.ts";

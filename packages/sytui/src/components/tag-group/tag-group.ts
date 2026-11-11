@@ -1,6 +1,6 @@
 import { createContext, createElement, type ReactElement, type Ref } from "react";
 import type { Key } from "react-stately";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import type { CollectionSourceProps } from "../shared/collections/index.ts";
 import { useFieldGroup } from "../shared/field-group.ts";
 import type { ListBehaviorProps, ListCollectionProps } from "../shared/list-collection.ts";

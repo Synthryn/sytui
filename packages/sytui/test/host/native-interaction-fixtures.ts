@@ -1,4 +1,4 @@
-import { createAccessibilitySnapshot, type InteractionTarget } from "@sytui/core";
+import { createAccessibilitySnapshot, type InteractionTarget } from "../../src/core/index.ts";
 import type {
   InputInteractionArtifactSnapshot,
   NativeInteractionEvidence,
@@ -7,8 +7,8 @@ import type {
   NativeInputRecord,
   NativeHitTestReceipt,
   NativeInputAdmission,
-} from "../src/index.ts";
-import { attachNativeRecordHitTest } from "../src/native-input-private.ts";
+} from "../../src/host/index.ts";
+import { attachNativeRecordHitTest } from "../../src/host/native-input-private.ts";
 
 export const target = (
   nodeId: bigint,

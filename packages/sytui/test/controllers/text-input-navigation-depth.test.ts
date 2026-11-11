@@ -5,7 +5,7 @@ import {
   findWordBackward,
   findWordForward,
   lineRanges,
-} from "../src/text-input-navigation.ts";
+} from "../../src/controllers/text-input-navigation.ts";
 
 describe("TextInputNavigationCache", () => {
   it("publishes frozen logical lines and reuses a value's cached segments", () => {

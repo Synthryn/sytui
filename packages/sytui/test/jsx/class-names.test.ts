@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { cx, MAX_CLASS_NAME_LENGTH, MAX_CLASS_NAME_TOKENS } from "../src/index.ts";
-import { submittedClassName } from "../src/class-names.ts";
+import { cx, MAX_CLASS_NAME_LENGTH, MAX_CLASS_NAME_TOKENS } from "../../src/jsx/index.ts";
+import { submittedClassName } from "../../src/jsx/class-names.ts";
 
 describe("cx", () => {
   it("composes conditional and nested utility values in order", () => {

@@ -1,4 +1,4 @@
-import type { SliceHandle, SliceMutation } from "@sytui/jsx";
+import type { SliceHandle, SliceMutation } from "../../jsx/index.ts";
 
 import { styleEvidenceOf, type DirectStyleEvidence } from "./style-evidence.ts";
 import { MAX_CHILDREN, MAX_DEPTH, ReactHostError, validateText } from "../host-props.ts";

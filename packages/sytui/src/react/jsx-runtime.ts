@@ -9,7 +9,7 @@ import type {
   TextProps,
   ViewProps,
   UIActionHandler,
-} from "@sytui/jsx";
+} from "../jsx/index.ts";
 
 export { Fragment, jsx, jsxs };
 

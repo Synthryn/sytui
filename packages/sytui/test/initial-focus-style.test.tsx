@@ -5,7 +5,7 @@ import {
   createVirtualScreen,
   type VirtualCell,
   type VirtualScreenSnapshot,
-} from "../../sytui-host-node/test/virtual-screen.ts";
+} from "./host/virtual-screen.ts";
 import { createHostedApp } from "../src/react-app.ts";
 import { Button, type SytuiInteractionOptions } from "../src/index.ts";
 import { appOptions, namedNodeId, TestInput, TestOutput } from "./public-facade-fixtures.ts";

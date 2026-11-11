@@ -5,8 +5,8 @@ import {
   elementLifecycleMetadataFor,
   retainElementLifecycle,
   type UIElement,
-} from "../src/index.ts";
-import { View } from "../src/elements.ts";
+} from "../../src/jsx/index.ts";
+import { View } from "../../src/jsx/elements.ts";
 
 describe("retained element lifecycle metadata", () => {
   it("stays out of props while surviving clones", () => {

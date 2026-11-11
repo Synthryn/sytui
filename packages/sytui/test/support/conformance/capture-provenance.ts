@@ -1,6 +1,6 @@
 import { types as nodeTypes } from "node:util";
 import { createHash } from "node:crypto";
-import { sha256Text } from "@sytui/spec";
+import { sha256Text } from "../../../src/spec/index.ts";
 
 export const CAPTURE_PROVENANCE_SCHEMA = "sytui.capture-provenance:0.1" as const;
 export const CAPTURE_EVIDENCE_SCHEMA = CAPTURE_PROVENANCE_SCHEMA;

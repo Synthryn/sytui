@@ -1,6 +1,6 @@
 import { createElement as h, useEffect, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { createDirectRoot, type DirectRoot } from "@sytui/react";
+import { createDirectRoot, type DirectRoot } from "../src/react/index.ts";
 
 import {
   createThemeScopeHost,

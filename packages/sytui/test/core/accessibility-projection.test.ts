@@ -5,13 +5,13 @@ import {
   type AccessibilitySnapshot,
   type ContractResult,
   type SemanticState,
-} from "@sytui/spec";
+} from "../../src/spec/index.ts";
 
 import {
   createAccessibilitySnapshot,
   type AccessibilityProjectionInput,
   type AccessibilitySourceNode,
-} from "../src/accessibility.ts";
+} from "../../src/core/accessibility.ts";
 
 const state: SemanticState = Object.freeze({
   checked: null,

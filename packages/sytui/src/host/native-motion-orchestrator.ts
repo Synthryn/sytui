@@ -3,7 +3,7 @@ import {
   type MutationTransactionAllocator,
   type NativeMotionIntent,
   type SliceHandle,
-} from "@sytui/jsx";
+} from "../jsx/index.ts";
 
 import type {
   NativeCommitAcknowledgement,

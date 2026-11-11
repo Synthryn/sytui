@@ -1,4 +1,4 @@
-import { View, type UIElement, type UIKey, type UIStyle } from "../../sytui-jsx/src/index.ts";
+import { View, type UIElement, type UIKey, type UIStyle } from "../../src/jsx/index.ts";
 /** A focusable activation target built from the native `View` element. */
 export function buttonView(
   options: Readonly<{ id: UIKey; label: string; commandId: string; style?: UIStyle }>,

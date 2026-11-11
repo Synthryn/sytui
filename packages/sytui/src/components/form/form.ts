@@ -1,6 +1,6 @@
 import { createElement, useMemo, useRef, type ReactElement, type Ref } from "react";
 import { FormValidationContext } from "react-stately/private/form/useFormValidationState";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import {
   useRenderProps,
   toIntrinsicProps,

@@ -11,11 +11,11 @@ import {
   type SliceHandle,
   type SliceMutationBatch,
   type SlicePropertyValue,
-} from "../src/index.ts";
+} from "../../src/jsx/index.ts";
 import {
   encodeStyleParameterValue,
   readStyleParameterValue,
-} from "../src/style-parameter-slice.ts";
+} from "../../src/jsx/style-parameter-slice.ts";
 
 const root: SliceHandle = { session: 1n, node: 1n, generation: 1n };
 const view: SliceHandle = { session: 1n, node: 2n, generation: 1n };

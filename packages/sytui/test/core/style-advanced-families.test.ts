@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME, compileStyle } from "../src/style.ts";
+import { DEFAULT_THEME, compileStyle } from "../../src/core/style.ts";
 
 function requireCompilation(result: ReturnType<typeof compileStyle>) {
   if (!result.ok) throw new Error(result.error.code);

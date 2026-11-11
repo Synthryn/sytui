@@ -1,11 +1,11 @@
-/** @jsxImportSource @sytui/react */
+/** @jsxImportSource sytui */
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
-import { createClassPolicy, type DirectCommit } from "@sytui/react";
-import { createNativeTestHarness, type NativeTestDrain } from "../../sytui-testing/src/index.ts";
-import { createVirtualScreen } from "../../sytui-host-node/test/virtual-screen.ts";
-import { createHarness, decode } from "../../sytui-react/test/direct-helpers.ts";
-import { inlineStyleOf } from "../../sytui-react/src/direct/props.ts";
+import { createClassPolicy, type DirectCommit } from "../src/react/index.ts";
+import { createNativeTestHarness, type NativeTestDrain } from "./support/conformance/index.ts";
+import { createVirtualScreen } from "./host/virtual-screen.ts";
+import { createHarness, decode } from "./react/direct-helpers.ts";
+import { inlineStyleOf } from "../src/react/direct/props.ts";
 import { createTailwindCompiler } from "../src/tailwind/compiler.ts";
 import {
   decodeProgramRecord,

@@ -1,6 +1,6 @@
 import { createElement, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../src/react/index.ts";
 import { render, type RenderResult } from "../src/testing.ts";
 
 let mounted: RenderResult | null = null;

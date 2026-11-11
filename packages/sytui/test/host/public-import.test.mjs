@@ -62,8 +62,8 @@ test("keeps supported native bridge factories public", async () => {
 });
 
 test("shares private admission identity with the Core root and host dispatch", async () => {
-  const core = await import("@sytui/core");
-  const admission = await import("@sytui/core/_private/interaction-admission");
+  const core = await import("../../src/core/index.ts");
+  const admission = await import("../../src/core/interaction-admission-private.ts");
   const host = await import("../dist/index.js");
   assert.equal("admitInteractionInput" in core, false);
   const dispatcher = new core.EventDispatcher();

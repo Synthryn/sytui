@@ -1,4 +1,4 @@
-import { NATIVE_WIRE_LIMITS, NATIVE_WIRE_MUTATION_TAGS } from "@sytui/spec";
+import { NATIVE_WIRE_LIMITS, NATIVE_WIRE_MUTATION_TAGS } from "../spec/index.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
 import { encodePropertyValue } from "./mutation-value-slice.ts";
 import { writeHandle } from "./slice-io.ts";

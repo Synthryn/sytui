@@ -6,12 +6,12 @@ import {
   FocusManager,
   HitTester,
   type CommandInvocation,
-} from "@sytui/core";
+} from "../../src/core/index.ts";
 import {
   InputInteractionHost,
   type InputInteractionCommandHandler,
   type InputMouseEvent,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 function mouse(action: InputMouseEvent["action"], column: number, row: number): InputMouseEvent {
   return Object.freeze({

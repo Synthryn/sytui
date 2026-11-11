@@ -8,7 +8,7 @@ import {
   MAX_DOCUMENT_WINDOW_LENGTH,
   type DocumentRange,
   type DocumentLineRange,
-} from "../src/index.ts";
+} from "../../src/controllers/index.ts";
 
 interface VirtualLineScenario {
   readonly name: string;

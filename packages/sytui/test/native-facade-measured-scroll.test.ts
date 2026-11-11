@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { NativeAppliedCommit, NativeInteractionGeometry } from "@sytui/host-node";
+import type { NativeAppliedCommit, NativeInteractionGeometry } from "../src/host/index.ts";
 
 import { createNativeMeasuredScrollContext } from "../src/native-facade-context.ts";
 import { nativeInteractionArtifacts } from "./native-facade-fixtures.ts";

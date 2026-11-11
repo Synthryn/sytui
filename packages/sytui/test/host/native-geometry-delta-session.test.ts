@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { buttonView, stackView } from "./native-scene-fixtures.ts";
-import { HostIdentityReconciler } from "../../sytui-jsx/src/index.ts";
-import { createNativeSession } from "../src/native-loader.ts";
+import { HostIdentityReconciler } from "../../src/jsx/index.ts";
+import { createNativeSession } from "../../src/host/native-loader.ts";
 
 const viewport = Object.freeze({ columns: 80, rows: 24 });
 

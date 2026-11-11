@@ -1,4 +1,4 @@
-import type { LengthValue } from "@sytui/spec";
+import type { LengthValue } from "../spec/index.ts";
 
 import type { MutableStyle } from "./style-utilities.ts";
 import { cloneLength, invalid, validateLength, validateUtilityToken } from "./style-validation.ts";

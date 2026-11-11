@@ -1,6 +1,6 @@
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { DirectInstance } from "@sytui/react";
+import type { DirectInstance } from "../src/react/index.ts";
 import { isFocusable, isTabStop } from "../src/direct-interaction-props.ts";
 import { createFixture, defined } from "./direct-events-helpers.ts";
 import { mount, unmountAll } from "./components/support.ts";

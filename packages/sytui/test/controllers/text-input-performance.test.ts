@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { TextInputController } from "../src/index.ts";
+import { TextInputController } from "../../src/controllers/index.ts";
 
 const segmentation = vi.hoisted(() => ({
   calls: 0,

@@ -1,4 +1,4 @@
-import { sha256CanonicalJson, sha256Text, type JsonValue } from "@sytui/spec";
+import { sha256CanonicalJson, sha256Text, type JsonValue } from "../../../src/spec/index.ts";
 
 export const LARGE_LIST_FIXTURE_REVISION = "0.1" as const;
 export const LARGE_LIST_CONTROL_INTERFACE_REVISION = "0.3" as const;

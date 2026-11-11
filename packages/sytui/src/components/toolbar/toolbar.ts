@@ -1,5 +1,5 @@
 import { createElement, useMemo, useRef, type ReactElement, type Ref } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
 import { useFocusManagerRef } from "../shared/focus-scope.ts";
 import { useKeyboard } from "../shared/keyboard.ts";

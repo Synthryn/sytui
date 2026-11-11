@@ -1,5 +1,5 @@
 import type { InputMouseEvent, InputParserEvent } from "./input-parser-types.ts";
-import type { InteractionResult } from "@sytui/core";
+import type { InteractionResult } from "../core/index.ts";
 
 const MAX_COALESCED_WHEEL_EVENTS = 64;
 

@@ -1,4 +1,4 @@
-import type { StyleGradient } from "@sytui/spec";
+import type { StyleGradient } from "../spec/index.ts";
 
 import {
   setStyleBackground,

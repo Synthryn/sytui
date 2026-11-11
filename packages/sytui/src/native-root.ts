@@ -1,5 +1,5 @@
 import type { DirectFramePayload } from "./host-source.ts";
-import type { InputInteractionArtifactSnapshot } from "@sytui/host-node";
+import type { InputInteractionArtifactSnapshot } from "./host/index.ts";
 import type { UIElement, UIViewport } from "./public-types.ts";
 
 export interface NativeRootCommit {

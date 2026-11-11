@@ -1,4 +1,4 @@
-import type { ActionBinding } from "@sytui/spec";
+import type { ActionBinding } from "../spec/index.ts";
 import type { UIElement } from "./types.ts";
 
 /** Resolve host-owned callback generations after canonical style lowering. */

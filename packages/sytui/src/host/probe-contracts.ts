@@ -2,7 +2,7 @@ import {
   isContractIdentifier,
   redactedCauseMetadata,
   type ContractCauseMetadata,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 
 import {
   type CapabilityLedger,

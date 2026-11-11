@@ -5,10 +5,10 @@ import {
   parsePseudoUtility,
   PSEUDO_UTILITY_PROPERTIES,
   validatePseudoUtility,
-} from "../src/style-utility-pseudo.ts";
-import { createMutableStyle } from "../src/style-utilities.ts";
-import { DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../src/style.ts";
-import type { StyleInputError } from "../src/style-validation.ts";
+} from "../../src/core/style-utility-pseudo.ts";
+import { createMutableStyle } from "../../src/core/style-utilities.ts";
+import { DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../../src/core/style.ts";
+import type { StyleInputError } from "../../src/core/style-validation.ts";
 
 function resolvedDefaultTheme(): ResolvedTheme {
   const result = resolveTheme(DEFAULT_THEME, {});

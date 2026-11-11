@@ -1,4 +1,4 @@
-import type { DirectHandle, DirectLayoutEvent } from "@sytui/react";
+import type { DirectHandle, DirectLayoutEvent } from "../../react/index.ts";
 import type {
   DirectKeyEvent,
   DirectPointerEvent,

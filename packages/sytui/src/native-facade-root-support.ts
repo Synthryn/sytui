@@ -1,4 +1,4 @@
-import type { NativeAppliedCommit, NativeCommitSubmission } from "@sytui/host-node";
+import type { NativeAppliedCommit, NativeCommitSubmission } from "./host/index.ts";
 
 import type { NativeFacadePendingCommit } from "./native-facade-commit.ts";
 import type { NativeRootCommit } from "./native-root.ts";

@@ -29,18 +29,18 @@ import {
   type NodeTerminalHandle,
   type PlainRouteConfiguration,
   type WriterSink,
-} from "@sytui/host-node";
-import { decodeSliceMutationCommit } from "@sytui/jsx";
-import type { RouteEvidence } from "@sytui/spec";
+} from "../src/host/index.ts";
+import { decodeSliceMutationCommit } from "../src/jsx/index.ts";
+import type { RouteEvidence } from "../src/spec/index.ts";
 import {
   CommandRegistry,
   createAccessibilitySnapshot,
   EventDispatcher,
   FocusManager,
   HitTester,
-} from "@sytui/core";
+} from "../src/core/index.ts";
 import { createElement, type ReactNode } from "react";
-import type { DirectInstance } from "@sytui/react";
+import type { DirectInstance } from "../src/react/index.ts";
 import { createNativeFacadeBridge, trackNativeRoot } from "../src/native-facade.ts";
 import { createDirectAppAssembly } from "../src/direct-app-assembly.ts";
 import type {

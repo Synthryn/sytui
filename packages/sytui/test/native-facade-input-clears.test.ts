@@ -1,14 +1,14 @@
 import { createElement, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
-import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
+import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "../src/core/index.ts";
 import {
   createNativeSession,
   InputInteractionHost,
   type NativeSessionHandle,
   type NativeAppliedCommit,
-} from "@sytui/host-node";
-import { decodeSliceMutationBatch } from "@sytui/jsx";
+} from "../src/host/index.ts";
+import { decodeSliceMutationBatch } from "../src/jsx/index.ts";
 import {
   directSource,
   FakeNativeSession,

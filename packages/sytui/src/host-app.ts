@@ -1,12 +1,12 @@
 import { tuneHeapForApp } from "./process-memory.ts";
-import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
-import { TextSelectionController } from "@sytui/controllers";
+import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "./core/index.ts";
+import { TextSelectionController } from "./controllers/index.ts";
 import {
   type InputInteractionHostOptions,
   type createFacadeInteractionHost,
   type NativeAppliedCommit,
   type NodeTerminalApp,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 import type * as PublicTypes from "./public-types.ts";
 import { compileKeymap, transportParserLimits } from "./keymap.ts";
 import {

@@ -1,23 +1,23 @@
 import { afterEach, describe, expect, it } from "vitest";
-import * as nativeInternals from "../src/native.ts";
+import * as nativeInternals from "../../src/host/native.ts";
 import {
   admitNativeCustomSurfaceReceipt,
   nativeCustomSurfaceRequest,
   renderNativeCustomSurface,
-} from "../src/custom-surface.ts";
+} from "../../src/host/custom-surface.ts";
 import {
   nativeCustomSurfaceSession,
   type NativeCustomSurfaceRenderRequest,
-} from "../src/native-custom-surface-private.ts";
+} from "../../src/host/native-custom-surface-private.ts";
 
 import {
   createCustomSurface,
   type CustomSurfaceRenderDescriptor,
   type CustomSurfaceSnapshot,
-} from "@sytui/core";
-import { createNativeSession, type NativeSessionHandle } from "../src/index.ts";
-import { validateNativeCustomSurfaceOutput } from "../src/native-custom-surface-output-validation.ts";
-import { validateNativeCustomSurfaceRequest } from "../src/native-custom-surface-validation.ts";
+} from "../../src/core/index.ts";
+import { createNativeSession, type NativeSessionHandle } from "../../src/host/index.ts";
+import { validateNativeCustomSurfaceOutput } from "../../src/host/native-custom-surface-output-validation.ts";
+import { validateNativeCustomSurfaceRequest } from "../../src/host/native-custom-surface-validation.ts";
 
 const sessions: NativeSessionHandle[] = [];
 
@@ -144,7 +144,7 @@ describe("native custom surface receipts", () => {
   });
 
   it("keeps native custom-surface helpers and raw rendering out of the host entrypoint", async () => {
-    const host = await import("../src/index.ts");
+    const host = await import("../../src/host/index.ts");
 
     expect("admitNativeCustomSurfaceReceipt" in host).toBe(false);
     expect("nativeCustomSurfaceRequest" in host).toBe(false);

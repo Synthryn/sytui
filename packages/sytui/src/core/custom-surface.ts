@@ -1,4 +1,4 @@
-import type { ContractResult } from "@sytui/spec";
+import type { ContractResult } from "../spec/index.ts";
 
 import { registerCustomSurfaceDescriptor } from "./custom-surface-authority.ts";
 import { customSurfaceFailure, invalid, unsafe } from "./custom-surface-errors.ts";

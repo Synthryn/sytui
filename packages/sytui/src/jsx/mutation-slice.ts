@@ -10,7 +10,7 @@ import {
   NATIVE_WIRE_MUTATION_TAGS,
   NATIVE_WIRE_MUTATION_TAG_VALUES,
   NATIVE_WIRE_PROTOCOL_REVISION,
-} from "@sytui/spec";
+} from "../spec/index.ts";
 import {
   customPaintTextBytes,
   encodeCustomPaintNode,

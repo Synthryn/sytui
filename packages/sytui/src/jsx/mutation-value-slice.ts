@@ -8,7 +8,7 @@ import {
   type SliceShadow,
 } from "./paint-value-slice.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
-import { NATIVE_WIRE_LIMITS } from "@sytui/spec";
+import { NATIVE_WIRE_LIMITS } from "../spec/index.ts";
 
 const SLICE_MAX_PROPERTY_BYTES = NATIVE_WIRE_LIMITS.maxTextBytes;
 /** Maximum bytes in one binary media property value, budgeted apart from text. */

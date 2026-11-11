@@ -1,4 +1,4 @@
-import type { RouteEvidence } from "@sytui/spec";
+import type { RouteEvidence } from "../spec/index.ts";
 
 import type {
   ConptyBuildConfiguration,
@@ -10,7 +10,7 @@ import type {
   PlatformRouteHint,
   PlatformRouteConfiguration,
 } from "./platform-adapter.ts";
-import type { ColorDepth } from "@sytui/core";
+import type { ColorDepth } from "../core/index.ts";
 import type { EncoderProfile } from "./platform-profile.ts";
 import {
   isPlatformIdentifier,

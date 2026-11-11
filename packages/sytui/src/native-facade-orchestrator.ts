@@ -1,4 +1,4 @@
-import { getNativeInputPublicationTransport } from "@sytui/host-node/_private/native-input-publication";
+import { getNativeInputPublicationTransport } from "./host/native-input-publication-private.ts";
 import {
   createNativeOrchestrator,
   type NativeInteractionRouteBridge,
@@ -9,7 +9,7 @@ import {
   type NativeSessionHandle,
   type NativeSessionOwnership,
   type NativeSliceInputRecordHandler,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 
 interface NativeFacadeOrchestratorOptions {
   readonly beforeSessionDispose: NonNullable<NativeOrchestratorOptions["beforeSessionDispose"]>;

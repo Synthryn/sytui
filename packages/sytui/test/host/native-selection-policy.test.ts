@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { HostIdentityReconciler, Text, View, jsx } from "@sytui/jsx";
+import { HostIdentityReconciler, Text, View, jsx } from "../../src/jsx/index.ts";
 
-import { createNativeSession, type NativeSessionHandle } from "../src/index.ts";
+import { createNativeSession, type NativeSessionHandle } from "../../src/host/index.ts";
 
 const sessions: NativeSessionHandle[] = [];
 const NATIVE_RUNTIME_SUPPORTED = /^2[2-4]\./u.test(process.versions.node);

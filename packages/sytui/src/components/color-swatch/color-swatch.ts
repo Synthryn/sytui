@@ -1,5 +1,5 @@
 import { createElement, type ReactElement, type Ref } from "react";
-import type { DirectHandle } from "@sytui/react";
+import type { DirectHandle } from "../../react/index.ts";
 import { contrastOf, hexOf, toColor, type Color, type ColorValue } from "../shared/color.ts";
 import { useLocale } from "../shared/i18n.ts";
 import {

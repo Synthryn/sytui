@@ -1,8 +1,8 @@
-import type { NativeCommitEvidence, NativeCommitContext } from "@sytui/host-node";
+import type { NativeCommitEvidence, NativeCommitContext } from "./host/index.ts";
 import {
   abortNativeRenderLayout,
   defersNativeRenderRollback,
-} from "@sytui/host-node/_private/render-publication";
+} from "./host/render-publication-private.ts";
 
 import type {
   handleNativeFacadeCommitAcknowledged,

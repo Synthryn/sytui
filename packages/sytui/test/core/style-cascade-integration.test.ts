@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { parseCssStylesheet, type CssStyleRule, type CssStylesheet } from "@sytui/spec";
+import { parseCssStylesheet, type CssStyleRule, type CssStylesheet } from "../../src/spec/index.ts";
 
 import {
   applyStyleCascadeIntegration,
   resolveStyleCascadeIntegration,
   type MatchedStylesheetRuleInput,
-} from "../src/index.ts";
-import { createMutableStyle } from "../src/style-utilities.ts";
+} from "../../src/core/index.ts";
+import { createMutableStyle } from "../../src/core/style-utilities.ts";
 
 function parsedRule(source: string, index = 0): MatchedStylesheetRuleInput {
   const parsed = parseCssStylesheet(source);

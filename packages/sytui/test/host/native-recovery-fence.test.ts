@@ -5,22 +5,22 @@ import type {
   NativeCommitSubmission,
   NativeInputAdmission,
   NativeInputRecord,
-} from "../src/native.ts";
-import type { NativeHitTestReceipt } from "../src/native-public-types.ts";
+} from "../../src/host/native.ts";
+import type { NativeHitTestReceipt } from "../../src/host/native-public-types.ts";
 import {
   attachNativeRecordHitTest,
   nativeRecordHitTest,
   nativeRecordRouteCancellation,
   nativeEventRouteCancellation,
-} from "../src/native-input-private.ts";
-import { NativeRecoveryFence } from "../src/native-recovery-fence.ts";
-import type { SemanticEventBatch } from "../src/event-decoder.ts";
+} from "../../src/host/native-input-private.ts";
+import { NativeRecoveryFence } from "../../src/host/native-recovery-fence.ts";
+import type { SemanticEventBatch } from "../../src/host/event-decoder.ts";
 import {
   MAX_NATIVE_MUTATION_COMMIT_BYTES,
   MAX_NATIVE_RECOVERY_GRAPH_BYTES,
   MAX_NATIVE_RECOVERY_RETAINED_BYTES,
   cloneNativeCommitSubmission,
-} from "../src/native-recovery-snapshot.ts";
+} from "../../src/host/native-recovery-snapshot.ts";
 
 const batch: SemanticEventBatch = Object.freeze({
   revision: Object.freeze({ major: 0, minor: 1 }),

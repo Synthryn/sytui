@@ -1,5 +1,5 @@
 import { registerTerminalPresentationWriter } from "./render-publication-private.ts";
-import type { TerminalTransaction } from "@sytui/spec";
+import type { TerminalTransaction } from "../spec/index.ts";
 
 import { NodeTerminalHostCapabilities } from "./host-node-capabilities.ts";
 import { NodeTerminalHostRuntime } from "./host-node-construction.ts";

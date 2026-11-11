@@ -8,8 +8,8 @@ import {
   type SliceMutation,
   type SliceMutationBatch,
   type SlicePropertyValue,
-} from "@sytui/jsx";
-import type { MotionCompiledProperty, MotionCompiledTiming } from "@sytui/core";
+} from "../jsx/index.ts";
+import type { MotionCompiledProperty, MotionCompiledTiming } from "../core/index.ts";
 
 import type {
   NativeMotionCommitAcknowledgement,

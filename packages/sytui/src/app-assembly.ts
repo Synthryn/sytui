@@ -17,7 +17,7 @@ import {
   type StdioOutputStream,
   type TerminalDimensions,
   type createFacadeInteractionHost,
-} from "@sytui/host-node";
+} from "./host/index.ts";
 import {
   bindAssembledPublicApp,
   bindJobControlCallbacks,
@@ -26,7 +26,7 @@ import {
 } from "./app-lifecycle.ts";
 import { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts";
 import type { DirectInputHooks } from "./direct-events.ts";
-import type { TextSelectionController } from "@sytui/controllers";
+import type { TextSelectionController } from "./controllers/index.ts";
 import { createActionInteractionOptions } from "./input-binding.ts";
 import {
   attachPublicNativeApp,

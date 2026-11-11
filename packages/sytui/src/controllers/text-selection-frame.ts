@@ -1,5 +1,5 @@
 import { graphemeMetrics } from "./text-input-graphemes.ts";
-import { isUnicodeProfileId, type UnicodeProfileId } from "@sytui/core";
+import { isUnicodeProfileId, type UnicodeProfileId } from "../core/index.ts";
 
 export interface TextSelectionFrame {
   /** Canonical profile that produced all span widths in this frame. */

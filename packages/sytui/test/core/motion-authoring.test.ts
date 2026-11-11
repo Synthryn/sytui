@@ -4,7 +4,7 @@ import {
   createMotionAuthoring,
   type MotionAuthoringInput,
   type MotionStyleValue,
-} from "../src/motion-authoring.ts";
+} from "../../src/core/motion-authoring.ts";
 
 // These declarations must stay aligned with the canonical StyleIR records;
 // the Rust boundary rejects them before any motion compilation occurs.

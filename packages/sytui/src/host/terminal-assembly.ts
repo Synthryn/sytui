@@ -1,5 +1,5 @@
-import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
-import type { RouteEvidence } from "@sytui/spec";
+import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "../core/index.ts";
+import type { RouteEvidence } from "../spec/index.ts";
 
 import type { TerminalAppFacade, TerminalAppFacadeOptions } from "./facade.ts";
 import { CapabilityLedger } from "./capability.ts";

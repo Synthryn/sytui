@@ -6,14 +6,14 @@ import {
   FocusManager,
   HitTester,
   type SyntheticInteractionEvent,
-} from "@sytui/core";
+} from "../../src/core/index.ts";
 import {
   InputInteractionHost,
   InputParser,
   type InputInteractionAsyncCommandHandler,
   type InputInteractionCommandHandler,
   type InputParserEvent,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 
 const escape = String.fromCharCode(0x1b);
 

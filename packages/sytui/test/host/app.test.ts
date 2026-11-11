@@ -4,7 +4,7 @@ import {
   createAccessibilitySnapshot,
   type CommandInvocation,
   type CommandDefinition,
-} from "@sytui/core";
+} from "../../src/core/index.ts";
 import {
   createTerminalAppFacade,
   createTerminalApp,
@@ -18,7 +18,7 @@ import {
   type TerminalAppRenderOutput,
   type TerminalFrameSource,
   TerminalAppError,
-} from "../src/index.ts";
+} from "../../src/host/index.ts";
 import { frame } from "./frame-fixture.ts";
 import {
   fixture,

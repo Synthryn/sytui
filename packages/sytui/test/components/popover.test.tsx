@@ -1,6 +1,6 @@
 import { createElement as h, useRef, type ReactElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { instanceOfHandle, type DirectHandle, type DirectRect } from "@sytui/react";
+import { instanceOfHandle, type DirectHandle, type DirectRect } from "../../src/react/index.ts";
 import { Button } from "../../src/components/button/index.ts";
 import {
   DialogTrigger,

@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { type ContractResult } from "@sytui/spec";
+import { type ContractResult } from "../../src/spec/index.ts";
 
 import {
   MAX_VIRTUAL_LIST_MATERIALIZED_ROWS,
   VirtualList,
   type VirtualListDataSource,
   type VirtualListWindow,
-} from "../src/virtual-list.ts";
+} from "../../src/core/virtual-list.ts";
 
 function requireValue<Value>(result: ContractResult<Value>): Value {
   if (!result.ok) throw new Error("unexpected virtual-list failure");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DialogController, type ControllerResult, type DialogSnapshot } from "../src/index.ts";
+import { DialogController, type ControllerResult, type DialogSnapshot } from "../../src/controllers/index.ts";
 
 function requireSnapshot(result: ControllerResult<DialogSnapshot>): DialogSnapshot {
   if (!result.ok) throw new Error(result.error.code);

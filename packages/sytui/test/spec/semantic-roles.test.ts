@@ -5,7 +5,7 @@ import {
   SEMANTIC_ROLE_VALUES,
   semanticRoleSemantics,
   validateContractValue,
-} from "../src/index.ts";
+} from "../../src/spec/index.ts";
 
 describe("semantic role policy", () => {
   it("covers every wire role without widening the contract vocabulary", () => {

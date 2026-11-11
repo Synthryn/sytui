@@ -1,7 +1,7 @@
 import { createElement as h, type ReactElement } from "react";
 import { useTreeState, type Key, type Selection } from "react-stately";
 import { afterEach, describe, expect, it } from "vitest";
-import { latestFocusHost, type DirectInstance } from "@sytui/react";
+import { latestFocusHost, type DirectInstance } from "../../src/react/index.ts";
 import { Button } from "../../src/components/button/button.ts";
 import {
   Collection,

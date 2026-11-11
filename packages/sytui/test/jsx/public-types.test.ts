@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defineTheme } from "@sytui/core";
+import { defineTheme } from "../../src/core/index.ts";
 
 import {
   Text,
@@ -17,7 +17,7 @@ import {
   type UIPropsForTheme,
   type UIStyleForTheme,
   type UIStyleTokenName,
-} from "../src/index.ts";
+} from "../../src/jsx/index.ts";
 
 const literalTheme = defineTheme({
   id: "literal-theme",

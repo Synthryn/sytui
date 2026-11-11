@@ -8,7 +8,7 @@ import {
   TextInputController,
   findEditorMatches,
   type ControllerResult,
-} from "../src/index.ts";
+} from "../../src/controllers/index.ts";
 
 function requireSuccess<Value>(result: ControllerResult<Value>): Value {
   if (!result.ok) throw new Error(result.error.code);

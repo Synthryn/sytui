@@ -1,4 +1,4 @@
-import { latestFocusHost, type DirectInstance } from "@sytui/react";
+import { latestFocusHost, type DirectInstance } from "../../src/react/index.ts";
 import type { Mounted } from "./support.ts";
 
 /** Every mounted host element under the roots, depth first. */

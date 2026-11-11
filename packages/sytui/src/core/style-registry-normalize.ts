@@ -1,5 +1,5 @@
 import { normalizeRichInitialValue } from "./style-registry-rich.ts";
-import { contractErrorContext, contractFailure, type ContractResult } from "@sytui/spec";
+import { contractErrorContext, contractFailure, type ContractResult } from "../spec/index.ts";
 
 import {
   CURRENT_STYLE_EXTENSION_REVISION,

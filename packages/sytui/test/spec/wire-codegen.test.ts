@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { decodeSemanticEventBatch } from "../../sytui-host-node/src/event-decoder.ts";
-import { decodeSliceMutationBatch } from "../../sytui-jsx/src/mutation-slice.ts";
+import { decodeSemanticEventBatch } from "../../src/host/event-decoder.ts";
+import { decodeSliceMutationBatch } from "../../src/jsx/mutation-slice.ts";
 import {
   NATIVE_WIRE_COMPATIBILITY_VECTORS,
   NATIVE_WIRE_EVENT_MAGIC,
@@ -13,10 +13,10 @@ import {
   NATIVE_WIRE_MUTATION_MAGIC,
   NATIVE_WIRE_MUTATION_TAGS,
   NATIVE_WIRE_PROTOCOL_REVISION,
-} from "../src/generated/native-wire.ts";
-import { parseJsonStrict } from "../src/json.ts";
+} from "../../src/spec/generated/native-wire.ts";
+import { parseJsonStrict } from "../../src/spec/json.ts";
 
-const metadataUrl = new URL("../../../spec/sytui/native-wire.json", import.meta.url);
+const metadataUrl = new URL("../../../../spec/sytui/native-wire.json", import.meta.url);
 
 describe("native wire code generation", () => {
   it("keeps checked-in declarations and metadata generated from both manifests", () => {

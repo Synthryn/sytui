@@ -1,2 +1,2 @@
-export { Fragment, jsx, jsxs } from "@sytui/react/jsx-runtime";
-export type { JSX } from "@sytui/react/jsx-runtime";
+export { Fragment, jsx, jsxs } from "./react/jsx-runtime.ts";
+export type { JSX } from "./react/jsx-runtime.ts";

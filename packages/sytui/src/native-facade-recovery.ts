@@ -1,9 +1,9 @@
-import type { NativeCommitSubmission } from "@sytui/host-node";
+import type { NativeCommitSubmission } from "./host/index.ts";
 import {
   decodeSliceMutationCommit,
   encodeSliceMutationCommit,
   type SliceMutation,
-} from "@sytui/jsx";
+} from "./jsx/index.ts";
 
 import type {
   NativeFacadePendingCommit,

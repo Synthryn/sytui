@@ -5,7 +5,7 @@ import {
   type StyleGradient,
   type StylePaintIR,
   type StyleShadow,
-} from "@sytui/core";
+} from "../core/index.ts";
 
 import { UIStyleInputError, type UIPropValue } from "./types.ts";
 

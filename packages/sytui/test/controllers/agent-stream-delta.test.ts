@@ -5,7 +5,7 @@ import {
   MAX_AGENT_STREAM_TEXT_LENGTH,
   MAX_TEXT_DELTA_BYTES,
   type AgentStreamEntry,
-} from "../src/index.ts";
+} from "../../src/controllers/index.ts";
 
 function running(id = "live", content = ""): AgentStreamEntry {
   return { id, kind: "assistant", status: "running", content };

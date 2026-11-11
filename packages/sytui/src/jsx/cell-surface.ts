@@ -1,4 +1,4 @@
-import type { CellSurface } from "@sytui/core";
+import type { CellSurface } from "../core/index.ts";
 
 import { mountCustomSurface, type CustomSurfaceMountOptions } from "./custom-surface-mount.ts";
 import type { UIElement } from "./types.ts";
