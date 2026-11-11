@@ -94,7 +94,7 @@ or in the local npm cache; no network access is needed or attempted. Remove
 
 The smallest useful app keeps state and commands in ordinary React while the
 facade owns rendering, focus, and terminal cleanup. Set `jsx: "react-jsx"` and
-`jsxImportSource: "@sytui/react"` in the consumer's `tsconfig.json`. This
+`jsxImportSource: "sytui"` in the consumer's `tsconfig.json`. This
 example has a responsive shell, a real action, semantic status, and a data
 surface without numeric scene IDs or manual subscriptions:
 

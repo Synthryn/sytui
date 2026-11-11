@@ -342,6 +342,8 @@ test("keeps the facade export map on its canonical public roots", () => {
     "./starter",
     "./ui",
     "./testing",
+    "./jsx-runtime",
+    "./jsx-dev-runtime",
     "./_internal/host",
     "./_internal/docs",
     "./package.json",
@@ -357,6 +359,14 @@ test("keeps the facade export map on its canonical public roots", () => {
   assert.deepEqual(facade.exports["./testing"], {
     types: "./dist/testing.d.ts",
     import: "./dist/testing.bundle.js",
+  });
+  assert.deepEqual(facade.exports["./jsx-runtime"], {
+    types: "./dist/jsx-runtime.d.ts",
+    import: "./dist/jsx-runtime.bundle.js",
+  });
+  assert.deepEqual(facade.exports["./jsx-dev-runtime"], {
+    types: "./dist/jsx-dev-runtime.d.ts",
+    import: "./dist/jsx-dev-runtime.bundle.js",
   });
   // In-repo test harness only (caller-driven hosted app); not an application entry point.
   assert.deepEqual(facade.exports["./_internal/host"], {

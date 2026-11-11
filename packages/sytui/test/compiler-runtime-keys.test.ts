@@ -2,8 +2,8 @@ import { fileURLToPath } from "node:url";
 import { createServer, type ViteDevServer } from "vite";
 import { describe, expect, it } from "vitest";
 import { createElement as createLegacyElement, type UIElement, type UIKey } from "@sytui/jsx";
-import { jsx as publicJsx } from "../src/jsx-runtime.ts";
-import { jsxDEV as publicJsxDEV } from "../src/jsx-dev-runtime.ts";
+import { jsx as publicJsx } from "../src/legacy-native/jsx-runtime.ts";
+import { jsxDEV as publicJsxDEV } from "../src/legacy-native/jsx-dev-runtime.ts";
 import { workspaceOxcJsxOptions, workspaceSourceAliases } from "../../../vitest.base.ts";
 
 type ProbeProps = Readonly<Record<string, unknown>>;
@@ -51,7 +51,7 @@ async function loadRuntimeFixture(command: "build" | "serve"): Promise<LoadedRun
     appType: "custom",
     configFile: false,
     logLevel: "silent",
-    oxc: workspaceOxcJsxOptions(command, "sytui"),
+    oxc: workspaceOxcJsxOptions(command, "sytui/legacy-native"),
     resolve: { alias: workspaceSourceAliases() },
     root: repositoryRoot,
     server: { hmr: false, middlewareMode: true },

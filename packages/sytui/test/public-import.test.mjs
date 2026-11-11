@@ -528,9 +528,16 @@ test("compiled facade declarations expose semantic options and supported subpath
   assert.doesNotMatch(declaration, /interface SytuiAppOptions[\s\S]*readonly environment\?/u);
   assert.match(uiDeclaration, /from ["']@sytui\/ui["']/u);
   assert.doesNotMatch(uiDeclaration, /@sytui\/host-node/u);
-  // The native JSX runtime is an in-repo test target, not a public subpath.
-  await assert.rejects(import("sytui/jsx-runtime"), /ERR_PACKAGE_PATH_NOT_EXPORTED/u);
-  await assert.rejects(import("sytui/jsx-dev-runtime"), /ERR_PACKAGE_PATH_NOT_EXPORTED/u);
+  // `jsxImportSource: "sytui"` resolves the React automatic runtimes.
+  const reactRuntime = await import("react/jsx-runtime");
+  const reactDevRuntime = await import("react/jsx-dev-runtime");
+  const jsxRuntime = await import("sytui/jsx-runtime");
+  const jsxDevRuntime = await import("sytui/jsx-dev-runtime");
+  assert.equal(jsxRuntime.jsx, reactRuntime.jsx);
+  assert.equal(jsxRuntime.jsxs, reactRuntime.jsxs);
+  assert.equal(jsxRuntime.Fragment, reactRuntime.Fragment);
+  assert.equal(jsxDevRuntime.jsxDEV, reactDevRuntime.jsxDEV);
+  await assert.rejects(import("sytui/legacy-native/jsx-runtime"), /ERR_PACKAGE_PATH_NOT_EXPORTED/u);
 });
 
 test("compiled ui subpath exposes the canonical application authoring surface", () => {

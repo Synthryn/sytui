@@ -42,6 +42,14 @@
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.bundle.js"
     },
+    "./jsx-runtime": {
+      "types": "./dist/jsx-runtime.d.ts",
+      "import": "./dist/jsx-runtime.bundle.js"
+    },
+    "./jsx-dev-runtime": {
+      "types": "./dist/jsx-dev-runtime.d.ts",
+      "import": "./dist/jsx-dev-runtime.bundle.js"
+    },
     "./_internal/host": {
       "types": "./dist/host-internal.d.ts",
       "import": "./dist/host-internal.bundle.js"
@@ -88,6 +96,16 @@
   },
   "peerDependencies": {
     "react": ">=19.3.0 <20"
+  },
+  "optionalDependencies": {
+    "@sytui/native-darwin-arm64": "0.0.0",
+    "@sytui/native-darwin-x64": "0.0.0",
+    "@sytui/native-linux-arm64-gnu": "0.0.0",
+    "@sytui/native-linux-arm64-musl": "0.0.0",
+    "@sytui/native-linux-x64-gnu": "0.0.0",
+    "@sytui/native-linux-x64-musl": "0.0.0",
+    "@sytui/native-win32-arm64": "0.0.0",
+    "@sytui/native-win32-x64": "0.0.0"
   },
   "engines": {
     "node": ">=22.22.1 <23"

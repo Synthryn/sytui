@@ -3,6 +3,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { asNativeBinding } from "./native-binding.ts";
 import { NativeLoaderError } from "./native-loader-error.ts";
+import { nativeTrustRoot } from "./native-package-root.ts";
 import type { NativeBinding } from "./native-session-types.ts";
 import type { NativeLoaderOptions, NativeSessionHandle } from "./native-public-types.ts";
 import {
@@ -52,7 +53,6 @@ export { selectAttestedProvenanceCell } from "./native-artifact-identity.ts";
 
 const PACKAGE_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const PACKAGE_MANIFEST_PATH = join(PACKAGE_ROOT, "package.json");
-const NATIVE_ARTIFACT_CONFIG_PATH = join(PACKAGE_ROOT, "native-artifacts.json");
 const NATIVE_TARGETS: Readonly<Record<string, string>> = Object.freeze({
   "darwin-arm64": "aarch64-apple-darwin",
   "darwin-x64": "x86_64-apple-darwin",
@@ -161,6 +161,7 @@ function verifyAttestedFile(
 }
 
 interface AttestationHeader {
+  readonly root: string;
   readonly path: string;
   readonly value: JsonRecord;
   readonly cell: JsonRecord;
@@ -256,6 +257,7 @@ function verifyAttestationBindingDigests(attestation: JsonRecord, path: string):
 }
 
 function verifyAttestationHeader(
+  root: string,
   descriptor: NativeArtifactManifest["artifacts"][string],
   selection: ReturnType<typeof currentPlatformSelection>,
   attestationPath: string,
@@ -304,6 +306,7 @@ function verifyAttestationHeader(
     );
   }
   return {
+    root,
     path: attestationPath,
     value: attestation,
     cell,
@@ -370,7 +373,7 @@ function verifyAttestationNoticeFiles(header: AttestationHeader): void {
     return verifyAttestedFile(
       value,
       ATTESTATION_NOTICE_PATHS[index] ?? "",
-      PACKAGE_ROOT,
+      header.root,
       "notice",
       header.path,
     ).digest;
@@ -445,7 +448,7 @@ function inputRecordsMatchAttestation(
       artifactChecksum.path !== expectedChecksumPath
     )
       return false;
-    const path = resolve(PACKAGE_ROOT, artifactChecksum.path);
+    const path = resolve(header.root, artifactChecksum.path);
     try {
       const bytes = readFileSync(path);
       return (
@@ -522,7 +525,7 @@ function provenanceNoticeMatchesAttestation(
   );
 }
 
-function verifyProvenanceNoticeFiles(provenanceCell: JsonRecord, path: string): void {
+function verifyProvenanceNoticeFiles(root: string, provenanceCell: JsonRecord, path: string): void {
   const notices = provenanceCell.notices;
   if (!isRecord(notices) || !Array.isArray(notices.files)) {
     throw nativeArtifactFailure(
@@ -549,7 +552,7 @@ function verifyProvenanceNoticeFiles(provenanceCell: JsonRecord, path: string): 
     verifyAttestedFile(
       value,
       PROVENANCE_NOTICE_PATHS[index] ?? "",
-      PACKAGE_ROOT,
+      root,
       "build provenance notice",
       path,
     );
@@ -583,7 +586,8 @@ function verifySelectedProvenance(
   }
   const provenanceCell = selectProvenanceCell(provenance, cellId);
   const build = assertAttestationRecord(header.value, "build", header.path);
-  if (provenanceCell !== null) verifyProvenanceNoticeFiles(provenanceCell, header.path);
+  if (provenanceCell !== null)
+    verifyProvenanceNoticeFiles(header.root, provenanceCell, header.path);
   if (
     provenanceCell === null ||
     !isSelectedProvenanceValid(header, descriptor, provenance, provenanceCell, build)
@@ -601,9 +605,9 @@ function verifyAttestationMetadata(
   descriptor: NativeArtifactManifest["artifacts"][string],
   artifactManifest: NativeArtifactManifest,
 ): JsonRecord {
-  const manifestPath = resolve(PACKAGE_ROOT, PROVENANCE_BUILD_RECORD_PATHS.manifest);
-  const checksumsPath = resolve(PACKAGE_ROOT, PROVENANCE_BUILD_RECORD_PATHS.checksums);
-  const provenancePath = resolve(PACKAGE_ROOT, PROVENANCE_BUILD_RECORD_PATHS.provenance);
+  const manifestPath = resolve(header.root, PROVENANCE_BUILD_RECORD_PATHS.manifest);
+  const checksumsPath = resolve(header.root, PROVENANCE_BUILD_RECORD_PATHS.checksums);
+  const provenancePath = resolve(header.root, PROVENANCE_BUILD_RECORD_PATHS.provenance);
   const manifestDigest = assertAttestationDigest(header.value, "manifestSha256", header.path);
   const checksumsDigest = assertAttestationDigest(header.value, "checksumsSha256", header.path);
   const provenanceDigest = assertAttestationDigest(
@@ -615,21 +619,21 @@ function verifyAttestationMetadata(
   const actualManifestDigest = verifyAttestedFile(
     assertAttestationRecord(buildRecords, "manifest", header.path),
     PROVENANCE_BUILD_RECORD_PATHS.manifest,
-    PACKAGE_ROOT,
+    header.root,
     "manifest",
     header.path,
   ).digest;
   const actualChecksumsDigest = verifyAttestedFile(
     assertAttestationRecord(buildRecords, "checksums", header.path),
     PROVENANCE_BUILD_RECORD_PATHS.checksums,
-    PACKAGE_ROOT,
+    header.root,
     "checksums",
     header.path,
   ).digest;
   const verifiedProvenance = verifyAttestedFile(
     assertAttestationRecord(buildRecords, "provenance", header.path),
     PROVENANCE_BUILD_RECORD_PATHS.provenance,
-    PACKAGE_ROOT,
+    header.root,
     "build provenance",
     header.path,
   );
@@ -668,6 +672,7 @@ function verifyAttestationMetadata(
 }
 
 function verifyNativeArtifactAttestation(
+  root: string,
   descriptor: NativeArtifactManifest["artifacts"][string],
   selection: ReturnType<typeof currentPlatformSelection>,
   artifactManifest: NativeArtifactManifest,
@@ -679,23 +684,18 @@ function verifyNativeArtifactAttestation(
       descriptor.path,
     );
   }
-  const attestationPath = resolve(PACKAGE_ROOT, descriptor.attestation);
-  const header = verifyAttestationHeader(descriptor, selection, attestationPath);
+  const attestationPath = resolve(root, descriptor.attestation);
+  const header = verifyAttestationHeader(root, descriptor, selection, attestationPath);
   const provenance = verifyAttestationMetadata(header, descriptor, artifactManifest);
-  verifyCompatibilityAttestationFile(
-    PACKAGE_ROOT,
-    descriptor,
-    attestationPath,
-    nativeArtifactFailure,
-  );
+  verifyCompatibilityAttestationFile(root, descriptor, attestationPath, nativeArtifactFailure);
   return { ...header, provenance };
 }
 
-function nativeArtifactManifest(): NativeArtifactManifest {
+function nativeArtifactManifest(root: string): NativeArtifactManifest {
   return readNativeArtifactManifest(
-    NATIVE_ARTIFACT_CONFIG_PATH,
+    join(root, "native-artifacts.json"),
     PACKAGE_MANIFEST_PATH,
-    PACKAGE_ROOT,
+    root,
     NATIVE_BUILD_CONFIGURATION,
     (code, message, artifactPath) => new NativeLoaderError(code, message, artifactPath),
   );
@@ -709,7 +709,7 @@ function nativeArtifactFailure(
   return new NativeLoaderError(code, message, artifactPath);
 }
 
-function explicitArtifactPath(artifactPath: string | URL): string {
+function explicitArtifactPath(artifactPath: string | URL, root: string): string {
   if (artifactPath instanceof URL) {
     if (artifactPath.protocol !== "file:") {
       throw new NativeLoaderError(
@@ -719,24 +719,21 @@ function explicitArtifactPath(artifactPath: string | URL): string {
     }
     return fileURLToPath(artifactPath);
   }
-  return isAbsolute(artifactPath) ? artifactPath : resolve(PACKAGE_ROOT, artifactPath);
-}
-
-function declaredArtifactPath(
-  selection: ReturnType<typeof currentPlatformSelection>,
-  manifest: NativeArtifactManifest,
-): string {
-  return resolve(PACKAGE_ROOT, selectedArtifact(manifest, selection, nativeArtifactFailure).path);
+  return isAbsolute(artifactPath) ? artifactPath : resolve(root, artifactPath);
 }
 
 function resolveCheckedArtifactPath(
+  root: string,
   artifactPath: string | URL | null | undefined,
   selection: ReturnType<typeof currentPlatformSelection>,
   manifest: NativeArtifactManifest,
 ): string {
-  const declaredPath = declaredArtifactPath(selection, manifest);
+  const declaredPath = resolve(
+    root,
+    selectedArtifact(manifest, selection, nativeArtifactFailure).path,
+  );
   if (artifactPath === undefined || artifactPath === null) return declaredPath;
-  const requestedPath = explicitArtifactPath(artifactPath);
+  const requestedPath = explicitArtifactPath(artifactPath, root);
   if (requestedPath !== declaredPath) {
     throw new NativeLoaderError(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
@@ -751,10 +748,11 @@ export function resolveNativeArtifactPath(
   artifactPath?: string | URL,
   options: NativeLoaderOptions = {},
 ): string {
-  const manifest = nativeArtifactManifest();
   const selection = currentPlatformSelection(options);
+  const root = nativeTrustRoot(PACKAGE_ROOT, nativeCell(selection), artifactPath);
+  const manifest = nativeArtifactManifest(root);
   assertRuntimeSupported(manifest, selection, nativeArtifactFailure);
-  return resolveCheckedArtifactPath(artifactPath, selection, manifest);
+  return resolveCheckedArtifactPath(root, artifactPath, selection, manifest);
 }
 
 export function nativeArtifactUrl(
@@ -772,22 +770,23 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
   const cached = nativeBindingCache.get(cacheKey);
   if (cached !== undefined) return cached;
 
-  const manifestAdmission = nativeManifestAdmission(PACKAGE_ROOT, nativeArtifactFailure);
-  const manifest = nativeArtifactManifest();
+  const root = nativeTrustRoot(PACKAGE_ROOT, nativeCell(selection), requestedArtifactPath);
+  const manifestAdmission = nativeManifestAdmission(root, nativeArtifactFailure);
+  const manifest = nativeArtifactManifest(root);
   assertRuntimeSupported(manifest, selection, nativeArtifactFailure);
   const selected = selectedArtifact(manifest, selection, nativeArtifactFailure);
-  const artifactPath = resolveCheckedArtifactPath(requestedArtifactPath, selection, manifest);
-  nativeManifestAdmission(PACKAGE_ROOT, nativeArtifactFailure, manifestAdmission.fingerprints);
-  const admission = nativeAdmission(PACKAGE_ROOT, artifactPath, selected, nativeArtifactFailure);
-  nativeManifestAdmission(PACKAGE_ROOT, nativeArtifactFailure, manifestAdmission.fingerprints);
+  const artifactPath = resolveCheckedArtifactPath(root, requestedArtifactPath, selection, manifest);
+  nativeManifestAdmission(root, nativeArtifactFailure, manifestAdmission.fingerprints);
+  const admission = nativeAdmission(root, artifactPath, selected, nativeArtifactFailure);
+  nativeManifestAdmission(root, nativeArtifactFailure, manifestAdmission.fingerprints);
   readVerifiedNativeArtifact(
     artifactPath,
     nativeCell(selection),
     selected,
     (code, message, path) => new NativeLoaderError(code, message, path),
   );
-  verifyArtifactChecksumSidecar(PACKAGE_ROOT, selected, nativeArtifactFailure);
-  const attestation = verifyNativeArtifactAttestation(selected, selection, manifest);
+  verifyArtifactChecksumSidecar(root, selected, nativeArtifactFailure);
+  const attestation = verifyNativeArtifactAttestation(root, selected, selection, manifest);
   assertGlibcRuntimeSupported(
     attestation.cell,
     attestation.provenance,

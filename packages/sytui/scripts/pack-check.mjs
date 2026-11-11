@@ -52,6 +52,8 @@ const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const PACKAGE_ROOT = resolve(import.meta.dirname, "..");
 const PACKAGES_ROOT = resolve(PACKAGE_ROOT, "..");
 const REPOSITORY_ROOT = resolve(PACKAGES_ROOT, "..");
+const NATIVE_PACKAGES_ROOT = resolve(REPOSITORY_ROOT, "native");
+const NATIVE_PACKAGE_PATTERN = /^@sytui\/native-/u;
 const TYPESCRIPT_CLI = resolve(REPOSITORY_ROOT, "node_modules/typescript/bin/tsc");
 const LEGAL_ASSETS = Object.freeze([
   Object.freeze({
@@ -96,18 +98,39 @@ function readManifest(directory) {
 }
 
 function packageEntries() {
-  return new Map(
-    readdirSync(PACKAGES_ROOT, { withFileTypes: true })
+  const directories = [
+    [PACKAGES_ROOT, /^sytui(?:-|$)/u],
+    [NATIVE_PACKAGES_ROOT, /./u],
+  ].flatMap(([root, pattern]) =>
+    readdirSync(root, { withFileTypes: true })
       .filter(
         (entry) =>
           entry.isDirectory() &&
-          /^sytui(?:-|$)/u.test(entry.name) &&
-          existsSync(join(PACKAGES_ROOT, entry.name, "package.json")),
+          pattern.test(entry.name) &&
+          existsSync(join(root, entry.name, "package.json")),
       )
-      .map((entry) => {
-        const packageEntry = readManifest(join(PACKAGES_ROOT, entry.name));
-        return [packageEntry.manifest.name, packageEntry];
-      }),
+      .map((entry) => join(root, entry.name)),
+  );
+  return new Map(
+    directories.map((directory) => {
+      const packageEntry = readManifest(directory);
+      return [packageEntry.manifest.name, packageEntry];
+    }),
+  );
+}
+
+function hostUsesGlibc() {
+  return process.report?.getReport().header.glibcVersionRuntime !== undefined;
+}
+
+/** A staged per-platform native package that npm installs on this host (os, cpu and libc match). */
+function nativePackageInstallsHere({ directory, manifest }) {
+  const libc = hostUsesGlibc() ? "glibc" : "musl";
+  return (
+    existsSync(join(directory, "dist/native")) &&
+    manifest.os?.includes(process.platform) === true &&
+    manifest.cpu?.includes(process.arch) === true &&
+    (manifest.libc === undefined || (process.platform === "linux" && manifest.libc.includes(libc)))
   );
 }
 
@@ -126,6 +149,10 @@ function packageClosure(target, entries) {
     visiting.add(name);
     for (const dependency of Object.keys(entry.manifest.dependencies ?? {})) {
       if (entries.has(dependency)) visit(dependency);
+    }
+    for (const dependency of Object.keys(entry.manifest.optionalDependencies ?? {})) {
+      const optional = entries.get(dependency);
+      if (optional !== undefined && nativePackageInstallsHere(optional)) visit(dependency);
     }
     visiting.delete(name);
     visited.add(name);
@@ -254,7 +281,9 @@ export function assertLegalAssets(entry) {
 }
 
 function canonicalAssetPath(name, asset) {
-  return asset.path === PACKAGE_NOTICE_ASSET.path && name !== "@sytui/host-node"
+  return asset.path === PACKAGE_NOTICE_ASSET.path &&
+    name !== "@sytui/host-node" &&
+    !NATIVE_PACKAGE_PATTERN.test(name)
     ? PACKAGE_NOTICE_ASSET.canonicalPath
     : asset.canonicalPath;
 }
@@ -273,6 +302,41 @@ export function assertPackedLegalAssets(name, tarball, environment) {
   }
 }
 
+function assertPackedNativePackage(name, files, tarball, environment) {
+  const manifest = packedMetadata(tarball, name, environment);
+  const cell = name.replace(NATIVE_PACKAGE_PATTERN, "");
+  const config = JSON.parse(
+    runCommand(TAR_COMMAND, ["-xOf", tarball, "package/native-artifacts.json"], {
+      cwd: REPOSITORY_ROOT,
+      env: environment,
+      label: `reading packed native configuration for ${name}`,
+    }),
+  );
+  const declared = config.cells.find((candidate) => candidate.id === cell);
+  if (declared === undefined) throw new Error(`packed ${name} declares no ${cell} cell`);
+  if (!Array.isArray(manifest.os) || !Array.isArray(manifest.cpu)) {
+    throw new Error(`packed ${name} must declare os and cpu so npm installs it only where it runs`);
+  }
+  for (const required of [
+    "package/README.md",
+    ...LEGAL_ASSETS.map((asset) => `package/${asset.path}`),
+    "package/dist/native/manifest.json",
+    "package/dist/native/checksums.json",
+    "package/dist/native/provenance.json",
+    `package/${declared.artifact}`,
+    `package/${declared.attestation}`,
+    `package/${declared.artifact}.sha256`,
+  ]) {
+    if (!files.has(required)) throw new Error(`packed ${name} is missing ${required}`);
+  }
+  assertPackedLegalAssets(name, tarball, environment);
+  const foreign = [...files].find(
+    (file) => file.endsWith(".node") && file !== `package/${declared.artifact}`,
+  );
+  if (foreign !== undefined)
+    throw new Error(`packed ${name} carries another cell's binary ${foreign}`);
+}
+
 export function assertPackedArchive(
   name,
   sourceManifest,
@@ -286,6 +350,10 @@ export function assertPackedArchive(
     label: `listing packed ${name}`,
   });
   const files = new Set(archive.split(/\r?\n/u).filter(Boolean));
+  if (NATIVE_PACKAGE_PATTERN.test(name)) {
+    assertPackedNativePackage(name, files, tarball, environment);
+    return;
+  }
   assertPackedRemoval(name, files, packedTextContents(name, tarball, files, environment));
   const nativeFiles =
     name === "@sytui/host-node" ? packedNativeAvailableFiles(tarball, environment) : [];
@@ -523,7 +591,20 @@ function isConsumerPrivateSubpathResolutionError(error) {
 }
 `;
 
-function writeConsumerRuntimeVerification(directory, target) {
+// The packed consumer must load the artifact from the installed platform package, not a bundled copy.
+function nativePackageCheckSource(nativePackages) {
+  return nativePackages.length === 0
+    ? ""
+    : `
+const { nativeArtifactUrl } = await import("@sytui/host-node");
+const artifactPath = fileURLToPath(nativeArtifactUrl()).replaceAll("\\\\", "/");
+assert.ok(
+  ${JSON.stringify(nativePackages)}.some((name) => artifactPath.includes(\`/node_modules/\${name}/\`)),
+  \`native artifact must resolve from an installed platform package: \${artifactPath}\`,
+);`;
+}
+
+function writeConsumerRuntimeVerification(directory, target, nativePackages) {
   const names = JSON.stringify([target.manifest.name]);
   const publicImports = JSON.stringify(publicImportEntries(target.manifest.name, target.manifest));
   const customThemeCheck =
@@ -737,6 +818,7 @@ for (const { kind, specifier } of publicImports) {
   }
   assert.ok(resolved.includes("/node_modules/"), \`workspace resolution for \${specifier}: \${resolved}\`);
 }
+${nativePackageCheckSource(nativePackages)}
 ${customThemeCheck}
 ${takeoverContractCheckFor(target)}
 process.stdout.write(\`sytui-pack: \${packageNames.length} clean consumer roots verified\\n\`);
@@ -788,7 +870,7 @@ function writeConsumerTypeVerification(directory, target) {
             ? {}
             : {
                 jsx: "react-jsx",
-                jsxImportSource: "@sytui/react",
+                jsxImportSource: target.manifest.name === "sytui" ? "sytui" : "@sytui/react",
               }),
         },
         include:
@@ -816,7 +898,11 @@ function writeConsumer(
     ? [...tarballs.keys()]
     : [...new Set([target.manifest.name, ...extraPackages])];
   writeConsumerPackageManifest(directory, directNames, tarballs, { devDependencies });
-  writeConsumerRuntimeVerification(directory, target);
+  writeConsumerRuntimeVerification(
+    directory,
+    target,
+    [...tarballs.keys()].filter((name) => NATIVE_PACKAGE_PATTERN.test(name)),
+  );
   writeConsumerTypeVerification(directory, target);
 }
 

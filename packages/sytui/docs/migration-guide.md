@@ -39,7 +39,7 @@ needs no browser, DOM, or CSS runtime. Configure the consumer project's
   "compilerOptions": {
     "strict": true,
     "jsx": "react-jsx",
-    "jsxImportSource": "@sytui/react",
+    "jsxImportSource": "sytui",
     "module": "NodeNext",
     "moduleResolution": "NodeNext"
   }
@@ -137,7 +137,7 @@ evidence; it does not replace deterministic tests or packed imports.
 
 `@sytui/react` is the supported React 19 SDK. Keep React components, hooks,
 renderer roots, and the React peer dependency when migrating a React application.
-Set `jsx` to `"react-jsx"` and `jsxImportSource` to `"@sytui/react"` in
+Set `jsx` to `"react-jsx"` and `jsxImportSource` to `"sytui"` in
 `tsconfig.json`. Install `react@19.3.0`; the SDK pins
 `react-reconciler@0.34.0` and rejects incompatible React/reconciler pairs.
 Use `createRoot` from `@sytui/react` and the native `sytui` host as shown in the
@@ -599,7 +599,7 @@ replace semantic or packed-consumer coverage.
 ## Migration checklist
 
 - [ ] Remove Vue/Solid adapters, renderer roots, transforms, and peer dependencies; retain React's equivalents when using `@sytui/react`.
-- [ ] Set `jsxImportSource: "@sytui/react"` and use the public entrypoints with the `sytui` host.
+- [ ] Set `jsxImportSource: "sytui"` and use the public entrypoints with the `sytui` host.
 - [ ] Keep application state, services, subscriptions, and resources caller-owned.
 - [ ] Replace terminal-loop switches with one command registry and one failure policy.
 - [ ] Replace hand-maintained focus indexes with catalogue controllers.

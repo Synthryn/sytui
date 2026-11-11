@@ -51,7 +51,7 @@ Set the JSX runtime in `tsconfig.json`:
 {
   "compilerOptions": {
     "jsx": "react-jsx",
-    "jsxImportSource": "@sytui/react",
+    "jsxImportSource": "sytui",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "strict": true

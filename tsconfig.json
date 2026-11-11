@@ -2,7 +2,7 @@
   "extends": "./tsconfig.sytui.json",
   "compilerOptions": {
     "noEmit": true,
-    "jsxImportSource": "sytui"
+    "jsxImportSource": "sytui/legacy-native"
   },
   "exclude": [
     "**/dist/**",

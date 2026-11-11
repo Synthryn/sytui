@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { stageNativePackages } from "./native-packages.mjs";
 import { capturePreparedInputs, recordPreparedOutputs } from "../check/prepared-output.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -48,7 +49,8 @@ function readPackages(root) {
       if (value === null || typeof value !== "object" || Array.isArray(value)) {
         throw new Error(`package manifest ${field} is invalid: ${packageJsonPath}`);
       }
-      return Object.keys(value);
+      // Per-platform native packages are staged by native-packages.mjs, not built here.
+      return Object.keys(value).filter((name) => !name.startsWith("@sytui/native-"));
     });
     packages.set(name, {
       name,
@@ -274,6 +276,7 @@ if (invokedPath === import.meta.url) {
     if (process.argv.length > 2) throw new Error("package build script does not accept options");
     const preparedInputs = capturePreparedInputs(ROOT);
     buildPackages();
+    stageNativePackages();
     recordPreparedOutputs(ROOT, preparedInputs);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

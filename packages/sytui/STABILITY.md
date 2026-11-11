@@ -46,7 +46,7 @@ are semver-stable or ready for an unpinned public install.
   Rendering requires that matching native artifact. Consumers do not need a
   Rust compiler, Go, Wasm, or a native accessibility library.
 - **Authoring:** one persistent React root through `@sytui/react`, with
-  `jsxImportSource: "@sytui/react"` and the
+  `jsxImportSource: "sytui"` and the
   [React SDK's peers](../sytui-react/README.md). The root runs on the native
   host and requires no DOM or browser.
 - **Terminal ownership:** one application owns one terminal lifecycle. Do not

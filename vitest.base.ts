@@ -32,6 +32,12 @@ const packagePaths = {
   facadeJsxDevRuntime: fileURLToPath(
     new URL("./packages/sytui/src/jsx-dev-runtime.ts", import.meta.url),
   ),
+  legacyNativeJsxRuntime: fileURLToPath(
+    new URL("./packages/sytui/src/legacy-native/jsx-runtime.ts", import.meta.url),
+  ),
+  legacyNativeJsxDevRuntime: fileURLToPath(
+    new URL("./packages/sytui/src/legacy-native/jsx-dev-runtime.ts", import.meta.url),
+  ),
   spec: fileURLToPath(new URL("./packages/sytui-spec/src/index.ts", import.meta.url)),
   core: fileURLToPath(new URL("./packages/sytui-core/src/index.ts", import.meta.url)),
   coreInteractionAdmission: fileURLToPath(
@@ -58,6 +64,14 @@ export function workspaceSourceAliases(): Array<{ find: RegExp; replacement: str
     { find: /^sytui\/ui$/u, replacement: packagePaths.facadeUi },
     { find: /^sytui\/jsx-runtime$/u, replacement: packagePaths.facadeJsxRuntime },
     { find: /^sytui\/jsx-dev-runtime$/u, replacement: packagePaths.facadeJsxDevRuntime },
+    {
+      find: /^sytui\/legacy-native\/jsx-runtime$/u,
+      replacement: packagePaths.legacyNativeJsxRuntime,
+    },
+    {
+      find: /^sytui\/legacy-native\/jsx-dev-runtime$/u,
+      replacement: packagePaths.legacyNativeJsxDevRuntime,
+    },
     { find: /^@sytui\/spec$/u, replacement: packagePaths.spec },
     {
       find: /^@sytui\/core\/_private\/native-background-trace$/u,

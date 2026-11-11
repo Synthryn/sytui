@@ -15,6 +15,8 @@
       "sytui/ui": ["./packages/sytui/src/ui.ts"],
       "sytui/jsx-runtime": ["./packages/sytui/src/jsx-runtime.ts"],
       "sytui/jsx-dev-runtime": ["./packages/sytui/src/jsx-dev-runtime.ts"],
+      "sytui/legacy-native/jsx-runtime": ["./packages/sytui/src/legacy-native/jsx-runtime.ts"],
+      "sytui/legacy-native/jsx-dev-runtime": ["./packages/sytui/src/legacy-native/jsx-dev-runtime.ts"],
       "@sytui/spec": ["./packages/sytui-spec/src/index.ts"],
       "@sytui/core": ["./packages/sytui-core/src/index.ts"],
       "@sytui/core/_private/native-background-trace": [

@@ -14,7 +14,7 @@ For new React apps, set the compiler options in the consumer's `tsconfig.json`:
 {
   "compilerOptions": {
     "jsx": "react-jsx",
-    "jsxImportSource": "@sytui/react"
+    "jsxImportSource": "sytui"
   }
 }
 ```
