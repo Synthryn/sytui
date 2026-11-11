@@ -1,47 +1,28 @@
-import { createHostedApp } from "sytui/_internal/host";
-import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
-import { Panel, Stack, Text } from "sytui/ui";
+import { createElement as h } from "react";
+import { run } from "sytui";
 
 // A rounded, shadowed card and a gradient banner: rich paint that only the
 // Kitty backend can show, and that cells render as solid surfaces.
-const app = createHostedApp({
-  element: nativeScreen(
-    createNativeStateSource({
-      initialState: null,
-      render: () =>
-        Stack({
-          direction: "column",
-          gap: 1,
-          className: "p-1",
-          children: [
-            Text({ text: "kitty-qualification" }),
-            Panel({
-              id: "card",
-              label: "card",
-              className: "rounded-xl shadow-lg bg-surface p-1",
-              children: [Text({ text: "card" })],
-            }),
-            Panel({
-              id: "banner",
-              label: "banner",
-              className: "rounded-2xl p-1",
-              style: {
-                paint: {
-                  gradient: {
-                    stops: [
-                      { position: 0, color: "#4338ca" },
-                      { position: 10_000, color: "#0ea5e9" },
-                    ],
-                  },
-                },
-              },
-              children: [Text({ text: "banner" })],
-            }),
-          ],
-        }),
-    }),
+const handle = run(
+  h(
+    "view",
+    { className: "flex-col gap-1 p-1" },
+    h("text", null, "kitty-qualification"),
+    h(
+      "view",
+      { id: "card", className: "rounded-xl shadow-lg bg-surface p-1" },
+      h("text", null, "card"),
+    ),
+    h(
+      "view",
+      {
+        id: "banner",
+        className: "rounded-2xl p-1 bg-gradient-to-r from-indigo-700 to-sky-500",
+      },
+      h("text", null, "banner"),
+    ),
   ),
-});
-await app.start();
-process.stdout.write("\u001b]9;sytui-phase:ready\u0007");
-await app.run();
+);
+// `run()` starts asynchronously; give the first frames time to reach the terminal before the marker.
+setTimeout(() => process.stdout.write("\u001b]9;sytui-phase:ready\u0007"), 1500);
+await handle.waitUntilExit();

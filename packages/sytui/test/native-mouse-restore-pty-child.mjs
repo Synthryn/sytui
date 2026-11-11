@@ -3,8 +3,7 @@ import process from "node:process";
 
 import { CapabilityLedger, createNativeSession } from "@sytui/host-node";
 import { createHostedApp } from "sytui/_internal/host";
-import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
-import { Stack, Text } from "sytui/ui";
+import { createElement as h, useState } from "react";
 import { installInterruptHandlers } from "../dist/app-lifecycle.js";
 
 // Native-owned mouse reporting under four lifecycles. Markers travel in the
@@ -25,18 +24,19 @@ const marker = (name) => {
 };
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
-const source = createNativeStateSource({
-  initialState: { tick: 0 },
-  render: (state) => {
-    if (mode === "startup-failure") throw new Error("fixture render failure");
-    return Stack({
-      direction: "column",
-      children: Array.from({ length: 12 }, (_, row) =>
-        Text({ text: `row ${row} tick ${String(state.tick).padStart(6, "0")} ${"=".repeat(30)}` }),
-      ),
-    });
-  },
-});
+let publish = () => undefined;
+function Screen() {
+  const [tick, setTick] = useState(0);
+  publish = setTick;
+  if (mode === "startup-failure") throw new Error("fixture render failure");
+  return h(
+    "view",
+    { className: "flex-col" },
+    ...Array.from({ length: 12 }, (_, row) =>
+      h("text", { key: row }, `row ${row} tick ${String(tick).padStart(6, "0")} ${"=".repeat(30)}`),
+    ),
+  );
+}
 const session = createNativeSession({ headless: false });
 // The facade keeps its ledger private; capture the live instance to drive the handoff.
 let ledger = null;
@@ -71,7 +71,7 @@ const app = createHostedApp({
       if (receipt.events?.some((event) => event?.type === "mouse")) record("pointer-read");
     },
   },
-  element: nativeScreen(source),
+  element: h(Screen),
 });
 const removeInterrupts = mode.startsWith("hold-") ? installInterruptHandlers(app) : () => undefined;
 process.once("exit", () => record("exit"));
@@ -99,7 +99,7 @@ try {
     ledger.beginRoute(ledger.snapshot.route, "2", "2");
     record("handoff-bound", { bound: app.capabilities.snapshot.routeGeneration === "2" });
     marker("handoff");
-    source.updateState(() => ({ tick: 1 }));
+    publish(1);
   } else if (mode === "startup-failure") {
     await sleep(1_500);
     outcome = app.lastError === undefined || app.lastError === null ? "started" : "rejected";
@@ -122,7 +122,7 @@ try {
     void (async () => {
       for (let tick = 1; ; tick += 1) {
         await sleep(20);
-        source.updateState(() => ({ tick }));
+        publish(tick);
         await app.whenIdle();
         record("progress", { tick });
       }
@@ -142,7 +142,6 @@ record(failure === null ? "closed" : "run-error", {
 // A stalled terminal would block this process on its own marker write.
 if (mode === "stalled") record("closed");
 else marker("closed");
-source.dispose();
 try {
   session.dispose();
 } catch (cause) {

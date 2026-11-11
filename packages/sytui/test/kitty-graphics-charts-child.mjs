@@ -1,50 +1,51 @@
-import { createHostedApp } from "sytui/_internal/host";
-import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
-import { Chart, Sparkline, Stack, Text } from "sytui/ui";
+import { createElement as h } from "react";
+import { Chart, run } from "sytui";
 
-// Chart and Sparkline with profile="paint": graphics terminals draw their vector
-// layers, the cell route shows the author fallback and the block plot.
-const app = createHostedApp({
-  element: nativeScreen(
-    createNativeStateSource({
-      initialState: null,
-      render: () =>
-        Stack({
-          direction: "column",
-          className: "p-1",
-          children: [
-            Text({ text: "charts-qualification" }),
-            Chart({
-              label: "builds",
-              columns: 20,
-              height: 4,
-              profile: "paint",
-              cellFallback: Text({ text: "FALLCHART" }),
-              series: [
-                {
-                  id: "builds",
-                  kind: "bar",
-                  points: [3, 5, 2, 8].map((value, index) => ({
-                    id: `b${String(index)}`,
-                    label: `b${String(index)}`,
-                    x: index,
-                    value,
-                  })),
-                },
-              ],
-            }),
-            Sparkline({
-              label: "latency",
-              columns: 16,
-              width: 16,
-              profile: "paint",
-              values: [1, 4, 2, 6, 3, 8, 5, 9],
-            }),
-          ],
-        }),
+// Chart with profile="paint": graphics terminals draw its vector layers, the cell route
+// shows the author fallback and the block plot. Product gap: sytui has no Sparkline
+// component yet, so the sparkline is a one-row line Chart whose cell fallback is the block plot.
+const points = [1, 4, 2, 6, 3, 8, 5, 9].map((value, index) => ({ x: index, value }));
+const handle = run(
+  h(
+    "view",
+    { className: "flex-col p-1" },
+    h("text", null, "charts-qualification"),
+    h(Chart, {
+      label: "builds",
+      width: 20,
+      height: 4,
+      mode: "blocks",
+      profile: "paint",
+      cellFallback: h("text", null, "FALLCHART"),
+      series: [
+        {
+          id: "builds",
+          kind: "bar",
+          points: [3, 5, 2, 8].map((value, index) => ({
+            id: `b${String(index)}`,
+            x: index,
+            value,
+          })),
+        },
+      ],
+    }),
+    h(Chart, {
+      label: "latency",
+      width: 16,
+      height: 1,
+      mode: "blocks",
+      profile: "paint",
+      cellFallback: h(Chart, {
+        label: "latency",
+        width: 8,
+        height: 1,
+        mode: "blocks",
+        series: [{ id: "latency", kind: "bar", points }],
+      }),
+      series: [{ id: "latency", kind: "line", points }],
     }),
   ),
-});
-await app.start();
-process.stdout.write("\u001b]9;sytui-phase:ready\u0007");
-await app.run();
+);
+// `run()` starts asynchronously; give the first frames time to reach the terminal before the marker.
+setTimeout(() => process.stdout.write("\u001b]9;sytui-phase:ready\u0007"), 1500);
+await handle.waitUntilExit();

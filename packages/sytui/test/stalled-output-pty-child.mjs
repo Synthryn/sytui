@@ -11,8 +11,7 @@ import { spawnSync } from "node:child_process";
 import process from "node:process";
 
 import { createHostedApp } from "sytui/_internal/host";
-import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
-import { Stack, Text } from "sytui/ui";
+import { createElement as h, useState } from "react";
 
 // Progress goes to a test-owned sidecar file because the terminal itself is
 // the stalled channel. `live` repaints every tick; `idle` paints once and fills
@@ -26,19 +25,24 @@ const record = (event, detail = {}) =>
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 const ROWS = 18;
-const source = createNativeStateSource({
-  initialState: { tick: 0 },
-  render: (state) =>
-    Stack({
-      direction: "column",
-      children: Array.from({ length: ROWS }, (_, row) =>
-        Text({
-          text: `row ${String(row).padStart(2, "0")} tick ${String(state.tick).padStart(6, "0")} ${"=".repeat(40)}`,
-        }),
+let tick = 0;
+let publish = () => undefined;
+function Screen() {
+  const [current, setCurrent] = useState(0);
+  publish = setCurrent;
+  return h(
+    "view",
+    { className: "flex-col" },
+    ...Array.from({ length: ROWS }, (_, row) =>
+      h(
+        "text",
+        { key: row },
+        `row ${String(row).padStart(2, "0")} tick ${String(current).padStart(6, "0")} ${"=".repeat(40)}`,
       ),
-    }),
-});
-const app = createHostedApp({ element: nativeScreen(source) });
+    ),
+  );
+}
+const app = createHostedApp({ element: h(Screen) });
 process.once("exit", () => record("exit"));
 const running = app.run();
 let working = true;
@@ -56,10 +60,11 @@ const loop = (async () => {
   }
   while (!stopped()) {
     await sleep(20);
-    source.updateState((state) => ({ tick: state.tick + 1 }));
+    tick += 1;
+    publish(tick);
     await app.whenIdle();
     // Counted only once the frame has settled, so a stalled terminal stops it.
-    if (working) record("progress", { tick: source.getSnapshot().tick });
+    if (working) record("progress", { tick });
   }
 })();
 

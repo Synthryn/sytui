@@ -1,7 +1,6 @@
 import { crc32, deflateSync } from "node:zlib";
-import { createHostedApp } from "sytui/_internal/host";
-import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
-import { Canvas, Icon, Image, Stack, Text } from "sytui/ui";
+import { createElement as h } from "react";
+import { Canvas, Image, run } from "sytui";
 
 function pngChunk(type, data) {
   const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
@@ -31,41 +30,28 @@ function png() {
   ]);
 }
 
-const app = createHostedApp({
-  element: nativeScreen(
-    createNativeStateSource({
-      initialState: null,
-      render: () =>
-        Stack({
-          direction: "column",
-          className: "p-1",
-          children: [
-            Text({ text: "media-qualification" }),
-            Image({
-              alt: "ALTIMG",
-              cellFallback: "FALLIMG",
-              bounds: { columns: 16, rows: 3 },
-              columns: 16,
-              source: {
-                mimeType: "image/png",
-                data: png().toString("base64"),
-                width: 8,
-                height: 4,
-              },
-            }),
-            Canvas({
-              width: 16,
-              height: 3,
-              alt: "ALTCANVAS",
-              cellFallback: Text({ text: "FALLCANVAS" }),
-              shapes: [{ path: "M 4 4 L 124 4 L 124 40 L 4 40 Z", fill: "#00ff00" }],
-            }),
-            Icon({ name: "check", size: 2, label: "OK", className: "fg-accent" }),
-          ],
-        }),
+// Product gap: sytui has no Icon component yet, so the icon is its author fallback text.
+const handle = run(
+  h(
+    "view",
+    { className: "flex-col p-1" },
+    h("text", null, "media-qualification"),
+    h(Image, {
+      alt: "ALTIMG",
+      cellFallback: "FALLIMG",
+      bounds: { columns: 16, rows: 3 },
+      source: { mimeType: "image/png", data: png().toString("base64"), width: 8, height: 4 },
     }),
+    h(Canvas, {
+      width: 16,
+      height: 3,
+      alt: "ALTCANVAS",
+      cellFallback: h("text", null, "FALLCANVAS"),
+      shapes: [{ path: "M 4 4 L 124 4 L 124 40 L 4 40 Z", fill: "#00ff00" }],
+    }),
+    h("text", { className: "text-accent" }, "OK"),
   ),
-});
-await app.start();
-process.stdout.write("\u001b]9;sytui-phase:ready\u0007");
-await app.run();
+);
+// `run()` starts asynchronously; give the first frames time to reach the terminal before the marker.
+setTimeout(() => process.stdout.write("\u001b]9;sytui-phase:ready\u0007"), 1500);
+await handle.waitUntilExit();

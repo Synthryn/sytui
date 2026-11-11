@@ -1,50 +1,38 @@
 import { createHostedApp } from "sytui/_internal/host";
-import { createNativeStateSource, nativeScreen } from "./pty-native-source.ts";
-import { Panel, Stack, Text } from "sytui/ui";
+import { createElement as h, useState } from "react";
 
 // Drives one rich scene through phases the parent counts graphics for:
 // unchanged repaints, a move, and one changed surface. Markers are written
 // after each phase is idle so the parent can attribute graphics bytes.
-const source = createNativeStateSource({
-  initialState: { shifted: false, bannerEnd: "#0ea5e9" },
-  render: (current) =>
-    Stack({
-      direction: "column",
-      gap: 1,
-      className: "p-1",
-      children: [
-        ...(current.shifted ? [Text({ text: "shifted" })] : []),
-        Panel({
-          id: "card",
-          label: "card",
-          className: "rounded-xl shadow-lg bg-surface p-1",
-          children: [Text({ text: "card" })],
-        }),
-        Panel({
-          id: "banner",
-          label: "banner",
-          className: "rounded-2xl p-1",
-          style: {
-            paint: {
-              gradient: {
-                stops: [
-                  { position: 0, color: "#4338ca" },
-                  { position: 10_000, color: current.bannerEnd },
-                ],
-              },
-            },
-          },
-          children: [Text({ text: "banner" })],
-        }),
-      ],
-    }),
-});
-const app = createHostedApp({ element: nativeScreen(source) });
+let publish = () => undefined;
+function Screen() {
+  const [current, setCurrent] = useState({ shifted: false, bannerEnd: "to-sky-500" });
+  publish = setCurrent;
+  return h(
+    "view",
+    { className: "flex-col gap-1 p-1" },
+    current.shifted ? h("text", null, "shifted") : null,
+    h(
+      "view",
+      { id: "card", className: "rounded-xl shadow-lg bg-surface p-1" },
+      h("text", null, "card"),
+    ),
+    h(
+      "view",
+      {
+        id: "banner",
+        className: `rounded-2xl p-1 bg-gradient-to-r from-indigo-700 ${current.bannerEnd}`,
+      },
+      h("text", null, "banner"),
+    ),
+  );
+}
+const app = createHostedApp({ element: h(Screen) });
 const running = app.run();
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const marker = (name) => process.stdout.write(`\u001b]9;sytui-phase:${name}\u0007`);
 const update = async (next) => {
-  source.updateState((current) => ({ ...current, ...next }));
+  publish((current) => ({ ...current, ...next }));
   await sleep(300);
   await app.whenIdle();
 };
@@ -58,6 +46,6 @@ await app.whenIdle();
 marker("moved");
 await update({ shifted: true });
 marker("changed");
-await update({ bannerEnd: "#22c55e" });
+await update({ bannerEnd: "to-green-500" });
 marker("end");
 await running;
