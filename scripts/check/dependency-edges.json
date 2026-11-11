@@ -1,6 +1,6 @@
 {
   "npm": {
-    "@example/sytui-agent-console": ["@sytui/react", "@sytui/testing", "sytui"],
+    "@example/sytui-agent-console": ["@sytui/react", "sytui"],
     "@example/sytui-pty-smoke": ["@sytui/react", "sytui"],
     "@example/sytui-showcase": ["@sytui/react", "@sytui/testing", "sytui"],
     "@sytui/controllers": ["@sytui/core"],
