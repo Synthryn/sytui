@@ -1,6 +1,6 @@
 {
   "contractId": "sytui.tailwind.compatibility",
-  "revision": "0.37",
+  "revision": "0.38",
   "hashAlgorithm": "sha256",
   "artifacts": {
     "inventory": {
@@ -36,8 +36,7 @@
       "@sytui/jsx",
       "@sytui/react",
       "@sytui/spec",
-      "@sytui/testing",
-      "@sytui/ui"
+      "@sytui/testing"
     ],
     "private": true,
     "version": "0.0.0"
@@ -55,5 +54,5 @@
     "key": "contract-major-minor",
     "unknown": "fail-closed"
   },
-  "manifestDigest": "3dba512900b707ee387cd7d22365c595e3cd568250062aaaf1c49e05c7c1f924"
+  "manifestDigest": "04c18cbdb2327dcd2d349228a41d0cf538440f452fa7b9ab76ac7ee3d56bbdd7"
 }

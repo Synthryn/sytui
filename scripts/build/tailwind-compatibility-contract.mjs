@@ -22,7 +22,7 @@ import {
 export { CONTRACT_ID, CONTRACT_PATH } from "./tailwind-compatibility-history.mjs";
 
 export const ROOT = resolve(import.meta.dirname, "../..");
-export const CONTRACT_REVISION = "0.37";
+export const CONTRACT_REVISION = "0.38";
 export const LEDGER_PATH = "spec/tailwind-compatibility-revision-ledger.json";
 export const METADATA_PATH = "packages/sytui/release-metadata.json";
 

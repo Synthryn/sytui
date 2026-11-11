@@ -120,7 +120,7 @@ function smokeFixture() {
       name === "sytui"
         ? {
             ".": { types: "./dist/index.d.ts", import: "./dist/index.bundle.js" },
-            "./ui": { types: "./dist/ui.d.ts", import: "./dist/ui.js" },
+            "./testing": { types: "./dist/testing.d.ts", import: "./dist/testing.js" },
             "./package.json": "./package.json",
           }
         : {
@@ -148,8 +148,8 @@ function smokeFixture() {
     writeFileSync(join(directory, "dist/index.bundle.js"), "export const ready = true;\n");
     writeFileSync(join(directory, "dist/index.d.ts"), "export declare const ready: true;\n");
     if (name === "sytui") {
-      writeFileSync(join(directory, "dist/ui.js"), "export const ui = true;\n");
-      writeFileSync(join(directory, "dist/ui.d.ts"), "export declare const ui: true;\n");
+      writeFileSync(join(directory, "dist/testing.js"), "export const testing = true;\n");
+      writeFileSync(join(directory, "dist/testing.d.ts"), "export declare const testing: true;\n");
     }
     entries.set(name, { directory, path, manifest });
   }
