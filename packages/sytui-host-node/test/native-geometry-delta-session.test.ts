@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buttonView, stackView } from "./native-scene-fixtures.ts";
-import {
-  HostIdentityReconciler,
-  lowerSemanticTreeWithMetadata,
-} from "../../sytui-jsx/src/index.ts";
+import { HostIdentityReconciler } from "../../sytui-jsx/src/index.ts";
 import { createNativeSession } from "../src/native-loader.ts";
 
 const viewport = Object.freeze({ columns: 80, rows: 24 });
@@ -18,8 +15,8 @@ function bound<Args extends unknown[], Result>(
   return (...args) => method.apply(receiver, args);
 }
 
-function root(reconciler: HostIdentityReconciler, revision: bigint, labels: readonly string[]) {
-  const lowered = lowerSemanticTreeWithMetadata(
+function root(reconciler: HostIdentityReconciler, labels: readonly string[]) {
+  const reconciled = reconciler.reconcile(
     stackView({
       id: "root",
       children: labels.map((label, index) =>
@@ -36,10 +33,7 @@ function root(reconciler: HostIdentityReconciler, revision: bigint, labels: read
         }),
       ),
     }),
-    { baseRevision: null, revision, sessionGeneration: 1n, viewport },
   );
-  if (!lowered.ok) throw new Error(lowered.error.code);
-  const reconciled = reconciler.reconcile(lowered.value.nativeRoot);
   return reconciled.encoded;
 }
 
@@ -59,7 +53,7 @@ describe("native geometry deltas through a real session", () => {
       ];
       commits.forEach((labels, index) => {
         const revision = BigInt(index + 1);
-        const commit = commitWithContext(root(reconciler, revision, labels), {
+        const commit = commitWithContext(root(reconciler, labels), {
           sessionGeneration: "1",
           sceneRevision: String(revision),
           rootEpoch: String(revision),

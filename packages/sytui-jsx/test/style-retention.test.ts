@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_THEME, compileStyle, type StyleTheme } from "@sytui/core";
 
 import { createElement } from "../src/elements.ts";
-import { createNativeBackgroundIntentResolver } from "../src/semantic-native-style.ts";
+import { createNativeBackgroundIntentResolver } from "../src/native-background-intent.ts";
 import { StyleRetention } from "../src/style-retention.ts";
 
 function styleValue(

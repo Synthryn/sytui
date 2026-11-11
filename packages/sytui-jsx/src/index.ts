@@ -3,9 +3,7 @@ export { SLICE_MAX_MEDIA_BYTES, validatePropertyValue } from "./mutation-value-s
 export * from "./text-wrap.ts";
 export * from "./types.ts";
 export { sameSelectionPresentationFrame } from "./selection-presentation.ts";
-export { actionIdForKey } from "./action-key.ts";
 export { retainElementActionResolver } from "./element-actions.ts";
-export { semanticStyleState } from "./semantic-accessibility.ts";
 
 export {
   CustomSurface,
@@ -64,8 +62,6 @@ export type {
   CustomSurfaceSnapshotMap,
   CustomSurfaceStyle,
 } from "@sytui/core";
-export { lowerSemanticTree, lowerSemanticTreeWithMetadata } from "./semantic.ts";
-export { projectNativeTree } from "./semantic-native.ts";
 export {
   buildNativeOverlayPlan,
   normalizeNativeOverlayGeometry,
@@ -87,9 +83,6 @@ export type {
   NativeOverlayRequest,
 } from "./native-overlay.ts";
 export type { InputSelection, InputSelectionViewport } from "./input-selection.ts";
-export type { SemanticProjection, SemanticProjectionOptions } from "./semantic.ts";
-export { semanticArtifactsForScene } from "./semantic-artifacts.ts";
-export type { SemanticArtifacts } from "./semantic-artifacts.ts";
 export {
   copyInputControllerMetadata,
   inputControllerMetadataFor,

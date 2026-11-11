@@ -9,7 +9,7 @@
 //   transcript  N wrapped text entries (default 40) in a column; each iteration streams one
 //               more word into the last entry, and every 10th appends a new entry
 // Reports wall ms per commit (median and mean), process CPU ms per commit (all threads, so the
-// Rust workers count and other load on the machine does not) and native layout probes per commit. Run it with one
+// Rust workers count and other load on the machine does not). Run it with one
 // fixed machine load, one scenario at a time; needs `npm run build` and the native host build.
 import { writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
@@ -25,19 +25,11 @@ const ITERATIONS = Number(arg("iterations", 40));
 const WARMUP = Number(arg("warmup", 5));
 const TRANSCRIPT_ENTRIES = Number(arg("transcript", 40));
 
-const { NativeLayoutProbe } = await import("@sytui/host-node");
 const { render } = await import("sytui/testing");
 const { componentThemeCss } = await import("sytui");
 const { Showcase } = await import(
   new URL("examples/sytui-showcase/dist/index.js", `file://${ROOT}/`).href
 );
-
-let probes = 0;
-const measure = Reflect.get(NativeLayoutProbe.prototype, "measure");
-NativeLayoutProbe.prototype.measure = function (...args) {
-  probes += 1;
-  return Reflect.apply(measure, this, args);
-};
 
 const WORDS =
   "stream tokens through the transcript and wrap them across several terminal rows".split(" ");
@@ -46,10 +38,8 @@ const sentence = (seed, words) =>
 
 async function run(name, renderer, step) {
   const times = [];
-  let probed = 0;
   let cpu = 0;
   for (let i = 0; i < WARMUP + ITERATIONS; i += 1) {
-    const before = probes;
     const cpuBefore = process.cpuUsage();
     const start = performance.now();
     await step(i);
@@ -61,7 +51,6 @@ async function run(name, renderer, step) {
       times.push(performance.now() - start);
       const used = process.cpuUsage(cpuBefore);
       cpu += (used.user + used.system) / 1000;
-      probed += probes - before;
     }
   }
   const sorted = times.toSorted((a, b) => a - b);
@@ -71,7 +60,6 @@ async function run(name, renderer, step) {
     msMedian: Number(sorted[sorted.length >> 1].toFixed(1)),
     msMean: Number((times.reduce((a, b) => a + b, 0) / times.length).toFixed(1)),
     cpuMsPerCommit: Number((cpu / times.length).toFixed(1)),
-    probesPerCommit: Number((probed / times.length).toFixed(2)),
   };
 }
 

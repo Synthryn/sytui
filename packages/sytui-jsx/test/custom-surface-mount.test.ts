@@ -1,7 +1,6 @@
 import {
   createCustomSurface,
   type CustomSurface,
-  type CustomSurfaceRenderContext,
   type CustomSurfaceRenderDescriptor,
   type CustomSurfaceSnapshot,
   type CustomSurfaceStyle,
@@ -12,16 +11,11 @@ import * as publicJsx from "../src/index.ts";
 import { readFile } from "node:fs/promises";
 
 import {
-  lowerSemanticTreeWithMetadata,
   mountCustomSurface,
   resolveViewportElement,
-  semanticArtifactsForScene,
   Text,
-  View,
   createViewportElement,
   type CustomSurfaceMountOptions,
-  type UIActionBinding,
-  type UIElement,
 } from "../src/index.ts";
 import {
   createRenderContext,
@@ -34,28 +28,6 @@ function requiredSurface<Slot>(
 ): CustomSurface<Slot> {
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
-}
-
-function requiredProjection(element: UIElement, viewport = { columns: 20, rows: 4 }) {
-  const result = lowerSemanticTreeWithMetadata(element, {
-    baseRevision: null,
-    revision: 1n,
-    sessionGeneration: 1n,
-    viewport,
-  });
-  if (!result.ok) throw new Error(result.error.code);
-  return result.value;
-}
-
-function requiredArtifacts(projection: ReturnType<typeof requiredProjection>) {
-  const result = semanticArtifactsForScene(projection.scene, null);
-  if (!result.ok) throw new Error(result.error.code);
-  return result.value;
-}
-
-function requiredNodeId(node: { readonly id: string } | undefined): string {
-  if (node === undefined) throw new Error("expected a mounted custom-surface action node");
-  return node.id;
 }
 
 function nativeStyle(value: CustomSurfaceStyle | undefined) {
@@ -135,144 +107,6 @@ function admitSnapshotWithRunWidths(
 }
 
 describe("mountCustomSurface", () => {
-  it("preserves node-scoped action keys until final scene projection", () => {
-    const surface = requiredSurface(
-      createCustomSurface({
-        alt: "keyed surface",
-        protocol: "demo.keyed",
-        render: () => ({ runs: [] }),
-      }),
-    );
-    const mount = (key: string) =>
-      mountCustomSurface(surface, null, {
-        key,
-        bindings: [{ actionKey: "open", commandId: "surface.open" }],
-        nativeAdmission: admitSnapshot,
-      });
-    const first = requiredProjection(View({ children: [mount("first"), mount("second")] }));
-    const second = requiredProjection(View({ children: [mount("first"), mount("second")] }));
-    const keyedIds = first.scene.nodes
-      .filter((node) => node.bindings.some((binding) => binding.commandId === "surface.open"))
-      .map((node) => node.bindings[0]?.actionId);
-    const repeatedIds = second.scene.nodes
-      .filter((node) => node.bindings.some((binding) => binding.commandId === "surface.open"))
-      .map((node) => node.bindings[0]?.actionId);
-
-    expect(keyedIds).toHaveLength(2);
-    expect(keyedIds).toEqual(repeatedIds);
-    expect(new Set(keyedIds)).toHaveProperty("size", 2);
-    const projectedBindings = first.scene.nodes.flatMap((node) => node.bindings);
-    expect(projectedBindings).toHaveLength(2);
-    expect(projectedBindings.every((binding) => !("actionKey" in binding))).toBe(true);
-
-    const mounted = mount("retained");
-    const resolved = resolveViewportElement(mounted, { viewport: { columns: 20, rows: 4 } });
-    expect(resolved.props.bindings).toMatchObject([{ actionKey: "open" }]);
-    const projected = requiredProjection(mounted);
-    const retainedBinding = projected.scene.nodes
-      .flatMap((node) => node.bindings)
-      .find((binding) => binding.commandId === "surface.open");
-    expect(retainedBinding).toBeDefined();
-    expect(retainedBinding).not.toHaveProperty("actionKey");
-
-    const explicitBinding: UIActionBinding = { actionId: "42", commandId: "surface.explicit" };
-    Reflect.set(explicitBinding, "actionKey", { invalid: true });
-    const explicit = requiredProjection(
-      mountCustomSurface(surface, null, {
-        bindings: [explicitBinding],
-        nativeAdmission: admitSnapshot,
-      }),
-    );
-    expect(explicit.scene.nodes.flatMap((node) => node.bindings)[0]?.actionId).toBe("42");
-
-    const legacy = requiredProjection(
-      mountCustomSurface(surface, null, {
-        bindings: [{ commandId: "surface.legacy" }],
-        nativeAdmission: admitSnapshot,
-      }),
-    );
-    expect(legacy.scene.nodes.flatMap((node) => node.bindings)[0]).toMatchObject({
-      commandId: "surface.legacy",
-    });
-    expect(legacy.scene.nodes.flatMap((node) => node.bindings)[0]).not.toHaveProperty("actionKey");
-  });
-
-  it("mounts bounded descriptor entries with semantic and hit-owner metadata", () => {
-    const contexts: CustomSurfaceRenderContext[] = [];
-    const surface = requiredSurface(
-      createCustomSurface({
-        alt: "regional telemetry",
-        protocol: "demo.telemetry",
-        render: (_slot: readonly string[], context) => {
-          contexts.push(context);
-          return {
-            cells: [
-              {
-                column: 0,
-                row: 0,
-                text: "A",
-                semanticOwner: "region-a",
-                hitOwner: "region.select.a",
-              },
-            ],
-            runs: [
-              {
-                column: 2,
-                row: 1,
-                text: "load 42%",
-                style: { foreground: "accent", attributes: ["bold"] },
-                semanticOwner: "region-a",
-              },
-            ],
-          };
-        },
-      }),
-    );
-
-    const mounted = mountCustomSurface(surface, ["region-a"], {
-      id: "telemetry",
-      nativeAdmission: admitSnapshot,
-      profile: "sytui-unicode-17-narrow-v1",
-    });
-    const resolved = resolveViewportElement(mounted, { viewport: { columns: 20, rows: 4 } });
-    const projection = requiredProjection(mounted);
-    const custom = projection.scene.nodes.find((node) => node.props.kind === "custom-surface");
-    const actionNode = projection.scene.nodes.find((node) =>
-      node.bindings.some((binding) => binding.commandId === "region.select.a"),
-    );
-    const artifacts = requiredArtifacts(projection);
-
-    expect(resolved.kind).toBe("custom-surface");
-    expect(resolved.props).toMatchObject({
-      alt: "regional telemetry",
-      id: "telemetry",
-      protocol: "demo.telemetry",
-    });
-    expect(resolved.children).toHaveLength(2);
-    expect(custom?.semantics).toMatchObject({
-      name: "regional telemetry",
-      role: "chart",
-      value: "Aload 42%",
-    });
-    expect(actionNode?.semantics).toMatchObject({ name: "region-a", role: "button" });
-    expect(actionNode?.style.interaction.focusable).toBe(true);
-    expect(actionNode?.style.layout.width).toMatchObject({ kind: "cells", value: 1 });
-    expect(actionNode?.bindings).toMatchObject([
-      {
-        commandId: "region.select.a",
-        keyboardRoutes: [{ keys: ["Enter"] }],
-        pointerRoutes: [{ button: "primary", gesture: "activate" }],
-      },
-    ]);
-    expect(artifacts.interaction.commandTargets).toContainEqual(
-      expect.objectContaining({ commandId: "region.select.a" }),
-    );
-    expect(artifacts.interaction.focusOrder).toContain(BigInt(requiredNodeId(actionNode)));
-    expect(contexts).toHaveLength(2);
-    expect(contexts[0]?.profile).toBe("sytui-unicode-17-narrow-v1");
-    expect(contexts[0]?.viewport).toEqual({ columns: 20, rows: 4 });
-  });
-
   it("uses admitted native widths for graphemes and ambiguous-width profiles", () => {
     const profiles: string[] = [];
     const surface = requiredSurface(
@@ -378,26 +212,6 @@ describe("mountCustomSurface", () => {
       kind: "text",
       props: { text: "chart unavailable" },
     });
-  });
-
-  it("can keep hit owners semantic-only when automatic actions are disabled", () => {
-    const surface = requiredSurface(
-      createCustomSurface({
-        alt: "static map",
-        protocol: "demo.static",
-        render: () => ({ runs: [{ column: 0, row: 0, text: "map", hitOwner: "site-a" }] }),
-      }),
-    );
-    const projection = requiredProjection(
-      mountCustomSurface(surface, null, {
-        autoBindHitOwners: false,
-        nativeAdmission: admitSnapshot,
-      }),
-    );
-    const site = projection.scene.nodes.find((node) => node.semantics?.name === "site-a");
-
-    expect(site?.semantics?.role).toBe("cell");
-    expect(site?.bindings).toEqual([]);
   });
 
   it("does not project an unadmitted descriptor", () => {

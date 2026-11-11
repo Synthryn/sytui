@@ -73,7 +73,7 @@ export interface MotionAnimationInput {
   readonly timing?: MotionTimingInput;
 }
 
-/** Bounded declaration record forwarded without TypeScript semantic lowering. */
+/** Bounded declaration record forwarded as authored. */
 export interface MotionAuthoringInput {
   readonly policy?: MotionPolicy;
   readonly transitions?: readonly MotionTransitionInput[];

@@ -8,10 +8,7 @@ import {
   HitTester,
 } from "@sytui/core";
 import { buttonView, stackView } from "./native-scene-fixtures.ts";
-import {
-  HostIdentityReconciler,
-  lowerSemanticTreeWithMetadata,
-} from "../../sytui-jsx/src/index.ts";
+import { HostIdentityReconciler } from "../../sytui-jsx/src/index.ts";
 import {
   createInputInteractionArtifactSnapshot,
   createNativeSession,
@@ -35,7 +32,7 @@ function pointerRoot(
     readonly generation: string;
   }[];
 }> {
-  const lowered = lowerSemanticTreeWithMetadata(
+  const reconciled = reconciler.reconcile(
     stackView({
       id: "root",
       style: { interaction: { pointerEvents } },
@@ -54,23 +51,10 @@ function pointerRoot(
         }),
       ],
     }),
-    {
-      baseRevision: null,
-      revision: 1n,
-      sessionGeneration: 1n,
-      viewport,
-    },
   );
-  if (!lowered.ok) throw new Error(lowered.error.code);
-  const reconciled = reconciler.reconcile(lowered.value.nativeRoot);
-  const identities = [...lowered.value.targetIdentities.entries()];
-  const button = identities.find(([publicNode]) => publicNode === "1");
-  const content = identities.find(([publicNode]) => publicNode !== "1");
-  if (button === undefined || content === undefined)
-    throw new Error("public Button target identities are incomplete");
   const targetBindings = [
-    ["1", button[1]],
-    ["2", content[1]],
+    ["1", "root/key:1"],
+    ["2", "root"],
   ].map(([publicNode, hostIdentity]) => {
     const handle = reconciled.handles.get(hostIdentity);
     if (handle === undefined) throw new Error(`native handle is missing for ${publicNode}`);

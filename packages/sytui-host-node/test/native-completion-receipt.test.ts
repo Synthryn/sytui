@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buttonView, stackView } from "./native-scene-fixtures.ts";
-import {
-  HostIdentityReconciler,
-  lowerSemanticTreeWithMetadata,
-} from "../../sytui-jsx/src/index.ts";
+import { HostIdentityReconciler } from "../../sytui-jsx/src/index.ts";
 import { loadedNativeSession } from "../src/native-binding.ts";
 import { createNativeSession, type NativeCommitContext } from "../src/index.ts";
 import type { NativeSessionHandle } from "../src/native-public-types.ts";
@@ -81,15 +78,12 @@ describe("native completion receipt adapter", () => {
 });
 
 function commitRoot(): Readonly<{ encoded: Uint8Array; context: NativeCommitContext }> {
-  const lowered = lowerSemanticTreeWithMetadata(
+  const reconciled = new HostIdentityReconciler().reconcile(
     stackView({
       id: "root",
       children: [buttonView({ id: 1n, label: "Go", commandId: "go" })],
     }),
-    { baseRevision: null, revision: 1n, sessionGeneration: 1n, viewport },
   );
-  if (!lowered.ok) throw new Error(lowered.error.code);
-  const reconciled = new HostIdentityReconciler().reconcile(lowered.value.nativeRoot);
   return {
     encoded: reconciled.encoded,
     context: { sessionGeneration: "1", sceneRevision: "1", rootEpoch: "1", ...viewport },

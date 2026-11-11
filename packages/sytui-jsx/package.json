@@ -2,7 +2,7 @@
   "name": "@sytui/jsx",
   "version": "0.0.0",
   "private": true,
-  "description": "SyTUI native element model, reconciler and semantic lowering",
+  "description": "SyTUI native element model and host identity reconciler",
   "license": "MIT",
   "files": [
     "dist/*.bundle.js",

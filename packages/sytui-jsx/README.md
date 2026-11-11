@@ -1,22 +1,22 @@
 # @sytui/jsx
 
-Owns SyTUI's framework-neutral semantic element values and their lowering. It
+Owns SyTUI's framework-neutral semantic element values and the host identity
+reconciler that encodes them for the native host. It
 is the internal model the `@sytui/react` renderer produces and the native host
 consumes; it is not an application authoring entry point. Applications author
 one React root with `@sytui/react`. It does not require React, Preact, a DOM, or
 a terminal handle.
 
 `UIElement` values are immutable, bounded semantic descriptions.
-`lowerSemanticTree` turns a tree into a validated `SceneSnapshot` for the native
-component reconciler; the native bridge owns layout, frame construction, and
-terminal output. Applications are hosted by one `@sytui/react` root through
+`HostIdentityReconciler` turns a tree into native mutation batches; the native
+bridge owns layout, frame construction, and terminal output. Applications are hosted by one `@sytui/react` root through
 `run`; this package has no application entry point of its own. No
 DOM, framework object, or terminal handle crosses this package.
 
 Interactive props use explicit semantic `bindings`: every action carries both
 keyboard routes and pointer routes. Callback functions are not serialized into
-terminal props; register them in a `UIActionRegistry` and dispatch a committed
-scene input so keyboard and pointer routes resolve to the same command handler.
+terminal props; register them in a `UIActionRegistry` so keyboard and pointer routes resolve to
+the same command handler.
 Adapters that temporarily own a shared command should use
 `registry.registerLease(commandId, handler)`. The returned opaque lease releases
 only that registration, so layered owners can tear down in either order while
@@ -191,9 +191,6 @@ same check with `UIComponent<Props>`; unknown keys become a type error instead
 of silently disappearing during normalization. Low-level `createElement`
 remains intentionally open for bounded extension records, so integrations can
 preserve namespaced metadata without widening catalogue component props.
-
-Pass `theme` and `styleEnvironment` to `lowerSemanticTree` when semantic
-lowering needs a non-default theme, ASCII glyphs, or `NO_COLOR` behavior.
 
 ## Packed consumer check
 

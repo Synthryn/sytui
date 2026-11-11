@@ -143,6 +143,7 @@ rerender }`.
 ### Removed
 
 - The component catalogue (`spec/sytui/component-catalogue.*`, `@sytui/spec` `COMPONENT_CATALOGUE_METADATA`, Rust `sytui-protocol` `component_catalogue`, `scripts/legacy/*`, `npm run catalogue:*`), the dense-community semantic fixture, the catalogue gallery/pilot/reference qualification pages and the legacy-root commit benchmark scenario. The Kitty qualification scenarios and `scripts/bench/commit.mjs` run on the direct `run()` / `sytui/testing` path.
+- `NativeLayoutProbe` (`@sytui/host-node`) and the `@sytui/jsx` semantic lowering (`lowerSemanticTree`, `lowerSemanticTreeWithMetadata`, `projectNativeTree`, `semanticArtifactsForScene`, `semanticStyleState`, `actionIdForKey`) with their tests; `scripts/bench/commit.mjs` no longer counts layout probes. The TypeScript `StyleCompiler` stays: `StyleRetention` compiles host styles with it.
 - The Zensical documentation website (`docs/site`, `zensical.toml`, `docs/requirements*.txt`, the CI `docs` job, `npm run docs:*`, the generated component and Tailwind reference pages and their link/cookbook checks). The showcase is the component documentation; `docs/getting-started.md` and `docs/architecture.md` are rewritten for the current API and architecture.
 - The native per-token class classifier and its host loader.
 - The Rust style bundle, its source scanner and `style-bundle` binary.

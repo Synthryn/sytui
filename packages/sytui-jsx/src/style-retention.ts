@@ -16,7 +16,7 @@ import {
   createNativeBackgroundIntentResolver,
   type NativeBackgroundIntent,
   type NativeBackgroundIntentResolver,
-} from "./semantic-native-style.ts";
+} from "./native-background-intent.ts";
 import { isNativeDefaultStyle } from "./mutation-batching.ts";
 import type { SlicePropertyValue } from "./mutation-slice.ts";
 

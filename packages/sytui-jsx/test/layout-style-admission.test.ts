@@ -7,12 +7,7 @@ import {
   type UILayoutStyle,
 } from "../src/types.ts";
 import { createStyleCompiler } from "@sytui/core";
-import {
-  HostIdentityReconciler,
-  createElement,
-  lowerSemanticTreeWithMetadata,
-  type UIStyle,
-} from "../src/index.ts";
+import { HostIdentityReconciler, createElement, type UIStyle } from "../src/index.ts";
 import { hostStylesFor } from "../src/host-values.ts";
 import type { SlicePropertyValue } from "../src/mutation-slice.ts";
 
@@ -342,23 +337,6 @@ function styleFor(layout: UILayoutStyle): UIStyle {
   return { layout };
 }
 
-function projectionFor(layout: UILayoutStyle) {
-  const result = lowerSemanticTreeWithMetadata(
-    createElement("view", {
-      style: styleFor(layout),
-      children: createElement("text", { text: "x" }),
-    }),
-    {
-      baseRevision: null,
-      revision: 1n,
-      sessionGeneration: 1n,
-      viewport: { columns: 20, rows: 4 },
-    },
-  );
-  if (!result.ok) throw new Error(result.error.code);
-  return result.value;
-}
-
 function styleValueFor(layout: UILayoutStyle): UIPropValue {
   return createElement("view", { style: styleFor(layout) }).props.style ?? null;
 }
@@ -374,12 +352,12 @@ describe("canonical JSX layout admission", () => {
     expect(hostStylesFor(element)).toEqual(new Map([[entry.property, entry.host]]));
   });
 
-  it.each(LAYOUT_ADMISSION_CASES)("projects $name to a native layout", (entry) => {
-    const projected = projectionFor(entry.layout);
-    expect(projected.nativeRoot.props.style).toMatchObject({
-      layout: { [entry.property]: entry.expected },
+  it.each(LAYOUT_ADMISSION_CASES)("reconciles $name for the native host", (entry) => {
+    const element = createElement("view", {
+      style: styleFor(entry.layout),
+      children: createElement("text", { text: "x" }),
     });
-    expect(() => new HostIdentityReconciler().reconcile(projected.nativeRoot)).not.toThrow();
+    expect(() => new HostIdentityReconciler().reconcile(element)).not.toThrow();
   });
 
   it("rejects unknown layout keys in both authoring paths", () => {

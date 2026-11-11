@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { DARK_THEME, compileStyle, type StyleCompileInput } from "@sytui/core";
-import { Overlay, Text, View, lowerSemanticTree, semanticArtifactsForScene } from "../src/index.ts";
 
 const STYLE_CORPUS: readonly {
   readonly name: string;
@@ -82,32 +81,6 @@ function requireStyle(input: StyleCompileInput) {
   return result.value;
 }
 
-function requireScene(element: Parameters<typeof lowerSemanticTree>[0]) {
-  const result = lowerSemanticTree(element, {
-    baseRevision: null,
-    revision: 1n,
-    sessionGeneration: 1n,
-    theme: DARK_THEME,
-    viewport: { columns: 20, rows: 4 },
-  });
-  if (!result.ok) throw new Error(result.error.code);
-  return result.value;
-}
-
-function requireArtifacts(scene: ReturnType<typeof requireScene>) {
-  const result = semanticArtifactsForScene(scene, null);
-  if (!result.ok) throw new Error(result.error.code);
-  return result.value;
-}
-
-function textNodeId(scene: ReturnType<typeof requireScene>, text: string): bigint {
-  const node = scene.nodes.find(
-    (candidate) => candidate.props.kind === "text" && candidate.props.text === text,
-  );
-  if (node === undefined) throw new Error(`text node ${text} is missing`);
-  return BigInt(node.id);
-}
-
 describe("current layout and style compatibility corpus", () => {
   it("keeps representative style IR values stable and repeatable", () => {
     for (const fixture of STYLE_CORPUS) {
@@ -118,57 +91,5 @@ describe("current layout and style compatibility corpus", () => {
       expect(first.ir.paint, fixture.name).toMatchObject(fixture.expected.paint);
       expect(first.ir.interaction, fixture.name).toMatchObject(fixture.expected.interaction);
     }
-  });
-
-  it("preserves semantic focus scopes and layers for a styled scene", () => {
-    const scene = requireScene(
-      View({
-        style: { layout: { direction: "row", gap: 1, padding: 1, overflow: "clip" } },
-        children: [
-          Text({ id: "left", text: "left", style: { interaction: { focusable: true } } }),
-          Text({
-            id: "right",
-            text: "right",
-            style: { interaction: { focusable: true, pointerEvents: "none" } },
-          }),
-          Overlay({
-            id: "dialog",
-            layer: "modal",
-            children: Text({
-              id: "dialog-action",
-              text: "open",
-              style: { interaction: { focusable: true } },
-            }),
-          }),
-        ],
-      }),
-    );
-    const artifacts = requireArtifacts(scene);
-    const leftId = textNodeId(scene, "left");
-    const rightId = textNodeId(scene, "right");
-    const dialogActionId = textNodeId(scene, "open");
-    const sceneRoot = scene.nodes.find((node) => node.children.includes(leftId.toString()));
-
-    expect(sceneRoot?.style.layout).toMatchObject({
-      direction: "row",
-      gap: 1,
-      padding: 1,
-      overflow: "clip",
-    });
-    expect(artifacts.interaction.focusOrder).toEqual([leftId, rightId, dialogActionId]);
-    expect(artifacts.interaction.targets).toContainEqual(
-      expect.objectContaining({ nodeId: leftId, layer: "content", focusable: true }),
-    );
-    expect(artifacts.interaction.targets).toContainEqual(
-      expect.objectContaining({ nodeId: dialogActionId, layer: "modal", focusable: true }),
-    );
-    expect(artifacts.interaction.focusScopes).toEqual([
-      { id: "root", inert: true, nodeIds: [leftId, rightId] },
-      { id: "modal", modal: true, nodeIds: [dialogActionId], parentId: "root" },
-    ]);
-
-    expect(artifacts.interaction.targets).toContainEqual(
-      expect.objectContaining({ nodeId: rightId, pointerEvents: "none" }),
-    );
   });
 });

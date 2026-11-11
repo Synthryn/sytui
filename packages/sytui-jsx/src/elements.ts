@@ -1,4 +1,3 @@
-import { copyDefaultTextSelection } from "./text-selection-intent.ts";
 import { UIInputError, MAX_CHILDREN, MAX_PROP_DEPTH, MAX_PROPS } from "./shared.ts";
 import { copyElementActionResolver } from "./element-actions.ts";
 import { copyElementLifecycleMetadata, copyElementUnmountMetadata } from "./element-lifecycle.ts";
@@ -76,7 +75,6 @@ export function copyElementMetadata(
     );
   }
   copyElementActionResolver(source, target);
-  copyDefaultTextSelection(source, target);
   copyInputControllerMetadata(source, target);
   copyOverlayInvokerMetadata(source, target);
   copyElementLifecycleMetadata(source, target);
@@ -320,7 +318,6 @@ function resolveViewportTreeAt(
       const component = componentIdentities.get(resolved);
       if (component !== undefined) componentIdentities.set(projected, component);
       copyElementActionResolver(resolved, projected);
-      copyDefaultTextSelection(resolved, projected);
       copyInputControllerMetadata(resolved, projected);
       copyOverlayInvokerMetadata(resolved, projected);
       copyElementLifecycleMetadata(resolved, projected);
@@ -571,7 +568,6 @@ function withKey(element: UIElement, key: UIKey | null | undefined): UIElement {
   if (component !== undefined) componentIdentities.set(keyed, component);
   const viewportFactory = viewportFactories.get(element);
   if (viewportFactory !== undefined) viewportFactories.set(keyed, viewportFactory);
-  copyDefaultTextSelection(element, keyed);
   copyElementLifecycleMetadata(element, keyed);
   copyOverlayInvokerMetadata(element, keyed);
   copyElementUnmountMetadata(element, keyed);
