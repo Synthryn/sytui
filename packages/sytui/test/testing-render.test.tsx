@@ -1,5 +1,5 @@
 /** @jsxImportSource sytui */
-import { createElement, useState, type ReactElement } from "react";
+import { Component, createElement, useState, type ReactElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "../src/index.ts";
 import { render, type RenderResult } from "../src/testing.ts";
@@ -37,6 +37,22 @@ function Counter(): ReactElement {
   );
 }
 
+class Boundary extends Component<{ readonly children: ReactNode }, { readonly failed: boolean }> {
+  static getDerivedStateFromError(): { readonly failed: boolean } {
+    return { failed: true };
+  }
+
+  override state = { failed: false };
+
+  override render(): ReactNode {
+    return this.state.failed ? createElement("text", null, "recovered") : this.props.children;
+  }
+}
+
+function Broken(): ReactElement {
+  throw new Error("boom");
+}
+
 describe("sytui/testing render", () => {
   afterEach(async () => {
     await mounted?.unmount();
@@ -50,6 +66,23 @@ describe("sytui/testing render", () => {
     expect(getByText("count 1")).toBeDefined();
     await user.keyboard("{Tab}{Enter}");
     expect(frame()).toContain("count 2");
+  });
+
+  it("renders an error boundary's fallback and keeps its siblings", async () => {
+    const { frame } = await mount(
+      createElement(
+        "view",
+        null,
+        createElement(Boundary, null, createElement(Broken)),
+        createElement("text", null, "sibling"),
+      ),
+    );
+    expect(frame()).toContain("recovered");
+    expect(frame()).toContain("sibling");
+  });
+
+  it("fails the application when no boundary catches a render error", async () => {
+    await expect(render(createElement(Broken))).rejects.toThrow("boom");
   });
 
   it("orders onPressStart, onPressEnd and onPress", async () => {

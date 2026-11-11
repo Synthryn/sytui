@@ -96,8 +96,13 @@ export interface DirectRootOptions {
    * microtask scheduling.
    */
   readonly gate?: ReactHostFrameGate;
-  /** React's uncaught, caught and recoverable error callbacks. Defaults to rethrowing on a microtask. */
+  /** React's uncaught-error callback. Defaults to rethrowing on a microtask. */
   readonly onError?: (error: unknown) => void;
+  /**
+   * Observes an error React handled itself: one an error boundary caught, or one it recovered
+   * from by rendering again. The tree keeps running, so this never fails the application.
+   */
+  readonly onHandledError?: (error: unknown) => void;
 }
 
 export interface DirectRoot extends DirectCommitSource {
@@ -286,6 +291,7 @@ function createHostConfig(
 export function createDirectRoot(options: DirectRootOptions): DirectRoot {
   const gate = options.gate ?? INACTIVE_GATE;
   const onError = options.onError ?? rethrowLater;
+  const onHandledError = options.onHandledError ?? noop;
   const classPolicy = options.classPolicy ?? NO_CLASSES;
   const sink = new DirectSink({
     nodeAllocator: options.nodeAllocator,
@@ -309,8 +315,8 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     null,
     "sytui-react-",
     onError,
-    onError,
-    onError,
+    onHandledError,
+    onHandledError,
     noop,
   );
   if (!isOpaqueRoot(candidate)) throw new ReactHostError("react host root is unavailable");

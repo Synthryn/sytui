@@ -252,6 +252,11 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   const signals = new DirectFrameSignals();
   const root = createDirectRoot({
     onError: signals.fail,
+    onHandledError: (error) => {
+      logEvent("warn", "sytui.react.error-handled", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+    },
     nodeAllocator,
     transactionAllocator,
     classPolicy: createDirectClassPolicy(compilers.compiler, options.strictUtilities),
