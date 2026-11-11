@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:f
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { assertPackedRemoval } from "../legacy/check-removal.mjs";
+import { assertPackedRemoval } from "../check/check-removal.mjs";
 import { packagedClosureArchives } from "./packaged-closure.mjs";
 
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";

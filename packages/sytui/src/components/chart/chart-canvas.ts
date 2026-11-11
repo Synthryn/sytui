@@ -1,0 +1,272 @@
+import {
+  MAX_CANVAS_COMMANDS,
+  type CanvasColorObject,
+  type CanvasCommand,
+  type CanvasShape,
+} from "../shared/canvas-codec.ts";
+import {
+  createChartGeometry,
+  type ChartGeometry,
+  type ChartGeometryOptions,
+} from "./chart-axes.ts";
+import {
+  decimateChartModel,
+  scaleChartValue,
+  type ChartModel,
+  type ChartPoint,
+  type ChartSeries,
+} from "./chart-model.ts";
+
+/** Logical pixels per terminal cell column and row on the retained canvas. */
+const CHART_CELL_WIDTH_PX = 8;
+const CHART_CELL_HEIGHT_PX = 16;
+
+/** Resolved RGBA overrides for the vector chart layers. */
+interface ChartPaintPalette {
+  readonly plot?: CanvasColorObject;
+  readonly axes?: CanvasColorObject;
+  readonly ticks?: CanvasColorObject;
+  readonly line?: CanvasColorObject;
+  readonly bar?: CanvasColorObject;
+  readonly area?: CanvasColorObject;
+}
+
+const FREEZE = Object.freeze;
+const rgb = (red: number, green: number, blue: number): CanvasColorObject =>
+  FREEZE({ alpha: 255, blue, green, red });
+
+const DEFAULT_CHART_PAINT_PALETTE: Required<ChartPaintPalette> = FREEZE({
+  area: rgb(96, 96, 96),
+  axes: rgb(170, 170, 170),
+  bar: rgb(80, 160, 220),
+  line: rgb(80, 220, 220),
+  plot: rgb(32, 32, 32),
+  ticks: rgb(128, 128, 128),
+});
+
+/** One chart may spend at most this many path commands; the canvas payload cap is the binding limit. */
+const MAX_CHART_CANVAS_COMMANDS = Math.min(MAX_CANVAS_COMMANDS, 3_000);
+const COMMANDS_PER_BAR = 5;
+const DOT_LENGTH_PX = 0.01;
+
+export interface ChartCanvasOptions extends ChartGeometryOptions {
+  readonly palette?: ChartPaintPalette;
+  readonly showAxes?: boolean;
+  readonly showTicks?: boolean;
+}
+
+/** Vector layers for a chart plus the cell geometry they were derived from. */
+export interface ChartCanvas {
+  readonly geometry: ChartGeometry;
+  readonly shapes: readonly CanvasShape[];
+}
+
+export interface PixelPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+interface Plot {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+/**
+ * Derive anti-aliased vector shapes (logical pixels, canvas-local) for a chart
+ * sized `width` x `height` cells. Text such as tick labels and legend entries
+ * is not rasterized; the cell fallback and semantic summary carry it.
+ */
+export function chartCanvas(
+  source: ChartModel,
+  width: number,
+  height: number,
+  options: ChartCanvasOptions = {},
+): ChartCanvas {
+  const model = boundedSeriesPoints(source);
+  const geometry = createChartGeometry(model, { ...options, height, width });
+  const palette = { ...DEFAULT_CHART_PAINT_PALETTE, ...options.palette };
+  const plot = plotPixels(geometry);
+  const shapes: CanvasShape[] = [
+    { fill: palette.plot, path: rectangle(plot.left, plot.top, plot.right, plot.bottom) },
+  ];
+  if (options.showAxes !== false) {
+    shapes.push({
+      path: [
+        ["M", plot.left, plot.bottom],
+        ["L", plot.right, plot.bottom],
+        ["M", plot.left, plot.top],
+        ["L", plot.left, plot.bottom],
+      ],
+      stroke: palette.axes,
+      strokeWidth: 1,
+    });
+  }
+  if (options.showTicks !== false) {
+    const ticks = tickCommands(geometry, plot);
+    if (ticks.length > 0) shapes.push({ path: ticks, stroke: palette.ticks, strokeWidth: 1 });
+  }
+  for (const series of model.series) {
+    const shape = seriesShape(series, model, geometry, plot, palette);
+    if (shape !== undefined) shapes.push(shape);
+  }
+  return FREEZE({ geometry, shapes: FREEZE(shapes) });
+}
+
+/** Keep the command total inside the canvas budget regardless of series count. */
+function boundedSeriesPoints(model: ChartModel): ChartModel {
+  const perSeries = Math.max(
+    2,
+    Math.floor(MAX_CHART_CANVAS_COMMANDS / (COMMANDS_PER_BAR * Math.max(1, model.series.length))),
+  );
+  return model.series.some((series) => series.points.length > perSeries)
+    ? decimateChartModel(model, { maxOutputPoints: perSeries })
+    : model;
+}
+
+function plotPixels(geometry: ChartGeometry): Plot {
+  const left = geometry.plot.left * CHART_CELL_WIDTH_PX;
+  const top = geometry.plot.top * CHART_CELL_HEIGHT_PX;
+  return {
+    bottom: top + geometry.plot.height * CHART_CELL_HEIGHT_PX,
+    left,
+    right: left + geometry.plot.width * CHART_CELL_WIDTH_PX,
+    top,
+  };
+}
+
+function rectangle(left: number, top: number, right: number, bottom: number): CanvasCommand[] {
+  return [["M", left, top], ["L", right, top], ["L", right, bottom], ["L", left, bottom], ["Z"]];
+}
+
+/** Cell-centre sample positions keep the vector geometry aligned with the cell route. */
+function samplePoint(
+  point: ChartPoint,
+  model: ChartModel,
+  geometry: ChartGeometry,
+): PixelPoint | null {
+  if (point.state !== "valid" || point.x === null || point.value === null) return null;
+  const xRatio = scaleChartValue(point.x, model.scales.x);
+  const yRatio = scaleChartValue(point.value, model.scales.y);
+  if (xRatio === null || yRatio === null) return null;
+  const { plot } = geometry;
+  return {
+    x: (plot.left + xRatio * Math.max(0, plot.width - 1) + 0.5) * CHART_CELL_WIDTH_PX,
+    y: (plot.top + (1 - yRatio) * Math.max(0, plot.height - 1) + 0.5) * CHART_CELL_HEIGHT_PX,
+  };
+}
+
+function tickCommands(geometry: ChartGeometry, plot: Plot): CanvasCommand[] {
+  const commands: CanvasCommand[] = [];
+  for (const tick of geometry.xAxis.ticks) {
+    if (!tick.visible) continue;
+    const x = plot.left + (tick.position + 0.5) * CHART_CELL_WIDTH_PX;
+    commands.push(["M", x, plot.bottom], ["L", x, plot.bottom - CHART_CELL_HEIGHT_PX / 2]);
+  }
+  for (const tick of geometry.yAxis.ticks) {
+    if (!tick.visible) continue;
+    const y = plot.top + (tick.position + 0.5) * CHART_CELL_HEIGHT_PX;
+    commands.push(["M", plot.left, y], ["L", plot.left + CHART_CELL_WIDTH_PX, y]);
+  }
+  return commands;
+}
+
+function seriesShape(
+  series: ChartSeries,
+  model: ChartModel,
+  geometry: ChartGeometry,
+  plot: Plot,
+  palette: Required<ChartPaintPalette>,
+): CanvasShape | undefined {
+  const sequence = series.points.map((point) => samplePoint(point, model, geometry));
+  const path =
+    series.kind === "line"
+      ? polylineCommands(sequence)
+      : series.kind === "area"
+        ? areaCommands(sequence, plot)
+        : barCommands(sequence, plot, model, geometry);
+  if (path.length === 0) return undefined;
+  if (series.kind === "line") {
+    return { cap: "round", join: "round", path, stroke: palette.line, strokeWidth: 2 };
+  }
+  return { fill: series.kind === "area" ? palette.area : palette.bar, path };
+}
+
+/**
+ * Missing samples break the line; an isolated sample becomes a dot-length
+ * segment so it stays drawable.
+ */
+export function polylineCommands(points: readonly (PixelPoint | null)[]): CanvasCommand[] {
+  const commands: CanvasCommand[] = [];
+  let run: PixelPoint[] = [];
+  const flush = (): void => {
+    const [first, ...rest] = run;
+    if (first !== undefined) {
+      commands.push(["M", first.x, first.y]);
+      if (rest.length === 0) commands.push(["L", first.x + DOT_LENGTH_PX, first.y]);
+      for (const point of rest) commands.push(["L", point.x, point.y]);
+    }
+    run = [];
+  };
+  for (const point of points) {
+    if (point === null) flush();
+    else run.push(point);
+  }
+  flush();
+  return commands;
+}
+
+/** One closed polygon per run of consecutive samples; the public model never invents data. */
+function areaCommands(points: readonly (PixelPoint | null)[], plot: Plot): CanvasCommand[] {
+  const commands: CanvasCommand[] = [];
+  let run: PixelPoint[] = [];
+  const flush = (): void => {
+    const first = run[0];
+    const last = run.at(-1);
+    if (first !== undefined && last !== undefined && run.length >= 2) {
+      commands.push(
+        ["M", first.x, first.y],
+        ...run.slice(1).map((point): CanvasCommand => ["L", point.x, point.y]),
+        ["L", last.x, plot.bottom],
+        ["L", first.x, plot.bottom],
+        ["Z"],
+      );
+    }
+    run = [];
+  };
+  for (const point of points) {
+    if (point === null) flush();
+    else run.push(point);
+  }
+  flush();
+  return commands;
+}
+
+function barCommands(
+  points: readonly (PixelPoint | null)[],
+  plot: Plot,
+  model: ChartModel,
+  geometry: ChartGeometry,
+): CanvasCommand[] {
+  const valid = points.flatMap((point) => (point === null ? [] : [point]));
+  if (valid.length === 0) return [];
+  const baseline = scaleChartValue(0, model.scales.y);
+  const baselineY =
+    baseline === null
+      ? plot.bottom
+      : (geometry.plot.top + (1 - baseline) * Math.max(0, geometry.plot.height - 1) + 0.5) *
+        CHART_CELL_HEIGHT_PX;
+  const barWidth =
+    Math.max(1, Math.floor(geometry.plot.width / Math.max(1, valid.length * 2))) *
+    CHART_CELL_WIDTH_PX;
+  const commands: CanvasCommand[] = [];
+  for (const point of valid) {
+    const left = Math.max(plot.left, point.x - barWidth / 2);
+    const right = Math.min(plot.right, left + barWidth);
+    commands.push(
+      ...rectangle(left, Math.min(point.y, baselineY), right, Math.max(point.y, baselineY)),
+    );
+  }
+  return commands;
+}

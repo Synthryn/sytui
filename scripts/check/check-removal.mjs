@@ -239,7 +239,7 @@ const GENERATED_OR_EXTERNAL_DIRECTORIES = new Set([
   "target",
 ]);
 const PRIVATE_PROCESS_FILES = new Set(["AGENTS.md", "PLAN.md"]);
-const REMOVAL_GUARD_PATH = "scripts/legacy/check-removal.mjs";
+const REMOVAL_GUARD_PATH = "scripts/check/check-removal.mjs";
 const REMOVAL_ASSERTION_PATHS = new Set([
   "packages/sytui-core/test/layout-engine-removal.test.ts",
   "packages/sytui-core/test/public-import.test.mjs",

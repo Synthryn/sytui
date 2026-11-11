@@ -1,6 +1,6 @@
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
 import type { DirectHandle } from "@sytui/react";
-import { encodeCanvasShapes, type CanvasShape } from "@sytui/ui";
+import { encodeCanvasShapes, type CanvasShape } from "../shared/canvas-codec.ts";
 import { boundedCells, cellFallback, cells, safeText } from "../shared/cell-fallback.ts";
 import {
   toIntrinsicProps,

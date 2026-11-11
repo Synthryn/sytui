@@ -20,7 +20,7 @@ import {
 import { dirname, isAbsolute, join, relative, resolve, sep, win32 } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
-import { assertPackedRemoval } from "../legacy/check-removal.mjs";
+import { assertPackedRemoval } from "../check/check-removal.mjs";
 
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const CLOSURE_SCHEMA_VERSION = "0.1";

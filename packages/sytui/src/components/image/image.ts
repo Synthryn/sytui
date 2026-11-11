@@ -2,15 +2,11 @@ import { createElement, type ReactElement, type ReactNode, type Ref } from "reac
 import type { DirectHandle } from "@sytui/react";
 import {
   createMediaSource,
-  normalizeImageCrop,
-  normalizeImageFit,
   MAX_MEDIA_ALT_LENGTH,
   MAX_MEDIA_DIMENSION,
   MAX_MEDIA_SURFACE_CELLS,
-  type ImageCrop,
-  type ImageFit,
   type MediaSource,
-} from "@sytui/ui";
+} from "../shared/media-contract.ts";
 import { cellFallback, cells, safeText } from "../shared/cell-fallback.ts";
 import {
   toIntrinsicProps,
@@ -19,7 +15,47 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 
-export type { ImageCrop, ImageFit, MediaSource };
+export type { MediaSource };
+export type ImageFit = "contain" | "cover" | "fill" | "none" | "scale-down";
+export interface ImageCrop {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export function normalizeImageFit(value: unknown): ImageFit | undefined {
+  return value === "contain" ||
+    value === "cover" ||
+    value === "fill" ||
+    value === "none" ||
+    value === "scale-down"
+    ? value
+    : undefined;
+}
+
+export function normalizeImageCrop(value: unknown, source?: MediaSource): ImageCrop | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const x: unknown = Reflect.get(value, "x");
+  const y: unknown = Reflect.get(value, "y");
+  const width: unknown = Reflect.get(value, "width");
+  const height: unknown = Reflect.get(value, "height");
+  if (
+    typeof x !== "number" ||
+    typeof y !== "number" ||
+    typeof width !== "number" ||
+    typeof height !== "number" ||
+    ![x, y, width, height].every(Number.isSafeInteger) ||
+    x < 0 ||
+    y < 0 ||
+    width < 1 ||
+    height < 1 ||
+    x + width > (source?.width ?? 4096) ||
+    y + height > (source?.height ?? 4096)
+  )
+    return undefined;
+  return { x, y, width, height };
+}
 
 export interface ImageRenderProps extends RenderValues {
   /** `loading` is set. */

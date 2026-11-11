@@ -8,10 +8,12 @@ import {
 import type { CellSurface, CellSurfaceFrame } from "@sytui/core";
 import type { DirectHandle } from "@sytui/react";
 import {
+  MAX_TERMINAL_SURFACE_COLUMNS,
+  MAX_TERMINAL_SURFACE_ROWS,
   TERMINAL_SURFACE_PROTOCOL,
   type TerminalSurfaceControllerLike,
   type TerminalSurfaceState,
-} from "@sytui/ui";
+} from "./terminal-surface-types.ts";
 import { boundedCells, cells, safeText } from "../shared/cell-fallback.ts";
 import {
   toIntrinsicProps,
@@ -20,10 +22,9 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 
+export { MAX_TERMINAL_SURFACE_COLUMNS, MAX_TERMINAL_SURFACE_ROWS };
 export type { CellSurface, CellSurfaceFrame, TerminalSurfaceState };
 
-export const MAX_TERMINAL_SURFACE_COLUMNS = 512;
-export const MAX_TERMINAL_SURFACE_ROWS = 512;
 export const TERMINAL_SURFACE_CLASS_NAME = "flex-col overflow-hidden";
 
 export interface TerminalSurfaceRenderProps extends RenderValues {

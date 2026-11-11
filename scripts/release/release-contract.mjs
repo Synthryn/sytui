@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
-import { assertTailwindCompatibilityContract } from "../legacy/tailwind-compatibility-contract.mjs";
-import { assertTailwindPropertyOrderContract } from "../legacy/generate-tailwind-property-order.mjs";
+import { assertTailwindCompatibilityContract } from "../build/tailwind-compatibility-contract.mjs";
+import { assertTailwindPropertyOrderContract } from "../build/generate-tailwind-property-order.mjs";
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const REVISION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)$/u;

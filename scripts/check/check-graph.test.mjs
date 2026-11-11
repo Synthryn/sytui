@@ -27,7 +27,7 @@ function fixture(overrides = {}) {
       "test:prepared": "node scripts/check/run-prepared-package-tests.mjs --root",
       test: "npm run test:release && npm run test --workspaces --if-present",
       "test:release": "node --test scripts/a.test.mjs scripts/b.test.mjs",
-      "check:removal": "node scripts/legacy/check-removal.mjs",
+      "check:removal": "node scripts/check/check-removal.mjs",
       pack: "npm run pack:check --workspaces --if-present",
       ...overrides,
     },

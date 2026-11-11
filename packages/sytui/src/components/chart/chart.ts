@@ -1,21 +1,22 @@
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
 import type { DirectHandle } from "@sytui/react";
+import { chartCanvas } from "./chart-canvas.ts";
 import {
-  chartCanvas,
-  decimateChartModel,
-  normalizeChart,
   padChartText,
   renderChartCells,
-  sanitizeChartText,
   truncateChartText,
   type ChartCellMode,
+  type ChartUnicodeProfile,
+} from "./chart-cell-renderer.ts";
+import {
+  decimateChartModel,
+  normalizeChart,
+  sanitizeChartText,
   type ChartDataState,
   type ChartModel,
   type ChartPointInput,
-  type ChartProfile,
   type ChartSeriesInput,
-  type ChartUnicodeProfile,
-} from "@sytui/ui";
+} from "./chart-model.ts";
 import { Canvas, MAX_CANVAS_CELLS } from "../canvas/canvas.ts";
 import { safeText } from "../shared/cell-fallback.ts";
 import {
@@ -25,7 +26,9 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 
-export type { ChartCellMode, ChartModel, ChartPointInput, ChartProfile, ChartSeriesInput };
+/** Cell Unicode profile, or the cell/paint/auto rendering preference. */
+export type ChartProfile = ChartUnicodeProfile | "cell" | "paint" | "auto";
+export type { ChartCellMode, ChartModel, ChartPointInput, ChartSeriesInput };
 
 export interface ChartRenderProps extends RenderValues {
   /** The model has no valid point. */

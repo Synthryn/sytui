@@ -29,7 +29,7 @@ import {
   packagedClosureArchives,
   resolveNpmInvocation,
 } from "../../../scripts/release/packaged-closure.mjs";
-import { assertPackedRemoval } from "../../../scripts/legacy/check-removal.mjs";
+import { assertPackedRemoval } from "../../../scripts/check/check-removal.mjs";
 import {
   addPackedExternalPackage,
   assertInstalledRuntimeGraph,
