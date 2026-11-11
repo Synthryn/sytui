@@ -67,6 +67,17 @@ function soleButton(view: Mounted): ReturnType<Mounted["queryByRole"]> {
   }
 }
 
+/** The first control of a row of several; null when its text is short enough to match elsewhere too. */
+function firstInRow(view: Mounted, line: string): ReturnType<Mounted["queryByText"]> {
+  const [head, ...rest] = line.split(/\s{2,}/u);
+  if (head === undefined || rest.length === 0) return null;
+  try {
+    return view.queryByText(head, { exact: false });
+  } catch {
+    return null;
+  }
+}
+
 /** Reaches the states a static render does not show: focus (Tab), hover, a held pointer press over the first text, its release (a trigger opens its overlay) and the first button pressed. */
 async function interact(view: Mounted, into: Set<string>, hoverDelay: number): Promise<void> {
   await view.user.keyboard("{Tab}");
@@ -79,10 +90,13 @@ async function interact(view: Mounted, into: Set<string>, hoverDelay: number): P
   const first = view
     .frame()
     .split("\n")
-    // Controls laid out in a row share a line: the text of the first one is the target.
-    .map((line) => line.trim().split(/\s{2,}/u)[0] ?? "")
+    .map((line) => line.trim())
     .find((line) => line !== "");
-  const target = first === undefined ? null : view.queryByText(first, { exact: false });
+  // Controls laid out in a row share a line: then the text of the first one is the target.
+  const target =
+    first === undefined
+      ? null
+      : (view.queryByText(first, { exact: false }) ?? firstInRow(view, first));
   if (target === null) return;
   await view.user.hover(target);
   if (hoverDelay > 0) await new Promise((resolve) => setTimeout(resolve, hoverDelay));
