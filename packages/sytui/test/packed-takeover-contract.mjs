@@ -250,7 +250,8 @@ await until(
 assert.equal(lastRenderedState, "failed");
 lifecycleState = "recovered";
 takeoverSource.setState(lifecycleState);
-await until(() => packedOutput.text().includes("packed consumer recovered"), "the recovered frame");
+// Differential rendering rewrites only the changed cells, so the unchanged "packed consumer " prefix is not re-emitted.
+await until(() => packedOutput.text().includes("recovered"), "the recovered frame");
 takeoverHandle.exit();
 await takeoverHandle.waitUntilExit();
 assert.deepEqual(packedInput.rawModes, [true, false], "raw mode was not restored on exit");
