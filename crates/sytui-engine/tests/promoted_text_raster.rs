@@ -354,3 +354,26 @@ fn promoted_text_never_draws_wider_than_the_cells_that_hold_it() {
 
     assert!(right <= 6 * CELL.0, "ink reaches x={right}, past the six label cells");
 }
+
+#[test]
+fn default_raster_text_columns_align_with_cell_boundaries() {
+    // Unstyled text is monospace sized to the probed cell width, so every
+    // glyph repeats exactly one cell to the right: same pixels, no drift.
+    let mut engine = labelled_card("HHHH", &[("opacity", PropertyValue::Integer(128)), white()]);
+    let frame = frame(&mut engine);
+    let surface = card_surface(&frame);
+    let background = [BACKGROUND[0], BACKGROUND[1], BACKGROUND[2], 128];
+    assert!(
+        (0..CELL.0).any(|x| (0..CELL.1).any(|y| pixel(surface, x, y) != background)),
+        "text is drawn into the surface"
+    );
+    for column in 0..3 {
+        for y in 0..CELL.1 {
+            for x in 0..CELL.0 {
+                let here = pixel(surface, column * CELL.0 + x, y);
+                let next = pixel(surface, (column + 1) * CELL.0 + x, y);
+                assert_eq!(here, next, "column {column} pixel ({x}, {y}) repeats one cell right");
+            }
+        }
+    }
+}

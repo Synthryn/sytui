@@ -576,3 +576,20 @@ fn colr_v0_layers_paint_with_their_cpal_colors() {
     // The text color is not used: no green anywhere.
     assert!(image.rgba.chunks_exact(4).all(|px| px[1] == 0));
 }
+
+#[test]
+fn mono_size_for_advance_makes_every_glyph_advance_one_cell() {
+    let mut system = FontSystem::new();
+    let request = FontRequest::mono();
+    // Cell widths from the terminal's cell-size probe, in logical pixels.
+    for cell_width in [7.0_f32, 8.0, 9.5, 16.0] {
+        let size = system.size_for_advance(&request, cell_width).expect("size");
+        let shaped = shape(&mut system, "iWm0.", &request, size);
+        for pair in shaped.glyphs().windows(2) {
+            let advance = pair[1].x - pair[0].x;
+            assert!((advance - cell_width).abs() < 0.01, "{advance} != {cell_width}");
+        }
+        assert!((shaped.advance() - 5.0 * cell_width).abs() < 0.05);
+    }
+    assert_eq!(system.size_for_advance(&request, 0.0), Err(ShapeError::InvalidSize));
+}

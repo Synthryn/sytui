@@ -241,7 +241,8 @@ pub fn rasterize(
     );
     for glyph in text.glyphs() {
         let face = text.faces().get(glyph.face)?;
-        let x = glyph.x * scale;
+        // Nudge by 1/1024 px so float error at a phase edge (7.9999 vs 8.0) never picks the previous phase.
+        let x = glyph.x * scale + 1.0 / 1024.0;
         let ix = x.floor();
         let phase = (((x - ix) * f32::from(PHASES)) as u8).min(PHASES - 1);
         let key = GlyphKey {

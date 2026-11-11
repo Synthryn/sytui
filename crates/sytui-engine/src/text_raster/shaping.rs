@@ -122,6 +122,31 @@ pub struct ShapedText {
 }
 
 impl FontSystem {
+    /// The size in logical pixels at which the request's primary glyph
+    /// advance (measured on `0`) equals `advance`; for a monospace family
+    /// that is the advance of every glyph, so a run lines up with cells
+    /// `advance` wide.
+    ///
+    /// # Errors
+    ///
+    /// See [`ShapeError`]; also [`ShapeError::InvalidSize`] for a
+    /// non-positive `advance` or a face without an advance for `0`.
+    pub fn size_for_advance(
+        &mut self,
+        request: &FontRequest,
+        advance: f32,
+    ) -> Result<f32, ShapeError> {
+        const PROBE_SIZE: f32 = 1000.0;
+        if !advance.is_finite() || advance <= 0.0 {
+            return Err(ShapeError::InvalidSize);
+        }
+        let unit = self.shape("0", request, PROBE_SIZE, &[])?.advance();
+        if unit <= 0.0 {
+            return Err(ShapeError::InvalidSize);
+        }
+        Ok(PROBE_SIZE * advance / unit)
+    }
+
     /// Shapes one line of `text` at `size` logical pixels.
     ///
     /// Each grapheme uses the first face in the request's fallback chain that

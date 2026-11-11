@@ -103,7 +103,7 @@ fn text_paint(node: &crate::node::RetainedNode) -> Option<TextPaint> {
             "mono" | "monospace" => FontFamily::Mono,
             other => FontFamily::Named(other.to_owned()),
         },
-        _ => FontFamily::Sans,
+        _ => FontFamily::Mono,
     };
     Some(TextPaint {
         color: [red, green, blue, alpha],
@@ -318,17 +318,29 @@ impl<'a> TextRaster<'a> {
         let device_scale = self.cell.height() as f32 / LOGICAL_CELL_HEIGHT;
         let nominal = LOGICAL_CELL_HEIGHT * f32::from(u8::try_from(paint.size).unwrap_or(1));
         let (system, atlas) = self.fonts.parts();
+        let mono_size = (paint.request.family == FontFamily::Mono)
+            .then(|| system.size_for_advance(&paint.request, cell_width as f32 / device_scale))
+            .transpose()
+            .map_err(|error| {
+                FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
+            })?;
         for run in runs(&frame) {
             let shape = |system: &mut FontSystem, size: f32| {
                 system.shape(&run.text, &paint.request, size, &[]).map_err(|error| {
                     FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
                 })
             };
-            // Fit the face's line height to the cell box, then reshape at that size.
-            let probe = shape(system, nominal)?;
-            let line = probe.ascent() + probe.descent();
-            let mut fitted = if line > 0.0 { nominal * nominal / line } else { nominal };
-            let mut shaped = if line > 0.0 { shape(system, fitted)? } else { probe };
+            // A monospace face is sized so its advance is the cell width, so
+            // columns land on cell boundaries; other faces fit their line
+            // height to the cell box.
+            let mut fitted = if let Some(size) = mono_size {
+                size
+            } else {
+                let line = shape(system, nominal)?;
+                let line = line.ascent() + line.descent();
+                if line > 0.0 { nominal * nominal / line } else { nominal }
+            };
+            let mut shaped = shape(system, fitted)?;
             // The face is proportional, the cells are not: a run never draws
             // wider than the cells that hold (and conceal) its text, so its
             // glyphs stay over their own cells.
