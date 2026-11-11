@@ -464,10 +464,7 @@ export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
     if (!isRecord(manifest.engines) || manifest.engines.node !== packageSet.nodeEngine) {
       throw new Error(`release ${manifest.name} Node engine is not ${packageSet.nodeEngine}`);
     }
-    const expectedEngines =
-      manifest.name === NATIVE_PACKAGE_NAME
-        ? { node: packageSet.nodeEngine, bun: packageSet.bunEngine }
-        : { node: packageSet.nodeEngine };
+    const expectedEngines = { node: packageSet.nodeEngine, bun: packageSet.bunEngine };
     if (canonicalJson(manifest.engines) !== canonicalJson(expectedEngines)) {
       throw new Error(`release ${manifest.name} declares a non-canonical engine set`);
     }

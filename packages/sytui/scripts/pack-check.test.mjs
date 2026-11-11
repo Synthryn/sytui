@@ -74,6 +74,13 @@ function writePackedSourceFixture(directory, notice) {
   writeFileSync(join(packageDirectory, "README.md"), "# sytui\n");
   writeFileSync(join(packageDirectory, "dist", "index.bundle.js"), "export {};\n");
   writeFileSync(join(packageDirectory, "dist", "index.d.ts"), "export {};\n");
+  mkdirSync(join(packageDirectory, "dist", "native"), { recursive: true });
+  writeFileSync(
+    join(packageDirectory, "dist", "native", "manifest.json"),
+    `${JSON.stringify({ artifacts: [] })}\n`,
+  );
+  writeFileSync(join(packageDirectory, "native-artifacts.json"), "{}\n");
+  writeFileSync(join(packageDirectory, "native-provenance-schema.json"), "{}\n");
   writeFileSync(join(packageDirectory, "LICENSE"), readFileSync(join(REPOSITORY_ROOT, "LICENSE")));
   writeFileSync(join(packageDirectory, "THIRD-PARTY-NOTICES"), notice);
 }
@@ -128,13 +135,10 @@ function runDirectChildTest({
   return { child, outputPath, markerPath, payload };
 }
 
-test("checks source and native package notices against their canonical files", () => {
+test("checks the sytui package notice against its canonical file", () => {
   const sourceDirectory = join(import.meta.dirname, "..");
-  const nativeDirectory = join(sourceDirectory, "..", "sytui-host-node");
-  for (const directory of [sourceDirectory, nativeDirectory]) {
-    const manifest = JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
-    assert.doesNotThrow(() => assertLegalAssets({ directory, manifest }));
-  }
+  const manifest = JSON.parse(readFileSync(join(sourceDirectory, "package.json"), "utf8"));
+  assert.doesNotThrow(() => assertLegalAssets({ directory: sourceDirectory, manifest }));
 });
 
 test("packed native legal assets include the canonical Unicode data attribution", () => {
@@ -148,7 +152,7 @@ test("packed native legal assets include the canonical Unicode data attribution"
     writePackedSourceFixture(validDirectory, nativeNotice);
     const validTarball = packFixture(validDirectory);
     assert.doesNotThrow(() =>
-      assertPackedLegalAssets("@sytui/host-node", validTarball, process.env),
+      assertPackedLegalAssets("@sytui/native-test-cell", validTarball, process.env),
     );
 
     const missingDirectory = join(temporaryDirectory, "missing-unicode-notice");
@@ -157,8 +161,8 @@ test("packed native legal assets include the canonical Unicode data attribution"
     writePackedSourceFixture(missingDirectory, noticeWithoutUnicode);
     const missingTarball = packFixture(missingDirectory);
     assert.throws(
-      () => assertPackedLegalAssets("@sytui/host-node", missingTarball, process.env),
-      /packed @sytui\/host-node THIRD-PARTY-NOTICES differs from canonical attribution/u,
+      () => assertPackedLegalAssets("@sytui/native-test-cell", missingTarball, process.env),
+      /packed @sytui\/native-test-cell THIRD-PARTY-NOTICES differs from canonical attribution/u,
     );
   } finally {
     rmSync(temporaryDirectory, { recursive: true, force: true });
@@ -243,7 +247,7 @@ test("accepts an absolute Bun worker path on every host platform", () => {
   assert.match(digest, /^[a-f0-9]{64}$/u);
 });
 
-test("rejects missing, altered, swapped, and omitted package notices", () => {
+test("rejects missing, altered, and omitted package notices", () => {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-pack-legal-fixture-"));
   const sourceNotice = readFileSync(join(SOURCE_PACKAGE_ROOT, "THIRD-PARTY-NOTICES"));
   const nativeNotice = readFileSync(join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES"));
@@ -267,23 +271,10 @@ test("rejects missing, altered, swapped, and omitted package notices", () => {
       /sytui THIRD-PARTY-NOTICES differs from canonical attribution/u,
     );
 
-    for (const [name, notice, expected] of [
-      ["sytui", nativeNotice, /sytui THIRD-PARTY-NOTICES differs from canonical attribution/u],
-      [
-        "@sytui/host-node",
-        sourceNotice,
-        /@sytui\/host-node THIRD-PARTY-NOTICES differs from canonical attribution/u,
-      ],
-    ]) {
-      const swappedDirectory = join(temporaryDirectory, `swapped-${name.replaceAll("/", "-")}`);
-      mkdirSync(swappedDirectory);
-      const swappedManifest = writeLegalFixture(swappedDirectory, notice);
-      swappedManifest.name = name;
-      assert.throws(
-        () => assertLegalAssets({ directory: swappedDirectory, manifest: swappedManifest }),
-        expected,
-      );
-    }
+    assert.ok(
+      sourceNotice.equals(nativeNotice),
+      "the sytui package notice is the canonical repository notice",
+    );
 
     const omittedDirectory = join(temporaryDirectory, "omitted");
     mkdirSync(omittedDirectory);
@@ -313,6 +304,40 @@ test("rejects altered packed source notices", () => {
   } finally {
     rmSync(temporaryDirectory, { recursive: true, force: true });
   }
+});
+
+function assertPackedFixtureRejected(extraFiles, expected) {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-packed-fixture-"));
+  try {
+    writePackedSourceFixture(
+      temporaryDirectory,
+      readFileSync(join(SOURCE_PACKAGE_ROOT, "THIRD-PARTY-NOTICES")),
+    );
+    for (const [path, content] of Object.entries(extraFiles)) {
+      writeFileSync(join(temporaryDirectory, "package", path), content);
+    }
+    const tarball = packFixture(temporaryDirectory);
+    assert.throws(
+      () => assertPackedArchive("sytui", packedSourceManifest(), tarball, process.env),
+      expected,
+    );
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
+}
+
+test("rejects an internal @sytui specifier in the packed archive", () => {
+  assertPackedFixtureRejected(
+    { "dist/index.d.ts": 'import type { Thing } from "@sytui/react";\nexport {};\n' },
+    /references internal package @sytui\/react/u,
+  );
+});
+
+test("rejects a private native test helper in the packed archive", () => {
+  assertPackedFixtureRejected(
+    { "dist/native/native-test-helper.node": "binary\n" },
+    /includes the private native test helper/u,
+  );
 });
 
 test("extracts a large packed member without buffering its bytes", () => {
@@ -351,7 +376,7 @@ function projectionName(parts) {
 }
 
 function projectionPath(parts) {
-  return ["packages", "sytui-jsx", "src", `${projectionName(parts)}.ts`].join("/");
+  return ["packages", "sytui", "src", "jsx", `${projectionName(parts)}.ts`].join("/");
 }
 
 test("packed removal inventory rejects projection modules and dynamic imports", () => {
@@ -376,7 +401,7 @@ test("packed archive removal rejects source imports with plain and extended tar 
     const output = join(directory, "package", "dist");
     mkdirSync(output, { recursive: true });
     const moduleName = projectionName(["la", "yout"]);
-    writeFileSync(join(output, "entry.js"), `await import("./${moduleName}.js");\n`);
+    writeFileSync(join(output, "entry.js"), `await import("@sytui/core/${moduleName}.js");\n`);
     for (const format of ["ustar", "pax"]) {
       const archive = join(directory, `${format}.tgz`);
       const packed = spawnSync(
@@ -386,7 +411,7 @@ test("packed archive removal rejects source imports with plain and extended tar 
       );
       assert.equal(packed.status, 0, packed.stderr);
       assert.throws(
-        () => assertPackedArchive("@sytui/core", { files: [] }, archive, process.env),
+        () => assertPackedArchive("sytui", { files: [] }, archive, process.env),
         /removed module/u,
       );
     }
@@ -398,7 +423,7 @@ test("packed archive removal rejects source imports with plain and extended tar 
 test("repository inventory catches projection paths and aliased symbol use", () => {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-removal-inventory-test-"));
   try {
-    const sourceDirectory = join(temporaryDirectory, "packages", "sytui-jsx", "src");
+    const sourceDirectory = join(temporaryDirectory, "packages", "sytui", "src", "jsx");
     const entryPath = join(sourceDirectory, "entry.ts");
     mkdirSync(sourceDirectory, { recursive: true });
     const moduleName = projectionName(["re", "nder"]);
@@ -532,7 +557,7 @@ test("reads native provenance schema from the packed archive", () => {
     mkdirSync(join(packageDirectory, "dist", "native"), { recursive: true });
     writeFileSync(
       join(packageDirectory, "native-artifacts.json"),
-      readFileSync(join(REPOSITORY_ROOT, "packages", "sytui-host-node", "native-artifacts.json")),
+      readFileSync(join(SOURCE_PACKAGE_ROOT, "native-artifacts.json")),
     );
     writeFileSync(
       join(packageDirectory, "native-provenance-schema.json"),

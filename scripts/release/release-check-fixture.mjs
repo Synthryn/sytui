@@ -935,7 +935,7 @@ function readPackageDirectories() {
   );
   return Object.fromEntries(
     metadata.packageSet.packageNames.map((name) => {
-      const directoryName = name === "sytui" ? "sytui" : name.replace("@sytui/", "sytui-");
+      const directoryName = name;
       return [
         name,
         {

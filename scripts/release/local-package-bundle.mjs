@@ -18,7 +18,6 @@ import {
   assertNativePackageProvenance,
   assertPackageInventory,
   assertRuntimeDependencyGraph,
-  packageBuildOrder,
   packageEntries,
   PUBLIC_PACKAGE_NAMES,
 } from "../../packages/sytui/scripts/pack-smoke-support.mjs";
@@ -327,7 +326,7 @@ for (const name of names) {
   assert.ok(resolved.startsWith(nodeModulesUrl), "workspace resolution for " + name + ": " + resolved);
   assert.ok(realpathSync(fileURLToPath(resolved)).startsWith(nodeModules + sep), "not installed: " + name);
 }
-for (const name of ["sytui/testing", "@sytui/testing"]) {
+for (const name of ["sytui/testing"]) {
   const module = await import(name);
   assert.ok(Object.keys(module).length > 0, "empty public subpath: " + name);
 }
@@ -448,17 +447,16 @@ function runLocalPackageBundleUnchecked({
     assertPackageInventory(names, entries);
     assertRuntimeDependencyGraph(names, entries);
     assertVersionConsistency(names, entries);
-    const nativeEntry = entries.get("@sytui/host-node");
-    if (nativeEntry === undefined)
-      throw new Error("local package bundle is missing @sytui/host-node");
+    const nativeEntry = entries.get("sytui");
+    if (nativeEntry === undefined) throw new Error("local package bundle is missing sytui");
     assertVerifiedNativeArtifact(nativeEntry, verifyNative);
-    for (const name of packageBuildOrder(names, entries)) {
+    for (const name of names) {
       const entry = entries.get(name);
       if (entry === undefined) throw new Error(`local package bundle is missing ${name}`);
       assertBuilt(entry);
     }
     const npmInvocation = npm;
-    const records = packageBuildOrder(names, entries).map((name) => {
+    const records = names.map((name) => {
       const entry = entries.get(name);
       if (entry === undefined) throw new Error(`local package bundle is missing ${name}`);
       const archive = pack(entry, packageOutput, environment, npmInvocation);

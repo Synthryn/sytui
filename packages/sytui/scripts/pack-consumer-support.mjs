@@ -19,7 +19,7 @@ export function packOfflineExternalPackages(tarballs, entries, additionalNames, 
   }
 }
 
-export function printReactArtifacts(tarballs, npm, installArgs, environment) {
+export function printPackedArtifacts(tarballs, npm, installArgs, environment) {
   const tar = process.platform === "win32" ? "tar.exe" : "tar";
   for (const [name, tarball] of tarballs) {
     process.stdout.write(`sytui-pack artifact ${name} sha256=${tarballDigests(tarball).sha256}\n`);
@@ -47,7 +47,7 @@ export function printReactPeers(npm, directory, environment) {
 
 export function runReactTsxConsumer(directory, environment, typescriptCli) {
   process.stdout.write(
-    "sytui-pack consumer command: tsc --project tsconfig.json --noEmit false --outDir compiled && node compiled/verify.js\n",
+    "sytui-pack consumer command: tsc --project tsconfig.json --noEmit false --outDir compiled && node compiled/react-consumer.js\n",
   );
   runCommand(
     process.execPath,
@@ -59,7 +59,7 @@ export function runReactTsxConsumer(directory, environment, typescriptCli) {
     },
   );
   process.stdout.write(
-    runCommand(process.execPath, ["compiled/verify.js"], {
+    runCommand(process.execPath, ["compiled/react-consumer.js"], {
       cwd: directory,
       env: environment,
       label: "rendering installed React TSX through native host",
@@ -86,10 +86,10 @@ function assertInstalledCompatibilityError(directory, environment) {
         "-e",
         `
       import assert from "node:assert/strict";
-      await assert.rejects(import("@sytui/react"), (error) => {
+      await assert.rejects(import("sytui"), (error) => {
         assert.equal(error.code, "SYTUI_REACT_INCOMPATIBLE_VERSION");
         assert.equal(error.message, "SyTUI React compatibility error: requires react >=19.3.0 <20 and react-reconciler 0.34.0.");
-        assert.equal(error.remedy, "Install react@19.3.0 and react-reconciler@0.34.0, remove incompatible overrides, and reinstall @sytui/react.");
+        assert.equal(error.remedy, "Install react@19.3.0 and react-reconciler@0.34.0, remove incompatible overrides, and reinstall sytui.");
         return true;
       });
     `,

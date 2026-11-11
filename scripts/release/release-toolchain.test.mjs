@@ -798,10 +798,7 @@ void test("authenticates the preinstalled Linux producer in native-building Forg
   assert.match(nativeArtifactJob, /for TOOL in gcc ld ld\.bfd readelf objcopy/u);
   assert.match(nativeArtifactJob, /PATH="\$SHADOW_DIR:\$PATH" npm/u);
   assert.match(nativeArtifactJob, /test ! -e "\$SHADOW_DIR\/\$TOOL\.invoked"/u);
-  assert.match(
-    nativeArtifactJob,
-    /node packages\/sytui-host-node\/test\/glibc-load-rejection\.mjs/u,
-  );
+  assert.match(nativeArtifactJob, /node packages\/sytui\/test\/host\/glibc-load-rejection\.mjs/u);
   assert.doesNotMatch(workflow, /--force-non-host/u);
 });
 void test("Windows producer job boundary disables Node preload execution", () => {

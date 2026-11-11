@@ -1,9 +1,8 @@
 export const PACKED_TAKEOVER_CONTRACT = String.raw`
 
 const takeoverFacade = await import(packageNames[0]);
-const takeoverHost = await import([packageNames[0], "_internal/host"].join("/"));
 const { createElement: createReactElement, useSyncExternalStore: useExternalState } = await import("react");
-const { useRenderContext: usePackedRenderContext } = await import("../src/react/index.ts");
+const { useRenderContext: usePackedRenderContext } = takeoverFacade;
 
 function nativeState(options) {
   let state = options.initialState;
@@ -44,7 +43,6 @@ function packedFailure(result, label) {
 
 for (const [surface, module, names] of [
   ["startup", takeoverFacade, ["run"]],
-  ["startup-harness", takeoverHost, ["createHostedApp"]],
   ["failure", takeoverFacade, ["SytuiAppError"]],
   ["components", takeoverFacade, ["Button", "Dialog", "DialogTrigger", "Image", "Modal", "Text", "TextField", "Input"]],
 ]) {
@@ -142,31 +140,15 @@ assert.equal(recoveredTransaction.value, "recovered");
 const mediaSource = { mimeType: "image/png", data: "AAAA" };
 const mediaBounds = { columns: 8, rows: 3 };
 
-// Terminal bytes reach the focused control the way a real terminal delivers them.
-async function typeBytes(app, input, bytes) {
-  for (const listener of input.listeners.get("data") ?? []) listener(Buffer.from(bytes));
-  const step = await app.step();
-  assert.equal(step.outcome, "events", "terminal bytes were not read as input events");
-  await app.whenIdle();
-}
+const { EventEmitter: PackedEmitter } = await import("node:events");
+const { setTimeout: packedSleep } = await import("node:timers/promises");
 
-class PackedInput {
+class PackedInput extends PackedEmitter {
   columns = 80;
   isRaw = false;
   isTTY = true;
   rows = 24;
-  listeners = new Map();
   rawModes = [];
-  on(event, listener) {
-    const listeners = this.listeners.get(event) ?? new Set();
-    listeners.add(listener);
-    this.listeners.set(event, listeners);
-    return this;
-  }
-  removeListener(event, listener) {
-    this.listeners.get(event)?.delete(listener);
-    return this;
-  }
   pause() { return this; }
   resume() { return this; }
   setRawMode(enabled) {
@@ -176,26 +158,52 @@ class PackedInput {
   }
 }
 
-class PackedOutput {
+class PackedOutput extends PackedEmitter {
   columns = 80;
   isTTY = true;
   rows = 24;
-  listeners = new Map();
-  writes = 0;
-  on(event, listener) {
-    const listeners = this.listeners.get(event) ?? new Set();
-    listeners.add(listener);
-    this.listeners.set(event, listeners);
-    return this;
-  }
-  removeListener(event, listener) {
-    this.listeners.get(event)?.delete(listener);
-    return this;
-  }
-  write(_bytes) {
-    this.writes += 1;
+  chunks = [];
+  write(bytes) {
+    this.chunks.push(Buffer.from(bytes));
     return true;
   }
+  text() {
+    return Buffer.concat(this.chunks).toString("utf8").replace(/\u001b\[[0-?]*[ -/]*[@-~]/gu, "");
+  }
+}
+
+async function until(predicate, label) {
+  for (let attempt = 0; attempt < 500; attempt += 1) {
+    if (predicate()) return;
+    await packedSleep(10);
+  }
+  assert.fail("packed takeover timed out waiting for " + label);
+}
+
+// The public run() on injected terminal streams: what a consumer application does.
+function packedRun(element, input, output) {
+  return takeoverFacade.run(element, {
+    advanced: {
+      environment: {
+        inputIsTTY: true,
+        noColor: false,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        term: "xterm-256color",
+      },
+      input,
+      interrupts: { enabled: false },
+      output,
+      rawMode: true,
+    },
+  });
+}
+
+// Terminal bytes reach the focused control the way a real terminal delivers them.
+async function typeBytes(input, bytes) {
+  await until(() => input.listenerCount("data") > 0, "the terminal input subscription");
+  input.emit("data", Buffer.from(bytes));
 }
 
 let lifecycleState = "ready";
@@ -222,58 +230,30 @@ const takeoverElement = sourceElement(takeoverSource, (state) => {
     createReactElement(takeoverFacade.Image, {
       alt: "packed preview",
       bounds: mediaBounds,
+      cellFallback: "packed fallback",
       source: mediaSource,
     }),
   );
 });
-const takeoverApp = takeoverHost.createHostedApp({
-  advanced: {
-    environment: {
-      inputIsTTY: true,
-      noColor: false,
-      outputIsTTY: true,
-      platform: "linux",
-      rawModeAvailable: true,
-      term: "xterm-256color",
-    },
-    input: packedInput,
-    interrupts: { enabled: false },
-    output: packedOutput,
-    rawMode: true,
-  },
-  render: { defaultViewport: { columns: 80, rows: 24 } },
-  element: takeoverElement,
-});
-const startedTakeover = await takeoverApp.start();
-assert.equal(startedTakeover.state, "active");
-assert.equal(startedTakeover.framesWritten, 1);
-await takeoverApp.whenIdle();
-assert.equal(takeoverApp.snapshot.framesWritten, startedTakeover.framesWritten, "startup settled");
-assert.ok(packedOutput.writes > 0, "packed takeover emitted no frame");
-const initialArtifacts = takeoverApp.interaction.artifacts;
-assert.ok(initialArtifacts?.accessibility.nodes.some((node) => node.name === "sytui packed consumer"));
-assert.equal(initialArtifacts?.accessibility.nodes.some((node) => node.name === "dynamic action"), false);
-await takeoverApp.invalidate();
-await typeBytes(takeoverApp, packedInput, "!");
-assert.equal(editorChanges.at(-1), "draft + state!");
-const resizeInput = await takeoverApp.interaction.dispatchAsync({ columns: 40, rows: 16, routeGeneration: "1", type: "resize" });
-assert.equal(resizeInput.ok, true);
-assert.equal(takeoverApp.interaction.snapshot.viewport?.columns, 40);
+const takeoverHandle = packedRun(takeoverElement, packedInput, packedOutput);
+await until(() => packedOutput.text().includes("packed consumer ready"), "the first frame");
+assert.equal(packedInput.rawModes[0], true, "raw mode was not entered at startup");
+assert.equal(packedOutput.text().includes("dynamic action"), false);
+await typeBytes(packedInput, "!");
+await until(() => editorChanges.at(-1) === "draft + state!", "terminal input to reach the text field");
 lifecycleState = "failed";
 takeoverSource.setState(lifecycleState);
-await takeoverApp.invalidate();
+await until(
+  () => packedOutput.text().includes("recoverable failure") && packedOutput.text().includes("dynamic action"),
+  "the failed state frame",
+);
 assert.equal(lastRenderedState, "failed");
-const dynamicAction = takeoverApp.interaction.artifacts?.accessibility.nodes.filter((node) => node.name === "dynamic action");
-assert.equal(dynamicAction?.length, 1);
-assert.equal(takeoverApp.interaction.artifacts?.targets.some((target) => target.nodeId === BigInt(dynamicAction[0].id)), true);
 lifecycleState = "recovered";
 takeoverSource.setState(lifecycleState);
-await takeoverApp.invalidate();
-assert.equal(lastRenderedState, "recovered");
-assert.equal(takeoverApp.snapshot.state, "active");
-const takeoverClose = await takeoverApp.close();
-assert.equal(takeoverClose.outcome, "closed");
-assert.equal(takeoverApp.snapshot.state, "closed");
+await until(() => packedOutput.text().includes("packed consumer recovered"), "the recovered frame");
+takeoverHandle.exit();
+await takeoverHandle.waitUntilExit();
+assert.deepEqual(packedInput.rawModes, [true, false], "raw mode was not restored on exit");
 
 const formInput = new PackedInput();
 const formOutput = new PackedOutput();
@@ -295,37 +275,19 @@ const formElement = createReactElement(
     ),
   ),
 );
-const formApp = takeoverHost.createHostedApp({
-  advanced: {
-    environment: {
-      inputIsTTY: true,
-      noColor: false,
-      outputIsTTY: true,
-      platform: "linux",
-      rawModeAvailable: true,
-      term: "xterm-256color",
-    },
-    input: formInput,
-    interrupts: { enabled: false },
-    output: formOutput,
-    rawMode: true,
-  },
-  element: formElement,
-});
-assert.equal((await formApp.start()).state, "active");
-await formApp.whenIdle();
-assert.equal(formFocus.first, true);
+const formHandle = packedRun(formElement, formInput, formOutput);
+await until(() => formFocus.first, "initial focus on the first field");
 assert.equal(formFocus.second, false);
-await typeBytes(formApp, formInput, "a");
-assert.equal(formValues.first, "a");
+await typeBytes(formInput, "a");
+await until(() => formValues.first === "a", "the first field value");
 assert.equal(formValues.second, "");
-await typeBytes(formApp, formInput, "\t");
-assert.equal(formFocus.first, false);
-assert.equal(formFocus.second, true);
-await typeBytes(formApp, formInput, "b");
+await typeBytes(formInput, "\t");
+await until(() => formFocus.second && !formFocus.first, "Tab to move focus");
+await typeBytes(formInput, "b");
+await until(() => formValues.second === "b", "the second field value");
 assert.equal(formValues.first, "a");
-assert.equal(formValues.second, "b");
-assert.equal((await formApp.close()).outcome, "closed");
+formHandle.exit();
+await formHandle.waitUntilExit();
 
 for (const viewport of [
   { columns: 120, rows: 32 },
@@ -335,6 +297,8 @@ for (const viewport of [
 ]) {
   const input = new PackedInput();
   const output = new PackedOutput();
+  output.columns = viewport.columns;
+  output.rows = viewport.rows;
   let renders = 0;
   let firstViewport;
   const source = nativeState({ initialState: "viewport" });
@@ -343,60 +307,14 @@ for (const viewport of [
     firstViewport = context.viewport;
     return createReactElement(takeoverFacade.Text, null, String(firstViewport.columns));
   });
-  const app = takeoverHost.createHostedApp({
-    advanced: {
-      environment: {
-        inputIsTTY: true,
-        noColor: false,
-        outputIsTTY: true,
-        platform: "linux",
-        rawModeAvailable: true,
-        term: "xterm-256color",
-      },
-      input,
-      interrupts: { enabled: false },
-      output,
-      rawMode: true,
-    },
-    element,
-  });
-  output.columns = viewport.columns;
-  output.rows = viewport.rows;
-  const started = await app.start();
-  assert.equal(started.state, "active");
+  const handle = packedRun(element, input, output);
+  await until(() => firstViewport !== undefined, "the first render at " + viewport.columns + " columns");
   assert.deepEqual(firstViewport, viewport);
+  await packedSleep(50);
   assert.equal(renders, 1, "viewport renders: " + String(renders));
-  assert.equal((await app.close()).outcome, "closed");
+  handle.exit();
+  await handle.waitUntilExit();
 }
-
-assert.deepEqual(packedInput.rawModes, [true, false]);
-
-const recoveryInput = new PackedInput();
-const recoveryOutput = new PackedOutput();
-const recoverySource = nativeState({ initialState: "recovered" });
-const recoveryElement = sourceElement(recoverySource, (state) =>
-  createReactElement(takeoverFacade.Text, null, state),
-);
-const recoveryApp = takeoverHost.createHostedApp({
-  advanced: {
-    environment: {
-      inputIsTTY: true,
-      noColor: false,
-      outputIsTTY: true,
-      platform: "linux",
-      rawModeAvailable: true,
-      term: "xterm-256color",
-    },
-    input: recoveryInput,
-    interrupts: { enabled: false },
-    output: recoveryOutput,
-    rawMode: true,
-  },
-  element: recoveryElement,
-});
-assert.equal((await recoveryApp.start()).state, "active");
-assert.equal((await recoveryApp.close()).outcome, "closed");
-assert.equal(recoveryApp.snapshot.state, "closed");
 
 process.stdout.write("sytui-pack: production-shaped takeover lifecycle verified\n");
 `;

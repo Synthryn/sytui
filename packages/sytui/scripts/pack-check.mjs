@@ -33,21 +33,14 @@ import {
   resolveNpmInvocation,
 } from "../../../scripts/release/packaged-closure.mjs";
 import { assertPackedRemoval } from "../../../scripts/check/check-removal.mjs";
-import {
-  addPackedExternalPackage,
-  assertInstalledRuntimeGraph,
-  launchLocalRegistry,
-  startLocalRegistry,
-  tarballDigests,
-} from "./pack-registry.mjs";
+import { assertInstalledRuntimeGraph, tarballDigests } from "./pack-registry.mjs";
 import {
   packOfflineExternalPackages,
-  printReactArtifacts,
+  printPackedArtifacts,
   printReactPeers,
   runReactTsxConsumer,
   writeConsumerPackageManifest,
 } from "./pack-consumer-support.mjs";
-import { PACKED_REACT_ROOT_CONTRACT } from "../test/packed-react-root-contract.mjs";
 import { PACKED_TAKEOVER_CONTRACT } from "../test/packed-takeover-contract.mjs";
 
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
@@ -67,10 +60,6 @@ const LEGAL_ASSETS = Object.freeze([
     canonicalPath: join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES"),
   }),
 ]);
-const PACKAGE_NOTICE_ASSET = Object.freeze({
-  path: "THIRD-PARTY-NOTICES",
-  canonicalPath: join(PACKAGE_ROOT, "THIRD-PARTY-NOTICES"),
-});
 const DOCUMENTATION_ASSETS = Object.freeze([
   "docs/api.md",
   "docs/migration-guide.md",
@@ -78,7 +67,6 @@ const DOCUMENTATION_ASSETS = Object.freeze([
   "STABILITY.md",
 ]);
 const REACT_TYPE_PACKAGE_NAME = "@types/react";
-const REACT_TYPE_PACKAGE_VERSION = "19.3.0";
 
 function readManifest(directory) {
   const path = join(directory, "package.json");
@@ -101,7 +89,7 @@ function readManifest(directory) {
 
 function packageEntries() {
   const directories = [
-    [PACKAGES_ROOT, /^sytui(?:-|$)/u],
+    [PACKAGES_ROOT, /^sytui$/u],
     [NATIVE_PACKAGES_ROOT, /./u],
   ].flatMap(([root, pattern]) =>
     readdirSync(root, { withFileTypes: true })
@@ -179,6 +167,7 @@ export function runCommand(command, args, options) {
     env: options.env,
     stdio: ["ignore", "pipe", "pipe"],
     timeout: 120_000,
+    maxBuffer: 256 * 1024 * 1024,
     windowsHide: true,
     shell: false,
   });
@@ -282,19 +271,11 @@ export function assertLegalAssets(entry) {
       throw new Error(`${entry.manifest.name} is missing ${asset.path}`);
     }
     const packageBytes = readFileSync(packagePath);
-    const canonicalBytes = readFileSync(canonicalAssetPath(entry.manifest.name, asset));
+    const canonicalBytes = readFileSync(asset.canonicalPath);
     if (!packageBytes.equals(canonicalBytes)) {
       throw new Error(`${entry.manifest.name} ${asset.path} differs from canonical attribution`);
     }
   }
-}
-
-function canonicalAssetPath(name, asset) {
-  return asset.path === PACKAGE_NOTICE_ASSET.path &&
-    name !== "@sytui/host-node" &&
-    !NATIVE_PACKAGE_PATTERN.test(name)
-    ? PACKAGE_NOTICE_ASSET.canonicalPath
-    : asset.canonicalPath;
 }
 
 export function assertPackedLegalAssets(name, tarball, environment) {
@@ -304,7 +285,7 @@ export function assertPackedLegalAssets(name, tarball, environment) {
       env: environment,
       label: `reading packed ${asset.path} for ${name}`,
     });
-    const canonical = readFileSync(canonicalAssetPath(name, asset), "utf8");
+    const canonical = readFileSync(asset.canonicalPath, "utf8");
     if (packed !== canonical) {
       throw new Error(`packed ${name} ${asset.path} differs from canonical attribution`);
     }
@@ -346,6 +327,17 @@ function assertPackedNativePackage(name, files, tarball, environment) {
     throw new Error(`packed ${name} carries another cell's binary ${foreign}`);
 }
 
+/** The single package is self-contained: only its native platform packages may be `@sytui/*`. */
+function assertNoInternalSpecifiers(name, packedText) {
+  for (const [path, text] of packedText) {
+    if (!/\.(?:[cm]?js|d\.[cm]?ts|json)$/u.test(path)) continue;
+    const specifier = /@sytui\/(?!native-)[\w.-]+/u.exec(text);
+    if (specifier !== null) {
+      throw new Error(`packed ${name} ${path} references internal package ${specifier[0]}`);
+    }
+  }
+}
+
 export function assertPackedArchive(
   name,
   sourceManifest,
@@ -363,18 +355,18 @@ export function assertPackedArchive(
     assertPackedNativePackage(name, files, tarball, environment);
     return;
   }
-  assertPackedRemoval(name, files, packedTextContents(name, tarball, files, environment));
-  const nativeFiles =
-    name === "@sytui/host-node" ? packedNativeAvailableFiles(tarball, environment) : [];
+  const packedText = packedTextContents(name, tarball, files, environment);
+  assertPackedRemoval(name, files, packedText);
+  assertNoInternalSpecifiers(name, packedText);
+  const nativeFiles = packedNativeAvailableFiles(tarball, environment);
   for (const required of [
     "package/package.json",
     "package/README.md",
     "package/dist/index.bundle.js",
     "package/dist/index.d.ts",
     ...LEGAL_ASSETS.map((asset) => `package/${asset.path}`),
-    ...(name === "@sytui/host-node"
-      ? ["package/native-artifacts.json", "package/native-provenance-schema.json"]
-      : []),
+    "package/native-artifacts.json",
+    "package/native-provenance-schema.json",
     ...nativeFiles,
   ]) {
     if (!files.has(required)) throw new Error(`packed ${name} is missing ${required}`);
@@ -397,19 +389,14 @@ export function assertPackedArchive(
   );
   if (unbundled !== undefined)
     throw new Error(`packed ${name} includes unbundled module ${unbundled}`);
-  if (
-    name === "@sytui/host-node" &&
-    [...files].some((file) => /(?:^|\/)native-test(?:-helper)?(?:[./]|$)/u.test(file))
-  ) {
+  if ([...files].some((file) => /(?:^|\/)native-test/u.test(file))) {
     throw new Error(`packed ${name} includes the private native test helper`);
   }
   const manifest = packedMetadata(tarball, name, environment);
   assertPackedEntryMetadata(name, sourceManifest, manifest);
   assertPackedExportTargets(name, manifest, files);
   assertPackedLegalAssets(name, tarball, environment);
-  if (name === "@sytui/host-node") {
-    assertPackedNativeProvenance(tarball, environment, { requireAggregate });
-  }
+  assertPackedNativeProvenance(tarball, environment, { requireAggregate });
 }
 
 // `npm pack` reads the on-disk manifest, and the native platform pins exist only in the staged
@@ -437,9 +424,7 @@ function packPackage(
   { requireAggregate = false, npm } = {},
 ) {
   if (validateLegalAssets) assertLegalAssets(entry);
-  if (entry.manifest.name === "@sytui/host-node") {
-    assertNativePackageProvenance(entry.directory, { requireAggregate });
-  }
+  assertNativePackageProvenance(entry.directory, { requireAggregate });
   let records;
   try {
     records = JSON.parse(
@@ -494,13 +479,6 @@ function publicImportEntries(name, manifest) {
   }));
 }
 
-function takeoverContractCheckFor(target) {
-  if (target.manifest.name === "sytui") {
-    return `${PACKED_TAKEOVER_CONTRACT}\n${PACKED_REACT_ROOT_CONTRACT}`;
-  }
-  return "";
-}
-
 function mediaGuideTypeExample() {
   return [
     'import { Image } from "sytui";',
@@ -518,9 +496,7 @@ function mediaGuideTypeExample() {
   ].join("\n");
 }
 
-function packedTypeExample(name) {
-  if (name === "sytui") {
-    return `
+const PACKED_TYPE_EXAMPLE = `
 import {
   createThemeCompiler,
   defineTheme,
@@ -569,32 +545,6 @@ const starter = generateSytuiStarter;
 const testRenderer: typeof render = render;
 void [start, startOptions, accent, marker, semanticAccent, starter, testRenderer];
 `;
-  }
-  if (name === "@sytui/controllers") {
-    return `
-import {
-  ControllerSet,
-  ListController,
-  TextInputController,
-} from "@sytui/controllers";
-
-const list = new ListController({ items: [{ id: "ready", label: "ready" }] });
-const set = new ControllerSet({ list });
-const input = new TextInputController({ maxLength: 64 });
-void set;
-void input;
-`;
-  }
-  if (name === "@sytui/testing") {
-    return `
-import { createNativeTestHarness } from ${JSON.stringify("@sytui/testing")};
-
-const harness = createNativeTestHarness({ viewport: { columns: 20, rows: 4 } });
-harness.dispose();
-`;
-  }
-  return "";
-}
 
 const PRIVATE_SUBPATH_RESOLUTION_CHECK = String.raw`
 function isConsumerPrivateSubpathResolutionError(error) {
@@ -608,25 +558,29 @@ function isConsumerPrivateSubpathResolutionError(error) {
 }
 `;
 
-// The packed consumer must load the artifact from the installed platform package, not a bundled copy.
+// The packed consumer must load the artifact from an installed platform package, not a bundled
+// copy. The loaded shared objects are the public evidence of where the artifact came from.
 function nativePackageCheckSource(nativePackages) {
   return nativePackages.length === 0
     ? ""
     : `
-const { nativeArtifactUrl } = await import("@sytui/host-node");
-const artifactPath = fileURLToPath(nativeArtifactUrl()).replaceAll("\\\\", "/");
+const { createElement: createNativeProbeElement } = await import("react");
+const nativeProbe = await (await import("sytui/testing")).render(
+  createNativeProbeElement("text", null, "native"),
+  { columns: 10, rows: 3 },
+);
+await nativeProbe.unmount();
+const loadedObjects = process.report.getReport().sharedObjects.map((path) => path.replaceAll("\\\\", "/"));
 assert.ok(
-  ${JSON.stringify(nativePackages)}.some((name) => artifactPath.includes(\`/node_modules/\${name}/\`)),
-  \`native artifact must resolve from an installed platform package: \${artifactPath}\`,
+  ${JSON.stringify(nativePackages)}.some((name) => loadedObjects.some((path) => path.includes(\`/node_modules/\${name}/\`))),
+  \`native artifact must load from an installed platform package: \${loadedObjects.join(", ")}\`,
 );`;
 }
 
 function writeConsumerRuntimeVerification(directory, target, nativePackages) {
   const names = JSON.stringify([target.manifest.name]);
   const publicImports = JSON.stringify(publicImportEntries(target.manifest.name, target.manifest));
-  const customThemeCheck =
-    target.manifest.name === "sytui"
-      ? `
+  const customThemeCheck = `
 const facade = await import(packageNames[0]);
 const theme = facade.defineTheme({
   id: "packed-facade-theme",
@@ -647,8 +601,7 @@ assert.equal(compiled.value.style.paint.foreground, "cyan");
 const resolvedTheme = provider.resolve({ ascii: true });
 assert.equal(resolvedTheme.ok, true);
 assert.equal(resolvedTheme.value.glyphs.marker.ascii, "+");
-`
-      : "";
+`;
   writeFileSync(
     join(directory, "verify.mjs"),
     `import assert from "node:assert/strict";
@@ -689,7 +642,7 @@ for (const { kind, specifier } of publicImports) {
 }
 ${nativePackageCheckSource(nativePackages)}
 ${customThemeCheck}
-${takeoverContractCheckFor(target)}
+${PACKED_TAKEOVER_CONTRACT}
 process.stdout.write(\`sytui-pack: \${packageNames.length} clean consumer roots verified\\n\`);
     `,
   );
@@ -704,21 +657,19 @@ function writeConsumerTypeVerification(directory, target) {
       `import type * as PublicExport${String(index)} from ${JSON.stringify(specifier)};`,
   );
   const typeSurface = moduleImports.map((_, index) => `typeof PublicExport${String(index)}`);
-  const typeExample = packedTypeExample(target.manifest.name);
-  const publicTsxFixture =
-    target.manifest.name === "sytui"
-      ? readFileSync(join(PACKAGE_ROOT, "test/fixtures/public-consumer.tsx"), "utf8")
-      : target.manifest.name === "@sytui/react"
-        ? readFileSync(join(PACKAGE_ROOT, "test/fixtures/react-consumer.tsx"), "utf8")
-        : null;
   writeFileSync(
-    join(directory, target.manifest.name === "@sytui/react" ? "surface.ts" : "verify.ts"),
-    `${typeImports.join("\n")}\n\ntype PackedPublicSurface = [${typeSurface.join(", ")}];\nexport type { PackedPublicSurface };\n${typeExample}`,
+    join(directory, "verify.ts"),
+    `${typeImports.join("\n")}\n\ntype PackedPublicSurface = [${typeSurface.join(", ")}];\nexport type { PackedPublicSurface };\n${PACKED_TYPE_EXAMPLE}`,
   );
-  if (publicTsxFixture !== null) writeFileSync(join(directory, "verify.tsx"), publicTsxFixture);
-  if (target.manifest.name === "sytui") {
-    writeFileSync(join(directory, "media.tsx"), `${mediaGuideTypeExample()}\n`);
-  }
+  writeFileSync(
+    join(directory, "verify.tsx"),
+    readFileSync(join(PACKAGE_ROOT, "test/fixtures/public-consumer.tsx"), "utf8"),
+  );
+  writeFileSync(
+    join(directory, "react-consumer.tsx"),
+    readFileSync(join(PACKAGE_ROOT, "test/fixtures/react-consumer.tsx"), "utf8"),
+  );
+  writeFileSync(join(directory, "media.tsx"), `${mediaGuideTypeExample()}\n`);
   writeFileSync(
     join(directory, "tsconfig.json"),
     `${JSON.stringify(
@@ -726,6 +677,8 @@ function writeConsumerTypeVerification(directory, target) {
         compilerOptions: {
           exactOptionalPropertyTypes: true,
           forceConsistentCasingInFileNames: true,
+          jsx: "react-jsx",
+          jsxImportSource: "sytui",
           lib: ["ES2024", "DOM", "DOM.Iterable"],
           module: "NodeNext",
           moduleResolution: "NodeNext",
@@ -735,21 +688,8 @@ function writeConsumerTypeVerification(directory, target) {
           strict: true,
           target: "ES2024",
           types: [],
-          ...(publicTsxFixture === null
-            ? {}
-            : {
-                jsx: "react-jsx",
-                jsxImportSource: target.manifest.name === "sytui" ? "sytui" : "@sytui/react",
-              }),
         },
-        include:
-          target.manifest.name === "@sytui/react"
-            ? ["surface.ts", "verify.tsx"]
-            : [
-                "verify.ts",
-                ...(publicTsxFixture === null ? [] : ["verify.tsx"]),
-                ...(target.manifest.name === "sytui" ? ["media.tsx"] : []),
-              ],
+        include: ["verify.ts", "verify.tsx", "react-consumer.tsx", "media.tsx"],
       },
       null,
       2,
@@ -757,16 +697,8 @@ function writeConsumerTypeVerification(directory, target) {
   );
 }
 
-function writeConsumer(
-  directory,
-  tarballs,
-  target,
-  { allPackages = false, devDependencies = {}, extraPackages = [] } = {},
-) {
-  const directNames = allPackages
-    ? [...tarballs.keys()]
-    : [...new Set([target.manifest.name, ...extraPackages])];
-  writeConsumerPackageManifest(directory, directNames, tarballs, { devDependencies });
+function writeConsumer(directory, tarballs, target) {
+  writeConsumerPackageManifest(directory, [...tarballs.keys()], tarballs);
   writeConsumerRuntimeVerification(
     directory,
     target,
@@ -806,26 +738,14 @@ export function addBunWorkerProvenance(environment, bunVersion = process.version
   };
 }
 
-export function runPackCheck(
-  packageDirectory,
-  { requireAggregate = false, offlineInstall = false } = {},
-) {
+export function runPackCheck(packageDirectory, { requireAggregate = false } = {}) {
   const targetDirectory = resolveTargetDirectory(packageDirectory);
   const entries = packageEntries();
   const target = [...entries.values()].find(
     (entry) => resolve(entry.directory) === targetDirectory,
   );
-  if (target === undefined) throw new Error(`not an R1 SyTUI package: ${targetDirectory}`);
-  offlineInstall ||= target.manifest.name === "@sytui/react";
-  // The React consumer fixture renders public `sytui` components through `sytui/testing`.
-  const packedConsumerTestPackages = target.manifest.name === "@sytui/react" ? ["sytui"] : [];
-  const buildOrderSet = new Set(packageClosure(target, entries));
-  for (const name of packedConsumerTestPackages) {
-    const testPackage = entries.get(name);
-    if (testPackage === undefined) throw new Error(`missing packed test package: ${name}`);
-    for (const dependency of packageClosure(testPackage, entries)) buildOrderSet.add(dependency);
-  }
-  const buildOrder = [...buildOrderSet];
+  if (target === undefined) throw new Error(`not the SyTUI package: ${targetDirectory}`);
+  const buildOrder = packageClosure(target, entries);
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-pack-check-"));
   const cacheDirectory = join(temporaryDirectory, "npm-cache");
   const packsDirectory = join(temporaryDirectory, "packs");
@@ -851,17 +771,11 @@ export function runPackCheck(
   });
   const tarballs = new Map();
   const packedManifests = new Map();
-  const consumerDevDependencies =
-    target.manifest.name === "@sytui/react" || target.manifest.name === "sytui"
-      ? { [REACT_TYPE_PACKAGE_NAME]: REACT_TYPE_PACKAGE_VERSION }
-      : {};
-  const additionalRegistryPackages = Object.keys(consumerDevDependencies);
   const packagedClosureDirectory = process.env.SYTUI_PACKAGED_CLOSURE_DIR;
   const closureTarballs =
     packagedClosureDirectory === undefined
       ? undefined
       : packagedClosureArchives(packagedClosureDirectory, buildOrder);
-  let registryServer;
   try {
     for (const name of buildOrder) {
       const entry = entries.get(name);
@@ -877,72 +791,33 @@ export function runPackCheck(
       tarballs.set(name, tarball);
       packedManifests.set(name, packedMetadata(tarball, name, environment));
     }
-    let installEnvironment = { ...environment };
-    let installArgs = [
+    // The consumer installs offline from packed tarballs only: the pinned third-party packages
+    // come from this checkout's node_modules, never from a registry.
+    packOfflineExternalPackages(tarballs, entries, [REACT_TYPE_PACKAGE_NAME], (entry) =>
+      packPackage(entry, packsDirectory, environment, false, { npm }),
+    );
+    const installArgs = [
       "install",
+      "--offline",
       "--ignore-scripts",
       "--no-audit",
       "--no-fund",
       "--no-package-lock",
       "--loglevel=error",
     ];
-    if (offlineInstall) {
-      packOfflineExternalPackages(tarballs, entries, additionalRegistryPackages, (entry) =>
-        packPackage(entry, packsDirectory, environment, false, { npm }),
-      );
-      installArgs = ["install", "--offline", ...installArgs.slice(1)];
-      installEnvironment = {
-        ...environment,
-        npm_config_offline: "true",
-        npm_config_registry: "http://127.0.0.1:9/",
-      };
-      writeConsumer(consumerDirectory, tarballs, target, {
-        allPackages: true,
-        devDependencies: {},
-      });
-    } else {
-      const registry = startLocalRegistry(
-        temporaryDirectory,
-        tarballs,
-        entries,
-        additionalRegistryPackages,
-      );
-      for (const [name, directory] of registry.externalPacks) {
-        const externalEntry = readManifest(directory);
-        if (
-          name === REACT_TYPE_PACKAGE_NAME &&
-          externalEntry.manifest.version !== REACT_TYPE_PACKAGE_VERSION
-        ) {
-          throw new Error(
-            `packed React type support must use ${REACT_TYPE_PACKAGE_NAME}@${REACT_TYPE_PACKAGE_VERSION}`,
-          );
-        }
-        const tarball = packPackage(externalEntry, packsDirectory, environment, false, { npm });
-        addPackedExternalPackage(registry, name, tarball, externalEntry.manifest);
-      }
-      registryServer = launchLocalRegistry(registry);
-      installEnvironment = {
-        ...environment,
-        npm_config_offline: "false",
-        npm_config_registry: registryServer.url,
-      };
-      installArgs = [...installArgs, `--registry=${registryServer.url}`];
-      writeConsumer(consumerDirectory, tarballs, target, {
-        devDependencies: consumerDevDependencies,
-        extraPackages: packedConsumerTestPackages,
-      });
-    }
-    if (target.manifest.name === "@sytui/react") {
-      printReactArtifacts(tarballs, npm, installArgs, environment);
-    }
+    const installEnvironment = {
+      ...environment,
+      npm_config_offline: "true",
+      npm_config_registry: "http://127.0.0.1:9/",
+    };
+    writeConsumer(consumerDirectory, tarballs, target);
+    printPackedArtifacts(tarballs, npm, installArgs, environment);
     runCommand(npm.command, [...npm.args, ...installArgs], {
       cwd: consumerDirectory,
       env: installEnvironment,
       label: `installing ${target.manifest.name} consumer`,
     });
-    if (target.manifest.name === "@sytui/react") {
-      printReactPeers(npm, consumerDirectory, installEnvironment);
-    }
+    printReactPeers(npm, consumerDirectory, installEnvironment);
     assertInstalledRuntimeGraph(
       consumerDirectory,
       target.manifest.name,
@@ -964,20 +839,14 @@ export function runPackCheck(
     });
     process.stdout.write(output);
     runTypeConsumer(consumerDirectory, consumerEnvironment, target.manifest.name);
-    if (target.manifest.name === "@sytui/react") {
-      runReactTsxConsumer(consumerDirectory, consumerEnvironment, TYPESCRIPT_CLI);
-    }
+    runReactTsxConsumer(consumerDirectory, consumerEnvironment, TYPESCRIPT_CLI);
   } finally {
-    registryServer?.stop();
     rmSync(temporaryDirectory, { recursive: true, force: true });
   }
 }
 
 export function runAggregateCandidateCheck() {
-  return runPackCheck(join(REPOSITORY_ROOT, "packages/sytui"), {
-    requireAggregate: true,
-    offlineInstall: true,
-  });
+  return runPackCheck(PACKAGE_ROOT, { requireAggregate: true });
 }
 
 const invokedPath =

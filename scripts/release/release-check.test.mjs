@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
-import { buildPackages, packageBuildOrder } from "../build/build-packages.mjs";
+import { buildPackages } from "../build/build-packages.mjs";
 import {
   assertReleaseContract,
   assertCleanReleaseSource,
@@ -946,36 +946,11 @@ void test("builds a clean dependency-driven TypeScript package closure", () => {
     });
     assert.deepEqual(
       calls.map(({ name }) => name),
-      packageBuildOrder(fixture),
+      ["sytui"],
     );
     assert.equal(calls.find(({ name }) => name === "sytui")?.script, "build:typescript");
     assert.equal(existsSync(staleOutput), false);
     assert.deepEqual(aggregateSnapshot(fixture), nativeBefore);
-
-    const newPackageDirectory = join(fixture, "packages/new-widget");
-    mkdirSync(newPackageDirectory, { recursive: true });
-    writeFileSync(
-      join(newPackageDirectory, "package.json"),
-      `${JSON.stringify({
-        name: "@sytui/new",
-        version: "0.0.0",
-        private: true,
-        scripts: { build: "tsc", "build:typescript": "tsc" },
-        dependencies: { sytui: "0.0.0" },
-      })}\n`,
-    );
-    const newCalls = [];
-    buildPackages({
-      root: fixture,
-      script: "build:typescript",
-      execute(details) {
-        newCalls.push(details);
-      },
-    });
-    const newIndex = newCalls.findIndex(({ name }) => name === "@sytui/new");
-    const coreIndex = newCalls.findIndex(({ name }) => name === "sytui");
-    assert.notEqual(newIndex, -1);
-    assert.ok(coreIndex < newIndex);
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }
@@ -1019,24 +994,6 @@ void test(
     }
   },
 );
-
-void test("validates package identity and local dependency edges", () => {
-  const fixture = writeMinimalReleaseFixture();
-  try {
-    const manifestPath = join(fixture, "packages/sytui/package.json");
-    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-    manifest.name = "@example/not-sytui";
-    writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
-    assert.throws(() => packageBuildOrder(fixture), /invalid name/u);
-
-    manifest.name = "sytui";
-    manifest.dependencies["@sytui/missing"] = "0.0.0";
-    writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
-    assert.throws(() => packageBuildOrder(fixture), /missing local package @sytui\/missing/u);
-  } finally {
-    rmSync(fixture, { force: true, recursive: true });
-  }
-});
 
 void test(
   "rejects an off-pin or no-op Rust executable",

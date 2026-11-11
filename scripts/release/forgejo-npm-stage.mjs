@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Restages the verified packaged closure for the private Forgejo npm registry:
-// one lockstep version, exact internal pins, no `private`. Source manifests stay
-// private at 0.0.0. `--verify` installs the staged tarballs into a clean consumer.
+// one lockstep version, no `private`. Source manifests stay private at 0.0.0.
+// `--verify` installs the staged tarball into a clean consumer.
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -18,7 +18,6 @@ import { CANONICAL_RELEASE_PACKAGE_NAMES } from "./release-package-contract.mjs"
 import { withNativeOptionalDependencies } from "../../packages/sytui/scripts/native-optional-dependencies.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
-const DEPENDENCY_FIELDS = ["dependencies", "optionalDependencies", "peerDependencies"];
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 const REGISTRY_PATTERN = /^https:\/\/[^\s/]+\/api\/packages\/[^\s/]+\/npm\/$/u;
 const NAMES = new Set(CANONICAL_RELEASE_PACKAGE_NAMES);
@@ -49,20 +48,6 @@ export function stagedManifest(manifest, { version, registry, repository }) {
   const staged = { ...manifest, version, publishConfig: { registry, tag: "alpha" } };
   delete staged.private;
   if (repository !== undefined) staged.repository = { type: "git", url: repository };
-  for (const field of DEPENDENCY_FIELDS) {
-    if (staged[field] === undefined) continue;
-    staged[field] = Object.fromEntries(
-      Object.entries(staged[field]).map(([name, range]) => {
-        if (!NAMES.has(name)) return [name, range];
-        if (range !== manifest.version) {
-          throw new Error(
-            `${manifest.name} pins ${name}@${String(range)}, expected ${manifest.version}`,
-          );
-        }
-        return [name, version];
-      }),
-    );
-  }
   return withNativeOptionalDependencies(staged, nativePackageNames(), version);
 }
 
@@ -119,26 +104,27 @@ function verify({ out }) {
     if (manifest.private !== undefined || manifest.version !== version) {
       throw new Error(`${entry.name} is not a publishable ${version} manifest`);
     }
-    for (const field of DEPENDENCY_FIELDS) {
-      for (const [name, range] of Object.entries(manifest[field] ?? {})) {
-        if (NAMES.has(name) && range !== version) {
-          throw new Error(`${entry.name} pins ${name}@${range}, expected ${version}`);
-        }
-      }
+    const expected = Object.fromEntries(
+      nativePackageNames()
+        .toSorted()
+        .map((n) => [n, version]),
+    );
+    if (JSON.stringify(manifest.optionalDependencies) !== JSON.stringify(expected)) {
+      throw new Error(`${entry.name} native optional dependencies are not the staged native set`);
+    }
+    if (Object.keys(manifest.dependencies ?? {}).some((name) => name.startsWith("@sytui/"))) {
+      throw new Error(`${entry.name} depends on an internal package`);
     }
   }
   const consumer = mkdtempSync(join(tmpdir(), "sytui-forgejo-consumer-"));
   try {
-    const spec = (name) => `file:${files.get(name)}`;
     writeFileSync(
       join(consumer, "package.json"),
       JSON.stringify({
         name: "sytui-alpha-consumer",
         private: true,
         type: "module",
-        dependencies: { sytui: spec("sytui") },
-        // Internal packages resolve to the staged tarballs, never the registry.
-        overrides: Object.fromEntries([...files.keys()].map((name) => [name, spec(name)])),
+        dependencies: { sytui: `file:${files.get("sytui")}` },
       }),
     );
     npm(["install", "--ignore-scripts", "--no-audit", "--no-fund", "--no-package-lock"], {
@@ -146,14 +132,11 @@ function verify({ out }) {
     });
     const probe = `
       const sytui = await import("sytui");
-      const hostNode = await import("@sytui/host-node");
-      if (Object.keys(sytui).length === 0 || Object.keys(hostNode).length === 0) process.exit(1);
+      if (Object.keys(sytui).length === 0) process.exit(1);
       console.log("consumer import ok");`;
     process.stdout.write(
       run(process.execPath, ["--input-type=module", "-e", probe], { cwd: consumer }),
     );
-    const installed = readdirSync(join(consumer, "node_modules", "@sytui"));
-    if (installed.length === 0) throw new Error("no internal packages were installed");
   } finally {
     rmSync(consumer, { force: true, recursive: true });
   }

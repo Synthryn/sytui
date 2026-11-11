@@ -153,22 +153,22 @@ void test("keeps lifecycle PTY regressions in the canonical package test chain",
   });
 });
 
-void test("keeps the host-node native import-cycle test in the canonical release script", () => {
+void test("keeps the native import-cycle test in the canonical release script", () => {
   const root = join(import.meta.dirname, "../..");
   const rootManifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const workspaceEntries = releaseWorkspaceEntries(root);
-  const hostNode = workspaceEntries.find(({ manifest }) => manifest.name === "@sytui/host-node");
-  assert.ok(hostNode);
-  const original = hostNode.manifest.scripts.test;
-  const withoutCycle = original.replace("test/native-import-cycle.test.mjs ", "");
+  const facade = workspaceEntries.find(({ manifest }) => manifest.name === "sytui");
+  assert.ok(facade);
+  const original = facade.manifest.scripts.test;
+  const withoutCycle = original.replace("test/host/native-import-cycle.test.mjs ", "");
   assert.notEqual(withoutCycle, original);
-  hostNode.manifest.scripts.test = withoutCycle;
+  facade.manifest.scripts.test = withoutCycle;
   try {
     assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {
-      message: "release @sytui/host-node script test is not the canonical validator",
+      message: "release sytui script test is not the canonical validator",
     });
   } finally {
-    hostNode.manifest.scripts.test = original;
+    facade.manifest.scripts.test = original;
   }
 });
 
@@ -525,12 +525,12 @@ void test("rejects no-op and partial critical release scripts", () => {
 
       const canonicalCheck = rootManifest.scripts["check:serial"];
       const reorderedCheck = canonicalCheck.replace(
-        "npm run check:retained-host-removal && npm run protocol:check --workspace=@sytui/spec",
-        "npm run protocol:check --workspace=@sytui/spec && npm run check:retained-host-removal",
+        "npm run check:retained-host-removal && npm run protocol:check --workspace=sytui",
+        "npm run protocol:check --workspace=sytui && npm run check:retained-host-removal",
       );
       const missingDependencyCheck = canonicalCheck.replace("npm run check:dependencies && ", "");
       const missingCheck = canonicalCheck.replace(
-        "npm run protocol:check --workspace=@sytui/spec && ",
+        "npm run protocol:check --workspace=sytui && ",
         "",
       );
       const alteredCheck = canonicalCheck.replace(
@@ -576,13 +576,14 @@ void test("rejects repointed workspace links and extra internal lock edges", () 
   const cases = [
     {
       mutate(lockfile) {
-        lockfile.packages["node_modules/@sytui/core"].resolved = "packages/sytui";
+        lockfile.packages["node_modules/sytui"].resolved = "examples/sytui-showcase";
       },
       expected: /internal link target is stale/u,
     },
     {
       mutate(lockfile) {
-        lockfile.packages["packages/sytui"].dependencies = { "@sytui/spec": "0.0.0" };
+        const facade = lockfile.packages["packages/sytui"];
+        facade.dependencies = { ...facade.dependencies, "@example/sytui-showcase": "0.0.0" };
       },
       expected: /internal dependencies are not bidirectional/u,
     },
@@ -645,31 +646,31 @@ void test("rejects root engine key and value drift", () => {
 void test("binds the private package set to its channel and lockfile", () => {
   const cases = [
     {
-      label: "React missing from release closure",
+      label: "sytui missing from release closure",
       mutate: (fixture) => {
         const path = join(fixture, "packages/sytui/release-metadata.json");
         const releaseMetadata = JSON.parse(readFileSync(path, "utf8"));
         releaseMetadata.packageSet.packageNames = releaseMetadata.packageSet.packageNames.filter(
-          (name) => name !== "@sytui/react",
+          (name) => name !== "sytui",
         );
         writeFileSync(path, `${JSON.stringify(releaseMetadata)}\n`);
       },
-      expected: /package set/u,
+      expected: /package names are missing/u,
     },
     ...[
-      ["dependencies", "@sytui/jsx", "^0.0.0", /pin is not exact/u],
+      ["dependencies", "@sytui/jsx", "^0.0.0", /declares internal package @sytui\/jsx/u],
       ["dependencies", "react-reconciler", "^0.34.0", /exact react-reconciler/u],
       ["peerDependencies", "react", ">=18 <20", /requires react/u],
     ].map(([field, dependency, version, expected]) => ({
       label: `React ${dependency} compatibility drift`,
       mutate: (fixture) => {
-        const path = join(fixture, "packages/sytui-react/package.json");
+        const path = join(fixture, "packages/sytui/package.json");
         const manifest = JSON.parse(readFileSync(path, "utf8"));
         manifest[field][dependency] = version;
         writeFileSync(path, `${JSON.stringify(manifest)}\n`);
         const lockPath = join(fixture, "package-lock.json");
         const lock = JSON.parse(readFileSync(lockPath, "utf8"));
-        lock.packages["packages/sytui-react"][field][dependency] = version;
+        lock.packages["packages/sytui"][field][dependency] = version;
         writeFileSync(lockPath, `${JSON.stringify(lock)}\n`);
       },
       expected,
@@ -699,7 +700,7 @@ void test("binds the private package set to its channel and lockfile", () => {
       mutate: (fixture) => {
         const path = join(fixture, "package-lock.json");
         const lockfile = JSON.parse(readFileSync(path, "utf8"));
-        lockfile.packages["packages/sytui-core"].version = "0.0.1";
+        lockfile.packages["packages/sytui"].version = "0.0.1";
         writeFileSync(path, `${JSON.stringify(lockfile)}\n`);
       },
       expected: /package lockfile record is stale/u,
@@ -722,20 +723,13 @@ void test("binds the private package set to its channel and lockfile", () => {
   }
 });
 
-void test("requires exact native and non-native engine key sets", () => {
+void test("requires the exact native engine key set", () => {
   const cases = [
     {
       label: "native extra engine",
       directory: "packages/sytui",
       mutate: (engines) => {
         engines.deno = ">=2";
-      },
-    },
-    {
-      label: "non-native Bun engine",
-      directory: "packages/sytui-core",
-      mutate: (engines) => {
-        engines.bun = ">=1.3 <2";
       },
     },
   ];

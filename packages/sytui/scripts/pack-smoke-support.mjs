@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   assertNativeAggregateRecords,
@@ -9,7 +9,7 @@ import {
 import { assertPackedNativeProvenance as assertPackedNativeProvenanceFromExtraction } from "./pack-native-extraction.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
-const PACKAGES_ROOT = join(ROOT, "packages");
+const PACKAGE_ROOT = join(ROOT, "packages", "sytui");
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const PACKED_ARCHIVE_PATH_PATTERN =
   /^(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*[\\])(?!.*\/\/)package(?:\/|$)/u;
@@ -31,45 +31,15 @@ const PACKED_MANIFEST_FIELDS = Object.freeze([
   "engines",
 ]);
 
-export const PUBLIC_PACKAGE_NAMES = Object.freeze([
-  "@sytui/spec",
-  "@sytui/core",
-  "@sytui/controllers",
-  "@sytui/jsx",
-  "@sytui/react",
-  "@sytui/host-node",
-  "@sytui/testing",
-  "sytui",
-]);
-
-export const CORE_PUBLIC_PACKAGE_NAMES = Object.freeze([
-  "@sytui/spec",
-  "@sytui/core",
-  "@sytui/controllers",
-  "@sytui/host-node",
-  "@sytui/jsx",
-  "@sytui/react",
-  "@sytui/testing",
-  "sytui",
-]);
-
-export const REQUIRED_PUBLIC_IMPORTS = Object.freeze(["@sytui/spec", "@sytui/core", "sytui"]);
+export const PUBLIC_PACKAGE_NAMES = Object.freeze(["sytui"]);
 
 export function packageEntries(packageNames = PUBLIC_PACKAGE_NAMES) {
-  const expected = new Set(packageNames);
   const entries = new Map();
-  for (const entry of readdirSync(PACKAGES_ROOT, { withFileTypes: true })) {
-    if (!entry.isDirectory() || (entry.name !== "sytui" && !entry.name.startsWith("sytui-"))) {
-      continue;
-    }
-    const directory = join(PACKAGES_ROOT, entry.name);
-    const manifestPath = join(directory, "package.json");
-    if (!existsSync(manifestPath)) continue;
-    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-    if (typeof manifest.name !== "string")
-      throw new Error(`missing package name in ${manifestPath}`);
-    if (!expected.has(manifest.name)) continue;
-    entries.set(manifest.name, { directory, manifest });
+  const manifestPath = join(PACKAGE_ROOT, "package.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  if (typeof manifest.name !== "string") throw new Error(`missing package name in ${manifestPath}`);
+  if (packageNames.includes(manifest.name)) {
+    entries.set(manifest.name, { directory: PACKAGE_ROOT, manifest });
   }
   return entries;
 }
@@ -98,87 +68,27 @@ export function assertPackageInventory(
 const SYTUI_EXTERNAL_DEPENDENCIES = Object.freeze({
   "@internationalized/date": "3.12.4",
   postcss: "8.5.32",
+  "react-reconciler": "0.34.0",
   "react-stately": "3.51.0",
   tailwindcss: "4.3.5",
 });
 
+// The single `sytui` package owns every runtime module; its dependencies are exactly the pinned
+// third-party set, and no `@sytui/*` package may appear (the native platform packages are staged
+// as optionalDependencies at pack time, never declared in the source manifest).
 export function assertRuntimeDependencyGraph(
   packageNames = PUBLIC_PACKAGE_NAMES,
   entries = packageEntries(),
 ) {
-  const packageSet = new Set(packageNames);
   for (const name of packageNames) {
     const entry = entries.get(name);
     if (entry === undefined) throw new Error(`missing local SyTUI package ${name}`);
-    for (const dependency of Object.keys(entry.manifest.dependencies ?? {})) {
-      if (name === "@sytui/react" && dependency === "react-reconciler") {
-        if (entry.manifest.dependencies[dependency] !== "0.34.0") {
-          throw new Error("@sytui/react requires exact react-reconciler@0.34.0");
-        }
-        continue;
-      }
-      if (
-        name === "sytui" &&
-        SYTUI_EXTERNAL_DEPENDENCIES[dependency] === entry.manifest.dependencies[dependency]
-      ) {
-        continue;
-      }
-      if (!entries.has(dependency)) {
-        throw new Error(`${name} declares a dependency without a local manifest: ${dependency}`);
-      }
-      if (!packageSet.has(dependency)) {
-        throw new Error(`${name} declares a dependency outside the pack set: ${dependency}`);
+    for (const [dependency, version] of Object.entries(entry.manifest.dependencies ?? {})) {
+      if (SYTUI_EXTERNAL_DEPENDENCIES[dependency] !== version) {
+        throw new Error(`${name} declares an unpinned or unexpected dependency: ${dependency}`);
       }
     }
   }
-}
-
-export function packageRuntimeClosure(name, entries = packageEntries()) {
-  const visited = new Set();
-  const visiting = new Set();
-  const closure = [];
-
-  function visit(packageName) {
-    if (visited.has(packageName)) return;
-    const entry = entries.get(packageName);
-    if (entry === undefined) throw new Error(`missing local SyTUI package ${packageName}`);
-    if (visiting.has(packageName)) {
-      throw new Error(`SyTUI package dependency cycle at ${packageName}`);
-    }
-    visiting.add(packageName);
-    for (const dependency of Object.keys(entry.manifest.dependencies ?? {})) {
-      if (entries.has(dependency)) visit(dependency);
-    }
-    visiting.delete(packageName);
-    visited.add(packageName);
-    closure.push(packageName);
-  }
-
-  visit(name);
-  return closure;
-}
-
-export function packageBuildOrder(packageNames = PUBLIC_PACKAGE_NAMES, entries = packageEntries()) {
-  const visiting = new Set();
-  const visited = new Set();
-  const order = [];
-
-  function visit(name) {
-    if (visited.has(name)) return;
-    const entry = entries.get(name);
-    if (entry === undefined) throw new Error(`missing local SyTUI package ${name}`);
-    if (visiting.has(name)) throw new Error(`SyTUI package dependency cycle at ${name}`);
-    visiting.add(name);
-    for (const dependency of Object.keys(entry.manifest.dependencies ?? {})) {
-      if (entries.has(dependency)) visit(dependency);
-    }
-    visiting.delete(name);
-    visited.add(name);
-    order.push(name);
-  }
-
-  for (const name of packageNames) visit(name);
-  return order;
 }
 
 export function readPackedMetadata(tarball, name, environment, runCommand) {
