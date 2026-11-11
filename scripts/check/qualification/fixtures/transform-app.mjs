@@ -7,7 +7,7 @@ import { run } from "sytui";
 
 const classes = process.env.SYTUI_QUAL_CLASSES ?? "";
 
-run(
+await run(
   h(
     "view",
     { className: "w-full h-full bg-zinc-900 p-[16px]" },
