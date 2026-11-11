@@ -113,8 +113,8 @@ const warned = new WeakSet<object>();
 
 /**
  * The windowed view of one collection. The window follows the host (`onLayoutChange`) and is
- * widened by {@link OVERSCAN_PAGES} pages each way, so React renders about once per page of
- * scrolling, not once per row.
+ * widened by {@link OVERSCAN_PAGES} (half a page) each way, so React renders about once per half
+ * page of scrolling, not once per row. Every mounted row costs the host a frame's tree work.
  */
 export function useVirtualCollection<T>(
   options: VirtualCollectionOptions<T>,
@@ -138,12 +138,13 @@ export function useVirtualCollection<T>(
 
   const follow = useCallback((top: number, rows: number): void => {
     live.current.visible = { top, rows };
+    const margin = Math.ceil(rows * OVERSCAN_PAGES);
     setRange((previous) =>
       previous.rows === rows && previous.start <= top && previous.end >= top + rows
         ? previous
         : {
-            start: Math.max(0, top - rows * OVERSCAN_PAGES),
-            end: top + rows * (1 + OVERSCAN_PAGES),
+            start: Math.max(0, top - margin),
+            end: top + rows + margin,
             rows,
           },
     );

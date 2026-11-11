@@ -4,8 +4,8 @@ import type { ItemLayout, Rect } from "../collections/index.ts";
 /** The tallest content the native layout can hold, in rows (`MAX_LAYOUT_DIMENSION`). Rows past it are not reachable. */
 export const MAX_VIRTUAL_ROWS = 32_768;
 
-/** Pages mounted above and below the viewport. */
-export const OVERSCAN_PAGES = 1;
+/** Pages mounted above and below the viewport: every mounted row adds to the work of each frame. */
+export const OVERSCAN_PAGES = 0.5;
 
 /** Sizes of a layout, in terminal cells. Whole numbers of at least 1 (padding at least 0). */
 export interface ListLayoutOptions {

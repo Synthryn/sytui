@@ -156,7 +156,9 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
   const customFocus = useEvent(props.focus);
   const hasCustomFocus = props.focus !== undefined;
   useEffect(() => {
+    // A pointer press already focused the item natively; a second focus() mid-press drops its release.
     if (!isFocusedKey || !manager.isFocused || shouldUseVirtualFocus || isDisabled) return;
+    if (focusable.isFocused && !hasCustomFocus) return;
     if (hasCustomFocus) customFocus();
     else handle.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps

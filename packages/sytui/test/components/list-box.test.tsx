@@ -207,6 +207,20 @@ describe("ListBox", () => {
     expect(selectedNames(view, "option")).toEqual([]);
   });
 
+  it("a press on an unfocused option runs onAction at once", async () => {
+    const actions: Key[] = [];
+    const view = await mountList(
+      h(
+        ListBox,
+        { "aria-label": "Fruit", onAction: (key) => actions.push(key) },
+        h(ListBoxItem, { id: "a" }, "Alpha"),
+        h(ListBoxItem, { id: "b" }, "Beta"),
+      ),
+    );
+    await view.user.press(view.getByRole("option", { name: "Beta" }));
+    expect(actions).toEqual(["b"]);
+  });
+
   it("disallowEmptySelection keeps the last selected item", async () => {
     const view = await mountList(
       h(
