@@ -8,7 +8,8 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { useListState, type Key, type ListState, type Node, type Selection } from "react-stately";
+import { useListState } from "react-stately/useListState";
+import type { Key, ListState, Node, Selection } from "react-stately";
 import { instanceOfHandle, type DirectHandle } from "@sytui/react";
 import {
   ListKeyboardDelegate,

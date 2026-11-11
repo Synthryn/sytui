@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useState } from "react";
-import { FormValidationContext } from "react-stately";
+import { FormValidationContext } from "react-stately/private/form/useFormValidationState";
 import type { ValidationBehavior } from "./form-context.ts";
 
 /** What `validate` may return: a message, messages, or nothing/`true` for valid. */

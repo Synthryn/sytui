@@ -6,7 +6,8 @@ import {
   type ReactElement,
   type Ref,
 } from "react";
-import { useDisclosureState, type Key } from "react-stately";
+import { useDisclosureState } from "react-stately/useDisclosureState";
+import type { Key } from "react-stately";
 import type { DirectHandle } from "@sytui/react";
 import { ButtonContext } from "../button/button.ts";
 import { content } from "../shared/list-collection.ts";

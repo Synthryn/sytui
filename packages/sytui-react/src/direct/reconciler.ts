@@ -1,11 +1,8 @@
 import { createContext, type ReactNode } from "react";
-import ReactReconciler from "react-reconciler";
+import { createRequire } from "node:module";
+import type ReactReconciler from "react-reconciler";
 import type { SliceHandle } from "@sytui/jsx";
-import {
-  ConcurrentRoot,
-  DefaultEventPriority,
-  DiscreteEventPriority,
-} from "react-reconciler/constants.js";
+import type * as ReconcilerConstants from "react-reconciler/constants.js";
 import { assertReactCompatibility } from "../compatibility.ts";
 import { ReactHostError } from "../host-props.ts";
 import type { ReactHostFrameGate, ReactPrimitiveHandle } from "../host-types.ts";
@@ -25,6 +22,13 @@ import { DirectSink } from "./sink.ts";
 import type { DirectStyleEvidence } from "./style-evidence.ts";
 
 assertReactCompatibility();
+
+// An ESM `import` of these CommonJS builds runs Node's export lexer over the whole bundle (~25 ms at startup); `require` does not.
+const requireCommonJs = createRequire(import.meta.url);
+const createReconciler = requireCommonJs("react-reconciler") as typeof ReactReconciler;
+const { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority } = requireCommonJs(
+  "react-reconciler/constants.js",
+) as typeof ReconcilerConstants;
 
 type Props = Readonly<Record<string, unknown>>;
 type DirectHostConfig = ReactReconciler.HostConfig<
@@ -291,7 +295,7 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
   });
   const listeners = new Set<() => void>();
   const deferred: Array<() => void> = [];
-  const reconciler = ReactReconciler(
+  const reconciler = createReconciler(
     createHostConfig(sink, gate, deferred, () => {
       if (!sink.pending) return;
       for (const listener of listeners) listener();

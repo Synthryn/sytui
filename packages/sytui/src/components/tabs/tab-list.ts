@@ -6,7 +6,8 @@ import {
   type ReactElement,
   type Ref,
 } from "react";
-import { useTabListState, type Key, type ListState, type Node } from "react-stately";
+import { useTabListState } from "react-stately/useTabListState";
+import type { Key, ListState, Node } from "react-stately";
 import type { DirectHandle } from "@sytui/react";
 import {
   assertUniqueKeys,

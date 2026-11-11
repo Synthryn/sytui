@@ -9,7 +9,8 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { ToastQueue, useToastQueue, type QueuedToast } from "react-stately";
+import { ToastQueue, useToastQueue } from "react-stately/useToastState";
+import type { QueuedToast } from "react-stately";
 import { focusHostOf, instanceOfHandle, latestFocusHost, type DirectHandle } from "@sytui/react";
 import { focusFirst } from "../../direct-focus.ts";
 import type { StateEvent } from "../shared/events.ts";

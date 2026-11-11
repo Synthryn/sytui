@@ -7,13 +7,8 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import {
-  useTableState,
-  type Key,
-  type SortDescriptor,
-  type TableState,
-  type TableStateProps,
-} from "react-stately";
+import { useTableState } from "react-stately/useTableState";
+import type { Key, SortDescriptor, TableState, TableStateProps } from "react-stately";
 import type { DirectHandle } from "@sytui/react";
 import {
   assertUniqueKeys,

@@ -95,6 +95,10 @@ rerender }`.
 
 ### Changed
 
+- Startup: `sytui` components import `react-stately` state hooks by subpath instead of the umbrella
+  barrel, and `@sytui/react` loads `react-reconciler` through `require`, skipping Node's CommonJS
+  export lexer; `import("sytui")` drops from about 125 ms to about 90 ms (compile cache warm,
+  `NODE_ENV=production`), packed Counter cold start by about 40 ms on a loaded machine.
 - Native slice 0.17 declares the commit-context delta transport and applied-geometry
   deltas in its manifest (`deltaContract`); the wire byte formats are unchanged.
 - Native interaction evidence is checked with indexed lookups, and unchanged

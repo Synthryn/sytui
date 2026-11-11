@@ -9,11 +9,8 @@ import {
   type RefObject,
 } from "react";
 import { instanceOfHandle, type DirectHandle } from "@sytui/react";
-import {
-  useOverlayTriggerState,
-  type OverlayTriggerProps,
-  type OverlayTriggerState,
-} from "react-stately";
+import { useOverlayTriggerState } from "react-stately/useOverlayTriggerState";
+import type { OverlayTriggerProps, OverlayTriggerState } from "react-stately";
 import { getFocused } from "../../direct-focus.ts";
 import { ButtonContext } from "../button/button.ts";
 import type { LayoutEvent } from "../shared/events.ts";

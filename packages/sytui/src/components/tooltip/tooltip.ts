@@ -6,7 +6,8 @@ import {
   type Ref,
   type RefObject,
 } from "react";
-import { useOverlayTriggerState, type OverlayTriggerProps } from "react-stately";
+import { useOverlayTriggerState } from "react-stately/useOverlayTriggerState";
+import type { OverlayTriggerProps } from "react-stately";
 import type { DirectHandle } from "@sytui/react";
 import type { PlacementSide } from "../../overlay-placement.ts";
 import { ButtonContext } from "../button/button.ts";

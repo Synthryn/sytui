@@ -1,5 +1,6 @@
 import { createContext, createElement, type ReactElement, type Ref } from "react";
-import { useDisclosureGroupState, type DisclosureGroupState, type Key } from "react-stately";
+import { useDisclosureGroupState } from "react-stately/useDisclosureGroupState";
+import type { DisclosureGroupState, Key } from "react-stately";
 import type { DirectHandle } from "@sytui/react";
 import {
   toIntrinsicProps,

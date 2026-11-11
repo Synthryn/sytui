@@ -9,7 +9,8 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { useSelectState, type Key, type SelectState } from "react-stately";
+import { useSelectState } from "react-stately/useSelectState";
+import type { Key, SelectState } from "react-stately";
 import type { DirectHandle } from "@sytui/react";
 import { ButtonContext, type ButtonProps } from "../button/button.ts";
 import { FieldErrorContext } from "../field-error/field-error.ts";

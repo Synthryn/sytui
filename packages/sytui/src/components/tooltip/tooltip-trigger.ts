@@ -9,7 +9,8 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { useTooltipTriggerState, type TooltipTriggerProps } from "react-stately";
+import { useTooltipTriggerState } from "react-stately/useTooltipTriggerState";
+import type { TooltipTriggerProps } from "react-stately";
 import type { DirectHandle } from "@sytui/react";
 import { ButtonContext, type ButtonProps } from "../button/button.ts";
 import { LinkContext } from "../link/link.ts";

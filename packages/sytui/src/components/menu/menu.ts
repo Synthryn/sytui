@@ -9,7 +9,8 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { useSubmenuTriggerState, type Key, type ListState, type Node } from "react-stately";
+import { useSubmenuTriggerState } from "react-stately/useMenuTriggerState";
+import type { Key, ListState, Node } from "react-stately";
 import { instanceOfHandle, type DirectHandle } from "@sytui/react";
 import type { DirectKeyEvent } from "../../direct-events.ts";
 import { HeaderContext, useSelectableItem } from "../shared/collections/index.ts";

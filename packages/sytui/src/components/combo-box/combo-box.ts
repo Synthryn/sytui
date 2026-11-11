@@ -9,7 +9,8 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { useComboBoxState, type ComboBoxState, type Key } from "react-stately";
+import { useComboBoxState } from "react-stately/useComboBoxState";
+import type { ComboBoxState, Key } from "react-stately";
 import type { DirectHandle } from "@sytui/react";
 import { ButtonContext, type ButtonProps } from "../button/button.ts";
 import { FieldErrorContext } from "../field-error/field-error.ts";
