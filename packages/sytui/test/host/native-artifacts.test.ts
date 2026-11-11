@@ -1,11 +1,12 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+import { packageRoot as PACKAGE_ROOT } from "../support/paths.ts";
+
 const CONFIG_PATH = join(PACKAGE_ROOT, "native-artifacts.json");
 const PROVENANCE_SCHEMA_PATH = join(PACKAGE_ROOT, "native-provenance-schema.json");
 const BUILD_SCRIPT = join(PACKAGE_ROOT, "scripts", "build-native.mjs");
@@ -318,7 +319,7 @@ process.stdout.write(JSON.stringify({
     const config = readConfig();
     expect(config).toMatchObject({
       schemaVersion: "0.2",
-      packageName: "@sytui/host-node",
+      packageName: "sytui",
       crate: "sytui-napi",
       runtimeAbi: "node-api-4",
       compatibilityArtifact: "dist/native/sytui-napi.node",

@@ -2,7 +2,7 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
 
 import { CapabilityLedger, createNativeSession } from "../src/host/index.ts";
-import { createHostedApp } from "sytui/_internal/host";
+import { createHostedApp } from "../dist/host-internal.js";
 import { createElement as h, useState } from "react";
 import { installInterruptHandlers } from "../dist/app-lifecycle.js";
 

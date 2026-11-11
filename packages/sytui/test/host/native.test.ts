@@ -2,9 +2,9 @@ import { NATIVE_WIRE_METADATA } from "../../src/spec/index.ts";
 import * as fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 
 import { afterAll, describe, expect, it, vi } from "vitest";
 
@@ -32,6 +32,7 @@ import {
   verifyArtifactIntegrity,
 } from "../../src/host/native-artifact.ts";
 import { assertGlibcRuntimeSupported } from "../../src/host/native-glibc.ts";
+import { packageRoot as PACKAGE_ROOT, repoRoot } from "../support/paths.ts";
 import { selectAttestedProvenanceCell } from "../../src/host/native-loader.ts";
 import {
   assertNativeAttestationShape,
@@ -49,7 +50,6 @@ function testArtifactFailure(code: string, message: string, path?: string): Erro
   return new Error(`${code}: ${message}${location}`);
 }
 
-const PACKAGE_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
 function createNativeManifestFixture() {
   const root = fs.mkdtempSync(join(tmpdir(), "sytui-native-manifest-fixture-"));
@@ -67,21 +67,14 @@ function createNativeManifestFixture() {
     fs.cpSync(join(PACKAGE_ROOT, "dist/native"), join(root, "dist/native"), {
       recursive: true,
     });
-    let workspaceRoot = PACKAGE_ROOT;
-    while (!fs.existsSync(join(workspaceRoot, "node_modules/@sytui/core"))) {
-      const parent = dirname(workspaceRoot);
-      if (parent === workspaceRoot)
-        throw new Error("host package fixture dependencies are missing");
-      workspaceRoot = parent;
-    }
     fs.symlinkSync(
-      join(workspaceRoot, "node_modules"),
+      join(repoRoot, "node_modules"),
       join(root, "node_modules"),
       process.platform === "win32" ? "junction" : "dir",
     );
     return {
       root,
-      loaderUrl: pathToFileURL(join(root, "src/native-loader.ts")).href,
+      loaderUrl: pathToFileURL(join(root, "src/host/native-loader.ts")).href,
       dispose: () => fs.rmSync(root, { recursive: true, force: true }),
     };
   } catch (cause: unknown) {
@@ -823,7 +816,7 @@ describe("host native loader", () => {
     expect(NATIVE_BUILD_CONFIGURATION).toEqual({
       artifact: "dist/native/sytui-napi.node",
       crate: "sytui-napi",
-      packageName: "@sytui/host-node",
+      packageName: "sytui",
       contractId: "sytui.native.slice",
       contractRevision: "0.19",
       specRevision: "0.15",
@@ -1285,9 +1278,7 @@ describe("host native loader", () => {
   });
 
   it("binds identity to the provenance snapshot verified before loading", () => {
-    const provenancePath = fileURLToPath(
-      new URL(`../${NATIVE_PROVENANCE_SCHEMA.paths.buildRecords.provenance}`, import.meta.url),
-    );
+    const provenancePath = join(PACKAGE_ROOT, NATIVE_PROVENANCE_SCHEMA.paths.buildRecords.provenance);
     const original = fs.readFileSync(provenancePath, "utf8");
     const tamper = tamperProvenanceAfterFirstRead(provenancePath, original);
     try {
@@ -1342,7 +1333,7 @@ describe("host native loader", () => {
         JSON.stringify({
           schemaVersion: "0.2",
           requiredReleaseCells: ["darwin-arm64"],
-          packageName: "@sytui/host-node",
+          packageName: "sytui",
           crate: "sytui-napi",
           runtimeAbi: "node-api-4",
           artifactExtension: ".node",
@@ -1366,7 +1357,7 @@ describe("host native loader", () => {
       fs.writeFileSync(
         packageManifestPath,
         JSON.stringify({
-          name: "@sytui/host-node",
+          name: "sytui",
           engines: { node: ">=22.22.1 <23", bun: ">=1.3 <2" },
         }),
       );

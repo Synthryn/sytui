@@ -140,7 +140,7 @@ function response(
 
 describe("native readiness receipt pagination", () => {
   it("excludes the readiness collector from packed host files", () => {
-    expect(packedFiles()).toContain("!dist/native-test-readiness.*");
+    expect(packedFiles()).toContain("!dist/host/native-test-readiness.*");
   });
 
   it("checks every page counters and rejects a middle-page stream mutation", async () => {

@@ -1,6 +1,5 @@
 /** @jsxImportSource sytui */
 import type { ReactElement } from "react";
-import { createHostedApp } from "sytui/_internal/host";
 import {
   Button,
   Input,
@@ -8,8 +7,6 @@ import {
   createThemeCompiler,
   cx,
   defineTheme,
-  type SytuiApp,
-  type SytuiInputKeyEvent,
   type SytuiStyleClassName,
   type ThemeCompilerCompileInput,
 } from "sytui";
@@ -82,7 +79,7 @@ interface ArrowInputProps {
   readonly value: string;
 }
 
-const ArrowInput = ({ value }: ArrowInputProps): ReactElement => (
+export const ArrowInput = ({ value }: ArrowInputProps): ReactElement => (
   <view className={cx("flex-col", "gap-1", "bg-surface")}>
     <text>Arrow input</text>
     <TextField aria-label="Arrow input" value={value}>
@@ -93,25 +90,3 @@ const ArrowInput = ({ value }: ArrowInputProps): ReactElement => (
 
 const ArbitraryPanel = () => <view className={dynamicClassName} />;
 void ArbitraryPanel;
-
-export interface PublicConsumerApp {
-  readonly app: SytuiApp<null>;
-  readonly lastKey: () => SytuiInputKeyEvent | null;
-}
-
-export function createPublicConsumerApp(): PublicConsumerApp {
-  let receivedKey: SytuiInputKeyEvent | null = null;
-  const app = createHostedApp({
-    element: <ArrowInput value="ready" />,
-    interactionOptions: {
-      onKey: (event) => {
-        receivedKey = event;
-        return event.key.startsWith("Arrow");
-      },
-    },
-  });
-  return {
-    app,
-    lastKey: () => receivedKey,
-  };
-}

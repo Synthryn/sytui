@@ -3,14 +3,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-const declaration = readFileSync(join(import.meta.dirname, "..", "dist", "index.d.ts"), "utf8");
-const runtimeEntry = readFileSync(join(import.meta.dirname, "..", "dist", "index.js"), "utf8");
-const packageManifest = JSON.parse(
-  readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8"),
-);
+const declaration = readFileSync(join(import.meta.dirname, "..", "..", "dist", "host", "index.d.ts"), "utf8");
+const runtimeEntry = readFileSync(join(import.meta.dirname, "..", "..", "dist", "host", "index.js"), "utf8");
 
 test("keeps native bridge implementation types private to the host root", async () => {
-  const host = await import("../dist/index.js");
+  const host = await import("../../dist/host/index.js");
   for (const name of [
     "NativeStyleRegistryConstructor",
     "NativeStyleRegistryHandle",
@@ -21,11 +18,7 @@ test("keeps native bridge implementation types private to the host root", async 
   }
 });
 
-test("allows publication coordination only through the private host subpath", () => {
-  assert.deepEqual(packageManifest.exports["./_private/native-input-publication"], {
-    types: "./dist/native-input-publication-private.d.ts",
-    import: "./dist/native-input-publication-private.bundle.js",
-  });
+test("keeps publication coordination off the host barrel", () => {
   for (const name of [
     "MAX_NATIVE_INPUT_ADMISSIONS",
     "NativeInputIdleError",
@@ -47,24 +40,24 @@ test("keeps native StyleIR options public with its factory", () => {
 });
 
 test("does not expose the removed application entry points", async () => {
-  const host = await import("../dist/index.js");
+  const host = await import("../../dist/host/index.js");
   for (const name of ["createApp", "runApp"]) {
-    assert.equal(name in host, false, `removed host-node export is still public: ${name}`);
+    assert.equal(name in host, false, `removed host export is still public: ${name}`);
   }
   assert.equal(typeof host.createTerminalAppFacade, "function");
 });
 
 test("keeps supported native bridge factories public", async () => {
-  const host = await import("../dist/index.js");
+  const host = await import("../../dist/host/index.js");
   for (const name of ["createNativeStyleRegistry", "nativeStyleRegistry"]) {
     assert.equal(typeof host[name], "function", `missing host export: ${name}`);
   }
 });
 
 test("shares private admission identity with the Core root and host dispatch", async () => {
-  const core = await import("../../src/core/index.ts");
-  const admission = await import("../../src/core/interaction-admission-private.ts");
-  const host = await import("../dist/index.js");
+  const core = await import("../../dist/core/index.js");
+  const admission = await import("../../dist/core/interaction-admission-private.js");
+  const host = await import("../../dist/host/index.js");
   assert.equal("admitInteractionInput" in core, false);
   const dispatcher = new core.EventDispatcher();
   assert.equal(

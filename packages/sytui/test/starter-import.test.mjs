@@ -24,16 +24,7 @@ import {
 const execFileAsync = promisify(execFile);
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = resolve(packageRoot, "../..");
-const localRuntimePackages = Object.freeze([
-  "sytui-spec",
-  "sytui-core",
-  "sytui-controllers",
-  "sytui-host-node",
-  "sytui-jsx",
-  "sytui-react",
-  "sytui-testing",
-  "sytui",
-]);
+const localRuntimePackages = Object.freeze(["sytui"]);
 const localToolPackages = Object.freeze([
   "node_modules/typescript",
   "node_modules/@types/node",
@@ -234,10 +225,9 @@ test("generated README pack commands execute from each package directory", async
     for (const packageDirectory of localRuntimePackages) {
       const directory = join(checkout, "packages", packageDirectory);
       await mkdir(directory, { recursive: true });
-      const packageName = fakePackageName(packageDirectory);
       await writeFile(
         join(directory, "package.json"),
-        JSON.stringify({ name: packageName, version: "0.0.0" }),
+        JSON.stringify({ name: packageDirectory, version: "0.0.0" }),
       );
     }
     await writeFile(
@@ -338,13 +328,7 @@ if (args.includes("pack")) {
     assert.deepEqual(
       install.args.slice(noSaveIndex + 1),
       localRuntimePackages
-        .map((packageDirectory) =>
-          join(
-            root,
-            "packs",
-            `${fakePackageName(packageDirectory).replace(/^@/u, "").replaceAll("/", "-")}-0.0.0.tgz`,
-          ),
-        )
+        .map((packageDirectory) => join(root, "packs", `${packageDirectory}-0.0.0.tgz`))
         .toSorted((left, right) => left.localeCompare(right)),
     );
     const check = records.find((record) => record.args.includes("check"));
@@ -623,9 +607,9 @@ async function expectPackedNativeFacadeFailure(
   assert.equal(result.stderr, "", `${runtimeName} public failure probe wrote raw diagnostics`);
   const records = JSON.parse(result.stdout);
   assert.equal(Array.isArray(records), true, `${runtimeName} failure probe returned no records`);
-  assert.equal(records.length, 2, `${runtimeName} failure probe did not exercise both facades`);
-  for (const [index, record] of records.entries()) {
-    assert.equal(record.facade, index === 0 ? "createHostedApp" : "run");
+  assert.equal(records.length, 1, `${runtimeName} failure probe did not exercise the run facade`);
+  for (const record of records) {
+    assert.equal(record.facade, "run");
     const failures = flattenPublicFailures(record.failure);
     assert.ok(failures.length > 0, `${runtimeName} ${record.facade} returned no public failures`);
     for (const failure of failures) {
@@ -662,7 +646,6 @@ function flattenPublicFailures(failure) {
 function packedNativeFailureProbe() {
   return `import { createElement } from "react";
 import { run } from "sytui";
-import { createHostedApp } from "sytui/_internal/host";
 
 function options() {
   return { element: createElement("text", null, "sytui public failure") };
@@ -683,19 +666,6 @@ function publicFailure(error) {
 }
 
 const failures = [];
-const app = createHostedApp(options());
-let appStarted = false;
-try {
-  await app.start();
-  appStarted = true;
-} catch (error) {
-  failures.push({ facade: "createHostedApp", failure: publicFailure(error) });
-}
-if (appStarted) {
-  await app.close();
-  throw new Error("createHostedApp unexpectedly accepted the native artifact");
-}
-
 try {
   await run(options().element).waitUntilExit();
   throw new Error("run unexpectedly accepted the native artifact");
@@ -809,17 +779,13 @@ async function packLocalPackages(destination, cacheDirectory, context) {
 
 async function linkLocalRuntimePackages(destination) {
   const nodeModules = join(destination, "node_modules");
-  const scopedModules = join(nodeModules, "@sytui");
-  await mkdir(scopedModules, { recursive: true });
+  await mkdir(nodeModules, { recursive: true });
   for (const packageDirectory of localRuntimePackages) {
-    const packageJson = JSON.parse(
-      await readFile(join(repositoryRoot, "packages", packageDirectory, "package.json"), "utf8"),
+    await symlink(
+      resolve(repositoryRoot, "packages", packageDirectory),
+      join(nodeModules, packageDirectory),
+      "dir",
     );
-    const packageName = packageJson.name;
-    const target = packageName.startsWith("@sytui/")
-      ? join(scopedModules, packageName.slice("@sytui/".length))
-      : join(nodeModules, packageName);
-    await symlink(resolve(repositoryRoot, "packages", packageDirectory), target, "dir");
   }
   const typesDirectory = join(nodeModules, "@types");
   await mkdir(typesDirectory, { recursive: true });
@@ -837,12 +803,6 @@ async function linkLocalRuntimePackages(destination) {
 
 function shellQuote(value) {
   return `'${value.replaceAll("'", "'\\''")}'`;
-}
-
-function fakePackageName(packageDirectory) {
-  return packageDirectory === "sytui"
-    ? "sytui"
-    : `@sytui/${packageDirectory.slice("sytui-".length)}`;
 }
 
 function stripTerminalBytes(value) {

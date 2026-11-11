@@ -1,6 +1,6 @@
 import { createElement as h, useEffect, useState } from "react";
 import { Button, Text } from "sytui";
-import { createHostedApp } from "sytui/_internal/host";
+import { createHostedApp } from "../dist/host-internal.js";
 
 const FRAME_MS = 16;
 // `--spin` asks for the next frame from inside the render, the way a render feedback loop

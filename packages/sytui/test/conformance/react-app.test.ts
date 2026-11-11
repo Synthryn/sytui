@@ -9,7 +9,7 @@ import {
   type SytuiProcessFailureEvent,
   type SytuiProcessSignal,
 } from "sytui";
-import { createHostedApp } from "sytui/_internal/host";
+import { createHostedApp } from "../../src/host-internal.ts";
 import { useApp, useCapabilities, useClipboard } from "../../src/react/index.ts";
 
 describe("React application ownership", () => {

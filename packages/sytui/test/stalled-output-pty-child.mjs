@@ -10,7 +10,7 @@ import {
 import { spawnSync } from "node:child_process";
 import process from "node:process";
 
-import { createHostedApp } from "sytui/_internal/host";
+import { createHostedApp } from "../dist/host-internal.js";
 import { createElement as h, useState } from "react";
 
 // Progress goes to a test-owned sidecar file because the terminal itself is

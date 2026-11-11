@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { assertReactCompatibility } from "../../src/react/compatibility.ts";
+import { packageRoot, repoRoot } from "../support/paths.ts";
 
 describe("React runtime compatibility", () => {
   it("accepts the installed supported pair and stable React 19 updates", () => {
@@ -27,7 +28,7 @@ describe("React runtime compatibility", () => {
         message:
           "SyTUI React compatibility error: requires react >=19.3.0 <20 and react-reconciler 0.34.0.",
         remedy:
-          "Install react@19.3.0 and react-reconciler@0.34.0, remove incompatible overrides, and reinstall @sytui/react.",
+          "Install react@19.3.0 and react-reconciler@0.34.0, remove incompatible overrides, and reinstall sytui.",
       }),
     );
   });
@@ -40,12 +41,12 @@ describe("React runtime compatibility", () => {
         JSON.stringify({ name: "consumer", type: "module" }),
       );
       const modules = join(directory, "node_modules");
-      const facade = join(modules, "@sytui/react");
+      const facade = join(modules, "sytui");
       const react = join(modules, "react");
       mkdirSync(facade, { recursive: true });
       mkdirSync(react, { recursive: true });
-      cpSync(new URL("../dist", import.meta.url), join(facade, "dist"), { recursive: true });
-      cpSync(new URL("../../package.json", import.meta.url), join(facade, "package.json"));
+      cpSync(join(packageRoot, "dist"), join(facade, "dist"), { recursive: true });
+      cpSync(join(packageRoot, "package.json"), join(facade, "package.json"));
       writeFileSync(
         join(react, "package.json"),
         JSON.stringify({
@@ -59,12 +60,7 @@ describe("React runtime compatibility", () => {
         join(react, "index.js"),
         'export const version = "17.0.2"; export function createContext() {}',
       );
-      for (const name of ["@sytui/core", "@sytui/jsx", "react-reconciler"]) {
-        symlinkSync(
-          fileURLToPath(new URL(`../../../node_modules/${name}`, import.meta.url)),
-          join(modules, name),
-        );
-      }
+      symlinkSync(join(repoRoot, "node_modules", "react-reconciler"), join(modules, "react-reconciler"));
       const result = spawnSync(
         process.execPath,
         [
@@ -72,7 +68,7 @@ describe("React runtime compatibility", () => {
           "-e",
           `
         import assert from "node:assert/strict";
-        await assert.rejects(import("../../src/react/index.ts"), (error) => {
+        await assert.rejects(import("sytui"), (error) => {
           assert.equal(error.code, "SYTUI_REACT_INCOMPATIBLE_VERSION");
           assert.match(error.remedy, /Install react@19\\.3\\.0 and react-reconciler@0\\.34\\.0/u);
           return true;

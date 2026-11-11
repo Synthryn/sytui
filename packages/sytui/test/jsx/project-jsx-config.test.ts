@@ -3,13 +3,12 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
-import { fileURLToPath } from "node:url";
 import { transformWithOxc } from "vite";
 import { describe, expect, it } from "vitest";
 import { sytuiRootOxcOptions } from "../../../../vitest.config.ts";
 import { workspaceOxcJsxOptions, workspaceSourceAliases } from "../../../../vitest.base.ts";
+import { repoRoot as projectRoot } from "../support/paths.ts";
 
-const projectRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const require = createRequire(import.meta.url);
 const typescriptRoot = dirname(dirname(require.resolve("typescript")));
 const typescriptCli = join(typescriptRoot, "bin/tsc");
@@ -102,11 +101,11 @@ describe("project JSX configuration", () => {
     expect(aliasTarget("sytui/jsx-dev-runtime")).toBe(
       join(projectRoot, "packages/sytui/src/jsx-dev-runtime.ts"),
     );
-    expect(aliasTarget("@sytui/jsx")).toBe(join(projectRoot, "packages/sytui/src/jsx/index.ts"));
-    expect(aliasTarget("@sytui/jsx/jsx-runtime")).toBeUndefined();
-    expect(aliasTarget("@sytui/jsx/jsx-dev-runtime")).toBeUndefined();
+    expect(aliasTarget("sytui/_internal/host")).toBe(
+      join(projectRoot, "packages/sytui/src/host-internal.ts"),
+    );
+    expect(aliasTarget("@sytui/jsx")).toBeUndefined();
     expect(aliasTarget("sytui-extra")).toBeUndefined();
-    expect(aliasTarget("@sytui/jsx-extra")).toBeUndefined();
   });
 
   it.each([
@@ -123,26 +122,22 @@ describe("project JSX configuration", () => {
     const workspaceConfig = readJsonRecord(join(projectRoot, "tsconfig.sytui.json"));
     expect(workspaceConfig["compilerOptions"]).toMatchObject({
       paths: {
-        "@sytui/react/jsx-runtime": ["./packages/sytui/src/react/jsx-runtime.ts"],
-        "@sytui/react/jsx-dev-runtime": ["./packages/sytui/src/react/jsx-dev-runtime.ts"],
+        "sytui/jsx-runtime": ["./packages/sytui/src/jsx-runtime.ts"],
+        "sytui/jsx-dev-runtime": ["./packages/sytui/src/jsx-dev-runtime.ts"],
       },
     });
     const rootConfig = readJsonRecord(join(projectRoot, "tsconfig.json"));
-    const rootExclude = rootConfig["exclude"];
-    expect(rootExclude).toEqual(
-      expect.arrayContaining(["**/dist/**", "**/node_modules/**", "packages/sytui-react/**"]),
+    expect(rootConfig["exclude"]).toEqual(
+      expect.arrayContaining([
+        "**/dist/**",
+        "**/node_modules/**",
+        "packages/sytui/test/fixtures/react-consumer.tsx",
+      ]),
     );
 
-    const reactConfig = readJsonRecord(join(projectRoot, "packages/sytui-react/tsconfig.json"));
-    expect(reactConfig["include"]).toEqual(
-      expect.arrayContaining(["src/**/*.tsx", "test/**/*.ts", "test/**/*.tsx"]),
+    const packageConfig = readJsonRecord(join(projectRoot, "packages/sytui/tsconfig.json"));
+    expect(packageConfig["include"]).toEqual(
+      expect.arrayContaining(["src/**/*.ts", "test/**/*.ts", "test/**/*.tsx"]),
     );
-
-    const rootManifest = readJsonRecord(join(projectRoot, "package.json"));
-    const scripts = rootManifest["scripts"];
-    expect(scripts).toMatchObject({
-      typecheck:
-        "tsc -p tsconfig.json --noEmit && tsc -p packages/sytui-react/tsconfig.json --noEmit && tsc -p examples/tsconfig.json --noEmit",
-    });
   });
 });

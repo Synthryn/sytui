@@ -1,10 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { createPublicConsumerApp } from "./fixtures/public-consumer.tsx";
+import type { SytuiInputKeyEvent } from "sytui";
+import { createHostedApp } from "../src/host-internal.ts";
+import { ArrowInput } from "./fixtures/public-consumer.tsx";
 
 describe("public TSX consumer surface", () => {
   it("loads sytui JSX imports and routes an arrow key through the app", async () => {
-    const consumer = createPublicConsumerApp();
-    const result = consumer.app.interaction.dispatch({
+    let receivedKey: SytuiInputKeyEvent | null = null;
+    const app = createHostedApp({
+      element: <ArrowInput value="ready" />,
+      interactionOptions: {
+        onKey: (event) => {
+          receivedKey = event;
+          return event.key.startsWith("Arrow");
+        },
+      },
+    });
+    const result = app.interaction.dispatch({
       key: "ArrowRight",
       modifiers: [],
       routeGeneration: "1",
@@ -15,7 +26,7 @@ describe("public TSX consumer surface", () => {
       ok: true,
       value: { handled: true },
     });
-    expect(consumer.lastKey()?.key).toBe("ArrowRight");
-    await consumer.app.close();
+    expect((receivedKey as SytuiInputKeyEvent | null)?.key).toBe("ArrowRight");
+    await app.close();
   });
 });

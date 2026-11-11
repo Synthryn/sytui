@@ -3,14 +3,14 @@ import { describe, it } from "vitest";
 
 import * as testing from "../support/conformance/index.ts";
 
-describe("packed @sytui/testing native harness import", () => {
-  it("exposes the native harness contract from the public package entrypoint", () => {
+describe("conformance harness barrel", () => {
+  it("exposes the native harness contract from the harness barrel", () => {
     assert.equal(typeof testing.createNativeTestHarness, "function");
     assert.equal(testing.NATIVE_TEST_HARNESS_REVISION, "0.1");
     assert.equal(testing.NATIVE_TEST_CAPTURE_SCHEMA, "sytui.native-test-capture:0.1");
   });
 
-  it("exposes keyboard/pointer parity conformance from the public package entrypoint", () => {
+  it("exposes keyboard/pointer parity conformance from the harness barrel", () => {
     assert.equal(typeof testing.checkKeyboardPointerParity, "function");
     assert.deepEqual(testing.KEYBOARD_ONLY_SEMANTIC_CASES, [
       "navigation",

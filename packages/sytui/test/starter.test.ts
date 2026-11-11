@@ -108,7 +108,11 @@ describe("sytui starter", () => {
 
       const manifest = readRecord(join(first, "package.json"));
       expect(manifest.dependencies).toEqual({ react: "19.3.0", sytui: "0.0.0" });
-      expect(manifest.devDependencies).not.toHaveProperty("@sytui/testing");
+      expect(
+        Object.keys(manifest.devDependencies as object).filter((name) =>
+          name.startsWith("@sytui/"),
+        ),
+      ).toEqual([]);
       expect(manifest.scripts).toEqual({
         build: "tsc -p tsconfig.json",
         start: "npm run build && node dist/main.js",
@@ -151,12 +155,12 @@ describe("sytui starter", () => {
     }
   });
 
-  it("keeps the quickstart archive closure complete", () => {
+  it("keeps the quickstart on the single sytui archive", () => {
     const quickstart = fs.readFileSync(new URL("../docs/quickstart.md", import.meta.url), "utf8");
-    expect(quickstart).toContain("sytui-jsx sytui-react sytui;");
     expect(quickstart).toContain('"$PACK_DIR"/sytui-*.tgz');
-    expect(quickstart).toContain('(cd "$SYTUI_ROOT/packages/$package" && npm pack');
-    expect(quickstart).not.toContain('npm --prefix "$SYTUI_ROOT/packages/$package" pack');
+    expect(quickstart).toContain('npm --prefix "$SYTUI_ROOT/packages/sytui" run build --silent');
+    expect(quickstart).toContain('(cd "$SYTUI_ROOT/packages/sytui" && npm pack');
+    expect(quickstart).not.toContain("for package in");
     expect(quickstart).toContain("sytui starter");
   });
 

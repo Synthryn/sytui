@@ -82,7 +82,7 @@ function findRuntimeImportCycle() {
   return cycle;
 }
 
-void test("host-node source has no runtime import cycles", () => {
+void test("host source has no runtime import cycles", () => {
   const cycle = findRuntimeImportCycle();
   assert.equal(
     cycle,
@@ -93,11 +93,11 @@ void test("host-node source has no runtime import cycles", () => {
 
 void test("native facade, loader, and binding import without cycle failures", async () => {
   const [native, loader, binding, runtime, errors] = await Promise.all([
-    import("../dist/native.js"),
-    import("../dist/native-loader.js"),
-    import("../dist/native-binding.js"),
-    import("../dist/native-session-runtime-private.js"),
-    import("../dist/native-loader-error.js"),
+    import("../../dist/host/native.js"),
+    import("../../dist/host/native-loader.js"),
+    import("../../dist/host/native-binding.js"),
+    import("../../dist/host/native-session-runtime-private.js"),
+    import("../../dist/host/native-loader-error.js"),
   ]);
   assert.equal(native.loadNativeBinding, loader.loadNativeBinding);
   // The facade no longer re-exports `asNativeBinding` (938af36d); the binding

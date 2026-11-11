@@ -1,4 +1,4 @@
-import { createHostedApp } from "sytui/_internal/host";
+import { createHostedApp } from "../dist/host-internal.js";
 import { createElement as h, useState } from "react";
 
 // Drives one rich scene through phases the parent counts graphics for:

@@ -8,44 +8,44 @@ import { assertRetainedHostRemoval } from "../../../../scripts/check/check-retai
 
 const PACKAGE_ROOT = new URL("../..", import.meta.url);
 const RETIRED_MODULES = Object.freeze([
-  "src/faulting-writer.ts",
-  "src/lifecycle-state-support.ts",
-  "src/lifecycle-state.ts",
-  "src/lifecycle-types.ts",
-  "src/lifecycle.ts",
-  "src/memory-host-support.ts",
-  "src/memory-host-types.ts",
-  "src/memory-host.ts",
-  "src/memory-terminal.ts",
+  "src/core/faulting-writer.ts",
+  "src/core/lifecycle-state-support.ts",
+  "src/core/lifecycle-state.ts",
+  "src/core/lifecycle-types.ts",
+  "src/core/lifecycle.ts",
+  "src/core/memory-host-support.ts",
+  "src/core/memory-host-types.ts",
+  "src/core/memory-host.ts",
+  "src/core/memory-terminal.ts",
 ]);
 const RETIRED_ARTIFACTS = Object.freeze([
-  "dist/faulting-writer.js",
-  "dist/faulting-writer.d.ts",
-  "dist/faulting-writer.js.map",
-  "dist/lifecycle-state-support.js",
-  "dist/lifecycle-state-support.d.ts",
-  "dist/lifecycle-state-support.js.map",
-  "dist/lifecycle-state.js",
-  "dist/lifecycle-state.d.ts",
-  "dist/lifecycle-state.js.map",
-  "dist/lifecycle-types.js",
-  "dist/lifecycle-types.d.ts",
-  "dist/lifecycle-types.js.map",
-  "dist/lifecycle.js",
-  "dist/lifecycle.d.ts",
-  "dist/lifecycle.js.map",
-  "dist/memory-host-support.js",
-  "dist/memory-host-support.d.ts",
-  "dist/memory-host-support.js.map",
-  "dist/memory-host-types.js",
-  "dist/memory-host-types.d.ts",
-  "dist/memory-host-types.js.map",
-  "dist/memory-host.js",
-  "dist/memory-host.d.ts",
-  "dist/memory-host.js.map",
-  "dist/memory-terminal.js",
-  "dist/memory-terminal.d.ts",
-  "dist/memory-terminal.js.map",
+  "dist/core/faulting-writer.js",
+  "dist/core/faulting-writer.d.ts",
+  "dist/core/faulting-writer.js.map",
+  "dist/core/lifecycle-state-support.js",
+  "dist/core/lifecycle-state-support.d.ts",
+  "dist/core/lifecycle-state-support.js.map",
+  "dist/core/lifecycle-state.js",
+  "dist/core/lifecycle-state.d.ts",
+  "dist/core/lifecycle-state.js.map",
+  "dist/core/lifecycle-types.js",
+  "dist/core/lifecycle-types.d.ts",
+  "dist/core/lifecycle-types.js.map",
+  "dist/core/lifecycle.js",
+  "dist/core/lifecycle.d.ts",
+  "dist/core/lifecycle.js.map",
+  "dist/core/memory-host-support.js",
+  "dist/core/memory-host-support.d.ts",
+  "dist/core/memory-host-support.js.map",
+  "dist/core/memory-host-types.js",
+  "dist/core/memory-host-types.d.ts",
+  "dist/core/memory-host-types.js.map",
+  "dist/core/memory-host.js",
+  "dist/core/memory-host.d.ts",
+  "dist/core/memory-host.js.map",
+  "dist/core/memory-terminal.js",
+  "dist/core/memory-terminal.d.ts",
+  "dist/core/memory-terminal.js.map",
 ]);
 const RETIRED_EXPORTS = Object.freeze([
   "FaultingWriter",
@@ -64,22 +64,22 @@ test("retained host source and compiled modules stay deleted", () => {
     assert.equal(
       existsSync(new URL(modulePath, PACKAGE_ROOT)),
       false,
-      `retired @sytui/core module still exists: ${modulePath}`,
+      `retired core module still exists: ${modulePath}`,
     );
   }
 });
 
 test("compiled core entrypoint keeps retired host exports private", async () => {
-  const core = await import("../dist/index.js");
+  const core = await import("../../dist/core/index.js");
   for (const name of RETIRED_EXPORTS) {
-    assert.equal(name in core, false, `retired @sytui/core export is still public: ${name}`);
+    assert.equal(name in core, false, `retired core export is still public: ${name}`);
   }
 });
 
 test("retained host guard scans live identifiers inside template interpolations", () => {
   const root = mkdtempSync(join(tmpdir(), "sytui-retained-host-"));
   try {
-    const sourceDirectory = join(root, "packages", "sytui-core", "src");
+    const sourceDirectory = join(root, "packages", "sytui", "src", "core");
     mkdirSync(sourceDirectory, { recursive: true });
     writeFileSync(
       join(sourceDirectory, "template-interpolation.ts"),
@@ -94,7 +94,7 @@ test("retained host guard scans live identifiers inside template interpolations"
 test("retained host guard reports parser errors instead of scanning partial trees", () => {
   const root = mkdtempSync(join(tmpdir(), "sytui-retained-host-"));
   try {
-    const sourceDirectory = join(root, "packages", "sytui-core", "src");
+    const sourceDirectory = join(root, "packages", "sytui", "src", "core");
     mkdirSync(sourceDirectory, { recursive: true });
     writeFileSync(join(sourceDirectory, "invalid.ts"), "const =;\n");
     assert.throws(
@@ -109,8 +109,8 @@ test("retained host guard reports parser errors instead of scanning partial tree
 test("retained host guard parses module forms and generated declarations without string false positives", () => {
   const root = mkdtempSync(join(tmpdir(), "sytui-retained-host-"));
   try {
-    const sourceDirectory = join(root, "packages", "sytui-core", "src");
-    const artifactDirectory = join(root, "packages", "sytui-core", "dist");
+    const sourceDirectory = join(root, "packages", "sytui", "src", "core");
+    const artifactDirectory = join(root, "packages", "sytui", "dist", "core");
     mkdirSync(sourceDirectory, { recursive: true });
     mkdirSync(artifactDirectory, { recursive: true });
     writeFileSync(
@@ -215,7 +215,7 @@ test("retained host guard scans root scripts and configuration source", () => {
 test("retained host guard preserves template imports and postfix division tokens", () => {
   const root = mkdtempSync(join(tmpdir(), "sytui-retained-host-"));
   try {
-    const sourceDirectory = join(root, "packages", "sytui-core", "src");
+    const sourceDirectory = join(root, "packages", "sytui", "src", "core");
     mkdirSync(sourceDirectory, { recursive: true });
     const livePath = join(sourceDirectory, "live.ts");
     writeFileSync(livePath, "void import(`./memory-host`);\n");
