@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { Button, Stack } from "../../sytui-ui/src/index.ts";
+import { buttonView, stackView } from "./native-scene-fixtures.ts";
 import {
   HostIdentityReconciler,
   lowerSemanticTreeWithMetadata,
@@ -20,10 +20,10 @@ function bound<Args extends unknown[], Result>(
 
 function root(reconciler: HostIdentityReconciler, revision: bigint, labels: readonly string[]) {
   const lowered = lowerSemanticTreeWithMetadata(
-    Stack({
+    stackView({
       id: "root",
       children: labels.map((label, index) =>
-        Button({
+        buttonView({
           id: BigInt(index + 1),
           label,
           commandId: "activate",

@@ -216,12 +216,43 @@ export const TASK_157_REMOVAL_RULES = Object.freeze({
   byteSources: Object.freeze([]),
 });
 
+/** The retired facade component catalogue: `@sytui/ui`, the React catalogue and its
+ * tooling, and the legacy `@sytui/testing` modules. Components now live in `sytui`
+ * and `@sytui/react`'s direct path; none of these paths or specifiers may come back. */
+export const LEGACY_CATALOGUE_REMOVAL_RULES = Object.freeze({
+  paths: Object.freeze([
+    "packages/sytui-ui",
+    "packages/sytui/src/ui.ts",
+    "packages/sytui-react/catalogue-pending.json",
+    "packages/sytui-react/src/catalogue.ts",
+    "packages/sytui-react/src/kit",
+    "packages/sytui-react/src/renderer.ts",
+    "packages/sytui-react/src/root.ts",
+    "packages/sytui-testing/src/diagnostics.ts",
+    "packages/sytui-testing/src/diagnostics-capture.ts",
+    "packages/sytui-testing/src/diagnostics-visual.ts",
+    "packages/sytui-testing/src/diagnostics-visual-types.ts",
+    "packages/sytui-testing/src/component-renderer.ts",
+    "packages/sytui-testing/src/authoring.ts",
+    "packages/sytui-testing/test/diagnostics-capture.test.ts",
+    "scripts/legacy/check-react-catalogue.mjs",
+    "scripts/legacy/export-component-catalogue.mjs",
+    "scripts/legacy/generate-component-catalogue.mjs",
+    "spec/sytui/component-catalogue.json",
+    "crates/sytui-protocol/src/component_catalogue.rs",
+  ]),
+  modules: Object.freeze([]),
+  symbols: Object.freeze([]),
+  byteSources: Object.freeze([]),
+});
+
 // Descriptive compatibility export for local callers of the first guard
 // version. It is the combined removal inventory, not a permitted-reference list.
 export const REMOVED_ENGINE_PATHS = Object.freeze([
   ...REMOVAL_RULES.paths,
   ...TASK_156_REMOVAL_RULES.paths,
   ...TASK_157_REMOVAL_RULES.paths,
+  ...LEGACY_CATALOGUE_REMOVAL_RULES.paths,
 ]);
 export const REMOVED_PROJECTION_PATHS = TASK_157_REMOVAL_RULES.paths;
 
@@ -243,23 +274,6 @@ const REMOVAL_GUARD_PATH = "scripts/check/check-removal.mjs";
 const REMOVAL_ASSERTION_PATHS = new Set([
   "packages/sytui-core/test/layout-engine-removal.test.ts",
   "packages/sytui-core/test/public-import.test.mjs",
-]);
-const DIAGNOSTIC_CELL_WIDTH_PATH =
-  /(?:^|\/)(?:packages\/sytui-testing\/src\/diagnostics-(?:capture|visual|visual-types)|package\/dist\/diagnostics-(?:capture|visual|visual-types))\.(?:[cm]?(?:js|ts)|d\.[cm]?ts|map)$|^package\/dist\/(?:chunk-[^/]+|[^/]+\.(?:bundle|body))\.js$/u;
-const DIAGNOSTIC_CAPTURE_TEST_PATH = "packages/sytui-testing/test/diagnostics-capture.test.ts";
-const DIAGNOSTIC_CELL_WIDTH_LINES = Object.freeze([
-  /^\s*(?:readonly\s+)?cellWidth\??:\s*number\s*[,;]?\s*$/u,
-  /^\s*["']cellWidth["'],?\s*$/u,
-  /^\s*cellWidth:\s*number,\s*$/u,
-  /^\s*const\s+(?:requestedCellWidth|cellWidth)\s*=.*\b(?:cellWidth|boundedOptionalInteger)\b.*$/u,
-  /^\s*if\s*\(!cellWidth\.ok\b.*$/u,
-  /^\s*cellWidth:\s*cellWidth\.value,\s*$/u,
-  /^\s*function\s+(?:paintSpans|fillCell|fillGlyph)\b[^\n]*\bcellWidth\b[^\n]*$/u,
-  /^\s*(?:spendCaptureWork|fillCell|fillGlyph|const\s+(?:x|endX|insetX|glyphWidth))\b[^\n]*\bcellWidth\b.*$/u,
-]);
-const DIAGNOSTIC_CAPTURE_TEST_CELL_WIDTH_LINES = Object.freeze([
-  /^\s*\{\s*cellHeight:\s*\d+,\s*cellWidth:\s*\d+,\s*columns:\s*\d+,\s*rows:\s*\d+,\s*truncated:\s*(?:true|false)\s*\},?\s*$/u,
-  /^\s*cellWidth:\s*dimensions\.cellWidth,\s*$/u,
 ]);
 const CAPTURE_PROVENANCE_CELL_WIDTH_SOURCE_PATH =
   /^packages\/sytui-testing\/src\/capture-provenance\.ts$/u;
@@ -295,7 +309,12 @@ const TERMINAL_BYTE_PATTERNS = Object.freeze([
 ]);
 
 function mergedRules(additionalRules = []) {
-  const records = [TASK_156_REMOVAL_RULES, TASK_157_REMOVAL_RULES, ...additionalRules];
+  const records = [
+    TASK_156_REMOVAL_RULES,
+    TASK_157_REMOVAL_RULES,
+    LEGACY_CATALOGUE_REMOVAL_RULES,
+    ...additionalRules,
+  ];
   return {
     paths: uniqueStrings(records.flatMap((record) => record.paths ?? [])),
     modules: uniqueStrings(records.flatMap((record) => record.modules ?? [])),
@@ -486,22 +505,6 @@ function isRemovalAssertionReference(path, text, index) {
   return allowances.some((pattern) => rangeContains(text, pattern, index));
 }
 
-function isDiagnosticCellWidthReference(path, text, index) {
-  const normalizedPath = path.replaceAll("\\", "/");
-  const isCaptureTest = normalizedPath === DIAGNOSTIC_CAPTURE_TEST_PATH;
-  if (!isCaptureTest && !DIAGNOSTIC_CELL_WIDTH_PATH.test(normalizedPath)) return false;
-  if (isCaptureTest) {
-    return DIAGNOSTIC_CAPTURE_TEST_CELL_WIDTH_LINES.some((pattern) =>
-      pattern.test(lineAt(text, index)),
-    );
-  }
-  const line = lineAt(text, index);
-  if (/\b(?:import|export|from|require|createRequire|new\s+URL|resolve)\b/u.test(line)) {
-    return false;
-  }
-  return DIAGNOSTIC_CELL_WIDTH_LINES.some((pattern) => pattern.test(line));
-}
-
 function isCaptureProvenanceSourceMap(text) {
   try {
     const value = JSON.parse(text);
@@ -546,8 +549,7 @@ function hasUnallowedSymbol(path, text, symbol) {
       if (
         namedModuleClauses !== null &&
         !namedModuleClauses.some(([start, end]) => match.index > start && match.index < end) &&
-        (isDiagnosticCellWidthReference(path, text, match.index) ||
-          isCaptureProvenanceCellWidthReference(path, text, match.index))
+        isCaptureProvenanceCellWidthReference(path, text, match.index)
       ) {
         continue;
       }

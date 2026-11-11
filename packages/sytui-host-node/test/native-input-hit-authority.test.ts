@@ -7,7 +7,7 @@ import {
   FocusManager,
   HitTester,
 } from "@sytui/core";
-import { Button, Stack } from "../../sytui-ui/src/index.ts";
+import { buttonView, stackView } from "./native-scene-fixtures.ts";
 import {
   HostIdentityReconciler,
   lowerSemanticTreeWithMetadata,
@@ -36,11 +36,11 @@ function pointerRoot(
   }[];
 }> {
   const lowered = lowerSemanticTreeWithMetadata(
-    Stack({
+    stackView({
       id: "root",
       style: { interaction: { pointerEvents } },
       children: [
-        Button({
+        buttonView({
           id: 1n,
           label: "Toggle",
           commandId: "activate",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { Button, Stack } from "../../sytui-ui/src/index.ts";
+import { buttonView, stackView } from "./native-scene-fixtures.ts";
 import {
   HostIdentityReconciler,
   lowerSemanticTreeWithMetadata,
@@ -82,9 +82,9 @@ describe("native completion receipt adapter", () => {
 
 function commitRoot(): Readonly<{ encoded: Uint8Array; context: NativeCommitContext }> {
   const lowered = lowerSemanticTreeWithMetadata(
-    Stack({
+    stackView({
       id: "root",
-      children: [Button({ id: 1n, label: "Go", commandId: "go" })],
+      children: [buttonView({ id: 1n, label: "Go", commandId: "go" })],
     }),
     { baseRevision: null, revision: 1n, sessionGeneration: 1n, viewport },
   );

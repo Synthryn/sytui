@@ -16,6 +16,7 @@ import test from "node:test";
 import {
   assertPackedRemoval,
   assertRepositoryRemoval,
+  LEGACY_CATALOGUE_REMOVAL_RULES,
   REMOVAL_RULES,
   TASK_156_REMOVAL_RULES,
   TASK_157_REMOVAL_RULES,
@@ -437,77 +438,50 @@ void test("rejects bounded static dynamic loaders in packed archives", () => {
   );
 });
 
-void test("allows diagnostic cell dimensions without allowing a retired export", () => {
-  const widthName = ["cell", "Width"].join("");
-  const contents = new Map(
-    ["diagnostics-capture.ts", "diagnostics-visual-types.ts", "diagnostics-visual.ts"].map(
-      (fileName) => [
-        `package/dist/${fileName.replace(/\.ts$/u, ".js")}`,
-        readFileSync(join(ROOT, "packages/sytui-testing/src", fileName), "utf8"),
-      ],
-    ),
-  );
-  assert.doesNotThrow(() =>
-    assertPackedRemoval("@sytui/testing", new Set(contents.keys()), contents),
-  );
-
-  const fixture = packedFixture(`export const leaked = ${widthName};`);
-  assert.throws(
-    () => assertPackedRemoval("@sytui/testing", fixture.files, fixture.contents),
-    /removed symbol/u,
-  );
-
-  const emittedCapture = new Map([
-    [
-      "package/dist/diagnostics-capture.js",
-      [
-        `const requestedCellWidth = checkedCellSize(options.${widthName} ?? 1);`,
-        `function paintSpans(frame, options, pixels, pixelWidth, pixelHeight, ${widthName}, cellHeight, budget) {`,
-        `  const x = cell * ${widthName};`,
-        "}",
-      ].join("\n"),
-    ],
-  ]);
-  assert.doesNotThrow(() =>
-    assertPackedRemoval("@sytui/testing", new Set(emittedCapture.keys()), emittedCapture),
-  );
-  emittedCapture.set("package/dist/diagnostics-capture.js", `const leaked = ${widthName};\n`);
-  assert.throws(
-    () => assertPackedRemoval("@sytui/testing", new Set(emittedCapture.keys()), emittedCapture),
-    /removed symbol/u,
-  );
+void test("keeps the retired catalogue, @sytui/ui and legacy testing paths deleted", () => {
+  assert.ok(LEGACY_CATALOGUE_REMOVAL_RULES.paths.length > 0);
+  assert.doesNotThrow(() => assertRepositoryRemoval(ROOT));
+  for (const removedPath of LEGACY_CATALOGUE_REMOVAL_RULES.paths) {
+    const root = mkdtempSync(join(tmpdir(), "sytui-removal-legacy-catalogue-"));
+    try {
+      const path = join(root, removedPath);
+      mkdirSync(join(path, ".."), { recursive: true });
+      writeFileSync(path, "export {};\n");
+      assert.throws(
+        () => assertRepositoryRemoval(root),
+        /removed engine path exists/u,
+        removedPath,
+      );
+      rmSync(path);
+      const reference = join(root, "packages", "sytui", "src", "reference.ts");
+      mkdirSync(join(reference, ".."), { recursive: true });
+      writeFileSync(reference, `export const retired = "${removedPath}";\n`);
+      assert.throws(() => assertRepositoryRemoval(root), /removed path/u, removedPath);
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  }
 });
 
-void test("allows only known diagnostic capture test dimensions", () => {
+void test("no longer exempts the deleted diagnostics modules from the retired cell-width symbol", () => {
   const widthName = ["cell", "Width"].join("");
-  const root = mkdtempSync(join(tmpdir(), "sytui-removal-diagnostic-capture-"));
-  const path = join(root, "packages", "sytui-testing", "test", "diagnostics-capture.test.ts");
-  const source = [
-    "const cases = [",
-    `  { cellHeight: 1, ${widthName}: 1, columns: 20, rows: 4, truncated: false },`,
-    "];",
-    `captureDiagnosticPng(frame, {`,
-    `  ${widthName}: dimensions.${widthName},`,
-    "});",
-  ].join("\n");
+  const root = mkdtempSync(join(tmpdir(), "sytui-removal-diagnostics-"));
+  const paths = [
+    join(root, "packages", "sytui-testing", "src", "diagnostics-capture.ts"),
+    join(root, "packages", "sytui-testing", "test", "diagnostics-capture.test.ts"),
+  ];
   try {
-    mkdirSync(join(path, ".."), { recursive: true });
-    writeFileSync(path, `${source}\n`);
-    assert.doesNotThrow(() => assertRepositoryRemoval(root));
-    writeFileSync(path, `${source}\nconst leaked = ${widthName};\n`);
-    assert.throws(() => assertRepositoryRemoval(root), /removed symbol/u);
-    rmSync(path);
-    const copiedPath = join(
-      root,
-      "fixtures",
-      "packages",
-      "sytui-testing",
-      "test",
-      "diagnostics-capture.test.ts",
+    for (const path of paths) {
+      mkdirSync(join(path, ".."), { recursive: true });
+      writeFileSync(path, `  readonly ${widthName}: number;\n`);
+      assert.throws(() => assertRepositoryRemoval(root), /removed symbol/u, path);
+      rmSync(path);
+    }
+    const fixture = packedFixture(`export const leaked = ${widthName};`);
+    assert.throws(
+      () => assertPackedRemoval("@sytui/testing", fixture.files, fixture.contents),
+      /removed symbol/u,
     );
-    mkdirSync(join(copiedPath, ".."), { recursive: true });
-    writeFileSync(copiedPath, `${source}\n`);
-    assert.throws(() => assertRepositoryRemoval(root), /removed symbol/u);
   } finally {
     rmSync(root, { force: true, recursive: true });
   }

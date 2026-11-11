@@ -7,10 +7,12 @@ import { fileURLToPath } from "node:url";
 import {
   encodeSliceMutationBatch,
   HostIdentityReconciler,
+  ScrollArea,
+  Text,
   SLICE_PROTOCOL_REVISION,
 } from "../../sytui-jsx/dist/index.js";
 import { VirtualizationController } from "../../sytui-controllers/dist/index.js";
-import { ScrollArea, Text } from "../../sytui-ui/dist/index.js";
+
 import { createNativeTestHelper } from "../dist/native-test-helper.js";
 import { nativeArtifactUrl } from "../dist/index.js";
 
