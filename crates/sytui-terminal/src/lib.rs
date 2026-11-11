@@ -37,6 +37,7 @@ use kitty::placement::delete as kitty_delete;
 use kitty::placement::frame as kitty_frame;
 use kitty::placement::frame_plan as kitty_frame_plan;
 use kitty::placement::geometry as kitty_geometry;
+use kitty::placement::placeholder as kitty_placeholder;
 use kitty::placement::stacking as kitty_stacking;
 use kitty::transfer::framing as kitty_framing;
 use kitty::transfer::payload as kitty_payload;
@@ -227,6 +228,7 @@ pub use kitty_payload::{
     KittyPayloadArithmetic, KittyPayloadError, KittyPayloadErrorKind, KittyPayloadMetadata,
     KittyTransferPayload, MAX_KITTY_TRANSFER_PAYLOAD_BYTES,
 };
+pub use kitty_placeholder::{KITTY_PLACEHOLDER, KITTY_PLACEHOLDER_DIACRITICS, KittyPlacementMode};
 pub use kitty_probe::{
     DEFAULT_KITTY_PROBE_DEADLINE_MS, DeviceAttributesReply, KITTY_DEVICE_ATTRIBUTES_QUERY,
     KITTY_GRAPHICS_QUERY, KITTY_GRAPHICS_QUERY_ID, KITTY_GRAPHICS_QUERY_PAYLOAD, KITTY_PROBE_QUERY,

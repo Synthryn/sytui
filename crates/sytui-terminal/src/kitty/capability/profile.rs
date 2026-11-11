@@ -117,6 +117,18 @@ impl KittyStaticProfile {
         self
     }
 
+    /// Return whether a current probe explicitly rejected direct placements.
+    ///
+    /// Unknown or stale evidence is not a rejection: only a confirmed
+    /// "unsupported" moves the route to Unicode placeholders.
+    #[must_use]
+    pub fn direct_placement_unsupported(&self, generation: &ProbeGeneration) -> bool {
+        let evidence = self.evidence(KittyStaticFeature::Placement);
+        self.generation == *generation
+            && evidence.is_current(generation.session())
+            && evidence.state.is_unsupported()
+    }
+
     /// Return whether every base operation needed for one static placement is
     /// proven for `generation`.
     #[must_use]

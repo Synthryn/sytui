@@ -15,7 +15,8 @@ use super::validation::{
 use crate::kitty_crop::KittyCropResult;
 use crate::{
     GraphicsResourceKey, GraphicsResourceLedger, KittyFrameEnvelope, KittyGraphicsCapabilities,
-    TerminalImageResidencyLedger, TerminalPlacementLedger, TerminalTextGeometryCapabilities,
+    KittyPlacementMode, TerminalImageResidencyLedger, TerminalPlacementLedger,
+    TerminalTextGeometryCapabilities,
 };
 
 mod budget;
@@ -45,6 +46,8 @@ pub struct KittyFrameBridge {
     pub(super) placement_geometry: BTreeMap<u64, KittyCropResult>,
     pub(super) last_cell_bytes: Option<Vec<u8>>,
     resource_budget: budget::KittyResourceBudget,
+    placement_mode: KittyPlacementMode,
+    tmux_passthrough: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -99,7 +102,41 @@ impl KittyFrameBridge {
             placement_geometry: BTreeMap::new(),
             last_cell_bytes: None,
             resource_budget: budget::KittyResourceBudget::default(),
+            placement_mode: KittyPlacementMode::Direct,
+            tmux_passthrough: false,
         }
+    }
+
+    /// Choose how images reach the screen on this route.
+    ///
+    /// `behind_tmux` wraps every Kitty command in a tmux passthrough. The route
+    /// stays with the bridge across generation replacements; switching it
+    /// leaves already-placed images to the next cleanup.
+    #[must_use]
+    pub const fn with_placement_route(
+        mut self,
+        mode: KittyPlacementMode,
+        behind_tmux: bool,
+    ) -> Self {
+        self.placement_mode = mode;
+        self.tmux_passthrough = behind_tmux;
+        self
+    }
+
+    /// Return the placement mode in force.
+    #[must_use]
+    pub const fn placement_mode(&self) -> KittyPlacementMode {
+        self.placement_mode
+    }
+
+    /// Whether Kitty commands are wrapped for tmux.
+    #[must_use]
+    pub const fn behind_tmux(&self) -> bool {
+        self.tmux_passthrough
+    }
+
+    pub(super) fn envelope(&self, bytes: Vec<u8>) -> KittyFrameEnvelope {
+        KittyFrameEnvelope::new(bytes).with_tmux_passthrough(self.tmux_passthrough)
     }
 
     /// Return the number of active application resources.
@@ -265,7 +302,7 @@ impl KittyFrameBridge {
         preflight_cleanup_budget(cell_bytes, self, maximum_output)?;
         let mut candidate = self.clone();
         let cells_changed = candidate.last_cell_bytes.as_deref() != Some(cell_bytes);
-        let mut envelope = KittyFrameEnvelope::new(Vec::new());
+        let mut envelope = candidate.envelope(Vec::new());
         candidate.retire_missing_resources(&BTreeMap::new(), &mut envelope)?;
         candidate.cleanup_all_images(&mut envelope)?;
         if cells_changed {
@@ -318,7 +355,8 @@ impl KittyFrameBridge {
                     "Kitty failure cleanup cell bytes exceed the terminal output budget",
                 ));
             }
-            let replacement = Self::for_generation(endpoint.0, endpoint.1.to_owned())
+            let replacement = self
+                .for_generation(endpoint.0, endpoint.1.to_owned())
                 .without_state()
                 .with_cell_bytes(cell_bytes);
             return Ok((replacement, KittyFrameEnvelope::new(cell_bytes.to_vec())));
@@ -328,7 +366,7 @@ impl KittyFrameBridge {
         } else {
             failure_cleanup_commands(candidate, candidate)?
         };
-        let mut envelope = KittyFrameEnvelope::new(Vec::new());
+        let mut envelope = self.envelope(Vec::new());
         for command in graphics {
             envelope.push_command(&command).map_err(|error| {
                 KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
@@ -343,7 +381,7 @@ impl KittyFrameBridge {
             "Kitty failure cleanup exceeds the terminal output budget",
         )?;
         let replacement =
-            Self::for_generation(endpoint.0, endpoint.1.to_owned()).with_cell_bytes(cell_bytes);
+            self.for_generation(endpoint.0, endpoint.1.to_owned()).with_cell_bytes(cell_bytes);
         Ok((replacement, envelope))
     }
 
@@ -387,10 +425,11 @@ impl KittyFrameBridge {
             current.0 == generation.session() && current.1 == generation.route()
         });
         let cells_changed = !same_endpoint || self.last_cell_bytes.as_deref() != Some(cell_bytes);
-        let candidate = Self::for_generation(generation.session(), generation.route().to_owned())
+        let candidate = self
+            .for_generation(generation.session(), generation.route().to_owned())
             .without_state()
             .with_cell_bytes(cell_bytes);
-        let mut envelope = KittyFrameEnvelope::new(Vec::new());
+        let mut envelope = self.envelope(Vec::new());
         envelope.push_graphics(old_cleanup.into_bytes());
         if cells_changed {
             envelope.push_cells_after_graphics(cell_bytes);
@@ -500,10 +539,10 @@ impl KittyFrameBridge {
         if self.generation.as_ref() == Some(&generation) {
             return self.clone();
         }
-        Self::for_generation(generation.0, generation.1)
+        self.for_generation(generation.0, generation.1)
     }
 
-    fn for_generation(session_generation: u64, route_generation: String) -> Self {
+    fn for_generation(&self, session_generation: u64, route_generation: String) -> Self {
         Self {
             generation: Some((session_generation, route_generation)),
             resize_generation: 0,
@@ -516,6 +555,8 @@ impl KittyFrameBridge {
             placement_geometry: BTreeMap::new(),
             last_cell_bytes: None,
             resource_budget: budget::KittyResourceBudget::default(),
+            placement_mode: self.placement_mode,
+            tmux_passthrough: self.tmux_passthrough,
         }
     }
 }

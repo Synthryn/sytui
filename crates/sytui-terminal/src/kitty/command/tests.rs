@@ -244,3 +244,13 @@ fn custom_format_and_compression_fields_cannot_bypass_typed_checks() {
         ));
     }
 }
+
+#[test]
+fn virtual_placement_is_a_typed_field_only() {
+    let command = KittyCommand::new(KittyAction::Put)
+        .with_field(KittyField::VirtualPlacement)
+        .with_field(KittyField::ImageId(id(7)))
+        .with_field(KittyField::Columns(2))
+        .with_field(KittyField::Rows(3));
+    assert_eq!(command.encode(), Ok(b"\x1b_Ga=p,i=7,c=2,r=3,U=1\x1b\\".to_vec()));
+}

@@ -314,6 +314,10 @@ impl NativeTerminal {
         source: KittyFrameBridge,
         candidate: KittyFrameBridge,
     ) -> BindingResult<()> {
+        // tmux forwards passthrough output one way: no reply can come back.
+        if self.behind_tmux {
+            return Ok(());
+        }
         let expectations = runtime_kitty_reply_expectations(envelope.as_bytes())?;
         if expectations.is_empty() {
             return Ok(());

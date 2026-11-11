@@ -339,6 +339,9 @@ pub enum KittyField {
     Rows(u64),
     /// Cursor movement policy.
     CursorMovement(KittyCursorMovement),
+    /// Unicode-placeholder virtual placement (`U=1`): the image is shown only
+    /// where placeholder cells name it.
+    VirtualPlacement,
     /// Signed z-index.
     ZIndex(i64),
     /// Delete selector.
@@ -459,6 +462,7 @@ impl KittyField {
             Self::Columns(_) => b'c',
             Self::Rows(_) => b'r',
             Self::CursorMovement(_) => b'C',
+            Self::VirtualPlacement => b'U',
             Self::ZIndex(_) => b'z',
             Self::Delete(_) => b'd',
             Self::Custom { key, .. } => *key,
@@ -496,6 +500,7 @@ impl KittyField {
             | Self::More(_)
             | Self::Compression(GraphicsCompression::Zlib)
             | Self::CursorMovement(_)
+            | Self::VirtualPlacement
             | Self::Delete(_) => Ok(()),
             Self::Compression(GraphicsCompression::None | GraphicsCompression::Unknown) => {
                 Err(KittyCommandError::InvalidCompression)
@@ -532,6 +537,7 @@ impl KittyField {
             | Self::ImageNumber(id)
             | Self::PlacementId(id) => decimal_len(u64::from(id.get())),
             Self::CursorMovement(movement) => decimal_len(u64::from(movement.wire())),
+            Self::VirtualPlacement => 1,
             Self::ZIndex(value) => {
                 value.to_string().len()
             }
@@ -579,6 +585,7 @@ impl KittyField {
             | Self::ImageNumber(id)
             | Self::PlacementId(id) => append_u64(output, u64::from(id.get())),
             Self::CursorMovement(movement) => append_u64(output, u64::from(movement.wire())),
+            Self::VirtualPlacement => output.push(b'1'),
             Self::ZIndex(value) => {
                 output.extend_from_slice(value.to_string().as_bytes());
             }
@@ -608,6 +615,7 @@ impl KittyField {
             b'c' => 18,
             b'r' => 19,
             b'C' => 20,
+            b'U' => 21,
             b'z' => 22,
             b'd' => 27,
             b'm' => 28,

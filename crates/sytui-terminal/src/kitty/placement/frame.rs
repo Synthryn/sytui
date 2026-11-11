@@ -5,6 +5,7 @@
 //! and graphics update is wrapped in one mode-2026 envelope and sent through
 //! the lifecycle writer as one logical frame. Unknown, stale, or unsupported
 //! evidence takes the cell-compatible path without emitting mode controls.
+use crate::wrap_tmux_passthrough;
 use crate::{
     KittyCommand, KittyCommandError, KittyTransferFrame, SessionError,
     SynchronizedOutputCapability, TerminalIo, TerminalPlatform, TerminalSession, WritePolicy,
@@ -27,13 +28,28 @@ pub struct KittyFrameEnvelope {
     bytes: Vec<u8>,
     has_graphics: bool,
     non_final_graphics_boundaries: Vec<usize>,
+    tmux_passthrough: bool,
 }
 
 impl KittyFrameEnvelope {
     /// Construct an envelope containing only cell-compatible bytes.
     #[must_use]
     pub fn new(bytes: impl Into<Vec<u8>>) -> Self {
-        Self { bytes: bytes.into(), has_graphics: false, non_final_graphics_boundaries: Vec::new() }
+        Self {
+            bytes: bytes.into(),
+            has_graphics: false,
+            non_final_graphics_boundaries: Vec::new(),
+            tmux_passthrough: false,
+        }
+    }
+
+    /// Wrap every Kitty command and transfer chunk appended from now on in a
+    /// tmux DCS passthrough, so tmux forwards it to the outer terminal. Cell
+    /// bytes and raw [`Self::push_graphics`] bytes are left as given.
+    #[must_use]
+    pub const fn with_tmux_passthrough(mut self, enabled: bool) -> Self {
+        self.tmux_passthrough = enabled;
+        self
     }
 
     /// Append already encoded graphics or placement bytes.
@@ -50,7 +66,11 @@ impl KittyFrameEnvelope {
             return self;
         }
         for (index, chunk) in transfer.chunks().enumerate() {
-            self.bytes.extend_from_slice(chunk);
+            if self.tmux_passthrough {
+                self.bytes.extend_from_slice(&wrap_tmux_passthrough(chunk));
+            } else {
+                self.bytes.extend_from_slice(chunk);
+            }
             if index + 1 < transfer.chunk_count() {
                 self.non_final_graphics_boundaries.push(self.bytes.len());
             }
@@ -78,7 +98,12 @@ impl KittyFrameEnvelope {
     ///
     /// Returns the command validation error before any bytes are appended.
     pub fn push_command(&mut self, command: &KittyCommand) -> Result<(), KittyCommandError> {
-        command.write_to(&mut self.bytes)?;
+        if self.tmux_passthrough {
+            let encoded = command.encode()?;
+            self.bytes.extend_from_slice(&wrap_tmux_passthrough(&encoded));
+        } else {
+            command.write_to(&mut self.bytes)?;
+        }
         self.has_graphics = true;
         Ok(())
     }

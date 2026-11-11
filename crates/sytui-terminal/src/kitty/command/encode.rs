@@ -161,13 +161,15 @@ fn is_known_key(key: u8) -> bool {
             | b'C'
             | b'z'
             | b'd'
+            | b'U'
     )
 }
 
 fn validate_custom(key: u8, value: &[u8]) -> Result<(), KittyCommandError> {
     // Format and compression are typed fields.  Keeping their custom spellings
-    // out prevents typed/custom mixtures from bypassing cross-field checks.
-    if matches!(key, b'f' | b'o')
+    // out prevents typed/custom mixtures from bypassing cross-field checks; the
+    // virtual-placement flag is likewise typed only.
+    if matches!(key, b'f' | b'o' | b'U')
         || !is_known_key(key)
         || value.is_empty()
         || !value

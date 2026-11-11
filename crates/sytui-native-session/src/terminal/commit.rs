@@ -184,6 +184,18 @@ impl NativeTerminal {
         };
         let trusted_geometry = trusted.geometry.clone();
         let trusted_graphics = trusted.graphics.clone();
+        let placement_mode = sytui_terminal::KittyPlacementMode::select(
+            self.behind_tmux,
+            trusted_graphics
+                .static_profile
+                .direct_placement_unsupported(&trusted_graphics.generation),
+        );
+        if self.graphics.placement_mode() != placement_mode
+            || self.graphics.behind_tmux() != self.behind_tmux
+        {
+            self.graphics = std::mem::take(&mut self.graphics)
+                .with_placement_route(placement_mode, self.behind_tmux);
+        }
         let source = self.graphics.clone();
         self.reserve_graphics_upload().map_err(CommittedFrameError::Preparation)?;
         let prepared = self.graphics.prepare_with_graphics_budget(

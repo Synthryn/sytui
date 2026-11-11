@@ -133,3 +133,4 @@ fn bridge_plan(destination: ClipRect, visible_destination: Option<ClipRect>) -> 
 mod bridge;
 mod caching;
 mod pipeline;
+mod placeholder;

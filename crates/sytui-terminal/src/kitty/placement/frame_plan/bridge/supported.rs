@@ -13,6 +13,7 @@ use super::{KittyFrameBridge, KittyUploadSlots};
 use crate::kitty_crop::KittyCropResult;
 use crate::kitty_delete::KittyDeletePlan;
 use crate::kitty_geometry::assemble_kitty_geometry;
+use crate::kitty_placeholder::{PlaceholderRect, encode_placeholder_cells};
 use crate::{
     GraphicsDimensions, GraphicsEncoding, GraphicsResourceId, GraphicsResourceInput,
     GraphicsResourceKey, GraphicsResourceKind, KittyCursorMovement, KittyField, KittyFormat,
@@ -56,7 +57,7 @@ impl KittyFrameBridge {
         // uploaded again after the clear and before its placement.
         let clears_screen = cells_changed && clears_screen(cell_bytes);
         let mut envelope =
-            KittyFrameEnvelope::new(if clears_screen { cell_bytes.to_vec() } else { Vec::new() });
+            self.envelope(if clears_screen { cell_bytes.to_vec() } else { Vec::new() });
         if clears_screen {
             self.forget_terminal_images()?;
         }
@@ -158,6 +159,8 @@ impl KittyFrameBridge {
             }
         }
         let mut placement_commands = Vec::new();
+        let placeholder = self.placement_mode.is_placeholder();
+        let mut placeholder_cells = Vec::new();
         for entry in stacking.entries() {
             let Some((placement, image, result)) = desired.get(&entry.identity).copied() else {
                 continue;
@@ -172,7 +175,7 @@ impl KittyFrameBridge {
                 allow_in_place_update,
                 &mut envelope,
             )?;
-            let command = assemble_kitty_geometry(
+            let mut command = assemble_kitty_geometry(
                 token,
                 result,
                 geometry,
@@ -189,8 +192,48 @@ impl KittyFrameBridge {
                 )
             })?
             .with_field(KittyField::CursorMovement(KittyCursorMovement::Stay));
+            if placeholder {
+                // A virtual placement has no screen position, offset or layer:
+                // the placeholder cells carry them.
+                command.fields.retain(|field| {
+                    !matches!(
+                        field,
+                        KittyField::OffsetX(_) | KittyField::OffsetY(_) | KittyField::ZIndex(_)
+                    )
+                });
+                command = command.with_field(KittyField::VirtualPlacement);
+            }
             self.placement_geometry.insert(placement.id, result);
-            if changed || clears_screen {
+            if placeholder {
+                if changed || cells_changed {
+                    let footprint = result.footprint;
+                    let rect = PlaceholderRect {
+                        column: u32::try_from(footprint.x).map_err(|_| {
+                            KittyFramePlanError::new(
+                                KittyFramePlanErrorKind::Geometry,
+                                "Kitty placeholder placement has no absolute terminal origin",
+                            )
+                        })?,
+                        row: u32::try_from(footprint.y).map_err(|_| {
+                            KittyFramePlanError::new(
+                                KittyFramePlanErrorKind::Geometry,
+                                "Kitty placeholder placement has no absolute terminal origin",
+                            )
+                        })?,
+                        columns: footprint.columns,
+                        rows: footprint.rows,
+                    };
+                    let cells =
+                        encode_placeholder_cells(token.image_id().get(), token.id().get(), rect)
+                            .map_err(|reason| {
+                                KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, reason)
+                            })?;
+                    placeholder_cells.push((entry.key(), cells));
+                }
+                if changed || clears_screen {
+                    placement_commands.push((entry.key(), Vec::new(), command));
+                }
+            } else if changed || clears_screen {
                 let cursor = absolute_cursor_position(result.footprint)?;
                 placement_commands.push((entry.key(), cursor, command));
             }
@@ -240,7 +283,7 @@ impl KittyFrameBridge {
             })?;
         }
         placement_commands.sort_by_key(|(key, _, _)| *key);
-        let has_placements = !placement_commands.is_empty();
+        let has_placements = !placement_commands.is_empty() && !placeholder;
         if clears_screen {
             self.last_cell_bytes = Some(cell_bytes.to_vec());
         }
@@ -266,6 +309,16 @@ impl KittyFrameBridge {
         if cells_changed && !clears_screen {
             envelope.push_cells_after_graphics(cell_bytes);
             self.last_cell_bytes = Some(cell_bytes.to_vec());
+        }
+        if !placeholder_cells.is_empty() {
+            // Placeholder text is ordinary cell content: it goes after the
+            // frame's cells so those cannot paint over it.
+            placeholder_cells.sort_by_key(|(key, _)| *key);
+            envelope.push_cells_after_graphics(KITTY_CURSOR_SAVE);
+            for (_, cells) in placeholder_cells {
+                envelope.push_cells_after_graphics(cells);
+            }
+            envelope.push_cells_after_graphics(KITTY_CURSOR_RESTORE);
         }
         Ok(envelope)
     }
