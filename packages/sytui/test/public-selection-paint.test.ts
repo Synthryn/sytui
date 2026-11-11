@@ -28,11 +28,13 @@ import {
   type NativeFrameSnapshot,
 } from "@sytui/host-node";
 import { type SytuiApp } from "../src/index.ts";
-import { createNativeFacadeBridge } from "../src/native-facade.ts";
+import { createNativeFacadeBridge, trackNativeRoot } from "../src/native-facade.ts";
+import type { NativeRootCommit } from "../src/native-root.ts";
 import { TestInput, TestOutput, appOptions } from "./public-facade-fixtures.ts";
 import {
   FramedFakeNativeSession,
   directSource,
+  renderContext,
   createNativeOutputHost,
   nativeInteractionArtifacts,
   element,
@@ -547,15 +549,6 @@ async function paintFailureModel(
     geometry: baselineApplied.geometry,
     nativeFrame: baselineApplied.nativeFrame,
   };
-  const routeBridge = new NativeInteractionRouteBridge({
-    interaction,
-    sessionGeneration: "1",
-    routeGeneration: "1",
-  });
-  const initial = routeBridge.publish(
-    nativeEvidence(baseline, artifacts, baselineApplied.geometry, []),
-  );
-  if (!initial.ok) throw new Error(initial.error.remedy);
   const trace: string[] = [];
   const outputWaiting = Promise.withResolvers<void>();
   const retirementWaiting = Promise.withResolvers<void>();
@@ -589,18 +582,43 @@ async function paintFailureModel(
     disposalSnapshots.push({ ackSettled, jobSettled, hostSettled });
     retirementWaiting.resolve();
   };
+  // A real root tracker turns the app's native-only render into the prepared root its publication joins.
+  const initialArtifacts = interaction.artifacts;
+  if (initialArtifacts === null) throw new Error("model interaction has no artifacts");
+  const roots = trackNativeRoot(() => ({
+    nativeOnly: true as const,
+    nativeFrameId: "1",
+    artifacts: initialArtifacts,
+    reuseArtifacts: true as const,
+    onPrepare: () => host.host.stageNativeOutputCorrelation({ frame: "1", rootEpoch: "1" }),
+  }));
+  // The paint re-presents the root the app already published, so its attempt joins that root again.
+  const rootListeners = new Set<(commit: NativeRootCommit) => void>();
+  let publishedRoot: NativeRootCommit | null = null;
+  const rootSource = {
+    subscribe: (listener: (commit: NativeRootCommit) => void) => {
+      rootListeners.add(listener);
+      const unsubscribe = roots.subscribe(listener);
+      return () => {
+        rootListeners.delete(listener);
+        unsubscribe();
+      };
+    },
+  };
+  roots.subscribe((commit) => {
+    if (commit.phase === "prepared") publishedRoot ??= commit;
+  });
+  const rootContext = {
+    ...renderContext,
+    interaction: { ...renderContext.interaction, viewport: { columns: 80, rows: 24 } },
+  };
   const app = createTerminalApp({
     host: host.host,
     interaction,
     profile: { kind: "plain" },
     resourceProfile: resource(),
     beforeHostClose: () => retirement ?? Promise.resolve(),
-    render: () => ({
-      nativeOnly: true as const,
-      nativeFrameId: "1",
-      reuseArtifacts: true as const,
-      onPrepare: () => host.host.stageNativeOutputCorrelation({ frame: "1", rootEpoch: "1" }),
-    }),
+    render: () => roots.renderRoot(element, rootContext),
   });
   const owner = {};
   const source = createTestFrameSource({
@@ -612,7 +630,7 @@ async function paintFailureModel(
   controller.setFrame(baselineApplied.nativeFrame);
   const runtime = new NativeFacadeRuntime({
     source,
-    rootCommitSource: directSource({ current: null }).rootCommitSource,
+    rootCommitSource: rootSource,
     selectionFrame: (frame, paint) => {
       if (paint === undefined) controller.setFrame(frame);
       else paint.admitFrame(frame, controller);
@@ -638,7 +656,6 @@ async function paintFailureModel(
   const operations = new NativeFacadeOperations(runtime, capabilities, owner);
   capabilities.establishSessionLease(session);
   runtime.started = true;
-  runtime.nativeRouteBridge = routeBridge;
   const admitted = createNativeFacadeCommitAdmissionHandler({
     abortedRootEpochs: runtime.abortedRootEpochs,
     nativeRecoveryTransactions: runtime.nativeRecovery,
@@ -745,6 +762,18 @@ async function paintFailureModel(
       { cause },
     );
   }
+  // The route bridge registers the native layout bridge; the model's zero-output session never
+  // projects a layout, so the initial direct-path root publishes before the bridge exists.
+  const routeBridge = new NativeInteractionRouteBridge({
+    interaction,
+    sessionGeneration: "1",
+    routeGeneration: "1",
+  });
+  const initial = routeBridge.publish(
+    nativeEvidence(baseline, artifacts, baselineApplied.geometry, []),
+  );
+  if (!initial.ok) throw new Error(initial.error.remedy);
+  runtime.nativeRouteBridge = routeBridge;
   const ticketContext = { ...context };
   if (hooks.omitFrame === true) delete ticketContext.frame;
   ticket = new NativeSelectionPaintTicket(
@@ -795,10 +824,13 @@ async function paintFailureModel(
         output: {
           nativeOnly: true as const,
           nativeFrameId: "1",
+          ...(publishedRoot?.artifacts === undefined ? {} : { artifacts: publishedRoot.artifacts }),
           reuseArtifacts: true as const,
           onPrepare: () => {
             host.host.stageNativeOutputCorrelation({ frame: "1", rootEpoch: "1" });
             hooks.beforeReservation?.(active);
+            if (publishedRoot === null) throw new Error("model has no published root");
+            for (const listener of rootListeners) listener(publishedRoot);
           },
           onAbort: () => active.fail(primary),
         },
@@ -843,6 +875,7 @@ async function paintFailureModel(
     disposalSnapshots,
     admissionFailure: () => admissionFailure,
     changeSource: () => source.setState({ version: 1 }),
+    foreignBytes: () => component.reconcile(element).encoded,
     state: () => ({
       ackSettled,
       jobSettled,
@@ -900,12 +933,13 @@ function mismatchPaintSubmission(
       ? { ...pending, bytes: new Uint8Array() }
       : { ...pending, context: { ...pending.context, rootEpoch: "2" } };
 }
+/** A foreign worker commit in the paint's context; its own batch carries a distinct transaction. */
 function foreignPaintApplication(
   session: ZeroOutputPaintSession,
   queue: readonly NativeFacadePendingCommit[],
+  foreignBytes: () => Uint8Array,
 ): void {
-  const pending = queuedPaint(queue);
-  session.commitWithContext(pending.bytes, pending.context);
+  session.commitWithContext(foreignBytes(), queuedPaint(queue).context);
 }
 function applyForeignPaintRoot(session: ZeroOutputPaintSession): void {
   const before = session.lastAppliedCommit();
@@ -956,7 +990,7 @@ describe("paint failure JS lifecycle model", () => {
     let beforeAdmission = NO_DISPOSAL_OBSERVER;
     const model = await paintFailureModel(undefined, { beforeAdmission: () => beforeAdmission() });
     beforeAdmission = () =>
-      foreignPaintApplication(model.session, model.runtime.pendingCommitQueue);
+      foreignPaintApplication(model.session, model.runtime.pendingCommitQueue, model.foreignBytes);
     const host = model.start(false);
     try {
       const failure = await rejectedBeforePaintOutput(model);

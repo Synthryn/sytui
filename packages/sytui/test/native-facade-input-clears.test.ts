@@ -99,6 +99,7 @@ async function nativeInputUpdate(
     },
   });
   let bytes: Uint8Array;
+  let screenText: string;
   try {
     await bridge.start();
     expect(writes.map((chunk) => new TextDecoder().decode(chunk)).join("")).toContain("\u001b[");
@@ -109,17 +110,18 @@ async function nativeInputUpdate(
     const last = writes.at(-1);
     if (last === undefined) throw new Error("native input update did not publish output");
     bytes = last;
+    // Native frame spans load lazily from the session, so read them before disposal.
+    const frame = commits.at(-1)?.nativeFrame;
+    if (frame === undefined) throw new Error("accepted native input frame is missing");
+    screenText = frame.spans
+      .toSorted((left, right) => left.row - right.row || left.column - right.column)
+      .map((span) => span.text)
+      .join("");
   } finally {
     await bridge.dispose();
   }
   expect(sessions).toHaveLength(1);
   expect(sessions[0]?.isDisposed()).toBe(true);
-  const frame = commits.at(-1)?.nativeFrame;
-  if (frame === undefined) throw new Error("accepted native input frame is missing");
-  const screenText = frame.spans
-    .toSorted((left, right) => left.row - right.row || left.column - right.column)
-    .map((span) => span.text)
-    .join("");
   return { bytes, text: new TextDecoder().decode(bytes), screenText };
 }
 
