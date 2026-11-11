@@ -1,18 +1,29 @@
 import { EventEmitter } from "node:events";
 import { createElement } from "react";
+import { expect } from "vitest";
+import type { HitRegion } from "@sytui/core";
 import {
   isSytuiError,
   type SytuiAdvancedAppOptions,
+  type SytuiApp,
+  type SytuiCloseReport,
   type SytuiError,
   type SytuiJobControlSignal,
   type SytuiProcessHooks,
   type SytuiProcessSignal,
+  type SytuiRenderOptions,
+  type SytuiWriteReceipt,
 } from "../src/index.ts";
 import type {
+  InputInteractionArtifactSnapshot,
+  InputMouseEvent,
+  NodeTerminalApp,
+  NodeTerminalAppFactoryOptions,
   StdioInputStream,
   StdioOutputStream,
   TerminalAppRenderContext,
 } from "@sytui/host-node";
+import type { UIElement } from "@sytui/jsx";
 import { completeOwnedProcessHooks } from "./process-hook-fixtures.ts";
 import type { SourceAppOptions } from "../src/host-source.ts";
 import { staticSource } from "./support/host-source.ts";
@@ -91,6 +102,29 @@ class TestOutput extends EventEmitter implements StdioOutputStream {
   }
 }
 
+class DeferredOutput extends TestOutput {
+  readonly writeStarted = Promise.withResolvers<void>();
+  readonly #blockedWrites: Uint8Array[] = [];
+  #blocked = false;
+
+  block(): void {
+    this.#blocked = true;
+  }
+
+  release(): void {
+    this.#blocked = false;
+    for (const bytes of this.#blockedWrites.splice(0)) super.write(bytes);
+    this.emit("drain");
+  }
+
+  override write(bytes: Uint8Array): boolean {
+    if (!this.#blocked) return super.write(bytes);
+    this.#blockedWrites.push(bytes.slice());
+    this.writeStarted.resolve();
+    return false;
+  }
+}
+
 class TestProcessHooks implements SytuiProcessHooks {
   readonly #listeners = new Map<SytuiProcessSignal | SytuiJobControlSignal, Set<() => void>>();
   readonly #failureSignal: SytuiProcessSignal | undefined;
@@ -154,6 +188,119 @@ function appOptions(
   };
 }
 
+const EXPECTED_OWNED_SIGNAL_CLEANUP = "SIGINT SIGTERM SIGHUP SIGQUIT SIGABRT SIGPIPE".split(" ");
+
+function collectPublicErrors(value: unknown): SytuiError[] {
+  if (isSytuiError(value)) return [value];
+  if (!(value instanceof AggregateError)) return [];
+  return value.errors.flatMap((cause) => collectPublicErrors(cause));
+}
+
+function requireHitRegion(regions: readonly HitRegion[], targetId: bigint): HitRegion {
+  const region = regions.find((candidate) => candidate.targetId === targetId);
+  if (region === undefined) throw new Error(`missing hit region ${targetId.toString(10)}`);
+  return region;
+}
+
+function requireInteractionArtifacts(
+  artifacts: InputInteractionArtifactSnapshot | null,
+): InputInteractionArtifactSnapshot {
+  if (artifacts === null) throw new Error("interaction artifacts missing");
+  return artifacts;
+}
+
+function pointerEventAt(region: HitRegion): Omit<InputMouseEvent, "action"> {
+  return {
+    button: "primary",
+    column: region.rect.column,
+    delta: 0,
+    modifiers: [],
+    routeGeneration: "1",
+    row: region.rect.row,
+    type: "mouse",
+  };
+}
+
+function assertNoInternalFacadeFields<Fields extends never>(fields: Fields | null): Fields | null {
+  expect(fields).toBeNull();
+  return fields;
+}
+
+/** The native node of the accessibility entry called `name` (a `Button`'s text, an input's label). */
+function namedNodeId(
+  app: { readonly interaction: { readonly artifacts: InputInteractionArtifactSnapshot | null } },
+  name: string,
+): bigint {
+  const node = app.interaction.artifacts?.accessibility.nodes.find((entry) => entry.name === name);
+  if (node === undefined) throw new Error(`no accessibility node named ${name}`);
+  return BigInt(node.id);
+}
+
+/** The only native node whose hit region starts on `row`, for elements with no accessibility entry. */
+function nodeIdOnRow(
+  app: { readonly interaction: { readonly artifacts: InputInteractionArtifactSnapshot | null } },
+  row: number,
+): bigint {
+  const regions = requireInteractionArtifacts(app.interaction.artifacts).hitRegions.filter(
+    (region) => region.rect.row === row,
+  );
+  if (regions.length !== 1) throw new Error(`expected one hit region on row ${row}`);
+  return required(regions[0]).targetId;
+}
+
+type NodeAssemblyOptionKey = Extract<
+  keyof NodeTerminalAppFactoryOptions<null, UIElement>,
+  | "advanced"
+  | "adapter"
+  | "capabilities"
+  | "clock"
+  | "handle"
+  | "host"
+  | "initialModes"
+  | "parser"
+  | "platformSelection"
+  | "profile"
+  | "probes"
+  | "route"
+  | "routeConfiguration"
+  | "routeGeneration"
+  | "session"
+  | "stdio"
+  | "teardown"
+  | "writer"
+>;
+
+type PublicFacadeAssemblyLeak = Extract<
+  keyof SourceAppOptions<null>,
+  Exclude<NodeAssemblyOptionKey, "advanced">
+>;
+type PublicAppAssemblyLeak = Extract<
+  keyof SytuiApp<null>,
+  Exclude<keyof NodeTerminalApp<null, UIElement>, "capabilities" | "interaction">
+>;
+
+type FlatHostOptionKey =
+  | "environment"
+  | "input"
+  | "interrupts"
+  | "onRead"
+  | "output"
+  | "rawMode"
+  | "resourceProfile"
+  | "surfaceId";
+
+type PublicFacadeFlatHostLeak = Extract<keyof SourceAppOptions<null>, FlatHostOptionKey>;
+
+type PublicRenderAssemblyLeak = Extract<
+  keyof SytuiRenderOptions,
+  "sessionGeneration" | "themeProfileHash" | "unicodeProfile"
+>;
+
+type PublicLifecycleAssemblyLeak = Extract<
+  keyof SytuiWriteReceipt | keyof SytuiCloseReport,
+  "session" | "writer"
+>;
+
 async function waitForInput(input: TestInput): Promise<void> {
   for (let attempt = 0; attempt < 32; attempt += 1) {
     if (input.listenerCount("data") === 1) return;
@@ -185,6 +332,15 @@ function requirePublicError(value: unknown): SytuiError {
 
 export {
   ESC,
+  assertNoInternalFacadeFields,
+  collectPublicErrors,
+  DeferredOutput,
+  EXPECTED_OWNED_SIGNAL_CLEANUP,
+  pointerEventAt,
+  requireHitRegion,
+  namedNodeId,
+  nodeIdOnRow,
+  requireInteractionArtifacts,
   appOptions,
   renderContext,
   required,
@@ -197,4 +353,12 @@ export {
   TestProcessHooks,
   waitForFrames,
   waitForInput,
+};
+
+export type {
+  PublicAppAssemblyLeak,
+  PublicFacadeAssemblyLeak,
+  PublicFacadeFlatHostLeak,
+  PublicLifecycleAssemblyLeak,
+  PublicRenderAssemblyLeak,
 };

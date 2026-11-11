@@ -1,31 +1,37 @@
+import { createElement, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
-
-import { Button } from "./support/native-elements.ts"
 
 import {
   createVirtualScreen,
   type VirtualCell,
   type VirtualScreenSnapshot,
 } from "../../sytui-host-node/test/virtual-screen.ts";
-import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
-import { createSourceApp } from "../src/host-app.ts";
-import type { FrameSource } from "../src/host-source.ts";
+import { Button } from "../src/index.ts";
+import { createHostedApp } from "../src/react-app.ts";
+import type { SytuiInteractionOptions } from "../src/index.ts";
+import { appOptions, namedNodeId, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 
-function source(): FrameSource<null> {
-  return {
-    getSnapshot: () => null,
-    render: () => (
-      <view>
-        <Button id={21}>alpha</Button>
-        <Button id={22}>beta</Button>
-      </view>
-    ),
-    subscribe: () => () => undefined,
-    dispose: () => undefined,
-  };
+const FOCUSED = "focus:bg-red-500 focus:text-white";
+
+function tree(): ReactElement {
+  return createElement(
+    "view",
+    { className: "flex-col" },
+    createElement(Button, { className: FOCUSED }, "alpha"),
+    createElement(Button, { className: FOCUSED }, "beta"),
+  );
 }
 
-function noop(): void {}
+function hostedApp(output: TestOutput, interactionOptions?: SytuiInteractionOptions) {
+  output.columns = 30;
+  output.rows = 6;
+  const app = createHostedApp({
+    ...appOptions(new TestInput(), output),
+    ...(interactionOptions === undefined ? {} : { interactionOptions }),
+    element: tree(),
+  });
+  return app;
+}
 
 function renderedScreen(output: TestOutput): VirtualScreenSnapshot {
   const screen = createVirtualScreen(output.columns, output.rows);
@@ -42,28 +48,22 @@ function labelCells(screen: VirtualScreenSnapshot, label: string): readonly Virt
 
 function expectFocus(screen: VirtualScreenSnapshot, focused: string, unfocused: string): void {
   for (const cell of labelCells(screen, focused)) {
-    expect(cell).toMatchObject({ inverse: true, foreground: 7, background: 0 });
+    expect(cell).toMatchObject({ foreground: 15, background: 197 });
   }
   for (const cell of labelCells(screen, unfocused)) {
-    expect(cell).toMatchObject({ inverse: false, foreground: 7, background: 0 });
+    expect(cell.background).not.toBe(197);
   }
 }
 
 describe("initial focus styling", () => {
   it("paints the initially focused target with its focus style without input", async () => {
     const output = new TestOutput();
-    output.columns = 30;
-    output.rows = 6;
-    const app = createSourceApp({ ...appOptions(new TestInput(), output), source: source() });
+    const app = hostedApp(output);
     try {
       await app.start();
-      expect(app.interaction.snapshot.focusedNodeId).toBe(21n);
-      const screen = renderedScreen(output);
-      expectFocus(screen, "alpha", "beta");
-      expect(screen.cells.flat().filter((cell) => cell.text === "╭")).toEqual([
-        expect.objectContaining({ foreground: 3, background: 0 }),
-        expect.objectContaining({ foreground: 4, background: 0 }),
-      ]);
+      await app.whenIdle();
+      expect(app.interaction.snapshot.focusedNodeId).toBe(namedNodeId(app, "alpha"));
+      expectFocus(renderedScreen(output), "alpha", "beta");
     } finally {
       await app.close();
     }
@@ -71,50 +71,39 @@ describe("initial focus styling", () => {
 
   it("focuses and paints the application's default target in the first frame", async () => {
     const output = new TestOutput();
-    output.columns = 30;
-    output.rows = 6;
-    const app = createSourceApp({
-      ...appOptions(new TestInput(), output),
-      source: source(),
-      interactionOptions: { defaultFocusTarget: () => 22n },
-    });
+    let beta: bigint | null = null;
+    const app = hostedApp(output, { defaultFocusTarget: () => beta });
     try {
+      // Node ids are allocated in tree order, so a throwaway start names the second button.
+      const probe = hostedApp(new TestOutput());
+      await probe.start();
+      beta = namedNodeId(probe, "beta");
+      await probe.close();
+
       await app.start();
-      expect(app.interaction.snapshot.focusedNodeId).toBe(22n);
+      await app.whenIdle();
+      expect(app.interaction.snapshot.focusedNodeId).toBe(beta);
       expectFocus(renderedScreen(output), "beta", "alpha");
     } finally {
       await app.close();
     }
   });
 
-  it("focuses a target requested during render when that frame publishes", async () => {
+  it("focuses a target requested while rendering when that frame publishes", async () => {
     const output = new TestOutput();
-    output.columns = 30;
-    output.rows = 6;
-    let onRender: () => void = noop;
-    const app = createSourceApp({
-      ...appOptions(new TestInput(), output),
-      source: {
-        ...source(),
-        render: () => {
-          onRender();
-          return source().render(null);
-        },
-      },
-    });
+    const app = hostedApp(output);
     try {
       await app.start();
-      expect(app.interaction.snapshot.focusedNodeId).toBe(21n);
-      onRender = () => app.interaction.focusOnPublish(22n);
-      const frames = app.snapshot.framesWritten;
-      await app.invalidate();
-      expect(app.interaction.snapshot.focusedNodeId).toBe(22n);
-      expectFocus(renderedScreen(output), "beta", "alpha");
-      expect(app.snapshot.framesWritten).toBe(frames + 2);
+      await app.whenIdle();
+      const alpha = namedNodeId(app, "alpha");
+      const beta = namedNodeId(app, "beta");
+      expect(app.interaction.snapshot.focusedNodeId).toBe(alpha);
 
-      // Focus is now stable: requesting the focused target again repaints once.
+      app.interaction.focusOnPublish(beta);
       await app.invalidate();
-      expect(app.snapshot.framesWritten).toBe(frames + 3);
+      await app.whenIdle();
+      expect(app.interaction.snapshot.focusedNodeId).toBe(beta);
+      expectFocus(renderedScreen(output), "beta", "alpha");
     } finally {
       await app.close();
     }

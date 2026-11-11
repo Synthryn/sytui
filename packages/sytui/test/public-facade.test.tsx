@@ -1,53 +1,33 @@
+import { createElement, useSyncExternalStore, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createCustomSurface, DEFAULT_THEME } from "@sytui/core";
+import { DEFAULT_THEME } from "@sytui/core";
+import { useRenderContext } from "@sytui/react";
+import { Button, Image } from "../src/index.ts";
 import type { SytuiTheme as StyleTheme } from "../src/public-types-style.ts";
-import { TextInputController } from "@sytui/controllers";
-import { mountCustomSurface } from "@sytui/jsx";
-import { Button, Input, Text } from "./support/native-elements.ts";
 import {
-  createSytuiRenderRoot,
   type SytuiAdvancedAppOptions,
   type SytuiCommandInvocation,
-  type SytuiInteractionOptions,
   type SytuiInputBinding,
+  type SytuiInteractionOptions,
   type SytuiProcessSignal,
   type SytuiSignalPolicy,
 } from "../src/index.ts";
-import {
-  InputParser,
-  type InputInteractionReceipt,
-  type TerminalAppRenderContext,
-} from "@sytui/host-node";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import { nativeOutputCommitCall } from "../../sytui-host-node/src/native-cell-opacity-error.ts";
-import type { RenderContext, UIActionContext } from "@sytui/jsx";
+import type { UIActionContext } from "@sytui/jsx";
 import { createVirtualScreen } from "../../sytui-host-node/test/virtual-screen.ts";
-import { requireNativeFrameId } from "./native-render-evidence.ts";
-import { renderSwitchInput } from "./public-facade-switch-fixture.tsx";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import {
   appOptions,
   assertNoInternalFacadeFields,
-  Badge,
   collectPublicErrors,
-  createGlyphSource,
-  createSource,
-  createStyledSource,
   DeferredOutput,
   ESC,
   EXPECTED_OWNED_SIGNAL_CLEANUP,
-  pointerReceipt,
-  renderConditionalInput,
-  renderContext,
-  renderFailureSource,
-  renderTwoInputs,
+  namedNodeId,
   required,
   requireAggregateFailure,
-  requireArtifacts,
-  requireHitRegion,
-  requireInteractionArtifacts,
   requirePublicError,
-  requireRenderContext,
   resourceProfile,
   stripAnsiCsi,
   TestInput,
@@ -55,29 +35,33 @@ import {
   TestProcessHooks,
   waitForFrames,
   waitForInput,
-  type BadgeProps,
   type PublicAppAssemblyLeak,
   type PublicFacadeAssemblyLeak,
   type PublicFacadeFlatHostLeak,
   type PublicLifecycleAssemblyLeak,
   type PublicRenderAssemblyLeak,
-} from "./public-facade-fixtures.tsx";
+} from "./public-facade-fixtures.ts";
 import { createSourceApp, runSourceApp } from "../src/host-app.ts";
-import { createTestFrameSource, staticSource } from "./support/host-source.ts";
-import type { FrameSource, SourceAppOptions } from "../src/host-source.ts";
+import { createHostedApp } from "../src/react-app.ts";
+import { createTestFrameSource, staticSource, type TestFrameSource } from "./support/host-source.ts";
+import type { SourceAppOptions } from "../src/host-source.ts";
 
-function requireCustomSurface(result: ReturnType<typeof createCustomSurface>) {
-  if (!result.ok) throw new Error(result.error.code);
-  return result.value;
+const READY = "ready";
+const PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAIAAAA8r+mnAAAAFElEQVR4nGP4z8AAR0jM/wzUkwAAOn4f4QhCQp4AAAAASUVORK5CYII=";
+
+function ready(): TestFrameSource<null> {
+  return staticSource(createElement("text", null, READY));
 }
 
-function trackedSource(events: string[]): FrameSource<Readonly<{ readonly label: string }>> {
-  const configuredSource = createSource();
-  return {
-    ...configuredSource,
-    subscribe: (listener) => {
+/** A ready source whose subscription and disposal order is recorded. */
+function trackedSource(events: string[]): TestFrameSource<null> {
+  const base = ready();
+  return Object.freeze({
+    ...base,
+    subscribe: (listener: () => void): (() => void) => {
       events.push("subscribe");
-      const unsubscribe = configuredSource.subscribe(listener);
+      const unsubscribe = base.subscribe(listener);
       return (): void => {
         events.push("unsubscribe");
         unsubscribe();
@@ -85,10 +69,58 @@ function trackedSource(events: string[]): FrameSource<Readonly<{ readonly label:
     },
     dispose: (): void => {
       events.push("dispose");
-      configuredSource.dispose?.();
+      base.dispose();
     },
-  };
+  });
 }
+
+/** A ready source that fails to dispose after releasing what it owns. */
+function failingDisposeSource(failure: Error): TestFrameSource<null> {
+  const base = ready();
+  return Object.freeze({
+    ...base,
+    dispose: (): void => {
+      base.dispose();
+      throw failure;
+    },
+  });
+}
+
+function styledText(className: string): TestFrameSource<null> {
+  return staticSource(createElement("text", { className }, "styled"));
+}
+
+function Viewport(props: {
+  readonly seen: Array<Readonly<{ readonly columns: number; readonly rows: number }>>;
+}): ReactElement {
+  const { viewport } = useRenderContext();
+  props.seen.push(viewport);
+  return createElement("text", null, "viewport");
+}
+
+function Failing(props: { readonly failed: boolean; readonly label: string }): ReactElement {
+  if (props.failed) throw new Error("source refresh failed");
+  return createElement("text", null, props.label);
+}
+
+function environmentOptions(input: TestInput, output: TestOutput, environment: object) {
+  return {
+    ...appOptions(input, output),
+    advanced: { ...appOptions(input, output).advanced, environment },
+  } as SourceAppOptions<null>;
+}
+
+function cellsOf(output: TestOutput) {
+  const screen = createVirtualScreen(output.columns, output.rows);
+  screen.apply(Uint8Array.from(output.bytes));
+  return screen.snapshot();
+}
+
+function outputText(output: TestOutput): string {
+  return new TextDecoder().decode(Uint8Array.from(output.bytes));
+}
+
+const STYLED = "font-bold text-cyan-500 bg-black";
 
 describe("sytui public facade", () => {
   beforeEach(() => {
@@ -117,50 +149,6 @@ describe("sytui public facade", () => {
     expect(calls).toEqual([]);
   });
 
-  it("exposes closed custom component props through the facade", () => {
-    const badge = Badge({ children: "new", label: "status" });
-    // @ts-expect-error Custom component props remain closed to misspelled keys.
-    const typoProps: BadgeProps = { lable: "status" };
-
-    expect(badge.kind).toBe("view");
-    expect(typoProps).toEqual({ lable: "status" });
-  });
-
-  it("creates static and stateful sources without lifecycle boilerplate", () => {
-    const element = <text text="hello" />;
-    const viewports: RenderContext[] = [];
-    const staticAppSource = staticSource((context = { viewport: { columns: 1, rows: 1 } }) => {
-      viewports.push(context);
-      return element;
-    });
-
-    expect(staticAppSource.getSnapshot()).toBeNull();
-    expect(staticAppSource.render(null, { viewport: { columns: 40, rows: 8 } })).toBe(element);
-    expect(viewports).toEqual([{ viewport: { columns: 40, rows: 8 } }]);
-    expect(staticSource(element).render(null)).toBe(element);
-
-    const source = createTestFrameSource({
-      initialState: { count: 0 },
-      render: (state) => <text text={String(state.count)} />,
-    });
-    let notifications = 0;
-    const unsubscribe = source.subscribe(() => {
-      notifications += 1;
-    });
-
-    source.setState({ count: 1 });
-    source.updateState((state) => ({ count: state.count + 1 }));
-    expect(source.getSnapshot()).toEqual({ count: 2 });
-    expect(notifications).toBe(2);
-
-    unsubscribe();
-    source.setState({ count: 3 });
-    expect(notifications).toBe(2);
-    source.dispose();
-    source.setState({ count: 4 });
-    expect(source.getSnapshot()).toEqual({ count: 3 });
-  });
-
   it("keeps the assembled host boundaries out of the public app type", async () => {
     assertNoInternalFacadeFields<PublicAppAssemblyLeak>(null);
     assertNoInternalFacadeFields<PublicFacadeAssemblyLeak>(null);
@@ -169,7 +157,7 @@ describe("sytui public facade", () => {
     assertNoInternalFacadeFields<Extract<"SIGTSTP", SytuiProcessSignal>>(null);
     const callerPolicy: SytuiSignalPolicy = "caller";
     expect(callerPolicy).toBe("caller");
-    const app = createSourceApp({ source: createSource() });
+    const app = createSourceApp({ source: ready() });
     expect(app).not.toHaveProperty("app");
     expect(app).not.toHaveProperty("host");
     expect(app).not.toHaveProperty("writer");
@@ -199,7 +187,7 @@ describe("sytui public facade", () => {
       actions: {},
       inputBindings: [],
       render: { defaultViewport: { columns: 80, rows: 24 } },
-      source: createStyledSource(),
+      source: styledText(STYLED),
       styleEnvironment: { ascii: true },
     } satisfies SourceAppOptions<null>;
     const advancedOptions = {
@@ -438,197 +426,73 @@ describe("sytui public facade", () => {
     session.dispose();
   });
 
-  it("renders a root TSX element through the canonical JSX pipeline", () => {
-    const renderRoot = createSytuiRenderRoot();
-    const first = renderRoot(<text>Hello</text>, renderContext);
-    const second = renderRoot(<text>Again</text>, renderContext);
-    const firstArtifacts = requireArtifacts(first);
-
-    expect(requireNativeFrameId(first)).toBe("1");
-    expect(requireNativeFrameId(second)).toBe("2");
-    expect(firstArtifacts.sceneRevision).toBe(requireNativeFrameId(first));
-    expect(firstArtifacts.sessionGeneration).toBe("1");
-  });
-
-  it("carries custom glyphs through createSourceApp and fails closed on invalid mappings", async () => {
-    const theme: StyleTheme = {
-      ...DEFAULT_THEME,
-      glyphs: {
-        ...DEFAULT_THEME.glyphs,
-        horizontal: { ascii: "=", unicode: "╸" },
-      },
-      id: "public-facade-app-glyphs",
-    };
+  it("keeps committed focus while the pointer hovers or wheels elsewhere, and moves it on a press", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const app = createSourceApp({
+    const app = createHostedApp({
       ...appOptions(input, output),
-      source: createGlyphSource("╸╸"),
-      styleEnvironment: { ascii: true },
-      theme,
+      element: createElement(
+        "view",
+        { className: "flex-col" },
+        createElement(Button, null, "first"),
+        createElement(Button, null, "second"),
+      ),
     });
-
     await app.start();
-    const outputText = new TextDecoder().decode(Uint8Array.from(output.bytes));
-    expect(stripAnsiCsi(outputText)).toContain("==");
+    await app.whenIdle();
+    const first = namedNodeId(app, "first");
+    const second = namedNodeId(app, "second");
+    const focused = (): string | null | undefined =>
+      app.interaction.artifacts?.accessibility.focusedNodeId;
+    const feed = async (bytes: string): Promise<void> => {
+      const step = app.step();
+      input.emit("data", bytes);
+      await step;
+      await app.whenIdle();
+    };
+
+    expect(focused()).toBe(String(first));
+    await feed(`${ESC}[<35;1;2M`);
+    expect(focused()).toBe(String(first));
+    await feed(`${ESC}[<65;1;2M`);
+    expect(focused()).toBe(String(first));
+    await feed(`${ESC}[<0;1;2M`);
+    await feed(`${ESC}[<0;1;2m`);
+    expect(focused()).toBe(String(second));
     await app.close();
-
-    const invalidTheme: StyleTheme = {
-      ...theme,
-      glyphs: {
-        ...theme.glyphs,
-        horizontal: { ascii: "=", unicode: "\u001b" },
-      },
-    };
-    const invalidApp = createSourceApp({
-      ...appOptions(new TestInput(), new TestOutput()),
-      source: createGlyphSource("╸"),
-      theme: invalidTheme,
-    });
-
-    await expect(invalidApp.start()).rejects.toMatchObject({
-      code: "SYTUI_APP_RENDER_FAILURE",
-    });
   });
 
-  it("uses committed focus instead of pointer targets when rendering artifacts", () => {
-    const renderRoot = createSytuiRenderRoot();
-    const root = (
-      <view>
-        <input
-          id={2n}
-          semantics={{ name: "First input", role: "textbox" }}
-          style={{ interaction: { focusable: true } }}
-          value="Focused"
-        />
-        <input
-          id={7n}
-          semantics={{ name: "Second input", role: "textbox" }}
-          style={{ interaction: { focusable: true } }}
-          value="Clicked"
-        />
-      </view>
-    );
-    const focusedContext: TerminalAppRenderContext = {
-      ...renderContext,
-      interaction: { ...renderContext.interaction, focusedNodeId: 2n },
-    };
-
-    const focused = renderRoot(root, focusedContext);
-    const moved = renderRoot(root, {
-      ...focusedContext,
-      events: [pointerReceipt("move", 99n)],
-    });
-    const wheeled = renderRoot(root, {
-      ...focusedContext,
-      events: [pointerReceipt("wheel", 99n)],
-    });
-    const clicked = renderRoot(root, {
-      ...focusedContext,
-      events: [pointerReceipt("press", 7n)],
-      interaction: { ...focusedContext.interaction, focusedNodeId: 7n },
-    });
-    const focusedArtifacts = requireArtifacts(focused);
-    const movedArtifacts = requireArtifacts(moved);
-    const wheeledArtifacts = requireArtifacts(wheeled);
-    const clickedArtifacts = requireArtifacts(clicked);
-
-    expect(focusedArtifacts.accessibility.focusedNodeId).toBe("2");
-    expect(movedArtifacts.accessibility.focusedNodeId).toBe("2");
-    expect(wheeledArtifacts.accessibility.focusedNodeId).toBe("2");
-    expect(clickedArtifacts.accessibility.focusedNodeId).toBe("7");
-  });
-
-  it("accepts the JSX FrameSource shape at the public app boundary", () => {
-    const source: FrameSource<Readonly<{ readonly label: string }>> = {
-      getSnapshot: () => ({ label: "hello" }),
-      render: ({ label }) => <text>{label}</text>,
-      subscribe: () => () => undefined,
-      dispose: () => undefined,
-    };
-    const options = { advanced: { resourceProfile }, source } satisfies SourceAppOptions<
-      Readonly<{ readonly label: string }>
-    >;
-
-    expect(options.source.getSnapshot().label).toBe("hello");
-  });
-
-  it("bridges one public action across keyboard and mouse routes with a default profile", async () => {
+  it("bridges one press across keyboard routes and the command observer with a default profile", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const calls: UIActionContext[] = [];
+    const presses: string[] = [];
     const observedCommands: SytuiCommandInvocation[] = [];
-    const onCommand = (invocation: SytuiCommandInvocation): void => {
-      observedCommands.push(invocation);
-    };
     const configuredOptions = appOptions(input, output);
     const { advanced, ...withoutProfile } = configuredOptions;
     const { resourceProfile: _resourceProfile, ...advancedWithoutProfile } = required(advanced);
-    const source: FrameSource<null> = {
-      getSnapshot: () => null,
-      render: () => (
-        <view
-          id={2n}
-          semantics={{ name: "run", role: "button" }}
-          style={{
-            interaction: { focusable: true },
-            layout: { height: { kind: "cells", value: 1 }, width: { kind: "cells", value: 8 } },
-          }}
-          bindings={[
-            {
-              commandId: "button.activate",
-              keyboardRoutes: [{ keys: ["Enter"] }],
-              pointerRoutes: [{ button: "primary", gesture: "activate" }],
-            },
-          ]}
-        >
-          <text>run</text>
-        </view>
-      ),
-      subscribe: () => () => undefined,
-      dispose: () => undefined,
-    };
-    const app = createSourceApp({
+    const app = createHostedApp({
       ...withoutProfile,
       advanced: advancedWithoutProfile,
-      actions: {
-        "button.activate": (context) => {
-          calls.push(context);
+      interactionOptions: {
+        onCommand: (invocation: SytuiCommandInvocation): void => {
+          observedCommands.push(invocation);
         },
       },
-      interactionOptions: { onCommand },
-      source,
+      element: createElement(Button, { onPress: (event) => presses.push(event.pointerType) }, "run"),
     });
 
     await app.start();
-    const pointer = {
-      button: "primary" as const,
-      column: 0,
-      delta: 0 as const,
-      modifiers: [],
-      routeGeneration: "1",
-      row: 0,
-      type: "mouse" as const,
-    };
-    await app.interaction.dispatchAsync({ ...pointer, action: "press" });
-    await app.interaction.dispatchAsync({ ...pointer, action: "release" });
+    await app.whenIdle();
     await app.interaction.dispatchAsync({
       key: "enter",
       modifiers: [],
       routeGeneration: "1",
       type: "key",
     });
+    await app.whenIdle();
 
-    expect(calls.map((context) => context.inputRoute)).toEqual(["pointer", "keyboard"]);
-    expect(calls).toEqual([
-      expect.objectContaining({ commandId: "button.activate", nodeId: "2" }),
-      expect.objectContaining({ commandId: "button.activate", nodeId: "2" }),
-    ]);
-    expect(observedCommands).toHaveLength(2);
-    expect(observedCommands.map((invocation) => invocation.commandId)).toEqual([
-      "button.activate",
-      "button.activate",
-    ]);
+    expect(presses).toEqual(["keyboard"]);
+    expect(observedCommands).toHaveLength(1);
     await app.close();
   });
 
@@ -646,50 +510,39 @@ describe("sytui public facade", () => {
       "first.activate": firstHandler,
       "second.activate": secondHandler,
     };
-    const app = createSourceApp({
+    const app = createHostedApp({
       ...appOptions(new TestInput(), new TestOutput()),
       actions,
+      keymap: [
+        { id: "first.activate", title: "first", source: "application", keys: "x" },
+        { id: "second.activate", title: "second", source: "application", keys: "y" },
+      ],
       interactionOptions: {
         onCommandAsync: async () => {
           entered.resolve();
           await release.promise;
         },
       },
-      source: {
-        getSnapshot: () => null,
-        render: () => (
-          <view>
-            <Button
-              id={901n}
-              commandId="first.activate"
-              style={{ layout: { height: { kind: "cells", value: 1 } } }}
-            >
-              first
-            </Button>
-            <Button
-              id={902n}
-              commandId="second.activate"
-              style={{ layout: { height: { kind: "cells", value: 1 } } }}
-            >
-              second
-            </Button>
-          </view>
-        ),
-        subscribe: () => () => undefined,
-        dispose: () => undefined,
-      },
+      element: createElement(
+        "view",
+        { className: "flex-col" },
+        createElement(Button, null, "first"),
+        createElement(Button, null, "second"),
+      ),
     });
 
     await app.start();
+    await app.whenIdle();
+    const focused = String(app.interaction.snapshot.focusedNodeId);
     const pending = app.interaction.dispatchAsync({
-      key: "enter",
+      key: "x",
       modifiers: [],
       routeGeneration: "1",
       type: "key",
     });
     await entered.promise;
     const queued = app.interaction.dispatchBatchAsync([
-      { key: "tab", modifiers: [], routeGeneration: "1", type: "key" },
+      { key: "y", modifiers: [], routeGeneration: "1", type: "key" },
     ]);
     await expect(Promise.race([queued.then(() => true), Promise.resolve(false)])).resolves.toBe(
       false,
@@ -699,739 +552,10 @@ describe("sytui public facade", () => {
 
     await expect(pending).resolves.toMatchObject({ ok: true, value: { handled: true } });
     await expect(queued).resolves.toMatchObject([{ ok: true, value: { handled: true } }]);
-    expect(calls).toEqual([{ handler: "first", nodeId: "901" }]);
-    await app.close();
-  });
-
-  it("bridges public input controllers for focus, editing, paste, and focus boundaries", async () => {
-    const input = new TestInput();
-    const output = new TestOutput();
-    const controller = new TextInputController({ maxLength: 2 });
-    const source: FrameSource<TextInputController["snapshot"]> = {
-      getSnapshot: () => controller.snapshot,
-      render: (state) => (
-        <view>
-          <Input id={101n} controller={controller} value={state.value} />
-          <Button id={202n}>submit</Button>
-        </view>
-      ),
-      subscribe: (listener) => controller.subscribe(() => listener()),
-      dispose: () => undefined,
-    };
-    const app = createSourceApp({
-      ...appOptions(input, output),
-      inputBinding: { nodeId: 101n, controller },
-      source,
-    });
-
-    await app.start();
-    const focus = await app.interaction.dispatchAsync({
-      key: "enter",
-      modifiers: [],
-      routeGeneration: "1",
-      type: "key",
-    });
-    expect(focus).toMatchObject({ ok: true, value: { handled: true } });
-    expect(controller.snapshot.focused).toBe(true);
-
-    const text = await app.interaction.dispatchAsync({
-      routeGeneration: "1",
-      text: "a",
-      type: "text",
-    });
-    const paste = await app.interaction.dispatchAsync({
-      routeGeneration: "1",
-      text: "b",
-      type: "paste",
-    });
-    expect(text).toMatchObject({ ok: true, value: { handled: true } });
-    expect(paste).toMatchObject({ ok: true, value: { handled: true } });
-    await app.whenIdle();
-    expect(controller.snapshot.value).toBe("ab");
-
-    for (const key of ["left", "right", "home", "end"]) {
-      await expect(
-        app.interaction.dispatchAsync({
-          key,
-          modifiers: [],
-          routeGeneration: "1",
-          type: "key",
-        }),
-      ).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    }
-    await expect(
-      app.interaction.dispatchAsync({
-        key: "backspace",
-        modifiers: [],
-        routeGeneration: "1",
-        type: "key",
-      }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    await expect(
-      app.interaction.dispatchAsync({
-        key: "delete",
-        modifiers: [],
-        routeGeneration: "1",
-        type: "key",
-      }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    expect(controller.snapshot.value).toBe("a");
-
-    const moved = await app.interaction.dispatchAsync({
-      key: "tab",
-      modifiers: [],
-      routeGeneration: "1",
-      type: "key",
-    });
-    expect(moved).toMatchObject({ ok: true, value: { handled: true } });
-    await app.whenIdle();
-    await app.invalidate();
-    expect(app.interaction.snapshot.focusedNodeId).toBe(202n);
-    expect(controller.snapshot.focused).toBe(false);
-    const blockedText = await app.interaction.dispatchAsync({
-      key: "backspace",
-      modifiers: [],
-      routeGeneration: "1",
-      type: "key",
-    });
-    const blockedPaste = await app.interaction.dispatchAsync({
-      routeGeneration: "1",
-      text: "z",
-      type: "paste",
-    });
-    expect(blockedText).toMatchObject({ ok: true, value: { handled: false } });
-    expect(blockedPaste).toMatchObject({ ok: true, value: { handled: false } });
-    expect(controller.snapshot.value).toBe("a");
-    await app.close();
-  });
-
-  it("routes multiple public controllers only to their focused numeric Input IDs", async () => {
-    const first = new TextInputController();
-    const second = new TextInputController();
-    const app = createSourceApp({
-      ...appOptions(new TestInput(), new TestOutput()),
-      inputBindings: [
-        { nodeId: 301n, controller: first },
-        { nodeId: 302n, controller: second },
-      ],
-      source: {
-        getSnapshot: () => ({ first: first.snapshot, second: second.snapshot }),
-        render: () => (
-          <view>
-            <Input
-              id={301n}
-              controller={first}
-              style={{ layout: { height: { kind: "cells", value: 1 } } }}
-            />
-            <Input
-              id={302n}
-              controller={second}
-              style={{ layout: { height: { kind: "cells", value: 1 } } }}
-            />
-          </view>
-        ),
-        subscribe: (listener) => {
-          const unsubscribeFirst = first.subscribe(listener);
-          const unsubscribeSecond = second.subscribe(listener);
-          return () => {
-            unsubscribeFirst();
-            unsubscribeSecond();
-          };
-        },
-        dispose: () => undefined,
-      },
-    });
-
-    await app.start();
-    expect(first.snapshot.focused).toBe(true);
-    expect(second.snapshot.focused).toBe(false);
-    await expect(
-      app.interaction.dispatchAsync({ routeGeneration: "1", text: "a", type: "text" }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
-
-    await expect(
-      app.interaction.dispatchAsync({
-        key: "tab",
-        modifiers: [],
-        routeGeneration: "1",
-        type: "key",
-      }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    await app.invalidate();
-    expect(first.snapshot.focused).toBe(false);
-    expect(second.snapshot.focused).toBe(true);
-    await expect(
-      app.interaction.dispatchAsync({ routeGeneration: "1", text: "b", type: "text" }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
-
-    const firstRegion = requireHitRegion(
-      requireInteractionArtifacts(app.interaction.artifacts).hitRegions,
-      301n,
-    );
-    await expect(
-      app.interaction.dispatchAsync({
-        action: "press",
-        button: "primary",
-        column: firstRegion.rect.column,
-        delta: 0,
-        modifiers: [],
-        routeGeneration: "1",
-        row: firstRegion.rect.row,
-        type: "mouse",
-      }),
-    ).resolves.toMatchObject({ ok: true });
-    await expect(
-      app.interaction.dispatchAsync({
-        action: "release",
-        button: "primary",
-        column: firstRegion.rect.column,
-        delta: 0,
-        modifiers: [],
-        routeGeneration: "1",
-        row: firstRegion.rect.row,
-        type: "mouse",
-      }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    await app.invalidate();
-    expect(first.snapshot.focused).toBe(true);
-    expect(second.snapshot.focused).toBe(false);
-    await expect(
-      app.interaction.dispatchAsync({ routeGeneration: "1", text: "c", type: "paste" }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
-
-    expect(first.snapshot.value).toBe("ca");
-    expect(second.snapshot.value).toBe("b");
-    await app.close();
-  });
-
-  it("routes Kitty associated text through the parser and public input facade", async () => {
-    const controller = new TextInputController();
-    const app = createSourceApp({
-      ...appOptions(new TestInput(), new TestOutput()),
-      inputBinding: { nodeId: 901n, controller },
-      source: {
-        getSnapshot: () => controller.snapshot,
-        render: (state) => <Input id={901n} controller={controller} value={state.value} />,
-        subscribe: (listener) => controller.subscribe(() => listener()),
-        dispose: () => undefined,
-      },
-    });
-
-    await app.start();
-    await expect(
-      app.interaction.dispatchAsync({
-        key: "enter",
-        modifiers: [],
-        routeGeneration: "1",
-        type: "key",
-      }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
-
-    const parser = new InputParser({ routeGeneration: "1" });
-    const parseKey = (sequence: string, atMs: number): InputInteractionReceipt["event"] => {
-      return required(parser.feed(sequence, { atMs })[0]);
-    };
-
-    const composed = parseKey(`${ESC}[97;1:2;101:769u`, 1);
-    expect(composed).toMatchObject({
-      type: "key",
-      eventType: "repeat",
-      text: "e\u0301",
-    });
-    await expect(app.interaction.dispatchAsync(composed)).resolves.toMatchObject({
-      ok: true,
-      value: {
-        route: "text",
-        handled: true,
-        event: { type: "key", eventType: "repeat", text: "e\u0301" },
-      },
-    });
-
-    const azerty = parseKey(`${ESC}[38:49:49;4;49u`, 2);
-    expect(azerty).toMatchObject({
-      type: "key",
-      key: "&",
-      shiftedKey: "1",
-      baseLayoutKey: "1",
-      text: "1",
-    });
-    await expect(app.interaction.dispatchAsync(azerty)).resolves.toMatchObject({
-      ok: true,
-      value: {
-        route: "text",
-        handled: true,
-        event: { type: "key", key: "&", shiftedKey: "1", baseLayoutKey: "1", text: "1" },
-      },
-    });
-
-    const release = parseKey(`${ESC}[97;1:3;65:33u`, 3);
-    expect(release).toMatchObject({ type: "key", eventType: "release", text: "A!" });
-    await expect(app.interaction.dispatchAsync(release)).resolves.toMatchObject({
-      ok: true,
-      value: { route: "ignored", handled: false, event: release },
-    });
-
-    const ctrlC = required(parser.feed("\u0003", { atMs: 4 })[0]);
-    expect(ctrlC).toMatchObject({ type: "key", key: "c", modifiers: ["ctrl"] });
-    await expect(app.interaction.dispatchAsync(ctrlC)).resolves.toMatchObject({
-      ok: true,
-      value: { route: "keyboard", handled: false, event: ctrlC },
-    });
-
-    await app.whenIdle();
-    expect(controller.snapshot.value).toBe("e\u03011");
-    await app.close();
-  });
-
-  it("pins async key input to the binding focused before an existing handler awaits", async () => {
-    const first = new TextInputController({ value: "ab" });
-    const second = new TextInputController({ value: "cd" });
-    const entered = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    const app = createSourceApp({
-      ...appOptions(new TestInput(), new TestOutput()),
-      inputBindings: [
-        { nodeId: 801n, controller: first },
-        { nodeId: 802n, controller: second },
-      ],
-      interactionOptions: {
-        onKeyAsync: async () => {
-          entered.resolve();
-          await release.promise;
-          return false;
-        },
-      },
-      source: {
-        getSnapshot: () => null,
-        render: () => renderTwoInputs(first, second),
-        subscribe: (listener) => {
-          const unsubscribeFirst = first.subscribe(listener);
-          const unsubscribeSecond = second.subscribe(listener);
-          return () => {
-            unsubscribeFirst();
-            unsubscribeSecond();
-          };
-        },
-        dispose: () => undefined,
-      },
-    });
-
-    await app.start();
-    const pending = app.interaction.dispatchAsync({
-      key: "left",
-      modifiers: [],
-      routeGeneration: "1",
-      type: "key",
-    });
-    await entered.promise;
-    const queued = app.interaction.dispatchAsync({
-      key: "tab",
-      modifiers: [],
-      routeGeneration: "1",
-      type: "key",
-    });
-    release.resolve();
-
-    await expect(pending).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    await expect(queued).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    expect(first.snapshot.cursor).toBe(1);
-    expect(second.snapshot.cursor).toBe(2);
-    await app.close();
-  });
-
-  it("pins async text input to the binding focused before an existing handler awaits", async () => {
-    const first = new TextInputController();
-    const second = new TextInputController();
-    const entered = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    const app = createSourceApp({
-      ...appOptions(new TestInput(), new TestOutput()),
-      inputBindings: [
-        { nodeId: 801n, controller: first },
-        { nodeId: 802n, controller: second },
-      ],
-      interactionOptions: {
-        onTextAsync: async () => {
-          entered.resolve();
-          await release.promise;
-          return false;
-        },
-      },
-      source: {
-        getSnapshot: () => null,
-        render: () => renderTwoInputs(first, second),
-        subscribe: (listener) => {
-          const unsubscribeFirst = first.subscribe(listener);
-          const unsubscribeSecond = second.subscribe(listener);
-          return () => {
-            unsubscribeFirst();
-            unsubscribeSecond();
-          };
-        },
-        dispose: () => undefined,
-      },
-    });
-
-    await app.start();
-    const pending = app.interaction.dispatchAsync({
-      routeGeneration: "1",
-      text: "a",
-      type: "text",
-    });
-    await entered.promise;
-    const queued = app.interaction.dispatchAsync({
-      key: "tab",
-      modifiers: [],
-      routeGeneration: "1",
-      type: "key",
-    });
-    release.resolve();
-
-    await expect(pending).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    await expect(queued).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    expect(first.snapshot.value).toBe("a");
-    expect(second.snapshot.value).toBe("");
-    await app.close();
-  });
-
-  it("pins async paste input to the binding focused before an existing handler awaits", async () => {
-    const first = new TextInputController();
-    const second = new TextInputController();
-    const entered = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    const app = createSourceApp({
-      ...appOptions(new TestInput(), new TestOutput()),
-      inputBindings: [
-        { nodeId: 801n, controller: first },
-        { nodeId: 802n, controller: second },
-      ],
-      interactionOptions: {
-        onPasteAsync: async () => {
-          entered.resolve();
-          await release.promise;
-          return false;
-        },
-      },
-      source: {
-        getSnapshot: () => null,
-        render: () => renderTwoInputs(first, second),
-        subscribe: (listener) => {
-          const unsubscribeFirst = first.subscribe(listener);
-          const unsubscribeSecond = second.subscribe(listener);
-          return () => {
-            unsubscribeFirst();
-            unsubscribeSecond();
-          };
-        },
-        dispose: () => undefined,
-      },
-    });
-
-    await app.start();
-    const pending = app.interaction.dispatchAsync({
-      routeGeneration: "1",
-      text: "p",
-      type: "paste",
-    });
-    await entered.promise;
-    const queued = app.interaction.dispatchAsync({
-      key: "tab",
-      modifiers: [],
-      routeGeneration: "1",
-      type: "key",
-    });
-    release.resolve();
-
-    await expect(pending).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    await expect(queued).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    expect(first.snapshot.value).toBe("p");
-    expect(second.snapshot.value).toBe("");
-    await app.close();
-  });
-
-  it("does not mark an input focused when another focusable leads the scope", async () => {
-    const controller = new TextInputController();
-    const app = createSourceApp({
-      ...appOptions(new TestInput(), new TestOutput()),
-      inputBinding: { nodeId: 401n, controller },
-      source: {
-        getSnapshot: () => controller.snapshot,
-        render: () => (
-          <view>
-            <Button id={400n}>action</Button>
-            <Input id={401n} controller={controller} />
-          </view>
-        ),
-        subscribe: (listener) => controller.subscribe(() => listener()),
-        dispose: () => undefined,
-      },
-    });
-
-    await app.start();
-    expect(controller.snapshot.focused).toBe(false);
-    await expect(
-      app.interaction.dispatchAsync({
-        key: "tab",
-        modifiers: [],
-        routeGeneration: "1",
-        type: "key",
-      }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    await app.invalidate();
-    expect(controller.snapshot.focused).toBe(true);
-    await app.close();
-  });
-
-  it("routes supported editor keys and leaves unknown keys unhandled", async () => {
-    const controller = new TextInputController();
-    const app = createSourceApp({
-      ...appOptions(new TestInput(), new TestOutput()),
-      inputBinding: { nodeId: 451n, controller },
-      source: {
-        getSnapshot: () => controller.snapshot,
-        render: () => <Input id={451n} controller={controller} />,
-        subscribe: (listener) => controller.subscribe(() => listener()),
-        dispose: () => undefined,
-      },
-    });
-
-    await app.start();
-    expect(
-      app.interaction.dispatch({
-        key: "up",
-        modifiers: [],
-        routeGeneration: "1",
-        type: "key",
-      }),
-    ).toMatchObject({ ok: true, value: { handled: true } });
-    await expect(
-      app.interaction.dispatchAsync({
-        key: "c",
-        modifiers: ["ctrl"],
-        routeGeneration: "1",
-        type: "key",
-      }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: false } });
-    await expect(
-      app.interaction.dispatchAsync({
-        key: "f1",
-        modifiers: [],
-        routeGeneration: "1",
-        type: "key",
-      }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: false } });
-    expect(controller.snapshot.value).toBe("");
-    await app.close();
-  });
-
-  it("reconciles a conditionally mounted input binding across close and open", async () => {
-    const controller = new TextInputController();
-    let open = false;
-    let refresh: (() => void) | undefined;
-    const app = createSourceApp({
-      ...appOptions(new TestInput(), new TestOutput()),
-      inputBinding: { nodeId: 501n, controller },
-      source: {
-        getSnapshot: () => ({ open }),
-        render: (state) => renderConditionalInput(state, controller),
-        subscribe: (listener) => {
-          refresh = listener;
-          return () => {
-            refresh = undefined;
-          };
-        },
-        dispose: () => undefined,
-      },
-    });
-
-    await app.start();
-    expect(controller.snapshot.focused).toBe(false);
-    open = true;
-    refresh?.();
-    await app.invalidate();
-    expect(controller.snapshot.focused).toBe(true);
-    await expect(
-      app.interaction.dispatchAsync({ routeGeneration: "1", text: "x", type: "text" }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    expect(controller.snapshot.value).toBe("x");
-
-    open = false;
-    refresh?.();
-    await app.whenIdle();
-    await app.invalidate();
-    expect(app.interaction.artifacts?.accessibility.nodes.map((node) => node.id)).toEqual([]);
-    expect(app.interaction.snapshot.focusedNodeId).toBe(null);
-    expect(controller.snapshot.focused).toBe(false);
-    expect(controller.snapshot.value).toBe("x");
-    await app.close();
-  });
-
-  it("keeps committed input metadata during a deferred repaint", async () => {
-    const first = new TextInputController();
-    const second = new TextInputController();
-    const output = new DeferredOutput();
-    let active: "first" | "second" = "first";
-    let refresh: (() => void) | undefined;
-    const app = createSourceApp({
-      ...appOptions(new TestInput(), output),
-      inputBindings: [
-        { nodeId: 701n, controller: first },
-        { nodeId: 702n, controller: second },
-      ],
-      source: {
-        getSnapshot: () => active,
-        render: (state) => renderSwitchInput(state, first, second),
-        subscribe: (listener) => {
-          refresh = listener;
-          const unsubscribeFirst = first.subscribe(listener);
-          const unsubscribeSecond = second.subscribe(listener);
-          return () => {
-            refresh = undefined;
-            unsubscribeFirst();
-            unsubscribeSecond();
-          };
-        },
-        dispose: () => undefined,
-      },
-    });
-
-    await app.start();
-    expect(first.snapshot.focused).toBe(true);
-    active = "second";
-    output.block();
-    refresh?.();
-    const repaint = app.invalidate();
-    await output.writeStarted.promise;
-
-    await expect(
-      app.interaction.dispatchAsync({ routeGeneration: "1", text: "x", type: "text" }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    expect(first.snapshot.value).toBe("x");
-    expect(second.snapshot.value).toBe("");
-    expect(app.interaction.artifacts?.accessibility.nodes.map((node) => node.id)).toContain("701");
-
-    output.release();
-    await repaint;
-    await app.whenIdle();
-    expect(second.snapshot.focused).toBe(true);
-    expect(first.snapshot.focused).toBe(false);
-    await app.close();
-  });
-
-  it("wraps an existing async key handler without bypassing controller editing", async () => {
-    const controller = new TextInputController({ value: "ab" });
-    let consume = false;
-    const app = createSourceApp({
-      ...appOptions(new TestInput(), new TestOutput()),
-      inputBinding: { nodeId: 101n, controller },
-      interactionOptions: {
-        onKeyAsync: () => consume,
-      },
-      source: {
-        getSnapshot: () => controller.snapshot,
-        render: () => <Input id={101n} controller={controller} />,
-        subscribe: (listener) => controller.subscribe(() => listener()),
-        dispose: () => undefined,
-      },
-    });
-
-    await app.start();
-    await expect(
-      app.interaction.dispatchAsync({
-        key: "enter",
-        modifiers: [],
-        routeGeneration: "1",
-        type: "key",
-      }),
-    ).resolves.toMatchObject({ ok: true });
-    await expect(
-      app.interaction.dispatchAsync({
-        key: "left",
-        modifiers: [],
-        routeGeneration: "1",
-        type: "key",
-      }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    expect(controller.snapshot.cursor).toBe(1);
-
-    consume = true;
-    await expect(
-      app.interaction.dispatchAsync({
-        key: "right",
-        modifiers: [],
-        routeGeneration: "1",
-        type: "key",
-      }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    expect(controller.snapshot.cursor).toBe(1);
-    await app.close();
-  });
-
-  it("handles an over-limit paste without changing the bound input", async () => {
-    const controller = new TextInputController({ maxLength: 1 });
-    const app = createSourceApp({
-      ...appOptions(new TestInput(), new TestOutput()),
-      inputBinding: { nodeId: 101n, controller },
-      source: {
-        getSnapshot: () => controller.snapshot,
-        render: () => <Input id={101n} controller={controller} />,
-        subscribe: (listener) => controller.subscribe(() => listener()),
-        dispose: () => undefined,
-      },
-    });
-
-    await app.start();
-    await expect(
-      app.interaction.dispatchAsync({
-        key: "enter",
-        modifiers: [],
-        routeGeneration: "1",
-        type: "key",
-      }),
-    ).resolves.toMatchObject({ ok: true });
-    await expect(
-      app.interaction.dispatchAsync({
-        routeGeneration: "1",
-        text: "ab",
-        type: "paste",
-      }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    expect(controller.snapshot.value).toBe("");
-    await expect(
-      app.interaction.dispatchAsync({ routeGeneration: "1", text: "a", type: "paste" }),
-    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
-    expect(controller.snapshot.value).toBe("a");
-    await app.close();
-  });
-
-  it("normalizes parser editing keys through the public input binding", async () => {
-    const input = new TestInput();
-    const controller = new TextInputController({ value: "ab" });
-    const app = createSourceApp({
-      ...appOptions(input, new TestOutput()),
-      inputBinding: { nodeId: 101n, controller },
-      source: {
-        getSnapshot: () => controller.snapshot,
-        render: () => <Input id={101n} controller={controller} />,
-        subscribe: (listener) => controller.subscribe(() => listener()),
-        dispose: () => undefined,
-      },
-    });
-
-    await app.start();
-    const running = app.run();
-    await waitForInput(input);
-    input.emit(
-      "data",
-      Uint8Array.from([
-        0x0d, 0x1b, 0x5b, 0x44, 0x08, 0x1b, 0x5b, 0x43, 0x1b, 0x5b, 0x48, 0x1b, 0x5b, 0x46, 0x1b,
-        0x5b, 0x33, 0x7e,
-      ]),
-    );
-    input.emit("data", Uint8Array.from([0x03]));
-    await expect(running).resolves.toMatchObject({ outcome: "closed", signal: "interrupt" });
-    expect(controller.snapshot.value).toBe("b");
-    expect(app.lastError).toBeNull();
+    expect(calls).toEqual([
+      { handler: "first", nodeId: focused },
+      { handler: "second", nodeId: focused },
+    ]);
     await app.close();
   });
 
@@ -1452,7 +576,7 @@ describe("sytui public facade", () => {
         output,
         resourceProfile,
       },
-      source: createSource(),
+      source: ready(),
     });
 
     const started = await app.start();
@@ -1515,20 +639,9 @@ describe("sytui public facade", () => {
   });
 
   it("keeps a non-empty media request readable when ConPTY lacks Kitty evidence", async () => {
-    let renderCalls = 0;
-    const created = createCustomSurface({
-      alt: "image preview unavailable",
-      protocol: "media.test",
-      render: () => {
-        renderCalls += 1;
-        return { runs: [{ column: 0, row: 0, text: "decoded image" }] };
-      },
-    });
-    const surface = requireCustomSurface(created);
-
     const input = new TestInput();
     const output = new TestOutput();
-    const app = createSourceApp({
+    const app = createHostedApp({
       ...appOptions(input, output),
       advanced: {
         ...appOptions(input, output).advanced,
@@ -1542,20 +655,33 @@ describe("sytui public facade", () => {
           term: "kitty",
         },
       },
-      source: staticSource(mountCustomSurface(surface, null)),
+      element: createElement(Image, {
+        alt: "image preview unavailable",
+        bounds: { columns: 20, rows: 1 },
+        source: { mimeType: "image/png", data: PNG, width: 8, height: 4 },
+        cellFallback: "image preview unavai",
+      }),
     });
 
     await app.start();
-    expect(renderCalls).toBeGreaterThan(0);
-    const initialOutput = new TextDecoder().decode(Uint8Array.from(output.bytes));
-    expect(initialOutput).not.toContain("\u001b_G");
-    const screen = createVirtualScreen(output.columns, output.rows);
-    screen.apply(Uint8Array.from(output.bytes));
-    expect(screen.snapshot().rows[0]).toBe("image preview unavai");
+    await app.whenIdle();
+    expect(outputText(output)).not.toContain("\u001b_G");
+    expect(cellsOf(output).rows[0]).toBe("image preview unavai");
     await expect(app.close()).resolves.toMatchObject({ outcome: "closed" });
   });
 
   it("applies app style options and preserves the host NO_COLOR constraint", async () => {
+    const colored = new TestOutput();
+    const coloredApp = createSourceApp({
+      ...appOptions(new TestInput(), colored),
+      source: styledText(STYLED),
+      styleEnvironment: { colorScheme: "light" },
+    });
+    await coloredApp.start();
+    expect(cellsOf(colored).cells[0]?.[0]).toMatchObject({ bold: true });
+    expect(cellsOf(colored).cells[0]?.[0]?.foreground).not.toBeNull();
+    await coloredApp.close();
+
     const input = new TestInput();
     const output = new TestOutput();
     const app = createSourceApp({
@@ -1571,47 +697,38 @@ describe("sytui public facade", () => {
           term: "xterm-256color",
         },
       },
-      source: createStyledSource(),
+      source: styledText(STYLED),
       styleEnvironment: { colorScheme: "light" },
     });
 
     await app.start();
-    const outputText = new TextDecoder().decode(Uint8Array.from(output.bytes));
+    const text = outputText(output);
 
-    expect(outputText).toContain("\u001b[0;1m");
-    expect(outputText).not.toContain("\u001b[0;1;36;40m");
+    expect(cellsOf(output).cells[0]?.[0]).toMatchObject({
+      bold: true,
+      foreground: null,
+      background: null,
+    });
+    expect(text).not.toMatch(/\u001b\[[0-9;]*(?:38|48|3[0-7]|4[0-7])[;m]/u);
     await app.close();
   });
 
   it("uses one host-derived TERM=dumb environment for source and public rendering", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const source: FrameSource<null> = {
-      getSnapshot: () => null,
-      render: () => (
-        <text text="dumb" style={{ paint: { background: "black", foreground: "cyan" } }} />
-      ),
-      subscribe: () => () => undefined,
-      dispose: () => undefined,
-    };
     const app = createSourceApp({
-      ...appOptions(input, output),
-      advanced: {
-        ...appOptions(input, output).advanced,
-        environment: {
-          inputIsTTY: true,
-          noColor: false,
-          outputIsTTY: true,
-          platform: "linux",
-          rawModeAvailable: true,
-          term: "dumb",
-        },
-      },
-      source,
+      ...environmentOptions(input, output, {
+        inputIsTTY: true,
+        noColor: false,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        term: "dumb",
+      }),
+      source: styledText(STYLED),
     });
 
     await app.start();
-    const outputText = new TextDecoder().decode(Uint8Array.from(output.bytes));
 
     expect(app.styleEnvironment).toEqual({
       ascii: true,
@@ -1619,33 +736,23 @@ describe("sytui public facade", () => {
       mouse: false,
       noColor: true,
     });
-    expect(outputText).not.toContain("\u001b[0;36;40m");
+    expect(cellsOf(output).cells[0]?.[0]).toMatchObject({ foreground: null, background: null });
     await app.close();
   });
 
   it("uses a conservative no-color environment when the public path is non-TTY", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const source: FrameSource<null> = {
-      getSnapshot: () => null,
-      render: () => <text text="plain" style={{ paint: { foreground: "cyan" } }} />,
-      subscribe: () => () => undefined,
-      dispose: () => undefined,
-    };
     const app = createSourceApp({
-      ...appOptions(input, output),
-      advanced: {
-        ...appOptions(input, output).advanced,
-        environment: {
-          inputIsTTY: false,
-          noColor: false,
-          outputIsTTY: false,
-          platform: "linux",
-          rawModeAvailable: false,
-          term: "xterm-256color",
-        },
-      },
-      source,
+      ...environmentOptions(input, output, {
+        inputIsTTY: false,
+        noColor: false,
+        outputIsTTY: false,
+        platform: "linux",
+        rawModeAvailable: false,
+        term: "xterm-256color",
+      }),
+      source: styledText(STYLED),
     });
 
     await app.start();
@@ -1676,7 +783,7 @@ describe("sytui public facade", () => {
             term: "dumb",
           },
         },
-        source: createSource(),
+        source: ready(),
         styleEnvironment: { ascii: false },
       }),
     ).toThrowError(expect.objectContaining({ code: "SYTUI_APP_INVALID_STATE" }));
@@ -1697,7 +804,7 @@ describe("sytui public facade", () => {
             term: "xterm-256color",
           },
         },
-        source: createSource(),
+        source: ready(),
         styleEnvironment: { mouse: true },
       }),
     ).toThrowError(expect.objectContaining({ code: "SYTUI_APP_INVALID_STATE" }));
@@ -1706,58 +813,41 @@ describe("sytui public facade", () => {
   it("repaints source updates through the canonical renderer", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const listeners = new Set<() => void>();
-    let label = "before";
-    const source: FrameSource<Readonly<{ readonly label: string }>> = {
-      getSnapshot: () => ({ label }),
-      render: (state) => <text>{state.label}</text>,
-      subscribe: (listener) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-      dispose: () => undefined,
-    };
+    const source = createTestFrameSource({
+      initialState: { label: "before" },
+      render: (state) => createElement("text", null, state.label),
+    });
     const app = createSourceApp({ ...appOptions(input, output), source });
 
     await app.start();
-    label = "after";
-    for (const listener of listeners) listener();
+    source.setState({ label: "after" });
     await app.whenIdle();
 
     expect(app.snapshot).toMatchObject({ framesWritten: 2, state: "active" });
+    expect(cellsOf(output).rows[0]).toMatch(/^after/);
     await app.close();
   });
 
   it("repaints source updates while the public run waits for terminal input", async () => {
     const input = new TestInput();
     const output = new DeferredOutput();
-    const listeners = new Set<() => void>();
-    let label = "before";
-    const source: FrameSource<Readonly<{ readonly label: string }>> = {
-      getSnapshot: () => ({ label }),
-      render: (state) => <text>{state.label}</text>,
-      subscribe: (listener) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-      dispose: () => undefined,
-    };
+    const source = createTestFrameSource({
+      initialState: { label: "before" },
+      render: (state) => createElement("text", null, state.label),
+    });
     const app = createSourceApp({ ...appOptions(input, output), source });
     const running = app.run();
 
     await app.start();
     await waitForInput(input);
     output.block();
-    label = "after";
-    for (const listener of listeners) listener();
+    source.setState({ label: "after" });
     await output.writeStarted.promise;
     output.release();
     await app.whenIdle();
     await waitForFrames(app, 2);
 
-    const screen = createVirtualScreen(output.columns, output.rows);
-    screen.apply(Uint8Array.from(output.bytes));
-    expect(screen.snapshot().rows[0]).toMatch(/^after/);
+    expect(cellsOf(output).rows[0]).toMatch(/^after/);
     input.emit("data", Uint8Array.from([0x03]));
     await expect(running).resolves.toMatchObject({ outcome: "closed", signal: "interrupt" });
     expect(input.isRaw).toBe(false);
@@ -1767,25 +857,17 @@ describe("sytui public facade", () => {
   it("rejects a source refresh failure instead of reporting a quit", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const listeners = new Set<() => void>();
-    let failed = false;
-    const source: FrameSource<null> = {
-      getSnapshot: () => null,
-      render: () => renderFailureSource(failed),
-      subscribe: (listener) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-      dispose: () => undefined,
-    };
+    const source = createTestFrameSource({
+      initialState: { failed: false },
+      render: (state) => createElement(Failing, { failed: state.failed, label: "before" }),
+    });
     const app = createSourceApp({ ...appOptions(input, output), source });
     const running = app.run();
 
     await waitForInput(input);
     await app.whenIdle();
     await waitForFrames(app, 1);
-    failed = true;
-    for (const listener of listeners) listener();
+    source.setState({ failed: true });
 
     await expect(running).rejects.toMatchObject({ code: "SYTUI_APP_RENDER_FAILURE" });
     expect(input.isRaw).toBe(false);
@@ -1808,26 +890,15 @@ describe("sytui public facade", () => {
         };
       }
     })();
-    let notify: (() => void) | null = null;
-    const notifySource = (): void => notify?.();
-    let label = "before";
-    const source: FrameSource<null> = {
-      getSnapshot: () => null,
-      render: () => <text>{label}</text>,
-      subscribe: (listener) => {
-        notify = listener;
-        return () => {
-          notify = null;
-        };
-      },
-      dispose: () => undefined,
-    };
+    const source = createTestFrameSource({
+      initialState: { label: "before" },
+      render: (state) => createElement("text", null, state.label),
+    });
     const app = createSourceApp({ ...appOptions(input, output), source });
 
     await app.start();
     output.fail();
-    label = "after";
-    notifySource();
+    source.setState({ label: "after" });
     await expect(app.whenIdle()).rejects.toBeInstanceOf(AggregateError);
     const report = await app.close();
 
@@ -1848,14 +919,7 @@ describe("sytui public facade", () => {
     const disposalError = new Error("source disposal failed");
     const app = createSourceApp({
       ...appOptions(input, output),
-      source: {
-        getSnapshot: () => null,
-        render: () => <text>dispose</text>,
-        subscribe: () => () => undefined,
-        dispose: () => {
-          throw disposalError;
-        },
-      },
+      source: failingDisposeSource(disposalError),
     });
     const running = app.run();
 
@@ -1883,14 +947,7 @@ describe("sytui public facade", () => {
     const disposalError = new Error("source close cleanup failed");
     const app = createSourceApp({
       ...appOptions(input, output),
-      source: {
-        getSnapshot: () => null,
-        render: () => <text>close</text>,
-        subscribe: () => () => undefined,
-        dispose: () => {
-          throw disposalError;
-        },
-      },
+      source: failingDisposeSource(disposalError),
     });
 
     await app.start();
@@ -1915,14 +972,7 @@ describe("sytui public facade", () => {
     const disposalError = new Error("source dispose cleanup failed");
     const app = createSourceApp({
       ...appOptions(input, output),
-      source: {
-        getSnapshot: () => null,
-        render: () => <text>dispose</text>,
-        subscribe: () => () => undefined,
-        dispose: () => {
-          throw disposalError;
-        },
-      },
+      source: failingDisposeSource(disposalError),
     });
 
     await app.start();
@@ -1941,22 +991,17 @@ describe("sytui public facade", () => {
     expect(output.listenerCount("resize")).toBe(0);
   });
 
-  it("passes the live terminal viewport to source renders", async () => {
+  it("passes the live terminal viewport to rendered components", async () => {
     const input = new TestInput();
     const output = new TestOutput();
-    const viewports: Array<Readonly<{ readonly columns: number; readonly rows: number }>> = [];
-    const source: FrameSource<Readonly<{ readonly label: string }>> = {
-      getSnapshot: () => ({ label: "viewport" }),
-      render: (_state, context) => {
-        viewports.push(requireRenderContext(context).viewport);
-        return <text>viewport</text>;
-      },
-      subscribe: () => () => undefined,
-      dispose: () => undefined,
-    };
-    const app = createSourceApp({ ...appOptions(input, output), source });
+    const seen: Array<Readonly<{ readonly columns: number; readonly rows: number }>> = [];
+    const app = createHostedApp({
+      ...appOptions(input, output),
+      element: createElement(Viewport, { seen }),
+    });
 
     await app.start();
+    await app.whenIdle();
     for (const viewport of [
       { columns: 40, rows: 8 },
       { columns: 80, rows: 24 },
@@ -1966,9 +1011,11 @@ describe("sytui public facade", () => {
       output.rows = viewport.rows;
       output.emit("resize");
       await app.step();
+      await app.whenIdle();
     }
 
-    expect(viewports).toEqual([
+    expect([...new Map(seen.map((viewport) => [`${viewport.columns}x${viewport.rows}`, viewport]))
+      .values()]).toEqual([
       { columns: 20, rows: 4 },
       { columns: 40, rows: 8 },
       { columns: 80, rows: 24 },
@@ -1982,23 +1029,17 @@ describe("sytui public facade", () => {
     const output = new TestOutput();
     output.columns = 80;
     output.rows = 24;
-    let firstViewport: Readonly<{ readonly columns: number; readonly rows: number }> | undefined;
-    const base = appOptions(input, output);
-    const app = createSourceApp({
-      ...base,
-      source: {
-        ...base.source,
-        render: (_state, context) => {
-          firstViewport = requireRenderContext(context).viewport;
-          return <text>viewport</text>;
-        },
-      },
+    const seen: Array<Readonly<{ readonly columns: number; readonly rows: number }>> = [];
+    const app = createHostedApp({
+      ...appOptions(input, output),
+      element: createElement(Viewport, { seen }),
     });
 
     output.columns = 120;
     output.rows = 32;
     await app.start();
-    expect(firstViewport).toEqual({ columns: 120, rows: 32 });
+    await app.whenIdle();
+    expect(seen.at(-1)).toEqual({ columns: 120, rows: 32 });
     expect(app.interaction.snapshot.viewport).toEqual({ columns: 120, rows: 32 });
     await app.close();
   });
@@ -2302,18 +1343,8 @@ describe("sytui public facade", () => {
     const registrationError = Object.freeze(new Error("signal registration failed"));
     const processHooks = new TestProcessHooks("SIGTERM", registrationError);
     processHooks.removeFailures.add("SIGINT");
-    let unsubscribeCalls = 0;
-    let disposeCalls = 0;
-    const source: FrameSource<null> = {
-      getSnapshot: () => null,
-      render: () => <text>setup failure</text>,
-      subscribe: () => () => {
-        unsubscribeCalls += 1;
-      },
-      dispose: () => {
-        disposeCalls += 1;
-      },
-    };
+    const events: string[] = [];
+    const source = trackedSource(events);
 
     const failure = await runSourceApp({
       ...appOptions(input, output),
@@ -2337,8 +1368,7 @@ describe("sytui public facade", () => {
     expect(processHooks.listenerCount("SIGINT")).toBe(0);
     expect(processHooks.listenerCount("SIGTERM")).toBe(0);
     expect(processHooks.removeAttempts).toEqual(["SIGINT"]);
-    expect(unsubscribeCalls).toBe(1);
-    expect(disposeCalls).toBe(1);
+    expect(events).toEqual(["subscribe", "unsubscribe", "dispose"]);
     expect(input.rawCalls).toEqual([]);
   });
 

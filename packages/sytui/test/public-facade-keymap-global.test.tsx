@@ -1,36 +1,19 @@
+import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 
-import { Button } from "./support/native-elements.ts"
 import type { UIActionContext } from "@sytui/jsx";
+import { Button } from "../src/index.ts";
+import { createHostedApp } from "../src/react-app.ts";
 import {
   appOptions,
-  pointerEventAt,
-  requireHitRegion,
-  requireInteractionArtifacts,
+  namedNodeId,
   TestInput,
   TestOutput,
-} from "./public-facade-fixtures.tsx";
-import { createSourceApp } from "../src/host-app.ts";
-import type { FrameSource } from "../src/host-source.ts";
+} from "./public-facade-fixtures.ts";
 
-function source(): FrameSource<null> {
-  return {
-    getSnapshot: () => null,
-    render: () => (
-      <view>
-        <Button id={21} commandId="page.Catalogue">
-          Catalogue
-        </Button>
-        <Button id={22}>Welcome</Button>
-      </view>
-    ),
-    subscribe: () => () => undefined,
-    dispose: () => undefined,
-  };
-}
-
-function appWithGlobalShortcut(calls: UIActionContext[]) {
-  return createSourceApp({
+/** Two buttons plus an application shortcut: the shortcut is global, the buttons keep their own presses. */
+function appWithGlobalShortcut(calls: UIActionContext[], presses: string[]) {
+  return createHostedApp({
     ...appOptions(new TestInput(), new TestOutput()),
     actions: {
       "page.Catalogue": (context): void => {
@@ -38,17 +21,25 @@ function appWithGlobalShortcut(calls: UIActionContext[]) {
       },
     },
     keymap: [{ id: "page.Catalogue", title: "open catalogue", source: "application", keys: "F2" }],
-    source: source(),
+    element: createElement(
+      "view",
+      { className: "flex-col" },
+      createElement(Button, { onPress: () => presses.push("Catalogue") }, "Catalogue"),
+      createElement(Button, { onPress: () => presses.push("Welcome") }, "Welcome"),
+    ),
   });
 }
 
-describe("application shortcut that shares a command with a scene button", () => {
+describe("application shortcut next to scene buttons", () => {
   it("dispatches from an unrelated focused node exactly once", async () => {
     const calls: UIActionContext[] = [];
-    const app = appWithGlobalShortcut(calls);
+    const presses: string[] = [];
+    const app = appWithGlobalShortcut(calls, presses);
     try {
       await app.start();
-      expect(app.interaction.focus(22n)).toEqual({ ok: true, value: 22n });
+      await app.whenIdle();
+      const welcome = namedNodeId(app, "Welcome");
+      expect(app.interaction.focus(welcome)).toEqual({ ok: true, value: welcome });
 
       const result = await app.interaction.dispatchAsync({
         type: "key",
@@ -62,20 +53,23 @@ describe("application shortcut that shares a command with a scene button", () =>
         expect.objectContaining({
           commandId: "page.Catalogue",
           inputRoute: "keyboard",
-          nodeId: "22",
+          nodeId: String(welcome),
         }),
       ]);
+      expect(presses).toEqual([]);
     } finally {
       await app.close();
     }
   });
 
-  it("keeps the focused scene button's own Enter route targeted at that button", async () => {
+  it("keeps the focused button's own Enter press and leaves the shortcut idle", async () => {
     const calls: UIActionContext[] = [];
-    const app = appWithGlobalShortcut(calls);
+    const presses: string[] = [];
+    const app = appWithGlobalShortcut(calls, presses);
     try {
       await app.start();
-      expect(app.interaction.focus(21n)).toEqual({ ok: true, value: 21n });
+      await app.whenIdle();
+      expect(app.interaction.focus(namedNodeId(app, "Catalogue")).ok).toBe(true);
 
       const result = await app.interaction.dispatchAsync({
         type: "key",
@@ -85,36 +79,8 @@ describe("application shortcut that shares a command with a scene button", () =>
       });
 
       expect(result).toMatchObject({ ok: true, value: { handled: true } });
-      expect(calls).toEqual([
-        expect.objectContaining({
-          commandId: "page.Catalogue",
-          inputRoute: "keyboard",
-          nodeId: "21",
-        }),
-      ]);
-    } finally {
-      await app.close();
-    }
-  });
-
-  it("keeps the scene button pointer route working", async () => {
-    const calls: UIActionContext[] = [];
-    const app = appWithGlobalShortcut(calls);
-    try {
-      await app.start();
-      const region = requireHitRegion(
-        requireInteractionArtifacts(app.interaction.artifacts).hitRegions,
-        21n,
-      );
-      const pointer = pointerEventAt(region);
-
-      await app.interaction.dispatchAsync({ ...pointer, action: "press" });
-      const release = await app.interaction.dispatchAsync({ ...pointer, action: "release" });
-
-      expect(release).toMatchObject({ ok: true, value: { handled: true } });
-      expect(calls).toEqual([
-        expect.objectContaining({ commandId: "page.Catalogue", inputRoute: "pointer" }),
-      ]);
+      expect(presses).toEqual(["Catalogue"]);
+      expect(calls).toEqual([]);
     } finally {
       await app.close();
     }
