@@ -1,4 +1,7 @@
-import type { ComponentDoc } from "sytui";
+/** What the filter reads of a page: its name. */
+export interface Named {
+  readonly name: string;
+}
 
 /** Whether `query` is a subsequence of `text`. */
 function subsequence(query: string, text: string): boolean {
@@ -13,9 +16,9 @@ function subsequence(query: string, text: string): boolean {
  * last letter (`bs` finds Breadcrumbs), the start of any word, any part of the name or the last
  * letters of its words (`gt` finds TagList), then its letters in order.
  */
-function rank(doc: ComponentDoc, query: string): number | null {
+function rank(doc: Named, query: string): number | null {
   const name = doc.name.toLowerCase();
-  const words = (doc.name.match(/[A-Z][a-z0-9]*/gu) ?? [doc.name]).map((word) =>
+  const words = (doc.name.match(/[A-Z][a-z0-9]*|[a-z0-9]+/gu) ?? [doc.name]).map((word) =>
     word.toLowerCase(),
   );
   const initials = words.map((word) => word[0]).join("");
@@ -36,7 +39,7 @@ function rank(doc: ComponentDoc, query: string): number | null {
 }
 
 /** Whether `doc` is a part of another component (TableBody of Table), which ranks behind it. */
-function isPart(doc: ComponentDoc, docs: readonly ComponentDoc[]): boolean {
+function isPart(doc: Named, docs: readonly Named[]): boolean {
   return docs.some((other) => other !== doc && doc.name.startsWith(other.name));
 }
 
@@ -44,7 +47,7 @@ function isPart(doc: ComponentDoc, docs: readonly ComponentDoc[]): boolean {
  * The docs matching `query` (blank matches all, in the given order), best match first, a whole
  * component before its parts and the shorter name first among equals, so a name prefix or its initials plus Enter opens the page.
  */
-export function filterDocs(docs: readonly ComponentDoc[], query: string): ComponentDoc[] {
+export function filterDocs<T extends Named>(docs: readonly T[], query: string): T[] {
   const needle = query.trim().toLowerCase();
   if (needle === "") return [...docs];
   return docs

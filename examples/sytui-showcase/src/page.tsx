@@ -5,7 +5,7 @@ import type { SytuiClipboard } from "@sytui/react";
 export type Clipboard = Pick<SytuiClipboard, "write">;
 
 // `role` is accepted by the direct host but missing from the intrinsic element types.
-const ROLE = {
+export const ROLE = {
   region: { role: "region" },
   status: { role: "status" },
   document: { role: "document" },
@@ -13,7 +13,7 @@ const ROLE = {
 
 const PROSE = "whitespace-normal text-muted-foreground";
 
-function Section({ title, children }: { title: string; children: ReactNode }): ReactElement {
+export function Section({ title, children }: { title: string; children: ReactNode }): ReactElement {
   return (
     <view className="flex-col" aria-label={title} {...ROLE.region}>
       <Heading level={2} className="text-primary font-bold">

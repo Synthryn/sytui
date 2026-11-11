@@ -10,59 +10,136 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const COLUMNS = 80;
 const ROWS = 32;
 const { COMPONENT_DOCS } = await import("sytui/_internal/docs");
+const { componentThemeCss } = await import("sytui");
 const nodePty = await loadGuardedNodePty();
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const count = (text, part) => text.split(part).length - 1;
+const ALT_ON = "\u001b[?1049h";
+const ALT_OFF = "\u001b[?1049l";
+const skip = nodePty === null ? "node-pty unavailable" : false;
 
-void test(
-  "renders the docs, opens a page from the filter and exits cleanly",
-  { timeout: 40_000, skip: nodePty === null ? "node-pty unavailable" : false },
-  async () => {
-    const terminal = nodePty.spawn(process.execPath, [join("dist", "main.js")], {
-      cols: COLUMNS,
-      rows: ROWS,
-      cwd: ROOT,
-      env: { ...process.env, TERM: "xterm-256color" },
-      name: "xterm-256color",
-    });
-    const model = createTerminalModel(COLUMNS, ROWS);
-    let output = "";
-    terminal.onData((chunk) => {
-      output += chunk;
-      model.replay(chunk);
-    });
-    const exited = new Promise((resolve) => terminal.onExit(resolve));
-    const until = async (text) => {
-      for (let i = 0; i < 300; i += 1) {
-        if (model.snapshot().join("\n").includes(text)) return;
-        await wait(100);
-      }
-      throw new Error(`never showed ${text}: ${model.snapshot().join("\n")}`);
-    };
-    await until("SyTUI showcase");
-    await until("Actions");
-    for (const key of ["s", "l", "\r"]) {
+/** The showcase on a pseudo-terminal, with the screen model and a few helpers. */
+function launch(env = {}) {
+  const terminal = nodePty.spawn(process.execPath, [join("dist", "main.js")], {
+    cols: COLUMNS,
+    rows: ROWS,
+    cwd: ROOT,
+    env: { ...process.env, TERM: "xterm-256color", ...env },
+    name: "xterm-256color",
+  });
+  const model = createTerminalModel(COLUMNS, ROWS);
+  const session = { terminal, model, output: "" };
+  terminal.onData((chunk) => {
+    session.output += chunk;
+    model.replay(chunk);
+  });
+  const exited = new Promise((resolve) => terminal.onExit(resolve));
+  const screen = () => model.snapshot().join("\n");
+  const until = async (text) => {
+    for (let i = 0; i < 300; i += 1) {
+      if (screen().includes(text)) return;
+      await wait(100);
+    }
+    throw new Error(`never showed ${text}: ${screen()}`);
+  };
+  const keys = async (sequence) => {
+    for (const key of sequence) {
       terminal.write(key);
       await wait(150);
     }
-    await until("Picks a number or a range");
-    await until("Examples");
-    // The page is taller than the terminal: wheel it down to the Source section, then click.
+  };
+  /** Wheel the page down until `text` is on screen, then click it. */
+  const scrollAndClick = async (text) => {
     terminal.write("\u001b[<65;60;15M".repeat(300));
-    await until("Copy source");
+    await until(text);
     await wait(1500);
     const rows = model.snapshot();
-    const row = rows.findIndex((line) => line.includes("Copy source"));
-    const column = rows[row].indexOf("Copy source") + 1;
+    const row = rows.findIndex((line) => line.includes(text));
+    const column = rows[row].indexOf(text) + 1;
     terminal.write(`\u001b[<0;${column + 1};${row + 1}M\u001b[<0;${column + 1};${row + 1}m`);
-    await until("Copied");
+  };
+  const quit = async () => {
+    terminal.write("\u0003");
+    return exited;
+  };
+  return {
+    ...session,
+    get output() {
+      return session.output;
+    },
+    screen,
+    until,
+    keys,
+    scrollAndClick,
+    quit,
+  };
+}
+
+const osc52 = (text) => `\u001b]52;c;${Buffer.from(text).toString("base64")}\u0007`;
+
+void test(
+  "renders the docs, opens a page from the filter and exits cleanly",
+  { timeout: 40_000, skip },
+  async () => {
+    const app = launch();
+    await app.until("SyTUI showcase");
+    await app.until("Actions");
+    await app.keys(["s", "l", "\r"]);
+    await app.until("Picks a number or a range");
+    await app.until("Examples");
+    // The page is taller than the terminal: wheel it down to the Source section, then click.
+    await app.scrollAndClick("Copy source");
+    await app.until("Copied");
     const source = COMPONENT_DOCS.find((doc) => doc.slug === "slider")?.source;
     assert.ok(source, "the Slider doc has a source");
-    const sequence = `\u001b]52;c;${Buffer.from(source).toString("base64")}\u0007`;
-    assert.ok(output.includes(sequence), "Copy source emits the exact OSC 52 sequence");
-    terminal.write("\u0003");
-    const { exitCode } = await exited;
+    assert.ok(app.output.includes(osc52(source)), "Copy source emits the exact OSC 52 sequence");
+    const { exitCode } = await app.quit();
     assert.equal(exitCode, 0);
-    assert.ok(output.includes("\u001b[?1049h") && output.includes("\u001b[?1049l"));
+    assert.ok(app.output.includes(ALT_ON) && app.output.includes(ALT_OFF));
+  },
+);
+
+void test(
+  "the token editor exports the @theme block over OSC 52",
+  { timeout: 40_000, skip },
+  async () => {
+    const app = launch();
+    await app.until("Actions");
+    await app.keys(["t", "e", "\r"]);
+    await app.until("Pick a token and change its colour");
+    await app.scrollAndClick("Copy @theme");
+    await app.until("Copied the @theme block");
+    assert.ok(
+      app.output.includes(osc52(componentThemeCss())),
+      "Copy @theme emits the default theme block",
+    );
+    assert.equal((await app.quit()).exitCode, 0);
+  },
+);
+
+void test(
+  "the renderer switch restarts on the cell route and keeps the page",
+  { timeout: 60_000, skip },
+  async () => {
+    const app = launch();
+    await app.until("Actions");
+    await app.keys(["s", "e", "t", "t", "i", "n", "g", "s", "\r"]);
+    await app.until("Weekly digest");
+    const header = app
+      .screen()
+      .split("\n")
+      .findIndex((line) => line.includes("kitty"));
+    assert.ok(header >= 0, "the header shows the renderer switch");
+    const line = app.screen().split("\n")[header];
+    const column = line.indexOf("cell") + 2;
+    app.terminal.write(`\u001b[<0;${column};${header + 1}M\u001b[<0;${column};${header + 1}m`);
+    for (let i = 0; i < 300 && count(app.output, ALT_ON) < 2; i += 1) await wait(100);
+    assert.equal(count(app.output, ALT_ON), 2, "the app restarted in a new terminal session");
+    assert.equal(count(app.output, ALT_OFF), 1, "the first session restored the terminal");
+    await app.until("Weekly digest");
+    await app.until("Product news");
+    assert.equal((await app.quit()).exitCode, 0);
+    assert.equal(count(app.output, ALT_OFF), 2);
   },
 );

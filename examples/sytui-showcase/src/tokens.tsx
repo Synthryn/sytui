@@ -1,0 +1,139 @@
+import { useState, type ReactElement } from "react";
+import {
+  Button,
+  ColorField,
+  ColorPicker,
+  ColorSwatch,
+  ColorSwatchPicker,
+  ColorSwatchPickerItem,
+  Input,
+  Label,
+  ListBox,
+  ListBoxItem,
+  componentThemeCss,
+} from "sytui";
+import { TOKEN_NAMES, type TokenName, type TokenSet } from "./theme.ts";
+import type { AppPageProps } from "./app-page.ts";
+import { ROLE, Section, type Clipboard } from "./page.tsx";
+
+const PRESETS = ["#38bdf8", "#ef4444", "#f5a524", "#30a46c", "#8e4ec6", "#fafafa", "#27272a"];
+const SMALL_BUTTON =
+  "px-2 bg-primary text-primary-foreground data-[focus-visible]:underline data-[hovered]:bg-primary/80";
+
+/** The `@theme { ... }` block of `tokens`, ready for a Tailwind v4 stylesheet. */
+export function themeBlock(tokens: TokenSet): string {
+  return componentThemeCss(tokens);
+}
+
+/** The colour parts one `ColorPicker` shares: swatch, hex field and presets of the chosen token. */
+function Editor(props: {
+  token: TokenName;
+  value: string;
+  onChange: (value: string) => void;
+}): ReactElement {
+  return (
+    <ColorPicker
+      value={props.value}
+      onChange={(color) => props.onChange(color.toString("hex").toLowerCase())}
+    >
+      <view className="flex-col gap-1 flex-1 min-w-0" aria-label={props.token} {...ROLE.region}>
+        <view className="flex flex-row gap-1 items-center">
+          <ColorSwatch className="w-6 h-1">{" ".repeat(6)}</ColorSwatch>
+          <text className="font-bold text-foreground">{props.token}</text>
+        </view>
+        <ColorField className="flex-col" aria-label="Hex value">
+          <view className="flex flex-row gap-1">
+            <Label>Hex</Label>
+            <Input className="flex-1 bg-muted px-1 data-[focus-visible]:underline" />
+          </view>
+        </ColorField>
+        <ColorSwatchPicker aria-label="Presets">
+          {PRESETS.map((color) => (
+            <ColorSwatchPickerItem key={color} color={color} />
+          ))}
+        </ColorSwatchPicker>
+      </view>
+    </ColorPicker>
+  );
+}
+
+const label = (name: TokenName): string => name.replace("--color-", "");
+
+function Export(props: { block: string; clipboard?: Clipboard | undefined }): ReactElement {
+  const [status, setStatus] = useState("");
+  const copy = (): void => {
+    if (props.clipboard === undefined) {
+      setStatus("Copy needs a terminal with clipboard access");
+      return;
+    }
+    void props.clipboard.write(props.block).then((receipt) => {
+      setStatus(
+        receipt.ok
+          ? `Copied the @theme block (OSC 52, ${receipt.acceptance})`
+          : `Copy failed: ${receipt.message}`,
+      );
+      return undefined;
+    });
+  };
+  return (
+    <Section title="Tailwind v4 export">
+      <view className="flex flex-row gap-2 mb-1">
+        <Button onPress={copy} className={SMALL_BUTTON}>
+          Copy @theme
+        </Button>
+        <text {...ROLE.status} className="text-muted-foreground">
+          {status}
+        </text>
+      </view>
+      <view className="flex-col bg-muted px-2">
+        <text className="whitespace-pre text-foreground">{props.block}</text>
+      </view>
+    </Section>
+  );
+}
+
+/** Edits the tokens of the active mode; the whole app re-themes as a value changes. */
+export function TokenEditor(props: AppPageProps): ReactElement {
+  const [token, setToken] = useState<TokenName>("--color-primary");
+  const { tokens, mode, clipboard } = props;
+  return (
+    <view className="flex-col gap-1">
+      <text className="whitespace-pre-wrap text-muted-foreground">
+        {`Pick a token and change its colour: every component re-themes at once. Editing the ${mode} theme. Radius and spacing tokens do not apply: the terminal draws on a cell grid.`}
+      </text>
+      <view className="flex-col gap-1 2xl:flex 2xl:flex-row 2xl:gap-2">
+        <ListBox
+          aria-label="Tokens"
+          selectionMode="single"
+          disallowEmptySelection
+          selectedKeys={[token]}
+          onSelectionChange={(keys) => {
+            const next = keys === "all" ? undefined : TOKEN_NAMES.find((name) => keys.has(name));
+            if (next !== undefined) setToken(next);
+          }}
+          className="flex flex-col 2xl:w-[26ch] 2xl:shrink-0"
+        >
+          {TOKEN_NAMES.map((name) => (
+            <ListBoxItem key={name} id={name} textValue={label(name)}>
+              {label(name)}
+            </ListBoxItem>
+          ))}
+        </ListBox>
+        <Editor
+          token={token}
+          value={tokens[token]}
+          onChange={(value) => props.setToken(token, value)}
+        />
+      </view>
+      <view className="flex flex-row gap-2">
+        <Button
+          onPress={() => props.resetTokens()}
+          className="px-2 bg-muted text-foreground data-[hovered]:bg-border data-[focus-visible]:underline"
+        >
+          {`Reset ${mode} tokens`}
+        </Button>
+      </view>
+      <Export block={themeBlock(tokens)} clipboard={clipboard} />
+    </view>
+  );
+}

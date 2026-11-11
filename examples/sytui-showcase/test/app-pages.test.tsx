@@ -1,0 +1,230 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { render, type RenderResult } from "sytui/testing";
+import { componentThemeCss } from "sytui";
+import { APP_PAGES, Showcase, THEMES, type ShowcaseProps } from "../src/index.tsx";
+import { themeBlock } from "../src/tokens.tsx";
+
+const SIZES = [40, 80, 150] as const;
+const before = (view: RenderResult, first: string, second: string): boolean =>
+  view.frame().indexOf(first) < view.frame().indexOf(second);
+const CLEAR = "{Backspace}".repeat(12);
+
+const mounted: RenderResult[] = [];
+afterEach(async () => {
+  written.length = 0;
+  for (const view of mounted.splice(0)) await view.unmount();
+});
+
+const written: string[] = [];
+const clipboard = {
+  write: (text: string) => {
+    written.push(text);
+    return Promise.resolve({
+      ok: true as const,
+      transport: "osc52" as const,
+      acceptance: "unconfirmed" as const,
+    });
+  },
+};
+
+async function mount(
+  slug: string,
+  columns = 150,
+  rows = 60,
+  props: ShowcaseProps = {},
+): Promise<RenderResult> {
+  const view = await render(<Showcase clipboard={clipboard} initialSlug={slug} {...props} />, {
+    columns,
+    rows,
+    tailwind: { theme: componentThemeCss() },
+  });
+  mounted.push(view);
+  return view;
+}
+
+describe("app pages", () => {
+  for (const columns of SIZES) {
+    it(`render at ${String(columns)} columns without the legacy bridge`, async () => {
+      const view = await mount(APP_PAGES[0]?.slug ?? "", columns, 80);
+      for (const page of APP_PAGES) {
+        await view.rerender(
+          <Showcase key={page.slug} initialSlug={page.slug} clipboard={clipboard} />,
+        );
+        expect(view.queryByRole("document", { name: page.name }), page.name).not.toBeNull();
+        expect(view.frame().includes(page.description.slice(0, 20)), page.name).toBe(true);
+        for (const line of view.frame().split("\n"))
+          expect(line.length, `${page.name} line at ${String(columns)}`).toBeLessThanOrEqual(
+            columns,
+          );
+      }
+      expect(view.legacyUsage()).toMatchObject({ bridgeMounts: 0, bridgeUpdates: 0 });
+      expect(view.legacyUsage().byComponent).toEqual({});
+    });
+  }
+
+  it("lists the tools and the workflows in the sidebar", async () => {
+    const view = await mount("button", 80, 120);
+    for (const group of ["Tools", "Workflows"])
+      expect(view.queryByRole("heading", { name: group }), group).not.toBeNull();
+    for (const page of APP_PAGES)
+      expect(view.queryByRole("link", { name: page.name }), page.name).not.toBeNull();
+  });
+});
+
+describe("token editor", () => {
+  it("edits a token live, exports the @theme block and copies it", async () => {
+    const view = await mount("token-editor");
+    expect(view.queryByText("--color-primary: #38bdf8;", { exact: false })).not.toBeNull();
+    await view.user.press(view.getByRole("option", { name: "ring" }));
+    const hex = view.getByRole("textbox", { name: "Hex" });
+    await view.user.press(hex);
+    await view.user.keyboard(`${CLEAR}#ff0000{Enter}`);
+    const edited = { ...THEMES.dark, "--color-ring": "#ff0000" };
+    expect(view.queryByText("--color-ring: #ff0000;", { exact: false })).not.toBeNull();
+    await view.user.press(view.getByRole("button", { name: "Copy @theme" }));
+    expect(written).toEqual([themeBlock(edited)]);
+    expect(written[0]).toMatch(/^@theme \{\n(  --color-[a-z-]+: #[0-9a-f]{6};\n)+\}$/u);
+    expect(view.queryByText(/Copied the @theme block/u)).not.toBeNull();
+    await view.user.press(view.getByRole("button", { name: "Reset dark tokens" }));
+    expect(view.queryByText("--color-ring: #38bdf8;", { exact: false })).not.toBeNull();
+  });
+
+  it("keeps the tokens of each mode apart", async () => {
+    const view = await mount("token-editor");
+    await view.user.press(view.getByRole("option", { name: "background" }));
+    await view.user.press(view.getByRole("textbox", { name: "Hex" }));
+    await view.user.keyboard(`${CLEAR}#112233{Enter}`);
+    await view.user.press(view.getByRole("button", { name: "light" }));
+    expect(view.queryByText("--color-background: #fafafa;", { exact: false })).not.toBeNull();
+    await view.user.press(view.getByRole("button", { name: "dark" }));
+    expect(view.queryByText("--color-background: #112233;", { exact: false })).not.toBeNull();
+  });
+
+  it("picks a preset swatch", async () => {
+    const view = await mount("token-editor");
+    await view.user.press(view.getByRole("option", { name: "primary" }));
+    await view.user.press(view.getByRole("option", { name: /red/iu }));
+    expect(view.queryByText("--color-primary: #ef4444;", { exact: false })).not.toBeNull();
+  });
+});
+
+describe("renderer switch", () => {
+  it("is absent without a host that can restart, and asks for the other route with the state", async () => {
+    const plain = await mount("button", 80);
+    expect(plain.queryByRole("group", { name: "Renderer" })).toBeNull();
+    const asked: { next: string; slug: string; mode: string }[] = [];
+    const view = await mount("directory", 80, 40, {
+      renderer: "kitty",
+      onRendererChange: (next, state) => asked.push({ next, slug: state.slug, mode: state.mode }),
+    });
+    expect(view.getByRole("button", { name: "kitty", selected: true })).toBeDefined();
+    await view.user.press(view.getByRole("button", { name: "light" }));
+    await view.user.press(view.getByRole("button", { name: "cell" }));
+    expect(asked).toEqual([{ next: "cell", slug: "directory", mode: "light" }]);
+  });
+
+  it("starts from the given state", async () => {
+    const view = await mount("editor-layout", 80, 40, {
+      renderer: "cell",
+      initialMode: "light",
+      onRendererChange: () => undefined,
+    });
+    expect(view.getByRole("button", { name: "cell", selected: true })).toBeDefined();
+    expect(view.getByRole("button", { name: "light", selected: true })).toBeDefined();
+    expect(view.queryByRole("document", { name: "Editor layout" })).not.toBeNull();
+  });
+});
+
+describe("settings form", () => {
+  it("blocks an invalid submit, then saves and announces a Toast", async () => {
+    const view = await mount("settings-form");
+    await view.user.press(view.getByRole("button", { name: "Save" }));
+    expect(view.queryByText(/^Saved /u)).toBeNull();
+    expect(view.queryByRole("alert")).toBeNull();
+    await view.user.press(view.getByRole("textbox", { name: "Email" }));
+    await view.user.type("ada@");
+    await view.user.press(view.getByRole("button", { name: "Save" }));
+    expect(view.queryByText("Enter an email address like", { exact: false })).not.toBeNull();
+    expect(view.queryByText(/^Saved /u)).toBeNull();
+    await view.user.press(view.getByRole("textbox", { name: "Email" }));
+    await view.user.type("example.com");
+    // Enter submits from the field; a press on Save would blur it first and the error row would shift the button.
+    await view.user.keyboard("{Enter}");
+    expect(
+      view.queryByText("Saved Ada Lovelace <ada@example.com>", { exact: false }),
+    ).not.toBeNull();
+    expect(view.getByRole("alert", { name: "Settings saved" })).toBeDefined();
+  });
+
+  it("reports the switch and the checkbox and resets", async () => {
+    const view = await mount("settings-form");
+    await view.user.press(view.getByRole("switch", { name: "Product news" }));
+    await view.user.press(view.getByRole("checkbox", { name: "Weekly digest" }));
+    expect(view.queryByText("News off, digest on.", { exact: false })).not.toBeNull();
+    await view.user.press(view.getByRole("button", { name: "Reset" }));
+    expect(view.queryByText("Reset to the defaults", { exact: false })).not.toBeNull();
+  });
+});
+
+describe("directory", () => {
+  it("searches, sorts and selects", async () => {
+    const view = await mount("directory");
+    expect(view.queryByText("8 of 8 shown, 0 selected")).not.toBeNull();
+    expect(before(view, "Ada Lovelace", "Margaret Hamilton")).toBe(true);
+    // A press focuses a sortable header and Enter sorts by it (a pointer press alone does not sort the Table yet).
+    await view.user.press(view.getByRole("columnheader", { name: "Name" }));
+    await view.user.keyboard("{Enter}");
+    expect(view.queryByRole("columnheader", { name: "Name", sort: "descending" })).not.toBeNull();
+    expect(before(view, "Margaret Hamilton", "Ada Lovelace")).toBe(true);
+    await view.user.press(view.getByRole("columnheader", { name: "Team" }));
+    await view.user.keyboard("{Enter}");
+    expect(before(view, "Grace Hopper", "Ada Lovelace")).toBe(true);
+    await view.user.press(view.getByRole("checkbox", { name: /Ada Lovelace/u }));
+    expect(view.queryByText("1 selected", { exact: false })).not.toBeNull();
+    await view.user.press(view.getByText("name, role or team"));
+    await view.user.type("labs");
+    expect(view.queryByText("2 of 8 shown, 1 selected")).not.toBeNull();
+    expect(view.queryByText("Ada Lovelace")).toBeNull();
+    expect(view.queryByText("Edsger Dijkstra")).not.toBeNull();
+  });
+
+  it("opens the details of a row in a Sheet", async () => {
+    const view = await mount("directory", 150, 40);
+    expect(view.queryByRole("dialog")).toBeNull();
+    await view.user.press(view.getByRole("row", { name: /Grace Hopper/u }));
+    expect(view.queryByRole("dialog", { name: "Person details" })).not.toBeNull();
+    expect(view.queryByText("Role: Admiral", { exact: false })).not.toBeNull();
+    await view.user.keyboard("{Escape}");
+    expect(view.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("editor layout", () => {
+  it("opens files from the tree into tabs and runs the File menu", async () => {
+    const view = await mount("editor-layout", 150, 40);
+    expect(view.getByRole("tab", { name: "main.ts", selected: true })).toBeDefined();
+    await view.user.press(view.getByRole("treeitem", { name: "app.tsx" }));
+    expect(view.getByRole("tab", { name: "app.tsx", selected: true })).toBeDefined();
+    expect(view.queryByText("export function App()", { exact: false })).not.toBeNull();
+    expect(view.queryByText("Opened src/app.tsx")).not.toBeNull();
+    await view.user.press(view.getByRole("button", { name: "File" }));
+    await view.user.press(view.getByRole("menuitem", { name: "Save" }));
+    expect(view.queryByText("Saved src/app.tsx")).not.toBeNull();
+    await view.user.press(view.getByRole("button", { name: "File" }));
+    await view.user.press(view.getByRole("menuitem", { name: "Close tab" }));
+    expect(view.queryByRole("tab", { name: "app.tsx" })).toBeNull();
+    expect(view.getByRole("tab", { name: "main.ts", selected: true })).toBeDefined();
+    await view.user.press(view.getByRole("button", { name: "File" }));
+    await view.user.press(view.getByRole("menuitem", { name: "Close all" }));
+    expect(view.queryByText("Open a file from the tree.")).not.toBeNull();
+  });
+
+  it("switches tabs and keeps every open file", async () => {
+    const view = await mount("editor-layout", 80, 40);
+    await view.user.press(view.getByRole("treeitem", { name: "package.json" }));
+    expect(view.getByRole("tab", { name: "package.json", selected: true })).toBeDefined();
+    await view.user.press(view.getByRole("tab", { name: "main.ts" }));
+    expect(view.getByRole("tab", { name: "main.ts", selected: true })).toBeDefined();
+    expect(view.getByRole("tab", { name: "package.json", selected: false })).toBeDefined();
+  });
+});

@@ -6,6 +6,7 @@ import {
   Input,
   Label,
   Link,
+  Text,
   SearchField,
   ThemeProvider,
   ToggleButton,
@@ -15,13 +16,34 @@ import {
   run,
   type ComponentDoc,
 } from "sytui";
-import { useClipboard, useRenderContext, type SytuiClipboard } from "@sytui/react";
+import { useApp, useClipboard, useRenderContext, type SytuiClipboard } from "@sytui/react";
+import type { AppPage, AppPageProps } from "./app-page.ts";
 import { filterDocs } from "./filter.ts";
-import { DocPage } from "./page.tsx";
-import { THEMES, type ThemeMode } from "./theme.ts";
+import { DocPage, ROLE } from "./page.tsx";
+import { APP_PAGES } from "./pages.tsx";
+import { THEMES, type ThemeMode, type TokenSet } from "./theme.ts";
 
 export { filterDocs } from "./filter.ts";
-export { THEMES, type ThemeMode } from "./theme.ts";
+export { APP_PAGES } from "./pages.tsx";
+export { THEMES, type ThemeMode, type TokenName, type TokenSet } from "./theme.ts";
+
+/** A sidebar entry: a component's documentation or an app page. */
+export type Entry = ComponentDoc | AppPage;
+
+/** Every page in sidebar order: the components, then the tools and workflows. */
+export const ENTRIES: readonly Entry[] = [...COMPONENT_DOCS, ...APP_PAGES];
+const GROUPS: readonly string[] = [...GROUP_ORDER, "Tools", "Workflows"];
+
+/** `kitty` lets the terminal pick its best route (Kitty graphics once proven); `cell` forces the cell route. */
+export type Renderer = "kitty" | "cell";
+const RENDERERS: readonly Renderer[] = ["kitty", "cell"];
+
+/** What survives a restart on the other route. */
+export interface ShowcaseState {
+  readonly slug: string;
+  readonly mode: ThemeMode;
+  readonly tokens: Readonly<Record<ThemeMode, TokenSet>>;
+}
 
 /** The viewport width below which the sidebar and the page take turns. */
 const NARROW_BELOW = 48;
@@ -34,16 +56,26 @@ export interface ShowcaseProps {
   clipboard?: Pick<SytuiClipboard, "write">;
   /** The `slug` of the page shown first; the first component by default. */
   initialSlug?: string;
+  initialMode?: ThemeMode;
+  /** The token values to start from, for both modes; the defaults otherwise. */
+  initialTokens?: Readonly<Record<ThemeMode, TokenSet>>;
+  /** The route the app runs on. Shown with a switch when `onRendererChange` is given. */
+  renderer?: Renderer;
+  /**
+   * Asks the host to restart on another route with this state: the route is fixed when the
+   * terminal session starts, so it cannot change inside a running app.
+   */
+  onRendererChange?: (next: Renderer, state: ShowcaseState) => void;
 }
 
 function Sidebar(props: {
-  docs: readonly ComponentDoc[];
+  docs: readonly Entry[];
   filtering: boolean;
   slug: string;
-  open: (doc: ComponentDoc) => void;
+  open: (doc: Entry) => void;
   className: string;
 }): ReactElement {
-  const link = (doc: ComponentDoc, mark: boolean): ReactElement => (
+  const link = (doc: Entry, mark: boolean): ReactElement => (
     <Link
       key={doc.slug}
       aria-current={doc.slug === props.slug ? "page" : undefined}
@@ -76,7 +108,7 @@ function Sidebar(props: {
           </>
         )
       ) : (
-        GROUP_ORDER.map((group) => {
+        GROUPS.map((group) => {
           const members = props.docs.filter((doc) => doc.group === group);
           return members.length === 0 ? null : (
             <view key={group} className="flex-col">
@@ -94,24 +126,25 @@ function Sidebar(props: {
 
 /** The component documentation app: sidebar by group, filter field, one page per component. */
 export function Showcase(props: ShowcaseProps = {}): ReactElement {
-  const [slug, setSlug] = useState(props.initialSlug ?? COMPONENT_DOCS[0]?.slug ?? "");
-  const [mode, setMode] = useState<ThemeMode>("dark");
+  const [slug, setSlug] = useState(props.initialSlug ?? ENTRIES[0]?.slug ?? "");
+  const [mode, setMode] = useState<ThemeMode>(props.initialMode ?? "dark");
+  const [tokens, setTokens] = useState(props.initialTokens ?? THEMES);
   const [query, setQuery] = useState("");
   // Below 48 columns the sidebar replaces the page while the menu is open or a filter is typed.
   const [menuOpen, setMenuOpen] = useState(false);
-  const matches = filterDocs(COMPONENT_DOCS, query);
+  const matches = filterDocs(ENTRIES, query);
   const filtering = query.trim() !== "";
   const narrow = useRenderContext().viewport.columns < NARROW_BELOW;
   const showNav = !narrow || menuOpen || filtering;
   const showPage = !narrow || !showNav;
-  const doc = COMPONENT_DOCS.find((entry) => entry.slug === slug) ?? COMPONENT_DOCS[0];
-  const open = (target: ComponentDoc): void => {
+  const doc = ENTRIES.find((entry) => entry.slug === slug) ?? ENTRIES[0];
+  const open = (target: Entry): void => {
     setSlug(target.slug);
     setQuery("");
     setMenuOpen(false);
   };
   return (
-    <ThemeProvider theme={THEMES[mode]} mode={mode}>
+    <ThemeProvider theme={tokens[mode]} mode={mode}>
       <view className="flex flex-col h-full w-full bg-background text-foreground">
         <view className="flex flex-row gap-2 px-2 items-center">
           <Heading level={1} className="text-foreground font-bold">
@@ -123,6 +156,14 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
                 Menu
               </Button>
             ) : null}
+            {props.onRendererChange === undefined ? null : (
+              <RendererSwitch
+                renderer={props.renderer ?? "kitty"}
+                change={(next) =>
+                  props.onRendererChange?.(next, { slug: doc?.slug ?? slug, mode, tokens })
+                }
+              />
+            )}
             <ToggleButtonGroup
               aria-label="Theme"
               disallowEmptySelection
@@ -171,7 +212,24 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
           ) : null}
           {showPage ? (
             <view className="flex flex-col flex-1 min-w-0 overflow-y-auto px-2">
-              {doc === undefined ? null : <DocPage doc={doc} clipboard={props.clipboard} />}
+              {doc === undefined ? null : "Page" in doc ? (
+                <AppPageView
+                  key={doc.slug}
+                  page={doc}
+                  mode={mode}
+                  tokens={tokens[mode]}
+                  setToken={(name, value) =>
+                    setTokens((current) => ({
+                      ...current,
+                      [mode]: { ...current[mode], [name]: value },
+                    }))
+                  }
+                  resetTokens={() => setTokens((current) => ({ ...current, [mode]: THEMES[mode] }))}
+                  clipboard={props.clipboard}
+                />
+              ) : (
+                <DocPage doc={doc} clipboard={props.clipboard} />
+              )}
             </view>
           ) : null}
         </view>
@@ -183,15 +241,92 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
   );
 }
 
-function RunningShowcase(props: ShowcaseProps): ReactElement {
-  return <Showcase {...props} clipboard={useClipboard()} />;
+function RendererSwitch(props: {
+  renderer: Renderer;
+  change: (next: Renderer) => void;
+}): ReactElement {
+  return (
+    <ToggleButtonGroup
+      aria-label="Renderer"
+      disallowEmptySelection
+      selectedKeys={[props.renderer]}
+      onSelectionChange={(keys) => {
+        const next = RENDERERS.find((candidate) => keys.has(candidate));
+        if (next !== undefined && next !== props.renderer) props.change(next);
+      }}
+    >
+      {RENDERERS.map((candidate) => (
+        <ToggleButton key={candidate} id={candidate}>
+          {candidate}
+        </ToggleButton>
+      ))}
+    </ToggleButtonGroup>
+  );
 }
 
-/** Start the showcase on the terminal; resolves when the app exits. */
+/** The page of an app screen: its title and description above the screen. */
+function AppPageView(props: AppPageProps & { page: AppPage }): ReactElement {
+  const { page, ...rest } = props;
+  return (
+    <view className="flex-col gap-1" {...ROLE.document} aria-label={page.name}>
+      <view className="flex-col">
+        <Heading level={1} className="text-foreground font-bold">
+          {page.name}
+        </Heading>
+        <Text className="whitespace-normal text-muted-foreground">{page.description}</Text>
+      </view>
+      <page.Page {...rest} />
+    </view>
+  );
+}
+
+function RunningShowcase(props: ShowcaseProps): ReactElement {
+  const app = useApp();
+  return (
+    <Showcase
+      {...props}
+      clipboard={useClipboard()}
+      onRendererChange={(next, state) => {
+        props.onRendererChange?.(next, state);
+        app.exit();
+      }}
+    />
+  );
+}
+
+/**
+ * Start the showcase on the terminal; resolves when the app exits. The renderer switch restarts
+ * it on the other route (the route is chosen when the terminal session starts) with the same page, mode and tokens.
+ */
 export async function runShowcase(
   props: ShowcaseProps = {},
 ): ReturnType<ReturnType<typeof run>["waitUntilExit"]> {
-  return run(<RunningShowcase {...props} />, {
-    tailwind: { theme: componentThemeCss() },
-  }).waitUntilExit();
+  const original = process.env.SYTUI_RENDERER;
+  let current: ShowcaseProps = { renderer: original === "cell" ? "cell" : "kitty", ...props };
+  try {
+    for (;;) {
+      let restart: { renderer: Renderer; state: ShowcaseState } | undefined;
+      if (current.renderer === "cell") process.env.SYTUI_RENDERER = "cell";
+      else if (original === "cell") delete process.env.SYTUI_RENDERER;
+      const receipt = await run(
+        <RunningShowcase
+          {...current}
+          onRendererChange={(renderer, state) => {
+            restart = { renderer, state };
+          }}
+        />,
+        { tailwind: { theme: componentThemeCss() } },
+      ).waitUntilExit();
+      if (restart === undefined) return receipt;
+      current = {
+        renderer: restart.renderer,
+        initialSlug: restart.state.slug,
+        initialMode: restart.state.mode,
+        initialTokens: restart.state.tokens,
+      };
+    }
+  } finally {
+    if (original === undefined) delete process.env.SYTUI_RENDERER;
+    else process.env.SYTUI_RENDERER = original;
+  }
 }

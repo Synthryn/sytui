@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { render, type RenderResult } from "sytui/testing";
-import { componentThemeCss, type ComponentDoc } from "sytui";
+import { componentThemeCss } from "sytui";
 import { COMPONENT_DOCS, GROUP_ORDER } from "sytui/_internal/docs";
-import { Showcase, filterDocs } from "../src/index.tsx";
+import { ENTRIES, Showcase, filterDocs, type Entry } from "../src/index.tsx";
 
 const SIZES = [40, 80, 150] as const;
 const LETTERS = Array.from({ length: 26 }, (_, index) => String.fromCodePoint(97 + index));
@@ -39,9 +39,9 @@ async function mount(columns: number, rows = 60, slug?: string): Promise<RenderR
 }
 
 /** The shortest query of at most two letters whose first result is `doc`. */
-function twoLetterQuery(doc: ComponentDoc): string | undefined {
+function twoLetterQuery(doc: Entry): string | undefined {
   const queries = LETTERS.flatMap((first) => [first, ...LETTERS.map((second) => first + second)]);
-  return queries.find((query) => filterDocs(COMPONENT_DOCS, query)[0] === doc);
+  return queries.find((query) => filterDocs(ENTRIES, query)[0] === doc);
 }
 
 /** Type a query, then press Enter as its own keystroke. */
@@ -54,12 +54,12 @@ const page = (view: RenderResult, name: string) => view.queryByRole("document", 
 
 describe("filter", () => {
   it("keeps the registry order for a blank query and finds nothing for noise", () => {
-    expect(filterDocs(COMPONENT_DOCS, "  ")).toEqual([...COMPONENT_DOCS]);
-    expect(filterDocs(COMPONENT_DOCS, "qzx")).toEqual([]);
+    expect(filterDocs(ENTRIES, "  ")).toEqual([...ENTRIES]);
+    expect(filterDocs(ENTRIES, "qzx")).toEqual([]);
   });
 
   it("reaches every component with at most two letters and Enter", () => {
-    for (const doc of COMPONENT_DOCS) {
+    for (const doc of ENTRIES) {
       const query = twoLetterQuery(doc);
       expect(query, `${doc.name} has no two-letter query`).toBeDefined();
       expect(query?.length).toBeLessThanOrEqual(2);
@@ -99,7 +99,7 @@ describe("sidebar", () => {
 describe("filter field", () => {
   it("opens every component with its shortest query and Enter, keeping focus in the filter", async () => {
     const view = await mount(80);
-    for (const doc of COMPONENT_DOCS) {
+    for (const doc of ENTRIES) {
       const query = twoLetterQuery(doc) ?? doc.name;
       await submit(view, query);
       expect(page(view, doc.name), `${doc.name} via "${query}"`).toBe(true);
@@ -176,7 +176,7 @@ describe("narrow terminals", () => {
   it("opens the first match when the query and Enter arrive in one call", async () => {
     const view = await mount(80, 60);
     await view.user.keyboard("b{Enter}");
-    const first = filterDocs(COMPONENT_DOCS, "b")[0];
+    const first = filterDocs(ENTRIES, "b")[0];
     expect(page(view, first?.name ?? "")).toBe(true);
   });
 
