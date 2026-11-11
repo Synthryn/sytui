@@ -1,5 +1,6 @@
 import { drainedWitnesses } from "./native-applied-witness-reader.ts";
 import { nativeOutputCommitCall } from "./native-cell-opacity-error.ts";
+import type { NativeFrameFetch } from "./native-frame.ts";
 import type { NativeGeometryAssembler } from "./native-geometry-assembler.ts";
 import type { NativeSemanticEvent } from "./native-public-types.ts";
 import { nativeSemanticEvents } from "./native-session-witness.ts";
@@ -14,6 +15,13 @@ export function nativeDrainEvents(
   resetHostGeometry: ((this: unknown) => unknown) | undefined,
 ): readonly NativeSemanticEvent[] {
   const drained = nativeOutputCommitCall(drain);
+  const frameSnapshot = "frameSnapshot" in session ? session.frameSnapshot : undefined;
+  const fetchFrame: NativeFrameFetch = (frameHash) => {
+    if (typeof frameSnapshot !== "function") {
+      throw invalidArtifact("the artifact cannot read a drained native frame", artifactPath);
+    }
+    return nativeOutputCommitCall(() => frameSnapshot.call(session, frameHash));
+  };
   try {
     return nativeSemanticEvents(
       drained,
@@ -21,6 +29,7 @@ export function nativeDrainEvents(
       invalidArtifact,
       (applied) => drainedWitnesses.set(session, applied),
       geometry,
+      fetchFrame,
     );
   } catch (cause: unknown) {
     // The native baseline already advanced past events this host could not apply.

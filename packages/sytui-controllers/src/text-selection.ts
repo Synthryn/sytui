@@ -14,6 +14,7 @@ import {
   selectAllTextSelection,
   setTextSelection,
   setTextSelectionFrame,
+  setTextSelectionFrameSource,
   setTextSelectionGranularity,
 } from "./text-selection-command.ts";
 import { createTextSelectionRuntime, type TextSelectionRuntime } from "./text-selection-state.ts";
@@ -112,6 +113,14 @@ export class TextSelectionController {
 
   setFrame(frame: TextSelectionFrame | null): TextSelectionSnapshot {
     return setTextSelectionFrame(this.#state, frame);
+  }
+
+  /**
+   * Like `setFrame`, but reads and validates the frame only when something needs it (a pointer
+   * gesture, a selection, `frame`). Hosts publishing a frame per commit should prefer it.
+   */
+  setFrameSource(source: () => TextSelectionFrame | null): TextSelectionSnapshot {
+    return setTextSelectionFrameSource(this.#state, source);
   }
 
   setGranularity(granularity: TextSelectionGranularity): TextSelectionSnapshot {

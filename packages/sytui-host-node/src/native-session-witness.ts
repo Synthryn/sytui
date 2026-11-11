@@ -1,4 +1,5 @@
 import { nativeAppliedCommit } from "./native-applied-commit.ts";
+import type { NativeFrameFetch } from "./native-frame.ts";
 import type { NativeGeometryAssembler } from "./native-geometry-assembler.ts";
 import type {
   NativeAppliedCommit,
@@ -16,6 +17,7 @@ export function nativeSemanticEvents(
   invalidArtifact: InvalidArtifact,
   retainWitness?: (applied: NativeAppliedCommit) => void,
   geometryAssembler?: NativeGeometryAssembler,
+  fetchFrame?: NativeFrameFetch,
 ): readonly NativeSemanticEvent[] {
   if (!Array.isArray(value)) {
     throw invalidArtifact("the artifact returned a non-array event drain result", artifactPath);
@@ -38,6 +40,7 @@ export function nativeSemanticEvents(
         artifactPath,
         invalidArtifact,
         geometryAssembler,
+        fetchFrame,
       );
       if (applied !== null) retainWitness?.(applied);
       const styleDiagnostics = nativeStyleDiagnostics(event, artifactPath, invalidArtifact);

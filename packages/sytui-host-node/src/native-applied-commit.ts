@@ -1,7 +1,7 @@
 import type { NativeAnsiSpan, NativeAppliedCommit } from "./native-public-types.ts";
 import { parseNativeGeometry } from "./native-geometry.ts";
 import type { NativeGeometryAssembler } from "./native-geometry-assembler.ts";
-import { nativeFrameSnapshot } from "./native-frame.ts";
+import { nativeFrameSnapshot, type NativeFrameFetch } from "./native-frame.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 
@@ -14,6 +14,7 @@ export function nativeAppliedCommit(
   artifactPath: string,
   invalidArtifact: NativeArtifactFailure,
   geometryAssembler?: NativeGeometryAssembler,
+  fetchFrame?: NativeFrameFetch,
 ): NativeAppliedCommit | null {
   if (value === null || value === undefined) return null;
   if (!isRecord(value)) {
@@ -50,7 +51,11 @@ export function nativeAppliedCommit(
     geometryAssembler === undefined
       ? parseNativeGeometry(value.geometry, artifactPath, invalidArtifact)
       : geometryAssembler.apply(value.geometry, artifactPath, invalidArtifact);
-  const nativeFrame = nativeFrameSnapshot(value.native_frame ?? value.nativeFrame, artifactPath);
+  const nativeFrame = nativeFrameSnapshot(
+    value.native_frame ?? value.nativeFrame,
+    artifactPath,
+    fetchFrame,
+  );
   const ansiSpans =
     ansiSpansValue === undefined
       ? undefined

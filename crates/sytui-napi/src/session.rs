@@ -567,6 +567,20 @@ impl NativeSession {
         self.inner.drain_events_delta_handle(maximum).map_err(Into::into)
     }
 
+    /// Returns the full frame whose header an event drain delivered, or `None`
+    /// once newer drained frames have replaced it.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session state cannot be read.
+    #[napi]
+    pub fn frame_snapshot(
+        &self,
+        frame_hash: String,
+    ) -> napi::Result<Option<core::NativeFrameSnapshot>> {
+        self.inner.frame_snapshot_handle(&frame_hash).map_err(Into::into)
+    }
+
     /// Makes the next event drain carry full geometry snapshots.
     ///
     /// # Errors

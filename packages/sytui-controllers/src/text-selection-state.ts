@@ -17,12 +17,38 @@ import type {
 const DEFAULT_TEXT_SELECTION_GRANULARITY: TextSelectionGranularity = "cell";
 const DEFAULT_TEXT_SELECTION_WORD_POLICY: TextInputWordPolicy = "unicode";
 
+/** The frame a selection reads, normalized the first time it is read. */
+export interface TextSelectionFrameSlot {
+  read(): TextSelectionFrame | null;
+}
+
+export function readySelectionFrame(frame: TextSelectionFrame | null): TextSelectionFrameSlot {
+  return { read: () => frame };
+}
+
+/** Defers `source()` and its validation until a consumer reads the frame; a commit nobody reads pays nothing. */
+export function lazySelectionFrame(source: () => TextSelectionFrame | null): TextSelectionFrameSlot {
+  let resolved = false;
+  let value: TextSelectionFrame | null = null;
+  return {
+    read() {
+      if (!resolved) {
+        value = normalizeFrame(source());
+        resolved = true;
+      }
+      return value;
+    },
+  };
+}
+
 export interface TextSelectionRuntime {
   readonly wordPolicy: TextInputWordPolicy;
   onChange: ((snapshot: TextSelectionSnapshot) => void) | undefined;
   readonly listeners: Set<(snapshot: TextSelectionSnapshot) => void>;
   readonly listenerSubscriptions: Map<(snapshot: TextSelectionSnapshot) => void, number>;
-  frame: TextSelectionFrame | null;
+  frameSlot: TextSelectionFrameSlot;
+  /** The current frame, materializing a lazily supplied one. */
+  readonly frame: TextSelectionFrame | null;
   selection: TextSelectionRange | null;
   granularity: TextSelectionGranularity;
   dragAnchor: TextSelectionPoint | null;
@@ -57,7 +83,10 @@ export function createTextSelectionRuntime(
     onChange: options.onChange,
     listeners: new Set(),
     listenerSubscriptions: new Map(),
-    frame,
+    frameSlot: readySelectionFrame(frame),
+    get frame() {
+      return this.frameSlot.read();
+    },
     selection,
     granularity,
     dragAnchor: null,

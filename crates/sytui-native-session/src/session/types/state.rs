@@ -54,6 +54,8 @@ pub(crate) struct SessionState {
     pub(crate) last_failed_commit_requires_recovery: bool,
     /// Geometry the host last received through the delta drain; later drains send only changes.
     pub(crate) host_geometry: Option<Arc<NativeInteractionGeometry>>,
+    /// The newest frames the host drain delivered as headers; the host reads their tables on demand.
+    pub(crate) host_frames: VecDeque<Arc<CompactNativeAppliedCommit>>,
     pub(crate) output: VecDeque<OutputRecord>,
     pub(crate) maximum_output: usize,
     /// Resident bound for completed events and the optional records beside them.
@@ -130,6 +132,7 @@ impl SessionState {
             last_failed_commit_transaction: None,
             last_failed_commit_requires_recovery: false,
             host_geometry: None,
+            host_frames: VecDeque::new(),
             output: VecDeque::new(),
             maximum_output: DEFAULT_OUTPUT_BYTES,
             maximum_completed_event_bytes: DEFAULT_COMPLETED_EVENT_BYTES,

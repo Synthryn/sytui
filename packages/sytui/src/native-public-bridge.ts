@@ -738,7 +738,7 @@ export function publicSelectionOptions(
       // Pressing a focusable row republishes the frame for its own focus change. Only a source
       // update ends a drag; the next frame set after release carries the settled geometry.
       if (controller.snapshot.dragging && sameSource) return;
-      controller.setFrame(frame);
+      controller.setFrameSource(() => frame);
     },
   };
 }

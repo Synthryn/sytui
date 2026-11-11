@@ -107,9 +107,13 @@ function nativeFrameDimension(value: unknown, label: string, artifactPath: strin
   return value;
 }
 
+/** Reads the full frame behind a header-only snapshot; `undefined` once native has dropped it. */
+export type NativeFrameFetch = (frameHash: string) => unknown;
+
 export function nativeFrameSnapshot(
   value: unknown,
   artifactPath: string,
+  fetchFrame?: NativeFrameFetch,
 ): NativeFrameSnapshot | null {
   if (value === null || value === undefined) return null;
   if (!isRecord(value)) {
@@ -148,17 +152,32 @@ export function nativeFrameSnapshot(
   const rows = nativeFrameDimension(value.rows, "native frame rows", artifactPath);
   const spansValue = value.spans;
   const runsValue = value.empty_runs ?? value.emptyRuns;
-  if (!Array.isArray(spansValue) || !Array.isArray(runsValue)) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "the artifact returned incomplete native frame tables",
-      artifactPath,
-    );
-  }
   if (columns * rows > MAX_NATIVE_FRAME_CELLS) {
     throw new NativeLoaderError(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
       "the artifact returned an invalid native frame cell count",
+      artifactPath,
+    );
+  }
+  if (spansValue === undefined && runsValue === undefined) {
+    if (fetchFrame === undefined) {
+      throw new NativeLoaderError(
+        "SYTUI_NATIVE_ARTIFACT_INVALID",
+        "the artifact returned incomplete native frame tables",
+        artifactPath,
+      );
+    }
+    return lazyNativeFrame(
+      { frameHash, unicodeProfile, columns, rows },
+      nativeFrameCursor(value.cursor, columns, rows, artifactPath),
+      fetchFrame,
+      artifactPath,
+    );
+  }
+  if (!Array.isArray(spansValue) || !Array.isArray(runsValue)) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "the artifact returned incomplete native frame tables",
       artifactPath,
     );
   }
@@ -184,6 +203,47 @@ export function nativeFrameSnapshot(
     spans: Object.freeze(spans),
     cells: Object.freeze(cells),
     cursor,
+  });
+}
+
+/**
+ * Native delivers only the frame header with each commit. The span and cell tables are read and
+ * validated the first time a consumer touches them, so a commit nobody inspects pays nothing.
+ */
+function lazyNativeFrame(
+  header: Pick<NativeFrameSnapshot, "frameHash" | "unicodeProfile" | "columns" | "rows">,
+  cursor: NativeFrameCursor | null,
+  fetchFrame: NativeFrameFetch,
+  artifactPath: string,
+): NativeFrameSnapshot {
+  let tables: Pick<NativeFrameSnapshot, "spans" | "cells"> | undefined;
+  const load = (): Pick<NativeFrameSnapshot, "spans" | "cells"> => {
+    if (tables !== undefined) return tables;
+    const full = nativeFrameSnapshot(fetchFrame(header.frameHash), artifactPath);
+    if (
+      full === null ||
+      full.frameHash !== header.frameHash ||
+      full.columns !== header.columns ||
+      full.rows !== header.rows
+    ) {
+      throw new NativeLoaderError(
+        "SYTUI_NATIVE_ARTIFACT_INVALID",
+        "the native frame was replaced before its tables were read",
+        artifactPath,
+      );
+    }
+    tables = { spans: full.spans, cells: full.cells };
+    return tables;
+  };
+  return Object.freeze({
+    ...header,
+    cursor,
+    get spans() {
+      return load().spans;
+    },
+    get cells() {
+      return load().cells;
+    },
   });
 }
 

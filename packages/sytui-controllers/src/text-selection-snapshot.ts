@@ -71,15 +71,20 @@ export interface TextSelectionDispatch {
 
 export function createTextSelectionSnapshot(state: TextSelectionRuntime): TextSelectionSnapshot {
   const selection = state.selection;
+  // The slot is captured, so a later frame never changes this snapshot, and a snapshot nobody
+  // reads the frame from does not materialize it.
+  const slot = state.frameSlot;
+  const frame = selection === null ? null : slot.read();
   return Object.freeze({
     revision: state.revision,
-    frame: state.frame,
+    get frame() {
+      return slot.read();
+    },
     selection,
     anchor: selection?.anchor ?? null,
     extent: selection?.extent ?? null,
     granularity: state.granularity,
-    selectedText:
-      selection === null || state.frame === null ? "" : extractSelection(state.frame, selection),
+    selectedText: selection === null || frame === null ? "" : extractSelection(frame, selection),
     hasSelection: selection !== null,
     dragging: state.dragging,
     active: state.active,

@@ -1,6 +1,9 @@
 use super::types::*;
 use super::*;
 
+/// Frames the host drain keeps readable after delivering their headers.
+const MAX_HOST_FRAMES: usize = 8;
+
 impl NativeSession {
     /// Require a decision after layout and before physical terminal output.
     pub fn defer_presentation_handle(&self) -> BindingResult<()> {
@@ -287,6 +290,27 @@ impl NativeSession {
         Ok(())
     }
 
+    /// The full frame whose header a delta drain delivered, if it is still retained.
+    pub fn frame_snapshot_handle(
+        &self,
+        frame_hash: &str,
+    ) -> BindingResult<Option<NativeFrameSnapshot>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        state
+            .host_frames
+            .iter()
+            .rev()
+            .find(|applied| applied.frame_hash() == frame_hash)
+            .map(|applied| applied.frame_snapshot())
+            .transpose()
+    }
+
     fn drain_events_with(&self, maximum: u32, delta: bool) -> BindingResult<Vec<NativeEvent>> {
         let maximum = usize::try_from(maximum)
             .map_err(|_| BindingError::invalid_input("event drain count is out of range"))?;
@@ -317,6 +341,12 @@ impl NativeSession {
         while events.len() < count {
             match state.take_completed_front()? {
                 Some(CompletedCommit::Event { event, .. }) => events.push(if delta {
+                    if let Some(applied) = event.applied.as_ref() {
+                        if state.host_frames.len() == MAX_HOST_FRAMES {
+                            state.host_frames.pop_front();
+                        }
+                        state.host_frames.push_back(Arc::clone(applied));
+                    }
                     event.into_native_delta(&mut baseline)?
                 } else {
                     event.into_native()?

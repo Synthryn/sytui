@@ -21,7 +21,11 @@ import {
   type TextSelectionRange,
   type TextSelectionSnapshot,
 } from "./text-selection-snapshot.ts";
-import type { TextSelectionRuntime } from "./text-selection-state.ts";
+import {
+  lazySelectionFrame,
+  readySelectionFrame,
+  type TextSelectionRuntime,
+} from "./text-selection-state.ts";
 import {
   checkedPoint,
   normalizeGranularity,
@@ -74,8 +78,25 @@ export function setTextSelectionFrame(
 ): TextSelectionSnapshot {
   if (state.disposed) return createTextSelectionSnapshot(state);
   const normalized = normalizeFrame(frame);
-  state.frame = normalized;
+  state.frameSlot = readySelectionFrame(normalized);
   state.selection = normalizeSelection(state.selection, normalized);
+  state.dragAnchor = null;
+  state.dragRange = null;
+  state.dragging = false;
+  return commitTextSelection(state);
+}
+
+/**
+ * Installs the next frame without reading it. A selection must be re-validated against the new
+ * frame, so only an idle selection defers; the frame materializes when something reads it.
+ */
+export function setTextSelectionFrameSource(
+  state: TextSelectionRuntime,
+  source: () => TextSelectionFrame | null,
+): TextSelectionSnapshot {
+  if (state.disposed) return createTextSelectionSnapshot(state);
+  if (state.selection !== null) return setTextSelectionFrame(state, source());
+  state.frameSlot = lazySelectionFrame(source);
   state.dragAnchor = null;
   state.dragRange = null;
   state.dragging = false;

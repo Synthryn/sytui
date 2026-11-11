@@ -1198,6 +1198,29 @@ fn delta_drain_of_a_shared_geometry_is_empty_and_carries_the_new_witness() {
 }
 
 #[test]
+fn delta_drain_delivers_the_frame_header_and_the_tables_on_demand() {
+    let session = NativeSession::with_event_limit(4);
+    session.commit_handle(&root_batch(1)).expect("commit accepted");
+    session.commit_handle(&child_batch(2)).expect("commit accepted");
+    wait_for_ready_events_count(&session, 2);
+    let full = session.preview_events_handle(2).expect("preview");
+    let events = session.drain_events_delta_handle(2).expect("delta drain");
+    for (event, full) in events.iter().zip(&full) {
+        let header = &event.applied.as_ref().assert_value("applied").native_frame;
+        let expected = &full.applied.as_ref().assert_value("applied").native_frame;
+        assert!(header.spans.is_empty() && header.cells.is_empty(), "the drain sends no tables");
+        assert_eq!(header.frame_hash, expected.frame_hash);
+        assert_eq!(header.columns, expected.columns);
+        assert_eq!(format!("{:?}", header.cursor), format!("{:?}", expected.cursor));
+        let fetched =
+            session.frame_snapshot_handle(&header.frame_hash).expect("fetch").assert_value("frame");
+        assert_eq!(format!("{:?}", fetched.spans), format!("{:?}", expected.spans));
+        assert_eq!(format!("{:?}", fetched.cells), format!("{:?}", expected.cells));
+    }
+    assert!(session.frame_snapshot_handle("absent").expect("fetch").is_none());
+}
+
+#[test]
 fn delta_drain_sends_a_full_snapshot_when_a_repeated_key_leaves_the_host_without_a_baseline() {
     use crate::session::CompletedCommit;
 

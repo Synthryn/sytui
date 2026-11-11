@@ -301,6 +301,20 @@ impl CompactNativeFrame {
         })
     }
 
+    /// The frame identity and cursor without its span and cell tables; the host reads the
+    /// tables on demand through the retained frame (see `NativeFrameSnapshot::is_header_only`).
+    fn to_header(&self) -> NativeFrameSnapshot {
+        NativeFrameSnapshot {
+            frame_hash: self.frame_hash.clone(),
+            unicode_profile: self.unicode_profile.clone(),
+            columns: self.columns,
+            rows: self.rows,
+            spans: Vec::new(),
+            cells: Vec::new(),
+            cursor: self.cursor.clone(),
+        }
+    }
+
     fn to_native(&self) -> BindingResult<NativeFrameSnapshot> {
         Ok(NativeFrameSnapshot {
             frame_hash: self.frame_hash.clone(),
@@ -475,7 +489,16 @@ impl CompactNativeAppliedCommit {
     }
 
     pub(crate) fn to_native(&self) -> BindingResult<NativeAppliedCommit> {
-        self.to_native_with_geometry(self.geometry.as_ref().clone())
+        self.to_native_with_geometry(self.geometry.as_ref().clone(), self.native_frame.to_native()?)
+    }
+
+    /// The full frame of this commit, for a host that received only its header.
+    pub(crate) fn frame_snapshot(&self) -> BindingResult<NativeFrameSnapshot> {
+        self.native_frame.to_native()
+    }
+
+    pub(crate) fn frame_hash(&self) -> &str {
+        &self.native_frame.frame_hash
     }
 
     /// Converts with only the geometry entries that differ from `baseline`, the
@@ -502,13 +525,18 @@ impl CompactNativeAppliedCommit {
                     self.geometry.delta_from(baseline)
                 }
             });
-        self.to_native_with_geometry(delta.unwrap_or_else(|| self.geometry.as_ref().clone()))
+        // The host drain carries the frame header only; the tables are read on demand.
+        self.to_native_with_geometry(
+            delta.unwrap_or_else(|| self.geometry.as_ref().clone()),
+            self.native_frame.to_header(),
+        )
     }
 
     /// The shared geometry may predate this commit, so the witness is always this commit's.
     fn to_native_with_geometry(
         &self,
         mut geometry: NativeInteractionGeometry,
+        native_frame: NativeFrameSnapshot,
     ) -> BindingResult<NativeAppliedCommit> {
         geometry.witness = NativeGeometryWitness {
             transaction: self.transaction.clone(),
@@ -527,7 +555,7 @@ impl CompactNativeAppliedCommit {
             rows: self.rows,
             frame: self.frame.clone(),
             geometry,
-            native_frame: self.native_frame.to_native()?,
+            native_frame,
             ansi_spans: self.ansi_spans.clone(),
             motion_wake_delay_micros: self.motion_wake_delay_micros.clone(),
         })
