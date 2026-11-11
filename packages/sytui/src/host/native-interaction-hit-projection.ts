@@ -4,7 +4,7 @@ import type {
   NativeInteractionHitRegion,
   NativeInteractionTarget,
 } from "./native-interaction-evidence.ts";
-import { sameArtifactData } from "./interaction-artifacts.ts";
+import { sameArtifactData } from "./interaction-artifact-sharing.ts";
 
 type ArtifactRegion = InputInteractionArtifactSnapshot["hitRegions"][number];
 type ArtifactTarget = InputInteractionArtifactSnapshot["targets"][number];

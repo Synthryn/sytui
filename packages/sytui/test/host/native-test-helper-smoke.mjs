@@ -282,7 +282,6 @@ async function verifyMeasuredScrollProjection() {
     const userOffset = controller.snapshot.offset;
     assert(syncScroll(controller, first.applied, first.target).ok, "duplicate commit is accepted");
     assert(controller.snapshot.offset === userOffset, "same commit re-sync preserves user offset");
-    const anchoredOffset = controller.snapshot.offset;
 
     const second = await commitScrollFrame(scrollHelper, reconciler, 80, 2, controller);
     assert(syncScroll(controller, second.applied, second.target).ok, "controller accepts commit 2");

@@ -1,5 +1,5 @@
 import { RecentMemo } from "./recent-memo.ts";
-import { sameArtifactData } from "./interaction-artifacts.ts";
+import { sameArtifactData } from "./interaction-artifact-sharing.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
 import {
   matchingArtifactRegion,

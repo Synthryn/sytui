@@ -1,0 +1,230 @@
+import { normalizeJsonValue } from "../spec/index.ts";
+import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
+
+/** Arrays of the snapshot and the field whose value identifies an item across publications. */
+const ARTIFACT_FIELDS: Readonly<Record<string, SharedField>> = {
+  accessibility: shareObject(
+    Object.freeze({
+      liveUpdates: keyedArray("nodeId", adoptFrozenJson),
+      nodes: keyedArray("id", adoptFrozenJson),
+      textualProjection: keyedArray("nodeId", adoptFrozenJson),
+    }),
+  ),
+  bindings: keyedArray("id"),
+  commandTargets: keyedArray("commandId"),
+  focusOrder: keyedArray(null),
+  focusScopes: keyedArray("id"),
+  hitRegions: keyedArray(null),
+  lifecycleTargets: (value, previous) =>
+    isUnknownArray(value) && isUnknownArray(previous) && sameArtifactData(value, previous)
+      ? previous
+      : freezeLifecycleTargets(value),
+  parents: keyedArray("childId"),
+  targets: keyedArray("nodeId"),
+};
+
+/**
+ * An immutable copy of `artifacts` that reuses `base` (the previously frozen publication) by
+ * identity wherever the data is equal, so unchanged items, arrays and accessibility records are
+ * neither copied nor re-validated. Everything else is validated and frozen as before.
+ */
+export function freezeArtifactSnapshot(
+  artifacts: InputInteractionArtifactSnapshot,
+  base?: InputInteractionArtifactSnapshot,
+): InputInteractionArtifactSnapshot {
+  const seen = new WeakMap<object, object>();
+  if (typeof artifacts !== "object" || artifacts === null || DEEP_FROZEN.has(artifacts)) {
+    return deepCloneAndFreeze(artifacts, seen);
+  }
+  return freezeShared(artifacts, base, ARTIFACT_FIELDS, seen);
+}
+
+type SharedField = (value: unknown, previous: unknown, seen: WeakMap<object, object>) => unknown;
+
+function ownValue(value: unknown, key: string): unknown {
+  const data = typeof value === "object" && value !== null ? ownData(value, false, key) : ABSENT;
+  return data === ABSENT ? undefined : data;
+}
+
+function freezeShared<Value extends object>(
+  value: Value,
+  previous: unknown,
+  fields: Readonly<Record<string, SharedField>>,
+  seen: WeakMap<object, object>,
+): Value;
+function freezeShared(
+  value: object,
+  previous: unknown,
+  fields: Readonly<Record<string, SharedField>>,
+  seen: WeakMap<object, object>,
+): object {
+  const clone: Record<string, unknown> = {};
+  seen.set(value, clone);
+  for (const key of Object.keys(value)) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (descriptor === undefined || !("value" in descriptor)) continue;
+    const field = Object.hasOwn(fields, key) ? fields[key] : undefined;
+    Object.defineProperty(clone, key, {
+      configurable: false,
+      enumerable: descriptor.enumerable,
+      value:
+        field === undefined
+          ? deepCloneAndFreeze(descriptor.value, seen)
+          : field(descriptor.value, ownValue(previous, key), seen),
+      writable: false,
+    });
+  }
+  DEEP_FROZEN.add(clone);
+  return Object.freeze(clone);
+}
+
+function shareObject(fields: Readonly<Record<string, SharedField>>): SharedField {
+  return (value, previous, seen) =>
+    value === previous || typeof value !== "object" || value === null || Array.isArray(value)
+      ? deepCloneAndFreeze(value, seen)
+      : freezeShared(value, previous, fields, seen);
+}
+
+/**
+ * `value` itself when it is already deeply frozen JSON, as the accessibility projection of
+ * the core layer produces it (the schema normalizer vouches for that by returning its input), else
+ * a frozen deep copy. Anything that is not such JSON, including untrusted input, is copied.
+ */
+function adoptFrozenJson<Value>(value: Value, seen: WeakMap<object, object>): Value {
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    Object.isFrozen(value) &&
+    !DEEP_FROZEN.has(value)
+  ) {
+    const normalized = normalizeJsonValue(value);
+    if (normalized.ok && normalized.value === value) {
+      DEEP_FROZEN.add(value);
+      return value;
+    }
+  }
+  return deepCloneAndFreeze(value, seen);
+}
+
+/** An array whose items equal to the previous array's (matched by `key`, else by position) are reused. */
+function keyedArray(
+  key: string | null,
+  copy: (value: unknown, seen: WeakMap<object, object>) => unknown = deepCloneAndFreeze,
+): SharedField {
+  return (value, previous, seen) => {
+    if (!Array.isArray(value) || !isUnknownArray(previous)) return copy(value, seen);
+    const items = value as readonly unknown[];
+    let byKey: Map<unknown, unknown> | undefined;
+    let identical = items.length === previous.length;
+    const shared = items.map((item, index) => {
+      let chosen: unknown;
+      let found = sameArtifactData(item, previous[index]);
+      if (found) chosen = previous[index];
+      else if (key !== null) {
+        byKey ??= new Map(previous.map((entry) => [ownValue(entry, key), entry]));
+        const candidate = byKey.get(ownValue(item, key));
+        found = candidate !== undefined && sameArtifactData(item, candidate);
+        if (found) chosen = candidate;
+      }
+      if (!found) chosen = copy(item, seen);
+      if (chosen !== previous[index]) identical = false;
+      return chosen;
+    });
+    if (identical) return previous;
+    DEEP_FROZEN.add(shared);
+    return Object.freeze(shared);
+  };
+}
+
+/** Frozen hit regions for `next`: the already frozen `previous` when nothing moved, else a fresh deep copy. */
+export function freezeHitRegions<Regions extends readonly unknown[]>(
+  next: Regions,
+  previous: Regions,
+): Regions {
+  return sameArtifactData(next, previous)
+    ? previous
+    : deepCloneAndFreeze(next, new WeakMap<object, object>());
+}
+
+export function sameArtifactData(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) {
+    return false;
+  }
+  if (Array.isArray(left) !== Array.isArray(right)) return false;
+  const keys = Object.keys(left);
+  if (keys.length !== Object.keys(right).length) return false;
+  const leftData = DEEP_FROZEN.has(left);
+  const rightData = DEEP_FROZEN.has(right);
+  for (const key of keys) {
+    const a = ownData(left, leftData, key);
+    const b = ownData(right, rightData, key);
+    if (a === ABSENT || b === ABSENT || !sameArtifactData(a, b)) return false;
+  }
+  return true;
+}
+
+const ABSENT = Symbol("absent");
+/** `key`'s own data value or ABSENT; deep-frozen (vouched) objects skip the descriptor allocation. */
+function ownData(object: object, vouched: boolean, key: string): unknown {
+  if (vouched) return Object.hasOwn(object, key) ? Reflect.get(object, key) : ABSENT;
+  const descriptor = Object.getOwnPropertyDescriptor(object, key);
+  return descriptor !== undefined && "value" in descriptor ? (descriptor.value as unknown) : ABSENT;
+}
+
+export const DEEP_FROZEN = new WeakSet<object>();
+
+function deepCloneAndFreeze<Value>(value: Value, seen: WeakMap<object, object>): Value;
+function deepCloneAndFreeze(value: unknown, seen: WeakMap<object, object>): unknown {
+  if (typeof value !== "object" || value === null) return value;
+  // Outputs of this function are deeply frozen and never change again: reuse, don't re-copy.
+  if (DEEP_FROZEN.has(value)) return value;
+  const existing = seen.get(value);
+  if (existing !== undefined) return existing;
+
+  if (Array.isArray(value)) {
+    const clone: unknown[] = [];
+    seen.set(value, clone);
+    for (const item of value as readonly unknown[]) {
+      clone.push(deepCloneAndFreeze(item, seen));
+    }
+    DEEP_FROZEN.add(clone);
+    return Object.freeze(clone);
+  }
+
+  const clone: Record<string, unknown> = {};
+  seen.set(value, clone);
+  for (const key of Object.keys(value)) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (descriptor === undefined || !("value" in descriptor)) continue;
+    Object.defineProperty(clone, key, {
+      configurable: false,
+      enumerable: descriptor.enumerable,
+      value: deepCloneAndFreeze(descriptor.value, seen),
+      writable: false,
+    });
+  }
+  DEEP_FROZEN.add(clone);
+  return Object.freeze(clone);
+}
+
+function freezeLifecycleTargets(value: unknown): unknown {
+  if (!isUnknownArray(value)) return value;
+  return Object.freeze(
+    value.map((entry) => {
+      if (entry === null || typeof entry !== "object") return entry;
+      const clone: Record<string, unknown> = {};
+      for (const key of Object.keys(entry)) {
+        const descriptor = Object.getOwnPropertyDescriptor(entry, key);
+        if (descriptor !== undefined && "value" in descriptor) clone[key] = descriptor.value;
+      }
+      const metadata = Object.getOwnPropertyDescriptor(entry, "metadata");
+      clone.metadata = metadata !== undefined && "value" in metadata ? metadata.value : undefined;
+      return Object.freeze(clone);
+    }),
+  );
+}
+
+function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}

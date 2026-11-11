@@ -3,11 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   ArtifactValidationMemo,
-  freezeArtifactSnapshot,
   validateArtifactSnapshot,
   type InputInteractionArtifactLimits,
   type InputInteractionArtifactSnapshot,
 } from "../../src/host/interaction-artifacts.ts";
+import { freezeArtifactSnapshot } from "../../src/host/interaction-artifact-sharing.ts";
 import { artifacts, target } from "./native-interaction-fixtures.ts";
 
 const limits: InputInteractionArtifactLimits = {

@@ -420,11 +420,14 @@ function packPackage(
   entry,
   destination,
   environment,
-  validateLegalAssets = true,
+  firstParty = true,
   { requireAggregate = false, npm } = {},
 ) {
-  if (validateLegalAssets) assertLegalAssets(entry);
-  assertNativePackageProvenance(entry.directory, { requireAggregate });
+  // Pinned third-party packages carry no legal assets or native artifacts of ours.
+  if (firstParty) {
+    assertLegalAssets(entry);
+    assertNativePackageProvenance(entry.directory, { requireAggregate });
+  }
   let records;
   try {
     records = JSON.parse(
@@ -464,7 +467,7 @@ function packPackage(
       `packing ${entry.manifest.name} returned digests that do not match its tarball bytes`,
     );
   }
-  if (validateLegalAssets) {
+  if (firstParty) {
     assertPackedArchive(entry.manifest.name, entry.manifest, tarball, environment, {
       requireAggregate,
     });

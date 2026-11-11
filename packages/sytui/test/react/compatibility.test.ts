@@ -1,10 +1,37 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { createRequire } from "node:module";
+import {
+  cpSync,
+  readFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { assertReactCompatibility } from "../../src/react/compatibility.ts";
 import { packageRoot, repoRoot } from "../support/paths.ts";
+
+const packageManifest: unknown = JSON.parse(
+  readFileSync(join(packageRoot, "package.json"), "utf8"),
+);
+const dependencyNames =
+  typeof packageManifest === "object" &&
+  packageManifest !== null &&
+  "dependencies" in packageManifest &&
+  typeof packageManifest.dependencies === "object" &&
+  packageManifest.dependencies !== null
+    ? Object.keys(packageManifest.dependencies)
+    : [];
+
+const reactModule: unknown = createRequire(import.meta.url)(
+  join(repoRoot, "node_modules", "react"),
+);
+const reactExports =
+  typeof reactModule === "object" && reactModule !== null ? Object.keys(reactModule) : [];
 
 describe("React runtime compatibility", () => {
   it("accepts the installed supported pair and stable React 19 updates", () => {
@@ -58,9 +85,22 @@ describe("React runtime compatibility", () => {
       );
       writeFileSync(
         join(react, "index.js"),
-        'export const version = "17.0.2"; export function createContext() {}',
+        [
+          'import { createRequire } from "node:module";',
+          `const real = createRequire(import.meta.url)(${JSON.stringify(join(repoRoot, "node_modules", "react"))});`,
+          // React 17 lacks useSyncExternalStore; everything else keeps the named exports the dist links against.
+          ...reactExports
+            .filter((name) => name !== "version" && name !== "useSyncExternalStore")
+            .map((name) => `export const ${name} = real.${name};`),
+          'export const version = "17.0.2";',
+        ].join("\n"),
       );
-      symlinkSync(join(repoRoot, "node_modules", "react-reconciler"), join(modules, "react-reconciler"));
+      // Every runtime dependency except the React under test resolves, so the guard (not a missing package) rejects.
+      for (const name of dependencyNames) {
+        const target = join(modules, name);
+        mkdirSync(dirname(target), { recursive: true });
+        symlinkSync(join(repoRoot, "node_modules", name), target);
+      }
       const result = spawnSync(
         process.execPath,
         [

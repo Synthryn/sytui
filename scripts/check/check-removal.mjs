@@ -279,7 +279,7 @@ const PRIVATE_PROCESS_FILES = new Set(["AGENTS.md", "PLAN.md"]);
 const REMOVAL_GUARD_PATH = "scripts/check/check-removal.mjs";
 const REMOVAL_ASSERTION_PATHS = new Set([
   "packages/sytui/test/core/layout-engine-removal.test.ts",
-  "packages/sytui/test/core/public-import.test.mjs",
+  "packages/sytui/test/core/core-barrel.test.mjs",
 ]);
 const CAPTURE_PROVENANCE_CELL_WIDTH_SOURCE_PATH =
   /^packages\/sytui\/test\/support\/conformance\/capture-provenance\.ts$/u;
@@ -636,7 +636,7 @@ function assertLegacyRepositoryRemoval(root) {
       `repository removal inventory contains retired layout/text references:\n${violations
         .toSorted()
         .map((value) => `- ${value}`)
-        .join("\\n")}`,
+        .join("\n")}`,
     );
   }
   return entries;
@@ -672,7 +672,7 @@ function assertLegacyPackedRemoval(name, files, contents) {
       `packed ${name} contains retired layout/text references:\n${violations
         .toSorted()
         .map((value) => `- ${value}`)
-        .join("\\n")}`,
+        .join("\n")}`,
     );
   }
 }

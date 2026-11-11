@@ -106,7 +106,7 @@ function verify({ out }) {
     }
     const expected = Object.fromEntries(
       nativePackageNames()
-        .toSorted()
+        .toSorted((a, b) => a.localeCompare(b))
         .map((n) => [n, version]),
     );
     if (JSON.stringify(manifest.optionalDependencies) !== JSON.stringify(expected)) {

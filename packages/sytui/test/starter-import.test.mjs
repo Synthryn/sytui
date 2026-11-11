@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
   chmod,
   mkdir,
@@ -551,16 +551,21 @@ test("generated app runs under Bun from packed archives", bunTestOptions, async 
   }
 });
 
-async function assertPackedNativeArtifactFailure(destination, runtime, runtimeName) {
-  const resolved = await execFileAsync(
-    runtime,
-    [
-      "-e",
-      'import { resolveNativeArtifactPath } from "../src/host/index.ts"; process.stdout.write(resolveNativeArtifactPath());',
-    ],
-    { cwd: destination, maxBuffer: 1_000_000 },
+/** The packed package ships no loader module, so the current cell is read from its native manifest. */
+function installedNativeArtifactPath(destination) {
+  const installed = join(destination, "node_modules", "sytui");
+  const manifest = JSON.parse(
+    readFileSync(join(installed, "dist", "native", "manifest.json"), "utf8"),
   );
-  const artifactPath = resolved.stdout.trim();
+  const cell = manifest.cells
+    .filter((candidate) => candidate.os === process.platform && candidate.arch === process.arch)
+    .find((candidate) => existsSync(join(installed, candidate.artifact)));
+  assert.ok(cell, "packed package declares no native artifact for this platform");
+  return join(installed, cell.artifact);
+}
+
+async function assertPackedNativeArtifactFailure(destination, runtime, runtimeName) {
+  const artifactPath = installedNativeArtifactPath(destination);
   assert.equal(artifactPath.length > 0, true, "packed native loader returned no artifact path");
   const original = await readFile(artifactPath);
   try {

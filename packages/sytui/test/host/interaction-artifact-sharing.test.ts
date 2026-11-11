@@ -1,7 +1,10 @@
 import { createAccessibilitySnapshot } from "../../src/core/index.ts";
 import { describe, expect, it, vi } from "vitest";
 
-import { freezeArtifactSnapshot, sameArtifactData } from "../../src/host/interaction-artifacts.ts";
+import {
+  freezeArtifactSnapshot,
+  sameArtifactData,
+} from "../../src/host/interaction-artifact-sharing.ts";
 import type { InputInteractionArtifactSnapshot } from "../../src/host/index.ts";
 import { artifacts, target } from "./native-interaction-fixtures.ts";
 

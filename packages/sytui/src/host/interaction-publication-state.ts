@@ -1,9 +1,7 @@
 import type { InteractionResult } from "../core/index.ts";
 import {
   artifactError,
-  freezeHitRegions,
   createArtifactPreparation,
-  freezeArtifactSnapshot,
   isCompleteArtifactSnapshot,
   rootScopeIdFor,
   sharesValidatedArtifactArrays,
@@ -14,6 +12,7 @@ import {
   type InputInteractionArtifactSnapshot,
   type InputInteractionArtifacts,
 } from "./interaction-artifacts.ts";
+import { freezeArtifactSnapshot, freezeHitRegions } from "./interaction-artifact-sharing.ts";
 import {
   InputInteractionPublicationLeaseManager,
   type InputInteractionPublicationLease,

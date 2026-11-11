@@ -1,10 +1,5 @@
-import {
-  createElement,
-  useLayoutEffect,
-  useMemo,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import * as React from "react";
+import { createElement, useLayoutEffect, useMemo, type ReactNode } from "react";
 import type { Key } from "react-stately";
 import {
   focusHostOf,
@@ -599,7 +594,9 @@ export function useCollectionDnd(adapter: DndAdapter): CollectionDnd {
   dnd.adapter = adapter;
   const enabled = dnd.enabled;
   useLayoutEffect(() => (enabled ? dnd.register() : undefined), [dnd, enabled]);
-  useSyncExternalStore(enabled ? subscribe : noopSubscribe, () => (enabled ? dnd.signature() : ""));
+  React.useSyncExternalStore(enabled ? subscribe : noopSubscribe, () =>
+    enabled ? dnd.signature() : "",
+  );
   return dnd;
 }
 

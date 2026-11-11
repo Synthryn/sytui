@@ -1,17 +1,12 @@
-import {
-  createElement,
-  Profiler,
-  useSyncExternalStore,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import * as React from "react";
+import { createElement, Profiler, type ReactElement, type ReactNode } from "react";
 import type { DirectRoot } from "../react/index.ts";
 import type { FrameProfiler } from "./profiler.ts";
 import type { OverlayStore } from "./overlay-store.ts";
 
 /** A small corner box with the last and p95 frame time and the frame rate; nothing while hidden. */
 function ProfileOverlay({ store }: { readonly store: OverlayStore }): ReactElement | null {
-  const label = useSyncExternalStore(store.subscribe, store.snapshot);
+  const label = React.useSyncExternalStore(store.subscribe, store.snapshot);
   if (label === null) return null;
   return createElement(
     "view",
