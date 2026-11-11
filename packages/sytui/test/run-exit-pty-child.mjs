@@ -1,6 +1,6 @@
 import { createElement, useEffect } from "react";
 import { run } from "sytui";
-import { Text, useApp } from "@sytui/react";
+import { useApp } from "@sytui/react";
 
 // A tiny `run()` app: it renders, then leaves through useApp().exit().
 function Screen() {
@@ -10,7 +10,7 @@ function Screen() {
     return () => clearTimeout(timer);
   }, [app]);
   const rows = Number(process.env.SYTUI_RUN_ROWS ?? "0");
-  if (rows === 0) return Text({ text: "run-exit-ready" });
+  if (rows === 0) return createElement("text", null, "run-exit-ready");
   return createElement(
     "view",
     null,
@@ -18,8 +18,8 @@ function Screen() {
       createElement(
         "view",
         { key: index },
-        createElement(Text, { text: index === 0 ? "large-list-ready" : `Row ${index}` }),
-        createElement(Text, { text: "value" }),
+        createElement("text", null, index === 0 ? "large-list-ready" : `Row ${index}`),
+        createElement("text", null, "value"),
       ),
     ),
   );

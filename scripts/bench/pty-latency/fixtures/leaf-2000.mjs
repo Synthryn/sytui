@@ -1,6 +1,5 @@
 // 2,000-node tree whose one counter leaf changes on every keypress; quit with Ctrl-C.
 import { createElement as h, useSyncExternalStore } from "react";
-import { Stack, Text } from "@sytui/react";
 import { run } from "sytui";
 
 const LEAVES = 2000;
@@ -10,13 +9,13 @@ const subscribe = (listener) => (listeners.add(listener), () => listeners.delete
 
 function Counter() {
   const value = useSyncExternalStore(subscribe, () => count);
-  return h(Text, { text: `keys: ${value}`, tone: "success" });
+  return h("text", { className: "text-success" }, `keys: ${value}`);
 }
 
 const rows = Array.from({ length: LEAVES }, (_, index) =>
-  h(Text, { key: index, text: `leaf ${index}` }),
+  h("text", { key: index }, `leaf ${index}`),
 );
-run(h(Stack, null, h(Counter), ...rows), {
+run(h("view", { className: "flex-col" }, h(Counter), ...rows), {
   interactionOptions: {
     onKey: () => {
       count += 1;

@@ -90,26 +90,50 @@ await runPackedPhase(setupDiagnostics, "package build setup", () =>
 
 async function assertStarterRenderAtColumns(app, columns) {
   const { createElement } = await import("react");
-  const { createRoot } = await import("@sytui/react");
-  const { testRender } = await import("@sytui/testing");
-  const root = createRoot();
-  root.render(createElement(app.StarterApp));
-  const renderer = testRender(root, {
-    actionRegistry: root.actionRegistry,
-    theme: app.STARTER_THEME,
-    viewport: { columns, rows: 24 },
+  const { render } = await import("sytui/testing");
+  const { frame, getByRole, legacyUsage, unmount } = await render(createElement(app.StarterApp), {
+    columns,
+    rows: 24,
+    tailwind: { theme: app.STARTER_THEME },
   });
   try {
-    assert.equal(renderer.frame.columns, columns);
-    const foregrounds = renderer.output.scene.nodes.map((node) => node.style.paint.foreground);
-    assert.ok(
-      foregrounds.includes("truecolor:56d6c9"),
-      `generated theme did not apply its brand color: ${foregrounds.join(", ")}`,
-    );
+    assert.ok(getByRole("textbox", { name: "task name input" }));
+    assert.match(frame(), columns >= 80 ? /sytui \/ starter/u : /left\/right tabs/u);
+    assert.equal(legacyUsage().bridgeMounts, 0);
   } finally {
-    renderer.dispose();
-    root.unmount();
+    await unmount();
   }
+}
+
+async function assertStarterBrandColor(app) {
+  const { createElement } = await import("react");
+  const { run } = await import("sytui");
+  const { PassThrough } = await import("node:stream");
+  const input = new PassThrough();
+  const output = new PassThrough();
+  let painted = "";
+  output.on("data", (chunk) => {
+    painted += chunk;
+  });
+  const handle = run(createElement(app.StarterApp), {
+    tailwind: { theme: app.STARTER_THEME },
+    advanced: {
+      input,
+      inputOwnership: "owned",
+      interrupts: { enabled: false },
+      output,
+      rawMode: false,
+      environment: {
+        dimensions: { columns: 80, rows: 24 },
+        inputIsTTY: false,
+        outputIsTTY: false,
+      },
+    },
+  });
+  output.once("data", () => handle.exit());
+  await handle.waitUntilExit();
+  // The brand color #56d6c9 as a truecolor SGR parameter.
+  assert.match(painted, /;2;86;214;201/u, "generated theme did not apply its brand color");
 }
 
 async function runWithEof(command, arguments_, options) {
@@ -351,6 +375,7 @@ test("generated app builds and imports in a clean temporary directory", async ()
     assert.equal(typeof app.StarterApp, "function");
     await assertStarterRenderAtColumns(app, 20);
     await assertStarterRenderAtColumns(app, 120);
+    await assertStarterBrandColor(app);
   } finally {
     await rm(root, { force: true, recursive: true });
   }
@@ -636,12 +661,11 @@ function flattenPublicFailures(failure) {
 
 function packedNativeFailureProbe() {
   return `import { createElement } from "react";
-import { Text } from "@sytui/react";
 import { run } from "sytui";
 import { createHostedApp } from "sytui/_internal/host";
 
 function options() {
-  return { element: createElement(Text, { text: "sytui public failure" }) };
+  return { element: createElement("text", null, "sytui public failure") };
 }
 
 function publicFailure(error) {

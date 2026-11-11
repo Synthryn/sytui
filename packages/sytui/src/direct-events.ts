@@ -43,6 +43,8 @@ export interface DirectInputHooks {
   postRouteRecord(record: NativeInputRecord, receipt: InputInteractionReceipt | null): void;
   /** Fires `onFocus`/`onBlur` for a focus move that did not come through input (`ref.focus()`, a publication). */
   syncFocus(): void;
+  /** Fires the focus move a publication is about to make, before its frame is taken. */
+  focusAhead(node: bigint): void;
   /** The hover owner and pressed node as the pointer routes last left them. */
   styleNodes(): DirectStyleNodes;
   /** Hands over the geometry of an accepted commit: the extents and offsets wheel and key scrolling work from. */
@@ -375,8 +377,16 @@ class Events implements DirectInputHooks {
     this.#onStyleNodes?.();
   }
 
-  syncFocus = (): void => {
-    const now = this.#graph.focusedNode();
+  syncFocus = (): void => this.#moveFocus(this.#graph.focusedNode());
+
+  /**
+   * Publication will focus `node` (the frame is styled for it): its `onFocus` runs now, so the
+   * state it sets joins the first frame instead of a second one, and the publication finds the
+   * move already delivered.
+   */
+  focusAhead = (node: bigint): void => this.#moveFocus(node);
+
+  #moveFocus(now: bigint | null): void {
     if (now === this.#focused) return;
     const before = this.#focused;
     this.#focused = now;
@@ -389,7 +399,7 @@ class Events implements DirectInputHooks {
     this.#fireWithin(leaving, entering, "onBlurWithin", "blurwithin");
     if (entering !== undefined) this.#fire(entering, "onFocus", "focus");
     this.#fireWithin(entering, leaving, "onFocusWithin", "focuswithin");
-  };
+  }
 
   /** `name` on each ancestor-or-self of `target` that the focus move did not stay inside (`other`'s side), innermost first. */
   #fireWithin(

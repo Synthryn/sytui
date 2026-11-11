@@ -1,7 +1,7 @@
 /** @jsxImportSource @sytui/react */
 import { createElement, useState, type ReactElement } from "react";
-import { Button } from "@sytui/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { Button } from "../src/index.ts";
 import { render, type RenderResult } from "../src/testing.ts";
 
 let mounted: RenderResult | null = null;
@@ -112,13 +112,14 @@ describe("sytui/testing render", () => {
     expect(frame()).toBe("alpha beta gamma delta");
   });
 
-  it("clicks a catalogue Button through the bridge", async () => {
+  it("presses a Button from the component set and reports no legacy usage", async () => {
     const pressed: string[] = [];
     const { user, getByText, legacyUsage } = await mount(
-      <Button label="Save it" onAction={() => void pressed.push("save")} />,
+      <Button onPress={() => void pressed.push("save")}>Save it</Button>,
     );
     await user.press(getByText("Save it", { exact: false }));
     expect(pressed).toEqual(["save"]);
-    expect(legacyUsage().bridgeMounts).toBeGreaterThan(0);
+    expect(legacyUsage().bridgeMounts).toBe(0);
+    expect(legacyUsage().byComponent).toEqual({});
   });
 });

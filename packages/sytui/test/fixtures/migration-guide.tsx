@@ -1,23 +1,18 @@
 /** @jsxImportSource @sytui/react */
-import { useSyncExternalStore, type ReactElement } from "react";
+import { useState, useSyncExternalStore, type ReactElement } from "react";
 import {
   Button,
-  DataGrid,
-  List,
-  Markdown,
-  Panel,
-  Text,
-  Transcript,
-  createRoot,
-} from "@sytui/react";
-import { cx, type UIActionContext } from "sytui";
-import { renderComponent } from "@sytui/testing";
-import {
-  ListController,
-  MarkdownController,
-  TranscriptController,
-  dispatchControllerAction,
-} from "sytui/ui";
+  Cell,
+  Column,
+  ListBox,
+  ListBoxItem,
+  Row,
+  Table,
+  TableBody,
+  TableHeader,
+  cx,
+} from "sytui";
+import { render } from "sytui/testing";
 
 export type LegacyState = { branch: string; dirty: boolean };
 
@@ -48,49 +43,31 @@ const store = {
 export function Repository(): ReactElement {
   const current = useSyncExternalStore(store.subscribe, store.getSnapshot);
   return (
-    <Panel label="repository">
-      <Text>
-        {current.dirty ? "* " : "  "}
-        {current.branch}
-      </Text>
-      <Button commandId="repository.save" label="save">
-        Save
-      </Button>
-    </Panel>
+    <view aria-label="repository" className="flex-col">
+      <text>{`${current.dirty ? "* " : "  "}${current.branch}`}</text>
+      <Button onPress={saveRepository}>Save</Button>
+    </view>
   );
 }
 
-const actions = {
-  "repository.save": (_context: UIActionContext): void => {
-    state = { ...state, dirty: false };
-    for (const listener of listeners) listener();
-  },
-};
-
-export { actions };
+function saveRepository(): void {
+  state = { ...state, dirty: false };
+  for (const listener of listeners) listener();
+}
 
 interface Session {
   readonly id: string;
   readonly label: string;
-  readonly commandId: "session.open";
   readonly disabled?: boolean;
 }
 
 const sessions: readonly Session[] = [
-  { id: "one", label: "one", commandId: "session.open" },
-  { id: "two", label: "two", commandId: "session.open" },
-  { id: "locked", label: "locked", commandId: "session.open", disabled: true },
+  { id: "one", label: "one" },
+  { id: "two", label: "two" },
+  { id: "locked", label: "locked", disabled: true },
 ];
-const controller = new ListController({
-  items: sessions.map(({ id, label, disabled }) => ({
-    id,
-    label,
-    ...(disabled === undefined ? {} : { disabled }),
-  })),
-});
 
-let openedSessionId: string | undefined;
-const openedRoutes: string[] = [];
+const openedSessionIds: string[] = [];
 
 type SessionActivation =
   | { readonly ok: true; readonly id: string }
@@ -100,45 +77,28 @@ function activateSession(id: string): SessionActivation {
   const session = sessions.find((candidate) => candidate.id === id);
   if (session === undefined) return { ok: false, error: `session ${id} is missing` };
   if (session.disabled === true) return { ok: false, error: `session ${id} is disabled` };
-  openedSessionId = session.id;
+  openedSessionIds.push(session.id);
   return { ok: true, id: session.id };
 }
 
-const sessionActions = {
-  "selection.next": (context: UIActionContext): void => {
-    const result = dispatchControllerAction(controller, context);
-    if (!result.ok) throw new Error(result.error.code);
-  },
-  "session.open": (context: UIActionContext): void => {
-    const result = dispatchControllerAction(controller, context);
-    if (!result.ok) throw new Error(result.error.code);
-    const session = sessions[result.value.snapshot.activeIndex];
-    if (session === undefined) throw new Error("selected session is missing");
-    const activated = activateSession(session.id);
-    if (!activated.ok) throw new Error(activated.error);
-    openedRoutes.push(context.inputRoute);
-  },
-};
-
 export function SessionList(): ReactElement {
-  useSyncExternalStore(
-    (listener) => controller.subscribe(listener),
-    () => controller.snapshot,
+  return (
+    <ListBox
+      aria-label="sessions"
+      disabledKeys={sessions.flatMap((session) => (session.disabled === true ? [session.id] : []))}
+      onAction={(key) => {
+        const activated = activateSession(String(key));
+        if (!activated.ok) throw new Error(activated.error);
+      }}
+    >
+      {sessions.map((session) => (
+        <ListBoxItem key={session.id} id={session.id}>
+          {session.label}
+        </ListBoxItem>
+      ))}
+    </ListBox>
   );
-  return <List controller={controller} items={sessions} label="sessions" />;
 }
-
-const markdown = new MarkdownController();
-markdown.append("# Result\n\n");
-markdown.append("The answer is arriving one chunk at a time.");
-
-const transcript = new TranscriptController({ maxEntries: 10_000 });
-transcript.append({
-  id: "tool-1",
-  kind: "plain",
-  role: "tool",
-  content: "running tests",
-});
 
 const processes = [
   { id: "worker", name: "worker", cpu: "12%" },
@@ -146,76 +106,73 @@ const processes = [
 ];
 
 export function Output(): ReactElement {
+  const [direction, setDirection] = useState<"ascending" | "descending">("descending");
   return (
-    <Panel label="output" className={cx("col gap-1", "overflow-scroll")}>
-      <Markdown controller={markdown} label="result" streaming />
-      <Transcript controller={transcript} label="activity" />
-      <DataGrid
-        label="processes"
-        columns={[
-          { id: "name", label: "name", width: 20, sortable: true },
-          { id: "cpu", label: "cpu", width: 8, align: "right", sortable: true },
-        ]}
-        rows={processes.map((process) => ({
-          id: process.id,
-          cells: { name: process.name, cpu: process.cpu },
-        }))}
-        sortColumnId="cpu"
-        sortDirection="descending"
-        sortCommandId="processes.sort"
-        viewportColumns={80}
-      />
-    </Panel>
+    <view aria-label="output" className={cx("flex-col gap-1", "overflow-y-auto")}>
+      <view aria-label="result" className="flex-col">
+        <text className="font-bold">Result</text>
+        <text>The answer is arriving one chunk at a time.</text>
+      </view>
+      <view aria-label="activity" className="flex-col">
+        <text>running tests</text>
+      </view>
+      <Table
+        aria-label="processes"
+        sortDescriptor={{ column: "cpu", direction }}
+        onSortChange={(descriptor) => setDirection(descriptor.direction)}
+      >
+        <TableHeader>
+          <Column id="name" isRowHeader allowsSorting width={20}>
+            name
+          </Column>
+          <Column id="cpu" allowsSorting width={8}>
+            cpu
+          </Column>
+        </TableHeader>
+        <TableBody>
+          {processes.map((process) => (
+            <Row key={process.id} id={process.id}>
+              <Cell>{process.name}</Cell>
+              <Cell>{process.cpu}</Cell>
+            </Row>
+          ))}
+        </TableBody>
+      </Table>
+    </view>
   );
 }
 
 export const changes = (
-  <Panel
-    label="changes"
-    className={cx("col gap-1", "p-1 bg-surface", "border-border", "focus-within:border-accent")}
+  <view
+    aria-label="changes"
+    className={cx("flex-col gap-1", "p-1 bg-muted", "border border-border", "focus-within:border-primary")}
   >
-    <Text className="fg-muted dim">unstaged files</Text>
-    <Text className="fg-success bold">3 added</Text>
-    <Text className="fg-danger">1 deleted</Text>
-  </Panel>
+    <text className="text-muted-foreground">unstaged files</text>
+    <text className="text-success font-bold">3 added</text>
+    <text className="text-destructive">1 deleted</text>
+  </view>
 );
 
 export async function testSessionList(): Promise<void> {
-  const root = createRoot({ actions: sessionActions });
-  root.render(<SessionList />);
-  const renderer = renderComponent(root, {
-    actionRegistry: root.actionRegistry,
-    viewport: { columns: 20, rows: 8 },
-  });
+  const view = await render(<SessionList />, { columns: 20, rows: 8 });
   try {
-    const sessionsView = renderer.screen.getByRole("list", { name: "sessions" });
-    const moved = await renderer.user.keyboard("j");
-    const openedByKeyboard = await renderer.user.keyboard(" ");
-    if (!moved.ok || !openedByKeyboard.ok) throw new Error("session list input was not accepted");
-    const selectedSession = renderer.screen.getByRole("listitem", { name: "two" });
-    const openedByPointer = await renderer.user.clickTarget(selectedSession);
-    if (!openedByPointer.ok) throw new Error("session list pointer input was not accepted");
-    if (sessionsView.role !== "list") throw new Error("session list role was not preserved");
-    if (openedSessionId !== "two") throw new Error("the selected session did not open");
-    if (!openedRoutes.includes("keyboard") || !openedRoutes.includes("pointer")) {
-      throw new Error("keyboard and pointer did not share the selected domain command");
-    }
+    const sessionsView = view.getByRole("listbox", { name: "sessions" });
+    await view.user.keyboard("{Tab}{ArrowDown}{Enter}");
+    if (!openedSessionIds.includes("two")) throw new Error("the selected session did not open");
+    await view.user.press(view.getByRole("option", { name: "two" }));
+    if (openedSessionIds.length !== 2) throw new Error("pointer did not open the session");
+    if (sessionsView.role !== "listbox") throw new Error("session list role was not preserved");
     const disabledSession = sessions.find((session) => session.disabled === true);
     if (disabledSession === undefined) throw new Error("disabled session fixture is missing");
-    const disabledView = renderer.screen.getByRole("listitem", { name: disabledSession.label });
-    if (disabledView.node?.state.disabled !== true)
-      throw new Error("disabled state was not rendered");
+    const disabledView = view.getByRole("option", { name: disabledSession.label, disabled: true });
     const blocked = activateSession(disabledSession.id);
     if (blocked.ok || blocked.error !== `session ${disabledSession.id} is disabled`) {
       throw new Error("disabled session action was not rejected with its domain ID");
     }
-    const ignored = await renderer.user.clickTarget(disabledView);
-    if (!ignored.ok || ignored.value.handled)
-      throw new Error("disabled pointer action was handled");
+    const before = openedSessionIds.length;
+    await view.user.press(disabledView);
+    if (openedSessionIds.length !== before) throw new Error("disabled pointer action was handled");
   } finally {
-    renderer.dispose();
+    await view.unmount();
   }
 }
-
-void sessionActions;
-void openedSessionId;

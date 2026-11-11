@@ -3,13 +3,12 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
-import { createElement, useState, type ReactElement } from "react";
-import { Button, Input } from "@sytui/react";
-import { TextInputController } from "@sytui/controllers";
+import { createElement, useState, useSyncExternalStore, type ReactElement } from "react";
 import { decodeSliceMutationCommit, type SliceMutation } from "@sytui/jsx";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDirectAppAssembly } from "../src/direct-app-assembly.ts";
 import { createSourceApp } from "../src/host-app.ts";
+import { Button, Input, TextField } from "../src/index.ts";
 import { createHostedApp } from "../src/react-app.ts";
 import type { SytuiRenderRoot } from "../src/facade-types.ts";
 import {
@@ -110,16 +109,17 @@ describe("direct run", () => {
     }
   });
 
-  it("writes one startup frame when initial focus lands on a bound input and a styled button", async () => {
+  it("writes one startup frame when initial focus lands on an input and a styled button", async () => {
     const output = new TestOutput();
-    const controller = new TextInputController({ value: "draft" });
     const app = createHostedApp({
       ...appOptions(new TestInput(), output),
       element: createElement(
         "view",
         null,
-        <Input id={1n} controller={controller} label="message" />,
-        <Button id={2n} label="go" />,
+        <TextField aria-label="message" defaultValue="draft">
+          <Input className="bg-muted" />
+        </TextField>,
+        <Button className="bg-primary">go</Button>,
       ),
     });
     try {
@@ -127,13 +127,13 @@ describe("direct run", () => {
       await app.whenIdle();
       expect(started.framesWritten).toBe(1);
       expect(app.snapshot.framesWritten).toBe(1);
-      expect(controller.snapshot.focused).toBe(true);
+      expect(screen(output)).toContain("draft");
     } finally {
       await app.close();
     }
   });
 
-  it("renders a catalogue Button beside intrinsic views and fires its onAction", async () => {
+  it("renders a Button beside intrinsic views and fires its onPress", async () => {
     const input = new TestInput();
     const output = new TestOutput();
     const actions: string[] = [];
@@ -143,7 +143,7 @@ describe("direct run", () => {
         "view",
         null,
         createElement("text", null, "intrinsic row"),
-        <Button label="Save it" onAction={() => void actions.push("save")} />,
+        <Button onPress={() => void actions.push("save")}>Save it</Button>,
       ),
     });
     try {
@@ -203,19 +203,34 @@ describe("direct run", () => {
     }
   });
 
-  it("re-lowers a catalogue input when its controller changes without a React update", async () => {
-    const controller = new TextInputController();
+  it("re-renders a controlled input when its external store changes without a React update", async () => {
+    let value = "";
+    const listeners = new Set<() => void>();
+    const store = {
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+      get: () => value,
+    };
+    function Stored(): ReactElement {
+      const text = useSyncExternalStore(store.subscribe, store.get);
+      return (
+        <TextField aria-label="Message" value={text}>
+          <Input />
+        </TextField>
+      );
+    }
     const output = new TestOutput();
     const app = createHostedApp({
       ...appOptions(new TestInput(), output),
-      element: <Input controller={controller} label="Message" />,
+      element: createElement(Stored),
     });
     try {
       await app.start();
       const frames = app.snapshot.framesWritten;
-      expect(
-        controller.dispatch({ kind: "command", commandId: "input.insert", text: "external" }).ok,
-      ).toBe(true);
+      value = "external";
+      for (const listener of listeners) listener();
       await app.whenIdle();
       expect(app.snapshot.framesWritten).toBeGreaterThan(frames);
       expect(screen(output)).toContain("external");

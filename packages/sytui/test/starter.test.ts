@@ -107,12 +107,8 @@ describe("sytui starter", () => {
       );
 
       const manifest = readRecord(join(first, "package.json"));
-      expect(manifest.dependencies).toEqual({
-        "@sytui/react": "0.0.0",
-        react: "19.3.0",
-        sytui: "0.0.0",
-      });
-      expect(manifest.devDependencies).toMatchObject({ "@sytui/testing": "0.0.0" });
+      expect(manifest.dependencies).toEqual({ react: "19.3.0", sytui: "0.0.0" });
+      expect(manifest.devDependencies).not.toHaveProperty("@sytui/testing");
       expect(manifest.scripts).toEqual({
         build: "tsc -p tsconfig.json",
         start: "npm run build && node dist/main.js",
@@ -126,7 +122,7 @@ describe("sytui starter", () => {
       expect(tsconfig.compilerOptions).toMatchObject({
         strict: true,
         jsx: "react-jsx",
-        jsxImportSource: "@sytui/react",
+        jsxImportSource: "sytui",
       });
       const require = createRequire(import.meta.url);
       const typescriptDirectory = dirname(require.resolve("typescript/package.json"));
@@ -144,16 +140,12 @@ describe("sytui starter", () => {
       const emittedMain = fs.readFileSync(join(first, "dist/main.js"), "utf8");
       const appImports = importedPackages(emittedApp);
       const mainImports = importedPackages(emittedMain);
-      expect(appImports).toEqual([
-        "@sytui/react/jsx-runtime",
-        "react",
-        "@sytui/react",
-        "sytui",
-        "sytui/ui",
-      ]);
-      expect(mainImports).toEqual(["@sytui/react/jsx-runtime", "sytui", "./app.js"]);
-      // One authoring model: no native JSX runtime and no native screen factories.
-      expect(appImports).not.toContain("sytui/jsx-runtime");
+      expect(appImports).toEqual(["sytui/jsx-runtime", "react", "sytui"]);
+      expect(mainImports).toEqual(["sytui/jsx-runtime", "sytui", "./app.js"]);
+      // The facade is the only import source: no separate component or testing package.
+      for (const specifier of [...appImports, ...mainImports]) {
+        expect(specifier.startsWith("@sytui/")).toBe(false);
+      }
     } finally {
       cleanup(root);
     }

@@ -366,13 +366,11 @@ function packageManifest(packageName: string): string {
         check: "npm test",
       },
       dependencies: {
-        "@sytui/react": "0.0.0",
         react: "19.3.0",
         sytui: "0.0.0",
       },
       devDependencies: {
         "@types/react": "19.3.0",
-        "@sytui/testing": "0.0.0",
         "@types/node": "^22.0.0",
         typescript: "^5.9.0",
       },
@@ -391,7 +389,7 @@ function projectTypeScriptConfig(): string {
         module: "NodeNext",
         moduleResolution: "NodeNext",
         jsx: "react-jsx",
-        jsxImportSource: "@sytui/react",
+        jsxImportSource: "sytui",
         strict: true,
         noUncheckedIndexedAccess: true,
         exactOptionalPropertyTypes: true,
@@ -416,7 +414,7 @@ function projectReadme(packageName: string): string {
   return `# ${packageName}
 
 This is a SyTUI starter application. It is one React root hosted by the
-documented \`sytui\` facade, built from \`@sytui/react\` components; it does not
+documented \`sytui\` facade, built from \`sytui\` components; it does not
 own a terminal renderer or a second lifecycle.
 This is private incubation software; check the support matrix before relying
 on a terminal route or publishing the generated application.
@@ -456,29 +454,25 @@ when finished.
 
 The generated \`src/app.tsx\` is deliberately small but interactive: one React
 component. It has a semantic theme, filled application chrome, overview/activity
-tabs, responsive split cards, and a compact Composer with one typed add-task
-action. Application state lives in React (\`useState\`), the controllers are owned by the
-component, and each action handler is installed with \`useAction\`, which keeps
-it live only while the component is committed. Keep terminal ownership at the
-\`run\` boundary in \`src/main.tsx\`. The Composer discovers its
-controller automatically, so no numeric scene ID or manual subscription is
-needed. Run \`npm test\` under Node to exercise the component through the
-deterministic \`@sytui/testing\` renderer at
+tabs, responsive split cards, and a compact composer with one typed add-task
+action. Application state lives in React (\`useState\`) and the controls (\`Tabs\`,
+\`TextField\` with \`TextArea\`, \`Button\`) come from \`sytui\`. Keep terminal
+ownership at the \`run\` boundary in \`src/main.tsx\`. Run \`npm test\` under Node
+to exercise the component through \`render\` from \`sytui/testing\` at
 120x24, 80x24, 40x18, and 20x18, including keyboard and pointer actions, Escape
 cancellation, accessible role/name queries, and the empty-task error path. At
 20 columns, its compact hint stays bounded while retaining left/right tab
 discoverability. Run
 \`npm run test:bun\` under Bun for a clean packed consumer compile and
-native-backed start/run smoke. The generated test uses the public user-event API;
-it does not require scene coordinates.
+native-backed start/run smoke. The generated test drives the app with the
+\`user\` of \`render\` (\`press\`, \`type\`, \`keyboard\`, \`resize\`); it does not
+require scene coordinates.
 
-The sample also demonstrates Tailwind-like \`className\` utilities. It uses
-the public \`cx\` helper through a small typed \`classes\` wrapper so composed
-utility values remain valid with strict optional-property checking. For
-example, \`col gap-1 p-1 bg-surface border-border\` gives a component a
-terminal layout and theme paint without a CSS runtime. Utilities are bounded
-SyTUI tokens; use \`style.utilities\` when a typed style object is easier to
-compose.
+The sample also demonstrates Tailwind \`className\` utilities. For example,
+\`flex flex-col gap-1 p-1 bg-muted border border-border\` gives a component a
+terminal layout and theme paint without a CSS runtime; breakpoints such as
+\`sm:\` are measured in terminal columns, and the theme tokens come from
+\`componentThemeCss\`.
 
 The task action briefly renders a loading state before completing and renders
 an accessible failure state when the task name is empty. Keep those states

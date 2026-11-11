@@ -69,6 +69,14 @@ export interface DirectFrameSourceOptions {
 /** The frame source the host drives: it flushes React, then stages the commit `renderRoot` publishes. */
 export function createDirectFrameSource(options: DirectFrameSourceOptions): FrameSource<null> {
   const { root, env, signals, publisher, events, bridgeMounter } = options;
+  /** Renders until no work is left, up to `MAX_FRAME_PASSES`; what remains wakes a frame of its own. */
+  const flushPasses = (): void => {
+    for (let pass = 0; pass < MAX_FRAME_PASSES; pass += 1) {
+      signals.wake = false;
+      env.store.runRender("frame", () => root.flush());
+      if (!signals.wake) break;
+    }
+  };
   /**
    * Publication focuses the first focusable control when nothing is focused: bound inputs and
    * focus-styled bridges lower for it in this frame, and the second take joins the first.
@@ -83,6 +91,10 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
     const outstanding = signals.wake;
     // Controller focus invalidates its bridge; this take lowers it.
     synchronizeBoundInputFocus(options.inputBindings(), artifacts, predicted);
+    // `onFocus` state (focus rings, `isFocused` render props) renders into this frame too.
+    events.focusAhead(predicted);
+    flushPasses();
+    if (signals.failure !== null) throw signals.failure.error;
     publisher.restage(takeAt(predicted));
     publisher.paintFocus(predicted);
     signals.wake = outstanding;
@@ -106,11 +118,7 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
       options.profiler?.renderBegin();
       try {
         if (context !== undefined) env.store.update(context);
-        for (let pass = 0; pass < MAX_FRAME_PASSES; pass += 1) {
-          signals.wake = false;
-          env.store.runRender("frame", () => root.flush());
-          if (!signals.wake) break;
-        }
+        flushPasses();
         if (signals.failure !== null) throw signals.failure.error;
         const { hovered, active } = events.styleNodes();
         const takeAt = (focusedNode: bigint | null) =>

@@ -148,16 +148,6 @@ export function useVirtualCollection<T>(
           },
     );
   }, []);
-  const scrollProps = useMemo<VirtualScrollProps>(
-    () => ({
-      ref: (node) => {
-        handle.current = node;
-      },
-      onLayoutChange: ({ contentRect, scrollOffset }) =>
-        follow(scrollOffset.row, contentRect.height),
-    }),
-    [follow],
-  );
   const scrollToRow = useCallback(
     (row: number): void => {
       const { rows } = live.current.visible;
@@ -167,18 +157,36 @@ export function useVirtualCollection<T>(
     },
     [follow],
   );
+  /** A key asked for before the viewport was measured: the first layout scrolls to it. */
+  const pendingKey = useRef<Key | null>(null);
   const scrollToKey = useCallback(
     (key: Key): boolean => {
       const position = live.current.positionOf(key);
       if (position === null) return false;
       const { top, rows } = live.current.visible;
-      if (position.y < top) scrollToRow(position.y);
+      if (rows === 0) pendingKey.current = key;
+      else if (position.y < top) scrollToRow(position.y);
       else if (position.y + position.height > top + rows) {
         scrollToRow(position.y + position.height - rows);
       }
       return true;
     },
     [scrollToRow],
+  );
+  const scrollProps = useMemo<VirtualScrollProps>(
+    () => ({
+      ref: (node) => {
+        handle.current = node;
+      },
+      onLayoutChange: ({ contentRect, scrollOffset }) => {
+        follow(scrollOffset.row, contentRect.height);
+        const key = pendingKey.current;
+        if (key === null || contentRect.height === 0) return;
+        pendingKey.current = null;
+        scrollToKey(key);
+      },
+    }),
+    [follow, scrollToKey],
   );
   const viewport = useCallback(() => {
     const { top, rows } = live.current.visible;

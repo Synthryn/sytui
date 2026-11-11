@@ -1,14 +1,13 @@
-/** @jsxImportSource @sytui/react */
-import { Panel } from "@sytui/react";
+/** @jsxImportSource sytui */
 
 export function OpacityExamples() {
   return (
     <>
-      <Panel className="opacity-50" label="PaintIR alpha" />
-      <Panel
+      <view className="opacity-50" aria-label="PaintIR alpha" />
+      <view
         className="opacity-50"
         style={{ paint: { opacity: 1 } }}
-        label="ANSI-safe typed override"
+        aria-label="ANSI-safe typed override"
       />
     </>
   );

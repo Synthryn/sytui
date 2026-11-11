@@ -1,8 +1,10 @@
 /** @jsxImportSource @sytui/react */
 import type { ReactElement } from "react";
-import { Button, Input, Panel, Text } from "@sytui/react";
 import { createHostedApp } from "sytui/_internal/host";
 import {
+  Button,
+  Input,
+  TextField,
   createThemeCompiler,
   cx,
   defineTheme,
@@ -12,20 +14,20 @@ import {
   type ThemeCompilerCompileInput,
 } from "sytui";
 
-type Action = Readonly<{ id: string; label: string; commandId: string }>;
+type Action = Readonly<{ id: string; label: string; run: () => void }>;
 const actions: readonly Action[] = [
-  { id: "build", label: "Run build", commandId: "build.run" },
-  { id: "test", label: "Run tests", commandId: "test.run" },
+  { id: "build", label: "Run build", run: () => undefined },
+  { id: "test", label: "Run tests", run: () => undefined },
 ];
 
 const MappedActions = () => (
-  <Panel label="actions">
-    {actions.map(({ id, label, commandId }) => (
-      <Button id={id} commandId={commandId} label={label}>
-        <Text text={label} />
+  <view aria-label="actions" className="flex-col gap-1">
+    {actions.map(({ id, label, run }) => (
+      <Button key={id} id={id} onPress={run}>
+        {label}
       </Button>
     ))}
-  </Panel>
+  </view>
 );
 void MappedActions;
 
@@ -81,18 +83,15 @@ interface ArrowInputProps {
 }
 
 const ArrowInput = ({ value }: ArrowInputProps): ReactElement => (
-  <Panel className={cx("col", "gap-1", "bg-surface")}>
-    <Text text="Arrow input" />
-    <Input
-      id={101n}
-      value={value}
-      placeholder="Use the arrow keys"
-      style={{ interaction: { focusable: true } }}
-    />
-  </Panel>
+  <view className={cx("flex-col", "gap-1", "bg-surface")}>
+    <text>Arrow input</text>
+    <TextField aria-label="Arrow input" value={value}>
+      <Input placeholder="Use the arrow keys" />
+    </TextField>
+  </view>
 );
 
-const ArbitraryPanel = () => <Panel className={dynamicClassName} />;
+const ArbitraryPanel = () => <view className={dynamicClassName} />;
 void ArbitraryPanel;
 
 export interface PublicConsumerApp {

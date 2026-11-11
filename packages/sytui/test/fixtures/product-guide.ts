@@ -3,154 +3,113 @@ import {
   openAccessibilityView,
   type AccessibilitySourceNode,
 } from "@sytui/core";
-import { DocumentEditorController, DocumentSource } from "@sytui/controllers";
+import { createElement as h, type ReactElement } from "react";
 import {
-  createDiagnosticsInspector,
-  createRenderDiagnostic,
-  renderComponent,
-  serializeRenderDiagnostic,
-} from "@sytui/testing";
-import type { ReactElement } from "react";
-import { Form as ReactForm, FormField as ReactFormField, Input as ReactInput } from "@sytui/react";
-import { run, type SytuiRunReceipt, type UIElement } from "sytui";
-import {
-  createDataGridSource,
-  DataGrid,
-  Image,
-  Markdown,
-  MarkdownController,
-  createMediaSource,
-  DocumentEditor,
-  LoadingState,
-  AppShell,
   Button,
-  Panel,
-  Stack,
-  StatusBar,
-  Text,
-  type DataGridQueryRequest,
-  type DataGridQueryResult,
-  TextInputController,
-} from "sytui/ui";
+  Cell,
+  Column,
+  Form,
+  Input,
+  Label,
+  ProgressBar,
+  Row,
+  Table,
+  TableBody,
+  TableHeader,
+  TextArea,
+  TextField,
+  run,
+  type SytuiRunReceipt,
+} from "sytui";
+import { render } from "sytui/testing";
+import { Image, createMediaSource } from "sytui/ui";
 
-export function controlledFormRecipe(): {
-  readonly view: ReactElement;
-  readonly dispose: () => void;
-} {
-  const controller = new TextInputController({ maxLength: 80 });
-  const form = ReactForm({
-    label: "search",
-    submitCommandId: "search.submit",
-    submitLabel: "search",
-    children: ReactFormField({
-      label: "query",
-      children: ReactInput({ controller, label: "query" }),
-    }),
-  });
-  return {
-    view: form,
-    dispose: (): void => {
-      controller.dispose();
-    },
-  };
+export function controlledFormRecipe(): ReactElement {
+  return h(
+    Form,
+    { "aria-label": "search", onSubmit: (): void => undefined },
+    h(TextField, { name: "query" }, h(Label, null, "query"), h(Input)),
+    h(Button, { type: "submit" }, "search"),
+  );
 }
 
 export function runControlledFormRecipe(): Promise<SytuiRunReceipt> {
-  const form = controlledFormRecipe();
-  return run(form.view, {
-    actions: { "search.submit": (): void => undefined },
-  })
-    .waitUntilExit()
-    .finally(() => {
-      form.dispose();
-    });
+  return run(controlledFormRecipe()).waitUntilExit();
 }
 
-export function responsiveRecipe(status: "loading" | "ready"): UIElement {
-  return AppShell({
-    columns: 20,
-    label: "build dashboard",
-    statusBar: StatusBar({ items: [{ id: "status", label: "Status", value: status }] }),
-    children: Stack({
-      direction: "column",
-      children: Panel({
-        label: "builds",
-        children: [
-          status === "loading" ? LoadingState({ label: "Builds" }) : Text({ text: status }),
-          Button({ label: "Retry", commandId: "build.retry", children: "Retry" }),
-        ],
-      }),
-    }),
-  });
+export function responsiveRecipe(status: "loading" | "ready"): ReactElement {
+  return h(
+    "view",
+    { "aria-label": "build dashboard", className: "flex-col gap-1" },
+    h(
+      "view",
+      { "aria-label": "builds", className: "flex-col" },
+      status === "loading"
+        ? h(ProgressBar, { "aria-label": "Builds", isIndeterminate: true })
+        : h("text", null, status),
+      h(Button, { onPress: (): void => undefined }, "Retry"),
+    ),
+    h("text", { role: "status" }, `Status: ${status}`),
+  );
 }
 
-export function dataGridRecipe(): UIElement {
-  const source = createDataGridSource({
-    count: 100_000,
-    query(request: DataGridQueryRequest): DataGridQueryResult {
-      return { totalCount: 100_000, start: request.offset, rows: [] };
+export function dataGridRecipe(): ReactElement {
+  const jobs = [
+    { id: "build", name: "build", state: "running" },
+    { id: "test", name: "test", state: "running" },
+  ];
+  return h(
+    Table,
+    {
+      "aria-label": "jobs",
+      sortDescriptor: { column: "name", direction: "ascending" },
+      onSortChange: (): void => undefined,
     },
-  });
-  const grid = DataGrid({
-    label: "jobs",
-    columns: [
-      { id: "name", label: "Name", sortable: true },
-      { id: "state", label: "State" },
-    ],
-    source,
-    viewportColumns: 80,
-    maxMaterializedRows: 32,
-    filterQuery: "running",
-    sortColumnId: "name",
-    sortDirection: "ascending",
-  });
-  source.dispose();
-  return grid;
+    h(
+      TableHeader,
+      null,
+      h(Column, { id: "name", isRowHeader: true, allowsSorting: true }, "Name"),
+      h(Column, { id: "state" }, "State"),
+    ),
+    h(
+      TableBody,
+      null,
+      ...jobs.map((job) =>
+        h(Row, { key: job.id, id: job.id }, h(Cell, null, job.name), h(Cell, null, job.state)),
+      ),
+    ),
+  );
 }
 
-export function documentRecipe(): UIElement {
-  const source = DocumentSource.fromString("first line\nsecond line");
-  const controller = new DocumentEditorController(source);
-  const view = DocumentEditor({
-    controller,
-    label: "notes",
-    viewport: { topLine: 0, leftColumn: 0, width: 80, height: 12 },
-    undoCommandId: "notes.undo",
-    redoCommandId: "notes.redo",
-    saveCommandId: "notes.save",
-    cancelCommandId: "notes.cancel",
-  });
-  controller.dispose();
-  return view;
+export function documentRecipe(): ReactElement {
+  return h(
+    TextField,
+    { "aria-label": "notes", defaultValue: "first line\nsecond line" },
+    h(TextArea),
+  );
 }
 
-export function markdownRecipe(): UIElement {
-  const controller = new MarkdownController();
-  controller.append("# Results\n\n");
-  controller.append("The result is arriving in chunks.");
-  return Markdown({ controller, label: "results", streaming: true });
+export function markdownRecipe(): ReactElement {
+  return h(
+    "view",
+    { "aria-label": "results", className: "flex-col" },
+    h("text", { className: "font-bold" }, "Results"),
+    h("text", null, "The result is arriving in chunks."),
+  );
 }
 
-export function mediaRecipe(): UIElement {
+export function mediaRecipe(): ReturnType<typeof Image> {
   const source = createMediaSource({ mimeType: "image/png", data: "iVBORw0KGgo=" });
-  const view = Image({ source, alt: "build preview", bounds: { columns: 20, rows: 8 } });
-  return view;
+  return Image({ source, alt: "build preview", bounds: { columns: 20, rows: 8 } });
 }
 
-export function diagnosticRecipe(): void {
-  const renderer = renderComponent(() => Text({ text: "ready" }), {
-    viewport: { columns: 80, rows: 24 },
-  });
-  const diagnostic = createRenderDiagnostic(renderer.output);
-  const serialized = serializeRenderDiagnostic(renderer.output);
-  const inspector = createDiagnosticsInspector(renderer.output, { maxEntries: 128 });
-  if (inspector.ok) {
-    inspector.value.captureText();
-    inspector.value.captureAnsi();
-    inspector.value.capturePng();
+export async function diagnosticRecipe(): Promise<void> {
+  const view = await render(h("text", null, "ready"), { columns: 80, rows: 24 });
+  try {
+    void [view.frame(), view.screen.getByText("ready")];
+  } finally {
+    await view.unmount();
   }
-  void [diagnostic, serialized];
-  renderer.dispose();
 }
 
 export function accessibilityRecipe(): void {
