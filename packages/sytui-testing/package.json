@@ -2,7 +2,7 @@
   "name": "@sytui/testing",
   "version": "0.0.0",
   "private": true,
-  "description": "SyTUI deterministic conformance, diagnostics, and headless test harness",
+  "description": "SyTUI deterministic scenario replay and native test harness",
   "license": "MIT",
   "files": [
     "dist/*.bundle.js",
@@ -37,14 +37,11 @@
     "golden:update": "tsx scripts/update-golden.ts"
   },
   "dependencies": {
-    "@sytui/controllers": "0.0.0",
     "@sytui/core": "0.0.0",
     "@sytui/host-node": "0.0.0",
-    "@sytui/jsx": "0.0.0",
     "@sytui/spec": "0.0.0"
   },
   "devDependencies": {
-    "@sytui/ui": "0.0.0",
     "@types/node": "^26.1.1",
     "oxfmt": "^0.59.0",
     "oxlint": "^1.73",

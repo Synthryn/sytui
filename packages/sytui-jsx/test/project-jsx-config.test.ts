@@ -143,7 +143,6 @@ describe("project JSX configuration", () => {
       expect.arrayContaining([
         "**/dist/**",
         "**/node_modules/**",
-        "packages/sytui-testing/fixtures/**/*.tsx",
         "packages/sytui-react/**",
       ]),
     );

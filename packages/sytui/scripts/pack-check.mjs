@@ -590,15 +590,10 @@ void input;
   }
   if (name === "@sytui/testing") {
     return `
-import { captureFrameText, testRender } from ${JSON.stringify("@sytui/testing")};
-import { Text } from "@sytui/jsx";
+import { createNativeTestHarness } from ${JSON.stringify("@sytui/testing")};
 
-const renderer = testRender(Text({ text: "ready" }));
-const frameText = captureFrameText(renderer.output.frame);
-const keyboard = renderer.user.keyboard("Enter");
-renderer.dispose();
-void frameText;
-void keyboard;
+const harness = createNativeTestHarness({ viewport: { columns: 20, rows: 4 } });
+harness.dispose();
 `;
   }
   return "";

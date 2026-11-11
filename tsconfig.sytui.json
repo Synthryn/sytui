@@ -64,5 +64,5 @@
     "examples/**/*.tsx",
     "scripts/**/*.ts"
   ],
-  "exclude": ["**/dist/**", "**/node_modules/**", "packages/sytui-testing/fixtures/**/*.tsx"]
+  "exclude": ["**/dist/**", "**/node_modules/**"]
 }

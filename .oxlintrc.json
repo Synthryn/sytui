@@ -125,7 +125,6 @@
     ".git",
     "**/results/**",
     "**/coverage/**",
-    "packages/sytui-testing/fixtures/**/*.tsx",
     "spec/tailwind-compat-tailwind-build.html",
     "spec/tailwind-compat-tailwind-docs.html",
     "spec/tailwind-compat-tailwind-responsive.html",

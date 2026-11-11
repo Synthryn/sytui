@@ -7,7 +7,6 @@
   "exclude": [
     "**/dist/**",
     "**/node_modules/**",
-    "packages/sytui-testing/fixtures/**/*.tsx",
     "packages/sytui-react/**",
     "examples/**",
     "packages/sytui/test/fixtures/react-consumer.tsx"

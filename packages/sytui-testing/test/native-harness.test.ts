@@ -7,7 +7,6 @@ import {
   DEFAULT_NATIVE_TEST_MAX_CAPTURE_BYTES,
   type NativeTestHarness,
 } from "../src/index.ts";
-import { captureDiagnosticAnsi } from "../src/diagnostics-capture.ts";
 import type { NativeAppliedCommit, NativeCommitContext } from "@sytui/host-node";
 
 function u64(value: number): number[] {
@@ -344,12 +343,6 @@ describe("SyTUI native testing harness", () => {
       expect(firstRowSpans.map((span) => outputText.slice(span.start, span.end)).join("")).toBe(
         "secret",
       );
-      const redacted = captureDiagnosticAnsi({
-        output: firstSegmentOutput,
-        redactedRanges: firstRowSpans.map((span) => ({ start: span.start, end: span.end })),
-      });
-      expect(redacted).not.toContain("secret");
-      expect(redacted).toContain("<redacted>");
       const combinedOutput = Uint8Array.from(output);
       expect(combinedOutput.byteLength).toBeLessThanOrEqual(DEFAULT_NATIVE_TEST_MAX_CAPTURE_BYTES);
       const laterSensitive = requireDenseSensitiveEvidence(sensitiveEvidence, 1);
@@ -361,16 +354,7 @@ describe("SyTUI native testing harness", () => {
       expect(laterRanges.map(({ start, end }) => combinedText.slice(start, end)).join("")).toBe(
         "secret",
       );
-      const boundedRedacted = captureDiagnosticAnsi({
-        output: combinedOutput,
-        redactedRanges: sensitiveRanges,
-      });
-      expect(boundedRedacted).not.toContain("secret");
-      expect(boundedRedacted).toContain("<redacted>");
       expect(denseRanges.length).toBeGreaterThan(16_384);
-      expect(captureDiagnosticAnsi({ output: combinedOutput, redactedRanges: denseRanges })).toBe(
-        "capture unavailable",
-      );
     } finally {
       harness.dispose();
     }

@@ -1,20 +1,17 @@
 # @sytui/testing
 
-Deterministic testing utilities for SyTUI applications and adapters.
+Deterministic testing utilities for SyTUI adapters and the native session.
 
-The package provides four complementary layers:
+The package provides three layers:
 
 - scenario loading, replay, seeded clocks, minimization, structural diffs, and
   reviewed golden artifacts
-- headless component rendering with semantic, accessibility, frame, screen,
-  keyboard, pointer, text, paste, resize, and command assertions
-- bounded diagnostics and privacy-safe replay artifacts
+- capture-provenance validation and keyboard/pointer parity conformance
 - the native Rust session harness used by product tests
 
-All test helpers use injected clocks, routes, capabilities, and observations.
-They do not open a terminal, start a PTY, sleep on wall time, or depend on
-credentials or network access. Call `dispose` on component renderers when a
-test completes.
+Application tests should use `render`, `screen` and `user` from `sytui/testing`.
+All helpers use injected clocks and observations; they do not open a terminal,
+start a PTY, sleep on wall time, or depend on credentials or network access.
 
 ## Native session example
 
@@ -43,83 +40,7 @@ The harness accepts encoded native mutation batches through `commit`; product
 tests should obtain those bytes from the public renderer rather than encoding
 private protocol records themselves.
 
-## Component example
-
-```ts
-const renderer = testRender(MyComponent, {
-  viewport: { columns: 80, rows: 24 },
-});
-
-await renderer.user.keyboard("Enter");
-await renderer.user.text("draft");
-await renderer.user.resize(100, 30);
-expect(renderer.screen.captureText()).toContain("draft");
-renderer.dispose();
-```
-
-### Deterministic animation time
-
-Component renderers expose a shared `VirtualClock` at `renderer.clock`. It
-starts at zero unless `initialMicros` or an existing clock is supplied. Advance
-it explicitly and then await `renderer.user.idle()`; no wall-clock sleep is
-needed, and native motion policy (including reduced motion) remains the source
-of animation behavior:
-
-```ts
-const renderer = testRender(MyComponent, { initialMicros: "0" });
-expect(renderer.clock.advanceBy("16000")).toMatchObject({ ok: true, value: "16000" });
-await renderer.user.idle();
-```
-
-`advanceBy` and `advanceTo` accept non-negative decimal microseconds and reject
-backwards, overflowing, or non-finite values. Reuse one clock when several
-component renderers must share the same deterministic timeline.
-
-### Focus assertions
-
-Use the public focus projection instead of walking scene or interaction
-artifacts. `queryFocused()` returns the focused semantic node ID or `null` when
-no node is focused; `assertFocus` accepts the same explicit absence value:
-
-```ts
-renderer.screen.assertFocus(null);
-await renderer.user.keyboard("Tab");
-renderer.screen.assertFocus("1");
-```
-
-The projection is updated by both keyboard and pointer routes, so the same
-assertion can cover a focus transition through either input path.
-
-### Authored keymaps
-
-`testRender` accepts the same bounded command definitions used by the core
-interaction registry. Authored keyboard and pointer routes are merged with
-scene bindings before publication, so a focused control exercises the same
-action through either input path:
-
-```ts
-const renderer = testRender(MyComponent, {
-  actions: { "session.new": () => undefined },
-  keymap: [
-    {
-      id: "session.new",
-      title: "new session",
-      source: "application",
-      keys: ["Ctrl+K Ctrl+N", "Ctrl+N"],
-      pointerRoutes: [{ gesture: "activate", button: "primary" }],
-    },
-  ],
-  keymapOptions: { timeoutMs: 1_000 },
-});
-```
-
-Compiled keymaps retain their bounded timeout metadata; `keymapOptions` is
-only needed when compiling raw definitions.
-
-Invalid authored routes fail closed during renderer construction with the
-existing redacted component-test diagnostic boundary.
-
-### Keyboard/pointer parity decisions
+## Keyboard/pointer parity decisions
 
 Application-authored keyboard commands must either publish a real pointer route
 or record why the command is intentionally keyboard-only. The conformance rule
@@ -146,30 +67,11 @@ if (!parity.ok) throw new Error(parity.error.remedy);
 
 Use one of the allowlisted semantic cases (`navigation`, `text-editing`, or
 `keyboard-chord`) for an intentional keyboard-only command. A missing decision
-fails with the command ID and a repair suggestion. Catalogue bindings remain
-outside this application-authored rule.
+fails with the command ID and a repair suggestion. 
 
-### Keyboard routes
+## Scenarios
 
-`renderer.user.keyboard` accepts a named key or an object with a key and
-structured modifiers. Named keys are case-insensitive. The documented names
-are `Tab`, `Shift+Tab`, `ArrowLeft`, `ArrowRight`, `ArrowUp`, `ArrowDown`,
-`Home`, `End`, `Enter`, `Escape`, `Space`, `Backspace`, `Delete`, `PageUp`,
-`PageDown`, and `Insert`; printable characters are also accepted. Modifier
-aliases are `Ctrl`/`Control`, `Alt`/`Option`, `Shift`, and `Meta`/`Command`.
-For object input, use `{ key: "Tab", modifiers: ["shift"] }` rather than
-encoding a modifier in `key`.
-
-`previous` remains a compatibility spelling for the semantic reverse-focus
-test action. It is not a physical terminal key; use `Shift+Tab` for a physical
-route. An unrecognized name remains unchanged in the returned input receipt and
-produces `keyboard.unhandledReason === "unknown-key"` when no route consumes
-it. A recognized but unbound key reports `"unmatched-route"` instead.
-
-## Scenarios and diagnostics
-
-`loadScenario`, `replayScenario`, `minimizeScenario`, and the diagnostic
-helpers operate on the versioned SyTUI scenario and trace contracts. Golden
+`loadScenario`, `replayScenario`, `minimizeScenario` operate on the versioned SyTUI scenario and trace contracts. Golden
 updates require an explicit reason, contract revision, profile, and reviewed
 diff:
 
@@ -178,21 +80,6 @@ npm run golden:update -- --input scenario.json --output golden.json \
   --reason "reviewed behavior change" --contract scenarios:0.2 \
   --profile default --reviewed-diff
 ```
-
-## Tailwind compatibility corpus
-
-`createTailwindCompatibilityCorpus` materializes a checked-in Tailwind mapping
-without sending labels or pattern placeholders to `compileStyle`.
-`runTailwindCompatibilityCorpus` executes every token, namespace, variant, and
-legacy alias under `cell` and `rich` profiles and records exact-cell, explicit
-cell-fallback, semantic, and unsupported diagnostic evidence. Invalid synthetic
-inventory materializations and unresolved namespace values are reported
-separately from product mismatches. Route observations include cell IR/property,
-semantic activation, layout approximation, and rich PaintIR witnesses rather
-than treating compiler success as compatibility. Every canonical entry token,
-including secondary tokens, receives its own stable probe ID.
-The rich profile checks typed intent and its cell fallback only; it is not
-physical pixel evidence.
 
 The `test:fast` command runs a correctness smoke suite for quick feedback. The
 full `test` command runs both the smoke and larger stress lanes:
