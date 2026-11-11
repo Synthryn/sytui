@@ -2,12 +2,12 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "project": ["**/*.{ts,tsx}", "!{packages,examples}/**"]
+      "project": ["**/*.{ts,tsx}", "!{packages,showcase}/**"]
     },
     "packages/sytui": {
       "project": ["**/*.{ts,tsx}"]
     },
-    "examples/*": {
+    "showcase": {
       "project": ["**/*.{ts,tsx}"]
     }
   }

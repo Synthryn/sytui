@@ -5,17 +5,17 @@
   "license": "MIT",
   "workspaces": [
     "packages/*",
-    "examples/*"
+    "showcase"
   ],
   "type": "module",
   "scripts": {
     "build": "node scripts/build/build-packages.mjs",
-    "showcase": "npm run build -w examples/sytui-showcase && node examples/sytui-showcase/dist/main.js",
+    "showcase": "npm run build -w showcase && node showcase/dist/main.js",
     "showcase:fresh": "npm run build && npm run showcase",
     "build:typescript": "node scripts/build/build-typescript-packages.mjs",
-    "test": "npm run test:release && npm run test --workspace=sytui --workspace=examples/sytui-showcase --workspace=examples/sytui-agent-console --if-present",
+    "test": "npm run test:release && npm run test --workspace=sytui --workspace=showcase --if-present",
     "test:prepared": "node scripts/check/run-prepared-package-tests.mjs --root",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p examples/tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p showcase/tsconfig.json --noEmit",
     "lint": "oxlint --type-aware --deny-warnings .",
     "lint:tests": "node scripts/check/lint-tests.mjs",
     "format": "oxfmt --write .",
@@ -37,7 +37,7 @@
     "bundle:local": "node scripts/release/local-package-bundle.mjs",
     "check:clean-consumer": "node scripts/release/clean-consumer.mjs",
     "check:clean-consumer:linux": "node scripts/release/clean-consumer.mjs linux",
-    "pack": "npm run pack:check --workspace=sytui --workspace=examples/sytui-showcase --workspace=examples/sytui-agent-console --if-present",
+    "pack": "npm run pack:check --workspace=sytui --workspace=showcase --if-present",
     "pack:closure": "node scripts/release/packaged-closure.mjs",
     "pack:aggregate-candidate": "node packages/sytui/scripts/pack-check.mjs --aggregate-candidate",
     "pack:aggregate-candidate:bun": "bun packages/sytui/scripts/pack-check.mjs --aggregate-candidate",

@@ -2,7 +2,7 @@
   "manifestRevision": "0.1",
   "contractId": "sytui.core",
   "contractRevision": "0.8",
-  "packageId": "example/sytui-showcase",
+  "packageId": "sytui-showcase",
   "adapterId": "showcase",
   "adapterRevision": "0.1",
   "artifactVersion": "0.1.0",

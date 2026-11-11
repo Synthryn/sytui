@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { packagedClosureArchives } from "../../../scripts/release/packaged-closure.mjs";
+import { packagedClosureArchives } from "../../scripts/release/packaged-closure.mjs";
 
 const execFileAsync = promisify(execFile);
-const exampleDirectory = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const repositoryDirectory = path.resolve(exampleDirectory, "../..");
+const showcaseDirectory = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const repositoryDirectory = path.resolve(showcaseDirectory, "..");
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
-const packageDirectories = ["packages/sytui", "examples/sytui-showcase"];
+const packageDirectories = ["packages/sytui", "showcase"];
 const runtime = readRuntime();
 
 async function pack(directory, destination) {
@@ -76,7 +76,7 @@ async function main() {
 
     const probe = `
       import { createElement } from "react";
-      import { Showcase, filterDocs } from "@example/sytui-showcase";
+      import { Showcase, filterDocs } from "sytui-showcase";
       import { render } from "sytui/testing";
       import { componentThemeCss } from "sytui";
       import { COMPONENT_DOCS } from "sytui/_internal/docs";

@@ -1,5 +1,5 @@
 {
-  "extends": "../../tsconfig.base.json",
+  "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "jsx": "react-jsx",
     "jsxImportSource": "sytui",
@@ -8,9 +8,9 @@
     "outDir": "./dist",
     "rootDir": "./src",
     "paths": {
-      "sytui": ["../../packages/sytui/dist/index.d.ts"],
-      "sytui/_internal/docs": ["../../packages/sytui/dist/docs-internal.d.ts"],
-      "sytui/testing": ["../../packages/sytui/dist/testing.d.ts"]
+      "sytui": ["../packages/sytui/dist/index.d.ts"],
+      "sytui/_internal/docs": ["../packages/sytui/dist/docs-internal.d.ts"],
+      "sytui/testing": ["../packages/sytui/dist/testing.d.ts"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"]

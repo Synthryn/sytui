@@ -1,7 +1,7 @@
 # SyTUI showcase
 
 The showcase is the component documentation. It was rebuilt in place (same package,
-`examples/sytui-showcase`) on the direct path with the C5 components; the legacy kit gallery is gone.
+`showcase`) on the direct path with the C5 components; the legacy kit gallery is gone.
 
 - Sidebar grouped by `ComponentDoc.group`; below 48 columns the sidebar and the page take turns
   behind a Menu button.
@@ -22,6 +22,6 @@ The showcase is the component documentation. It was rebuilt in place (same packa
 Pages come from `COMPONENT_DOCS` (`sytui/_internal/docs`, an internal entry, not public API).
 
 ```sh
-npm --prefix examples/sytui-showcase run run
-npm --prefix examples/sytui-showcase run test
+npm --prefix showcase run run
+npm --prefix showcase run test
 ```

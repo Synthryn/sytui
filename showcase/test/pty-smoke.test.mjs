@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createTerminalModel } from "./terminal-model.mjs";
-import { loadGuardedNodePty } from "../../sytui-pty-smoke/test/node-pty-test-helper.mjs";
+import { loadGuardedNodePty } from "../../packages/sytui/test/pty/node-pty-test-helper.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const COLUMNS = 80;
