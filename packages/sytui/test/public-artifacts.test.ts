@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 
+import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 
 import { type SytuiInteractionArtifacts } from "../src/index.ts";
@@ -63,7 +64,7 @@ function requireArtifacts(value: SytuiInteractionArtifacts | null): SytuiInterac
 describe("public interaction artifacts", () => {
   it("publishes a detached immutable snapshot", async () => {
     const app = createSourceApp({
-      source: staticSource(<input defaultValue="ready" />),
+      source: staticSource(createElement("input", { value: "ready" })),
       advanced: {
         input: new TestInput(),
         output: new TestOutput(),
