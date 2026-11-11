@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Text } from "@sytui/jsx"
+import { createElement } from "react";
 
 import {
   type SytuiAdvancedAppOptions,
@@ -110,7 +110,7 @@ function appOptions(
     },
     source: createTestFrameSource({
       initialState: null,
-      render: () => Text({ text: "job-control" }),
+      render: () => createElement("text", null, "job-control"),
     }),
   };
 }
@@ -179,7 +179,7 @@ describe("sytui job-control lifecycle", () => {
     const processHooks = new TestProcessHooks();
     const source = createTestFrameSource({
       initialState: { text: "job-control" },
-      render: (state) => Text({ text: state.text }),
+      render: (state) => createElement("text", null, state.text),
     });
     const app = createSourceApp({
       ...appOptions(input, output, {
@@ -200,7 +200,7 @@ describe("sytui job-control lifecycle", () => {
     processHooks.emit("SIGTSTP");
     const outputBeforeContinue = output.bytes.length;
     // Keep the newer snapshot available without scheduling output while suspended.
-    source.getSnapshot().text = "resumed-frame";
+    source.setState({ text: "resumed-frame" });
     processHooks.emit("SIGCONT");
     processHooks.emit("SIGCONT");
     await app.whenIdle();

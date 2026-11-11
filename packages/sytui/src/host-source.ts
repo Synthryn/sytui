@@ -82,8 +82,8 @@ export interface FrameSource<State> {
   getSnapshot(): State;
   subscribe(listener: () => void): () => void;
   render(state: State, context?: RenderContext): UIElement;
-  /** Present on a direct React source: its commits replace lowering the frame's element tree. */
-  readonly direct?: DirectFrameHost;
+  /** The direct React source's host: its commits are the frame's native mutations. */
+  readonly direct: DirectFrameHost;
   /** Optional invalidation seam for opaque controller/lifecycle state. */
   invalidate?: (change?: SytuiSourceChange | SytuiSourceChangeKind) => void;
   /** Wait for deferred source invalidations to notify subscribed hosts. */

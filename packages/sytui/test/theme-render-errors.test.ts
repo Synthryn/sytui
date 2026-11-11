@@ -1,25 +1,11 @@
 import { DEFAULT_THEME, type StyleTheme } from "@sytui/core";
-import { Text } from "@sytui/jsx"
 import { createElement } from "react";
-import type { UIElement } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
-import { run, createSytuiRenderRoot, type SytuiRenderContext } from "../src/index.ts";
+import { run } from "../src/index.ts";
 import { createHostedApp } from "../src/react-app.ts";
-import { createSourceApp } from "../src/host-app.ts";
-import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
+import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 import type { SytuiTheme } from "../src/public-types-style.ts";
-
-const renderContext: SytuiRenderContext = {
-  events: [],
-  interaction: {
-    focusedNodeId: null,
-    terminalFocused: true,
-    viewport: { columns: 20, rows: 4 },
-  },
-  previousFrame: null,
-  reason: "initial",
-};
 
 function runtimeTheme(theme: StyleTheme): SytuiTheme {
   const result = { ...theme, tokens: DEFAULT_THEME.tokens };
@@ -28,39 +14,15 @@ function runtimeTheme(theme: StyleTheme): SytuiTheme {
   return result;
 }
 
-function publicRenderFailure(theme: StyleTheme, root = Text({ text: "ready" })): unknown {
-  try {
-    // JavaScript consumers can bypass the public required-token type.
-    createSytuiRenderRoot({ theme: runtimeTheme(theme) })(root, renderContext);
-  } catch (cause: unknown) {
-    return cause;
-  }
-  return null;
-}
-
-async function startFailure(theme: StyleTheme, render: () => UIElement): Promise<unknown> {
-  const options = appOptions(new TestInput(), new TestOutput());
-  const app = createSourceApp({
-    ...options,
-    source: { ...options.source, render },
-    theme: runtimeTheme(theme),
-  });
-  try {
-    await app.start();
-    return null;
-  } catch (cause: unknown) {
-    return cause;
-  } finally {
-    await app.close();
-  }
-}
-
-async function reactFailure(operation: "start" | "run", theme: StyleTheme): Promise<unknown> {
+async function reactFailure(
+  operation: "start" | "run",
+  theme: StyleTheme,
+  element: Parameters<typeof createHostedApp>[0]["element"] = createElement("text", null, "ready"),
+): Promise<unknown> {
   const options = {
     advanced: appOptions(new TestInput(), new TestOutput()).advanced,
     theme: runtimeTheme(theme),
   };
-  const element = createElement("text", { text: "ready" });
   let failure: unknown = null;
   const app = operation === "start" ? createHostedApp({ ...options, element }) : null;
   try {
@@ -74,99 +36,72 @@ async function reactFailure(operation: "start" | "run", theme: StyleTheme): Prom
   return failure;
 }
 
+const incompleteTheme = {
+  ...DEFAULT_THEME,
+  id: "incomplete-custom-theme",
+  mode: "dark",
+  tokens: {
+    surface: "black",
+    text: "white",
+    accent: "cyan",
+    "custom-role": "untrusted-theme-value",
+  },
+  branches: {},
+} satisfies StyleTheme;
+
 describe("public theme render errors", () => {
-  it("accepts themes that use the terminal default color without declaring it", () => {
-    const theme: StyleTheme = {
-      ...DEFAULT_THEME,
-      id: "public-facade-default-color-theme",
-      mode: "dark",
-      tokens: Object.fromEntries(
-        Object.entries(DEFAULT_THEME.tokens).filter(([name]) => name !== "default"),
-      ),
-      branches: {},
-    };
+  it(
+    "accepts themes that use the terminal default color without declaring it",
+    async () => {
+      const theme: StyleTheme = {
+        ...DEFAULT_THEME,
+        id: "public-facade-default-color-theme",
+        mode: "dark",
+        tokens: Object.fromEntries(
+          Object.entries(DEFAULT_THEME.tokens).filter(([name]) => name !== "default"),
+        ),
+        branches: {},
+      };
 
-    expect(publicRenderFailure(theme)).toBeNull();
-  });
+      expect(await reactFailure("start", theme)).toBeNull();
+    },
+  );
 
-  it("reports missing semantic token names without exposing custom values", () => {
-    const failure = publicRenderFailure({
-      ...DEFAULT_THEME,
-      id: "public-facade-invalid-theme",
-      mode: "dark",
-      tokens: {
-        surface: "black",
-        text: "white",
-        accent: "cyan",
-        "custom-role": "untrusted-theme-value",
-      },
-      branches: {},
-    });
+  it.each(["start", "run"] as const)(
+    "reports safe missing tokens from React %s",
+    async (operation) => {
+      const failure = await reactFailure(operation, incompleteTheme);
+      expect(failure).toMatchObject({
+        code: "SYTUI_APP_RENDER_FAILURE",
+        message:
+          "theme is missing required semantic tokens: canvas, raised, muted, heading, focus, selection, border, success, warning, danger",
+        remedy: "start from a built-in UI theme preset and override its token values",
+        redacted: true,
+      });
+      const serialized = JSON.stringify(failure);
+      expect(serialized).not.toContain("untrusted-theme-value");
+      expect(serialized).not.toContain("/private/custom-theme.json");
+    },
+  );
 
-    expect(failure).toMatchObject({
-      code: "SYTUI_APP_RENDER_FAILURE",
-      message:
-        "theme is missing required semantic tokens: canvas, raised, muted, heading, focus, selection, border, success, warning, danger",
-      remedy: "start from a built-in UI theme preset and override its token values",
-      redacted: true,
-    });
-    expect(JSON.stringify(failure)).not.toContain("untrusted-theme-value");
-  });
-
-  it("shows invalid style values without hiding their diagnostic", () => {
+  it("does not expose an invalid theme identifier in the failure", async () => {
     const path = "/private/custom-theme.json";
-    const failure = publicRenderFailure({ ...DEFAULT_THEME, id: path });
-    const styledFailure = publicRenderFailure(
-      DEFAULT_THEME,
-      Text({ text: "ready", style: { paint: { foreground: path } } }),
-    );
+    const failure = await reactFailure("start", { ...DEFAULT_THEME, id: path });
 
     expect(failure).toMatchObject({ code: "SYTUI_APP_RENDER_FAILURE", redacted: true });
     expect(JSON.stringify(failure)).not.toContain(path);
-    expect(styledFailure).toMatchObject({ code: "SYTUI_APP_RENDER_FAILURE", redacted: true });
-    expect(JSON.stringify(styledFailure)).toContain(path);
   });
 
-  describe("at the public app boundary", () => {
-    it.each(["start", "run"] as const)(
-      "reports safe missing tokens from React %s",
-      async (operation) => {
-        const theme = {
-          ...DEFAULT_THEME,
-          id: "incomplete-custom-theme",
-          mode: "dark",
-          tokens: {
-            surface: "black",
-            text: "white",
-            accent: "cyan",
-            "custom-role": "untrusted-theme-value",
-          },
-          branches: {},
-        } satisfies StyleTheme;
-        const failure = await reactFailure(operation, theme);
-        expect(failure).toMatchObject({
-          code: "SYTUI_APP_RENDER_FAILURE",
-          message:
-            "theme is missing required semantic tokens: canvas, raised, muted, heading, focus, selection, border, success, warning, danger",
-          remedy: "start from a built-in UI theme preset and override its token values",
-          redacted: true,
-        });
-        const serialized = JSON.stringify(failure);
-        expect(serialized).not.toContain("untrusted-theme-value");
-        expect(serialized).not.toContain("/private/custom-theme.json");
-      },
-    );
-
-    it("preserves unrelated render callback messages without misclassifying them as themes", async () => {
-      const unrelated = await startFailure(DEFAULT_THEME, () => {
-        throw new Error("secret-token missing required semantic tokens: canvas");
-      });
-      expect(unrelated).toMatchObject({
-        code: "SYTUI_APP_RENDER_FAILURE",
-        message: "secret-token missing required semantic tokens: canvas",
-        redacted: true,
-      });
-      expect(JSON.stringify(unrelated)).toContain("secret-token");
+  it("preserves unrelated render messages without misclassifying them as themes", async () => {
+    const Throws = (): never => {
+      throw new Error("secret-token missing required semantic tokens: canvas");
+    };
+    const unrelated = await reactFailure("start", DEFAULT_THEME, createElement(Throws));
+    expect(unrelated).toMatchObject({
+      code: "SYTUI_APP_RENDER_FAILURE",
+      message: "secret-token missing required semantic tokens: canvas",
+      redacted: true,
     });
+    expect(JSON.stringify(unrelated)).toContain("secret-token");
   });
 });

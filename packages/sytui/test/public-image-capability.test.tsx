@@ -7,7 +7,7 @@ import {
 } from "../src/public-interaction.ts";
 import { type SytuiAdvancedAppOptions } from "../src/index.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
-import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
+import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 import { createSourceApp } from "../src/host-app.ts";
 import type { SourceAppOptions } from "../src/host-source.ts";
 
@@ -150,13 +150,6 @@ describe("public image capability", () => {
     expect(withProof.evidence).toContainEqual(
       expect.objectContaining({ feature: "images", state: "observed", recognition: "confirmed" }),
     );
-
-    const sparkline = Sparkline({
-      columns: 20,
-      profile: "paint",
-      series: [1, 2, 3],
-    });
-    expect(sparkline.children[0]?.props["canvas.paths"]).toBeInstanceOf(Uint8Array);
 
     const proof = nativeGraphicsProof(witness);
     native.invalidateOnResize();

@@ -1,6 +1,7 @@
+import type { ReactNode } from "react";
+import type { UIActionRegistry } from "@sytui/jsx";
+import { createDirectAppAssembly } from "../../src/direct-app-assembly.ts";
 import type {
-  RenderContext,
-  UIElement,
   SytuiSourceChange,
   SytuiSourceChangeKind,
   SytuiSourceCommit,
@@ -11,12 +12,14 @@ import type { FrameSource } from "../../src/host-source.ts";
 import { createSourceScheduler } from "../../src/source-scheduler.ts";
 
 /**
- * Test-only native source with a synchronous state surface. Applications build
- * UI with `createHostedApp`; this exists to drive the internal source host with
- * a known source contract.
+ * Test-only direct source with a synchronous state surface: every state change
+ * renders the React tree again. Applications build UI with `run`; this drives
+ * the internal source host with a known source contract.
  */
 export interface TestFrameSource<State> extends FrameSource<State> {
   readonly scheduler: SytuiSourceScheduler;
+  /** The action registry of the React root; pass it as the app's `actions`. */
+  readonly actions: UIActionRegistry;
   setState(next: State): void;
   updateState(updater: (current: State) => State): void;
   beginTransaction(): SytuiSourceTransaction;
@@ -30,7 +33,7 @@ export interface TestFrameSource<State> extends FrameSource<State> {
 
 export interface TestFrameSourceOptions<State> {
   readonly initialState: State;
-  readonly render: (state: State, context?: RenderContext) => UIElement;
+  readonly render: (state: State) => ReactNode;
 }
 
 export function createTestFrameSource<State>(
@@ -39,19 +42,28 @@ export function createTestFrameSource<State>(
   let state = options.initialState;
   let disposed = false;
   const scheduler = createSourceScheduler();
+  const assembly = createDirectAppAssembly({});
+  const draw = (): void => assembly.render(options.render(state));
+  draw();
   const source: TestFrameSource<State> = {
+    ...assembly.source,
     scheduler,
+    actions: assembly.actionRegistry,
     getSnapshot: (): State => state,
-    render: (snapshot: State, context?: RenderContext): UIElement =>
-      options.render(snapshot, context),
     subscribe: (listener: () => void): (() => void) => {
       if (disposed) return () => undefined;
-      return scheduler.subscribe(() => listener());
+      const unsubscribeDirect = assembly.source.subscribe(listener);
+      const unsubscribeScheduler = scheduler.subscribe(() => listener());
+      return () => {
+        unsubscribeDirect();
+        unsubscribeScheduler();
+      };
     },
     setState: (next: State): void => {
       if (disposed) return;
       if (Object.is(next, state)) return;
       state = next;
+      draw();
       scheduler.invalidate("source");
     },
     updateState: (updater: (current: State) => State): void => {
@@ -59,12 +71,14 @@ export function createTestFrameSource<State>(
       const nextState = updater(state);
       if (Object.is(nextState, state)) return;
       state = nextState;
+      draw();
       scheduler.invalidate("source");
     },
     beginTransaction: (): SytuiSourceTransaction => {
       const previous = state;
       return scheduler.beginTransaction(() => {
         state = previous;
+        draw();
       });
     },
     transaction: <Value>(run: () => Value): Value => {
@@ -87,21 +101,16 @@ export function createTestFrameSource<State>(
       if (disposed) return;
       disposed = true;
       scheduler.dispose();
+      assembly.source.dispose();
     },
   };
 
   return Object.freeze(source);
 }
 
-/** A static element or a viewport-aware element factory. */
-export function staticSource(
-  element: UIElement | ((context?: RenderContext) => UIElement),
-): TestFrameSource<null> {
-  return createTestFrameSource({
-    initialState: null,
-    render: (_state: null, context?: RenderContext): UIElement =>
-      typeof element === "function" ? element(context) : element,
-  });
+/** A static React tree. */
+export function staticSource(element: ReactNode): TestFrameSource<null> {
+  return createTestFrameSource({ initialState: null, render: () => element });
 }
 
 /**

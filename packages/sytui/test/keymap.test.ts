@@ -1,3 +1,4 @@
+import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -208,12 +209,7 @@ describe("public keymap facade", () => {
 
   it("publishes an authored keymap on the app facade", async () => {
     const app = createSourceApp({
-      source: staticSource({
-        kind: "text",
-        key: null,
-        props: { text: "ready" },
-        children: [],
-      }),
+      source: staticSource(createElement("text", null, "ready")),
       keymap: [{ id: "app.help", title: "show help", source: "application", keys: "?" }],
     });
     expect(app.keymap?.inspection.legend).toEqual([

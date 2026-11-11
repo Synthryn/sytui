@@ -8,7 +8,7 @@ import {
   TestOutput,
   TestProcessHooks,
   waitForInput,
-} from "./public-facade-fixtures.tsx";
+} from "./public-facade-fixtures.ts";
 import { createSourceApp, runSourceApp } from "../src/host-app.ts";
 
 describe("native terminal ownership", () => {

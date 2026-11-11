@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Text } from "@sytui/jsx"
+import { createElement } from "react";
 import { type SytuiInputStream, type SytuiOutputStream } from "../src/index.ts";
 import { createSourceApp } from "../src/host-app.ts";
 import { createTestFrameSource } from "./support/host-source.ts";
@@ -52,7 +52,7 @@ describe("SyTUI public mouse capture policy", () => {
     const app = createSourceApp({
       source: createTestFrameSource({
         initialState: null,
-        render: () => Text({ text: "hello" }),
+        render: () => createElement("text", null, "hello"),
       }),
       advanced: {
         environment: {
@@ -82,7 +82,7 @@ describe("SyTUI public mouse capture policy", () => {
       createSourceApp({
         source: createTestFrameSource({
           initialState: null,
-          render: () => Text({ text: "hello" }),
+          render: () => createElement("text", null, "hello"),
         }),
         styleEnvironment: { mouse: false },
         advanced: {
@@ -157,7 +157,7 @@ describe("SyTUI public mouse capture policy", () => {
       const app = createSourceApp({
         source: createTestFrameSource({
           initialState: null,
-          render: () => Text({ text: "hello" }),
+          render: () => createElement("text", null, "hello"),
         }),
         advanced: {
           environment: {

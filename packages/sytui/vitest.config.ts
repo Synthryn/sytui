@@ -7,7 +7,7 @@ export default defineConfig({
   oxc: {
     jsx: {
       runtime: "automatic",
-      importSource: "sytui/legacy-native",
+      importSource: "sytui",
     },
   },
   test: {
@@ -15,6 +15,10 @@ export default defineConfig({
   },
   resolve: {
     alias: [
+      {
+        find: /^@sytui-test\/native-jsx\/(.+)$/u,
+        replacement: fileURLToPath(new URL("./test/support/native-jsx/$1.ts", import.meta.url)),
+      },
       {
         find: /^@sytui\/core\/_private\/interaction-admission$/u,
         replacement: fileURLToPath(
@@ -38,20 +42,6 @@ export default defineConfig({
       {
         find: /^@sytui\/jsx$/u,
         replacement: fileURLToPath(new URL("../sytui-jsx/src/index.ts", import.meta.url)),
-      },
-      {
-        find: /^sytui\/legacy-native$/u,
-        replacement: fileURLToPath(new URL("./src/legacy-native/index.ts", import.meta.url)),
-      },
-      {
-        find: /^sytui\/legacy-native\/jsx-runtime$/u,
-        replacement: fileURLToPath(new URL("./src/legacy-native/jsx-runtime.ts", import.meta.url)),
-      },
-      {
-        find: /^sytui\/legacy-native\/jsx-dev-runtime$/u,
-        replacement: fileURLToPath(
-          new URL("./src/legacy-native/jsx-dev-runtime.ts", import.meta.url),
-        ),
       },
       {
         find: /^@sytui\/jsx\/_internal\/semantic-projection$/u,

@@ -1,17 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { AgentStreamController } from "@sytui/controllers";
-import type { UIElement } from "../src/public-types.ts";
+import { createElement, type ReactNode } from "react";
 import { createSourceScheduler } from "../src/index.ts";
 import { createTestFrameSource } from "./support/host-source.ts";
 
-function element(value: string): UIElement {
-  return Object.freeze({
-    kind: "text" as const,
-    key: null,
-    props: Object.freeze({ text: value }),
-    children: Object.freeze([]),
-  });
+function element(value: string): ReactNode {
+  return createElement("text", null, value);
 }
 
 async function settle(): Promise<void> {

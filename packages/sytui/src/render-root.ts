@@ -1,56 +1,26 @@
-import {
-  DEFAULT_TERMINAL_DIMENSIONS,
-  loadNativeTextWrap,
-  type InputInteractionArtifactSnapshot,
-} from "@sytui/host-node";
+import type { InputInteractionArtifactSnapshot } from "@sytui/host-node";
 import { normalizeKeyStroke } from "@sytui/core";
-import { resolveViewportTree } from "@sytui/jsx/_internal/semantic-projection";
 import type * as PublicTypes from "./public-types.ts";
-import { synchronizeBoundInputFocus, validateInputBindings } from "./input-binding.ts";
-import type { SytuiInputAttachmentManager } from "./input-attachment.ts";
+import {
+  synchronizeBoundInputFocus,
+  validateInputBindings,
+  type SytuiInputBinding,
+} from "./input-binding.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
-import type { SytuiMeasuredScrollLookup } from "./public-types-source.ts";
-import { bindLayoutMeasure, type LayoutMeasure } from "./layout-measure.ts";
 
+/** Wrap the direct root's output with the application keymap, then validate and focus-sync the explicit input bindings. */
 export function createApplicationRenderRoot(
   canonicalRenderRoot: SytuiRenderRoot,
-  inputAttachmentManager: SytuiInputAttachmentManager,
+  inputBindings: readonly SytuiInputBinding[],
   configuredKeymap: PublicTypes.SytuiCompiledKeymap | null,
   focusedNodeId: () => bigint | null,
-  _previousArtifacts: () => InputInteractionArtifactSnapshot | null,
   recordArtifacts: (artifacts: InputInteractionArtifactSnapshot | null) => void,
-  measuredScrollFor?: (viewport: PublicTypes.UIViewport | null) => SytuiMeasuredScrollLookup,
-  measureLayout?: LayoutMeasure,
 ): SytuiRenderRoot {
-  let textWrap: ReturnType<typeof loadNativeTextWrap>;
-  let textWrapLoaded = false;
   return (root, context) => {
-    if (!textWrapLoaded) {
-      textWrap = loadNativeTextWrap();
-      textWrapLoaded = true;
-    }
-    const viewport = context.interaction.viewport ?? DEFAULT_TERMINAL_DIMENSIONS;
-    const liveRoot = resolveViewportTree(root, {
-      viewport,
-      ...(textWrap === undefined ? {} : { textWrap }),
-      ...(measureLayout === undefined
-        ? {}
-        : { measureLayout: bindLayoutMeasure(measureLayout, viewport) }),
-    });
-    const attachedRoot = inputAttachmentManager.discover(liveRoot);
-    const renderContext =
-      measuredScrollFor === undefined
-        ? context
-        : Object.freeze({
-            ...context,
-            measuredScrollFor: measuredScrollFor(context.interaction.viewport),
-          });
-    const renderedOutput = canonicalRenderRoot(attachedRoot, renderContext);
+    const renderedOutput = canonicalRenderRoot(root, context);
     let artifacts: InputInteractionArtifactSnapshot | null;
-    let inputBindings: ReturnType<SytuiInputAttachmentManager["bindings"]>;
     try {
       artifacts = mergeApplicationKeymap(renderedOutput.artifacts ?? null, configuredKeymap);
-      inputBindings = inputAttachmentManager.bindings();
       validateInputBindings(inputBindings, artifacts);
     } catch (cause: unknown) {
       try {

@@ -1,10 +1,11 @@
+import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import { resolvePublicNativeSession } from "../src/native-public-bridge.ts";
 import { acquireNativeSessionLease } from "../src/native-session-lease.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
-import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
+import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 import { createSourceApp } from "../src/host-app.ts";
 import { staticSource } from "./support/host-source.ts";
 
@@ -492,12 +493,7 @@ describe("public native session injection", () => {
 
   it("releases the second app's source subscription when the session lease rejects its start", async () => {
     const events: string[] = [];
-    const configured = staticSource({
-      kind: "text",
-      key: null,
-      props: { text: "ready" },
-      children: [],
-    });
+    const configured = staticSource(createElement("text", null, "ready"));
     const session = new FramedFakeNativeSession();
     registerLoadedNativeSession(session);
     const first = createSourceApp({

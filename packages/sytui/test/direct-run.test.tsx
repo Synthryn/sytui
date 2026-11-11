@@ -18,7 +18,7 @@ import {
   TestOutput,
   waitForFrames,
   waitForInput,
-} from "./public-facade-fixtures.tsx";
+} from "./public-facade-fixtures.ts";
 
 const directories: string[] = [];
 

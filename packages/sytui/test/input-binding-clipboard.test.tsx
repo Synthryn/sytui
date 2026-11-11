@@ -1,3 +1,4 @@
+/** @jsxImportSource @sytui-test/native-jsx */
 import { describe, expect, it } from "vitest";
 import { TextInputController, type ClipboardOperationOptions } from "@sytui/controllers";
 import {
@@ -5,7 +6,7 @@ import {
   type InputInteractionArtifactSnapshot,
   type InputKeyEvent,
 } from "@sytui/host-node";
-import type { UIElement } from "@sytui/jsx";
+import { artifactsFor } from "./support/artifacts-for.ts";
 
 import {
   cleanupInputBindingOperations,
@@ -15,26 +16,6 @@ import {
   type SytuiTextInputController,
 } from "../src/input-binding.ts";
 import { createClipboardBindingLifecycle } from "../src/input-clipboard.ts";
-import { createSytuiRenderRoot, type SytuiRenderContext } from "../src/index.ts";
-
-const renderContext: SytuiRenderContext = {
-  events: [],
-  interaction: {
-    focusedNodeId: null,
-    terminalFocused: true,
-    viewport: { columns: 20, rows: 4 },
-  },
-  previousFrame: null,
-  reason: "initial",
-};
-
-function artifactsFor(element: UIElement): InputInteractionArtifactSnapshot {
-  const rendered = createSytuiRenderRoot()(element, renderContext);
-  if (rendered.artifacts === undefined)
-    throw new Error("native render omitted interaction artifacts");
-  return createInputInteractionArtifactSnapshot(rendered.artifacts);
-}
-
 function key(
   value: string,
   modifiers: readonly ("ctrl" | "alt" | "meta" | "shift" | "super" | "hyper")[] = [],

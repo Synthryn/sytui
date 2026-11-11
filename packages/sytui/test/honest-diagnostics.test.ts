@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHostedApp } from "../src/react-app.ts";
 import { logEvent } from "../src/logging.ts";
 import { adaptPublicFailure } from "../src/error-boundary.ts";
-import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
+import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 
 const directories: string[] = [];
 

@@ -1,75 +1,19 @@
-import { EventEmitter } from "node:events";
-
 import { describe, expect, it } from "vitest";
 import { TextInputController } from "@sytui/controllers";
 import {
   InputParser,
   type InputModifier,
-  type StdioInputStream,
-  type StdioOutputStream,
 } from "@sytui/host-node";
-import { Input } from "./support/native-elements.ts";
+import { createElement } from "react";
 
 import { type SytuiTextInputController } from "../src/index.ts";
+import { appOptions, TestInput, TestOutput, waitForInput } from "./public-facade-fixtures.ts";
 import { createSourceApp } from "../src/host-app.ts";
-
-class TestInput extends EventEmitter implements StdioInputStream {
-  readonly isTTY = true;
-  columns = 70;
-  isRaw = false;
-  rows = 20;
-
-  pause(): this {
-    return this;
-  }
-
-  resume(): this {
-    return this;
-  }
-
-  setRawMode(enabled: boolean): this {
-    this.isRaw = enabled;
-    return this;
-  }
-}
-
-class TestOutput extends EventEmitter implements StdioOutputStream {
-  readonly isTTY = true;
-  columns = 20;
-  rows = 4;
-
-  write(_bytes: Uint8Array): boolean {
-    return true;
-  }
-}
-
-function appOptions(input: TestInput, output: TestOutput) {
-  return {
-    advanced: {
-      environment: {
-        inputIsTTY: true,
-        outputIsTTY: true,
-        platform: "linux" as const,
-        rawModeAvailable: true,
-        term: "xterm-256color",
-      },
-      input,
-      output,
-    },
-  };
-}
+import { createTestFrameSource } from "./support/host-source.ts";
 
 function required<Value>(value: Value | undefined): Value {
   if (value === undefined) throw new Error("parser did not emit an IME commit");
   return value;
-}
-
-async function waitForInput(input: TestInput): Promise<void> {
-  for (let attempt = 0; attempt < 32; attempt += 1) {
-    if (input.listenerCount("data") === 1) return;
-    await new Promise<void>((resolve) => setImmediate(resolve));
-  }
-  throw new Error("stdio input listener did not attach");
 }
 
 function recordingController(
@@ -90,21 +34,41 @@ function recordingController(
   };
 }
 
+function inputSource(controller: TextInputController) {
+  const source = createTestFrameSource({
+    initialState: controller.snapshot,
+    render: (state) => createElement("input", { focusable: true, value: state.value }),
+  });
+  controller.subscribe(() => source.setState(controller.snapshot));
+  return source;
+}
+
+/** The native node the direct root gives the lone `input`; explicit bindings name it. */
+async function inputNodeId(): Promise<bigint> {
+  const probe = createSourceApp({
+    ...appOptions(new TestInput(), new TestOutput()),
+    source: inputSource(new TextInputController({ value: "probe" })),
+  });
+  try {
+    await probe.start();
+    await probe.whenIdle();
+    const nodeId = probe.interaction.snapshot.focusedNodeId;
+    if (nodeId === null) throw new Error("the input did not take initial focus");
+    return nodeId;
+  } finally {
+    await probe.close();
+  }
+}
+
 describe("public input facade editor routes", () => {
   it("routes a native IME commit through the live host facade without a pre-seeded composition", async () => {
     const controller = new TextInputController({ value: "base" });
     const input = new TestInput();
+    const nodeId = await inputNodeId();
     const app = createSourceApp({
       ...appOptions(input, new TestOutput()),
-      inputBinding: { nodeId: 911n, controller },
-      source: {
-        getSnapshot: () => controller.snapshot,
-        render: (state: TextInputController["snapshot"]) => (
-          <Input id={911n} controller={controller} value={state.value} />
-        ),
-        subscribe: (listener: () => void) => controller.subscribe(() => listener()),
-        dispose: () => undefined,
-      },
+      inputBinding: { nodeId, controller },
+      source: inputSource(controller),
     });
 
     await app.start();
@@ -132,17 +96,11 @@ describe("public input facade editor routes", () => {
   it("routes native preedit phases through sync and async public interactions", async () => {
     const controller = new TextInputController({ value: "base" });
     const commandIds: string[] = [];
+    const nodeId = await inputNodeId();
     const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
-      inputBinding: { nodeId: 914n, controller: recordingController(controller, commandIds) },
-      source: {
-        getSnapshot: () => controller.snapshot,
-        render: (state: TextInputController["snapshot"]) => (
-          <Input id={914n} controller={controller} value={state.value} />
-        ),
-        subscribe: (listener: () => void) => controller.subscribe(() => listener()),
-        dispose: () => undefined,
-      },
+      inputBinding: { nodeId, controller: recordingController(controller, commandIds) },
+      source: inputSource(controller),
     });
 
     await app.start();
@@ -189,17 +147,11 @@ describe("public input facade editor routes", () => {
     const controller = new TextInputController({ value: "abcd" });
     const commandIds: string[] = [];
     const boundController = recordingController(controller, commandIds);
+    const nodeId = await inputNodeId();
     const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
-      inputBinding: { nodeId: 913n, controller: boundController },
-      source: {
-        getSnapshot: () => controller.snapshot,
-        render: (state: TextInputController["snapshot"]) => (
-          <Input id={913n} controller={controller} value={state.value} />
-        ),
-        subscribe: (listener: () => void) => controller.subscribe(() => listener()),
-        dispose: () => undefined,
-      },
+      inputBinding: { nodeId, controller: boundController },
+      source: inputSource(controller),
     });
 
     await app.start();
@@ -253,10 +205,11 @@ describe("public input facade editor routes", () => {
     const controller = new TextInputController({ value: "A😀B" });
     const clipboard: string[] = [];
     let acceptCut = false;
+    const nodeId = await inputNodeId();
     const app = createSourceApp({
       ...appOptions(new TestInput(), new TestOutput()),
       inputBinding: {
-        nodeId: 912n,
+        nodeId,
         controller,
         clipboard: {
           copy: (text) => {
@@ -269,14 +222,7 @@ describe("public input facade editor routes", () => {
           },
         },
       },
-      source: {
-        getSnapshot: () => controller.snapshot,
-        render: (state: TextInputController["snapshot"]) => (
-          <Input id={912n} controller={controller} value={state.value} />
-        ),
-        subscribe: (listener: () => void) => controller.subscribe(() => listener()),
-        dispose: () => undefined,
-      },
+      source: inputSource(controller),
     });
 
     await app.start();

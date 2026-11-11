@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineConfig, run, type SytuiConfig } from "../src/index.ts";
-import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
+import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 import { discoverConfigFile, findProjectRoot, loadConfigFile } from "../src/config/load.ts";
 import { configFromEnvironment, localeFromSystem, resolveConfig } from "../src/config/resolve.ts";
 import { validateConfig, validateConfigArgument } from "../src/config/validate.ts";

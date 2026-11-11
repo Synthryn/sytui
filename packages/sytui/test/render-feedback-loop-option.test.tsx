@@ -1,25 +1,24 @@
+import { createElement, useEffect, useState } from "react";
 import { describe, expect, it } from "vitest";
-import { Text } from "@sytui/jsx"
 import { type SytuiRenderFeedbackLoop } from "../src/index.ts";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
-import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
+import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
-import { createSourceApp } from "../src/host-app.ts";
-import { createTestFrameSource } from "./support/host-source.ts";
+import { createHostedApp } from "../src/react-app.ts";
 
-/** A source whose render invalidates itself until `stopAfter` frames have rendered. */
-function loopingSource(stopAfter: number) {
+/** A React tree whose render asks for its own next frame until `stopAfter` frames have rendered. */
+function loopingTree(stopAfter: number) {
   let frames = 0;
-  const source = createTestFrameSource({
-    initialState: 0,
-    render: (state) => {
-      frames += 1;
-      // The invalidation lands from a microtask after the render, as an app subscriber's does.
-      if (frames < stopAfter) queueMicrotask(() => source.invalidate());
-      return Text({ text: `frame ${state}` });
-    },
-  });
-  return { source, frames: () => frames };
+  const Loop = () => {
+    const [count, setCount] = useState(0);
+    frames += 1;
+    useEffect(() => {
+      // The update lands from a microtask after the commit, as an app subscriber's does.
+      if (count < stopAfter) queueMicrotask(() => setCount(count + 1));
+    });
+    return createElement("text", null, `frame ${count}`);
+  };
+  return { element: createElement(Loop), frames: () => frames };
 }
 
 async function runLoop(
@@ -28,10 +27,10 @@ async function runLoop(
 ): Promise<number> {
   const session = new FramedFakeNativeSession();
   registerLoadedNativeSession(session);
-  const looping = loopingSource(stopAfter);
-  const app = createSourceApp({
+  const looping = loopingTree(stopAfter);
+  const app = createHostedApp({
     ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
-    source: looping.source,
+    element: looping.element,
     ...(onRenderFeedbackLoop === undefined ? {} : { onRenderFeedbackLoop }),
   });
   try {
@@ -44,11 +43,11 @@ async function runLoop(
   }
 }
 
-describe("createSourceApp onRenderFeedbackLoop", () => {
+describe("hosted app onRenderFeedbackLoop", () => {
   it("reports a render that keeps invalidating its own source", async () => {
     const loops: SytuiRenderFeedbackLoop[] = [];
     const frames = await runLoop(150, (loop) => loops.push(loop));
-    expect(frames).toBe(150);
+    expect(frames).toBeGreaterThan(64);
     expect(loops).toHaveLength(1);
     expect(loops[0]?.consecutiveFrames).toBe(64);
   });

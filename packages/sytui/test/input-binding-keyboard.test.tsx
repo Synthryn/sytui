@@ -1,3 +1,4 @@
+/** @jsxImportSource @sytui-test/native-jsx */
 import { ACCESSIBILITY_REVISION } from "@sytui/spec";
 import { describe, expect, it } from "vitest";
 import { createAccessibilitySnapshot } from "@sytui/core";
@@ -9,7 +10,7 @@ import {
   type InputMouseEvent,
   type InputModifier,
 } from "@sytui/host-node";
-import { Fragment, type UIElement } from "@sytui/jsx";
+import { Fragment } from "@sytui-test/native-jsx/jsx-runtime";
 import { artifactsFor } from "./support/artifacts-for.ts";
 
 import { isSytuiError, type SytuiError } from "../src/errors.ts";

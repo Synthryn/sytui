@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { useRenderContext } from "@sytui/react";
 import { Button, Dialog, DialogTrigger, Modal } from "../src/index.ts";
 import { createHostedApp } from "../src/react-app.ts";
-import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
+import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 
 function Application(): ReactElement {
   return createElement(

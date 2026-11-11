@@ -15,7 +15,7 @@ import { resource } from "../../sytui-host-node/test/app-fixture.ts";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import { TextSelectionController } from "@sytui/controllers";
 import { describe, expect, it } from "vitest";
-import { Text } from "@sytui/jsx"
+import { createElement } from "react";
 import {
   createFacadeInteractionHost,
   createTerminalApp,
@@ -29,7 +29,7 @@ import {
 } from "@sytui/host-node";
 import { type SytuiApp } from "../src/index.ts";
 import { createNativeFacadeBridge } from "../src/native-facade.ts";
-import { TestInput, TestOutput, appOptions } from "./public-facade-fixtures.tsx";
+import { TestInput, TestOutput, appOptions } from "./public-facade-fixtures.ts";
 import {
   FramedFakeNativeSession,
   sourceFixture,
@@ -72,7 +72,7 @@ describe("ordinary application selection presentation", () => {
       initialState: { text: "CopyProbe" },
       render: (state) => {
         renders += 1;
-        return Text({ text: state.text, selectable: true });
+        return createElement("text", { selectable: true }, state.text);
       },
     });
     const app = createSourceApp({ ...appOptions(new TestInput(), new TestOutput()), source });
@@ -108,7 +108,7 @@ describe("ordinary application selection presentation", () => {
   it("does not preserve a drag across an actual same-looking source update", async () => {
     const source = createTestFrameSource({
       initialState: { text: "CopyProbe", version: 0 },
-      render: (state) => Text({ text: state.text, selectable: true }),
+      render: (state) => createElement("text", { selectable: true }, state.text),
     });
     const app = createSourceApp({ ...appOptions(new TestInput(), new TestOutput()), source });
     try {

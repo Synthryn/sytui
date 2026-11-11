@@ -1,27 +1,20 @@
 import { tuneHeapForApp } from "./process-memory.ts";
-import {
-  CommandRegistry,
-  EventDispatcher,
-  FocusManager,
-  HitTester,
-  HoverOwnerTracker,
-  resolveTheme,
-} from "@sytui/core";
+import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
 import { TextSelectionController } from "@sytui/controllers";
 import {
-  createInputInteractionArtifactSnapshot,
-  DEFAULT_TERMINAL_DIMENSIONS,
   type InputInteractionHostOptions,
   type createFacadeInteractionHost,
-  type InputInteractionArtifactSnapshot,
   type NativeAppliedCommit,
   type NodeTerminalApp,
-  predictedInitialFocus,
 } from "@sytui/host-node";
 import type * as PublicTypes from "./public-types.ts";
 import { compileKeymap, transportParserLimits } from "./keymap.ts";
-import { normalizeInputBindings } from "./input-binding.ts";
-import { createInputAttachmentManager, createInputAwareSource } from "./input-attachment.ts";
+import {
+  dispatchInputController,
+  normalizeInputBindings,
+  type SytuiInputBinding,
+} from "./input-binding.ts";
+import { cancelInputCompositions } from "./input-binding-composition.ts";
 import {
   combineInterruptCleanupFailure,
   applySytuiRunSignal,
@@ -37,18 +30,12 @@ import {
 import type { DirectFrameHost, FrameSource, SourceAppOptions } from "./host-source.ts";
 import { adaptPublicApp, adaptPublicFailure } from "./error-boundary.ts";
 import { SytuiAppError } from "./errors.ts";
-import { createLayoutMeasure, type LayoutMeasure } from "./layout-measure.ts";
-import { assertThemeTokens } from "./theme-diagnostics.ts";
 import {
   type SytuiApp,
   type SytuiInteractionOptions,
   type SytuiProcessSignal,
-  type SytuiRenderContext,
-  type SytuiRenderOptions,
-  type SytuiRenderRoot,
   type SytuiRunReceipt,
 } from "./facade-types.ts";
-import { projectedHoverOwner } from "./hover-state.ts";
 import { normalizePublicCommandInvocation, normalizePublicMouseEvent } from "./pointer-metadata.ts";
 import { createApplicationRenderRoot } from "./render-root.ts";
 import {
@@ -62,153 +49,12 @@ import {
 import { withDefaultNativeSession } from "./native-public-bridge.ts";
 import { observeRenderFeedback } from "./feedback-loop-source.ts";
 import { trackNativeRoot } from "./native-facade.ts";
-import { projectRenderTree } from "./semantic-render-lowering.ts";
 import { createNativeMeasuredScrollContext } from "./native-facade-context.ts";
-import { logEvent } from "./logging.ts";
 import { profileNativeSession } from "./profile/session.ts";
-
-export type SytuiRenderOptionsInternal = SytuiRenderOptions &
-  Readonly<{
-    readonly sessionGeneration?: bigint;
-    /** Style the target publication will focus when a render sees no focus. */
-    readonly predictInitialFocus?: boolean;
-    /** The application's preferred focus target, as publication applies it. */
-    readonly defaultFocusTarget?: (() => bigint | null) | undefined;
-  }>;
 
 type NativeResize = (columns: number, rows: number) => void;
 type FacadeInteraction = ReturnType<typeof createFacadeInteractionHost>;
 type FacadeState<State> = { app: SytuiApp<State> | null; current?: FacadeInteraction };
-
-function trackedApplicationRoot<State>(
-  canonicalRenderRoot: SytuiRenderRoot,
-  inputAttachments: ReturnType<typeof createInputAttachmentManager>,
-  configuredKeymap: Parameters<typeof createApplicationRenderRoot>[2],
-  interactionState: FacadeState<State>,
-  measured: ReturnType<typeof createNativeMeasuredScrollContext>,
-  measureLayout: LayoutMeasure,
-): ReturnType<typeof trackNativeRoot> {
-  return trackNativeRoot(
-    createApplicationRenderRoot(
-      canonicalRenderRoot,
-      inputAttachments,
-      configuredKeymap,
-      () => interactionState.current?.snapshot.focusedNodeId ?? null,
-      () => interactionState.current?.artifacts ?? measured.artifacts,
-      measured.recordArtifacts,
-      measured.forViewport,
-      measureLayout,
-    ),
-  );
-}
-
-export function createSytuiRenderRootWithProvider(
-  options: SytuiRenderOptionsInternal,
-  styleEnvironment: () => Readonly<PublicTypes.StyleEnvironment> | undefined,
-): SytuiRenderRoot {
-  const defaultViewport = options.defaultViewport ?? DEFAULT_TERMINAL_DIMENSIONS;
-  const warnedUtilities = new Set<string>();
-  const sessionGeneration = options.sessionGeneration ?? 1n;
-  let revision = 0n;
-  let committedRevision = 0n;
-  let committedArtifacts: InputInteractionArtifactSnapshot | null = null;
-  const hoverOwners = new HoverOwnerTracker();
-  return (root, context) => {
-    try {
-      const renderStyleEnvironment = styleEnvironment();
-      const themeResult = resolveTheme(options.theme, renderStyleEnvironment);
-      if (!themeResult.ok) {
-        throw new SytuiAppError({
-          code: "SYTUI_APP_RENDER_FAILURE",
-          message: themeResult.error.code,
-          remedy: themeResult.error.remedy,
-        });
-      }
-      assertThemeTokens(themeResult.value);
-      const nextRevision = revision + 1n;
-      const viewport = context.interaction.viewport ?? defaultViewport;
-      const hoveredNodeId = projectedHoverOwner(hoverOwners.ownerId, committedArtifacts, context);
-      const project = (renderContext: SytuiRenderContext) =>
-        projectRenderTree(root, renderContext, {
-          baseRevision: revision === 0n ? null : revision,
-          committedArtifacts,
-          hoveredNodeId,
-          revision: nextRevision,
-          sessionGeneration,
-          styleEnvironment: renderStyleEnvironment,
-          theme: options.theme,
-          viewport,
-          ...(options.strictUtilities === undefined
-            ? {}
-            : { strictUtilities: options.strictUtilities }),
-          onUtilityWarning: (diagnostic) => {
-            const key = `${diagnostic.elementId}\0${diagnostic.token}`;
-            if (process.env.NODE_ENV === "production" || warnedUtilities.has(key)) return;
-            warnedUtilities.add(key);
-            logEvent("warn", "sytui.style.unsupported", { ...diagnostic });
-          },
-        });
-      let { projected, semantic } = project(context);
-      // Style the target publication will focus in this frame, not the next.
-      const defaultFocusTarget = options.defaultFocusTarget?.() ?? null;
-      const predictedFocus =
-        options.predictInitialFocus === true && context.interaction.focusedNodeId === null
-          ? predictedInitialFocus(semantic.value.interaction, defaultFocusTarget)
-          : null;
-      if (predictedFocus !== null) {
-        const focused = project(
-          Object.freeze({
-            ...context,
-            interaction: Object.freeze({ ...context.interaction, focusedNodeId: predictedFocus }),
-          }),
-        );
-        // Focus styles can change eligibility; keep the prediction only when
-        // publication would still choose the same target.
-        if (
-          predictedInitialFocus(focused.semantic.value.interaction, defaultFocusTarget) ===
-          predictedFocus
-        ) {
-          ({ projected, semantic } = focused);
-        }
-      }
-      revision = nextRevision;
-      const artifacts = createInputInteractionArtifactSnapshot({
-        accessibility: semantic.value.accessibility,
-        bindings: semantic.value.interaction.bindings,
-        commandTargets: semantic.value.interaction.commandTargets,
-        focusOrder: semantic.value.interaction.focusOrder,
-        focusScopes: semantic.value.interaction.focusScopes,
-        hitRegions: semantic.value.interaction.hitRegions,
-        lifecycleTargets: Object.freeze(
-          [...projected.value.lifecycleMetadata].map(([nodeId, metadata]) =>
-            Object.freeze({ nodeId: BigInt(nodeId), metadata }),
-          ),
-        ),
-        parents: semantic.value.interaction.parents,
-        sceneRevision: projected.value.scene.revision,
-        sessionGeneration: projected.value.scene.sessionGeneration,
-        targets: semantic.value.interaction.targets,
-      });
-      return Object.freeze({
-        artifacts,
-        nativeRoot: projected.value.nativeRoot,
-        nativeFrameId: nextRevision.toString(10),
-        nativeOnly: true as const,
-        onCommit: (): void => {
-          if (nextRevision < committedRevision) return;
-          committedRevision = nextRevision;
-          committedArtifacts = artifacts;
-          hoverOwners.commit(hoveredNodeId);
-        },
-        scene: projected.value.scene,
-        syntheticNodeIds: projected.value.syntheticNodeIds,
-        targetIdentities: projected.value.targetIdentities,
-      });
-    } catch (cause: unknown) {
-      throw adaptPublicFailure(cause);
-    }
-  };
-}
 
 /** Create a source-backed app on the canonical Node host. Internal: applications enter through `run`. */
 export function createSourceApp<State>(options: SourceAppOptions<State>): SytuiApp<State> {
@@ -258,39 +104,23 @@ function directAcceptedCommit(
   };
 }
 
-/** Focus requests wait for the next publication; the invalidation makes the host render one. */
-function hostFrameSource<State>(
-  configured: FrameSource<State>,
-  attachments: ReturnType<typeof createInputAttachmentManager>,
-  measured: ReturnType<typeof createNativeMeasuredScrollContext>,
-  interactionState: FacadeState<State>,
-  measureLayout: LayoutMeasure,
-): FrameSource<State> {
-  const source = createInputAwareSource(
-    configured,
-    attachments,
-    measured.forViewport,
-    (nodeId) => {
-      interactionState.app?.interaction.focusOnPublish(nodeId);
-      source.invalidate?.("controller");
-    },
-    measureLayout,
-  );
-  return source;
-}
-
-/** The hosted source also owns the layout measure and releases it with the source. */
-function ownLayout<State>(
-  hosted: FrameSource<State>,
-  layout: { readonly dispose: () => void },
+/** Releasing the source also cancels the compositions of the explicitly bound inputs. */
+function ownInputBindings<State>(
+  source: FrameSource<State>,
+  bindings: readonly SytuiInputBinding[],
 ): FrameSource<State> {
   return Object.freeze({
-    ...hosted,
+    ...source,
     dispose: (): void => {
       try {
-        hosted.dispose();
+        cancelInputCompositions(bindings, (binding) =>
+          dispatchInputController(binding.controller, {
+            kind: "command",
+            commandId: "input.blur",
+          }),
+        );
       } finally {
-        layout.dispose();
+        source.dispose();
       }
     },
   });
@@ -304,10 +134,8 @@ function abandonApp<State>(
   interactionState: FacadeState<State>,
   assemblyState: AssemblyState<State>,
   ownedTextSelection: TextSelectionController | null,
-  layout: { readonly dispose: () => void } | null,
 ): void {
   ownedTextSelection?.dispose();
-  layout?.dispose();
   void (interactionState.app?.dispose() ?? assemblyState.assembled?.app.close())?.catch(
     () => undefined,
   );
@@ -339,14 +167,13 @@ function prepareSourceAppInputs<State>(
   );
   const explicitInputBindings = normalizeInputBindings(inputBinding, configuredInputBindings);
   const measured = createNativeMeasuredScrollContext();
-  const inputAttachments = createInputAttachmentManager(explicitInputBindings);
   return {
     actionPolicy,
     actions,
     advanced,
     configuredKeymap,
     configuredSource,
-    inputAttachments,
+    explicitInputBindings,
     jobControlOptions,
     measured,
     render,
@@ -373,7 +200,6 @@ function createSourceAppInternal<State>(
   const interactionState: FacadeState<State> = { app: null };
   const ownsTextSelection = options.textSelection === undefined;
   const textSelection = options.textSelection ?? new TextSelectionController();
-  let layout: ReturnType<typeof createLayoutMeasure> | null = null;
   try {
     const {
       actionPolicy,
@@ -381,25 +207,13 @@ function createSourceAppInternal<State>(
       advanced,
       configuredKeymap,
       configuredSource,
-      inputAttachments,
+      explicitInputBindings,
       jobControlOptions,
       measured,
       render,
       theme,
     } = prepareSourceAppInputs(options, runOwnedJobControl, processBoundaryExplicit);
-    // Presentation inputs resolve lazily: the render options and assembled app follow the source.
-    layout = createLayoutMeasure(() => ({
-      theme: canonicalRenderOptions.theme,
-      styleEnvironment: assemblyState.assembled?.app.styleEnvironment,
-    }));
-    const hosted = hostFrameSource(
-      configuredSource,
-      inputAttachments,
-      measured,
-      interactionState,
-      layout.measure,
-    );
-    const source = ownLayout(hosted, layout);
+    const source = ownInputBindings(configuredSource, explicitInputBindings);
     const interactionLifecycle = createSytuiInteractionLifecycle();
     const { canonicalRenderOptions, styledMouseEnvironment } = preparePublicRenderOptions(
       render,
@@ -407,21 +221,14 @@ function createSourceAppInternal<State>(
       options.styleEnvironment,
       advanced,
     );
-    const trackedRoot = trackedApplicationRoot(
-      source.direct?.renderRoot ??
-        createSytuiRenderRootWithProvider(
-          {
-            ...canonicalRenderOptions,
-            predictInitialFocus: true,
-            defaultFocusTarget: options.interactionOptions?.defaultFocusTarget,
-          },
-          () => assemblyState.assembled?.app.styleEnvironment,
-        ),
-      inputAttachments,
-      configuredKeymap,
-      interactionState,
-      measured,
-      layout.measure,
+    const trackedRoot = trackNativeRoot(
+      createApplicationRenderRoot(
+        source.direct.renderRoot,
+        explicitInputBindings,
+        configuredKeymap,
+        () => interactionState.current?.snapshot.focusedNodeId ?? null,
+        measured.recordArtifacts,
+      ),
     );
     bindDirectHost(source, interactionState, assemblyState, canonicalRenderOptions, options);
     const { dimensions, terminalDimensions } = preparePublicViewport(options, render);
@@ -430,7 +237,7 @@ function createSourceAppInternal<State>(
     const interactionAssembly = createSytuiAppInteraction({
       actions,
       actionPolicy,
-      bindings: () => inputAttachments.bindings(),
+      bindings: () => explicitInputBindings,
       currentArtifacts: () => interactionState.current?.artifacts ?? measured.artifacts,
       currentFocusedNodeId: () => interactionState.current?.snapshot.focusedNodeId ?? null,
       directKeys: source.direct?.events,
@@ -482,7 +289,7 @@ function createSourceAppInternal<State>(
     nativeResize = resize;
     return publicApp(lifecycle, attachedApp, source.direct);
   } catch (cause: unknown) {
-    abandonApp(interactionState, assemblyState, ownsTextSelection ? textSelection : null, layout);
+    abandonApp(interactionState, assemblyState, ownsTextSelection ? textSelection : null);
     throw adaptPublicFailure(cause);
   }
 }

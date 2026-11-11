@@ -3,7 +3,7 @@ import {
   type InputInteractionArtifactSnapshot,
 } from "@sytui/host-node";
 import { createAccessibilitySnapshot } from "@sytui/core";
-import type { UIElement } from "@sytui/jsx";
+import type { NativeNode as UIElement } from "./native-jsx/jsx-runtime.ts";
 
 const COLUMNS = 20;
 
@@ -19,7 +19,7 @@ function collect(element: UIElement, parentId: bigint | null, out: Node[]): void
   if (own !== null) out.push({ id: own, parentId, element });
   for (const child of element.children) {
     if (typeof child === "object" && child !== null && "kind" in child) {
-      collect(child as UIElement, own ?? parentId, out);
+      collect(child, own ?? parentId, out);
     }
   }
 }

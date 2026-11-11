@@ -19,10 +19,8 @@ import type {
   NativeTextSelection,
 } from "@sytui/host-node";
 import {
-  buildNativeOverlayPlan,
   type IncrementalComponentReconciler,
   type NativeOverlayPlan,
-  type NativeOverlayRequest,
   type NativeMotionIntent,
 } from "@sytui/jsx";
 import type { StyleEnvironment, StyleTheme, UnicodeProfileId } from "@sytui/core";
@@ -33,8 +31,6 @@ import {
   type NativeFacadeCommitAuthority,
 } from "./native-facade-authority.ts";
 import type { NativeFacadePendingCommit } from "./native-facade-commit.ts";
-import { nativeTargetBindings } from "./native-output-boundary.ts";
-import { projectNativeRoot } from "./native-facade-theme.ts";
 import type { UIElement } from "./public-types.ts";
 import type { DirectFrameHost, DirectOverlayRequest, FrameSource } from "./host-source.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
@@ -81,12 +77,6 @@ interface NativeOverlayReuse {
   readonly rootEpoch: string;
   /** Set by the direct path: the overlay requests the plan was made for. */
   readonly overlays?: readonly DirectOverlayRequest[];
-}
-
-interface NativeOverlaySelection {
-  readonly fullFrame: boolean;
-  readonly plan: NativeOverlayPlan | null;
-  readonly root: UIElement;
 }
 
 export function createNativeFacadeReconciler<State>(
@@ -196,95 +186,14 @@ function reconcileNativeFacade<State>(
   const followup = takeNativeOverlayFollowup(options, overlayFollowups, markFullFrame);
   if (followup !== undefined) return followup;
   if (skipNativeSelectionReconciliation(options, paint)) return null;
-  if (options.source.direct !== undefined) {
-    return reconcileDirectFrame(
-      options,
-      options.source.direct,
-      consumeFullFrame,
-      getReusableOverlay,
-      setReusableOverlay,
-      paint,
-    );
-  }
-  const preparedRoot = options.preparedRootCommit() ?? options.committedRootCommit();
-  const viewport =
-    preparedRoot?.viewport ??
-    (options.rootCommitSource === undefined ? options.viewport : options.committedViewport);
-  const root =
-    preparedRoot?.root ??
-    options.rootProvider?.() ??
-    options.source.render(options.source.getSnapshot(), {
-      viewport: Object.freeze({ ...viewport }),
-    });
-  const nativeRoot = preparedRoot?.nativeRoot ?? root;
-  const selection = selectNativeOverlayReconciliation(
+  return reconcileDirectFrame(
     options,
-    nativeRoot,
-    preparedRoot,
-    viewport,
+    options.source.direct,
     consumeFullFrame,
     getReusableOverlay,
     setReusableOverlay,
+    paint,
   );
-  const result = options.componentReconciler.reconcile(selection.root, new Map());
-  assertSelectionPaintBatch(paint, result);
-  const nativeOverlayRequest = nativeOverlayRequestFor(preparedRoot, result.root, viewport);
-  const reusedPlan =
-    selection.plan === null || nativeOverlayRequest === null ? null : selection.plan;
-  if (reusedPlan === null && selection.plan !== null) setReusableOverlay(null);
-  const artifacts = preparedRoot?.artifacts ?? options.interaction?.artifacts;
-  const targetBindings =
-    artifacts === undefined || artifacts === null
-      ? undefined
-      : nativeTargetBindings(result.handles, artifacts, preparedRoot?.targetIdentities);
-  const context = nativeCommitContext(
-    artifacts,
-    preparedRoot,
-    options.rootEpoch(),
-    viewport,
-    targetBindings,
-    options.styleEnvironment,
-    options.profile,
-    options.capabilitySnapshot?.(),
-    options.modes,
-    options.selection?.(),
-    options.unicodeProfile,
-    takeFocusReveal(options.interaction, artifacts),
-  );
-  const contextWithBaseline = nativeContextWithBaseline(context, selection.fullFrame);
-  const contextWithOverlay = cloneNativeCommitContext(
-    selectionPaintContext(paint, contextWithBaseline, reusedPlan),
-  );
-  const nativeOverlayFollowup = createNativeOverlayFollowupIfNeeded({
-    artifacts,
-    componentReconciler: options.componentReconciler,
-    context: contextWithBaseline,
-    nativeOverlayPlan: reusedPlan,
-    nativeOverlayRequest,
-    setReusableOverlay,
-    styleEnvironment: options.styleEnvironment,
-    targetIdentities: preparedRoot?.targetIdentities,
-    theme: options.theme,
-    viewport,
-  });
-  const pending = nativeFacadePendingCommit(
-    result.encoded,
-    contextWithOverlay,
-    result.motionIntents,
-    artifacts,
-    nativeOverlayFollowup,
-    reusedPlan,
-  );
-  options.pendingCommitQueue.push(withSelectionPaintTicket(pending, paint));
-  options.setNativeRootEpoch(preparedRoot?.epoch ?? options.rootEpoch());
-  options.setNativeViewportEpoch(options.committedViewportEpoch());
-  return Object.freeze({
-    submission: Object.freeze({
-      bytes: new Uint8Array(result.encoded),
-      context: contextWithOverlay,
-    }),
-    motionIntents: result.motionIntents,
-  });
 }
 
 /**
@@ -400,78 +309,6 @@ function nativeFacadePendingCommit(
   });
 }
 
-function createNativeOverlayFollowupIfNeeded(options: {
-  readonly artifacts: InputInteractionArtifactSnapshot | null | undefined;
-  readonly componentReconciler: IncrementalComponentReconciler;
-  readonly context: NativeFacadePendingCommit["context"];
-  readonly nativeOverlayPlan: NativeOverlayPlan | null;
-  readonly nativeOverlayRequest: NativeOverlayRequest | null;
-  readonly setReusableOverlay: (reuse: NativeOverlayReuse | null) => void;
-  readonly styleEnvironment: StyleEnvironment;
-  readonly targetIdentities: ReadonlyMap<string, string> | undefined;
-  readonly theme: StyleTheme;
-  readonly viewport: { readonly columns: number; readonly rows: number };
-}): ((applied: NativeAppliedCommit) => NativeFacadePendingCommit | null) | undefined {
-  if (options.nativeOverlayPlan !== null || options.nativeOverlayRequest === null) {
-    return undefined;
-  }
-  const nativeOverlayRequest = options.nativeOverlayRequest;
-  return createNativeOverlayFollowup({
-    artifacts: options.artifacts,
-    componentReconciler: options.componentReconciler,
-    context: options.context,
-    nativeOverlayRequest,
-    onPlan: (plan) => {
-      const key = nativeOverlayReuseKey(nativeOverlayRequest);
-      if (key !== null) {
-        options.setReusableOverlay({
-          key,
-          plan,
-          rootEpoch: options.context.rootEpoch,
-        });
-      }
-    },
-    styleEnvironment: options.styleEnvironment,
-    targetIdentities: options.targetIdentities,
-    theme: options.theme,
-    viewport: options.viewport,
-  });
-}
-
-function selectNativeOverlayReconciliation<State>(
-  options: NativeFacadeReconcilerOptions<State>,
-  nativeRoot: UIElement,
-  preparedRoot: NativeRootCommit | null,
-  viewport: { readonly columns: number; readonly rows: number },
-  consumeFullFrame: () => boolean,
-  getReusableOverlay: () => NativeOverlayReuse | null,
-  setReusableOverlay: (reuse: NativeOverlayReuse | null) => void,
-): NativeOverlaySelection {
-  const projectedRoot = projectNativeRoot(
-    nativeRoot,
-    options.theme,
-    options.styleEnvironment,
-    viewport,
-  );
-  const candidateOverlayRequest = nativeOverlayRequestFor(preparedRoot, projectedRoot, viewport);
-  const reusable = getReusableOverlay();
-  const reuseKey =
-    candidateOverlayRequest === null ? null : nativeOverlayReuseKey(candidateOverlayRequest);
-  const fullFrame = consumeFullFrame();
-  const plan =
-    fullFrame || reusable === null || reuseKey === null || reusable.key !== reuseKey
-      ? null
-      : canReuseNativeOverlayPlan(reusable.plan, preparedRoot, options.componentReconciler)
-        ? reusable.plan
-        : null;
-  if (plan === null) setReusableOverlay(null);
-  return Object.freeze({
-    fullFrame,
-    plan,
-    root: projectedRoot,
-  });
-}
-
 function takeNativeOverlayFollowup<State>(
   options: NativeFacadeReconcilerOptions<State>,
   overlayFollowups: NativeFacadePendingCommit[],
@@ -522,229 +359,6 @@ function nativeContextWithOverlay(
   return Object.freeze({ ...context, overlays: plan.overlays });
 }
 
-function canReuseNativeOverlayPlan(
-  plan: NativeOverlayPlan,
-  preparedRoot: NativeRootCommit | null,
-  componentReconciler: IncrementalComponentReconciler,
-): boolean {
-  const targetIdentities = preparedRoot?.targetIdentities;
-  if (targetIdentities === undefined) return false;
-  for (const binding of plan.bindings.values()) {
-    const hostIdentity = targetIdentities.get(binding.semanticNode);
-    if (hostIdentity === undefined) return false;
-    const handle = componentReconciler.handleFor(hostIdentity);
-    if (
-      handle === null ||
-      handle.node.toString(10) !== binding.nativeNode ||
-      handle.generation.toString(10) !== binding.generation
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function nativeOverlayReuseKey(request: NativeOverlayRequest): string | null {
-  const scene = request.scene;
-  const nativeRoot = request.nativeRoot;
-  if (scene === undefined || nativeRoot === undefined) return null;
-  const overlayNodeIds = new Set<string>();
-  const nodesById = new Map(scene.nodes.map((node) => [node.id, node] as const));
-  const collect = (id: string): void => {
-    if (overlayNodeIds.has(id)) return;
-    const node = nodesById.get(id);
-    if (node === undefined) return;
-    overlayNodeIds.add(id);
-    for (const child of node.children) collect(child);
-  };
-  for (const node of scene.nodes) {
-    if (node.kind === "Overlay") collect(node.id);
-  }
-  if (overlayNodeIds.size === 0) return null;
-  if (scene.nodes.some((node) => overlayNodeIds.has(node.id) && node.anchorId !== undefined)) {
-    return null;
-  }
-  const reusableInputNodeIds = new Set(
-    scene.nodes
-      .filter((node) => overlayNodeIds.has(node.id))
-      .filter((node) => node.props.kind === "input" && !node.props.multiline)
-      .map((node) => node.id),
-  );
-  const overlayTrees: unknown[] = [];
-  let hasRelativePlacement = false;
-  const collectElements = (element: UIElement, withinOverlay = false): void => {
-    if (element.kind === "overlay") {
-      if (
-        element.props.placementColumn !== undefined ||
-        element.props.placementRow !== undefined ||
-        element.props.placementRight !== undefined ||
-        element.props.placementBottom !== undefined
-      ) {
-        hasRelativePlacement = true;
-      }
-      if (!withinOverlay) overlayTrees.push(nativeOverlayElementKey(element, reusableInputNodeIds));
-    }
-    for (const child of element.children)
-      collectElements(child, withinOverlay || element.kind === "overlay");
-  };
-  collectElements(nativeRoot);
-  if (overlayTrees.length === 0 || hasRelativePlacement) return null;
-  return stringifyNativeOverlayKey({
-    columns: request.viewport.columns,
-    rows: request.viewport.rows,
-    nodes: scene.nodes
-      .filter((node) => overlayNodeIds.has(node.id))
-      .map((node) => nativeOverlaySceneKeyNode(node, reusableInputNodeIds)),
-    trees: overlayTrees,
-  });
-}
-
-function nativeOverlayElementKey(
-  element: UIElement,
-  reusableInputNodeIds: ReadonlySet<string>,
-): unknown {
-  const inputId = element.kind === "input" ? nativeOverlayElementId(element) : null;
-  return {
-    kind: element.kind,
-    key: element.key,
-    props:
-      inputId !== null && reusableInputNodeIds.has(inputId)
-        ? nativeOverlayInputKeyProps(element.props)
-        : element.props,
-    children: element.children.map((child) => nativeOverlayElementKey(child, reusableInputNodeIds)),
-  };
-}
-
-const NATIVE_INPUT_REUSE_KEYS = new Set([
-  "value",
-  "text",
-  "cursor",
-  "selection",
-  "selectionStart",
-  "selectionEnd",
-  "viewport",
-  "inputFocused",
-  "inputCursor",
-  "inputSelectionStart",
-  "inputSelectionEnd",
-  "inputViewportTopLine",
-  "inputViewportLeftColumn",
-]);
-
-function nativeOverlayInputKeyProps(props: UIElement["props"]): Readonly<Record<string, unknown>> {
-  const normalized: Record<string, unknown> = { ...props };
-  for (const key of NATIVE_INPUT_REUSE_KEYS) {
-    if (Object.hasOwn(normalized, key)) normalized[key] = "";
-  }
-  const semantics = normalized.semantics;
-  if (isNativeOverlayRecord(semantics)) normalized.semantics = { ...semantics, value: "" };
-  return normalized;
-}
-
-function nativeOverlayElementId(element: UIElement): string | null {
-  const id = element.props.id;
-  if (typeof id === "bigint" || typeof id === "number" || typeof id === "string") {
-    return String(id);
-  }
-  return null;
-}
-
-function nativeOverlaySceneKeyNode(
-  node: NonNullable<NativeOverlayRequest["scene"]>["nodes"][number],
-  reusableInputNodeIds: ReadonlySet<string>,
-): unknown {
-  if (!reusableInputNodeIds.has(node.id)) return node;
-  return {
-    ...node,
-    props: { ...node.props, value: "" },
-    semantics: node.semantics === null ? null : { ...node.semantics, value: "" },
-  };
-}
-
-function isNativeOverlayRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function stringifyNativeOverlayKey(value: unknown): string {
-  return (
-    JSON.stringify(value, (_key, nested: unknown) =>
-      typeof nested === "bigint" ? `${nested.toString(10)}n` : nested,
-    ) ?? ""
-  );
-}
-
-function nativeOverlayRequestFor(
-  preparedRoot: NativeRootCommit | null,
-  nativeRoot: UIElement,
-  viewport: { readonly columns: number; readonly rows: number },
-): NativeOverlayRequest | null {
-  const scene = preparedRoot?.scene;
-  if (scene === undefined || !containsNativeOverlay(nativeRoot)) return null;
-  return Object.freeze({
-    nativeRoot,
-    scene,
-    ...(preparedRoot?.syntheticNodeIds === undefined
-      ? {}
-      : { syntheticNodeIds: preparedRoot.syntheticNodeIds }),
-    viewport,
-  });
-}
-
-function createNativeOverlayFollowup(options: {
-  readonly artifacts: InputInteractionArtifactSnapshot | null | undefined;
-  readonly componentReconciler: IncrementalComponentReconciler;
-  readonly context: NativeFacadePendingCommit["context"];
-  readonly nativeOverlayRequest: NativeOverlayRequest;
-  readonly onPlan: (plan: NativeOverlayPlan) => void;
-  readonly styleEnvironment: StyleEnvironment;
-  readonly targetIdentities: ReadonlyMap<string, string> | undefined;
-  readonly theme: StyleTheme;
-  readonly viewport: { readonly columns: number; readonly rows: number };
-}): (applied: NativeAppliedCommit) => NativeFacadePendingCommit | null {
-  let attempted = false;
-  return (applied) => {
-    if (attempted) return null;
-    attempted = true;
-    const plan = buildNativeOverlayPlan(
-      options.nativeOverlayRequest,
-      { handles: options.componentReconciler.snapshot() },
-      { applied },
-    );
-    if (plan === null) return null;
-    const nativeRoot = options.nativeOverlayRequest.nativeRoot;
-    if (nativeRoot === undefined) return null;
-    const projectedRoot = projectNativeRoot(
-      nativeRoot,
-      options.theme,
-      options.styleEnvironment,
-      options.viewport,
-    );
-    const result = options.componentReconciler.reconcile(projectedRoot, new Map());
-    const targetBindings =
-      options.artifacts === undefined || options.artifacts === null
-        ? undefined
-        : nativeTargetBindings(result.handles, options.artifacts, options.targetIdentities);
-    options.onPlan(plan);
-    return Object.freeze({
-      bytes: new Uint8Array(result.encoded),
-      context: Object.freeze({
-        ...options.context,
-        ...(targetBindings === undefined ? {} : { targetBindings }),
-        overlays: plan.overlays,
-      }),
-      ...(options.artifacts === undefined || options.artifacts === null
-        ? {}
-        : { artifacts: options.artifacts }),
-      motionIntents: result.motionIntents,
-      nativeOverlayPlan: plan,
-    });
-  };
-}
-
-function containsNativeOverlay(root: UIElement): boolean {
-  return root.kind === "overlay" || root.children.some(containsNativeOverlay);
-}
-
 function skipNativeSelectionReconciliation<State>(
   options: NativeFacadeReconcilerOptions<State>,
   paint: NativeSelectionPaintTicket | undefined,
@@ -752,18 +366,6 @@ function skipNativeSelectionReconciliation<State>(
   if (paint === undefined) return nativeRootIsCurrent(options);
   paint.assertCurrent();
   return false;
-}
-function assertSelectionPaintBatch(
-  paint: NativeSelectionPaintTicket | undefined,
-  result: ReturnType<IncrementalComponentReconciler["reconcile"]>,
-): void {
-  if (
-    paint !== undefined &&
-    (result.usedErrorBoundary ||
-      result.motionIntents.length !== 0 ||
-      result.batch.operations.some((operation) => operation.kind !== "commit"))
-  )
-    throw new Error("native selection paint attempted a semantic mutation");
 }
 function selectionPaintContext(
   paint: NativeSelectionPaintTicket | undefined,

@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.sytui.json",
-  "compilerOptions": { "jsxImportSource": "sytui/legacy-native", "noEmit": true },
+  "compilerOptions": { "jsxImportSource": "sytui", "noEmit": true },
   "include": ["src/**/*.ts", "test/**/*.ts", "test/**/*.tsx"]
 }
