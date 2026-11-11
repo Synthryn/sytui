@@ -39,6 +39,14 @@ const MAX_SELECTION_CELLS = 1_000_000;
 const MAX_SELECTION_SPANS = MAX_SELECTION_CELLS;
 const MAX_SELECTION_TEXT_BYTES = 65_536;
 const MAX_SELECTION_TEXT_UNITS = 1_000_000;
+const EMPTY_CELL: TextSelectionCell = Object.freeze({
+  kind: "empty",
+  spanId: null,
+  headOffset: null,
+  selectable: false,
+  selected: false,
+  rendererSelected: false,
+});
 interface ExpectedCell {
   readonly span: TextSelectionSpan;
   readonly offset: number;
@@ -274,6 +282,7 @@ function normalizeCell(
   } else if (!cellMatchesSpan(cell, expectedCell, byId, selectable, selected, rendererSelected)) {
     throw new RangeError(`text selection cell ${String(index)} does not match its span`);
   }
+  if (expectedCell === undefined) return EMPTY_CELL;
   return Object.freeze({
     kind: cell.kind,
     spanId: cell.spanId,

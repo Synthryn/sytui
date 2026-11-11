@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { normalizeFrame } from "../src/text-selection-frame.ts";
 import { TextSelectionController, type TextSelectionFrame } from "../src/text-selection.ts";
 import { MAX_CONTROLLER_LISTENERS } from "../src/shared.ts";
 
@@ -273,5 +274,57 @@ describe("TextSelectionController", () => {
           },
         }),
     ).toThrow(/does not match its span/);
+  });
+
+  it("normalizes cell tables to the same frozen values and shares empty cells", () => {
+    const normalized = normalizeFrame({
+      unicodeProfile: "sytui-unicode-17-narrow-v1",
+      columns: 4,
+      rows: 2,
+      spans: [
+        { id: "a", row: 0, column: 0, width: 1, text: "a", selectable: true, selected: true },
+        { id: "w", row: 0, column: 1, width: 2, text: "界", selectable: false },
+      ],
+      cells: [
+        { kind: "head", spanId: "a", headOffset: null, selectable: true, selected: true },
+        { kind: "head", spanId: "w", headOffset: null },
+        { kind: "continuation", spanId: "w", headOffset: 1 },
+        { kind: "empty", spanId: null, headOffset: null },
+        ...Array.from({ length: 4 }, () => ({
+          kind: "empty" as const,
+          spanId: null,
+          headOffset: null,
+          selectable: false,
+        })),
+      ],
+    });
+    const empty = {
+      kind: "empty",
+      spanId: null,
+      headOffset: null,
+      selectable: false,
+      selected: false,
+      rendererSelected: false,
+    };
+    expect(normalized?.cells).toEqual([
+      {
+        kind: "head",
+        spanId: "a",
+        headOffset: null,
+        selectable: true,
+        selected: true,
+        rendererSelected: false,
+      },
+      { ...empty, kind: "head", spanId: "w" },
+      { ...empty, kind: "continuation", spanId: "w", headOffset: 1 },
+      empty,
+      empty,
+      empty,
+      empty,
+      empty,
+    ]);
+    expect(Object.isFrozen(normalized?.cells)).toBe(true);
+    expect(normalized?.cells?.every((cell) => Object.isFrozen(cell))).toBe(true);
+    expect(normalized?.cells?.[3]).toBe(normalized?.cells?.[7]);
   });
 });
