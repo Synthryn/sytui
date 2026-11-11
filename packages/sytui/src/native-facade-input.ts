@@ -11,7 +11,6 @@ import type {
   NodeTerminalNativeInputResult,
   SemanticEvent,
 } from "@sytui/host-node";
-import type { UIElement } from "./public-types.ts";
 import type { DirectInputHooks } from "./direct-events.ts";
 import { isCtrlCInterruptKey } from "./interrupt-key.ts";
 import { routeNativeInputRecordsInOrder } from "./native-facade-input-records.ts";
@@ -733,53 +732,4 @@ function nativePointerId(value: bigint): number {
   if (value < 0n || value > 0x7fffffffn)
     throw new RangeError("native pointer identifier exceeds the TypeScript route bound");
   return Number(value);
-}
-
-/**
- * The public renderer accepts text primitives with child content, while the
- * retained native tree represents text as a leaf. Lower the compatible form
- * without changing the public render tree or its interaction artifacts.
- */
-export function lowerNativeElement(element: UIElement): UIElement {
-  const children = element.children.map((child) => lowerNativeElement(child));
-  if (element.children.length === 0 && element.kind !== "text") return element;
-
-  const childrenChanged = children.some((child, index) => child !== element.children[index]);
-  if (element.kind !== "text") {
-    return childrenChanged
-      ? Object.freeze({ ...element, children: Object.freeze(children) })
-      : element;
-  }
-
-  const { text: _text, ...viewProps } = element.props;
-  const ownText = typeof element.props.text === "string" ? element.props.text : "";
-  const firstChild = children[0];
-  const firstChildText =
-    firstChild !== undefined &&
-    firstChild.kind === "text" &&
-    firstChild.children.length === 0 &&
-    Object.keys(firstChild.props).every((name) => name === "text") &&
-    typeof firstChild.props.text === "string"
-      ? firstChild.props.text
-      : null;
-  const nativeChildren =
-    ownText.length === 0 || firstChildText === null
-      ? children
-      : Object.freeze([
-          Object.freeze({
-            ...firstChild,
-            props: Object.freeze({ ...firstChild.props, text: `${ownText}${firstChildText}` }),
-          }),
-          ...children.slice(1),
-        ]);
-  const nativeProps =
-    ownText.length === 0 || firstChildText !== null
-      ? viewProps
-      : Object.freeze({ ...viewProps, text: ownText });
-  return Object.freeze({
-    ...element,
-    kind: "view",
-    props: nativeProps,
-    children: Object.freeze(nativeChildren),
-  });
 }
