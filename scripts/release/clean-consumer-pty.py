@@ -96,8 +96,6 @@ def visible(text):
 
 pump(lambda o: "count: 0" in visible(o), "initial frame 'count: 0'")
 time.sleep(0.3)
-os.write(fd, b"\t")
-time.sleep(0.3)
 os.write(fd, b"\r")
 pump(lambda o: "count: 1" in visible(o), "'count: 1' after pressing Enter")
 time.sleep(0.3)
