@@ -5,14 +5,14 @@ Root tooling, grouped by role. A test sits next to the script it covers
 unless noted. Package-owned scripts live in `packages/*/scripts/`, not here.
 Every script resolves the repository root two levels up (`../..`).
 
-| Directory  | Role                                                                                                                  |
-| ---------- | --------------------------------------------------------------------------------------------------------------------- |
-| `check/`   | Gates and validators run by `npm run check` and CI                                                                    |
-| `spec/`    | Spec hash ledger, generated spec/native artifacts and portable fixtures                                               |
-| `build/`   | Package/native build orchestration and local developer helpers                                                        |
-| `release/` | Release contract, packaged closure, publish staging                                                                   |
-| `bench/`   | Performance budgets and benchmark drivers (`npm run check:perf`, `bench:*`)                                           |
-| `ci/`      | Forgejo workflow helpers                                                                                              |
+| Directory  | Role                                                                        |
+| ---------- | --------------------------------------------------------------------------- |
+| `check/`   | Gates and validators run by `npm run check` and CI                          |
+| `spec/`    | Spec hash ledger, generated spec/native artifacts and portable fixtures     |
+| `build/`   | Package/native build orchestration and local developer helpers              |
+| `release/` | Release contract, packaged closure, publish staging                         |
+| `bench/`   | Performance budgets and benchmark drivers (`npm run check:perf`, `bench:*`) |
+| `ci/`      | Forgejo workflow helpers                                                    |
 
 ## check/
 
@@ -35,25 +35,25 @@ Every script resolves the repository root two levels up (`../..`).
 
 Run by `npm run qualification`; receipts are recorded with `npm run qualification:receipt`.
 
-| File                                                                                                                                                                                                                                                                                         | Purpose                                                                   |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `harness.mjs`, `screen-model.mjs`, `kitty-model.mjs` (+ test), `probe-replies.mjs` (+ test), `pty-run.py`                                                                                                                                                                                    | Headless PTY harness: scripted terminal, screen and Kitty-graphics models |
-| `pixel-assert.mjs` (+ test), `x11-shot.sh`                                                                                                                                                                                                                                                   | Pixel assertions and X11 screenshots of a real terminal                   |
-| `ssh-route.mjs`                                                                                                                                                                                                                                                                              | SSH-route runner for the scenario fixture                                 |
-| `physical-receipt.mjs`                                                                                                                                                                                                                                                                       | Records a named physical-terminal receipt (kitty/ghostty) on a Mac        |
-| `wezterm-windows-receipt.mjs`, `wezterm-conpty-receipt.mjs`, `wezterm-windows/`                                                                                                                                                                                                              | WezTerm-on-Windows route receipts (operator-run)                          |
+| File                                                                                                                                                                                                                             | Purpose                                                                   |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `harness.mjs`, `screen-model.mjs`, `kitty-model.mjs` (+ test), `probe-replies.mjs` (+ test), `pty-run.py`                                                                                                                        | Headless PTY harness: scripted terminal, screen and Kitty-graphics models |
+| `pixel-assert.mjs` (+ test), `x11-shot.sh`                                                                                                                                                                                       | Pixel assertions and X11 screenshots of a real terminal                   |
+| `ssh-route.mjs`                                                                                                                                                                                                                  | SSH-route runner for the scenario fixture                                 |
+| `physical-receipt.mjs`                                                                                                                                                                                                           | Records a named physical-terminal receipt (kitty/ghostty) on a Mac        |
+| `wezterm-windows-receipt.mjs`, `wezterm-conpty-receipt.mjs`, `wezterm-windows/`                                                                                                                                                  | WezTerm-on-Windows route receipts (operator-run)                          |
 | `buttons.test.mjs`, `opacity-default-canvas.test.mjs`, `overlay-occlusion.test.mjs`, `routes.test.mjs`, `scenarios.test.mjs`, `showcase.test.mjs`, `showcase-pixels.test.mjs`, `transforms.test.mjs`, `wezterm-profile.test.mjs` | Qualification scenario tests                                              |
-| `fixtures/`, `receipts/`                                                                                                                                                                                                                                                                     | Scenario apps, golden screens and recorded receipts                       |
+| `fixtures/`, `receipts/`                                                                                                                                                                                                         | Scenario apps, golden screens and recorded receipts                       |
 
 ## spec/
 
-| Script                                                                 | Purpose and caller                                                                                 |
-| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `spec-hashes.mjs` (+ test)                                             | Verifies the `spec/` hash ledger; `npm run spec:hashes`                                            |
-| `generate-semantic-artifacts.mjs`                                      | Generates semantic-contract artifacts; `@sytui/spec` `semantic:*` scripts                          |
-| `generate-native-authoring-data.mjs`                                   | Generates the engine's style authoring data; `npm run native:authoring-data:check`                 |
-| `generate-linebreak-tables.mjs` (+ test)                               | Reproduces the Unicode line-break tables in `sytui-engine`; test imported by `check-rust.test.mjs` |
-| `generate-tailwind-records.mjs`                                        | Compiler record fixtures for the contract test                                                     |
+| Script                                   | Purpose and caller                                                                                 |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `spec-hashes.mjs` (+ test)               | Verifies the `spec/` hash ledger; `npm run spec:hashes`                                            |
+| `generate-semantic-artifacts.mjs`        | Generates semantic-contract artifacts; `@sytui/spec` `semantic:*` scripts                          |
+| `generate-native-authoring-data.mjs`     | Generates the engine's style authoring data; `npm run native:authoring-data:check`                 |
+| `generate-linebreak-tables.mjs` (+ test) | Reproduces the Unicode line-break tables in `sytui-engine`; test imported by `check-rust.test.mjs` |
+| `generate-tailwind-records.mjs`          | Compiler record fixtures for the contract test                                                     |
 
 ## build/
 
@@ -88,7 +88,7 @@ Run by `npm run qualification`; receipts are recorded with `npm run qualificatio
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | `check-budgets.mjs` (+ test), `budgets.json`, `baseline.json`          | Performance budget gate; `npm run check:perf`, `perf.yml`                       |
 | `run.mjs` (+ test)                                                     | Scenario driver for frame benchmarks; `check-budgets.mjs`                       |
-| `commit.mjs`                                                           | `sytui/testing` commit cost benchmark; run by hand                             |
+| `commit.mjs`                                                           | `sytui/testing` commit cost benchmark; run by hand                              |
 | `completion.mjs` (+ test)                                              | Paired commit-completion campaign; `npm run bench:completion`                   |
 | `pty-latency/run.mjs`, `probes.mjs`, `stats.mjs` (+ test), `fixtures/` | Real-PTY keypress/leaf-update latency; `npm run bench:pty`, `check-budgets.mjs` |
 

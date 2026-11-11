@@ -12,14 +12,14 @@ import {
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
-test("extractFence returns the first block of a language after the heading", () => {
+void test("extractFence returns the first block of a language after the heading", () => {
   const markdown = "```tsx\nwrong\n```\n## Here\n\n```sh\nno\n```\n```tsx\nyes\n```\n";
   assert.equal(extractFence(markdown, "## Here\n", "tsx"), "yes\n");
   assert.throws(() => extractFence(markdown, "## Missing\n", "tsx"), /heading not found/u);
   assert.throws(() => extractFence(markdown, "## Here\n", "json"), /no json block/u);
 });
 
-test("the getting-started sample still splits into an importable App and its run entry", () => {
+void test("the getting-started sample still splits into an importable App and its run entry", () => {
   const main = extractFence(
     readFileSync(join(ROOT, "docs/getting-started.md"), "utf8"),
     "## A first app\n",
@@ -31,7 +31,7 @@ test("the getting-started sample still splits into an importable App and its run
   assert.throws(() => appModule("function App() {}\n"), /no longer defines App/u);
 });
 
-test("the closure is leaves-first, ends with sytui and only names local packages", () => {
+void test("the closure is leaves-first, ends with sytui and only names local packages", () => {
   const names = closureDirectories(ROOT).map((directory) =>
     JSON.parse(readFileSync(join(directory, "package.json"), "utf8")),
   );
@@ -46,7 +46,7 @@ test("the closure is leaves-first, ends with sytui and only names local packages
   }
 });
 
-test("native packages match only the host they install on", () => {
+void test("native packages match only the host they install on", () => {
   const darwin = { os: ["darwin"], cpu: ["arm64"] };
   const gnu = { os: ["linux"], cpu: ["arm64"], libc: ["glibc"] };
   const host = { platform: "linux", arch: "arm64", glibc: true };

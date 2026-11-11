@@ -24,9 +24,9 @@ import {
   createInterruptLifecycle,
   installInterruptHandlers,
   installProcessFailureHandlers,
-  escalateProcessSignal,
   resolveRunProcessBoundary,
 } from "./app-lifecycle.ts";
+import { escalateProcessSignal } from "./app-process-hooks.ts";
 import type { DirectFrameHost, FrameSource, SourceAppOptions } from "./host-source.ts";
 import { adaptPublicApp, adaptPublicFailure } from "./error-boundary.ts";
 import { SytuiAppError } from "./errors.ts";

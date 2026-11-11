@@ -114,8 +114,9 @@ export class NativeFacadeOperations<State> {
           (attempt) => this.receiveAcceptedPublication(attempt),
         );
       }
-      runtime.removeRootCommit =
-        runtime.rootCommitSource.subscribe((commit) => this.queueRootCommit(commit));
+      runtime.removeRootCommit = runtime.rootCommitSource.subscribe((commit) =>
+        this.queueRootCommit(commit),
+      );
     } catch (error: unknown) {
       retireFailedPublicationSubscriptions(
         error,

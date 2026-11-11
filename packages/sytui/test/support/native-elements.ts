@@ -32,13 +32,17 @@ export function Button(props: ButtonProps): UIElement {
     keyboardRoutes: [{ keys: ["Enter"] }, { keys: [" "] }],
     pointerRoutes: [{ gesture: "activate", button: "primary" }],
   };
-  const children = typeof rest.children === "string" ? Text({ text: rest.children }) : rest.children;
+  const children =
+    typeof rest.children === "string" ? Text({ text: rest.children }) : rest.children;
   return View({
     ...rest,
     label,
     className: rest.className ?? "focus:inverse",
     children,
-    style: { ...rest.style, interaction: { ...rest.style?.interaction, disabled, focusable: true } },
+    style: {
+      ...rest.style,
+      interaction: { ...rest.style?.interaction, disabled, focusable: true },
+    },
     semantics: { ...rest.semantics, role: "button", label, ...(disabled ? { disabled } : {}) },
     bindings: rest.bindings ?? [binding],
   });

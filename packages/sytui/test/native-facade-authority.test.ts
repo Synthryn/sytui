@@ -21,7 +21,6 @@ describe("nativeFacadeCommitAuthority", () => {
     });
     expect(authority).toMatchObject({ rootEpoch: "7", columns: 211, rows: 49 });
   });
-
 });
 
 describe("abortNativeRootByEpoch", () => {

@@ -3,6 +3,7 @@ import {
   type InputInteractionArtifactSnapshot,
 } from "@sytui/host-node";
 import { createAccessibilitySnapshot } from "@sytui/core";
+import { isSemanticRole, type SemanticRole } from "@sytui/spec";
 import type { NativeNode as UIElement } from "./native-jsx/jsx-runtime.ts";
 
 const COLUMNS = 20;
@@ -11,6 +12,29 @@ interface Node {
   readonly id: bigint;
   readonly parentId: bigint | null;
   readonly element: UIElement;
+}
+
+function record(value: unknown): Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null
+    ? Object.fromEntries(Object.entries(value))
+    : {};
+}
+
+function semanticsOf(element: UIElement): { readonly name: string; readonly role: SemanticRole } {
+  const { name, role } = record(element.props.semantics);
+  return {
+    name: typeof name === "string" ? name : "",
+    role:
+      typeof role === "string" && isSemanticRole(role)
+        ? role
+        : element.kind === "input"
+          ? "textbox"
+          : "group",
+  };
+}
+
+function isFocusable(element: UIElement): boolean {
+  return record(record(element.props.style).interaction).focusable === true;
 }
 
 function collect(element: UIElement, parentId: bigint | null, out: Node[]): void {
@@ -36,27 +60,18 @@ export function artifactsFor(root: UIElement): InputInteractionArtifactSnapshot 
     focusedNodeId: null,
     fullResync: true,
     nodes: nodes.map(({ id, parentId, element }) => {
-      const semantics = element.props.semantics as
-        | { readonly name?: string; readonly role?: string }
-        | undefined;
       return {
         id,
         parentId,
-        role: semantics?.role ?? (element.kind === "input" ? "textbox" : "group"),
-        name: semantics?.name ?? "",
+        ...semanticsOf(element),
         state: { checked: null, disabled: false, expanded: null, selected: false },
       };
     }),
     revision: 0n,
     sessionGeneration: 0n,
-  } as Parameters<typeof createAccessibilitySnapshot>[0]);
-  if (!accessibility.ok) throw new Error(accessibility.error.code);
-  const focusable = nodes.filter(({ element }) => {
-    const style = element.props.style as
-      | { readonly interaction?: { readonly focusable?: boolean } }
-      | undefined;
-    return style?.interaction?.focusable === true;
   });
+  if (!accessibility.ok) throw new Error(accessibility.error.code);
+  const focusable = nodes.filter(({ element }) => isFocusable(element));
   return createInputInteractionArtifactSnapshot({
     accessibility: accessibility.value,
     bindings: [],

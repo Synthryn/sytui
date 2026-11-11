@@ -34,6 +34,23 @@ export type PublicNativePointerAdmission = Readonly<{
   readonly route: TerminalAppInputRouteIdentity;
 }>;
 
+function createSelectionKeyAsync(
+  textSelection: TextSelectionController,
+  onKey: InputInteractionHostOptions["onKey"],
+  onKeyAsync: InputInteractionHostOptions["onKeyAsync"],
+  onSelectionChange: (decision: SelectionInputDecision) => void,
+): NonNullable<InputInteractionHostOptions["onKeyAsync"]> {
+  return async (event) => {
+    const customHandled = onKeyAsync === undefined ? onKey?.(event) : await onKeyAsync(event);
+    if (customHandled === true) return true;
+    if (!textSelection.active && !textSelection.focused) return false;
+    const selected = textSelection.dispatchKeyboard(event);
+    if (selected.handled)
+      onSelectionChange({ event, handled: selected.handled, changed: selected.changed });
+    return selected.handled;
+  };
+}
+
 export function createPublicInteraction(
   existingInteractionOptions: InputInteractionHostOptions | undefined,
   interactionOptions: ReturnType<typeof createActionInteractionOptions>,
@@ -90,16 +107,12 @@ export function createPublicInteraction(
                     return dispatchSelectionKeyboard(textSelection, event, onSelectionChange);
                   },
                 }),
-            onKeyAsync: async (event) => {
-              const customHandled =
-                onKeyAsync === undefined ? onKey?.(event) : await onKeyAsync(event);
-              if (customHandled === true) return true;
-              if (!textSelection.active && !textSelection.focused) return false;
-              const selected = textSelection.dispatchKeyboard(event);
-              if (selected.handled)
-                onSelectionChange({ event, handled: selected.handled, changed: selected.changed });
-              return selected.handled;
-            },
+            onKeyAsync: createSelectionKeyAsync(
+              textSelection,
+              onKey,
+              onKeyAsync,
+              onSelectionChange,
+            ),
             ...(asyncOnlyCustomMouse
               ? { onMouse: undefined }
               : {

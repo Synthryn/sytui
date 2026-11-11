@@ -529,7 +529,10 @@ void test("rejects no-op and partial critical release scripts", () => {
         "npm run protocol:check --workspace=@sytui/spec && npm run check:retained-host-removal",
       );
       const missingDependencyCheck = canonicalCheck.replace("npm run check:dependencies && ", "");
-      const missingCheck = canonicalCheck.replace("npm run protocol:check --workspace=@sytui/spec && ", "");
+      const missingCheck = canonicalCheck.replace(
+        "npm run protocol:check --workspace=@sytui/spec && ",
+        "",
+      );
       const alteredCheck = canonicalCheck.replace(
         "npm run tailwind:property-order:check",
         "npm run tailwind:property-order:check --write",

@@ -7,6 +7,10 @@ import { createHostedApp } from "../src/react-app.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 import type { SytuiTheme } from "../src/public-types-style.ts";
 
+const Throws = (): never => {
+  throw new Error("secret-token missing required semantic tokens: canvas");
+};
+
 function runtimeTheme(theme: StyleTheme): SytuiTheme {
   const result = { ...theme, tokens: DEFAULT_THEME.tokens };
   // Exercise the runtime boundary exactly as an untyped JavaScript consumer can.
@@ -50,22 +54,19 @@ const incompleteTheme = {
 } satisfies StyleTheme;
 
 describe("public theme render errors", () => {
-  it(
-    "accepts themes that use the terminal default color without declaring it",
-    async () => {
-      const theme: StyleTheme = {
-        ...DEFAULT_THEME,
-        id: "public-facade-default-color-theme",
-        mode: "dark",
-        tokens: Object.fromEntries(
-          Object.entries(DEFAULT_THEME.tokens).filter(([name]) => name !== "default"),
-        ),
-        branches: {},
-      };
+  it("accepts themes that use the terminal default color without declaring it", async () => {
+    const theme: StyleTheme = {
+      ...DEFAULT_THEME,
+      id: "public-facade-default-color-theme",
+      mode: "dark",
+      tokens: Object.fromEntries(
+        Object.entries(DEFAULT_THEME.tokens).filter(([name]) => name !== "default"),
+      ),
+      branches: {},
+    };
 
-      expect(await reactFailure("start", theme)).toBeNull();
-    },
-  );
+    expect(await reactFailure("start", theme)).toBeNull();
+  });
 
   it.each(["start", "run"] as const)(
     "reports safe missing tokens from React %s",
@@ -93,9 +94,6 @@ describe("public theme render errors", () => {
   });
 
   it("preserves unrelated render messages without misclassifying them as themes", async () => {
-    const Throws = (): never => {
-      throw new Error("secret-token missing required semantic tokens: canvas");
-    };
     const unrelated = await reactFailure("start", DEFAULT_THEME, createElement(Throws));
     expect(unrelated).toMatchObject({
       code: "SYTUI_APP_RENDER_FAILURE",

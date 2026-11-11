@@ -53,12 +53,13 @@ describe("a closed modal dialog", () => {
         routeGeneration: "1",
         type: "key",
       });
-      expect(closed.ok && closed.value.handled).toBe(true);
+      expect(closed).toMatchObject({ ok: true, value: { handled: true } });
       await app.whenIdle();
       expect(app.interaction.snapshot.focusedNodeId).toBe(open);
       expect(modal()).toEqual([]);
       expect(app.interaction.artifacts?.focusScopes.map((scope) => scope.id)).toEqual(["root"]);
-      expect(nodes().some((node) => node.role === "dialog" || node.name === "apply")).toBe(false);
+      expect(nodes().map((node) => node.role)).not.toContain("dialog");
+      expect(nodes().map((node) => node.name)).not.toContain("apply");
     } finally {
       await app.close();
     }
@@ -118,9 +119,9 @@ describe("Text selectable", () => {
     await app.start();
     await app.whenIdle();
     try {
-      const spans = selection.snapshot.frame?.spans ?? [];
-      expect(spans.map((span) => span.text).join("")).toBe("words");
-      expect(spans.every((span) => span.selectable)).toBe(true);
+      const spans = selection.snapshot.frame?.spans;
+      expect(spans?.map((span) => span.text).join("")).toBe("words");
+      expect(spans?.every((span) => span.selectable)).toBe(true);
     } finally {
       await app.close();
     }

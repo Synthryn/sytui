@@ -67,7 +67,7 @@ if (!parity.ok) throw new Error(parity.error.remedy);
 
 Use one of the allowlisted semantic cases (`navigation`, `text-editing`, or
 `keyboard-chord`) for an intentional keyboard-only command. A missing decision
-fails with the command ID and a repair suggestion. 
+fails with the command ID and a repair suggestion.
 
 ## Scenarios
 

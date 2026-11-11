@@ -83,26 +83,27 @@ async function dashboard(nav) {
   }
 }
 
+function Transcript({ current }) {
+  // A fixed sidebar leaves the transcript column narrower than the frame, so each text
+  // entry wraps at a width that is not the viewport's.
+  return createElement(
+    "view",
+    { className: "flex flex-row gap-1 p-1" },
+    createElement(
+      "view",
+      { className: "flex flex-col w-24" },
+      createElement("text", null, "sessions"),
+    ),
+    createElement(
+      "view",
+      { className: "flex flex-col gap-1 grow" },
+      current.map((text, i) => createElement("text", { key: i }, text)),
+    ),
+  );
+}
+
 async function transcript() {
   let entries = Array.from({ length: TRANSCRIPT_ENTRIES }, (_, i) => sentence(i, 40));
-  const Transcript = ({ current }) => {
-    // A fixed sidebar leaves the transcript column narrower than the frame, so each text
-    // entry wraps at a width that is not the viewport's.
-    return createElement(
-      "view",
-      { className: "flex flex-row gap-1 p-1" },
-      createElement(
-        "view",
-        { className: "flex flex-col w-24" },
-        createElement("text", null, "sessions"),
-      ),
-      createElement(
-        "view",
-        { className: "flex flex-col gap-1 grow" },
-        current.map((text, i) => createElement("text", { key: i }, text)),
-      ),
-    );
-  };
   const view = await render(createElement(Transcript, { current: entries }), {
     columns: 120,
     rows: 50,

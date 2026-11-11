@@ -364,7 +364,9 @@ if (invokedPath === import.meta.url) {
       throw new Error("usage: clean-consumer.mjs [linux | pack <dir> | check <dir>]");
     }
   } catch (error) {
-    process.stderr.write(`clean-consumer: ${error instanceof Error ? error.message : error}\n`);
+    process.stderr.write(
+      `clean-consumer: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
     process.exitCode = 1;
   }
 }

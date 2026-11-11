@@ -4,7 +4,6 @@ import type {
   NodeTerminalNativeInputResult,
 } from "@sytui/host-node";
 
-import type { NativeRootCommitSource } from "./native-root.ts";
 import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
 import type { DirectInputHooks } from "./direct-events.ts";
 

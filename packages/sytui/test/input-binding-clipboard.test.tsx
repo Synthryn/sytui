@@ -1,11 +1,7 @@
 /** @jsxImportSource @sytui-test/native-jsx */
 import { describe, expect, it } from "vitest";
 import { TextInputController, type ClipboardOperationOptions } from "@sytui/controllers";
-import {
-  createInputInteractionArtifactSnapshot,
-  type InputInteractionArtifactSnapshot,
-  type InputKeyEvent,
-} from "@sytui/host-node";
+import { type InputInteractionArtifactSnapshot, type InputKeyEvent } from "@sytui/host-node";
 import { artifactsFor } from "./support/artifacts-for.ts";
 
 import {

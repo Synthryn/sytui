@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import { createAccessibilitySnapshot } from "@sytui/core";
 import { TextInputController } from "@sytui/controllers";
 import {
-  createInputInteractionArtifactSnapshot,
   type InputInteractionArtifactSnapshot,
   type InputKeyEvent,
   type InputMouseEvent,
