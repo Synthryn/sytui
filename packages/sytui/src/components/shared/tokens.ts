@@ -5,8 +5,10 @@
  *
  * | token | used for |
  * |---|---|
- * | `background` / `foreground` | the surface and its default text |
+ * | `background` / `foreground` | the page and its default text |
+ * | `card` | a raised surface on the page: panels, example frames, code blocks |
  * | `primary` / `primary-foreground` | the main action, selected and checked fills, and the text on them |
+ * | `secondary` / `secondary-foreground` | a lower-emphasis action and the text on it |
  * | `muted` / `muted-foreground` | quiet surfaces (tracks, keycaps) and secondary text (descriptions) |
  * | `border` | outlines and separators |
  * | `ring` | the focus indicator colour (`text-ring`) |
@@ -24,8 +26,11 @@
 export const COMPONENT_TOKENS = [
   "background",
   "foreground",
+  "card",
   "primary",
   "primary-foreground",
+  "secondary",
+  "secondary-foreground",
   "muted",
   "muted-foreground",
   "border",
@@ -39,16 +44,19 @@ export type ComponentToken = (typeof COMPONENT_TOKENS)[number];
 /** The dark default value of every token. */
 export const DEFAULT_COMPONENT_THEME: Readonly<Record<`--color-${ComponentToken}`, string>> =
   Object.freeze({
-    "--color-background": "#09090b",
-    "--color-foreground": "#fafafa",
-    "--color-primary": "#38bdf8",
-    "--color-primary-foreground": "#082f49",
-    "--color-muted": "#27272a",
+    "--color-background": "#18181b",
+    "--color-foreground": "#f4f4f5",
+    "--color-card": "#222226",
+    "--color-primary": "#4f46e5",
+    "--color-primary-foreground": "#ffffff",
+    "--color-secondary": "#34343a",
+    "--color-secondary-foreground": "#f4f4f5",
+    "--color-muted": "#2a2a2f",
     "--color-muted-foreground": "#a1a1aa",
     "--color-border": "#3f3f46",
-    "--color-ring": "#38bdf8",
-    "--color-destructive": "#ef4444",
-    "--color-destructive-foreground": "#fafafa",
+    "--color-ring": "#a5b4fc",
+    "--color-destructive": "#dc2626",
+    "--color-destructive-foreground": "#ffffff",
   });
 
 /** `@theme { ... }` CSS declaring every token, with `overrides` replacing default values. */

@@ -79,7 +79,8 @@ async function interact(view: Mounted, into: Set<string>, hoverDelay: number): P
   const first = view
     .frame()
     .split("\n")
-    .map((line) => line.trim())
+    // Controls laid out in a row share a line: the text of the first one is the target.
+    .map((line) => line.trim().split(/\s{2,}/u)[0] ?? "")
     .find((line) => line !== "");
   const target = first === undefined ? null : view.queryByText(first, { exact: false });
   if (target === null) return;

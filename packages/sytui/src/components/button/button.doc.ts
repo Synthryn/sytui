@@ -6,13 +6,11 @@ import { Button } from "./button.ts";
 const Demo = () =>
   createElement(
     "view",
-    { className: "flex-col gap-1" },
+    { className: "flex flex-row flex-wrap gap-2" },
     createElement(Button, { onPress: () => undefined }, "Save"),
-    createElement(
-      Button,
-      { className: "px-2 bg-muted text-foreground data-[focus-visible]:underline" },
-      "Cancel",
-    ),
+    createElement(Button, { variant: "secondary" }, "Cancel"),
+    createElement(Button, { variant: "destructive" }, "Delete"),
+    createElement(Button, { variant: "quiet" }, "Skip"),
   );
 // #endregion
 
@@ -29,7 +27,7 @@ export default {
       Demo: () =>
         createElement(
           "view",
-          { className: "flex-col gap-1" },
+          { className: "flex flex-row flex-wrap gap-2" },
           createElement(Button, { isDisabled: true }, "Disabled"),
           createElement(Button, { isPending: true }, "Saving"),
         ),
@@ -37,6 +35,12 @@ export default {
   ],
   props: [
     { name: "id", type: "string", description: "Element id." },
+    {
+      name: "variant",
+      type: '"primary" | "secondary" | "destructive" | "quiet"',
+      default: '"primary"',
+      description: "The emphasis of the default styling. A string className replaces it entirely.",
+    },
     {
       name: "isDisabled",
       type: "boolean",
@@ -178,12 +182,10 @@ export default {
   source: `const Demo = () =>
   createElement(
     "view",
-    { className: "flex-col gap-1" },
+    { className: "flex flex-row flex-wrap gap-2" },
     createElement(Button, { onPress: () => undefined }, "Save"),
-    createElement(
-      Button,
-      { className: "px-2 bg-muted text-foreground data-[focus-visible]:underline" },
-      "Cancel",
-    ),
+    createElement(Button, { variant: "secondary" }, "Cancel"),
+    createElement(Button, { variant: "destructive" }, "Delete"),
+    createElement(Button, { variant: "quiet" }, "Skip"),
   );`,
 } satisfies ComponentDoc;

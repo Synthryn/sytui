@@ -22,12 +22,16 @@ export interface ButtonRenderProps extends RenderValues {
   isPending: boolean;
 }
 
+export type ButtonVariant = "primary" | "secondary" | "destructive" | "quiet";
+
 export interface ButtonProps extends RenderProps<ButtonRenderProps> {
   id?: string;
   isDisabled?: boolean;
   /** A pending button keeps focus but ignores presses and reports `isPending`. */
   isPending?: boolean;
   autoFocus?: boolean;
+  /** The emphasis of the default styling: a filled main action, a lower-emphasis fill, a destructive fill, or no fill until hovered. */
+  variant?: ButtonVariant;
   /** `"submit"` submits and `"reset"` resets the enclosing `Form` on a press; the default `"button"` does neither. */
   type?: "button" | "submit" | "reset";
   excludeFromTabOrder?: boolean;
@@ -59,9 +63,20 @@ export interface ButtonProps extends RenderProps<ButtonRenderProps> {
 /** Slot context of `Button`: a parent (a dialog, a field) provides props to the buttons below it. */
 export const ButtonContext = createSlotContext<ButtonProps, DirectHandle>();
 
-/** Default utilities (theme tokens only; the pressed and hovered shades come from `data-*`, never `active:`). */
-export const BUTTON_CLASS_NAME =
-  "flex px-2 bg-primary text-primary-foreground data-[hovered]:bg-primary/80 data-[pressed]:bg-primary/60 data-[focus-visible]:underline data-[disabled]:bg-muted data-[disabled]:text-muted-foreground data-[pending]:bg-muted data-[pending]:text-muted-foreground";
+/** Shared by every variant: as wide as its label, rounded where pixels allow, a ring on keyboard focus. */
+const BUTTON_BASE =
+  "flex w-fit shrink-0 px-2 rounded-lg data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring data-[disabled]:bg-muted data-[disabled]:text-muted-foreground data-[pending]:bg-muted data-[pending]:text-muted-foreground";
+
+/** Default utilities of each variant (theme tokens only; the pressed and hovered shades come from `data-*`, never `active:`). */
+export const BUTTON_VARIANT_CLASS_NAMES: Readonly<Record<ButtonVariant, string>> = Object.freeze({
+  primary: `${BUTTON_BASE} bg-primary text-primary-foreground data-[hovered]:bg-primary/85 data-[pressed]:bg-primary/70`,
+  secondary: `${BUTTON_BASE} bg-secondary text-secondary-foreground data-[hovered]:bg-secondary/80 data-[pressed]:bg-secondary/60`,
+  destructive: `${BUTTON_BASE} bg-destructive text-destructive-foreground data-[hovered]:bg-destructive/85 data-[pressed]:bg-destructive/70`,
+  quiet: `${BUTTON_BASE} text-foreground data-[hovered]:bg-secondary data-[pressed]:bg-muted`,
+});
+
+/** Default utilities of the default (`primary`) variant. */
+export const BUTTON_CLASS_NAME = BUTTON_VARIANT_CLASS_NAMES.primary;
 
 /** A pressable control: Enter, Space and a mouse click press it. */
 export function Button(props: ButtonProps): ReactElement {
@@ -96,7 +111,11 @@ export function Button(props: ButtonProps): ReactElement {
     isDisabled,
     isPending,
   };
-  const resolved = useRenderProps({ ...merged, values, defaultClassName: BUTTON_CLASS_NAME });
+  const resolved = useRenderProps({
+    ...merged,
+    values,
+    defaultClassName: BUTTON_VARIANT_CLASS_NAMES[merged.variant ?? "primary"],
+  });
   return createElement(
     "view",
     toIntrinsicProps({
