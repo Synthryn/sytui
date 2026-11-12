@@ -7,7 +7,8 @@
  * |---|---|
  * | `background` / `foreground` | the page and its default text |
  * | `card` | a raised surface on the page: panels, example frames, code blocks |
- * | `primary` / `primary-foreground` | the main action, selected and checked fills, and the text on them |
+ * | `primary` / `primary-foreground` | the main action, checked fills and selected tabs, and the text on them |
+ * | `accent` / `accent-foreground` | the selected row or item of a list, table, tree or menu: a tint that leaves the row's own marks readable |
  * | `secondary` / `secondary-foreground` | a lower-emphasis action and the text on it |
  * | `muted` / `muted-foreground` | quiet surfaces (tracks, keycaps) and secondary text (descriptions) |
  * | `border` | outlines and separators |
@@ -29,6 +30,8 @@ export const COMPONENT_TOKENS = [
   "card",
   "primary",
   "primary-foreground",
+  "accent",
+  "accent-foreground",
   "secondary",
   "secondary-foreground",
   "muted",
@@ -49,6 +52,8 @@ export const DEFAULT_COMPONENT_THEME: Readonly<Record<`--color-${ComponentToken}
     "--color-card": "#222226",
     "--color-primary": "#5b5bf0",
     "--color-primary-foreground": "#ffffff",
+    "--color-accent": "#2d2c63",
+    "--color-accent-foreground": "#f4f4f5",
     "--color-secondary": "#34343a",
     "--color-secondary-foreground": "#f4f4f5",
     "--color-muted": "#2a2a2f",

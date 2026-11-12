@@ -133,7 +133,7 @@ describe("Menu", () => {
       h(MenuItem, { id: "a" }, "Alpha"),
     ),
     text: "Alpha",
-    token: "primary",
+    token: "accent",
     property: "background",
     long: h(Menu, { "aria-label": "L" }, h(MenuItem, { id: "a" }, "x".repeat(1000))),
   });

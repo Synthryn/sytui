@@ -8,7 +8,7 @@ export type ListBoxItemProps = ListItemProps;
 
 /** Default utilities (theme tokens only; hover, focus and selection shades come from `data-*`). */
 export const LIST_BOX_ITEM_CLASS_NAME =
-  "flex px-1 rounded-lg text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[disabled]:text-muted-foreground data-[dragging]:text-muted-foreground data-[drop-target]:bg-muted data-[drop-target]:underline";
+  "flex px-1 rounded-lg text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[selected]:bg-accent data-[selected]:text-accent-foreground data-[disabled]:text-muted-foreground data-[dragging]:text-muted-foreground data-[drop-target]:bg-muted data-[drop-target]:underline";
 
 /**
  * One option of a `ListBox`. The `ListBox` renders it: this element only describes the item (its

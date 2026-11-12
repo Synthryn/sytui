@@ -60,7 +60,7 @@ describe("ListBox", () => {
       h(ListBoxItem, { id: "a" }, "Alpha"),
     ),
     text: "Alpha",
-    token: "primary",
+    token: "accent",
     property: "background",
     long: h(ListBox, { "aria-label": "L" }, h(ListBoxItem, { id: "a" }, "x".repeat(1000))),
   });

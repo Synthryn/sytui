@@ -17,6 +17,8 @@ export const THEMES: Readonly<Record<ThemeMode, TokenSet>> = {
     "--color-card": "#ffffff",
     "--color-primary": "#4338ca",
     "--color-primary-foreground": "#ffffff",
+    "--color-accent": "#dfe3ff",
+    "--color-accent-foreground": "#18181b",
     "--color-secondary": "#e4e4e7",
     "--color-secondary-foreground": "#18181b",
     "--color-muted": "#ececef",

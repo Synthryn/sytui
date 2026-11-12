@@ -110,7 +110,7 @@ describe("Tree", () => {
       h(TreeItem, { id: "a" }, h(TreeItemContent, { children: "Alpha" })),
     ),
     text: "Alpha",
-    token: "primary",
+    token: "accent",
     property: "background",
     long: h(
       Tree,

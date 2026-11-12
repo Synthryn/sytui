@@ -34,7 +34,7 @@ export interface TreeItemProps extends Omit<ListItemProps, "className" | "style"
 
 /** Default utilities of the row (theme tokens only; hover, focus and selection shades come from `data-*`). */
 export const TREE_ITEM_CLASS_NAME =
-  "flex flex-row gap-1 px-1 rounded-lg text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[disabled]:text-muted-foreground data-[dragging]:text-muted-foreground data-[drop-target]:bg-muted data-[drop-target]:underline";
+  "flex flex-row gap-1 px-1 rounded-lg text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[selected]:bg-accent data-[selected]:text-accent-foreground data-[disabled]:text-muted-foreground data-[dragging]:text-muted-foreground data-[drop-target]:bg-muted data-[drop-target]:underline";
 
 function isIterable(value: unknown): value is Iterable<unknown> {
   return typeof value === "object" && value !== null && Symbol.iterator in value;

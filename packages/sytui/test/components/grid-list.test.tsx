@@ -46,7 +46,7 @@ describe("GridList", () => {
       h(GridListItem, { id: "a" }, "Alpha"),
     ),
     text: "Alpha",
-    token: "primary",
+    token: "accent",
     property: "background",
     long: h(GridList, { "aria-label": "L" }, h(GridListItem, { id: "a" }, "x".repeat(1000))),
   });
