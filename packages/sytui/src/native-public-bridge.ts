@@ -484,18 +484,15 @@ function currentNativeObservation<State>(
   const before = assembled.session.snapshot;
   const observation = nativeObservation(session);
   const current = assembled.session.snapshot;
-  const geometry = assembled.stdio?.handle.geometry;
-  const columns = geometry?.terminalWidth ?? current.geometry.terminalWidth;
-  const rows = geometry?.terminalHeight ?? current.geometry.terminalHeight;
   const nativeRoute = process.platform === "win32" ? "windows" : "posix";
+  // The size is not compared: the native owner reads it from the terminal while the host
+  // waits for its resize event, so the two legitimately differ for a moment after a resize.
   if (
     before.routeGeneration !== current.routeGeneration ||
     observation.route !== nativeRoute ||
     observation.headless ||
     !observation.inputIsTerminal ||
-    !observation.outputIsTerminal ||
-    observation.columns !== columns ||
-    observation.rows !== rows
+    !observation.outputIsTerminal
   ) {
     return CONSERVATIVE_NATIVE_OBSERVATION;
   }

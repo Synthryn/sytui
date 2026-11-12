@@ -387,30 +387,37 @@ describe("public native session injection", () => {
     await app.close();
   });
 
-  it("rejects a factory observation that no longer matches the resized route", async () => {
-    const input = new TestInput();
-    const output = new TestOutput();
-    const { session } = physicalNativeSession();
-    registerLoadedNativeSession(session);
-    const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
-    const app = createSourceApp({
-      ...appOptions(input, output, { nativeSession: factory, remote: false }),
-    });
+  // The native owner reads the size from the terminal; the host learns it from a later resize
+  // event. Either side can be ahead when the first frame is rendered.
+  it.each([
+    { label: "the native session", native: [171, 47], host: [20, 4] },
+    { label: "the host", native: [20, 4], host: [171, 47] },
+  ] as const)(
+    "keeps the color depth when $label saw a startup resize first",
+    async ({ native, host }) => {
+      const input = new TestInput();
+      const output = new TestOutput();
+      const { session } = physicalNativeSession(...native);
+      registerLoadedNativeSession(session);
+      const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
+      const app = createSourceApp({
+        ...appOptions(input, output, { nativeSession: factory, remote: false }),
+      });
 
-    output.columns = 21;
-    output.rows = 5;
-    await app.start();
-    await app.whenIdle();
+      [output.columns, output.rows] = host;
+      await app.start();
+      await app.whenIdle();
 
-    expect(app.styleEnvironment).toMatchObject({
-      ascii: true,
-      colorDepth: "monochrome",
-      noColor: true,
-    });
-    expect(session.contexts.at(-1)).toMatchObject({ colorDepth: "monochrome", noColor: true });
-    await app.close();
-    expect(session.disposeCalls()).toBe(1);
-  });
+      expect(app.styleEnvironment).toMatchObject({
+        ascii: false,
+        colorDepth: "truecolor",
+        noColor: false,
+      });
+      expect(session.contexts.at(-1)).toMatchObject({ colorDepth: "truecolor", noColor: false });
+      await app.close();
+      expect(session.disposeCalls()).toBe(1);
+    },
+  );
 
   it.each([
     { label: "NO_COLOR", route: undefined, noColor: true },
