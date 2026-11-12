@@ -35,14 +35,29 @@ const FREEZE = Object.freeze;
 const rgb = (red: number, green: number, blue: number): CanvasColorObject =>
   FREEZE({ alpha: 255, blue, green, red });
 
-const DEFAULT_CHART_PAINT_PALETTE: Required<ChartPaintPalette> = FREEZE({
-  area: rgb(96, 96, 96),
-  axes: rgb(170, 170, 170),
-  bar: rgb(80, 160, 220),
-  line: rgb(80, 220, 220),
-  plot: rgb(32, 32, 32),
-  ticks: rgb(128, 128, 128),
+const translucent = (color: CanvasColorObject, alpha: number): CanvasColorObject =>
+  FREEZE({ ...color, alpha });
+
+/** Mid greys that read on a dark and on a light surface; the plot itself is left transparent. */
+const DEFAULT_CHART_PAINT_PALETTE: Pick<Required<ChartPaintPalette>, "axes" | "ticks"> = FREEZE({
+  axes: rgb(140, 140, 150),
+  ticks: rgb(128, 128, 138),
 });
+const GRID_ALPHA = 48;
+const AREA_ALPHA = 72;
+
+/** One colour per series, in order, then again from the start. */
+const SERIES_COLORS: readonly CanvasColorObject[] = FREEZE([
+  rgb(99, 102, 241),
+  rgb(45, 212, 191),
+  rgb(245, 158, 11),
+  rgb(244, 114, 182),
+  rgb(96, 165, 250),
+]);
+
+function seriesColor(index: number): CanvasColorObject {
+  return SERIES_COLORS[index % SERIES_COLORS.length] ?? rgb(99, 102, 241);
+}
 
 /** One chart may spend at most this many path commands; the canvas payload cap is the binding limit. */
 const MAX_CHART_CANVAS_COMMANDS = Math.min(MAX_CANVAS_COMMANDS, 3_000);
@@ -88,9 +103,17 @@ export function chartCanvas(
   const geometry = createChartGeometry(model, { ...options, height, width });
   const palette = { ...DEFAULT_CHART_PAINT_PALETTE, ...options.palette };
   const plot = plotPixels(geometry);
-  const shapes: CanvasShape[] = [
-    { fill: palette.plot, path: rectangle(plot.left, plot.top, plot.right, plot.bottom) },
-  ];
+  const shapes: CanvasShape[] = [];
+  if (palette.plot !== undefined) {
+    shapes.push({
+      fill: palette.plot,
+      path: rectangle(plot.left, plot.top, plot.right, plot.bottom),
+    });
+  }
+  const grid = options.showTicks === false ? [] : gridCommands(geometry, plot);
+  if (grid.length > 0) {
+    shapes.push({ path: grid, stroke: translucent(palette.ticks, GRID_ALPHA), strokeWidth: 1 });
+  }
   if (options.showAxes !== false) {
     shapes.push({
       path: [
@@ -107,9 +130,8 @@ export function chartCanvas(
     const ticks = tickCommands(geometry, plot);
     if (ticks.length > 0) shapes.push({ path: ticks, stroke: palette.ticks, strokeWidth: 1 });
   }
-  for (const series of model.series) {
-    const shape = seriesShape(series, model, geometry, plot, palette);
-    if (shape !== undefined) shapes.push(shape);
+  for (const [index, series] of model.series.entries()) {
+    shapes.push(...seriesShapes(series, index, model, geometry, plot, palette));
   }
   return FREEZE({ geometry, shapes: FREEZE(shapes) });
 }
@@ -172,25 +194,47 @@ function tickCommands(geometry: ChartGeometry, plot: Plot): CanvasCommand[] {
   return commands;
 }
 
-function seriesShape(
+/** Horizontal rules at the value ticks, across the plot. */
+function gridCommands(geometry: ChartGeometry, plot: Plot): CanvasCommand[] {
+  const commands: CanvasCommand[] = [];
+  for (const tick of geometry.yAxis.ticks) {
+    if (!tick.visible) continue;
+    const y = plot.top + (tick.position + 0.5) * CHART_CELL_HEIGHT_PX;
+    commands.push(["M", plot.left, y], ["L", plot.right, y]);
+  }
+  return commands;
+}
+
+/** A line is a stroke, a bar a fill, an area a translucent fill under a stroke of its colour. */
+function seriesShapes(
   series: ChartSeries,
+  index: number,
   model: ChartModel,
   geometry: ChartGeometry,
   plot: Plot,
-  palette: Required<ChartPaintPalette>,
-): CanvasShape | undefined {
+  palette: ChartPaintPalette,
+): CanvasShape[] {
   const sequence = series.points.map((point) => samplePoint(point, model, geometry));
-  const path =
-    series.kind === "line"
-      ? polylineCommands(sequence)
-      : series.kind === "area"
-        ? areaCommands(sequence, plot)
-        : barCommands(sequence, plot, model, geometry);
-  if (path.length === 0) return undefined;
-  if (series.kind === "line") {
-    return { cap: "round", join: "round", path, stroke: palette.line, strokeWidth: 2 };
+  const color = seriesColor(index);
+  const outline = polylineCommands(sequence);
+  const stroke = (line: CanvasColorObject): CanvasShape => ({
+    cap: "round",
+    join: "round",
+    path: outline,
+    stroke: line,
+    strokeWidth: 2,
+  });
+  if (series.kind === "line") return outline.length === 0 ? [] : [stroke(palette.line ?? color)];
+  if (series.kind === "bar") {
+    const bars = barCommands(sequence, plot, model, geometry);
+    return bars.length === 0 ? [] : [{ fill: palette.bar ?? color, path: bars }];
   }
-  return { fill: series.kind === "area" ? palette.area : palette.bar, path };
+  const area = areaCommands(sequence, plot);
+  if (area.length === 0) return [];
+  return [
+    { fill: palette.area ?? translucent(color, AREA_ALPHA), path: area },
+    stroke(palette.area ?? color),
+  ];
 }
 
 /**

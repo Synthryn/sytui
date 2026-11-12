@@ -106,12 +106,13 @@ describe("chart renderer", () => {
     const { geometry, shapes } = chartCanvas(chartModel(), 16, 6);
 
     expect(shapes.map((shape) => [shape.fill !== undefined, shape.stroke !== undefined])).toEqual([
-      [true, false], // plot background
+      [false, true], // grid
       [false, true], // axes
       [false, true], // ticks
       [false, true], // line
       [true, false], // bars
-      [true, false], // area
+      [true, false], // area fill
+      [false, true], // area outline
     ]);
     const pairs = shapes
       .flatMap(commandsOf)
