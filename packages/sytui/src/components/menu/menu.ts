@@ -69,7 +69,8 @@ export interface MenuProps<T = object> extends ListCollectionProps<T>, ListBehav
 /** Slot context of `Menu`: `MenuTrigger` and `SubmenuTrigger` supply the props of their menu. */
 export const MenuContext = createSlotContext<MenuProps<never>, DirectHandle>();
 
-export const MENU_CLASS_NAME = "flex flex-col";
+/** A surface of its own: a menu is a card of commands, also outside a popover. */
+export const MENU_CLASS_NAME = "flex flex-col min-w-[20ch] rounded-lg bg-card px-1";
 
 /** Whether `target` sits inside an overlay that is itself inside `root` (a submenu owns its own keys). */
 function inNestedOverlay(root: DirectHandle | null, target: DirectHandle): boolean {

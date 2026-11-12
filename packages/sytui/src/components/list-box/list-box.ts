@@ -91,7 +91,10 @@ export const ListBoxContext = createSlotContext<ListBoxProps<never>, DirectHandl
 /** The list state a `ListBox` renders instead of building its own (a select owns the state of its list). */
 export const ListStateContext = createContext<ListState<unknown> | null>(null);
 
-export const LIST_BOX_CLASS_NAME = { vertical: "flex flex-col", horizontal: "flex flex-row gap-1" };
+export const LIST_BOX_CLASS_NAME = {
+  vertical: "flex flex-col min-w-[20ch] rounded-lg bg-card px-1",
+  horizontal: "flex flex-row gap-1",
+};
 
 /**
  * Memoised: a keypress changes the signature of the rows whose focus or selection changed, so
