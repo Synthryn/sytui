@@ -1033,3 +1033,39 @@ fn measured_cell_geometry_resolves_pixel_classes_and_invalidates_layout() {
     engine.set_cell_pixel_metrics(None);
     assert_eq!(width(&mut engine), 3, "dropping the observation restores the fallback");
 }
+
+#[test]
+fn a_content_sized_width_does_not_stretch_across_a_column() {
+    let (root, fitted, plain) = (handle(1), handle(2), handle(3));
+    let mut engine = Engine::new();
+    let mut operations = vec![Mutation::CreateRoot { handle: root }];
+    for (handle, label) in [(fitted, "alpha"), (plain, "omega")] {
+        operations.push(Mutation::CreateView { handle, parent: root });
+        operations.push(Mutation::SetProperty {
+            handle,
+            name: text("text"),
+            value: PropertyValue::Text(text(label)),
+        });
+    }
+    operations.push(Mutation::SetStyle {
+        handle: fitted,
+        name: text("width"),
+        value: PropertyValue::Text(text("fit-content")),
+    });
+    operations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    engine.apply_batch(&batch(operations)).expect("styles apply");
+
+    let request =
+        engine.layout_request(LayoutViewport { columns: 20, rows: 4 }).expect("styles map");
+    let result = LayoutAdapter::new().solve(&request).expect("styles solve");
+    let width = |id| {
+        result
+            .placements
+            .iter()
+            .find(|placement| placement.id == id)
+            .map(|placement| placement.rect.width)
+            .expect("mapped placement")
+    };
+    // The five-letter label keeps its own width; its auto-width sibling fills the row.
+    assert_eq!((width(2), width(3)), (5, 20));
+}

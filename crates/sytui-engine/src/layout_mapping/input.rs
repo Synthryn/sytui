@@ -426,6 +426,7 @@ impl LayoutMapper {
         let mut overflow_x = None;
         let mut overflow_y = None;
         let mut gap = None;
+        let mut content_width = false;
         let mut row_gap = None;
         let mut column_gap = None;
         let mut policy = LayoutTextPolicy::default();
@@ -544,6 +545,12 @@ impl LayoutMapper {
                     border_left = Some(self.cells(value, key, context, StyleUnitAxis::Width, containing_available)?);
                 }
                 STYLE_WIDTH => {
+                    content_width = parent_axis == LayoutAxis::Column
+                        && matches!(
+                            value,
+                            PropertyValue::Text(text)
+                                if matches!(text.as_str(), "fit-content" | "max-content" | "min-content")
+                        );
                     node.width = self.length(
                         value,
                         key,
@@ -709,6 +716,11 @@ impl LayoutMapper {
         }
         if let Some(value) = border_left {
             node.border.left = value;
+        }
+        // A content-sized width is not `auto`: in a column it does not stretch
+        // across the container, as in CSS.
+        if content_width && node.align_self.is_none() {
+            node.align_self = Some(LayoutAlign::Start);
         }
         if row_gap.is_some() || column_gap.is_some() {
             let shorthand = gap.unwrap_or(node.gap);
