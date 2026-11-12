@@ -191,10 +191,10 @@ export function dispatchTextSelectionPointer(
 ): TextSelectionDispatch {
   const before = createTextSelectionSnapshot(state);
   if (state.disposed) return Object.freeze({ handled: false, changed: false, snapshot: before });
-  // Moves and releases outside a drag change nothing; they must not materialize a lazy frame.
+  // A wheel report, and a move or release outside a drag, change nothing; they must not materialize a lazy frame.
   const idleAction =
     input.action === "move" || input.action === "release" || input.action === undefined;
-  if (idleAction && !state.dragging) {
+  if (input.action === "wheel" || (idleAction && !state.dragging)) {
     return Object.freeze({ handled: false, changed: false, snapshot: before });
   }
   const after = pointerTextSelection(state, input);
@@ -210,7 +210,6 @@ export function dispatchTextSelectionPointer(
   return Object.freeze({
     handled:
       before.frame !== null &&
-      action !== "wheel" &&
       (action === "cancel"
         ? before.dragging
         : action === "move" || action === "release"

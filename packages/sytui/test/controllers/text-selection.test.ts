@@ -348,6 +348,20 @@ describe("TextSelectionController frame source", () => {
     expect(reads).toBe(1);
   });
 
+  it("answers a wheel report without reading the frame", () => {
+    const controller = new TextSelectionController();
+    let reads = 0;
+    controller.setFrameSource(() => {
+      reads += 1;
+      return frame;
+    });
+
+    const dispatch = controller.dispatchPointer({ action: "wheel", column: 0, row: 0 });
+
+    expect(dispatch).toMatchObject({ handled: false, changed: false });
+    expect(reads).toBe(0);
+  });
+
   it("materializes the frame at once while a selection must be re-validated", () => {
     const controller = new TextSelectionController({ frame });
     controller.pointer({ action: "press", button: "primary", column: 0, row: 0 });
