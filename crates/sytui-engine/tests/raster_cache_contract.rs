@@ -205,6 +205,25 @@ fn scrolling_paints_only_the_card_that_enters_the_viewport() {
 }
 
 #[test]
+fn scrolling_under_a_rounded_viewport_paints_only_the_card_that_enters() {
+    // The list rounds its own corners and clips to them; padding keeps every card clear of the arcs.
+    let mut engine = scene(5, distinct_radius);
+    let mut rounded = vec![
+        style(handle(LIST), "radius", PropertyValue::Integer(6)),
+        style(handle(LIST), "padding-left", PropertyValue::Integer(2)),
+    ];
+    rounded.extend((0..5).map(|index| style(card(index), "width", PropertyValue::Integer(6))));
+    apply(&mut engine, 2, rounded);
+    let (first, _) = rasters_for(&mut engine);
+    assert_eq!(first.graphics().resources().len(), 3 * CORNERS);
+
+    apply(&mut engine, 3, vec![property(handle(LIST), "offsetRow", CARD_ROWS)]);
+    let (scrolled, painted) = rasters_for(&mut engine);
+    assert_eq!(painted, CORNERS, "the viewport's arcs do not shape the cards they miss");
+    let new = resources(&scrolled).difference(&resources(&first)).count();
+    assert_eq!(new, CORNERS, "so the cards that only moved are not uploaded again");
+}
+#[test]
 fn one_changed_card_paints_once_and_leaves_the_others_alone() {
     let mut engine = scene(3, distinct_radius);
     let (first, _) = rasters_for(&mut engine);

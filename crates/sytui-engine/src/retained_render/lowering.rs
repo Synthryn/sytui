@@ -446,7 +446,7 @@ fn raster_group<'a, 'b: 'a>(
     while !layers.is_empty() {
         pop_layer(&mut layers, &mut base);
     }
-    if let Some(mask) = crate::raster::clip_mask(bounds, group_mask_shapes(order, root))? {
+    if let Some(mask) = crate::raster::clip_mask(bounds, group_mask_shapes(order, root, bounds))? {
         base.apply_mask(&mask);
     }
     base.scale_opacity(effective_context_opacity(order, root));
@@ -513,27 +513,40 @@ fn extend_scope_shapes<'a>(
     }
 }
 
-/// Clips that shape a group's pixels: those of the group's root context and
-/// its ancestors that are not plain rectangles. A rectangular clip only hides
-/// pixels the placement's visible destination already crops, so leaving it out
-/// lets a group that moves under a fixed viewport keep its pixels.
+/// Clips that shape the pixels of a group at `bounds`: those of the group's
+/// root context and its ancestors that do not cut it as a rectangle would. A
+/// rectangular cut only hides pixels the placement's visible destination
+/// already crops, so leaving it out lets a group that moves under a fixed
+/// viewport, rounded or not, keep its pixels.
 pub(super) fn group_mask_shapes<'a>(
     order: &PaintOrder<'a>,
     root: crate::PaintContextId,
+    bounds: PaintRect,
 ) -> Vec<ClipShape<'a>> {
     let mut shapes = scope_shapes(order, root, None);
-    shapes.retain(|shape| !is_plain_rect(shape));
+    shapes.retain(|shape| !cuts_as_rect(shape, bounds));
     shapes
 }
 
-fn is_plain_rect(shape: &ClipShape<'_>) -> bool {
-    match shape {
-        ClipShape::Rect(_) => true,
-        ClipShape::Paint(clip) => {
-            matches!(clip.shape(), crate::PaintClipShape::Rect(_))
-                && clip.transform() == crate::PaintTransform::identity()
-                && clip.space() == crate::PaintClipSpace::Local
+/// Whether `shape` keeps of `bounds` exactly what its bounding rectangle keeps:
+/// a rectangle, or a rounded rectangle whose arcs pass clear of `bounds`.
+fn cuts_as_rect(shape: &ClipShape<'_>, bounds: PaintRect) -> bool {
+    let clip = match shape {
+        ClipShape::Rect(_) => return true,
+        ClipShape::Paint(clip) => clip,
+    };
+    if clip.transform() != crate::PaintTransform::identity()
+        || clip.space() != crate::PaintClipSpace::Local
+    {
+        return false;
+    }
+    match clip.shape() {
+        crate::PaintClipShape::Rect(_) => true,
+        crate::PaintClipShape::RoundedRect { bounds: clip_bounds, radii } => {
+            intersect_rect(clip_bounds, bounds)
+                .is_none_or(|kept| crate::paint::arcs_clear_of(clip_bounds, radii, kept))
         }
+        crate::PaintClipShape::Empty => false,
     }
 }
 

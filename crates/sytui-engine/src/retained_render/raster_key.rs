@@ -216,7 +216,7 @@ pub(super) fn raster_key<'a, 'b: 'a>(
     hasher.write_u32(cell.width());
     hasher.write_u32(cell.height());
     hasher.write_u8(super::lowering::effective_context_opacity(order, root));
-    for shape in super::lowering::group_mask_shapes(order, root) {
+    for shape in super::lowering::group_mask_shapes(order, root, bounds) {
         clip_shape(&mut hasher, &shape, origin);
     }
     // Contexts are named by first appearance, not by analyzer index, so the
