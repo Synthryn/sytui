@@ -518,6 +518,9 @@ impl<'a> PlannerAnalysis<'a> {
             if matches!(candidate.node, PaintNode::Image(_)) && cell_background.is_supported() {
                 continue;
             }
+            if self.paints_cells(candidate) {
+                continue;
+            }
             let before = match index.cmp(&text_index) {
                 Ordering::Less => true,
                 Ordering::Greater => false,
@@ -529,6 +532,24 @@ impl<'a> PlannerAnalysis<'a> {
             candidates.push(InterleavingCandidate { context: candidate.context, before });
         }
         Ok(candidates)
+    }
+
+    /// Whether `candidate` is an opaque plain fill outside every opacity group.
+    /// Cells paint it, and cells order themselves against cell text: only a
+    /// graphic on the pixel plane can end up on the wrong side of the text.
+    fn paints_cells(&self, candidate: &PaintOrderEntry<'a>) -> bool {
+        let PaintNode::Rect(rect) = candidate.node else { return false };
+        if rect.fill.alpha != u8::MAX {
+            return false;
+        }
+        let mut context = Some(candidate.context);
+        while let Some(id) = context {
+            if self.facts.get(id.get()).is_some_and(|facts| facts.has(FACT_OPACITY)) {
+                return false;
+            }
+            context = self.order.context(id).and_then(crate::PaintStackingContext::parent);
+        }
+        true
     }
 
     /// Whether a later decoration only grazes the text box: the spread of a
